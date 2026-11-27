@@ -139,7 +139,11 @@ final class HerdrAttachment: ExternalTerminalIO, @unchecked Sendable {
     private let lock = NSLock()
     private var written = Data()
     private var sizes: [(columns: Int, rows: Int)] = []
-    var closed = false
+    private var got = Data()
+    private var droppedPaint = false
+    // Breaks replay on purpose, to prove the replay tests can fail.
+    private static let dropsPaint = ProcessInfo.processInfo.environment["ZENTERM_SPIKE_DROP_PAINT"] != nil
+    private var reason: Data?
 
     init(connection: HerdrCoreConnection, channel: UInt32) {
         self.connection = connection
@@ -151,13 +155,35 @@ final class HerdrAttachment: ExternalTerminalIO, @unchecked Sendable {
             guard let self else { return }
             switch kind {
             case .data:
-                self.feed?.feed(payload)
+                let drop = Self.dropsPaint && !self.droppedPaint
+                self.droppedPaint = true
+                if !drop {
+                    self.lock.lock()
+                    self.got.append(payload)
+                    self.lock.unlock()
+                    self.feed?.feed(payload)
+                }
                 var credit = UInt32(payload.count).littleEndian
                 self.connection.send(self.channel, .credit, Data(bytes: &credit, count: 4))
-            case .close: self.closed = true
+            case .close:
+                self.lock.lock()
+                self.reason = payload
+                self.lock.unlock()
             default: break
             }
         }
+    }
+
+    var received: Data {
+        lock.lock()
+        defer { lock.unlock() }
+        return got
+    }
+
+    var closeReason: Data? {
+        lock.lock()
+        defer { lock.unlock() }
+        return reason
     }
 
     var writes: Data {
