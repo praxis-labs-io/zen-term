@@ -21,8 +21,8 @@ final class HerdrCoreConnection: @unchecked Sendable {
 
     struct RPCError: Error { let body: Any }
 
-    init(environment: [String: String]) {
-        process.executableURL = URL(fileURLWithPath: NSHomeDirectory() + "/.local/bin/hc")
+    init(executable: String, environment: [String: String]) {
+        process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = ["connect"]
         process.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 }
         process.standardInput = input

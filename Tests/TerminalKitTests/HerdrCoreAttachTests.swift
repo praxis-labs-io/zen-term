@@ -5,7 +5,13 @@ import XCTest
 
 // Runs against an isolated herdr-core session (its own socket and state), never the user's default core.
 final class HerdrCoreAttachTests: XCTestCase {
-    private static let environment = ["HC_SESSION": "zs", "XDG_STATE_HOME": "/tmp/zhc"]
+    private static let settings = ProcessInfo.processInfo.environment
+    private static let executable = settings["ZENTERM_HC_PATH"] ?? NSHomeDirectory() + "/.local/bin/hc"
+    private static let stateHome = settings["ZENTERM_HC_STATE_HOME"] ?? "/tmp/zhc"
+    private static let environment = [
+        "HC_SESSION": settings["ZENTERM_HC_SESSION"] ?? "zs",
+        "XDG_STATE_HOME": stateHome,
+    ].merging(settings["ZENTERM_HC_CONFIG_HOME"].map { ["XDG_CONFIG_HOME": $0] } ?? [:]) { $1 }
     private static let program = """
         printf 'READY %s\\n' $$
         while read line; do
@@ -34,15 +40,15 @@ final class HerdrCoreAttachTests: XCTestCase {
     override func setUpWithError() throws {
         try super.setUpWithError()
         try XCTSkipIf(
-            !FileManager.default.isExecutableFile(atPath: NSHomeDirectory() + "/.local/bin/hc"), "hc not installed")
-        try FileManager.default.createDirectory(atPath: "/tmp/zhc", withIntermediateDirectories: true)
+            !FileManager.default.isExecutableFile(atPath: Self.executable), "hc not installed")
+        try FileManager.default.createDirectory(atPath: Self.stateHome, withIntermediateDirectories: true)
         _ = NSApplication.shared
         window = NSWindow(
             contentRect: NSRect(x: 100, y: 100, width: 800, height: 600),
             styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.makeKeyAndOrderFront(nil)
-        connection = HerdrCoreConnection(environment: Self.environment)
+        connection = HerdrCoreConnection(executable: Self.executable, environment: Self.environment)
         var opened: Error??
         connection.open { opened = .some($0) }
         XCTAssertTrue(waitFor { opened != nil }, "hc connect never answered hello")
