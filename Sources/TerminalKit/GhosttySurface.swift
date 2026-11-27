@@ -15,6 +15,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     private var lastBehavior: TerminalBehavior = .default
     private var tracksBusy = true
     private var isTerminated = false
+    private var externalIO: GhosttyExternalIO?
 
     public private(set) var backgroundOverride: TerminalColor?
 
@@ -81,6 +82,14 @@ public final class GhosttySurface: NSObject, TerminalSurface {
         observeAppActive()
     }
 
+    /// Starts on the external backend: no command runs, output arrives through the returned feed.
+    public func startExternal(_ config: TerminalSurfaceConfig, host: ExternalTerminalIO) -> GhosttyExternalIO {
+        let io = GhosttyExternalIO(host: host)
+        externalIO = io
+        start(config)
+        return io
+    }
+
     // Syncs focus and occlusion at birth: libghostty defaults a new surface to focused and visible.
     public func start(_ config: TerminalSurfaceConfig) {
         guard !isTerminated else { return }
@@ -104,9 +113,16 @@ public final class GhosttySurface: NSObject, TerminalSurface {
             workingDirectory: config.workingDirectory?.path,
             command: command,
             environment: config.environment
-        ) { ghostty_surface_new(ghosttyApp.app, &$0) }
+        ) { cfg in
+            guard let externalIO else { return ghostty_surface_new(ghosttyApp.app, &cfg) }
+            return externalIO.withCallbacks { callbacks in
+                cfg.external_io = callbacks
+                return ghostty_surface_new(ghosttyApp.app, &cfg)
+            }
+        }
 
         hostView.surfacePtr = surfacePtr
+        if let surfacePtr { externalIO?.attach(surfacePtr) }
 
         guard surfacePtr != nil else {
             DispatchQueue.main.async { [weak self] in
@@ -384,6 +400,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
         guard let surfacePtr else { return }
         ShellSessionLedger.shared.record(ShellSession.leaderChildren())
         ghosttyGrid?.releaseMarks(surfacePtr)
+        externalIO?.detach()
         ghostty_surface_free(surfacePtr)
         self.surfacePtr = nil
         hostView.surfacePtr = nil
@@ -397,6 +414,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
         if let surfacePtr {
             ShellSessionLedger.shared.record(ShellSession.leaderChildren())
             ghosttyGrid?.releaseMarks(surfacePtr)
+            externalIO?.detach()
             ghostty_surface_free(surfacePtr)
             hostView.surfacePtr = nil
             ShellSessionReaper.shared.reapOrphans()

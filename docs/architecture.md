@@ -110,6 +110,10 @@ sends `GHOSTTY_ACTION_SELECTION_CHANGED` when a screen clear or a screen switch 
 selection. libghostty sends that action holding the terminal lock, so the surface relays it a
 turn later. `ghostty-resize-scroll-report.patch` marks the first scrollbar report drawn after a
 resize that changes the grid as `resized`, and sends it even when the scrollbar is unchanged.
+`ghostty-external-io.patch` adds an `external` termio backend that runs no command: the host
+pushes program output with `ghostty_surface_external_output`, and the surface's writes,
+including its query replies, and its resizes go to the host's callbacks on the IO thread.
+`GhosttySurface.startExternal` starts a surface on it.
 
 **Never call `Bundle.module` in shippable code.** In a real `.app` it checks the
 bundle root and a build-machine path, then `fatalError`s, so it works on the build
