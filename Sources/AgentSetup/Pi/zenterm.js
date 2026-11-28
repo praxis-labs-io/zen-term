@@ -16,21 +16,23 @@ export default function zenTerm(pi) {
 		const socket = process.env.ZEN_CONTROL_SOCK;
 		if (!socket) return;
 
-		try {
-			await run("zen", ["--socket", socket, "hello"], { timeout });
-		} catch {
-			return;
-		}
-
 		const pane = process.env.ZEN_PANE;
 		const paneNumber = pane && /^\d+$/.test(pane) ? Number(pane) : undefined;
+		const paneRequest = paneNumber === undefined
+			? Promise.resolve(undefined)
+			: run("zen", ["--socket", socket, "pane", "get", String(paneNumber)], { timeout });
+		const [helloResult, paneResult] = await Promise.allSettled([
+			run("zen", ["--socket", socket, "hello"], { timeout }),
+			paneRequest,
+		]);
+		if (helloResult.status === "rejected") return;
+
 		const where = paneNumber === undefined ? "a ZenTerm pane" : `ZenTerm pane ${paneNumber} (\`$ZEN_PANE\`)`;
 		let helper = "";
 
-		if (paneNumber !== undefined) {
+		if (paneResult.status === "fulfilled" && paneResult.value !== undefined) {
 			try {
-				const answer = await run("zen", ["--socket", socket, "pane", "get", String(paneNumber)], { timeout });
-				const info = JSON.parse(answer.stdout);
+				const info = JSON.parse(paneResult.value.stdout);
 				if (Number.isInteger(info.parent)) {
 					const who = info.name ? `\`${safeName(info.name)}\`` : `pane ${paneNumber}`;
 					helper = `\nYou are helper ${who}, started by pane ${info.parent}. When done or stuck, report with \`zen pane send --pane ${info.parent} --enter "<result>"\`, then stop. Put a question about your task to pane ${info.parent} the same way, not a user question tool, then end your turn: the answer arrives as your next message. A send that prints \`{"queued":true}\` arrives on its own once the user sends or clears their text; don't send it again.`;

@@ -131,7 +131,7 @@ extension WindowController {
         return actions
     }
 
-    struct ClaudeSetupPrompt {
+    struct AgentSetupPrompt {
         let title: String
         let message: String
         let confirm: String
@@ -147,23 +147,23 @@ extension WindowController {
         }
     }
 
-    static func claudeSetupOffer(in folder: String) -> ClaudeSetupPrompt {
-        ClaudeSetupPrompt(
+    static func claudeSetupOffer(in folder: String) -> AgentSetupPrompt {
+        AgentSetupPrompt(
             title: "Teach Claude Code to use zen?", message: claudeSetupOfferMessage(in: folder),
             confirm: "Set up", decline: "Don't ask again")
     }
 
-    static let claudeUpdateOffer = ClaudeSetupPrompt(
+    static let claudeUpdateOffer = AgentSetupPrompt(
         title: "Update zen for Claude Code?", message: claudeUpdateOfferMessage, confirm: "Update",
         decline: "Skip this version")
 
-    static func piSetupOffer(in folder: String) -> ClaudeSetupPrompt {
-        ClaudeSetupPrompt(
+    static func piSetupOffer(in folder: String) -> AgentSetupPrompt {
+        AgentSetupPrompt(
             title: "Teach Pi to use zen?", message: piSetupOfferMessage(in: folder),
             confirm: "Set up", decline: "Don't ask again")
     }
 
-    static let piUpdateOffer = ClaudeSetupPrompt(
+    static let piUpdateOffer = AgentSetupPrompt(
         title: "Update zen for Pi?", message: piUpdateOfferMessage, confirm: "Update",
         decline: "Skip this version")
 

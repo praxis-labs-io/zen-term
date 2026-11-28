@@ -66,7 +66,7 @@ final class AgentRosterTests: XCTestCase {
     }
 
     func test_aNotificationTitle_namingNoAgent_isNoAgent() {
-        for title in ["", "build", "btop", "make: done", "pipeline finished"] {
+        for title in ["", "build", "btop", "make: done", "pipeline finished", "Copilot", "co-pi-lot"] {
             XCTAssertNil(AgentRoster.agentName(notifying: title, listed: []), "\(title) names no agent")
         }
     }

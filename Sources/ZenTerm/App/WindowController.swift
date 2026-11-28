@@ -4348,7 +4348,7 @@ final class WindowController: NSObject {
         let name = agents.agents[surface]?.name
         if AgentRules.key(for: name) == "claude" {
             claudeSetupOffer?.claudeStarted { [weak self] in self?.showClaudeStartup($0) }
-        } else if name?.lowercased() == "pi" {
+        } else if name.flatMap({ AgentRoster.agentName(notifying: $0, listed: []) }) == "pi" {
             piSetupOffer?.piStarted { [weak self] in self?.showPiStartup($0) }
         }
     }
@@ -4375,7 +4375,7 @@ final class WindowController: NSObject {
     }
 
     private func presentClaudeSetupPrompt(
-        _ prompt: ClaudeSetupPrompt,
+        _ prompt: AgentSetupPrompt,
         onConfirmed: @escaping (Result<ClaudeSetup.State, ClaudeSetupError>) -> Void,
         onDeclined: @escaping () -> Void
     ) {
@@ -4452,7 +4452,7 @@ final class WindowController: NSObject {
     }
 
     private func presentPiSetupPrompt(
-        _ prompt: ClaudeSetupPrompt,
+        _ prompt: AgentSetupPrompt,
         onConfirmed: @escaping (Result<PiSetup.State, PiSetupError>) -> Void,
         onDeclined: @escaping () -> Void
     ) {
