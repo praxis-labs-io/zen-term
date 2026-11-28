@@ -15,14 +15,14 @@ final class NavRowTests: WindowTestCase {
         XCTAssertEqual(row.layer?.backgroundColor, NSColor.clear.cgColor)
     }
 
-    func test_focus_dimsTheCurrentFillToHover_andLeavingRestoresIt() {
+    func test_focus_stacksHoverOnTheCurrentFill_andLeavingRestoresIt() {
         let (row, window) = mountedRow()
 
         row.isCurrent = true
         XCTAssertEqual(row.layer?.backgroundColor, Theme.current.chrome.fill(.active).cgColor)
 
         window.makeFirstResponder(row)
-        XCTAssertEqual(row.layer?.backgroundColor, Theme.current.chrome.fill(.hover).cgColor)
+        XCTAssertEqual(row.layer?.backgroundColor, Theme.current.chrome.fill(.hover, over: .active).cgColor)
         XCTAssertEqual(row.layer?.borderWidth ?? 0, 0)
 
         window.makeFirstResponder(nil)
@@ -54,15 +54,15 @@ final class NavRowTests: WindowTestCase {
             "hiding delivers no mouseExited, so a row shown again would keep a hover the pointer left")
     }
 
-    func test_hoverFillWinsOverTheCurrentFill() {
+    func test_hoverStacksOnTheCurrentFill() {
         let (row, window) = mountedRow()
         row.isCurrent = true
 
         row.mouseEntered(with: crossing(.mouseEntered, over: row))
-        XCTAssertEqual(row.layer?.backgroundColor, Theme.current.chrome.fill(.hover).cgColor)
+        XCTAssertEqual(row.layer?.backgroundColor, Theme.current.chrome.fill(.hover, over: .active).cgColor)
 
         window.makeFirstResponder(row)
-        XCTAssertEqual(row.layer?.backgroundColor, Theme.current.chrome.fill(.hover).cgColor)
+        XCTAssertEqual(row.layer?.backgroundColor, Theme.current.chrome.fill(.hover, over: .active).cgColor)
 
         window.makeFirstResponder(nil)
         row.mouseExited(with: crossing(.mouseExited, over: row))

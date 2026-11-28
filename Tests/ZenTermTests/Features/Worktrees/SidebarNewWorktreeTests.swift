@@ -475,7 +475,7 @@ final class SidebarNewWorktreeTests: WindowTestCase {
         XCTAssertFalse(menu.isOpen, "precondition: a resize takes the menu down on its own")
         other.mouseEntered(with: try mouse(.mouseMoved, at: .zero, in: c))
         XCTAssertEqual(
-            other.layer?.backgroundColor, Theme.current.chrome.fill(.hover).cgColor,
+            other.layer?.backgroundColor, other.litFillForTesting,
             "the menu released its cover, so the rows hover again")
     }
 
@@ -488,14 +488,14 @@ final class SidebarNewWorktreeTests: WindowTestCase {
         other.mouseEntered(with: try mouse(.mouseMoved, at: .zero, in: c))
 
         XCTAssertNotEqual(
-            other.layer?.backgroundColor, Theme.current.chrome.fill(.hover).cgColor,
+            other.layer?.backgroundColor, other.litFillForTesting,
             "the menu covers the rows without taking their tracking events, so hover has to be held off")
 
         menu.close()
         other.mouseEntered(with: try mouse(.mouseMoved, at: .zero, in: c))
 
         XCTAssertEqual(
-            other.layer?.backgroundColor, Theme.current.chrome.fill(.hover).cgColor,
+            other.layer?.backgroundColor, other.litFillForTesting,
             "hover comes back once the menu closes")
     }
 

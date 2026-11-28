@@ -98,6 +98,11 @@ final class RowFillSlide {
 
     func frameForTesting(of row: ListRow) -> CGRect { frame(of: row) ?? .zero }
 
+    // A slide carries only its own mark's fill; a row keeping another mark paints that one over it.
+    private static func fill(of mark: Mark) -> NSColor {
+        mark == .focus ? Theme.current.chrome.fill(.hover) : Theme.current.chrome.fill(.active)
+    }
+
     private static func carries(_ mark: Mark, _ row: ListRow) -> Bool {
         switch mark {
         case .current: return row.isCurrent
@@ -116,7 +121,7 @@ final class RowFillSlide {
         track.marked = next
 
         let held = track.arriving
-        let start = placesInPlace ? nil : slideStart(of: track, from: previous, to: next)
+        let start = placesInPlace ? nil : slideStart(of: track, mark: mark, from: previous, to: next)
         track.generation += 1
         let generation = track.generation
         guard let next, let start, let target = frame(of: next) else {
@@ -134,7 +139,7 @@ final class RowFillSlide {
             $0 !== track && $0.arriving === next && $0.uncommittedStart != nil && !isRider($0)
         }
         riders.forEach { $0.arriving = nil }
-        let targetColor = next.restingFill.cgColor
+        let targetColor = Self.fill(of: mark).cgColor
         riders.forEach { ride($0, to: next) }
         let departed = track.departedRow
         track.arriving = next
@@ -146,8 +151,9 @@ final class RowFillSlide {
             for row in [held, previous, departed, next] { row?.refreshFill() }
             return
         }
-        previous?.passFillToSlide()
-        departed?.passFillToSlide()
+        let slid = Self.fill(of: mark).cgColor
+        previous?.passFillToSlide(slid)
+        departed?.passFillToSlide(slid)
         held?.refreshFill()
         next.refreshFill()
     }
@@ -177,9 +183,12 @@ final class RowFillSlide {
         }
     }
 
-    private func slideStart(of track: Track, from previous: ListRow?, to next: ListRow?) -> Motion.FillStop? {
+    private func slideStart(of track: Track, mark: Mark, from previous: ListRow?, to next: ListRow?) -> Motion.FillStop?
+    {
         if track.arriving != nil { return inFlightStop(of: leader(of: track) ?? track) }
-        if let painted = previous.flatMap(paintedStop(of:)) { return painted }
+        if let painted = previous.flatMap(paintedStop(of:)) {
+            return Motion.FillStop(frame: painted.frame, color: Self.fill(of: mark).cgColor)
+        }
         return track.departedRow === next ? nil : track.departedThisTurn
     }
 
