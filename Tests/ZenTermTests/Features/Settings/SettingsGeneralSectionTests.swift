@@ -21,6 +21,9 @@ final class SettingsGeneralSectionTests: WindowTestCase {
             shippedDigests: [
                 ClaudeSetupFiles.digest(of: Data("older".utf8)), ClaudeSetupFiles.digest(of: Data("hook".utf8)),
             ])
+        PiCodeSetup.configRootOverrideForTesting = tempRoot.appendingPathComponent("pi")
+        PiCodeSetup.filesOverrideForTesting = PiSetupFiles(
+            skill: Data("pi skill".utf8), extensionFile: Data("pi extension".utf8))
         AppConfig.reload()
     }
 
@@ -30,6 +33,8 @@ final class SettingsGeneralSectionTests: WindowTestCase {
         ConfigReset.toBuiltIn()
         ClaudeCodeSetup.configRootOverrideForTesting = nil
         ClaudeCodeSetup.filesOverrideForTesting = nil
+        PiCodeSetup.configRootOverrideForTesting = nil
+        PiCodeSetup.filesOverrideForTesting = nil
         try? FileManager.default.removeItem(at: tempRoot)
         try super.tearDownWithError()
     }
@@ -57,7 +62,7 @@ final class SettingsGeneralSectionTests: WindowTestCase {
     }
 
     private enum Segment: Int {
-        case notifications, claudeSetup, attentionToast, completionToast, updates
+        case notifications, claudeSetup, piSetup, attentionToast, completionToast, updates
     }
 
     private func segment(_ which: Segment) -> SegmentedControl {
@@ -66,7 +71,7 @@ final class SettingsGeneralSectionTests: WindowTestCase {
 
     func test_everyToggle_isPresent_andDefaults() {
         let segments = mountSegments()
-        XCTAssertEqual(segments.count, 5, "notifications, Claude Code setup, the two toast rows, and updates")
+        XCTAssertEqual(segments.count, 6, "notifications, two agent setup rows, two toast rows, and updates")
         XCTAssertEqual(segments[Segment.notifications.rawValue].selectedIndex, 0, "notifications On")
         XCTAssertEqual(segments[Segment.attentionToast.rawValue].selectedIndex, 0, "attention Off")
         XCTAssertEqual(segments[Segment.completionToast.rawValue].selectedIndex, 0, "completion Off")
@@ -183,6 +188,58 @@ final class SettingsGeneralSectionTests: WindowTestCase {
             FileManager.default.fileExists(atPath: claudeRoot.appendingPathComponent("skills/zen/SKILL.md").path))
     }
 
+    private var piRoot: URL { tempRoot.appendingPathComponent("pi") }
+
+    private func piSetupControl() -> SegmentedControl {
+        let control = segment(.piSetup)
+        waitUntil(control.isEnabled, "the Pi setup state to load")
+        return control
+    }
+
+    func test_piSetup_namesTheFolderItInstallsTo() throws {
+        _ = piSetupControl()
+        let detail = try XCTUnwrap(hostWindow?.contentView)
+        let texts = descendants(of: detail).compactMap { ($0 as? NSTextField)?.stringValue }
+
+        XCTAssertTrue(
+            texts.contains("The zen skill and an extension, in \(PathDisplay.abbreviatingHome(piRoot.path))"),
+            "\(texts)")
+    }
+
+    func test_piSetup_choosingOnInstalls_andOffRemoves() {
+        let control = piSetupControl()
+
+        press(Self.leftKey, on: control)
+
+        XCTAssertEqual(control.selectedIndex, 0)
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: piRoot.appendingPathComponent("skills/zen/SKILL.md").path))
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: piRoot.appendingPathComponent("extensions/zenterm.js").path))
+
+        press(Self.rightKey, on: control)
+
+        XCTAssertEqual(control.selectedIndex, 1)
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: piRoot.appendingPathComponent("skills/zen/SKILL.md").path))
+    }
+
+    func test_piSetup_reselectingOnLeavesANewerBuildUntouched() throws {
+        let later = PiSetupFiles(
+            skill: Data("later skill".utf8), extensionFile: Data("later extension".utf8), build: 20)
+        _ = try PiSetup(configRoot: piRoot, files: later).install()
+        PiCodeSetup.filesOverrideForTesting = PiSetupFiles(
+            skill: Data("pi skill".utf8), extensionFile: Data("pi extension".utf8), build: 10)
+        let control = piSetupControl()
+
+        control.select(0)
+        waitUntil(control.isEnabled, "the Pi setup reselect to land")
+
+        XCTAssertEqual(try Data(contentsOf: piRoot.appendingPathComponent("skills/zen/SKILL.md")), later.skill)
+        XCTAssertEqual(
+            try Data(contentsOf: piRoot.appendingPathComponent("extensions/zenterm.js")), later.extensionFile)
+    }
+
     private func updateButton() throws -> AppButton {
         let detail = try XCTUnwrap(hostWindow?.contentView)
         return try XCTUnwrap(descendants(of: detail).compactMap { $0 as? AppButton }.first { $0.title == "Update" })
@@ -262,8 +319,8 @@ final class SettingsGeneralSectionTests: WindowTestCase {
         control.onTab?()
 
         let detail = try XCTUnwrap(hostWindow?.contentView)
-        let attention = descendants(of: detail).compactMap { $0 as? SegmentedControl }[Segment.attentionToast.rawValue]
-        XCTAssertTrue(KeyboardFocus.isFocused(attention, in: hostWindow))
+        let piSetup = descendants(of: detail).compactMap { $0 as? SegmentedControl }[Segment.piSetup.rawValue]
+        XCTAssertTrue(KeyboardFocus.isFocused(piSetup, in: hostWindow))
     }
 
     func test_claudeSetup_malformedSettingsShowsWhy_andWritesNothing() throws {

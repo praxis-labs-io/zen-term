@@ -9,8 +9,10 @@ enum AgentRules {
     // A launch names an agent by its program (`claude`), a notification by its own words (`Claude Code`).
     static func key(for agentName: String?) -> String? {
         guard let name = agentName?.lowercased(), !name.isEmpty else { return nil }
-        return AgentRoster.knownAgents.first { name.contains($0) }
+        return signalAgents.first { name.contains($0) }
     }
+
+    private static let signalAgents = ["claude", "codex"]
 
     // Claude Code's chat:stash sets the prompt's text aside, and its next submit puts it back.
     static func draftStash(for agentName: String?) -> Chord? {

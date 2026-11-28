@@ -60,6 +60,7 @@
                     ]
                 ),
                 ("Claude Code", [Window.claudeSetUpToast, Window.claudeUpdatedToast]),
+                ("Pi", [Window.piSetUpToast, Window.piUpdatedToast]),
                 (
                     "Agents",
                     [Window.nothingWaitingToast(elsewhere: false), Window.nothingWaitingToast(elsewhere: true)]
@@ -120,6 +121,16 @@
                     "Claude Code failed",
                     Window.claudeSetupFailureToast(
                         title: Window.claudeUpdateFailedTitle, reason: "~/.claude/settings.json isn't valid JSON."),
+                    [], showsClose: true),
+                GallerySection.Row(
+                    label: "Pi offers",
+                    samples: [Window.piSetupOffer(in: "~/.pi/agent"), Window.piUpdateOffer].map {
+                        sticky($0.content, $0.actions(confirmed: {}, declined: {}), showsClose: true)
+                    }),
+                row(
+                    "Pi failed",
+                    Window.piSetupFailureToast(
+                        title: Window.piUpdateFailedTitle, reason: "~/.pi/agent/extensions cannot be written."),
                     [], showsClose: true),
                 row(
                     "Surface failed", Window.surfaceFailureToast,
