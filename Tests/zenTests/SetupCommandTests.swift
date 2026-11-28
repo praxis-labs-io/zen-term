@@ -6,6 +6,7 @@ import XCTest
 final class SetupCommandTests: XCTestCase {
     private var root: URL!
     private let files = ClaudeSetupFiles(skill: Data("skill".utf8), hook: Data("hook".utf8))
+    private let piFiles = PiSetupFiles(skill: Data("skill".utf8), extensionFile: Data("extension".utf8))
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -23,6 +24,10 @@ final class SetupCommandTests: XCTestCase {
         try XCTUnwrap(try Zen.parseAsRoot(["setup", "claude"] + arguments) as? SetupCommands.Claude)
     }
 
+    private func pi(_ arguments: [String] = []) throws -> SetupCommands.PiAgent {
+        try XCTUnwrap(try Zen.parseAsRoot(["setup", "pi"] + arguments) as? SetupCommands.PiAgent)
+    }
+
     func test_setupThenRerunThenRemove() throws {
         XCTAssertEqual(try claude().changes(environment: environment, files: files).count, 3)
         XCTAssertEqual(
@@ -32,6 +37,19 @@ final class SetupCommandTests: XCTestCase {
         XCTAssertEqual(
             try claude(["--remove"]).changes(environment: environment, files: files),
             ["Nothing to remove: zen isn't set up for Claude Code."])
+    }
+
+    func test_piSetupThenRerunThenRemove() throws {
+        let environment = ["PI_CODING_AGENT_DIR": root.path]
+
+        XCTAssertEqual(try pi().changes(environment: environment, files: piFiles).count, 2)
+        XCTAssertEqual(
+            try pi().changes(environment: environment, files: piFiles),
+            ["Nothing to change: zen is set up for Pi."])
+        XCTAssertEqual(try pi(["--remove"]).changes(environment: environment, files: piFiles).count, 2)
+        XCTAssertEqual(
+            try pi(["--remove"]).changes(environment: environment, files: piFiles),
+            ["Nothing to remove: zen isn't set up for Pi."])
     }
 
     func test_aMalformedSettingsFileIsAnAppError() throws {
@@ -45,6 +63,9 @@ final class SetupCommandTests: XCTestCase {
 
     func test_aZenWithoutItsFilesSaysWhereToFindThem() throws {
         XCTAssertThrowsError(try claude().changes(environment: environment, files: nil)) { error in
+            XCTAssertTrue((error as? ZenFailure)?.message.contains("ZenTerm.app/Contents/MacOS/zen") == true)
+        }
+        XCTAssertThrowsError(try pi().changes(environment: environment, files: nil)) { error in
             XCTAssertTrue((error as? ZenFailure)?.message.contains("ZenTerm.app/Contents/MacOS/zen") == true)
         }
     }
