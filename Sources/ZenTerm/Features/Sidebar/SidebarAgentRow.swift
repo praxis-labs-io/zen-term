@@ -56,6 +56,12 @@ extension SidebarAgentItem {
 final class SidebarAgentRow: SidebarJumpRow {
     private let stateGlyph = AgentStateGlyph()
     private var item: SidebarAgentItem?
+    var isShown = false {
+        didSet {
+            guard isShown != oldValue, let item else { return }
+            renderContent(item)
+        }
+    }
     private lazy var heightPin = heightAnchor.constraint(equalToConstant: Self.height)
 
     static let height: CGFloat = ChromeMetrics.Height.xl
@@ -92,15 +98,15 @@ final class SidebarAgentRow: SidebarJumpRow {
 
     private func renderContent(_ item: SidebarAgentItem) {
         stateGlyph.isHidden = !item.showsState
+        let ink: ChromeTheme.InkLevel = isShown ? .normal : .muted
         switch item.role {
         case .agent:
             render(
                 Content(
-                    title: item.summary, subtitle: item.detail, leading: .process(item.process),
+                    title: item.summary, subtitle: item.detail, leading: .process(item.process), ink: ink,
                     leadingOnTitleLine: true, trimsSubtitleDescent: true))
         case .helper, .process:
-            render(
-                Content(title: item.summary, leading: .process(item.process), ink: .subtle, nesting: .underTitle))
+            render(Content(title: item.summary, leading: .process(item.process), ink: ink, nesting: .underTitle))
         }
         pinHeight()
     }

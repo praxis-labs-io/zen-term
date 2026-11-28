@@ -321,6 +321,10 @@ final class SidebarView: NSView, ThemeReapplying {
         if removedFocusedRow { onLeave?() }
     }
 
+    func markShownAgent(_ shown: SurfaceID?) {
+        for (id, row) in agentRows { row.isShown = id == shown }
+    }
+
     private func agentRow(for id: SurfaceID) -> SidebarAgentRow {
         if let row = agentRows[id] { return row }
         let row = SidebarAgentRow { [weak self] in self?.onJump?(id) }

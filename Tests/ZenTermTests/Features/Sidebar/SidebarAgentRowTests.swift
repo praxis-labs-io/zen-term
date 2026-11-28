@@ -46,18 +46,34 @@ final class SidebarAgentRowTests: WindowTestCase {
         return try XCTUnwrap(descendants(row).compactMap { $0 as? NSTextField }.first { $0.stringValue == text })
     }
 
-    func test_theSummary_takesNormalInk_leavingTheStateToTheDot() throws {
+    func test_theSummary_takesInkByWhetherItsPaneIsShown_leavingTheStateToTheDot() throws {
         let row = SidebarAgentRow {}
         for state in [AttentionTone.blocked, .done, .working, .idle] {
             row.render(
                 SidebarAgentItem(
                     id: SurfaceID(raw: 1), state: state, summary: state.accessibilityName, detail: "zen-term",
                     message: nil))
+            row.isShown = false
+            XCTAssertEqual(
+                try summaryLabel(of: row, saying: state.accessibilityName).textColor, Theme.current.chrome.ink(.muted),
+                "a \(state.accessibilityName) agent you are not looking at recedes")
 
+            row.isShown = true
             XCTAssertEqual(
                 try summaryLabel(of: row, saying: state.accessibilityName).textColor, Theme.current.chrome.ink(.normal),
-                "a \(state.accessibilityName) agent's summary takes a state color")
+                "a \(state.accessibilityName) agent you are looking at takes normal ink")
         }
+    }
+
+    func test_aShownHelper_takesNormalInk() throws {
+        let row = SidebarAgentRow {}
+        var item = SidebarAgentItem(id: SurfaceID(raw: 2), state: .working, summary: "review", detail: "", message: nil)
+        item.role = .helper
+        row.render(item)
+        XCTAssertEqual(try summaryLabel(of: row, saying: "review").textColor, Theme.current.chrome.ink(.muted))
+
+        row.isShown = true
+        XCTAssertEqual(try summaryLabel(of: row, saying: "review").textColor, Theme.current.chrome.ink(.normal))
     }
 
     func test_aWorkingAgentsSpinner_drawsInTheWorkingRole_acrossAThemeSwitch() throws {
