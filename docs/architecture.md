@@ -646,7 +646,7 @@ New modal surfaces compose the existing primitives.
   cancels both, and Space never activates a `destructive` `AppButton`.
 - **Input focus** is driven from `becomeFirstResponder` and `controlTextDidEndEditing`;
   a field's `resignFirstResponder` never fires because the field editor is the responder.
-- **Scrolling lists** use a flipped document (`FlippedView`) plus `SlimScroller`, and no
+- **Scrolling lists** are a `FadingScrollView` over a flipped document (`FlippedView`), and no
   horizontal `contentInsets`. `KeyboardFocus.reveal(_:among:)` scrolls to the selection,
   unanimated, padding only the arriving edge.
 - **`Motion.swift` constants are an approved baseline.** Do not re-tune them quietly.
