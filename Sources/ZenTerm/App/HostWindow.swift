@@ -35,7 +35,7 @@ final class HostWindow: NSWindow {
     var hoverCover: NSView? {
         didSet {
             guard hoverCover !== oldValue else { return }
-            contentView?.hoverSuppressionDidChangeInSubtree()
+            contentView?.descendants(ofType: (any HoverSuppressing).self).forEach { $0.hoverCoverDidChange() }
         }
     }
 

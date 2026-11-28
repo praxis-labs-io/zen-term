@@ -106,4 +106,32 @@ final class HoverUnderRestingPointerTests: WindowTestCase {
             window.pointer.x -= 1
         }
     }
+
+    func test_hoverSetByCode_survivesThePointerMovingAgain() throws {
+        let pinned = NavRow(title: "Pinned") {}
+        let pointed = mount(NavRow(title: "Pointed") {})
+        pinned.translatesAutoresizingMaskIntoConstraints = true
+        window.contentView?.addSubview(pinned)
+        pinned.frame = NSRect(x: 20, y: 200, width: 160, height: ChromeMetrics.Height.control)
+        pinned.setHovered(true)
+        try type(.character("a"))
+
+        window.pointer.x += 1
+        pointed.mouseEntered(with: try crossing(.mouseEntered))
+
+        XCTAssertEqual(pinned.layer?.backgroundColor, hover, "the pointer's return wiped hover it never set")
+    }
+
+    func test_aTooltip_comesBackWhenThePointerMovesAgainInsideItsControl() throws {
+        let button = mount(IconButton(symbol: "plus", accessibilityLabel: "New tab") {})
+        button.mouseEntered(with: try crossing(.mouseEntered))
+        try type(.character("a"))
+        XCTAssertNil(TooltipPresenter.shared.tooltipForTesting, "a tooltip shows under a resting pointer")
+
+        window.pointer.x += 1
+        button.mouseMoved(with: try move())
+
+        waitUntil(TooltipPresenter.shared.tooltipForTesting != nil, "the tooltip")
+        TooltipPresenter.shared.dismiss()
+    }
 }

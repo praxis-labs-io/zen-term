@@ -87,10 +87,12 @@ final class ControlState {
         hoverChanged()
     }
 
-    func hoverSuppressionDidChange() {
+    func hoverCoverDidChange() {
         if !isHoverSuppressed { refreshHover() }
         hoverChanged()
     }
+
+    func pointerRestDidChange() { hoverChanged() }
 
     func setKeyboardFocus(_ on: Bool) {
         guard on != hasKeyboardFocus else { return }

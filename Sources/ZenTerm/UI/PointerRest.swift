@@ -23,7 +23,9 @@ enum PointerRest {
 
     private static func restDidChange() {
         MainActor.assumeIsolated {
-            NSApp?.windows.compactMap(\.contentView).forEach { $0.hoverSuppressionDidChangeInSubtree() }
+            NSApp?.windows.compactMap(\.contentView)
+                .flatMap { $0.descendants(ofType: (any HoverSuppressing).self) }
+                .forEach { $0.pointerRestDidChange() }
         }
     }
 

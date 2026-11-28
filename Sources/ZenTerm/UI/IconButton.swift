@@ -93,11 +93,7 @@ final class IconButton: ControlView, ThemeReapplying {
 
     override func focusDidChange() { update() }
 
-    override func mouseEntered(with event: NSEvent) {
-        super.mouseEntered(with: event)
-        guard !isHoverSuppressed else { return }
-        tooltip.show(from: self)
-    }
+    override func pointerDidArrive() { tooltip.show(from: self) }
 
     override func mouseDown(with event: NSEvent) {
         tooltip.hide(from: self)

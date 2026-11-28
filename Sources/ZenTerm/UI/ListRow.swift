@@ -445,11 +445,7 @@ class ListRow: ControlView, ThemeReapplying {
 
     private func hideTooltip() { TooltipPresenter.shared.hide(for: self) }
 
-    override func mouseEntered(with event: NSEvent) {
-        super.mouseEntered(with: event)
-        guard !isHoverSuppressed, onPointerEnter == nil else { return }
-        hoverTooltip?.show(from: self)
-    }
+    override func pointerDidArrive() { hoverTooltip?.show(from: self) }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
