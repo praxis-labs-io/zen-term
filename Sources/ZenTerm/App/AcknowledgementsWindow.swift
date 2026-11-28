@@ -25,8 +25,6 @@ final class AcknowledgementsWindow {
         window.center()
 
         let scroll = FadingScrollView()
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
         scroll.borderType = .noBorder
         scroll.translatesAutoresizingMaskIntoConstraints = true
         scroll.autoresizingMask = [.width, .height]
@@ -62,6 +60,7 @@ final class AcknowledgementsWindow {
         textView?.drawsBackground = true
         textView?.textColor = chrome.ink(.normal)
         textView?.applyThemedEditing()
+        scrollView?.reapplyThemeTree()
     }
 
     private static func notices() -> String {

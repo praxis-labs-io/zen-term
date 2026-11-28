@@ -6,10 +6,14 @@ final class SettingsGeneralSection: SettingsFormSection {
 
     static let claudeSetupKey = "claude-setup"
     static let claudeUpdateKey = "claude-update"
-    private weak var claudeSetupControl: ToggleSwitch?
+    static let piSetupKey = "pi-setup"
+    static let piUpdateKey = "pi-update"
+    private weak var claudeSetupButton: AppButton?
     private weak var claudeUpdateButton: AppButton?
-    private weak var focusBeforeClaudeSetup: NSView?
+    private weak var piSetupButton: AppButton?
+    private weak var piUpdateButton: AppButton?
     private var claudeSetupState: ClaudeSetup.State = .notInstalled
+    private var piSetupState: PiSetup.State = .notInstalled
 
     override func populate() {
         addGroup("Agents") {
@@ -18,9 +22,10 @@ final class SettingsGeneralSection: SettingsFormSection {
                 blurb: "System banner when the app is unfocused", read: { $0.agentNotifications })
             self.addTextRow(
                 key: "agents", caption: "Agent programs",
-                blurb: "claude and codex are built in", placeholder: "pi, gemini",
+                blurb: "claude, codex and pi are built in", placeholder: "gemini, opencode",
                 read: { $0.agents.joined(separator: ", ") })
             self.addClaudeSetupRow()
+            self.addPiSetupRow()
         }
         addGroup("Notifications") {
             self.addSegmentedRow(
@@ -63,15 +68,18 @@ final class SettingsGeneralSection: SettingsFormSection {
     }
 
     private func addClaudeSetupRow() {
-        let caption = "Teach Claude Code to use zen"
-        let control = ToggleSwitch { [weak self] on in self?.applyClaudeSetup(on ? .install : .remove) }
-        control.setAccessibilityLabel(caption)
-        control.isEnabled = false
-        claudeSetupControl = control
+        let button = AppButton(title: "Set up", variant: .muted)
+        button.isKeyboardFocusable = true
+        button.isEnabled = false
+        button.onTap = { [weak self] in
+            guard let self else { return }
+            applyClaudeSetup(claudeSetupState == .notInstalled ? .install : .remove)
+        }
+        claudeSetupButton = button
         addCustomRow(
-            key: Self.claudeSetupKey, caption: caption,
-            description: "The zen skill and a session hook, in \(ClaudeCodeSetup.folderName)", control: control,
-            focusStop: control,
+            key: Self.claudeSetupKey, caption: "Teach Claude Code to use zen",
+            description: "The zen skill and a session hook, in \(ClaudeCodeSetup.folderName)", control: button,
+            focusStop: button,
             width: nil, refresh: {})
         addClaudeUpdateRow()
         ClaudeCodeSetup.refresh { [weak self] in self?.showClaudeSetup($0) }
@@ -98,10 +106,7 @@ final class SettingsGeneralSection: SettingsFormSection {
     }
 
     private func applyClaudeSetup(_ change: ClaudeCodeSetup.Change) {
-        let window = claudeSetupControl?.window
-        let controls: [NSView?] = [claudeSetupControl, claudeUpdateButton]
-        focusBeforeClaudeSetup = controls.compactMap { $0 }.first { KeyboardFocus.isFocused($0, in: window) }
-        claudeSetupControl?.isEnabled = false
+        claudeSetupButton?.isEnabled = false
         claudeUpdateButton?.isEnabled = false
         ClaudeCodeSetup.refresh(applying: change) { [weak self] in self?.showClaudeSetup($0) }
     }
@@ -115,22 +120,80 @@ final class SettingsGeneralSection: SettingsFormSection {
         case .failure(let error):
             row?.showMessage(error.message)
         }
-        claudeSetupControl?.setOn(claudeSetupState != .notInstalled)
-        claudeSetupControl?.isEnabled = true
+        claudeSetupButton?.setTitle(claudeSetupState == .notInstalled ? "Set up" : "Remove")
+        claudeSetupButton?.isEnabled = true
         claudeUpdateButton?.isEnabled = true
         showClaudeUpdate()
-        restoreFocusAfterClaudeSetup()
-    }
-
-    private func restoreFocusAfterClaudeSetup() {
-        guard let focused = focusBeforeClaudeSetup else { return }
-        focusBeforeClaudeSetup = nil
-        let target = focused.isHidden ? claudeSetupControl : focused
-        guard let target, let window = target.window, window.firstResponder === window else { return }
-        window.makeFirstResponder(target)
     }
 
     private static func claudeUpdateDescription(for state: ClaudeSetup.State) -> String? {
+        switch state {
+        case .outdated: "An older version is installed."
+        case .edited: "Your zen setup has changes, and updating replaces them."
+        case .notInstalled, .newer, .current: nil
+        }
+    }
+
+    private func addPiSetupRow() {
+        let button = AppButton(title: "Set up", variant: .muted)
+        button.isKeyboardFocusable = true
+        button.isEnabled = false
+        button.onTap = { [weak self] in
+            guard let self else { return }
+            applyPiSetup(piSetupState == .notInstalled ? .install : .remove)
+        }
+        piSetupButton = button
+        addCustomRow(
+            key: Self.piSetupKey, caption: "Teach Pi to use zen",
+            description: "The zen skill and an extension, in \(PiCodeSetup.folderName)", control: button,
+            focusStop: button,
+            width: nil, refresh: {})
+        addPiUpdateRow()
+        PiCodeSetup.refresh { [weak self] in self?.showPiSetup($0) }
+    }
+
+    private func addPiUpdateRow() {
+        let update = AppButton(title: "Update", variant: .muted)
+        update.isKeyboardFocusable = true
+        update.onTap = { [weak self] in self?.applyPiSetup(.install) }
+        piUpdateButton = update
+        addCustomRow(
+            key: Self.piUpdateKey, caption: "Update zen for Pi", description: "", control: update,
+            focusStop: update, width: nil,
+            refresh: { [weak self] in self?.showPiUpdate() })
+        showPiUpdate()
+    }
+
+    private func showPiUpdate() {
+        let description = Self.piUpdateDescription(for: piSetupState)
+        let row = rowFor(Self.piUpdateKey)
+        row?.setDescription(description ?? "")
+        row?.isHidden = description == nil
+        piUpdateButton?.isHidden = description == nil
+    }
+
+    private func applyPiSetup(_ change: PiCodeSetup.Change) {
+        piSetupButton?.isEnabled = false
+        piUpdateButton?.isEnabled = false
+        PiCodeSetup.refresh(applying: change) { [weak self] in self?.showPiSetup($0) }
+    }
+
+    private func showPiSetup(_ result: Result<PiSetup.State, PiSetupError>) {
+        let row = rowFor(Self.piSetupKey)
+        switch result {
+        case .success(let state):
+            piSetupState = state
+            row?.showMessage(nil)
+        case .failure(let error):
+            row?.showMessage(error.message)
+        }
+        piSetupButton?.setTitle(piSetupState == .notInstalled ? "Set up" : "Remove")
+        piSetupButton?.isEnabled = true
+        piUpdateButton?.isEnabled = true
+        showPiUpdate()
+    }
+
+    private static func piUpdateDescription(for state: PiSetup.State) -> String? {
         switch state {
         case .outdated: "An older version is installed."
         case .edited: "Your zen setup has changes, and updating replaces them."

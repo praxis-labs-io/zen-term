@@ -95,12 +95,3 @@ final class BackdropView: NSView {
 
 /// Flipped so a scroll view opens at the top rather than the bottom.
 final class FlippedView: NSView { override var isFlipped: Bool { true } }
-
-/// Keeps the overlay style even when "Show scroll bars: Always" would force the legacy track.
-final class SlimScroller: NSScroller {
-    override class var isCompatibleWithOverlayScrollers: Bool { true }
-    override var scrollerStyle: NSScroller.Style {
-        get { .overlay }
-        set {}
-    }
-}

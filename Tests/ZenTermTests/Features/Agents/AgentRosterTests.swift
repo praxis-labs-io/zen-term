@@ -53,19 +53,21 @@ final class AgentRosterTests: XCTestCase {
     func test_aNotificationTitle_namesAKnownAgentOrAListedOne() {
         XCTAssertEqual(AgentRoster.agentName(notifying: "Claude Code", listed: []), "claude")
         XCTAssertEqual(AgentRoster.agentName(notifying: "codex", listed: []), "codex")
-        XCTAssertEqual(AgentRoster.agentName(notifying: "Gemini is waiting", listed: ["pi", "gemini"]), "gemini")
+        XCTAssertEqual(AgentRoster.agentName(notifying: "π - app | pi", listed: []), "pi")
+        XCTAssertEqual(AgentRoster.agentName(notifying: "Gemini is waiting", listed: ["gemini"]), "gemini")
     }
 
     func test_aLaunch_namesAKnownOrListedProgram_byItsName() {
         XCTAssertEqual(AgentRoster.agentName(launching: "/opt/bin/claude --resume", listed: []), "claude")
-        XCTAssertEqual(AgentRoster.agentName(launching: "gemini --yolo", listed: ["pi", "gemini"]), "gemini")
+        XCTAssertEqual(AgentRoster.agentName(launching: "pi --session abc", listed: []), "pi")
+        XCTAssertEqual(AgentRoster.agentName(launching: "gemini --yolo", listed: ["gemini"]), "gemini")
         XCTAssertEqual(AgentRoster.agentName(launching: "Gemini", listed: ["gemini"]), "Gemini")
-        XCTAssertNil(AgentRoster.agentName(launching: "vim", listed: ["pi", "gemini"]))
+        XCTAssertNil(AgentRoster.agentName(launching: "vim", listed: ["gemini"]))
     }
 
     func test_aNotificationTitle_namingNoAgent_isNoAgent() {
-        for title in ["", "build", "btop", "make: done", "pipeline finished"] {
-            XCTAssertNil(AgentRoster.agentName(notifying: title, listed: ["pi"]), "\(title) names no agent")
+        for title in ["", "build", "btop", "make: done", "pipeline finished", "Copilot", "co-pi-lot"] {
+            XCTAssertNil(AgentRoster.agentName(notifying: title, listed: []), "\(title) names no agent")
         }
     }
 

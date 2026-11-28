@@ -21,6 +21,13 @@ final class SettingsGeneralSectionTests: WindowTestCase {
             shippedDigests: [
                 ClaudeSetupFiles.digest(of: Data("older".utf8)), ClaudeSetupFiles.digest(of: Data("hook".utf8)),
             ])
+        PiCodeSetup.configRootOverrideForTesting = tempRoot.appendingPathComponent("pi")
+        PiCodeSetup.filesOverrideForTesting = PiSetupFiles(
+            skill: Data("pi skill".utf8), extensionFile: Data("pi extension".utf8),
+            shippedDigests: [
+                PiSetupFiles.digest(of: Data("older pi skill".utf8)),
+                PiSetupFiles.digest(of: Data("pi extension".utf8)),
+            ])
         AppConfig.reload()
     }
 
@@ -30,6 +37,8 @@ final class SettingsGeneralSectionTests: WindowTestCase {
         ConfigReset.toBuiltIn()
         ClaudeCodeSetup.configRootOverrideForTesting = nil
         ClaudeCodeSetup.filesOverrideForTesting = nil
+        PiCodeSetup.configRootOverrideForTesting = nil
+        PiCodeSetup.filesOverrideForTesting = nil
         try? FileManager.default.removeItem(at: tempRoot)
         try super.tearDownWithError()
     }
@@ -70,7 +79,7 @@ final class SettingsGeneralSectionTests: WindowTestCase {
     }
 
     private enum Toggle: Int {
-        case notifications, claudeSetup, keepAwakeDisplay, updates
+        case notifications, keepAwakeDisplay, updates
     }
 
     private func segment(_ which: Segment) -> SegmentedControl {
@@ -86,7 +95,7 @@ final class SettingsGeneralSectionTests: WindowTestCase {
         let segments = descendants(of: detail).compactMap { $0 as? SegmentedControl }
         let toggles = descendants(of: detail).compactMap { $0 as? ToggleSwitch }
         XCTAssertEqual(segments.count, 3, "the two toast rows and battery stop")
-        XCTAssertEqual(toggles.count, 4, "notifications, Claude Code setup, keep the display on, and updates")
+        XCTAssertEqual(toggles.count, 3, "notifications, keep the display on, and updates")
         XCTAssertFalse(toggles[Toggle.keepAwakeDisplay.rawValue].isOn, "the display can sleep by default")
         XCTAssertTrue(toggles[Toggle.notifications.rawValue].isOn, "notifications On")
         XCTAssertEqual(segments[Segment.attentionToast.rawValue].selectedIndex, 0, "attention Off")
@@ -183,10 +192,11 @@ final class SettingsGeneralSectionTests: WindowTestCase {
 
     private var claudeRoot: URL { tempRoot.appendingPathComponent("claude") }
 
-    private func claudeSetupControl() -> ToggleSwitch {
-        let control = toggle(.claudeSetup)
-        waitUntil(control.isEnabled, "the Claude Code setup state to load")
-        return control
+    private func claudeSetupButton() throws -> AppButton {
+        _ = mountSegments()
+        let button = try XCTUnwrap(section?.controlForTesting(SettingsGeneralSection.claudeSetupKey) as? AppButton)
+        waitUntil(button.isEnabled, "the Claude Code setup state to load")
+        return button
     }
 
     private func claudeSetupMessage() -> String? {
@@ -198,20 +208,29 @@ final class SettingsGeneralSectionTests: WindowTestCase {
         control.keyDown(with: space())
     }
 
-    private func flipClaudeSetup(_ control: ToggleSwitch) {
-        flip(control)
-        waitUntil(control.isEnabled, "the Claude Code setup change to land")
+    private func clickSetup(_ button: AppButton, waitingFor description: String) {
+        activate(button)
+        waitUntil(button.isEnabled, description)
     }
 
-    func test_claudeSetup_showsOffWhenNothingIsInstalled() {
-        let control = claudeSetupControl()
+    private func activate(_ button: AppButton, characters: String = "\r", keyCode: UInt16 = 36) {
+        XCTAssertTrue(hostWindow?.makeFirstResponder(button) == true)
+        button.keyDown(
+            with: NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: hostWindow?.windowNumber ?? 0, context: nil, characters: characters,
+                charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode)!)
+    }
 
-        XCTAssertFalse(control.isOn)
+    func test_claudeSetup_showsSetUpWhenNothingIsInstalled() throws {
+        let button = try claudeSetupButton()
+
+        XCTAssertEqual(button.title, "Set up")
         XCTAssertNil(claudeSetupMessage())
     }
 
     func test_claudeSetup_namesTheFolderItInstallsTo() throws {
-        _ = claudeSetupControl()
+        _ = try claudeSetupButton()
         let detail = try XCTUnwrap(hostWindow?.contentView)
 
         let texts = descendants(of: detail).compactMap { ($0 as? NSTextField)?.stringValue }
@@ -221,51 +240,164 @@ final class SettingsGeneralSectionTests: WindowTestCase {
             "\(texts)")
     }
 
-    func test_claudeSetup_keepsKeyboardFocusThroughTheChange() {
-        let control = claudeSetupControl()
+    func test_claudeSetup_setUpInstalls_andRemoveUninstalls() throws {
+        let button = try claudeSetupButton()
 
-        flipClaudeSetup(control)
+        clickSetup(button, waitingFor: "the Claude Code setup to install")
 
-        XCTAssertTrue(KeyboardFocus.isFocused(control, in: hostWindow), "focus fell to nothing")
-        XCTAssertEqual(control.accessibilityLabel(), "Teach Claude Code to use zen")
-    }
-
-    func test_claudeSetup_choosingOnInstalls_andOffRemoves() {
-        let control = claudeSetupControl()
-
-        flipClaudeSetup(control)
-
-        XCTAssertTrue(control.isOn)
+        XCTAssertEqual(button.title, "Remove")
         XCTAssertTrue(
             FileManager.default.fileExists(atPath: claudeRoot.appendingPathComponent("skills/zen/SKILL.md").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: claudeRoot.appendingPathComponent("settings.json").path))
 
-        flipClaudeSetup(control)
+        clickSetup(button, waitingFor: "the Claude Code setup to be removed")
 
-        XCTAssertFalse(control.isOn)
+        XCTAssertEqual(button.title, "Set up")
         XCTAssertFalse(
             FileManager.default.fileExists(atPath: claudeRoot.appendingPathComponent("skills/zen/SKILL.md").path))
     }
 
-    private func updateButton() throws -> AppButton {
+    private var piRoot: URL { tempRoot.appendingPathComponent("pi") }
+
+    private func piSetupButton() throws -> AppButton {
+        _ = mountSegments()
+        let button = try XCTUnwrap(section?.controlForTesting(SettingsGeneralSection.piSetupKey) as? AppButton)
+        waitUntil(button.isEnabled, "the Pi setup state to load")
+        return button
+    }
+
+    private func piSetupMessage() -> String? {
+        section?.rowFor(SettingsGeneralSection.piSetupKey)?.renderedMessageForTesting
+    }
+
+    func test_piSetup_namesTheFolderItInstallsTo() throws {
+        _ = try piSetupButton()
         let detail = try XCTUnwrap(hostWindow?.contentView)
-        return try XCTUnwrap(descendants(of: detail).compactMap { $0 as? AppButton }.first { $0.title == "Update" })
+        let texts = descendants(of: detail).compactMap { ($0 as? NSTextField)?.stringValue }
+
+        XCTAssertTrue(
+            texts.contains("The zen skill and an extension, in \(PathDisplay.abbreviatingHome(piRoot.path))"),
+            "\(texts)")
+    }
+
+    func test_piSetup_setUpInstalls_andRemoveUninstalls() throws {
+        let button = try piSetupButton()
+
+        activate(button, characters: " ", keyCode: 49)
+        waitUntil(button.isEnabled, "the Pi setup to install")
+
+        XCTAssertEqual(button.title, "Remove")
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: piRoot.appendingPathComponent("skills/zen/SKILL.md").path))
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: piRoot.appendingPathComponent("extensions/zenterm.js").path))
+
+        clickSetup(button, waitingFor: "the Pi setup to be removed")
+
+        XCTAssertEqual(button.title, "Set up")
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: piRoot.appendingPathComponent("skills/zen/SKILL.md").path))
+    }
+
+    func test_piSetup_newerBuildShowsRemoveWithoutChangingIt() throws {
+        let later = PiSetupFiles(
+            skill: Data("later skill".utf8), extensionFile: Data("later extension".utf8), build: 20)
+        _ = try PiSetup(configRoot: piRoot, files: later).install()
+        PiCodeSetup.filesOverrideForTesting = PiSetupFiles(
+            skill: Data("pi skill".utf8), extensionFile: Data("pi extension".utf8), build: 10)
+        let button = try piSetupButton()
+
+        XCTAssertEqual(button.title, "Remove")
+        XCTAssertEqual(try Data(contentsOf: piRoot.appendingPathComponent("skills/zen/SKILL.md")), later.skill)
+        XCTAssertEqual(
+            try Data(contentsOf: piRoot.appendingPathComponent("extensions/zenterm.js")), later.extensionFile)
+    }
+
+    private func claudeUpdateButton() throws -> AppButton {
+        try XCTUnwrap(section?.controlForTesting(SettingsGeneralSection.claudeUpdateKey) as? AppButton)
+    }
+
+    private func piUpdateButton() throws -> AppButton {
+        try XCTUnwrap(section?.controlForTesting(SettingsGeneralSection.piUpdateKey) as? AppButton)
     }
 
     private var updateRow: LayoutRow? { section?.rowFor(SettingsGeneralSection.claudeUpdateKey) }
+    private var piUpdateRow: LayoutRow? { section?.rowFor(SettingsGeneralSection.piUpdateKey) }
 
     private func updateRowTexts() -> [String] {
         updateRow.map { descendants(of: $0).compactMap { ($0 as? NSTextField)?.stringValue } } ?? []
+    }
+
+    private func piUpdateRowTexts() -> [String] {
+        piUpdateRow.map { descendants(of: $0).compactMap { ($0 as? NSTextField)?.stringValue } } ?? []
     }
 
     private func installedSkill() throws -> Data {
         try Data(contentsOf: claudeRoot.appendingPathComponent("skills/zen/SKILL.md"))
     }
 
+    private func installedPiSkill() throws -> Data {
+        try Data(contentsOf: piRoot.appendingPathComponent("skills/zen/SKILL.md"))
+    }
+
     private func clickUpdate() throws {
-        let update = try updateButton()
-        update.performClick(nil)
+        let update = try claudeUpdateButton()
+        activate(update)
         waitUntil(update.isHidden && update.isEnabled, "the update to land")
+    }
+
+    private func clickPiUpdate() throws {
+        let update = try piUpdateButton()
+        activate(update)
+        waitUntil(update.isHidden && update.isEnabled, "the Pi update to land")
+    }
+
+    func test_piSetup_anEditedInstallIsReplacedByUpdate() throws {
+        _ = try PiSetup(
+            configRoot: piRoot,
+            files: PiSetupFiles(skill: Data("mine".utf8), extensionFile: Data("pi extension".utf8))
+        ).install()
+        let button = try piSetupButton()
+
+        XCTAssertEqual(button.title, "Remove")
+        XCTAssertEqual(piUpdateRow?.isHidden, false)
+        XCTAssertTrue(piUpdateRowTexts().contains("Your zen setup has changes, and updating replaces them."))
+
+        try clickPiUpdate()
+
+        XCTAssertEqual(piUpdateRow?.isHidden, true)
+        XCTAssertEqual(button.title, "Remove")
+        XCTAssertEqual(try installedPiSkill(), Data("pi skill".utf8))
+    }
+
+    func test_piSetup_anOlderInstallIsUpdatedByUpdate() throws {
+        _ = try PiSetup(
+            configRoot: piRoot,
+            files: PiSetupFiles(skill: Data("older pi skill".utf8), extensionFile: Data("pi extension".utf8))
+        ).install()
+        _ = try piSetupButton()
+
+        XCTAssertEqual(piUpdateRow?.isHidden, false)
+        XCTAssertTrue(piUpdateRowTexts().contains("An older version is installed."))
+
+        try clickPiUpdate()
+
+        XCTAssertEqual(piUpdateRow?.isHidden, true)
+        XCTAssertEqual(try installedPiSkill(), Data("pi skill".utf8))
+    }
+
+    func test_piSetup_installFailureShowsWhy_andWritesNothing() throws {
+        let skills = piRoot.appendingPathComponent("skills/zen")
+        try FileManager.default.createDirectory(at: skills, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: skills.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: skills.path) }
+        let button = try piSetupButton()
+
+        clickSetup(button, waitingFor: "the Pi setup failure to land")
+
+        XCTAssertEqual(button.title, "Set up")
+        XCTAssertNotNil(piSetupMessage())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: piRoot.appendingPathComponent("extensions").path))
     }
 
     private func installOlder() throws {
@@ -274,14 +406,14 @@ final class SettingsGeneralSectionTests: WindowTestCase {
     }
 
     func test_claudeSetup_offersNoUpdateWhenNothingIsInstalledOrItIsCurrent() throws {
-        let control = claudeSetupControl()
+        let button = try claudeSetupButton()
         XCTAssertEqual(updateRow?.isHidden, true)
 
-        flipClaudeSetup(control)
+        clickSetup(button, waitingFor: "the Claude Code setup to install")
 
-        XCTAssertTrue(control.isOn)
+        XCTAssertEqual(button.title, "Remove")
         XCTAssertEqual(updateRow?.isHidden, true)
-        XCTAssertTrue(try updateButton().isHidden)
+        XCTAssertTrue(try claudeUpdateButton().isHidden)
     }
 
     func test_claudeSetup_anEditedInstallIsReplacedByUpdate() throws {
@@ -289,21 +421,22 @@ final class SettingsGeneralSectionTests: WindowTestCase {
             configRoot: claudeRoot, files: ClaudeSetupFiles(skill: Data("mine".utf8), hook: Data("hook".utf8))
         )
         .install()
-        let control = claudeSetupControl()
+        let button = try claudeSetupButton()
 
+        XCTAssertEqual(button.title, "Remove")
         XCTAssertEqual(updateRow?.isHidden, false)
         XCTAssertTrue(updateRowTexts().contains("Your zen setup has changes, and updating replaces them."))
 
         try clickUpdate()
 
         XCTAssertEqual(updateRow?.isHidden, true)
-        XCTAssertTrue(control.isOn)
+        XCTAssertEqual(button.title, "Remove")
         XCTAssertEqual(try installedSkill(), Data("skill".utf8))
     }
 
     func test_claudeSetup_anOlderInstallIsUpdatedByUpdate() throws {
         try installOlder()
-        _ = claudeSetupControl()
+        _ = try claudeSetupButton()
 
         XCTAssertEqual(updateRow?.isHidden, false)
         XCTAssertTrue(updateRowTexts().contains("An older version is installed."))
@@ -314,30 +447,39 @@ final class SettingsGeneralSectionTests: WindowTestCase {
         XCTAssertEqual(try installedSkill(), Data("skill".utf8))
     }
 
+    func test_claudeSetup_newerBuildShowsRemoveWithoutChangingIt() throws {
+        let later = ClaudeSetupFiles(skill: Data("later skill".utf8), hook: Data("later hook".utf8), build: 20)
+        _ = try ClaudeSetup(configRoot: claudeRoot, files: later).install()
+        ClaudeCodeSetup.filesOverrideForTesting = ClaudeSetupFiles(
+            skill: Data("skill".utf8), hook: Data("hook".utf8), build: 10)
+        let button = try claudeSetupButton()
+
+        XCTAssertEqual(button.title, "Remove")
+        XCTAssertEqual(updateRow?.isHidden, true)
+        XCTAssertEqual(try installedSkill(), later.skill)
+    }
+
     func test_claudeSetup_tabSkipsTheUpdateRowOnceUpdated() throws {
         try installOlder()
-        let control = claudeSetupControl()
-        hostWindow?.makeFirstResponder(control)
-        control.onTab?()
-        XCTAssertTrue(KeyboardFocus.isFocused(try updateButton(), in: hostWindow))
+        let button = try claudeSetupButton()
+        activate(button, characters: "\t", keyCode: 48)
+        XCTAssertTrue(KeyboardFocus.isFocused(try claudeUpdateButton(), in: hostWindow))
 
         try clickUpdate()
-        hostWindow?.makeFirstResponder(control)
-        control.onTab?()
+        activate(button, characters: "\t", keyCode: 48)
 
-        let detail = try XCTUnwrap(hostWindow?.contentView)
-        let attention = descendants(of: detail).compactMap { $0 as? SegmentedControl }[Segment.attentionToast.rawValue]
-        XCTAssertTrue(KeyboardFocus.isFocused(attention, in: hostWindow))
+        let piSetup = try XCTUnwrap(section?.controlForTesting(SettingsGeneralSection.piSetupKey) as? AppButton)
+        XCTAssertTrue(KeyboardFocus.isFocused(piSetup, in: hostWindow))
     }
 
     func test_claudeSetup_malformedSettingsShowsWhy_andWritesNothing() throws {
         try FileManager.default.createDirectory(at: claudeRoot, withIntermediateDirectories: true)
         try Data("{".utf8).write(to: claudeRoot.appendingPathComponent("settings.json"))
-        let control = claudeSetupControl()
+        let button = try claudeSetupButton()
 
-        flipClaudeSetup(control)
+        clickSetup(button, waitingFor: "the Claude Code setup failure to land")
 
-        XCTAssertFalse(control.isOn)
+        XCTAssertEqual(button.title, "Set up")
         XCTAssertTrue(claudeSetupMessage()?.contains("settings.json") == true, "got: \(claudeSetupMessage() ?? "nil")")
         XCTAssertFalse(FileManager.default.fileExists(atPath: claudeRoot.appendingPathComponent("skills").path))
     }

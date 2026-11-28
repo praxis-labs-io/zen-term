@@ -139,9 +139,6 @@ final class SidebarView: NSView, ThemeReapplying {
         scroll.contentView = clip
         scroll.documentView = content
         scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.scrollerStyle = .overlay
         scroll.translatesAutoresizingMaskIntoConstraints = false
         content.translatesAutoresizingMaskIntoConstraints = false
         addSubview(scroll)

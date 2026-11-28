@@ -1,0 +1,63 @@
+import CryptoKit
+import Foundation
+
+/// The zen skill and Pi extension, as `PiSetup` writes them.
+public struct PiSetupFiles: Equatable, Sendable {
+    static let bundleName = "ZenTerm_AgentSetup"
+    static let shippedDigestsFileName = "shipped-digests.txt"
+
+    public let skill: Data
+    public let extensionFile: Data
+    /// The SHA-256 hex digest of every skill and extension a build has shipped.
+    public let shippedDigests: Set<String>
+    /// The `CFBundleVersion` of the app that ships these copies; nil for a build from source.
+    public let build: Int?
+
+    public init(skill: Data, extensionFile: Data, shippedDigests: Set<String> = [], build: Int? = nil) {
+        self.skill = skill
+        self.extensionFile = extensionFile
+        self.shippedDigests = shippedDigests
+        self.build = build
+    }
+
+    /// Names this pair of files: equal only for builds that ship the same skill and extension.
+    public var version: String {
+        Self.digest(of: Data((Self.digest(of: skill) + Self.digest(of: extensionFile)).utf8))
+    }
+
+    static func digest(of data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    func isShipped(_ data: Data) -> Bool {
+        shippedDigests.contains(Self.digest(of: data))
+    }
+
+    /// Reads the copies shipped beside `executable`, following a symlink to it; nil when none are there.
+    public static func bundled(beside executable: URL? = Bundle.main.executableURL) -> PiSetupFiles? {
+        guard let folder = executable?.resolvingSymlinksInPath().deletingLastPathComponent() else { return nil }
+        let contents = folder.deletingLastPathComponent()
+        let candidates = [
+            contents.appendingPathComponent("Resources/\(bundleName).bundle"),
+            folder.appendingPathComponent("\(bundleName).bundle"),
+        ]
+        for candidate in candidates {
+            guard let resources = Bundle(url: candidate)?.resourceURL?.appendingPathComponent("Pi"),
+                let skill = try? Data(contentsOf: resources.appendingPathComponent("SKILL.md")),
+                let extensionFile = try? Data(contentsOf: resources.appendingPathComponent(PiSetup.extensionFileName)),
+                let digests = try? String(
+                    contentsOf: resources.appendingPathComponent(shippedDigestsFileName), encoding: .utf8)
+            else { continue }
+            let shipped = Set(
+                digests.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) })
+            return PiSetupFiles(
+                skill: skill, extensionFile: extensionFile, shippedDigests: shipped, build: build(of: contents))
+        }
+        return nil
+    }
+
+    private static func build(of contents: URL) -> Int? {
+        let info = NSDictionary(contentsOf: contents.appendingPathComponent("Info.plist"))
+        return (info?["CFBundleVersion"] as? String).flatMap { Int($0) }
+    }
+}
