@@ -60,6 +60,7 @@ final class SidebarAgentRow: SidebarJumpRow {
         didSet {
             guard isShown != oldValue, let item else { return }
             renderContent(item)
+            announce(item)
         }
     }
     private lazy var heightPin = heightAnchor.constraint(equalToConstant: Self.height)

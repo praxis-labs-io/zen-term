@@ -65,6 +65,20 @@ final class SidebarAgentRowTests: WindowTestCase {
         }
     }
 
+    func test_markingARowShown_keepsItsMessageInTheSpokenLabel() {
+        let row = SidebarAgentRow {}
+        row.render(
+            SidebarAgentItem(
+                id: SurfaceID(raw: 3), state: .blocked, summary: "fix tests", detail: "zen-term",
+                message: "Waiting for approval"))
+
+        row.isShown = true
+        XCTAssertEqual(row.accessibilityLabel(), "fix tests, Waiting for approval")
+
+        row.isShown = false
+        XCTAssertEqual(row.accessibilityLabel(), "fix tests, Waiting for approval")
+    }
+
     func test_aShownHelper_takesNormalInk() throws {
         let row = SidebarAgentRow {}
         var item = SidebarAgentItem(id: SurfaceID(raw: 2), state: .working, summary: "review", detail: "", message: nil)
