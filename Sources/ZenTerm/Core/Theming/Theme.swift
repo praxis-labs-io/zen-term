@@ -7,7 +7,7 @@ enum Theme {
         fontSize: GeneralConfig.builtIn.fontSize,
         background: rgb(0x0a0d14),
         foreground: rgb(0xdce3ee),
-        cursor: rgb(0x6e9bff),
+        cursor: rgb(0x6ee6b8),
         selectionBackground: rgb(0x1c2536),
         ansi: [
             rgb(0x161b26), rgb(0xf2707a), rgb(0x6ee6b8), rgb(0xebc17a),
@@ -17,8 +17,10 @@ enum Theme {
         ]
     )
 
-    static let builtIn = AppTheme(
-        terminal: zenInk, chrome: ChromeThemeDeriver.derive(from: zenInk))
+    /// Kept equal to `accent-color` in `Themes/zen-ink.ghostty`, which `ThemeCatalogTests` locks.
+    static let zenInkAccent = AccentSlot.green
+
+    static let builtIn = AppTheme(terminal: zenInk, themeAccent: zenInkAccent)
 
     static private(set) var current: AppTheme = builtIn
 

@@ -34,6 +34,14 @@ final class ReferenceConfigTests: XCTestCase {
         XCTAssertEqual(terminal.ansi, expected.ansi)
     }
 
+    func test_referenceTheme_picksTheSameAccentAsTheBundledDefault() throws {
+        let reference = docsConfig.appendingPathComponent("themes").appendingPathComponent(
+            ThemeCatalog.defaultThemeName)
+        XCTAssertEqual(
+            GhosttyThemeParser.accentSlot(in: try String(contentsOf: reference, encoding: .utf8)),
+            Theme.zenInkAccent)
+    }
+
     func test_referenceTheme_namesTheSameColorschemeAsTheBundledDefault() throws {
         let bundled = try XCTUnwrap(ThemeCatalog.bundledURL(for: ThemeCatalog.defaultThemeName))
         let reference =

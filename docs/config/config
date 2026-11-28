@@ -35,7 +35,8 @@
 #
 # The names are the usual ANSI hues, so what you get is whatever your theme put in
 # that slot: on Zen Ink, magenta is #b58cff. Settings → Appearance → Accent
-# color shows each one's swatch and hex. Unset → blue (palette 4).
+# color shows each one's swatch and hex. Unset → the theme's own `accent-color`,
+# else blue (palette 4). Zen Ink's is green.
 #
 #   black    red    green    yellow    blue    magenta    cyan    white
 #   and a bright- variant of each (bright-red, bright-cyan, …)

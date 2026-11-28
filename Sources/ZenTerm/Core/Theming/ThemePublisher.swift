@@ -62,15 +62,10 @@ enum ThemePublisher {
 
     // A second read, because `GhosttyThemeParser` drops the key as unknown.
     static func nvimColorscheme(inThemeAt url: URL) -> String? {
-        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-        for rawLine in text.split(whereSeparator: \.isNewline) {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            guard !line.hasPrefix("#"), let equals = line.firstIndex(of: "=") else { continue }
-            guard line[..<equals].trimmingCharacters(in: .whitespaces) == "nvim-colorscheme" else { continue }
-            let value = line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces)
-            return value.isEmpty ? nil : value
-        }
-        return nil
+        guard let text = try? String(contentsOf: url, encoding: .utf8),
+            let value = GhosttyThemeParser.entries(text).first(where: { $0.key == "nvim-colorscheme" })?.value
+        else { return nil }
+        return value.isEmpty ? nil : value
     }
 
     private static func write(_ payload: Payload, to url: URL) {

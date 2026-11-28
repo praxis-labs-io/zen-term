@@ -115,6 +115,20 @@ final class SettingsAccentPickerTests: WindowTestCase {
         XCTAssertNotEqual(after.note, before.note)
     }
 
+    func test_theDefaultRow_showsTheActiveThemesOwnAccent() throws {
+        let themes = tempRoot.appendingPathComponent("themes", isDirectory: true)
+        try FileManager.default.createDirectory(at: themes, withIntermediateDirectories: true)
+        try "palette = 5=#ff00ff\naccent-color = magenta\n".write(
+            to: themes.appendingPathComponent("magentish"), atomically: true, encoding: .utf8)
+        try "theme = magentish\n".write(
+            to: tempRoot.appendingPathComponent("config"), atomically: true, encoding: .utf8)
+        AppConfig.reload()
+
+        let dropdown = mountAccentDropdown()
+
+        XCTAssertEqual(dropdown.itemsForTesting[0].note, "#ff00ff")
+    }
+
     func test_everyRowCarriesItsSwatchAndHex() {
         let dropdown = mountAccentDropdown()
         let items = dropdown.itemsForTesting
@@ -123,8 +137,8 @@ final class SettingsAccentPickerTests: WindowTestCase {
         XCTAssertTrue(items.allSatisfy { $0.swatch != nil })
         XCTAssertEqual(
             items[0].note,
-            Theme.current.terminal.ansi[AccentSlot.themeDefault.ansiIndex].hex,
-            "the default row's swatch has drifted off themeDefault")
+            Theme.current.terminal.ansi[Theme.zenInkAccent.ansiIndex].hex,
+            "the default row's swatch has drifted off Zen Ink's own accent")
         XCTAssertEqual(
             items[1 + AccentSlot.brightCyan.ansiIndex].note, Theme.current.terminal.ansi[14].hex)
         XCTAssertEqual(items.first { $0.title == "Bright cyan" }?.group, "Bright")

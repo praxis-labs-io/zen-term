@@ -997,9 +997,10 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
 ### Theming
 
 `ChromeThemeDeriver` maps ANSI slots onto chrome roles (info ansi[4], warning ansi[3],
-destructive ansi[1], accent ansi[4], working ansi[3], done ansi[4], blocked ansi[1], positive ansi[2], cursor the accent, painted back onto the terminal cursor).
-Sixty-six themes ship; a user file shadows a bundled one. `accent-color` repoints
-`accent`, and the search highlight when the theme sets no search colors. The usage rules are in `docs/design-system.md`.
+destructive ansi[1], accent the theme's slot, working ansi[3], done ansi[4], blocked ansi[1], positive ansi[2], cursor the accent, painted back onto the terminal cursor).
+Sixty-six themes ship; a user file shadows a bundled one. A theme file's `accent-color`
+names its slot (unset: ansi[4]; Zen Ink: ansi[2], kept in `Theme.zenInkAccent`). The same
+key in `config` overrides it, and moves the search highlight when the theme sets no search colors. The usage rules are in `docs/design-system.md`.
 `onAccent` is whichever of background and foreground has the higher WCAG contrast with `accent`.
 
 - **Ink levels** `faint` 0.35, `muted` 0.5, `subtle` 0.7, `normal` 1.0, lifted by

@@ -1,3 +1,4 @@
+import AppLog
 import CoreGraphics
 import TerminalKit
 
@@ -16,13 +17,7 @@ enum GhosttyThemeParser {
         var searchSelectedForeground: TerminalColor?
         var searchSelectedBackground: TerminalColor?
 
-        for rawLine in text.split(whereSeparator: \.isNewline) {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            guard !line.isEmpty, !line.hasPrefix("#"), let equals = line.firstIndex(of: "=") else {
-                continue
-            }
-            let key = line[..<equals].trimmingCharacters(in: .whitespaces)
-            let value = line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces)
+        for (key, value) in entries(text) {
             switch key {
             case "background": if let color = TerminalColor(hex: value) { background = color }
             case "foreground": if let color = TerminalColor(hex: value) { foreground = color }
@@ -60,5 +55,23 @@ enum GhosttyThemeParser {
             searchForeground: searchForeground, searchBackground: searchBackground,
             searchSelectedForeground: searchSelectedForeground,
             searchSelectedBackground: searchSelectedBackground)
+    }
+
+    static func accentSlot(in text: String) -> AccentSlot? {
+        guard let value = entries(text).last(where: { $0.key == "accent-color" })?.value else { return nil }
+        if let slot = AccentSlot(rawValue: value.lowercased()) { return slot }
+        Log.warning("GhosttyThemeParser: `accent-color` got `\(value)`, using default", category: .config)
+        return nil
+    }
+
+    static func entries(_ text: String) -> [(key: String, value: String)] {
+        text.split(whereSeparator: \.isNewline).compactMap { rawLine in
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty, !line.hasPrefix("#"), let equals = line.firstIndex(of: "=") else { return nil }
+            return (
+                line[..<equals].trimmingCharacters(in: .whitespaces),
+                line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces)
+            )
+        }
     }
 }

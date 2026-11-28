@@ -151,9 +151,9 @@ final class SettingsAppearanceSection: SettingsFormSection {
     }
 
     private func accentItems(selected: Int) -> [DropdownItem] {
-        let terminal = Theme.current.terminal
+        let theme = Theme.current
         return Self.accentSlots.enumerated().map { index, slot in
-            let resolved = (slot ?? .themeDefault).color(in: terminal)
+            let resolved = (slot ?? theme.themeAccent).color(in: theme.terminal)
             return DropdownItem(
                 title: slot?.displayName ?? "Theme default",
                 group: slot.map { $0.isBright ? "Bright" : "Normal" },
