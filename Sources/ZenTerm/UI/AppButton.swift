@@ -145,9 +145,11 @@ final class AppButton: NSButton, HoverSuppressing {
     var isHoverSuppressed: Bool { controlState.isHoverSuppressed }
     func setHoverSuppressed(_ suppressed: Bool) { controlState.setHoverSuppressed(suppressed) }
     func hoverCoverDidChange() { controlState.hoverCoverDidChange() }
+    func pointerRestDidChange() { controlState.pointerRestDidChange() }
     func refreshHover() { controlState.refreshHover() }
 
     override func mouseEntered(with event: NSEvent) { controlState.pointerEntered() }
+    override func mouseMoved(with event: NSEvent) { controlState.pointerMoved() }
     override func mouseExited(with event: NSEvent) { controlState.pointerExited() }
     override func resetCursorRects() {
         if isEnabled { addCursorRect(bounds, cursor: .pointingHand) }

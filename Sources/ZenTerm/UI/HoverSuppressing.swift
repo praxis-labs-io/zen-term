@@ -6,6 +6,8 @@ protocol HoverSuppressing: NSView {
     var isHoverSuppressed: Bool { get }
     func setHoverSuppressed(_ suppressed: Bool)
     func hoverCoverDidChange()
+    // Only redraws: hover is still the pointer's, and some is set by code that re-deriving it from the pointer would wipe.
+    func pointerRestDidChange()
     // A row that moves under a still cursor never gets `mouseExited`, so hover sticks on every row that passed under it.
     func refreshHover()
 }

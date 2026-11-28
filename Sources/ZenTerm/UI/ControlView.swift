@@ -14,6 +14,7 @@ class ControlView: NSView, HoverSuppressing {
 
     func hoverDidChange() {}
     func focusDidChange() {}
+    func pointerDidArrive() {}
 
     func setHovered(_ on: Bool) { state.setHovered(on) }
     func setKeyboardFocus(_ on: Bool) { state.setKeyboardFocus(on) }
@@ -21,6 +22,12 @@ class ControlView: NSView, HoverSuppressing {
 
     func setHoverSuppressed(_ suppressed: Bool) { state.setHoverSuppressed(suppressed) }
     func hoverCoverDidChange() { state.hoverCoverDidChange() }
+
+    func pointerRestDidChange() {
+        state.pointerRestDidChange()
+        if showsHover { pointerDidArrive() }
+    }
+
     func easeFill(_ color: NSColor, from start: CGColor? = nil) { state.easeFill(color, from: start) }
     func snapFill(_ color: NSColor) { state.snapFill(color) }
     func showFocusRing(_ shown: Bool) { state.showFocusRing(shown) }
@@ -30,7 +37,12 @@ class ControlView: NSView, HoverSuppressing {
         state.updateTrackingArea()
     }
 
-    override func mouseEntered(with event: NSEvent) { state.pointerEntered() }
+    override func mouseEntered(with event: NSEvent) {
+        state.pointerEntered()
+        if showsHover { pointerDidArrive() }
+    }
+
+    override func mouseMoved(with event: NSEvent) { state.pointerMoved() }
     override func mouseExited(with event: NSEvent) { state.pointerExited() }
 
     override func viewDidHide() {

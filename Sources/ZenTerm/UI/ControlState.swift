@@ -13,7 +13,7 @@ final class ControlState {
     private(set) var hasKeyboardFocus = false
     private var isOwnerSuppressed = false
 
-    var isHoverSuppressed: Bool { isOwnerSuppressed || isUnderHoverCover }
+    var isHoverSuppressed: Bool { isOwnerSuppressed || isUnderHoverCover || PointerRest.isResting }
     var showsHover: Bool { isHovered && !isHoverSuppressed }
 
     // A popover opened from inside the cover mounts on the content view, above the cover rather than in it.
@@ -47,16 +47,21 @@ final class ControlState {
     func updateTrackingArea() {
         if let trackingArea { host.removeTrackingArea(trackingArea) }
         let area = NSTrackingArea(
-            rect: host.bounds, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: host)
+            rect: host.bounds, options: [.mouseEnteredAndExited, .mouseMoved, .activeInActiveApp, .inVisibleRect],
+            owner: host)
         host.addTrackingArea(area)
         trackingArea = area
         if hoverFollowsPointer, host.window?.isKeyWindow == true, !host.pointerIsInside { setHovered(false) }
     }
 
     func pointerEntered() {
+        _ = PointerRest.claimPointerMove()
         hoverFollowsPointer = true
         setHovered(true)
     }
+
+    // A pointer that rests inside a control ends its rest without leaving it, so no `mouseEntered` says so.
+    func pointerMoved() { _ = PointerRest.claimPointerMove() }
 
     func pointerExited() { setHovered(false) }
 
@@ -86,6 +91,8 @@ final class ControlState {
         if !isHoverSuppressed { refreshHover() }
         hoverChanged()
     }
+
+    func pointerRestDidChange() { hoverChanged() }
 
     func setKeyboardFocus(_ on: Bool) {
         guard on != hasKeyboardFocus else { return }
