@@ -24,6 +24,7 @@ struct ChromeTheme: Equatable {
     let floatRaised: TerminalColor
     let modalRaised: TerminalColor
     let chipRaised: TerminalColor
+    // Lifts fills and tints only; above `1 / inkBoost` a level clamps to opaque.
     static let inkBoost: CGFloat = 1.15
 
     enum InkLevel: CaseIterable {
@@ -34,7 +35,7 @@ struct ChromeTheme: Equatable {
 
         var alpha: CGFloat {
             switch self {
-            case .faint: return 0.4
+            case .faint: return 0.41
             case .muted: return 0.53
             case .subtle: return 0.725
             case .normal: return 1
@@ -64,6 +65,11 @@ struct ChromeTheme: Equatable {
 
     func fill(_ level: FillLevel) -> NSColor {
         fill(alpha: level.alpha)
+    }
+
+    func fill(_ level: FillLevel, over base: FillLevel) -> NSColor {
+        let top = fill(level).alphaComponent
+        return fill(level).withAlphaComponent(top + fill(base).alphaComponent * (1 - top))
     }
 
     static let hairline: CGFloat = 0.08

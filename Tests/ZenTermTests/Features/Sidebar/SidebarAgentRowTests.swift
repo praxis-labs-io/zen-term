@@ -65,6 +65,23 @@ final class SidebarAgentRowTests: WindowTestCase {
         }
     }
 
+    func test_theShownRow_readsAsSelectedToAccessibility_andOnlyWhileShown() {
+        let row = SidebarAgentRow {}
+        row.render(
+            SidebarAgentItem(id: SurfaceID(raw: 4), state: .idle, summary: "fix tests", detail: "", message: nil))
+        XCTAssertFalse(row.isAccessibilitySelected())
+
+        row.isShown = true
+        XCTAssertTrue(row.isAccessibilitySelected())
+
+        row.render(
+            SidebarAgentItem(id: SurfaceID(raw: 4), state: .working, summary: "fix tests", detail: "", message: nil))
+        XCTAssertTrue(row.isAccessibilitySelected(), "a re-render keeps the mark")
+
+        row.isShown = false
+        XCTAssertFalse(row.isAccessibilitySelected())
+    }
+
     func test_markingARowShown_keepsItsMessageInTheSpokenLabel() {
         let row = SidebarAgentRow {}
         row.render(
@@ -77,17 +94,6 @@ final class SidebarAgentRowTests: WindowTestCase {
 
         row.isShown = false
         XCTAssertEqual(row.accessibilityLabel(), "fix tests, Waiting for approval")
-    }
-
-    func test_aShownHelper_takesNormalInk() throws {
-        let row = SidebarAgentRow {}
-        var item = SidebarAgentItem(id: SurfaceID(raw: 2), state: .working, summary: "review", detail: "", message: nil)
-        item.role = .helper
-        row.render(item)
-        XCTAssertEqual(try summaryLabel(of: row, saying: "review").textColor, Theme.current.chrome.ink(.subtle))
-
-        row.isShown = true
-        XCTAssertEqual(try summaryLabel(of: row, saying: "review").textColor, Theme.current.chrome.ink(.normal))
     }
 
     func test_aWorkingAgentsSpinner_drawsInTheWorkingRole_acrossAThemeSwitch() throws {

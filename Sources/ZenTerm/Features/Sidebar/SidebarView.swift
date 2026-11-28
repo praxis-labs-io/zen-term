@@ -264,11 +264,7 @@ final class SidebarView: NSView, ThemeReapplying {
     }
 
     private static func titleInk(of status: SSHHostStatus) -> ChromeTheme.InkLevel? {
-        switch status {
-        case .offline: return .faint
-        case .online, .connecting: return .subtle
-        case .connected: return .normal
-        }
+        status == .offline ? .faint : nil
     }
 
     private func hostRow(for item: SidebarHostItem) -> NavRow {

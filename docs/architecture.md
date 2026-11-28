@@ -1002,7 +1002,7 @@ Sixty-six themes ship; a user file shadows a bundled one. `accent-color` repoint
 `accent`, and the search highlight when the theme sets no search colors. The usage rules are in `docs/design-system.md`.
 `onAccent` is whichever of background and foreground has the higher WCAG contrast with `accent`.
 
-- **Ink levels** `faint` 0.4, `muted` 0.53, `subtle` 0.725, `normal` 1.0: the foreground
+- **Ink levels** `faint` 0.41, `muted` 0.53, `subtle` 0.725, `normal` 1.0: the foreground
   at that alpha. `inkBoost` lifts fills and tints, never ink.
 - **`fillScale` normalizes fills per theme** against a fixed reference separation, never
   scaling down. Text is not normalized.
