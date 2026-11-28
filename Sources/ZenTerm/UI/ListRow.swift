@@ -392,23 +392,42 @@ class ListRow: ControlView, ThemeReapplying {
 
     var restingFill: NSColor {
         let chrome = Theme.current.chrome
-        if showsHover || fillSlide?.marks(self, with: .focus) ?? hasKeyboardFocus { return chrome.fill(.hover) }
+        let focused = showsHover || fillSlide?.marks(self, with: .focus) ?? hasKeyboardFocus
         let highlighted = fillSlide?.marks(self, with: .highlight) ?? isHighlighted
-        if highlighted || fillSlide?.marks(self, with: .current) ?? isCurrent { return chrome.fill(.active) }
-        return .clear
+        let marked = highlighted || fillSlide?.marks(self, with: .current) ?? isCurrent
+        switch (focused, marked) {
+        case (true, true): return chrome.fill(.hover, over: .active)
+        case (true, false): return chrome.fill(.hover)
+        case (false, true): return chrome.fill(.active)
+        case (false, false): return .clear
+        }
     }
 
     func refreshFill() { easeFill(restingFill) }
 
-    // The slide takes over this row's fill where it stands, so only a fill that goes clear can cut to it.
-    func passFillToSlide() {
+    // The slide takes over this row's fill where it stands, so a fill that looks unchanged over it can cut to it.
+    func passFillToSlide(_ slid: CGColor) {
         let resting = restingFill
-        if resting.alphaComponent == 0 { snapFill(resting) } else { easeFill(resting) }
+        let painted = layer?.backgroundColor ?? NSColor.clear.cgColor
+        let looksUnchanged = Self.looksSame(Self.stacking(resting.cgColor, on: slid), painted)
+        if resting.alphaComponent == 0 || looksUnchanged { snapFill(resting) } else { easeFill(resting) }
     }
 
     func takeFill(fromSlide color: CGColor) {
         let resting = restingFill
-        if resting.cgColor == color { snapFill(resting) } else { easeFill(resting, from: color) }
+        let shown = Self.stacking(layer?.backgroundColor, on: color)
+        if Self.looksSame(resting.cgColor, shown) { snapFill(resting) } else { easeFill(resting, from: shown) }
+    }
+
+    // A slide's layer sits under its row, so the eye sees the row's own fill stacked on the slide's.
+    private static func stacking(_ own: CGColor?, on slid: CGColor) -> CGColor {
+        guard let own, own.alpha > 0 else { return slid }
+        return own.copy(alpha: own.alpha + slid.alpha * (1 - own.alpha)) ?? slid
+    }
+
+    private static func looksSame(_ a: CGColor, _ b: CGColor) -> Bool {
+        guard let x = a.components, let y = b.components, x.count == y.count else { return a == b }
+        return zip(x, y).allSatisfy { abs($0 - $1) < 0.001 }
     }
 
     // AppKit promotes any clicked view that accepts, so a keyboard-only row accepts only in `takeKeyboardFocus`.

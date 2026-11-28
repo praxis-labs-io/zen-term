@@ -536,6 +536,8 @@ final class SidebarController {
 
     func renderAgents(_ items: [SidebarAgentItem]) { view.renderAgents(items) }
 
+    func markShownAgent(_ shown: SurfaceID?) { view.markShownAgent(shown) }
+
     func setOpenModal(palette: Bool, settings: Bool) {
         footer.setPaletteOpen(palette)
         view.setSettingsOpen(settings)

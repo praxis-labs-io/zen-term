@@ -41,7 +41,7 @@ Text and icons take `chrome.ink(_:)`, never an alpha. Four weights, no fifth:
 | Weight | For |
 |---|---|
 | `.normal` | Active or hovered: body text, a current item, a hovered control |
-| `.subtle` | A control at rest: a toolbar icon, an inactive tab, a secondary button label |
+| `.subtle` | A control at rest, or a sidebar row that is here but not current: a toolbar icon, an inactive tab, a secondary button label |
 | `.muted` | What recedes: captions, hints, counts, placeholders, section labels |
 | `.faint` | Quieter than what it sits beside: a disabled label, a hint opposite a caption |
 
@@ -107,7 +107,7 @@ Symbols, except a tool float's own icon in its palette row and header (`ProcessI
 an icon picker name: a picked symbol draws neutral, a picked brand mark its brand's chip. A
 generic chip's glyph is Lucide, unmodified. In a row, a chip leads it
 (`ListRow.Leading.process`, at `.small`): an Agents row, a sidebar workspace, worktree or host row, and a
-palette row. A sidebar worktree's chip starts under its workspace's title (`ListRow.Nesting.underTitle`). A worktree's closed parent and an offline host lead with a neutral chip at muted ink (`ProcessIcon.Look.muted`), an offline host's drawing `server-off`; an offline host's title is faint like a ghost row's. A host online or connecting but not connected leads with the muted `server` chip and a subtle title; only a connected host takes the Workspaces tint.
+palette row. A sidebar worktree's chip starts under its workspace's title (`ListRow.Nesting.underTitle`). A worktree's closed parent and an offline host lead with a neutral chip faded to faint opacity like their title (`ProcessIcon.faded`), an offline host's drawing `server-off`. A host online or connecting but not connected leads with the muted `server` chip; only a connected host takes the Workspaces tint.
 
 ## State
 
@@ -115,10 +115,10 @@ One ladder for every control and row:
 
 | State | Rule |
 |---|---|
-| Rest | Rows clear. Fields, keycaps and filled buttons `fill(.rest)`. Text `ink(.normal)`, controls `ink(.subtle)` |
+| Rest | Rows clear. Fields, keycaps and filled buttons `fill(.rest)`. Text `ink(.normal)`, controls `ink(.subtle)`; a sidebar title by where it stands (Components) |
 | Hover | `fill(.hover)` |
 | Keyboard cursor | `fill(.active)`. In a transient list (palette, dropdown, menu) the cursor is the focus |
-| Focused | Controls and buttons: a `focusRing` ring at `Border.width`, fill and ink unchanged; on the primary button the ring is `onAccent`, inset by `Border.width`. Rows: `fill(.hover)`, over a current row's `fill(.active)` too, never a ring |
+| Focused | Controls and buttons: a `focusRing` ring at `Border.width`, fill and ink unchanged; on the primary button the ring is `onAccent`, inset by `Border.width`. Rows: `fill(.hover)`, stacked on a current row's `fill(.active)` (`fill(.hover, over: .active)`), never a ring |
 | Current | Pick lists: a check mark only. Persistent nav, tabs and segments: `fill(.active)` |
 | Pressed | Looks like hover |
 | Disabled | `ink(.faint)` on every variant. Controls keep `fill(.rest)`; no hover, no ring |
@@ -240,7 +240,7 @@ takes keyboard focus and its ring from it too.
 
 A scroll area is a `FadingScrollView`. A vertical one draws a `ChromeScroller`: overlay style whatever the Mac's scroll bar setting, no track, and a capsule knob (`ChromeMetrics.Scroller`) that rests at `fill(alpha:)` with `divider`, widens to `ink(.faint)` under the pointer and takes `ink(.muted)` while dragged. AppKit fades it in on scroll and out after.
 
-A row in a list is a `ListRow`: popover lists, menus, palettes (`SelectableRowView`), Settings lists, the Settings and sidebar nav (`NavRow`), and the sidebar's agent rows (`SidebarJumpRow`). A word about the row's state rides right after its title in muted caption ink (`ListRow.Content.titleSuffix`: the picker's Current, Open, Other window); a `note` sits at the trailing edge. A row's text lines up with its list's heading, and its fill bleeds `Spacing.controlInset` into the gutter: the Settings nav indents its heading, and a Settings list widens its stack (`SettingsDetail.listOutset`). In a persistent list (the sidebar, the Settings nav, a Settings list) and a palette, a `RowFillSlide` carries the current, focus and cursor fills from the row that loses one to the row that gains it; hover fills in place, and a palette's cursor lands in place when its rows rebuild. When an arrow scrolls a palette or a Settings list, the slide's start moves with the scroll (`RowFillSlide.holdInViewport`), so the fill keeps its place on screen while the rows step under it.
+A row in a list is a `ListRow`: popover lists, menus, palettes (`SelectableRowView`), Settings lists, the Settings and sidebar nav (`NavRow`), and the sidebar's agent rows (`SidebarJumpRow`). A word about the row's state rides right after its title in muted caption ink (`ListRow.Content.titleSuffix`: the picker's Current, Open, Other window); a `note` sits at the trailing edge. A row's text lines up with its list's heading, and its fill bleeds `Spacing.controlInset` into the gutter: the Settings nav indents its heading, and a Settings list widens its stack (`SettingsDetail.listOutset`). In a persistent list (the sidebar, the Settings nav, a Settings list) and a palette, a `RowFillSlide` carries the current, focus and cursor fills from the row that loses one to the row that gains it; hover fills in place, and a palette's cursor lands in place when its rows rebuild. When an arrow scrolls a palette or a Settings list, the slide's start moves with the scroll (`RowFillSlide.holdInViewport`), so the fill keeps its place on screen while the rows step under it. A sidebar title's ink says where it stands: `ink(.normal)` for what is current (the workspace or worktree you are in, the host you are on, the agent or helper on screen per `WindowController.shownSurface`), `.subtle` for what is here but not current, `.faint` for what is closed or unreachable. Muted ink is the sidebar's secondary text, never a title.
 
 The command palette and the workspace picker share one shell, `PaletteOverlay`: its top pinned where it would center at its full height, so only its bottom moves with the results, and a search field. A command palette or workspace picker row leads with a process chip (`ListRow.Leading.process`) in its group's purpose tint. A workspace picker row is in the Workspaces tint while open or an action, and muted (`ProcessIcon.closedWorkspace`, `closedWorktree`) while nothing has opened it; a host's is muted until it connects. A row's detail (the picker's branch, the palette's category while a query filters out the headers) sits in muted ink just left of its shortcut. Every header but the list's first leaves `PaletteSectionHeader.sectionGap` above it. The bar names the selected row's Return action and the shortcuts that act on it, never ↑↓ or esc.
 

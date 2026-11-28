@@ -8,6 +8,7 @@ struct ProcessIcon: Equatable {
         case artwork(fill: TerminalColor)
         case neutral
         case muted
+        case faint
         case purpose(Purpose)
         // The one look that may draw an SF Symbol: a tool float's own icon picker name.
         case catalog
@@ -40,8 +41,13 @@ struct ProcessIcon: Equatable {
         switch look {
         case .artwork: return BrandMark.artwork(mark)
         case .catalog: return IconCatalog.image(mark, weight: .regular)
-        case .brand, .neutral, .muted, .purpose: return BrandMark.image(mark)
+        case .brand, .neutral, .muted, .faint, .purpose: return BrandMark.image(mark)
         }
+    }
+
+    // A muted chip on a row whose title is faint steps down with it.
+    var faded: ProcessIcon {
+        look == .muted ? ProcessIcon(name: name, mark: mark, look: .faint, scale: scale) : self
     }
 
     static let shell = neutral("Shell", "terminal")

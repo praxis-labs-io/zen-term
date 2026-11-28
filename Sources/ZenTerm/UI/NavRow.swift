@@ -74,7 +74,7 @@ final class NavRow: ListRow {
         var next = Content(title: content.title, note: showsHoverAccessory ? nil : detail, ink: titleInkLevel)
         switch variant {
         case .leading(let process), .faint(let process):
-            next.leading = .process(process)
+            next.leading = .process(titleInkLevel == .faint ? process.faded : process)
         case .nested(let process):
             next.leading = .process(process)
             next.nesting = .underTitle
@@ -88,8 +88,8 @@ final class NavRow: ListRow {
     private var titleInkLevel: ChromeTheme.InkLevel {
         if let titleInk { return titleInk }
         switch variant {
-        case .standard, .leading: return .normal
-        case .nested: return isCurrent ? .normal : .subtle
+        case .standard: return .normal
+        case .leading, .nested: return isCurrent ? .normal : .subtle
         case .faint: return .faint
         }
     }

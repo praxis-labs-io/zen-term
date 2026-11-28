@@ -342,6 +342,21 @@ final class SidebarAgentsTests: WindowTestCase {
         XCTAssertEqual(items(c).map(\.state), [.blocked, .working, .idle])
     }
 
+    func test_onlyTheFocusedPanesAgentRow_isMarkedShown_asFocusMoves() throws {
+        let c = makeWindow()
+        let first = try focusedAgent(c)
+        let second = try split(c)
+        notify(first, "Wants to run swift test")
+        notify(second, "Wants to run swift build")
+
+        XCTAssertTrue(try row(of: second, in: c).isShown)
+        XCTAssertFalse(try row(of: first, in: c).isShown)
+
+        focus(first, in: c)
+        XCTAssertTrue(try row(of: first, in: c).isShown)
+        XCTAssertFalse(try row(of: second, in: c).isShown)
+    }
+
     func test_anAgentWaitingInAnUnfocusedSplit_staysWaitingUntilItIsAnswered() throws {
         let c = makeWindow()
         let first = try focusedAgent(c)

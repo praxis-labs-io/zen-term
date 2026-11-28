@@ -138,7 +138,7 @@ final class SSHHostChordTests: WindowTestCase {
         let c = makeWindow(hosts: ["down", "up", "live"], offline: ["down"], connected: ["live"])
 
         for host in ["down", "up", "live"] { XCTAssertEqual(try row(host, in: c).detailForTesting, "", host) }
-        XCTAssertEqual(try row("down", in: c).processBadgeForTesting?.process, .offlineHost)
+        XCTAssertEqual(try row("down", in: c).processBadgeForTesting?.process, ProcessIcon.offlineHost.faded)
         XCTAssertEqual(try row("up", in: c).processBadgeForTesting?.process, .unconnectedHost)
         XCTAssertEqual(try row("live", in: c).processBadgeForTesting?.process, .host)
         XCTAssertEqual(try status("down", in: c), "Offline")
@@ -146,7 +146,7 @@ final class SSHHostChordTests: WindowTestCase {
         XCTAssertEqual(try status("live", in: c), "Connected")
     }
 
-    func test_anOfflineHost_paintsItsTitleFaint_onlineSubtle_andConnectedNormal_inPlace() throws {
+    func test_anOfflineHost_paintsItsTitleFaint_andOnceReachable_subtleWhileNotCurrent_inPlace() throws {
         let c = makeWindow(hosts: ["devbox"], offline: ["devbox"])
         let row = try row("devbox", in: c)
         XCTAssertEqual(row.titleInkForTesting, Theme.current.chrome.ink(.faint))
@@ -161,7 +161,8 @@ final class SSHHostChordTests: WindowTestCase {
         SSHHostStatusCenter.shared.setConnected(true, host: SSHHostID(alias: "devbox"))
 
         XCTAssertEqual(try status("devbox", in: c), "Connected")
-        XCTAssertEqual(row.titleInkForTesting, Theme.current.chrome.ink(.normal))
+        XCTAssertEqual(
+            row.titleInkForTesting, Theme.current.chrome.ink(.subtle), "connected but not the one you are on")
         XCTAssertEqual(row.processBadgeForTesting?.process, .host, "connecting lifts the chip into the accent")
     }
 

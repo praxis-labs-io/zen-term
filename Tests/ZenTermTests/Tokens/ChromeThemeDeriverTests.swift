@@ -87,17 +87,14 @@ final class ChromeThemeDeriverTests: XCTestCase {
             ChromeThemeDeriver.derive(from: short, accent: .brightWhite).accent, short.foreground)
     }
 
-    func test_inkIsThemeForegroundAtTheBoostedLevelAlpha() {
+    func test_inkIsThemeForegroundAtTheLevelAlpha() {
         let chrome = ChromeThemeDeriver.derive(from: Theme.zenInk)
         for level in ChromeTheme.InkLevel.allCases {
-            assertEqualRGBA(
-                chrome.ink(level),
-                Theme.zenInk.foreground.nsColor
-                    .withAlphaComponent(min(1, level.alpha * ChromeTheme.inkBoost)))
+            assertEqualRGBA(chrome.ink(level), Theme.zenInk.foreground.nsColor.withAlphaComponent(level.alpha))
         }
     }
 
-    func test_theBoost_clampsOnlyTheNormalLevel() {
+    func test_onlyTheNormalLevel_isOpaque() {
         let chrome = ChromeThemeDeriver.derive(from: Theme.zenInk)
         for level in ChromeTheme.InkLevel.allCases where level != .normal {
             XCTAssertLessThan(
@@ -114,15 +111,12 @@ final class ChromeThemeDeriverTests: XCTestCase {
         XCTAssertEqual(ChromeTheme.InkLevel.allCases.last, .normal, "normal is the top of the ramp")
     }
 
-    func test_faint_isTheQuietestLevelAndClearsTheClamp() {
+    func test_faint_isTheQuietestLevel() {
         let chrome = ChromeThemeDeriver.derive(from: Theme.zenInk)
         XCTAssertEqual(ChromeTheme.InkLevel.allCases.first, .faint)
         XCTAssertLessThan(
             chrome.ink(.faint).alphaComponent, chrome.ink(.muted).alphaComponent,
             "faint has collapsed into muted")
-        XCTAssertLessThan(
-            ChromeTheme.InkLevel.faint.alpha, 1 / ChromeTheme.inkBoost,
-            "faint is above the clamp and paints opaque")
     }
 
     func test_aThemeSilentOnSelectedTextGetsItsOwnForeground() {

@@ -347,7 +347,9 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         let chip = try XCTUnwrap(rows(of: c)[2].processBadgeForTesting, "a worktree row draws no chip")
         XCTAssertEqual(chip.process, .workspaceWorktree)
         XCTAssertTrue(chip.isDescendant(of: rows(of: c)[2]), "the chip is not in the row")
-        XCTAssertEqual(rows(of: c)[1].processBadgeForTesting?.process, .closedWorkspace, "a closed parent leads muted")
+        XCTAssertEqual(
+            rows(of: c)[1].processBadgeForTesting?.process, ProcessIcon.closedWorkspace.faded,
+            "a closed parent leads faint, like its title")
         XCTAssertEqual(rows(of: c)[2].layer?.backgroundColor, Theme.current.chrome.fill(.active).cgColor)
     }
 

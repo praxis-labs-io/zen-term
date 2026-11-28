@@ -264,11 +264,7 @@ final class SidebarView: NSView, ThemeReapplying {
     }
 
     private static func titleInk(of status: SSHHostStatus) -> ChromeTheme.InkLevel? {
-        switch status {
-        case .offline: return .faint
-        case .online, .connecting: return .subtle
-        case .connected: return nil
-        }
+        status == .offline ? .faint : nil
     }
 
     private func hostRow(for item: SidebarHostItem) -> NavRow {
@@ -319,6 +315,10 @@ final class SidebarView: NSView, ThemeReapplying {
         refreshAgentsSection()
         refreshRowHover()
         if removedFocusedRow { onLeave?() }
+    }
+
+    func markShownAgent(_ shown: SurfaceID?) {
+        for (id, row) in agentRows { row.isShown = id == shown }
     }
 
     private func agentRow(for id: SurfaceID) -> SidebarAgentRow {

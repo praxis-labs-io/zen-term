@@ -46,18 +46,54 @@ final class SidebarAgentRowTests: WindowTestCase {
         return try XCTUnwrap(descendants(row).compactMap { $0 as? NSTextField }.first { $0.stringValue == text })
     }
 
-    func test_theSummary_takesNormalInk_leavingTheStateToTheDot() throws {
+    func test_theSummary_takesInkByWhetherItsPaneIsShown_leavingTheStateToTheDot() throws {
         let row = SidebarAgentRow {}
         for state in [AttentionTone.blocked, .done, .working, .idle] {
             row.render(
                 SidebarAgentItem(
                     id: SurfaceID(raw: 1), state: state, summary: state.accessibilityName, detail: "zen-term",
                     message: nil))
+            row.isShown = false
+            XCTAssertEqual(
+                try summaryLabel(of: row, saying: state.accessibilityName).textColor, Theme.current.chrome.ink(.subtle),
+                "a \(state.accessibilityName) agent you are not looking at recedes")
 
+            row.isShown = true
             XCTAssertEqual(
                 try summaryLabel(of: row, saying: state.accessibilityName).textColor, Theme.current.chrome.ink(.normal),
-                "a \(state.accessibilityName) agent's summary takes a state color")
+                "a \(state.accessibilityName) agent you are looking at takes normal ink")
         }
+    }
+
+    func test_theShownRow_readsAsSelectedToAccessibility_andOnlyWhileShown() {
+        let row = SidebarAgentRow {}
+        row.render(
+            SidebarAgentItem(id: SurfaceID(raw: 4), state: .idle, summary: "fix tests", detail: "", message: nil))
+        XCTAssertFalse(row.isAccessibilitySelected())
+
+        row.isShown = true
+        XCTAssertTrue(row.isAccessibilitySelected())
+
+        row.render(
+            SidebarAgentItem(id: SurfaceID(raw: 4), state: .working, summary: "fix tests", detail: "", message: nil))
+        XCTAssertTrue(row.isAccessibilitySelected(), "a re-render keeps the mark")
+
+        row.isShown = false
+        XCTAssertFalse(row.isAccessibilitySelected())
+    }
+
+    func test_markingARowShown_keepsItsMessageInTheSpokenLabel() {
+        let row = SidebarAgentRow {}
+        row.render(
+            SidebarAgentItem(
+                id: SurfaceID(raw: 3), state: .blocked, summary: "fix tests", detail: "zen-term",
+                message: "Waiting for approval"))
+
+        row.isShown = true
+        XCTAssertEqual(row.accessibilityLabel(), "fix tests, Waiting for approval")
+
+        row.isShown = false
+        XCTAssertEqual(row.accessibilityLabel(), "fix tests, Waiting for approval")
     }
 
     func test_aWorkingAgentsSpinner_drawsInTheWorkingRole_acrossAThemeSwitch() throws {

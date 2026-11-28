@@ -386,7 +386,7 @@ final class SidebarInteractionTests: WindowTestCase {
 
         controller.sidebarForTesting.focusActiveRow()
         XCTAssertTrue(controller.window.firstResponder === rows[0], "entry lands on the active workspace")
-        XCTAssertEqual(rows[0].layer?.backgroundColor, Theme.current.chrome.fill(.hover).cgColor)
+        XCTAssertEqual(rows[0].layer?.backgroundColor, rows[0].litFillForTesting)
         XCTAssertEqual(rows[0].layer?.borderWidth ?? 0, 0, "a row never wears the focus ring")
 
         for expected in [1, 2, 2] {
@@ -1260,13 +1260,13 @@ final class SidebarInteractionTests: WindowTestCase {
         let rows = controller.sidebarForTesting.view.rowsForTesting
         for row in rows { row.mouseEntered(with: try mouseMoved(in: controller)) }
         XCTAssertEqual(
-            rows.filter { $0.layer?.backgroundColor == Theme.current.chrome.fill(.hover).cgColor }.count, rows.count,
+            rows.filter { $0.layer?.backgroundColor == $0.litFillForTesting }.count, rows.count,
             "precondition: every row is left hovered, as rows sliding under a still cursor leave them")
 
         controller.handle(.newWorkspace)
 
         let hovered = controller.sidebarForTesting.view.rowsForTesting
-            .filter { $0.layer?.backgroundColor == Theme.current.chrome.fill(.hover).cgColor }
+            .filter { $0.layer?.backgroundColor == $0.litFillForTesting }
         XCTAssertLessThanOrEqual(hovered.count, 1, "a render re-reads the pointer, so stale hovers clear")
     }
 
@@ -1279,14 +1279,14 @@ final class SidebarInteractionTests: WindowTestCase {
         row.mouseEntered(with: try mouseMoved(in: controller))
 
         XCTAssertNotEqual(
-            row.layer?.backgroundColor, Theme.current.chrome.fill(.hover).cgColor,
+            row.layer?.backgroundColor, row.litFillForTesting,
             "a card covers the sidebar without taking the rows' tracking events")
 
         controller.handle(.openSettings)
         row.mouseEntered(with: try mouseMoved(in: controller))
 
         XCTAssertEqual(
-            row.layer?.backgroundColor, Theme.current.chrome.fill(.hover).cgColor,
+            row.layer?.backgroundColor, row.litFillForTesting,
             "hover comes back when the card closes")
     }
 

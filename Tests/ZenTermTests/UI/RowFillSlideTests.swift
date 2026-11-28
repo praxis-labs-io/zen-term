@@ -86,6 +86,22 @@ final class RowFillSlideTests: WindowTestCase {
         assertShowsItsFill(rows[1])
     }
 
+    func test_focusLandingOnTheCurrentRow_stacksOnItsFill_withoutADip() {
+        let chrome = Theme.current.chrome
+        rows[1].isCurrent = true
+        window.makeFirstResponder(rows[0])
+        waitUntil(slide.slidingRowForTesting(.focus) == nil, "focus to settle on the first row")
+
+        window.makeFirstResponder(rows[1])
+
+        XCTAssertTrue(slide.slidingRowForTesting(.focus) === rows[1], "precondition")
+        XCTAssertEqual(slide.slideColorForTesting(.focus), chrome.fill(.hover).cgColor, "the slide carries focus alone")
+        XCTAssertEqual(rows[1].layer?.backgroundColor, chrome.fill(.active).cgColor, "the row keeps its current fill")
+        waitUntil(slide.slidingRowForTesting(.focus) == nil, "the slide to land")
+        XCTAssertNil(fillEase(on: rows[1]), "the landing dipped instead of keeping the stacked fill")
+        XCTAssertEqual(rows[1].layer?.backgroundColor, chrome.fill(.hover, over: .active).cgColor)
+    }
+
     func test_movingKeyboardFocus_slidesTheFocusFill() {
         window.makeFirstResponder(rows[0])
         assertShowsItsFill(rows[0])
@@ -183,19 +199,16 @@ final class RowFillSlideTests: WindowTestCase {
         XCTAssertNotNil(fillEase(on: rows[1]), "the slide cut the hover's ease short")
     }
 
-    func test_aSlideLandingOnARowHoveredMidSlide_fadesFromTheSlidesFill() throws {
+    func test_aSlideLandingOnARowHoveredMidSlide_landsStackedWithoutAFade() throws {
         rows[0].isCurrent = true
         rows[0].isCurrent = false
         rows[1].isCurrent = true
-        let carried = try XCTUnwrap(slide.slideColorForTesting(.current))
         rows[1].mouseEntered(with: try crossing(.mouseEntered))
-        XCTAssertNotEqual(rows[1].restingFill.cgColor, carried, "precondition: hover and current differ")
 
         waitUntil(slide.slidingRowForTesting(.current) == nil, "the slide to land")
 
-        let fade = try XCTUnwrap(fillEase(on: rows[1]), "the landing switched to the hover fill")
-        let from = try XCTUnwrap(fade.fromValue) as AnyObject
-        XCTAssertTrue(CFEqual(from, carried), "the fade starts from the slide's fill")
+        XCTAssertEqual(rows[1].restingFill.cgColor, Theme.current.chrome.fill(.hover, over: .active).cgColor)
+        XCTAssertNil(fillEase(on: rows[1]), "the hover over the slide already showed the stacked fill")
         XCTAssertEqual(rows[1].layer?.backgroundColor, rows[1].restingFill.cgColor)
     }
 

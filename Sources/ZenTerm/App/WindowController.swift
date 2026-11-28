@@ -154,6 +154,7 @@ final class WindowController: NSObject {
             guard let self else { return }
             self.window.floatCoversPanes = self.floats.coversPanes
             self.renderDock()
+            self.sidebar.markShownAgent(self.shownSurface)
         }
         controller.onFocusChanged = { [weak self] in self?.syncWindowFocus() }
         controller.onRequestToast = { [weak self] content in self?.toasts.show(content) }
@@ -1224,6 +1225,7 @@ final class WindowController: NSObject {
             controller.setHoldsKeyFocus(holdsKeyFocus && controller === activeController)
         }
         floats.setHoldsKeyFocus(holdsKeyFocus)
+        sidebar.markShownAgent(shownSurface)
     }
 
     // Below `tabBar`, so the ⌘W guard toast fired over an open float stays visible.
@@ -4643,6 +4645,7 @@ final class WindowController: NSObject {
         let items = agentItems()
         listedProcesses = Dictionary(uniqueKeysWithValues: items.filter { !$0.showsState }.map { ($0.id, $0.process) })
         sidebar.renderAgents(items)
+        sidebar.markShownAgent(shownSurface)
         (modal?.overlay as? AgentPickerOverlay)?.show(items)
         renderTabChips(agents: items)
     }

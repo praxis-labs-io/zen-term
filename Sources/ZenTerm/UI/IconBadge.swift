@@ -119,6 +119,7 @@ final class IconBadge: NSView, ThemeReapplying {
 
     func reapplyTheme() {
         let chrome = Theme.current.chrome
+        alphaValue = 1
         switch fill {
         case .role(let role):
             let color = role(chrome)
@@ -150,6 +151,10 @@ final class IconBadge: NSView, ThemeReapplying {
             case .muted:
                 fill = chrome.chipRaised.nsColor
                 icon.contentTintColor = chrome.ink(.muted)
+            case .faint:
+                fill = chrome.chipRaised.nsColor
+                icon.contentTintColor = chrome.ink(.normal)
+                alphaValue = ChromeTheme.InkLevel.faint.alpha
             }
             layer?.backgroundColor = fill.cgColor
             sheenLayer.colors = ChipSheen.colors(.chip)
