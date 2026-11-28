@@ -1,17 +1,30 @@
 import AppKit
 
-// Rows scrolling or re-laying out under a still pointer get hover too, and that is not the person pointing.
+// Typing hides the pointer, and rows scrolling or re-laying out under it still get hover: neither is the person pointing.
 enum PointerRest {
     static var pointerLocation: () -> NSPoint = { NSEvent.mouseLocation }
     private static var restingAt: NSPoint?
 
-    static func keyboardDidTakeOver() { restingAt = pointerLocation() }
+    static var isResting: Bool { restingAt.map { $0 == pointerLocation() } ?? false }
+
+    static func keyboardDidTakeOver() {
+        let began = restingAt == nil
+        restingAt = pointerLocation()
+        if began { restDidChange() }
+    }
 
     static func claimPointerMove() -> Bool {
         guard let restingAt else { return true }
         guard pointerLocation() != restingAt else { return false }
         Self.restingAt = nil
+        restDidChange()
         return true
+    }
+
+    private static func restDidChange() {
+        MainActor.assumeIsolated {
+            NSApp?.windows.compactMap(\.contentView).forEach { $0.hoverSuppressionDidChangeInSubtree() }
+        }
     }
 
     static func resetForTesting() {

@@ -428,7 +428,7 @@ class ListRow: ControlView, ThemeReapplying {
     override func hoverDidChange() {
         if !isHovered {
             hideTooltip()
-        } else if !isHoverSuppressed, PointerRest.claimPointerMove() {
+        } else if !isHoverSuppressed {
             onPointerEnter?()
         }
         if isHoverSuppressed { hideTooltip() }

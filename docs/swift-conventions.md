@@ -77,9 +77,11 @@ harmless, a stray increment suppresses sidebar hover for the rest of the session
 it. Both call sites are balanced today, and a third has to be.
 
 **A row that scrolls or re-lays out under a still pointer gets hover.** That is not the person pointing,
-so a list that moves its selection on hover fights the arrow keys for it. `ListRow` hands hover to
-`onPointerEnter` only once the pointer has moved since the last `keyDown` (`PointerRest`, fed by
-`KeyInterceptor.route`, which sees every key before a chord or mode consumes it).
+and typing has usually hidden the pointer anyway, so a hover there either lights a row under nothing or
+fights the arrow keys for a list's selection. Every `ControlState` holds hover suppressed from a
+`keyDown` until the pointer moves (`PointerRest`, fed by `KeyInterceptor.route`, which sees every key
+before a chord or mode consumes it). The control tracking area carries `.mouseMoved`, because a pointer
+resting inside a control ends its rest without crossing an edge.
 
 **AppKit drops `mouseEntered` when the pointer arrives inside the window's own resize band.** A view
 tracking the window edge therefore never arms for a pointer that came in from outside the window, which
