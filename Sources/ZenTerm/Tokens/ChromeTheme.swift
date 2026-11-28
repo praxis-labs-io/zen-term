@@ -24,7 +24,6 @@ struct ChromeTheme: Equatable {
     let floatRaised: TerminalColor
     let modalRaised: TerminalColor
     let chipRaised: TerminalColor
-    /// Check `1 / inkBoost` before raising it: above that a level clamps to opaque.
     static let inkBoost: CGFloat = 1.15
 
     enum InkLevel: CaseIterable {
@@ -35,16 +34,16 @@ struct ChromeTheme: Equatable {
 
         var alpha: CGFloat {
             switch self {
-            case .faint: return 0.35
-            case .muted: return 0.5
-            case .subtle: return 0.7
+            case .faint: return 0.4
+            case .muted: return 0.53
+            case .subtle: return 0.725
             case .normal: return 1
             }
         }
     }
 
     func ink(_ level: InkLevel) -> NSColor {
-        foreground.nsColor.withAlphaComponent(min(1, level.alpha * Self.inkBoost))
+        foreground.nsColor.withAlphaComponent(level.alpha)
     }
 
     var focusRing: NSColor { ink(.muted) }
