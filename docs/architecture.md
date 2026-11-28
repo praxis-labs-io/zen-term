@@ -71,7 +71,7 @@ TerminalKit          the ONLY target that may import GhosttyKit
   TabKit             pure leaf used by ZenTerm: imports nothing
   AppLog             Foundation + os leaf used by TerminalKit and ZenTerm
   ControlProtocol    Foundation leaf: the control socket's wire types, used by ZenTerm and zen
-  AgentSetup         Foundation + CryptoKit leaf: the zen skill and session hook and their installer, used by ZenTerm and zen
+  AgentSetup         Foundation + CryptoKit leaf: the zen skills, agent integrations and their installers, used by ZenTerm and zen
   zen                the control CLI: ControlProtocol + AgentSetup + swift-argument-parser, nothing else
 ```
 
@@ -435,7 +435,8 @@ its `TabController`s and their titles. `TabController` owns one tab: a
   ssh started in, so that path is the signal. Only on a host: locally a cleared title would drop
   the agent before the result that tells a crash from a clean exit.
   The Agents rows join it with `agentWait(of:)` and sort blocked and done together (oldest
-  first), then working, then idle, ties in sidebar order. A row's title is its 7501 title,
+  first), then working, then idle, ties in sidebar order. Pi reports OSC 7501 itself, so it needs no
+  screen-reading state rules. A row's title is its 7501 title,
   else, for Claude and Codex until they exit, the task in their pane title (`AgentRules.taskTitle`:
   Claude's without its status glyph, Codex's between its prompt and its folder; any other pane
   title is the shell's), else its name. Never its message, which stays in the tooltip and follows

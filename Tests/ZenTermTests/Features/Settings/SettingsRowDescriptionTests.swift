@@ -76,12 +76,19 @@ final class SettingsRowDescriptionTests: WindowTestCase {
     }
 
     func test_generalSection_everyDescriptionFitsItsRow() {
-        let testRoot = ClaudeCodeSetup.configRootOverrideForTesting
+        let claudeRoot = ClaudeCodeSetup.configRootOverrideForTesting
+        let piRoot = PiCodeSetup.configRootOverrideForTesting
         ClaudeCodeSetup.configRootOverrideForTesting = URL(fileURLWithPath: PathDisplay.homePath)
             .appendingPathComponent(".claude")
-        defer { ClaudeCodeSetup.configRootOverrideForTesting = testRoot }
+        PiCodeSetup.configRootOverrideForTesting = URL(fileURLWithPath: PathDisplay.homePath)
+            .appendingPathComponent(".pi/agent")
+        defer {
+            ClaudeCodeSetup.configRootOverrideForTesting = claudeRoot
+            PiCodeSetup.configRootOverrideForTesting = piRoot
+        }
         let detail = mount(SettingsGeneralSection())
-        ClaudeCodeSetup.configRootOverrideForTesting = testRoot
+        ClaudeCodeSetup.configRootOverrideForTesting = claudeRoot
+        PiCodeSetup.configRootOverrideForTesting = piRoot
         let labels = notes(in: detail)
         XCTAssertFalse(labels.isEmpty, "expected the section to render descriptions")
 

@@ -38,11 +38,11 @@ sudo mkdir -p /usr/local/bin
 sudo ln -s /Applications/ZenTerm.app/Contents/MacOS/zen /usr/local/bin/zen
 ```
 
-`zen setup claude` teaches Claude Code to use `zen`: it installs a zen skill and a
-session hook in `~/.claude`, and `zen setup claude --remove` takes them out again.
-The skill shows Claude how to start helper agents and long-running commands in
-panes and wait on them. ZenTerm offers the setup when it sees Claude
-start in a pane, and Settings > General turns it on or off.
+`zen setup claude` and `zen setup pi` teach Claude Code and Pi to use `zen`.
+Each installs a zen skill plus its agent integration, and the same command with
+`--remove` takes it out again. The skill shows the agent how to start helpers and
+long-running commands in panes and wait on them. ZenTerm offers setup when it
+sees either agent start in a pane, and Settings > General installs or removes each setup.
 
 The [zen CLI Guide](https://zenterm.io/docs/cli) covers the rest.
 
