@@ -42,7 +42,7 @@ sudo ln -s /Applications/ZenTerm.app/Contents/MacOS/zen /usr/local/bin/zen
 Each installs a zen skill plus its agent integration, and the same command with
 `--remove` takes it out again. The skill shows the agent how to start helpers and
 long-running commands in panes and wait on them. ZenTerm offers setup when it
-sees either agent start in a pane, and Settings > General turns each one on or off.
+sees either agent start in a pane, and Settings > General installs or removes each setup.
 
 The [zen CLI Guide](https://zenterm.io/docs/cli) covers the rest.
 
