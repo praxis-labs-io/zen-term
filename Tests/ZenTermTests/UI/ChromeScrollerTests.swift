@@ -38,8 +38,13 @@ final class ChromeScrollerTests: WindowTestCase {
         if type == .mouseEntered { scroller.mouseEntered(with: event) } else { scroller.mouseExited(with: event) }
     }
 
-    private func inside(_ scroller: ChromeScroller) -> NSPoint { NSPoint(x: scroller.bounds.midX, y: scroller.bounds.midY) }
-    private func outside(_ scroller: ChromeScroller) -> NSPoint { NSPoint(x: scroller.bounds.minX - 20, y: scroller.bounds.midY) }
+    private func inside(_ scroller: ChromeScroller) -> NSPoint {
+        NSPoint(x: scroller.bounds.midX, y: scroller.bounds.midY)
+    }
+
+    private func outside(_ scroller: ChromeScroller) -> NSPoint {
+        NSPoint(x: scroller.bounds.minX - 20, y: scroller.bounds.midY)
+    }
 
     func test_everyVerticalScrollArea_drawsOurScroller() throws {
         XCTAssertNoThrow(try scroller(of: FadingScrollView()))
