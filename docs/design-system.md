@@ -105,7 +105,7 @@ Symbols, except a tool float's own icon in its palette row and header (`ProcessI
 an icon picker name: a picked symbol draws neutral, a picked brand mark its brand's chip. A
 generic chip's glyph is Lucide, unmodified. In a row, a chip leads it
 (`ListRow.Leading.process`, at `.small`): an Agents row, a sidebar workspace, worktree or host row, and a
-palette row. A sidebar worktree's chip starts under its workspace's title (`ListRow.Nesting.underTitle`). A worktree's closed parent and an offline host lead with a neutral chip whose glyph is faint like their title (`ProcessIcon.faded`), an offline host's drawing `server-off`. A host online or connecting but not connected leads with the muted `server` chip; only a connected host takes the Workspaces tint.
+palette row. A sidebar worktree's chip starts under its workspace's title (`ListRow.Nesting.underTitle`). A worktree's closed parent and an offline host lead with a neutral chip faded to faint opacity like their title (`ProcessIcon.faded`), an offline host's drawing `server-off`. A host online or connecting but not connected leads with the muted `server` chip; only a connected host takes the Workspaces tint.
 
 ## State
 
