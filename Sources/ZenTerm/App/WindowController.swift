@@ -308,6 +308,9 @@ final class WindowController: NSObject {
     var worktreeRemovals = WorktreeRemovalTracker()
 
     var paneWaits = PaneWaits()
+    var keepAwake: KeepAwake?
+    private var keepAwakeMenu: KeepAwakeMenu?
+    var onWorkingAgentsChanged: (() -> Void)?
 
     var paneDrafts = PaneDrafts()
 
@@ -523,7 +526,11 @@ final class WindowController: NSObject {
             self?.sidebar.edgeReveal.recheck()
         }
         sidebar.isPinnedExternally = { [weak self] in self?.isConfirmOpen ?? false }
-        sidebar.onRevealChanged = { [weak self] in self?.syncWindowFocus() }
+        sidebar.onRevealChanged = { [weak self] in
+            guard let self else { return }
+            if !sidebar.isShown { keepAwakeMenu?.close() }
+            syncWindowFocus()
+        }
         sidebar.slidesWithDocking = { [weak self] in
             guard let self, let tabBarHeight = self.tabBarHeight else { return [] }
             return [(tabBarHeight, self.tabBarBand)]
@@ -559,7 +566,10 @@ final class WindowController: NSObject {
         yieldSidebarIfNarrow()
         window.delegate = self
         wireModes()
-        attention.onChange = { [weak self] in self?.renderAttention() }
+        attention.onChange = { [weak self] in
+            self?.renderAttention()
+            self?.onWorkingAgentsChanged?()
+        }
 
         hostStatusObserver = NotificationCenter.default.addObserver(
             forName: .sshHostStatusDidChange, object: nil, queue: .main
@@ -615,6 +625,7 @@ final class WindowController: NSObject {
                     self.renderDock()
                 }
                 if change.contains(.toolbarButtons) {
+                    if GeneralConfig.current.hiddenToolbarButtons.contains(.keepAwake) { self.keepAwakeMenu?.close() }
                     self.sidebar.setHiddenButtons(GeneralConfig.current.hiddenToolbarButtons)
                     self.renderDock()
                 }
@@ -801,11 +812,25 @@ final class WindowController: NSObject {
     func mountAndStart() {
         bindFirstControllerIfNeeded()
         mount(.instant)
+        mountKeepAwake()
         activeController?.start()
         renderTabBar()
         window.contentView?.layoutSubtreeIfNeeded()
         titlePoll = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshTitlesFromCWD() }
+        }
+    }
+
+    private func mountKeepAwake() {
+        guard let keepAwake, keepAwakeMenu == nil else { return }
+        keepAwakeMenu = KeepAwakeMenu(
+            keepAwake: keepAwake, indicator: sidebar.footer.keepAwakeIndicator, clock: TimerClock(),
+            onRefused: { [weak self] in self?.showToast(Self.keepAwakeRefusedToast($0)) },
+            onActivityChanged: { [weak self] in self?.sidebar.setKeepAwakeActivity($0) })
+        keepAwakeMenu?.onOpenChanged = { [weak self] isOpen in
+            if isOpen { self?.endModes() }
+            self?.sidebar.setHoverCovered(isOpen)
+            if !isOpen { self?.restoreFocusToActive() }
         }
     }
 
@@ -1774,7 +1799,8 @@ final class WindowController: NSObject {
                 CommandCatalog.commands(
                     tabCount: self?.activeTabIDs.count ?? 0,
                     workspaceCount: self?.workspaces.count ?? 0,
-                    onHost: self?.selection.host != nil)
+                    onHost: self?.selection.host != nil, keepAwakeIsOn: self?.keepAwake?.isOn ?? false,
+                    agentsWorking: (self?.keepAwake?.activeCount ?? 0) > 0)
             },
             onRun: { [weak self] chord in self?.runCommand(chord) },
             onDismiss: { [weak self] in self?.closeModal() }
@@ -2009,7 +2035,7 @@ final class WindowController: NSObject {
             "reduce-motion", "hide-toolbar-buttons":
             return .appearance
         case "agents", "agent-notifications", "attention-toast", "completion-toast", "toast-duration",
-            "automatic-update-checks":
+            "keep-awake-display", "keep-awake-battery-stop", "keep-awake-grace", "automatic-update-checks":
             return .general
         case "ssh-host":
             return .sshHosts
@@ -2550,6 +2576,8 @@ final class WindowController: NSObject {
     }
 
     func runsAgent(_ pane: PaneHandle) -> Bool { liveAgent(pane.surfaceID) != nil }
+
+    var workingAgents: Set<SurfaceID> { attention.working }
 
     func draftStash(of pane: PaneHandle) -> TerminalKey? {
         AgentRules.draftStash(for: liveAgent(pane.surfaceID)?.name).flatMap(TerminalKey.init(chord:))
@@ -3225,7 +3253,8 @@ final class WindowController: NSObject {
             Log.info("close window", category: .tabs)
             requestCloseWindow()
         case .newWindow, .reloadConfig, .checkForUpdates,
-            .increaseFontSize, .decreaseFontSize, .resetFontSize:
+            .increaseFontSize, .decreaseFontSize, .resetFontSize,
+            .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour, .keepAwakeWithDisplay:
             onAppGlobalCommand?(chord)
         case .toggleBottomDrawer:
             Log.info("bottom drawer toggled", category: .drawers)
@@ -3332,6 +3361,7 @@ final class WindowController: NSObject {
     private func toggleSidebar() {
         Log.info("sidebar toggled", category: .workspace)
         if sidebar.hasFocus { restoreFocusToActive() }
+        keepAwakeMenu?.close()
         guard canDockSidebar else {
             sidebar.toggleFloat()
             return
@@ -3695,6 +3725,7 @@ final class WindowController: NSObject {
             ids.forEach { self?.floats.hidePane($0) }
             self?.paneWaits.panesClosed(ids)
             self?.paneDrafts.panesClosed(ids)
+            self?.keepAwake?.panesClosed(ids)
             self?.workspace(of: id)?.connection?.release(ids)
             ids.forEach {
                 self?.firstTasks.release($0)
@@ -4795,6 +4826,8 @@ final class WindowController: NSObject {
 
     func pollTitlesForTesting() { refreshTitlesFromCWD() }
 
+    var keepAwakeMenuForTesting: KeepAwakeMenu? { keepAwakeMenu }
+
     func presentModalForTesting(_ overlay: ModalOverlay) { presentModal(overlay, kind: .workspaceForm) }
 
     func closeModalForTesting() { closeModal() }
@@ -5155,6 +5188,7 @@ final class WindowController: NSObject {
         if let hostStatusObserver { NotificationCenter.default.removeObserver(hostStatusObserver) }
         hostStatusObserver = nil
         floats.shutdown()
+        keepAwakeMenu?.shutdown()
         sidebar.shutdown()
         for workspace in workspaces {
             workspace.shutdown()

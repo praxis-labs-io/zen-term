@@ -47,7 +47,8 @@ final class SettingsGeneralSectionTests: WindowTestCase {
         view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 
-    private func mountSegments() -> [SegmentedControl] {
+    @discardableResult
+    private func mount() -> NSView {
         let section = SettingsGeneralSection()
         self.section = section
         let detail = section.makeDetailView()
@@ -57,7 +58,15 @@ final class SettingsGeneralSectionTests: WindowTestCase {
         window.contentView?.addSubview(detail)
         detail.frame = window.contentView!.bounds
         hostWindow = window
-        return descendants(of: detail).compactMap { $0 as? SegmentedControl }
+        return detail
+    }
+
+    private func mountSegments() -> [SegmentedControl] {
+        descendants(of: mount()).compactMap { $0 as? SegmentedControl }
+    }
+
+    private func mountToggles() -> [ToggleSwitch] {
+        descendants(of: mount()).compactMap { $0 as? ToggleSwitch }
     }
 
     private func configText() -> String {
@@ -66,20 +75,33 @@ final class SettingsGeneralSectionTests: WindowTestCase {
     }
 
     private enum Segment: Int {
-        case notifications, attentionToast, completionToast, updates
+        case attentionToast, completionToast, batteryStop
+    }
+
+    private enum Toggle: Int {
+        case notifications, keepAwakeDisplay, updates
     }
 
     private func segment(_ which: Segment) -> SegmentedControl {
         mountSegments()[which.rawValue]
     }
 
-    func test_everyToggle_isPresent_andDefaults() {
-        let segments = mountSegments()
-        XCTAssertEqual(segments.count, 4, "notifications, two toast rows, and updates")
-        XCTAssertEqual(segments[Segment.notifications.rawValue].selectedIndex, 0, "notifications On")
+    private func toggle(_ which: Toggle) -> ToggleSwitch {
+        mountToggles()[which.rawValue]
+    }
+
+    func test_everyRow_isPresent_andDefaults() {
+        let detail = mount()
+        let segments = descendants(of: detail).compactMap { $0 as? SegmentedControl }
+        let toggles = descendants(of: detail).compactMap { $0 as? ToggleSwitch }
+        XCTAssertEqual(segments.count, 3, "the two toast rows and battery stop")
+        XCTAssertEqual(toggles.count, 3, "notifications, keep the display on, and updates")
+        XCTAssertFalse(toggles[Toggle.keepAwakeDisplay.rawValue].isOn, "the display can sleep by default")
+        XCTAssertTrue(toggles[Toggle.notifications.rawValue].isOn, "notifications On")
         XCTAssertEqual(segments[Segment.attentionToast.rawValue].selectedIndex, 0, "attention Off")
         XCTAssertEqual(segments[Segment.completionToast.rawValue].selectedIndex, 0, "completion Off")
-        XCTAssertEqual(segments[Segment.updates.rawValue].selectedIndex, 0, "automatic updates On")
+        XCTAssertTrue(toggles[Toggle.updates.rawValue].isOn, "automatic updates On")
+        XCTAssertEqual(segments[Segment.batteryStop.rawValue].selectedIndex, 2, "battery stop 10%")
     }
 
     func test_agentPrograms_typedInTheField_registerAsAgents() throws {
@@ -94,11 +116,40 @@ final class SettingsGeneralSectionTests: WindowTestCase {
         XCTAssertEqual(AgentRoster.agentName(launching: "gemini", listed: GeneralConfig.current.listedAgents), "gemini")
     }
 
-    func test_notifications_selectingOff_writesFalse() {
-        segment(.notifications).select(1)
+    func test_notifications_switchingOff_writesFalse() {
+        flip(toggle(.notifications))
 
         XCTAssertTrue(
             configText().contains("agent-notifications = false"), "got: \(configText())")
+    }
+
+    func test_keepAwakeDisplay_switchedOn_writesTrue() {
+        flip(toggle(.keepAwakeDisplay))
+
+        XCTAssertTrue(configText().contains("keep-awake-display = true"), "got: \(configText())")
+        XCTAssertTrue(GeneralConfig.current.keepAwakeDisplay)
+    }
+
+    func test_batteryStop_offersFourStops_andWritesEach() {
+        let control = segment(.batteryStop)
+        XCTAssertEqual(control.optionTitles, ["Never", "5%", "10%", "20%"])
+        for (index, value) in [(0, "never"), (1, "5"), (3, "20"), (2, "10")] {
+            control.select(index)
+            XCTAssertTrue(configText().contains("keep-awake-battery-stop = \(value)"), "got: \(configText())")
+        }
+        XCTAssertEqual(GeneralConfig.current.keepAwakeBatteryStop, 10)
+    }
+
+    func test_grace_typedInTheField_writesWholeSeconds() throws {
+        _ = mountSegments()
+        let field = try XCTUnwrap(section?.controlForTesting("keep-awake-grace") as? FieldBox)
+
+        field.setText("90")
+        field.onChange?()
+        field.onEndEditing?()
+
+        XCTAssertTrue(configText().contains("keep-awake-grace = 90"), "got: \(configText())")
+        XCTAssertEqual(GeneralConfig.current.keepAwakeGrace, 90)
     }
 
     func test_toastRows_offerOffStickyAndAuto() {
@@ -127,14 +178,14 @@ final class SettingsGeneralSectionTests: WindowTestCase {
         }
     }
 
-    func test_updates_selectingOff_thenOn_writesFalseThenTrue() {
-        let updates = segment(.updates)
+    func test_updates_switchingOff_thenOn_writesFalseThenTrue() {
+        let updates = toggle(.updates)
 
-        updates.select(1)
+        flip(updates)
         XCTAssertTrue(
             configText().contains("automatic-update-checks = false"), "got: \(configText())")
 
-        updates.select(0)
+        flip(updates)
         XCTAssertTrue(
             configText().contains("automatic-update-checks = true"), "got: \(configText())")
     }
@@ -150,6 +201,11 @@ final class SettingsGeneralSectionTests: WindowTestCase {
 
     private func claudeSetupMessage() -> String? {
         section?.rowFor(SettingsGeneralSection.claudeSetupKey)?.renderedMessageForTesting
+    }
+
+    private func flip(_ control: ToggleSwitch) {
+        hostWindow?.makeFirstResponder(control)
+        control.keyDown(with: space())
     }
 
     private func clickSetup(_ button: AppButton, waitingFor description: String) {
@@ -434,35 +490,54 @@ final class SettingsGeneralSectionTests: WindowTestCase {
             windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "",
             isARepeat: false, keyCode: keyCode)!
     }
+    private func space() -> NSEvent {
+        NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: 0, context: nil, characters: " ", charactersIgnoringModifiers: " ",
+            isARepeat: false, keyCode: 49)!
+    }
     private static let leftKey: UInt16 = 123
     private static let upKey: UInt16 = 126
-    func test_leftAtLeftmostSegment_exitsToNav_withoutChangingTheValue() {
-        let notifications = mountSegments()[0]
+    private static let downKey: UInt16 = 125
+
+    func test_leftOnASwitch_exitsToNav_withoutFlippingIt() {
+        let notifications = toggle(.notifications)
         var exited = 0
         section?.onExitToNav = { exited += 1 }
 
         hostWindow?.makeFirstResponder(notifications)
         notifications.keyDown(with: arrow(Self.leftKey))
 
-        XCTAssertEqual(exited, 1, "Left at the leftmost segment returns to the nav")
-        XCTAssertEqual(notifications.selectedIndex, 0, "exiting must not flip the toggle")
+        XCTAssertEqual(exited, 1, "Left on a switch returns to the nav")
+        XCTAssertTrue(notifications.isOn, "exiting must not flip the switch")
+    }
+
+    func test_downOnASwitch_movesToTheNextRow_withoutFlippingIt() throws {
+        let notifications = toggle(.notifications)
+
+        hostWindow?.makeFirstResponder(notifications)
+        notifications.keyDown(with: arrow(Self.downKey))
+
+        XCTAssertTrue(notifications.isOn)
+        let agents = try XCTUnwrap(section?.controlForTesting("agents") as? FieldBox)
+        XCTAssertTrue(KeyboardFocus.isFocused(agents.field, in: hostWindow))
     }
 
     func test_leftAtNonLeftmostSegment_cycles_ratherThanExiting() {
-        let notifications = mountSegments()[0]
+        let attention = segment(.attentionToast)
         var exited = 0
         section?.onExitToNav = { exited += 1 }
-        notifications.select(1)
+        attention.select(1)
 
-        hostWindow?.makeFirstResponder(notifications)
-        notifications.keyDown(with: arrow(Self.leftKey))
+        hostWindow?.makeFirstResponder(attention)
+        attention.keyDown(with: arrow(Self.leftKey))
 
-        XCTAssertEqual(notifications.selectedIndex, 0, "Left off a non-leftmost segment cycles left")
+        XCTAssertEqual(attention.selectedIndex, 0, "Left off a non-leftmost segment cycles left")
         XCTAssertEqual(exited, 0, "cycling within the control must not exit to the nav")
     }
 
     func test_upFromFirstStop_staysPut() {
-        let notifications = mountSegments()[0]
+        let notifications = toggle(.notifications)
         var exited = 0
         section?.onExitToNav = { exited += 1 }
 

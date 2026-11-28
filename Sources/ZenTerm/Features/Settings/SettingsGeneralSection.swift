@@ -17,11 +17,9 @@ final class SettingsGeneralSection: SettingsFormSection {
 
     override func populate() {
         addGroup("Agents") {
-            self.addSegmentedRow(
+            self.addToggleRow(
                 key: "agent-notifications", caption: "Notify me when an agent needs attention",
-                blurb: "System banner when the app is unfocused", options: ["On", "Off"],
-                read: { $0.agentNotifications ? 0 : 1 },
-                token: { LayoutFormat.boolToken($0 == 0) }, notifiesOnReselect: false)
+                blurb: "System banner when the app is unfocused", read: { $0.agentNotifications })
             self.addTextRow(
                 key: "agents", caption: "Agent programs",
                 blurb: "claude, codex and pi are built in", placeholder: "gemini, opencode",
@@ -35,27 +33,37 @@ final class SettingsGeneralSection: SettingsFormSection {
                 blurb: nil,
                 options: Self.dismissalTitles,
                 read: { Self.dismissalIndex($0.attentionToast) },
-                token: { LayoutFormat.toastDismissalToken(Self.dismissals[$0]) },
-                notifiesOnReselect: false)
+                token: { LayoutFormat.toastDismissalToken(Self.dismissals[$0]) })
             self.addSegmentedRow(
                 key: "completion-toast", caption: "Notice for something that finished",
                 blurb: nil,
                 options: Self.dismissalTitles,
                 read: { Self.dismissalIndex($0.completionToast) },
-                token: { LayoutFormat.toastDismissalToken(Self.dismissals[$0]) },
-                notifiesOnReselect: false)
+                token: { LayoutFormat.toastDismissalToken(Self.dismissals[$0]) })
             self.addNumericRow(
                 key: "toast-duration", caption: "How long a notice that clears itself stays up",
                 blurb: "Seconds", range: 1...60,
                 read: { CGFloat($0.toastDuration) })
         }
-        addGroup("Updates") {
+        addGroup("Keep Awake") {
+            self.addToggleRow(
+                key: "keep-awake-display", caption: "Keep the display on too",
+                blurb: "Agents do not need the screen", read: { $0.keepAwakeDisplay })
             self.addSegmentedRow(
+                key: "keep-awake-battery-stop", caption: "Stop below battery level",
+                blurb: "Ends the hold on battery only",
+                options: Self.batteryStopTitles,
+                read: { Self.batteryStopIndex($0.keepAwakeBatteryStop) },
+                token: { LayoutFormat.batteryStopToken(GeneralConfig.keepAwakeBatteryStops[$0]) })
+            self.addNumericRow(
+                key: "keep-awake-grace", caption: "Wait after agents finish",
+                blurb: "Seconds", range: 0...600,
+                read: { CGFloat($0.keepAwakeGrace) }, integer: true)
+        }
+        addGroup("Updates") {
+            self.addToggleRow(
                 key: "automatic-update-checks", caption: "Check for updates in the background",
-                blurb: nil,
-                options: ["On", "Off"],
-                read: { $0.automaticUpdateChecks ? 0 : 1 },
-                token: { LayoutFormat.boolToken($0 == 0) }, notifiesOnReselect: false)
+                blurb: nil, read: { $0.automaticUpdateChecks })
         }
     }
 
@@ -191,6 +199,11 @@ final class SettingsGeneralSection: SettingsFormSection {
         case .edited: "Your zen setup has changes, and updating replaces them."
         case .notInstalled, .newer, .current: nil
         }
+    }
+
+    private static let batteryStopTitles = ["Never", "5%", "10%", "20%"]
+    private static func batteryStopIndex(_ stop: Int?) -> Int {
+        GeneralConfig.keepAwakeBatteryStops.firstIndex(of: stop) ?? 0
     }
 
     private static let dismissals: [GeneralConfig.ToastDismissal] = [.off, .sticky, .auto]

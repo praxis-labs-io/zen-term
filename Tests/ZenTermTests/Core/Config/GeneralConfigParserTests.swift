@@ -331,7 +331,7 @@ final class GeneralConfigParserTests: XCTestCase {
 
     func test_hideToolbarButtons_parsesEverySlug() {
         let config = parse(
-            "hide-toolbar-buttons = new-tab,bottom-drawer,right-drawer,scratch,command-palette,settings\n")
+            "hide-toolbar-buttons = new-tab,bottom-drawer,right-drawer,scratch,command-palette,keep-awake,settings\n")
         XCTAssertEqual(config.hiddenToolbarButtons, Set(ToolbarButton.allCases))
     }
 
@@ -484,8 +484,8 @@ final class GeneralConfigParserTests: XCTestCase {
     }
 
     func test_sidebarFooterSlugs_parseAsButtons() {
-        let config = parse("hide-toolbar-buttons = scratch,command-palette,settings\n")
-        XCTAssertEqual(config.hiddenToolbarButtons, [.scratch, .commandPalette, .settings])
+        let config = parse("hide-toolbar-buttons = scratch,command-palette,keep-awake,settings\n")
+        XCTAssertEqual(config.hiddenToolbarButtons, [.scratch, .commandPalette, .keepAwake, .settings])
         XCTAssertEqual(config.configDiagnostics, [])
     }
 
@@ -506,5 +506,36 @@ final class GeneralConfigParserTests: XCTestCase {
             diagnostics.contains(
                 ConfigDiagnostic(scope: .setting(key: "font-size"), problem: .clamped(value: "200", to: "32"))))
         XCTAssertTrue(diagnostics.contains { if case .keybind = $0.scope { return true } else { return false } })
+    }
+
+    func test_keepAwakeKeys_parse() {
+        let config = parse(
+            """
+            keep-awake-display = true
+            keep-awake-battery-stop = 20
+            keep-awake-grace = 30
+            """)
+        XCTAssertTrue(config.keepAwakeDisplay)
+        XCTAssertEqual(config.keepAwakeBatteryStop, 20)
+        XCTAssertEqual(config.keepAwakeGrace, 30)
+        XCTAssertNil(parse("keep-awake-battery-stop = never\n").keepAwakeBatteryStop)
+    }
+
+    func test_keepAwakeKeys_default() {
+        let config = parse("")
+        XCTAssertFalse(config.keepAwakeDisplay)
+        XCTAssertEqual(config.keepAwakeBatteryStop, 10)
+        XCTAssertEqual(config.keepAwakeGrace, 60)
+    }
+
+    func test_keepAwakeBatteryStop_rejectsAStopTheSettingCannotShow() {
+        let config = parse("keep-awake-battery-stop = 15\n")
+        XCTAssertEqual(config.keepAwakeBatteryStop, 10)
+        XCTAssertEqual(config.configDiagnostics.first?.scope, .setting(key: "keep-awake-battery-stop"))
+    }
+
+    func test_keepAwakeGrace_clampsToTenMinutes_andRoundsToWholeSeconds() {
+        XCTAssertEqual(parse("keep-awake-grace = 9000\n").keepAwakeGrace, 600)
+        XCTAssertEqual(parse("keep-awake-grace = 12.6\n").keepAwakeGrace, 13)
     }
 }
