@@ -150,6 +150,9 @@ final class IconBadge: NSView, ThemeReapplying {
             case .muted:
                 fill = chrome.chipRaised.nsColor
                 icon.contentTintColor = chrome.ink(.muted)
+            case .faint:
+                fill = chrome.chipRaised.nsColor
+                icon.contentTintColor = chrome.ink(.faint)
             }
             layer?.backgroundColor = fill.cgColor
             sheenLayer.colors = ChipSheen.colors(.chip)

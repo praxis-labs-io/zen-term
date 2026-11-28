@@ -74,7 +74,7 @@ final class NavRow: ListRow {
         var next = Content(title: content.title, note: showsHoverAccessory ? nil : detail, ink: titleInkLevel)
         switch variant {
         case .leading(let process), .faint(let process):
-            next.leading = .process(process)
+            next.leading = .process(titleInkLevel == .faint ? process.faded : process)
         case .nested(let process):
             next.leading = .process(process)
             next.nesting = .underTitle

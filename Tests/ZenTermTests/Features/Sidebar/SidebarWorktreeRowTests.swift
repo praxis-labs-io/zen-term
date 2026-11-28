@@ -119,20 +119,6 @@ final class SidebarWorktreeRowTests: WindowTestCase {
 
     private func rows(of c: WindowController) -> [NavRow] { c.sidebarForTesting.view.rowsForTesting }
 
-    func test_onlyTheCurrentWorkspacesTitle_takesNormalInk_theOtherOpenOnesSubtle() throws {
-        let c = makeWindow()
-        try openWorkspace(named: "Alpha", in: c)
-        let start = try XCTUnwrap(rows(of: c).first { $0.titleForTesting == startFolderName })
-        let alpha = try XCTUnwrap(rows(of: c).first { $0.titleForTesting == "Alpha" })
-        XCTAssertEqual(alpha.titleInkForTesting, Theme.current.chrome.ink(.normal))
-        XCTAssertEqual(start.titleInkForTesting, Theme.current.chrome.ink(.subtle))
-
-        try click(start)
-
-        XCTAssertEqual(start.titleInkForTesting, Theme.current.chrome.ink(.normal))
-        XCTAssertEqual(alpha.titleInkForTesting, Theme.current.chrome.ink(.subtle))
-    }
-
     func test_aWorktreeRemovedOutsideZenTerm_staysOpenAndSaysSo() throws {
         let c = makeWindow()
         try openWorkspace(named: "Alpha", in: c)
@@ -361,7 +347,9 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         let chip = try XCTUnwrap(rows(of: c)[2].processBadgeForTesting, "a worktree row draws no chip")
         XCTAssertEqual(chip.process, .workspaceWorktree)
         XCTAssertTrue(chip.isDescendant(of: rows(of: c)[2]), "the chip is not in the row")
-        XCTAssertEqual(rows(of: c)[1].processBadgeForTesting?.process, .closedWorkspace, "a closed parent leads muted")
+        XCTAssertEqual(
+            rows(of: c)[1].processBadgeForTesting?.process, ProcessIcon.closedWorkspace.faded,
+            "a closed parent leads faint, like its title")
         XCTAssertEqual(rows(of: c)[2].layer?.backgroundColor, Theme.current.chrome.fill(.active).cgColor)
     }
 

@@ -95,7 +95,8 @@ final class SidebarSSHHostsTests: WindowTestCase {
 
         let c = makeWindow()
         let row = hostRows(c).first
-        XCTAssertEqual(row?.processBadgeForTesting?.process, .offlineHost, "a host reads offline until probed")
+        XCTAssertEqual(
+            row?.processBadgeForTesting?.process, ProcessIcon.offlineHost.faded, "a host reads offline until probed")
 
         SSHHostStatusCenter.shared.setReachable(true, host: SSHHostID(alias: "prod"))
 
