@@ -26,7 +26,7 @@ final class PopoverForm: NSView, ThemeReapplying {
         }
     }
 
-    static let width: CGFloat = 272
+    static let width: CGFloat = 256
     private static let headerHeight = ChromeMetrics.Height.lg
     private static let rowHeight = ChromeMetrics.Height.control
     private static let statusGap = ChromeMetrics.Spacing.s4
