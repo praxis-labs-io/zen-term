@@ -234,7 +234,7 @@ final class ToggleDock: NSView, ThemeReapplying {
         return v
     }
 
-    /// Padding lives inside the divider because a hidden neighbor drops the stack's custom spacing.
+    // Padding lives inside the divider because a hidden neighbor drops the stack's custom spacing.
     private static func padded(_ line: NSView) -> NSView {
         let container = NSView()
         container.translatesAutoresizingMaskIntoConstraints = false
