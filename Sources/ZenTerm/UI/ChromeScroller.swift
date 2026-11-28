@@ -88,6 +88,11 @@ final class ChromeScroller: NSScroller, ThemeReapplying, HoverSuppressing {
         followPointer(event)
     }
 
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        controlState.pointerMoved()
+    }
+
     override func mouseDown(with event: NSEvent) {
         isDragging = testPart(event.locationInWindow) == .knob
         super.mouseDown(with: event)
@@ -98,6 +103,7 @@ final class ChromeScroller: NSScroller, ThemeReapplying, HoverSuppressing {
     var isHoverSuppressed: Bool { controlState.isHoverSuppressed }
     func setHoverSuppressed(_ suppressed: Bool) { controlState.setHoverSuppressed(suppressed) }
     func hoverCoverDidChange() { controlState.hoverCoverDidChange() }
+    func pointerRestDidChange() { controlState.pointerRestDidChange() }
     func refreshHover() { controlState.refreshHover() }
 
     private func followPointer(_ event: NSEvent) {
