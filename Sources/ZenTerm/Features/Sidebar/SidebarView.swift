@@ -267,7 +267,7 @@ final class SidebarView: NSView, ThemeReapplying {
         switch status {
         case .offline: return .faint
         case .online, .connecting: return .subtle
-        case .connected: return nil
+        case .connected: return .normal
         }
     }
 

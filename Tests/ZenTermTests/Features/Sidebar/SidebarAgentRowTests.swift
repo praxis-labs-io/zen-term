@@ -55,7 +55,7 @@ final class SidebarAgentRowTests: WindowTestCase {
                     message: nil))
             row.isShown = false
             XCTAssertEqual(
-                try summaryLabel(of: row, saying: state.accessibilityName).textColor, Theme.current.chrome.ink(.muted),
+                try summaryLabel(of: row, saying: state.accessibilityName).textColor, Theme.current.chrome.ink(.subtle),
                 "a \(state.accessibilityName) agent you are not looking at recedes")
 
             row.isShown = true
@@ -84,7 +84,7 @@ final class SidebarAgentRowTests: WindowTestCase {
         var item = SidebarAgentItem(id: SurfaceID(raw: 2), state: .working, summary: "review", detail: "", message: nil)
         item.role = .helper
         row.render(item)
-        XCTAssertEqual(try summaryLabel(of: row, saying: "review").textColor, Theme.current.chrome.ink(.muted))
+        XCTAssertEqual(try summaryLabel(of: row, saying: "review").textColor, Theme.current.chrome.ink(.subtle))
 
         row.isShown = true
         XCTAssertEqual(try summaryLabel(of: row, saying: "review").textColor, Theme.current.chrome.ink(.normal))

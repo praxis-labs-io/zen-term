@@ -88,8 +88,8 @@ final class NavRow: ListRow {
     private var titleInkLevel: ChromeTheme.InkLevel {
         if let titleInk { return titleInk }
         switch variant {
-        case .standard, .leading: return .normal
-        case .nested: return isCurrent ? .normal : .subtle
+        case .standard: return .normal
+        case .leading, .nested: return isCurrent ? .normal : .subtle
         case .faint: return .faint
         }
     }

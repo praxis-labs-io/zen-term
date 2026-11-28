@@ -119,6 +119,20 @@ final class SidebarWorktreeRowTests: WindowTestCase {
 
     private func rows(of c: WindowController) -> [NavRow] { c.sidebarForTesting.view.rowsForTesting }
 
+    func test_onlyTheCurrentWorkspacesTitle_takesNormalInk_theOtherOpenOnesSubtle() throws {
+        let c = makeWindow()
+        try openWorkspace(named: "Alpha", in: c)
+        let start = try XCTUnwrap(rows(of: c).first { $0.titleForTesting == startFolderName })
+        let alpha = try XCTUnwrap(rows(of: c).first { $0.titleForTesting == "Alpha" })
+        XCTAssertEqual(alpha.titleInkForTesting, Theme.current.chrome.ink(.normal))
+        XCTAssertEqual(start.titleInkForTesting, Theme.current.chrome.ink(.subtle))
+
+        try click(start)
+
+        XCTAssertEqual(start.titleInkForTesting, Theme.current.chrome.ink(.normal))
+        XCTAssertEqual(alpha.titleInkForTesting, Theme.current.chrome.ink(.subtle))
+    }
+
     func test_aWorktreeRemovedOutsideZenTerm_staysOpenAndSaysSo() throws {
         let c = makeWindow()
         try openWorkspace(named: "Alpha", in: c)

@@ -99,7 +99,7 @@ final class SidebarAgentRow: SidebarJumpRow {
 
     private func renderContent(_ item: SidebarAgentItem) {
         stateGlyph.isHidden = !item.showsState
-        let ink: ChromeTheme.InkLevel = isShown ? .normal : .muted
+        let ink: ChromeTheme.InkLevel = isShown ? .normal : .subtle
         switch item.role {
         case .agent:
             render(
