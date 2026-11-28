@@ -1490,14 +1490,16 @@ final class SidebarInteractionTests: WindowTestCase {
         XCTAssertGreaterThan(homeSurface.focusCount, focusesBefore, "a clicked row never keeps the keyboard")
     }
 
-    func test_addButton_opensTheWorkspacePicker() throws {
-        ConfigLoader.defaultRootOverrideForTesting = root
-        defer { ConfigLoader.defaultRootOverrideForTesting = nil }
+    func test_addButton_opensANewWorkspace() throws {
         let controller = makeController()
+        let before = controller.workspaceIDsForTesting
 
         try click(controller.sidebarForTesting.view.addButtonForTesting)
 
-        waitUntil(!modals(RepoPickerOverlay.self, in: controller).isEmpty, "the workspace picker to open")
+        let added = controller.workspaceIDsForTesting.filter { !before.contains($0) }
+        XCTAssertEqual(added.count, 1)
+        XCTAssertEqual(controller.activeWorkspaceIDForTesting, added.first)
+        XCTAssertTrue(modals(RepoPickerOverlay.self, in: controller).isEmpty)
     }
 
     func test_rowTooltips_nameTheShortcutForTheirPlaceInTheSidebar() throws {

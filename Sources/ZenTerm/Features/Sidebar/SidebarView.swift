@@ -38,7 +38,9 @@ final class SidebarView: NSView, ThemeReapplying {
     // The sidebar and the panes start one window gutter down, so the strip centers on the pane headers' line.
     static var windowButtonCenterY: CGFloat { ModeChrome.headerCenterY }
     static var windowButtonStripHeight: CGFloat { windowButtonCenterY * 2 }
-    private static let addInset: CGFloat = ChromeMetrics.Spacing.s4
+    // The add and settings buttons center on the agent rows' state marks, so the right edge reads as one column.
+    private static let trailingColumnInset =
+        padding + ChromeMetrics.Spacing.controlInset + AgentStateGlyph.size.width / 2
     // Without window buttons the caption centers on the first pane header's line, across the gap.
     private static let chromelessTop = ModeChrome.headerCenterY - captionHeight / 2
     private static let newWorktreeSize = NSSize(width: ChromeMetrics.Height.xs, height: ChromeMetrics.Height.xs)
@@ -96,7 +98,7 @@ final class SidebarView: NSView, ThemeReapplying {
         self.onNewWorktree = onNewWorktree
         self.onRenameWorkspace = onRenameWorkspace
         self.onCloseWorkspace = onCloseWorkspace
-        addButton = SidebarFooter.button("plus", "Open workspace", .toggleRepoPicker, onAdd)
+        addButton = SidebarFooter.button("plus", "New workspace", .newWorkspace, onAdd)
         settingsButton = SidebarFooter.button("gearshape", "Settings", .openSettings, onSettings)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
@@ -120,11 +122,9 @@ final class SidebarView: NSView, ThemeReapplying {
             caption.leadingAnchor.constraint(
                 equalTo: content.leadingAnchor, constant: Self.captionLeading),
             caption.centerYAnchor.constraint(equalTo: content.topAnchor, constant: Self.captionHeight / 2),
-            addButton.trailingAnchor.constraint(
-                equalTo: content.trailingAnchor, constant: -(Self.padding + Self.addInset)),
+            addButton.centerXAnchor.constraint(equalTo: content.trailingAnchor, constant: -Self.trailingColumnInset),
             addButton.centerYAnchor.constraint(equalTo: caption.centerYAnchor),
-            settingsButton.trailingAnchor.constraint(
-                equalTo: trailingAnchor, constant: -(Self.padding + Self.addInset)),
+            settingsButton.centerXAnchor.constraint(equalTo: trailingAnchor, constant: -Self.trailingColumnInset),
             settingsButton.centerYAnchor.constraint(equalTo: topAnchor, constant: Self.windowButtonCenterY),
             rowStack.topAnchor.constraint(equalTo: content.topAnchor, constant: Self.captionHeight),
             rowStack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Self.padding),

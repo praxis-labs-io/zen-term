@@ -2,7 +2,7 @@ import AppKit
 
 // An Agents row's state mark: a dot for blocked, done and idle, a spinner while working.
 final class AgentStateGlyph: NSView {
-    private static let size = NSSize(width: 14, height: 16)
+    static let size = NSSize(width: 14, height: 16)
 
     let dot = StateDot()
     private let spinner = Spinner()
@@ -17,7 +17,7 @@ final class AgentStateGlyph: NSView {
         for mark in marks {
             mark.translatesAutoresizingMaskIntoConstraints = false
             addSubview(mark)
-            mark.trailingAnchor.constraint(equalTo: trailingAnchor).isActive = true
+            mark.centerXAnchor.constraint(equalTo: centerXAnchor).isActive = true
         }
         NSLayoutConstraint.activate([
             widthAnchor.constraint(equalToConstant: Self.size.width),
