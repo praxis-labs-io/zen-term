@@ -1,6 +1,6 @@
 import AppKit
 
-final class ChromeScroller: NSScroller, ThemeReapplying {
+final class ChromeScroller: NSScroller, ThemeReapplying, HoverSuppressing {
     enum KnobState {
         case rest
         case pointerInLane
@@ -77,22 +77,35 @@ final class ChromeScroller: NSScroller, ThemeReapplying {
         controlState.clearHover()
     }
 
-    // AppKit's overlay reveal under the pointer rides on these.
+    // AppKit's overlay reveal keeps tracking areas of its own here, so an exit from one is not the pointer leaving.
     override func mouseEntered(with event: NSEvent) {
         super.mouseEntered(with: event)
-        controlState.pointerEntered()
+        followPointer(event)
     }
 
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
-        controlState.pointerExited()
+        followPointer(event)
     }
 
     override func mouseDown(with event: NSEvent) {
-        isDragging = true
+        isDragging = testPart(event.locationInWindow) == .knob
         super.mouseDown(with: event)
         isDragging = false
         controlState.refreshHover()
+    }
+
+    var isHoverSuppressed: Bool { controlState.isHoverSuppressed }
+    func setHoverSuppressed(_ suppressed: Bool) { controlState.setHoverSuppressed(suppressed) }
+    func hoverCoverDidChange() { controlState.hoverCoverDidChange() }
+    func refreshHover() { controlState.refreshHover() }
+
+    private func followPointer(_ event: NSEvent) {
+        if bounds.contains(convert(event.locationInWindow, from: nil)) {
+            controlState.pointerEntered()
+        } else {
+            controlState.pointerExited()
+        }
     }
 
     func reapplyTheme() { needsDisplay = true }

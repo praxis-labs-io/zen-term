@@ -60,6 +60,7 @@ final class AcknowledgementsWindow {
         textView?.drawsBackground = true
         textView?.textColor = chrome.ink(.normal)
         textView?.applyThemedEditing()
+        scrollView?.reapplyThemeTree()
     }
 
     private static func notices() -> String {
