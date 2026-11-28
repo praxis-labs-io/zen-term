@@ -15,20 +15,26 @@ final class FadingScrollView: NSScrollView {
         super.init(frame: .zero)
         automaticallyAdjustsContentInsets = false
         contentInsets = .init()
+        guard axis == .vertical else { return }
+        verticalScroller = ChromeScroller()
+        hasVerticalScroller = true
+        autohidesScrollers = true
     }
 
     convenience init(document: NSView) {
         self.init(axis: .vertical)
         drawsBackground = false
-        hasVerticalScroller = true
-        verticalScroller = SlimScroller()
-        scrollerStyle = .overlay
-        autohidesScrollers = true
         documentView = document
         translatesAutoresizingMaskIntoConstraints = false
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    // AppKit resets this on every scroller-style preference change, which would tile a legacy gutter.
+    override var scrollerStyle: NSScroller.Style {
+        get { .overlay }
+        set { super.scrollerStyle = .overlay }
+    }
 
     // One fade depth of margin, or a view scrolled to an edge lands under the fade.
     func reveal(_ view: NSView) {

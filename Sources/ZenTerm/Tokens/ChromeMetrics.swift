@@ -49,6 +49,13 @@ enum ChromeMetrics {
         static func icon(_ side: CGFloat) -> CGFloat { side * 0.225 }
     }
 
+    enum Scroller {
+        static let lane: CGFloat = 12
+        static let knob: CGFloat = 5
+        static let knobEngaged: CGFloat = 7
+        static let endInset = Spacing.s2
+    }
+
     enum Border {
         static let width: CGFloat = 1
         static let paneFocus: CGFloat = 2

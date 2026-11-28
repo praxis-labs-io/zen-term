@@ -106,9 +106,6 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         navScroll.contentView = FlippedClipView()
         navScroll.drawsBackground = false
         navScroll.borderType = .noBorder
-        navScroll.hasVerticalScroller = true
-        navScroll.autohidesScrollers = true
-        navScroll.scrollerStyle = .overlay
         navScroll.documentView = navStack
         navStack.translatesAutoresizingMaskIntoConstraints = false
 
