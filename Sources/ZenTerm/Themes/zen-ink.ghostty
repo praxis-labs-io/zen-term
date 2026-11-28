@@ -16,8 +16,9 @@ palette = 14=#82d9ec
 palette = 15=#f1f5fb
 background = #0a0d14
 foreground = #dce3ee
-cursor-color = #6e9bff
+cursor-color = #6ee6b8
 cursor-text = #0a0d14
 selection-background = #1c2536
 selection-foreground = #dce3ee
+accent-color = green
 nvim-colorscheme = zen-ink

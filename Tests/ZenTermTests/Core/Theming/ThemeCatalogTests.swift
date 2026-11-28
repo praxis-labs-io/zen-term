@@ -112,6 +112,12 @@ final class ThemeCatalogTests: XCTestCase {
         XCTAssertEqual(try parseBundled(ThemeCatalog.defaultThemeName).cursor, Theme.zenInk.cursor)
     }
 
+    func test_bundledDefault_picksTheCompiledInAccent() throws {
+        let url = try XCTUnwrap(ThemeCatalog.bundledURL(for: ThemeCatalog.defaultThemeName))
+        XCTAssertEqual(
+            GhosttyThemeParser.accentSlot(in: try String(contentsOf: url, encoding: .utf8)), Theme.zenInkAccent)
+    }
+
     func test_theRosePines_carryTheirOwnUpstreamValues() throws {
         let main = try parseBundled("rose-pine")
         let moon = try parseBundled("rose-pine-moon")

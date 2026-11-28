@@ -1,6 +1,6 @@
 # Zen Ink: the theme ZenTerm ships with, written out in full.
 #
-# Blue-black ink with a cobalt accent. The app bundles it, so `theme = zen-ink`
+# Blue-black ink with a mint accent. The app bundles it, so `theme = zen-ink`
 # in `config` works without this file. Copy it to ~/.config/zen-term/themes/zen-ink to edit
 # the values: a file there shadows the bundled one under the same name.
 #
@@ -15,15 +15,16 @@
 # Both the terminal AND the chrome recolor from these values: the chrome derives
 # its color roles from the palette entries listed at the bottom of this file.
 #
-# One non-color key is read, at the bottom of this file: `nvim-colorscheme`.
+# Two non-color keys are read, at the bottom of this file: `accent-color` and
+# `nvim-colorscheme`.
 
 # Base surfaces.
 background = #0a0d14
 foreground = #dce3ee
-cursor-color = #6e9bff
+cursor-color = #6ee6b8
 selection-background = #1c2536
 
-# What gets drawn over your text. These are the only optional keys in this file.
+# What gets drawn over your text. These are the only optional colors in this file.
 # Leave one out and it's derived, and the value shown is what you get. Set it to
 # take it over.
 #
@@ -36,9 +37,9 @@ selection-background = #1c2536
 # every match, the second the one you're currently on.
 #
 #   search-foreground = #dce3ee
-#   search-background = #2d3f66
+#   search-background = #2d594d
 #   search-selected-foreground = #0a0d14
-#   search-selected-background = #6e9bff
+#   search-selected-background = #6ee6b8
 
 # The 16 ANSI colors, `palette = N=#rrggbb` (N = 0…15).
 # 0–7 normal:
@@ -61,7 +62,7 @@ palette = 14=#82d9ec
 palette = 15=#f1f5fb
 
 # Chrome roles derived from the palette (for reference, not separate keys):
-#   accent       ← palette 4  (#6e9bff, cobalt)
+#   accent       ← palette 2  (#6ee6b8, mint; `accent-color` below)
 #   cursor       ← the accent; `cursor-color` above is overridden
 #   info         ← palette 4  (#6e9bff, cobalt)
 #   positive     ← palette 2  (#6ee6b8, mint)
@@ -70,8 +71,11 @@ palette = 15=#f1f5fb
 #   blocked      ← palette 1  (#f2707a, coral; an agent waiting for approval)
 #   done         ← palette 4  (#6e9bff, cobalt; an agent that finished its turn)
 #
-# `accent` is the one you can repoint without editing this file: `accent-color`
-# in `config` sends it to any palette entry by ANSI hue name.
+# `accent` is the one role a theme picks. Name any palette entry by ANSI hue
+# (black, red, green, yellow, blue, magenta, cyan, white, or a bright- variant).
+# Leave it out and the accent is blue (palette 4). `accent-color` in `config`
+# overrides it, so you can repoint it without editing this file.
+accent-color = green
 
 
 # The Neovim colorscheme to wear alongside this theme. Read by

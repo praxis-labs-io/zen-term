@@ -66,6 +66,56 @@ final class AccentColorConfigTests: XCTestCase {
         XCTAssertEqual(Theme.current.chrome.destructive, Theme.current.terminal.ansi[1])
     }
 
+    private func writeTheme(_ name: String, _ text: String) throws {
+        let themes = tempRoot.appendingPathComponent("themes", isDirectory: true)
+        try FileManager.default.createDirectory(at: themes, withIntermediateDirectories: true)
+        try text.write(to: themes.appendingPathComponent(name), atomically: true, encoding: .utf8)
+    }
+
+    func test_withNoTheme_theAccentIsZenInks() throws {
+        try writeConfig("font-size = 13\n")
+        AppConfig.reload()
+
+        XCTAssertEqual(Theme.current.themeAccent, .green)
+        XCTAssertEqual(Theme.current.chrome.accent, Theme.zenInk.ansi[AccentSlot.green.ansiIndex])
+        XCTAssertEqual(Theme.current.terminal.cursor, Theme.current.chrome.accent)
+    }
+
+    func test_aThemesOwnKey_picksItsAccent() throws {
+        try writeTheme("own", "palette = 6=#00ffff\naccent-color = Cyan\n")
+        try writeConfig("theme = own\n")
+        AppConfig.reload()
+
+        XCTAssertEqual(Theme.current.themeAccent, .cyan)
+        XCTAssertEqual(Theme.current.chrome.accent, TerminalColor(hex: "#00ffff"))
+    }
+
+    func test_aThemeWithoutTheKey_takesBlue() throws {
+        try writeTheme("plain", "palette = 4=#0000ff\n")
+        try writeConfig("theme = plain\n")
+        AppConfig.reload()
+
+        XCTAssertEqual(Theme.current.themeAccent, .blue)
+        XCTAssertEqual(Theme.current.chrome.accent, TerminalColor(hex: "#0000ff"))
+    }
+
+    func test_anUnknownThemeToken_takesBlue() throws {
+        try writeTheme("typo", "palette = 4=#0000ff\naccent-color = chartreuse\n")
+        try writeConfig("theme = typo\n")
+        AppConfig.reload()
+
+        XCTAssertEqual(Theme.current.chrome.accent, TerminalColor(hex: "#0000ff"))
+    }
+
+    func test_configKey_overridesTheThemesOwn() throws {
+        try writeTheme("own", "palette = 5=#ff00ff\npalette = 6=#00ffff\naccent-color = cyan\n")
+        try writeConfig("theme = own\naccent-color = magenta\n")
+        AppConfig.reload()
+
+        XCTAssertEqual(Theme.current.chrome.accent, TerminalColor(hex: "#ff00ff"))
+        XCTAssertEqual(Theme.current.themeAccent, .cyan, "the theme's own pick stays known for Settings")
+    }
+
     func test_theSlotReResolvesAgainstANewTheme() throws {
         let themes = tempRoot.appendingPathComponent("themes", isDirectory: true)
         try FileManager.default.createDirectory(at: themes, withIntermediateDirectories: true)

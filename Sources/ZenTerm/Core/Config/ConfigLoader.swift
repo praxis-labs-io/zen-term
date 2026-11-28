@@ -27,26 +27,25 @@ enum ConfigLoader {
     static func loadAppTheme(configRoot: URL = defaultRoot, general: GeneralConfig = .current) -> AppTheme {
         let builtIn = Theme.zenInk
 
-        var terminal: TerminalTheme
+        var terminal = builtIn
+        var themeAccent = Theme.zenInkAccent
         if let themeURL = activeThemeURL(configRoot: configRoot, themeName: general.themeName) {
             do {
                 let text = try String(contentsOf: themeURL, encoding: .utf8)
                 terminal = GhosttyThemeParser.parse(
                     text, fontName: builtIn.fontName, fontSize: builtIn.fontSize, fallback: builtIn)
+                themeAccent = GhosttyThemeParser.accentSlot(in: text) ?? .themeDefault
             } catch {
                 Log.warning(
                     "ConfigLoader: could not read \(themeURL.path): \(error) — using built-in theme",
                     category: .config)
-                terminal = builtIn
             }
-        } else {
-            terminal = builtIn
         }
 
         terminal.fontName = general.fontName
         terminal.fontSize = general.fontSize
 
-        return AppTheme(terminal: terminal, accent: general.accentColor)
+        return AppTheme(terminal: terminal, accent: general.accentColor, themeAccent: themeAccent)
     }
 
     static func activeThemeURL(configRoot: URL, themeName: String?) -> URL? {
