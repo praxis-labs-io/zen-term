@@ -293,4 +293,19 @@ final class KeepAwakeMenuTests: WindowTestCase {
             "Awake until you turn it off. The display can still sleep. The panes build and tests hold it too.")
         XCTAssertNil(indicator.detailTextForTesting, "your hold's detail wins over the pane count")
     }
+
+    func test_theDisplayChoice_fillsTheFormsWidth_andNothingIsAmbiguous() throws {
+        keepAwake.start(.turnedOff)
+        let form = try openPopover()
+        form.window?.contentView?.layoutSubtreeIfNeeded()
+        let scope = try XCTUnwrap(menu.scopeForTesting)
+        let frame = scope.convert(scope.bounds, to: form)
+        let inset = ChromeMetrics.Spacing.controlInset
+
+        XCTAssertEqual(frame.minX, inset, accuracy: 0.5)
+        XCTAssertEqual(
+            frame.maxX, PopoverForm.width - inset, accuracy: 0.5, "the display choice does not fill the width")
+        func descendants(_ view: NSView) -> [NSView] { view.subviews + view.subviews.flatMap(descendants) }
+        XCTAssertEqual(([form] + descendants(form)).filter(\.hasAmbiguousLayout).map { "\(type(of: $0))" }, [])
+    }
 }

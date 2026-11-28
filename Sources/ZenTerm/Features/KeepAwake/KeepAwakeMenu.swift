@@ -60,7 +60,7 @@ final class KeepAwakeMenu {
     func togglePopover() {
         guard !popover.isOpen else { return close() }
         let toggle = ToggleSwitch(isOn: keepAwake.isOn) { [weak self] in self?.flip($0) }
-        let scope = SegmentedControl(options: ["This Mac", "Mac and display"]) { [weak self] in
+        let scope = SegmentedControl(options: ["This Mac", "Mac and display"], fillsWidth: true) { [weak self] in
             self?.chooseDisplay($0 == 1)
         }
         let form = PopoverForm(

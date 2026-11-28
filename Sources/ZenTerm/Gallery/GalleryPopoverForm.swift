@@ -30,7 +30,7 @@
             onChoose: @escaping (Int) -> Void = { _ in }
         ) -> PopoverForm {
             let header = header ?? ToggleSwitch(isOn: isOn) { _ in }
-            let scope = SegmentedControl(options: ["This Mac", "Mac and display"]) { _ in }
+            let scope = SegmentedControl(options: ["This Mac", "Mac and display"], fillsWidth: true) { _ in }
             let form = PopoverForm(
                 header: PopoverForm.Header(symbol: "cup.and.saucer", title: "Keep Awake", control: header),
                 status: isOn ? onStatus : nil,
