@@ -4,8 +4,6 @@ ZenTerm is a modern macOS terminal built on a libghostty core.
 
 [Website](https://zenterm.io) · [Install](#install) · [Docs](https://zenterm.io/docs) · [Releases](https://github.com/praxis-labs-io/zen-term/releases)
 
-![ZenTerm going from a single pane to a full tab: nvim in the main pane, a dev server in the bottom drawer, an agent in the right drawer, and tool floats over the top](docs/images/demo.gif)
-
 Native panes and windows, hideable drawers and floats, tools bound to the keys
 you pick, and workspaces you define. All of it exists so you can reach your
 toolchain without stopping to find somewhere to run it.
