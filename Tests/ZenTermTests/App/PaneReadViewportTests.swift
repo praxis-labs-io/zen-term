@@ -60,6 +60,9 @@ final class PaneReadViewportTests: XCTestCase {
 
         surface.scroll(.lines(-(rows + 5)))
         waitUntil(grid.viewportTop < top, "the viewport to scroll back", timeout: 5)
+        waitUntil(
+            ControlResponder.viewport(of: surface) == rowByRow(surface),
+            "the row-by-row read to settle on the scrolled viewport", timeout: 5)
         XCTAssertEqual(ControlResponder.viewport(of: surface), rowByRow(surface), "scrolled into the scrollback")
     }
 }
