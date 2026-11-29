@@ -16,14 +16,14 @@ final class IconBadge: NSView, ThemeReapplying {
 
         var imageSide: CGFloat {
             switch self {
-            case .small: return ChromeMetrics.Icon.sm
+            case .small: return 11
             case .regular: return 16
             }
         }
 
         var pointSize: CGFloat {
             switch self {
-            case .small: return ChromeMetrics.Icon.sm
+            case .small: return 11
             case .regular: return ChromeMetrics.Icon.md
             }
         }
