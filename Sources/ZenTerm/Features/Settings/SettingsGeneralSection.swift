@@ -144,7 +144,7 @@ final class SettingsGeneralSection: SettingsFormSection {
         }
         piSetupButton = button
         addCustomRow(
-            key: Self.piSetupKey, caption: "Teach Pi to use zen",
+            key: Self.piSetupKey, caption: "Teach Pi to use zen (beta)",
             description: "The zen skill and an extension, in \(PiCodeSetup.folderName)", control: button,
             focusStop: button,
             width: nil, refresh: {})
