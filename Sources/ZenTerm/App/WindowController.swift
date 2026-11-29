@@ -495,7 +495,7 @@ final class WindowController: NSObject {
         var onNewWorktree: (SidebarRowID) -> Void = { _ in }
         var onCloseWorkspace: (WorkspaceID) -> Void = { _ in }
         var onRenameWorkspace: (WorkspaceID) -> Void = { _ in }
-        var onOpenWorkspace: () -> Void = {}
+        var onNewWorkspace: () -> Void = {}
         var onBottom: () -> Void = {}
         var onRight: () -> Void = {}
         var onToolFloat: (ToolFloat) -> Void = { _ in }
@@ -509,7 +509,7 @@ final class WindowController: NSObject {
             onPalette: { onPalette() }, onSettings: { onSettings() }, onToggle: { onToggleSidebar() },
             onActivate: { onActivateRow($0) }, onNewWorktree: { onNewWorktree($0) },
             onRenameWorkspace: { onRenameWorkspace($0) }, onCloseWorkspace: { onCloseWorkspace($0) },
-            onAdd: { onOpenWorkspace() })
+            onAdd: { onNewWorkspace() })
         super.init()
         nextTabID = 2
 
@@ -556,7 +556,7 @@ final class WindowController: NSObject {
             self?.sidebar.hideReveal()
             self?.activate(host)
         }
-        onOpenWorkspace = { [weak self] in self?.handle(.toggleRepoPicker) }
+        onNewWorkspace = { [weak self] in self?.handle(.newWorkspace) }
         onBottom = { [weak self] in self?.handle(.toggleBottomDrawer) }
         onRight = { [weak self] in self?.handle(.toggleRightDrawer) }
         onToolFloat = { [weak self] spec in self?.handle(.toggleToolFloat(spec.id)) }
