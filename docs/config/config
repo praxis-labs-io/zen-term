@@ -8,8 +8,8 @@
 # lines are ignored. Unknown keys are ignored. A malformed value falls back to
 # the default; an out-of-range number is clamped. Nothing here can crash the app:
 # a bad value is logged, skipped, and shown in the app (inline on its Settings
-# row, or in a notice when you reload). Config is read once at launch. Restart to
-# apply hand-edits. Changes made in the in-app Settings card (⌘,) apply live.
+# row, or in a notice when you reload). Reload the config (⌘⇧,) to apply
+# hand-edits. Changes made in the in-app Settings card (⌘,) apply live.
 
 # ─── Theme ───────────────────────────────────────────────────────────────────
 
@@ -23,7 +23,7 @@
 # The app also ships a bundled theme catalog, selectable in Settings →
 # Appearance → Theme without hand-editing this file. A name resolves a user
 # themes/<name> file first, else a bundled theme. The picker writes this same
-# key; restart the app to apply the change.
+# key and applies it live.
 # theme = zen-ink
 
 # The chrome's accent: the color for the focused pane, work in progress, and the
@@ -103,7 +103,8 @@
 
 # A header atop every pane, drawer and float: what runs there and where, with
 # buttons to split, enter Focus Mode, minimize a float, and close. Off = no headers;
-# every one of those actions keeps its shortcut.
+# every one of those actions keeps its shortcut, except a float's close, which ends
+# its program (⌘W only hides a float).
 # In-app Settings edit: applies live.
 # pane-headers = true                 # true | false
 
@@ -322,7 +323,7 @@
 #   toolbar  (optional)  false = no toolbar button; the shortcut     (default true)
 #                        and palette entry stay live
 #   icon     (optional)  SF Symbol name, or a bundled brand mark    (default square.on.square)
-#                        (github, git, docker, claude, htop and more:
+#                        (github, git, docker, claude and more:
 #                        the full set is the icon picker in
 #                        Settings → Tools)
 #   width    (optional)  width as a fraction of the tab              (default 0.85)
@@ -348,7 +349,7 @@
 #
 # Remap any built-in action with `keybind = <action>=<chord>`. The action reads
 # first. Your lines override the defaults; if two lines claim the same chord, the
-# last one wins (and a warning is logged). An unknown action is skipped with a warning.
+# last one wins (and it is logged). An unknown action is skipped with a warning.
 #
 # Write `none` in place of a chord to take an action's shortcut away entirely:
 #

@@ -28,8 +28,7 @@ selection-background = #1c2536
 # Leave one out and it's derived, and the value shown is what you get. Set it to
 # take it over.
 #
-# Selected text. Without it every character keeps its own color, and the dark ones
-# go unreadable on the fill.
+# Selected text. Without it, selected text takes `foreground`.
 #
 #   selection-foreground = #dce3ee
 #

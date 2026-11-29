@@ -80,8 +80,11 @@ ZenTerm's.
   theme's red until you visit it.
 - **Drive it from the command line.** `zen` opens workspaces, tabs and panes
   behind the one you're looking at, sends text to a pane and reads what it
-  printed, and makes and removes worktrees. A script or an agent in one pane can
-  start a dev server in another tab and check its output.
+  printed, and makes and removes worktrees. An agent can start a helper agent, a
+  build or a dev server in a pane of its own and wait on it, and you watch each
+  one from the Agents list.
+- **Keep Awake.** Hold the Mac awake until you turn it off, for a set time, or
+  until the working agents finish.
 - **No telemetry, no analytics, no account.** The only request ZenTerm makes on its
   own is an update check, which asks GitHub for a version number and sends nothing
   about you.
@@ -111,45 +114,42 @@ config.
 
 ## A look around
 
-![An editor in the main pane, a dev server in the labeled bottom drawer, and an agent in the right drawer, with the workspace name leading the tab bar](docs/images/drawers.png)
+![The command palette filtered to "awake", listing the Keep Awake commands with their group, App, beside each](docs/images/palette.png)
 
-One tab, three shells. ⌘B opens the drawer along the bottom, ⌘\ opens the one
-down the right side, and each runs its own shell with its chord printed in the
-corner. Hiding a drawer doesn't stop its process. The dev server here keeps
-running while the drawer is hidden. The tabs along the bottom are ⌘1
-through ⌘9.
+The palette filters as you type and runs the selection on Enter. Each row leads
+with its group's mark and carries the shortcut that runs it, read from your
+config, so a rebind shows up here right away.
 
-![Three panes tiled in one tab, the focused one outlined in its accent color](docs/images/panes.png)
+![A pane's header turned into a find field searching for "deploy", counting the second of five matches, with every match highlighted in the output below](docs/images/find.png)
 
-Three panes in one tab. The focused pane carries an accent border, so you can see where
-the next keystroke lands without hunting for a cursor. The gap between panes and
-the padding around them are both yours to set.
+⌘F turns the pane's header into a find field that searches the whole scrollback.
+Matches highlight as you type and the field counts them. Enter steps to the older
+match and shift+Enter to the newer one.
 
-![The same three panes on a light theme, with the theme picker open over them listing bundled themes marked Dark or Light](docs/images/themes-light.png)
+![The workspace picker listing the current workspace with its worktrees under it, an open workspace, a closed one, and two remote hosts](docs/images/workspaces.png)
 
-The same window on Catppuccin Latte. A theme colors the terminal, the tab bar,
-the toolbar, the focus border, and Settings itself, so a light theme stays light
-through the whole app. 65 ship, each marked Dark or Light in the picker, and a
-`theme = ` line pointed at any Ghostty theme file works the same way.
-
-![The command palette open over the panes, its rows grouped by Workspaces, Tabs, Window and Panes, each carrying the shortcut that runs it](docs/images/palette.png)
-
-The palette filters as you type and runs the selection on Enter. Each row carries
-the shortcut that runs it, read from your config, so a rebind shows up here right
-away.
-
-![The workspace picker open over the sidebar, its rows grouped into Open, Open Elsewhere and Configured, with New Workspace at the top and Add Workspace at the foot](docs/images/workspaces.png)
-
-The workspaces you named, each one a folder plus a layout. ZenTerm does not scan
-directories to fill this list, so it holds only what you put there. Several open at
-once in a window, each holding its own tabs, and the sidebar on ⌘⌃S lists them with
+The workspaces you named, each one a folder plus a layout, then your remote hosts.
+ZenTerm does not scan directories to fill this list, so it holds only what you put
+there. Several open at once in a window, each holding its own tabs, and the sidebar on ⌘⌃S lists them with
 their worktrees and the agents running in them.
 
-![The docked sidebar listing open workspaces with their branch, worktrees nested under their workspace, and an Agents section marking the one waiting](docs/images/sidebar.png)
+![The sidebar listing workspaces with their branch, a worktree nested under its workspace, remote hosts, and an Agents section with a helper and a command nested under the agent that started them](docs/images/sidebar.png)
 
 The sidebar is the window's list of what is open: a workspace with its branch, its
-worktrees nested under it, and the agents running in the window. A row carries a
-dot while an agent inside it waits on you.
+worktrees nested under it, your remote hosts, and the agents running in the window.
+An agent's helpers and commands nest under it, and a dot marks an agent that waits
+on you or finished its turn.
+
+![An agent in the main pane handing a review to a helper, with the helper open as a float over it and both listed in the sidebar's Agents section](docs/images/agents.png)
+
+An agent hands work to a helper with `zen pane run` and waits on it with `zen wait`.
+The helper runs in a float you open from its row, so you can watch it or step in.
+`zen setup claude` and `zen setup pi` teach Claude Code and Pi to work this way.
+
+![The Keep Awake popover from the sidebar footer, holding the Mac awake until the working agent finishes](docs/images/keep-awake.png)
+
+Keep Awake holds the Mac awake while agents work, from the cup in the sidebar
+footer or the command palette. On battery it lets go below the charge you set.
 
 ![lazygit open as a tool float over the panes, with its own numbered panes, and the work still visible around it](docs/images/tool-float.png)
 
@@ -165,11 +165,11 @@ writes the same file, so the two never disagree.
 [`docs/config/config`](docs/config/config) is the annotated reference: every key,
 its default, and what a bad line does.
 
-![The Appearance pane of Settings with the theme menu open: theme, accent color, window buttons, toolbar buttons, backdrop alpha, window gutter and pane gap](docs/images/settings.png)
+![The Appearance pane of Settings with the theme menu open over the theme, accent color, window buttons, pane headers and toolbar buttons rows](docs/images/settings.png)
 
-Picking a theme here writes the `theme =` line you would have typed. The row says
-it applies instantly, and it recolors the terminal, the tabs, and the chrome
-while the pane is still open. The pane and the file hold the same keys, so
+Picking a theme here writes the `theme =` line you would have typed. It applies
+instantly, recoloring the terminal, the tabs, and the chrome while the pane is
+still open. The pane and the file hold the same keys, so
 editing either one gives you the same result.
 
 ## Build from source
