@@ -8,8 +8,8 @@ final class ToastPresenter {
     private let topConstraint: NSLayoutConstraint
     private let trailingConstraint: NSLayoutConstraint
 
-    // Room inside the viewport's clip for a card's shadow, which falls downward.
-    private static let shadowRoom = FloatShadow.Tier.float.blur
+    // A blur radius describes the falloff, not the full extent of the painted shadow.
+    private static let shadowRoom = 3 * FloatShadow.Tier.float.blur
     private static let shadowFall = shadowRoom - FloatShadow.Tier.float.offset.height
     // Defaults to yes, so a caller that cannot tell whether you are here keeps today's behavior.
     private let isPresent: () -> Bool
