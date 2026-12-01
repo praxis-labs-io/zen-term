@@ -153,7 +153,7 @@ extension ControlResponder {
         case .failure(let error): return reply(.failure(error))
         }
         loadWorkspaces { entries in
-            respell(address, among: entries.map(\.path)) { address in
+            respell(address, among: [entries.map(\.path)]) { address in
                 pick(address, from: entries, reply: reply, then: body)
             }
         }

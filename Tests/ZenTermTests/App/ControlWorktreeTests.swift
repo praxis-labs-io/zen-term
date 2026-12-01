@@ -247,6 +247,19 @@ final class ControlWorktreeTests: WindowTestCase {
         XCTAssertEqual(c.activeWorkspaceIDForTesting, repoWorkspace)
     }
 
+    func test_theEntrysSpellingReachesItsWorkspaceOpenUnderAnotherCase() throws {
+        let c = makeWindow()
+        let start = c.activeWorkspaceIDForTesting
+        let other = try repoInOtherCase()
+        c.openWorkspaceForTesting(Workspace(title: "Repo", path: other, tabs: [], env: [:], carry: []))
+        let repoWorkspace = c.activeWorkspaceIDForTesting
+        c.activateWorkspace(start)
+
+        _ = try result(send(.workspaceSwitch, ControlArgs(workspace: repo.path)), as: NoPayload.self)
+
+        XCTAssertEqual(c.activeWorkspaceIDForTesting, repoWorkspace)
+    }
+
     func test_anExactFolderWinsOverASymlinkTwinInTheWorkspacesFile() throws {
         _ = makeWindow()
         let link = root.appendingPathComponent("link", isDirectory: true)
