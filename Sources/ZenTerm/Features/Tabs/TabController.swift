@@ -866,12 +866,12 @@ final class TabController: NSObject {
 
     private var navReturn: [PaneID: [Direction: PaneID]] = [:]
 
-    // In Focus Mode nothing else is on screen, so left reaches the sidebar as from a left-edge pane, keeping the zoom.
+    // In Focus Mode nothing else is on screen, so left reaches the docked sidebar as from a left-edge pane, keeping the zoom.
     func navigate(_ direction: Direction) {
         if isZoomed {
             if direction == .left, focusPastLeftEdge?() == true { return }
-            exitZoom()
-            view.layoutSubtreeIfNeeded()
+            toastZoomBlocked("navigate")
+            return
         }
         var frames = paneCanvas.leafFrames(in: content)
         if isBottomOpen, let panel = bottomDrawerPanel {
@@ -898,7 +898,7 @@ final class TabController: NSObject {
     }
 
     func cyclePane(_ delta: Int) {
-        if exitZoomIfNeeded() { view.layoutSubtreeIfNeeded() }
+        if isZoomed { toastZoomBlocked("cycle"); return }
         var order = paneCanvas.orderedLeafIDs
         if isBottomOpen { order.append(Self.bottomDrawerID) }
         if isRightOpen { order.append(Self.rightDrawerID) }

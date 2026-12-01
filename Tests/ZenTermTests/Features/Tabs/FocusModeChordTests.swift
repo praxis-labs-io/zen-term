@@ -219,28 +219,26 @@ final class FocusModeChordTests: WindowTestCase {
         XCTAssertIdentical(c.focusedPanelForTesting, zoomed)
     }
 
-    func test_navRight_inFocusMode_endsFocusMode_andMovesToTheNeighbor() throws {
+    func test_navRight_inFocusMode_toasts_andKeepsTheZoom() throws {
         let c = makeWindow()
-        let (zoomed, other) = try zoomedSplitPair(c)
+        let (zoomed, _) = try zoomedSplitPair(c)
 
         try press(.navRight, in: c)
 
-        XCTAssertFalse(zoomed.isZoomed)
-        XCTAssertIdentical(c.focusedPanelForTesting, other)
-        XCTAssertEqual(focusModeToasts(c).count, 0)
+        XCTAssertTrue(zoomed.isZoomed)
+        XCTAssertIdentical(c.focusedPanelForTesting, zoomed)
+        XCTAssertEqual(focusModeToasts(c).count, 1)
     }
-
-    func test_aPaneCycle_inFocusMode_endsFocusMode_andMoves() throws {
+    func test_aPaneCycle_inFocusMode_toasts_andKeepsTheZoom() throws {
         let c = makeWindow()
-        let (zoomed, other) = try zoomedSplitPair(c)
+        let (zoomed, _) = try zoomedSplitPair(c)
 
         try press(.nextPane, in: c)
 
-        XCTAssertFalse(zoomed.isZoomed)
-        XCTAssertIdentical(c.focusedPanelForTesting, other)
-        XCTAssertEqual(focusModeToasts(c).count, 0)
+        XCTAssertTrue(zoomed.isZoomed)
+        XCTAssertIdentical(c.focusedPanelForTesting, zoomed)
+        XCTAssertEqual(focusModeToasts(c).count, 1)
     }
-
     func test_focusSidebar_inFocusMode_reachesTheSidebar_andKeepsFocusMode() throws {
         let c = makeWindow()
         let (zoomed, _) = try zoomedSplitPair(c)
