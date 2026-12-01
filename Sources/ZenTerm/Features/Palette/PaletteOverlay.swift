@@ -94,6 +94,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         let height: NSLayoutConstraint
     }
     private var laidOutRows: [LaidOutRow] = []
+    var laidOutIdentities: [AnyHashable?] { laidOutRows.map(\.id) }
     private(set) var selected = 0
     private var animatesNextReload = false
     // A detached list has no viewport to scroll into, so its reveal waits for the presented layout.
