@@ -137,6 +137,15 @@ final class PaletteInteractionTests: WindowTestCase {
             onRun: onRun, onDismiss: onDismiss)
     }
 
+    func test_commandPalette_buildsEachRowOnce() {
+        let overlay = makeCommandPalette()
+        mount(overlay)
+        overlay.layoutSubtreeIfNeeded()
+        let rows = overlay.rowViews.compactMap { $0 as? SelectableRowView }
+        XCTAssertEqual(rows.count, 3)
+        XCTAssertEqual(rows.map(\.buildsForTesting), [1, 1, 1])
+    }
+
     func test_commandPalette_returnRunsFirstCommandSkippingHeader() {
         var ran: KeyInterceptor.ReservedChord?
         let overlay = makeCommandPalette(onRun: { ran = $0 })

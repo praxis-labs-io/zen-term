@@ -22,8 +22,8 @@ class SelectableRowView: ListRow, PaletteRowView {
         set { isHighlighted = newValue }
     }
 
-    let detailLabel = NSTextField(labelWithString: "")
-    private var detailFloor: NSLayoutConstraint!
+    let detailLabel: NSTextField
+    private let detailFloor: NSLayoutConstraint
 
     var detail: String {
         get { detailLabel.stringValue }
@@ -35,19 +35,21 @@ class SelectableRowView: ListRow, PaletteRowView {
     }
 
     init(_ content: Content) {
-        super.init(content) {}
-        detailLabel.font = ChromeType.font(.caption)
-        detailLabel.alignment = .right
-        detailLabel.lineBreakMode = .byTruncatingTail
-        detailLabel.setContentHuggingPriority(.required, for: .horizontal)
-        detailLabel.setContentCompressionResistancePriority(Self.detailYield, for: .horizontal)
-        detailFloor = detailLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
-        detailFloor.priority = .defaultHigh
+        let label = NSTextField(labelWithString: "")
+        label.font = ChromeType.font(.caption)
+        label.alignment = .right
+        label.lineBreakMode = .byTruncatingTail
+        label.setContentHuggingPriority(.required, for: .horizontal)
+        label.setContentCompressionResistancePriority(Self.detailYield, for: .horizontal)
+        label.isHidden = true
+        let floor = label.widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
+        floor.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            detailLabel.widthAnchor.constraint(lessThanOrEqualToConstant: Self.detailMaxWidth), detailFloor,
+            label.widthAnchor.constraint(lessThanOrEqualToConstant: Self.detailMaxWidth), floor,
         ])
-        detail = ""
-        accessories = [detailLabel]
+        detailLabel = label
+        detailFloor = floor
+        super.init(content, accessories: [label]) {}
         applyDetailInk()
     }
 
