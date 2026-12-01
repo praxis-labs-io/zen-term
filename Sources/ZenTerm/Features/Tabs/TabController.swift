@@ -487,7 +487,8 @@ final class TabController: NSObject {
     }
 
     func toggleBottomDrawer() {
-        exitZoomIfNeeded()
+        if isZoomed, zoomedPanel != .bottomDrawer { return zoomDrawer(.bottom) }
+        exitZoomIfNeeded(animated: false)
         isBottomOpen.toggle()
         syncPanelsShareScreen()
         let animate = !Motion.isReduceMotionEnabled() && view.window != nil
@@ -572,7 +573,8 @@ final class TabController: NSObject {
     }
 
     func toggleRightDrawer() {
-        exitZoomIfNeeded()
+        if isZoomed, zoomedPanel != .rightDrawer { return zoomDrawer(.right) }
+        exitZoomIfNeeded(animated: false)
         isRightOpen.toggle()
         syncPanelsShareScreen()
         let animate = !Motion.isReduceMotionEnabled() && view.window != nil
@@ -756,25 +758,26 @@ final class TabController: NSObject {
         }
     }
 
-    private func exitZoom() {
+    // Unanimated when a drawer slide follows, so one motion carries the change.
+    private func exitZoom(animated: Bool = true) {
         switch zoomedPanel {
         case .pane:
             zoomedPanel = nil
             relayoutPanels()
             view.layoutSubtreeIfNeeded()
-            paneCanvas.unzoom(resizesCanvas: isBottomOpen || isRightOpen)
+            paneCanvas.unzoom(resizesCanvas: isBottomOpen || isRightOpen, animated: animated)
         case .bottomDrawer:
             bottomDrawerPanel?.isZoomed = false
             rightDrawerPanel?.isZoomed = false
             zoomedPanel = nil
             relayoutPanels()
-            if let panel = bottomDrawerPanel { popZoom(panel, growing: false) }
+            if animated, let panel = bottomDrawerPanel { popZoom(panel, growing: false) }
         case .rightDrawer:
             bottomDrawerPanel?.isZoomed = false
             rightDrawerPanel?.isZoomed = false
             zoomedPanel = nil
             relayoutPanels()
-            if let panel = rightDrawerPanel { popZoom(panel, growing: false) }
+            if animated, let panel = rightDrawerPanel { popZoom(panel, growing: false) }
         case nil: return
         }
     }
@@ -784,9 +787,30 @@ final class TabController: NSObject {
         Motion.zoomPop(view, growing: growing)
     }
 
-    @discardableResult func exitZoomIfNeeded() -> Bool {
-        if isZoomed { exitZoom(); return true }
+    @discardableResult func exitZoomIfNeeded(animated: Bool = true) -> Bool {
+        if isZoomed { exitZoom(animated: animated); return true }
         return false
+    }
+
+    // In Focus Mode a drawer open behind the zoom looks closed, so either one comes up zoomed, in one pop.
+    private func zoomDrawer(_ edge: DrawerEdge) {
+        let fromPane = zoomedPanel == .pane
+        let panel: PanelHostView
+        switch edge {
+        case .bottom:
+            isBottomOpen = true
+            panel = ensureBottomDrawerPanel()
+        case .right:
+            isRightOpen = true
+            panel = ensureRightDrawerPanel()
+        }
+        bottomDrawerPanel?.isZoomed = edge == .bottom
+        rightDrawerPanel?.isZoomed = edge == .right
+        zoomedPanel = edge == .bottom ? .bottomDrawer : .rightDrawer
+        relayoutPanels()
+        if fromPane { paneCanvas.unzoom(animated: false) }
+        focusDrawer(edge)
+        popZoom(panel, growing: true)
     }
 
     private var zoomBlockToasts = ToastThrottle<String>()

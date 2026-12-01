@@ -126,31 +126,82 @@ final class FocusModeChordTests: WindowTestCase {
         XCTAssertEqual(focusModeToasts(c).count, 0, "it toasted instead")
     }
 
-    func test_theOtherDrawersToggle_endsFocusMode_andOpensThatDrawer() throws {
+    func test_aClosedDrawersToggle_whileTheOtherDrawerIsZoomed_opensItZoomed() throws {
         let c = makeWindow()
         let bottom = try zoomedBottomDrawer(c)
 
         try press(.rightDrawer, in: c)
 
+        let right = try XCTUnwrap(drawers(c).first, "the right drawer did not open")
+        XCTAssertNotIdentical(right, bottom)
+        XCTAssertTrue(right.isZoomed)
         XCTAssertFalse(bottom.isZoomed)
-        XCTAssertNotNil(bottom.window, "the zoomed drawer stays open")
-        XCTAssertEqual(drawers(c).count, 2, "the right drawer opened")
-        XCTAssertTrue(drawers(c).allSatisfy { !$0.isZoomed })
+        XCTAssertNil(bottom.window, "the bottom drawer shows beside the zoom")
+        XCTAssertEqual(focusModeToasts(c).count, 0)
+    }
+    func test_anOpenDrawerCoveredByAZoomedDrawer_takesFocusMode_onItsToggle() throws {
+        let c = makeWindow()
+        c.handle(.toggleRightDrawer)
+        settle(c)
+        let right = try XCTUnwrap(drawers(c).first)
+        c.handle(.toggleBottomDrawer)
+        settle(c)
+        let bottom = try XCTUnwrap(drawers(c).first { $0 !== right })
+        c.handle(.toggleZoom)
+        settle(c)
+        XCTAssertTrue(bottom.isZoomed)
+
+        try press(.rightDrawer, in: c)
+
+        XCTAssertTrue(right.isZoomed, "Focus Mode did not move to the right drawer")
+        XCTAssertNotNil(right.window, "the right drawer closed")
+        XCTAssertFalse(bottom.isZoomed)
+        XCTAssertNil(bottom.window, "the bottom drawer shows beside the zoom")
         XCTAssertEqual(focusModeToasts(c).count, 0)
     }
 
-    func test_aDrawerToggle_whileAPaneIsZoomed_endsFocusMode_andOpensTheDrawer() throws {
+    func test_anOpenDrawerCoveredByAZoomedPane_takesFocusMode_onItsToggle() throws {
+        let c = makeWindow()
+        c.handle(.toggleBottomDrawer)
+        settle(c)
+        let drawer = try XCTUnwrap(drawers(c).first)
+        c.handle(.navUp)
+        settle(c)
+        let pane = try XCTUnwrap(c.focusedPanelForTesting)
+        XCTAssertTrue(paneHosts(c).contains(pane))
+        c.handle(.toggleZoom)
+        settle(c)
+        XCTAssertTrue(pane.isZoomed)
+        XCTAssertNil(drawer.window)
+
+        try press(.bottomDrawer, in: c)
+
+        XCTAssertTrue(drawer.isZoomed, "Focus Mode did not move to the drawer")
+        XCTAssertNotNil(drawer.window, "the drawer closed")
+        XCTAssertFalse(pane.isZoomed)
+        XCTAssertIdentical(c.focusedPanelForTesting, drawer)
+
+        try press(.bottomDrawer, in: c)
+
+        XCTAssertFalse(drawer.isZoomed)
+        XCTAssertNil(drawer.window, "its own toggle did not hide it")
+        XCTAssertNotNil(pane.window, "the pane is back")
+        XCTAssertFalse(pane.isZoomed)
+    }
+
+    func test_aClosedDrawersToggle_whileAPaneIsZoomed_opensItZoomed() throws {
         let c = makeWindow()
         let (zoomed, other) = try zoomedSplitPair(c)
 
         try press(.bottomDrawer, in: c)
 
+        let drawer = try XCTUnwrap(drawers(c).first, "the drawer did not open")
+        XCTAssertTrue(drawer.isZoomed)
+        XCTAssertIdentical(c.focusedPanelForTesting, drawer)
         XCTAssertFalse(zoomed.isZoomed)
-        XCTAssertNotNil(other.window, "the other pane is back")
-        XCTAssertEqual(drawers(c).count, 1, "the drawer opened")
+        XCTAssertNil(other.window, "the panes show beside the zoom")
         XCTAssertEqual(focusModeToasts(c).count, 0)
     }
-
     func test_navLeft_inFocusMode_reachesTheSidebar_andNavRightReturnsToTheZoomedPane() throws {
         let c = makeWindow()
         let (zoomed, _) = try zoomedSplitPair(c)

@@ -375,12 +375,12 @@ final class PaneCanvasController: NSObject {
         popZoomTransition(resizesCanvas: resizesCanvas, growing: true)
     }
 
-    func unzoom(resizesCanvas: Bool = false) {
+    func unzoom(resizesCanvas: Bool = false, animated: Bool = true) {
         guard zoomedLeaf != nil else { return }
         zoomedLeaf = nil
         rebuildIfCollapsing()
         focus(tree.focusedLeaf, announces: false)
-        popZoomTransition(resizesCanvas: resizesCanvas, growing: false)
+        if animated { popZoomTransition(resizesCanvas: resizesCanvas, growing: false) }
     }
 
     private func rebuildIfCollapsing() {
