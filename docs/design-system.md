@@ -67,7 +67,7 @@ Accent is rare. It goes in these places only:
 - Loading: `Spinner` and the update progress bar. An agent's spinner takes `working` instead.
 - The live `StateDot`: a toolbar button's background dot, the collapsed sidebar's toggle while Keep Awake is on, and the workspace form's opens-focused tab.
 - An on `ToggleSwitch`'s track, its knob in `onAccent`.
-- The Keep Awake cup while a hold is on, in the sidebar footer and the Keep Awake popover's header, and the footer's display glyph while the display is held on. Near the battery stop the cup takes `warning` instead.
+- The Keep Awake cup while a hold is on, in the sidebar footer and the Keep Awake popover's header. In the footer the display glyph replaces the cup while the display is held on. Near the battery stop the footer's glyph takes `warning` instead.
 - Role-toned `tint` surfaces: icon badges, the Workspaces chips, focused text selection, the scroll flash.
 
 A control's focus or edit ring takes `chrome.focusRing`, a neutral. Never accent text, an
