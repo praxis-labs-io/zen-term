@@ -136,8 +136,8 @@ final class IconBadge: NSView, ThemeReapplying {
             case .artwork(let artworkFill):
                 fill = artworkFill.nsColor
                 icon.contentTintColor = nil
-            case .purpose(let purpose):
-                if let slot = purpose.hue(beside: chrome.accentSlot) {
+            case .purpose, .accent:
+                if let slot = process.look.hue(beside: chrome.accentSlot) {
                     let hue = slot.color(in: Theme.current.terminal)
                     fill = ChromeTheme.surface(
                         tint: chrome.tint(hue, alpha: ChromeTheme.badgeTint), over: chrome.chipRaised.nsColor)

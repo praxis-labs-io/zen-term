@@ -513,7 +513,11 @@ its `TabController`s and their titles. `TabController` owns one tab: a
 
 - **Drawers are tiled.** Sizes are multiplier constraints at `.defaultHigh`. A drawer
   slides in at its final size while the canvas resizes, so the terminal reflows once.
-- **Focus Mode is strict:** split, nav, resize and drawer toggles raise a toast.
+- **Focus Mode blocks split, resize, pane cycle and nav with a toast,** and the header disables the
+  split buttons. Nav left is the exception: it reaches the docked sidebar, as `focus_sidebar` does, and
+  keeps Focus Mode on, so returning lands on the zoomed panel. A drawer toggle brings that drawer into
+  Focus Mode, opening it if closed, since a drawer behind the zoom looks closed; only the zoomed
+  drawer's own toggle (or its Hide Drawer button) ends Focus Mode and hides it.
 - **The sidebar owns the canvas's leading edge.** The canvas and tool floats start from
   `SidebarController.canvasLeadingAnchor`, and the tab bar starts from the collapsed
   lead's trailing edge; modals and toasts stay window-wide. Canvases mount in a host that
