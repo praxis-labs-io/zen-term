@@ -167,6 +167,77 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         XCTAssertEqual(drawer.header?.buttonForTesting(.focusMode)?.isActive, true)
     }
 
+    private func isEnabled(_ control: PaneHeader.Control, on host: PanelHostView?) -> Bool? {
+        host?.header?.buttonForTesting(control)?.isEnabled
+    }
+
+    func test_focusMode_isDisabledOnALonePane_untilASecondPaneOrADrawerShares() throws {
+        let c = makeWindow()
+        let lone = try XCTUnwrap(paneHosts(c).first)
+        XCTAssertEqual(isEnabled(.focusMode, on: lone), false)
+
+        try click(.focusMode, on: lone.header, in: c.window)
+        XCTAssertFalse(lone.isZoomed, "a disabled Focus Mode still fired")
+
+        c.handle(.splitVertical)
+        c.window.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertEqual(paneHosts(c).map { isEnabled(.focusMode, on: $0) }, [true, true])
+
+        let focused = try XCTUnwrap(c.focusedPanelForTesting)
+        try click(.close, on: focused.header, in: c.window)
+        c.window.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertEqual(isEnabled(.focusMode, on: paneHosts(c).first), false, "closing back to one pane")
+
+        c.handle(.toggleBottomDrawer)
+        c.window.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertEqual(isEnabled(.focusMode, on: paneHosts(c).first), true, "a drawer shares the screen")
+
+        c.handle(.toggleBottomDrawer)
+        c.window.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertEqual(isEnabled(.focusMode, on: paneHosts(c).first), false, "the drawer closed")
+    }
+
+    func test_aZoomedPanesSplits_areDisabled_untilFocusModeEnds() throws {
+        let c = makeWindow()
+        c.handle(.splitVertical)
+        c.window.contentView?.layoutSubtreeIfNeeded()
+        let focused = try XCTUnwrap(c.focusedPanelForTesting)
+
+        try click(.focusMode, on: focused.header, in: c.window)
+        XCTAssertTrue(focused.isZoomed)
+        XCTAssertEqual(isEnabled(.splitVertical, on: focused), false)
+        XCTAssertEqual(isEnabled(.splitHorizontal, on: focused), false)
+        XCTAssertEqual(isEnabled(.focusMode, on: focused), true, "it ends Focus Mode")
+
+        try click(.splitVertical, on: focused.header, in: c.window)
+        XCTAssertTrue(focused.isZoomed, "a disabled split still fired")
+
+        try click(.focusMode, on: focused.header, in: c.window)
+        c.window.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertFalse(focused.isZoomed)
+        XCTAssertEqual(isEnabled(.splitVertical, on: focused), true)
+        XCTAssertEqual(isEnabled(.splitHorizontal, on: focused), true)
+    }
+
+    func test_aSplit_isDisabledOnAPaneTooNarrowForIt_andComesBackAsThePaneWidens() throws {
+        let c = makeWindow()
+        for _ in 0..<3 {
+            c.handle(.splitVertical)
+            c.window.contentView?.layoutSubtreeIfNeeded()
+        }
+        let narrow = try XCTUnwrap(c.focusedPanelForTesting)
+        let count = paneHosts(c).count
+        XCTAssertEqual(isEnabled(.splitVertical, on: narrow), false)
+        XCTAssertEqual(isEnabled(.splitHorizontal, on: narrow), true, "it is still tall enough")
+
+        try click(.splitVertical, on: narrow.header, in: c.window)
+        XCTAssertEqual(paneHosts(c).count, count, "a disabled split still fired")
+
+        c.window.setContentSize(NSSize(width: 3600, height: 700))
+        c.window.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertEqual(isEnabled(.splitVertical, on: narrow), true)
+    }
+
     private func floatCard(_ c: WindowController) throws -> SurfaceFloatOverlay {
         try XCTUnwrap(descendants(of: c.window.contentView!).compactMap { $0 as? SurfaceFloatOverlay }.first)
     }

@@ -728,7 +728,7 @@ final class TabController: NSObject {
         if isZoomed { exitZoom(); return }
         switch focusedPanel {
         case .pane:
-            guard !isSinglePane || isBottomOpen || isRightOpen else { toastFocusModeUnavailable(); return }
+            guard paneCanvas.canEnterFocusMode else { toastFocusModeUnavailable(); return }
             zoomedPanel = .pane
             relayoutPanels()
             view.layoutSubtreeIfNeeded()

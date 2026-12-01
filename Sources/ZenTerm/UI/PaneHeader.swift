@@ -105,6 +105,8 @@ final class PaneHeader: ControlView, ThemeReapplying {
         didSet { buttons[.focusMode]?.isActive = isZoomed }
     }
 
+    func setEnabled(_ enabled: Bool, _ control: Control) { buttons[control]?.isEnabled = enabled }
+
     // The header reads mostly in lowercase (`claude`, a path), so the name's x-height centers on the chip, not its line box.
     private static var nameFont: NSFont { ChromeType.font(.small, weight: .medium) }
     private static var pathFont: NSFont { ChromeType.font(.small) }

@@ -25,6 +25,9 @@ final class PaneCanvasController: NSObject {
     private var zoomedLeaf: PaneID?
     var isZoomed: Bool { zoomedLeaf != nil }
 
+    // Focus Mode on a lone pane with no drawer beside it would fill the space the pane already fills.
+    var canEnterFocusMode: Bool { tree.leafIDs.count > 1 || sharesScreen }
+
     private var splitViewByID: [SplitID: SplitContainerView] = [:]
 
     /// Spared by `rebuildViews`, so a reconcile doesn't snap a fade away.
@@ -280,7 +283,12 @@ final class PaneCanvasController: NSObject {
             onFocusRequest: { [weak self] in
                 self?.focus(id)
             })
+        host.onSizeChange = { [weak self, weak host] in
+            guard let self, let host else { return }
+            self.refreshHeaderControls(of: id, host)
+        }
         hostByLeaf[id] = host
+        refreshHeaderControls(of: id, host)
         return host
     }
 
@@ -317,6 +325,7 @@ final class PaneCanvasController: NSObject {
             host.isFocused = panesHoldFocus && (id == tree.focusedLeaf) && showsBorder
             host.isActive = panesHoldFocus && (id == tree.focusedLeaf)
             host.isZoomed = (id == zoomedLeaf)
+            refreshHeaderControls(of: id, host)
         }
     }
 
@@ -436,10 +445,7 @@ final class PaneCanvasController: NSObject {
     private func split(
         _ source: PaneID, axis: SplitAxis, command: PaneProgram?, cwd: URL? = nil, focusing: Bool
     ) -> PaneID? {
-        guard let host = hostByLeaf[source] else { return nil }
-        let size = host.bounds.size
-        let extent = (axis == .vertical) ? size.width : size.height
-        guard extent >= Self.minSplitExtent else { return nil }
+        guard let host = hostByLeaf[source], Self.hasRoomToSplit(host, axis) else { return nil }
 
         let focused = tree.focusedLeaf
         let newLeaf = mintPaneID()
@@ -460,6 +466,18 @@ final class PaneCanvasController: NSObject {
                 })
         }
         return newLeaf
+    }
+
+    private static func hasRoomToSplit(_ host: PanelHostView, _ axis: SplitAxis) -> Bool {
+        let size = host.bounds.size
+        return (axis == .vertical ? size.width : size.height) >= minSplitExtent
+    }
+
+    private func refreshHeaderControls(of id: PaneID, _ host: PanelHostView) {
+        guard let header = host.header else { return }
+        header.setEnabled(zoomedLeaf != nil || canEnterFocusMode, .focusMode)
+        header.setEnabled(zoomedLeaf == nil && Self.hasRoomToSplit(host, .vertical), .splitVertical)
+        header.setEnabled(zoomedLeaf == nil && Self.hasRoomToSplit(host, .horizontal), .splitHorizontal)
     }
 
     // A rebuild takes the canvas's views out of the window, which drops a pane's first responder.
