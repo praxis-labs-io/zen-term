@@ -42,7 +42,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
                 width: 64)
             self.addNumericRow(
                 key: "drawer-resize-step", caption: "Drawer resize step",
-                blurb: "How far each ⌘⌃arrow nudge resizes", range: 4...400, read: { $0.drawerResizeStep },
+                blurb: "How far each Resize Pane shortcut moves a drawer", range: 4...400, read: { $0.drawerResizeStep },
                 width: 64)
             self.addNumericRow(
                 key: "max-drawer-fraction", caption: "Max drawer width/height",
@@ -155,7 +155,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
         return Self.accentSlots.enumerated().map { index, slot in
             let resolved = (slot ?? theme.themeAccent).color(in: theme.terminal)
             return DropdownItem(
-                title: slot?.displayName ?? "Theme default",
+                title: slot?.displayName ?? "Theme Default",
                 group: slot.map { $0.isBright ? "Bright" : "Normal" },
                 note: resolved.hex,
                 isSelected: index == selected,

@@ -12,6 +12,12 @@ final class SettingsWorkspacesSection: SettingsSection {
     private var rowsStack: NSStackView?
     private var fillSlide: RowFillSlide?
 
+    nonisolated static var emptyHint: String {
+        let chord = CommandCatalog.spec(for: .toggleRepoPicker).shortcut
+        return "No workspaces yet. Add one to launch a folder with its own layout from "
+            + (chord.isEmpty ? "the workspace picker." : "\(chord).")
+    }
+
     func makeDetailView() -> NSView {
         let stack = NSStackView()
         stack.orientation = .vertical
@@ -21,7 +27,7 @@ final class SettingsWorkspacesSection: SettingsSection {
         rowsStack = stack
         fillSlide = RowFillSlide(host: stack)
 
-        let button = AppButton(title: "＋ Add workspace", variant: .muted)
+        let button = AppButton(title: "＋ Add Workspace", variant: .muted)
         button.isKeyboardFocusable = true
         button.onArrowUp = { [weak self] in self?.moveFocus(from: self?.addButton, delta: -1) }
         button.onArrowLeft = { [weak self] in self?.onExitToNav?() }
@@ -67,7 +73,7 @@ final class SettingsWorkspacesSection: SettingsSection {
         SettingsDetail.pinToListContent(header, in: stack)
 
         if let workspaces, workspaces.isEmpty {
-            let hint = EmptyStateLabel("No workspaces yet. Add one to launch a folder with its own layout from ⌘P.")
+            let hint = EmptyStateLabel(Self.emptyHint)
             stack.addArrangedSubview(hint)
             SettingsDetail.pinToListContent(hint, in: stack)
         } else if let workspaces {

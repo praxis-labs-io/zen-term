@@ -5,7 +5,7 @@ import XCTest
 
 final class AppButtonTests: WindowTestCase {
     private func mount(_ variant: AppButton.Variant) -> (AppButton, NSWindow) {
-        let button = AppButton(title: "Add workspace", variant: variant) {}
+        let button = AppButton(title: "Add Workspace", variant: variant) {}
         button.isKeyboardFocusable = true
         button.translatesAutoresizingMaskIntoConstraints = true
         let window = NSWindow(

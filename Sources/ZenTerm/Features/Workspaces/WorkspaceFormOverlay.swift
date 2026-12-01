@@ -6,7 +6,7 @@ final class WorkspaceFormOverlay: ModalShell, ModalOverlay {
     static let width: CGFloat = 640
     private static let nameWidth: CGFloat = 210
     private static let namePlaceholder = "Named after the folder"
-    private static let launchFocusChord = Chord(command: true, key: "l")
+    static let launchFocusChord = Chord(command: true, key: "l")
 
     private struct Inputs: Equatable {
         let title, folder: String
@@ -43,7 +43,7 @@ final class WorkspaceFormOverlay: ModalShell, ModalOverlay {
     private var envRows: [EnvRow] = []
     private let envStack = NSStackView()
     private let envError = FormErrorLabel()
-    private let addVarButton = AppButton(title: "＋ Add variable", variant: .muted)
+    private let addVarButton = AppButton(title: "＋ Add Variable", variant: .muted)
     private let carryPicker = CarryPicker()
     private let notice = NSTextField(labelWithString: "")
     private let undoButton = AppButton(title: "Undo", variant: .secondary)

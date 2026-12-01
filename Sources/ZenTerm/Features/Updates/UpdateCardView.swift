@@ -134,7 +134,7 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
                     color: Theme.current.chrome.ink(.normal))
             }
             if let notesURL {
-                let link = AppButton(title: "What's new", variant: .secondary) { [weak self] in
+                let link = AppButton(title: "What's New", variant: .secondary) { [weak self] in
                     self?.actions.whatsNew(notesURL)
                 }
                 bodyColumn.addArrangedSubview(link)
@@ -168,9 +168,9 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
 
     private func title(for state: State) -> String {
         switch state {
-        case .available(let version, _, _, _): return "ZenTerm \(version) is available"
-        case .downloading: return "Downloading update"
-        case .ready: return "Ready to install"
+        case .available(let version, _, _, _): return "ZenTerm \(version) Is Available"
+        case .downloading: return "Downloading Update"
+        case .ready: return "Ready to Install"
         }
     }
 

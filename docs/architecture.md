@@ -903,7 +903,7 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   `WindowController.deliverConfigDiagnosticsNotice`, and retracted by `ConfigApplier`
   only when problems clear.
 - **No file watcher.** Hand edits apply on ⌘⇧,.
-- **Settings > Remote hosts lists only the `ssh-host` lines.** `~/.ssh/config` is read by the probe and
+- **Settings > Remote Hosts lists only the `ssh-host` lines.** `~/.ssh/config` is read by the probe and
   never written. A row shows its host's address from `SSHHostStatusCenter`, so Settings never runs
   ssh itself. A line holds a Host alias or a typed user@host, each
   with an optional name. A name is only a label, read through `GeneralConfig.displayName(of:)`
@@ -912,7 +912,7 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   updated in place; ↩ or a click opens `AddSSHHostOverlay` in edit mode, which rewrites only that
   host's name on its line and holds Remove. Remove asks first while the host is connecting or
   connected, then returns to Settings with focus on the next host (Add Host when none is left). The
-  sidebar's Remote hosts rows and the workspace picker's host rows show no status word: a host's
+  sidebar's Remote Hosts rows and the workspace picker's host rows show no status word: a host's
   chip is muted until it connects, and draws `server-off` while offline (`SSHHostStatus.chip`), and VoiceOver reads the word. Connectivity takes no
   color anywhere.
 - **`SSHHostProbe` keeps each host's reachability in `SSHHostStatusCenter`, and never logs in.**
@@ -1127,7 +1127,7 @@ deadlines against the wall clock, since a run-loop timer pauses while the Mac sl
 `PowerAssertions`, `BatterySource` and `KeepAwakeClock`, so the state machine is tested against
 fakes. The battery is read on IOKit's change notification, never polled.
 
-"Until agents finish" counts the working agents in every window (`AttentionStore.working`)
+"Until Agents Finish" counts the working agents in every window (`AttentionStore.working`)
 together with the panes a `zen wait` is pending on (`PaneWaits.waitedSurfaces`). A helper nobody
 waits on, such as a dev server, never counts, or the hold would never end. Each window reports a
 change through `onWorkingAgentsChanged`, `PaneWaits` through `onPendingChanged`, and `KeepAwake`

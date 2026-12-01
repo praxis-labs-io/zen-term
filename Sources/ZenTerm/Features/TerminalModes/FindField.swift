@@ -8,11 +8,11 @@ final class FindField: NSView, ThemeReapplying {
     private let queryFade = EdgeFade(axis: .horizontal)
     private weak var observedEditorClip: NSClipView?
     // The header's own control size and ink, and close reads as find's, not the pane's.
-    private lazy var olderButton = button("chevron.up", "Older Match", "↩") { [weak self] in self?.onStep?(.next) }
-    private lazy var newerButton = button("chevron.down", "Newer Match", "⇧↩") { [weak self] in
+    private lazy var olderButton = button("chevron.up", "Older match", "↩") { [weak self] in self?.onStep?(.next) }
+    private lazy var newerButton = button("chevron.down", "Newer match", "⇧↩") { [weak self] in
         self?.onStep?(.previous)
     }
-    private lazy var closeButton = button("escape", "Close Find", "esc") { [weak self] in self?.onCancel?() }
+    private lazy var closeButton = button("escape", "Close find", "esc") { [weak self] in self?.onCancel?() }
 
     var onChange: ((String) -> Void)?
     var onStep: ((TerminalSearchStep) -> Void)?

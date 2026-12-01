@@ -1,7 +1,7 @@
 import AppKit
 
 final class SettingsSSHHostsSection: SettingsSection {
-    var navTitle: String { "Remote hosts" }
+    var navTitle: String { "Remote Hosts" }
     var onExitToNav: (() -> Void)?
     var onAddHost: (() -> Void)?
     var onEditHost: ((SSHHostEntry, _ address: String?) -> Void)?
@@ -117,7 +117,7 @@ final class SettingsSSHHostsSection: SettingsSection {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         hostRows = []
 
-        addCaption("Remote hosts", to: stack)
+        addCaption("Remote Hosts", to: stack)
         shownEntries = GeneralConfig.current.sshHosts
         if shownEntries.isEmpty {
             let note = EmptyStateLabel("No remote hosts yet. Add one below.")

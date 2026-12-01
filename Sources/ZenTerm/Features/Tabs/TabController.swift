@@ -1358,7 +1358,7 @@ extension TabController: TerminalSurfaceDelegate {
 
     static func surfaceFailedToast(descriptor: String) -> ToastContent {
         ToastContent(
-            variant: .warning, title: "Terminal didn't start",
+            variant: .warning, title: "Terminal Didn't Start",
             message: "\(descriptor) failed to launch. Open it again to retry.")
     }
 }

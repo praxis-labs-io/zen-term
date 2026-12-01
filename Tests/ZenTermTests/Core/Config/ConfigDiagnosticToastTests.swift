@@ -77,7 +77,7 @@ final class ConfigDiagnosticToastTests: XCTestCase {
     func test_oneProblem_keepsTheFullSentence() throws {
         let content = try XCTUnwrap(ConfigDiagnostic.toast(for: [newTabUnusableBind]))
         XCTAssertEqual(content.variant, .warning, "a working-but-surprising config is a warning, not a failure")
-        XCTAssertEqual(content.title, "New Tab has an unusable shortcut")
+        XCTAssertEqual(content.title, "New Tab Has an Unusable Shortcut")
         XCTAssertEqual(content.message, "new_tab=cmd+| can't be typed on your keyboard. Ignoring it.")
     }
 
@@ -90,7 +90,7 @@ final class ConfigDiagnosticToastTests: XCTestCase {
 
     func test_severalProblems_areOneCompactLineEach() throws {
         let content = try XCTUnwrap(ConfigDiagnostic.toast(for: [paletteOnAMenuChord, newTabUnusableBind]))
-        XCTAssertEqual(content.title, "2 problems in your config")
+        XCTAssertEqual(content.title, "2 Problems in Your Config")
         XCTAssertEqual(
             content.messageLabels, ["Command Palette:", "New Tab:"], "each setting's name heads its problem")
         let toast = ToastView(content: content)
@@ -138,7 +138,7 @@ final class ConfigDiagnosticToastTests: XCTestCase {
     func test_unusableBind_readsDifferentlyFromAStolenChord() {
         let unusable = ConfigDiagnostic(
             scope: .keybind(.splitVertical), problem: .unusableBind(Chord(command: true, key: "|")))
-        XCTAssertEqual(unusable.headline, "Split Vertically has an unusable shortcut")
+        XCTAssertEqual(unusable.headline, "Split Vertically Has an Unusable Shortcut")
         XCTAssertEqual(unusable.detail, "cmd+| can't be typed")
         XCTAssertTrue(unusable.message.contains("split_vertical=cmd+|"), unusable.message)
     }
@@ -147,7 +147,7 @@ final class ConfigDiagnosticToastTests: XCTestCase {
         let diagnostic = ConfigDiagnostic(
             scope: .setting(key: "cursor-style"),
             problem: .invalidValue(got: "beam", expected: "block, bar, or underline"))
-        XCTAssertEqual(diagnostic.headline, "cursor-style has an invalid value")
+        XCTAssertEqual(diagnostic.headline, "cursor-style Has an Invalid Value")
         XCTAssertEqual(
             diagnostic.message, "cursor-style = beam isn't valid (block, bar, or underline). Using the default.")
         XCTAssertEqual(diagnostic.detail, "beam isn't valid")
@@ -156,7 +156,7 @@ final class ConfigDiagnosticToastTests: XCTestCase {
     func test_clamped_phrasings() {
         let diagnostic = ConfigDiagnostic(
             scope: .setting(key: "font-size"), problem: .clamped(value: "200", to: "72"))
-        XCTAssertEqual(diagnostic.headline, "font-size is out of range")
+        XCTAssertEqual(diagnostic.headline, "font-size Is Out of Range")
         XCTAssertEqual(diagnostic.message, "font-size = 200 is out of range. Using 72.")
         XCTAssertEqual(diagnostic.detail, "200 → 72")
     }
@@ -164,7 +164,7 @@ final class ConfigDiagnosticToastTests: XCTestCase {
     func test_droppedFloat_phrasings() {
         let diagnostic = ConfigDiagnostic(
             scope: .toolFloat(label: "Open Lazygit"), problem: .floatMissingField("command:"))
-        XCTAssertEqual(diagnostic.headline, "A tool float was ignored")
+        XCTAssertEqual(diagnostic.headline, "A Tool Float Was Ignored")
         XCTAssertEqual(diagnostic.message, "Open Lazygit is missing command:. Ignoring this tool float.")
     }
 
@@ -172,7 +172,7 @@ final class ConfigDiagnosticToastTests: XCTestCase {
         let diagnostic = ConfigDiagnostic(
             scope: .toolFloatField(id: "open-lazygit", label: "Open Lazygit"),
             problem: .floatFieldInvalid(field: "width:", got: "big", using: "0.85"))
-        XCTAssertEqual(diagnostic.headline, "Open Lazygit has an invalid setting")
+        XCTAssertEqual(diagnostic.headline, "Open Lazygit Has an Invalid Setting")
         XCTAssertEqual(diagnostic.message, "Open Lazygit: width:big isn't valid. Using 0.85.")
         XCTAssertEqual(diagnostic.detail, "width:big isn't valid")
     }
@@ -181,7 +181,7 @@ final class ConfigDiagnosticToastTests: XCTestCase {
         let diagnostic = ConfigDiagnostic(
             scope: .toolFloatField(id: "open-lazygit", label: "Open Lazygit"),
             problem: .floatFieldClamped(field: "height:", got: "5", to: "1"))
-        XCTAssertEqual(diagnostic.headline, "Open Lazygit has an invalid setting")
+        XCTAssertEqual(diagnostic.headline, "Open Lazygit Has an Invalid Setting")
         XCTAssertEqual(diagnostic.message, "Open Lazygit: height:5 is out of range. Using 1.")
         XCTAssertEqual(diagnostic.detail, "height:5 → 1")
     }
@@ -192,7 +192,7 @@ final class ConfigDiagnosticToastTests: XCTestCase {
                 ConfigDiagnostic(scope: .setting(key: "font-size"), problem: .clamped(value: "200", to: "72")),
                 ConfigDiagnostic(scope: .toolFloat(label: "Open Lazygit"), problem: .floatMissingField("command:")),
             ]))
-        XCTAssertEqual(content.title, "2 problems in your config")
+        XCTAssertEqual(content.title, "2 Problems in Your Config")
         let message = try XCTUnwrap(content.message)
         XCTAssertTrue(message.contains("font-size"), message)
         XCTAssertTrue(message.contains("Open Lazygit"), message)

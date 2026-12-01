@@ -43,8 +43,7 @@ enum AccentSlot: String, CaseIterable {
     static let themeDefault: AccentSlot = .blue
 
     var displayName: String {
-        let spaced = rawValue.replacingOccurrences(of: "-", with: " ")
-        return spaced.prefix(1).uppercased() + spaced.dropFirst()
+        rawValue.replacingOccurrences(of: "-", with: " ").capitalized
     }
 
     var isBright: Bool { ansiIndex >= 8 }

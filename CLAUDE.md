@@ -131,6 +131,14 @@ README, and release notes (curated for the person downloading, not a git log).
 - **One word per concept** (pane not split, workspace not project/repo, shortcut not
   keybind, copy not carry).
 - Confirmations state the consequence and never ask "Are you sure?".
+- **Casing follows the macOS split.** Title Case: buttons, window, modal and toast
+  titles, section headings, menu, dropdown and segment items, palette commands, hint
+  labels. Sentence case: messages, field captions, tooltips, placeholders, empty states.
+  A name keeps its own casing (zen, Keep Awake).
+- **Cancel backs out of a choice** (forms, confirms, pickers). **Dismiss clears
+  something informational** (toasts). A button that names its action says the action.
+- **No hardcoded chord in copy.** Read a rebindable one from the keymap
+  (`CommandCatalog.spec(for:).shortcut`), and a fixed one from the `Chord` that handles it.
 
 ## Design system
 

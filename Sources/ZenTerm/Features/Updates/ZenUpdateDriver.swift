@@ -5,11 +5,11 @@ import Sparkle
 // No `SPUStandardUserDriver` fallback: `SUEnableAutomaticChecks` in the plist suppresses Sparkle's permission prompt.
 final class ZenUpdateDriver: NSObject, SPUUserDriver {
     static var upToDateNotice: ToastContent {
-        ToastContent(variant: .positive, title: "You're on the latest", message: "ZenTerm \(AppVersion.current)")
+        ToastContent(variant: .positive, title: "You're on the Latest", message: "ZenTerm \(AppVersion.current)")
     }
 
     static let checkFailedNotice = ToastContent(
-        variant: .warning, title: "Couldn't check for updates", message: "Something went wrong. Try again later.")
+        variant: .warning, title: "Couldn't Check for Updates", message: "Something went wrong. Try again later.")
 
     // Weak and set late: `UpdateController` builds the `SPUUpdater` from this driver.
     weak var controller: UpdateController?

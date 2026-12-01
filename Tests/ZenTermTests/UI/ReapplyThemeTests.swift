@@ -328,7 +328,7 @@ final class ReapplyThemeTests: WindowTestCase {
         var navTitle: String { "Fake" }
         var onExitToNav: (() -> Void)?
         var onClose: (() -> Void)?
-        let resetButton = AppButton(title: "Reset all to defaults", variant: .muted)
+        let resetButton = AppButton(title: "Reset All to Defaults", variant: .muted)
         private(set) var sectionWillHideCallCount = 0
         private(set) var reapplyThemeCallCount = 0
 

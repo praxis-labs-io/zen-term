@@ -122,7 +122,7 @@ final class SettingsSSHHostsSectionTests: WindowTestCase {
 
         let detail = mount()
 
-        XCTAssertEqual(groupCaptions(in: detail), ["Remote hosts"])
+        XCTAssertEqual(groupCaptions(in: detail), ["Remote Hosts"])
         XCTAssertEqual(captions(in: detail), ["deploy@10.0.0.5"])
         XCTAssertEqual(rows(in: detail).count, 1)
         XCTAssertNil(emptyHint(in: detail))
@@ -144,7 +144,7 @@ final class SettingsSSHHostsSectionTests: WindowTestCase {
 
         XCTAssertNotNil(emptyHint(in: detail))
         XCTAssertTrue(rows(in: detail).isEmpty)
-        XCTAssertEqual(groupCaptions(in: detail), ["Remote hosts"])
+        XCTAssertEqual(groupCaptions(in: detail), ["Remote Hosts"])
     }
 
     func test_aHandEditWhileOpen_addsNewHostsAndDropsDeletedOnes() throws {
@@ -404,7 +404,7 @@ final class SettingsSSHHostsSectionTests: WindowTestCase {
             try click(devbox, in: c)
 
             let overlay = try XCTUnwrap(form(in: content))
-            XCTAssertEqual(formTitle(overlay), "Edit remote host")
+            XCTAssertEqual(formTitle(overlay), "Edit Remote Host")
             let boxes = descendants(of: overlay).compactMap { $0 as? FieldBox }
             XCTAssertEqual(boxes.map(\.text), ["devbox", "Build box"])
 
@@ -427,7 +427,7 @@ final class SettingsSSHHostsSectionTests: WindowTestCase {
             XCTAssertEqual(row.accessibilityLabel(), "Edit Deploy box")
             XCTAssertTrue(row.accessibilityPerformPress())
 
-            XCTAssertEqual(formTitle(try XCTUnwrap(form(in: content))), "Edit remote host")
+            XCTAssertEqual(formTitle(try XCTUnwrap(form(in: content))), "Edit Remote Host")
         }
     }
 

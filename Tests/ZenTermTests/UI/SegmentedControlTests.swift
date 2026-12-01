@@ -56,7 +56,7 @@ final class SegmentedControlTests: WindowTestCase {
     }
 
     func test_fillsWidth_givesEverySegmentAnEqualShare_spanningTheTrack() throws {
-        let control = SegmentedControl(options: ["This Mac", "Mac and display"], fillsWidth: true) { _ in }
+        let control = SegmentedControl(options: ["This Mac", "Mac and Display"], fillsWidth: true) { _ in }
         window.contentView?.addSubview(control)
         NSLayoutConstraint.activate([
             control.leadingAnchor.constraint(equalTo: window.contentView!.leadingAnchor, constant: 20),
