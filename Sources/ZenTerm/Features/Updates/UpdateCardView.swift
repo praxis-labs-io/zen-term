@@ -35,6 +35,14 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
             case .ready(let release): return "\(release.version) Is Ready"
             }
         }
+
+        var role: KeyPath<ChromeTheme, TerminalColor> {
+            switch self {
+            case .offer(let release), .checking(let release): return release.isCritical ? \.warning : \.accent
+            case .downloading(let release, _): return release?.isCritical == true ? \.warning : \.accent
+            case .ready: return \.accent
+            }
+        }
     }
 
     struct Actions {
@@ -110,7 +118,7 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
 
         switch state {
         case .offer(let release):
-            addHeader(title: state.title, symbol: Self.offerSymbol(release), role: Self.role(release))
+            addHeader(symbol: Self.offerSymbol(release))
             addOfferLine(release)
             if showsNotes { addNotes(release) }
             addButtons(primary: "Update") { [weak self] in self?.actions.install() }
@@ -118,11 +126,11 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
             spinner.isSpinning = true
             addHeader(title: state.title, leading: spinner)
             addLine("Checking\u{2026}")
-        case .downloading(let release, let fraction):
-            addHeader(title: state.title, symbol: "arrow.up.circle", role: release.map(Self.role) ?? \.accent)
+        case .downloading(_, let fraction):
+            addHeader(symbol: "arrow.up.circle")
             addProgress(fraction)
         case .ready:
-            addHeader(title: state.title, symbol: "checkmark.circle", role: \.accent)
+            addHeader(symbol: "checkmark.circle")
             addLine("Relaunch ZenTerm to finish.")
             addButtons(primary: "Relaunch") { [weak self] in self?.actions.relaunch() }
         }
@@ -133,14 +141,10 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
         release.isCritical ? "exclamationmark.triangle" : "arrow.up.circle"
     }
 
-    private static func role(_ release: AppUpdate.Release) -> KeyPath<ChromeTheme, TerminalColor> {
-        release.isCritical ? \.warning : \.accent
-    }
-
-    private func addHeader(title: String, symbol: String, role: KeyPath<ChromeTheme, TerminalColor>) {
+    private func addHeader(symbol: String) {
         glyph.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-        glyph.contentTintColor = Theme.current.chrome[keyPath: role].nsColor
-        addHeader(title: title, leading: glyph)
+        glyph.contentTintColor = Theme.current.chrome[keyPath: state.role].nsColor
+        addHeader(title: state.title, leading: glyph)
     }
 
     private func addHeader(title: String, leading: NSView) {

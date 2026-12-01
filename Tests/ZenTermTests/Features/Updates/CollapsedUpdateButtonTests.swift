@@ -103,18 +103,11 @@ final class CollapsedUpdateButtonTests: WindowTestCase {
             "and moves back when the button leaves")
     }
 
-    private func takesAClickAtItsCenter(_ view: NSView, in controller: WindowController) throws -> Bool {
-        let contentView = try XCTUnwrap(controller.window.contentView)
-        contentView.layoutSubtreeIfNeeded()
-        let center = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: contentView)
-        return contentView.hitTest(center)?.isDescendant(of: view) == true
-    }
-
     func test_aClick_opensTheNotesPage() throws {
         let wc = try makeCollapsedWindow()
         appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
         let update = button(in: wc)
-        XCTAssertTrue(try takesAClickAtItsCenter(update, in: wc), "the workspace name in front takes no click")
+        XCTAssertTrue(try takesAClickAtItsCenter(update), "the workspace name in front takes no click")
 
         try sendClick(to: update)
 
@@ -140,9 +133,17 @@ final class CollapsedUpdateButtonTests: WindowTestCase {
         appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
         XCTAssertEqual(button(in: wc).activityDotForTesting.state, .live)
 
+        XCTAssertNil(button(in: wc).accessibilityValue() as? String)
+
         appUpdate.installed()
         let critical = AppUpdate.Release(version: "9.9.9", notes: [], notesURL: nil, isCritical: true)
         appUpdate.found(critical, stage: .notDownloaded, reply: { _ in })
         XCTAssertEqual(button(in: wc).activityDotForTesting.state, .warning)
+        XCTAssertEqual(button(in: wc).accessibilityValue() as? String, "Security update")
+
+        appUpdate.installed()
+        appUpdate.found(critical, stage: .downloaded, reply: { _ in })
+        XCTAssertEqual(
+            button(in: wc).activityDotForTesting.state, .live, "ready takes the card's accent, critical or not")
     }
 }

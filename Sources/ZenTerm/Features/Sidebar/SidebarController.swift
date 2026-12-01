@@ -21,12 +21,12 @@ final class SidebarController {
     }
 
     private static let leadNameGap: CGFloat = ChromeMetrics.Spacing.s6
-    private static var leadInset: CGFloat {
+    private static var leadInsetBesideToggle: CGFloat {
         SidebarFooter.toggleInset + SidebarFooter.buttonSize.width + leadNameGap
     }
     private var leadInset: CGFloat {
-        guard updateStatus != nil else { return Self.leadInset }
-        return Self.leadInset + SidebarFooter.buttonSize.width + SidebarFooter.spacing
+        guard updateStatus != nil else { return Self.leadInsetBesideToggle }
+        return Self.leadInsetBesideToggle + SidebarFooter.buttonSize.width + SidebarFooter.spacing
     }
     // Docking below this would leave the panes less than the window's own minimum, so the sidebar floats instead.
     static let minimumDockableWidth = HostWindow.minimumContentSize.width + SidebarView.width
@@ -82,7 +82,7 @@ final class SidebarController {
             onNewWorktree: onNewWorktree, onRenameWorkspace: onRenameWorkspace, onCloseWorkspace: onCloseWorkspace,
             onAdd: onAdd)
         collapsedToggle = SidebarFooter.button("sidebar.left", "Toggle sidebar", .toggleSidebar, onToggle)
-        lead = CollapsedSidebarLead(leadingInset: Self.leadInset)
+        lead = CollapsedSidebarLead(leadingInset: Self.leadInsetBesideToggle)
         updateButton.isHidden = true
         updateButton.onClick = { [weak self] in self?.onOpenUpdate() }
         edgeReveal.onReveal = { [weak self] in self?.reveal() }
@@ -289,7 +289,9 @@ final class SidebarController {
         updateStatus = status
         if let status {
             updateButton.setLabel(status.title)
-            updateButton.activity = status.release?.isCritical == true ? .warning : .live
+            let isCritical = status.role == \.warning
+            updateButton.activity = isCritical ? .warning : .live
+            updateButton.setAccessibilityValue(isCritical ? "Security update" : nil)
         }
         updateButton.isHidden = collapsedToggle.isHidden || status == nil
         guard hadButton != (status != nil) else { return }

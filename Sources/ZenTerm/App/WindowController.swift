@@ -225,7 +225,7 @@ final class WindowController: NSObject {
     private let dock: ToggleDock
     private var dockTrailing: NSLayoutConstraint?
     private var tabBarHeight: NSLayoutConstraint?
-    let sidebar: SidebarController
+    private let sidebar: SidebarController
     private var mountedCanvas: NSView?
     private var connectView: HostConnectView?
     private var loginOutputTicker: Timer?
@@ -1272,6 +1272,8 @@ final class WindowController: NSObject {
     var updateNotes: UpdateNotesOverlay? { modal?.overlay as? UpdateNotesOverlay }
 
     var sidebarColumn: SidebarColumn { sidebar.column }
+
+    func showCollapsedUpdateStatus(_ state: UpdateCardView.State?) { sidebar.setUpdateStatus(state) }
 
     func presentUpdateNotes(_ overlay: UpdateNotesOverlay) {
         guard modal == nil else { return }

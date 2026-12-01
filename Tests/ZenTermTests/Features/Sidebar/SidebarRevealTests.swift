@@ -214,11 +214,7 @@ final class SidebarRevealTests: WindowTestCase {
 
     func test_theWindowsToggle_takesAClickAtItsCenter_throughTheWorkspaceName() throws {
         let controller = try makeCollapsedController()
-        let toggle = controller.sidebarForTesting.windowToggleForTesting
-        let contentView = try XCTUnwrap(controller.window.contentView)
-        contentView.layoutSubtreeIfNeeded()
-        let center = toggle.convert(NSPoint(x: toggle.bounds.midX, y: toggle.bounds.midY), to: contentView)
-        XCTAssertTrue(contentView.hitTest(center)?.isDescendant(of: toggle) == true)
+        XCTAssertTrue(try takesAClickAtItsCenter(controller.sidebarForTesting.windowToggleForTesting))
     }
 
     func test_theWindowsToggle_holdsTheCorner_andNeverMoves() throws {
