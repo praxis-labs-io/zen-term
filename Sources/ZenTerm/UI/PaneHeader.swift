@@ -93,8 +93,8 @@ final class PaneHeader: ControlView, ThemeReapplying {
     private var shownReadout: String? { isScrolling && !isFinding ? scrollReadout : nil }
 
     private var shownProcess: ProcessIcon {
-        if isFinding { return .find }
-        return isScrolling ? .scrollMode : content.process
+        if isFinding { return ProcessIcon.find.active }
+        return isScrolling ? ProcessIcon.scrollMode.active : content.process
     }
 
     private var shownName: String { isScrolling && !isFinding ? "Scroll mode" : content.name }

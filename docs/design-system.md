@@ -68,7 +68,7 @@ Accent is rare. It goes in these places only:
 - The live `StateDot`: a toolbar button's background dot, the collapsed sidebar's toggle while Keep Awake is on, and the workspace form's opens-focused tab.
 - An on `ToggleSwitch`'s track, its knob in `onAccent`.
 - The Keep Awake cup while a hold is on, in the sidebar footer and the Keep Awake popover's header, and the footer's display glyph while the display is held on. Near the battery stop the cup takes `warning` instead.
-- Role-toned `tint` surfaces: icon badges, the Workspaces chips, focused text selection, the scroll flash.
+- Role-toned `tint` surfaces: icon badges, the Workspaces chips, the find and scroll mode chips, focused text selection, the scroll flash.
 
 A control's focus or edit ring takes `chrome.focusRing`, a neutral. Never accent text, an
 accent check mark, an accent selection or state fill, or `accent.withAlphaComponent`.
@@ -99,7 +99,7 @@ step above the floats solved like the raised fills, and `ink(.normal)`. Brand co
 program runs, so a resting shell and a worktree are never branded. A purpose tint names a
 group (`ProcessIcon.Purpose`): a soft `tint(_:alpha:)` of an ANSI hue at `badgeTint` over
 `chipRaised`, behind the glyph in full hue. Workspaces, worktrees and hosts take the accent, or
-draw neutral on a black or white accent. Tabs take cyan, Panes yellow, Window blue, each moving to
+draw neutral on a black or white accent. A pane header's find and scroll mode chips take the accent the same way while the mode runs. Tabs take cyan, Panes yellow, Window blue, each moving to
 its fallback (magenta, green, magenta) when the accent shares its hue family, so no two groups
 match. Terminal, Tools and App are neutral. ANSI red is never a fixed purpose tint: it is
 `blocked`. Process marks are never SF

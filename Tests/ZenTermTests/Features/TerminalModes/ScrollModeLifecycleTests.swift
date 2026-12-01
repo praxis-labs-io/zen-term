@@ -540,7 +540,7 @@ final class ScrollModeLifecycleTests: WindowTestCase {
         XCTAssertNotEqual(name, "Scroll mode", "premise: the pane has its own name")
 
         controller.handle(.toggleScrollMode)
-        XCTAssertEqual(header.chipForTesting, .scrollMode)
+        XCTAssertEqual(header.chipForTesting, ProcessIcon.scrollMode.active)
         XCTAssertEqual(header.nameForTesting, "Scroll mode")
         XCTAssertNil(header.pathForTesting, "the path steps aside")
         XCTAssertTrue(header.showsTitleAndControlsForTesting, "the controls stay")
@@ -558,12 +558,12 @@ final class ScrollModeLifecycleTests: WindowTestCase {
         controller.handle(.toggleScrollMode)
 
         controller.handle(.toggleSearch)
-        XCTAssertEqual(header.chipForTesting, .find)
+        XCTAssertEqual(header.chipForTesting, ProcessIcon.find.active)
         XCTAssertFalse(header.showsTitleAndControlsForTesting)
 
         controller.search.end()
         XCTAssertTrue(controller.scrollMode.isActive, "premise: the reader's own mode outlives find")
-        XCTAssertEqual(header.chipForTesting, .scrollMode)
+        XCTAssertEqual(header.chipForTesting, ProcessIcon.scrollMode.active)
         XCTAssertEqual(header.nameForTesting, "Scroll mode")
     }
 
@@ -576,7 +576,7 @@ final class ScrollModeLifecycleTests: WindowTestCase {
         controller.search.enterScrollMode()
 
         XCTAssertTrue(controller.scrollMode.isActive)
-        XCTAssertEqual(header.chipForTesting, .find)
+        XCTAssertEqual(header.chipForTesting, ProcessIcon.find.active)
         XCTAssertFalse(header.showsTitleAndControlsForTesting)
     }
 
