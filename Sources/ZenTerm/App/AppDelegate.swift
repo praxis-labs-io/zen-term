@@ -17,6 +17,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controlSocket: ControlServer?
     private var quitConfirmPending = false
     private var updateController: UpdateController?
+    #if DEBUG
+        private var updateSimulator: UpdateSimulator?
+    #endif
     private let hostProbe = SSHHostProbe(center: .shared)
     private lazy var keepAwake = KeepAwake(
         power: IOKitPowerAssertions(), battery: IOKitBatterySource(), clock: TimerClock(),
@@ -83,6 +86,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if UpdateController.isSupported {
             updateController = UpdateController(keyController: { [weak self] in self?.keyController() })
         }
+        #if DEBUG
+            if updateController == nil {
+                updateSimulator = UpdateSimulator(announce: { [weak self] in self?.keyController()?.showToast($0) })
+            }
+        #endif
 
         newWindow(initialCWD: nil, centered: true)
         reportBackendShadow()
@@ -283,7 +291,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.worktreeRemovals = worktreeRemovals
         wc.paneWaits = paneWaits
         wc.keepAwake = keepAwake
-        wc.updateFlow = updateController?.flow
+        wc.updateFlow = updateFlow
         wc.onWorkingAgentsChanged = { [weak self] in self?.keepAwake.activityChanged() }
         wc.paneDrafts = paneDrafts
         wc.claudeSetupOffer = claudeSetupOffer
@@ -371,7 +379,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         @objc func showComponentGallery(_ sender: Any?) {
             ComponentGalleryWindow.shared.show()
         }
+
+        @objc func simulateUpdate(_ sender: NSMenuItem) {
+            guard let scenario = UpdateSimulator.Scenario(rawValue: sender.tag) else { return }
+            guard let updateSimulator else {
+                return Log.info("update simulator off: this build checks a real feed", category: .update)
+            }
+            updateSimulator.run(scenario)
+        }
     #endif
+
+    private var updateFlow: UpdateFlow? {
+        #if DEBUG
+            if let updateSimulator { return updateSimulator.flow }
+        #endif
+        return updateController?.flow
+    }
 
     @objc func exportDiagnostics(_ sender: Any?) {
         keyController()?.exportDiagnostics()

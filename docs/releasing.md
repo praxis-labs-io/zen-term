@@ -172,6 +172,8 @@ its enclosure points at `releases/download/vX.Y.Z/`, never `latest`, because the
 signature covers one exact file. `ZenUpdateDriver` routes Sparkle's UI into the update
 card above the sidebar footer and its notes page, which show the appcast's bullets and link to
 the GitHub release. A `swift run` build has no `SUFeedURL`, so updates are inert in dev.
+In a debug build, Debug > Update Simulator feeds the same driver each update state instead, with
+fake replies that log what Sparkle would have done.
 
 **The signing key exists. A new release machine imports it, never generates one.**
 Every shipped build freezes the public half as `SUPublicEDKey`, so a second key signs

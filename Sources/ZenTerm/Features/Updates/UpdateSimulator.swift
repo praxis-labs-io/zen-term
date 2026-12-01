@@ -1,0 +1,146 @@
+#if DEBUG
+    import AppLog
+    import Foundation
+    import Sparkle
+
+    // Plays Sparkle's part against the real update driver in a build without a feed, so a dev build can show every state.
+    @MainActor
+    final class UpdateSimulator {
+        enum Scenario: Int, CaseIterable {
+            case offered, offeredCritical, offeredNoBullets, checking, downloading, downloadingNoRelease, ready
+            case upToDate, couldNotCheck, clear
+
+            var title: String {
+                switch self {
+                case .offered: return "Offered"
+                case .offeredCritical: return "Offered: Security Update"
+                case .offeredNoBullets: return "Offered: No Bullets"
+                case .checking: return "Checking"
+                case .downloading: return "Downloading"
+                case .downloadingNoRelease: return "Downloading: No Release"
+                case .ready: return "Ready"
+                case .upToDate: return "Up to Date"
+                case .couldNotCheck: return "Couldn't Check"
+                case .clear: return "Clear"
+                }
+            }
+        }
+
+        static var tickInterval: TimeInterval = 0.25
+        private static let downloadLength: UInt64 = 20_000_000
+        private static let chunkLength: UInt64 = 1_000_000
+
+        static let release = AppUpdate.Release(
+            version: "9.9.9",
+            notes: ["Find keeps its place when the pane resizes", "Floats reopen at the size you left them"],
+            notesURL: URL(string: "https://github.com/praxis-labs-io/zen-term/releases"), isCritical: false)
+        static let criticalRelease = AppUpdate.Release(
+            version: release.version, notes: release.notes, notesURL: release.notesURL, isCritical: true)
+        static let releaseWithoutNotes = AppUpdate.Release(
+            version: release.version, notes: [], notesURL: release.notesURL, isCritical: false)
+
+        let appUpdate = AppUpdate()
+        private let driver = ZenUpdateDriver()
+        private(set) lazy var flow = UpdateFlow(appUpdate: appUpdate) { [weak self] in self?.freshCheck() }
+        private var ticker: Timer?
+        private var received: UInt64 = 0
+
+        init(announce: @escaping (ToastContent) -> Void) {
+            driver.appUpdate = appUpdate
+            driver.announce = announce
+            _ = flow
+        }
+
+        func run(_ scenario: Scenario) {
+            stopDownload()
+            Log.info("update simulator: \(scenario.title)", category: .update)
+            switch scenario {
+            case .offered: driver.found(Self.release, stage: .notDownloaded, reply: reply)
+            case .offeredCritical: driver.found(Self.criticalRelease, stage: .notDownloaded, reply: reply)
+            case .offeredNoBullets: driver.found(Self.releaseWithoutNotes, stage: .notDownloaded, reply: reply)
+            case .checking: holdThenUpdate()
+            case .downloading:
+                driver.found(Self.release, stage: .notDownloaded, reply: reply)
+                startDownload()
+            case .downloadingNoRelease:
+                appUpdate.installed()
+                startDownload()
+            case .ready: driver.found(Self.release, stage: .downloaded, reply: reply)
+            case .upToDate:
+                driver.showUserInitiatedUpdateCheck {}
+                driver.showUpdateNotFoundWithError(Self.error("no update")) { [weak self] in self?.endSession() }
+            case .couldNotCheck:
+                driver.showUserInitiatedUpdateCheck {}
+                driver.showUpdaterError(Self.error("simulated failure")) { [weak self] in self?.endSession() }
+            case .clear: appUpdate.installed()
+            }
+        }
+
+        private var reply: AppUpdate.Reply {
+            { [weak self] choice in
+                MainActor.assumeIsolated { self?.answered(choice) }
+            }
+        }
+
+        // Sparkle acts on a reply after it returns, so the next step waits a turn of the run loop too.
+        private func answered(_ choice: SPUUserUpdateChoice) {
+            let isReady = if case .ready = appUpdate.status { true } else { false }
+            switch choice {
+            case .install where isReady:
+                Log.info("update simulator: Sparkle would install and relaunch", category: .update)
+                DispatchQueue.main.async { [weak self] in
+                    self?.driver.showUpdateInstalledAndRelaunched(false) {}
+                }
+            case .install:
+                Log.info("update simulator: Sparkle would download", category: .update)
+                DispatchQueue.main.async { [weak self] in self?.startDownload() }
+            case .skip:
+                Log.info("update simulator: Sparkle would skip this version", category: .update)
+                DispatchQueue.main.async { [weak self] in self?.endSession() }
+            default:
+                Log.info("update simulator: Sparkle would close the session", category: .update)
+                DispatchQueue.main.async { [weak self] in self?.endSession() }
+            }
+        }
+
+        private func endSession() { driver.dismissUpdateInstallation() }
+
+        // Checking is reached the way a person reaches it: Later ends the session, then Update needs a fresh reply.
+        private func holdThenUpdate() {
+            driver.found(Self.release, stage: .notDownloaded, reply: reply)
+            flow.later()
+            DispatchQueue.main.async { [weak self] in self?.flow.install() }
+        }
+
+        private func freshCheck() {
+            Log.info("update simulator: Sparkle would check again; pick the next state", category: .update)
+        }
+
+        private func startDownload() {
+            received = 0
+            driver.showDownloadInitiated {}
+            driver.showDownloadDidReceiveExpectedContentLength(Self.downloadLength)
+            ticker = Timer.scheduledTimer(withTimeInterval: Self.tickInterval, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.tick() }
+            }
+        }
+
+        private func tick() {
+            received += Self.chunkLength
+            driver.showDownloadDidReceiveData(ofLength: Self.chunkLength)
+            guard received >= Self.downloadLength else { return }
+            stopDownload()
+            driver.showDownloadDidStartExtractingUpdate()
+            driver.showReady(toInstallAndRelaunch: reply)
+        }
+
+        private func stopDownload() {
+            ticker?.invalidate()
+            ticker = nil
+        }
+
+        private static func error(_ reason: String) -> NSError {
+            NSError(domain: "ZenTerm.UpdateSimulator", code: 0, userInfo: [NSLocalizedDescriptionKey: reason])
+        }
+    }
+#endif

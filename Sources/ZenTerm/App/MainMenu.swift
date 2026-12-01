@@ -55,6 +55,14 @@ enum MainMenu {
                 withTitle: "Component Gallery",
                 action: #selector(AppDelegate.showComponentGallery(_:)),
                 keyEquivalent: "")
+            let simulatorItem = debugMenu.addItem(withTitle: "Update Simulator", action: nil, keyEquivalent: "")
+            let simulatorMenu = NSMenu(title: "Update Simulator")
+            simulatorItem.submenu = simulatorMenu
+            for scenario in UpdateSimulator.Scenario.allCases {
+                simulatorMenu.addItem(
+                    withTitle: scenario.title, action: #selector(AppDelegate.simulateUpdate(_:)), keyEquivalent: ""
+                ).tag = scenario.rawValue
+            }
         #endif
 
         let helpItem = NSMenuItem()
