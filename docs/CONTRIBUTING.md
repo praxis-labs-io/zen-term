@@ -150,8 +150,8 @@ config reference, the README, release notes.
 The rules that get broken most: no em-dashes anywhere, no hype words, no adverbs. A
 confirmation states the consequence and never asks "Are you sure?". Buttons, titles,
 headings, menu items and palette commands take Title Case; messages, field captions,
-tooltips and placeholders take sentence case. Copy never hardcodes a shortcut: read it
-from the keymap.
+tooltips and placeholders take sentence case. Copy never hardcodes a rebindable
+shortcut: read it from the keymap.
 
 ## Docs describe today
 

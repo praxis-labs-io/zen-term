@@ -42,7 +42,7 @@
 #   and a bright- variant of each (bright-red, bright-cyan, …)
 # accent-color = blue
 
-# ─── Terminal appearance ─────────────────────────────────────────────────────
+# ─── Terminal Appearance ─────────────────────────────────────────────────────
 
 # Monospaced font for the terminal surfaces. (Colors live in a theme file, not
 # here. See the Theme section above.)
@@ -144,7 +144,7 @@
 # bottom-drawer-fraction = 0.28       # clamped to 0.1…0.9
 # right-drawer-fraction = 0.30        # clamped to 0.1…0.9
 
-# One ⌘⌃arrow nudge when resizing a focused drawer (px), and the ceiling a
+# One pane resize nudge (⌘⌃arrow by default) on a focused drawer (px), and the ceiling a
 # drawer may grow to (fraction of the working area; the canvas keeps the rest).
 # In-app Settings edit: both apply live.
 # drawer-resize-step = 40             # clamped to 4…400
@@ -183,12 +183,12 @@
 # Not in Settings.
 # ai = aider
 
-# ─── Remote hosts ────────────────────────────────────────────────────────────
+# ─── Remote Hosts ────────────────────────────────────────────────────────────
 
 # A host listed in the sidebar's Remote Hosts section, one per line, in
 # sidebar order. Each is a Host alias from ~/.ssh/config or a user@host.
 # Settings > Remote Hosts lists these hosts, and adds or removes them. The
-# ⌘P picker lists them after your workspaces.
+# workspace picker (⌘P by default) lists them after your workspaces.
 # In-app Settings edit: applies live.
 # ssh-host = devbox
 # ssh-host = deploy@10.0.0.5
@@ -272,7 +272,7 @@
 # log files plus your system info (app version, macOS version, arch).
 # debug = false                       # true | false
 
-# ─── Tool floats ─────────────────────────────────────────────────────────────
+# ─── Tool Floats ─────────────────────────────────────────────────────────────
 #
 # Command overlays (toolbar button + command-palette entry + keybinding) whose
 # process lifetime is set by `persist:` (default `none` = ephemeral, fresh every
@@ -556,7 +556,7 @@
 #   keybind = nav_up=ctrl+k
 #   keybind = nav_right=ctrl+l
 #
-# ─── Scroll mode ─────────────────────────────────────────────────────────────
+# ─── Scroll Mode ─────────────────────────────────────────────────────────────
 #
 # `toggle_scroll_mode` (⌘⇧S) reads back through the focused pane's scrollback with
 # the keyboard. While it's up the pane header says Scroll mode and the cursor's row
@@ -667,7 +667,7 @@
 # The cursor lands on the match the find field counted, even with several matches
 # on one screen.
 #
-# ─── The screen ──────────────────────────────────────────────────────────────
+# ─── The Screen ──────────────────────────────────────────────────────────────
 #
 # ⌘A selects the whole buffer, ready for ⌘C. It is the terminal's own selection, the
 # same one a mouse drag makes, so `scroll_to_selection` (⌘J) brings the viewport back

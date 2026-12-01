@@ -42,7 +42,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
                 width: 64)
             self.addNumericRow(
                 key: "drawer-resize-step", caption: "Drawer resize step",
-                blurb: "How far each Resize Pane shortcut moves a drawer", range: 4...400,
+                blurb: "How far each pane resize shortcut moves a drawer", range: 4...400,
                 read: { $0.drawerResizeStep },
                 width: 64)
             self.addNumericRow(

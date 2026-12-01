@@ -137,8 +137,8 @@ README, and release notes (curated for the person downloading, not a git log).
   A name keeps its own casing (zen, Keep Awake).
 - **Cancel backs out of a choice** (forms, confirms, pickers). **Dismiss clears
   something informational** (toasts). A button that names its action says the action.
-- **No hardcoded chord in copy.** Read a rebindable one from the keymap
-  (`CommandCatalog.spec(for:).shortcut`), and a fixed one from the `Chord` that handles it.
+- **No hardcoded rebindable shortcut in copy.** Read it from the keymap
+  (`CommandCatalog.spec(for:).shortcut`).
 
 ## Design system
 

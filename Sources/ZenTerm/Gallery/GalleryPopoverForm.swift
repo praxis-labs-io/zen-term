@@ -16,8 +16,8 @@
 
         static func rows(current: Int?, agentsWorking: Bool) -> [PopoverForm.ChecklistRow] {
             let titles: [(String, String?)] = [
-                ("Until I turn it off", nil), ("Until agents finish", agentsWorking ? "3 working" : nil),
-                ("For 30 minutes", nil), ("For 1 hour", nil), ("For 2 hours", nil),
+                ("Until I Turn It Off", nil), ("Until Agents Finish", agentsWorking ? "3 working" : nil),
+                ("For 30 Minutes", nil), ("For 1 Hour", nil), ("For 2 Hours", nil),
             ]
             return titles.enumerated().map { index, row in
                 PopoverForm.ChecklistRow(
@@ -30,7 +30,7 @@
             onChoose: @escaping (Int) -> Void = { _ in }
         ) -> PopoverForm {
             let header = header ?? ToggleSwitch(isOn: isOn) { _ in }
-            let scope = SegmentedControl(options: ["This Mac", "Mac and display"], fillsWidth: true) { _ in }
+            let scope = SegmentedControl(options: ["This Mac", "Mac and Display"], fillsWidth: true) { _ in }
             let form = PopoverForm(
                 header: PopoverForm.Header(symbol: "cup.and.saucer", title: "Keep Awake", control: header),
                 status: isOn ? onStatus : nil,
