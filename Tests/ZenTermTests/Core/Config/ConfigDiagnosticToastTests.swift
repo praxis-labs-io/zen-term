@@ -236,7 +236,7 @@ final class ConfigDiagnosticToastTests: XCTestCase {
         XCTAssertEqual(GeneralConfig.current.configDiagnostics.map(\.scope), [.keybind(.toggleToolFloat("btop"))])
         let content = try XCTUnwrap(ConfigDiagnostic.toast(for: GeneralConfig.current.configDiagnostics))
         XCTAssertTrue(content.title.contains("BTop"), content.title)
-        XCTAssertFalse(content.title.contains("btop has"), "fell back to the raw id: \(content.title)")
+        XCTAssertFalse(content.title.contains("btop Has"), "fell back to the raw id: \(content.title)")
         let message = try XCTUnwrap(content.message)
         XCTAssertTrue(message.contains("new_tab"), message)
     }
