@@ -1255,7 +1255,6 @@ final class WindowController: NSObject {
         NSLayoutConstraint.activate([insets.leading, insets.trailing, insets.top, insets.bottom])
     }
 
-    // At the front, above the toasts: a card owns the keyboard, so a notice on top of it reads as broken.
     private func dimWindow(under overlay: NSView) {
         let dim = ModalDimView()
         container.addSubview(dim, positioned: .below, relativeTo: overlay)
@@ -1283,6 +1282,7 @@ final class WindowController: NSObject {
         closeModal()
     }
 
+    // At the front, above the toasts: a card owns the keyboard, so a notice on top of it reads as broken.
     private func presentWindowModal(_ overlay: NSView) {
         overlay.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(overlay)
