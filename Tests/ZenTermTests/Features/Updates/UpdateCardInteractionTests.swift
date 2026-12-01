@@ -159,6 +159,16 @@ final class UpdateCardInteractionTests: WindowTestCase {
         XCTAssertNotNil(card.progressBarForTesting.superview)
     }
 
+    func test_aDownloadWithNoRelease_namesTheDownload_notTheInstalledVersion() throws {
+        let wc = makeWindow()
+
+        appUpdate.downloading(fraction: 0.2)
+
+        let card = try card(in: wc)
+        XCTAssertEqual(card.titleForTesting, "Downloading Update")
+        XCTAssertEqual(card.glyphTintForTesting, Theme.current.chrome.accent.nsColor)
+    }
+
     func test_ready_relaunchSendsInstall() throws {
         let wc = makeWindow()
         let replies = Replies()

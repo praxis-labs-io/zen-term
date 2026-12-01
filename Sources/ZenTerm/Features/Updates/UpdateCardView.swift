@@ -112,7 +112,7 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
             addLine("Checking\u{2026}")
         case .downloading(let release, let fraction):
             addHeader(
-                title: "ZenTerm \(release?.version ?? AppVersion.current)", symbol: "arrow.up.circle",
+                title: release.map { "ZenTerm \($0.version)" } ?? "Downloading Update", symbol: "arrow.up.circle",
                 role: release.map(Self.role) ?? \.accent)
             addProgress(fraction)
         case .ready(let release):
