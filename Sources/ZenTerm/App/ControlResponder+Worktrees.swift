@@ -153,19 +153,28 @@ extension ControlResponder {
         case .failure(let error): return reply(.failure(error))
         }
         loadWorkspaces { entries in
-            let matches = entries.filter { Self.names($0, address) }
-            switch (matches.count, ControlAddress.Workspace(address)) {
-            case (1, _): body(matches[0])
-            case (0, .folder(let path)):
-                reply(
-                    .failure(
-                        ControlError(
-                            .refused,
-                            "\(path) is not in the workspaces file. Worktrees are made from a configured workspace.")))
-            case (0, _): reply(.failure(ControlError(.notFound, "No workspace is open or configured at \(address).")))
-            default:
-                reply(.failure(ControlError(.ambiguous, "\(address) names \(matches.count) configured workspaces.")))
+            respell(address, among: entries.map(\.path)) { address in
+                pick(address, from: entries, reply: reply, then: body)
             }
+        }
+    }
+
+    private func pick(
+        _ address: String, from entries: [Workspace], reply: @escaping (ControlReply) -> Void,
+        then body: @escaping (Workspace) -> Void
+    ) {
+        let matches = entries.filter { Self.names($0, address) }
+        switch (matches.count, ControlAddress.Workspace(address)) {
+        case (1, _): body(matches[0])
+        case (0, .folder(let path)):
+            reply(
+                .failure(
+                    ControlError(
+                        .refused,
+                        "\(path) is not in the workspaces file. Worktrees are made from a configured workspace.")))
+        case (0, _): reply(.failure(ControlError(.notFound, "No workspace is open or configured at \(address).")))
+        default:
+            reply(.failure(ControlError(.ambiguous, "\(address) names \(matches.count) configured workspaces.")))
         }
     }
 
@@ -215,8 +224,8 @@ extension ControlResponder {
         switch target {
         case .branch(let branch): match = listed.first { $0.branch == branch }
         case .path(let path):
-            let wanted = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL
-            match = listed.first { $0.path.resolvingSymlinksInPath().standardizedFileURL == wanted }
+            let wanted = Self.resolvedFolder(URL(fileURLWithPath: path))
+            match = listed.first { Self.resolvedFolder($0.path) == wanted }
         }
         guard let worktree = match else {
             return .failure(ControlError(.notFound, "\(entry.title) has no worktree \(target.text)."))

@@ -19,6 +19,10 @@ struct ControlResponder {
     func respond(
         to request: ControlRequest, hangup: ControlHangup = ControlHangup(), reply: @escaping (ControlReply) -> Void
     ) {
+        respellingWorkspaceFolder(of: request) { dispatch($0, hangup: hangup, reply: reply) }
+    }
+
+    private func dispatch(_ request: ControlRequest, hangup: ControlHangup, reply: @escaping (ControlReply) -> Void) {
         switch request.cmd {
         case .hello: reply(.success(HelloResult(app: AppVersion.current)))
         case .list: reply(.success(ListResult(windows: windows().map { $0.listing() })))
@@ -131,17 +135,13 @@ struct ControlResponder {
 
     static func names(_ entry: Workspace, _ address: String) -> Bool {
         switch ControlAddress.Workspace(address) {
-        case .folder(let path): return sameFolder(entry.path, path)
+        case .folder(let path): return entry.path.standardizedFileURL.path == Self.standardized(path)
         case .host: return false
         case .title(let title): return entry.title == title
         }
     }
 
-    // Resolved through the disk, not lowercased, so only a volume that ignores case matches another spelling.
-    static func sameFolder(_ folder: URL, _ path: String) -> Bool {
-        let resolve = { (url: URL) in url.resolvingSymlinksInPath().standardizedFileURL.path }
-        return resolve(folder) == resolve(URL(fileURLWithPath: path))
-    }
+    static func standardized(_ path: String) -> String { URL(fileURLWithPath: path).standardizedFileURL.path }
 
     private func newWorkspace(_ request: ControlRequest) -> ControlReply {
         let folder: URL
