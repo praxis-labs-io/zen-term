@@ -21,6 +21,7 @@ final class TooltipPresenter {
         owner = source
         let work = DispatchWorkItem { [weak self, weak source] in
             guard let self, let source, self.owner === source else { return }
+            self.pending = nil
             self.present(for: source, label: label, shortcut: shortcut, style: style)
         }
         pending = work
@@ -29,7 +30,11 @@ final class TooltipPresenter {
 
     // A row whose copy changes under a live tooltip: replace it in place, since re-scheduling would blank it for the delay.
     func relabel(for source: NSView, label: String, shortcut: String?, style: ChromeTooltip.Style) {
-        guard owner === source, tooltip != nil else { return }
+        guard owner === source else { return }
+        guard tooltip != nil else {
+            if pending != nil { scheduleShow(for: source, label: label, shortcut: shortcut, style: style) }
+            return
+        }
         tooltip?.removeFromSuperview()
         tooltip = nil
         present(for: source, label: label, shortcut: shortcut, style: style, fadesIn: false)

@@ -20,6 +20,21 @@ final class TooltipPresenterTests: WindowTestCase {
         XCTAssertEqual(conflicts, [])
     }
 
+    func test_aRelabelDuringTheHoverDelay_showsTheNewLabel() throws {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
+            styleMask: [.borderless], backing: .buffered, defer: false)
+        let source = NSView(frame: NSRect(x: 400, y: 300, width: 24, height: 24))
+        window.contentView?.addSubview(source)
+
+        TooltipPresenter.shared.scheduleShow(for: source, label: "ZenTerm 9.9.9", shortcut: nil)
+        TooltipPresenter.shared.relabel(for: source, label: "9.9.9 Is Ready", shortcut: nil, style: .line)
+        waitUntil(TooltipPresenter.shared.tooltipForTesting != nil, "the tooltip")
+
+        XCTAssertEqual(try XCTUnwrap(TooltipPresenter.shared.tooltipForTesting).labelForTesting, "9.9.9 Is Ready")
+        TooltipPresenter.shared.dismiss()
+    }
+
     func test_aTooltip_fadesInAndOutRatherThanPopping() throws {
         Motion.isReduceMotionEnabled = { false }
         let window = NSWindow(
