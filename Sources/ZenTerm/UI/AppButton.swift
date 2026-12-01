@@ -3,6 +3,19 @@ import AppKit
 final class AppButton: NSButton, HoverSuppressing {
     enum Variant { case primary, secondary, muted, destructive, link, quietLink }
 
+    // Where a link goes: further into the app, or out to the browser.
+    enum Arrow {
+        case within
+        case outside
+
+        var symbol: String {
+            switch self {
+            case .within: return "arrow.right"
+            case .outside: return "arrow.up.right"
+            }
+        }
+    }
+
     private static let height = ChromeMetrics.Height.control
     static let horizontalPadding = ChromeMetrics.Spacing.s8
 
@@ -18,6 +31,7 @@ final class AppButton: NSButton, HoverSuppressing {
 
     private let variant: Variant
     private let symbolName: String?
+    private let arrow: Arrow?
     private var labelText: String
     private lazy var controlState = ControlState(
         host: self, hoverChanged: { [unowned self] in restyle() }, focusChanged: { [unowned self] in restyle() })
@@ -45,11 +59,13 @@ final class AppButton: NSButton, HoverSuppressing {
     init(
         title: String = "", variant: Variant, symbol: String? = nil,
         keyEquivalent: String = "", keyEquivalentModifierMask: NSEvent.ModifierFlags = [],
-        onTap: @escaping () -> Void = {}
+        arrow: Arrow? = nil, onTap: @escaping () -> Void = {}
     ) {
+        precondition(arrow == nil || variant == .link || variant == .quietLink, "only a link takes an arrow")
         self.onTap = onTap
         self.variant = variant
         self.symbolName = symbol
+        self.arrow = arrow
         self.labelText = title
         super.init(frame: .zero)
         let cell = AppButtonCell()
@@ -174,8 +190,27 @@ final class AppButton: NSButton, HoverSuppressing {
                 .foregroundColor: textColor,
                 .font: isLink ? ChromeType.font(.body) : ChromeType.font(.small, weight: .semibold),
             ]
-            attributedTitle = NSAttributedString(string: labelText, attributes: attributes)
+            let title = NSMutableAttributedString(string: labelText, attributes: attributes)
+            if let arrow { title.append(Self.arrowText(arrow, color: textColor, attributes: attributes)) }
+            attributedTitle = title
+            if arrow != nil { setAccessibilityLabel(labelText) }
         }
+    }
+
+    private static func arrowText(
+        _ arrow: Arrow, color: NSColor, attributes: [NSAttributedString.Key: Any]
+    ) -> NSAttributedString {
+        let config = NSImage.SymbolConfiguration(pointSize: ChromeMetrics.Icon.xs, weight: .semibold)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
+        guard
+            let image = NSImage(systemSymbolName: arrow.symbol, accessibilityDescription: nil)?
+                .withSymbolConfiguration(config)
+        else { return NSAttributedString() }
+        let attachment = NSTextAttachment()
+        attachment.image = image
+        let glyph = NSMutableAttributedString(string: " ", attributes: attributes)
+        glyph.append(NSAttributedString(attachment: attachment))
+        return glyph
     }
 
     private func enabledColors(_ chrome: ChromeTheme) -> (text: NSColor, background: NSColor) {
