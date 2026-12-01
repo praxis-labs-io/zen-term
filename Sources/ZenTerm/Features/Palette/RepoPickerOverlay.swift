@@ -717,7 +717,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         let label: String
         let state: State?
         private let statusPath: URL?
-        private let churnLabel = NSTextField(labelWithString: "")
+        private let churnLabel: NSTextField
 
         static func churnText(_ churn: GitChurn) -> NSAttributedString {
             let chrome = Theme.current.chrome
@@ -773,19 +773,19 @@ final class RepoPickerOverlay: PaletteOverlay {
             self.label = label
             self.state = state
             self.statusPath = statusPath
+            let churn = NSTextField(labelWithString: "")
+            churn.alignment = .right
+            churn.lineBreakMode = .byClipping
+            churn.maximumNumberOfLines = 1
+            churn.setContentHuggingPriority(.required, for: .horizontal)
+            churn.setContentCompressionResistancePriority(.defaultHigh + 1, for: .horizontal)
+            churnLabel = churn
             super.init(
                 Content(
                     title: label, titleSuffix: state?.rawValue, leading: .process(style.icon(isOpen: state != nil)),
                     ink: style.ink,
-                    nesting: style.isChild ? .indented : .none))
-
-            churnLabel.alignment = .right
-            churnLabel.lineBreakMode = .byClipping
-            churnLabel.maximumNumberOfLines = 1
-            churnLabel.setContentHuggingPriority(.required, for: .horizontal)
-            churnLabel.setContentCompressionResistancePriority(.defaultHigh + 1, for: .horizontal)
-
-            accessories = [churnLabel, detailLabel]
+                    nesting: style.isChild ? .indented : .none),
+                accessories: { [churn, $0] })
             applyGitStatus()
         }
 

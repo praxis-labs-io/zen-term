@@ -34,7 +34,7 @@ class SelectableRowView: ListRow, PaletteRowView {
         }
     }
 
-    init(_ content: Content) {
+    init(_ content: Content, accessories: (_ detail: NSTextField) -> [NSView] = { [$0] }) {
         let label = NSTextField(labelWithString: "")
         label.font = ChromeType.font(.caption)
         label.alignment = .right
@@ -49,7 +49,7 @@ class SelectableRowView: ListRow, PaletteRowView {
         ])
         detailLabel = label
         detailFloor = floor
-        super.init(content, accessories: [label]) {}
+        super.init(content, accessories: accessories(label)) {}
         applyDetailInk()
     }
 
