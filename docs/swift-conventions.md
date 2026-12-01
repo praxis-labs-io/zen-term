@@ -161,7 +161,7 @@ content-fit width or measure with the label's own attributes and pad. A kerned l
 runs under `cell.cellSize.width`, so size a chip from `cellSize`.
 
 **Measure a wrapping label's text width from its alignment rect.** A wrapping `NSTextField` is about
-2pt wider per side than its usable text width (`UpdateCardTests` reads `alignmentRect(forFrame:)`).
+2pt wider per side than its usable text width (`ConfirmCardTests` reads `alignmentRect(forFrame:)`).
 An `NSTextView` adds 5pt `lineFragmentPadding` per end; `TextAreaBox` sets it to 0.
 
 **A non-truncating label holds its container, and the window, open.** High compression resistance

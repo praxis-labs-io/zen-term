@@ -33,7 +33,6 @@ final class ConfigApplierDifferentialTests: XCTestCase {
         var conflicts: [KeybindConflict] = []
         var canDeliver = true
         var published: ThemePublisher.Payload
-        let card: UpdateCardView
 
         init(old: GeneralConfig) {
             published = ThemePublisher.payload(for: Theme.current, themeName: old.themeName)
@@ -41,9 +40,6 @@ final class ConfigApplierDifferentialTests: XCTestCase {
             shadowKeymap = old.keymap
             motion = old.reduceMotion
             autoChecks = old.automaticUpdateChecks
-            card = UpdateCardView(
-                state: .available(version: "9.9.9", current: "1.0.0", notes: ["a note"], notesURL: nil),
-                actions: UpdateCardView.Actions())
         }
 
         var sinks: ConfigApplier.Sinks {
@@ -63,7 +59,6 @@ final class ConfigApplierDifferentialTests: XCTestCase {
                     return true
                 },
                 retractConflicts: { [unowned self] in self.conflicts = [] },
-                refreshUpdateCardKeycap: { [unowned self] in self.card.reapplyKeymap() },
                 applyAutoCheckSetting: { [unowned self] in
                     self.autoChecks = GeneralConfig.current.automaticUpdateChecks
                 },
@@ -79,8 +74,6 @@ final class ConfigApplierDifferentialTests: XCTestCase {
         var shadowKeymap: [String]
         var motion: GeneralConfig.ReduceMotion
         var autoChecks: Bool
-        var cardKeycap: String
-        var cardText: [String]
         var announced: [ToastContent]
         var showing: ToastContent?
         var published: ThemePublisher.Payload
@@ -99,12 +92,6 @@ final class ConfigApplierDifferentialTests: XCTestCase {
             if autoChecks != other.autoChecks {
                 diffs.append("autoChecks (\(autoChecks) vs \(other.autoChecks))")
             }
-            if cardKeycap != other.cardKeycap {
-                diffs.append("update card keycap (\"\(cardKeycap)\" vs \"\(other.cardKeycap)\")")
-            }
-            if cardText != other.cardText {
-                diffs.append("update card text (\(cardText) vs \(other.cardText))")
-            }
             if announced != other.announced {
                 diffs.append(
                     "announced (\(announced.map(\.title)) vs \(other.announced.map(\.title)))")
@@ -122,18 +109,11 @@ final class ConfigApplierDifferentialTests: XCTestCase {
         }
     }
 
-    private func descendants(of view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + descendants(of: $0) }
-    }
-
     private func fingerprint(_ doubles: SinkDoubles) -> AppFingerprint {
-        let views = descendants(of: doubles.card)
-        return AppFingerprint(
+        AppFingerprint(
             keymap: doubles.keymap.map { "\($0.key.configToken) = \($0.value)" }.sorted(),
             shadowKeymap: doubles.shadowKeymap.map { "\($0.key.configToken) = \($0.value)" }.sorted(),
             motion: doubles.motion, autoChecks: doubles.autoChecks,
-            cardKeycap: views.compactMap { ($0 as? KeycapView)?.shortcut }.joined(separator: "+"),
-            cardText: views.compactMap { ($0 as? NSTextField)?.stringValue },
             announced: doubles.announced, showing: doubles.showing, published: doubles.published)
     }
 

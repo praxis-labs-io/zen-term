@@ -13,6 +13,8 @@ class ModalShell: NSView, ThemeReapplying {
     private static let fillFraction: CGFloat = 0.92
 
     let card = CardView()
+    // Set by a modal that dims the whole window behind it, sidebar and footer included.
+    let dimsWindow: Bool
     private let onCancel: () -> Void
     private let onDismiss: (() -> Void)?
     private var gate = DismissGate()
@@ -28,9 +30,10 @@ class ModalShell: NSView, ThemeReapplying {
     var hasUnsavedChanges: Bool { false }
 
     init(
-        width: CGFloat, placement: Placement = .centered, onCancel: @escaping () -> Void,
+        width: CGFloat, placement: Placement = .centered, dimsWindow: Bool = false, onCancel: @escaping () -> Void,
         onDismiss: (() -> Void)? = nil
     ) {
+        self.dimsWindow = dimsWindow
         self.onCancel = onCancel
         self.onDismiss = onDismiss
         self.placement = placement

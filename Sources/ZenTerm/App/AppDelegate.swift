@@ -45,7 +45,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             retractConflicts: { [weak self] in
                 self?.windows.forEach { $0.dismissConflictToasts() }
             },
-            refreshUpdateCardKeycap: { [weak self] in self?.updateController?.reapplyKeymap() },
             applyAutoCheckSetting: { [weak self] in self?.updateController?.applyAutoCheckSetting() },
             publishTheme: { ThemePublisher.publish() }))
 
@@ -79,6 +78,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.keepAwake.didWake() }
+        }
+
+        if UpdateController.isSupported {
+            updateController = UpdateController(keyController: { [weak self] in self?.keyController() })
         }
 
         newWindow(initialCWD: nil, centered: true)
@@ -149,11 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        if UpdateController.isSupported {
-            let controller = UpdateController(keyController: { [weak self] in self?.keyController() })
-            controller.start()
-            updateController = controller
-        }
+        updateController?.start()
 
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -284,6 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.worktreeRemovals = worktreeRemovals
         wc.paneWaits = paneWaits
         wc.keepAwake = keepAwake
+        wc.updateFlow = updateController?.flow
         wc.onWorkingAgentsChanged = { [weak self] in self?.keepAwake.activityChanged() }
         wc.paneDrafts = paneDrafts
         wc.claudeSetupOffer = claudeSetupOffer

@@ -1,0 +1,184 @@
+import AppKit
+import Sparkle
+import TerminalKit
+import XCTest
+
+@testable import ZenTerm
+
+@MainActor
+final class UpdateCardInteractionTests: WindowTestCase {
+    private final class Replies: @unchecked Sendable {
+        var choices: [SPUUserUpdateChoice] = []
+        var reply: AppUpdate.Reply { { [self] in choices.append($0) } }
+    }
+
+    private let release = AppUpdate.Release(
+        version: "9.9.9", notes: ["Find keeps its place", "Floats reopen at size"],
+        notesURL: URL(string: "https://example.com/notes"), isCritical: false)
+    private var originalOverride: (() -> TerminalSurface)?
+    private var controllers: [WindowController] = []
+    private var appUpdate: AppUpdate!
+    private var flow: UpdateFlow!
+    private var checks = 0
+
+    override func setUp() {
+        super.setUp()
+        originalOverride = TerminalSurfaceFactory.makeOverride
+        TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
+        Motion.isReduceMotionEnabled = { true }
+        appUpdate = AppUpdate()
+        flow = UpdateFlow(appUpdate: appUpdate) { [unowned self] in checks += 1 }
+    }
+
+    override func tearDownWithError() throws {
+        for controller in controllers { controller.windowWillClose(Notification(name: NSWindow.willCloseNotification)) }
+        controllers = []
+        TerminalSurfaceFactory.makeOverride = originalOverride
+        try super.tearDownWithError()
+    }
+
+    private func makeWindow() -> WindowController {
+        let wc = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)
+        wc.updateFlow = flow
+        wc.window.contentView?.layoutSubtreeIfNeeded()
+        controllers.append(wc)
+        return wc
+    }
+
+    private func descendants(of view: NSView) -> [NSView] {
+        view.subviews.flatMap { [$0] + descendants(of: $0) }
+    }
+
+    private func button(_ title: String, in view: NSView) -> AppButton? {
+        descendants(of: view).compactMap { $0 as? AppButton }.first {
+            $0.attributedTitle.string.hasPrefix(title)
+        }
+    }
+
+    private func texts(in view: NSView) -> [String] {
+        descendants(of: view).compactMap { ($0 as? NSTextField)?.stringValue }
+    }
+
+    private func card(in wc: WindowController) throws -> UpdateCardView {
+        try XCTUnwrap(wc.sidebarColumn.updateCard, "no update card in the sidebar")
+    }
+
+    func test_anOffer_showsTheCardInEveryWindow_andTheCardLeavesWithIt() throws {
+        let first = makeWindow()
+        let second = makeWindow()
+
+        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
+
+        XCTAssertEqual(try card(in: first).titleForTesting, "ZenTerm 9.9.9")
+        XCTAssertEqual(try card(in: second).titleForTesting, "ZenTerm 9.9.9")
+
+        appUpdate.installed()
+
+        XCTAssertNil(first.sidebarColumn.updateCard)
+        XCTAssertNil(second.sidebarColumn.updateCard)
+    }
+
+    func test_aWindowOpenedLater_showsTheStandingOffer() throws {
+        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
+
+        let wc = makeWindow()
+
+        XCTAssertEqual(try card(in: wc).titleForTesting, "ZenTerm 9.9.9")
+    }
+
+    func test_upToDateAndCouldNotCheck_showNoCard() {
+        let wc = makeWindow()
+        appUpdate.notFound(userInitiated: true)
+        XCTAssertNil(wc.sidebarColumn.updateCard, "up to date is a toast")
+        appUpdate.failed(userInitiated: true)
+        XCTAssertNil(wc.sidebarColumn.updateCard, "couldn't check is a toast")
+    }
+
+    func test_update_sendsOneInstall() throws {
+        let wc = makeWindow()
+        let replies = Replies()
+        appUpdate.found(release, stage: .notDownloaded, reply: replies.reply)
+
+        let update = try XCTUnwrap(button("Update", in: try card(in: wc)))
+        update.performClick(nil)
+        update.performClick(nil)
+
+        XCTAssertEqual(replies.choices, [.install])
+        XCTAssertEqual(checks, 0, "a second click inside the session is not a new check")
+    }
+
+    func test_later_sendsDismiss_andKeepsTheCard() throws {
+        let wc = makeWindow()
+        let replies = Replies()
+        appUpdate.found(release, stage: .notDownloaded, reply: replies.reply)
+
+        try XCTUnwrap(button("Later", in: try card(in: wc))).performClick(nil)
+        appUpdate.sessionEnded()
+
+        XCTAssertEqual(replies.choices, [.dismiss])
+        XCTAssertEqual(try card(in: wc).titleForTesting, "ZenTerm 9.9.9", "Later keeps the card")
+    }
+
+    func test_updateAfterLater_readsChecking_inEveryWindow() throws {
+        let wc = makeWindow()
+        let other = makeWindow()
+        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
+        flow.later()
+        appUpdate.sessionEnded()
+
+        try XCTUnwrap(button("Update", in: try card(in: wc))).performClick(nil)
+
+        XCTAssertEqual(checks, 1)
+        XCTAssertTrue(texts(in: try card(in: wc)).contains("Checking\u{2026}"))
+        XCTAssertTrue(texts(in: try card(in: other)).contains("Checking\u{2026}"))
+        XCTAssertNil(button("Update", in: try card(in: wc)), "nothing to click while Sparkle looks")
+    }
+
+    func test_theChangeCount_opensTheListInTheCard() throws {
+        let wc = makeWindow()
+        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
+        let card = try card(in: wc)
+        XCTAssertFalse(texts(in: card).contains { $0.contains("Find keeps its place") }, "premise: closed")
+
+        try XCTUnwrap(button("2 Changes", in: card)).performClick(nil)
+
+        XCTAssertTrue(texts(in: card).contains { $0.contains("Find keeps its place") })
+        XCTAssertNotNil(button("Full Notes", in: card))
+    }
+
+    func test_downloading_givesTheButtonsWayToProgress() throws {
+        let wc = makeWindow()
+        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
+
+        appUpdate.downloading(fraction: 0.45)
+
+        let card = try card(in: wc)
+        XCTAssertNil(button("Update", in: card))
+        XCTAssertNil(button("Later", in: card))
+        XCTAssertTrue(texts(in: card).contains("45%"))
+        XCTAssertNotNil(card.progressBarForTesting.superview)
+    }
+
+    func test_ready_relaunchSendsInstall() throws {
+        let wc = makeWindow()
+        let replies = Replies()
+        appUpdate.found(release, stage: .downloaded, reply: replies.reply)
+
+        let card = try card(in: wc)
+        XCTAssertEqual(card.titleForTesting, "9.9.9 Is Ready")
+        try XCTUnwrap(button("Relaunch", in: card)).performClick(nil)
+
+        XCTAssertEqual(replies.choices, [.install])
+    }
+
+    func test_aCriticalOffer_leadsWithTheWarningGlyph() throws {
+        let wc = makeWindow()
+        let critical = AppUpdate.Release(version: "9.9.9", notes: [], notesURL: nil, isCritical: true)
+
+        appUpdate.found(critical, stage: .notDownloaded, reply: { _ in })
+
+        let card = try card(in: wc)
+        XCTAssertEqual(card.glyphTintForTesting, Theme.current.chrome.warning.nsColor)
+        XCTAssertTrue(texts(in: card).contains("Security update"))
+    }
+}

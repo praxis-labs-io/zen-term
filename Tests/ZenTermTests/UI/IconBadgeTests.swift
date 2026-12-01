@@ -122,22 +122,4 @@ final class IconBadgeTests: XCTestCase {
         XCTAssertFalse(descendants(of: toast).contains { $0 is IconBadge }, "the toast still mounts a badge chip")
         XCTAssertEqual(toast.glyphTintForTesting, ToastVariant.warning.role(in: Theme.current.chrome).nsColor)
     }
-
-    func test_anUpdateCardsBadge_isTheBrandMarkOnAnAccentChip() throws {
-        let card = UpdateCardView(
-            state: .available(version: "9.9.9", current: "You're on 1.0", notes: [], notesURL: nil),
-            actions: .init())
-        let chrome = Theme.current.chrome
-        let badge = card.badgeForTesting
-        badge.layoutSubtreeIfNeeded()
-
-        XCTAssertEqual(badge.fittingSize, NSSize(width: 28, height: 28))
-        XCTAssertEqual(badge.layer?.cornerRadius, ChromeMetrics.Radius.control)
-        XCTAssertEqual(card.badgeFillForTesting, chrome.tint(chrome.accent, alpha: ChromeTheme.badgeTint).cgColor)
-        XCTAssertEqual(card.badgeIconTintForTesting, chrome.accent.nsColor)
-        XCTAssertNotNil(badge.iconImageForTesting)
-        XCTAssertEqual(badge.iconFrameForTesting.size, NSSize(width: 16, height: 16))
-        XCTAssertEqual(badge.iconFrameForTesting.midX, 14, accuracy: 0.5)
-        XCTAssertEqual(badge.iconFrameForTesting.midY, 14, accuracy: 0.5)
-    }
 }

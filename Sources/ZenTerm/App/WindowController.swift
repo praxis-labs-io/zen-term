@@ -102,13 +102,6 @@ final class WindowController: NSObject {
         for surface in allTerminalSurfaces { surface.modifiersDidChange(event) }
     }
 
-    func presentUpdateCard(_ card: UpdateCardView) { toasts.present(card: card) }
-
-    func dismissUpdateCard(_ card: UpdateCardView) {
-        card.beginDismissal()
-        toasts.remove(card: card)
-    }
-
     func exportDiagnostics() {
         let panel = NSSavePanel()
         panel.title = "Export Diagnostics"
@@ -247,7 +240,7 @@ final class WindowController: NSObject {
 
     private enum ModalKind {
         case repoPicker, commandPalette, agentPicker, workspaceForm, settings, toolFloatForm, reportIssue
-        case renameTab, renameWorkspace, worktreeForm, sshHostForm
+        case renameTab, renameWorkspace, worktreeForm, sshHostForm, updateNotes
 
         var selfToggle: KeyInterceptor.ReservedChord? {
             switch self {
@@ -256,14 +249,15 @@ final class WindowController: NSObject {
             case .agentPicker: return .toggleAgentPicker
             case .settings: return .openSettings
             case .renameWorkspace: return .renameWorkspace
-            case .workspaceForm, .toolFloatForm, .reportIssue, .renameTab, .worktreeForm, .sshHostForm:
+            case .workspaceForm, .toolFloatForm, .reportIssue, .renameTab, .worktreeForm, .sshHostForm,
+                .updateNotes:
                 return nil
             }
         }
 
         var isForm: Bool {
             switch self {
-            case .repoPicker, .commandPalette, .agentPicker, .settings: return false
+            case .repoPicker, .commandPalette, .agentPicker, .settings, .updateNotes: return false
             case .workspaceForm, .toolFloatForm, .reportIssue, .renameTab, .renameWorkspace, .worktreeForm,
                 .sshHostForm:
                 return true
@@ -310,6 +304,11 @@ final class WindowController: NSObject {
 
     var paneWaits = PaneWaits()
     var keepAwake: KeepAwake?
+    var updateFlow: UpdateFlow? {
+        didSet { observeUpdateFlow() }
+    }
+    var updateFlowObserver: NSObjectProtocol?
+    private var modalDim: ModalDimView?
     private var keepAwakeMenu: KeepAwakeMenu?
     var onWorkingAgentsChanged: (() -> Void)?
 
@@ -940,6 +939,7 @@ final class WindowController: NSObject {
     deinit {
         titlePoll?.invalidate()
         loginOutputTicker?.invalidate()
+        if let updateFlowObserver { NotificationCenter.default.removeObserver(updateFlowObserver) }
     }
 
     private func makeController(
@@ -1256,6 +1256,33 @@ final class WindowController: NSObject {
     }
 
     // At the front, above the toasts: a card owns the keyboard, so a notice on top of it reads as broken.
+    private func dimWindow(under overlay: NSView) {
+        let dim = ModalDimView()
+        container.addSubview(dim, positioned: .below, relativeTo: overlay)
+        NSLayoutConstraint.activate([
+            dim.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            dim.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            dim.topAnchor.constraint(equalTo: container.topAnchor),
+            dim.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+        ])
+        modalDim = dim
+        dim.show()
+    }
+
+    var updateNotes: UpdateNotesOverlay? { modal?.overlay as? UpdateNotesOverlay }
+
+    var sidebarColumn: SidebarColumn { sidebar.column }
+
+    func presentUpdateNotes(_ overlay: UpdateNotesOverlay) {
+        guard modal == nil else { return }
+        presentModal(overlay, kind: .updateNotes)
+    }
+
+    func closeUpdateNotes() {
+        guard modal?.kind == .updateNotes else { return }
+        closeModal()
+    }
+
     private func presentWindowModal(_ overlay: NSView) {
         overlay.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(overlay)
@@ -1735,6 +1762,7 @@ final class WindowController: NSObject {
         floats.cancelPendingOpen()
         pendingModal = nil
         presentWindowModal(overlay)
+        if (overlay as? ModalShell)?.dimsWindow == true { dimWindow(under: overlay) }
         modal = (overlay, kind, tab)
         sidebar.setHoverCovered(true)
         window.hoverCover = overlay
@@ -1750,6 +1778,10 @@ final class WindowController: NSObject {
         window.hoverCover = nil
         sidebar.setHoverCovered(false)
         modalGutter = nil
+        if let dim = modalDim {
+            modalDim = nil
+            dim.hide { dim.removeFromSuperview() }
+        }
         overlay.animateOut { overlay.removeFromSuperview() }
         returnFocusAfterOverlay()
         renderDock()

@@ -169,8 +169,9 @@ shipped library set by eight libraries.
 Sparkle fetches `appcast.xml` from `releases/latest/download/`, verifies its EdDSA
 signature and installs. `bin/release` uploads a single-item appcast beside each DMG, and
 its enclosure points at `releases/download/vX.Y.Z/`, never `latest`, because the
-signature covers one exact file. `ZenUpdateDriver` routes Sparkle's UI into
-`UpdateCardView`. A `swift run` build has no `SUFeedURL`, so updates are inert in dev.
+signature covers one exact file. `ZenUpdateDriver` routes Sparkle's UI into the update
+card above the sidebar footer and its notes page, which show the appcast's bullets and link to
+the GitHub release. A `swift run` build has no `SUFeedURL`, so updates are inert in dev.
 
 **The signing key exists. A new release machine imports it, never generates one.**
 Every shipped build freezes the public half as `SUPublicEDKey`, so a second key signs
