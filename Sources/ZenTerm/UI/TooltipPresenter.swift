@@ -29,9 +29,14 @@ final class TooltipPresenter {
 
     // A row whose copy changes under a live tooltip: replace it in place, since re-scheduling would blank it for the delay.
     func relabel(for source: NSView, label: String, shortcut: String?, style: ChromeTooltip.Style) {
-        guard owner === source, tooltip != nil else { return }
+        guard owner === source else { return }
+        guard tooltip != nil else {
+            if pending != nil { scheduleShow(for: source, label: label, shortcut: shortcut, style: style) }
+            return
+        }
         tooltip?.removeFromSuperview()
         tooltip = nil
+        removeDismissTriggers()
         present(for: source, label: label, shortcut: shortcut, style: style, fadesIn: false)
     }
 
@@ -57,6 +62,10 @@ final class TooltipPresenter {
         pending = nil
         tooltip?.dismiss()
         tooltip = nil
+        removeDismissTriggers()
+    }
+
+    private func removeDismissTriggers() {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
         dismissObservers.forEach { NotificationCenter.default.removeObserver($0) }
