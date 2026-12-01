@@ -96,6 +96,8 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     private var laidOutRows: [LaidOutRow] = []
     private(set) var selected = 0
     private var animatesNextReload = false
+    // A detached list has no viewport to scroll into, so its reveal waits for the presented layout.
+    private var revealsOnPresent = false
     private lazy var fillSlide = RowFillSlide(host: rowsStack)
 
     init(
@@ -381,7 +383,18 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
     var fillSlideForTesting: RowFillSlide { fillSlide }
 
+    override func animateIn() {
+        super.animateIn()
+        guard revealsOnPresent else { return }
+        revealsOnPresent = false
+        scrollSelectedToVisible()
+    }
+
     private func scrollSelectedToVisible(travelling: KeyboardFocus.Travel = .unknown) {
+        guard window != nil else {
+            revealsOnPresent = true
+            return
+        }
         guard laidOutRows.indices.contains(selected) else { return }
         let stops = laidOutRows.indices.filter { isSelectable(at: $0) }.map { laidOutRows[$0].view }
         KeyboardFocus.reveal(laidOutRows[selected].view, among: stops, travelling: travelling)
