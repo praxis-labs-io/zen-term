@@ -17,6 +17,7 @@ final class UpdateController {
     private var started = false
 
     let appUpdate = AppUpdate()
+    private(set) lazy var flow = UpdateFlow(appUpdate: appUpdate) { [weak self] in self?.checkForUpdates() }
 
     private var state: UpdateCardView.State?
     private var actions = UpdateCardView.Actions()
@@ -33,7 +34,7 @@ final class UpdateController {
             hostBundle: .main, applicationBundle: .main, userDriver: driver, delegate: nil)
         driver.appUpdate = appUpdate
         driver.announce = { [weak self] in self?.announce($0) }
-        appUpdate.onNeedsFreshReply = { [weak self] in self?.checkForUpdates() }
+        _ = flow
         actions = Self.actions(answering: appUpdate)
         appUpdateObserver = NotificationCenter.default.addObserver(
             forName: .appUpdateDidChange, object: appUpdate, queue: nil
