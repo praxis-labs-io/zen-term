@@ -101,6 +101,13 @@ final class IconButton: ControlView, ThemeReapplying {
 
     override func pointerDidArrive() { tooltip.show(from: self) }
 
+    func setLabel(_ label: String) {
+        guard label != tooltip.label else { return }
+        tooltip.label = label
+        tooltip.relabel(from: self)
+        setAccessibilityLabel(label)
+    }
+
     override func mouseDown(with event: NSEvent) {
         tooltip.hide(from: self)
         guard isEnabled else { return }

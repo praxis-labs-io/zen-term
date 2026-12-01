@@ -1147,7 +1147,9 @@ leaves an offer held.
 
 Every window renders the flow: an `UpdateCardView` above its sidebar footer while there is an offer
 (available, downloading or ready), and the notes page (`UpdateNotesOverlay`) when the card's Full
-Notes opens it in that window. Up to date and couldn't check are toasts in the key window. The page
+Notes opens it in that window. While the sidebar is collapsed, an update button beside the window's
+sidebar toggle stands in for the card. Its tooltip is the card's title (`UpdateCardView.State.title`),
+and it opens the notes page. Up to date and couldn't check are toasts in the key window. The page
 dims the whole window through `ModalShell.dimsWindow`.
 
 ## Invariants that will bite you

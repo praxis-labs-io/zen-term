@@ -17,6 +17,7 @@ extension WindowController {
     func renderUpdate() {
         let state = updateFlow.flatMap(UpdateCardView.State.init)
         renderUpdateCard(state)
+        sidebar.setUpdateStatus(state)
         guard let notes = updateNotes else { return }
         if let state { notes.update(to: state) } else { closeUpdateNotes() }
     }

@@ -24,6 +24,10 @@ final class SidebarController {
     private static var leadInset: CGFloat {
         SidebarFooter.toggleInset + SidebarFooter.buttonSize.width + leadNameGap
     }
+    private var leadInset: CGFloat {
+        guard updateStatus != nil else { return Self.leadInset }
+        return Self.leadInset + SidebarFooter.buttonSize.width + SidebarFooter.spacing
+    }
     // Docking below this would leave the panes less than the window's own minimum, so the sidebar floats instead.
     static let minimumDockableWidth = HostWindow.minimumContentSize.width + SidebarView.width
 
@@ -31,6 +35,9 @@ final class SidebarController {
     let lead: CollapsedSidebarLead
     let edgeReveal = SidebarEdgeReveal()
     private let collapsedToggle: IconButton
+    private let updateButton = IconButton(
+        symbol: "arrow.up.circle", size: SidebarFooter.buttonSize, accessibilityLabel: "", onClick: {})
+    private var updateStatus: UpdateCardView.State?
     private let edge = NSLayoutGuide()
     private let canvasEdge = NSLayoutGuide()
     private(set) var isDocked = SidebarController.lastChoiceIsDocked
@@ -62,6 +69,7 @@ final class SidebarController {
     }
     var onFocusYield: () -> Void = {}
     var onFocusRestore: () -> Void = {}
+    var onOpenUpdate: () -> Void = {}
 
     init(
         onPalette: @escaping () -> Void, onSettings: @escaping () -> Void, onToggle: @escaping () -> Void,
@@ -75,6 +83,8 @@ final class SidebarController {
             onAdd: onAdd)
         collapsedToggle = SidebarFooter.button("sidebar.left", "Toggle sidebar", .toggleSidebar, onToggle)
         lead = CollapsedSidebarLead(leadingInset: Self.leadInset)
+        updateButton.isHidden = true
+        updateButton.onClick = { [weak self] in self?.onOpenUpdate() }
         edgeReveal.onReveal = { [weak self] in self?.reveal() }
         edgeReveal.onHide = { [weak self] in self?.hideReveal() }
         edgeReveal.isPinned = { [weak self] in self?.isRevealPinned() ?? false }
@@ -106,6 +116,7 @@ final class SidebarController {
 
     func install(in container: NSView, besideTabBar tabBar: TabBarView) {
         container.addSubview(collapsedToggle)
+        container.addSubview(updateButton)
         container.addSubview(lead)
         container.addSubview(column)
         container.addLayoutGuide(edge)
@@ -139,6 +150,9 @@ final class SidebarController {
             collapsedToggle.leadingAnchor.constraint(
                 equalTo: container.leadingAnchor, constant: SidebarFooter.toggleInset),
             collapsedToggle.centerYAnchor.constraint(equalTo: tabBar.chipBandCenterYAnchor),
+            updateButton.leadingAnchor.constraint(
+                equalTo: collapsedToggle.trailingAnchor, constant: SidebarFooter.spacing),
+            updateButton.centerYAnchor.constraint(equalTo: collapsedToggle.centerYAnchor),
             lead.leadingAnchor.constraint(equalTo: edge.leadingAnchor),
             lead.centerYAnchor.constraint(equalTo: tabBar.chipBandCenterYAnchor),
             leadWidth,
@@ -262,13 +276,31 @@ final class SidebarController {
         column.setToggleHidden(!isShown)
         footer.layer?.opacity = isShown ? 1 : 0
         lead.isHidden = isDocked
-        collapsedToggle.isHidden = isDocked
+        setCollapsedControlsHidden(isDocked)
+    }
+
+    private func setCollapsedControlsHidden(_ hidden: Bool) {
+        collapsedToggle.isHidden = hidden
+        updateButton.isHidden = hidden || updateStatus == nil
+    }
+
+    func setUpdateStatus(_ status: UpdateCardView.State?) {
+        let hadButton = updateStatus != nil
+        updateStatus = status
+        if let status {
+            updateButton.setLabel(status.title)
+            updateButton.activity = status.release?.isCritical == true ? .warning : .live
+        }
+        updateButton.isHidden = collapsedToggle.isHidden || status == nil
+        guard hadButton != (status != nil) else { return }
+        lead.setLeadingInset(leadInset)
+        applyLeadWidth()
     }
 
     // Only ever swapped while the card covers the window's toggle, so neither one is seen arriving or leaving.
     private func handTheToggleToTheWindow() {
         column.setToggleHidden(true)
-        collapsedToggle.isHidden = false
+        setCollapsedControlsHidden(false)
     }
 
     var isShown: Bool { isDocked || isRevealed }
@@ -320,7 +352,7 @@ final class SidebarController {
         moveWindowButtons(animated: true)
         Motion.slideFade(column, appearing: true, from: revealPark) { [weak self] in
             guard let self, self.revealID == id else { return }
-            self.collapsedToggle.isHidden = true
+            self.setCollapsedControlsHidden(true)
         }
         onRevealChanged()
         guard takingFocus else { return }
@@ -348,7 +380,7 @@ final class SidebarController {
         revealID &+= 1
         let id = revealID
         edgeReveal.setRevealed(false)
-        collapsedToggle.isHidden = false
+        setCollapsedControlsHidden(false)
         moveWindowButtons(animated: true)
         onRevealChanged()
         if handBackFocus { onFocusRestore() }
@@ -558,7 +590,7 @@ final class SidebarController {
 
     func reapplyChromeLayout() {
         sidebarTop?.constant = ChromeMetrics.windowGutter
-        lead.setLeadingInset(Self.leadInset)
+        lead.setLeadingInset(leadInset)
         applyLeadWidth()
         if !isSliding { tabBarLeading?.constant = tabBarPull }
         canvasOffset?.constant = canvasGap
@@ -572,6 +604,8 @@ final class SidebarController {
     var windowToggleForTesting: IconButton { collapsedToggle }
 
     var cardToggleForTesting: IconButton { column.toggle }
+
+    var updateButtonForTesting: IconButton { updateButton }
 
     var liveToggleForTesting: IconButton { column.toggle.isHidden ? collapsedToggle : column.toggle }
 

@@ -27,6 +27,14 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
             case .downloading(let release, _): return release
             }
         }
+
+        var title: String {
+            switch self {
+            case .offer(let release), .checking(let release): return "ZenTerm \(release.version)"
+            case .downloading(let release, _): return "ZenTerm \(release?.version ?? AppVersion.current)"
+            case .ready(let release): return "\(release.version) Is Ready"
+            }
+        }
     }
 
     struct Actions {
@@ -102,21 +110,19 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
 
         switch state {
         case .offer(let release):
-            addHeader(title: "ZenTerm \(release.version)", symbol: Self.offerSymbol(release), role: Self.role(release))
+            addHeader(title: state.title, symbol: Self.offerSymbol(release), role: Self.role(release))
             addOfferLine(release)
             if showsNotes { addNotes(release) }
             addButtons(primary: "Update") { [weak self] in self?.actions.install() }
-        case .checking(let release):
+        case .checking:
             spinner.isSpinning = true
-            addHeader(title: "ZenTerm \(release.version)", leading: spinner)
+            addHeader(title: state.title, leading: spinner)
             addLine("Checking\u{2026}")
         case .downloading(let release, let fraction):
-            addHeader(
-                title: "ZenTerm \(release?.version ?? AppVersion.current)", symbol: "arrow.up.circle",
-                role: release.map(Self.role) ?? \.accent)
+            addHeader(title: state.title, symbol: "arrow.up.circle", role: release.map(Self.role) ?? \.accent)
             addProgress(fraction)
-        case .ready(let release):
-            addHeader(title: "\(release.version) Is Ready", symbol: "checkmark.circle", role: \.accent)
+        case .ready:
+            addHeader(title: state.title, symbol: "checkmark.circle", role: \.accent)
             addLine("Relaunch ZenTerm to finish.")
             addButtons(primary: "Relaunch") { [weak self] in self?.actions.relaunch() }
         }
