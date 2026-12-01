@@ -118,7 +118,7 @@ One ladder for every control and row:
 | Rest | Rows clear. Fields, keycaps and filled buttons `fill(.rest)`. Text `ink(.normal)`, controls `ink(.subtle)`; a sidebar title by where it stands (Components) |
 | Hover | `fill(.hover)` |
 | Keyboard cursor | `fill(.active)`. In a transient list (palette, dropdown, menu) the cursor is the focus |
-| Focused | Controls and buttons: a `focusRing` ring at `Border.width`, fill and ink unchanged; on the primary button the ring is `onAccent`, inset by `Border.width`. Rows: `fill(.hover)`, stacked on a current row's `fill(.active)` (`fill(.hover, over: .active)`), never a ring |
+| Focused | Controls and buttons: a `focusRing` ring at `Border.width`, fill and ink unchanged; on an accent fill (the primary button, a switch that is on) the ring is `onAccent`, inset by `Border.width`. Rows: `fill(.hover)`, stacked on a current row's `fill(.active)` (`fill(.hover, over: .active)`), never a ring |
 | Current | Pick lists: a check mark only. Persistent nav, tabs and segments: `fill(.active)` |
 | Pressed | Looks like hover |
 | Disabled | `ink(.faint)` on every variant. Controls keep `fill(.rest)`; no hover, no ring |

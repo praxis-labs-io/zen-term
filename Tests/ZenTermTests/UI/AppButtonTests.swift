@@ -84,11 +84,11 @@ final class AppButtonTests: WindowTestCase {
         button.isKeyboardFocusable = true
         let window = try mountFitted(button)
         let chrome = Theme.current.chrome
-        let ring = button.insetRingForTesting
-        XCTAssertEqual(ring.borderColor?.alpha, 0, "the ring shows at rest")
+        XCTAssertEqual(button.insetRingForTesting?.borderColor?.alpha ?? 0, 0, "the ring shows at rest")
 
         XCTAssertTrue(window.makeFirstResponder(button))
 
+        let ring = try XCTUnwrap(button.insetRingForTesting)
         XCTAssertEqual(ring.borderColor, chrome.onAccent.nsColor.cgColor)
         XCTAssertEqual(ring.borderWidth, ChromeMetrics.Border.width)
         XCTAssertEqual(
