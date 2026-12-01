@@ -15,6 +15,7 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
             case .available(let release) where flow.isChecking: self = .checking(release)
             case .available(let release): self = .offer(release)
             case .downloading(let release, let fraction): self = .downloading(release, fraction: fraction)
+            case .ready(let release) where flow.isChecking: self = .checking(release)
             case .ready(let release): self = .ready(release)
             case .upToDate, .couldNotCheck, nil: return nil
             }

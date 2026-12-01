@@ -181,4 +181,17 @@ final class UpdateCardInteractionTests: WindowTestCase {
         XCTAssertEqual(card.glyphTintForTesting, Theme.current.chrome.warning.nsColor)
         XCTAssertTrue(texts(in: card).contains("Security update"))
     }
+
+    func test_relaunchOnAHeldReadyUpdate_readsChecking() throws {
+        let wc = makeWindow()
+        appUpdate.found(release, stage: .downloaded, reply: { _ in })
+        flow.later()
+        appUpdate.sessionEnded()
+
+        try XCTUnwrap(button("Relaunch", in: try card(in: wc))).performClick(nil)
+
+        XCTAssertEqual(checks, 1)
+        XCTAssertTrue(texts(in: try card(in: wc)).contains("Checking\u{2026}"))
+        XCTAssertNil(button("Relaunch", in: try card(in: wc)), "no second press while Sparkle looks")
+    }
 }

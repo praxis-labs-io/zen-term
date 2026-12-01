@@ -8,16 +8,23 @@ extension Notification.Name {
 // The user's answer to an update, carried past a spent Sparkle reply into the fresh check.
 @MainActor
 final class UpdateFlow {
+    // What the user asked of an offer whose Sparkle reply was spent, answered once a fresh check offers it again.
+    private enum Choice {
+        case install
+        case relaunch
+        case skip
+    }
+
     let appUpdate: AppUpdate
     private let check: () -> Void
     private(set) var isChecking = false
-    private var installsAfterCheck = false
+    private var pending: Choice?
     private var observer: NSObjectProtocol?
 
     init(appUpdate: AppUpdate, check: @escaping () -> Void) {
         self.appUpdate = appUpdate
         self.check = check
-        appUpdate.onNeedsFreshReply = { [weak self] in self?.checkAgain() }
+        appUpdate.onNeedsFreshReply = { [weak self] in self?.carry(.install) }
         observer = NotificationCenter.default.addObserver(
             forName: .appUpdateDidChange, object: appUpdate, queue: nil
         ) { [weak self] _ in
@@ -40,22 +47,36 @@ final class UpdateFlow {
     }
 
     func install() {
-        if case .ready = appUpdate.status {
-            appUpdate.answer(.install)
-            return
-        }
-        installsAfterCheck = true
-        appUpdate.answer(.install)
-        if !isChecking { installsAfterCheck = false }
+        if case .ready = appUpdate.status { return relaunch() }
+        answer(.install, carrying: .install)
     }
 
-    func relaunch() { appUpdate.answer(.install) }
+    func relaunch() { answer(.install, carrying: .relaunch) }
 
-    func later() { appUpdate.answer(.dismiss) }
+    func skip() { answer(.skip, carrying: .skip) }
 
-    func skip() { appUpdate.answer(.skip) }
+    func later() {
+        pending = nil
+        appUpdate.answer(.dismiss)
+    }
 
-    private func checkAgain() {
+    // A held offer (Later, then the session ended) has no reply to spend, so the choice waits for a fresh one.
+    private var isHeld: Bool {
+        guard !appUpdate.isInFlight else { return false }
+        switch appUpdate.status {
+        case .available, .ready: return true
+        case .downloading, .upToDate, .couldNotCheck, nil: return false
+        }
+    }
+
+    private func answer(_ reply: SPUUserUpdateChoice, carrying choice: Choice) {
+        guard isHeld || isChecking else { return appUpdate.answer(reply) }
+        carry(choice)
+    }
+
+    private func carry(_ choice: Choice) {
+        pending = choice
+        guard !isChecking else { return }
         isChecking = true
         announce()
         check()
@@ -67,15 +88,19 @@ final class UpdateFlow {
     }
 
     private func settleCheck() {
+        let choice = pending
         guard appUpdate.isInFlight else {
             isChecking = false
-            installsAfterCheck = false
+            pending = nil
             return
         }
         isChecking = false
-        guard installsAfterCheck else { return }
-        installsAfterCheck = false
-        if case .available = appUpdate.status { appUpdate.answer(.install) }
+        pending = nil
+        switch (choice, appUpdate.status) {
+        case (.install, .available), (.relaunch, .ready): appUpdate.answer(.install)
+        case (.skip, .available), (.skip, .ready): appUpdate.answer(.skip)
+        default: break
+        }
     }
 
     private func announce() {

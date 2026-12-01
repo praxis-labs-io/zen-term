@@ -95,4 +95,57 @@ final class UpdateFlowTests: XCTestCase {
         appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
         wait(for: [announced], timeout: 1)
     }
+
+    private func holdAfterLater(stage: SPUUserUpdateStage = .notDownloaded) {
+        appUpdate.found(release, stage: stage, reply: { _ in })
+        flow.later()
+        appUpdate.sessionEnded()
+    }
+
+    func test_skipAfterLater_checksAgain_thenSkipsWhatTheCheckFinds() {
+        holdAfterLater()
+
+        flow.skip()
+
+        XCTAssertEqual(checks, 1, "a held offer has no reply to skip with")
+        let fresh = Replies()
+        appUpdate.found(release, stage: .notDownloaded, reply: fresh.reply)
+        XCTAssertEqual(fresh.choices, [.skip])
+    }
+
+    func test_relaunchAfterLater_checksAgain_thenRelaunches() {
+        holdAfterLater(stage: .downloaded)
+
+        flow.relaunch()
+
+        XCTAssertEqual(checks, 1)
+        XCTAssertTrue(flow.isChecking)
+        let fresh = Replies()
+        appUpdate.found(release, stage: .downloaded, reply: fresh.reply)
+        XCTAssertEqual(fresh.choices, [.install], "the press asked for the relaunch, so the fresh reply gets it")
+    }
+
+    func test_later_cancelsAChoiceWaitingOnACheck() {
+        holdAfterLater()
+        flow.install()
+
+        flow.later()
+        let fresh = Replies()
+        appUpdate.found(release, stage: .notDownloaded, reply: fresh.reply)
+
+        XCTAssertEqual(fresh.choices, [], "Later took the install back")
+        XCTAssertFalse(flow.isChecking)
+    }
+
+    func test_aSecondPressWhileChecking_replacesTheChoice_withoutCheckingAgain() {
+        holdAfterLater()
+        flow.install()
+
+        flow.skip()
+        let fresh = Replies()
+        appUpdate.found(release, stage: .notDownloaded, reply: fresh.reply)
+
+        XCTAssertEqual(checks, 1)
+        XCTAssertEqual(fresh.choices, [.skip])
+    }
 }
