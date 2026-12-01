@@ -488,8 +488,11 @@ final class TabController: NSObject {
 
     func toggleBottomDrawer() {
         switch zoomedPanel {
-        case .pane, .bottomDrawer:
+        case .pane:
             toastZoomBlocked("toggle a drawer")
+            return
+        case .bottomDrawer:
+            hideDrawer(.bottom)
             return
         case .rightDrawer:
             switchZoomedDrawer(to: .bottom)
@@ -582,8 +585,11 @@ final class TabController: NSObject {
 
     func toggleRightDrawer() {
         switch zoomedPanel {
-        case .pane, .rightDrawer:
+        case .pane:
             toastZoomBlocked("toggle a drawer")
+            return
+        case .rightDrawer:
+            hideDrawer(.right)
             return
         case .bottomDrawer:
             switchZoomedDrawer(to: .right)
@@ -648,7 +654,7 @@ final class TabController: NSObject {
         return panel
     }
 
-    // Unlike the drawer toggle, which Focus Mode refuses, the drawer's own hide button ends Focus Mode on it first.
+    // Focus Mode refuses a drawer toggle, except the zoomed drawer's own, which ends Focus Mode on it first.
     private func hideDrawer(_ edge: DrawerEdge) {
         switch edge {
         case .bottom:

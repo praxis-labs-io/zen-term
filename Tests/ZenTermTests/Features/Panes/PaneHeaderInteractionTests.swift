@@ -285,6 +285,66 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         XCTAssertNotNil(paneHosts(c).first?.window, "the panes are back")
     }
 
+    private func focusModeToasts(_ c: WindowController) -> [ToastView] {
+        descendants(of: c.window.contentView!).compactMap { $0 as? ToastView }.filter {
+            $0.titleForTesting == "Focus Mode"
+        }
+    }
+
+    private func pressBottomDrawerChord(_ c: WindowController) throws {
+        try pressChord("b", .command, keyCode: 11, in: c)
+        c.window.contentView?.layoutSubtreeIfNeeded()
+    }
+
+    func test_aZoomedDrawersOwnToggleChord_endsFocusMode_andHidesIt() throws {
+        let c = makeWindow()
+        let drawer = try openBottomDrawer(c)
+        let shell = try XCTUnwrap(surface(of: drawer))
+        c.handle(.toggleZoom)
+        XCTAssertTrue(drawer.isZoomed)
+
+        try pressBottomDrawerChord(c)
+
+        XCTAssertFalse(drawer.isZoomed)
+        XCTAssertNil(drawer.window, "the drawer is still on screen")
+        XCTAssertNotNil(paneHosts(c).first?.window, "the panes are back")
+        XCTAssertFalse(shell.terminated)
+        XCTAssertEqual(focusModeToasts(c).count, 0, "it toasted instead")
+    }
+
+    func test_theOtherDrawersChord_whileADrawerIsZoomed_movesFocusModeToIt() throws {
+        let c = makeWindow()
+        c.handle(.toggleRightDrawer)
+        c.window.contentView?.layoutSubtreeIfNeeded()
+        let right = try XCTUnwrap(hosts(c).first { !paneHosts(c).contains($0) })
+        c.handle(.toggleBottomDrawer)
+        c.window.contentView?.layoutSubtreeIfNeeded()
+        let bottom = try XCTUnwrap(hosts(c).first { !paneHosts(c).contains($0) && $0 !== right })
+        c.handle(.toggleZoom)
+        XCTAssertTrue(bottom.isZoomed)
+
+        try pressChord("\\", .command, keyCode: 42, in: c)
+        c.window.contentView?.layoutSubtreeIfNeeded()
+
+        XCTAssertTrue(right.isZoomed)
+        XCTAssertFalse(bottom.isZoomed)
+        XCTAssertEqual(focusModeToasts(c).count, 0)
+    }
+
+    func test_aDrawerChord_whileAPaneIsZoomed_stillToasts() throws {
+        let c = makeWindow()
+        c.handle(.splitVertical)
+        c.window.contentView?.layoutSubtreeIfNeeded()
+        let pane = try XCTUnwrap(c.focusedPanelForTesting)
+        c.handle(.toggleZoom)
+        XCTAssertTrue(pane.isZoomed)
+
+        try pressBottomDrawerChord(c)
+
+        XCTAssertTrue(pane.isZoomed)
+        XCTAssertEqual(focusModeToasts(c).count, 1)
+    }
+
     private func floatCard(_ c: WindowController) throws -> SurfaceFloatOverlay {
         try XCTUnwrap(descendants(of: c.window.contentView!).compactMap { $0 as? SurfaceFloatOverlay }.first)
     }
