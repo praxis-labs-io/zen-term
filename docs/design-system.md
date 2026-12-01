@@ -68,7 +68,7 @@ Accent is rare. It goes in these places only:
 - The live `StateDot`: a toolbar button's background dot, the collapsed sidebar's toggle while Keep Awake is on, and the workspace form's opens-focused tab.
 - An on `ToggleSwitch`'s track, its knob in `onAccent`.
 - The Keep Awake cup while a hold is on, in the sidebar footer and the Keep Awake popover's header. In the footer the display glyph replaces the cup while the display is held on. Near the battery stop the footer's glyph takes `warning` instead.
-- Role-toned `tint` surfaces: icon badges, the Workspaces chips, focused text selection, the scroll flash.
+- Role-toned `tint` surfaces: icon badges, the Workspaces chips, the find and scroll mode chips, focused text selection, the scroll flash.
 
 A control's focus or edit ring takes `chrome.focusRing`, a neutral. Never accent text, an
 accent check mark, an accent selection or state fill, or `accent.withAlphaComponent`.
@@ -99,7 +99,7 @@ step above the floats solved like the raised fills, and `ink(.normal)`. Brand co
 program runs, so a resting shell and a worktree are never branded. A purpose tint names a
 group (`ProcessIcon.Purpose`): a soft `tint(_:alpha:)` of an ANSI hue at `badgeTint` over
 `chipRaised`, behind the glyph in full hue. Workspaces, worktrees and hosts take the accent, or
-draw neutral on a black or white accent. Tabs take cyan, Panes yellow, Window blue, each moving to
+draw neutral on a black or white accent. A pane header's find and scroll mode chips take the accent the same way while the mode runs. Tabs take cyan, Panes yellow, Window blue, each moving to
 its fallback (magenta, green, magenta) when the accent shares its hue family, so no two groups
 match. Terminal, Tools and App are neutral. ANSI red is never a fixed purpose tint: it is
 `blocked`. Process marks are never SF
@@ -118,7 +118,7 @@ One ladder for every control and row:
 | Rest | Rows clear. Fields, keycaps and filled buttons `fill(.rest)`. Text `ink(.normal)`, controls `ink(.subtle)`; a sidebar title by where it stands (Components) |
 | Hover | `fill(.hover)` |
 | Keyboard cursor | `fill(.active)`. In a transient list (palette, dropdown, menu) the cursor is the focus |
-| Focused | Controls and buttons: a `focusRing` ring at `Border.width`, fill and ink unchanged; on the primary button the ring is `onAccent`, inset by `Border.width`. Rows: `fill(.hover)`, stacked on a current row's `fill(.active)` (`fill(.hover, over: .active)`), never a ring |
+| Focused | Controls and buttons: a `focusRing` ring at `Border.width`, fill and ink unchanged; on an accent fill (the primary button, a switch that is on) the ring is `onAccent`, inset by `Border.width`. Rows: `fill(.hover)`, stacked on a current row's `fill(.active)` (`fill(.hover, over: .active)`), never a ring |
 | Current | Pick lists: a check mark only. Persistent nav, tabs and segments: `fill(.active)` |
 | Pressed | Looks like hover |
 | Disabled | `ink(.faint)` on every variant. Controls keep `fill(.rest)`; no hover, no ring |
@@ -245,7 +245,7 @@ A row in a list is a `ListRow`: popover lists, menus, palettes (`SelectableRowVi
 
 The command palette and the workspace picker share one shell, `PaletteOverlay`: its top pinned where it would center at its full height, so only its bottom moves with the results, and a search field. A command palette or workspace picker row leads with a process chip (`ListRow.Leading.process`) in its group's purpose tint. A workspace picker row is in the Workspaces tint while open or an action, and muted (`ProcessIcon.closedWorkspace`, `closedWorktree`) while nothing has opened it; a host's is muted until it connects. A row's detail (the picker's branch, the palette's category while a query filters out the headers) sits in muted ink just left of its shortcut. Every header but the list's first leaves `PaletteSectionHeader.sectionGap` above it. The bar names the selected row's Return action and the shortcuts that act on it, never ↑↓ or esc.
 
-Every terminal pane, drawer and float wears a `PaneHeader` (unless `pane-headers` is off): its process chip at `.small`, its name in `.medium` weight and its path, both in `ink(.muted)` wherever focus sits, a quiet line of context; then its controls as `IconButton`s at `Icon.xs`, resting in `ink(.muted)`. An unfocused header shows its controls only while the pointer is over it. A narrow header truncates the path from its front first, so the folder survives, then the name, then drops every control but close.
+Every terminal pane, drawer and float wears a `PaneHeader` (unless `pane-headers` is off): its process chip at `.small`, its name in `.medium` weight and its path, both in `ink(.muted)` wherever focus sits, a quiet line of context; then its controls as `IconButton`s at `Icon.xs`, resting in `ink(.muted)`. A drawer's header adds Hide Drawer, its toolbar toggle's glyph, left of the other controls and shown at rest while they fade (`PaneHeader.PinnedControl`). A control that could not act there is disabled, never left to fail with a toast: Focus Mode on a lone pane with no drawer open, a split while in Focus Mode or on a pane too small to split. An unfocused header shows its controls only while the pointer is over it. A narrow header truncates the path from its front first, so the folder survives, then the name, then drops every control but close.
 
 Find takes the header's row: the chip turns to `ProcessIcon.find`, the name, path and controls step aside, and a flat `FindField` (no fill, edge or shadow) fills the row after the chip. A pane with headers off shows its header while find is open. The field's buttons match the header's (`Icon.xs`, resting in `ink(.muted)`), close is `escape`, not the pane's `xmark`, and the steppers are disabled while there is no match. A query wider than the field fades on the side its hidden text is on (`EdgeFade`).
 

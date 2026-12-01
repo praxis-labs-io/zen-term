@@ -25,6 +25,9 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
 
     var isZoomed: Bool = false { didSet { header?.isZoomed = isZoomed } }
 
+    var onSizeChange: (() -> Void)?
+    private var laidOutSize: NSSize = .zero
+
     func setScrollCursor(
         _ state: ScrollCursorView.State?, readout: String?, metrics: @escaping () -> TerminalCellMetrics?
     ) {
@@ -118,6 +121,9 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
     override func layout() {
         super.layout()
         ring.needsDisplay = true
+        guard bounds.size != laidOutSize else { return }
+        laidOutSize = bounds.size
+        onSizeChange?()
     }
 
     override func viewDidMoveToWindow() {
