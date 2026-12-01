@@ -44,6 +44,8 @@
         private(set) lazy var flow = UpdateFlow(appUpdate: appUpdate) { [weak self] in self?.freshCheck() }
         private var ticker: Timer?
         private var received: UInt64 = 0
+        // Bumped by each pick, so a step queued under the last one never lands on the new state.
+        private var generation = 0
 
         init(announce: @escaping (ToastContent) -> Void) {
             driver.appUpdate = appUpdate
@@ -52,6 +54,7 @@
         }
 
         func run(_ scenario: Scenario) {
+            generation += 1
             stopDownload()
             Log.info("update simulator: \(scenario.title)", category: .update)
             switch scenario {
@@ -88,28 +91,34 @@
             switch choice {
             case .install where isReady:
                 Log.info("update simulator: Sparkle would install and relaunch", category: .update)
-                DispatchQueue.main.async { [weak self] in
-                    self?.driver.showUpdateInstalledAndRelaunched(false) {}
-                }
+                next { $0.driver.showUpdateInstalledAndRelaunched(false) {} }
             case .install:
                 Log.info("update simulator: Sparkle would download", category: .update)
-                DispatchQueue.main.async { [weak self] in self?.startDownload() }
+                next { $0.startDownload() }
             case .skip:
                 Log.info("update simulator: Sparkle would skip this version", category: .update)
-                DispatchQueue.main.async { [weak self] in self?.endSession() }
+                next { $0.endSession() }
             default:
                 Log.info("update simulator: Sparkle would close the session", category: .update)
-                DispatchQueue.main.async { [weak self] in self?.endSession() }
+                next { $0.endSession() }
             }
         }
 
         private func endSession() { driver.dismissUpdateInstallation() }
 
+        private func next(_ step: @escaping (UpdateSimulator) -> Void) {
+            let queuedUnder = generation
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.generation == queuedUnder else { return }
+                step(self)
+            }
+        }
+
         // Checking is reached the way a person reaches it: Later ends the session, then Update needs a fresh reply.
         private func holdThenUpdate() {
             driver.found(Self.release, stage: .notDownloaded, reply: reply)
             flow.later()
-            DispatchQueue.main.async { [weak self] in self?.flow.install() }
+            next { $0.flow.install() }
         }
 
         private func freshCheck() {
@@ -117,12 +126,15 @@
         }
 
         private func startDownload() {
+            stopDownload()
             received = 0
             driver.showDownloadInitiated {}
             driver.showDownloadDidReceiveExpectedContentLength(Self.downloadLength)
-            ticker = Timer.scheduledTimer(withTimeInterval: Self.tickInterval, repeats: true) { [weak self] _ in
+            let ticker = Timer(timeInterval: Self.tickInterval, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.tick() }
             }
+            RunLoop.main.add(ticker, forMode: .common)
+            self.ticker = ticker
         }
 
         private func tick() {

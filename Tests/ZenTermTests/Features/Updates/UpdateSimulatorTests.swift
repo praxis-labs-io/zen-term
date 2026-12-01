@@ -24,6 +24,7 @@ final class UpdateSimulatorTests: WindowTestCase {
 
     override func tearDownWithError() throws {
         simulator.run(.clear)
+        simulator = nil
         for controller in controllers { controller.windowWillClose(Notification(name: NSWindow.willCloseNotification)) }
         controllers = []
         UpdateSimulator.tickInterval = originalTick
@@ -134,6 +135,50 @@ final class UpdateSimulatorTests: WindowTestCase {
 
         XCTAssertFalse(simulator.flow.isChecking)
         waitUntil(isReady, "the carried Update to download")
+    }
+
+    private func spin(_ seconds: TimeInterval, mode: RunLoop.Mode = .default) {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline { RunLoop.current.run(mode: mode, before: Date().addingTimeInterval(0.01)) }
+    }
+
+    private var fraction: Double? {
+        if case .downloading(_, let fraction) = status { fraction } else { nil }
+    }
+
+    func test_downloadingFromChecking_settlesOnReady_andStaysThere() {
+        simulator.run(.checking)
+        waitUntil(simulator.flow.isChecking, "Checking")
+
+        simulator.run(.downloading)
+        waitUntil(isReady, "the download to finish")
+        var changesAfterReady = 0
+        let observer = NotificationCenter.default.addObserver(
+            forName: .appUpdateDidChange, object: simulator.appUpdate, queue: nil
+        ) { _ in changesAfterReady += 1 }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        spin(UpdateSimulator.tickInterval * 10)
+
+        XCTAssertEqual(changesAfterReady, 0, "no second download keeps ticking after ready")
+    }
+
+    func test_aStepQueuedUnderThePreviousPick_neverLandsOnTheNextOne() {
+        simulator.run(.checking)
+        simulator.run(.clear)
+        spin(0.05)
+
+        XCTAssertFalse(simulator.flow.isChecking, "Checking's queued Update was dropped")
+        XCTAssertNil(status)
+    }
+
+    func test_theDownload_keepsTickingWhileAMenuIsOpen() throws {
+        simulator.run(.downloading)
+        spin(UpdateSimulator.tickInterval * 2)
+        let before = try XCTUnwrap(fraction)
+
+        spin(UpdateSimulator.tickInterval * 4, mode: .eventTracking)
+
+        XCTAssertGreaterThan(fraction ?? 1, before, "a menu tracks the mouse in the event-tracking mode")
     }
 
     func test_upToDateAndCouldNotCheck_announceTheirToasts_andShowNoCard() {
