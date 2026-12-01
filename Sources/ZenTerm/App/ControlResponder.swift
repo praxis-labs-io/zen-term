@@ -131,13 +131,17 @@ struct ControlResponder {
 
     static func names(_ entry: Workspace, _ address: String) -> Bool {
         switch ControlAddress.Workspace(address) {
-        case .folder(let path): return entry.path.standardizedFileURL.path == Self.standardized(path)
+        case .folder(let path): return sameFolder(entry.path, path)
         case .host: return false
         case .title(let title): return entry.title == title
         }
     }
 
-    static func standardized(_ path: String) -> String { URL(fileURLWithPath: path).standardizedFileURL.path }
+    // Resolved through the disk, not lowercased, so only a volume that ignores case matches another spelling.
+    static func sameFolder(_ folder: URL, _ path: String) -> Bool {
+        let resolve = { (url: URL) in url.resolvingSymlinksInPath().standardizedFileURL.path }
+        return resolve(folder) == resolve(URL(fileURLWithPath: path))
+    }
 
     private func newWorkspace(_ request: ControlRequest) -> ControlReply {
         let folder: URL
