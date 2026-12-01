@@ -150,19 +150,26 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
     private func addOfferLine(_ release: AppUpdate.Release) {
         let lead = release.isCritical ? "Security update" : nil
         let count = release.notes.count
-        guard lead != nil || count > 0 else { return }
         let line = NSStackView()
         line.orientation = .horizontal
         line.alignment = .firstBaseline
         line.spacing = ChromeMetrics.Spacing.s4
-        if let lead { line.addArrangedSubview(label(count > 0 ? "\(lead) \u{00B7}" : lead, ink: .muted)) }
+        if let lead { line.addArrangedSubview(label("\(lead) \u{00B7}", ink: .muted)) }
         if count > 0 {
             let changes = AppButton(title: count == 1 ? "1 Change" : "\(count) Changes", variant: .quietLink) {
                 [weak self] in self?.toggleNotes()
             }
             line.addArrangedSubview(changes)
+        } else {
+            line.addArrangedSubview(fullNotesButton())
         }
         column.addArrangedSubview(line)
+    }
+
+    private func fullNotesButton() -> AppButton {
+        AppButton(title: "Full Notes", variant: .quietLink, arrow: .within) { [weak self] in
+            self?.actions.openNotes()
+        }
     }
 
     private func addNotes(_ release: AppUpdate.Release) {
@@ -175,10 +182,7 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
             bullet.textColor = Theme.current.chrome.ink(.subtle)
             addFullWidth(bullet)
         }
-        column.addArrangedSubview(
-            AppButton(title: "Full Notes", variant: .quietLink, arrow: .within) { [weak self] in
-                self?.actions.openNotes()
-            })
+        column.addArrangedSubview(fullNotesButton())
     }
 
     private func addProgress(_ fraction: Double?) {

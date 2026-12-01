@@ -179,7 +179,8 @@ final class UpdateCardInteractionTests: WindowTestCase {
 
         let card = try card(in: wc)
         XCTAssertEqual(card.glyphTintForTesting, Theme.current.chrome.warning.nsColor)
-        XCTAssertTrue(texts(in: card).contains("Security update"))
+        XCTAssertTrue(texts(in: card).contains("Security update \u{00B7}"))
+        XCTAssertNotNil(button("Full Notes", in: card), "a critical offer with no bullets still reaches its notes")
     }
 
     func test_relaunchOnAHeldReadyUpdate_readsChecking() throws {

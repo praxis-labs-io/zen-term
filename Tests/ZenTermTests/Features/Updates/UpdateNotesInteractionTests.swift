@@ -162,6 +162,24 @@ final class UpdateNotesInteractionTests: WindowTestCase {
         XCTAssertNil(wc.updateNotes)
     }
 
+    func test_anOfferWithNoBullets_opensThePageFromTheCard_withItsLinkAndSkip() throws {
+        let wc = makeWindow()
+        let replies = Replies()
+        let bare = AppUpdate.Release(
+            version: "9.9.9", notes: [], notesURL: URL(string: "https://example.com/notes"), isCritical: false)
+        appUpdate.found(bare, stage: .notDownloaded, reply: replies.reply)
+        let card = try XCTUnwrap(wc.sidebarColumn.updateCard)
+
+        try XCTUnwrap(button("Full Notes", in: card), "no way to the page without bullets").performClick(nil)
+
+        let notes = try XCTUnwrap(wc.updateNotes)
+        XCTAssertTrue(descendants(of: notes).compactMap { $0 as? SectionCaption }.isEmpty, "no empty Changes list")
+        XCTAssertNotNil(button("View on GitHub", in: notes))
+        XCTAssertFalse(notes.skipButtonForTesting.isHidden)
+        notes.skipButtonForTesting.performClick(nil)
+        XCTAssertEqual(replies.choices, [.skip])
+    }
+
     func test_aCriticalUpdate_hasNoSkip() throws {
         let wc = makeWindow()
         let critical = AppUpdate.Release(version: "9.9.9", notes: ["Fix"], notesURL: nil, isCritical: true)
