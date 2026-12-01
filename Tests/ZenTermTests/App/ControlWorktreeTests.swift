@@ -206,6 +206,74 @@ final class ControlWorktreeTests: WindowTestCase {
         XCTAssertTrue(try WorktreeStore.list(in: repo).isEmpty)
     }
 
+    private func repoInOtherCase() throws -> URL {
+        let other = repo.deletingLastPathComponent().appendingPathComponent("REPO", isDirectory: true)
+        try XCTSkipUnless(GitFixture.exists(other), "the temporary folder's volume is case-sensitive")
+        return other
+    }
+
+    func test_createMatchesAConfiguredFolderWhateverItsCaseIsSpelled() throws {
+        _ = makeWindow()
+        let other = try repoInOtherCase()
+
+        let made = try result(
+            send(.worktreeCreate, ControlArgs(workspace: other.path, branch: "feat/x")), as: WorktreeResult.self)
+
+        XCTAssertEqual(try WorktreeStore.list(in: repo).map(\.path.path), [made.path])
+    }
+
+    func test_createFromAPaneWhoseWorkspaceFolderIsSpelledInAnotherCaseUsesTheEntry() throws {
+        let c = makeWindow()
+        let other = try repoInOtherCase()
+        c.openWorkspaceForTesting(Workspace(title: "Repo", path: other, tabs: [], env: [:], carry: []))
+        let caller = try XCTUnwrap(spawned.last?.lastConfig?.environment["ZEN_PANE"].flatMap(Int.init))
+
+        let made = try result(
+            send(.worktreeCreate, ControlArgs(branch: "feat/x"), from: caller), as: WorktreeResult.self)
+
+        XCTAssertEqual(made.carry, WorktreeResult.Carry(carried: [".env"], skipped: []))
+    }
+
+    func test_anOpenWorkspaceMatchesItsFolderWhateverItsCaseIsSpelled() throws {
+        let c = makeWindow()
+        let start = c.activeWorkspaceIDForTesting
+        _ = try repoPane(in: c)
+        let repoWorkspace = c.activeWorkspaceIDForTesting
+        let other = try repoInOtherCase()
+        c.activateWorkspace(start)
+
+        _ = try result(send(.workspaceSwitch, ControlArgs(workspace: other.path)), as: NoPayload.self)
+
+        XCTAssertEqual(c.activeWorkspaceIDForTesting, repoWorkspace)
+    }
+
+    func test_theEntrysSpellingReachesItsWorkspaceOpenUnderAnotherCase() throws {
+        let c = makeWindow()
+        let start = c.activeWorkspaceIDForTesting
+        let other = try repoInOtherCase()
+        c.openWorkspaceForTesting(Workspace(title: "Repo", path: other, tabs: [], env: [:], carry: []))
+        let repoWorkspace = c.activeWorkspaceIDForTesting
+        c.activateWorkspace(start)
+
+        _ = try result(send(.workspaceSwitch, ControlArgs(workspace: repo.path)), as: NoPayload.self)
+
+        XCTAssertEqual(c.activeWorkspaceIDForTesting, repoWorkspace)
+    }
+
+    func test_anExactFolderWinsOverASymlinkTwinInTheWorkspacesFile() throws {
+        _ = makeWindow()
+        let link = root.appendingPathComponent("link", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: repo)
+        configured = [entry, Workspace(title: "Link", path: link, tabs: [], env: [:], carry: [])]
+
+        for folder: URL in [repo, link] {
+            let listed = try result(
+                send(.worktreeList, ControlArgs(workspace: folder.path)), as: WorktreeListResult.self)
+
+            XCTAssertEqual(listed.worktrees, [])
+        }
+    }
+
     func test_aConfiguredTitleThatIsNotOpenStillResolves() throws {
         _ = makeWindow()
 
