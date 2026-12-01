@@ -2,7 +2,23 @@ import AppKit
 import PaneKit
 import TerminalKit
 
-enum DrawerEdge { case bottom, right }
+enum DrawerEdge {
+    case bottom, right
+
+    var symbol: String {
+        switch self {
+        case .bottom: return "rectangle.bottomthird.inset.filled"
+        case .right: return "rectangle.trailingthird.inset.filled"
+        }
+    }
+
+    var toggleChord: KeyInterceptor.ReservedChord {
+        switch self {
+        case .bottom: return .toggleBottomDrawer
+        case .right: return .toggleRightDrawer
+        }
+    }
+}
 
 enum ZoomedPanel: Equatable { case pane, bottomDrawer, rightDrawer }
 
@@ -617,6 +633,9 @@ final class TabController: NSObject {
         let header = PaneHeader(
             content: drawerContent(surface, id: id),
             controls: [.focusMode, .close],
+            pinned: PaneHeader.PinnedControl(
+                symbol: edge.symbol, label: "Hide Drawer", chord: edge.toggleChord,
+                onClick: { [weak self] in self?.hideDrawer(edge) }),
             onControl: { [weak self] control in
                 self?.focusDrawer(edge)
                 control.chord.map { self?.onHeaderControl?($0) }
@@ -627,6 +646,18 @@ final class TabController: NSObject {
             onFocusRequest: { [weak self] in self?.focusDrawer(edge) })
         panel.translatesAutoresizingMaskIntoConstraints = false
         return panel
+    }
+
+    // Unlike the drawer toggle, which Focus Mode refuses, the drawer's own hide button ends Focus Mode on it first.
+    private func hideDrawer(_ edge: DrawerEdge) {
+        switch edge {
+        case .bottom:
+            if zoomedPanel == .bottomDrawer { exitZoom() }
+            if isBottomOpen { toggleBottomDrawer() }
+        case .right:
+            if zoomedPanel == .rightDrawer { exitZoom() }
+            if isRightOpen { toggleRightDrawer() }
+        }
     }
 
     private func drawerContent(_ surface: TerminalSurface, id: SurfaceID) -> PaneHeader.Content {

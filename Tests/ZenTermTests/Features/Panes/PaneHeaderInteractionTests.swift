@@ -238,6 +238,53 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         XCTAssertEqual(isEnabled(.splitVertical, on: narrow), true)
     }
 
+    private func openBottomDrawer(_ c: WindowController) throws -> PanelHostView {
+        c.handle(.toggleBottomDrawer)
+        c.window.contentView?.layoutSubtreeIfNeeded()
+        return try XCTUnwrap(hosts(c).first { !paneHosts(c).contains($0) })
+    }
+
+    private func clickHide(on drawer: PanelHostView, in window: NSWindow) throws {
+        let button = try XCTUnwrap(drawer.header?.pinnedButtonForTesting, "no Hide Drawer on this header")
+        let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try XCTUnwrap(
+                NSEvent.mouseEvent(
+                    with: type, location: point, modifierFlags: [], timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            if type == .leftMouseDown { button.mouseDown(with: event) } else { button.mouseUp(with: event) }
+        }
+        window.contentView?.layoutSubtreeIfNeeded()
+    }
+
+    func test_aDrawersHideButton_hidesTheDrawer_andKeepsItsShell() throws {
+        let c = makeWindow()
+        let drawer = try openBottomDrawer(c)
+        let shell = try XCTUnwrap(surface(of: drawer))
+        XCTAssertEqual(drawer.header?.pinnedButtonForTesting?.isHidden, false)
+
+        try clickHide(on: drawer, in: c.window)
+
+        XCTAssertNil(drawer.window, "the drawer is still on screen")
+        XCTAssertFalse(shell.terminated, "hiding ended the drawer's shell")
+        c.handle(.toggleBottomDrawer)
+        c.window.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertNotNil(drawer.window, "the same drawer comes back")
+    }
+
+    func test_aZoomedDrawersHideButton_endsFocusMode_andHidesIt() throws {
+        let c = makeWindow()
+        let drawer = try openBottomDrawer(c)
+        try click(.focusMode, on: drawer.header, in: c.window)
+        XCTAssertTrue(drawer.isZoomed)
+
+        try clickHide(on: drawer, in: c.window)
+
+        XCTAssertFalse(drawer.isZoomed)
+        XCTAssertNil(drawer.window, "the drawer is still on screen")
+        XCTAssertNotNil(paneHosts(c).first?.window, "the panes are back")
+    }
+
     private func floatCard(_ c: WindowController) throws -> SurfaceFloatOverlay {
         try XCTUnwrap(descendants(of: c.window.contentView!).compactMap { $0 as? SurfaceFloatOverlay }.first)
     }
