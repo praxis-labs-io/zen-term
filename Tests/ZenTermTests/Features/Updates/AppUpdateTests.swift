@@ -122,7 +122,27 @@ final class AppUpdateTests: XCTestCase {
         appUpdate.answer(.install)
         appUpdate.answer(.skip)
         XCTAssertEqual(replies.choices, [.install])
-        XCTAssertEqual(freshChecks, 1, "a second install asks Sparkle for a fresh reply")
+        XCTAssertEqual(freshChecks, 0, "a repeat inside the open session is ignored, not a new check")
+    }
+
+    func test_backgroundErrorOrNotFound_keepsAnUpdateHeldAfterLater() {
+        driver.found(release, stage: .notDownloaded, reply: { _ in })
+        appUpdate.answer(.dismiss)
+        driver.dismissUpdateInstallation()
+        driver.showUpdaterError(failure, acknowledgement: {})
+        driver.dismissUpdateInstallation()
+        XCTAssertEqual(appUpdate.status, .available(release))
+        driver.showUpdateNotFoundWithError(failure, acknowledgement: {})
+        driver.dismissUpdateInstallation()
+        XCTAssertEqual(appUpdate.status, .available(release))
+    }
+
+    func test_aSkippedRelease_isNotCarriedIntoTheNextSession() {
+        driver.found(release, stage: .notDownloaded, reply: { _ in })
+        appUpdate.answer(.skip)
+        driver.dismissUpdateInstallation()
+        driver.showReady(toInstallAndRelaunch: { _ in })
+        XCTAssertNotEqual(appUpdate.status?.release, release)
     }
 
     func test_installAfterLater_checksForAFreshReply() {

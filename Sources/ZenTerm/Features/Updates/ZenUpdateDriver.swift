@@ -102,7 +102,9 @@ final class ZenUpdateDriver: NSObject, SPUUserDriver {
 
     func showReady(toInstallAndRelaunch reply: @escaping @Sendable (SPUUserUpdateChoice) -> Void) {
         appUpdate?.ready(reply: reply)
-        Log.info("update ready to install: \(appUpdate?.status?.release?.version ?? "?")", category: .update)
+        Log.info(
+            "update ready to install: \(appUpdate?.status?.release?.version ?? AppVersion.current)",
+            category: .update)
     }
 
     func showInstallingUpdate(

@@ -1142,7 +1142,8 @@ yourself raises none.
 change. Sparkle's reply is held apart from the status and is single-use: `AppUpdate.answer` spends
 it, and acting on an update once it is spent asks Sparkle for a fresh one with a new check. The
 card in the key window renders from the status only while a Sparkle session is open, so a status
-answered with Later outlives its card.
+answered with Later outlives its card, and a background check that fails or finds nothing leaves it
+held.
 
 ## Invariants that will bite you
 

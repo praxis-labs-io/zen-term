@@ -65,17 +65,16 @@ final class AppUpdate {
 
     func notFound(userInitiated: Bool) {
         reply = nil
-        set(userInitiated ? .upToDate : nil, inFlight: false)
+        set(userInitiated ? .upToDate : heldOffer, inFlight: false)
     }
 
     func failed(userInitiated: Bool) {
         reply = nil
-        set(userInitiated ? .couldNotCheck : nil, inFlight: false)
+        set(userInitiated ? .couldNotCheck : heldOffer, inFlight: false)
     }
 
     func installed() {
         reply = nil
-        release = nil
         set(nil, inFlight: false)
     }
 
@@ -93,7 +92,7 @@ final class AppUpdate {
 
     func answer(_ choice: SPUUserUpdateChoice) {
         guard let reply else {
-            guard choice == .install else {
+            guard choice == .install, !isInFlight else {
                 Log.info("update choice ignored, no live reply: \(Self.label(choice))", category: .update)
                 return
             }
@@ -107,7 +106,15 @@ final class AppUpdate {
         reply(choice)
     }
 
+    private var heldOffer: Status? {
+        switch status {
+        case .available, .ready: return isInFlight ? nil : status
+        case .downloading, .upToDate, .couldNotCheck, nil: return nil
+        }
+    }
+
     private func set(_ status: Status?, inFlight: Bool) {
+        if status == nil { release = nil }
         self.status = status
         isInFlight = inFlight
         NotificationCenter.default.post(name: .appUpdateDidChange, object: self)

@@ -56,7 +56,7 @@ final class UpdateControllerHostingTests: WindowTestCase {
         XCTAssertFalse(titles.contains { $0.contains("is available") }, "stale card not replaced: \(titles)")
     }
 
-    func test_clickingInstallTwice_repliesOnceThenChecksAgain() throws {
+    func test_clickingInstallTwice_repliesOnce() throws {
         final class Replies: @unchecked Sendable { var choices: [SPUUserUpdateChoice] = [] }
         let wc = WindowController(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)
@@ -72,7 +72,7 @@ final class UpdateControllerHostingTests: WindowTestCase {
         install.performClick(nil)
 
         XCTAssertEqual(replies.choices, [.install])
-        XCTAssertEqual(freshChecks, 1)
+        XCTAssertEqual(freshChecks, 0, "a double click inside the open session is not a new check")
     }
 
     func test_sessionEnding_tearsTheCardDown_evenWhenTheStatusStays() throws {
