@@ -487,19 +487,7 @@ final class TabController: NSObject {
     }
 
     func toggleBottomDrawer() {
-        switch zoomedPanel {
-        case .pane:
-            toastZoomBlocked("toggle a drawer")
-            return
-        case .bottomDrawer:
-            hideDrawer(.bottom)
-            return
-        case .rightDrawer:
-            switchZoomedDrawer(to: .bottom)
-            return
-        case nil:
-            break
-        }
+        exitZoomIfNeeded()
         isBottomOpen.toggle()
         syncPanelsShareScreen()
         let animate = !Motion.isReduceMotionEnabled() && view.window != nil
@@ -584,19 +572,7 @@ final class TabController: NSObject {
     }
 
     func toggleRightDrawer() {
-        switch zoomedPanel {
-        case .pane:
-            toastZoomBlocked("toggle a drawer")
-            return
-        case .rightDrawer:
-            hideDrawer(.right)
-            return
-        case .bottomDrawer:
-            switchZoomedDrawer(to: .right)
-            return
-        case nil:
-            break
-        }
+        exitZoomIfNeeded()
         isRightOpen.toggle()
         syncPanelsShareScreen()
         let animate = !Motion.isReduceMotionEnabled() && view.window != nil
@@ -654,15 +630,10 @@ final class TabController: NSObject {
         return panel
     }
 
-    // Focus Mode refuses a drawer toggle, except the zoomed drawer's own, which ends Focus Mode on it first.
     private func hideDrawer(_ edge: DrawerEdge) {
         switch edge {
-        case .bottom:
-            if zoomedPanel == .bottomDrawer { exitZoom() }
-            if isBottomOpen { toggleBottomDrawer() }
-        case .right:
-            if zoomedPanel == .rightDrawer { exitZoom() }
-            if isRightOpen { toggleRightDrawer() }
+        case .bottom: if isBottomOpen { toggleBottomDrawer() }
+        case .right: if isRightOpen { toggleRightDrawer() }
         }
     }
 
@@ -813,25 +784,6 @@ final class TabController: NSObject {
         Motion.zoomPop(view, growing: growing)
     }
 
-    private func switchZoomedDrawer(to edge: DrawerEdge) {
-        switch edge {
-        case .bottom:
-            isBottomOpen = true
-            _ = ensureBottomDrawerPanel()
-            rightDrawerPanel?.isZoomed = false
-            bottomDrawerPanel?.isZoomed = true
-            zoomedPanel = .bottomDrawer
-        case .right:
-            isRightOpen = true
-            _ = ensureRightDrawerPanel()
-            bottomDrawerPanel?.isZoomed = false
-            rightDrawerPanel?.isZoomed = true
-            zoomedPanel = .rightDrawer
-        }
-        relayoutPanels()
-        focusDrawer(edge)
-    }
-
     @discardableResult func exitZoomIfNeeded() -> Bool {
         if isZoomed { exitZoom(); return true }
         return false
@@ -890,8 +842,13 @@ final class TabController: NSObject {
 
     private var navReturn: [PaneID: [Direction: PaneID]] = [:]
 
+    // In Focus Mode nothing else is on screen, so left reaches the sidebar as from a left-edge pane, keeping the zoom.
     func navigate(_ direction: Direction) {
-        if isZoomed { toastZoomBlocked("navigate"); return }
+        if isZoomed {
+            if direction == .left, focusPastLeftEdge?() == true { return }
+            exitZoom()
+            view.layoutSubtreeIfNeeded()
+        }
         var frames = paneCanvas.leafFrames(in: content)
         if isBottomOpen, let panel = bottomDrawerPanel {
             frames[Self.bottomDrawerID] = flippedFrame(of: panel)
@@ -917,7 +874,7 @@ final class TabController: NSObject {
     }
 
     func cyclePane(_ delta: Int) {
-        if isZoomed { toastZoomBlocked("cycle"); return }
+        if exitZoomIfNeeded() { view.layoutSubtreeIfNeeded() }
         var order = paneCanvas.orderedLeafIDs
         if isBottomOpen { order.append(Self.bottomDrawerID) }
         if isRightOpen { order.append(Self.rightDrawerID) }
