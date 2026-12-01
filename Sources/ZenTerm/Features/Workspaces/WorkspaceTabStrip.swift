@@ -270,7 +270,7 @@ final class WorkspaceTabStrip: NSView, ThemeReapplying {
 
     private func buildRenameHint() {
         fill(idleHint, with: [.text("Double-click or"), .key("⏎"), .text("to rename a tab")])
-        fill(renameHint, with: [.key("⏎"), .text("rename"), .gap, .key("esc"), .text("cancel")])
+        fill(renameHint, with: [.key("⏎"), .text("Rename"), .gap, .key("esc"), .text("Cancel")])
         renameHint.isHidden = true
     }
 

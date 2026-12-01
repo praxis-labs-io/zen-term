@@ -356,7 +356,7 @@ final class OverlayReapplyThemeTests: WindowTestCase {
 
         guard
             let addVarButton = descendants(of: overlay).compactMap({ $0 as? AppButton })
-                .first(where: { $0.attributedTitle.string == "＋ Add variable" })
+                .first(where: { $0.attributedTitle.string == "＋ Add Variable" })
         else {
             return XCTFail("expected the add-variable button")
         }

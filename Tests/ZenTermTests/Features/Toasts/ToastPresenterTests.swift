@@ -111,7 +111,7 @@ final class ToastPresenterTests: WindowTestCase {
         let presenter = ToastPresenter(host: host, topInset: 12, trailingInset: 12)
         let tail = " ec2-12-34-56-78.compute-1.amazonaws.com.internal.example-corp-network.net"
         presenter.show(
-            ToastContent(variant: .warning, title: "Couldn't connect to", titleTail: tail, message: nil))
+            ToastContent(variant: .warning, title: "Couldn't Connect to", titleTail: tail, message: nil))
         host.layoutSubtreeIfNeeded()
         let toast = try XCTUnwrap(arrangedToasts(in: host).first)
         let tailLabel = try XCTUnwrap(
@@ -129,7 +129,7 @@ final class ToastPresenterTests: WindowTestCase {
     func test_aTailWiderThanTheCard_leavesTheTitleReadable() throws {
         let host = makeHost()
         let presenter = ToastPresenter(host: host, topInset: 12, trailingInset: 12)
-        let title = "Couldn't connect to"
+        let title = "Couldn't Connect to"
         let tail = " ec2-12-34-56-78.compute-1.amazonaws.com.internal.example-corp-network.net"
         presenter.show(ToastContent(variant: .warning, title: title, titleTail: tail, message: nil))
         host.layoutSubtreeIfNeeded()
@@ -229,14 +229,14 @@ final class ToastPresenterTests: WindowTestCase {
         let presenter = ToastPresenter(host: host, topInset: 12, trailingInset: 12, dismissAfter: 0.05)
         presenter.show(ToastContent(variant: .info, title: "Plain", message: nil))
         presenter.showSticky(
-            ToastContent(variant: .warning, title: "Terminal didn't start", message: "Why."),
+            ToastContent(variant: .warning, title: "Terminal Didn't Start", message: "Why."),
             actions: [ToastAction(title: "Retry", kind: .primary) {}])
 
         waitUntil(arrangedToasts(in: host).count == 1, "the plain toast to run out its countdown")
         RunLoop.current.run(until: Date().addingTimeInterval(0.2))
 
         XCTAssertEqual(
-            arrangedToasts(in: host).map(\.titleForTesting), ["Terminal didn't start"],
+            arrangedToasts(in: host).map(\.titleForTesting), ["Terminal Didn't Start"],
             "a toast that offers an action stays until you answer it")
     }
 
@@ -245,8 +245,8 @@ final class ToastPresenterTests: WindowTestCase {
         let presenter = ToastPresenter(host: host, topInset: 12, trailingInset: 12)
         var ran: [String] = []
         let toast = presenter.showSticky(
-            ToastContent(variant: .warning, title: "Terminal didn't start", message: "Why."),
-            actions: ["Close pane", "Retry"].map { title in
+            ToastContent(variant: .warning, title: "Terminal Didn't Start", message: "Why."),
+            actions: ["Close Pane", "Retry"].map { title in
                 ToastAction(title: title, kind: .primary) { ran.append(title) }
             })
         host.layoutSubtreeIfNeeded()
@@ -259,6 +259,6 @@ final class ToastPresenterTests: WindowTestCase {
             link.performClick(nil)
         }
 
-        XCTAssertEqual(ran, ["Close pane", "Retry"])
+        XCTAssertEqual(ran, ["Close Pane", "Retry"])
     }
 }

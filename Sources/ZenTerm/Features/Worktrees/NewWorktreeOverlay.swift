@@ -20,12 +20,12 @@ final class NewWorktreeOverlay: ModalShell, ModalOverlay {
     private var baseGroup: NSStackView?
 
     private let baseSegment = SegmentedControl(
-        options: ["Default branch", "This checkout"], selectedIndex: 0
+        options: ["Default Branch", "This Checkout"], selectedIndex: 0
     ) { _ in }
     private let baseCaption = NSTextField(labelWithString: "")
     private let branchCaption = NSTextField(labelWithString: "")
     private let carryLabel = NSTextField(labelWithString: "")
-    private let carryLink = AppButton(title: "Choose what to copy", variant: .muted)
+    private let carryLink = AppButton(title: "Choose What to Copy", variant: .muted)
     private let errorLabel = FormErrorLabel(maximumLines: 3)
     private let spinner = Spinner()
     private let phaseLabel = NSTextField(labelWithString: "")
@@ -131,7 +131,7 @@ final class NewWorktreeOverlay: ModalShell, ModalOverlay {
         carryLabel.lineBreakMode = .byTruncatingTail
         carryLabel.stringValue = workspace.carry.joined(separator: ", ")
         carryLabel.isHidden = workspace.carry.isEmpty
-        carryLink.setTitle(workspace.carry.isEmpty ? "Choose what to copy" : "Change what to copy")
+        carryLink.setTitle(workspace.carry.isEmpty ? "Choose What to Copy" : "Change What to Copy")
         carryLink.isHidden = onEditWorkspace == nil
         carryLink.isKeyboardFocusable = onEditWorkspace != nil
         carryLink.onTap = { [weak self] in self?.editWorkspace() }

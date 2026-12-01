@@ -68,7 +68,7 @@ final class SettingsGeneralSection: SettingsFormSection {
     }
 
     private func addClaudeSetupRow() {
-        let button = AppButton(title: "Set up", variant: .muted)
+        let button = AppButton(title: "Set Up", variant: .muted)
         button.isKeyboardFocusable = true
         button.isEnabled = false
         button.onTap = { [weak self] in
@@ -120,7 +120,7 @@ final class SettingsGeneralSection: SettingsFormSection {
         case .failure(let error):
             row?.showMessage(error.message)
         }
-        claudeSetupButton?.setTitle(claudeSetupState == .notInstalled ? "Set up" : "Remove")
+        claudeSetupButton?.setTitle(claudeSetupState == .notInstalled ? "Set Up" : "Remove")
         claudeSetupButton?.isEnabled = true
         claudeUpdateButton?.isEnabled = true
         showClaudeUpdate()
@@ -135,7 +135,7 @@ final class SettingsGeneralSection: SettingsFormSection {
     }
 
     private func addPiSetupRow() {
-        let button = AppButton(title: "Set up", variant: .muted)
+        let button = AppButton(title: "Set Up", variant: .muted)
         button.isKeyboardFocusable = true
         button.isEnabled = false
         button.onTap = { [weak self] in
@@ -187,7 +187,7 @@ final class SettingsGeneralSection: SettingsFormSection {
         case .failure(let error):
             row?.showMessage(error.message)
         }
-        piSetupButton?.setTitle(piSetupState == .notInstalled ? "Set up" : "Remove")
+        piSetupButton?.setTitle(piSetupState == .notInstalled ? "Set Up" : "Remove")
         piSetupButton?.isEnabled = true
         piUpdateButton?.isEnabled = true
         showPiUpdate()

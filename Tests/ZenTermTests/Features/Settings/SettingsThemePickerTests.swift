@@ -41,7 +41,7 @@ final class SettingsThemePickerTests: WindowTestCase {
         detail.frame = window.contentView!.bounds
         hostWindow = window
         let dropdowns = descendants(of: detail).compactMap { $0 as? Dropdown }
-        return dropdowns.first { $0.buttonTitleForTesting != "Theme default" }!
+        return dropdowns.first { $0.buttonTitleForTesting != "Theme Default" }!
     }
 
     private func configText() -> String {

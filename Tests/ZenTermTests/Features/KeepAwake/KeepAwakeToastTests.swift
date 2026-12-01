@@ -35,7 +35,7 @@ final class KeepAwakeToastTests: XCTestCase {
 
     func test_aHoldThatNeverStarted_isNotCalledEnded() {
         for refusal in refused {
-            XCTAssertEqual(WindowController.keepAwakeRefusedToast(refusal).title, "Keep Awake didn't start")
+            XCTAssertEqual(WindowController.keepAwakeRefusedToast(refusal).title, "Keep Awake Didn't Start")
         }
         XCTAssertEqual(
             WindowController.keepAwakeRefusedToast(.battery(percent: 8, stop: 10)).message,

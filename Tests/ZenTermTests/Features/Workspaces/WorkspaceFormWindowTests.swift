@@ -156,10 +156,10 @@ final class WorkspaceFormWindowTests: WindowTestCase {
             descendants(of: settings).compactMap { $0 as? NavRow }.first { $0.titleForTesting == "Workspaces" })
         _ = nav.accessibilityPerformPress()
         waitUntil(
-            descendants(of: settings).contains { ($0 as? AppButton)?.title == "＋ Add workspace" },
+            descendants(of: settings).contains { ($0 as? AppButton)?.title == "＋ Add Workspace" },
             "the workspaces section to load")
         let add = try XCTUnwrap(
-            descendants(of: settings).compactMap { $0 as? AppButton }.first { $0.title == "＋ Add workspace" })
+            descendants(of: settings).compactMap { $0 as? AppButton }.first { $0.title == "＋ Add Workspace" })
 
         add.onTap()
         waitUntil(
@@ -186,9 +186,9 @@ final class WorkspaceFormWindowTests: WindowTestCase {
             descendants(of: settings).compactMap { $0 as? NavRow }.first { $0.titleForTesting == "Workspaces" })
         _ = nav.accessibilityPerformPress()
         waitUntil(
-            descendants(of: settings).contains { ($0 as? AppButton)?.title == "＋ Add workspace" },
+            descendants(of: settings).contains { ($0 as? AppButton)?.title == "＋ Add Workspace" },
             "the workspaces section to load")
-        try XCTUnwrap(descendants(of: settings).compactMap { $0 as? AppButton }.first { $0.title == "＋ Add workspace" })
+        try XCTUnwrap(descendants(of: settings).compactMap { $0 as? AppButton }.first { $0.title == "＋ Add Workspace" })
             .onTap()
         waitUntil(
             descendants(of: c.window.contentView!).contains { $0 is WorkspaceFormOverlay },

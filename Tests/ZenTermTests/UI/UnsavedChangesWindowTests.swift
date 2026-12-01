@@ -175,7 +175,7 @@ final class UnsavedChangesWindowTests: WindowTestCase {
 
             try leave(form, by: exit)
             let again = try XCTUnwrap(confirmCard(in: form), file: file, line: line)
-            try XCTUnwrap(button("Discard changes", in: again), file: file, line: line).onTap()
+            try XCTUnwrap(button("Discard Changes", in: again), file: file, line: line).onTap()
             XCTAssertEqual(exitCount(sink, exit), 1, "Discard completes the \(exit) exit", file: file, line: line)
 
             let (cancelling, cancelSink) = make()

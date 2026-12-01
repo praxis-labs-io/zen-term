@@ -302,7 +302,7 @@ final class ModalSubmitKeyWindowTests: WindowTestCase {
         let form = makeToolFloat(sink)
         present(form, in: c)
         let git = try XCTUnwrap(
-            descendants(of: form).compactMap { $0 as? SegmentedControl }.first { $0.optionTitles.first == "Any folder" }
+            descendants(of: form).compactMap { $0 as? SegmentedControl }.first { $0.optionTitles.first == "Any Folder" }
         )
         focus(git, in: c)
 

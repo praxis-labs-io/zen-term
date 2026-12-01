@@ -22,7 +22,7 @@ final class AddSSHHostOverlay: ModalShell, ModalOverlay {
     private let onSubmit: (SSHHostEntry) -> String?
 
     private lazy var header = ModalHeader(
-        title: editing == nil ? "Add remote host" : "Edit remote host", chip: .host)
+        title: editing == nil ? "Add Remote Host" : "Edit Remote Host", chip: .host)
     private let hostField = FieldBox(placeholder: "user@host or alias")
     private lazy var hostCaption = SectionCaption("Host", required: editing == nil)
     private lazy var hostGroup = LabeledField(caption: hostCaption, control: hostField)

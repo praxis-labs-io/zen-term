@@ -45,15 +45,15 @@ final class UpdateControllerHostingTests: WindowTestCase {
             state: .available(version: "9.9.9", current: "You're on 1.0.0", notes: [], notesURL: nil),
             actions: .init())
         XCTAssertTrue(
-            cardTitles(in: wc).contains { $0.contains("9.9.9 is available") },
+            cardTitles(in: wc).contains { $0.contains("9.9.9 Is Available") },
             "the available card should be showing: \(cardTitles(in: wc))")
 
         keyWindowIsOurs = false
         update.present(state: .ready(version: "9.9.9"), actions: .init())
 
         let titles = cardTitles(in: wc)
-        XCTAssertTrue(titles.contains { $0.contains("Ready to install") }, "\(titles)")
-        XCTAssertFalse(titles.contains { $0.contains("is available") }, "stale card not replaced: \(titles)")
+        XCTAssertTrue(titles.contains { $0.contains("Ready to Install") }, "\(titles)")
+        XCTAssertFalse(titles.contains { $0.contains("Is Available") }, "stale card not replaced: \(titles)")
     }
 
     func test_inertNotice_fitsTheToastWrapColumn() throws {

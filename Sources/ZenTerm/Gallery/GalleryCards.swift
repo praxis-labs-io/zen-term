@@ -67,8 +67,7 @@
                         label: "Empty state",
                         samples: [
                             sized(
-                                EmptyStateLabel(
-                                    "No workspaces yet. Add one to launch a folder with its own layout from ⌘P."))
+                                EmptyStateLabel(SettingsWorkspacesSection.emptyHint))
                         ]),
                 ])
         }
@@ -109,13 +108,13 @@
 
         private static func pileOfThree(unfolded: Bool) -> ToastPile {
             let pile = ToastPile(foldsOnClickOutside: !unfolded)
-            pile.add(toast(ToastContent(variant: .positive, title: "Worktree created", message: nil)))
+            pile.add(toast(ToastContent(variant: .positive, title: "Worktree Created", message: nil)))
             pile.add(
                 toast(
                     ToastContent(
-                        variant: .info, title: "Config reloaded",
+                        variant: .info, title: "Config Reloaded",
                         message: "2 changes applied. Open panes keep their font size.")))
-            pile.add(toast(ToastContent(variant: .warning, title: "Couldn't connect to devbox", message: nil)))
+            pile.add(toast(ToastContent(variant: .warning, title: "Couldn't Connect to devbox", message: nil)))
             if unfolded { pile.unfold() }
             return pile
         }
