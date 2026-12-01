@@ -115,7 +115,7 @@ final class KeepAwakeIndicator: ControlView, ThemeReapplying {
     }
 
     var glyphTintForTesting: NSColor? { glyph.contentTintColor }
-    var showsDisplayForTesting: Bool { glyph.image === Self.displayImage }
+    var showsDisplayForTesting: Bool { glyph.image != nil && glyph.image === Self.displayImage }
     var glyphFrameForTesting: NSRect { glyph.convert(glyph.bounds, to: nil) }
     var tooltipLabelForTesting: String { tooltip.label }
     var awakeTextForTesting: String? { awakeLabel.isHidden ? nil : awakeLabel.stringValue }
@@ -130,14 +130,20 @@ final class KeepAwakeIndicator: ControlView, ThemeReapplying {
         self.content = content
         let showsDisplay = content.isOn && content.keepsDisplayOn
         glyph.image = showsDisplay ? Self.displayImage : Self.cupImage
-        tooltip.label = Self.tooltipLabel(for: content)
-        tooltip.relabel(from: self)
         awakeLabel.isHidden = !content.isOn
         detailLabel.stringValue = content.detail ?? ""
         detailLabel.isHidden = !content.isOn || content.detail == nil
         NSLayoutConstraint.deactivate(content.isOn ? offConstraints : onConstraints)
         NSLayoutConstraint.activate(content.isOn ? onConstraints : offConstraints)
+        relabelTooltip(Self.tooltipLabel(for: content))
         restyle()
+    }
+
+    private func relabelTooltip(_ label: String) {
+        guard label != tooltip.label else { return }
+        tooltip.label = label
+        window?.contentView?.layoutSubtreeIfNeeded()
+        tooltip.relabel(from: self)
     }
 
     private static func tooltipLabel(for content: Content) -> String {
