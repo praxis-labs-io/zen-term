@@ -1,12 +1,16 @@
 import Foundation
 
-// The accessibility value with its line starts indexed once, so a line lookup never rescans the text.
+// The accessibility value with its lines, visible range and selection, read at one moment and indexed once.
 struct AccessibilityTextSnapshot {
     let value: String
     let length: Int
+    let viewportTop: Int?
+    let selection: ClosedRange<TerminalGridPoint>?
+    let visibleRange: NSRange
+    let selectedRange: NSRange
     private let lineStarts: [Int]
 
-    init(_ value: String) {
+    init(_ value: String, grid: TerminalGrid? = nil) {
         self.value = value
         var starts = [0]
         var offset = 0
@@ -16,6 +20,23 @@ struct AccessibilityTextSnapshot {
         }
         length = offset
         lineStarts = starts
+        viewportTop = grid?.viewportTop
+        selection = grid?.selectionBounds
+
+        var visible = NSRange(location: 0, length: offset)
+        var selected = NSRange(location: 0, length: 0)
+        if let grid, let viewportTop, let end = Self.lastPoint(of: grid) {
+            let top = TerminalGridPoint(row: viewportTop, column: 0)
+            let bottom = TerminalGridPoint(row: viewportTop + grid.rowCount - grid.screenTop - 1, column: end.column)
+            visible = Self.range(from: top, to: bottom, end: end, in: grid, length: offset) ?? visible
+            if let selection {
+                selected =
+                    Self.range(from: selection.lowerBound, to: selection.upperBound, end: end, in: grid, length: offset)
+                    ?? selected
+            }
+        }
+        visibleRange = visible
+        selectedRange = selected
     }
 
     func line(containing index: Int) -> Int {
@@ -34,5 +55,26 @@ struct AccessibilityTextSnapshot {
         let start = lineStarts[line]
         let end = line + 1 < lineStarts.count ? lineStarts[line + 1] : length
         return NSRange(location: start, length: end - start)
+    }
+
+    func isCurrent(for grid: TerminalGrid?) -> Bool {
+        grid?.viewportTop == viewportTop && grid?.selectionBounds == selection
+    }
+
+    private static func lastPoint(of grid: TerminalGrid) -> TerminalGridPoint? {
+        guard let lastRow = grid.row(grid.rowCount - 1) else { return nil }
+        return TerminalGridPoint(row: grid.rowCount - 1, column: max(lastRow.cells.count - 1, 0))
+    }
+
+    // A grid point has no offset in the value, so a range is placed by the length of the text after its start.
+    private static func range(
+        from start: TerminalGridPoint, to last: TerminalGridPoint, end: TerminalGridPoint, in grid: TerminalGrid,
+        length: Int
+    ) -> NSRange? {
+        guard let tail = grid.text(from: start, to: end), let inside = grid.text(from: start, to: last) else {
+            return nil
+        }
+        let location = max(length - tail.utf16.count, 0)
+        return NSRange(location: location, length: min(inside.utf16.count, length - location))
     }
 }

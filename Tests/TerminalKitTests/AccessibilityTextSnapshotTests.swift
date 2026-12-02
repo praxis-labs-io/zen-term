@@ -31,4 +31,10 @@ final class AccessibilityTextSnapshotTests: XCTestCase {
         XCTAssertEqual(snapshot.line(containing: 0), 0)
         XCTAssertEqual(snapshot.range(ofLine: 0), NSRange(location: 0, length: 0))
     }
+
+    func test_withoutAGridTheWholeValueIsVisibleAndNothingIsSelected() {
+        let snapshot = AccessibilityTextSnapshot("ab\ncd")
+        XCTAssertEqual(snapshot.visibleRange, NSRange(location: 0, length: 5))
+        XCTAssertEqual(snapshot.selectedRange, NSRange(location: 0, length: 0))
+    }
 }

@@ -64,7 +64,7 @@ final class GhosttyHostViewAccessibilityTests: XCTestCase {
         XCTAssertTrue(
             bottomText.hasPrefix("zen-row-"), "the range must start a row; got \(bottomText.debugDescription)")
 
-        surface.scroll(.top)
+        try scroll(surface, .top) { $0 == 0 }
         let atTop = hostView.accessibilityVisibleCharacterRange()
         let topText = try XCTUnwrap(hostView.accessibilityString(for: atTop))
         XCTAssertEqual(atTop.location, 0)
@@ -87,6 +87,46 @@ final class GhosttyHostViewAccessibilityTests: XCTestCase {
             hostView.accessibilityRange(forLine: firstLine + 149),
             NSRange(location: target.location, length: target.length + 1))
         XCTAssertEqual(hostView.accessibilityRange(forLine: -1).location, NSNotFound)
+    }
+
+    func test_visibleRangeStartsMidLineWhenTheViewportTopContinuesAWrappedLine() throws {
+        let (surface, hostView, window) = try startSurface(
+            printing: "for i in $(seq 1 120); do printf 'zen-wrap-%03d-%0400d\\n' $i 0; done", until: "zen-wrap-120")
+        defer { stop(surface, window) }
+        let grid = try XCTUnwrap(surface.grid)
+        let continuation = try XCTUnwrap(
+            (1..<grid.rowCount).first { grid.row($0)?.continues == true }, "no output row wrapped")
+        try scroll(surface, .top) { $0 == 0 }
+        try scroll(surface, .lines(continuation)) { $0 == continuation }
+        let top = grid.viewportTop
+        let lastColumn = try XCTUnwrap(grid.row(top)?.cells.count) - 1
+        let expected = try XCTUnwrap(
+            grid.text(
+                from: TerminalGridPoint(row: top, column: 0),
+                to: TerminalGridPoint(row: top + grid.rowCount - grid.screenTop - 1, column: lastColumn)))
+
+        let visible = hostView.accessibilityVisibleCharacterRange()
+        XCTAssertEqual(hostView.accessibilityString(for: visible), expected)
+        XCTAssertGreaterThan(visible.location, 0)
+    }
+
+    func test_selectedRangeIndexesTheValueInScrollback() throws {
+        let (surface, hostView, window) = try startSurface(
+            printing: "seq -f 'zen-row-%03g' 1 200", until: "zen-row-200")
+        defer { stop(surface, window) }
+        let grid = try XCTUnwrap(surface.grid)
+        let row = try XCTUnwrap(
+            (0..<grid.rowCount).first { index in
+                grid.row(index)?.cells.prefix(11).map(\.text).joined() == "zen-row-050"
+            })
+        grid.setSelection(TerminalGridPoint(row: row, column: 0)...TerminalGridPoint(row: row, column: 10))
+
+        let selected = hostView.accessibilitySelectedTextRange()
+        XCTAssertEqual(hostView.accessibilityString(for: selected), "zen-row-050")
+        XCTAssertEqual(hostView.accessibilitySelectedText(), "zen-row-050")
+
+        grid.setSelection(nil)
+        XCTAssertEqual(hostView.accessibilitySelectedTextRange(), NSRange(location: 0, length: 0))
     }
 
     private func startSurface(
@@ -112,9 +152,28 @@ final class GhosttyHostViewAccessibilityTests: XCTestCase {
         while Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
             hostView.accessibilitySnapshotCache = nil
-            if ((hostView.accessibilityValue() as? String) ?? "").contains(marker) { break }
+            if ((hostView.accessibilityValue() as? String) ?? "").contains(marker) {
+                return (surface, hostView, window)
+            }
         }
-        return (surface, hostView, window)
+        stop(surface, window)
+        XCTFail("the shell never printed \(marker.debugDescription)")
+        throw CancellationError()
+    }
+
+    private func scroll(
+        _ surface: GhosttySurface, _ command: TerminalScroll, until arrived: (Int) -> Bool
+    ) throws {
+        let grid = try XCTUnwrap(surface.grid)
+        surface.scroll(command)
+        let deadline = Date().addingTimeInterval(5)
+        while !arrived(grid.viewportTop) {
+            guard Date() < deadline else {
+                XCTFail("the viewport never arrived; its top is row \(grid.viewportTop)")
+                return
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        }
     }
 
     private func stop(_ surface: GhosttySurface, _ window: NSWindow) {

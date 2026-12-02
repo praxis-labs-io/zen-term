@@ -11,7 +11,7 @@ extension GhosttyHostView {
 
     override func accessibilityValue() -> Any? { accessibilitySnapshot().value }
 
-    override func accessibilitySelectedTextRange() -> NSRange { selectedRange() }
+    override func accessibilitySelectedTextRange() -> NSRange { accessibilitySnapshot().selectedRange }
 
     override func accessibilitySelectedText() -> String? {
         guard let surfacePtr else { return nil }
@@ -25,22 +25,7 @@ extension GhosttyHostView {
 
     override func accessibilityNumberOfCharacters() -> Int { accessibilitySnapshot().length }
 
-    // The value holds the whole history; the visible part is its tail from the viewport's top row.
-    override func accessibilityVisibleCharacterRange() -> NSRange {
-        let snapshot = accessibilitySnapshot()
-        guard let grid = owner?.grid, let lastRow = grid.row(grid.rowCount - 1) else {
-            return NSRange(location: 0, length: snapshot.length)
-        }
-        let lastColumn = max(lastRow.cells.count - 1, 0)
-        let top = TerminalGridPoint(row: grid.viewportTop, column: 0)
-        let viewportBottom = grid.viewportTop + grid.rowCount - grid.screenTop - 1
-        guard
-            let fromTop = grid.text(from: top, to: TerminalGridPoint(row: grid.rowCount - 1, column: lastColumn)),
-            let visible = grid.text(from: top, to: TerminalGridPoint(row: viewportBottom, column: lastColumn))
-        else { return NSRange(location: 0, length: snapshot.length) }
-        let location = max(snapshot.length - (fromTop as NSString).length, 0)
-        return NSRange(location: location, length: min((visible as NSString).length, snapshot.length - location))
-    }
+    override func accessibilityVisibleCharacterRange() -> NSRange { accessibilitySnapshot().visibleRange }
 
     override func accessibilityLine(for index: Int) -> Int {
         accessibilitySnapshot().line(containing: index)
@@ -75,10 +60,13 @@ extension GhosttyHostView {
     // Cached 500ms because VoiceOver asks value, count, range and line in one burst.
     private func accessibilitySnapshot() -> AccessibilityTextSnapshot {
         let now = ContinuousClock.now
-        if let cache = accessibilitySnapshotCache, now - cache.fetchedAt < .milliseconds(500) {
+        let grid = owner?.grid
+        if let cache = accessibilitySnapshotCache, now - cache.fetchedAt < .milliseconds(500),
+            cache.snapshot.isCurrent(for: grid)
+        {
             return cache.snapshot
         }
-        let snapshot = AccessibilityTextSnapshot(readScreenText() ?? "")
+        let snapshot = AccessibilityTextSnapshot(readScreenText() ?? "", grid: grid)
         accessibilitySnapshotCache = (snapshot, now)
         return snapshot
     }
