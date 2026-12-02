@@ -125,8 +125,18 @@ final class GhosttyHostViewAccessibilityTests: XCTestCase {
         XCTAssertEqual(hostView.accessibilityString(for: selected), "zen-row-050")
         XCTAssertEqual(hostView.accessibilitySelectedText(), "zen-row-050")
 
-        grid.setSelection(nil)
-        XCTAssertEqual(hostView.accessibilitySelectedTextRange(), NSRange(location: 0, length: 0))
+    }
+
+    func test_withoutASelectionTheSelectedRangeIsTheCursor() throws {
+        let (surface, hostView, window) = try startSurface(
+            printing: "seq -f 'zen-row-%03g' 1 200; printf 'zen-cursor-line'", until: "zen-cursor-line")
+        defer { stop(surface, window) }
+        let contents = try XCTUnwrap(hostView.accessibilityValue() as? String) as NSString
+        let marker = contents.range(of: "zen-cursor-line")
+
+        XCTAssertEqual(
+            hostView.accessibilitySelectedTextRange(), NSRange(location: NSMaxRange(marker), length: 0),
+            "the value is \(contents.length) characters")
     }
 
     private func startSurface(

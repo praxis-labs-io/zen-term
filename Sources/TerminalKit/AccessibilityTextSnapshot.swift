@@ -6,6 +6,7 @@ struct AccessibilityTextSnapshot {
     let length: Int
     let viewportTop: Int?
     let selection: ClosedRange<TerminalGridPoint>?
+    let cursor: TerminalGridPoint?
     let visibleRange: NSRange
     let selectedRange: NSRange
     private let lineStarts: [Int]
@@ -22,6 +23,7 @@ struct AccessibilityTextSnapshot {
         lineStarts = starts
         viewportTop = grid?.viewportTop
         selection = grid?.selectionBounds
+        cursor = grid?.cursorPoint
 
         var visible = NSRange(location: 0, length: offset)
         var selected = NSRange(location: 0, length: 0)
@@ -33,6 +35,8 @@ struct AccessibilityTextSnapshot {
                 selected =
                     Self.range(from: selection.lowerBound, to: selection.upperBound, end: end, in: grid, length: offset)
                     ?? selected
+            } else if let cursor, let tail = grid.text(from: cursor, to: end) {
+                selected = NSRange(location: max(offset - tail.utf16.count, 0), length: 0)
             }
         }
         visibleRange = visible
@@ -58,7 +62,7 @@ struct AccessibilityTextSnapshot {
     }
 
     func isCurrent(for grid: TerminalGrid?) -> Bool {
-        grid?.viewportTop == viewportTop && grid?.selectionBounds == selection
+        grid?.viewportTop == viewportTop && grid?.selectionBounds == selection && grid?.cursorPoint == cursor
     }
 
     private static func lastPoint(of grid: TerminalGrid) -> TerminalGridPoint? {
