@@ -78,9 +78,11 @@ final class WorktreeStoreTests: XCTestCase {
     func test_createExisting_refusesABranchAWorktreeAlreadyHas() throws {
         try GitFixture.run(["branch", "parked"], in: repo)
         _ = try WorktreeStore.create(existingBranch: "parked", in: repo)
+        let parked = try XCTUnwrap(try WorktreeStore.list(in: repo).first)
 
         XCTAssertThrowsError(try WorktreeStore.create(existingBranch: "parked", in: repo)) { error in
-            XCTAssertEqual(error as? WorktreeStore.WorktreeError, .branchInWorktree("parked"))
+            XCTAssertEqual(error as? WorktreeStore.WorktreeError, .branchInWorktree("parked", at: parked.path))
+            XCTAssertEqual(error.localizedDescription, "parked already has a worktree at \(parked.path.path).")
         }
     }
 

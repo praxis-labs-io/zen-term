@@ -43,7 +43,7 @@ enum WorktreeStore {
         case baseNotThere(String)
         case branchExists(String)
         case branchNotThere(String)
-        case branchInWorktree(String)
+        case branchInWorktree(String, at: URL)
         case branchInMainCheckout(String, uncommitted: Int)
         case defaultBranchInWorktree(String, defaultBranch: String)
         case noFallbackBranch(String)
@@ -68,8 +68,8 @@ enum WorktreeStore {
                 return "A branch named \(branch) already exists."
             case .branchNotThere(let branch):
                 return "\(branch) is no longer a branch in this repository."
-            case .branchInWorktree(let branch):
-                return "\(branch) already has a worktree."
+            case .branchInWorktree(let branch, let path):
+                return "\(branch) already has a worktree at \(path.path)."
             case .branchInMainCheckout(let branch, let uncommitted):
                 guard uncommitted > 0 else {
                     return "Your main checkout is on \(branch), and what it holds could not be read."
@@ -228,8 +228,8 @@ enum WorktreeStore {
 
         var move: CheckoutMove?
         switch holder(of: branch, in: repo) {
-        case .worktree:
-            throw WorktreeError.branchInWorktree(branch)
+        case .worktree(let path):
+            throw WorktreeError.branchInWorktree(branch, at: path)
         case .mainCheckout(let main):
             let uncommitted = state(at: main)?.uncommitted
             guard uncommitted == 0 else {
