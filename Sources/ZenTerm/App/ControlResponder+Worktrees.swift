@@ -178,11 +178,14 @@ extension ControlResponder {
         return try? caller(request).get().pane?.cwd
     }
 
-    // Matched inside the folder's main checkout, so a linked worktree's folder reaches its repo's entries and an entry above the repo never claims it.
+    // Matched as the same folder in the main checkout, so a linked worktree's folder reaches its repo's entries and an entry above the repo never claims it.
     private nonisolated static func entries(holding folder: URL, among entries: [Workspace]) -> [Workspace] {
         let held = resolvedFolder(folder)
-        let repo = resolvedFolder(WorktreeStore.mainCheckout(of: folder))
-        let anchor = isPath(held, inside: repo) ? held : repo
+        let checkouts = WorktreeStore.checkouts(of: folder).map(resolvedFolder)
+        let repo = checkouts.first ?? held
+        let anchor =
+            checkouts.filter { isPath(held, inside: $0) }.max { $0.count < $1.count }
+            .map { repo + held.dropFirst($0.count) } ?? repo
         let holders = entries.map { ($0, resolvedFolder($0.path)) }
             .filter { isPath($0.1, inside: repo) && isPath(anchor, inside: $0.1) }
         guard let deepest = holders.map(\.1.count).max() else { return [] }

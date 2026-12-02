@@ -257,6 +257,27 @@ final class ControlWorktreeTests: WindowTestCase {
         XCTAssertTrue(try WorktreeStore.list(in: repo).isEmpty)
     }
 
+    func test_aLinkedWorktreesSubfolderReachesTheEntryOnTheSameSubfolderOfTheRepo() throws {
+        _ = makeWindow()
+        let caller = try startPane()
+        let package = repo.appendingPathComponent("packages/app", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        try GitFixture.write("app\n", to: package.appendingPathComponent("app.txt"))
+        try GitFixture.run(["add", "."], in: repo)
+        try GitFixture.run(["commit", "-m", "package"], in: repo)
+        configured = [entry, Workspace(title: "App", path: package, tabs: [], env: [:], carry: [])]
+        let worktree = try WorktreeStore.create(branch: "feat/a", in: repo)
+
+        let made = try result(
+            send(
+                .worktreeCreate, ControlArgs(branch: "feat/b"), from: caller,
+                in: worktree.path.appendingPathComponent("packages/app", isDirectory: true)),
+            as: WorktreeResult.self)
+
+        XCTAssertEqual(made.carry, WorktreeResult.Carry(carried: [], skipped: []))
+        XCTAssertEqual(try WorktreeStore.list(in: repo).compactMap(\.branch).sorted(), ["feat/a", "feat/b"])
+    }
+
     private func repoInOtherCase() throws -> URL {
         let other = repo.deletingLastPathComponent().appendingPathComponent("REPO", isDirectory: true)
         try XCTSkipUnless(GitFixture.exists(other), "the temporary folder's volume is case-sensitive")
