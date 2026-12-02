@@ -237,9 +237,9 @@ public protocol TerminalSurfaceDelegate: AnyObject {
     func surface(_ s: TerminalSurface, scrollPositionDidChange position: TerminalScrollPosition)
     /// The live needle's match count, or nil. Climbs repeatedly while the search runs.
     func surface(_ s: TerminalSurface, searchTotalDidChange total: Int?)
-    /// The selected match, zero-based, or nil, and where it starts when the backend knows. A fresh needle stays
-    /// nil until the first `stepSearch`.
-    func surface(_ s: TerminalSurface, searchSelectionDidChange index: Int?, start: TerminalGridPoint?)
+    /// The selected match, zero-based, or nil, and a mark on its first cell when the backend knows. A fresh needle
+    /// stays nil until the first `stepSearch`.
+    func surface(_ s: TerminalSurface, searchSelectionDidChange index: Int?, start: TerminalGridMark?)
     /// The selection changed, from the mouse, `grid?.setSelection`, or the terminal clearing it. Read it from `grid`.
     func surfaceSelectionDidChange(_ s: TerminalSurface)
     /// The backend ended its search on its own. Close the find field without calling `endSearch()`.
@@ -264,7 +264,7 @@ public extension TerminalSurfaceDelegate {
     func surfaceDidFailToStart(_ s: TerminalSurface) {}
     func surface(_ s: TerminalSurface, scrollPositionDidChange position: TerminalScrollPosition) {}
     func surface(_ s: TerminalSurface, searchTotalDidChange total: Int?) {}
-    func surface(_ s: TerminalSurface, searchSelectionDidChange index: Int?, start: TerminalGridPoint?) {}
+    func surface(_ s: TerminalSurface, searchSelectionDidChange index: Int?, start: TerminalGridMark?) {}
     func surfaceSelectionDidChange(_ s: TerminalSurface) {}
     func surfaceDidEndSearch(_ s: TerminalSurface) {}
     func surface(_ s: TerminalSurface, wantsSearchWithNeedle needle: String) {}

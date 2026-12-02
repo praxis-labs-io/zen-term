@@ -76,7 +76,7 @@ final class GhosttyGrid: TerminalGrid {
         return track(ghostty_surface_mark_primary_cursor(surfacePtr))
     }
 
-    private func track(_ pointer: ghostty_mark_t?) -> TerminalGridMark? {
+    func track(_ pointer: ghostty_mark_t?) -> TerminalGridMark? {
         guard let pointer else { return nil }
         let handle = Handle(pointer)
         let key = ObjectIdentifier(handle)

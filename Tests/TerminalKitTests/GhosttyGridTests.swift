@@ -245,28 +245,79 @@ final class GhosttyGridTests: XCTestCase {
         XCTAssertNil(released)
     }
 
-    func test_theSelectedSearchMatchCarriesItsStart() throws {
+    func test_theSelectedSearchMatchCarriesAMarkOnItsStart() throws {
         let (surface, grid) = try mounted("seq 50; echo 'xx NEEDLE'")
-        let recorder = SelectionRecorder()
-        surface.delegate = recorder
         let row = try awaitRow(grid, "xx NEEDLE")
 
-        surface.search("NEEDLE")
-        waitFor(5) { recorder.searchTotal == 1 }
-        surface.stepSearch(.next)
+        let mark = try selectedMark(surface, needle: "NEEDLE", total: 1)
 
-        XCTAssertTrue(waitFor(5) { recorder.searchStart != nil })
-        XCTAssertEqual(recorder.searchStart, TerminalGridPoint(row: row, column: 3))
+        XCTAssertEqual(mark.place, .at(TerminalGridPoint(row: row, column: 3)))
+    }
+
+    func test_theSelectedMarkStaysOnItsCopyWhileTheFullScrollbackDropsRows() throws {
+        let (surface, grid) = try mounted(
+            "seq 400000; for i in a b c d e f; do echo \"xx NEEDLE $i\"; done; read go; seq 3000; echo DONE")
+        waitFor(60) { self.rowIndex(grid, "xx NEEDLE f") != nil }
+        let mark = try selectedMark(surface, needle: "NEEDLE", total: 6)
+        guard case .at(let before) = mark.place else { return XCTFail("the mark never landed") }
+        let copy = try XCTUnwrap(text(of: grid.row(before.row)))
+
+        surface.paste("go\r")
+        XCTAssertTrue(waitFor(30) { surface.activeScreenText?.contains("DONE") == true })
+
+        guard case .at(let after) = mark.place else { return XCTFail("the mark's row was dropped") }
+        XCTAssertLessThan(after.row, before.row, "premise: the scrollback dropped rows")
+        XCTAssertEqual(text(of: grid.row(after.row)), copy)
+        XCTAssertEqual(after.column, 3)
+    }
+
+    func test_aSelectedMarkIsGoneOnceTheSurfaceIs() throws {
+        let (surface, grid) = try mounted("echo 'xx NEEDLE'")
+        _ = try awaitRow(grid, "xx NEEDLE")
+        var mark: TerminalGridMark? = try selectedMark(surface, needle: "NEEDLE", total: 1)
+
+        surface.terminate()
+
+        XCTAssertEqual(mark?.place, .gone)
+        mark = nil
+    }
+
+    func test_aSurfaceReleasedWithoutTerminatingLeavesItsSelectedMarkGone() throws {
+        var surface: GhosttySurface? = GhosttySurface()
+        surface?.start(TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", "echo 'xx NEEDLE'; sleep 100"]))
+        try XCTSkipIf(surface?.surfacePtr == nil, "ghostty_surface_new failed")
+        surface?.view.frame = NSRect(x: 0, y: 0, width: 780, height: 560)
+        window.contentView?.addSubview(try XCTUnwrap(surface?.view))
+        _ = try awaitRow(try XCTUnwrap(surface?.grid), "xx NEEDLE")
+        let mark = try selectedMark(try XCTUnwrap(surface), needle: "NEEDLE", total: 1)
+        weak let released = surface
+
+        surface?.view.removeFromSuperview()
+        surface = nil
+
+        XCTAssertNil(released, "the test kept the surface alive, so deinit never ran")
+        XCTAssertEqual(mark.place, .gone)
+    }
+
+    private func selectedMark(_ surface: GhosttySurface, needle: String, total: Int) throws -> TerminalGridMark {
+        let recorder = SelectionRecorder()
+        surface.delegate = recorder
+        defer { surface.delegate = nil }
+        surface.search(needle)
+        waitFor(10) { recorder.searchTotal == total }
+        surface.stepSearch(.next)
+        waitFor(5) { recorder.searchStart != nil }
+        return try XCTUnwrap(recorder.searchStart, "no selection arrived")
     }
 }
 
 private final class SelectionRecorder: TerminalSurfaceDelegate {
     var changes = 0
     var searchTotal: Int?
-    var searchStart: TerminalGridPoint?
+    var searchStart: TerminalGridMark?
     func surfaceSelectionDidChange(_ s: TerminalSurface) { changes += 1 }
     func surface(_ s: TerminalSurface, searchTotalDidChange total: Int?) { searchTotal = total }
-    func surface(_ s: TerminalSurface, searchSelectionDidChange index: Int?, start: TerminalGridPoint?) {
+    func surface(_ s: TerminalSurface, searchSelectionDidChange index: Int?, start: TerminalGridMark?) {
         searchStart = start
     }
 }

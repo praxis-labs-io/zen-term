@@ -104,7 +104,8 @@ each surface message with the surface's id and drops one whose id no longer matc
 surface's address is reused by the next one, so a pointer alone would hand a closed pane's queued
 exit to a new pane. `ghostty-grid-access.patch` adds the calls behind `TerminalGrid`
 (tracked marks, row reads, the grid's state, setting the selection), lets screen points reach past
-the viewport's height, puts the selected match's start on `GHOSTTY_ACTION_SEARCH_SELECTED`, and
+the viewport's height, puts a mark on the selected match's start, made under the renderer lock
+on the search thread, on `GHOSTTY_ACTION_SEARCH_SELECTED` for the receiver to own, and
 sends `GHOSTTY_ACTION_SELECTION_CHANGED` when a screen clear or a screen switch hides the
 selection. libghostty sends that action holding the terminal lock, so the surface relays it a
 turn later.
@@ -862,8 +863,9 @@ Bundled themes carry an `nvim-colorscheme` key.
 - **The first total selects the newest match**, once per needle, so the count always
   has an index, unless any match is already on screen. That check reads the viewport
   in one grid read with soft-wrapped rows joined, so a wrapped match counts.
-- **The landing is the match's start**, which `SEARCH_SELECTED` carries. A step from the
-  field keeps it as a mark, so the hand-off lands on it wherever output took it. Whether
+- **The landing is the match's start**, a mark `SEARCH_SELECTED` carries, so rows the
+  scrollback drops before main reads it cannot move it onto another copy of the needle. A
+  step from the field keeps that mark for the hand-off. Whether
   the search moved the viewport is read from `grid.viewportTop`, not the scroll report,
   which lags by a frame.
 - **Find wraps** (upstream).
