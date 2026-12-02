@@ -90,6 +90,8 @@ public struct TerminalCommandResult: Equatable {
 /// A move through the scrollback in terminal units. A positive amount scrolls down, toward newer output.
 public enum TerminalScroll: Equatable {
     case lines(Int)
+    /// Puts this row, counted from the top of the scrollback, at the viewport's top.
+    case row(Int)
     /// A fraction of the visible grid's height.
     case pageFraction(Double)
     case top, bottom

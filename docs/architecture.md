@@ -836,7 +836,8 @@ Bundled themes carry an `nvim-colorscheme` key.
   so the grid origin cannot move on a pin bump.
 - **Live output does not move the screen.** A report where the buffer grew by exactly the
   viewport's move is pulled back, once per visit, because libghostty then pins a viewport
-  above the active area. A report marked `resized` is a rewrap, not output. The flag rides in the
+  above the active area. The pull scrolls to the held row, never by a distance, because reports
+  trail the terminal and a relative pull from a stale one overshoots. A report marked `resized` is a rewrap, not output. The flag rides in the
   report because a report queued before a resize is handled after it, so no size read on the
   main thread can classify it. Entry seeds the position from the grid so the first burst is held
   too.
