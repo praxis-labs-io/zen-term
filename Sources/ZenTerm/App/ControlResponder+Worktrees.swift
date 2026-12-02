@@ -52,7 +52,9 @@ extension ControlResponder {
         case (nil, let branch?) where !branch.isEmpty: target = .branch(branch)
         default: return reply(.failure(ControlError(.badRequest, "worktree.remove needs a worktree's path or branch.")))
         }
-        withWorktreeEntry(request, reply: reply) { entry in
+        let folder: URL? =
+            if case .path(let path) = target { URL(fileURLWithPath: path, isDirectory: true) } else { nil }
+        withWorktreeEntry(request, holding: folder, reply: reply) { entry in
             DispatchQueue.global(qos: .userInitiated).async {
                 let found = Self.find(target, in: entry)
                 DispatchQueue.main.async {
@@ -145,18 +147,56 @@ extension ControlResponder {
     }
 
     private func withWorktreeEntry(
-        _ request: ControlRequest, reply: @escaping (ControlReply) -> Void, then body: @escaping (Workspace) -> Void
+        _ request: ControlRequest, holding target: URL? = nil, reply: @escaping (ControlReply) -> Void,
+        then body: @escaping (Workspace) -> Void
     ) {
         let address: String
         switch worktreeParent(request) {
         case .success(let found): address = found
         case .failure(let error): return reply(.failure(error))
         }
+        let folder = request.args.workspace == nil ? target ?? callerShellFolder(request) : nil
         loadWorkspaces { entries in
-            respell(address, among: [entries.map(\.path)]) { address in
-                pick(address, from: entries, reply: reply, then: body)
+            DispatchQueue.global(qos: .userInitiated).async {
+                let holders = folder.map { Self.entries(holding: $0, among: entries) } ?? []
+                DispatchQueue.main.async {
+                    switch holders.count {
+                    case 0:
+                        respell(address, among: [entries.map(\.path)]) { address in
+                            pick(address, from: entries, reply: reply, then: body)
+                        }
+                    case 1: body(holders[0])
+                    default:
+                        let path = folder?.path ?? address
+                        reply(
+                            .failure(ControlError(.ambiguous, "\(path) is in \(holders.count) configured workspaces.")))
+                    }
+                }
             }
         }
+    }
+
+    private func callerShellFolder(_ request: ControlRequest) -> URL? {
+        if let cwd = request.caller?.cwd, cwd.hasPrefix("/") { return URL(fileURLWithPath: cwd, isDirectory: true) }
+        return try? caller(request).get().pane?.cwd
+    }
+
+    // Matched as the same folder in the main checkout, so a linked worktree's folder reaches its repo's entries and an entry above the repo never claims it.
+    private nonisolated static func entries(holding folder: URL, among entries: [Workspace]) -> [Workspace] {
+        let held = resolvedFolder(folder)
+        let checkouts = WorktreeStore.checkouts(of: folder).map(resolvedFolder)
+        let repo = checkouts.first ?? held
+        let anchor =
+            checkouts.filter { isPath(held, inside: $0) }.max { $0.count < $1.count }
+            .map { repo + held.dropFirst($0.count) } ?? repo
+        let holders = entries.map { ($0, resolvedFolder($0.path)) }
+            .filter { isPath($0.1, inside: repo) && isPath(anchor, inside: $0.1) }
+        guard let deepest = holders.map(\.1.count).max() else { return [] }
+        return holders.filter { $0.1.count == deepest }.map(\.0)
+    }
+
+    private nonisolated static func isPath(_ path: String, inside folder: String) -> Bool {
+        path == folder || path.hasPrefix(folder.hasSuffix("/") ? folder : folder + "/")
     }
 
     private func pick(

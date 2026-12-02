@@ -407,6 +407,11 @@ enum WorktreeStore {
         return (try? porcelain(in: repo)).flatMap(mainPath(in:)) ?? repo.standardizedFileURL
     }
 
+    static func checkouts(of repo: URL) -> [URL] {
+        guard let listing = try? porcelain(in: repo) else { return [] }
+        return records(in: listing).compactMap(worktreePath(in:))
+    }
+
     private static func mainPath(in listing: String) -> URL? {
         records(in: listing).first.flatMap(worktreePath(in:))
     }

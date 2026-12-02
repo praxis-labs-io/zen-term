@@ -78,13 +78,12 @@ final class ControlWorktreeTests: WindowTestCase {
         return responder
     }
 
-    private func send(_ cmd: ControlCommand, _ args: ControlArgs = ControlArgs(), from pane: Int? = nil) throws
-        -> ControlReply
-    {
+    private func send(
+        _ cmd: ControlCommand, _ args: ControlArgs = ControlArgs(), from pane: Int? = nil, in folder: URL? = nil
+    ) throws -> ControlReply {
         var reply: ControlReply?
-        responder.respond(
-            to: ControlRequest(id: 1, cmd: cmd, args: args, caller: pane.map(ControlCaller.init(pane:)))
-        ) { reply = $0 }
+        let caller = pane.map { ControlCaller(pane: $0, cwd: folder?.path) }
+        responder.respond(to: ControlRequest(id: 1, cmd: cmd, args: args, caller: caller)) { reply = $0 }
         waitUntil(reply != nil, "\(cmd.rawValue) to answer", timeout: 15)
         return try XCTUnwrap(reply)
     }
@@ -206,6 +205,111 @@ final class ControlWorktreeTests: WindowTestCase {
         XCTAssertTrue(try WorktreeStore.list(in: repo).isEmpty)
     }
 
+    private func startPane() throws -> Int {
+        try XCTUnwrap(spawned.first?.lastConfig?.environment["ZEN_PANE"].flatMap(Int.init))
+    }
+
+    func test_createFromAnUnconfiguredWorkspaceUsesTheEntryHoldingTheShellsFolder() throws {
+        let c = makeWindow()
+        let caller = try startPane()
+        let sub = repo.appendingPathComponent("Sources", isDirectory: true)
+        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+
+        let made = try result(
+            send(.worktreeCreate, ControlArgs(branch: "feat/x"), from: caller, in: sub), as: WorktreeResult.self)
+
+        XCTAssertEqual(names(in: c), [startFolderName])
+        XCTAssertEqual(made.carry, WorktreeResult.Carry(carried: [".env"], skipped: []))
+        XCTAssertEqual(try WorktreeStore.list(in: repo).map(\.path.path), [made.path])
+    }
+
+    func test_createFromALinkedWorktreesFolderUsesItsReposEntry() throws {
+        _ = makeWindow()
+        let caller = try startPane()
+        let worktree = try WorktreeStore.create(branch: "feat/a", in: repo)
+
+        _ = try result(
+            send(.worktreeCreate, ControlArgs(branch: "feat/b"), from: caller, in: worktree.path),
+            as: WorktreeResult.self)
+
+        XCTAssertEqual(try WorktreeStore.list(in: repo).compactMap(\.branch).sorted(), ["feat/a", "feat/b"])
+    }
+
+    func test_anEntryAboveTheShellsRepoDoesNotClaimIt() throws {
+        _ = makeWindow()
+        let caller = try startPane()
+        configured = [Workspace(title: "Root", path: root, tabs: [], env: [:])]
+
+        let refused = try error(send(.worktreeCreate, ControlArgs(branch: "feat/x"), from: caller, in: repo))
+
+        XCTAssertEqual(refused.code, .refused)
+        XCTAssertTrue(try WorktreeStore.list(in: repo).isEmpty)
+    }
+
+    private func otherRepo() throws -> (URL, Workspace) {
+        let other = try GitFixture.makeRepo(at: root.appendingPathComponent("other", isDirectory: true))
+        return (other, Workspace(title: "Other", path: other, tabs: [], env: [:], carry: []))
+    }
+
+    func test_workspaceArgumentWinsOverTheEntryHoldingTheShellsFolder() throws {
+        _ = makeWindow()
+        let caller = try startPane()
+        let (other, otherEntry) = try otherRepo()
+        configured = [entry, otherEntry]
+
+        let made = try result(
+            send(.worktreeCreate, ControlArgs(workspace: other.path, branch: "feat/x"), from: caller, in: repo),
+            as: WorktreeResult.self)
+
+        XCTAssertEqual(try WorktreeStore.list(in: other).map(\.path.path), [made.path])
+        XCTAssertTrue(try WorktreeStore.list(in: repo).isEmpty)
+    }
+
+    func test_removeByPathUsesThePathsRepoOverTheShellsFolder() throws {
+        _ = makeWindow()
+        let caller = try startPane()
+        let (other, otherEntry) = try otherRepo()
+        configured = [entry, otherEntry]
+        let worktree = try WorktreeStore.create(branch: "feat/x", in: repo)
+
+        _ = try result(
+            send(.worktreeRemove, ControlArgs(path: worktree.path.path), from: caller, in: other), as: NoPayload.self)
+
+        XCTAssertFalse(GitFixture.exists(worktree.path))
+    }
+
+    func test_twoEntriesHoldingTheShellsFolderEquallyAreAmbiguous() throws {
+        _ = makeWindow()
+        let caller = try startPane()
+        configured = [entry, Workspace(title: "Twin", path: repo, tabs: [], env: [:])]
+
+        let ambiguous = try error(send(.worktreeCreate, ControlArgs(branch: "feat/x"), from: caller, in: repo))
+
+        XCTAssertEqual(ambiguous.code, .ambiguous)
+        XCTAssertTrue(try WorktreeStore.list(in: repo).isEmpty)
+    }
+
+    func test_aLinkedWorktreesSubfolderReachesTheEntryOnTheSameSubfolderOfTheRepo() throws {
+        _ = makeWindow()
+        let caller = try startPane()
+        let package = repo.appendingPathComponent("packages/app", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        try GitFixture.write("app\n", to: package.appendingPathComponent("app.txt"))
+        try GitFixture.run(["add", "."], in: repo)
+        try GitFixture.run(["commit", "-m", "package"], in: repo)
+        configured = [entry, Workspace(title: "App", path: package, tabs: [], env: [:], carry: [])]
+        let worktree = try WorktreeStore.create(branch: "feat/a", in: repo)
+
+        let made = try result(
+            send(
+                .worktreeCreate, ControlArgs(branch: "feat/b"), from: caller,
+                in: worktree.path.appendingPathComponent("packages/app", isDirectory: true)),
+            as: WorktreeResult.self)
+
+        XCTAssertEqual(made.carry, WorktreeResult.Carry(carried: [], skipped: []))
+        XCTAssertEqual(try WorktreeStore.list(in: repo).compactMap(\.branch).sorted(), ["feat/a", "feat/b"])
+    }
+
     private func repoInOtherCase() throws -> URL {
         let other = repo.deletingLastPathComponent().appendingPathComponent("REPO", isDirectory: true)
         try XCTSkipUnless(GitFixture.exists(other), "the temporary folder's volume is case-sensitive")
@@ -232,6 +336,23 @@ final class ControlWorktreeTests: WindowTestCase {
             send(.worktreeCreate, ControlArgs(branch: "feat/x"), from: caller), as: WorktreeResult.self)
 
         XCTAssertEqual(made.carry, WorktreeResult.Carry(carried: [".env"], skipped: []))
+    }
+
+    func test_aShellFolderMatchesItsEntryWhateverEitherCaseIsSpelled() throws {
+        _ = makeWindow()
+        let caller = try startPane()
+        let other = try repoInOtherCase()
+
+        for (index, (entryFolder, shellFolder)) in [(repo!, other), (other, repo!)].enumerated() {
+            configured = [Workspace(title: "Repo", path: entryFolder, tabs: [], env: [:], carry: [".env"])]
+            let branch = "feat/\(index)"
+
+            let made = try result(
+                send(.worktreeCreate, ControlArgs(branch: branch), from: caller, in: shellFolder),
+                as: WorktreeResult.self)
+
+            XCTAssertEqual(made.carry, WorktreeResult.Carry(carried: [".env"], skipped: []))
+        }
     }
 
     func test_anOpenWorkspaceMatchesItsFolderWhateverItsCaseIsSpelled() throws {
