@@ -251,6 +251,20 @@ final class ControlWorktreeTests: WindowTestCase {
         return (other, Workspace(title: "Other", path: other, tabs: [], env: [:], carry: []))
     }
 
+    func test_workspaceArgumentWinsOverTheEntryHoldingTheShellsFolder() throws {
+        _ = makeWindow()
+        let caller = try startPane()
+        let (other, otherEntry) = try otherRepo()
+        configured = [entry, otherEntry]
+
+        let made = try result(
+            send(.worktreeCreate, ControlArgs(workspace: other.path, branch: "feat/x"), from: caller, in: repo),
+            as: WorktreeResult.self)
+
+        XCTAssertEqual(try WorktreeStore.list(in: other).map(\.path.path), [made.path])
+        XCTAssertTrue(try WorktreeStore.list(in: repo).isEmpty)
+    }
+
     func test_removeByPathUsesThePathsRepoOverTheShellsFolder() throws {
         _ = makeWindow()
         let caller = try startPane()
@@ -322,6 +336,23 @@ final class ControlWorktreeTests: WindowTestCase {
             send(.worktreeCreate, ControlArgs(branch: "feat/x"), from: caller), as: WorktreeResult.self)
 
         XCTAssertEqual(made.carry, WorktreeResult.Carry(carried: [".env"], skipped: []))
+    }
+
+    func test_aShellFolderMatchesItsEntryWhateverEitherCaseIsSpelled() throws {
+        _ = makeWindow()
+        let caller = try startPane()
+        let other = try repoInOtherCase()
+
+        for (index, (entryFolder, shellFolder)) in [(repo!, other), (other, repo!)].enumerated() {
+            configured = [Workspace(title: "Repo", path: entryFolder, tabs: [], env: [:], carry: [".env"])]
+            let branch = "feat/\(index)"
+
+            let made = try result(
+                send(.worktreeCreate, ControlArgs(branch: branch), from: caller, in: shellFolder),
+                as: WorktreeResult.self)
+
+            XCTAssertEqual(made.carry, WorktreeResult.Carry(carried: [".env"], skipped: []))
+        }
     }
 
     func test_anOpenWorkspaceMatchesItsFolderWhateverItsCaseIsSpelled() throws {
