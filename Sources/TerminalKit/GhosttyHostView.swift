@@ -31,7 +31,7 @@ final class GhosttyHostView: NSView {
 
     var keyTextAccumulator: [String]?
 
-    var accessibilityContentsCache: (value: String, fetchedAt: ContinuousClock.Instant)?
+    var accessibilitySnapshotCache: (snapshot: AccessibilityTextSnapshot, fetchedAt: ContinuousClock.Instant)?
 
     override var acceptsFirstResponder: Bool { true }
 

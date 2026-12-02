@@ -9,9 +9,9 @@ extension GhosttyHostView {
 
     override func accessibilityHelp() -> String? { "Terminal content area" }
 
-    override func accessibilityValue() -> Any? { screenContents() }
+    override func accessibilityValue() -> Any? { accessibilitySnapshot().value }
 
-    override func accessibilitySelectedTextRange() -> NSRange { selectedRange() }
+    override func accessibilitySelectedTextRange() -> NSRange { accessibilitySnapshot().selectedRange }
 
     override func accessibilitySelectedText() -> String? {
         guard let surfacePtr else { return nil }
@@ -23,24 +23,21 @@ extension GhosttyHostView {
         return selection.isEmpty ? nil : selection
     }
 
-    override func accessibilityNumberOfCharacters() -> Int {
-        (screenContents() as NSString).length
-    }
+    override func accessibilityNumberOfCharacters() -> Int { accessibilitySnapshot().length }
 
-    override func accessibilityVisibleCharacterRange() -> NSRange {
-        NSRange(location: 0, length: (screenContents() as NSString).length)
-    }
+    override func accessibilityVisibleCharacterRange() -> NSRange { accessibilitySnapshot().visibleRange }
 
     override func accessibilityLine(for index: Int) -> Int {
-        let contents = screenContents() as NSString
-        let clamped = min(max(index, 0), contents.length)
-        let prefix = contents.substring(to: clamped)
-        return prefix.unicodeScalars.lazy.filter(CharacterSet.newlines.contains).count
+        accessibilitySnapshot().line(containing: index)
+    }
+
+    override func accessibilityRange(forLine line: Int) -> NSRange {
+        accessibilitySnapshot().range(ofLine: line) ?? NSRange(location: NSNotFound, length: 0)
     }
 
     // Clients probe stale ranges up to NSNotFound, where `NSMaxRange` would overflow past the bounds check.
     override func accessibilityString(for range: NSRange) -> String? {
-        let contents = screenContents() as NSString
+        let contents = accessibilitySnapshot().value as NSString
         guard range.location >= 0, range.length >= 0,
             range.location <= contents.length,
             range.length <= contents.length - range.location
@@ -61,14 +58,17 @@ extension GhosttyHostView {
     }
 
     // Cached 500ms because VoiceOver asks value, count, range and line in one burst.
-    private func screenContents() -> String {
+    private func accessibilitySnapshot() -> AccessibilityTextSnapshot {
         let now = ContinuousClock.now
-        if let cache = accessibilityContentsCache, now - cache.fetchedAt < .milliseconds(500) {
-            return cache.value
+        let grid = owner?.grid
+        if let cache = accessibilitySnapshotCache, now - cache.fetchedAt < .milliseconds(500),
+            cache.snapshot.isCurrent(for: grid)
+        {
+            return cache.snapshot
         }
-        let contents = readScreenText() ?? ""
-        accessibilityContentsCache = (contents, now)
-        return contents
+        let snapshot = AccessibilityTextSnapshot(readScreenText() ?? "", grid: grid)
+        accessibilitySnapshotCache = (snapshot, now)
+        return snapshot
     }
 
     func readScreenText() -> String? {
