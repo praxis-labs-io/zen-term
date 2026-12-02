@@ -1,20 +1,32 @@
+diff --git i/include/ghostty.h w/include/ghostty.h
+index 2f419c7f1..693b3b037 100644
+--- i/include/ghostty.h
++++ w/include/ghostty.h
+@@ -1022,6 +1022,7 @@ typedef struct {
+   uint64_t total;
+   uint64_t offset;
+   uint64_t len;
++  bool resized;
+ } ghostty_action_scrollbar_s;
+ 
+ // apprt.Action.Key
 diff --git i/src/renderer/State.zig w/src/renderer/State.zig
-index 118422147..71072567c 100644
+index 118422147..9c20565bb 100644
 --- i/src/renderer/State.zig
 +++ w/src/renderer/State.zig
 @@ -33,6 +33,10 @@ preedit: ?Preedit = null,
  /// need about the mouse.
  mouse: Mouse = .{},
  
-+/// Set when the terminal resizes, so the next frame reports the
-+/// scrollbar even if the resize left it unchanged.
++/// Set when a resize changes the grid, so the next frame reports the
++/// scrollbar, marked resized, even if the resize left it unchanged.
 +resized: bool = false,
 +
  /// The number of threads currently waiting to acquire `mutex` via
  /// `lockDemand`. This is not protected by the mutex; it is read by
  /// hot lock/unlock loops (the IO parse thread) in `yieldToDemand` to
 diff --git i/src/renderer/generic.zig w/src/renderer/generic.zig
-index df70aa3c7..46d2aeda0 100644
+index df70aa3c7..aa8a4e71d 100644
 --- i/src/renderer/generic.zig
 +++ w/src/renderer/generic.zig
 @@ -1402,6 +1402,7 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
@@ -42,24 +54,68 @@ index df70aa3c7..46d2aeda0 100644
                      .overlay_features = overlay_features,
                  };
              };
-@@ -1667,7 +1671,7 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+@@ -1667,8 +1671,10 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
                  // The scrollbar is only emitted during draws so we also
                  // check the scrollbar cache here and update if needed.
                  // This is pretty fast.
 -                if (!self.scrollbar.eql(critical.scrollbar)) {
 +                if (critical.resized or !self.scrollbar.eql(critical.scrollbar)) {
++                    const unsent_resize = self.scrollbar_dirty and self.scrollbar.resized;
                      self.scrollbar = critical.scrollbar;
++                    self.scrollbar.resized = critical.resized or unsent_resize;
                      self.scrollbar_dirty = true;
                  }
+ 
+diff --git i/src/terminal/PageList.zig w/src/terminal/PageList.zig
+index 8a62b6f02..f7a8a7ec0 100644
+--- i/src/terminal/PageList.zig
++++ w/src/terminal/PageList.zig
+@@ -3822,6 +3822,10 @@ pub const Scrollbar = struct {
+     /// The length of the visible area. This is including the offset row.
+     len: usize,
+ 
++    /// True when the terminal resized since the last report, so a
++    /// change in this report is a rewrap rather than output.
++    resized: bool = false,
++
+     /// A zero-sized scrollable region.
+     pub const zero: Scrollbar = .{
+         .total = 0,
+@@ -3834,6 +3838,7 @@ pub const Scrollbar = struct {
+         total: u64,
+         offset: u64,
+         len: u64,
++        resized: bool,
+     };
+ 
+     pub fn cval(self: Scrollbar) C {
+@@ -3841,6 +3846,7 @@ pub const Scrollbar = struct {
+             .total = @intCast(self.total),
+             .offset = @intCast(self.offset),
+             .len = @intCast(self.len),
++            .resized = self.resized,
+         };
+     }
+ 
 diff --git i/src/termio/Termio.zig w/src/termio/Termio.zig
-index 49bd6e0cd..5b1d27edc 100644
+index 19b1a2024..726f463b4 100644
 --- i/src/termio/Termio.zig
 +++ w/src/termio/Termio.zig
-@@ -551,6 +551,7 @@ pub fn resize(
+@@ -539,6 +539,9 @@ pub fn resize(
+         // its redraw cannot be parsed against the old terminal dimensions.
+         try self.backend.resize(grid_size, size.terminal());
+ 
++        const grid_changed = self.terminal.cols != grid_size.columns or
++            self.terminal.rows != grid_size.rows;
++
+         // Update the size of our terminal state
+         try self.terminal.resize(
+             self.alloc,
+@@ -551,6 +554,7 @@ pub fn resize(
                  },
              },
          );
-+        self.renderer_state.resized = true;
++        if (grid_changed) self.renderer_state.resized = true;
  
          // If we have size reporting enabled we need to send a report.
          if (self.terminal.modes.get(.in_band_size_reports)) {

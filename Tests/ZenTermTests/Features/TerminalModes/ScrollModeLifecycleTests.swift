@@ -477,15 +477,13 @@ final class ScrollModeLifecycleTests: WindowTestCase {
     func test_aRewrapAtTheLiveEndIsNotReadAsOutput() throws {
         let controller = makeWindow()
         let surface = try XCTUnwrap(spawned.first)
-        surface.rows = (0..<200).map { "line \($0)" }
-        surface.recordingGrid.viewportTop = 176
+        surface.grid = nil
         controller.handle(.toggleScrollMode)
         surface.delegate?.surface(surface, scrollPositionDidChange: Self.position(offset: 176))
 
-        surface.cellMetrics = TerminalCellMetrics(columns: 60, rows: 24, cellWidth: 8, cellHeight: 16, gridInset: 2)
         surface.delegate?.surface(
             surface,
-            scrollPositionDidChange: TerminalScrollPosition(total: 203, offset: 179, viewport: 24))
+            scrollPositionDidChange: TerminalScrollPosition(total: 203, offset: 179, viewport: 24, resized: true))
 
         XCTAssertEqual(surface.scrolls, [], "the rewrap put those rows there; nothing pushed a screen")
     }
@@ -505,32 +503,30 @@ final class ScrollModeLifecycleTests: WindowTestCase {
         XCTAssertEqual(controller.scrollMode.cursor?.row, limit, "the walk stops at the cap, not the top")
     }
 
-    func test_outputBeforeTheTerminalTakesANewSizeIsStillHeld() throws {
+    func test_outputReportedBeforeTheTerminalTakesANewSizeIsStillHeld() throws {
         let controller = makeWindow()
         let surface = try XCTUnwrap(spawned.first)
-        surface.rows = (0..<200).map { "line \($0)" }
-        surface.recordingGrid.viewportTop = 176
+        surface.grid = nil
         controller.handle(.toggleScrollMode)
         surface.delegate?.surface(surface, scrollPositionDidChange: Self.position(offset: 176))
-        surface.recordingGrid.widthBeforeResize = 80
         surface.cellMetrics = TerminalCellMetrics(columns: 60, rows: 24, cellWidth: 11, cellHeight: 22, gridInset: 2)
 
         surface.delegate?.surface(
             surface,
             scrollPositionDidChange: TerminalScrollPosition(total: 203, offset: 179, viewport: 24))
 
-        XCTAssertEqual(surface.scrolls, [.lines(-3)], "the terminal is still 80 wide, so this is output")
+        XCTAssertEqual(surface.scrolls, [.lines(-3)], "the pane took a new size, but this report is output")
     }
 
     func test_outputAfterTheResizesOwnReportIsStillHeld() throws {
         let controller = makeWindow()
         let surface = try XCTUnwrap(spawned.first)
-        surface.rows = (0..<200).map { "line \($0)" }
-        surface.recordingGrid.viewportTop = 176
+        surface.grid = nil
         controller.handle(.toggleScrollMode)
         surface.delegate?.surface(surface, scrollPositionDidChange: Self.position(offset: 176))
-        surface.cellMetrics = TerminalCellMetrics(columns: 60, rows: 24, cellWidth: 8, cellHeight: 16, gridInset: 2)
-        surface.delegate?.surface(surface, scrollPositionDidChange: Self.position(offset: 176))
+        surface.delegate?.surface(
+            surface,
+            scrollPositionDidChange: TerminalScrollPosition(total: 200, offset: 176, viewport: 24, resized: true))
 
         surface.delegate?.surface(
             surface,

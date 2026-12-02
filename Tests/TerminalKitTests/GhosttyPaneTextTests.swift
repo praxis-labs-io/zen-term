@@ -142,8 +142,6 @@ private final class RecordingGrid: TerminalGrid {
     var viewportTop: Int { grid.viewportTop }
     var screenTop: Int { grid.screenTop }
     var showsAlternateScreen: Bool { grid.showsAlternateScreen }
-    var columns: Int { grid.columns }
-    var screenRows: Int { grid.screenRows }
     var cursorPoint: TerminalGridPoint? { grid.cursorPoint }
     var selectionBounds: ClosedRange<TerminalGridPoint>? { grid.selectionBounds }
 

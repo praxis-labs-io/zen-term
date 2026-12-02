@@ -19,7 +19,6 @@ final class ScrollModeController {
     var yankPasteboard: NSPasteboard = .general
 
     private var lastPosition: TerminalScrollPosition?
-    private var lastGridSize: GridSize?
 
     private var flashRange: ClosedRange<TerminalGridPoint>?
     private var flashLevel: CGFloat = 0
@@ -36,11 +35,6 @@ final class ScrollModeController {
 
     var onSearchWord: ((String) -> Void)?
 
-    private struct GridSize: Equatable {
-        var columns: Int
-        var rows: Int
-    }
-
     private var grid: TerminalGrid? { surface?.grid }
 
     func begin(surface: AnyObject & TerminalSurface, panel: TerminalModeHost) {
@@ -51,7 +45,6 @@ final class ScrollModeController {
         copied = nil
         showsCopied = false
         lastPosition = nil
-        lastGridSize = Self.gridSize(of: surface.grid)
         holdsViewport = false
         isActive = true
         Log.info("scroll mode entered", category: .panes)
@@ -88,7 +81,6 @@ final class ScrollModeController {
         }
         cursorMark = nil
         lastPosition = nil
-        lastGridSize = nil
         if holdsViewport { surface?.scroll(.bottom) }
         holdsViewport = false
         panel?.setScrollCursor(nil, readout: nil) { nil }
@@ -598,10 +590,6 @@ final class ScrollModeController {
         return point
     }
 
-    private static func gridSize(of grid: TerminalGrid?) -> GridSize? {
-        grid.map { GridSize(columns: $0.columns, rows: $0.screenRows) }
-    }
-
     /// A report trails the terminal, so a pull can land short while output streams; the next one pulls the rest.
     /// A view above the held one is the reader's own scroll, so it stands.
     private func holdViewport(against position: TerminalScrollPosition) -> Bool {
@@ -614,16 +602,12 @@ final class ScrollModeController {
         return true
     }
 
-    /// The terminal reports every resize it applies, so a size change between reports is a rewrap, not output.
     func report(position: TerminalScrollPosition, from s: AnyObject) {
         guard isActive, isDriving(s) else { return }
-        let size = Self.gridSize(of: grid)
-        let resized = lastGridSize != nil && size != lastGridSize
-        lastGridSize = size
-        if !resized, holdViewport(against: position) { return }
+        if !position.resized, holdViewport(against: position) { return }
         if let last = lastPosition, position.offset != last.offset { holdsViewport = false }
         lastPosition = position
-        if resized {
+        if position.resized {
             followResize()
         } else {
             keepCursorInView()

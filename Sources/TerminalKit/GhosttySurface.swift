@@ -660,7 +660,8 @@ public final class GhosttySurface: NSObject, TerminalSurface {
             delegate?.surface(
                 self,
                 scrollPositionDidChange: TerminalScrollPosition(
-                    total: Int(bar.total), offset: Int(bar.offset), viewport: Int(bar.len)))
+                    total: Int(bar.total), offset: Int(bar.offset), viewport: Int(bar.len),
+                    resized: bar.resized))
             return true
         case GHOSTTY_ACTION_START_SEARCH:
             let needle = action.action.start_search.needle.map { String(cString: $0) } ?? ""

@@ -108,8 +108,8 @@ the viewport's height, puts a mark on the selected match's start, made under the
 on the search thread, on `GHOSTTY_ACTION_SEARCH_SELECTED` for the receiver to own, and
 sends `GHOSTTY_ACTION_SELECTION_CHANGED` when a screen clear or a screen switch hides the
 selection. libghostty sends that action holding the terminal lock, so the surface relays it a
-turn later. `ghostty-resize-scroll-report.patch` sends a scrollbar report after every resize the
-terminal applies, including one that leaves the scrollbar unchanged.
+turn later. `ghostty-resize-scroll-report.patch` marks the first scrollbar report drawn after a
+resize that changes the grid as `resized`, and sends it even when the scrollbar is unchanged.
 
 **Never call `Bundle.module` in shippable code.** In a real `.app` it checks the
 bundle root and a build-machine path, then `fatalError`s, so it works on the build
@@ -836,10 +836,10 @@ Bundled themes carry an `nvim-colorscheme` key.
   so the grid origin cannot move on a pin bump.
 - **Live output does not move the screen.** A report where the buffer grew by exactly the
   viewport's move is pulled back, once per visit, because libghostty then pins a viewport
-  above the active area. Every resize the terminal applies sends a report, so a report where
-  `TerminalGrid`'s size changed is a rewrap, not output. The size comes from the grid, not
-  `cellMetrics`, which changes before libghostty's IO thread resizes the terminal. Entry seeds
-  the position from the grid so the first burst is held too.
+  above the active area. A report marked `resized` is a rewrap, not output. The flag rides in the
+  report because a report queued before a resize is handled after it, so no size read on the
+  main thread can classify it. Entry seeds the position from the grid so the first burst is held
+  too.
 - **Retractions:** the mode ends on pane focus change, float or card taking the keyboard,
   and window resign. Zoom refocuses with `focus(_:announces: false)` and must end the
   find field itself. The stand-down is lifted off the controller it was pushed at.

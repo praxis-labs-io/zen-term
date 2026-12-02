@@ -173,14 +173,14 @@ final class ScrollModeGridTests: WindowTestCase {
     func test_outputAfterAResizeThatRewrapsNothingIsStillHeld() throws {
         let (c, surface, grid) = try pane(
             running: "seq 1 100; echo READY; read go; seq 200 260; echo DONE", until: "READY")
-        try XCTUnwrap(surface.view as? GhosttyHostView).drawWhileOccludedForTesting()
+        try XCTUnwrap(surface.view as? GhosttyHostView).drawsWhileOccludedForTesting = true
         c.handle(.toggleScrollMode)
         let top = grid.viewportTop
-        let columns = grid.columns
+        let columns = grid.row(0)?.cells.count
 
         c.window.setContentSize(NSSize(width: 700, height: 600))
         c.window.contentView?.layoutSubtreeIfNeeded()
-        waitUntil(grid.columns != columns, "the terminal narrowed")
+        waitUntil(grid.row(0)?.cells.count != columns, "the terminal narrowed")
         RunLoop.current.run(until: Date().addingTimeInterval(0.3))
         XCTAssertEqual(grid.viewportTop, top, "premise: the short lines rewrap nothing")
         surface.paste("go")
