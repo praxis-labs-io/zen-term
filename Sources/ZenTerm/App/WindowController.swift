@@ -90,7 +90,6 @@ final class WindowController: NSObject {
     // Separate from `applyAppearance`: once a surface has an explicit size, libghostty stops applying config reloads to its font.
     func applySessionFontSize() {
         for surface in allTerminalSurfaces { surface.setFontSize(SessionFontSize.points) }
-        scrollMode.refreshGeometry()
     }
 
     private var allTerminalSurfaces: [TerminalSurface] {

@@ -552,6 +552,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     public func scroll(_ command: TerminalScroll) {
         switch command {
         case .lines(let n): performBindingAction("scroll_page_lines:\(n)")
+        case .row(let n): performBindingAction("scroll_to_row:\(max(n, 0))")
         case .pageFraction(let f): performBindingAction("scroll_page_fractional:\(f)")
         case .top: performBindingAction("scroll_to_top")
         case .bottom: performBindingAction("scroll_to_bottom")
@@ -660,7 +661,8 @@ public final class GhosttySurface: NSObject, TerminalSurface {
             delegate?.surface(
                 self,
                 scrollPositionDidChange: TerminalScrollPosition(
-                    total: Int(bar.total), offset: Int(bar.offset), viewport: Int(bar.len)))
+                    total: Int(bar.total), offset: Int(bar.offset), viewport: Int(bar.len),
+                    resized: bar.resized))
             return true
         case GHOSTTY_ACTION_START_SEARCH:
             let needle = action.action.start_search.needle.map { String(cString: $0) } ?? ""

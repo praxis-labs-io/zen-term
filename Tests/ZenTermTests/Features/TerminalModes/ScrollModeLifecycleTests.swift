@@ -333,7 +333,7 @@ final class ScrollModeLifecycleTests: WindowTestCase {
             surface,
             scrollPositionDidChange: TerminalScrollPosition(total: 203, offset: 179, viewport: 24))
 
-        XCTAssertEqual(surface.scrolls, [.lines(-3)], "the three rows the output pushed")
+        XCTAssertEqual(surface.scrolls, [.row(176)], "the three rows the output pushed")
     }
 
     func test_aPullThatLandsShortDuringABurstIsPulledTheRestOfTheWay() throws {
@@ -346,7 +346,7 @@ final class ScrollModeLifecycleTests: WindowTestCase {
         surface.delegate?.surface(
             surface,
             scrollPositionDidChange: TerminalScrollPosition(total: 203, offset: 179, viewport: 24))
-        XCTAssertEqual(surface.scrolls, [.lines(-3)], "precondition: the first push is held")
+        XCTAssertEqual(surface.scrolls, [.row(176)], "precondition: the first push is held")
 
         surface.rows = (0..<300).map { "line \($0)" }
         surface.recordingGrid.viewportTop = 230
@@ -354,7 +354,7 @@ final class ScrollModeLifecycleTests: WindowTestCase {
             surface,
             scrollPositionDidChange: TerminalScrollPosition(total: 300, offset: 230, viewport: 24))
 
-        XCTAssertEqual(surface.scrolls, [.lines(-3), .lines(-54)], "back to the held offset, not the report's")
+        XCTAssertEqual(surface.scrolls, [.row(176), .row(176)], "back to the held offset, not the report's")
         XCTAssertEqual(controller.scrollMode.cursor?.row, 180, "the cursor stays on its text, off the burst")
     }
 
@@ -375,7 +375,7 @@ final class ScrollModeLifecycleTests: WindowTestCase {
             surface,
             scrollPositionDidChange: TerminalScrollPosition(total: 210, offset: 100, viewport: 24))
 
-        XCTAssertEqual(surface.scrolls, [.lines(-3), .lines(-76)], "the reveal stands; nothing pulls it back")
+        XCTAssertEqual(surface.scrolls, [.row(176), .lines(-76)], "the reveal stands; nothing pulls it back")
         XCTAssertEqual(controller.scrollMode.cursor?.row, 100)
     }
 
@@ -388,7 +388,7 @@ final class ScrollModeLifecycleTests: WindowTestCase {
         surface.delegate?.surface(
             surface,
             scrollPositionDidChange: TerminalScrollPosition(total: 203, offset: 179, viewport: 24))
-        XCTAssertEqual(surface.scrolls, [.lines(-3)], "precondition: the first push is held")
+        XCTAssertEqual(surface.scrolls, [.row(176)], "precondition: the first push is held")
 
         surface.rows = (0..<210).map { "line \($0)" }
         surface.recordingGrid.viewportTop = 150
@@ -396,7 +396,7 @@ final class ScrollModeLifecycleTests: WindowTestCase {
             surface,
             scrollPositionDidChange: TerminalScrollPosition(total: 210, offset: 150, viewport: 24))
 
-        XCTAssertEqual(surface.scrolls, [.lines(-3)], "the reader's scroll up stands")
+        XCTAssertEqual(surface.scrolls, [.row(176)], "the reader's scroll up stands")
         XCTAssertEqual(controller.scrollMode.lastPositionForTesting?.offset, 150)
     }
 
@@ -436,7 +436,7 @@ final class ScrollModeLifecycleTests: WindowTestCase {
 
         controller.handle(.toggleScrollMode)
 
-        XCTAssertEqual(surface.scrolls, [.lines(-3), .bottom])
+        XCTAssertEqual(surface.scrolls, [.row(176), .bottom])
     }
 
     func test_leavingAScrolledBackReaderKeepsTheirPlace() throws {
@@ -471,7 +471,7 @@ final class ScrollModeLifecycleTests: WindowTestCase {
             scrollPositionDidChange: TerminalScrollPosition(total: 203, offset: 40, viewport: 24))
         controller.handle(.toggleScrollMode)
 
-        XCTAssertEqual(surface.scrolls, [.lines(-3)], "no `.bottom`: they are where they chose to be")
+        XCTAssertEqual(surface.scrolls, [.row(176)], "no `.bottom`: they are where they chose to be")
     }
 
     func test_aRewrapAtTheLiveEndIsNotReadAsOutput() throws {
@@ -481,10 +481,9 @@ final class ScrollModeLifecycleTests: WindowTestCase {
         controller.handle(.toggleScrollMode)
         surface.delegate?.surface(surface, scrollPositionDidChange: Self.position(offset: 176))
 
-        surface.cellMetrics = TerminalCellMetrics(columns: 60, rows: 24, cellWidth: 8, cellHeight: 16, gridInset: 2)
         surface.delegate?.surface(
             surface,
-            scrollPositionDidChange: TerminalScrollPosition(total: 203, offset: 179, viewport: 24))
+            scrollPositionDidChange: TerminalScrollPosition(total: 203, offset: 179, viewport: 24, resized: true))
 
         XCTAssertEqual(surface.scrolls, [], "the rewrap put those rows there; nothing pushed a screen")
     }
@@ -504,7 +503,7 @@ final class ScrollModeLifecycleTests: WindowTestCase {
         XCTAssertEqual(controller.scrollMode.cursor?.row, limit, "the walk stops at the cap, not the top")
     }
 
-    func test_outputAfterAFontStepIsStillHeld() throws {
+    func test_outputReportedBeforeTheTerminalTakesANewSizeIsStillHeld() throws {
         let controller = makeWindow()
         let surface = try XCTUnwrap(spawned.first)
         surface.grid = nil
@@ -512,12 +511,28 @@ final class ScrollModeLifecycleTests: WindowTestCase {
         surface.delegate?.surface(surface, scrollPositionDidChange: Self.position(offset: 176))
         surface.cellMetrics = TerminalCellMetrics(columns: 60, rows: 24, cellWidth: 11, cellHeight: 22, gridInset: 2)
 
-        controller.applySessionFontSize()
         surface.delegate?.surface(
             surface,
             scrollPositionDidChange: TerminalScrollPosition(total: 203, offset: 179, viewport: 24))
 
-        XCTAssertEqual(surface.scrolls, [.lines(-3)], "the step already took the new size, so this is output")
+        XCTAssertEqual(surface.scrolls, [.row(176)], "the pane took a new size, but this report is output")
+    }
+
+    func test_outputAfterTheResizesOwnReportIsStillHeld() throws {
+        let controller = makeWindow()
+        let surface = try XCTUnwrap(spawned.first)
+        surface.grid = nil
+        controller.handle(.toggleScrollMode)
+        surface.delegate?.surface(surface, scrollPositionDidChange: Self.position(offset: 176))
+        surface.delegate?.surface(
+            surface,
+            scrollPositionDidChange: TerminalScrollPosition(total: 200, offset: 176, viewport: 24, resized: true))
+
+        surface.delegate?.surface(
+            surface,
+            scrollPositionDidChange: TerminalScrollPosition(total: 203, offset: 179, viewport: 24))
+
+        XCTAssertEqual(surface.scrolls, [.row(176)], "the resize spent its report, so this is output")
     }
 
     func test_theModeRendersTheTerminalUnfocusedAndGivesItBackOnExit() throws {
