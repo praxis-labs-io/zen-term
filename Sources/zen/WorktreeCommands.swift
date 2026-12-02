@@ -10,11 +10,6 @@ struct WorktreeCommands: ParsableCommand {
     // A create copies the carry and a remove deletes a folder, either of which outlasts the usual wait on a big checkout.
     static let gitReplyTimeout = time_t(ControlWire.longestReplyWait)
 
-    enum Base: String, ExpressibleByArgument, CaseIterable {
-        case defaultBranch = "default"
-        case current
-    }
-
     struct List: ParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Print the worktrees of a workspace's repo as JSON.")
 
@@ -46,8 +41,11 @@ struct WorktreeCommands: ParsableCommand {
             help: "A folder, ssh:<host>, or a title. By default, the workspace this folder is in, else this pane's.")
         var workspace: String?
 
-        @Option(help: "Where a new branch starts: the default branch, or what the workspace's checkout is on.")
-        var base: Base?
+        @Option(
+            help:
+                "Where a new branch starts: default, the default branch; current, what the workspace's checkout is on; or any branch or commit."
+        )
+        var base: String?
 
         @Flag(help: "Check out a branch that already exists.")
         var existing = false
@@ -72,7 +70,7 @@ struct WorktreeCommands: ParsableCommand {
         func args(in cwd: String) -> ControlArgs {
             ControlArgs(
                 workspace: workspace.map { CommandPath.workspace($0, in: cwd) }, focus: focus, branch: branch,
-                base: (base ?? .defaultBranch).rawValue, existing: existing, open: open || focus)
+                base: base ?? "default", existing: existing, open: open || focus)
         }
     }
 

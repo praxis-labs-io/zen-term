@@ -285,6 +285,37 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertNotEqual(worktree.head, try GitFixture.run(["rev-parse", "origin/main"], in: repo))
     }
 
+    func test_create_fromABranchAnotherWorktreeHasCheckedOut_stacksOnIt() throws {
+        let lower = try WorktreeStore.create(branch: "lower", in: repo)
+        try GitFixture.write("lower\n", to: lower.path.appendingPathComponent("tracked.txt"))
+        try GitFixture.run(["commit", "-qam", "on lower"], in: lower.path)
+
+        let upper = try WorktreeStore.create(branch: "upper", base: .ref("lower"), in: repo)
+
+        XCTAssertEqual(upper.head, try GitFixture.run(["rev-parse", "lower"], in: repo))
+        XCTAssertEqual(try GitFixture.run(["rev-parse", "--abbrev-ref", "HEAD"], in: lower.path), "lower")
+    }
+
+    func test_create_fromACommit_cutsTheBranchThere() throws {
+        let first = try GitFixture.run(["rev-parse", "main"], in: repo)
+        try GitFixture.write("later\n", to: repo.appendingPathComponent("tracked.txt"))
+        try GitFixture.run(["commit", "-qam", "later"], in: repo)
+
+        let worktree = try WorktreeStore.create(branch: "back", base: .ref(String(first.prefix(9))), in: repo)
+
+        XCTAssertEqual(worktree.head, first)
+    }
+
+    func test_create_fromABaseThatIsNotThere_refusesAndMakesNoBranch() throws {
+        for base in ["ghost", "-q"] {
+            XCTAssertThrowsError(try WorktreeStore.create(branch: "orphan", base: .ref(base), in: repo)) { error in
+                XCTAssertEqual(error as? WorktreeStore.WorktreeError, .baseNotThere(base))
+            }
+        }
+        XCTAssertFalse(try GitFixture.branches(in: repo).contains("orphan"))
+        XCTAssertEqual(try WorktreeStore.list(in: repo), [])
+    }
+
     func test_createOptions_nameTheRefsAndTheBranchesAlreadyTaken() throws {
         try GitFixture.run(["checkout", "-q", "-b", "side"], in: repo)
 

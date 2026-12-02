@@ -26,8 +26,8 @@ extension ControlResponder {
         switch request.args.base {
         case nil, "default": base = .defaultBranch
         case "current": base = .currentCheckout
-        case let other?:
-            return reply(.failure(ControlError(.badRequest, "base is default or current, not \(other).")))
+        case "": return reply(.failure(ControlError(.badRequest, "base is default, current, or a branch or commit.")))
+        case let ref?: base = .ref(ref)
         }
         let made: NewWorktreeOverlay.Request =
             request.args.existing == true ? .existingBranch(branch) : .newBranch(branch, base)

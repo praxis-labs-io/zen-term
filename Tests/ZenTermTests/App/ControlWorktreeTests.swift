@@ -180,6 +180,34 @@ final class ControlWorktreeTests: WindowTestCase {
         XCTAssertEqual(made.workspace?.worktree?.parent, repo.path)
     }
 
+    func test_createStacksOnABranchAnotherWorktreeHas() throws {
+        let c = makeWindow()
+        let caller = try repoPane(in: c)
+        let lower = try WorktreeStore.create(branch: "feat/lower", in: repo)
+        try GitFixture.write("lower\n", to: lower.path.appendingPathComponent("lower.txt"))
+        try GitFixture.run(["add", "lower.txt"], in: lower.path)
+        try GitFixture.run(["commit", "-qm", "on lower"], in: lower.path)
+
+        let made = try result(
+            send(.worktreeCreate, ControlArgs(branch: "feat/upper", base: "feat/lower"), from: caller),
+            as: WorktreeResult.self)
+
+        XCTAssertEqual(
+            try GitFixture.run(["rev-parse", "HEAD"], in: URL(fileURLWithPath: made.path)),
+            try GitFixture.run(["rev-parse", "feat/lower"], in: repo))
+    }
+
+    func test_createFromABaseThatIsNotThereFailsAndNamesIt() throws {
+        let c = makeWindow()
+        let caller = try repoPane(in: c)
+
+        let failure = try error(send(.worktreeCreate, ControlArgs(branch: "feat/x", base: "ghost"), from: caller))
+
+        XCTAssertEqual(failure.code, .failed)
+        XCTAssertEqual(failure.message, "ghost is not a branch or commit in this repository.")
+        XCTAssertEqual(try GitFixture.branches(in: repo), ["main"])
+    }
+
     func test_anInvalidBranchFailsWithTheStoresMessage_andCreatesNothing() throws {
         let c = makeWindow()
         let caller = try repoPane(in: c)

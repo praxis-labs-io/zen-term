@@ -28,6 +28,7 @@ enum WorktreeStore {
     enum Base: Equatable {
         case defaultBranch
         case currentCheckout
+        case ref(String)
     }
 
     enum Holder: Equatable {
@@ -39,6 +40,7 @@ enum WorktreeStore {
         case notARepo(URL)
         case unbornHead(URL)
         case invalidBranchName(String)
+        case baseNotThere(String)
         case branchExists(String)
         case branchNotThere(String)
         case branchInWorktree(String)
@@ -60,6 +62,8 @@ enum WorktreeStore {
                 return "\(url.lastPathComponent) has no commits yet, so there is nothing to branch from."
             case .invalidBranchName(let branch):
                 return "\(branch) is not a branch name git will take."
+            case .baseNotThere(let base):
+                return "\(base) is not a branch or commit in this repository."
             case .branchExists(let branch):
                 return "A branch named \(branch) already exists."
             case .branchNotThere(let branch):
@@ -465,7 +469,11 @@ enum WorktreeStore {
 
     /// Verifies `origin/HEAD`'s target: `symbolic-ref` succeeds even when that remote branch is gone.
     private static func resolveBase(_ base: Base, in repo: URL) throws -> String {
-        guard base == .defaultBranch else { return try verifiedHead(in: repo) }
+        switch base {
+        case .defaultBranch: break
+        case .currentCheckout: return try verifiedHead(in: repo)
+        case .ref(let ref): return try verifiedCommit(ref, in: repo)
+        }
         if let head = try? git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], in: repo),
             !head.isEmpty,
             (try? git(["rev-parse", "--verify", "--quiet", "\(head)^{commit}"], in: repo)) != nil
@@ -483,6 +491,14 @@ enum WorktreeStore {
             throw WorktreeError.unbornHead(repo)
         }
         return "HEAD"
+    }
+
+    /// Rejects a leading dash, which `rev-parse` reads as an option.
+    private static func verifiedCommit(_ ref: String, in repo: URL) throws -> String {
+        guard !ref.isEmpty, !ref.hasPrefix("-"),
+            (try? git(["rev-parse", "--verify", "--quiet", "\(ref)^{commit}"], in: repo)) != nil
+        else { throw WorktreeError.baseNotThere(ref) }
+        return ref
     }
 
     /// Rejects a leading dash: `refs/heads/-m` is valid, and `worktree add -b -m` renames the current branch.

@@ -621,7 +621,9 @@ workspace with no entry is `refused`, and so is a remote host's workspace, by it
 `args`: `branch` (required), `workspace`, `base`, `existing`, `open`, `focus`.
 
 Makes a worktree on a new branch cut from `base`: `default`, the default branch, unless
-`current` cuts it from what the workspace's checkout is on. `existing` checks out a branch
+`current` cuts it from what the workspace's checkout is on. Any other `base` is a branch or
+commit, one another worktree has checked out included, and one git can't find is `failed`.
+`default` and `current` always mean those, never a branch of that name. `existing` checks out a branch
 that already exists instead and ignores `base`. It copies the entry's `carry` into the
 worktree and opens nothing. `open` also opens a workspace there, nested under the
 workspace it was made from, in the window that has that workspace open, else the caller's
@@ -758,7 +760,7 @@ written; several are each quoted, so `-- sh -c 'sleep 1'` arrives as typed. A le
 `-h` prints the help, and `-- --help` runs `--help`. A pane argument,
 `zen wait`'s included, is a token when it is all digits and a name otherwise.
 `zen workspace new` takes `--title`, and `zen workspace rename <title>` takes the workspace
-as `--workspace`. `zen worktree create <branch>` takes `--base default|current` or `--existing`, not both, and
+as `--workspace`. `zen worktree create <branch>` takes `--base default|current|<branch or commit>` or `--existing`, not both, and
 opens a workspace on it only with `--open` or `--focus`.
 `zen worktree remove` takes a folder when it starts with `/`, `~` or `.`, and a branch
 otherwise. `zen` sends
