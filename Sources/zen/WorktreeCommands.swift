@@ -82,7 +82,7 @@ struct WorktreeCommands: ParsableCommand {
 
         @OptionGroup var connection: ConnectionOptions
 
-        @Argument(help: "Its folder (starting with /, ~ or .) or its branch.")
+        @Argument(help: "Its folder (starting with /, ~ or .), its branch, or its folder's name.")
         var worktree: String
 
         @Option(

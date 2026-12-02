@@ -536,6 +536,44 @@ final class ControlWorktreeTests: WindowTestCase {
         XCTAssertFalse(GitFixture.exists(worktree.path))
     }
 
+    func test_removeByFolderNameTakesTheWorktreeInThatFolder() throws {
+        let c = makeWindow()
+        let caller = try repoPane(in: c)
+        let worktree = try WorktreeStore.create(branch: "feat/x", in: repo)
+
+        _ = try result(send(.worktreeRemove, ControlArgs(branch: "feat-x"), from: caller), as: NoPayload.self)
+
+        XCTAssertFalse(GitFixture.exists(worktree.path))
+    }
+
+    func test_removeByNamePrefersTheBranchOverAnotherWorktreesFolder() throws {
+        let c = makeWindow()
+        let caller = try repoPane(in: c)
+        let onBranch = try WorktreeStore.create(branch: "feat-y", in: repo)
+        let inFolder = root.appendingPathComponent("elsewhere/feat-y", isDirectory: true)
+        try GitFixture.run(["worktree", "add", "-q", "-b", "other", inFolder.path], in: repo)
+
+        _ = try result(send(.worktreeRemove, ControlArgs(branch: "feat-y"), from: caller), as: NoPayload.self)
+
+        XCTAssertFalse(GitFixture.exists(onBranch.path))
+        XCTAssertTrue(GitFixture.exists(inFolder))
+    }
+
+    func test_removeByAFolderNameTwoWorktreesShareIsAmbiguous_andRemovesNothing() throws {
+        let c = makeWindow()
+        let caller = try repoPane(in: c)
+        let ours = try WorktreeStore.create(branch: "feat/x", in: repo)
+        let twin = root.appendingPathComponent("elsewhere/feat-x", isDirectory: true)
+        try GitFixture.run(["worktree", "add", "-q", "-b", "other", twin.path], in: repo)
+
+        let refused = try error(send(.worktreeRemove, ControlArgs(branch: "feat-x"), from: caller))
+
+        XCTAssertEqual(refused.code, .ambiguous)
+        XCTAssertTrue(refused.message.hasPrefix("feat-x names 2 worktrees: "), refused.message)
+        XCTAssertTrue(GitFixture.exists(ours.path))
+        XCTAssertTrue(GitFixture.exists(twin))
+    }
+
     func test_removeRefusesALockedWorktreeEvenWithForce() throws {
         let c = makeWindow()
         let caller = try repoPane(in: c)
@@ -557,5 +595,7 @@ final class ControlWorktreeTests: WindowTestCase {
         let missing = try error(send(.worktreeRemove, ControlArgs(branch: "feat/none"), from: caller))
 
         XCTAssertEqual(missing.code, .notFound)
+        XCTAssertTrue(
+            missing.message.hasSuffix("has no worktree on a branch or in a folder named feat/none."), missing.message)
     }
 }

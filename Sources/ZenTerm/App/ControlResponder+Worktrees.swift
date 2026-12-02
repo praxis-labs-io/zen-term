@@ -49,7 +49,7 @@ extension ControlResponder {
         switch (request.args.path, request.args.branch) {
         case (let path?, _) where path.hasPrefix("/"): target = .path(path)
         case (let path?, _): return reply(.failure(ControlError(.badRequest, "\(path) is not an absolute path.")))
-        case (nil, let branch?) where !branch.isEmpty: target = .branch(branch)
+        case (nil, let name?) where !name.isEmpty: target = .name(name)
         default: return reply(.failure(ControlError(.badRequest, "worktree.remove needs a worktree's path or branch.")))
         }
         let folder: URL? =
@@ -260,15 +260,21 @@ extension ControlResponder {
         } catch {
             return .failure(ControlError(.failed, error.localizedDescription))
         }
-        let match: Worktree?
+        let matches: [Worktree]
         switch target {
-        case .branch(let branch): match = listed.first { $0.branch == branch }
+        case .name(let name):
+            let onBranch = listed.filter { $0.branch == name }
+            matches = onBranch.isEmpty ? listed.filter { $0.path.lastPathComponent == name } : onBranch
         case .path(let path):
             let wanted = Self.resolvedFolder(URL(fileURLWithPath: path))
-            match = listed.first { Self.resolvedFolder($0.path) == wanted }
+            matches = listed.filter { Self.resolvedFolder($0.path) == wanted }
         }
-        guard let worktree = match else {
-            return .failure(ControlError(.notFound, "\(entry.title) has no worktree \(target.text)."))
+        guard matches.count < 2 else {
+            let folders = matches.map(\.path.path).joined(separator: ", ")
+            return .failure(ControlError(.ambiguous, "\(target.text) names \(matches.count) worktrees: \(folders)."))
+        }
+        guard let worktree = matches.first else {
+            return .failure(ControlError(.notFound, "\(entry.title) has no worktree \(target.missing)."))
         }
         return .success((worktree, WorktreeStore.state(at: worktree.path, countingLostCommits: true)))
     }
@@ -280,12 +286,18 @@ extension ControlResponder {
 
     enum WorktreeTarget {
         case path(String)
-        case branch(String)
+        case name(String)
 
         var text: String {
             switch self {
+            case .path(let text), .name(let text): return text
+            }
+        }
+
+        var missing: String {
+            switch self {
             case .path(let path): return "at \(path)"
-            case .branch(let branch): return "on \(branch)"
+            case .name(let name): return "on a branch or in a folder named \(name)"
             }
         }
     }
