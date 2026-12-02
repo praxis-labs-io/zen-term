@@ -246,6 +246,24 @@ final class ControlWorktreeTests: WindowTestCase {
         XCTAssertTrue(try WorktreeStore.list(in: repo).isEmpty)
     }
 
+    private func otherRepo() throws -> (URL, Workspace) {
+        let other = try GitFixture.makeRepo(at: root.appendingPathComponent("other", isDirectory: true))
+        return (other, Workspace(title: "Other", path: other, tabs: [], env: [:], carry: []))
+    }
+
+    func test_removeByPathUsesThePathsRepoOverTheShellsFolder() throws {
+        _ = makeWindow()
+        let caller = try startPane()
+        let (other, otherEntry) = try otherRepo()
+        configured = [entry, otherEntry]
+        let worktree = try WorktreeStore.create(branch: "feat/x", in: repo)
+
+        _ = try result(
+            send(.worktreeRemove, ControlArgs(path: worktree.path.path), from: caller, in: other), as: NoPayload.self)
+
+        XCTAssertFalse(GitFixture.exists(worktree.path))
+    }
+
     func test_twoEntriesHoldingTheShellsFolderEquallyAreAmbiguous() throws {
         _ = makeWindow()
         let caller = try startPane()

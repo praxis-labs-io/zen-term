@@ -52,7 +52,9 @@ extension ControlResponder {
         case (nil, let branch?) where !branch.isEmpty: target = .branch(branch)
         default: return reply(.failure(ControlError(.badRequest, "worktree.remove needs a worktree's path or branch.")))
         }
-        withWorktreeEntry(request, reply: reply) { entry in
+        let folder: URL? =
+            if case .path(let path) = target { URL(fileURLWithPath: path, isDirectory: true) } else { nil }
+        withWorktreeEntry(request, holding: folder, reply: reply) { entry in
             DispatchQueue.global(qos: .userInitiated).async {
                 let found = Self.find(target, in: entry)
                 DispatchQueue.main.async {
@@ -145,14 +147,15 @@ extension ControlResponder {
     }
 
     private func withWorktreeEntry(
-        _ request: ControlRequest, reply: @escaping (ControlReply) -> Void, then body: @escaping (Workspace) -> Void
+        _ request: ControlRequest, holding target: URL? = nil, reply: @escaping (ControlReply) -> Void,
+        then body: @escaping (Workspace) -> Void
     ) {
         let address: String
         switch worktreeParent(request) {
         case .success(let found): address = found
         case .failure(let error): return reply(.failure(error))
         }
-        let folder = request.args.workspace == nil ? callerShellFolder(request) : nil
+        let folder = request.args.workspace == nil ? target ?? callerShellFolder(request) : nil
         loadWorkspaces { entries in
             DispatchQueue.global(qos: .userInitiated).async {
                 let holders = folder.map { Self.entries(holding: $0, among: entries) } ?? []
