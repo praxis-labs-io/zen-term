@@ -210,7 +210,7 @@ enum WorktreeStore {
         guard isUsableBranchName(branch, in: repo) else { throw WorktreeError.invalidBranchName(branch) }
 
         let baseRef = try resolveBase(base, in: repo)
-        let base0ID = try git(["rev-parse", baseRef], in: repo)
+        let base0ID = try git(["rev-parse", "\(baseRef)^{commit}"], in: repo)
 
         #if DEBUG
             beforeClaimingForTesting?(repo)
@@ -493,12 +493,12 @@ enum WorktreeStore {
         return "HEAD"
     }
 
-    /// Rejects a leading dash, which `rev-parse` reads as an option.
+    /// Rejects a leading dash, which `rev-parse` reads as an option, and peels a tag: rollback matches the branch to a commit.
     private static func verifiedCommit(_ ref: String, in repo: URL) throws -> String {
         guard !ref.isEmpty, !ref.hasPrefix("-"),
-            (try? git(["rev-parse", "--verify", "--quiet", "\(ref)^{commit}"], in: repo)) != nil
+            let commit = try? git(["rev-parse", "--verify", "--quiet", "\(ref)^{commit}"], in: repo), !commit.isEmpty
         else { throw WorktreeError.baseNotThere(ref) }
-        return ref
+        return commit
     }
 
     /// Rejects a leading dash: `refs/heads/-m` is valid, and `worktree add -b -m` renames the current branch.

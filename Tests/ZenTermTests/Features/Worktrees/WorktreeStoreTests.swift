@@ -411,6 +411,23 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertEqual(try WorktreeStore.list(in: repo), [])
     }
 
+    func test_create_fromAnAnnotatedTag_rollsTheBranchBackWhenTheFolderCannotBeMade() throws {
+        try GitFixture.run(["tag", "-a", "v1", "-m", "v1"], in: repo)
+        let parent = WorktreeStore.root.appendingPathComponent(
+            WorktreeStore.directoryName(for: repo), isDirectory: true)
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: parent.path)
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o700], ofItemAtPath: parent.path)
+        }
+
+        XCTAssertThrowsError(try WorktreeStore.create(branch: "tagged", base: .ref("v1"), in: repo)) { error in
+            XCTAssertNotNil(error as? CocoaError, "\(error)")
+        }
+        XCTAssertEqual(try GitFixture.branches(in: repo), ["main"])
+    }
+
     func test_create_throwsWhenTheRepoHasNoCommits() throws {
         let empty = try GitFixture.makeEmptyRepo(at: root.appendingPathComponent("empty"))
 
