@@ -36,21 +36,27 @@ final class OutputWatch {
             else { return false }
             settled = text
         }
-        let kept = alternate ? spots.filter { !$0.alternate } : []
-        spots = kept + [Spot(mark: mark, counted: count(screen), alternate: alternate)]
+        let primary = alternate ? spots.first { !$0.alternate } ?? resumeSpot(grid) : nil
+        spots = (primary.map { [$0] } ?? []) + [Spot(mark: mark, counted: count(screen), alternate: alternate)]
         return count(settled) + count(screen) > counted
     }
 
-    // A screen with no spot counts only new text on the primary, whose scrollback predates it, and all of a fresh alternate.
+    // A screen with no spot counts all of a fresh alternate or a pane that started blank, and only new text on the primary.
     private func baseline(screenTop: Int, alternate: Bool) -> (row: Int, counted: Int) {
         guard !spots.isEmpty else { return startsBlank ? (0, 0) : (screenTop, .max) }
         guard let spot = spots.first(where: { $0.alternate == alternate }) else {
-            return alternate ? (0, 0) : (screenTop, .max)
+            return alternate || startsBlank ? (0, 0) : (screenTop, .max)
         }
         switch spot.mark.place {
         case .at(let point): return (point.row, spot.counted)
         case .aside, .gone: return alternate ? (0, 0) : (0, spot.counted)
         }
+    }
+
+    // Under a full-screen program, the primary screen's new output starts at its cursor, below what it showed before.
+    private func resumeSpot(_ grid: TerminalGrid) -> Spot? {
+        guard !startsBlank, let mark = grid.markPrimaryCursor() else { return nil }
+        return Spot(mark: mark, counted: 0, alternate: false)
     }
 
     private func lineStart(_ grid: TerminalGrid, at row: Int) -> Int? {

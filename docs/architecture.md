@@ -18,7 +18,8 @@ top row of the screen showing (`screenTop`, which stays put while the viewport s
 whether that is the alternate screen (`showsAlternateScreen`), and the selection, which it can also set. A point's row counts from the oldest scrollback row, so it
 renumbers when the scrollback drops rows: it is good for one read. Anything kept is a
 `TerminalGridMark`, which follows its cell through output and reflow and reads `.gone` once the
-scrollback drops it.
+scrollback drops it. `markPrimaryCursor` marks where the primary screen's output resumes after a
+full-screen program exits.
 
 Types that travel with it: `TerminalSurfaceConfig`, `TerminalSurfaceDelegate` (events
 out, defaulted to no-ops), `TerminalTheme`, `TerminalBehavior`.
@@ -748,7 +749,7 @@ feeds it the 7501 status leaving `working`, the OSC 133 finish and the surface's
 `pane.send` a message for the caller with its sender, which answers only a wait on that sender or on children it is
 one of. libghostty reports no output, so output and a job's exit
 without OSC 133 are checked on a timer while a wait holds: the text from a grid mark, kept per screen, at the screen
-the last check read down to the bottom row (`OutputWatch`), and the foreground group returning to the shell (`ForegroundGroup`). A task or message sent with `enter` drops a grid mark at the start of the cursor's row, one per pane and replaced by the
+the last check read down to the bottom row, or from the primary screen's cursor for a wait begun under a full-screen program (`OutputWatch`), and the foreground group returning to the shell (`ForegroundGroup`). A task or message sent with `enter` drops a grid mark at the start of the cursor's row, one per pane and replaced by the
 next (`TaskMarks`), which `pane.read` with `since` reads from. The
 connection's thread checks for a hangup while it waits and drops the hold. A hangup is the write
 side's EOF (`kqueue`), since a read EOF and `POLLHUP` both fire on a client's `shutdown(SHUT_WR)`.

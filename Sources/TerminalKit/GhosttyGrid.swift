@@ -67,9 +67,17 @@ final class GhosttyGrid: TerminalGrid {
     }
 
     func mark(_ point: TerminalGridPoint) -> TerminalGridMark? {
-        guard let surfacePtr, let at = Self.screenPoint(point),
-            let pointer = ghostty_surface_mark_new(surfacePtr, at)
-        else { return nil }
+        guard let surfacePtr, let at = Self.screenPoint(point) else { return nil }
+        return track(ghostty_surface_mark_new(surfacePtr, at))
+    }
+
+    func markPrimaryCursor() -> TerminalGridMark? {
+        guard let surfacePtr else { return nil }
+        return track(ghostty_surface_mark_primary_cursor(surfacePtr))
+    }
+
+    private func track(_ pointer: ghostty_mark_t?) -> TerminalGridMark? {
+        guard let pointer else { return nil }
         let handle = Handle(pointer)
         let key = ObjectIdentifier(handle)
         handles[key] = handle

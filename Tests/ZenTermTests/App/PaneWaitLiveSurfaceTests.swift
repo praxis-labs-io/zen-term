@@ -171,6 +171,18 @@ final class PaneWaitLiveSurfaceTests: WindowTestCase {
         XCTAssertEqual(try result(answer).reason, .exited)
     }
 
+    func test_aWaitBegunUnderAFullScreenProgramAnswersOnTextPrintedAsTheProgramExits() throws {
+        let (surface, token) = try shellPane()
+        run("echo zen-exit-$((40+2))", in: surface)
+        waitUntil((surface.activeScreenText ?? "").contains("zen-exit-42"), "the old text", timeout: 10)
+        waitUntil(atPrompt(surface), "the prompt after it", timeout: 10)
+        run(#"printf '\033[?1049h'; sleep 1; printf '\033[?1049l'; echo zen-exit-$((40+2)); sleep 30"#, in: surface)
+        waitUntil(surface.grid?.showsAlternateScreen == true, "the alternate screen", timeout: 10)
+        let answer = wait(on: token, output: "zen-exit-42")
+
+        XCTAssertEqual(try result(answer).reason, .output)
+    }
+
     func test_readSinceTaskReturnsOnlyWhatThePanePrintedSinceTheTask() throws {
         let (surface, token) = try shellPane()
         run("echo zen-before-$((40+2))", in: surface)

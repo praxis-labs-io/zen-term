@@ -157,5 +157,7 @@ private final class RecordingGrid: TerminalGrid {
 
     func mark(_ point: TerminalGridPoint) -> TerminalGridMark? { grid.mark(point) }
 
+    func markPrimaryCursor() -> TerminalGridMark? { grid.markPrimaryCursor() }
+
     func setSelection(_ range: ClosedRange<TerminalGridPoint>?) { grid.setSelection(range) }
 }

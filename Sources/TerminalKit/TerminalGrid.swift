@@ -22,6 +22,9 @@ public protocol TerminalGrid: AnyObject {
     /// Nil when `point` is outside the grid.
     func mark(_ point: TerminalGridPoint) -> TerminalGridMark?
 
+    /// Marks the primary screen's cursor, where its output resumes once a full-screen program exits.
+    func markPrimaryCursor() -> TerminalGridMark?
+
     /// Selects `range` as a drag would, without copying it. Nil clears the selection.
     func setSelection(_ range: ClosedRange<TerminalGridPoint>?)
 }

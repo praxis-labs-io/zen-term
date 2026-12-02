@@ -39,6 +39,8 @@ final class RecordingGrid: TerminalGrid {
 
     var showsAlternateScreen = false
 
+    var primaryCursor: TerminalGridPoint?
+
     var droppedRows = 0
 
     private(set) var selectionBounds: ClosedRange<TerminalGridPoint>?
@@ -89,6 +91,8 @@ final class RecordingGrid: TerminalGrid {
                 return .at(TerminalGridPoint(row: point.row - dropped, column: point.column))
             }, release: { [weak self] in self?.liveMarks -= 1 })
     }
+
+    func markPrimaryCursor() -> TerminalGridMark? { primaryCursor.flatMap(mark) }
 
     func setSelection(_ range: ClosedRange<TerminalGridPoint>?) { selectionBounds = range }
 }
