@@ -257,7 +257,7 @@ final class GhosttyGridTests: XCTestCase {
     func test_theSelectedMarkStaysOnItsCopyWhileTheFullScrollbackDropsRows() throws {
         let (surface, grid) = try mounted(
             "seq 400000; for i in a b c d e f; do echo \"xx NEEDLE $i\"; done; read go; seq 3000; echo DONE")
-        waitFor(60) { self.rowIndex(grid, "xx NEEDLE f") != nil }
+        XCTAssertTrue(waitFor(60) { self.rowIndex(grid, "xx NEEDLE f") != nil }, "the output never finished")
         let mark = try selectedMark(surface, needle: "NEEDLE", total: 6)
         guard case .at(let before) = mark.place else { return XCTFail("the mark never landed") }
         let copy = try XCTUnwrap(text(of: grid.row(before.row)))
@@ -304,7 +304,8 @@ final class GhosttyGridTests: XCTestCase {
         surface.delegate = recorder
         defer { surface.delegate = nil }
         surface.search(needle)
-        waitFor(10) { recorder.searchTotal == total }
+        let counted = waitFor(10) { recorder.searchTotal == total }
+        XCTAssertTrue(counted, "the total stayed \(String(describing: recorder.searchTotal)), not \(total)")
         surface.stepSearch(.next)
         waitFor(5) { recorder.searchStart != nil }
         return try XCTUnwrap(recorder.searchStart, "no selection arrived")

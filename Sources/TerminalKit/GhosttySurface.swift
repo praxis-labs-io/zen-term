@@ -671,9 +671,8 @@ public final class GhosttySurface: NSObject, TerminalSurface {
             return true
         case GHOSTTY_ACTION_SEARCH_SELECTED:
             let selected = action.action.search_selected
-            delegate?.surface(
-                self, searchSelectionDidChange: Self.searchCount(selected.selected),
-                start: liveGrid.track(selected.start))
+            let start = liveGrid.track(selected.start)
+            delegate?.surface(self, searchSelectionDidChange: Self.searchCount(selected.selected), start: start)
             return true
         case GHOSTTY_ACTION_SELECTION_CHANGED:
             DispatchQueue.main.async { [weak self] in
