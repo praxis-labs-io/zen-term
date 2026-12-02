@@ -246,6 +246,17 @@ final class ControlWorktreeTests: WindowTestCase {
         XCTAssertTrue(try WorktreeStore.list(in: repo).isEmpty)
     }
 
+    func test_twoEntriesHoldingTheShellsFolderEquallyAreAmbiguous() throws {
+        _ = makeWindow()
+        let caller = try startPane()
+        configured = [entry, Workspace(title: "Twin", path: repo, tabs: [], env: [:])]
+
+        let ambiguous = try error(send(.worktreeCreate, ControlArgs(branch: "feat/x"), from: caller, in: repo))
+
+        XCTAssertEqual(ambiguous.code, .ambiguous)
+        XCTAssertTrue(try WorktreeStore.list(in: repo).isEmpty)
+    }
+
     private func repoInOtherCase() throws -> URL {
         let other = repo.deletingLastPathComponent().appendingPathComponent("REPO", isDirectory: true)
         try XCTSkipUnless(GitFixture.exists(other), "the temporary folder's volume is case-sensitive")

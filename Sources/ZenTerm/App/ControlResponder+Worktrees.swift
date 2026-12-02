@@ -152,14 +152,21 @@ extension ControlResponder {
         case .success(let found): address = found
         case .failure(let error): return reply(.failure(error))
         }
-        let shell = request.args.workspace == nil ? callerShellFolder(request) : nil
+        let folder = request.args.workspace == nil ? callerShellFolder(request) : nil
         loadWorkspaces { entries in
             DispatchQueue.global(qos: .userInitiated).async {
-                let holding = shell.flatMap { Self.entry(holding: $0, among: entries) }
+                let holders = folder.map { Self.entries(holding: $0, among: entries) } ?? []
                 DispatchQueue.main.async {
-                    if let holding { return body(holding) }
-                    respell(address, among: [entries.map(\.path)]) { address in
-                        pick(address, from: entries, reply: reply, then: body)
+                    switch holders.count {
+                    case 0:
+                        respell(address, among: [entries.map(\.path)]) { address in
+                            pick(address, from: entries, reply: reply, then: body)
+                        }
+                    case 1: body(holders[0])
+                    default:
+                        let path = folder?.path ?? address
+                        reply(
+                            .failure(ControlError(.ambiguous, "\(path) is in \(holders.count) configured workspaces.")))
                     }
                 }
             }
@@ -171,16 +178,15 @@ extension ControlResponder {
         return try? caller(request).get().pane?.cwd
     }
 
-    // Matched inside the folder's main checkout, so a linked worktree's folder reaches its repo's entry and an entry above the repo never claims it.
-    private nonisolated static func entry(holding folder: URL, among entries: [Workspace]) -> Workspace? {
-        let shell = resolvedFolder(folder)
+    // Matched inside the folder's main checkout, so a linked worktree's folder reaches its repo's entries and an entry above the repo never claims it.
+    private nonisolated static func entries(holding folder: URL, among entries: [Workspace]) -> [Workspace] {
+        let held = resolvedFolder(folder)
         let repo = resolvedFolder(WorktreeStore.mainCheckout(of: folder))
-        let anchor = isPath(shell, inside: repo) ? shell : repo
+        let anchor = isPath(held, inside: repo) ? held : repo
         let holders = entries.map { ($0, resolvedFolder($0.path)) }
             .filter { isPath($0.1, inside: repo) && isPath(anchor, inside: $0.1) }
-        guard let deepest = holders.map(\.1.count).max() else { return nil }
-        let matches = holders.filter { $0.1.count == deepest }
-        return matches.count == 1 ? matches[0].0 : nil
+        guard let deepest = holders.map(\.1.count).max() else { return [] }
+        return holders.filter { $0.1.count == deepest }.map(\.0)
     }
 
     private nonisolated static func isPath(_ path: String, inside folder: String) -> Bool {
