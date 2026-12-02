@@ -1,7 +1,7 @@
-diff --git i/include/ghostty.h w/include/ghostty.h
-index 9a12b9cad..3c99a2b6d 100644
---- i/include/ghostty.h
-+++ w/include/ghostty.h
+diff --git c/include/ghostty.h i/include/ghostty.h
+index 9a12b9cad..209dc761d 100644
+--- c/include/ghostty.h
++++ i/include/ghostty.h
 @@ -481,6 +481,54 @@ typedef struct {
    bool rectangle;
  } ghostty_selection_s;
@@ -57,17 +57,16 @@ index 9a12b9cad..3c99a2b6d 100644
  typedef struct {
    const char* key;
    const char* value;
-@@ -935,6 +983,9 @@ typedef struct {
+@@ -935,6 +983,8 @@ typedef struct {
  // apprt.action.SearchSelected
  typedef struct {
    ssize_t selected;
-+  bool has_start;
-+  uint32_t start_x;
-+  uint32_t start_y;
++  // Owned by the receiver: free it with ghostty_surface_mark_free.
++  ghostty_mark_t start;
  } ghostty_action_search_selected_s;
  
  // terminal.Scrollbar
-@@ -1240,6 +1291,17 @@ GHOSTTY_API bool ghostty_surface_read_text(ghostty_surface_t,
+@@ -1240,6 +1290,17 @@ GHOSTTY_API bool ghostty_surface_read_text(ghostty_surface_t,
                                                ghostty_selection_s,
                                                ghostty_text_s*);
  GHOSTTY_API void ghostty_surface_free_text(ghostty_surface_t, ghostty_text_s*);
@@ -85,17 +84,47 @@ index 9a12b9cad..3c99a2b6d 100644
  
  #ifdef __APPLE__
  GHOSTTY_API void ghostty_surface_set_display_id(ghostty_surface_t, uint32_t);
-diff --git i/src/Surface.zig w/src/Surface.zig
-index 369bb2399..350a4bb91 100644
---- i/src/Surface.zig
-+++ w/src/Surface.zig
-@@ -1234,7 +1234,15 @@ pub fn handleMessage(self: *Surface, msg: Message) !void {
-             _ = try self.rt_app.performAction(
+diff --git c/src/App.zig i/src/App.zig
+index 840dac6ec..9ab0e4803 100644
+--- c/src/App.zig
++++ i/src/App.zig
+@@ -525,10 +525,15 @@ fn surfaceMessage(self: *App, surface: *Surface, msg: apprt.surface.Message) !vo
+     // a simple linear search here.
+     if (self.hasSurface(surface)) {
+         try surface.handleMessage(msg);
++        return;
+     }
+ 
+     // Window was not found, it probably quit before we handled the message.
+-    // Not a problem.
++    // Not a problem, but a payload it owned must still be freed.
++    switch (msg) {
++        .search_selected => |v| if (v) |sel| if (sel.mark) |mark| mark.discard(),
++        else => {},
++    }
+ }
+ 
+ fn hasSurface(self: *const App, surface: *const Surface) bool {
+diff --git c/src/Surface.zig i/src/Surface.zig
+index 369bb2399..e3afde801 100644
+--- c/src/Surface.zig
++++ i/src/Surface.zig
+@@ -1231,10 +1231,23 @@ pub fn handleMessage(self: *Surface, msg: Message) !void {
+         },
+ 
+         .search_selected => |v| {
+-            _ = try self.rt_app.performAction(
++            const mark = if (v) |sel| sel.mark else null;
++            const handled = self.rt_app.performAction(
                  .{ .surface = self },
                  .search_selected,
 -                .{ .selected = v },
-+                if (v) |sel| .{ .selected = sel.idx, .start = sel.start } else .{ .selected = null },
-+            );
++                if (v) |sel| .{ .selected = sel.idx, .start = sel.mark } else .{ .selected = null },
++            ) catch |err| {
++                self.destroyMark(mark);
++                return err;
++            };
++            if (!handled) self.destroyMark(mark);
 +        },
 +
 +        .selection_changed => {
@@ -106,42 +135,92 @@ index 369bb2399..350a4bb91 100644
              );
          },
      }
-@@ -1482,6 +1490,22 @@ fn passwordInput(self: *Surface, v: bool) !void {
+@@ -1482,6 +1495,72 @@ fn passwordInput(self: *Surface, v: bool) !void {
      try self.queueRender();
  }
  
-+/// The screen point of a search match's start, or null once its page is gone.
++/// A screen cell that follows its content through output, scrolling and
++/// reflow. Create and destroy it with the renderer mutex held.
++pub const Mark = struct {
++    key: terminal.ScreenSet.Key,
++    generation: usize,
++    pin: *terminal.Pin,
++
++    /// Tracks `p` on the screen `key` names. Null if that screen is gone or
++    /// tracking fails.
++    pub fn create(
++        screens: *terminal.ScreenSet,
++        key: terminal.ScreenSet.Key,
++        p: terminal.Pin,
++    ) ?*Mark {
++        const screen = screens.get(key) orelse return null;
++        const mark = global.alloc().create(Mark) catch return null;
++        const tracked = screen.pages.trackPin(p) catch {
++            global.alloc().destroy(mark);
++            return null;
++        };
++        mark.* = .{
++            .key = key,
++            .generation = screens.generation(key),
++            .pin = tracked,
++        };
++        return mark;
++    }
++
++    pub fn destroy(self: *Mark, screens: *terminal.ScreenSet) void {
++        if (screens.get(self.key)) |screen| {
++            if (screens.generation(self.key) == self.generation) {
++                screen.pages.untrackPin(self.pin);
++            }
++        }
++        global.alloc().destroy(self);
++    }
++
++    /// Frees a mark whose terminal is gone, which took its pin with it.
++    pub fn discard(self: *Mark) void {
++        global.alloc().destroy(self);
++    }
++};
++
++/// A mark on a search match's first cell, or null once its page is gone.
 +/// Locks the renderer mutex: the search thread notifies without it.
-+fn searchMatchStart(
++fn searchMatchMark(
 +    self: *Surface,
 +    match: terminal.highlight.Flattened,
-+) ?terminal.point.Coordinate {
++) ?*Mark {
 +    self.renderer_state.mutex.lockUncancelable(global.io());
 +    defer self.renderer_state.mutex.unlock(global.io());
-+    const pages = &self.io.terminal.screens.active.pages;
++    const screens = &self.io.terminal.screens;
 +    const start = match.startPin();
-+    const pt = pages.pointFromPin(.screen, start) orelse return null;
++    _ = screens.active.pages.pointFromPin(.screen, start) orelse return null;
 +    if (start.node.serial != match.chunks.slice().items(.serial)[0]) return null;
 +    if (start.y >= start.node.rows()) return null;
-+    return pt.screen;
++    return Mark.create(screens, screens.active_key, start);
++}
++
++fn destroyMark(self: *Surface, mark: ?*Mark) void {
++    const m = mark orelse return;
++    self.renderer_state.mutex.lockUncancelable(global.io());
++    defer self.renderer_state.mutex.unlock(global.io());
++    m.destroy(&self.io.terminal.screens);
 +}
 +
  fn searchCallback(event: terminal.search.Thread.Event, ud: ?*anyopaque) void {
      // IMPORTANT: This function is run on the SEARCH THREAD! It is NOT SAFE
      // to access anything other than values that never change on the surface.
-@@ -1538,7 +1562,10 @@ fn searchCallback_(
+@@ -1538,7 +1617,10 @@ fn searchCallback_(
  
                  // Send the selected index to the surface mailbox
                  _ = self.surfaceMailbox().push(
 -                    .{ .search_selected = sel.idx },
 +                    .{ .search_selected = .{
 +                        .idx = sel.idx,
-+                        .start = self.searchMatchStart(sel.highlight),
++                        .mark = self.searchMatchMark(sel.highlight),
 +                    } },
                      .forever,
                  );
              } else {
-@@ -2448,7 +2475,7 @@ fn copySelectionToClipboards(
+@@ -2448,7 +2530,7 @@ fn copySelectionToClipboards(
  /// also copy per `copy_on_select`, use `setSelectionAndCopy`.
  ///
  /// This must be called with the renderer mutex held.
@@ -150,7 +229,7 @@ index 369bb2399..350a4bb91 100644
      // Compute the transition before `select` below, which untracks (frees)
      // the previous selection's tracked pins; reading them after would be a
      // use-after-free.
-@@ -2574,7 +2601,7 @@ pub fn setFontSize(self: *Surface, size: font.face.DesiredSize) !void {
+@@ -2574,7 +2656,7 @@ pub fn setFontSize(self: *Surface, size: font.face.DesiredSize) !void {
  /// This queues a render operation with the renderer thread. The render
  /// isn't guaranteed to happen immediately but it will happen as soon as
  /// practical.
@@ -159,38 +238,35 @@ index 369bb2399..350a4bb91 100644
      try self.renderer_thread.wakeup.notify();
  }
  
-diff --git i/src/apprt/action.zig w/src/apprt/action.zig
-index 708898e76..1329c395d 100644
---- i/src/apprt/action.zig
-+++ w/src/apprt/action.zig
-@@ -1058,15 +1058,23 @@ pub const SearchTotal = struct {
+diff --git c/src/apprt/action.zig i/src/apprt/action.zig
+index 708898e76..62a2ec867 100644
+--- c/src/apprt/action.zig
++++ i/src/apprt/action.zig
+@@ -1058,15 +1058,20 @@ pub const SearchTotal = struct {
  
  pub const SearchSelected = struct {
      selected: ?usize,
-+    /// The selected match's first cell as a screen point, when known.
-+    start: ?terminal.point.Coordinate = null,
++    /// A mark on the selected match's first cell, when known. The receiver
++    /// owns it and frees it with ghostty_surface_mark_free.
++    start: ?*CoreSurface.Mark = null,
  
      // Sync with: ghostty_action_search_selected_s
      pub const C = extern struct {
          selected: isize,
-+        has_start: bool,
-+        start_x: u32,
-+        start_y: u32,
++        start: ?*CoreSurface.Mark,
      };
  
      pub fn cval(self: SearchSelected) C {
          return .{
              .selected = if (self.selected) |s| @intCast(s) else -1,
-+            .has_start = self.start != null,
-+            .start_x = if (self.start) |p| p.x else 0,
-+            .start_y = if (self.start) |p| p.y else 0,
++            .start = self.start,
          };
      }
  };
-diff --git i/src/apprt/embedded.zig w/src/apprt/embedded.zig
-index 697f0a786..b16998b2f 100644
---- i/src/apprt/embedded.zig
-+++ w/src/apprt/embedded.zig
+diff --git c/src/apprt/embedded.zig i/src/apprt/embedded.zig
+index 697f0a786..761ae60e4 100644
+--- c/src/apprt/embedded.zig
++++ i/src/apprt/embedded.zig
 @@ -1643,8 +1643,14 @@ pub const CAPI = struct {
              };
  
@@ -208,17 +284,12 @@ index 697f0a786..b16998b2f 100644
  
              return switch (self.coord_tag) {
                  // Exact coordinates require a specific pin.
-@@ -1980,6 +1986,260 @@ pub const CAPI = struct {
+@@ -1980,6 +1986,230 @@ pub const CAPI = struct {
          ptr.deinit();
      }
  
-+    // ghostty_mark_t: a screen cell that follows its content through
-+    // output, scrolling and reflow.
-+    const Mark = struct {
-+        key: terminal.ScreenSet.Key,
-+        generation: usize,
-+        pin: *terminal.Pin,
-+    };
++    // ghostty_mark_t
++    const Mark = CoreSurface.Mark;
 +
 +    // ghostty_mark_state_e
 +    const MarkState = enum(c_int) {
@@ -272,7 +343,7 @@ index 697f0a786..b16998b2f 100644
 +
 +        const screens = &core_surface.io.terminal.screens;
 +        const p = point.pin(screens.active) orelse return null;
-+        return trackMark(screens, screens.active_key, p);
++        return Mark.create(screens, screens.active_key, p);
 +    }
 +
 +    /// Tracks the primary screen's cursor cell, where its output resumes
@@ -285,26 +356,7 @@ index 697f0a786..b16998b2f 100644
 +
 +        const screens = &core_surface.io.terminal.screens;
 +        const primary = screens.get(.primary) orelse return null;
-+        return trackMark(screens, .primary, primary.cursor.page_pin.*);
-+    }
-+
-+    fn trackMark(
-+        screens: *terminal.ScreenSet,
-+        key: terminal.ScreenSet.Key,
-+        pin: terminal.Pin,
-+    ) ?*Mark {
-+        const screen = screens.get(key) orelse return null;
-+        const mark = global.alloc().create(Mark) catch return null;
-+        const tracked = screen.pages.trackPin(pin) catch {
-+            global.alloc().destroy(mark);
-+            return null;
-+        };
-+        mark.* = .{
-+            .key = key,
-+            .generation = screens.generation(key),
-+            .pin = tracked,
-+        };
-+        return mark;
++        return Mark.create(screens, .primary, primary.cursor.page_pin.*);
 +    }
 +
 +    /// Reads where a mark is now as a screen point. Pruned once its row
@@ -332,13 +384,7 @@ index 697f0a786..b16998b2f 100644
 +        core_surface.renderer_state.mutex.lockUncancelable(global.io());
 +        defer core_surface.renderer_state.mutex.unlock(global.io());
 +
-+        const screens = &core_surface.io.terminal.screens;
-+        if (screens.get(mark.key)) |screen| {
-+            if (screens.generation(mark.key) == mark.generation) {
-+                screen.pages.untrackPin(mark.pin);
-+            }
-+        }
-+        global.alloc().destroy(mark);
++        mark.destroy(&core_surface.io.terminal.screens);
 +    }
 +
 +    /// Reads one row of the active screen, `y` counted from the oldest
@@ -469,24 +515,24 @@ index 697f0a786..b16998b2f 100644
      /// Tell the surface that it needs to schedule a render
      export fn ghostty_surface_refresh(surface: *Surface) void {
          surface.refresh();
-diff --git i/src/apprt/surface.zig w/src/apprt/surface.zig
-index 3b1a04d8a..e9f64ba0d 100644
---- i/src/apprt/surface.zig
-+++ w/src/apprt/surface.zig
-@@ -11,6 +11,13 @@ const Config = @import("../config.zig").Config;
+diff --git c/src/apprt/surface.zig i/src/apprt/surface.zig
+index 3b1a04d8a..5f8c37696 100644
+--- c/src/apprt/surface.zig
++++ i/src/apprt/surface.zig
+@@ -10,6 +10,13 @@ const terminal = @import("../terminal/main.zig");
+ const Config = @import("../config.zig").Config;
  const MessageData = @import("../datastruct/main.zig").MessageData;
  
- /// The message types that can be sent to a single surface.
 +/// The selected search match, for `Message.search_selected`.
 +pub const SearchSelected = struct {
 +    idx: usize,
-+    /// The match's first cell as a screen point, or null if unknown.
-+    start: ?terminal.point.Coordinate = null,
++    /// A mark on the match's first cell, or null if unknown. The message owns it.
++    mark: ?*Surface.Mark = null,
 +};
 +
+ /// The message types that can be sent to a single surface.
  pub const Message = union(enum) {
      /// Represents a write request. Magic number comes from the max size
-     /// we want this union to be.
 @@ -155,7 +162,11 @@ pub const Message = union(enum) {
      search_total: ?usize,
  
@@ -500,10 +546,10 @@ index 3b1a04d8a..e9f64ba0d 100644
  
      /// Renderer pushed a new frame, redraw this surface.
      redraw,
-diff --git i/src/termio/Termio.zig w/src/termio/Termio.zig
+diff --git c/src/termio/Termio.zig i/src/termio/Termio.zig
 index 49bd6e0cd..19b1a2024 100644
---- i/src/termio/Termio.zig
-+++ w/src/termio/Termio.zig
+--- c/src/termio/Termio.zig
++++ i/src/termio/Termio.zig
 @@ -603,6 +603,11 @@ pub fn resetSynchronizedOutput(self: *Termio) void {
  
  /// Clear the screen.
@@ -524,10 +570,10 @@ index 49bd6e0cd..19b1a2024 100644
          self.terminal.screens.active.clearSelection();
  
          // Clear our scrollback
-diff --git i/src/termio/stream_handler.zig w/src/termio/stream_handler.zig
+diff --git c/src/termio/stream_handler.zig i/src/termio/stream_handler.zig
 index 0f1ee50f7..f5e49ef83 100644
---- i/src/termio/stream_handler.zig
-+++ w/src/termio/stream_handler.zig
+--- c/src/termio/stream_handler.zig
++++ i/src/termio/stream_handler.zig
 @@ -135,6 +135,20 @@ pub const StreamHandler = struct {
          // sending to it here would deadlock if the mailbox were full.
      }

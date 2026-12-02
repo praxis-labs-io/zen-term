@@ -186,7 +186,7 @@ extension PaneFloats: TerminalSurfaceDelegate {
     func surface(_ s: TerminalSurface, searchTotalDidChange total: Int?) {
         presenter?.surface(s, searchTotalDidChange: total)
     }
-    func surface(_ s: TerminalSurface, searchSelectionDidChange index: Int?, start: TerminalGridPoint?) {
+    func surface(_ s: TerminalSurface, searchSelectionDidChange index: Int?, start: TerminalGridMark?) {
         presenter?.surface(s, searchSelectionDidChange: index, start: start)
     }
     func surfaceSelectionDidChange(_ s: TerminalSurface) { presenter?.surfaceSelectionDidChange(s) }
