@@ -94,6 +94,18 @@ final class OutputWatchTests: XCTestCase {
         XCTAssertFalse(watch.sawNeedle(in: pane))
     }
 
+    func test_aNeedleWrappingOntoThePrimaryCursorsRowWhenAFullScreenProgramExitsIsAMatch() {
+        let pane = surface(["$ run", "server ", "rea"])
+        pane.recordingGrid.wrappingRows = [1]
+        pane.recordingGrid.primaryCursor = TerminalGridPoint(row: 2, column: 3)
+        pane.recordingGrid.showsAlternateScreen = true
+        pane.rows = ["vim", "", ""]
+        let watch = OutputWatch(needle: "server ready", surface: pane)
+        pane.recordingGrid.showsAlternateScreen = false
+        pane.rows = ["$ run", "server ", "ready"]
+        XCTAssertTrue(watch.sawNeedle(in: pane))
+    }
+
     func test_textAPaneStartingUnderAFullScreenProgramPrintsBeforeItExitsIsAMatch() {
         let pane = RecordingSurface()
         let watch = OutputWatch(needle: "ready", surface: pane)
