@@ -601,8 +601,12 @@ gets `{"reason":"no_children","children":[]}` at once. A request without `caller
 
 The worktrees of the workspace's repo, its main checkout left out. Every worktree command
 resolves the workspace to its entry in the workspaces file, read fresh, and a worktree
-workspace to the workspace it was made from. A workspace with no entry is `refused`, and so
-is a remote host's workspace, by its `ssh:<host>` address or as the caller's.
+workspace to the workspace it was made from. With no `workspace`, the shell's folder
+decides first: `caller.cwd`, else the caller pane's folder. The deepest entry inside that
+folder's repo that holds the folder wins, and a linked worktree's folder counts as its
+repo's main checkout. With no such entry it is the caller's workspace. A workspace with no
+entry is `refused`, and so is a remote host's workspace, by its `ssh:<host>` address or as
+the caller's.
 
 ```json
 {"worktrees":[{"path":"/Users/me/.zenterm/worktrees/zen-term-1a2b3c4d/feat-x","branch":"feat/x",

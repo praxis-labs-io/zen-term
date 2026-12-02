@@ -78,13 +78,12 @@ final class ControlWorktreeTests: WindowTestCase {
         return responder
     }
 
-    private func send(_ cmd: ControlCommand, _ args: ControlArgs = ControlArgs(), from pane: Int? = nil) throws
-        -> ControlReply
-    {
+    private func send(
+        _ cmd: ControlCommand, _ args: ControlArgs = ControlArgs(), from pane: Int? = nil, in folder: URL? = nil
+    ) throws -> ControlReply {
         var reply: ControlReply?
-        responder.respond(
-            to: ControlRequest(id: 1, cmd: cmd, args: args, caller: pane.map(ControlCaller.init(pane:)))
-        ) { reply = $0 }
+        let caller = pane.map { ControlCaller(pane: $0, cwd: folder?.path) }
+        responder.respond(to: ControlRequest(id: 1, cmd: cmd, args: args, caller: caller)) { reply = $0 }
         waitUntil(reply != nil, "\(cmd.rawValue) to answer", timeout: 15)
         return try XCTUnwrap(reply)
     }
@@ -203,6 +202,47 @@ final class ControlWorktreeTests: WindowTestCase {
 
         XCTAssertEqual(refused.code, .refused)
         XCTAssertNil(refused.details)
+        XCTAssertTrue(try WorktreeStore.list(in: repo).isEmpty)
+    }
+
+    private func startPane() throws -> Int {
+        try XCTUnwrap(spawned.first?.lastConfig?.environment["ZEN_PANE"].flatMap(Int.init))
+    }
+
+    func test_createFromAnUnconfiguredWorkspaceUsesTheEntryHoldingTheShellsFolder() throws {
+        let c = makeWindow()
+        let caller = try startPane()
+        let sub = repo.appendingPathComponent("Sources", isDirectory: true)
+        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+
+        let made = try result(
+            send(.worktreeCreate, ControlArgs(branch: "feat/x"), from: caller, in: sub), as: WorktreeResult.self)
+
+        XCTAssertEqual(names(in: c), [startFolderName])
+        XCTAssertEqual(made.carry, WorktreeResult.Carry(carried: [".env"], skipped: []))
+        XCTAssertEqual(try WorktreeStore.list(in: repo).map(\.path.path), [made.path])
+    }
+
+    func test_createFromALinkedWorktreesFolderUsesItsReposEntry() throws {
+        _ = makeWindow()
+        let caller = try startPane()
+        let worktree = try WorktreeStore.create(branch: "feat/a", in: repo)
+
+        _ = try result(
+            send(.worktreeCreate, ControlArgs(branch: "feat/b"), from: caller, in: worktree.path),
+            as: WorktreeResult.self)
+
+        XCTAssertEqual(try WorktreeStore.list(in: repo).compactMap(\.branch).sorted(), ["feat/a", "feat/b"])
+    }
+
+    func test_anEntryAboveTheShellsRepoDoesNotClaimIt() throws {
+        _ = makeWindow()
+        let caller = try startPane()
+        configured = [Workspace(title: "Root", path: root, tabs: [], env: [:])]
+
+        let refused = try error(send(.worktreeCreate, ControlArgs(branch: "feat/x"), from: caller, in: repo))
+
+        XCTAssertEqual(refused.code, .refused)
         XCTAssertTrue(try WorktreeStore.list(in: repo).isEmpty)
     }
 

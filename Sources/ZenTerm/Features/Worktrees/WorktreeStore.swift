@@ -403,7 +403,7 @@ enum WorktreeStore {
     }
 
     /// Git's first record, since a submodule's common dir sits inside `.git/modules`, not a checkout.
-    private static func mainCheckout(of repo: URL) -> URL {
+    static func mainCheckout(of repo: URL) -> URL {
         return (try? porcelain(in: repo)).flatMap(mainPath(in:)) ?? repo.standardizedFileURL
     }
 

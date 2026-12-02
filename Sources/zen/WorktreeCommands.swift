@@ -20,7 +20,8 @@ struct WorktreeCommands: ParsableCommand {
 
         @OptionGroup var connection: ConnectionOptions
 
-        @Option(help: "A folder, ssh:<host>, or a title. This pane's workspace by default.")
+        @Option(
+            help: "A folder, ssh:<host>, or a title. By default, the workspace this folder is in, else this pane's.")
         var workspace: String?
 
         func run() throws {
@@ -41,7 +42,8 @@ struct WorktreeCommands: ParsableCommand {
         @Argument(help: "The branch to make, or with --existing the branch to check out.")
         var branch: String
 
-        @Option(help: "A folder, ssh:<host>, or a title. This pane's workspace by default.")
+        @Option(
+            help: "A folder, ssh:<host>, or a title. By default, the workspace this folder is in, else this pane's.")
         var workspace: String?
 
         @Option(help: "Where a new branch starts: the default branch, or what the workspace's checkout is on.")
@@ -85,7 +87,8 @@ struct WorktreeCommands: ParsableCommand {
         @Argument(help: "Its folder (starting with /, ~ or .) or its branch.")
         var worktree: String
 
-        @Option(help: "A folder, ssh:<host>, or a title. This pane's workspace by default.")
+        @Option(
+            help: "A folder, ssh:<host>, or a title. By default, the workspace this folder is in, else this pane's.")
         var workspace: String?
 
         @Flag(help: "Remove it anyway.")
