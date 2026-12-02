@@ -37,6 +37,8 @@ final class RecordingGrid: TerminalGrid {
 
     var screenTop: Int { surface.scrollback.count }
 
+    var showsAlternateScreen = false
+
     var droppedRows = 0
 
     private(set) var selectionBounds: ClosedRange<TerminalGridPoint>?

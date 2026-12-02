@@ -5,6 +5,7 @@ final class OutputWatch {
     private struct Spot {
         let mark: TerminalGridMark
         let counted: Int
+        let alternate: Bool
     }
 
     let needle: String
@@ -22,7 +23,8 @@ final class OutputWatch {
     func sawNeedle(in surface: TerminalSurface?) -> Bool {
         guard let grid = surface?.grid, grid.rowCount > 0, let screenTop = lineStart(grid, at: grid.screenTop)
         else { return false }
-        let (start, counted) = baseline(screenTop: screenTop)
+        let alternate = grid.showsAlternateScreen
+        let (start, counted) = baseline(screenTop: screenTop, alternate: alternate)
         guard let mark = grid.mark(TerminalGridPoint(row: max(screenTop, start), column: 0)),
             case .at(let from) = mark.place, let end = grid.lastCell(of: grid.rowCount - 1),
             let screen = grid.text(from: from, to: end)
@@ -34,18 +36,21 @@ final class OutputWatch {
             else { return false }
             settled = text
         }
-        spots = spots.filter { $0.mark.place == .aside } + [Spot(mark: mark, counted: count(screen))]
+        let kept = alternate ? spots.filter { !$0.alternate } : []
+        spots = kept + [Spot(mark: mark, counted: count(screen), alternate: alternate)]
         return count(settled) + count(screen) > counted
     }
 
-    // A mark on the screen not showing keeps its place for when that screen returns, and the showing one starts fresh.
-    private func baseline(screenTop: Int) -> (row: Int, counted: Int) {
+    // A screen with no spot counts only new text on the primary, whose scrollback predates it, and all of a fresh alternate.
+    private func baseline(screenTop: Int, alternate: Bool) -> (row: Int, counted: Int) {
         guard !spots.isEmpty else { return startsBlank ? (0, 0) : (screenTop, .max) }
-        for spot in spots {
-            if case .at(let point) = spot.mark.place { return (point.row, spot.counted) }
+        guard let spot = spots.first(where: { $0.alternate == alternate }) else {
+            return alternate ? (0, 0) : (screenTop, .max)
         }
-        if spots.contains(where: { $0.mark.place == .aside }) { return (0, 0) }
-        return (0, spots.last?.counted ?? 0)
+        switch spot.mark.place {
+        case .at(let point): return (point.row, spot.counted)
+        case .aside, .gone: return alternate ? (0, 0) : (0, spot.counted)
+        }
     }
 
     private func lineStart(_ grid: TerminalGrid, at row: Int) -> Int? {

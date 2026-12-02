@@ -14,8 +14,8 @@ wrapped rows split) or as its last lines, scrollback included (`text(lastLines:)
 
 `grid` (`TerminalGrid`) reads the screen and scrollback as cells: rows with their wrap and
 prompt flags, text between two `TerminalGridPoint`s, the cursor, the viewport's top row, the
-top row of the screen showing (`screenTop`, which stays put while the viewport scrolls back) and
-the selection, which it can also set. A point's row counts from the oldest scrollback row, so it
+top row of the screen showing (`screenTop`, which stays put while the viewport scrolls back),
+whether that is the alternate screen (`showsAlternateScreen`), and the selection, which it can also set. A point's row counts from the oldest scrollback row, so it
 renumbers when the scrollback drops rows: it is good for one read. Anything kept is a
 `TerminalGridMark`, which follows its cell through output and reflow and reads `.gone` once the
 scrollback drops it.
@@ -747,7 +747,7 @@ app-wide since a caller and the pane it waits on can sit in different windows: `
 feeds it the 7501 status leaving `working`, the OSC 133 finish and the surface's release, and
 `pane.send` a message for the caller with its sender, which answers only a wait on that sender or on children it is
 one of. libghostty reports no output, so output and a job's exit
-without OSC 133 are checked on a timer while a wait holds: the text from a grid mark at the screen
+without OSC 133 are checked on a timer while a wait holds: the text from a grid mark, kept per screen, at the screen
 the last check read down to the bottom row (`OutputWatch`), and the foreground group returning to the shell (`ForegroundGroup`). A task or message sent with `enter` drops a grid mark at the start of the cursor's row, one per pane and replaced by the
 next (`TaskMarks`), which `pane.read` with `since` reads from. The
 connection's thread checks for a hangup while it waits and drops the hold. A hangup is the write

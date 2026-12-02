@@ -7,6 +7,8 @@ public protocol TerminalGrid: AnyObject {
     var viewportTop: Int { get }
     /// The first row of the screen showing, wherever the viewport is scrolled.
     var screenTop: Int { get }
+    /// True while a full-screen program shows the alternate screen, which has no scrollback.
+    var showsAlternateScreen: Bool { get }
     /// The terminal's own cursor.
     var cursorPoint: TerminalGridPoint? { get }
     /// The selection, whoever made it, or nil. A block selection reports its corners.
