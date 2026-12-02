@@ -28,6 +28,7 @@ enum WorktreeStore {
     enum Base: Equatable {
         case defaultBranch
         case currentCheckout
+        case ref(String)
     }
 
     enum Holder: Equatable {
@@ -39,9 +40,10 @@ enum WorktreeStore {
         case notARepo(URL)
         case unbornHead(URL)
         case invalidBranchName(String)
+        case baseNotThere(String)
         case branchExists(String)
         case branchNotThere(String)
-        case branchInWorktree(String)
+        case branchInWorktree(String, at: URL)
         case branchInMainCheckout(String, uncommitted: Int)
         case defaultBranchInWorktree(String, defaultBranch: String)
         case noFallbackBranch(String)
@@ -60,12 +62,14 @@ enum WorktreeStore {
                 return "\(url.lastPathComponent) has no commits yet, so there is nothing to branch from."
             case .invalidBranchName(let branch):
                 return "\(branch) is not a branch name git will take."
+            case .baseNotThere(let base):
+                return "\(base) is not a branch or commit in this repository."
             case .branchExists(let branch):
                 return "A branch named \(branch) already exists."
             case .branchNotThere(let branch):
                 return "\(branch) is no longer a branch in this repository."
-            case .branchInWorktree(let branch):
-                return "\(branch) already has a worktree."
+            case .branchInWorktree(let branch, let path):
+                return "\(branch) already has a worktree at \(path.path)."
             case .branchInMainCheckout(let branch, let uncommitted):
                 guard uncommitted > 0 else {
                     return "Your main checkout is on \(branch), and what it holds could not be read."
@@ -206,7 +210,7 @@ enum WorktreeStore {
         guard isUsableBranchName(branch, in: repo) else { throw WorktreeError.invalidBranchName(branch) }
 
         let baseRef = try resolveBase(base, in: repo)
-        let base0ID = try git(["rev-parse", baseRef], in: repo)
+        let base0ID = try git(["rev-parse", "\(baseRef)^{commit}"], in: repo)
 
         #if DEBUG
             beforeClaimingForTesting?(repo)
@@ -224,8 +228,8 @@ enum WorktreeStore {
 
         var move: CheckoutMove?
         switch holder(of: branch, in: repo) {
-        case .worktree:
-            throw WorktreeError.branchInWorktree(branch)
+        case .worktree(let path):
+            throw WorktreeError.branchInWorktree(branch, at: path)
         case .mainCheckout(let main):
             let uncommitted = state(at: main)?.uncommitted
             guard uncommitted == 0 else {
@@ -465,7 +469,11 @@ enum WorktreeStore {
 
     /// Verifies `origin/HEAD`'s target: `symbolic-ref` succeeds even when that remote branch is gone.
     private static func resolveBase(_ base: Base, in repo: URL) throws -> String {
-        guard base == .defaultBranch else { return try verifiedHead(in: repo) }
+        switch base {
+        case .defaultBranch: break
+        case .currentCheckout: return try verifiedHead(in: repo)
+        case .ref(let ref): return try verifiedCommit(ref, in: repo)
+        }
         if let head = try? git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], in: repo),
             !head.isEmpty,
             (try? git(["rev-parse", "--verify", "--quiet", "\(head)^{commit}"], in: repo)) != nil
@@ -483,6 +491,14 @@ enum WorktreeStore {
             throw WorktreeError.unbornHead(repo)
         }
         return "HEAD"
+    }
+
+    /// Rejects a leading dash, which `rev-parse` reads as an option, and peels a tag: rollback matches the branch to a commit.
+    private static func verifiedCommit(_ ref: String, in repo: URL) throws -> String {
+        guard !ref.isEmpty, !ref.hasPrefix("-"),
+            let commit = try? git(["rev-parse", "--verify", "--quiet", "\(ref)^{commit}"], in: repo), !commit.isEmpty
+        else { throw WorktreeError.baseNotThere(ref) }
+        return commit
     }
 
     /// Rejects a leading dash: `refs/heads/-m` is valid, and `worktree add -b -m` renames the current branch.

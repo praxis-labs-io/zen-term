@@ -1037,7 +1037,8 @@ workspace's entry fresh for the card. Settings does not list them.
 ### Creating
 
 `create` takes a `Base`: `.defaultBranch` (`origin/HEAD`, `origin/main`, then local
-`HEAD`) or `.currentCheckout`. `unbornHead` for a repo with no commits.
+`HEAD`), `.currentCheckout`, or `.ref`, verified as a commit and peeled to its id, else
+`baseNotThere`. `unbornHead` for a repo with no commits.
 
 - **Branch names are validated before any mutating command**, and a leading dash is
   rejected by hand (`check-ref-format` accepts `-m`).

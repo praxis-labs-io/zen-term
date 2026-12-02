@@ -180,6 +180,34 @@ final class ControlWorktreeTests: WindowTestCase {
         XCTAssertEqual(made.workspace?.worktree?.parent, repo.path)
     }
 
+    func test_createStacksOnABranchAnotherWorktreeHas() throws {
+        let c = makeWindow()
+        let caller = try repoPane(in: c)
+        let lower = try WorktreeStore.create(branch: "feat/lower", in: repo)
+        try GitFixture.write("lower\n", to: lower.path.appendingPathComponent("lower.txt"))
+        try GitFixture.run(["add", "lower.txt"], in: lower.path)
+        try GitFixture.run(["commit", "-qm", "on lower"], in: lower.path)
+
+        let made = try result(
+            send(.worktreeCreate, ControlArgs(branch: "feat/upper", base: "feat/lower"), from: caller),
+            as: WorktreeResult.self)
+
+        XCTAssertEqual(
+            try GitFixture.run(["rev-parse", "HEAD"], in: URL(fileURLWithPath: made.path)),
+            try GitFixture.run(["rev-parse", "feat/lower"], in: repo))
+    }
+
+    func test_createFromABaseThatIsNotThereFailsAndNamesIt() throws {
+        let c = makeWindow()
+        let caller = try repoPane(in: c)
+
+        let failure = try error(send(.worktreeCreate, ControlArgs(branch: "feat/x", base: "ghost"), from: caller))
+
+        XCTAssertEqual(failure.code, .failed)
+        XCTAssertEqual(failure.message, "ghost is not a branch or commit in this repository.")
+        XCTAssertEqual(try GitFixture.branches(in: repo), ["main"])
+    }
+
     func test_anInvalidBranchFailsWithTheStoresMessage_andCreatesNothing() throws {
         let c = makeWindow()
         let caller = try repoPane(in: c)
@@ -508,6 +536,44 @@ final class ControlWorktreeTests: WindowTestCase {
         XCTAssertFalse(GitFixture.exists(worktree.path))
     }
 
+    func test_removeByFolderNameTakesTheWorktreeInThatFolder() throws {
+        let c = makeWindow()
+        let caller = try repoPane(in: c)
+        let worktree = try WorktreeStore.create(branch: "feat/x", in: repo)
+
+        _ = try result(send(.worktreeRemove, ControlArgs(branch: "feat-x"), from: caller), as: NoPayload.self)
+
+        XCTAssertFalse(GitFixture.exists(worktree.path))
+    }
+
+    func test_removeByNamePrefersTheBranchOverAnotherWorktreesFolder() throws {
+        let c = makeWindow()
+        let caller = try repoPane(in: c)
+        let onBranch = try WorktreeStore.create(branch: "feat-y", in: repo)
+        let inFolder = root.appendingPathComponent("elsewhere/feat-y", isDirectory: true)
+        try GitFixture.run(["worktree", "add", "-q", "-b", "other", inFolder.path], in: repo)
+
+        _ = try result(send(.worktreeRemove, ControlArgs(branch: "feat-y"), from: caller), as: NoPayload.self)
+
+        XCTAssertFalse(GitFixture.exists(onBranch.path))
+        XCTAssertTrue(GitFixture.exists(inFolder))
+    }
+
+    func test_removeByAFolderNameTwoWorktreesShareIsAmbiguous_andRemovesNothing() throws {
+        let c = makeWindow()
+        let caller = try repoPane(in: c)
+        let ours = try WorktreeStore.create(branch: "feat/x", in: repo)
+        let twin = root.appendingPathComponent("elsewhere/feat-x", isDirectory: true)
+        try GitFixture.run(["worktree", "add", "-q", "-b", "other", twin.path], in: repo)
+
+        let refused = try error(send(.worktreeRemove, ControlArgs(branch: "feat-x"), from: caller))
+
+        XCTAssertEqual(refused.code, .ambiguous)
+        XCTAssertTrue(refused.message.hasPrefix("feat-x names 2 worktrees: "), refused.message)
+        XCTAssertTrue(GitFixture.exists(ours.path))
+        XCTAssertTrue(GitFixture.exists(twin))
+    }
+
     func test_removeRefusesALockedWorktreeEvenWithForce() throws {
         let c = makeWindow()
         let caller = try repoPane(in: c)
@@ -529,5 +595,7 @@ final class ControlWorktreeTests: WindowTestCase {
         let missing = try error(send(.worktreeRemove, ControlArgs(branch: "feat/none"), from: caller))
 
         XCTAssertEqual(missing.code, .notFound)
+        XCTAssertTrue(
+            missing.message.hasSuffix("has no worktree on a branch or in a folder named feat/none."), missing.message)
     }
 }
