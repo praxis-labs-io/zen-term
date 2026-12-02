@@ -14,7 +14,9 @@ final class RecordingGrid: TerminalGrid {
 
     private var lines: [String] { surface.scrollback + surface.rows }
 
-    private var columns: Int { widthBeforeResize ?? surface.cellMetrics?.columns ?? 80 }
+    var columns: Int { widthBeforeResize ?? surface.cellMetrics?.columns ?? 80 }
+
+    var screenRows: Int { surface.cellMetrics?.rows ?? 24 }
 
     private var movedViewportTop: Int?
     private var placedCursor: TerminalGridPoint?

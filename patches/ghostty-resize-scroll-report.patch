@@ -1,0 +1,65 @@
+diff --git i/src/renderer/State.zig w/src/renderer/State.zig
+index 118422147..71072567c 100644
+--- i/src/renderer/State.zig
++++ w/src/renderer/State.zig
+@@ -33,6 +33,10 @@ preedit: ?Preedit = null,
+ /// need about the mouse.
+ mouse: Mouse = .{},
+ 
++/// Set when the terminal resizes, so the next frame reports the
++/// scrollbar even if the resize left it unchanged.
++resized: bool = false,
++
+ /// The number of threads currently waiting to acquire `mutex` via
+ /// `lockDemand`. This is not protected by the mutex; it is read by
+ /// hot lock/unlock loops (the IO parse thread) in `yieldToDemand` to
+diff --git i/src/renderer/generic.zig w/src/renderer/generic.zig
+index df70aa3c7..46d2aeda0 100644
+--- i/src/renderer/generic.zig
++++ w/src/renderer/generic.zig
+@@ -1402,6 +1402,7 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+                 mouse: renderer.State.Mouse,
+                 preedit: ?renderer.State.Preedit,
+                 scrollbar: terminal.Scrollbar,
++                resized: bool,
+                 overlay_features: []const Overlay.Feature,
+             };
+ 
+@@ -1498,6 +1499,8 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+                 // can be expensive) and also makes it so we don't need another
+                 // cross-thread mailbox message within the IO path.
+                 const scrollbar = state.terminal.screens.active.pages.scrollbar();
++                const resized = state.resized;
++                state.resized = false;
+ 
+                 // Get our preedit state
+                 const preedit: ?renderer.State.Preedit = preedit: {
+@@ -1557,6 +1560,7 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+                     .mouse = state.mouse,
+                     .preedit = preedit,
+                     .scrollbar = scrollbar,
++                    .resized = resized,
+                     .overlay_features = overlay_features,
+                 };
+             };
+@@ -1667,7 +1671,7 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+                 // The scrollbar is only emitted during draws so we also
+                 // check the scrollbar cache here and update if needed.
+                 // This is pretty fast.
+-                if (!self.scrollbar.eql(critical.scrollbar)) {
++                if (critical.resized or !self.scrollbar.eql(critical.scrollbar)) {
+                     self.scrollbar = critical.scrollbar;
+                     self.scrollbar_dirty = true;
+                 }
+diff --git i/src/termio/Termio.zig w/src/termio/Termio.zig
+index 49bd6e0cd..5b1d27edc 100644
+--- i/src/termio/Termio.zig
++++ w/src/termio/Termio.zig
+@@ -551,6 +551,7 @@ pub fn resize(
+                 },
+             },
+         );
++        self.renderer_state.resized = true;
+ 
+         // If we have size reporting enabled we need to send a report.
+         if (self.terminal.modes.get(.in_band_size_reports)) {

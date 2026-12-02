@@ -9,6 +9,10 @@ public protocol TerminalGrid: AnyObject {
     var screenTop: Int { get }
     /// True while a full-screen program shows the alternate screen, which has no scrollback.
     var showsAlternateScreen: Bool { get }
+    /// The terminal's width in cells. It trails `TerminalSurface.cellMetrics` until the backend applies a resize.
+    var columns: Int { get }
+    /// The screen's height in rows, trailing `cellMetrics` the same way.
+    var screenRows: Int { get }
     /// The terminal's own cursor.
     var cursorPoint: TerminalGridPoint? { get }
     /// The selection, whoever made it, or nil. A block selection reports its corners.

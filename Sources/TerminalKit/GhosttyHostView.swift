@@ -144,6 +144,12 @@ final class GhosttyHostView: NSView {
         ghostty_surface_set_occlusion(surfacePtr, window?.occlusionState.contains(.visible) ?? false)
     }
 
+    // A test window never reports itself visible, and libghostty draws, and so sends scroll reports, only while visible.
+    func drawWhileOccludedForTesting() {
+        guard let surfacePtr else { return }
+        ghostty_surface_set_occlusion(surfacePtr, true)
+    }
+
     private func observeOcclusion() {
         guard occlusionObserver == nil else { return }
         occlusionObserver = NotificationCenter.default.addObserver(

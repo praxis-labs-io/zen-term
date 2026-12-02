@@ -30,6 +30,10 @@ final class GhosttyGrid: TerminalGrid {
 
     var showsAlternateScreen: Bool { state?.alternate_screen ?? false }
 
+    var columns: Int { state.map { Int($0.columns) } ?? 0 }
+
+    var screenRows: Int { state.map { Int($0.rows) } ?? 0 }
+
     var cursorPoint: TerminalGridPoint? { state.map { Self.point($0.cursor) } }
 
     var selectionBounds: ClosedRange<TerminalGridPoint>? {

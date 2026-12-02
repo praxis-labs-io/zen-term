@@ -51,7 +51,7 @@ final class ScrollModeController {
         copied = nil
         showsCopied = false
         lastPosition = nil
-        lastGridSize = Self.gridSize(of: surface)
+        lastGridSize = Self.gridSize(of: surface.grid)
         holdsViewport = false
         isActive = true
         Log.info("scroll mode entered", category: .panes)
@@ -96,17 +96,6 @@ final class ScrollModeController {
         surface = nil
         Log.info("scroll mode left", category: .panes)
         onActiveChanged?(false)
-    }
-
-    /// A font step changes the cell size without a resize report.
-    func refreshGeometry() {
-        guard isActive else { return }
-        let size = Self.gridSize(of: surface)
-        if size != lastGridSize {
-            lastGridSize = size
-            followResize()
-        }
-        refreshCursor()
     }
 
     private func followResize() {
@@ -609,8 +598,8 @@ final class ScrollModeController {
         return point
     }
 
-    private static func gridSize(of surface: TerminalSurface?) -> GridSize? {
-        surface?.cellMetrics.map { GridSize(columns: $0.columns, rows: $0.rows) }
+    private static func gridSize(of grid: TerminalGrid?) -> GridSize? {
+        grid.map { GridSize(columns: $0.columns, rows: $0.screenRows) }
     }
 
     /// A report trails the terminal, so a pull can land short while output streams; the next one pulls the rest.
@@ -625,10 +614,10 @@ final class ScrollModeController {
         return true
     }
 
-    /// A resize changes the grid's size before its report, which is how a rewrap is told from output.
+    /// The terminal reports every resize it applies, so a size change between reports is a rewrap, not output.
     func report(position: TerminalScrollPosition, from s: AnyObject) {
         guard isActive, isDriving(s) else { return }
-        let size = Self.gridSize(of: surface)
+        let size = Self.gridSize(of: grid)
         let resized = lastGridSize != nil && size != lastGridSize
         lastGridSize = size
         if !resized, holdViewport(against: position) { return }
