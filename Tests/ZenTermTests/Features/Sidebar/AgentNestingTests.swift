@@ -138,18 +138,18 @@ final class AgentNestingTests: WindowTestCase {
         XCTAssertEqual(items(c).map(\.id), [root.id, helper.id, process.id])
         XCTAssertEqual(items(c).map(\.role), [.agent, .helper, .process])
         let parentRow = try row(of: root, in: c)
-        XCTAssertFalse(parentRow.isNestedForTesting)
+        XCTAssertEqual(parentRow.nestingLevelForTesting, 0)
         XCTAssertEqual(parentRow.leadingProcessForTesting?.name, "Claude Code", "a top-level agent leads with its chip")
         XCTAssertNotNil(parentRow.processBadgeForTesting, "the row draws no chip for its agent")
         try assertInkCentered(parentRow)
         let helperRow = try row(of: helper, in: c)
-        XCTAssertTrue(helperRow.isNestedForTesting)
+        XCTAssertEqual(helperRow.nestingLevelForTesting, 1)
         XCTAssertEqual(helperRow.leadingProcessForTesting?.name, "Claude Code", "a helper leads with its agent's chip")
         XCTAssertEqual(helperRow.processBadgeForTesting?.process?.name, "Claude Code")
         XCTAssertTrue(helperRow.showsStateForTesting, "a helper agent shows its own state")
         XCTAssertEqual(helperRow.frame.height, ChromeMetrics.Height.control)
         let processRow = try row(of: process, in: c)
-        XCTAssertTrue(processRow.isNestedForTesting)
+        XCTAssertEqual(processRow.nestingLevelForTesting, 1)
         XCTAssertEqual(processRow.processBadgeForTesting?.process, .shell, "a process at its prompt shows the shell")
         XCTAssertFalse(processRow.showsStateForTesting, "a process row shows a state")
     }
@@ -355,7 +355,7 @@ final class AgentNestingTests: WindowTestCase {
 
         XCTAssertEqual(items(c).map(\.id), [root.id, shell.id, process.id])
         XCTAssertEqual(items(c).map(\.role), [.agent, .process, .process])
-        XCTAssertNil(try row(of: process, in: c).itemForTesting?.startedBy, "the shell is no agent to name")
+        XCTAssertEqual(rows(c).map(\.nestingLevelForTesting), [0, 1, 1], "a shell is no agent to nest under")
     }
 
     func test_whenTheParentAgentLeaves_itsHelperListsTopLevel_andItsProcessIsNotListed() throws {
@@ -467,19 +467,17 @@ final class AgentNestingTests: WindowTestCase {
         XCTAssertEqual(items(c).map(\.id), [root.id])
     }
 
-    func test_aHelpersHelperListsUnderTheTopAgent_namingTheHelperThatStartedIt() throws {
+    func test_whatAHelperStartsListsUnderThatHelper_oneLevelDeeper() throws {
         let c = makeWindow()
         let root = try rootAgent(c)
         let helper = try run("claude", from: root, in: c)
         report(.working, from: helper)
-        let grandchild = try run("htop", from: helper, in: c)
-        let helperTitle = try XCTUnwrap(try row(of: helper, in: c).itemForTesting?.summary)
+        let sibling = try run("htop", from: root, in: c)
+        let helpersProcess = try run("htop", from: helper, in: c)
+        let helpersHelper = try run("claude", from: helper, in: c)
 
-        XCTAssertEqual(items(c).map(\.id), [root.id, helper.id, grandchild.id])
-        let row = try row(of: grandchild, in: c)
-        XCTAssertEqual(row.itemForTesting?.role, .process)
-        XCTAssertEqual(row.itemForTesting?.startedBy, helperTitle)
-        XCTAssertEqual(row.tooltipForTesting, "Started by \(helperTitle)")
-        XCTAssertNil(try self.row(of: helper, in: c).itemForTesting?.startedBy, "its parent is the top agent")
+        XCTAssertEqual(items(c).map(\.id), [root.id, helper.id, helpersProcess.id, helpersHelper.id, sibling.id])
+        XCTAssertEqual(items(c).map(\.role), [.agent, .helper, .process, .helper, .process])
+        XCTAssertEqual(rows(c).map(\.nestingLevelForTesting), [0, 1, 2, 2, 1])
     }
 }

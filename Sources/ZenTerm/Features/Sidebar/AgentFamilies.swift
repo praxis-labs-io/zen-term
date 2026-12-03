@@ -1,6 +1,6 @@
 import Foundation
 
-// The Agents list's order: each agent, then every pane under it, most urgent family first.
+// The Agents list's order: each agent, then every pane under it as a tree, most urgent family first.
 enum AgentFamilies {
     struct Member {
         var item: SidebarAgentItem
@@ -16,31 +16,26 @@ enum AgentFamilies {
         let agentsByToken = Dictionary(
             members.filter(\.isAgent).compactMap { member in member.token.map { ($0, member) } },
             uniquingKeysWith: { first, _ in first })
-        var starters: [SurfaceID: Member] = [:]
-        var heads: [SurfaceID: SurfaceID] = [:]
+        var starters: [SurfaceID: SurfaceID] = [:]
+        var levels: [SurfaceID: Int] = [:]
         for member in members {
-            guard let lineage = startingAgents(of: member, in: agentsByToken, parents: parents), let head = lineage.last
-            else {
-                continue
-            }
-            starters[member.item.id] = lineage[0]
-            heads[member.item.id] = head.item.id
+            guard let lineage = startingAgents(of: member, in: agentsByToken, parents: parents) else { continue }
+            starters[member.item.id] = lineage[0].item.id
+            levels[member.item.id] = lineage.count
         }
-        heads = heads.filter { heads[$0.value] == nil }
-        let byHead = Dictionary(grouping: members.compactMap { member in heads[member.item.id].map { ($0, member) } }) {
+        let children = Dictionary(grouping: members.compactMap { member in starters[member.item.id].map { ($0, member) } }) {
             $0.0
-        }.mapValues { $0.map(\.1) }
-        let families = members.filter { $0.isAgent && heads[$0.item.id] == nil }.map { head in
-            [head] + (byHead[head.item.id] ?? []).sorted { $0.position.lexicographicallyPrecedes($1.position) }
+        }.mapValues { $0.map(\.1).sorted { $0.position.lexicographicallyPrecedes($1.position) } }
+        func subtree(_ member: Member) -> [Member] {
+            [member] + (children[member.item.id] ?? []).flatMap(subtree)
         }
+        let families = members.filter { $0.isAgent && starters[$0.item.id] == nil }.map(subtree)
         return families.sorted(by: precedes).flatMap { family in
             family.map { member in
                 var item = member.item
-                let nested = heads[item.id] != nil
-                item.role = member.isAgent ? (nested ? .helper : .agent) : .process
-                if let starter = starters[item.id], nested, starter.item.id != heads[item.id] {
-                    item.startedBy = starter.item.summary
-                }
+                let level = levels[item.id] ?? 0
+                item.role = member.isAgent ? (level > 0 ? .helper : .agent) : .process
+                item.level = level
                 return item
             }
         }

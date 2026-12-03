@@ -187,7 +187,7 @@ final class AgentPickerOverlay: PaletteOverlay {
             case .helper, .process:
                 return Content(
                     title: item.summary, titleSuffix: suffix, leading: .process(item.process), ink: .subtle,
-                    nesting: .underTitle)
+                    nesting: .underTitle(levels: item.level))
             }
         }
 
