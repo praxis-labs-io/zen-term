@@ -62,8 +62,20 @@ final class CollapsedUpdateButtonTests: WindowTestCase {
         appUpdate.downloading(fraction: 0.4)
         XCTAssertFalse(button(in: wc).isHidden, "downloading keeps it")
 
+        appUpdate.ready(reply: { _ in })
+        XCTAssertFalse(button(in: wc).isHidden, "ready keeps it")
+
         appUpdate.installed()
         XCTAssertTrue(button(in: wc).isHidden)
+    }
+
+    func test_later_putsTheButtonAway() throws {
+        let wc = try makeCollapsedWindow()
+        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
+
+        flow.later()
+
+        XCTAssertTrue(button(in: wc).isHidden, "Later clears the update, so the button goes with it")
     }
 
     func test_upToDate_showsNoButton() throws {
@@ -140,6 +152,8 @@ final class CollapsedUpdateButtonTests: WindowTestCase {
         appUpdate.found(critical, stage: .notDownloaded, reply: { _ in })
         XCTAssertEqual(button(in: wc).activityDotForTesting.state, .warning)
         XCTAssertEqual(button(in: wc).accessibilityValue() as? String, "Security update")
+        appUpdate.downloading(fraction: 0.4)
+        XCTAssertEqual(button(in: wc).activityDotForTesting.state, .warning, "a critical download stays critical")
 
         appUpdate.installed()
         appUpdate.found(critical, stage: .downloaded, reply: { _ in })
