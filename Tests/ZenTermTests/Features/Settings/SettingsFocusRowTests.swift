@@ -45,6 +45,12 @@ final class SettingsFocusRowTests: WindowTestCase {
         ]
     }
 
+    func test_settingsListRows_buildOnce() {
+        for (name, row) in rows {
+            XCTAssertEqual(row.buildsForTesting, 1, name)
+        }
+    }
+
     func test_settingsListRows_hoverAndFocusLikeTheNav() throws {
         let chrome = Theme.current.chrome
         for (name, made) in rows {

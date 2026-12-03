@@ -152,19 +152,21 @@ final class SettingsWorkspacesSection: SettingsSection {
 
 final class WorkspaceRow: SettingsFocusRow {
     let workspace: Workspace
-    private let gitBadge = NSImageView()
+    private let gitBadge: NSImageView
 
     init(workspace: Workspace) {
         self.workspace = workspace
+        let badge = NSImageView()
+        badge.image = IconCatalog.gitBadge()
+        badge.setAccessibilityLabel("Git repository")
+        badge.contentTintColor = Theme.current.chrome.ink(.faint)
+        badge.setContentHuggingPriority(.required, for: .horizontal)
+        gitBadge = badge
         super.init(
             Content(
                 title: workspace.title, subtitle: PathDisplay.abbreviatingHome(workspace.path.path),
-                subtitleTruncation: .byTruncatingMiddle))
-        gitBadge.image = IconCatalog.gitBadge()
-        gitBadge.setAccessibilityLabel("Git repository")
-        gitBadge.contentTintColor = Theme.current.chrome.ink(.faint)
-        gitBadge.setContentHuggingPriority(.required, for: .horizontal)
-        accessories = [gitBadge]
+                subtitleTruncation: .byTruncatingMiddle),
+            accessories: [badge])
         applyGitStatus()
     }
 

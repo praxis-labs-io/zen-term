@@ -151,8 +151,9 @@ class ListRow: ControlView, ThemeReapplying {
         return shortcut
     }
 
-    init(_ content: Content, onChoose: @escaping () -> Void) {
+    init(_ content: Content, accessories: [NSView] = [], onChoose: @escaping () -> Void) {
         self.content = content
+        self.accessoryViews = accessories
         self.onChoose = onChoose
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
@@ -208,7 +209,10 @@ class ListRow: ControlView, ThemeReapplying {
         setAccessibilitySelected(isCurrent || content.trailing == .check)
     }
 
+    private(set) var buildsForTesting = 0
+
     private func rebuild() {
+        buildsForTesting += 1
         let chrome = Theme.current.chrome
 
         let glyph = content.leading.map { leadingView($0, chrome) }
