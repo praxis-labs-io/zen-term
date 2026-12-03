@@ -35,7 +35,6 @@ final class AppButton: NSButton, HoverSuppressing {
     private var labelText: String
     private lazy var controlState = ControlState(
         host: self, hoverChanged: { [unowned self] in restyle() }, focusChanged: { [unowned self] in restyle() })
-    private let insetRing = CALayer()
 
     override var isEnabled: Bool {
         didSet { restyle() }
@@ -107,10 +106,6 @@ final class AppButton: NSButton, HoverSuppressing {
         isBordered = false
         wantsLayer = true
         layer?.cornerRadius = ChromeMetrics.Radius.control
-        insetRing.borderColor = NSColor.clear.cgColor
-        insetRing.borderWidth = ChromeMetrics.Border.width
-        insetRing.cornerRadius = ChromeMetrics.Radius.control - ChromeMetrics.Border.width
-        layer?.addSublayer(insetRing)
         setButtonType(.momentaryChange)
         cell.imageDimsWhenDisabled = false
         if let symbol {
@@ -185,10 +180,7 @@ final class AppButton: NSButton, HoverSuppressing {
 
     override func layout() {
         super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        insetRing.frame = bounds.insetBy(dx: ChromeMetrics.Border.width, dy: ChromeMetrics.Border.width)
-        CATransaction.commit()
+        controlState.layoutFocusRing()
     }
 
     var isHoverSuppressed: Bool { controlState.isHoverSuppressed }
@@ -208,13 +200,7 @@ final class AppButton: NSButton, HoverSuppressing {
         let chrome = Theme.current.chrome
         let (textColor, background) = isEnabled ? enabledColors(chrome) : disabledColors(chrome)
         controlState.easeFill(background)
-        let outlined = isEnabled && controlState.hasKeyboardFocus
-        let insetOutlined = outlined && variant == .primary
-        controlState.showFocusRing(outlined && !insetOutlined)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        insetRing.borderColor = (insetOutlined ? chrome.onAccent.nsColor : .clear).cgColor
-        CATransaction.commit()
+        controlState.showFocusRing(isEnabled && controlState.hasKeyboardFocus, onAccent: variant == .primary)
         if symbolName != nil {
             contentTintColor = textColor
         } else {
@@ -280,7 +266,7 @@ final class AppButton: NSButton, HoverSuppressing {
 
     @objc private func fire() { onTap() }
 
-    var insetRingForTesting: CALayer { insetRing }
+    var insetRingForTesting: CALayer? { controlState.accentRingForTesting }
 
     #if DEBUG
         func forceFocusForGallery() { controlState.setKeyboardFocus(true) }

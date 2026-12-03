@@ -175,7 +175,7 @@ final class SidebarNewWorktreeTests: WindowTestCase {
     }
 
     private func editWorkspace(from card: NewWorktreeOverlay, in c: WindowController) throws -> WorkspaceFormOverlay {
-        try button("Choose what to copy", in: card).onTap()
+        try button("Choose What to Copy", in: card).onTap()
         waitUntil(!modals(WorkspaceFormOverlay.self, in: c).isEmpty, "the workspace form to be presented")
         return try XCTUnwrap(modals(WorkspaceFormOverlay.self, in: c).first)
     }

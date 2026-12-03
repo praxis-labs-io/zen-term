@@ -125,7 +125,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         let heldIndex = selected
         let held = rows.indices.contains(heldIndex) ? rowIdentity(at: heldIndex) : nil
         applyFilter(query: currentQuery)
-        refreshRows(animated: animated)
+        if rows.indices.map(rowIdentity) != laidOutIdentities { refreshRows(animated: animated) }
         reselect(byIdentity: held, near: heldIndex)
         applyGitStatus()
     }
@@ -717,7 +717,15 @@ final class RepoPickerOverlay: PaletteOverlay {
         let label: String
         let state: State?
         private let statusPath: URL?
-        private let churnLabel = NSTextField(labelWithString: "")
+        private let churnLabel: NSTextField
+        private var shownStatus: GitStatus?
+        private(set) var statusRendersForTesting = 0
+
+        private struct GitStatus: Equatable {
+            var head: String?
+            var churn = GitChurn()
+            var removed: String?
+        }
 
         static func churnText(_ churn: GitChurn) -> NSAttributedString {
             let chrome = Theme.current.chrome
@@ -773,19 +781,19 @@ final class RepoPickerOverlay: PaletteOverlay {
             self.label = label
             self.state = state
             self.statusPath = statusPath
+            let churn = NSTextField(labelWithString: "")
+            churn.alignment = .right
+            churn.lineBreakMode = .byClipping
+            churn.maximumNumberOfLines = 1
+            churn.setContentHuggingPriority(.required, for: .horizontal)
+            churn.setContentCompressionResistancePriority(.defaultHigh + 1, for: .horizontal)
+            churnLabel = churn
             super.init(
                 Content(
                     title: label, titleSuffix: state?.rawValue, leading: .process(style.icon(isOpen: state != nil)),
                     ink: style.ink,
-                    nesting: style.isChild ? .indented : .none))
-
-            churnLabel.alignment = .right
-            churnLabel.lineBreakMode = .byClipping
-            churnLabel.maximumNumberOfLines = 1
-            churnLabel.setContentHuggingPriority(.required, for: .horizontal)
-            churnLabel.setContentCompressionResistancePriority(.defaultHigh + 1, for: .horizontal)
-
-            accessories = [churnLabel, detailLabel]
+                    nesting: style.isChild ? .indented : .none),
+                accessories: { [churn, $0] })
             applyGitStatus()
         }
 
@@ -799,18 +807,21 @@ final class RepoPickerOverlay: PaletteOverlay {
 
         func applyGitStatus() {
             guard let statusPath else { return }
-            if let removed = running?.removedWorktreeName {
+            let status =
+                running?.removedWorktreeName.map { GitStatus(removed: $0) }
+                ?? GitStatus(
+                    head: worktree.map(\.name) ?? GitRepoStatus.branch(statusPath),
+                    churn: GitRepoStatus.churn(statusPath) ?? GitChurn())
+            guard status != shownStatus else { return }
+            shownStatus = status
+            statusRendersForTesting += 1
+            if let removed = status.removed {
                 return applyRemoved(removed)
             }
-            let head =
-                worktree.map(\.name)
-                ?? GitRepoStatus.branch(statusPath)
-            detail = head ?? ""
-            detailLabel.setAccessibilityLabel(head.map { Self.headDescription($0, worktree) })
+            detail = status.head ?? ""
+            detailLabel.setAccessibilityLabel(status.head.map { Self.headDescription($0, worktree) })
             announce()
-
-            let churn = GitRepoStatus.churn(statusPath) ?? GitChurn()
-            churnLabel.attributedStringValue = Self.churnText(churn)
+            churnLabel.attributedStringValue = Self.churnText(status.churn)
         }
 
         private func applyRemoved(_ name: String) {

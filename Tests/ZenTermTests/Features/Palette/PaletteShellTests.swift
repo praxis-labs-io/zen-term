@@ -13,10 +13,12 @@ final class PaletteShellTests: WindowTestCase {
 
         let all: [Entry]
         private(set) var shown: [Entry]
+        private let preselected: Int?
 
-        init(_ entries: [Entry]) {
+        init(_ entries: [Entry], preselected: Int? = nil) {
             all = entries
             shown = entries
+            self.preselected = preselected
             super.init(placeholder: "Search stubs", emptyText: "No stubs") {}
         }
 
@@ -37,6 +39,8 @@ final class PaletteShellTests: WindowTestCase {
         override func returnAction(at index: Int) -> String? { shown[index].action }
 
         override func hasMoreActions(at index: Int) -> Bool { shown[index].hasMoreActions }
+
+        override func defaultSelectionIndex() -> Int { preselected ?? super.defaultSelectionIndex() }
     }
 
     private func descendants(of view: NSView) -> [NSView] {
@@ -89,6 +93,32 @@ final class PaletteShellTests: WindowTestCase {
             .init(title: "Beta", action: "Open", hasMoreActions: true),
             .init(title: "Gamma", action: "Switch", hasMoreActions: false),
         ])
+    }
+
+    func test_aDefaultSelectionBelowTheFold_opensInView() throws {
+        let entries = (0..<40).map { StubPalette.Entry(title: "Entry \($0)", action: "Run", hasMoreActions: false) }
+        let overlay = StubPalette(entries, preselected: 35)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.borderless],
+            backing: .buffered, defer: false)
+        let container = try XCTUnwrap(window.contentView)
+        overlay.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(overlay)
+        NSLayoutConstraint.activate([
+            overlay.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            overlay.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            overlay.topAnchor.constraint(equalTo: container.topAnchor),
+            overlay.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+        ])
+        overlay.focusInitialResponder()
+        overlay.animateIn()
+
+        let scroll = try XCTUnwrap(descendants(of: overlay).compactMap { $0 as? NSScrollView }.first)
+        let document = try XCTUnwrap(scroll.documentView)
+        let selected = try XCTUnwrap(overlay.rowViews.first { $0.isSelected })
+        XCTAssertEqual(overlay.selected, 35)
+        XCTAssertGreaterThan(document.frame.height, scroll.contentView.bounds.height, "the list has to overflow")
+        XCTAssertTrue(scroll.documentVisibleRect.contains(selected.convert(selected.bounds, to: document)))
     }
 
     func test_theBar_namesTheSelectedRowsReturnAction_labelThenKey() throws {

@@ -417,7 +417,8 @@ indices, columns and `viewportTop`; a 1x CI display races differently from a 2x 
 **libghostty sends no scrollbar report for a surface whose window it treats as occluded.** A test
 window behind other windows on a laptop gets none, while CI's visible window does, so behavior driven
 by `scrollPositionDidChange` passes locally and fails on CI. Drive it with reports into a
-`RecordingSurface`.
+`RecordingSurface`, or set `drawsWhileOccludedForTesting` on the live surface's `GhosttyHostView`
+when only real ghostty shows the bug.
 
 **When a test's premise expires, invert it rather than deleting it.** `BackendShadowTests` and
 `BackendShadowSweepTests` assert an empty freed set against a live backend, with a liveness canary so

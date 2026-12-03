@@ -44,6 +44,32 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
             [.open, .otherWindow], "open rows say where they are open, closed ones say nothing")
     }
 
+    func test_aListingThatMovesNoRow_stillNamesTheSelectedWorktreesActions() {
+        let repo = path("alpha")
+        let tree = worktree(repo, "one")
+        let overlay = makeRepoPicker(
+            entries: [workspace("alpha", path: repo)],
+            open: [
+                running(window: 1, name: "alpha", folder: repo, isWorktree: false),
+                running(window: 1, name: "alpha: one", folder: tree.path),
+            ],
+            current: WorkspaceID(raw: 7))
+        mount(overlay)
+        _ = overlay.control(NSTextField(), textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
+        let before = shape(of: overlay)
+        let views = overlay.rowViews
+        XCTAssertEqual(before[overlay.selected], "open:alpha: one")
+        XCTAssertFalse(overlay.barHintsForTesting.contains { $0.label == "Remove Worktree" })
+
+        overlay.setWorktrees(listing(repo, "one"), for: repo)
+
+        XCTAssertEqual(shape(of: overlay), before, "the open worktree is the only one, so no row moves")
+        XCTAssertTrue(overlay.rowViews.elementsEqual(views, by: ===))
+        XCTAssertTrue(
+            overlay.barHintsForTesting.contains { $0.label == "Remove Worktree" },
+            "the listing is what makes the selected row a removable worktree")
+    }
+
     func test_aClosedParentOpenInAnotherWindow_isALabel_notASecondCopy() {
         let repo = path("alpha")
         let tree = worktree(repo, "one")

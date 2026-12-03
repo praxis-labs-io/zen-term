@@ -147,8 +147,11 @@ For a pull request:
 Any word a person outside the project reads follows these rules: in-app strings, the
 config reference, the README, release notes.
 
-The three rules that get broken most: no em-dashes anywhere, no hype words, no
-adverbs. A confirmation states the consequence and never asks "Are you sure?".
+The rules that get broken most: no em-dashes anywhere, no hype words, no adverbs. A
+confirmation states the consequence and never asks "Are you sure?". Buttons, titles,
+headings, menu items and palette commands take Title Case; messages, field captions,
+tooltips and placeholders take sentence case. Copy never hardcodes a rebindable
+shortcut: read it from the keymap.
 
 ## Docs describe today
 

@@ -6,7 +6,7 @@ import XCTest
 @testable import ZenTerm
 
 final class ClaudeSetupOfferTests: WindowTestCase {
-    private static let offerTitle = "Teach Claude Code to use zen?"
+    private static let offerTitle = "Teach Claude Code to Use zen?"
     private static let updateTitle = "Update zen for Claude Code?"
     private static let updatedTitle = "Updated zen for Claude Code"
     private let files = ClaudeSetupFiles(
@@ -172,7 +172,7 @@ final class ClaudeSetupOfferTests: WindowTestCase {
         let first = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
         try start("claude", in: first)
         waitUntil(offerToast(in: first) != nil, "the setup offer")
-        try press("Don't ask again", on: try XCTUnwrap(offerToast(in: first)))
+        try press("Don't Ask Again", on: try XCTUnwrap(offerToast(in: first)))
 
         let later = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
         try start("claude", in: later)
@@ -260,7 +260,7 @@ final class ClaudeSetupOfferTests: WindowTestCase {
         try press("Update", on: try XCTUnwrap(toast(titled: Self.updateTitle, in: c)))
 
         waitUntil(toast(titled: Self.updatedTitle, in: c) != nil, "the update confirmation")
-        XCTAssertFalse(toastTexts(in: c).contains("Claude Code can use zen"))
+        XCTAssertFalse(toastTexts(in: c).contains("Claude Code Can Use zen"))
         XCTAssertEqual(try state(), .current)
     }
 
@@ -284,7 +284,7 @@ final class ClaudeSetupOfferTests: WindowTestCase {
         let first = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
         try start("claude", in: first)
         waitUntil(toast(titled: Self.updateTitle, in: first) != nil, "the update offer")
-        try press("Skip this version", on: try XCTUnwrap(toast(titled: Self.updateTitle, in: first)))
+        try press("Skip This Version", on: try XCTUnwrap(toast(titled: Self.updateTitle, in: first)))
 
         let later = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
         try start("claude", in: later)
@@ -305,9 +305,9 @@ final class ClaudeSetupOfferTests: WindowTestCase {
         try start("claude", in: c)
         waitUntil(offerToast(in: c) != nil, "the setup offer")
 
-        try press("Set up", on: try XCTUnwrap(offerToast(in: c)))
+        try press("Set Up", on: try XCTUnwrap(offerToast(in: c)))
 
-        waitUntil(toastTexts(in: c).contains("Claude Code can use zen"), "the confirmation")
+        waitUntil(toastTexts(in: c).contains("Claude Code Can Use zen"), "the confirmation")
         XCTAssertEqual(try ClaudeSetup(configRoot: try claudeRoot(), files: files).state(), .current)
     }
 

@@ -1,5 +1,5 @@
 diff --git i/src/App.zig w/src/App.zig
-index 840dac6ec..d34707e55 100644
+index 9ab0e4803..ca5b5b178 100644
 --- i/src/App.zig
 +++ w/src/App.zig
 @@ -290,7 +290,7 @@ fn drainMailbox(self: *App, rt_app: *apprt.App) !void {
@@ -23,9 +23,9 @@ index 840dac6ec..d34707e55 100644
 -    if (self.hasSurface(surface)) {
 +    if (self.hasSurface(surface) and surface.id == id) {
          try surface.handleMessage(msg);
+         return;
      }
- 
-@@ -567,6 +567,8 @@ pub const Message = union(enum) {
+@@ -572,6 +572,8 @@ pub const Message = union(enum) {
      /// A message for a specific surface.
      surface_message: struct {
          surface: *Surface,
@@ -47,10 +47,10 @@ index a6db7ad93..1a548d5fa 100644
                  },
              },
 diff --git i/src/apprt/surface.zig w/src/apprt/surface.zig
-index 602e28c73..7ef8816fc 100644
+index ef0ba7ba2..ef01d18cf 100644
 --- i/src/apprt/surface.zig
 +++ w/src/apprt/surface.zig
-@@ -210,6 +210,7 @@ pub const Mailbox = struct {
+@@ -221,6 +221,7 @@ pub const Mailbox = struct {
          return self.app.push(.{
              .surface_message = .{
                  .surface = self.surface,

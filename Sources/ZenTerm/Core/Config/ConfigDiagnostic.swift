@@ -53,16 +53,16 @@ struct ConfigDiagnostic: Hashable {
 
     var headline: String {
         switch problem {
-        case .chordTaken: return "\(title) has no shortcut"
+        case .chordTaken: return "\(title) Has No Shortcut"
         case .menuBind, .floatMenuKey: return title
-        case .unusableBind: return "\(title) has an unusable shortcut"
-        case .invalidValue: return "\(title) has an invalid value"
-        case .ignoredListItem: return "\(title) has an invalid item"
-        case .clamped: return "\(title) is out of range"
+        case .unusableBind: return "\(title) Has an Unusable Shortcut"
+        case .invalidValue: return "\(title) Has an Invalid Value"
+        case .ignoredListItem: return "\(title) Has an Invalid Item"
+        case .clamped: return "\(title) Is Out of Range"
         case .floatMissingField, .floatUnusableKey, .floatReservedID:
-            return "A tool float was ignored"
-        case .floatFieldInvalid, .floatFieldClamped: return "\(title) has an invalid setting"
-        case .unparseableLine: return "A shortcut line was ignored"
+            return "A Tool Float Was Ignored"
+        case .floatFieldInvalid, .floatFieldClamped: return "\(title) Has an Invalid Setting"
+        case .unparseableLine: return "A Shortcut Line Was Ignored"
         }
     }
 
@@ -147,7 +147,7 @@ struct ConfigDiagnostic: Hashable {
             return ToastContent(variant: .warning, title: only.headline, message: only.message)
         }
         return ToastContent(
-            variant: .warning, title: "\(diagnostics.count) problems in your config",
+            variant: .warning, title: "\(diagnostics.count) Problems in Your Config",
             message: diagnostics.map(\.summary).joined(separator: "\n\n"), messageLabels: Set(diagnostics.map(\.label)))
     }
 }

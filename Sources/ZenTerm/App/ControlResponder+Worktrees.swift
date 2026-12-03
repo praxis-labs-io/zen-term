@@ -26,8 +26,8 @@ extension ControlResponder {
         switch request.args.base {
         case nil, "default": base = .defaultBranch
         case "current": base = .currentCheckout
-        case let other?:
-            return reply(.failure(ControlError(.badRequest, "base is default or current, not \(other).")))
+        case "": return reply(.failure(ControlError(.badRequest, "base is default, current, or a branch or commit.")))
+        case let ref?: base = .ref(ref)
         }
         let made: NewWorktreeOverlay.Request =
             request.args.existing == true ? .existingBranch(branch) : .newBranch(branch, base)
@@ -49,10 +49,12 @@ extension ControlResponder {
         switch (request.args.path, request.args.branch) {
         case (let path?, _) where path.hasPrefix("/"): target = .path(path)
         case (let path?, _): return reply(.failure(ControlError(.badRequest, "\(path) is not an absolute path.")))
-        case (nil, let branch?) where !branch.isEmpty: target = .branch(branch)
+        case (nil, let name?) where !name.isEmpty: target = .name(name)
         default: return reply(.failure(ControlError(.badRequest, "worktree.remove needs a worktree's path or branch.")))
         }
-        withWorktreeEntry(request, reply: reply) { entry in
+        let folder: URL? =
+            if case .path(let path) = target { URL(fileURLWithPath: path, isDirectory: true) } else { nil }
+        withWorktreeEntry(request, holding: folder, reply: reply) { entry in
             DispatchQueue.global(qos: .userInitiated).async {
                 let found = Self.find(target, in: entry)
                 DispatchQueue.main.async {
@@ -145,27 +147,74 @@ extension ControlResponder {
     }
 
     private func withWorktreeEntry(
-        _ request: ControlRequest, reply: @escaping (ControlReply) -> Void, then body: @escaping (Workspace) -> Void
+        _ request: ControlRequest, holding target: URL? = nil, reply: @escaping (ControlReply) -> Void,
+        then body: @escaping (Workspace) -> Void
     ) {
         let address: String
         switch worktreeParent(request) {
         case .success(let found): address = found
         case .failure(let error): return reply(.failure(error))
         }
+        let folder = request.args.workspace == nil ? target ?? callerShellFolder(request) : nil
         loadWorkspaces { entries in
-            let matches = entries.filter { Self.names($0, address) }
-            switch (matches.count, ControlAddress.Workspace(address)) {
-            case (1, _): body(matches[0])
-            case (0, .folder(let path)):
-                reply(
-                    .failure(
-                        ControlError(
-                            .refused,
-                            "\(path) is not in the workspaces file. Worktrees are made from a configured workspace.")))
-            case (0, _): reply(.failure(ControlError(.notFound, "No workspace is open or configured at \(address).")))
-            default:
-                reply(.failure(ControlError(.ambiguous, "\(address) names \(matches.count) configured workspaces.")))
+            DispatchQueue.global(qos: .userInitiated).async {
+                let holders = folder.map { Self.entries(holding: $0, among: entries) } ?? []
+                DispatchQueue.main.async {
+                    switch holders.count {
+                    case 0:
+                        respell(address, among: [entries.map(\.path)]) { address in
+                            pick(address, from: entries, reply: reply, then: body)
+                        }
+                    case 1: body(holders[0])
+                    default:
+                        let path = folder?.path ?? address
+                        reply(
+                            .failure(ControlError(.ambiguous, "\(path) is in \(holders.count) configured workspaces.")))
+                    }
+                }
             }
+        }
+    }
+
+    private func callerShellFolder(_ request: ControlRequest) -> URL? {
+        if let cwd = request.caller?.cwd, cwd.hasPrefix("/") { return URL(fileURLWithPath: cwd, isDirectory: true) }
+        return try? caller(request).get().pane?.cwd
+    }
+
+    // Matched as the same folder in the main checkout, so a linked worktree's folder reaches its repo's entries and an entry above the repo never claims it.
+    private nonisolated static func entries(holding folder: URL, among entries: [Workspace]) -> [Workspace] {
+        let held = resolvedFolder(folder)
+        let checkouts = WorktreeStore.checkouts(of: folder).map(resolvedFolder)
+        let repo = checkouts.first ?? held
+        let anchor =
+            checkouts.filter { isPath(held, inside: $0) }.max { $0.count < $1.count }
+            .map { repo + held.dropFirst($0.count) } ?? repo
+        let holders = entries.map { ($0, resolvedFolder($0.path)) }
+            .filter { isPath($0.1, inside: repo) && isPath(anchor, inside: $0.1) }
+        guard let deepest = holders.map(\.1.count).max() else { return [] }
+        return holders.filter { $0.1.count == deepest }.map(\.0)
+    }
+
+    private nonisolated static func isPath(_ path: String, inside folder: String) -> Bool {
+        path == folder || path.hasPrefix(folder.hasSuffix("/") ? folder : folder + "/")
+    }
+
+    private func pick(
+        _ address: String, from entries: [Workspace], reply: @escaping (ControlReply) -> Void,
+        then body: @escaping (Workspace) -> Void
+    ) {
+        let matches = entries.filter { Self.names($0, address) }
+        switch (matches.count, ControlAddress.Workspace(address)) {
+        case (1, _): body(matches[0])
+        case (0, .folder(let path)):
+            reply(
+                .failure(
+                    ControlError(
+                        .refused,
+                        "\(path) is not in the workspaces file. Worktrees are made from a configured workspace.")))
+        case (0, _): reply(.failure(ControlError(.notFound, "No workspace is open or configured at \(address).")))
+        default:
+            reply(.failure(ControlError(.ambiguous, "\(address) names \(matches.count) configured workspaces.")))
         }
     }
 
@@ -211,15 +260,21 @@ extension ControlResponder {
         } catch {
             return .failure(ControlError(.failed, error.localizedDescription))
         }
-        let match: Worktree?
+        let matches: [Worktree]
         switch target {
-        case .branch(let branch): match = listed.first { $0.branch == branch }
+        case .name(let name):
+            let onBranch = listed.filter { $0.branch == name }
+            matches = onBranch.isEmpty ? listed.filter { $0.path.lastPathComponent == name } : onBranch
         case .path(let path):
-            let wanted = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL
-            match = listed.first { $0.path.resolvingSymlinksInPath().standardizedFileURL == wanted }
+            let wanted = Self.resolvedFolder(URL(fileURLWithPath: path))
+            matches = listed.filter { Self.resolvedFolder($0.path) == wanted }
         }
-        guard let worktree = match else {
-            return .failure(ControlError(.notFound, "\(entry.title) has no worktree \(target.text)."))
+        guard matches.count < 2 else {
+            let folders = matches.map(\.path.path).joined(separator: ", ")
+            return .failure(ControlError(.ambiguous, "\(target.text) names \(matches.count) worktrees: \(folders)."))
+        }
+        guard let worktree = matches.first else {
+            return .failure(ControlError(.notFound, "\(entry.title) has no worktree \(target.missing)."))
         }
         return .success((worktree, WorktreeStore.state(at: worktree.path, countingLostCommits: true)))
     }
@@ -231,12 +286,18 @@ extension ControlResponder {
 
     enum WorktreeTarget {
         case path(String)
-        case branch(String)
+        case name(String)
 
         var text: String {
             switch self {
+            case .path(let text), .name(let text): return text
+            }
+        }
+
+        var missing: String {
+            switch self {
             case .path(let path): return "at \(path)"
-            case .branch(let branch): return "on \(branch)"
+            case .name(let name): return "on a branch or in a folder named \(name)"
             }
         }
     }

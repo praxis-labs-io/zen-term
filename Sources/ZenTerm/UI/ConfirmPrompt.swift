@@ -18,6 +18,6 @@ struct ConfirmPrompt {
     var start = Start.unfocused
 
     static let unsavedChanges = ConfirmPrompt(
-        title: "Unsaved changes", body: .message("Closing now discards your changes."),
-        cancelLabel: "Keep editing", confirmLabel: "Discard changes")
+        title: "Unsaved Changes", body: .message("Closing now discards your changes."),
+        cancelLabel: "Keep Editing", confirmLabel: "Discard Changes")
 }

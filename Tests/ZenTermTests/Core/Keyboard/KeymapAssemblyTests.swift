@@ -334,7 +334,7 @@ final class KeymapAssemblyTests: XCTestCase {
         XCTAssertEqual(assembled.diagnostics.count, 1)
         let diagnostic = assembled.diagnostics[0]
         XCTAssertEqual(diagnostic.scope, .keybind(.splitVertical))
-        XCTAssertTrue(diagnostic.headline.contains("unusable"), diagnostic.headline)
+        XCTAssertTrue(diagnostic.headline.contains("Unusable"), diagnostic.headline)
         XCTAssertTrue(diagnostic.message.contains("split_vertical=cmd+|"), diagnostic.message)
     }
 
