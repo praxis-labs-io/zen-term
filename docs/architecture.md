@@ -14,11 +14,12 @@ wrapped rows split) or as its last lines, scrollback included (`text(lastLines:)
 
 `grid` (`TerminalGrid`) reads the screen and scrollback as cells: rows with their wrap and
 prompt flags, text between two `TerminalGridPoint`s, the cursor, the viewport's top row, the
-top row of the screen showing (`screenTop`, which stays put while the viewport scrolls back) and
-the selection, which it can also set. A point's row counts from the oldest scrollback row, so it
+top row of the screen showing (`screenTop`, which stays put while the viewport scrolls back),
+whether that is the alternate screen (`showsAlternateScreen`), and the selection, which it can also set. A point's row counts from the oldest scrollback row, so it
 renumbers when the scrollback drops rows: it is good for one read. Anything kept is a
 `TerminalGridMark`, which follows its cell through output and reflow and reads `.gone` once the
-scrollback drops it.
+scrollback drops it. `markPrimaryCursor` marks where the primary screen's output resumes after a
+full-screen program exits.
 
 Types that travel with it: `TerminalSurfaceConfig`, `TerminalSurfaceDelegate` (events
 out, defaulted to no-ops), `TerminalTheme`, `TerminalBehavior`.
@@ -103,10 +104,12 @@ each surface message with the surface's id and drops one whose id no longer matc
 surface's address is reused by the next one, so a pointer alone would hand a closed pane's queued
 exit to a new pane. `ghostty-grid-access.patch` adds the calls behind `TerminalGrid`
 (tracked marks, row reads, the grid's state, setting the selection), lets screen points reach past
-the viewport's height, puts the selected match's start on `GHOSTTY_ACTION_SEARCH_SELECTED`, and
+the viewport's height, puts a mark on the selected match's start, made under the renderer lock
+on the search thread, on `GHOSTTY_ACTION_SEARCH_SELECTED` for the receiver to own, and
 sends `GHOSTTY_ACTION_SELECTION_CHANGED` when a screen clear or a screen switch hides the
 selection. libghostty sends that action holding the terminal lock, so the surface relays it a
-turn later.
+turn later. `ghostty-resize-scroll-report.patch` marks the first scrollbar report drawn after a
+resize that changes the grid as `resized`, and sends it even when the scrollbar is unchanged.
 
 **Never call `Bundle.module` in shippable code.** In a real `.app` it checks the
 bundle root and a build-machine path, then `fatalError`s, so it works on the build
@@ -747,8 +750,8 @@ app-wide since a caller and the pane it waits on can sit in different windows: `
 feeds it the 7501 status leaving `working`, the OSC 133 finish and the surface's release, and
 `pane.send` a message for the caller with its sender, which answers only a wait on that sender or on children it is
 one of. libghostty reports no output, so output and a job's exit
-without OSC 133 are checked on a timer while a wait holds: the text from a grid mark at the screen
-the last check read down to the bottom row (`OutputWatch`), and the foreground group returning to the shell (`ForegroundGroup`). A task or message sent with `enter` drops a grid mark at the start of the cursor's row, one per pane and replaced by the
+without OSC 133 are checked on a timer while a wait holds: the text from a grid mark, kept per screen, at the screen
+the last check read down to the bottom row, or from the primary screen's cursor for a wait begun under a full-screen program (`OutputWatch`), and the foreground group returning to the shell (`ForegroundGroup`). A task or message sent with `enter` drops a grid mark at the start of the cursor's row, one per pane and replaced by the
 next (`TaskMarks`), which `pane.read` with `since` reads from. The
 connection's thread checks for a hangup while it waits and drops the hold. A hangup is the write
 side's EOF (`kqueue`), since a read EOF and `POLLHUP` both fire on a client's `shutdown(SHUT_WR)`.
@@ -833,8 +836,11 @@ Bundled themes carry an `nvim-colorscheme` key.
   so the grid origin cannot move on a pin bump.
 - **Live output does not move the screen.** A report where the buffer grew by exactly the
   viewport's move is pulled back, once per visit, because libghostty then pins a viewport
-  above the active area. A report whose grid size changed is a rewrap, not output. Entry
-  seeds the position from the grid so the first burst is held too.
+  above the active area. The pull scrolls to the held row, never by a distance, because reports
+  trail the terminal and a relative pull from a stale one overshoots. A report marked `resized` is a rewrap, not output. The flag rides in the
+  report because a report queued before a resize is handled after it, so no size read on the
+  main thread can classify it. Entry seeds the position from the grid so the first burst is held
+  too.
 - **Retractions:** the mode ends on pane focus change, float or card taking the keyboard,
   and window resign. Zoom refocuses with `focus(_:announces: false)` and must end the
   find field itself. The stand-down is lifted off the controller it was pushed at.
@@ -861,8 +867,9 @@ Bundled themes carry an `nvim-colorscheme` key.
 - **The first total selects the newest match**, once per needle, so the count always
   has an index, unless any match is already on screen. That check reads the viewport
   in one grid read with soft-wrapped rows joined, so a wrapped match counts.
-- **The landing is the match's start**, which `SEARCH_SELECTED` carries. A step from the
-  field keeps it as a mark, so the hand-off lands on it wherever output took it. Whether
+- **The landing is the match's start**, a mark `SEARCH_SELECTED` carries, so rows the
+  scrollback drops before main reads it cannot move it onto another copy of the needle. A
+  step from the field keeps that mark for the hand-off. Whether
   the search moved the viewport is read from `grid.viewportTop`, not the scroll report,
   which lags by a frame.
 - **Find wraps** (upstream).
@@ -1037,7 +1044,8 @@ workspace's entry fresh for the card. Settings does not list them.
 ### Creating
 
 `create` takes a `Base`: `.defaultBranch` (`origin/HEAD`, `origin/main`, then local
-`HEAD`) or `.currentCheckout`. `unbornHead` for a repo with no commits.
+`HEAD`), `.currentCheckout`, or `.ref`, verified as a commit and peeled to its id, else
+`baseNotThere`. `unbornHead` for a repo with no commits.
 
 - **Branch names are validated before any mutating command**, and a leading dash is
   rejected by hand (`check-ref-format` accepts `-m`).

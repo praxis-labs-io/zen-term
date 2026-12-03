@@ -19,7 +19,6 @@ final class ScrollModeController {
     var yankPasteboard: NSPasteboard = .general
 
     private var lastPosition: TerminalScrollPosition?
-    private var lastGridSize: GridSize?
 
     private var flashRange: ClosedRange<TerminalGridPoint>?
     private var flashLevel: CGFloat = 0
@@ -36,11 +35,6 @@ final class ScrollModeController {
 
     var onSearchWord: ((String) -> Void)?
 
-    private struct GridSize: Equatable {
-        var columns: Int
-        var rows: Int
-    }
-
     private var grid: TerminalGrid? { surface?.grid }
 
     func begin(surface: AnyObject & TerminalSurface, panel: TerminalModeHost) {
@@ -51,7 +45,6 @@ final class ScrollModeController {
         copied = nil
         showsCopied = false
         lastPosition = nil
-        lastGridSize = Self.gridSize(of: surface)
         holdsViewport = false
         isActive = true
         Log.info("scroll mode entered", category: .panes)
@@ -88,7 +81,6 @@ final class ScrollModeController {
         }
         cursorMark = nil
         lastPosition = nil
-        lastGridSize = nil
         if holdsViewport { surface?.scroll(.bottom) }
         holdsViewport = false
         panel?.setScrollCursor(nil, readout: nil) { nil }
@@ -96,17 +88,6 @@ final class ScrollModeController {
         surface = nil
         Log.info("scroll mode left", category: .panes)
         onActiveChanged?(false)
-    }
-
-    /// A font step changes the cell size without a resize report.
-    func refreshGeometry() {
-        guard isActive else { return }
-        let size = Self.gridSize(of: surface)
-        if size != lastGridSize {
-            lastGridSize = size
-            followResize()
-        }
-        refreshCursor()
     }
 
     private func followResize() {
@@ -609,32 +590,24 @@ final class ScrollModeController {
         return point
     }
 
-    private static func gridSize(of surface: TerminalSurface?) -> GridSize? {
-        surface?.cellMetrics.map { GridSize(columns: $0.columns, rows: $0.rows) }
-    }
-
-    /// A report trails the terminal, so a pull can land short while output streams; the next one pulls the rest.
+    /// A report trails the terminal, so the pull goes to the held row, and a stale report repeats it to no effect.
     /// A view above the held one is the reader's own scroll, so it stands.
     private func holdViewport(against position: TerminalScrollPosition) -> Bool {
         guard let last = lastPosition, position.total > last.total else { return false }
         let pushed = position.linesBelow == 0 && position.offset - last.offset == position.total - last.total
         guard pushed || (holdsViewport && position.offset > last.offset) else { return false }
         holdsViewport = true
-        surface?.scroll(.lines(last.offset - position.offset))
+        surface?.scroll(.row(last.offset))
         lastPosition = TerminalScrollPosition(total: position.total, offset: last.offset, viewport: position.viewport)
         return true
     }
 
-    /// A resize changes the grid's size before its report, which is how a rewrap is told from output.
     func report(position: TerminalScrollPosition, from s: AnyObject) {
         guard isActive, isDriving(s) else { return }
-        let size = Self.gridSize(of: surface)
-        let resized = lastGridSize != nil && size != lastGridSize
-        lastGridSize = size
-        if !resized, holdViewport(against: position) { return }
+        if !position.resized, holdViewport(against: position) { return }
         if let last = lastPosition, position.offset != last.offset { holdsViewport = false }
         lastPosition = position
-        if resized {
+        if position.resized {
             followResize()
         } else {
             keepCursorInView()

@@ -141,6 +141,7 @@ private final class RecordingGrid: TerminalGrid {
     var rowCount: Int { grid.rowCount }
     var viewportTop: Int { grid.viewportTop }
     var screenTop: Int { grid.screenTop }
+    var showsAlternateScreen: Bool { grid.showsAlternateScreen }
     var cursorPoint: TerminalGridPoint? { grid.cursorPoint }
     var selectionBounds: ClosedRange<TerminalGridPoint>? { grid.selectionBounds }
 
@@ -155,6 +156,8 @@ private final class RecordingGrid: TerminalGrid {
     }
 
     func mark(_ point: TerminalGridPoint) -> TerminalGridMark? { grid.mark(point) }
+
+    func markPrimaryCursor() -> TerminalGridMark? { grid.markPrimaryCursor() }
 
     func setSelection(_ range: ClosedRange<TerminalGridPoint>?) { grid.setSelection(range) }
 }

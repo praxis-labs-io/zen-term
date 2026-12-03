@@ -90,6 +90,8 @@ public struct TerminalCommandResult: Equatable {
 /// A move through the scrollback in terminal units. A positive amount scrolls down, toward newer output.
 public enum TerminalScroll: Equatable {
     case lines(Int)
+    /// Puts this row, counted from the top of the scrollback, at the viewport's top.
+    case row(Int)
     /// A fraction of the visible grid's height.
     case pageFraction(Double)
     case top, bottom
@@ -104,11 +106,14 @@ public struct TerminalScrollPosition: Equatable {
     public var total: Int
     public var offset: Int
     public var viewport: Int
+    /// True when the terminal's grid changed size since its last report, so a change in this report is a rewrap.
+    public var resized: Bool
 
-    public init(total: Int, offset: Int, viewport: Int) {
+    public init(total: Int, offset: Int, viewport: Int, resized: Bool = false) {
         self.total = total
         self.offset = offset
         self.viewport = viewport
+        self.resized = resized
     }
 
     /// Rows of scrollback below the viewport. Zero at the bottom.
@@ -237,9 +242,9 @@ public protocol TerminalSurfaceDelegate: AnyObject {
     func surface(_ s: TerminalSurface, scrollPositionDidChange position: TerminalScrollPosition)
     /// The live needle's match count, or nil. Climbs repeatedly while the search runs.
     func surface(_ s: TerminalSurface, searchTotalDidChange total: Int?)
-    /// The selected match, zero-based, or nil, and where it starts when the backend knows. A fresh needle stays
-    /// nil until the first `stepSearch`.
-    func surface(_ s: TerminalSurface, searchSelectionDidChange index: Int?, start: TerminalGridPoint?)
+    /// The selected match, zero-based, or nil, and a mark on its first cell when the backend knows. A fresh needle
+    /// stays nil until the first `stepSearch`.
+    func surface(_ s: TerminalSurface, searchSelectionDidChange index: Int?, start: TerminalGridMark?)
     /// The selection changed, from the mouse, `grid?.setSelection`, or the terminal clearing it. Read it from `grid`.
     func surfaceSelectionDidChange(_ s: TerminalSurface)
     /// The backend ended its search on its own. Close the find field without calling `endSearch()`.
@@ -264,7 +269,7 @@ public extension TerminalSurfaceDelegate {
     func surfaceDidFailToStart(_ s: TerminalSurface) {}
     func surface(_ s: TerminalSurface, scrollPositionDidChange position: TerminalScrollPosition) {}
     func surface(_ s: TerminalSurface, searchTotalDidChange total: Int?) {}
-    func surface(_ s: TerminalSurface, searchSelectionDidChange index: Int?, start: TerminalGridPoint?) {}
+    func surface(_ s: TerminalSurface, searchSelectionDidChange index: Int?, start: TerminalGridMark?) {}
     func surfaceSelectionDidChange(_ s: TerminalSurface) {}
     func surfaceDidEndSearch(_ s: TerminalSurface) {}
     func surface(_ s: TerminalSurface, wantsSearchWithNeedle needle: String) {}

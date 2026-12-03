@@ -52,6 +52,10 @@ public final class GhosttySurface: NSObject, TerminalSurface {
 
     public var grid: TerminalGrid? {
         guard surfacePtr != nil else { return nil }
+        return liveGrid
+    }
+
+    private var liveGrid: GhosttyGrid {
         if let ghosttyGrid { return ghosttyGrid }
         let grid = GhosttyGrid(surface: self)
         ghosttyGrid = grid
@@ -548,6 +552,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     public func scroll(_ command: TerminalScroll) {
         switch command {
         case .lines(let n): performBindingAction("scroll_page_lines:\(n)")
+        case .row(let n): performBindingAction("scroll_to_row:\(max(n, 0))")
         case .pageFraction(let f): performBindingAction("scroll_page_fractional:\(f)")
         case .top: performBindingAction("scroll_to_top")
         case .bottom: performBindingAction("scroll_to_bottom")
@@ -656,7 +661,8 @@ public final class GhosttySurface: NSObject, TerminalSurface {
             delegate?.surface(
                 self,
                 scrollPositionDidChange: TerminalScrollPosition(
-                    total: Int(bar.total), offset: Int(bar.offset), viewport: Int(bar.len)))
+                    total: Int(bar.total), offset: Int(bar.offset), viewport: Int(bar.len),
+                    resized: bar.resized))
             return true
         case GHOSTTY_ACTION_START_SEARCH:
             let needle = action.action.start_search.needle.map { String(cString: $0) } ?? ""
@@ -667,10 +673,8 @@ public final class GhosttySurface: NSObject, TerminalSurface {
             return true
         case GHOSTTY_ACTION_SEARCH_SELECTED:
             let selected = action.action.search_selected
-            delegate?.surface(
-                self, searchSelectionDidChange: Self.searchCount(selected.selected),
-                start: selected.has_start
-                    ? TerminalGridPoint(row: Int(selected.start_y), column: Int(selected.start_x)) : nil)
+            let start = liveGrid.track(selected.start)
+            delegate?.surface(self, searchSelectionDidChange: Self.searchCount(selected.selected), start: start)
             return true
         case GHOSTTY_ACTION_SELECTION_CHANGED:
             DispatchQueue.main.async { [weak self] in

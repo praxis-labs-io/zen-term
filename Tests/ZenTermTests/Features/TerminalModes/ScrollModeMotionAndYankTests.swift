@@ -169,16 +169,46 @@ final class ScrollModeMotionAndYankTests: WindowTestCase {
         controller.handle(.toggleSearch)
         controller.search.beginNeedleForTesting("NEEDLE")
         controller.search.step(.next)
-        controller.search.report(selected: 1, start: TerminalGridPoint(row: 1, column: 3), from: surface)
+        controller.search.report(
+            selected: 1, start: surface.recordingGrid.mark(TerminalGridPoint(row: 1, column: 3)), from: surface)
 
         controller.handle(.toggleScrollMode)
         XCTAssertEqual(controller.scrollMode.cursor, TerminalGridPoint(row: 1, column: 3))
         let steps = surface.searchSteps.count
         try press("n")
-        controller.search.report(selected: 2, start: TerminalGridPoint(row: 0, column: 0), from: surface)
+        controller.search.report(
+            selected: 2, start: surface.recordingGrid.mark(TerminalGridPoint(row: 0, column: 0)), from: surface)
 
         XCTAssertEqual(surface.searchSteps.count, steps + 1, "n asked the engine for the next match")
         XCTAssertEqual(controller.scrollMode.cursor, TerminalGridPoint(row: 0, column: 0))
+    }
+
+    func test_findLandsOnTheCopyItSelected_whenRowsDropAroundTheHandOff() throws {
+        let (controller, surface) = try pane(
+            Array(repeating: "NEEDLE line", count: 8) + Array(repeating: "", count: 16))
+        let grid = surface.recordingGrid
+        controller.handle(.toggleSearch)
+        controller.search.beginNeedleForTesting("NEEDLE")
+        controller.search.step(.next)
+        let selected = grid.mark(TerminalGridPoint(row: 6, column: 0))
+        drop(2, from: surface)
+        controller.search.report(selected: 1, start: selected, from: surface)
+        drop(1, from: surface)
+
+        controller.handle(.toggleScrollMode)
+        XCTAssertEqual(controller.scrollMode.cursor, TerminalGridPoint(row: 3, column: 0), "the field hand-off")
+        try press("n")
+        let next = grid.mark(TerminalGridPoint(row: 2, column: 0))
+        drop(2, from: surface)
+        controller.search.report(selected: 2, start: next, from: surface)
+
+        XCTAssertEqual(controller.scrollMode.cursor, TerminalGridPoint(row: 0, column: 0), "a step in scroll mode")
+    }
+
+    private func drop(_ count: Int, from surface: RecordingSurface) {
+        surface.rows.removeFirst(count)
+        surface.rows += Array(repeating: "", count: count)
+        surface.recordingGrid.droppedRows += count
     }
 
     func test_theHeaderReadsTheCursorsRowAndColumn_andFollowsAMotion() throws {
@@ -243,14 +273,16 @@ final class ScrollModeMotionAndYankTests: WindowTestCase {
         controller.handle(.toggleSearch)
         controller.search.beginNeedleForTesting("NEEDLE")
         controller.search.enterScrollMode()
-        controller.search.report(selected: 0, start: TerminalGridPoint(row: 1, column: 0), from: surface)
+        controller.search.report(
+            selected: 0, start: surface.recordingGrid.mark(TerminalGridPoint(row: 1, column: 0)), from: surface)
         XCTAssertEqual(
             controller.scrollMode.cursor, TerminalGridPoint(row: 1, column: 0), "precondition: on the newest")
 
         try type("vey")
         XCTAssertEqual(yanked, "NEEDLE", "precondition: the copy ran")
         try press("n")
-        controller.search.report(selected: 1, start: TerminalGridPoint(row: 0, column: 0), from: surface)
+        controller.search.report(
+            selected: 1, start: surface.recordingGrid.mark(TerminalGridPoint(row: 0, column: 0)), from: surface)
         try press("\u{1b}", keyCode: 53)
         XCTAssertNil(controller.focusedPanelForTesting?.findFieldForTesting, "precondition: Esc closed find")
 

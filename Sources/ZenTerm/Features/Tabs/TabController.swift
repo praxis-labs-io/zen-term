@@ -1261,7 +1261,7 @@ extension TabController: TerminalSurfaceDelegate {
     func surface(_ s: TerminalSurface, searchTotalDidChange total: Int?) {
         relay(s, .search(.total(total)))
     }
-    func surface(_ s: TerminalSurface, searchSelectionDidChange index: Int?, start: TerminalGridPoint?) {
+    func surface(_ s: TerminalSurface, searchSelectionDidChange index: Int?, start: TerminalGridMark?) {
         relay(s, .search(.selected(index, start: start)))
     }
     func surfaceDidEndSearch(_ s: TerminalSurface) {
