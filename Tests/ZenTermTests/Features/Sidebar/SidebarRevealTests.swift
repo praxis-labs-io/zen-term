@@ -90,6 +90,13 @@ final class SidebarRevealTests: WindowTestCase {
         waitUntil(!sidebar.column.isFloating, "the column to shed the card", timeout: Self.landingTimeout)
     }
 
+    private func awaitTheWindowButtonsLanding(_ controller: WindowController) {
+        let close = controller.window.standardWindowButton(.closeButton)
+        waitUntil(
+            close?.layer?.animation(forKey: HostWindow.slideKey) == nil, "the window buttons to land",
+            timeout: Self.landingTimeout)
+    }
+
     private func outlastTheFade() {
         let done = expectation(description: "the fade finishes")
         DispatchQueue.main.asyncAfter(deadline: .now() + Motion.pageSlideDuration + 0.15) { done.fulfill() }
@@ -149,6 +156,7 @@ final class SidebarRevealTests: WindowTestCase {
 
         sidebar.reveal()
         XCTAssertFalse(sidebar.isDocked)
+        XCTAssertTrue(sidebar.isRevealed, "premise: there is a card to put away")
 
         sidebar.hideReveal()
         awaitTheColumnUndressed(sidebar)
@@ -161,6 +169,7 @@ final class SidebarRevealTests: WindowTestCase {
         let controller = try makeCollapsedController()
         let sidebar = controller.sidebarForTesting
         sidebar.reveal()
+        XCTAssertTrue(sidebar.column.isFloating, "premise: the card is dressed")
 
         sidebar.hideReveal()
         awaitTheColumnUndressed(sidebar)
@@ -357,7 +366,7 @@ final class SidebarRevealTests: WindowTestCase {
         sidebar.reveal()
 
         XCTAssertFalse(sidebar.isRevealed, "the slide owns the column until it lands")
-        outlastTheFade()
+        waitUntil(sidebar.view.isHidden, "the collapse to land", timeout: Self.landingTimeout)
         XCTAssertFalse(sidebar.column.isFloating, "so the slide's completion never strips a card's chrome")
     }
 
@@ -883,6 +892,7 @@ final class SidebarRevealTests: WindowTestCase {
         sidebar.reveal()
         XCTAssertEqual(windowButtonsHidden(controller), [false, false, false], "they arrive with the card")
         awaitTheColumnLanding(sidebar)
+        XCTAssertTrue(sidebar.column.isFloating, "premise: the card is dressed")
 
         sidebar.hideReveal()
         awaitTheColumnUndressed(sidebar)
@@ -898,6 +908,7 @@ final class SidebarRevealTests: WindowTestCase {
         XCTAssertEqual(windowButtonsHidden(controller), [false, false, false], "on screen as the slide starts")
 
         awaitTheColumnLanding(sidebar)
+        awaitTheWindowButtonsLanding(controller)
         try assertWindowButtonsAlignWithTheHeading(controller, "landed")
     }
 
@@ -914,6 +925,7 @@ final class SidebarRevealTests: WindowTestCase {
         let from = try XCTUnwrap((slide.fromValue as? NSValue)?.sizeValue)
         XCTAssertLessThan(from.width, -SidebarView.width, "they start parked past the window's edge, as the card does")
         awaitTheColumnLanding(sidebar)
+        awaitTheWindowButtonsLanding(controller)
         try assertWindowButtonsAlignWithTheHeading(controller, "landed")
     }
 
