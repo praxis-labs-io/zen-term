@@ -194,8 +194,8 @@ final class GhosttyGridTests: XCTestCase {
 
     func test_theScreensTopStaysPutWhileTheViewportScrollsBack() throws {
         let (surface, grid) = try mounted("seq 500")
-        let row = try awaitRow(grid, "500")
-        XCTAssertTrue(waitFor { grid.row(row)?.cells.count == surface.cellMetrics?.columns })
+        _ = try awaitRow(grid, "500")
+        _ = try settledColumns(surface, grid)
         let top = grid.screenTop
         XCTAssertGreaterThan(top, 0)
         XCTAssertEqual(top, grid.viewportTop)
