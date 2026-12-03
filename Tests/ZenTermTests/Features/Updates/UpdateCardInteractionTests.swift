@@ -156,6 +156,7 @@ final class UpdateCardInteractionTests: WindowTestCase {
         try XCTUnwrap(button("2 Changes", in: card)).performClick(nil)
 
         XCTAssertTrue(texts(in: card).contains { $0.contains("Find keeps its place") })
+        XCTAssertEqual(descendants(of: card).filter { $0 is BulletLabel }.count, 2, "each note hangs at its text")
         XCTAssertNotNil(button("Full Notes", in: card))
     }
 

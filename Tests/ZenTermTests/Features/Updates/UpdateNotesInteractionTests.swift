@@ -84,6 +84,7 @@ final class UpdateNotesInteractionTests: WindowTestCase {
         let notes = try openNotes(in: wc)
 
         XCTAssertEqual(notes.titleForTesting, "ZenTerm 9.9.9")
+        XCTAssertEqual(descendants(of: notes).filter { $0 is BulletLabel }.count, 1, "each note hangs at its text")
         XCTAssertNil(other.updateNotes, "the page opens only where it was asked for")
         let dim = try XCTUnwrap(dim(in: wc), "the page dims the window")
         let siblings = try XCTUnwrap(dim.superview).subviews

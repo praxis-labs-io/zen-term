@@ -184,10 +184,7 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
         addFullWidth(rule)
         column.setCustomSpacing(ChromeMetrics.Spacing.s8, after: rule)
         for note in release.notes {
-            let bullet = NSTextField(wrappingLabelWithString: "\u{2022}  \(note)")
-            bullet.font = ChromeType.font(.small)
-            bullet.textColor = Theme.current.chrome.ink(.subtle)
-            addFullWidth(bullet)
+            addFullWidth(BulletLabel(note, font: ChromeType.font(.small), color: Theme.current.chrome.ink(.subtle)))
         }
         column.addArrangedSubview(fullNotesButton())
     }

@@ -124,10 +124,7 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
         if let notes = release?.notes, !notes.isEmpty {
             body.addArrangedSubview(SectionCaption("Changes"))
             for note in notes {
-                let bullet = NSTextField(wrappingLabelWithString: "\u{2022}  \(note)")
-                bullet.font = ChromeType.font(.body)
-                bullet.textColor = chrome.ink(.subtle)
-                addFullWidth(bullet)
+                addFullWidth(BulletLabel(note, font: ChromeType.font(.body), color: chrome.ink(.subtle)))
             }
         }
         if let url = release?.notesURL {
