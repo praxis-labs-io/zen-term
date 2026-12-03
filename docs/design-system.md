@@ -66,7 +66,7 @@ Accent is rare. It goes in these places only:
 - The primary button's fill, labeled and ringed in `onAccent`.
 - Loading: `Spinner` and the update progress bar. An agent's spinner takes `working` instead.
 - The sidebar update card's leading glyph. A critical update takes `warning` instead.
-- The live `StateDot`: a toolbar button's background dot, the collapsed sidebar's toggle while Keep Awake is on, and the workspace form's opens-focused tab.
+- The live `StateDot`: a toolbar button's background dot, the collapsed sidebar's toggle while Keep Awake is on, the collapsed sidebar's update button, and the workspace form's opens-focused tab.
 - An on `ToggleSwitch`'s track, its knob in `onAccent`.
 - The Keep Awake cup while a hold is on, in the sidebar footer and the Keep Awake popover's header. In the footer the display glyph replaces the cup while the display is held on. Near the battery stop the footer's glyph takes `warning` instead.
 - Role-toned `tint` surfaces: icon badges, the Workspaces chips, the find and scroll mode chips, focused text selection, the scroll flash.
@@ -254,7 +254,7 @@ Find takes the header's row: the chip turns to `ProcessIcon.find`, the name, pat
 
 Scroll mode names itself in the header: the chip turns to `ProcessIcon.scrollMode`, the name reads Scroll mode and its readout (the cursor's position, a selection's count, a copy's confirmation) takes the path's place in its muted ink, in the `.digits` face; the controls stay. A pane with headers off keeps its header hidden. Find open over scroll mode keeps its own chip and field.
 
-A dot is a `StateDot`: blocked reads `blocked`, done `done`, idle muted ink, live `accent`, online (an SSH host's Connect screen) `positive`, warning (Keep Awake near its battery stop, on the collapsed sidebar's toggle) `warning`, working `working`. It is never a ring. Under Reduce Motion a spinning `Spinner` shows a still dot in its role instead: working for an agent, live for loading. An Agents row centers its chip, dot or spinner on the title's line, and its workspace line starts with the title's text (`ListRow.Content.leadingOnTitleLine`). A nested Agents row's chip starts where its parent's title does (`ListRow.Nesting.underTitle`), one step per level.
+A dot is a `StateDot`: blocked reads `blocked`, done `done`, idle muted ink, live `accent`, online (an SSH host's Connect screen) `positive`, warning (Keep Awake near its battery stop on the collapsed sidebar's toggle, and a critical update on its update button) `warning`, working `working`. It is never a ring. Under Reduce Motion a spinning `Spinner` shows a still dot in its role instead: working for an agent, live for loading. An Agents row centers its chip, dot or spinner on the title's line, and its workspace line starts with the title's text (`ListRow.Content.leadingOnTitleLine`). A nested Agents row's chip starts where its parent's title does (`ListRow.Nesting.underTitle`), one step per level.
 
 A boxed input (a text field, a text area, a picker) takes its rest fill and border from `FieldChrome`.
 

@@ -1159,7 +1159,9 @@ session ends, only up to date and couldn't check stay.
 
 `UpdateFlow` is what the card and the notes page read and answer through. Every window renders it: an `UpdateCardView` above its sidebar footer while there is an offer
 (available, downloading or ready), and the notes page (`UpdateNotesOverlay`) when the card's Full
-Notes opens it in that window. Up to date and couldn't check are toasts in the key window. The page
+Notes opens it in that window. While the sidebar is collapsed and its card is out of sight, an update
+button beside the window's sidebar toggle shows the offer. Its tooltip is the card's title and its dot
+the card's role (`UpdateCardView.State`), and it opens the notes page. Up to date and couldn't check are toasts in the key window. The page
 dims the whole window through `ModalShell.dimsWindow`.
 
 ## Invariants that will bite you

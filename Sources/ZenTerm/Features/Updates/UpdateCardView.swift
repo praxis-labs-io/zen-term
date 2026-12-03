@@ -24,6 +24,22 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
             case .downloading(let release, _): return release
             }
         }
+
+        var title: String {
+            switch self {
+            case .offer(let release): return "ZenTerm \(release.version)"
+            case .downloading(let release, _): return release.map { "ZenTerm \($0.version)" } ?? "Downloading Update"
+            case .ready(let release): return "\(release.version) Is Ready"
+            }
+        }
+
+        var role: KeyPath<ChromeTheme, TerminalColor> {
+            switch self {
+            case .offer(let release): return release.isCritical ? \.warning : \.accent
+            case .downloading(let release, _): return release?.isCritical == true ? \.warning : \.accent
+            case .ready: return \.accent
+            }
+        }
     }
 
     struct Actions {
@@ -99,16 +115,14 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
 
         switch state {
         case .offer(let release):
-            addHeader(title: "ZenTerm \(release.version)", mark: Self.mark(release), role: Self.role(release))
+            addHeader(mark: Self.mark(release))
             if showsNotes { addNotes(release) } else { addOfferLine(release) }
             addButtons(primary: "Update") { [weak self] in self?.actions.install() }
         case .downloading(let release, let fraction):
-            addHeader(
-                title: release.map { "ZenTerm \($0.version)" } ?? "Downloading Update", mark: Self.mark(release),
-                role: release.map(Self.role) ?? \.accent)
+            addHeader(mark: Self.mark(release))
             addProgress(fraction)
-        case .ready(let release):
-            addHeader(title: "\(release.version) Is Ready", mark: Self.symbol("checkmark.circle"), role: \.accent)
+        case .ready:
+            addHeader(mark: Self.symbol("checkmark.circle"))
             addLine("Relaunch ZenTerm to finish.")
             addButtons(primary: "Relaunch") { [weak self] in self?.actions.install() }
         }
@@ -126,14 +140,10 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
         NSImage(systemSymbolName: name, accessibilityDescription: nil)
     }
 
-    private static func role(_ release: AppUpdate.Release) -> KeyPath<ChromeTheme, TerminalColor> {
-        release.isCritical ? \.warning : \.accent
-    }
-
-    private func addHeader(title: String, mark: NSImage?, role: KeyPath<ChromeTheme, TerminalColor>) {
+    private func addHeader(mark: NSImage?) {
         glyph.image = mark
-        glyph.contentTintColor = Theme.current.chrome[keyPath: role].nsColor
-        addHeader(title: title, leading: glyph)
+        glyph.contentTintColor = Theme.current.chrome[keyPath: state.role].nsColor
+        addHeader(title: state.title, leading: glyph)
     }
 
     private func addHeader(title: String, leading: NSView) {

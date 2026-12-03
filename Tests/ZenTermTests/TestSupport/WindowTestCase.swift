@@ -67,4 +67,12 @@ class WindowTestCase: XCTestCase {
             window.close()
         }
     }
+
+    @MainActor
+    func takesAClickAtItsCenter(_ view: NSView) throws -> Bool {
+        let contentView = try XCTUnwrap(view.window?.contentView)
+        contentView.layoutSubtreeIfNeeded()
+        let center = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: contentView)
+        return contentView.hitTest(center)?.isDescendant(of: view) == true
+    }
 }

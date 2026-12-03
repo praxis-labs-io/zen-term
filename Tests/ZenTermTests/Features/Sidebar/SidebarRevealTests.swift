@@ -231,6 +231,11 @@ final class SidebarRevealTests: WindowTestCase {
         XCTAssertTrue(sidebar.windowToggleForTesting.isHidden, "and only one of them is on screen")
     }
 
+    func test_theWindowsToggle_takesAClickAtItsCenter_throughTheWorkspaceName() throws {
+        let controller = try makeCollapsedController()
+        XCTAssertTrue(try takesAClickAtItsCenter(controller.sidebarForTesting.windowToggleForTesting))
+    }
+
     func test_theWindowsToggle_holdsTheCorner_andNeverMoves() throws {
         let controller = try makeCollapsedController()
         let sidebar = controller.sidebarForTesting

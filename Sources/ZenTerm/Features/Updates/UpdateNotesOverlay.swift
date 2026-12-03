@@ -104,7 +104,7 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
         body.arrangedSubviews.forEach { $0.removeFromSuperview() }
         addFullWidth(header)
         let release = state.release
-        titleLabel.stringValue = "ZenTerm \(release?.version ?? AppVersion.current)"
+        titleLabel.stringValue = state.title
         titleLabel.textColor = chrome.ink(.normal)
         place(titleLabel, after: ChromeMetrics.Spacing.s8)
 

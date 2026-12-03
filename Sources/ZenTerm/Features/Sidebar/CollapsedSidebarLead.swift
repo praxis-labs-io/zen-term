@@ -35,6 +35,9 @@ final class CollapsedSidebarLead: NSView, ThemeReapplying {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    // Its frame starts at the window edge, over the window's sidebar toggle and update button, so it takes no clicks.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
     var contentWidth: CGFloat { content.fittingSize.width }
 
     func setLeadingInset(_ inset: CGFloat) {

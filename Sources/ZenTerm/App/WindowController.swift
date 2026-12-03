@@ -549,6 +549,7 @@ final class WindowController: NSObject {
         onCloseWorkspace = { [weak self] in self?.requestCloseWorkspace(id: $0) }
         onRenameWorkspace = { [weak self] in self?.openRenameWorkspace($0) }
         sidebar.onJump = { [weak self] in self?.toggleAgentRow($0) }
+        sidebar.onOpenUpdate = { [weak self] in self?.openUpdateNotes() }
         sidebar.onCloseAgent = { [weak self] in self?.requestClose(agent: $0) }
         sidebar.onActivateHost = { [weak self] host in
             self?.sidebar.hideReveal()
@@ -1270,6 +1271,8 @@ final class WindowController: NSObject {
     var updateNotes: UpdateNotesOverlay? { modal?.overlay as? UpdateNotesOverlay }
 
     var sidebarColumn: SidebarColumn { sidebar.column }
+
+    func showCollapsedUpdateStatus(_ state: UpdateCardView.State?) { sidebar.setUpdateStatus(state) }
 
     func presentUpdateNotes(_ overlay: UpdateNotesOverlay) {
         guard modal == nil else { return }

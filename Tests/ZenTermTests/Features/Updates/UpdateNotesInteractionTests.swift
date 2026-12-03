@@ -94,6 +94,17 @@ final class UpdateNotesInteractionTests: WindowTestCase {
         XCTAssertEqual(dim.frame, try XCTUnwrap(dim.superview).bounds, "the dim covers the whole window")
     }
 
+    func test_thePageTitle_followsTheCardTitle_whenTheUpdateIsReady() throws {
+        let wc = makeWindow()
+        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
+        let notes = try openNotes(in: wc)
+
+        appUpdate.found(release, stage: .downloaded, reply: { _ in })
+
+        XCTAssertEqual(notes.titleForTesting, "9.9.9 Is Ready")
+        XCTAssertEqual(notes.titleForTesting, wc.sidebarColumn.updateCard?.titleForTesting)
+    }
+
     func test_update_sendsOneInstall_andClosesThePage() throws {
         let wc = makeWindow()
         let replies = Replies()
