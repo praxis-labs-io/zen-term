@@ -102,7 +102,7 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
 
         switch state {
         case .offer(let release):
-            addHeader(title: "ZenTerm \(release.version)", symbol: Self.offerSymbol(release), role: Self.role(release))
+            addHeader(title: "ZenTerm \(release.version)", mark: Self.mark(release), role: Self.role(release))
             addOfferLine(release)
             if showsNotes { addNotes(release) }
             addButtons(primary: "Update") { [weak self] in self?.actions.install() }
@@ -112,27 +112,34 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
             addLine("Checking\u{2026}")
         case .downloading(let release, let fraction):
             addHeader(
-                title: release.map { "ZenTerm \($0.version)" } ?? "Downloading Update", symbol: "arrow.up.circle",
+                title: release.map { "ZenTerm \($0.version)" } ?? "Downloading Update", mark: Self.mark(release),
                 role: release.map(Self.role) ?? \.accent)
             addProgress(fraction)
         case .ready(let release):
-            addHeader(title: "\(release.version) Is Ready", symbol: "checkmark.circle", role: \.accent)
+            addHeader(title: "\(release.version) Is Ready", mark: Self.symbol("checkmark.circle"), role: \.accent)
             addLine("Relaunch ZenTerm to finish.")
             addButtons(primary: "Relaunch") { [weak self] in self?.actions.relaunch() }
         }
         needsLayout = true
     }
 
-    private static func offerSymbol(_ release: AppUpdate.Release) -> String {
-        release.isCritical ? "exclamationmark.triangle" : "arrow.up.circle"
+    private static func mark(_ release: AppUpdate.Release?) -> NSImage? {
+        if release?.isCritical == true { return symbol("exclamationmark.triangle") }
+        let origami = BrandMark.image("origami")
+        origami?.size = NSSize(width: ChromeMetrics.Icon.md, height: ChromeMetrics.Icon.md)
+        return origami
+    }
+
+    private static func symbol(_ name: String) -> NSImage? {
+        NSImage(systemSymbolName: name, accessibilityDescription: nil)
     }
 
     private static func role(_ release: AppUpdate.Release) -> KeyPath<ChromeTheme, TerminalColor> {
         release.isCritical ? \.warning : \.accent
     }
 
-    private func addHeader(title: String, symbol: String, role: KeyPath<ChromeTheme, TerminalColor>) {
-        glyph.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+    private func addHeader(title: String, mark: NSImage?, role: KeyPath<ChromeTheme, TerminalColor>) {
+        glyph.image = mark
         glyph.contentTintColor = Theme.current.chrome[keyPath: role].nsColor
         addHeader(title: title, leading: glyph)
     }
