@@ -92,11 +92,12 @@ final class SSHHostProbeTests: XCTestCase {
     }
 
     override func tearDown() {
+        probe = nil
+        SSHHostProbe.waitUntilIdleForTesting()
         SSHConfigFiles.userConfigOverrideForTesting = nil
         try? FileManager.default.removeItem(at: configDir)
         SSHHostProbe.resolveOverrideForTesting = nil
         SSHHostProbe.bannerOverrideForTesting = nil
-        probe = nil
         super.tearDown()
     }
 
