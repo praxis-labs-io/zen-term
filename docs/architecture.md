@@ -450,9 +450,10 @@ its `TabController`s and their titles. `TabController` owns one tab: a
   Its state reaches VoiceOver through the accessibility value.
 - **The Agents list is an agent queue: only agents are top-level, and it lists only what an
   agent owns.** `AgentFamilies` reads each row's `PaneRecord` parent and climbs through every
-  live pane, rows or not (an agent, a shell or a program), to the topmost agent, so there is one
-  level: a helper's helper lists under the top agent and its tooltip names the helper that
-  started it. A child is a one-line row (`ListRow` nesting): a helper agent leads with its
+  live pane, rows or not (an agent, a shell or a program), to the topmost agent. A child lists
+  under the nearest agent above it, one level deeper than that agent, so a helper's processes and
+  helpers sit under the helper; a shell between them adds no level. A child is a one-line row
+  (`ListRow.Nesting.underTitle`, one step per level): a helper agent leads with its
   agent's chip and shows its own state; a process leads with its program's chip, read the way a
   tab's is, and shows none. The title poll re-renders the list when a process row's chip changes,
   since a pane that is not its tab's focused one changes no tab chip. A process row is a parented pane with no agent,

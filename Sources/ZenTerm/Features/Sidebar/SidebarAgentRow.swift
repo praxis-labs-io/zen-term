@@ -18,6 +18,8 @@ struct SidebarAgentItem: Equatable {
     let detail: String
     let message: String?
     var role = Role.agent
+    var level = 0
+    // Spoken only: the indent already shows the starter to the eye.
     var startedBy: String?
     var process = ProcessIcon.unknownAgent
     var canClose = false
@@ -85,14 +87,13 @@ final class SidebarAgentRow: SidebarJumpRow {
         self.item = item
         rendersForTesting += 1
         renderContent(item)
-        let startedBy = item.startedBy.map { "Started by \($0)" }
-        let notes = [startedBy, item.message].compactMap { $0 }
-        tooltip?.label = notes.isEmpty ? Self.hint(for: item.role) : notes.joined(separator: "\n")
+        tooltip?.label = item.message ?? Self.hint(for: item.role)
         tooltip?.style = item.message == nil ? .line : .paragraph
         tooltip?.relabel(from: self)
         announce(item)
         let speaks = [
-            Self.spokenProgram(item), item.showsState ? item.state.accessibilityName : nil, item.detail, startedBy,
+            Self.spokenProgram(item), item.showsState ? item.state.accessibilityName : nil, item.detail,
+            item.startedBy.map { "started by \($0)" },
         ]
         setAccessibilityValue(speaks.compactMap { $0 }.joined(separator: ", "))
         stateGlyph.show(item.state)
@@ -108,7 +109,10 @@ final class SidebarAgentRow: SidebarJumpRow {
                     title: item.summary, subtitle: item.detail, leading: .process(item.process), ink: ink,
                     leadingOnTitleLine: true, trimsSubtitleDescent: true))
         case .helper, .process:
-            render(Content(title: item.summary, leading: .process(item.process), ink: ink, nesting: .underTitle))
+            render(
+                Content(
+                    title: item.summary, leading: .process(item.process), ink: ink,
+                    nesting: .underTitle(levels: item.level)))
         }
         pinHeight()
     }
@@ -144,7 +148,10 @@ final class SidebarAgentRow: SidebarJumpRow {
 
     var summaryTextForTesting: String { content.title }
 
-    var isNestedForTesting: Bool { content.nests }
+    var nestingLevelForTesting: Int {
+        guard case .underTitle(let levels) = content.nesting else { return 0 }
+        return levels
+    }
 
     var leadingProcessForTesting: ProcessIcon? {
         guard case .process(let process) = content.leading else { return nil }

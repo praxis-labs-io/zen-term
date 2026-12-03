@@ -77,7 +77,7 @@ final class NavRow: ListRow {
             next.leading = .process(titleInkLevel == .faint ? process.faded : process)
         case .nested(let process):
             next.leading = .process(process)
-            next.nesting = .underTitle
+            next.nesting = .underTitle(levels: 1)
         case .standard:
             break
         }
