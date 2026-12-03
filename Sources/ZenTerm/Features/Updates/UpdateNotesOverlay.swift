@@ -7,6 +7,7 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
     typealias State = UpdateCardView.State
 
     static let width: CGFloat = 400
+    private static let sectionGap = ChromeMetrics.Spacing.s16
 
     private let flow: UpdateFlow
     private let openLink: (URL) -> Void
@@ -77,6 +78,7 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
         body.edgeInsets = ChromeMetrics.Spacing.modalInsets
         body.translatesAutoresizingMaskIntoConstraints = false
 
+        skipButton.alignsByTitle = true
         skipButton.onTap = { [weak self] in self?.answer("Skip This Version") { $0.skip() } }
         laterButton.onTap = { [weak self] in self?.answer("Later") { $0.later() } }
         primaryButton.onTap = { [weak self] in self?.answerPrimary() }
@@ -104,8 +106,7 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
         let release = state.release
         titleLabel.stringValue = "ZenTerm \(release?.version ?? AppVersion.current)"
         titleLabel.textColor = chrome.ink(.normal)
-        addFullWidth(titleLabel)
-        body.setCustomSpacing(ChromeMetrics.Spacing.s4, after: header)
+        place(titleLabel, after: ChromeMetrics.Spacing.s8)
 
         if release?.isCritical == true {
             addStatus(symbol: "exclamationmark.triangle", role: \.warning, text: "This is a security update.")
@@ -115,23 +116,28 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
         case .checking: addStatus(text: "Checking\u{2026}")
         case .downloading(_, let fraction):
             progressBar.fraction = fraction
-            addFullWidth(progressBar)
+            place(progressBar, after: Self.sectionGap)
             progressBar.reapplyThemeTree()
         case .ready:
             addStatus(symbol: "checkmark.circle", role: \.accent, text: "Ready to install. Relaunch ZenTerm to finish.")
         }
 
+        var linkGap = Self.sectionGap
         if let notes = release?.notes, !notes.isEmpty {
-            body.addArrangedSubview(SectionCaption("Changes"))
+            place(SectionCaption("Changes"), after: Self.sectionGap, fills: false)
             for note in notes {
-                addFullWidth(BulletLabel(note, font: ChromeType.font(.body), color: chrome.ink(.subtle)))
+                place(
+                    BulletLabel(note, font: ChromeType.font(.body), color: chrome.ink(.subtle)),
+                    after: ChromeMetrics.Spacing.s6)
             }
+            linkGap = ChromeMetrics.Spacing.s12
         }
         if let url = release?.notesURL {
-            body.addArrangedSubview(
-                AppButton(title: "View on GitHub", variant: .link, arrow: .outside) { [weak self] in
-                    self?.openLink(url)
-                })
+            let link = AppButton(title: "View on GitHub", variant: .link, arrow: .outside) { [weak self] in
+                self?.openLink(url)
+            }
+            link.alignsByTitle = true
+            place(link, after: linkGap, fills: false)
         }
         renderFooter(isCritical: release?.isCritical == true)
         needsLayout = true
@@ -176,7 +182,13 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
         row.orientation = .horizontal
         row.alignment = .firstBaseline
         row.spacing = ChromeMetrics.Spacing.s8
-        addFullWidth(row)
+        place(row, after: Self.sectionGap)
+    }
+
+    // The icon and title are one group; every section after it, and the link after a list, sits a gap below.
+    private func place(_ view: NSView, after gap: CGFloat, fills: Bool = true) {
+        if let last = body.arrangedSubviews.last { body.setCustomSpacing(gap, after: last) }
+        if fills { addFullWidth(view) } else { body.addArrangedSubview(view) }
     }
 
     private func addFullWidth(_ view: NSView) {

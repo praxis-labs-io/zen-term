@@ -181,6 +181,33 @@ final class UpdateNotesInteractionTests: WindowTestCase {
         XCTAssertEqual(replies.choices, [.skip])
     }
 
+    func test_thePagesText_linkAndSkip_startOnTheTitlesColumn() throws {
+        let wc = makeWindow()
+        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
+        let notes = try openNotes(in: wc)
+        notes.layoutSubtreeIfNeeded()
+        let fields = descendants(of: notes).compactMap { $0 as? NSTextField }
+        let title = try XCTUnwrap(fields.first { $0.stringValue == "ZenTerm 9.9.9" })
+        let starts: [(String, NSView)] = [
+            ("caption", try XCTUnwrap(descendants(of: notes).first { $0 is SectionCaption })),
+            ("bullet", try XCTUnwrap(descendants(of: notes).first { $0 is BulletLabel })),
+            ("View on GitHub", try XCTUnwrap(button("View on GitHub", in: notes))),
+            ("Skip This Version", notes.skipButtonForTesting),
+        ]
+
+        for (name, view) in starts {
+            XCTAssertEqual(textStart(of: view), textStart(of: title), accuracy: 0.5, name)
+        }
+    }
+
+    private func textStart(of view: NSView) -> CGFloat {
+        if let button = view as? AppButton {
+            let inset = (button.bounds.width - button.attributedTitle.size().width) / 2
+            return button.convert(NSPoint(x: inset, y: 0), to: nil).x
+        }
+        return view.convert(NSPoint(x: view.alignmentRectInsets.left, y: 0), to: nil).x
+    }
+
     func test_aFinishedDownload_hidesSkip() throws {
         let wc = makeWindow()
         appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
