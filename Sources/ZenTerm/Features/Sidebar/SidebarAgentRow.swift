@@ -19,6 +19,8 @@ struct SidebarAgentItem: Equatable {
     let message: String?
     var role = Role.agent
     var level = 0
+    // Spoken only: the indent already shows the starter to the eye.
+    var startedBy: String?
     var process = ProcessIcon.unknownAgent
     var canClose = false
     var place = Place(name: "", order: Int.max)
@@ -91,6 +93,7 @@ final class SidebarAgentRow: SidebarJumpRow {
         announce(item)
         let speaks = [
             Self.spokenProgram(item), item.showsState ? item.state.accessibilityName : nil, item.detail,
+            item.startedBy.map { "started by \($0)" },
         ]
         setAccessibilityValue(speaks.compactMap { $0 }.joined(separator: ", "))
         stateGlyph.show(item.state)

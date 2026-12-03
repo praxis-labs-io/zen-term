@@ -16,7 +16,7 @@ class ListRow: ControlView, ThemeReapplying {
     enum Nesting: Equatable {
         case none
         case indented
-        // Each level starts the glyph where the level above's title does, under a parent that leads with the same glyph.
+        // Each level's glyph starts where the parent's title does, under a parent that leads with the same glyph.
         case underTitle(levels: Int)
     }
 

@@ -479,5 +479,8 @@ final class AgentNestingTests: WindowTestCase {
         XCTAssertEqual(items(c).map(\.id), [root.id, helper.id, helpersProcess.id, helpersHelper.id, sibling.id])
         XCTAssertEqual(items(c).map(\.role), [.agent, .helper, .process, .helper, .process])
         XCTAssertEqual(rows(c).map(\.nestingLevelForTesting), [0, 1, 2, 2, 1])
+        let helperTitle = try XCTUnwrap(try row(of: helper, in: c).itemForTesting?.summary)
+        let spoken = try row(of: helpersProcess, in: c).accessibilityValue() as? String
+        XCTAssertTrue(spoken?.hasSuffix("started by \(helperTitle)") == true, "\(spoken ?? "nil")")
     }
 }
