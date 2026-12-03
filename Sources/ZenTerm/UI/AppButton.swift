@@ -52,6 +52,27 @@ final class AppButton: NSButton, HoverSuppressing {
         return fitted
     }
 
+    // `AppButtonCell` centers the title, so NSButton's own baseline sits above the drawn text.
+    override var firstBaselineOffsetFromTop: CGFloat {
+        guard let drawn = drawnBaselineFromTop else { return super.firstBaselineOffsetFromTop }
+        return drawn
+    }
+
+    override var lastBaselineOffsetFromBottom: CGFloat {
+        guard let drawn = drawnBaselineFromTop else { return super.lastBaselineOffsetFromBottom }
+        return controlHeight - drawn
+    }
+
+    private var controlHeight: CGFloat { bounds.height > 0 ? bounds.height : Self.height }
+
+    private var drawnBaselineFromTop: CGFloat? {
+        let title = attributedTitle
+        guard !isSymbolOnly, title.length > 0,
+            let font = title.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        else { return nil }
+        return (controlHeight - title.size().height) / 2 + font.ascender
+    }
+
     private var isSymbolOnly: Bool {
         symbolName != nil && labelText.isEmpty
     }

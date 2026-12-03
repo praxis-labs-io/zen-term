@@ -207,6 +207,36 @@ final class UpdateCardInteractionTests: WindowTestCase {
         XCTAssertNotNil(button("Full Notes", in: card), "a critical offer with no bullets still reaches its notes")
     }
 
+    func test_theSecurityLead_sharesTheChangeCountsBaseline() throws {
+        let wc = makeWindow()
+        let critical = AppUpdate.Release(
+            version: "9.9.9", notes: ["Fix", "Fix again"], notesURL: nil, isCritical: true)
+        appUpdate.found(critical, stage: .notDownloaded, reply: { _ in })
+        wc.window.contentView?.layoutSubtreeIfNeeded()
+        let card = try card(in: wc)
+        let lead = try XCTUnwrap(
+            descendants(of: card).compactMap { $0 as? NSTextField }.first {
+                $0.stringValue.hasPrefix("Security update")
+            })
+        let changes = try XCTUnwrap(button("2 Changes", in: card))
+
+        XCTAssertEqual(drawnBaseline(of: lead), drawnBaseline(of: changes), accuracy: 0.5)
+    }
+
+    private func drawnBaseline(of label: NSTextField) -> CGFloat {
+        let top = label.convert(NSPoint(x: 0, y: label.isFlipped ? 0 : label.bounds.maxY), to: nil).y
+        return top - label.firstBaselineOffsetFromTop
+    }
+
+    private func drawnBaseline(of button: AppButton) -> CGFloat {
+        let title = button.attributedTitle
+        let font = title.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        let size = title.size()
+        let top = button.convert(NSPoint(x: 0, y: button.isFlipped ? 0 : button.bounds.maxY), to: nil).y
+        let textTop = (button.bounds.height - size.height) / 2
+        return top - textTop - (font?.ascender ?? 0)
+    }
+
     func test_relaunchOnAHeldReadyUpdate_readsChecking() throws {
         let wc = makeWindow()
         appUpdate.found(release, stage: .downloaded, reply: { _ in })
