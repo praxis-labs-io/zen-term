@@ -17,6 +17,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controlSocket: ControlServer?
     private var quitConfirmPending = false
     private var updateController: UpdateController?
+    #if DEBUG
+        private var updateSimulator: UpdateSimulator?
+    #endif
     private let hostProbe = SSHHostProbe(center: .shared)
     private lazy var keepAwake = KeepAwake(
         power: IOKitPowerAssertions(), battery: IOKitBatterySource(), clock: TimerClock(),
@@ -83,6 +86,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if UpdateController.isSupported {
             updateController = UpdateController(keyController: { [weak self] in self?.keyController() })
         }
+        #if DEBUG
+            if updateController == nil {
+                updateSimulator = UpdateSimulator(announce: { [weak self] in self?.keyController()?.showToast($0) })
+            }
+            if let icon = Self.devIcon(for: Bundle.main.bundleURL) { NSApp.applicationIconImage = icon }
+        #endif
 
         newWindow(initialCWD: nil, centered: true)
         reportBackendShadow()
@@ -283,7 +292,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.worktreeRemovals = worktreeRemovals
         wc.paneWaits = paneWaits
         wc.keepAwake = keepAwake
-        wc.updateFlow = updateController?.flow
+        wc.updateFlow = updateFlow
         wc.onWorkingAgentsChanged = { [weak self] in self?.keepAwake.activityChanged() }
         wc.paneDrafts = paneDrafts
         wc.claudeSetupOffer = claudeSetupOffer
@@ -368,10 +377,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     #if DEBUG
+        private static let devIconSide: CGFloat = 512
+
+        // A `.build` binary has no bundle icon, so macOS shows a folder in the Dock and on the notes page.
+        static func devIcon(for bundleURL: URL) -> NSImage? {
+            guard bundleURL.pathExtension != "app", let mark = BrandMark.image("origami") else { return nil }
+            let tint = Theme.current.chrome.accent.nsColor
+            return NSImage(size: NSSize(width: devIconSide, height: devIconSide), flipped: false) { rect in
+                mark.draw(in: rect)
+                tint.set()
+                rect.fill(using: .sourceAtop)
+                return true
+            }
+        }
+
         @objc func showComponentGallery(_ sender: Any?) {
             ComponentGalleryWindow.shared.show()
         }
+
+        @objc func simulateUpdate(_ sender: NSMenuItem) {
+            guard let scenario = UpdateSimulator.Scenario(rawValue: sender.tag) else { return }
+            guard let updateSimulator else {
+                return Log.info("update simulator off: this build checks a real feed", category: .update)
+            }
+            updateSimulator.run(scenario)
+        }
     #endif
+
+    private var updateFlow: UpdateFlow? {
+        #if DEBUG
+            if let updateSimulator { return updateSimulator.flow }
+        #endif
+        return updateController?.flow
+    }
 
     @objc func exportDiagnostics(_ sender: Any?) {
         keyController()?.exportDiagnostics()
