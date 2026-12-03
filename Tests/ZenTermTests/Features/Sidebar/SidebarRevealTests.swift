@@ -80,7 +80,17 @@ final class SidebarRevealTests: WindowTestCase {
 
     private func click(_ row: NavRow) throws { try sendClick(to: row) }
 
-    private func settle() {
+    private static let landingTimeout: TimeInterval = 10
+
+    private func awaitTheColumnLanding(_ sidebar: SidebarController) {
+        waitUntil(sidebar.windowToggleForTesting.isHidden, "the column to land", timeout: Self.landingTimeout)
+    }
+
+    private func awaitTheColumnUndressed(_ sidebar: SidebarController) {
+        waitUntil(!sidebar.column.isFloating, "the column to shed the card", timeout: Self.landingTimeout)
+    }
+
+    private func outlastTheFade() {
         let done = expectation(description: "the fade finishes")
         DispatchQueue.main.asyncAfter(deadline: .now() + Motion.pageSlideDuration + 0.15) { done.fulfill() }
         wait(for: [done], timeout: 2)
@@ -141,7 +151,7 @@ final class SidebarRevealTests: WindowTestCase {
         XCTAssertFalse(sidebar.isDocked)
 
         sidebar.hideReveal()
-        settle()
+        awaitTheColumnUndressed(sidebar)
 
         XCTAssertFalse(sidebar.isDocked)
         XCTAssertFalse(sidebar.isRevealed)
@@ -153,7 +163,7 @@ final class SidebarRevealTests: WindowTestCase {
         sidebar.reveal()
 
         sidebar.hideReveal()
-        settle()
+        awaitTheColumnUndressed(sidebar)
 
         XCTAssertFalse(sidebar.column.isFloating)
         XCTAssertEqual(frame(of: sidebar.column, in: controller).minX, 0)
@@ -222,7 +232,7 @@ final class SidebarRevealTests: WindowTestCase {
         XCTAssertFalse(
             sidebar.windowToggleForTesting.isHidden, "it holds the corner while the card is still arriving")
         XCTAssertEqual(frame(of: sidebar.windowToggleForTesting, in: controller), home)
-        settle()
+        awaitTheColumnLanding(sidebar)
         XCTAssertTrue(sidebar.windowToggleForTesting.isHidden, "the card's own toggle has landed over it")
 
         sidebar.hideReveal()
@@ -256,7 +266,7 @@ final class SidebarRevealTests: WindowTestCase {
         XCTAssertTrue(controller.window.firstResponder === sidebar.view.rowsForTesting.first)
         sidebar.edgeReveal.pointerIsInside = { false }
         sidebar.edgeReveal.recheck()
-        settle()
+        outlastTheFade()
         XCTAssertTrue(sidebar.isRevealed, "a card the keyboard opened is not the pointer's to dismiss")
     }
 
@@ -297,7 +307,7 @@ final class SidebarRevealTests: WindowTestCase {
             "and ends on the same fill at zero alpha, so it never crosses another color")
         XCTAssertEqual(fade.duration, Motion.pageSlideDuration, "and it lands with the slide")
 
-        settle()
+        awaitTheColumnUndressed(sidebar)
 
         XCTAssertNil(layer.backgroundColor, "docked, the column carries no fill of its own")
     }
@@ -347,7 +357,7 @@ final class SidebarRevealTests: WindowTestCase {
         sidebar.reveal()
 
         XCTAssertFalse(sidebar.isRevealed, "the slide owns the column until it lands")
-        settle()
+        outlastTheFade()
         XCTAssertFalse(sidebar.column.isFloating, "so the slide's completion never strips a card's chrome")
     }
 
@@ -461,14 +471,14 @@ final class SidebarRevealTests: WindowTestCase {
         controller.handle(.closeTab)
         XCTAssertTrue(controller.isConfirmOpen, "premise: the confirm pins the card")
         sidebar.edgeReveal.recheck()
-        settle()
+        outlastTheFade()
         XCTAssertTrue(sidebar.isRevealed, "the pin holds it while the pointer is away")
 
         let content = try XCTUnwrap(controller.window.contentView)
         let cancel = try XCTUnwrap(
             descendants(of: content).compactMap { $0 as? AppButton }.first { $0.title == "Cancel" })
         cancel.performClick(nil)
-        settle()
+        waitUntil(!sidebar.isRevealed, "the queued exit", timeout: Self.landingTimeout)
 
         XCTAssertFalse(sidebar.isRevealed, "and clearing the pin lets the exit it swallowed finish")
     }
@@ -845,7 +855,7 @@ final class SidebarRevealTests: WindowTestCase {
 
         try click(sidebar.liveToggleForTesting)
         sidebar.reveal()
-        settle()
+        awaitTheColumnLanding(sidebar)
         try assertWindowButtonsAlignWithTheHeading(controller, "revealed")
 
         var frame = controller.window.frame
@@ -872,10 +882,10 @@ final class SidebarRevealTests: WindowTestCase {
 
         sidebar.reveal()
         XCTAssertEqual(windowButtonsHidden(controller), [false, false, false], "they arrive with the card")
-        settle()
+        awaitTheColumnLanding(sidebar)
 
         sidebar.hideReveal()
-        settle()
+        awaitTheColumnUndressed(sidebar)
         XCTAssertEqual(windowButtonsHidden(controller), [true, true, true], "the card leaving takes them along")
     }
 
@@ -887,7 +897,7 @@ final class SidebarRevealTests: WindowTestCase {
         try click(sidebar.liveToggleForTesting)
         XCTAssertEqual(windowButtonsHidden(controller), [false, false, false], "on screen as the slide starts")
 
-        settle()
+        awaitTheColumnLanding(sidebar)
         try assertWindowButtonsAlignWithTheHeading(controller, "landed")
     }
 
@@ -903,7 +913,7 @@ final class SidebarRevealTests: WindowTestCase {
             close.layer?.animation(forKey: HostWindow.slideKey) as? CABasicAnimation, "the buttons move with the card")
         let from = try XCTUnwrap((slide.fromValue as? NSValue)?.sizeValue)
         XCTAssertLessThan(from.width, -SidebarView.width, "they start parked past the window's edge, as the card does")
-        settle()
+        awaitTheColumnLanding(sidebar)
         try assertWindowButtonsAlignWithTheHeading(controller, "landed")
     }
 
@@ -911,7 +921,7 @@ final class SidebarRevealTests: WindowTestCase {
         let controller = try makeCollapsedController()
         let sidebar = controller.sidebarForTesting
         sidebar.reveal()
-        settle()
+        awaitTheColumnLanding(sidebar)
         Motion.isReduceMotionEnabled = { false }
 
         try click(sidebar.liveToggleForTesting)
