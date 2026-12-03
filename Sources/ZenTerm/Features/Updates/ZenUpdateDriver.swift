@@ -11,14 +11,11 @@ final class ZenUpdateDriver: NSObject, SPUUserDriver {
     static let checkFailedNotice = ToastContent(
         variant: .warning, title: "Couldn't Check for Updates", message: "Something went wrong. Try again later.")
 
-    // Weak and set late: `UpdateController` builds the `SPUUpdater` from this driver.
-    weak var controller: UpdateController?
+    weak var appUpdate: AppUpdate?
+    var announce: (ToastContent) -> Void = { _ in }
 
     private var expectedLength: UInt64?
     private var receivedLength: UInt64 = 0
-
-    // Captured at `showUpdateFound` because `showReady` carries no appcast item.
-    private var pendingVersion: String?
 
     private var userInitiated = false
 
@@ -39,24 +36,15 @@ final class ZenUpdateDriver: NSObject, SPUUserDriver {
         state: SPUUserUpdateState,
         reply: @escaping @Sendable (SPUUserUpdateChoice) -> Void
     ) {
-        pendingVersion = appcastItem.displayVersionString
+        found(Self.release(from: appcastItem), stage: state.stage, reply: reply)
+    }
+
+    func found(_ release: AppUpdate.Release, stage: SPUUserUpdateStage, reply: @escaping AppUpdate.Reply) {
         userInitiated = false
         Log.info(
-            "update found: \(appcastItem.displayVersionString) (stage \(Self.label(state.stage)))",
+            "update found: \(release.version) (stage \(Self.label(stage)), critical \(release.isCritical))",
             category: .update)
-        let choose = Self.fireOnce(reply)
-        var actions = UpdateCardView.Actions()
-        actions.install = { choose(.install) }
-        actions.later = { choose(.dismiss) }
-        actions.skip = { choose(.skip) }
-        actions.whatsNew = { NSWorkspace.shared.open($0) }
-        controller?.present(
-            state: .available(
-                version: appcastItem.displayVersionString,
-                current: "You're on \(AppVersion.current)",
-                notes: Self.bullets(from: appcastItem.itemDescription),
-                notesURL: appcastItem.releaseNotesURL),
-            actions: actions)
+        appUpdate?.found(release, stage: stage, reply: reply)
     }
 
     func showUpdateReleaseNotes(with downloadData: SPUDownloadData) {
@@ -67,21 +55,17 @@ final class ZenUpdateDriver: NSObject, SPUUserDriver {
 
     func showUpdateNotFoundWithError(_ error: any Error, acknowledgement: @escaping () -> Void) {
         Log.info("no update available: \(error.localizedDescription)", category: .update)
-        controller?.dismiss()
-        if userInitiated {
-            userInitiated = false
-            controller?.announce(Self.upToDateNotice)
-        }
+        appUpdate?.notFound(userInitiated: userInitiated)
+        if userInitiated { announce(Self.upToDateNotice) }
+        userInitiated = false
         acknowledgement()
     }
 
     func showUpdaterError(_ error: any Error, acknowledgement: @escaping () -> Void) {
         Log.warning("update failed: \(error.localizedDescription)", category: .update)
-        controller?.dismiss()
-        if userInitiated {
-            userInitiated = false
-            controller?.announce(Self.checkFailedNotice)
-        }
+        appUpdate?.failed(userInitiated: userInitiated)
+        if userInitiated { announce(Self.checkFailedNotice) }
+        userInitiated = false
         acknowledgement()
     }
 
@@ -89,23 +73,23 @@ final class ZenUpdateDriver: NSObject, SPUUserDriver {
         expectedLength = nil
         receivedLength = 0
         Log.info("update download started", category: .update)
-        controller?.present(state: .downloading(fraction: nil), actions: .init())
+        appUpdate?.downloading(fraction: nil)
     }
 
     func showDownloadDidReceiveExpectedContentLength(_ expectedContentLength: UInt64) {
         expectedLength = expectedContentLength
         Log.info("update download expected length: \(expectedContentLength) bytes", category: .update)
-        controller?.present(state: .downloading(fraction: downloadFraction), actions: .init())
+        appUpdate?.downloading(fraction: downloadFraction)
     }
 
     func showDownloadDidReceiveData(ofLength length: UInt64) {
         receivedLength += length
-        controller?.present(state: .downloading(fraction: downloadFraction), actions: .init())
+        appUpdate?.downloading(fraction: downloadFraction)
     }
 
     func showDownloadDidStartExtractingUpdate() {
         Log.info("update download complete, extracting", category: .update)
-        controller?.present(state: .downloading(fraction: nil), actions: .init())
+        appUpdate?.downloading(fraction: nil)
     }
 
     // Sparkle fires this continuously through extraction, so only start and finish are logged.
@@ -113,17 +97,14 @@ final class ZenUpdateDriver: NSObject, SPUUserDriver {
         if progress <= 0 || progress >= 1 {
             Log.info("update extraction progress: \(Int(progress * 100))%", category: .update)
         }
-        controller?.present(state: .downloading(fraction: progress), actions: .init())
+        appUpdate?.downloading(fraction: progress)
     }
 
     func showReady(toInstallAndRelaunch reply: @escaping @Sendable (SPUUserUpdateChoice) -> Void) {
-        Log.info("update ready to install: \(pendingVersion ?? AppVersion.current)", category: .update)
-        let choose = Self.fireOnce(reply)
-        var actions = UpdateCardView.Actions()
-        actions.relaunch = { choose(.install) }
-        actions.later = { choose(.dismiss) }
-        controller?.present(
-            state: .ready(version: pendingVersion ?? AppVersion.current), actions: actions)
+        appUpdate?.ready(reply: reply)
+        Log.info(
+            "update ready to install: \(appUpdate?.status?.release?.version ?? AppVersion.current)",
+            category: .update)
     }
 
     func showInstallingUpdate(
@@ -135,7 +116,7 @@ final class ZenUpdateDriver: NSObject, SPUUserDriver {
 
     func showUpdateInstalledAndRelaunched(_ relaunched: Bool, acknowledgement: @escaping () -> Void) {
         Log.info("update installed and relaunched: \(relaunched)", category: .update)
-        controller?.dismiss()
+        appUpdate?.installed()
         acknowledgement()
     }
 
@@ -143,7 +124,7 @@ final class ZenUpdateDriver: NSObject, SPUUserDriver {
 
     func dismissUpdateInstallation() {
         Log.info("update installation dismissed", category: .update)
-        controller?.dismiss()
+        appUpdate?.sessionEnded()
     }
 
     private var downloadFraction: Double? {
@@ -151,29 +132,10 @@ final class ZenUpdateDriver: NSObject, SPUUserDriver {
         return Double(receivedLength) / Double(expectedLength)
     }
 
-    // Every card button shares one Sparkle reply, which must fire exactly once.
-    static func fireOnce(
-        _ reply: @escaping @Sendable (SPUUserUpdateChoice) -> Void
-    ) -> (SPUUserUpdateChoice) -> Void {
-        var fired = false
-        return { choice in
-            guard !fired else {
-                Log.info("update choice ignored, already answered: \(Self.label(choice))", category: .update)
-                return
-            }
-            fired = true
-            Log.info("update choice forwarded to Sparkle: \(Self.label(choice))", category: .update)
-            reply(choice)
-        }
-    }
-
-    private static func label(_ choice: SPUUserUpdateChoice) -> String {
-        switch choice {
-        case .install: return "install"
-        case .dismiss: return "dismiss"
-        case .skip: return "skip"
-        @unknown default: return "unknown"
-        }
+    static func release(from item: SUAppcastItem) -> AppUpdate.Release {
+        AppUpdate.Release(
+            version: item.displayVersionString, notes: bullets(from: item.itemDescription),
+            notesURL: item.releaseNotesURL, isCritical: item.isCriticalUpdate)
     }
 
     private static func label(_ stage: SPUUserUpdateStage) -> String {

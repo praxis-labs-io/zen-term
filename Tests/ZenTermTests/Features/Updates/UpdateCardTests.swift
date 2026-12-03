@@ -71,16 +71,6 @@ final class UpdateCardTests: WindowTestCase {
             "the title must use the theme foreground, not a system color")
     }
 
-    func test_fireOnce_repliesOnlyOnce() {
-        final class Counter: @unchecked Sendable { var n = 0 }
-        let counter = Counter()
-        let choose = ZenUpdateDriver.fireOnce { _ in counter.n += 1 }
-        choose(.install)
-        choose(.skip)
-        choose(.dismiss)
-        XCTAssertEqual(counter.n, 1)
-    }
-
     func test_installButton_firesItsActionWhenClicked() {
         final class Flag: @unchecked Sendable { var tapped = false }
         let flag = Flag()

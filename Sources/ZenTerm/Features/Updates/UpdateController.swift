@@ -16,11 +16,14 @@ final class UpdateController {
     /// `start()` can throw on a packaged build with a malformed Sparkle plist, which `isSupported` does not catch.
     private var started = false
 
+    let appUpdate = AppUpdate()
+
     private var state: UpdateCardView.State?
     private var actions = UpdateCardView.Actions()
     private var card: UpdateCardView?
     private weak var host: WindowController?
     private var windowCloseObserver: NSObjectProtocol?
+    private var appUpdateObserver: NSObjectProtocol?
 
     init(keyController: @escaping () -> WindowController?) {
         self.keyController = keyController
@@ -28,11 +31,20 @@ final class UpdateController {
         self.driver = driver
         self.updater = SPUUpdater(
             hostBundle: .main, applicationBundle: .main, userDriver: driver, delegate: nil)
-        driver.controller = self
+        driver.appUpdate = appUpdate
+        driver.announce = { [weak self] in self?.announce($0) }
+        appUpdate.onNeedsFreshReply = { [weak self] in self?.checkForUpdates() }
+        actions = Self.actions(answering: appUpdate)
+        appUpdateObserver = NotificationCenter.default.addObserver(
+            forName: .appUpdateDidChange, object: appUpdate, queue: nil
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.appUpdateDidChange() }
+        }
     }
 
     deinit {
         if let windowCloseObserver { NotificationCenter.default.removeObserver(windowCloseObserver) }
+        if let appUpdateObserver { NotificationCenter.default.removeObserver(appUpdateObserver) }
     }
 
     func start() {
@@ -85,17 +97,32 @@ final class UpdateController {
         keyController()?.showToast(content)
     }
 
-    func present(state: UpdateCardView.State, actions: UpdateCardView.Actions) {
+    private func appUpdateDidChange() {
         dispatchPrecondition(condition: .onQueue(.main))
-        self.state = state
-        self.actions = actions
+        state = appUpdate.isInFlight ? Self.cardState(for: appUpdate.status) : nil
         render()
     }
 
-    func dismiss() {
-        dispatchPrecondition(condition: .onQueue(.main))
-        state = nil
-        render()
+    private static func cardState(for status: AppUpdate.Status?) -> UpdateCardView.State? {
+        switch status {
+        case .available(let release):
+            return .available(
+                version: release.version, current: "You're on \(AppVersion.current)", notes: release.notes,
+                notesURL: release.notesURL)
+        case .downloading(_, let fraction): return .downloading(fraction: fraction)
+        case .ready(let release): return .ready(version: release.version)
+        case .upToDate, .couldNotCheck, nil: return nil
+        }
+    }
+
+    private static func actions(answering appUpdate: AppUpdate) -> UpdateCardView.Actions {
+        var actions = UpdateCardView.Actions()
+        actions.install = { [weak appUpdate] in appUpdate?.answer(.install) }
+        actions.later = { [weak appUpdate] in appUpdate?.answer(.dismiss) }
+        actions.skip = { [weak appUpdate] in appUpdate?.answer(.skip) }
+        actions.relaunch = { [weak appUpdate] in appUpdate?.answer(.install) }
+        actions.whatsNew = { NSWorkspace.shared.open($0) }
+        return actions
     }
 
     func reapplyKeymap() {

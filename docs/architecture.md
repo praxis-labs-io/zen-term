@@ -1146,6 +1146,17 @@ change through `onWorkingAgentsChanged`, `PaneWaits` through `onPendingChanged`,
 recounts on either. A release you did not trigger raises a toast in the key window; turning it off
 yourself raises none.
 
+## Updates
+
+`UpdateController` owns Sparkle's updater and one `AppUpdate`, the app-wide update status
+(available, downloading, ready, up to date, couldn't check, and the release's critical flag).
+`ZenUpdateDriver` maps Sparkle's callbacks onto it, and it posts `.appUpdateDidChange` on each
+change. Sparkle's reply is held apart from the status and is single-use: `AppUpdate.answer` spends
+it, and acting on an update once it is spent asks Sparkle for a fresh one with a new check. The
+card in the key window renders from the status only while a Sparkle session is open, so a status
+answered with Later outlives its card, and a background check that fails or finds nothing leaves it
+held.
+
 ## Invariants that will bite you
 
 - **Closures capture by id, never by object.**
