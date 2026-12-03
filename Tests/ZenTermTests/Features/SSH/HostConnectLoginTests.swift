@@ -393,7 +393,7 @@ final class HostConnectLoginTests: WindowTestCase {
         XCTAssertNil(view.detailForTesting, "no line from ssh, so nothing beneath")
         XCTAssertEqual(view.emblemForTesting.glyphForTesting, .cross)
         XCTAssertEqual(view.actionButtonForTesting.title, "Retry")
-        XCTAssertFalse(showsToast("Couldn't connect to", in: c))
+        XCTAssertFalse(showsToast("Couldn't Connect to", in: c))
     }
 
     private func drainMainQueue() {
@@ -548,7 +548,7 @@ final class HostConnectLoginTests: WindowTestCase {
         login.delegate?.surfaceDidExit(login, code: 255)
         drainMainQueue()
 
-        XCTAssertTrue(showsToast("Couldn't connect to", in: c), "nothing on screen says it failed")
+        XCTAssertTrue(showsToast("Couldn't Connect to", in: c), "nothing on screen says it failed")
     }
 
     func test_withoutZen_connectMountsTheTerminalAtOnce_andSSHPromptsThere() throws {

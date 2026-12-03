@@ -137,6 +137,37 @@ final class PaletteInteractionTests: WindowTestCase {
             onRun: onRun, onDismiss: onDismiss)
     }
 
+    func test_commandPalette_buildsEachRowOnce() {
+        let overlay = makeCommandPalette()
+        mount(overlay)
+        overlay.layoutSubtreeIfNeeded()
+        let rows = overlay.rowViews.compactMap { $0 as? SelectableRowView }
+        XCTAssertEqual(rows.count, 3)
+        XCTAssertEqual(rows.map(\.buildsForTesting), [1, 1, 1])
+    }
+
+    func test_repoPicker_buildsEachWorkspaceRowOnce() {
+        let overlay = makeRepoPicker(entries: [workspace("alpha"), workspace("beta")])
+        mount(overlay)
+        overlay.layoutSubtreeIfNeeded()
+        let rows = overlay.rowViews.compactMap { $0 as? SelectableRowView }
+        XCTAssertEqual(rows.filter { $0 is RepoPickerOverlay.RowView }.count, 2)
+        XCTAssertEqual(rows.map(\.buildsForTesting), [1, 1, 1])
+    }
+
+    func test_agentPicker_buildsEachRowOnce() {
+        let items = (1...2).map {
+            SidebarAgentItem(
+                id: SurfaceID(raw: $0), state: .idle, summary: "Agent \($0)", detail: "Work", message: nil,
+                place: SidebarAgentItem.Place(name: "Work", order: 0))
+        }
+        let overlay = AgentPickerOverlay(items: items, onFocus: { _ in }, onDismiss: {})
+        mount(overlay)
+        overlay.layoutSubtreeIfNeeded()
+        let rows = overlay.rowViews.compactMap { $0 as? AgentPickerOverlay.AgentRowView }
+        XCTAssertEqual(rows.map(\.buildsForTesting), [1, 1])
+    }
+
     func test_commandPalette_returnRunsFirstCommandSkippingHeader() {
         var ran: KeyInterceptor.ReservedChord?
         let overlay = makeCommandPalette(onRun: { ran = $0 })

@@ -10,8 +10,18 @@ struct ProcessIcon: Equatable {
         case muted
         case faint
         case purpose(Purpose)
+        // A terminal mode while it runs, in the accent like the Workspaces tint.
+        case accent
         // The one look that may draw an SF Symbol: a tool float's own icon picker name.
         case catalog
+
+        func hue(beside accent: AccentSlot) -> AccentSlot? {
+            switch self {
+            case .purpose(let purpose): return purpose.hue(beside: accent)
+            case .accent: return Purpose.workspace.hue(beside: accent)
+            default: return nil
+            }
+        }
     }
 
     enum Purpose: Equatable {
@@ -41,9 +51,12 @@ struct ProcessIcon: Equatable {
         switch look {
         case .artwork: return BrandMark.artwork(mark)
         case .catalog: return IconCatalog.image(mark, weight: .regular)
-        case .brand, .neutral, .muted, .faint, .purpose: return BrandMark.image(mark)
+        case .brand, .neutral, .muted, .faint, .purpose, .accent: return BrandMark.image(mark)
         }
     }
+
+    // A mode's chip in a pane header while the mode runs; in the palette it stays neutral like its group.
+    var active: ProcessIcon { ProcessIcon(name: name, mark: mark, look: .accent, scale: scale) }
 
     // A muted chip on a row whose title is faint steps down with it.
     var faded: ProcessIcon {

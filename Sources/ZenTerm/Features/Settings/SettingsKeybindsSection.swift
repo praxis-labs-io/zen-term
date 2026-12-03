@@ -132,7 +132,7 @@ final class SettingsKeybindsSection: SettingsSection {
             }
         }
 
-        let resetAllButton = AppButton(title: "Reset all to defaults", variant: .muted)
+        let resetAllButton = AppButton(title: "Reset All to Defaults", variant: .muted)
         let resetAllMessage = ResetFlashLabel()
         self.resetAllButton = resetAllButton
         self.resetAllMessage = resetAllMessage

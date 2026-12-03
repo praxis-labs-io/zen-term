@@ -17,7 +17,7 @@ final class UpdateController {
     private var started = false
 
     let appUpdate = AppUpdate()
-    private(set) lazy var flow = UpdateFlow(appUpdate: appUpdate) { [weak self] in self?.checkForUpdates() }
+    private(set) lazy var flow = UpdateFlow(appUpdate: appUpdate)
 
     init(keyController: @escaping () -> WindowController?) {
         self.keyController = keyController
@@ -56,11 +56,11 @@ final class UpdateController {
 
     /// Two lines because each has to fit `ToastView.messageMaxWidth` on its own.
     static let inertNotice = ToastContent(
-        variant: .info, title: "Updates are off in this build",
+        variant: .info, title: "Updates Are Off in This Build",
         message: "Run from source, so there's no feed.\nThe installed app updates itself.")
 
     static let updaterDidNotStartNotice = ToastContent(
-        variant: .warning, title: "Couldn't check for updates",
+        variant: .warning, title: "Couldn't Check for Updates",
         message: "The updater didn't start. See the log for details.")
 
     func checkForUpdates() {

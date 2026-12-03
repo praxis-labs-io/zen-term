@@ -110,11 +110,13 @@ final class AgentPickerTests: WindowTestCase {
         return root
     }
 
-    private func run(_ cmd: String, from parent: Pane, in c: WindowController) throws -> Pane {
+    private func run(_ cmd: String, named name: String? = nil, from parent: Pane, in c: WindowController) throws -> Pane
+    {
         var reply: ControlReply?
         ControlResponder(windows: { [c] in [c] }, keyWindow: { [c] in c }).respond(
             to: ControlRequest(
-                id: 1, cmd: .paneRun, args: ControlArgs(cmd: cmd), caller: ControlCaller(pane: parent.token))
+                id: 1, cmd: .paneRun, args: ControlArgs(cmd: cmd, name: name), caller: ControlCaller(pane: parent.token)
+            )
         ) { reply = $0 }
         let result = try XCTUnwrap(try XCTUnwrap(reply).get() as? PaneRunResult)
         drainMainQueue()
@@ -193,7 +195,7 @@ final class AgentPickerTests: WindowTestCase {
             let item = try XCTUnwrap(sidebar[row.surface])
             XCTAssertEqual(row.item, item, "a row shows the sidebar's own item")
             XCTAssertEqual(row.leadingProcessForTesting, item.process, "each row leads with its chip")
-            XCTAssertEqual(row.isNestedForTesting, item.role != .agent)
+            XCTAssertEqual(row.nestingLevelForTesting, item.level)
             XCTAssertEqual(row.showsStateForTesting, item.showsState)
         }
         XCTAssertEqual(rows[1].stateForTesting, .blocked)
@@ -217,6 +219,21 @@ final class AgentPickerTests: WindowTestCase {
 
         try type("zzzz", into: picker)
         XCTAssertEqual(picker.rowsForTesting, [])
+    }
+
+    func test_aHelpersChildListsUnderThatHelper_andAMatchKeepsEveryRowAboveIt() throws {
+        let c = makeWindow()
+        let (rootAgent, helper, _, _) = try populate(c)
+        let tests = try run("swift test", named: "unit-tests", from: helper, in: c)
+        let home = try XCTUnwrap(sidebarItems(c).first { $0.id == rootAgent.id }).place.name
+        let picker = try openPicker(in: c)
+        XCTAssertEqual(agentRows(in: picker).prefix(3).map(\.surface), [rootAgent.id, helper.id, tests.id])
+        XCTAssertEqual(agentRows(in: picker).prefix(3).map(\.nestingLevelForTesting), [0, 1, 2])
+
+        try type("unit-tests", into: picker)
+
+        XCTAssertEqual(
+            picker.rowsForTesting, ["# \(home)", "Fix the login bug", "  Review the token store", "    unit-tests"])
     }
 
     private func emptyState(in picker: AgentPickerOverlay) -> String? {

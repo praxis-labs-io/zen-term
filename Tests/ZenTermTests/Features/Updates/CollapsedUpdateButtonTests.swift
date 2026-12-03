@@ -21,7 +21,7 @@ final class CollapsedUpdateButtonTests: WindowTestCase {
         Motion.isReduceMotionEnabled = { true }
         SidebarController.resetLastChoiceForTesting()
         appUpdate = AppUpdate()
-        flow = UpdateFlow(appUpdate: appUpdate) {}
+        flow = UpdateFlow(appUpdate: appUpdate)
     }
 
     override func tearDownWithError() throws {

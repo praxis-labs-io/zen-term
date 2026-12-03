@@ -41,7 +41,7 @@ final class SettingsAccentPickerTests: WindowTestCase {
         detail.frame = window.contentView!.bounds
         hostWindow = window
         let dropdowns = descendants(of: detail).compactMap { $0 as? Dropdown }
-        return dropdowns.first { $0.buttonTitleForTesting == "Theme default" }!
+        return dropdowns.first { $0.buttonTitleForTesting == "Theme Default" }!
     }
 
     private func configText() -> String {
@@ -61,7 +61,7 @@ final class SettingsAccentPickerTests: WindowTestCase {
 
     func test_defaultsToThemeDefault_withNoKey() {
         let dropdown = mountAccentDropdown()
-        XCTAssertEqual(dropdown.buttonTitleForTesting, "Theme default")
+        XCTAssertEqual(dropdown.buttonTitleForTesting, "Theme Default")
         XCTAssertFalse(configText().contains("accent-color"))
     }
 
@@ -81,7 +81,7 @@ final class SettingsAccentPickerTests: WindowTestCase {
         dropdown.keyDown(with: key(Self.returnKey, arrow: false))
 
         XCTAssertFalse(configText().contains("accent-color"), "got: \(configText())")
-        XCTAssertEqual(dropdown.buttonTitleForTesting, "Theme default")
+        XCTAssertEqual(dropdown.buttonTitleForTesting, "Theme Default")
     }
 
     func test_committingASelection_movesTheLiveChromeAccent() {
@@ -141,7 +141,7 @@ final class SettingsAccentPickerTests: WindowTestCase {
             "the default row's swatch has drifted off Zen Ink's own accent")
         XCTAssertEqual(
             items[1 + AccentSlot.brightCyan.ansiIndex].note, Theme.current.terminal.ansi[14].hex)
-        XCTAssertEqual(items.first { $0.title == "Bright cyan" }?.group, "Bright")
+        XCTAssertEqual(items.first { $0.title == "Bright Cyan" }?.group, "Bright")
         XCTAssertEqual(items.first { $0.title == "Cyan" }?.group, "Normal")
     }
 }

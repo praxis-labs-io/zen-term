@@ -26,7 +26,7 @@ final class UpdateNotesInteractionTests: WindowTestCase {
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
         Motion.isReduceMotionEnabled = { true }
         appUpdate = AppUpdate()
-        flow = UpdateFlow(appUpdate: appUpdate) {}
+        flow = UpdateFlow(appUpdate: appUpdate)
     }
 
     override func tearDownWithError() throws {
@@ -84,6 +84,7 @@ final class UpdateNotesInteractionTests: WindowTestCase {
         let notes = try openNotes(in: wc)
 
         XCTAssertEqual(notes.titleForTesting, "ZenTerm 9.9.9")
+        XCTAssertEqual(descendants(of: notes).filter { $0 is BulletLabel }.count, 1, "each note hangs at its text")
         XCTAssertNil(other.updateNotes, "the page opens only where it was asked for")
         let dim = try XCTUnwrap(dim(in: wc), "the page dims the window")
         let siblings = try XCTUnwrap(dim.superview).subviews
@@ -91,6 +92,17 @@ final class UpdateNotesInteractionTests: WindowTestCase {
         let pageIndex = try XCTUnwrap(siblings.firstIndex(of: notes))
         XCTAssertEqual(dimIndex, pageIndex - 1, "the dim sits right under the page, over everything else")
         XCTAssertEqual(dim.frame, try XCTUnwrap(dim.superview).bounds, "the dim covers the whole window")
+    }
+
+    func test_thePageTitle_followsTheCardTitle_whenTheUpdateIsReady() throws {
+        let wc = makeWindow()
+        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
+        let notes = try openNotes(in: wc)
+
+        appUpdate.found(release, stage: .downloaded, reply: { _ in })
+
+        XCTAssertEqual(notes.titleForTesting, "9.9.9 Is Ready")
+        XCTAssertEqual(notes.titleForTesting, wc.sidebarColumn.updateCard?.titleForTesting)
     }
 
     func test_update_sendsOneInstall_andClosesThePage() throws {
@@ -106,18 +118,17 @@ final class UpdateNotesInteractionTests: WindowTestCase {
         XCTAssertNil(dim(in: wc), "the dim leaves with the page")
     }
 
-    func test_later_sendsDismiss_closesThePage_andKeepsTheCard() throws {
+    func test_later_sendsDismiss_andPutsThePageAndTheCardAway() throws {
         let wc = makeWindow()
         let replies = Replies()
         appUpdate.found(release, stage: .notDownloaded, reply: replies.reply)
         let notes = try openNotes(in: wc)
 
         notes.laterButtonForTesting.performClick(nil)
-        appUpdate.sessionEnded()
 
         XCTAssertEqual(replies.choices, [.dismiss])
         XCTAssertNil(wc.updateNotes)
-        XCTAssertNotNil(wc.sidebarColumn.updateCard)
+        XCTAssertNil(wc.sidebarColumn.updateCard)
     }
 
     func test_skip_sendsSkip() throws {
@@ -178,6 +189,46 @@ final class UpdateNotesInteractionTests: WindowTestCase {
         XCTAssertFalse(notes.skipButtonForTesting.isHidden)
         notes.skipButtonForTesting.performClick(nil)
         XCTAssertEqual(replies.choices, [.skip])
+    }
+
+    func test_thePagesText_linkAndSkip_startOnTheTitlesColumn() throws {
+        let wc = makeWindow()
+        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
+        let notes = try openNotes(in: wc)
+        notes.layoutSubtreeIfNeeded()
+        let fields = descendants(of: notes).compactMap { $0 as? NSTextField }
+        let title = try XCTUnwrap(fields.first { $0.stringValue == "ZenTerm 9.9.9" })
+        let starts: [(String, NSView)] = [
+            ("caption", try XCTUnwrap(descendants(of: notes).first { $0 is SectionCaption })),
+            ("bullet", try XCTUnwrap(descendants(of: notes).first { $0 is BulletLabel })),
+            ("View on GitHub", try XCTUnwrap(button("View on GitHub", in: notes))),
+            ("Skip This Version", notes.skipButtonForTesting),
+        ]
+
+        for (name, view) in starts {
+            XCTAssertEqual(textStart(of: view), textStart(of: title), accuracy: 0.5, name)
+        }
+    }
+
+    private func textStart(of view: NSView) -> CGFloat {
+        if let button = view as? AppButton {
+            let inset = (button.bounds.width - button.attributedTitle.size().width) / 2
+            return button.convert(NSPoint(x: inset, y: 0), to: nil).x
+        }
+        return view.convert(NSPoint(x: view.alignmentRectInsets.left, y: 0), to: nil).x
+    }
+
+    func test_aFinishedDownload_hidesSkip() throws {
+        let wc = makeWindow()
+        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
+        let notes = try openNotes(in: wc)
+        XCTAssertFalse(notes.skipButtonForTesting.isHidden, "premise: an offer can be skipped")
+
+        appUpdate.downloading(fraction: 1)
+        appUpdate.ready(reply: { _ in })
+
+        XCTAssertEqual(notes.primaryButtonForTesting.attributedTitle.string, "Relaunch")
+        XCTAssertTrue(notes.skipButtonForTesting.isHidden)
     }
 
     func test_aCriticalUpdate_hasNoSkip() throws {

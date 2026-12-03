@@ -16,13 +16,11 @@ final class AppUpdateTests: XCTestCase {
 
     private var appUpdate: AppUpdate!
     private var driver: ZenUpdateDriver!
-    private var freshChecks = 0
     private var notices: [String] = []
 
     override func setUp() {
         super.setUp()
         appUpdate = AppUpdate()
-        appUpdate.onNeedsFreshReply = { [unowned self] in freshChecks += 1 }
         driver = ZenUpdateDriver()
         driver.appUpdate = appUpdate
         driver.announce = { [unowned self] in notices.append($0.title) }
@@ -100,12 +98,17 @@ final class AppUpdateTests: XCTestCase {
         XCTAssertFalse(appUpdate.isInFlight)
     }
 
-    func test_later_keepsTheStatusOnceTheSessionEnds() {
-        driver.found(release, stage: .notDownloaded, reply: { _ in })
-        appUpdate.answer(.dismiss)
-        driver.dismissUpdateInstallation()
-        XCTAssertEqual(appUpdate.status, .available(release))
-        XCTAssertFalse(appUpdate.isInFlight)
+    func test_later_putsTheUpdateAway_atOnce_andOnceTheSessionEnds() {
+        for stage in [SPUUserUpdateStage.notDownloaded, .downloaded] {
+            let replies = Replies()
+            driver.found(release, stage: stage, reply: replies.reply)
+            appUpdate.answer(.dismiss)
+            XCTAssertEqual(replies.choices, [.dismiss], "\(stage)")
+            XCTAssertNil(appUpdate.status, "\(stage): Later clears the status before the session ends")
+            driver.dismissUpdateInstallation()
+            XCTAssertNil(appUpdate.status, "\(stage)")
+            XCTAssertFalse(appUpdate.isInFlight, "\(stage)")
+        }
     }
 
     func test_skip_clearsTheStatusOnceTheSessionEnds() {
@@ -122,19 +125,18 @@ final class AppUpdateTests: XCTestCase {
         appUpdate.answer(.install)
         appUpdate.answer(.skip)
         XCTAssertEqual(replies.choices, [.install])
-        XCTAssertEqual(freshChecks, 0, "a repeat inside the open session is ignored, not a new check")
     }
 
-    func test_backgroundErrorOrNotFound_keepsAnUpdateHeldAfterLater() {
+    func test_backgroundErrorOrNotFound_afterLater_bringsNothingBack() {
         driver.found(release, stage: .notDownloaded, reply: { _ in })
         appUpdate.answer(.dismiss)
         driver.dismissUpdateInstallation()
         driver.showUpdaterError(failure, acknowledgement: {})
         driver.dismissUpdateInstallation()
-        XCTAssertEqual(appUpdate.status, .available(release))
+        XCTAssertNil(appUpdate.status)
         driver.showUpdateNotFoundWithError(failure, acknowledgement: {})
         driver.dismissUpdateInstallation()
-        XCTAssertEqual(appUpdate.status, .available(release))
+        XCTAssertNil(appUpdate.status)
     }
 
     func test_aSkippedRelease_isNotCarriedIntoTheNextSession() {
@@ -145,14 +147,16 @@ final class AppUpdateTests: XCTestCase {
         XCTAssertNotEqual(appUpdate.status?.release, release)
     }
 
-    func test_installAfterLater_checksForAFreshReply() {
-        let replies = Replies()
-        driver.found(release, stage: .notDownloaded, reply: replies.reply)
+    func test_aCheckAfterLater_offersAgain_withALiveReply() {
+        driver.found(release, stage: .notDownloaded, reply: { _ in })
         appUpdate.answer(.dismiss)
         driver.dismissUpdateInstallation()
+
+        let fresh = Replies()
+        driver.found(release, stage: .notDownloaded, reply: fresh.reply)
+        XCTAssertEqual(appUpdate.status, .available(release))
         appUpdate.answer(.install)
-        XCTAssertEqual(replies.choices, [.dismiss])
-        XCTAssertEqual(freshChecks, 1)
+        XCTAssertEqual(fresh.choices, [.install])
     }
 
     func test_theSessionEnding_spendsTheReply() {
@@ -161,7 +165,7 @@ final class AppUpdateTests: XCTestCase {
         driver.dismissUpdateInstallation()
         appUpdate.answer(.install)
         XCTAssertEqual(replies.choices, [])
-        XCTAssertEqual(freshChecks, 1)
+        XCTAssertNil(appUpdate.status)
     }
 
     func test_everyChange_isAnnounced() {

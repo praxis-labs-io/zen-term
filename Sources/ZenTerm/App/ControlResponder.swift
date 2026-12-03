@@ -19,6 +19,10 @@ struct ControlResponder {
     func respond(
         to request: ControlRequest, hangup: ControlHangup = ControlHangup(), reply: @escaping (ControlReply) -> Void
     ) {
+        respellingWorkspaceFolder(of: request) { dispatch($0, hangup: hangup, reply: reply) }
+    }
+
+    private func dispatch(_ request: ControlRequest, hangup: ControlHangup, reply: @escaping (ControlReply) -> Void) {
         switch request.cmd {
         case .hello: reply(.success(HelloResult(app: AppVersion.current)))
         case .list: reply(.success(ListResult(windows: windows().map { $0.listing() })))

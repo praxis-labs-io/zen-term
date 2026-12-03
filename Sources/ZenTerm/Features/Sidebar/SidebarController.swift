@@ -36,7 +36,7 @@ final class SidebarController {
     let edgeReveal = SidebarEdgeReveal()
     private let collapsedToggle: IconButton
     private let updateButton = IconButton(
-        symbol: "bolt", size: SidebarFooter.buttonSize, accessibilityLabel: "", onClick: {})
+        symbol: "origami", size: SidebarFooter.buttonSize, accessibilityLabel: "", onClick: {})
     private var updateStatus: UpdateCardView.State?
     private let edge = NSLayoutGuide()
     private let canvasEdge = NSLayoutGuide()

@@ -30,7 +30,13 @@ class ControlView: NSView, HoverSuppressing {
 
     func easeFill(_ color: NSColor, from start: CGColor? = nil) { state.easeFill(color, from: start) }
     func snapFill(_ color: NSColor) { state.snapFill(color) }
-    func showFocusRing(_ shown: Bool) { state.showFocusRing(shown) }
+    func showFocusRing(_ shown: Bool, onAccent: Bool = false) { state.showFocusRing(shown, onAccent: onAccent) }
+    var accentRingForTesting: CALayer? { state.accentRingForTesting }
+
+    override func layout() {
+        super.layout()
+        state.layoutFocusRing()
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()

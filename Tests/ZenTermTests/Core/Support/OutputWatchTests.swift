@@ -72,6 +72,53 @@ final class OutputWatchTests: XCTestCase {
         XCTAssertTrue(watch.sawNeedle(in: pane))
     }
 
+    func test_textPrintedAfterAFullScreenProgramTheWaitBeganUnderExitsIsAMatch() {
+        let pane = surface(["old ready", "$ vim; echo ready", ""])
+        pane.recordingGrid.primaryCursor = TerminalGridPoint(row: 2, column: 0)
+        pane.recordingGrid.showsAlternateScreen = true
+        pane.rows = ["vim", "", ""]
+        let watch = OutputWatch(needle: "ready", surface: pane)
+        pane.recordingGrid.showsAlternateScreen = false
+        pane.rows = ["old ready", "$ vim; echo ready", "ready", "$ "]
+        XCTAssertTrue(watch.sawNeedle(in: pane))
+    }
+
+    func test_textAboveThePrimaryCursorWhenAFullScreenProgramExitsIsNotAMatch() {
+        let pane = surface(["old ready", "$ vim; echo ready", ""])
+        pane.recordingGrid.primaryCursor = TerminalGridPoint(row: 2, column: 0)
+        pane.recordingGrid.showsAlternateScreen = true
+        pane.rows = ["vim", "", ""]
+        let watch = OutputWatch(needle: "ready", surface: pane)
+        pane.recordingGrid.showsAlternateScreen = false
+        pane.rows = ["old ready", "$ vim; echo ready", "$ "]
+        XCTAssertFalse(watch.sawNeedle(in: pane))
+    }
+
+    func test_aNeedleWrappingOntoThePrimaryCursorsRowWhenAFullScreenProgramExitsIsAMatch() {
+        let pane = surface(["$ run", "server ", "rea"])
+        pane.recordingGrid.wrappingRows = [1]
+        pane.recordingGrid.primaryCursor = TerminalGridPoint(row: 2, column: 3)
+        pane.recordingGrid.showsAlternateScreen = true
+        pane.rows = ["vim", "", ""]
+        let watch = OutputWatch(needle: "server ready", surface: pane)
+        pane.recordingGrid.showsAlternateScreen = false
+        pane.rows = ["$ run", "server ", "ready"]
+        XCTAssertTrue(watch.sawNeedle(in: pane))
+    }
+
+    func test_textAPaneStartingUnderAFullScreenProgramPrintsBeforeItExitsIsAMatch() {
+        let pane = RecordingSurface()
+        let watch = OutputWatch(needle: "ready", surface: pane)
+        pane.start(TerminalSurfaceConfig())
+        pane.recordingGrid.primaryCursor = TerminalGridPoint(row: 1, column: 0)
+        pane.recordingGrid.showsAlternateScreen = true
+        pane.rows = ["vim", ""]
+        XCTAssertFalse(watch.sawNeedle(in: pane))
+        pane.recordingGrid.showsAlternateScreen = false
+        pane.rows = ["ready", "$ "]
+        XCTAssertTrue(watch.sawNeedle(in: pane))
+    }
+
     func test_anAnsweredWaitFreesItsMark() throws {
         let pane = surface(["$ npm run dev"])
         let listing = ListResult.Pane(

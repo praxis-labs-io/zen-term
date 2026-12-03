@@ -32,17 +32,17 @@ final class PopoverFormTests: WindowTestCase {
     }
 
     private static let rows = [
-        PopoverForm.ChecklistRow(title: "Until I turn it off", isCurrent: true),
-        PopoverForm.ChecklistRow(title: "Until agents finish", note: "3 working", isEnabled: false),
-        PopoverForm.ChecklistRow(title: "For 30 minutes"),
-        PopoverForm.ChecklistRow(title: "For 1 hour"),
+        PopoverForm.ChecklistRow(title: "Until I Turn It Off", isCurrent: true),
+        PopoverForm.ChecklistRow(title: "Until Agents Finish", note: "3 working", isEnabled: false),
+        PopoverForm.ChecklistRow(title: "For 30 Minutes"),
+        PopoverForm.ChecklistRow(title: "For 1 Hour"),
     ]
 
     private func openForm(
         status: String? = nil, rows: [PopoverForm.ChecklistRow] = rows, header: NSView? = nil
     ) -> PopoverForm {
         headerControl = ToggleSwitch { _ in }
-        sectionControl = SegmentedControl(options: ["This Mac", "Mac and display"], fillsWidth: true) { _ in }
+        sectionControl = SegmentedControl(options: ["This Mac", "Mac and Display"], fillsWidth: true) { _ in }
         let form = PopoverForm(
             header: PopoverForm.Header(
                 symbol: "cup.and.saucer", title: "Keep Awake", control: header ?? headerControl),
@@ -350,7 +350,7 @@ final class PopoverFormTests: WindowTestCase {
     func test_rowsRebuiltByRender_spanTheForm() throws {
         let form = openForm()
 
-        form.render(status: nil, rows: Self.rows + [PopoverForm.ChecklistRow(title: "For 2 hours")], in: popover)
+        form.render(status: nil, rows: Self.rows + [PopoverForm.ChecklistRow(title: "For 2 Hours")], in: popover)
 
         XCTAssertEqual(form.rowViewsForTesting.count, Self.rows.count + 1)
         try assertSpansAndInsets(form)

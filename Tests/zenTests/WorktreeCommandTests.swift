@@ -10,7 +10,7 @@ final class WorktreeCommandTests: XCTestCase {
             try Zen.parseAsRoot(["worktree", "create", "feat/x", "--base", "current", "--focus"])
                 as? WorktreeCommands.Create)
         XCTAssertEqual(create.branch, "feat/x")
-        XCTAssertEqual(create.base, .current)
+        XCTAssertEqual(create.base, "current")
         XCTAssertTrue(create.focus)
 
         let existing = try XCTUnwrap(
@@ -30,8 +30,14 @@ final class WorktreeCommandTests: XCTestCase {
         XCTAssertEqual(try open(["--focus"]), true)
     }
 
-    func test_aBaseThatIsNeitherDefaultNorCurrentIsAUsageError() {
-        XCTAssertEqual(Zen.exitCode(parsing: ["worktree", "create", "feat/x", "--base", "main"]), 2)
+    func test_createSendsTheDefaultBaseUnlessOneIsGiven_andAnyBranchAsIs() throws {
+        func base(_ flags: [String]) throws -> String? {
+            let create = try XCTUnwrap(
+                try Zen.parseAsRoot(["worktree", "create", "feat/x"] + flags) as? WorktreeCommands.Create)
+            return create.args(in: "/src").base
+        }
+        XCTAssertEqual(try base([]), "default")
+        XCTAssertEqual(try base(["--base", "feature/zen-1-lower"]), "feature/zen-1-lower")
     }
 
     func test_aBaseWithExistingIsAUsageError() {

@@ -160,7 +160,7 @@
             focused.forceFocusForGallery()
             let disabled = SegmentedControl(options: options) { _ in }
             disabled.isEnabled = false
-            let filling = sized(SegmentedControl(options: ["This Mac", "Mac and display"], fillsWidth: true) { _ in })
+            let filling = sized(SegmentedControl(options: ["This Mac", "Mac and Display"], fillsWidth: true) { _ in })
             return GallerySection(
                 title: "SegmentedControl",
                 rows: [
@@ -176,8 +176,10 @@
         private static func toggleSwitches() -> GallerySection {
             let hover = ToggleSwitch { _ in }
             hover.forceHoverForGallery()
-            let focused = ToggleSwitch(isOn: true) { _ in }
-            focused.forceFocusForGallery()
+            let focusedOff = ToggleSwitch { _ in }
+            focusedOff.forceFocusForGallery()
+            let focusedOn = ToggleSwitch(isOn: true) { _ in }
+            focusedOn.forceFocusForGallery()
             let disabledOff = ToggleSwitch { _ in }
             disabledOff.isEnabled = false
             let disabledOn = ToggleSwitch(isOn: true) { _ in }
@@ -188,7 +190,7 @@
                     GallerySection.Row(label: "Off", samples: [ToggleSwitch { _ in }]),
                     GallerySection.Row(label: "On", samples: [ToggleSwitch(isOn: true) { _ in }]),
                     GallerySection.Row(label: "Hover", samples: [hover]),
-                    GallerySection.Row(label: "Focused", samples: [focused]),
+                    GallerySection.Row(label: "Focused", samples: [focusedOff, focusedOn]),
                     GallerySection.Row(label: "Disabled", samples: [disabledOff, disabledOn]),
                 ])
         }

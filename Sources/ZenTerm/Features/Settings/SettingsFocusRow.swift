@@ -10,8 +10,8 @@ class SettingsFocusRow: ListRow {
     var onBacktab: (() -> Void)?
     var onExitToNav: (() -> Void)?
 
-    init(_ content: Content) {
-        super.init(content) {}
+    init(_ content: Content, accessories: [NSView] = []) {
+        super.init(content, accessories: accessories) {}
         focusesOnClick = true
         setAccessibilityRole(.button)
         heightAnchor.constraint(greaterThanOrEqualToConstant: ChromeMetrics.Height.control).isActive = true

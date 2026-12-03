@@ -183,6 +183,10 @@ a leading/trailing cross-axis stretches every row to the widest child. Give fixe
 width, make the one flexible view the lowest-hugging, and use `setCustomSpacing(_:after:)` rather than
 padding a view.
 
+**An `NSStackView` has no cross-axis fill.** It rejects `.width` or `.height` as an `alignment` without
+an error and falls to `.notAnAttribute`, which hugs each child to its content and pushes it to the
+trailing edge. To fill the cross axis, pin the child's `widthAnchor` (or `heightAnchor`) to the stack's.
+
 **A chrome text view is a `ChromeTextView`, never `NSTextView()`.** `NSTextView()` and the window's
 default field editor are TextKit 2, which ignores `selectedTextAttributes` once the view loses focus or
 its window stops being key and paints the system's appearance-driven gray, with no API to change it.
@@ -413,7 +417,8 @@ indices, columns and `viewportTop`; a 1x CI display races differently from a 2x 
 **libghostty sends no scrollbar report for a surface whose window it treats as occluded.** A test
 window behind other windows on a laptop gets none, while CI's visible window does, so behavior driven
 by `scrollPositionDidChange` passes locally and fails on CI. Drive it with reports into a
-`RecordingSurface`.
+`RecordingSurface`, or set `drawsWhileOccludedForTesting` on the live surface's `GhosttyHostView`
+when only real ghostty shows the bug.
 
 **When a test's premise expires, invert it rather than deleting it.** `BackendShadowTests` and
 `BackendShadowSweepTests` assert an empty freed set against a live backend, with a liveness canary so
