@@ -37,6 +37,8 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
     }
 
     private static let inset = ChromeMetrics.Spacing.s12
+    private static let markSize = ChromeMetrics.Icon.md
+    private static let markGap = ChromeMetrics.Spacing.s8
 
     private(set) var state: State
     private let actions: Actions
@@ -66,7 +68,7 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
 
         column.orientation = .vertical
         column.alignment = .leading
-        column.spacing = ChromeMetrics.Spacing.s4
+        column.spacing = 0
         column.translatesAutoresizingMaskIntoConstraints = false
         addSubview(column)
         NSLayoutConstraint.activate([
@@ -96,6 +98,7 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
 
     private func render() {
         column.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        progressBar.removeFromSuperview()
         let chrome = Theme.current.chrome
         titleLabel.textColor = chrome.ink(.normal)
         spinner.isSpinning = false
@@ -103,8 +106,7 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
         switch state {
         case .offer(let release):
             addHeader(title: "ZenTerm \(release.version)", mark: Self.mark(release), role: Self.role(release))
-            addOfferLine(release)
-            if showsNotes { addNotes(release) }
+            if showsNotes { addNotes(release) } else { addOfferLine(release) }
             addButtons(primary: "Update") { [weak self] in self?.actions.install() }
         case .checking(let release):
             spinner.isSpinning = true
@@ -146,52 +148,66 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
 
     private func addHeader(title: String, leading: NSView) {
         titleLabel.stringValue = title
-        let header = NSStackView(views: [leading, titleLabel])
+        let header = NSStackView(views: [markSlot(leading), titleLabel])
         header.orientation = .horizontal
         header.alignment = .centerY
-        header.spacing = ChromeMetrics.Spacing.s8
+        header.spacing = Self.markGap
         addFullWidth(header)
-        column.setCustomSpacing(ChromeMetrics.Spacing.s4, after: header)
+    }
+
+    private func markSlot(_ mark: NSView) -> NSView {
+        let slot = NSView()
+        slot.translatesAutoresizingMaskIntoConstraints = false
+        mark.removeFromSuperview()
+        mark.translatesAutoresizingMaskIntoConstraints = false
+        slot.addSubview(mark)
+        NSLayoutConstraint.activate([
+            slot.widthAnchor.constraint(equalToConstant: Self.markSize),
+            slot.heightAnchor.constraint(equalToConstant: Self.markSize),
+            mark.centerXAnchor.constraint(equalTo: slot.centerXAnchor),
+            mark.centerYAnchor.constraint(equalTo: slot.centerYAnchor),
+        ])
+        return slot
     }
 
     private func addOfferLine(_ release: AppUpdate.Release) {
-        let lead = release.isCritical ? "Security update" : nil
         let count = release.notes.count
-        let line = NSStackView()
+        var views: [NSView] = release.isCritical ? [label("Security update \u{00B7}", ink: .muted)] : []
+        if count > 0 {
+            views.append(
+                link(count == 1 ? "1 Change" : "\(count) Changes", arrow: nil) { [weak self] in self?.expandNotes() })
+        } else {
+            views.append(fullNotesLink())
+        }
+        let line = NSStackView(views: views)
         line.orientation = .horizontal
         line.alignment = .firstBaseline
         line.spacing = ChromeMetrics.Spacing.s4
-        if let lead { line.addArrangedSubview(label("\(lead) \u{00B7}", ink: .muted)) }
-        if count > 0 {
-            let changes = AppButton(title: count == 1 ? "1 Change" : "\(count) Changes", variant: .quietLink) {
-                [weak self] in self?.toggleNotes()
-            }
-            line.addArrangedSubview(changes)
-        } else {
-            line.addArrangedSubview(fullNotesButton())
-        }
-        column.addArrangedSubview(line)
+        place(line, after: ChromeMetrics.Spacing.s4)
     }
 
-    private func fullNotesButton() -> AppButton {
-        AppButton(title: "Full Notes", variant: .quietLink, arrow: .within) { [weak self] in
-            self?.actions.openNotes()
-        }
+    private func link(_ title: String, arrow: AppButton.Arrow?, onTap: @escaping () -> Void) -> AppButton {
+        let link = AppButton(title: title, variant: .quietLink, arrow: arrow, onTap: onTap)
+        link.alignsByTitle = true
+        return link
+    }
+
+    private func fullNotesLink() -> AppButton {
+        link("Full Notes", arrow: .within) { [weak self] in self?.actions.openNotes() }
     }
 
     private func addNotes(_ release: AppUpdate.Release) {
-        let rule = Divider()
-        addFullWidth(rule)
-        column.setCustomSpacing(ChromeMetrics.Spacing.s8, after: rule)
-        for note in release.notes {
-            addFullWidth(BulletLabel(note, font: ChromeType.font(.small), color: Theme.current.chrome.ink(.subtle)))
+        for (index, note) in release.notes.enumerated() {
+            place(
+                BulletLabel(note, font: ChromeType.font(.small), color: Theme.current.chrome.ink(.subtle)),
+                after: index == 0 ? ChromeMetrics.Spacing.s12 : ChromeMetrics.Spacing.s6, fills: true)
         }
-        column.addArrangedSubview(fullNotesButton())
+        place(fullNotesLink(), after: ChromeMetrics.Spacing.s12)
     }
 
     private func addProgress(_ fraction: Double?) {
         progressBar.fraction = fraction
-        addFullWidth(progressBar)
+        place(progressBar, after: ChromeMetrics.Spacing.s12, fills: true)
         progressBar.reapplyThemeTree()
         progressLabel.stringValue = "Downloading"
         progressLabel.textColor = Theme.current.chrome.ink(.muted)
@@ -201,8 +217,7 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
         spacer.setContentHuggingPriority(.init(rawValue: 1), for: .horizontal)
         let row = NSStackView(views: [progressLabel, spacer, percentLabel])
         row.orientation = .horizontal
-        column.setCustomSpacing(ChromeMetrics.Spacing.s8, after: progressBar)
-        addFullWidth(row)
+        place(row, after: ChromeMetrics.Spacing.s8, fills: true)
     }
 
     private static func percent(_ fraction: Double?) -> String {
@@ -210,7 +225,7 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
     }
 
     private func addLine(_ text: String) {
-        column.addArrangedSubview(label(text, ink: .muted))
+        place(label(text, ink: .muted), after: ChromeMetrics.Spacing.s4)
     }
 
     private func label(_ text: String, ink: ChromeTheme.InkLevel) -> NSTextField {
@@ -234,8 +249,12 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
         row.orientation = .horizontal
         row.spacing = ChromeMetrics.Spacing.s6
         row.distribution = .fill
-        if let last = column.arrangedSubviews.last { column.setCustomSpacing(ChromeMetrics.Spacing.s12, after: last) }
-        addFullWidth(row)
+        place(row, after: ChromeMetrics.Spacing.s16, fills: true)
+    }
+
+    private func place(_ view: NSView, after gap: CGFloat, fills: Bool = false) {
+        if let last = column.arrangedSubviews.last { column.setCustomSpacing(gap, after: last) }
+        if fills { addFullWidth(view) } else { column.addArrangedSubview(view) }
     }
 
     private func addFullWidth(_ view: NSView) {
@@ -243,8 +262,8 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
         view.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
     }
 
-    private func toggleNotes() {
-        showsNotes.toggle()
+    private func expandNotes() {
+        showsNotes = true
         render()
     }
 

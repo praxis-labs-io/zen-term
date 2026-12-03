@@ -237,6 +237,106 @@ final class UpdateCardInteractionTests: WindowTestCase {
         return top - textTop - (font?.ascender ?? 0)
     }
 
+    func test_everyStatesLines_startUnderTheIcon() throws {
+        let wc = makeWindow()
+        let critical = AppUpdate.Release(version: "9.9.9", notes: [], notesURL: nil, isCritical: true)
+        let cases: [(String, () -> Void, [String])] = [
+            ("offer", { self.appUpdate.found(self.release, stage: .notDownloaded, reply: { _ in }) }, ["2 Changes"]),
+            (
+                "security", { self.appUpdate.found(critical, stage: .notDownloaded, reply: { _ in }) },
+                ["Security update"]
+            ),
+            ("downloading", { self.appUpdate.downloading(fraction: 0.4) }, ["Downloading"]),
+            ("ready", { self.appUpdate.ready(reply: { _ in }) }, ["Relaunch ZenTerm"]),
+        ]
+        for (name, enter, texts) in cases {
+            enter()
+            let card = try card(in: wc)
+            wc.window.contentView?.layoutSubtreeIfNeeded()
+            let edge = try iconEdge(in: card)
+            XCTAssertGreaterThan(try titleStart(in: card), edge + 1, "\(name): premise: the title sits past the icon")
+            for text in texts {
+                let view = try XCTUnwrap(textView(text, in: card), "\(name): no \(text)")
+                XCTAssertEqual(textStart(of: view), edge, accuracy: 0.5, "\(name): \(text)")
+            }
+            if name == "downloading" {
+                XCTAssertEqual(textStart(of: card.progressBarForTesting), edge, accuracy: 0.5, "the bar")
+            }
+        }
+    }
+
+    func test_expanding_replacesTheChangeLine_withNotesUnderTheIcon() throws {
+        let wc = makeWindow()
+        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
+        let card = try card(in: wc)
+        try XCTUnwrap(button("2 Changes", in: card)).performClick(nil)
+        wc.window.contentView?.layoutSubtreeIfNeeded()
+        let edge = try iconEdge(in: card)
+
+        XCTAssertNil(button("2 Changes", in: card), "the change line gives way to the notes")
+        XCTAssertFalse(descendants(of: card).contains { $0 is Divider }, "no rule over the notes")
+        let bullets = descendants(of: card).filter { $0 is BulletLabel }
+        XCTAssertEqual(bullets.count, 2)
+        for view in bullets + [try XCTUnwrap(button("Full Notes", in: card))] {
+            XCTAssertEqual(textStart(of: view), edge, accuracy: 0.5)
+        }
+    }
+
+    func test_aNewRelease_collapsesTheNotes_andBringsTheChangeLineBack() throws {
+        let wc = makeWindow()
+        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
+        let card = try card(in: wc)
+        try XCTUnwrap(button("2 Changes", in: card)).performClick(nil)
+        XCTAssertNil(button("2 Changes", in: card), "premise: expanded")
+
+        let newer = AppUpdate.Release(
+            version: "9.9.10", notes: ["One fix"], notesURL: nil, isCritical: false)
+        appUpdate.found(newer, stage: .notDownloaded, reply: { _ in })
+
+        XCTAssertNotNil(button("1 Change", in: try self.card(in: wc)))
+        XCTAssertTrue(descendants(of: try self.card(in: wc)).filter { $0 is BulletLabel }.isEmpty)
+    }
+
+    func test_checking_startsUnderTheIcon() throws {
+        let wc = makeWindow()
+        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
+        flow.later()
+        appUpdate.sessionEnded()
+        try XCTUnwrap(button("Update", in: try card(in: wc))).performClick(nil)
+        wc.window.contentView?.layoutSubtreeIfNeeded()
+        let card = try card(in: wc)
+
+        let checking = try XCTUnwrap(textView("Checking", in: card))
+        XCTAssertEqual(textStart(of: checking), try iconEdge(in: card), accuracy: 0.5)
+    }
+
+    private func iconEdge(in card: UpdateCardView) throws -> CGFloat {
+        let column = try XCTUnwrap(card.subviews.first { $0 is NSStackView } as? NSStackView)
+        let header = try XCTUnwrap(column.arrangedSubviews.first as? NSStackView)
+        let slot = try XCTUnwrap(header.arrangedSubviews.first)
+        return slot.convert(NSPoint.zero, to: nil).x
+    }
+
+    private func titleStart(in card: UpdateCardView) throws -> CGFloat {
+        textStart(of: try XCTUnwrap(textView(card.titleForTesting, in: card)))
+    }
+
+    private func textView(_ prefix: String, in view: NSView) -> NSView? {
+        descendants(of: view).first {
+            if let button = $0 as? AppButton { return button.attributedTitle.string.hasPrefix(prefix) }
+            return ($0 as? NSTextField)?.stringValue.hasPrefix(prefix) == true
+        }
+    }
+
+    private func textStart(of view: NSView) -> CGFloat {
+        if let button = view as? AppButton {
+            let inset = (button.bounds.width - button.attributedTitle.size().width) / 2
+            return button.convert(NSPoint(x: inset, y: 0), to: nil).x
+        }
+        let insets = view.alignmentRectInsets
+        return view.convert(NSPoint(x: insets.left, y: 0), to: nil).x
+    }
+
     func test_relaunchOnAHeldReadyUpdate_readsChecking() throws {
         let wc = makeWindow()
         appUpdate.found(release, stage: .downloaded, reply: { _ in })

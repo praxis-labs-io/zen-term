@@ -266,7 +266,8 @@ A form or row's message line is a `FormErrorLabel`, in its destructive, warning 
 A centered message that wraps is a `BalancedLabel`: its lines come out of similar width, and it never truncates.
 
 A link that leads somewhere is an `AppButton` link with a trailing arrow (`AppButton.Arrow`): `.within` for a
-page in the app, `.outside` for the browser.
+page in the app, `.outside` for the browser. A link or button that starts a line in a text column sets
+`alignsByTitle`, so its text lines up with the text around it and its padding stays a click target outside.
 
 A mark on a rounded chip is an `IconBadge`: tinted by one role, or a process chip (see
 [Process chips](#process-chips)).

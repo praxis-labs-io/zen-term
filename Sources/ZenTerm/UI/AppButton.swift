@@ -41,16 +41,28 @@ final class AppButton: NSButton, HoverSuppressing {
         didSet { restyle() }
     }
 
+    // Layout lines the title up with the text around it, and the padding stays a click target outside the column.
+    var alignsByTitle = false {
+        didSet { invalidateIntrinsicContentSize() }
+    }
+
     // SF Symbol baseline metadata would otherwise pad the frame past `height`.
-    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets() }
+    override var alignmentRectInsets: NSEdgeInsets {
+        guard alignsByTitle, !isSymbolOnly else { return NSEdgeInsets() }
+        let inset = titleInset
+        return NSEdgeInsets(top: 0, left: inset, bottom: 0, right: inset)
+    }
 
     override var intrinsicContentSize: NSSize {
         guard !isSymbolOnly else { return NSSize(width: Self.height, height: Self.height) }
-        var fitted = super.intrinsicContentSize
-        fitted.width += Self.horizontalPadding * 2
-        fitted.height = Self.height
-        return fitted
+        let width = alignsByTitle ? attributedTitle.size().width : paddedWidth
+        return NSSize(width: width, height: Self.height)
     }
+
+    // The cell's size, not `super.intrinsicContentSize`, which reads `alignmentRectInsets` and would recurse.
+    private var paddedWidth: CGFloat { (cell?.cellSize.width ?? 0) + Self.horizontalPadding * 2 }
+
+    private var titleInset: CGFloat { (paddedWidth - attributedTitle.size().width) / 2 }
 
     // `AppButtonCell` centers the title, so NSButton's own baseline sits above the drawn text.
     override var firstBaselineOffsetFromTop: CGFloat {
