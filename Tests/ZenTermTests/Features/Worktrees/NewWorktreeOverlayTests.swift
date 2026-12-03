@@ -75,7 +75,7 @@ final class NewWorktreeOverlayTests: WindowTestCase {
 
     func test_withTheBaseHidden_downFromTheBranchFieldReachesTheCopyButton() throws {
         let (overlay, _) = mount(branches: ["feature/zen-473"])
-        let copyButton = try XCTUnwrap(button(in: overlay, title: "Choose what to copy"))
+        let copyButton = try XCTUnwrap(button(in: overlay, title: "Choose What to Copy"))
         type("feature/zen-473", into: overlay)
         let box = branchField(in: overlay)
         window?.makeFirstResponder(box.field)
@@ -364,13 +364,13 @@ final class NewWorktreeOverlayTests: WindowTestCase {
     func test_withNoCarryConfigured_thereIsOnlyTheButton() throws {
         let (overlay, _) = mount(carry: [])
 
-        XCTAssertNotNil(button(in: overlay, title: "Choose what to copy"))
+        XCTAssertNotNil(button(in: overlay, title: "Choose What to Copy"))
         XCTAssertFalse(visibleText(in: overlay).contains("Nothing set"))
     }
 
     func test_theCopyButton_opensTheWorkspaceForm() throws {
         let (overlay, sink) = mount(carry: [])
-        let copyButton = try XCTUnwrap(button(in: overlay, title: "Choose what to copy"))
+        let copyButton = try XCTUnwrap(button(in: overlay, title: "Choose What to Copy"))
 
         copyButton.onTap()
 
@@ -380,20 +380,20 @@ final class NewWorktreeOverlayTests: WindowTestCase {
     func test_withCarryAlreadySet_theButtonOffersToChangeIt() throws {
         let (overlay, _) = mount(carry: ["node_modules"])
 
-        XCTAssertNotNil(button(in: overlay, title: "Change what to copy"))
-        XCTAssertNil(button(in: overlay, title: "Choose what to copy"))
+        XCTAssertNotNil(button(in: overlay, title: "Change What to Copy"))
+        XCTAssertNil(button(in: overlay, title: "Choose What to Copy"))
     }
 
     func test_withNoWayToEditTheWorkspace_thereIsNoButton() throws {
         let (overlay, _) = mount(carry: [], canEditWorkspace: false)
 
-        XCTAssertTrue(try XCTUnwrap(button(in: overlay, title: "Choose what to copy")).isHidden)
+        XCTAssertTrue(try XCTUnwrap(button(in: overlay, title: "Choose What to Copy")).isHidden)
     }
 
     func test_theCopyButton_isAKeyboardStopBetweenBaseAndCreate() throws {
         let (overlay, _) = mount(carry: [])
         let base = try XCTUnwrap(segment(in: overlay))
-        let copyButton = try XCTUnwrap(button(in: overlay, title: "Choose what to copy"))
+        let copyButton = try XCTUnwrap(button(in: overlay, title: "Choose What to Copy"))
         window?.makeFirstResponder(base)
 
         base.keyDown(with: try arrow(down: true))
@@ -403,7 +403,7 @@ final class NewWorktreeOverlayTests: WindowTestCase {
 
     func test_aCreateInFlight_locksTheCopyButton() throws {
         let (overlay, sink) = mount(carry: [])
-        let copyButton = try XCTUnwrap(button(in: overlay, title: "Choose what to copy"))
+        let copyButton = try XCTUnwrap(button(in: overlay, title: "Choose What to Copy"))
 
         overlay.beginWork("Creating spike")
         copyButton.onTap()
@@ -415,7 +415,7 @@ final class NewWorktreeOverlayTests: WindowTestCase {
     func test_downAndUp_walkTheBaseSegmentBetweenTheBranchFieldAndCopy() throws {
         let (overlay, _) = mount()
         let base = try XCTUnwrap(segment(in: overlay))
-        let copyButton = try XCTUnwrap(button(in: overlay, title: "Choose what to copy"))
+        let copyButton = try XCTUnwrap(button(in: overlay, title: "Choose What to Copy"))
         window?.makeFirstResponder(base)
 
         base.keyDown(with: try arrow(down: true))
@@ -427,7 +427,7 @@ final class NewWorktreeOverlayTests: WindowTestCase {
 
     func test_upFromCancel_reachesTheCopyButton() throws {
         let (overlay, _) = mount()
-        let copyButton = try XCTUnwrap(button(in: overlay, title: "Choose what to copy"))
+        let copyButton = try XCTUnwrap(button(in: overlay, title: "Choose What to Copy"))
         let cancel = try XCTUnwrap(button(in: overlay, title: "Cancel"))
         window?.makeFirstResponder(cancel)
 

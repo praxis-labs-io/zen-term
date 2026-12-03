@@ -2,18 +2,19 @@ import AppKit
 
 final class SSHHostRow: SettingsFocusRow {
     let host: String
-    private let statusLabel = NSTextField(labelWithString: "")
+    private let statusLabel: NSTextField
     private var status: SSHHostStatus
 
     init(host: String, title: String, subtitle: String?, status: SSHHostStatus) {
         self.host = host
         self.status = status
-        super.init(Content(title: title, subtitle: subtitle))
+        let label = NSTextField(labelWithString: "")
+        label.font = ChromeType.font(.small)
+        label.setContentHuggingPriority(.required, for: .horizontal)
+        label.setContentCompressionResistancePriority(.required, for: .horizontal)
+        statusLabel = label
+        super.init(Content(title: title, subtitle: subtitle), accessories: [label])
         setAccessibilityLabel("Edit \(title)")
-        statusLabel.font = ChromeType.font(.small)
-        statusLabel.setContentHuggingPriority(.required, for: .horizontal)
-        statusLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        accessories = [statusLabel]
         showStatus()
     }
 

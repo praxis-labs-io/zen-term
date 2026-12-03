@@ -21,7 +21,6 @@ final class TooltipPresenter {
         owner = source
         let work = DispatchWorkItem { [weak self, weak source] in
             guard let self, let source, self.owner === source else { return }
-            self.pending = nil
             self.present(for: source, label: label, shortcut: shortcut, style: style)
         }
         pending = work
@@ -37,6 +36,7 @@ final class TooltipPresenter {
         }
         tooltip?.removeFromSuperview()
         tooltip = nil
+        removeDismissTriggers()
         present(for: source, label: label, shortcut: shortcut, style: style, fadesIn: false)
     }
 
@@ -62,6 +62,10 @@ final class TooltipPresenter {
         pending = nil
         tooltip?.dismiss()
         tooltip = nil
+        removeDismissTriggers()
+    }
+
+    private func removeDismissTriggers() {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
         dismissObservers.forEach { NotificationCenter.default.removeObserver($0) }

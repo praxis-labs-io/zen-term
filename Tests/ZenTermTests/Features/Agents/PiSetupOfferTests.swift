@@ -6,7 +6,7 @@ import XCTest
 @testable import ZenTerm
 
 final class PiSetupOfferTests: WindowTestCase {
-    private static let offerTitle = "Teach Pi to use zen?"
+    private static let offerTitle = "Teach Pi to Use zen?"
     private static let updateTitle = "Update zen for Pi?"
     private static let updatedTitle = "Updated zen for Pi"
     private let files = PiSetupFiles(
@@ -135,9 +135,9 @@ final class PiSetupOfferTests: WindowTestCase {
         try start("pi", in: controller)
         waitUntil(toast(titled: Self.offerTitle, in: controller) != nil, "the Pi setup offer")
 
-        try press("Set up", on: try XCTUnwrap(toast(titled: Self.offerTitle, in: controller)))
+        try press("Set Up", on: try XCTUnwrap(toast(titled: Self.offerTitle, in: controller)))
 
-        waitUntil(toast(titled: "Pi can use zen", in: controller) != nil, "the Pi setup confirmation")
+        waitUntil(toast(titled: "Pi Can Use zen", in: controller) != nil, "the Pi setup confirmation")
         XCTAssertEqual(try PiSetup(configRoot: try piRoot(), files: files).state(), .current)
     }
 

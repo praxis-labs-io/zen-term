@@ -210,12 +210,12 @@ final class KeepAwakeMenuTests: WindowTestCase {
 
     func test_theIndicator_showsEachState() throws {
         XCTAssertNil(indicator.awakeTextForTesting, "off is a bare cup")
-        XCTAssertEqual(indicator.cupTintForTesting, Theme.current.chrome.ink(.subtle))
+        XCTAssertEqual(indicator.glyphTintForTesting, Theme.current.chrome.ink(.subtle))
 
         keepAwake.start(.turnedOff)
         XCTAssertEqual(indicator.awakeTextForTesting, "Awake")
         XCTAssertNil(indicator.detailTextForTesting)
-        XCTAssertEqual(indicator.cupTintForTesting, Theme.current.chrome.accent.nsColor)
+        XCTAssertEqual(indicator.glyphTintForTesting, Theme.current.chrome.accent.nsColor)
         XCTAssertFalse(indicator.showsDisplayForTesting)
 
         working = 3
@@ -232,6 +232,31 @@ final class KeepAwakeMenuTests: WindowTestCase {
         XCTAssertEqual(indicator.detailTextForTesting, "ending in 60s")
         clock.advance(by: 15)
         XCTAssertEqual(indicator.detailTextForTesting, "ending in 45s", "the grace did not count down")
+    }
+
+    func test_theIndicatorsOneGlyph_andTooltip_followTheHold_withTheGlyphHeldInPlace() throws {
+        func glyphX() -> CGFloat {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return indicator.glyphFrameForTesting.minX
+        }
+        let restingX = glyphX()
+        XCTAssertFalse(indicator.showsDisplayForTesting)
+        XCTAssertEqual(indicator.tooltipLabelForTesting, "Keep Awake")
+
+        keepAwake.start(.turnedOff)
+        XCTAssertFalse(indicator.showsDisplayForTesting, "the Mac alone shows the cup")
+        XCTAssertEqual(indicator.tooltipLabelForTesting, "Keep Awake: This Mac")
+        XCTAssertEqual(glyphX(), restingX, accuracy: 0.5, "the cup moved when Keep Awake turned on")
+
+        keepAwake.start(.turnedOff, keepsDisplayOn: true)
+        XCTAssertTrue(indicator.showsDisplayForTesting, "the display hold did not swap the cup for the display")
+        XCTAssertEqual(indicator.tooltipLabelForTesting, "Keep Awake: Mac and display")
+        XCTAssertEqual(glyphX(), restingX, accuracy: 0.5, "the display glyph did not take the cup's place")
+
+        keepAwake.turnOff()
+        XCTAssertFalse(indicator.showsDisplayForTesting)
+        XCTAssertEqual(indicator.tooltipLabelForTesting, "Keep Awake")
+        XCTAssertEqual(glyphX(), restingX, accuracy: 0.5)
     }
 
     func test_aTimedHold_ticksByTheMinute_thenBySecond() throws {
@@ -255,8 +280,13 @@ final class KeepAwakeMenuTests: WindowTestCase {
 
         battery.report(BatteryReading(isOnBattery: true, percent: 20))
 
-        XCTAssertEqual(indicator.cupTintForTesting, Theme.current.chrome.warning.nsColor)
+        XCTAssertEqual(indicator.glyphTintForTesting, Theme.current.chrome.warning.nsColor)
         XCTAssertEqual(activity, .warning)
+
+        keepAwake.start(.turnedOff, keepsDisplayOn: true)
+        XCTAssertTrue(indicator.showsDisplayForTesting)
+        XCTAssertEqual(
+            indicator.glyphTintForTesting, Theme.current.chrome.warning.nsColor, "the display glyph did not warn")
 
         keepAwake.turnOff()
         XCTAssertNil(activity, "the dot stayed after the hold ended")

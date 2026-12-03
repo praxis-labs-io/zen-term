@@ -351,7 +351,8 @@ final class SearchLifecycleTests: WindowTestCase {
         controller.handle(.toggleSearch)
         controller.search.beginNeedleForTesting("error")
         controller.search.step(.next)
-        controller.search.report(selected: 0, start: TerminalGridPoint(row: 5, column: 3), from: surface)
+        controller.search.report(
+            selected: 0, start: surface.recordingGrid.mark(TerminalGridPoint(row: 5, column: 3)), from: surface)
         controller.search.step(.next)
         controller.search.report(selected: 1, start: nil, from: surface)
 

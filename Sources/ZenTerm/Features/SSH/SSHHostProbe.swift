@@ -20,6 +20,9 @@ final class SSHHostProbe {
     #if DEBUG
         nonisolated(unsafe) static var resolveOverrideForTesting: ((String) -> SSHHostResolver.Resolution?)?
         nonisolated(unsafe) static var bannerOverrideForTesting: ((String, UInt16) -> Bool)?
+
+        // Off-main work reads the overrides above, so a test waits here before it changes them.
+        nonisolated static func waitUntilIdleForTesting() { queue.waitUntilAllOperationsAreFinished() }
     #endif
 
     private static let roundInterval: TimeInterval = 60

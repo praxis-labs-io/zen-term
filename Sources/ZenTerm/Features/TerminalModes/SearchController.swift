@@ -9,9 +9,9 @@ final class SearchController {
         case end
     }
 
-    enum Event: Equatable {
+    enum Event {
         case total(Int?)
-        case selected(Int?, start: TerminalGridPoint?)
+        case selected(Int?, start: TerminalGridMark?)
         case ended
         case wanted(needle: String)
     }
@@ -297,7 +297,7 @@ final class SearchController {
         }
     }
 
-    func report(selected: Int?, start: TerminalGridPoint?, from s: AnyObject) {
+    func report(selected: Int?, start: TerminalGridMark?, from s: AnyObject) {
         guard isActive, isDriving(s) else { return }
         self.selected = selected
         showCount()
@@ -325,11 +325,11 @@ final class SearchController {
     /// Steps from the field mark their match, so a hand-off to scroll mode starts on it wherever output took it.
     private var fieldLanding: TerminalGridMark?
 
-    private func land(on start: TerminalGridPoint?) {
+    private func land(on start: TerminalGridMark?) {
         if scrollMode.isActive {
-            if let start { scrollMode.land(on: start) }
+            if case .at(let point) = start?.place { scrollMode.land(on: point) }
         } else {
-            fieldLanding = start.flatMap { surface?.grid?.mark($0) }
+            fieldLanding = start
         }
     }
 

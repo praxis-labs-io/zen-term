@@ -86,7 +86,7 @@ final class AgentPickerOverlay: PaletteOverlay {
         let q = query.trimmingCharacters(in: .whitespaces)
         let families = Self.families(of: items).compactMap { family -> [SidebarAgentItem]? in
             guard !q.isEmpty else { return family }
-            let kept = family.enumerated().filter { $0.offset == 0 || Self.matches(q, $0.element) }.map(\.element)
+            let kept = Self.matchesWithAncestors(q, in: family)
             return kept.count > 1 || Self.matches(q, family[0]) ? kept : nil
         }
         rows = Self.grouped(families)
@@ -101,6 +101,19 @@ final class AgentPickerOverlay: PaletteOverlay {
         [item.summary, item.agentLabel ?? item.process.name, item.place.name].contains {
             FuzzyMatch.score(query, $0) != nil
         }
+    }
+
+    private static func matchesWithAncestors(_ query: String, in family: [SidebarAgentItem]) -> [SidebarAgentItem] {
+        var kept: Set<Int> = [0]
+        for (index, item) in family.enumerated() where Self.matches(query, item) {
+            kept.insert(index)
+            var level = item.level
+            for ancestor in stride(from: index - 1, through: 0, by: -1) where family[ancestor].level < level {
+                kept.insert(ancestor)
+                level = family[ancestor].level
+            }
+        }
+        return family.indices.filter(kept.contains).map { family[$0] }
     }
 
     private static func families(of items: [SidebarAgentItem]) -> [[SidebarAgentItem]] {
@@ -135,7 +148,7 @@ final class AgentPickerOverlay: PaletteOverlay {
         rows.map {
             switch $0 {
             case .header(let place): return "# \(place.name)"
-            case .agent(let item): return item.role == .agent ? item.summary : "  \(item.summary)"
+            case .agent(let item): return String(repeating: "  ", count: item.level) + item.summary
             }
         }
     }
@@ -143,7 +156,7 @@ final class AgentPickerOverlay: PaletteOverlay {
     final class AgentRowView: SelectableRowView {
         static let currentLabel = RepoPickerOverlay.State.current.rawValue
 
-        private let stateGlyph = AgentStateGlyph()
+        private let stateGlyph: AgentStateGlyph
         private(set) var item: SidebarAgentItem
         let isOnScreen: Bool
         var surface: SurfaceID { item.id }
@@ -151,8 +164,9 @@ final class AgentPickerOverlay: PaletteOverlay {
         init(_ item: SidebarAgentItem, isOnScreen: Bool = false) {
             self.item = item
             self.isOnScreen = isOnScreen
-            super.init(Self.content(item, isOnScreen: isOnScreen))
-            accessories = [stateGlyph]
+            let glyph = AgentStateGlyph()
+            stateGlyph = glyph
+            super.init(Self.content(item, isOnScreen: isOnScreen), accessories: { _ in [glyph] })
             centerOnTitleLine(stateGlyph.marks)
             apply(item)
         }
@@ -186,7 +200,7 @@ final class AgentPickerOverlay: PaletteOverlay {
             case .helper, .process:
                 return Content(
                     title: item.summary, titleSuffix: suffix, leading: .process(item.process), ink: .subtle,
-                    nesting: .underTitle)
+                    nesting: .underTitle(levels: item.level))
             }
         }
 
@@ -195,7 +209,10 @@ final class AgentPickerOverlay: PaletteOverlay {
             return process
         }
 
-        var isNestedForTesting: Bool { content.nests }
+        var nestingLevelForTesting: Int {
+            guard case .underTitle(let levels) = content.nesting else { return 0 }
+            return levels
+        }
 
         var showsStateForTesting: Bool { !stateGlyph.isHidden }
 

@@ -193,7 +193,7 @@ final class FindFieldInteractionTests: WindowTestCase {
         let opened = try openFind()
         let header = try XCTUnwrap(opened.panel.shownHeaderForTesting)
 
-        XCTAssertEqual(header.chipForTesting, .find)
+        XCTAssertEqual(header.chipForTesting, ProcessIcon.find.active)
         XCTAssertFalse(header.showsTitleAndControlsForTesting)
     }
 
@@ -215,7 +215,7 @@ final class FindFieldInteractionTests: WindowTestCase {
         header.content.process = .worktree
         header.content.path = "~/elsewhere"
 
-        XCTAssertEqual(header.chipForTesting, .find)
+        XCTAssertEqual(header.chipForTesting, ProcessIcon.find.active)
         XCTAssertNil(header.pathForTesting, "a new path waits for find to close too")
         try click(opened.field.closeButtonForTesting, in: opened.controller.window)
         XCTAssertEqual(header.chipForTesting, .worktree)
@@ -228,7 +228,7 @@ final class FindFieldInteractionTests: WindowTestCase {
 
         let opened = try openFind()
         let header = try XCTUnwrap(opened.panel.shownHeaderForTesting, "find lives in the header")
-        XCTAssertEqual(header.chipForTesting, .find)
+        XCTAssertEqual(header.chipForTesting, ProcessIcon.find.active)
 
         try click(opened.field.closeButtonForTesting, in: opened.controller.window)
 

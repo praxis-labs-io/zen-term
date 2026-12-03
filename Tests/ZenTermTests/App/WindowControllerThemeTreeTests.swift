@@ -330,7 +330,7 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
         Motion.isReduceMotionEnabled = { true }
         let controller = makeController()
         let appUpdate = AppUpdate()
-        controller.updateFlow = UpdateFlow(appUpdate: appUpdate) {}
+        controller.updateFlow = UpdateFlow(appUpdate: appUpdate)
         appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
         let card = try XCTUnwrap(controller.sidebarColumn.updateCard)
         XCTAssertNotNil(card.window, "premise: the card is in the window")
@@ -346,7 +346,7 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
         Motion.isReduceMotionEnabled = { true }
         let controller = makeController()
         let appUpdate = AppUpdate()
-        controller.updateFlow = UpdateFlow(appUpdate: appUpdate) {}
+        controller.updateFlow = UpdateFlow(appUpdate: appUpdate)
         appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
         appUpdate.downloading(fraction: 0.5)
         let card = try XCTUnwrap(controller.sidebarColumn.updateCard)

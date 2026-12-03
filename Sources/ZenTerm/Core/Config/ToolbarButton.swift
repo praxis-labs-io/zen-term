@@ -15,11 +15,11 @@ enum ToolbarButton: String, CaseIterable {
 
     var displayName: String {
         switch self {
-        case .newTab: return "New tab"
-        case .bottomDrawer: return "Bottom drawer"
-        case .rightDrawer: return "Right drawer"
+        case .newTab: return "New Tab"
+        case .bottomDrawer: return "Bottom Drawer"
+        case .rightDrawer: return "Right Drawer"
         case .scratch: return "Scratch"
-        case .commandPalette: return "Command palette"
+        case .commandPalette: return "Command Palette"
         case .keepAwake: return "Keep Awake"
         case .settings: return "Settings"
         }

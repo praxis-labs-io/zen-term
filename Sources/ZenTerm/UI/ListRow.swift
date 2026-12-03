@@ -16,8 +16,8 @@ class ListRow: ControlView, ThemeReapplying {
     enum Nesting: Equatable {
         case none
         case indented
-        // The glyph starts where the parent's title does, under a parent that leads with the same glyph.
-        case underTitle
+        // Each level's glyph starts where the parent's title does, under a parent that leads with the same glyph.
+        case underTitle(levels: Int)
     }
 
     struct Content: Equatable {
@@ -151,8 +151,9 @@ class ListRow: ControlView, ThemeReapplying {
         return shortcut
     }
 
-    init(_ content: Content, onChoose: @escaping () -> Void) {
+    init(_ content: Content, accessories: [NSView] = [], onChoose: @escaping () -> Void) {
         self.content = content
+        self.accessoryViews = accessories
         self.onChoose = onChoose
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
@@ -208,7 +209,10 @@ class ListRow: ControlView, ThemeReapplying {
         setAccessibilitySelected(isCurrent || content.trailing == .check)
     }
 
+    private(set) var buildsForTesting = 0
+
     private func rebuild() {
+        buildsForTesting += 1
         let chrome = Theme.current.chrome
 
         let glyph = content.leading.map { leadingView($0, chrome) }
@@ -284,7 +288,7 @@ class ListRow: ControlView, ThemeReapplying {
         switch nesting {
         case .none: return 0
         case .indented: return nestStep
-        case .underTitle: return (glyph?.fittingSize.width ?? 0) + titleLineGap
+        case .underTitle(let levels): return CGFloat(levels) * ((glyph?.fittingSize.width ?? 0) + titleLineGap)
         }
     }
 

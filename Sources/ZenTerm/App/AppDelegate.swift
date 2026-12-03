@@ -90,6 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if updateController == nil {
                 updateSimulator = UpdateSimulator(announce: { [weak self] in self?.keyController()?.showToast($0) })
             }
+            if let icon = Self.devIcon(for: Bundle.main.bundleURL) { NSApp.applicationIconImage = icon }
         #endif
 
         newWindow(initialCWD: nil, centered: true)
@@ -376,6 +377,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     #if DEBUG
+        private static let devIconSide: CGFloat = 512
+
+        // A `.build` binary has no bundle icon, so macOS shows a folder in the Dock and on the notes page.
+        static func devIcon(for bundleURL: URL) -> NSImage? {
+            guard bundleURL.pathExtension != "app", let mark = BrandMark.image("origami") else { return nil }
+            let tint = Theme.current.chrome.accent.nsColor
+            return NSImage(size: NSSize(width: devIconSide, height: devIconSide), flipped: false) { rect in
+                mark.draw(in: rect)
+                tint.set()
+                rect.fill(using: .sourceAtop)
+                return true
+            }
+        }
+
         @objc func showComponentGallery(_ sender: Any?) {
             ComponentGalleryWindow.shared.show()
         }

@@ -35,21 +35,53 @@ final class AppButton: NSButton, HoverSuppressing {
     private var labelText: String
     private lazy var controlState = ControlState(
         host: self, hoverChanged: { [unowned self] in restyle() }, focusChanged: { [unowned self] in restyle() })
-    private let insetRing = CALayer()
 
     override var isEnabled: Bool {
         didSet { restyle() }
     }
 
+    // Layout lines the title up with the text around it, and the padding stays a click target outside the column.
+    var alignsByTitle = false {
+        didSet { invalidateIntrinsicContentSize() }
+    }
+
     // SF Symbol baseline metadata would otherwise pad the frame past `height`.
-    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets() }
+    override var alignmentRectInsets: NSEdgeInsets {
+        guard alignsByTitle, !isSymbolOnly else { return NSEdgeInsets() }
+        let inset = titleInset
+        return NSEdgeInsets(top: 0, left: inset, bottom: 0, right: inset)
+    }
 
     override var intrinsicContentSize: NSSize {
         guard !isSymbolOnly else { return NSSize(width: Self.height, height: Self.height) }
-        var fitted = super.intrinsicContentSize
-        fitted.width += Self.horizontalPadding * 2
-        fitted.height = Self.height
-        return fitted
+        let width = alignsByTitle ? attributedTitle.size().width : paddedWidth
+        return NSSize(width: width, height: Self.height)
+    }
+
+    // The cell's size, not `super.intrinsicContentSize`, which reads `alignmentRectInsets` and would recurse.
+    private var paddedWidth: CGFloat { (cell?.cellSize.width ?? 0) + Self.horizontalPadding * 2 }
+
+    private var titleInset: CGFloat { (paddedWidth - attributedTitle.size().width) / 2 }
+
+    // `AppButtonCell` centers the title, so NSButton's own baseline sits above the drawn text.
+    override var firstBaselineOffsetFromTop: CGFloat {
+        guard let drawn = drawnBaselineFromTop else { return super.firstBaselineOffsetFromTop }
+        return drawn
+    }
+
+    override var lastBaselineOffsetFromBottom: CGFloat {
+        guard let drawn = drawnBaselineFromTop else { return super.lastBaselineOffsetFromBottom }
+        return controlHeight - drawn
+    }
+
+    private var controlHeight: CGFloat { bounds.height > 0 ? bounds.height : Self.height }
+
+    private var drawnBaselineFromTop: CGFloat? {
+        let title = attributedTitle
+        guard !isSymbolOnly, title.length > 0,
+            let font = title.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        else { return nil }
+        return (controlHeight - title.size().height) / 2 + font.ascender
     }
 
     private var isSymbolOnly: Bool {
@@ -74,10 +106,6 @@ final class AppButton: NSButton, HoverSuppressing {
         isBordered = false
         wantsLayer = true
         layer?.cornerRadius = ChromeMetrics.Radius.control
-        insetRing.borderColor = NSColor.clear.cgColor
-        insetRing.borderWidth = ChromeMetrics.Border.width
-        insetRing.cornerRadius = ChromeMetrics.Radius.control - ChromeMetrics.Border.width
-        layer?.addSublayer(insetRing)
         setButtonType(.momentaryChange)
         cell.imageDimsWhenDisabled = false
         if let symbol {
@@ -152,10 +180,7 @@ final class AppButton: NSButton, HoverSuppressing {
 
     override func layout() {
         super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        insetRing.frame = bounds.insetBy(dx: ChromeMetrics.Border.width, dy: ChromeMetrics.Border.width)
-        CATransaction.commit()
+        controlState.layoutFocusRing()
     }
 
     var isHoverSuppressed: Bool { controlState.isHoverSuppressed }
@@ -175,13 +200,7 @@ final class AppButton: NSButton, HoverSuppressing {
         let chrome = Theme.current.chrome
         let (textColor, background) = isEnabled ? enabledColors(chrome) : disabledColors(chrome)
         controlState.easeFill(background)
-        let outlined = isEnabled && controlState.hasKeyboardFocus
-        let insetOutlined = outlined && variant == .primary
-        controlState.showFocusRing(outlined && !insetOutlined)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        insetRing.borderColor = (insetOutlined ? chrome.onAccent.nsColor : .clear).cgColor
-        CATransaction.commit()
+        controlState.showFocusRing(isEnabled && controlState.hasKeyboardFocus, onAccent: variant == .primary)
         if symbolName != nil {
             contentTintColor = textColor
         } else {
@@ -247,7 +266,7 @@ final class AppButton: NSButton, HoverSuppressing {
 
     @objc private func fire() { onTap() }
 
-    var insetRingForTesting: CALayer { insetRing }
+    var insetRingForTesting: CALayer? { controlState.accentRingForTesting }
 
     #if DEBUG
         func forceFocusForGallery() { controlState.setKeyboardFocus(true) }

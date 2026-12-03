@@ -76,7 +76,7 @@ final class SettingsFormBackdropWindowTests: WindowTestCase {
 
     func test_sshHostForm_backdropClickClosesTheWholeStack() throws {
         let c = makeWindow()
-        try openSettingsSection(titled: "Remote hosts", button: "＋ Add Host…", in: c)
+        try openSettingsSection(titled: "Remote Hosts", button: "＋ Add Host…", in: c)
         waitUntil(overlay(AddSSHHostOverlay.self, in: c) != nil, "the host form to open")
 
         try clickBackdrop(of: try XCTUnwrap(overlay(AddSSHHostOverlay.self, in: c)))
@@ -86,7 +86,7 @@ final class SettingsFormBackdropWindowTests: WindowTestCase {
 
     func test_sshHostForm_escapeReturnsToSettings() throws {
         let c = makeWindow()
-        try openSettingsSection(titled: "Remote hosts", button: "＋ Add Host…", in: c)
+        try openSettingsSection(titled: "Remote Hosts", button: "＋ Add Host…", in: c)
         waitUntil(overlay(AddSSHHostOverlay.self, in: c) != nil, "the host form to open")
 
         _ = try XCTUnwrap(overlay(AddSSHHostOverlay.self, in: c)).performKeyEquivalent(with: escape)
@@ -98,7 +98,7 @@ final class SettingsFormBackdropWindowTests: WindowTestCase {
 
     func test_toolFloatForm_backdropClickClosesTheWholeStack() throws {
         let c = makeWindow()
-        try openSettingsSection(titled: "Tools", button: "＋ Add tool float", in: c)
+        try openSettingsSection(titled: "Tools", button: "＋ Add Tool Float", in: c)
         waitUntil(overlay(ToolFloatFormOverlay.self, in: c) != nil, "the tool float form to open")
 
         try clickBackdrop(of: try XCTUnwrap(overlay(ToolFloatFormOverlay.self, in: c)))
@@ -108,7 +108,7 @@ final class SettingsFormBackdropWindowTests: WindowTestCase {
 
     func test_toolFloatForm_escapeReturnsToSettings() throws {
         let c = makeWindow()
-        try openSettingsSection(titled: "Tools", button: "＋ Add tool float", in: c)
+        try openSettingsSection(titled: "Tools", button: "＋ Add Tool Float", in: c)
         waitUntil(overlay(ToolFloatFormOverlay.self, in: c) != nil, "the tool float form to open")
 
         _ = try XCTUnwrap(overlay(ToolFloatFormOverlay.self, in: c)).performKeyEquivalent(with: escape)

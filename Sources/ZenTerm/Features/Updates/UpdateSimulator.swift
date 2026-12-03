@@ -7,7 +7,7 @@
     @MainActor
     final class UpdateSimulator {
         enum Scenario: Int, CaseIterable {
-            case offered, offeredCritical, offeredNoBullets, checking, downloading, downloadingNoRelease, ready
+            case offered, offeredCritical, offeredNoBullets, downloading, downloadingNoRelease, ready
             case upToDate, couldNotCheck, clear
 
             var title: String {
@@ -15,7 +15,6 @@
                 case .offered: return "Offered"
                 case .offeredCritical: return "Offered: Security Update"
                 case .offeredNoBullets: return "Offered: No Bullets"
-                case .checking: return "Checking"
                 case .downloading: return "Downloading"
                 case .downloadingNoRelease: return "Downloading: No Release"
                 case .ready: return "Ready"
@@ -39,18 +38,19 @@
         static let releaseWithoutNotes = AppUpdate.Release(
             version: release.version, notes: [], notesURL: release.notesURL, isCritical: false)
 
-        let appUpdate = AppUpdate()
+        let appUpdate: AppUpdate
         private let driver = ZenUpdateDriver()
-        private(set) lazy var flow = UpdateFlow(appUpdate: appUpdate) { [weak self] in self?.freshCheck() }
+        let flow: UpdateFlow
         private var ticker: Timer?
         private var received: UInt64 = 0
         // Bumped by each pick, so a step queued under the last one never lands on the new state.
         private var generation = 0
 
         init(announce: @escaping (ToastContent) -> Void) {
+            appUpdate = AppUpdate()
+            flow = UpdateFlow(appUpdate: appUpdate)
             driver.appUpdate = appUpdate
             driver.announce = announce
-            _ = flow
         }
 
         func run(_ scenario: Scenario) {
@@ -61,7 +61,6 @@
             case .offered: driver.found(Self.release, stage: .notDownloaded, reply: reply)
             case .offeredCritical: driver.found(Self.criticalRelease, stage: .notDownloaded, reply: reply)
             case .offeredNoBullets: driver.found(Self.releaseWithoutNotes, stage: .notDownloaded, reply: reply)
-            case .checking: holdThenUpdate()
             case .downloading:
                 driver.found(Self.release, stage: .notDownloaded, reply: reply)
                 startDownload()
@@ -112,17 +111,6 @@
                 guard let self, self.generation == queuedUnder else { return }
                 step(self)
             }
-        }
-
-        // Checking is reached the way a person reaches it: Later ends the session, then Update needs a fresh reply.
-        private func holdThenUpdate() {
-            driver.found(Self.release, stage: .notDownloaded, reply: reply)
-            flow.later()
-            next { $0.flow.install() }
-        }
-
-        private func freshCheck() {
-            Log.info("update simulator: Sparkle would check again; pick the next state", category: .update)
         }
 
         private func startDownload() {

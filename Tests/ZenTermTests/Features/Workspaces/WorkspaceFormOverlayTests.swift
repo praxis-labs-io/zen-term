@@ -566,7 +566,7 @@ final class WorkspaceFormOverlayTests: WindowTestCase {
     func test_addVariable_addsARow_andFocusesItsKey() throws {
         let (overlay, _) = mount()
 
-        try XCTUnwrap(button(in: overlay, title: "＋ Add variable")).onTap()
+        try XCTUnwrap(button(in: overlay, title: "＋ Add Variable")).onTap()
 
         let row = try XCTUnwrap(descendants(of: overlay).compactMap { $0 as? EnvRow }.first)
         XCTAssertTrue(KeyboardFocus.isFocused(row.keyBox.field, in: window))
@@ -575,7 +575,7 @@ final class WorkspaceFormOverlayTests: WindowTestCase {
     func test_anEnvRowsRemoveButton_stepsBackOnLeft_andRemovesTheRowOnReturn() throws {
         let (overlay, _) = mount()
         let window = try XCTUnwrap(self.window)
-        try XCTUnwrap(button(in: overlay, title: "＋ Add variable")).onTap()
+        try XCTUnwrap(button(in: overlay, title: "＋ Add Variable")).onTap()
         let row = try XCTUnwrap(descendants(of: overlay).compactMap { $0 as? EnvRow }.first)
         XCTAssertTrue(window.makeFirstResponder(row.removeButton))
 
@@ -590,7 +590,7 @@ final class WorkspaceFormOverlayTests: WindowTestCase {
     func test_anEnvRowsRemoveButton_walksTheFormOnTabAndShiftTab() throws {
         let (overlay, _) = mount()
         let window = try XCTUnwrap(self.window)
-        let addVar = try XCTUnwrap(button(in: overlay, title: "＋ Add variable"))
+        let addVar = try XCTUnwrap(button(in: overlay, title: "＋ Add Variable"))
         addVar.onTap()
         let row = try XCTUnwrap(descendants(of: overlay).compactMap { $0 as? EnvRow }.first)
 
@@ -609,7 +609,7 @@ final class WorkspaceFormOverlayTests: WindowTestCase {
     func test_anEnvRowsRemoveButton_removesOnRelease_notOnPress() throws {
         let (overlay, _) = mount()
         let window = try XCTUnwrap(self.window)
-        try XCTUnwrap(button(in: overlay, title: "＋ Add variable")).onTap()
+        try XCTUnwrap(button(in: overlay, title: "＋ Add Variable")).onTap()
         overlay.layoutSubtreeIfNeeded()
         let remove = try XCTUnwrap(descendants(of: overlay).compactMap { $0 as? EnvRow }.first).removeButton
         let center = remove.convert(NSPoint(x: remove.bounds.midX, y: remove.bounds.midY), to: nil)
@@ -629,7 +629,7 @@ final class WorkspaceFormOverlayTests: WindowTestCase {
 
     func test_tab_walksAnEnvRow_ratherThanSkippingItsValueBox() throws {
         let (overlay, _) = mount()
-        try XCTUnwrap(button(in: overlay, title: "＋ Add variable")).onTap()
+        try XCTUnwrap(button(in: overlay, title: "＋ Add Variable")).onTap()
         let row = try XCTUnwrap(descendants(of: overlay).compactMap { $0 as? EnvRow }.first)
         window!.makeFirstResponder(row.keyBox.field)
 
@@ -683,7 +683,7 @@ final class WorkspaceFormOverlayTests: WindowTestCase {
         wait(for: [landed], timeout: 2)
         carry.onChanged = nil
         let list = try XCTUnwrap(carry.focusStop)
-        let addVar = try XCTUnwrap(button(in: overlay, title: "＋ Add variable"))
+        let addVar = try XCTUnwrap(button(in: overlay, title: "＋ Add Variable"))
         window?.makeFirstResponder(addVar)
 
         addVar.keyDown(with: try arrow(125, NSDownArrowFunctionKey))

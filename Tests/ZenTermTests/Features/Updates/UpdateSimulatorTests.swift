@@ -107,34 +107,21 @@ final class UpdateSimulatorTests: WindowTestCase {
 
     func test_relaunchOnReady_clears() {
         simulator.run(.ready)
-        simulator.flow.relaunch()
+        simulator.flow.install()
         waitUntil(status == nil, "the simulated relaunch")
     }
 
-    func test_later_endsTheSession_andHoldsTheOffer() {
+    func test_later_clearsTheOffer_andEndsTheSession() {
         simulator.run(.offered)
         simulator.flow.later()
+        XCTAssertNil(status)
         waitUntil(!simulator.appUpdate.isInFlight, "the session to end")
-        XCTAssertEqual(status, .available(UpdateSimulator.release))
     }
 
     func test_skip_clearsTheOffer() {
         simulator.run(.offered)
         simulator.flow.skip()
         waitUntil(status == nil, "the skipped offer to clear")
-    }
-
-    func test_checking_holdsUntilTheNextOffer_thenInstallsIt() {
-        let wc = makeWindow()
-        simulator.run(.checking)
-        waitUntil(simulator.flow.isChecking, "Checking")
-        XCTAssertEqual(UpdateCardView.State(simulator.flow), .checking(UpdateSimulator.release))
-        XCTAssertNotNil(wc.sidebarColumn.updateCard)
-
-        simulator.run(.offered)
-
-        XCTAssertFalse(simulator.flow.isChecking)
-        waitUntil(isReady, "the carried Update to download")
     }
 
     private func spin(_ seconds: TimeInterval, mode: RunLoop.Mode = .default) {
@@ -146,9 +133,9 @@ final class UpdateSimulatorTests: WindowTestCase {
         if case .downloading(_, let fraction) = status { fraction } else { nil }
     }
 
-    func test_downloadingFromChecking_settlesOnReady_andStaysThere() {
-        simulator.run(.checking)
-        waitUntil(simulator.flow.isChecking, "Checking")
+    func test_downloadingOverAQueuedUpdate_settlesOnReady_andStaysThere() {
+        simulator.run(.offered)
+        simulator.flow.install()
 
         simulator.run(.downloading)
         waitUntil(isReady, "the download to finish")
@@ -163,12 +150,12 @@ final class UpdateSimulatorTests: WindowTestCase {
     }
 
     func test_aStepQueuedUnderThePreviousPick_neverLandsOnTheNextOne() {
-        simulator.run(.checking)
+        simulator.run(.offered)
+        simulator.flow.install()
         simulator.run(.clear)
         spin(0.05)
 
-        XCTAssertFalse(simulator.flow.isChecking, "Checking's queued Update was dropped")
-        XCTAssertNil(status)
+        XCTAssertNil(status, "the queued download was dropped")
     }
 
     func test_theDownload_keepsTickingWhileAMenuIsOpen() throws {

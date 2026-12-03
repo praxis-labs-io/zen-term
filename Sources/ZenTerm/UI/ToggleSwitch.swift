@@ -140,7 +140,7 @@ final class ToggleSwitch: ControlView, ThemeReapplying {
         if knob.backgroundColor != knobColor.cgColor {
             Motion.ease(knob, keyPath: "backgroundColor", to: knobColor.cgColor)
         }
-        showFocusRing(hasKeyboardFocus && isEnabled)
+        showFocusRing(hasKeyboardFocus && isEnabled, onAccent: isOn && isEnabled)
     }
 
     private var knobCenter: CGPoint {

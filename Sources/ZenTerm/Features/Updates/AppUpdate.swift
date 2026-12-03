@@ -37,16 +37,12 @@ final class AppUpdate {
     private(set) var status: Status?
     private(set) var isInFlight = false
 
-    var onNeedsFreshReply: () -> Void = {}
-
     private var reply: Reply?
     private var release: Release?
-    private var answeredLater = false
 
     func found(_ release: Release, stage: SPUUserUpdateStage, reply: @escaping Reply) {
         self.release = release
         self.reply = reply
-        answeredLater = false
         set(stage == .notDownloaded ? .available(release) : .ready(release), inFlight: true)
     }
 
@@ -57,7 +53,6 @@ final class AppUpdate {
 
     func ready(reply: @escaping Reply) {
         self.reply = reply
-        answeredLater = false
         let release =
             release ?? Release(version: AppVersion.current, notes: [], notesURL: nil, isCritical: false)
         set(.ready(release), inFlight: true)
@@ -65,12 +60,12 @@ final class AppUpdate {
 
     func notFound(userInitiated: Bool) {
         reply = nil
-        set(userInitiated ? .upToDate : heldOffer, inFlight: false)
+        set(userInitiated ? .upToDate : nil, inFlight: false)
     }
 
     func failed(userInitiated: Bool) {
         reply = nil
-        set(userInitiated ? .couldNotCheck : heldOffer, inFlight: false)
+        set(userInitiated ? .couldNotCheck : nil, inFlight: false)
     }
 
     func installed() {
@@ -84,33 +79,20 @@ final class AppUpdate {
         let keeps: Bool
         switch status {
         case .upToDate, .couldNotCheck: keeps = true
-        case .available, .ready: keeps = answeredLater
-        case .downloading, nil: keeps = false
+        case .available, .downloading, .ready, nil: keeps = false
         }
         set(keeps ? status : nil, inFlight: false)
     }
 
     func answer(_ choice: SPUUserUpdateChoice) {
         guard let reply else {
-            guard choice == .install, !isInFlight else {
-                Log.info("update choice ignored, no live reply: \(Self.label(choice))", category: .update)
-                return
-            }
-            Log.info("update reply spent, checking again for a fresh one", category: .update)
-            onNeedsFreshReply()
+            Log.info("update choice ignored, no live reply: \(Self.label(choice))", category: .update)
             return
         }
         self.reply = nil
-        answeredLater = choice == .dismiss
         Log.info("update choice forwarded to Sparkle: \(Self.label(choice))", category: .update)
+        if choice == .dismiss { set(nil, inFlight: isInFlight) }
         reply(choice)
-    }
-
-    private var heldOffer: Status? {
-        switch status {
-        case .available, .ready: return isInFlight ? nil : status
-        case .downloading, .upToDate, .couldNotCheck, nil: return nil
-        }
     }
 
     private func set(_ status: Status?, inFlight: Bool) {

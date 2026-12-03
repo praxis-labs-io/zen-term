@@ -36,8 +36,8 @@ final class ToggleDock: NSView, ThemeReapplying {
                 shortcut: { CommandCatalog.spec(for: action).shortcut }, onClick: onClick)
         }
         let newTab = button("plus", "New tab", .newTab, onNewTab)
-        bottomBtn = button("rectangle.bottomthird.inset.filled", "Toggle bottom drawer", .toggleBottomDrawer, onBottom)
-        rightBtn = button("rectangle.trailingthird.inset.filled", "Toggle right drawer", .toggleRightDrawer, onRight)
+        bottomBtn = button(DrawerEdge.bottom.symbol, "Toggle bottom drawer", DrawerEdge.bottom.toggleChord, onBottom)
+        rightBtn = button(DrawerEdge.right.symbol, "Toggle right drawer", DrawerEdge.right.toggleChord, onRight)
         let scratch = ToolFloat.scratch
         scratchBtn = button(
             scratch.icon, scratch.title, .toggleToolFloat(scratch.id), { onToolFloat(scratch) })

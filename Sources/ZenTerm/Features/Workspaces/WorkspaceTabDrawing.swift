@@ -5,7 +5,6 @@ final class WorkspaceTabDrawing: NSView, ThemeReapplying {
     // Drawing proportions, not chrome heights.
     // swiftlint:disable:next untokened_spacing_constant
     static let height: CGFloat = 232
-    static let launchFocusShortcut = "⌘L"
     private static let inset: CGFloat = ChromeMetrics.Spacing.s8
     private static let gap: CGFloat = ChromeMetrics.Spacing.s8
     private static let railThickness: CGFloat = ChromeMetrics.Height.control

@@ -6,16 +6,13 @@ import TerminalKit
 final class UpdateCardView: ShadowCardView, ThemeReapplying {
     enum State: Equatable {
         case offer(AppUpdate.Release)
-        case checking(AppUpdate.Release)
         case downloading(AppUpdate.Release?, fraction: Double?)
         case ready(AppUpdate.Release)
 
         @MainActor init?(_ flow: UpdateFlow) {
             switch flow.offer {
-            case .available(let release) where flow.isChecking: self = .checking(release)
             case .available(let release): self = .offer(release)
             case .downloading(let release, let fraction): self = .downloading(release, fraction: fraction)
-            case .ready(let release) where flow.isChecking: self = .checking(release)
             case .ready(let release): self = .ready(release)
             case .upToDate, .couldNotCheck, nil: return nil
             }
@@ -23,22 +20,22 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
 
         var release: AppUpdate.Release? {
             switch self {
-            case .offer(let release), .checking(let release), .ready(let release): return release
+            case .offer(let release), .ready(let release): return release
             case .downloading(let release, _): return release
             }
         }
 
         var title: String {
             switch self {
-            case .offer(let release), .checking(let release): return "ZenTerm \(release.version)"
-            case .downloading(let release, _): return "ZenTerm \(release?.version ?? AppVersion.current)"
+            case .offer(let release): return "ZenTerm \(release.version)"
+            case .downloading(let release, _): return release.map { "ZenTerm \($0.version)" } ?? "Downloading Update"
             case .ready(let release): return "\(release.version) Is Ready"
             }
         }
 
         var role: KeyPath<ChromeTheme, TerminalColor> {
             switch self {
-            case .offer(let release), .checking(let release): return release.isCritical ? \.warning : \.accent
+            case .offer(let release): return release.isCritical ? \.warning : \.accent
             case .downloading(let release, _): return release?.isCritical == true ? \.warning : \.accent
             case .ready: return \.accent
             }
@@ -48,18 +45,18 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
     struct Actions {
         var install: () -> Void = {}
         var later: () -> Void = {}
-        var relaunch: () -> Void = {}
         var openNotes: () -> Void = {}
     }
 
     private static let inset = ChromeMetrics.Spacing.s12
+    private static let markSize = ChromeMetrics.Icon.md
+    private static let markGap = ChromeMetrics.Spacing.s8
 
     private(set) var state: State
     private let actions: Actions
     private(set) var showsNotes = false
 
     private let glyph = NSImageView()
-    private let spinner = Spinner()
     private let titleLabel = NSTextField(labelWithString: "")
     private let column = NSStackView()
     private let progressBar = UpdateProgressBar()
@@ -82,7 +79,7 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
 
         column.orientation = .vertical
         column.alignment = .leading
-        column.spacing = ChromeMetrics.Spacing.s4
+        column.spacing = 0
         column.translatesAutoresizingMaskIntoConstraints = false
         addSubview(column)
         NSLayoutConstraint.activate([
@@ -112,92 +109,105 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
 
     private func render() {
         column.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        progressBar.removeFromSuperview()
         let chrome = Theme.current.chrome
         titleLabel.textColor = chrome.ink(.normal)
-        spinner.isSpinning = false
 
         switch state {
         case .offer(let release):
-            addHeader(symbol: Self.offerSymbol(release))
-            addOfferLine(release)
-            if showsNotes { addNotes(release) }
+            addHeader(mark: Self.mark(release))
+            if showsNotes { addNotes(release) } else { addOfferLine(release) }
             addButtons(primary: "Update") { [weak self] in self?.actions.install() }
-        case .checking:
-            spinner.isSpinning = true
-            addHeader(title: state.title, leading: spinner)
-            addLine("Checking\u{2026}")
-        case .downloading(_, let fraction):
-            addHeader(symbol: "arrow.up.circle")
+        case .downloading(let release, let fraction):
+            addHeader(mark: Self.mark(release))
             addProgress(fraction)
         case .ready:
-            addHeader(symbol: "checkmark.circle")
+            addHeader(mark: Self.symbol("checkmark.circle"))
             addLine("Relaunch ZenTerm to finish.")
-            addButtons(primary: "Relaunch") { [weak self] in self?.actions.relaunch() }
+            addButtons(primary: "Relaunch") { [weak self] in self?.actions.install() }
         }
         needsLayout = true
     }
 
-    private static func offerSymbol(_ release: AppUpdate.Release) -> String {
-        release.isCritical ? "exclamationmark.triangle" : "arrow.up.circle"
+    private static func mark(_ release: AppUpdate.Release?) -> NSImage? {
+        if release?.isCritical == true { return symbol("exclamationmark.triangle") }
+        let origami = BrandMark.image("origami")
+        origami?.size = NSSize(width: ChromeMetrics.Icon.md, height: ChromeMetrics.Icon.md)
+        return origami
     }
 
-    private func addHeader(symbol: String) {
-        glyph.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+    private static func symbol(_ name: String) -> NSImage? {
+        NSImage(systemSymbolName: name, accessibilityDescription: nil)
+    }
+
+    private func addHeader(mark: NSImage?) {
+        glyph.image = mark
         glyph.contentTintColor = Theme.current.chrome[keyPath: state.role].nsColor
         addHeader(title: state.title, leading: glyph)
     }
 
     private func addHeader(title: String, leading: NSView) {
         titleLabel.stringValue = title
-        let header = NSStackView(views: [leading, titleLabel])
+        let header = NSStackView(views: [markSlot(leading), titleLabel])
         header.orientation = .horizontal
         header.alignment = .centerY
-        header.spacing = ChromeMetrics.Spacing.s8
+        header.spacing = Self.markGap
         addFullWidth(header)
-        column.setCustomSpacing(ChromeMetrics.Spacing.s4, after: header)
+    }
+
+    private func markSlot(_ mark: NSView) -> NSView {
+        let slot = NSView()
+        slot.translatesAutoresizingMaskIntoConstraints = false
+        mark.removeFromSuperview()
+        mark.translatesAutoresizingMaskIntoConstraints = false
+        slot.addSubview(mark)
+        NSLayoutConstraint.activate([
+            slot.widthAnchor.constraint(equalToConstant: Self.markSize),
+            slot.heightAnchor.constraint(equalToConstant: Self.markSize),
+            mark.centerXAnchor.constraint(equalTo: slot.centerXAnchor),
+            mark.centerYAnchor.constraint(equalTo: slot.centerYAnchor),
+        ])
+        return slot
     }
 
     private func addOfferLine(_ release: AppUpdate.Release) {
-        let lead = release.isCritical ? "Security update" : nil
         let count = release.notes.count
-        let line = NSStackView()
+        var views: [NSView] = release.isCritical ? [label("Security update \u{00B7}", ink: .muted)] : []
+        if count > 0 {
+            views.append(
+                link(count == 1 ? "1 Change" : "\(count) Changes", arrow: nil) { [weak self] in self?.expandNotes() })
+        } else {
+            views.append(fullNotesLink())
+        }
+        let line = NSStackView(views: views)
         line.orientation = .horizontal
         line.alignment = .firstBaseline
         line.spacing = ChromeMetrics.Spacing.s4
-        if let lead { line.addArrangedSubview(label("\(lead) \u{00B7}", ink: .muted)) }
-        if count > 0 {
-            let changes = AppButton(title: count == 1 ? "1 Change" : "\(count) Changes", variant: .quietLink) {
-                [weak self] in self?.toggleNotes()
-            }
-            line.addArrangedSubview(changes)
-        } else {
-            line.addArrangedSubview(fullNotesButton())
-        }
-        column.addArrangedSubview(line)
+        place(line, after: ChromeMetrics.Spacing.s4)
     }
 
-    private func fullNotesButton() -> AppButton {
-        AppButton(title: "Full Notes", variant: .quietLink, arrow: .within) { [weak self] in
-            self?.actions.openNotes()
-        }
+    private func link(_ title: String, arrow: AppButton.Arrow?, onTap: @escaping () -> Void) -> AppButton {
+        let link = AppButton(title: title, variant: .quietLink, arrow: arrow, onTap: onTap)
+        link.alignsByTitle = true
+        return link
+    }
+
+    private func fullNotesLink() -> AppButton {
+        link("Full Notes", arrow: .within) { [weak self] in self?.actions.openNotes() }
     }
 
     private func addNotes(_ release: AppUpdate.Release) {
-        let rule = Divider()
-        addFullWidth(rule)
-        column.setCustomSpacing(ChromeMetrics.Spacing.s8, after: rule)
-        for note in release.notes {
-            let bullet = NSTextField(wrappingLabelWithString: "\u{2022}  \(note)")
-            bullet.font = ChromeType.font(.small)
-            bullet.textColor = Theme.current.chrome.ink(.subtle)
-            addFullWidth(bullet)
+        for (index, note) in release.notes.enumerated() {
+            place(
+                BulletLabel(note, font: ChromeType.font(.small), color: Theme.current.chrome.ink(.subtle)),
+                after: index == 0 ? ChromeMetrics.Spacing.s12 : ChromeMetrics.Spacing.s6, fills: true)
         }
-        column.addArrangedSubview(fullNotesButton())
+        place(fullNotesLink(), after: ChromeMetrics.Spacing.s12)
     }
 
     private func addProgress(_ fraction: Double?) {
         progressBar.fraction = fraction
-        addFullWidth(progressBar)
+        place(progressBar, after: ChromeMetrics.Spacing.s12, fills: true)
         progressBar.reapplyThemeTree()
         progressLabel.stringValue = "Downloading"
         progressLabel.textColor = Theme.current.chrome.ink(.muted)
@@ -207,8 +217,7 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
         spacer.setContentHuggingPriority(.init(rawValue: 1), for: .horizontal)
         let row = NSStackView(views: [progressLabel, spacer, percentLabel])
         row.orientation = .horizontal
-        column.setCustomSpacing(ChromeMetrics.Spacing.s8, after: progressBar)
-        addFullWidth(row)
+        place(row, after: ChromeMetrics.Spacing.s8, fills: true)
     }
 
     private static func percent(_ fraction: Double?) -> String {
@@ -216,7 +225,7 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
     }
 
     private func addLine(_ text: String) {
-        column.addArrangedSubview(label(text, ink: .muted))
+        place(label(text, ink: .muted), after: ChromeMetrics.Spacing.s4)
     }
 
     private func label(_ text: String, ink: ChromeTheme.InkLevel) -> NSTextField {
@@ -240,8 +249,12 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
         row.orientation = .horizontal
         row.spacing = ChromeMetrics.Spacing.s6
         row.distribution = .fill
-        if let last = column.arrangedSubviews.last { column.setCustomSpacing(ChromeMetrics.Spacing.s12, after: last) }
-        addFullWidth(row)
+        place(row, after: ChromeMetrics.Spacing.s16, fills: true)
+    }
+
+    private func place(_ view: NSView, after gap: CGFloat, fills: Bool = false) {
+        if let last = column.arrangedSubviews.last { column.setCustomSpacing(gap, after: last) }
+        if fills { addFullWidth(view) } else { column.addArrangedSubview(view) }
     }
 
     private func addFullWidth(_ view: NSView) {
@@ -249,8 +262,8 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
         view.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
     }
 
-    private func toggleNotes() {
-        showsNotes.toggle()
+    private func expandNotes() {
+        showsNotes = true
         render()
     }
 

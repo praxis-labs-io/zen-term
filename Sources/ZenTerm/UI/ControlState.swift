@@ -12,6 +12,7 @@ final class ControlState {
     private(set) var isHovered = false
     private(set) var hasKeyboardFocus = false
     private var isOwnerSuppressed = false
+    private var accentRing: CALayer?
 
     var isHoverSuppressed: Bool { isOwnerSuppressed || isUnderHoverCover || PointerRest.isResting }
     var showsHover: Bool { isHovered && !isHoverSuppressed }
@@ -116,8 +117,38 @@ final class ControlState {
         CATransaction.commit()
     }
 
-    func showFocusRing(_ shown: Bool) {
+    // On an accent fill a neutral edge vanishes, so the ring turns `onAccent` and steps inside the edge.
+    func showFocusRing(_ shown: Bool, onAccent: Bool = false) {
+        let chrome = Theme.current.chrome
         host.layer?.borderWidth = ChromeMetrics.Border.width
-        host.layer?.borderColor = (shown ? Theme.current.chrome.focusRing : .clear).cgColor
+        host.layer?.borderColor = (shown && !onAccent ? chrome.focusRing : .clear).cgColor
+        guard onAccent || accentRing != nil, let ring = accentRing ?? makeAccentRing() else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        ring.borderColor = (shown && onAccent ? chrome.onAccent.nsColor : .clear).cgColor
+        CATransaction.commit()
+    }
+
+    func layoutFocusRing() {
+        guard let ring = accentRing, let layer = host.layer else { return }
+        let width = ChromeMetrics.Border.width
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        ring.frame = host.bounds.insetBy(dx: width, dy: width)
+        ring.cornerRadius = max(0, layer.cornerRadius - width)
+        CATransaction.commit()
+    }
+
+    var accentRingForTesting: CALayer? { accentRing }
+
+    private func makeAccentRing() -> CALayer? {
+        guard let layer = host.layer else { return nil }
+        let ring = CALayer()
+        ring.borderWidth = ChromeMetrics.Border.width
+        ring.borderColor = NSColor.clear.cgColor
+        layer.addSublayer(ring)
+        accentRing = ring
+        layoutFocusRing()
+        return ring
     }
 }

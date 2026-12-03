@@ -7,6 +7,8 @@ public protocol TerminalGrid: AnyObject {
     var viewportTop: Int { get }
     /// The first row of the screen showing, wherever the viewport is scrolled.
     var screenTop: Int { get }
+    /// True while a full-screen program shows the alternate screen, which has no scrollback.
+    var showsAlternateScreen: Bool { get }
     /// The terminal's own cursor.
     var cursorPoint: TerminalGridPoint? { get }
     /// The selection, whoever made it, or nil. A block selection reports its corners.
@@ -19,6 +21,9 @@ public protocol TerminalGrid: AnyObject {
 
     /// Nil when `point` is outside the grid.
     func mark(_ point: TerminalGridPoint) -> TerminalGridMark?
+
+    /// Marks the primary screen's cursor, where its output resumes once a full-screen program exits.
+    func markPrimaryCursor() -> TerminalGridMark?
 
     /// Selects `range` as a drag would, without copying it. Nil clears the selection.
     func setSelection(_ range: ClosedRange<TerminalGridPoint>?)
