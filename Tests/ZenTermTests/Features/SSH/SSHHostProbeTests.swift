@@ -15,11 +15,19 @@ final class SSHHostProbeTests: XCTestCase {
         private var asked: [String] = []
         private var resolved: [String] = []
         private var gate: (host: String, semaphore: DispatchSemaphore)?
+        private var gates: [DispatchSemaphore] = []
 
         func holdNextResolve(of host: String) -> DispatchSemaphore {
             let gate = DispatchSemaphore(value: 0)
-            lock.withLock { self.gate = (host, gate) }
+            lock.withLock {
+                self.gate = (host, gate)
+                gates.append(gate)
+            }
             return gate
+        }
+
+        func releaseHeldResolves() {
+            lock.withLock { gates }.forEach { $0.signal() }
         }
 
         func queue(_ answers: [Answer], for host: String) {
@@ -93,6 +101,7 @@ final class SSHHostProbeTests: XCTestCase {
 
     override func tearDown() {
         probe = nil
+        answers.releaseHeldResolves()
         SSHHostProbe.waitUntilIdleForTesting()
         SSHConfigFiles.userConfigOverrideForTesting = nil
         try? FileManager.default.removeItem(at: configDir)
