@@ -26,7 +26,7 @@ final class UpdateNotesInteractionTests: WindowTestCase {
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
         Motion.isReduceMotionEnabled = { true }
         appUpdate = AppUpdate()
-        flow = UpdateFlow(appUpdate: appUpdate) {}
+        flow = UpdateFlow(appUpdate: appUpdate)
     }
 
     override func tearDownWithError() throws {
@@ -107,18 +107,17 @@ final class UpdateNotesInteractionTests: WindowTestCase {
         XCTAssertNil(dim(in: wc), "the dim leaves with the page")
     }
 
-    func test_later_sendsDismiss_closesThePage_andKeepsTheCard() throws {
+    func test_later_sendsDismiss_andPutsThePageAndTheCardAway() throws {
         let wc = makeWindow()
         let replies = Replies()
         appUpdate.found(release, stage: .notDownloaded, reply: replies.reply)
         let notes = try openNotes(in: wc)
 
         notes.laterButtonForTesting.performClick(nil)
-        appUpdate.sessionEnded()
 
         XCTAssertEqual(replies.choices, [.dismiss])
         XCTAssertNil(wc.updateNotes)
-        XCTAssertNotNil(wc.sidebarColumn.updateCard)
+        XCTAssertNil(wc.sidebarColumn.updateCard)
     }
 
     func test_skip_sendsSkip() throws {

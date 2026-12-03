@@ -113,7 +113,6 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
         }
         switch state {
         case .offer: break
-        case .checking: addStatus(text: "Checking\u{2026}")
         case .downloading(_, let fraction):
             progressBar.fraction = fraction
             place(progressBar, after: Self.sectionGap)
@@ -150,10 +149,6 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
             skipButton.isEnabled = true
             primaryButton.setTitle("Update")
             primaryButton.isEnabled = true
-        case .checking:
-            skipButton.isEnabled = false
-            primaryButton.setTitle("Checking\u{2026}")
-            primaryButton.isEnabled = false
         case .downloading:
             skipButton.isEnabled = false
             primaryButton.setTitle("Downloading\u{2026}")
@@ -165,20 +160,16 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
         }
     }
 
-    private func addStatus(symbol: String? = nil, role: KeyPath<ChromeTheme, TerminalColor>? = nil, text: String) {
+    private func addStatus(symbol: String, role: KeyPath<ChromeTheme, TerminalColor>, text: String) {
         let chrome = Theme.current.chrome
         let label = NSTextField(wrappingLabelWithString: text)
         label.font = ChromeType.font(.body)
         label.textColor = chrome.ink(.normal)
-        var views: [NSView] = [label]
-        if let symbol, let role {
-            let glyph = NSImageView()
-            glyph.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-            glyph.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: ChromeMetrics.Icon.sm, weight: .semibold)
-            glyph.contentTintColor = chrome[keyPath: role].nsColor
-            views.insert(glyph, at: 0)
-        }
-        let row = NSStackView(views: views)
+        let glyph = NSImageView()
+        glyph.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        glyph.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: ChromeMetrics.Icon.sm, weight: .semibold)
+        glyph.contentTintColor = chrome[keyPath: role].nsColor
+        let row = NSStackView(views: [glyph, label])
         row.orientation = .horizontal
         row.alignment = .firstBaseline
         row.spacing = ChromeMetrics.Spacing.s8
@@ -200,11 +191,8 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
     }
 
     private func answerPrimary() {
-        if case .ready = state {
-            answer("Relaunch") { $0.relaunch() }
-        } else {
-            answer("Update") { $0.install() }
-        }
+        let isReady = if case .ready = state { true } else { false }
+        answer(isReady ? "Relaunch" : "Update") { $0.install() }
     }
 
     private func answer(_ label: String, _ choice: (UpdateFlow) -> Void) {

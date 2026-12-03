@@ -17,7 +17,7 @@ final class UpdateController {
     private var started = false
 
     let appUpdate = AppUpdate()
-    private(set) lazy var flow = UpdateFlow(appUpdate: appUpdate) { [weak self] in self?.checkForUpdates() }
+    private(set) lazy var flow = UpdateFlow(appUpdate: appUpdate)
 
     init(keyController: @escaping () -> WindowController?) {
         self.keyController = keyController

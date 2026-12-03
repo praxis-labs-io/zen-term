@@ -6,16 +6,13 @@ import TerminalKit
 final class UpdateCardView: ShadowCardView, ThemeReapplying {
     enum State: Equatable {
         case offer(AppUpdate.Release)
-        case checking(AppUpdate.Release)
         case downloading(AppUpdate.Release?, fraction: Double?)
         case ready(AppUpdate.Release)
 
         @MainActor init?(_ flow: UpdateFlow) {
             switch flow.offer {
-            case .available(let release) where flow.isChecking: self = .checking(release)
             case .available(let release): self = .offer(release)
             case .downloading(let release, let fraction): self = .downloading(release, fraction: fraction)
-            case .ready(let release) where flow.isChecking: self = .checking(release)
             case .ready(let release): self = .ready(release)
             case .upToDate, .couldNotCheck, nil: return nil
             }
@@ -23,7 +20,7 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
 
         var release: AppUpdate.Release? {
             switch self {
-            case .offer(let release), .checking(let release), .ready(let release): return release
+            case .offer(let release), .ready(let release): return release
             case .downloading(let release, _): return release
             }
         }
@@ -32,7 +29,6 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
     struct Actions {
         var install: () -> Void = {}
         var later: () -> Void = {}
-        var relaunch: () -> Void = {}
         var openNotes: () -> Void = {}
     }
 
@@ -45,7 +41,6 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
     private(set) var showsNotes = false
 
     private let glyph = NSImageView()
-    private let spinner = Spinner()
     private let titleLabel = NSTextField(labelWithString: "")
     private let column = NSStackView()
     private let progressBar = UpdateProgressBar()
@@ -101,17 +96,12 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
         progressBar.removeFromSuperview()
         let chrome = Theme.current.chrome
         titleLabel.textColor = chrome.ink(.normal)
-        spinner.isSpinning = false
 
         switch state {
         case .offer(let release):
             addHeader(title: "ZenTerm \(release.version)", mark: Self.mark(release), role: Self.role(release))
             if showsNotes { addNotes(release) } else { addOfferLine(release) }
             addButtons(primary: "Update") { [weak self] in self?.actions.install() }
-        case .checking(let release):
-            spinner.isSpinning = true
-            addHeader(title: "ZenTerm \(release.version)", leading: spinner)
-            addLine("Checking\u{2026}")
         case .downloading(let release, let fraction):
             addHeader(
                 title: release.map { "ZenTerm \($0.version)" } ?? "Downloading Update", mark: Self.mark(release),
@@ -120,7 +110,7 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
         case .ready(let release):
             addHeader(title: "\(release.version) Is Ready", mark: Self.symbol("checkmark.circle"), role: \.accent)
             addLine("Relaunch ZenTerm to finish.")
-            addButtons(primary: "Relaunch") { [weak self] in self?.actions.relaunch() }
+            addButtons(primary: "Relaunch") { [weak self] in self?.actions.install() }
         }
         needsLayout = true
     }

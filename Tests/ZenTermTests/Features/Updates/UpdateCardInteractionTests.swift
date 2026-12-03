@@ -19,7 +19,6 @@ final class UpdateCardInteractionTests: WindowTestCase {
     private var controllers: [WindowController] = []
     private var appUpdate: AppUpdate!
     private var flow: UpdateFlow!
-    private var checks = 0
 
     override func setUp() {
         super.setUp()
@@ -27,7 +26,7 @@ final class UpdateCardInteractionTests: WindowTestCase {
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
         Motion.isReduceMotionEnabled = { true }
         appUpdate = AppUpdate()
-        flow = UpdateFlow(appUpdate: appUpdate) { [unowned self] in checks += 1 }
+        flow = UpdateFlow(appUpdate: appUpdate)
     }
 
     override func tearDownWithError() throws {
@@ -117,34 +116,34 @@ final class UpdateCardInteractionTests: WindowTestCase {
         update.performClick(nil)
 
         XCTAssertEqual(replies.choices, [.install])
-        XCTAssertEqual(checks, 0, "a second click inside the session is not a new check")
     }
 
-    func test_later_sendsDismiss_andKeepsTheCard() throws {
+    func test_later_sendsDismiss_andPutsTheCardAway_whenOfferedAndWhenReady() throws {
         let wc = makeWindow()
-        let replies = Replies()
-        appUpdate.found(release, stage: .notDownloaded, reply: replies.reply)
+        for stage in [SPUUserUpdateStage.notDownloaded, .downloaded] {
+            let replies = Replies()
+            appUpdate.found(release, stage: stage, reply: replies.reply)
 
+            try XCTUnwrap(button("Later", in: try card(in: wc)), "\(stage)").performClick(nil)
+
+            XCTAssertEqual(replies.choices, [.dismiss], "\(stage)")
+            XCTAssertNil(wc.sidebarColumn.updateCard, "\(stage): Later puts the card away")
+            appUpdate.sessionEnded()
+            XCTAssertNil(wc.sidebarColumn.updateCard, "\(stage): it stays away once the session ends")
+        }
+    }
+
+    func test_aCheckAfterLater_bringsTheCardBack() throws {
+        let wc = makeWindow()
+        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
         try XCTUnwrap(button("Later", in: try card(in: wc))).performClick(nil)
         appUpdate.sessionEnded()
 
-        XCTAssertEqual(replies.choices, [.dismiss])
-        XCTAssertEqual(try card(in: wc).titleForTesting, "ZenTerm 9.9.9", "Later keeps the card")
-    }
-
-    func test_updateAfterLater_readsChecking_inEveryWindow() throws {
-        let wc = makeWindow()
-        let other = makeWindow()
-        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
-        flow.later()
-        appUpdate.sessionEnded()
-
+        let replies = Replies()
+        appUpdate.found(release, stage: .notDownloaded, reply: replies.reply)
         try XCTUnwrap(button("Update", in: try card(in: wc))).performClick(nil)
 
-        XCTAssertEqual(checks, 1)
-        XCTAssertTrue(texts(in: try card(in: wc)).contains("Checking\u{2026}"))
-        XCTAssertTrue(texts(in: try card(in: other)).contains("Checking\u{2026}"))
-        XCTAssertNil(button("Update", in: try card(in: wc)), "nothing to click while Sparkle looks")
+        XCTAssertEqual(replies.choices, [.install], "the fresh offer carries a live reply")
     }
 
     func test_theChangeCount_opensTheListInTheCard() throws {
@@ -297,19 +296,6 @@ final class UpdateCardInteractionTests: WindowTestCase {
         XCTAssertTrue(descendants(of: try self.card(in: wc)).filter { $0 is BulletLabel }.isEmpty)
     }
 
-    func test_checking_startsUnderTheIcon() throws {
-        let wc = makeWindow()
-        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
-        flow.later()
-        appUpdate.sessionEnded()
-        try XCTUnwrap(button("Update", in: try card(in: wc))).performClick(nil)
-        wc.window.contentView?.layoutSubtreeIfNeeded()
-        let card = try card(in: wc)
-
-        let checking = try XCTUnwrap(textView("Checking", in: card))
-        XCTAssertEqual(textStart(of: checking), try iconEdge(in: card), accuracy: 0.5)
-    }
-
     private func iconEdge(in card: UpdateCardView) throws -> CGFloat {
         let column = try XCTUnwrap(card.subviews.first { $0 is NSStackView } as? NSStackView)
         let header = try XCTUnwrap(column.arrangedSubviews.first as? NSStackView)
@@ -337,16 +323,4 @@ final class UpdateCardInteractionTests: WindowTestCase {
         return view.convert(NSPoint(x: insets.left, y: 0), to: nil).x
     }
 
-    func test_relaunchOnAHeldReadyUpdate_readsChecking() throws {
-        let wc = makeWindow()
-        appUpdate.found(release, stage: .downloaded, reply: { _ in })
-        flow.later()
-        appUpdate.sessionEnded()
-
-        try XCTUnwrap(button("Relaunch", in: try card(in: wc))).performClick(nil)
-
-        XCTAssertEqual(checks, 1)
-        XCTAssertTrue(texts(in: try card(in: wc)).contains("Checking\u{2026}"))
-        XCTAssertNil(button("Relaunch", in: try card(in: wc)), "no second press while Sparkle looks")
-    }
 }

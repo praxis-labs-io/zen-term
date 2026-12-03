@@ -34,7 +34,6 @@ extension WindowController {
         var actions = UpdateCardView.Actions()
         actions.install = { [weak flow] in flow?.install() }
         actions.later = { [weak flow] in flow?.later() }
-        actions.relaunch = { [weak flow] in flow?.relaunch() }
         actions.openNotes = { [weak self] in self?.openUpdateNotes() }
         column.showUpdateCard(UpdateCardView(state: state, actions: actions))
     }
