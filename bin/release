@@ -274,7 +274,7 @@ xcrun stapler validate "$DMG"
 # sparkle:version is read back out of the built app's plist rather than recomputing the commit
 # count: two places deriving one number is how they drift. The card bullets (CARD_NOTES, gathered
 # above) go into the description CDATA; the full curated prose stays in the GitHub release body, which
-# releaseNotesLink points at as the card's "What's new". The enclosure is pinned to $TAG, not
+# releaseNotesLink points at as the notes page's "View on GitHub". The enclosure is pinned to $TAG, not
 # `latest`: the signature is for one exact file, and `latest` moves under a client mid-update.
 echo "▸ Appcast"
 BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")"

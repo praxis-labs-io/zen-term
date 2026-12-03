@@ -481,10 +481,9 @@ final class OverlayReapplyThemeTests: WindowTestCase {
     }
 
     func test_reapplyTheme_restylesUpdateCard() throws {
-        let card = UpdateCardView(
-            state: .available(version: "9.9.9", current: "You're on 1.0", notes: [], notesURL: nil),
-            actions: .init())
-        let window = present(card, size: NSSize(width: UpdateCardView.width, height: 160))
+        let release = AppUpdate.Release(version: "9.9.9", notes: [], notesURL: nil, isCritical: false)
+        let card = UpdateCardView(state: .offer(release), actions: .init())
+        let window = present(card, size: NSSize(width: SidebarView.width, height: 120))
         assertRestyledAsCard(card, tier: .float)
         let fillBefore = card.layer?.backgroundColor
 
@@ -494,11 +493,7 @@ final class OverlayReapplyThemeTests: WindowTestCase {
 
         XCTAssertNotEqual(fillBefore, card.layer?.backgroundColor)
         assertRestyledAsCard(card, tier: .float)
-        let chrome = Theme.current.chrome
-        XCTAssertEqual(
-            card.badgeFillForTesting, chrome.tint(chrome.accent, alpha: ChromeTheme.badgeTint).cgColor,
-            "the badge fill stayed stale")
-        XCTAssertEqual(card.badgeIconTintForTesting, chrome.accent.nsColor, "the badge glyph stayed stale")
+        XCTAssertEqual(card.glyphTintForTesting, Theme.current.chrome.accent.nsColor, "the glyph stayed stale")
     }
 
     func test_reapplyTheme_restylesFontSizeCard() throws {

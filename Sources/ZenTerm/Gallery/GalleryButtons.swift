@@ -24,6 +24,7 @@
             for variant in variants {
                 rows.append(GallerySection.Row(label: title(for: variant), samples: states(of: variant)))
             }
+            rows.append(GallerySection.Row(label: "Link with an arrow", samples: arrowLinks()))
             rows.append(GallerySection.Row(label: "Symbol only", samples: symbolButtons()))
             return GallerySection(title: "AppButton", rows: rows)
         }
@@ -36,6 +37,15 @@
             let disabled = AppButton(title: "Disabled", variant: variant)
             disabled.isEnabled = false
             return [rest, hover, focused, disabled]
+        }
+
+        private static func arrowLinks() -> [NSView] {
+            [
+                AppButton(title: "Full Notes", variant: .link, arrow: .within),
+                AppButton(title: "View on GitHub", variant: .link, arrow: .outside),
+                hovered(AppButton(title: "Hover", variant: .link, arrow: .outside)),
+                AppButton(title: "Quiet", variant: .quietLink, arrow: .within),
+            ]
         }
 
         private static func symbolButtons() -> [NSView] {

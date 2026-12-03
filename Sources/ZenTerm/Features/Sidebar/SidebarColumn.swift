@@ -5,6 +5,8 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
     let rows: SidebarView
     let footer: SidebarFooter
     let toggle: IconButton
+    // Holds the update card above the toggle; empty, it takes no room.
+    private let updateSlot = NSStackView()
     // Every other side moved inward with the card and took the window's gutter along; the top edge stays put.
     private(set) var contentTop: NSLayoutConstraint?
     private(set) var isFloating = false
@@ -23,7 +25,9 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
         toggle = SidebarFooter.button("sidebar.left", "Toggle sidebar", .toggleSidebar, onToggle)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        for child in [rows, footer, toggle] as [NSView] { addSubview(child) }
+        updateSlot.orientation = .vertical
+        updateSlot.translatesAutoresizingMaskIntoConstraints = false
+        for child in [rows, updateSlot, footer, toggle] as [NSView] { addSubview(child) }
         let contentTop = rows.topAnchor.constraint(equalTo: topAnchor)
         self.contentTop = contentTop
         NSLayoutConstraint.activate([
@@ -35,8 +39,11 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
             toggle.centerYAnchor.constraint(equalTo: bottomAnchor, constant: -TabBarView.chipBandInset),
             footer.leadingAnchor.constraint(equalTo: toggle.trailingAnchor, constant: SidebarFooter.spacing),
             footer.centerYAnchor.constraint(equalTo: toggle.centerYAnchor),
+            updateSlot.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SidebarView.padding),
+            updateSlot.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -SidebarView.padding),
+            updateSlot.bottomAnchor.constraint(equalTo: toggle.topAnchor),
         ])
-        rows.limitContent(above: toggle.topAnchor)
+        rows.limitContent(above: updateSlot.topAnchor)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -88,6 +95,18 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
     func setContentHidden(_ hidden: Bool) {
         rows.isHidden = hidden
         footer.isHidden = hidden
+        updateSlot.isHidden = hidden
+    }
+
+    var updateCard: UpdateCardView? { updateSlot.arrangedSubviews.first as? UpdateCardView }
+
+    func showUpdateCard(_ card: UpdateCardView?) {
+        for old in updateSlot.arrangedSubviews where old !== card { old.removeFromSuperview() }
+        if let card, card.superview !== updateSlot {
+            updateSlot.addArrangedSubview(card)
+            card.widthAnchor.constraint(equalTo: updateSlot.widthAnchor).isActive = true
+        }
+        updateSlot.edgeInsets.bottom = card == nil ? 0 : ChromeMetrics.Spacing.s8
     }
 
     // The window keeps a toggle of its own for the collapsed sidebar, so only one of the two is ever on screen.

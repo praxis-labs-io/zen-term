@@ -6,6 +6,8 @@ import XCTest
 
 @MainActor
 final class WindowControllerThemeTreeTests: WindowTestCase {
+    private let release = AppUpdate.Release(version: "9.9.9", notes: [], notesURL: nil, isCritical: false)
+
     private var originalTheme: AppTheme!
     private var originalConfig: GeneralConfig!
     private var originalOverride: (() -> TerminalSurface)?
@@ -324,35 +326,38 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
         XCTAssertNotEqual(before, after, "the section's reset button came back in the old theme")
     }
 
-    func test_themeChange_recolorsAPresentedUpdateCard() throws {
+    func test_themeChange_recolorsTheSidebarUpdateCard() throws {
         Motion.isReduceMotionEnabled = { true }
         let controller = makeController()
-        let card = UpdateCardView(
-            state: .available(version: "9.9.9", current: "1.0.0", notes: [], notesURL: nil),
-            actions: UpdateCardView.Actions())
-        controller.presentUpdateCard(card)
+        let appUpdate = AppUpdate()
+        controller.updateFlow = UpdateFlow(appUpdate: appUpdate)
+        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
+        let card = try XCTUnwrap(controller.sidebarColumn.updateCard)
         XCTAssertNotNil(card.window, "premise: the card is in the window")
-        let before = card.badgeFillForTesting
+        let before = card.layer?.backgroundColor
 
         Theme.setCurrentForTesting(try makeAlternateTheme())
         post(.theme)
 
-        XCTAssertNotEqual(before, card.badgeFillForTesting, "the presented update card kept the old theme")
+        XCTAssertNotEqual(before, card.layer?.backgroundColor, "the sidebar update card kept the old theme")
     }
 
     func test_themeChange_reachesAnUpdateProgressBarThatWasOutOfTheCardWhenItFired() throws {
         Motion.isReduceMotionEnabled = { true }
         let controller = makeController()
-        let card = UpdateCardView(state: .downloading(fraction: 0.5), actions: UpdateCardView.Actions())
-        controller.presentUpdateCard(card)
+        let appUpdate = AppUpdate()
+        controller.updateFlow = UpdateFlow(appUpdate: appUpdate)
+        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
+        appUpdate.downloading(fraction: 0.5)
+        let card = try XCTUnwrap(controller.sidebarColumn.updateCard)
         let bar = card.progressBarForTesting
         let before = try XCTUnwrap(bar.fillForTesting)
 
-        card.update(to: .ready(version: "9.9.9"), actions: UpdateCardView.Actions())
+        appUpdate.ready(reply: { _ in })
         XCTAssertNil(bar.superview, "premise: the finished download left the bar out of the card")
         Theme.setCurrentForTesting(try makeAlternateTheme())
         post(.theme)
-        card.update(to: .downloading(fraction: 0.1), actions: UpdateCardView.Actions())
+        card.update(to: .downloading(release, fraction: 0.1))
 
         XCTAssertNotNil(bar.superview)
         XCTAssertNotEqual(before, bar.fillForTesting, "the returning progress bar kept the old theme")

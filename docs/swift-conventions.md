@@ -161,7 +161,7 @@ content-fit width or measure with the label's own attributes and pad. A kerned l
 runs under `cell.cellSize.width`, so size a chip from `cellSize`.
 
 **Measure a wrapping label's text width from its alignment rect.** A wrapping `NSTextField` is about
-2pt wider per side than its usable text width (`UpdateCardTests` reads `alignmentRect(forFrame:)`).
+2pt wider per side than its usable text width (`ConfirmCardTests` reads `alignmentRect(forFrame:)`).
 An `NSTextView` adds 5pt `lineFragmentPadding` per end; `TextAreaBox` sets it to 0.
 
 **A non-truncating label holds its container, and the window, open.** High compression resistance
@@ -182,6 +182,10 @@ and invalidate when content changes.
 a leading/trailing cross-axis stretches every row to the widest child. Give fixed-size views a real
 width, make the one flexible view the lowest-hugging, and use `setCustomSpacing(_:after:)` rather than
 padding a view.
+
+**An `NSStackView` has no cross-axis fill.** It rejects `.width` or `.height` as an `alignment` without
+an error and falls to `.notAnAttribute`, which hugs each child to its content and pushes it to the
+trailing edge. To fill the cross axis, pin the child's `widthAnchor` (or `heightAnchor`) to the stack's.
 
 **A chrome text view is a `ChromeTextView`, never `NSTextView()`.** `NSTextView()` and the window's
 default field editor are TextKit 2, which ignores `selectedTextAttributes` once the view loses focus or

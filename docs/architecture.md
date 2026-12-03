@@ -1153,10 +1153,14 @@ yourself raises none.
 (available, downloading, ready, up to date, couldn't check, and the release's critical flag).
 `ZenUpdateDriver` maps Sparkle's callbacks onto it, and it posts `.appUpdateDidChange` on each
 change. Sparkle's reply is held apart from the status and is single-use: `AppUpdate.answer` spends
-it, and acting on an update once it is spent asks Sparkle for a fresh one with a new check. The
-card in the key window renders from the status only while a Sparkle session is open, so a status
-answered with Later outlives its card, and a background check that fails or finds nothing leaves it
-held.
+it, and a choice with no live reply is ignored. Later clears the status as it forwards, so the offer
+leaves until Sparkle presents it again at its next check or the user runs Check for Updates. When a
+session ends, only up to date and couldn't check stay.
+
+`UpdateFlow` is what the card and the notes page read and answer through. Every window renders it: an `UpdateCardView` above its sidebar footer while there is an offer
+(available, downloading or ready), and the notes page (`UpdateNotesOverlay`) when the card's Full
+Notes opens it in that window. Up to date and couldn't check are toasts in the key window. The page
+dims the whole window through `ModalShell.dimsWindow`.
 
 ## Invariants that will bite you
 

@@ -3,6 +3,19 @@ import AppKit
 final class AppButton: NSButton, HoverSuppressing {
     enum Variant { case primary, secondary, muted, destructive, link, quietLink }
 
+    // Where a link goes: further into the app, or out to the browser.
+    enum Arrow {
+        case within
+        case outside
+
+        var symbol: String {
+            switch self {
+            case .within: return "arrow.right"
+            case .outside: return "arrow.up.right"
+            }
+        }
+    }
+
     private static let height = ChromeMetrics.Height.control
     static let horizontalPadding = ChromeMetrics.Spacing.s8
 
@@ -18,6 +31,7 @@ final class AppButton: NSButton, HoverSuppressing {
 
     private let variant: Variant
     private let symbolName: String?
+    private let arrow: Arrow?
     private var labelText: String
     private lazy var controlState = ControlState(
         host: self, hoverChanged: { [unowned self] in restyle() }, focusChanged: { [unowned self] in restyle() })
@@ -26,15 +40,48 @@ final class AppButton: NSButton, HoverSuppressing {
         didSet { restyle() }
     }
 
+    // Layout lines the title up with the text around it, and the padding stays a click target outside the column.
+    var alignsByTitle = false {
+        didSet { invalidateIntrinsicContentSize() }
+    }
+
     // SF Symbol baseline metadata would otherwise pad the frame past `height`.
-    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets() }
+    override var alignmentRectInsets: NSEdgeInsets {
+        guard alignsByTitle, !isSymbolOnly else { return NSEdgeInsets() }
+        let inset = titleInset
+        return NSEdgeInsets(top: 0, left: inset, bottom: 0, right: inset)
+    }
 
     override var intrinsicContentSize: NSSize {
         guard !isSymbolOnly else { return NSSize(width: Self.height, height: Self.height) }
-        var fitted = super.intrinsicContentSize
-        fitted.width += Self.horizontalPadding * 2
-        fitted.height = Self.height
-        return fitted
+        let width = alignsByTitle ? attributedTitle.size().width : paddedWidth
+        return NSSize(width: width, height: Self.height)
+    }
+
+    // The cell's size, not `super.intrinsicContentSize`, which reads `alignmentRectInsets` and would recurse.
+    private var paddedWidth: CGFloat { (cell?.cellSize.width ?? 0) + Self.horizontalPadding * 2 }
+
+    private var titleInset: CGFloat { (paddedWidth - attributedTitle.size().width) / 2 }
+
+    // `AppButtonCell` centers the title, so NSButton's own baseline sits above the drawn text.
+    override var firstBaselineOffsetFromTop: CGFloat {
+        guard let drawn = drawnBaselineFromTop else { return super.firstBaselineOffsetFromTop }
+        return drawn
+    }
+
+    override var lastBaselineOffsetFromBottom: CGFloat {
+        guard let drawn = drawnBaselineFromTop else { return super.lastBaselineOffsetFromBottom }
+        return controlHeight - drawn
+    }
+
+    private var controlHeight: CGFloat { bounds.height > 0 ? bounds.height : Self.height }
+
+    private var drawnBaselineFromTop: CGFloat? {
+        let title = attributedTitle
+        guard !isSymbolOnly, title.length > 0,
+            let font = title.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        else { return nil }
+        return (controlHeight - title.size().height) / 2 + font.ascender
     }
 
     private var isSymbolOnly: Bool {
@@ -44,11 +91,13 @@ final class AppButton: NSButton, HoverSuppressing {
     init(
         title: String = "", variant: Variant, symbol: String? = nil,
         keyEquivalent: String = "", keyEquivalentModifierMask: NSEvent.ModifierFlags = [],
-        onTap: @escaping () -> Void = {}
+        arrow: Arrow? = nil, onTap: @escaping () -> Void = {}
     ) {
+        precondition(arrow == nil || variant == .link || variant == .quietLink, "only a link takes an arrow")
         self.onTap = onTap
         self.variant = variant
         self.symbolName = symbol
+        self.arrow = arrow
         self.labelText = title
         super.init(frame: .zero)
         let cell = AppButtonCell()
@@ -160,8 +209,27 @@ final class AppButton: NSButton, HoverSuppressing {
                 .foregroundColor: textColor,
                 .font: isLink ? ChromeType.font(.body) : ChromeType.font(.small, weight: .semibold),
             ]
-            attributedTitle = NSAttributedString(string: labelText, attributes: attributes)
+            let title = NSMutableAttributedString(string: labelText, attributes: attributes)
+            if let arrow { title.append(Self.arrowText(arrow, color: textColor, attributes: attributes)) }
+            attributedTitle = title
+            if arrow != nil { setAccessibilityLabel(labelText) }
         }
+    }
+
+    private static func arrowText(
+        _ arrow: Arrow, color: NSColor, attributes: [NSAttributedString.Key: Any]
+    ) -> NSAttributedString {
+        let config = NSImage.SymbolConfiguration(pointSize: ChromeMetrics.Icon.xs, weight: .semibold)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
+        guard
+            let image = NSImage(systemSymbolName: arrow.symbol, accessibilityDescription: nil)?
+                .withSymbolConfiguration(config)
+        else { return NSAttributedString() }
+        let attachment = NSTextAttachment()
+        attachment.image = image
+        let glyph = NSMutableAttributedString(string: " ", attributes: attributes)
+        glyph.append(NSAttributedString(attachment: attachment))
+        return glyph
     }
 
     private func enabledColors(_ chrome: ChromeTheme) -> (text: NSColor, background: NSColor) {

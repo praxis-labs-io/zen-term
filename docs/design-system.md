@@ -65,6 +65,7 @@ Accent is rare. It goes in these places only:
 - The focus border of a pane while another pane or drawer shares the screen, and a shortcut being recorded.
 - The primary button's fill, labeled and ringed in `onAccent`.
 - Loading: `Spinner` and the update progress bar. An agent's spinner takes `working` instead.
+- The sidebar update card's leading glyph. A critical update takes `warning` instead.
 - The live `StateDot`: a toolbar button's background dot, the collapsed sidebar's toggle while Keep Awake is on, and the workspace form's opens-focused tab.
 - An on `ToggleSwitch`'s track, its knob in `onAccent`.
 - The Keep Awake cup while a hold is on, in the sidebar footer and the Keep Awake popover's header. In the footer the display glyph replaces the cup while the display is held on. Near the battery stop the footer's glyph takes `warning` instead.
@@ -198,7 +199,9 @@ tier's `contextBlur` and `offset`.
 
 While a tool float or float pane is up, each pane under it fades toward its own background
 through `PaneVeilView`, at `ChromeTheme.paneVeil` as a layer opacity. The gaps between panes
-stay as they are. Palettes, menus and forms do not veil.
+stay as they are. Palettes, menus and forms do not veil. A modal that sets `ModalShell.dimsWindow` (the update
+notes page) dims the whole window behind it, sidebar and footer included, through `ModalDimView` at the same
+`paneVeil`.
 
 ## Motion
 
@@ -262,6 +265,10 @@ A form that opens beside the control that opened it, rather than in Settings, is
 A form or row's message line is a `FormErrorLabel`, in its destructive, warning or muted tone.
 
 A centered message that wraps is a `BalancedLabel`: its lines come out of similar width, and it never truncates.
+
+A link that leads somewhere is an `AppButton` link with a trailing arrow (`AppButton.Arrow`): `.within` for a
+page in the app, `.outside` for the browser. A link or button that starts a line in a text column sets
+`alignsByTitle`, so its text lines up with the text around it and its padding stays a click target outside.
 
 A mark on a rounded chip is an `IconBadge`: tinted by one role, or a process chip (see
 [Process chips](#process-chips)).
