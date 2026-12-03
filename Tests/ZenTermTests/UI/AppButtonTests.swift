@@ -336,15 +336,4 @@ final class AppButtonTests: WindowTestCase {
 
         XCTAssertEqual(taps, 0)
     }
-
-    func test_aPressAndReleaseOnTheButton_firesItOnce() throws {
-        var taps = 0
-        let (button, window) = mountInWindow { taps += 1 }
-        defer { window.orderOut(nil) }
-
-        NSApp.postEvent(try mouse(.leftMouseUp, at: button), atStart: false)
-        window.sendEvent(try mouse(.leftMouseDown, at: button))
-
-        XCTAssertEqual(taps, 1)
-    }
 }

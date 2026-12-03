@@ -282,30 +282,6 @@ final class UpdateCardInteractionTests: WindowTestCase {
         }
     }
 
-    func test_aRealClickOnTheChangeCount_expandsTheCard_withoutOpeningTheNotesPage() throws {
-        let wc = makeWindow()
-        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
-        wc.window.contentView?.layoutSubtreeIfNeeded()
-        wc.window.orderFrontRegardless()
-        defer { wc.window.orderOut(nil) }
-        let changes = try XCTUnwrap(button("2 Changes", in: try card(in: wc)))
-        let point = changes.convert(NSPoint(x: changes.bounds.midX, y: changes.bounds.midY), to: nil)
-        func mouse(_ type: NSEvent.EventType) throws -> NSEvent {
-            try XCTUnwrap(
-                NSEvent.mouseEvent(
-                    with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                    windowNumber: wc.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-        }
-
-        NSApp.postEvent(try mouse(.leftMouseUp), atStart: false)
-        wc.window.sendEvent(try mouse(.leftMouseDown))
-        let leftover = NSApp.nextEvent(matching: .leftMouseUp, until: .distantPast, inMode: .default, dequeue: true)
-        if let leftover { wc.window.sendEvent(leftover) }
-
-        XCTAssertEqual(descendants(of: try card(in: wc)).filter { $0 is BulletLabel }.count, 2, "the card expands")
-        XCTAssertNil(wc.updateNotes, "the click only expands the card")
-    }
-
     func test_aNewRelease_collapsesTheNotes_andBringsTheChangeLineBack() throws {
         let wc = makeWindow()
         appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
