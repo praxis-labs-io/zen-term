@@ -26,7 +26,6 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         updateSlot.orientation = .vertical
-        updateSlot.alignment = .width
         updateSlot.translatesAutoresizingMaskIntoConstraints = false
         for child in [rows, updateSlot, footer, toggle] as [NSView] { addSubview(child) }
         let contentTop = rows.topAnchor.constraint(equalTo: topAnchor)
@@ -103,7 +102,10 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
 
     func showUpdateCard(_ card: UpdateCardView?) {
         for old in updateSlot.arrangedSubviews where old !== card { old.removeFromSuperview() }
-        if let card, card.superview !== updateSlot { updateSlot.addArrangedSubview(card) }
+        if let card, card.superview !== updateSlot {
+            updateSlot.addArrangedSubview(card)
+            card.widthAnchor.constraint(equalTo: updateSlot.widthAnchor).isActive = true
+        }
         updateSlot.edgeInsets.bottom = card == nil ? 0 : ChromeMetrics.Spacing.s8
     }
 

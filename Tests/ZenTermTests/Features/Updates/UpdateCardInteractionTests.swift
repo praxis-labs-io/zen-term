@@ -78,6 +78,19 @@ final class UpdateCardInteractionTests: WindowTestCase {
         XCTAssertNil(second.sidebarColumn.updateCard)
     }
 
+    func test_theCard_fillsTheSidebarSlotWidth() throws {
+        let wc = makeWindow()
+
+        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
+        wc.window.contentView?.layoutSubtreeIfNeeded()
+
+        let card = try card(in: wc)
+        let slot = try XCTUnwrap(card.superview)
+        XCTAssertGreaterThan(slot.bounds.width, 0, "premise: the slot is laid out")
+        XCTAssertEqual(card.frame.minX, 0, accuracy: 0.5)
+        XCTAssertEqual(card.frame.width, slot.bounds.width, accuracy: 0.5)
+    }
+
     func test_aWindowOpenedLater_showsTheStandingOffer() throws {
         appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
 
