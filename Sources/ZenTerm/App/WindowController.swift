@@ -90,7 +90,6 @@ final class WindowController: NSObject {
     // Separate from `applyAppearance`: once a surface has an explicit size, libghostty stops applying config reloads to its font.
     func applySessionFontSize() {
         for surface in allTerminalSurfaces { surface.setFontSize(SessionFontSize.points) }
-        scrollMode.refreshGeometry()
     }
 
     private var allTerminalSurfaces: [TerminalSurface] {
@@ -2055,7 +2054,7 @@ final class WindowController: NSObject {
         case .appearance: return "Appearance"
         case .general: return "General"
         case .shortcuts: return "Shortcuts"
-        case .sshHosts: return "Remote hosts"
+        case .sshHosts: return "Remote Hosts"
         }
     }
 
@@ -4440,7 +4439,7 @@ final class WindowController: NSObject {
         case .success:
             toasts.show(Self.claudeSetUpToast)
         case .failure(let error):
-            showClaudeSetupFailure(error, title: "Couldn't set up Claude Code")
+            showClaudeSetupFailure(error, title: "Couldn't Set Up Claude Code")
         }
     }
 
@@ -4451,7 +4450,7 @@ final class WindowController: NSObject {
         }
     }
 
-    static let claudeUpdateFailedTitle = "Couldn't update zen"
+    static let claudeUpdateFailedTitle = "Couldn't Update zen"
 
     private func showClaudeUpdated() {
         toasts.show(Self.claudeUpdatedToast)
@@ -4515,7 +4514,7 @@ final class WindowController: NSObject {
         case .success:
             toasts.show(Self.piSetUpToast)
         case .failure(let error):
-            showPiSetupFailure(error, title: "Couldn't set up Pi")
+            showPiSetupFailure(error, title: "Couldn't Set Up Pi")
         }
     }
 
@@ -4526,7 +4525,7 @@ final class WindowController: NSObject {
         }
     }
 
-    static let piUpdateFailedTitle = "Couldn't update zen for Pi"
+    static let piUpdateFailedTitle = "Couldn't Update zen for Pi"
 
     private func showPiUpdated() {
         toasts.show(Self.piUpdatedToast)

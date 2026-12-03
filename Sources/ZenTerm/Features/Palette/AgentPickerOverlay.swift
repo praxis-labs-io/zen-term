@@ -143,7 +143,7 @@ final class AgentPickerOverlay: PaletteOverlay {
     final class AgentRowView: SelectableRowView {
         static let currentLabel = RepoPickerOverlay.State.current.rawValue
 
-        private let stateGlyph = AgentStateGlyph()
+        private let stateGlyph: AgentStateGlyph
         private(set) var item: SidebarAgentItem
         let isOnScreen: Bool
         var surface: SurfaceID { item.id }
@@ -151,8 +151,9 @@ final class AgentPickerOverlay: PaletteOverlay {
         init(_ item: SidebarAgentItem, isOnScreen: Bool = false) {
             self.item = item
             self.isOnScreen = isOnScreen
-            super.init(Self.content(item, isOnScreen: isOnScreen))
-            accessories = [stateGlyph]
+            let glyph = AgentStateGlyph()
+            stateGlyph = glyph
+            super.init(Self.content(item, isOnScreen: isOnScreen), accessories: { _ in [glyph] })
             centerOnTitleLine(stateGlyph.marks)
             apply(item)
         }

@@ -196,4 +196,43 @@ final class ToggleSwitchTests: WindowTestCase {
 
         XCTAssertEqual(control.layer?.borderColor, Theme.current.chrome.focusRing.cgColor)
     }
+
+    func test_focusOnTheAccentTrack_ringsItInOnAccent_insetFromItsEdge() throws {
+        let control = mount(isOn: true)
+        let width = ChromeMetrics.Border.width
+
+        XCTAssertTrue(window.makeFirstResponder(control))
+
+        let ring = try XCTUnwrap(control.accentRingForTesting)
+        XCTAssertEqual(ring.borderColor, Theme.current.chrome.onAccent.nsColor.cgColor)
+        XCTAssertEqual(ring.frame, control.bounds.insetBy(dx: width, dy: width))
+        XCTAssertEqual(ring.cornerRadius, ring.frame.height / 2)
+        XCTAssertEqual(control.layer?.borderColor?.alpha, 0, "a neutral ring on the accent track vanishes")
+    }
+
+    func test_flippingTheFocusedSwitch_keepsItsRing() throws {
+        let chrome = Theme.current.chrome
+        let control = mount()
+        XCTAssertTrue(window.makeFirstResponder(control))
+
+        control.keyDown(with: try key(49, " "))
+
+        XCTAssertEqual(control.accentRingForTesting?.borderColor, chrome.onAccent.nsColor.cgColor)
+        XCTAssertEqual(control.layer?.borderColor?.alpha, 0)
+
+        control.keyDown(with: try key(49, " "))
+
+        XCTAssertEqual(control.layer?.borderColor, chrome.focusRing.cgColor)
+        XCTAssertEqual(control.accentRingForTesting?.borderColor?.alpha ?? 0, 0)
+    }
+
+    func test_losingFocus_clearsBothRings() throws {
+        let control = mount(isOn: true)
+        XCTAssertTrue(window.makeFirstResponder(control))
+
+        XCTAssertTrue(window.makeFirstResponder(nil))
+
+        XCTAssertEqual(control.accentRingForTesting?.borderColor?.alpha ?? 0, 0)
+        XCTAssertEqual(control.layer?.borderColor?.alpha, 0)
+    }
 }

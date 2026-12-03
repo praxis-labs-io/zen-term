@@ -635,7 +635,7 @@ final class ToolFloatFormOverlayTests: WindowTestCase {
         field(in: overlay, placeholder: "npm run dev").setText("lazygit")
         capture(novelChord, in: overlay, capturer)
 
-        segment(in: overlay, firstOption: "Fresh each time").select(1)
+        segment(in: overlay, firstOption: "Fresh Each Time").select(1)
         submit(in: overlay)
 
         XCTAssertEqual(sink.submitted.first?.persist, .directory)

@@ -4,9 +4,9 @@ import AppKit
 @MainActor
 final class KeepAwakeMenu {
     static let choices: [(title: String, until: KeepAwake.Until)] = [
-        ("Until I turn it off", .turnedOff), ("Until agents finish", .agentsFinish),
-        ("For 30 minutes", .duration(30 * 60)), ("For 1 hour", .duration(60 * 60)),
-        ("For 2 hours", .duration(2 * 60 * 60)),
+        ("Until I Turn It Off", .turnedOff), ("Until Agents Finish", .agentsFinish),
+        ("For 30 Minutes", .duration(30 * 60)), ("For 1 Hour", .duration(60 * 60)),
+        ("For 2 Hours", .duration(2 * 60 * 60)),
     ]
     private static let agentsRow = 1
 
@@ -60,7 +60,7 @@ final class KeepAwakeMenu {
     func togglePopover() {
         guard !popover.isOpen else { return close() }
         let toggle = ToggleSwitch(isOn: keepAwake.isOn) { [weak self] in self?.flip($0) }
-        let scope = SegmentedControl(options: ["This Mac", "Mac and display"], fillsWidth: true) { [weak self] in
+        let scope = SegmentedControl(options: ["This Mac", "Mac and Display"], fillsWidth: true) { [weak self] in
             self?.chooseDisplay($0 == 1)
         }
         let form = PopoverForm(

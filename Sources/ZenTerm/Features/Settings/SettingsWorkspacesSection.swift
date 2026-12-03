@@ -12,6 +12,12 @@ final class SettingsWorkspacesSection: SettingsSection {
     private var rowsStack: NSStackView?
     private var fillSlide: RowFillSlide?
 
+    nonisolated static var emptyHint: String {
+        let chord = CommandCatalog.spec(for: .toggleRepoPicker).shortcut
+        return "No workspaces yet. Add one to launch a folder with its own layout from "
+            + (chord.isEmpty ? "the workspace picker." : "\(chord).")
+    }
+
     func makeDetailView() -> NSView {
         let stack = NSStackView()
         stack.orientation = .vertical
@@ -21,7 +27,7 @@ final class SettingsWorkspacesSection: SettingsSection {
         rowsStack = stack
         fillSlide = RowFillSlide(host: stack)
 
-        let button = AppButton(title: "＋ Add workspace", variant: .muted)
+        let button = AppButton(title: "＋ Add Workspace", variant: .muted)
         button.isKeyboardFocusable = true
         button.onArrowUp = { [weak self] in self?.moveFocus(from: self?.addButton, delta: -1) }
         button.onArrowLeft = { [weak self] in self?.onExitToNav?() }
@@ -67,7 +73,7 @@ final class SettingsWorkspacesSection: SettingsSection {
         SettingsDetail.pinToListContent(header, in: stack)
 
         if let workspaces, workspaces.isEmpty {
-            let hint = EmptyStateLabel("No workspaces yet. Add one to launch a folder with its own layout from ⌘P.")
+            let hint = EmptyStateLabel(Self.emptyHint)
             stack.addArrangedSubview(hint)
             SettingsDetail.pinToListContent(hint, in: stack)
         } else if let workspaces {
@@ -146,19 +152,21 @@ final class SettingsWorkspacesSection: SettingsSection {
 
 final class WorkspaceRow: SettingsFocusRow {
     let workspace: Workspace
-    private let gitBadge = NSImageView()
+    private let gitBadge: NSImageView
 
     init(workspace: Workspace) {
         self.workspace = workspace
+        let badge = NSImageView()
+        badge.image = IconCatalog.gitBadge()
+        badge.setAccessibilityLabel("Git repository")
+        badge.contentTintColor = Theme.current.chrome.ink(.faint)
+        badge.setContentHuggingPriority(.required, for: .horizontal)
+        gitBadge = badge
         super.init(
             Content(
                 title: workspace.title, subtitle: PathDisplay.abbreviatingHome(workspace.path.path),
-                subtitleTruncation: .byTruncatingMiddle))
-        gitBadge.image = IconCatalog.gitBadge()
-        gitBadge.setAccessibilityLabel("Git repository")
-        gitBadge.contentTintColor = Theme.current.chrome.ink(.faint)
-        gitBadge.setContentHuggingPriority(.required, for: .horizontal)
-        accessories = [gitBadge]
+                subtitleTruncation: .byTruncatingMiddle),
+            accessories: [badge])
         applyGitStatus()
     }
 

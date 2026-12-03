@@ -49,6 +49,14 @@ final class PaneHeader: ControlView, ThemeReapplying {
         }
     }
 
+    // A control left of the others that stays shown while they fade at rest.
+    struct PinnedControl {
+        let symbol: String
+        let label: String
+        let chord: KeyInterceptor.ReservedChord
+        let onClick: () -> Void
+    }
+
     var content: Content {
         didSet {
             guard content != oldValue else { return }
@@ -71,6 +79,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             chip.show(shownProcess)
             nameField.isHidden = isFinding
             controlStack.isHidden = isFinding
+            applyPinnedShown()
             applyText()
         }
     }
@@ -93,8 +102,8 @@ final class PaneHeader: ControlView, ThemeReapplying {
     private var shownReadout: String? { isScrolling && !isFinding ? scrollReadout : nil }
 
     private var shownProcess: ProcessIcon {
-        if isFinding { return .find }
-        return isScrolling ? .scrollMode : content.process
+        if isFinding { return ProcessIcon.find.active }
+        return isScrolling ? ProcessIcon.scrollMode.active : content.process
     }
 
     private var shownName: String { isScrolling && !isFinding ? "Scroll mode" : content.name }
@@ -104,6 +113,8 @@ final class PaneHeader: ControlView, ThemeReapplying {
     var isZoomed = false {
         didSet { buttons[.focusMode]?.isActive = isZoomed }
     }
+
+    func setEnabled(_ enabled: Bool, _ control: Control) { buttons[control]?.isEnabled = enabled }
 
     // The header reads mostly in lowercase (`claude`, a path), so the name's x-height centers on the chip, not its line box.
     private static var nameFont: NSFont { ChromeType.font(.small, weight: .medium) }
@@ -116,15 +127,21 @@ final class PaneHeader: ControlView, ThemeReapplying {
     private let nameField = NSTextField(labelWithString: "")
     private let pathField = NSTextField(labelWithString: "")
     private let controlStack = NSStackView()
+    private let trailingStack = NSStackView()
+    private let pinnedButton: IconButton?
     private var buttons: [Control: IconButton] = [:]
     private var isCollapsed = false
     private var controlsShown = false
 
-    init(content: Content, controls: [Control], onControl: @escaping (Control) -> Void) {
+    init(
+        content: Content, controls: [Control], pinned: PinnedControl? = nil,
+        onControl: @escaping (Control) -> Void
+    ) {
         self.content = content
         self.controls = controls
         self.onControl = onControl
         chip = IconBadge(process: content.process, size: .small)
+        pinnedButton = pinned.map(Self.button)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
@@ -145,8 +162,13 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
         controlStack.orientation = .horizontal
         controlStack.spacing = ChromeMetrics.Spacing.s2
-        controlStack.translatesAutoresizingMaskIntoConstraints = false
         controlStack.setContentCompressionResistancePriority(.required, for: .horizontal)
+        trailingStack.orientation = .horizontal
+        trailingStack.spacing = ChromeMetrics.Spacing.s2
+        trailingStack.translatesAutoresizingMaskIntoConstraints = false
+        trailingStack.setContentCompressionResistancePriority(.required, for: .horizontal)
+        if let pinnedButton { trailingStack.addArrangedSubview(pinnedButton) }
+        trailingStack.addArrangedSubview(controlStack)
         for control in controls {
             let button = IconButton(
                 symbol: control.symbol,
@@ -160,7 +182,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
         }
 
         chip.translatesAutoresizingMaskIntoConstraints = false
-        [chip, nameField, pathField, controlStack].forEach(addSubview)
+        [chip, nameField, pathField, trailingStack].forEach(addSubview)
         let gap = ChromeMetrics.Spacing.s8
         NSLayoutConstraint.activate([
             Self.yieldingGap(after: nameField, before: pathField),
@@ -171,16 +193,29 @@ final class PaneHeader: ControlView, ThemeReapplying {
             nameField.firstBaselineAnchor.constraint(
                 equalTo: chip.centerYAnchor, constant: Self.nameFont.xHeight / 2),
             pathField.firstBaselineAnchor.constraint(equalTo: nameField.firstBaselineAnchor),
-            nameField.trailingAnchor.constraint(lessThanOrEqualTo: controlStack.leadingAnchor, constant: -gap),
-            pathField.trailingAnchor.constraint(lessThanOrEqualTo: controlStack.leadingAnchor, constant: -gap),
-            controlStack.trailingAnchor.constraint(equalTo: trailingAnchor),
-            controlStack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            nameField.trailingAnchor.constraint(lessThanOrEqualTo: trailingStack.leadingAnchor, constant: -gap),
+            pathField.trailingAnchor.constraint(lessThanOrEqualTo: trailingStack.leadingAnchor, constant: -gap),
+            trailingStack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            trailingStack.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
         applyText()
         applyControlsShown(animated: false)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    private static func button(_ pinned: PinnedControl) -> IconButton {
+        let button = IconButton(
+            symbol: pinned.symbol,
+            size: NSSize(width: ChromeMetrics.Height.xs, height: ChromeMetrics.Height.xs),
+            pointSize: ChromeMetrics.Icon.xs, accessibilityLabel: pinned.label,
+            shortcut: { CommandCatalog.spec(for: pinned.chord).shortcut }, restInk: .muted,
+            onClick: pinned.onClick)
+        button.firesOnRelease = true
+        return button
+    }
+
+    private func applyPinnedShown() { pinnedButton?.isHidden = isFinding || isCollapsed }
 
     // An empty path still holds its gap, so in a header too narrow for both gaps it is the one that gives.
     private static func yieldingGap(after name: NSView, before path: NSView) -> NSLayoutConstraint {
@@ -208,6 +243,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
     }
     var controlsShownForTesting: Bool { controlsShown }
     func buttonForTesting(_ control: Control) -> IconButton? { buttons[control] }
+    var pinnedButtonForTesting: IconButton? { pinnedButton }
     var inksForTesting: (name: NSColor?, path: NSColor?) { (ink(of: nameField), ink(of: pathField)) }
     var pathTruncationForTesting: NSLineBreakMode? { paragraphStyle(of: pathField)?.lineBreakMode }
 
@@ -267,15 +303,17 @@ final class PaneHeader: ControlView, ThemeReapplying {
     // The path truncates first, then the name; every control but close drops out once the name would get less room than they take.
     override func updateConstraints() {
         let gap = ChromeMetrics.Spacing.s8
+        let buttonCount = controls.count + (pinnedButton == nil ? 0 : 1)
         let fullControls =
-            ChromeMetrics.Height.xs * CGFloat(controls.count)
-            + ChromeMetrics.Spacing.s2 * CGFloat(max(controls.count - 1, 0))
+            ChromeMetrics.Height.xs * CGFloat(buttonCount)
+            + ChromeMetrics.Spacing.s2 * CGFloat(max(buttonCount - 1, 0))
         let nameFloor = min(nameField.intrinsicContentSize.width, fullControls)
         let needed = IconBadge.Size.small.side + gap + nameFloor + gap + fullControls
         let collapsed = bounds.width > 0 && bounds.width < needed
         if collapsed != isCollapsed {
             isCollapsed = collapsed
             for (control, button) in buttons { button.isHidden = collapsed && control != .close && control != .end }
+            applyPinnedShown()
         }
         super.updateConstraints()
     }

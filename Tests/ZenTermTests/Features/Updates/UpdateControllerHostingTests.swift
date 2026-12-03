@@ -45,15 +45,15 @@ final class UpdateControllerHostingTests: WindowTestCase {
 
         update.appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
         XCTAssertTrue(
-            cardTitles(in: wc).contains { $0.contains("9.9.9 is available") },
+            cardTitles(in: wc).contains { $0.contains("9.9.9 Is Available") },
             "the available card should be showing: \(cardTitles(in: wc))")
 
         keyWindowIsOurs = false
         update.appUpdate.ready(reply: { _ in })
 
         let titles = cardTitles(in: wc)
-        XCTAssertTrue(titles.contains { $0.contains("Ready to install") }, "\(titles)")
-        XCTAssertFalse(titles.contains { $0.contains("is available") }, "stale card not replaced: \(titles)")
+        XCTAssertTrue(titles.contains { $0.contains("Ready to Install") }, "\(titles)")
+        XCTAssertFalse(titles.contains { $0.contains("Is Available") }, "stale card not replaced: \(titles)")
     }
 
     func test_clickingInstallTwice_repliesOnce() throws {

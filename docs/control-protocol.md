@@ -117,7 +117,7 @@ write side is not closing it: the answer still comes.
 | ------ | --------------------------------- | --------------------------------------------- |
 | Pane   | its `$ZEN_PANE` token, e.g. `31`, or its name, e.g. `"review"` | A token is unique across the app and never reused. Drawers have tokens. A name is the one `pane.run` gave it, unique among the open panes one parent started, and is sent as a string; a string of digits is read as a token. A name reaches `caller.pane`'s own pane of that name first, else the one open pane with it anywhere; more than one there is `ambiguous`. When `caller.pane`'s own pane of that name has exited, the name is `not_found`, except to `pane.wait`. |
 | Tab    | `w<window>.t<tab>`, e.g. `w1.t14` | Tab ids are minted per window, so the window is part of it. |
-| Workspace | its folder as an absolute path, or its title | Matched across every window. The title is its current name, so after a rename the old one is `not_found`, except to `workspace.open`, which still reaches a renamed configured workspace through its entry's folder. More than one match is `ambiguous`. |
+| Workspace | its folder as an absolute path, or its title | Matched across every window. A folder that exists also matches the folder the disk resolves it to, so a symlink to it does, and so does another spelling of its case on a volume that ignores case. An exact spelling wins over those, and an open workspace's folder is tried before the workspaces file's. The title is its current name, so after a rename the old one is `not_found`, except to `workspace.open`, which still reaches a renamed configured workspace through its entry's folder. More than one match is `ambiguous`. |
 | Remote host workspace | `ssh:<host>`             | The host's alias in Settings, never its name. A host not in Settings is `not_found`, and so is one with no session or a failed login, except to `workspace.open` and the worktree commands, which refuse a host in Settings whether it has a session or not. A folder or title never names a host's workspace. |
 | Window | `w<window>`                       |                                               |
 
@@ -601,8 +601,13 @@ gets `{"reason":"no_children","children":[]}` at once. A request without `caller
 
 The worktrees of the workspace's repo, its main checkout left out. Every worktree command
 resolves the workspace to its entry in the workspaces file, read fresh, and a worktree
-workspace to the workspace it was made from. A workspace with no entry is `refused`, and so
-is a remote host's workspace, by its `ssh:<host>` address or as the caller's.
+workspace to the workspace it was made from. With no `workspace`, a folder decides first:
+the `path` of a `worktree.remove`, else `caller.cwd`, else the caller pane's folder. A folder
+in a linked worktree counts as the same folder in its repo's main checkout. The deepest entry
+inside the main checkout that holds the folder wins, however case or a symlink spells either.
+Two entries at that depth are `ambiguous`. With no such entry it is the caller's workspace. A
+workspace with no entry is `refused`, and so is a remote host's workspace, by its
+`ssh:<host>` address or as the caller's.
 
 ```json
 {"worktrees":[{"path":"/Users/me/.zenterm/worktrees/zen-term-1a2b3c4d/feat-x","branch":"feat/x",
@@ -616,7 +621,9 @@ is a remote host's workspace, by its `ssh:<host>` address or as the caller's.
 `args`: `branch` (required), `workspace`, `base`, `existing`, `open`, `focus`.
 
 Makes a worktree on a new branch cut from `base`: `default`, the default branch, unless
-`current` cuts it from what the workspace's checkout is on. `existing` checks out a branch
+`current` cuts it from what the workspace's checkout is on. Any other `base` is a branch or
+commit, one another worktree has checked out included, and one git can't find is `failed`.
+`default` and `current` always mean those, never a branch of that name. `existing` checks out a branch
 that already exists instead and ignores `base`. It copies the entry's `carry` into the
 worktree and opens nothing. `open` also opens a workspace there, nested under the
 workspace it was made from, in the window that has that workspace open, else the caller's
@@ -638,7 +645,8 @@ is in neither list. `window` and `workspace` are present only when it opened one
 `args`: `path` (absolute) or `branch`, `workspace`, `force`.
 
 Removes the workspace's worktree at that folder or on that branch, and closes every tab
-open in it in any window. The branch stays. It answers once the folder is gone. `refused`
+open in it in any window. A `branch` no worktree is on names the worktree whose folder has
+that name, as `git worktree` reads one, and a name two folders share is `ambiguous`. The branch stays. It answers once the folder is gone. `refused`
 without `force` when anything in those tabs is running, when closing them would close a
 window, when the worktree holds
 uncommitted or untracked files or commits no branch holds, or when git can't say, so
@@ -753,10 +761,10 @@ written; several are each quoted, so `-- sh -c 'sleep 1'` arrives as typed. A le
 `-h` prints the help, and `-- --help` runs `--help`. A pane argument,
 `zen wait`'s included, is a token when it is all digits and a name otherwise.
 `zen workspace new` takes `--title`, and `zen workspace rename <title>` takes the workspace
-as `--workspace`. `zen worktree create <branch>` takes `--base default|current` or `--existing`, not both, and
+as `--workspace`. `zen worktree create <branch>` takes `--base default|current|<branch or commit>` or `--existing`, not both, and
 opens a workspace on it only with `--open` or `--focus`.
-`zen worktree remove` takes a folder when it starts with `/`, `~` or `.`, and a branch
-otherwise. `zen` sends
+`zen worktree remove` takes a folder when it starts with `/`, `~` or `.`, and a branch or a
+folder's name otherwise. `zen` sends
 folders as absolute paths, read against its own folder, and refuses a `--cwd` or
 `workspace new` folder that does not exist. A workspace argument is a folder when it
 starts with `/`, `~` or `.`, a host when it starts with `ssh:`, and a title otherwise. A refusal prints what it would stop,

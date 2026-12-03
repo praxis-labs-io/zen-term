@@ -24,9 +24,9 @@ final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
     private let commandField = FieldBox(placeholder: "npm run dev")
     private let widthField = FieldBox(placeholder: "0.85")
     private let heightField = FieldBox(placeholder: "0.85")
-    private let gitSegment = SegmentedControl(options: ["Any folder", "Git repos only"], selectedIndex: 0) { _ in }
+    private let gitSegment = SegmentedControl(options: ["Any Folder", "Git Repos Only"], selectedIndex: 0) { _ in }
     private static let persistOptions: [(mode: ToolFloat.Persistence, title: String)] = [
-        (.ephemeral, "Fresh each time"), (.directory, "Per directory"), (.window, "Per window"),
+        (.ephemeral, "Fresh Each Time"), (.directory, "Per Directory"), (.window, "Per Window"),
     ]
     private let persistSegment = SegmentedControl(
         options: persistOptions.map(\.title), selectedIndex: 0

@@ -37,7 +37,7 @@ final class SettingsToolsSection: SettingsSection {
         rowsStack = stack
         fillSlide = RowFillSlide(host: stack)
 
-        let button = AppButton(title: "＋ Add tool float", variant: .muted)
+        let button = AppButton(title: "＋ Add Tool Float", variant: .muted)
         button.isKeyboardFocusable = true
         button.onArrowUp = { [weak self] in self?.moveFocus(from: self?.addButton, delta: -1) }
         button.onArrowLeft = { [weak self] in self?.onExitToNav?() }
@@ -85,7 +85,7 @@ final class SettingsToolsSection: SettingsSection {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         rows = []
 
-        let caption = SectionCaption("Tool floats")
+        let caption = SectionCaption("Tool Floats")
 
         let floats = GeneralConfig.current.floats
         let header = SettingsDetail.headerRow(

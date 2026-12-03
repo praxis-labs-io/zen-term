@@ -46,6 +46,10 @@ final class SidebarAgentRowTests: WindowTestCase {
         return try XCTUnwrap(descendants(row).compactMap { $0 as? NSTextField }.first { $0.stringValue == text })
     }
 
+    func test_aNewRow_buildsOnce() {
+        XCTAssertEqual(SidebarAgentRow {}.buildsForTesting, 1)
+    }
+
     func test_theSummary_takesInkByWhetherItsPaneIsShown_leavingTheStateToTheDot() throws {
         let row = SidebarAgentRow {}
         for state in [AttentionTone.blocked, .done, .working, .idle] {

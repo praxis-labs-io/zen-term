@@ -7,8 +7,11 @@ class SidebarJumpRow: ListRow {
     var onReturn: (() -> Void)?
     var onFocusChanged: (() -> Void)?
 
-    init(_ content: Content = Content(title: ""), tooltip: String, onActivate: @escaping () -> Void) {
-        super.init(content, onChoose: onActivate)
+    init(
+        _ content: Content = Content(title: ""), accessories: [NSView] = [], tooltip: String,
+        onActivate: @escaping () -> Void
+    ) {
+        super.init(content, accessories: accessories, onChoose: onActivate)
         self.tooltip = TooltipHost(label: tooltip)
         setAccessibilityRole(.button)
     }

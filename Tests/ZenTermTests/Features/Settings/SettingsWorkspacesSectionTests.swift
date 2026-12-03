@@ -92,6 +92,32 @@ final class SettingsWorkspacesSectionTests: WindowTestCase {
         XCTAssertTrue(section.detailStops().first is AppButton)
     }
 
+    func test_emptyHint_namesTheWorkspacePickerChordAsBound() throws {
+        let original = GeneralConfig.current
+        defer { GeneralConfig.setCurrentForTesting(original) }
+        try seed("")
+        var config = GeneralConfig.builtIn
+        config.rebind(.toggleRepoPicker, to: Chord(command: true, option: true, key: "o"))
+        GeneralConfig.setCurrentForTesting(config)
+
+        let hint = try XCTUnwrap(emptyHint(in: mount(SettingsWorkspacesSection())))
+
+        XCTAssertTrue(hint.stringValue.hasSuffix(" from ⌘⌥O."), hint.stringValue)
+    }
+
+    func test_emptyHint_namesThePickerWhenItHasNoChord() throws {
+        let original = GeneralConfig.current
+        defer { GeneralConfig.setCurrentForTesting(original) }
+        try seed("")
+        var config = GeneralConfig.builtIn
+        config.keymap = config.keymap.filter { $0.value != .toggleRepoPicker }
+        GeneralConfig.setCurrentForTesting(config)
+
+        let hint = try XCTUnwrap(emptyHint(in: mount(SettingsWorkspacesSection())))
+
+        XCTAssertTrue(hint.stringValue.hasSuffix(" from the workspace picker."), hint.stringValue)
+    }
+
     func test_addButton_invokesOnEditWorkspaceWithNil() throws {
         try seed(twoWorkspaces)
         let section = SettingsWorkspacesSection()

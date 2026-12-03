@@ -225,7 +225,7 @@ final class SettingsGeneralSectionTests: WindowTestCase {
     func test_claudeSetup_showsSetUpWhenNothingIsInstalled() throws {
         let button = try claudeSetupButton()
 
-        XCTAssertEqual(button.title, "Set up")
+        XCTAssertEqual(button.title, "Set Up")
         XCTAssertNil(claudeSetupMessage())
     }
 
@@ -252,7 +252,7 @@ final class SettingsGeneralSectionTests: WindowTestCase {
 
         clickSetup(button, waitingFor: "the Claude Code setup to be removed")
 
-        XCTAssertEqual(button.title, "Set up")
+        XCTAssertEqual(button.title, "Set Up")
         XCTAssertFalse(
             FileManager.default.fileExists(atPath: claudeRoot.appendingPathComponent("skills/zen/SKILL.md").path))
     }
@@ -294,7 +294,7 @@ final class SettingsGeneralSectionTests: WindowTestCase {
 
         clickSetup(button, waitingFor: "the Pi setup to be removed")
 
-        XCTAssertEqual(button.title, "Set up")
+        XCTAssertEqual(button.title, "Set Up")
         XCTAssertFalse(
             FileManager.default.fileExists(atPath: piRoot.appendingPathComponent("skills/zen/SKILL.md").path))
     }
@@ -395,7 +395,7 @@ final class SettingsGeneralSectionTests: WindowTestCase {
 
         clickSetup(button, waitingFor: "the Pi setup failure to land")
 
-        XCTAssertEqual(button.title, "Set up")
+        XCTAssertEqual(button.title, "Set Up")
         XCTAssertNotNil(piSetupMessage())
         XCTAssertFalse(FileManager.default.fileExists(atPath: piRoot.appendingPathComponent("extensions").path))
     }
@@ -479,7 +479,7 @@ final class SettingsGeneralSectionTests: WindowTestCase {
 
         clickSetup(button, waitingFor: "the Claude Code setup failure to land")
 
-        XCTAssertEqual(button.title, "Set up")
+        XCTAssertEqual(button.title, "Set Up")
         XCTAssertTrue(claudeSetupMessage()?.contains("settings.json") == true, "got: \(claudeSetupMessage() ?? "nil")")
         XCTAssertFalse(FileManager.default.fileExists(atPath: claudeRoot.appendingPathComponent("skills").path))
     }

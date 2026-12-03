@@ -39,7 +39,7 @@ class SettingsFormSection: SettingsSection {
 
         populate()
 
-        let resetAllButton = AppButton(title: "Reset all to defaults", variant: .muted)
+        let resetAllButton = AppButton(title: "Reset All to Defaults", variant: .muted)
         let resetAllMessage = ResetFlashLabel()
         self.resetAllMessage = resetAllMessage
         resetAllButton.isKeyboardFocusable = true

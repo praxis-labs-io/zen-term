@@ -54,7 +54,7 @@ extension SidebarAgentItem {
 }
 
 final class SidebarAgentRow: SidebarJumpRow {
-    private let stateGlyph = AgentStateGlyph()
+    private let stateGlyph: AgentStateGlyph
     private var item: SidebarAgentItem?
     var isShown = false {
         didSet {
@@ -70,10 +70,11 @@ final class SidebarAgentRow: SidebarJumpRow {
     private static let processJumpHint = "Jump to process"
 
     init(onActivate: @escaping () -> Void) {
-        super.init(tooltip: Self.jumpHint, onActivate: onActivate)
+        let glyph = AgentStateGlyph()
+        stateGlyph = glyph
+        super.init(accessories: [glyph], tooltip: Self.jumpHint, onActivate: onActivate)
 
         heightPin.isActive = true
-        accessories = [stateGlyph]
         centerOnTitleLine(stateGlyph.marks)
     }
 

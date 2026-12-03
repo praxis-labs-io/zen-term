@@ -74,7 +74,7 @@ final class IconButtonTests: WindowTestCase {
 
     func test_aDisabledButton_ignoresAClickUntilItIsEnabledAgain() throws {
         var count = 0
-        let button = IconButton(symbol: "chevron.up", accessibilityLabel: "Older Match") { count += 1 }
+        let button = IconButton(symbol: "chevron.up", accessibilityLabel: "Older match") { count += 1 }
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 100, height: 60),
             styleMask: [.borderless], backing: .buffered, defer: false)
@@ -106,7 +106,7 @@ final class IconButtonTests: WindowTestCase {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 100, height: 60),
             styleMask: [.borderless], backing: .buffered, defer: false)
-        let button = IconButton(symbol: "chevron.up", accessibilityLabel: "Older Match", onClick: {})
+        let button = IconButton(symbol: "chevron.up", accessibilityLabel: "Older match", onClick: {})
         window.contentView?.addSubview(button)
         button.isEnabled = false
         let hover = try XCTUnwrap(

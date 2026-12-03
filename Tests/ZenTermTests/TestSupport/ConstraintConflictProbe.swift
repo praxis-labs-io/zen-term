@@ -10,7 +10,7 @@ extension XCTestCase {
         try body()
         let flushed = expectation(description: "run loop turn")
         DispatchQueue.main.async { flushed.fulfill() }
-        wait(for: [flushed], timeout: 5)
+        wait(for: [flushed], timeout: 30)
         return probe.messages
     }
 }

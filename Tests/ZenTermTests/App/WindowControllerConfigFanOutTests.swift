@@ -208,11 +208,11 @@ final class WindowControllerConfigFanOutTests: WindowTestCase {
 
         XCTAssertTrue(
             WindowController.deliverConfigDiagnosticsNotice(
-                ToastContent(variant: .warning, title: "2 problems in your config", message: "b"),
+                ToastContent(variant: .warning, title: "2 Problems in Your Config", message: "b"),
                 landingScope: .keybindLine, to: second, replacingAcross: windows))
         settle()
 
-        XCTAssertTrue(noticeTitles(in: second).contains("2 problems in your config"))
+        XCTAssertTrue(noticeTitles(in: second).contains("2 Problems in Your Config"))
         XCTAssertFalse(
             noticeTitles(in: first).contains("1 problem in your config"),
             "the superseded notice is still up in the other window: \(noticeTitles(in: first))")
@@ -232,7 +232,7 @@ final class WindowControllerConfigFanOutTests: WindowTestCase {
 
         XCTAssertFalse(
             WindowController.deliverConfigDiagnosticsNotice(
-                ToastContent(variant: .warning, title: "2 problems in your config", message: "b"),
+                ToastContent(variant: .warning, title: "2 Problems in Your Config", message: "b"),
                 landingScope: .keybindLine, to: nil, replacingAcross: [first]))
         settle()
 
