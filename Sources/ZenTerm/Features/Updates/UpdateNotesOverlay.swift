@@ -153,7 +153,7 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
             primaryButton.setTitle("Downloading\u{2026}")
             primaryButton.isEnabled = false
         case .ready:
-            skipButton.isEnabled = false
+            skipButton.isHidden = true
             primaryButton.setTitle("Relaunch")
             primaryButton.isEnabled = true
         }

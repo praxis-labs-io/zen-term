@@ -181,6 +181,19 @@ final class UpdateNotesInteractionTests: WindowTestCase {
         XCTAssertEqual(replies.choices, [.skip])
     }
 
+    func test_aFinishedDownload_hidesSkip() throws {
+        let wc = makeWindow()
+        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
+        let notes = try openNotes(in: wc)
+        XCTAssertFalse(notes.skipButtonForTesting.isHidden, "premise: an offer can be skipped")
+
+        appUpdate.downloading(fraction: 1)
+        appUpdate.ready(reply: { _ in })
+
+        XCTAssertEqual(notes.primaryButtonForTesting.attributedTitle.string, "Relaunch")
+        XCTAssertTrue(notes.skipButtonForTesting.isHidden)
+    }
+
     func test_aCriticalUpdate_hasNoSkip() throws {
         let wc = makeWindow()
         let critical = AppUpdate.Release(version: "9.9.9", notes: ["Fix"], notesURL: nil, isCritical: true)
