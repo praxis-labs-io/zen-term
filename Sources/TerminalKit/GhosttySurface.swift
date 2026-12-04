@@ -14,7 +14,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     private var lastTheme: TerminalTheme?
     private var lastBehavior: TerminalBehavior = .default
     private var tracksBusy = true
-    private var isTerminated = false
+    private(set) var isTerminated = false
     private var externalIO: GhosttyExternalIO?
     private var reportedForegroundGroup: pid_t?
     private var reportedPasswordInput = false

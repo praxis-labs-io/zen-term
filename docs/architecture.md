@@ -1312,12 +1312,17 @@ terminals, never the protocol.
   10,000 lines of scrollback. The link holds the address from the first call, so the
   recorder's first write keeps it. A pane whose terminal the server reports gone gets a fresh
   token and a shell in its saved folder; an unanswered check attaches anyway. A reattach that
-  fails leaves the program running. `NavRegistry.mintToken(restoring:)` keeps a restored token
-  and mints above it, and gives a fresh one when a live pane already holds it.
+  fails leaves the program running, and a pane closed before its reattach lands ends it.
+  `NavRegistry.mintToken(restoring:)` keeps a restored token and mints above it, and gives a
+  fresh one when a live pane already holds it.
 - **A live pane terminal no pane names is adopted.** One with a `zen.pane` token no live pane
   holds opens as a float pane in the tab its `zen.tab` label names, else as a new tab in its
-  `zen.workspace`, else as a new tab in the first window's active workspace. A Scratch
-  terminal no float can show again is ended, and any other terminal is left alone.
+  `zen.workspace`, else as a new tab in the first window's active workspace. Any other
+  terminal is left alone.
+- **A live Scratch terminal reattaches as its tab's hidden Scratch.** The window holding the
+  tab its `zen.tab` label names attaches it at the Scratch card's size, so it counts as a
+  running float in that tab like any hidden Scratch, and the next toggle shows it. One with no
+  tab label, a second one for a tab, or one whose tab did not come back is ended.
 - **A dev build has a server of its own.** `ServerIdentity` derives the session from
   `SocketFlavor`: the release app takes the default session, any other flavor a session of
   its name. An app runs the server in its `Contents/Library/LoginItems`, a bare build its
