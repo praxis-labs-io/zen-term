@@ -40,6 +40,43 @@ public final class TerminalServer {
         }
     }
 
+    /// Shows the running terminal at `address` in `surface`, with its screen and scrollback. When that terminal is
+    /// gone, starts `config` in a new terminal labeled `labels`, as `start` does.
+    public func reattach(
+        _ surface: TerminalSurface, to address: String, _ config: TerminalSurfaceConfig, labels: [String: String]
+    ) {
+        guard let ghostty = surface as? GhosttySurface, !isDetaching else { return surface.start(config) }
+        let link = ServerTerminalLink(surface: ghostty, server: self)
+        link.address = address
+        links[ObjectIdentifier(surface)] = link
+        Task {
+            let isLive: Bool
+            do {
+                try await connection.connect()
+                isLive = try await connection.terminal(address).isLive
+            } catch {
+                Log.info("server terminal \(address) not found: \(error)", category: .surface)
+                isLive = false
+            }
+            guard isLive else {
+                guard links[link.key] === link else { return }
+                link.address = nil
+                forget(link)
+                onAddressesChanged?()
+                return start(surface, config, labels: labels)
+            }
+            launched(address, in: link, config: config)
+        }
+    }
+
+    /// The live terminals this app's session runs, with their labels and folders.
+    public func liveTerminals() async throws -> [LiveTerminal] {
+        try await connection.connect()
+        return try await connection.terminals().filter(\.isLive).map {
+            LiveTerminal(address: $0.address, cwd: $0.cwd, labels: $0.labels)
+        }
+    }
+
     /// Whether `surface` shows a server terminal or is waiting for one.
     public func serves(_ surface: TerminalSurface) -> Bool {
         links[ObjectIdentifier(surface)] != nil
@@ -111,8 +148,8 @@ public final class TerminalServer {
         Task { await attach(address, to: link) }
     }
 
-    // The program starts before its surface attaches, so output from its first moments arrives as history.
-    private static let startupHistory = 10_000
+    // A new program's first moments, and a reattached program's past, both arrive as history.
+    private static let attachHistory = 10_000
 
     // A link that drops between run and attach reconnects within the connection's backoff, so attach retries across it.
     private static let attachRetryDelays: [TimeInterval] = [0.25, 0.5, 1, 2, 4]
@@ -124,7 +161,7 @@ public final class TerminalServer {
             let size = link.size ?? link.surface?.cellMetrics.map { ($0.columns, $0.rows) } ?? (80, 24)
             do {
                 let attachment = try await connection.attach(
-                    address, columns: size.0, rows: size.1, history: Self.startupHistory, display: link.display,
+                    address, columns: size.0, rows: size.1, history: Self.attachHistory, display: link.display,
                     onEvent: onEvent)
                 if !link.bind(attachment) { attachment.detach() }
                 return

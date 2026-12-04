@@ -11,8 +11,10 @@ final class NavSocketServer {
         SocketListener.sweepStaleSockets(prefix: prefix, in: directory)
     }
 
+    static let paneTokenKey = "ZEN_PANE"
+
     static func env(token: Int) -> [String: String] {
-        ["ZEN_SOCK": socketPath, "ZEN_PANE": String(token)]
+        ["ZEN_SOCK": socketPath, paneTokenKey: String(token)]
     }
 
     private let apply: (NavCommand) -> Void

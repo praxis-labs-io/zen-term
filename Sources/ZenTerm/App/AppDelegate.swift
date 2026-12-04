@@ -314,17 +314,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         restoreLayout(
-            load: { try await server.loadDocument(named: LayoutDocument.name) }, budget: Self.layoutLoadBudget)
+            load: { try await server.loadDocument(named: LayoutDocument.name) },
+            live: { try await server.liveTerminals() },
+            budget: Self.layoutLoadBudget)
     }
 
     private enum LayoutLoad {
         case failed
-        case loaded(LayoutRestore?)
+        case loaded(LayoutRestore)
     }
 
     private func restoreLayout(
-        load: @escaping () async throws -> Data?, budget: TimeInterval,
-        retryDelays: [TimeInterval] = AppDelegate.layoutLoadRetryDelays
+        load: @escaping () async throws -> Data?, live: @escaping () async throws -> [LiveTerminal],
+        budget: TimeInterval, retryDelays: [TimeInterval] = AppDelegate.layoutLoadRetryDelays
     ) {
         let started = Date()
         isAwaitingLayout = true
@@ -342,13 +344,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { [weak self] in
             var attempt = 0
             while true {
-                let outcome = await Self.layoutRestore(load: load, views: views)
+                let outcome = await Self.layoutRestore(load: load, live: live, views: views)
                 let elapsed = Int(Date().timeIntervalSince(started) * 1000)
                 Log.info("layout document load took \(elapsed) ms", category: .workspace)
                 guard let self, !self.isQuitting else { return }
                 let inTime = self.isAwaitingLayout
                 self.isAwaitingLayout = false
-                if case .loaded(let restore) = outcome, let restore, !restore.windows.isEmpty {
+                if case .loaded(let restore) = outcome, !restore.windows.isEmpty {
                     for window in restore.windows {
                         self.newWindow(initialCWD: nil, atLaunch: inTime, restoring: window)
                     }
@@ -366,27 +368,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private static func layoutRestore(
-        load: () async throws -> Data?, views: [LayoutViewMemory.Window]
+        load: @escaping () async throws -> Data?, live: @escaping () async throws -> [LiveTerminal],
+        views: [LayoutViewMemory.Window]
     ) async -> LayoutLoad {
         let data: Data?
+        let running: [LiveTerminal]
         do {
-            data = try await load()
+            async let loaded = load()
+            async let listed = live()
+            (data, running) = try await (loaded, listed)
         } catch {
             Log.warning("layout document not loaded, trying again: \(error)", category: .workspace)
             return .failed
         }
-        guard let data else {
-            Log.info("no layout document to restore", category: .workspace)
-            return .loaded(nil)
-        }
-        let restore = await Task.detached { () -> LayoutRestore? in
-            guard let document = LayoutDocument.read(data) else { return nil }
-            guard !document.workspaces.isEmpty else {
-                Log.info("layout document holds no workspaces", category: .workspace)
-                return nil
+        let restore = await Task.detached { () -> LayoutRestore in
+            let document: LayoutDocument
+            if let data, let read = LayoutDocument.read(data) {
+                document = read
+                if read.workspaces.isEmpty { Log.info("layout document holds no workspaces", category: .workspace) }
+            } else {
+                if data == nil { Log.info("no layout document to restore", category: .workspace) }
+                document = LayoutDocument(workspaces: [])
             }
             return LayoutRestore(
-                document: document, views: views, configs: ConfigLoader.loadWorkspacesBlocking())
+                document: document, live: running, views: views, configs: ConfigLoader.loadWorkspacesBlocking())
         }.value
         return .loaded(restore)
     }
@@ -635,9 +640,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         func addWindowForTesting(atLaunch: Bool = false) { newWindow(initialCWD: nil, atLaunch: atLaunch) }
 
         func restoreLayoutForTesting(
-            load: @escaping () async throws -> Data?, budget: TimeInterval, retryDelays: [TimeInterval] = []
+            load: @escaping () async throws -> Data?, live: @escaping () async throws -> [LiveTerminal] = { [] },
+            budget: TimeInterval, retryDelays: [TimeInterval] = []
         ) {
-            restoreLayout(load: load, budget: budget, retryDelays: retryDelays)
+            restoreLayout(load: load, live: live, budget: budget, retryDelays: retryDelays)
         }
 
         var isRecordingLayoutForTesting: Bool { layoutRecorder != nil }

@@ -13,6 +13,9 @@ final class PaneCanvasController: NSObject {
     private var launchByLeaf: [PaneID: TerminalSurfaceConfig] = [:]
     private let startSurface: SurfaceStart
     private var tokenByLeaf: [PaneID: Int] = [:]
+    private var restoredTokenByLeaf: [PaneID: Int] = [:]
+    // Restored leaves whose program still runs, so the recipe's main command does not start again in them.
+    private var reattachingLeaves: Set<PaneID> = []
     private var surfaceIDByLeaf: [PaneID: SurfaceID] = [:]
     /// Consumed on first start; a split never inherits it.
     private var startupCommandByLeaf: [PaneID: PaneProgram] = [:]
@@ -176,7 +179,7 @@ final class PaneCanvasController: NSObject {
         let leaves = tree.leafIDs
         if let initialCommand, leaves.indices.contains(mainPane) {
             mainLeaf = leaves[mainPane]
-            startupCommandByLeaf[leaves[mainPane]] = initialCommand
+            if !reattachingLeaves.contains(leaves[mainPane]) { startupCommandByLeaf[leaves[mainPane]] = initialCommand }
         }
         canvasView.wantsLayer = true
         canvasView.layer?.backgroundColor = NSColor.clear.cgColor
@@ -187,6 +190,8 @@ final class PaneCanvasController: NSObject {
         case .leaf(let terminal):
             let id = mintPaneID()
             cwdByLeaf[id] = terminal.cwd.map { URL(fileURLWithPath: $0) } ?? fallbackCWD
+            restoredTokenByLeaf[id] = terminal.pane
+            if terminal.terminal != nil { reattachingLeaves.insert(id) }
             return .leaf(id)
         case .split(let axis, let ratio, let a, let b):
             let id = mintSplitID()
@@ -201,7 +206,7 @@ final class PaneCanvasController: NSObject {
 
     /// Only the focused pane may hand off, so a stale or background `focus` is dropped.
     private func registerNavToken(for id: PaneID) -> Int {
-        let token = NavRegistry.shared.mintToken()
+        let token = NavRegistry.shared.mintToken(restoring: restoredTokenByLeaf.removeValue(forKey: id))
         tokenByLeaf[id] = token
         NavRegistry.shared.register(token: token) { [weak self] dir in
             guard let self, self.focusedPaneToken == token else { return }
@@ -471,7 +476,8 @@ final class PaneCanvasController: NSObject {
             let surface = registry.surface(for: id)
             return .leaf(
                 LayoutDocument.Terminal(
-                    cwd: (surface?.currentDirectory ?? cwdByLeaf[id])?.path, terminal: surface.flatMap(address)))
+                    cwd: (surface?.currentDirectory ?? cwdByLeaf[id])?.path, terminal: surface.flatMap(address),
+                    pane: tokenByLeaf[id]))
         case .split(_, let axis, let ratio, let a, let b):
             return .split(
                 axis: axis == .vertical ? .vertical : .horizontal, ratio: ratio,

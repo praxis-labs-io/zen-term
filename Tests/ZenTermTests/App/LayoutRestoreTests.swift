@@ -51,15 +51,24 @@ final class LayoutRestoreTests: WindowTestCase {
         return d
     }
 
-    private func leaf(_ cwd: URL?) -> Doc.Pane { .leaf(Doc.Terminal(cwd: cwd?.path, terminal: nil)) }
+    private var issuedTokens = 0
+
+    // High above any token this run mints, so a restored token is never one a live pane holds.
+    private func token() -> Int {
+        issuedTokens += 1
+        return 5_000_000 + issuedTokens
+    }
+
+    private func terminal(_ cwd: URL?) -> Doc.Terminal { Doc.Terminal(cwd: cwd?.path, terminal: nil, pane: token()) }
+
+    private func leaf(_ cwd: URL?) -> Doc.Pane { .leaf(terminal(cwd)) }
 
     private func tab(
         _ panes: Doc.Pane, name: String? = nil, bottom: URL?? = nil, right: URL?? = nil, floats: [Doc.Float] = []
     ) -> Doc.Tab {
-        func drawer(_ cwd: URL??) -> Doc.Terminal? { cwd.map { Doc.Terminal(cwd: $0?.path, terminal: nil) } }
-        return Doc.Tab(
-            name: name, panes: panes, drawers: Doc.Drawers(bottom: drawer(bottom), right: drawer(right)), floats: floats
-        )
+        Doc.Tab(
+            key: UUID(), name: name, panes: panes,
+            drawers: Doc.Drawers(bottom: bottom.map(terminal), right: right.map(terminal)), floats: floats)
     }
 
     private func workspace(
@@ -104,7 +113,7 @@ final class LayoutRestoreTests: WindowTestCase {
             tabs: [tab(leaf(checkout))])
         let notes = workspace(
             docs, name: "Notes",
-            tabs: [tab(leaf(docs), floats: [Doc.Float(name: "dev", pane: Doc.Terminal(cwd: docs.path, terminal: nil))])]
+            tabs: [tab(leaf(docs), floats: [Doc.Float(name: "dev", pane: terminal(docs))])]
         )
         let views = [
             LayoutViewMemory.Window(
@@ -134,11 +143,15 @@ final class LayoutRestoreTests: WindowTestCase {
 
         let windows = d.windowsForTesting
         XCTAssertEqual(windows.count, 2)
+        var drawersReportNoFolder = split
+        drawersReportNoFolder.drawers = Doc.Drawers(
+            bottom: Doc.Terminal(cwd: nil, pane: split.drawers.bottom?.pane),
+            right: Doc.Terminal(cwd: nil, pane: split.drawers.right?.pane))
         let shellsReportNoFolder = Doc.Workspace(
             key: scratch.key, folder: scratch.folder, host: nil, configured: false, name: nil, pinnedName: nil,
             worktree: nil,
             tabs: [
-                tab(split.panes, bottom: .some(nil), right: .some(nil)), scratch.tabs[1],
+                drawersReportNoFolder, scratch.tabs[1],
             ])
         XCTAssertEqual(
             windows.map(captured), [[shellsReportNoFolder, feature], [notes]],
@@ -272,10 +285,26 @@ final class LayoutRestoreTests: WindowTestCase {
                 workspaces: [LayoutViewMemory.Workspace(key: a.key, activeTab: 0, tabs: [])]),
         ]
 
-        let restore = LayoutRestore(document: Doc(workspaces: [host, a, b]), views: views, configs: [])
+        let restore = LayoutRestore(document: Doc(workspaces: [host, a, b]), live: [], views: views, configs: [])
 
         XCTAssertEqual(restore.windows.count, 1)
         XCTAssertEqual(restore.windows.first?.workspaces.map(\.layout), [a, b])
         XCTAssertEqual(restore.windows.first?.sidebarDocked, false)
+    }
+
+    func test_aRunningTerminalKeepsItsAddressAndTakesItsLabeledToken_andAGoneOneKeepsNeither() throws {
+        let app = try folder("app")
+        var running = terminal(app)
+        running.terminal = "t1"
+        var gone = terminal(app)
+        gone.terminal = "t2"
+        let saved = workspace(app, tabs: [tab(.split(axis: .vertical, ratio: 0.5, a: .leaf(running), b: .leaf(gone)))])
+        let live = [LiveTerminal(address: "t1", cwd: app.path, labels: [ServerLabel.pane: "77"])]
+
+        let restore = LayoutRestore(document: Doc(workspaces: [saved]), live: live, views: [], configs: [])
+
+        let restored = try XCTUnwrap(restore.windows.first?.workspaces.first?.layout.tabs.first?.panes.terminals)
+        XCTAssertEqual(restored.map(\.terminal), ["t1", nil])
+        XCTAssertEqual(restored.map(\.pane), [77, gone.pane], "a running pane's token comes from its terminal")
     }
 }

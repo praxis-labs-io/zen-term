@@ -1241,7 +1241,8 @@ terminals, never the protocol.
   object exists and every surface starts as before.
 - **Local panes start through it, SSH host panes and tool floats never do.**
   `WindowController.surfaceStart` hands shells, workspace programs, drawers, pane floats and
-  Scratch to `TerminalServer.start` with `zen.window`, `zen.workspace` and `zen.tab` labels.
+  Scratch to `TerminalServer.start` with `ServerLabel`s: `zen.workspace` and `zen.tab` hold the
+  workspace's and tab's document keys, and `zen.pane` the pane's `$ZEN_PANE` token.
   It runs the terminal first, then starts the surface on the external backend and attaches,
   so a server that cannot run it leaves the pane to start directly. The run request sends the
   app's whole environment as `inherited`, with `ShellIntegrationLaunch`'s variables and the
@@ -1259,8 +1260,8 @@ terminals, never the protocol.
   the stream is down is dropped. The server repaints a reattached pane with the program's last
   OSC 7501 report.
 - **The layout lives in the server's `zenterm` document.** `LayoutDocument` holds every
-  window's workspaces in order, each with its tabs, pane tree, drawers and pane floats, and
-  each pane's folder and terminal address. It holds no view state: which window shows what,
+  window's workspaces in order, each with its tabs by key, pane tree, drawers and pane floats,
+  and each pane's folder, terminal address and token. It holds no view state: which window shows what,
   focus, the sidebar and drawer open state stay on this Mac. `LayoutRecorder` captures it on
   main, skips a layout equal to the last one written, and writes it off main one write at a
   time, a second after changes settle or five seconds into changes that never do. A terminal
@@ -1278,10 +1279,17 @@ terminals, never the protocol.
   `LayoutRestore` pairs the document with `LayoutViewMemory`, the view
   state the recorder's capture writes to this Mac's defaults: each window's frame,
   workspaces by key, sidebar, active workspace and tab, and per tab the focused pane and
-  open drawers by position. A workspace no window claims joins the last window. Panes
-  start new shells in their saved folders. A tab's `recipe` names the configured tab it was
-  built from and the pane its main command runs in, and only that command reruns, there. SSH
-  host workspaces are skipped.
+  open drawers by position. A workspace no window claims joins the last window. A tab's
+  `recipe` names the configured tab it was built from and the pane its main command runs in,
+  and only that command reruns, there, in a pane whose terminal is gone. SSH host workspaces
+  are skipped.
+- **A restored pane reattaches to its terminal.** The restore lists the server's live
+  terminals beside the document load. A pane whose address is still live keeps it, takes the
+  token its `zen.pane` label holds, and `TerminalServer.reattach` shows that terminal with
+  10,000 lines of scrollback. The link holds the address from the first call, so the
+  recorder's first write keeps it. A pane whose terminal is gone keeps its token and starts a
+  shell in its saved folder. `NavRegistry.mintToken(restoring:)` keeps a restored token and
+  mints above it, and gives a fresh one when a live pane already holds it.
 - **A dev build has a server of its own.** `ServerIdentity` derives the session from
   `SocketFlavor`: the release app takes the default session, any other flavor a session of
   its name. An app runs the server in its `Contents/Library/LoginItems`, a bare build its

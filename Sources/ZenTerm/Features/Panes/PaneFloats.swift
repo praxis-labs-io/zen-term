@@ -67,10 +67,10 @@ final class PaneFloats: NSObject {
     func surface(_ id: SurfaceID) -> TerminalSurface? { entries.first { $0.surfaceID == id }?.surface }
 
     // Sized before it starts, because a view never attached to a window has no frame to push to its grid.
-    func open(running program: PaneProgram?, cwd: URL?, size: NSSize?) -> Int {
+    func open(running program: PaneProgram?, cwd: URL?, size: NSSize?, restoring: Int? = nil) -> Int {
         let surface = makeSurface()
         surface.delegate = self
-        let token = NavRegistry.shared.mintToken()
+        let token = NavRegistry.shared.mintToken(restoring: restoring)
         NavRegistry.shared.register(token: token) { _ in }
         let surfaceID = SurfaceIDs.mint()
         let env = PaneEnvironment.variables(base: workspaceEnv, token: token)

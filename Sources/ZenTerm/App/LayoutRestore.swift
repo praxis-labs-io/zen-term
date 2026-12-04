@@ -1,5 +1,6 @@
 import AppLog
 import Foundation
+import TerminalKit
 
 // The windows a launch opens from the layout document, this Mac's view state and the workspaces file.
 struct LayoutRestore {
@@ -23,12 +24,13 @@ struct LayoutRestore {
 
     // Walks folders for repo roots, so it runs off main.
     init(
-        document: LayoutDocument, views: [LayoutViewMemory.Window], configs: [Workspace],
+        document: LayoutDocument, live: [LiveTerminal], views: [LayoutViewMemory.Window], configs: [Workspace],
         repoRoot: (URL) -> URL? = { GitRepo.repoRoot(for: $0) }
     ) {
         let hosted = document.workspaces.filter { $0.host != nil }.count
         if hosted > 0 { Log.info("layout restore skips \(hosted) SSH host workspaces", category: .workspace) }
-        let local = document.workspaces.filter { $0.host == nil }
+        let liveByAddress = Dictionary(live.map { ($0.address, $0) }) { first, _ in first }
+        let local = document.workspaces.filter { $0.host == nil }.map { Self.reattaching($0, to: liveByAddress) }
         let byKey = Dictionary(uniqueKeysWithValues: local.map { ($0.key, $0) })
         func restored(_ layout: LayoutDocument.Workspace, _ view: LayoutViewMemory.Workspace?) -> RestoredWorkspace {
             let (config, origin) = Self.config(of: layout, configs: configs, repoRoot: repoRoot)
@@ -54,6 +56,28 @@ struct LayoutRestore {
                     workspaces: (last?.workspaces ?? []) + unplaced, activeWorkspace: last?.activeWorkspace ?? 0))
         }
         self.windows = windows
+    }
+
+    private static func token(of terminal: LiveTerminal) -> Int? {
+        terminal.labels[ServerLabel.pane].flatMap(Int.init)
+    }
+
+    // A terminal still running keeps its address and takes the token its program holds; a gone one keeps neither.
+    private static func reattaching(
+        _ workspace: LayoutDocument.Workspace, to live: [String: LiveTerminal]
+    ) -> LayoutDocument.Workspace {
+        func resolved(_ terminal: LayoutDocument.Terminal) -> LayoutDocument.Terminal {
+            var terminal = terminal
+            guard let running = terminal.terminal.flatMap({ live[$0] }) else {
+                terminal.terminal = nil
+                return terminal
+            }
+            terminal.pane = token(of: running) ?? terminal.pane
+            return terminal
+        }
+        var workspace = workspace
+        workspace.tabs = workspace.tabs.map { $0.mapTerminals(resolved) }
+        return workspace
     }
 
     private static func config(

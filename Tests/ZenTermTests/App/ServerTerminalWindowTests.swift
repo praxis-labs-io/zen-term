@@ -107,9 +107,17 @@ final class ServerTerminalWindowTests: WindowTestCase {
         return try await probe.document(named: LayoutDocument.name).json.map(LayoutDocument.decode)
     }
 
-    private func liveTerminals(of window: Int) async throws -> [ServerTerminal] {
+    private func workspaceKeys(_ c: WindowController) -> Set<String> {
+        Set(c.layout(address: { _ in nil }).map(\.key.uuidString))
+    }
+
+    private func liveTerminals(in keys: Set<String>) async throws -> [ServerTerminal] {
         try await probe.connect()
-        return try await probe.terminals(labels: ["zen.window": String(window)]).filter(\.isLive)
+        return try await probe.terminals().filter { $0.isLive && keys.contains($0.labels[ServerLabel.workspace] ?? "") }
+    }
+
+    private func liveTerminals(of c: WindowController) async throws -> [ServerTerminal] {
+        try await liveTerminals(in: workspaceKeys(c))
     }
 
     private func eventually(
@@ -128,13 +136,15 @@ final class ServerTerminalWindowTests: WindowTestCase {
 
     func test_aShellRunsInAServerTerminal_andQuitWouldNotAsk() async throws {
         let c = window()
-        await eventually("the pane's terminal") { try await liveTerminals(of: c.windowID).count == 1 }
+        await eventually("the pane's terminal") { try await liveTerminals(of: c).count == 1 }
 
-        let live = try await liveTerminals(of: c.windowID)
+        let live = try await liveTerminals(of: c)
         let terminal = try XCTUnwrap(live.first)
         XCTAssertEqual(terminal.argv.first, "/bin/zsh")
-        XCTAssertEqual(terminal.labels["zen.workspace"], "1")
-        XCTAssertEqual(terminal.labels["zen.tab"], "1")
+        let tab = try XCTUnwrap(c.controllerForTesting(tab: XCTUnwrap(c.tabOrderForTesting.first)))
+        XCTAssertEqual(terminal.labels[ServerLabel.workspace], workspaceKeys(c).first)
+        XCTAssertEqual(terminal.labels[ServerLabel.tab], tab.key.uuidString)
+        XCTAssertEqual(terminal.labels[ServerLabel.pane], tab.paneHandles.first.map { String($0.token) })
         let surface = try XCTUnwrap(c.anyTerminalSurface)
         await eventually("the shell's output on screen") {
             !(surface.activeScreenText ?? "").allSatisfy(\.isWhitespace)
@@ -161,23 +171,26 @@ final class ServerTerminalWindowTests: WindowTestCase {
     func test_closingATabEndsItsTerminal() async throws {
         let c = window()
         c.newTabForTesting()
-        await eventually("both tabs' terminals") { try await liveTerminals(of: c.windowID).count == 2 }
+        await eventually("both tabs' terminals") { try await liveTerminals(of: c).count == 2 }
+
+        let kept = c.controllerForTesting(tab: try XCTUnwrap(c.tabOrderForTesting.first))?.key.uuidString
 
         c.closeTabForTesting(index: 1)
 
         await eventually("the closed tab's terminal to end") {
-            try await liveTerminals(of: c.windowID).map { $0.labels["zen.tab"] } == ["1"]
+            try await liveTerminals(of: c).map { $0.labels[ServerLabel.tab] } == [kept]
         }
     }
 
     func test_closingTheWindowEndsItsTerminals() async throws {
         let c = window()
-        await eventually("the pane's terminal") { try await liveTerminals(of: c.windowID).count == 1 }
+        await eventually("the pane's terminal") { try await liveTerminals(of: c).count == 1 }
+        let keys = workspaceKeys(c)
 
         c.windowWillClose(Notification(name: NSWindow.willCloseNotification))
         controllers = []
 
-        await eventually("the window's terminal to end") { try await liveTerminals(of: c.windowID).isEmpty }
+        await eventually("the window's terminal to end") { try await liveTerminals(in: keys).isEmpty }
     }
 
     func test_quitLeavesTheTerminalRunning_andTheSessionSweepNeverReachesIt() async throws {
@@ -185,16 +198,17 @@ final class ServerTerminalWindowTests: WindowTestCase {
         delegate.terminalServer = server
         delegate.addWindowForTesting()
         let c = try XCTUnwrap(delegate.windowsForTesting.first)
-        await eventually("the pane's terminal") { try await liveTerminals(of: c.windowID).count == 1 }
-        let started = try await liveTerminals(of: c.windowID)
+        await eventually("the pane's terminal") { try await liveTerminals(of: c).count == 1 }
+        let started = try await liveTerminals(of: c)
         let pid = try XCTUnwrap(started.first?.pid)
+        let keys = workspaceKeys(c)
 
         let done = expectation(description: "quit teardown completed")
         delegate.quitTeardownForTesting { done.fulfill() }
         await fulfillment(of: [done], timeout: 10)
         try await Task.sleep(nanoseconds: UInt64((ShellSessionReaper.quitSweepBudget + 0.5) * 1_000_000_000))
 
-        let kept = try await liveTerminals(of: c.windowID)
+        let kept = try await liveTerminals(in: keys)
         XCTAssertEqual(kept.map(\.pid), [pid], "quit ended the terminal")
         XCTAssertEqual(kill(pid_t(pid), 0), 0, "the terminal's shell is gone")
     }
@@ -204,7 +218,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         await eventually("the launch window") { !delegate.windowsForTesting.isEmpty }
         let c = try XCTUnwrap(delegate.windowsForTesting.first)
         c.newTabForTesting()
-        await eventually("both tabs' terminals") { try await liveTerminals(of: c.windowID).count == 2 }
+        await eventually("both tabs' terminals") { try await liveTerminals(of: c).count == 2 }
         await eventually("the app to know both terminals' addresses") {
             c.layout(address: { self.server.address(of: $0) }).first?.tabs.allSatisfy {
                 guard case .leaf(let pane) = $0.panes else { return false }
@@ -212,6 +226,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
             } == true
         }
 
+        let keys = workspaceKeys(c)
         await quit(delegate)
 
         let layoutStored = try await storedLayout()
@@ -223,7 +238,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
             guard case .leaf(let pane) = $0.panes else { return nil as String? }
             return pane.terminal
         }
-        let live = try await liveTerminals(of: c.windowID).map(\.address)
+        let live = try await liveTerminals(in: keys).map(\.address)
         XCTAssertEqual(Set(addresses), Set(live), "the document does not name the tabs' terminals")
     }
 
@@ -245,7 +260,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         let c = try XCTUnwrap(first.windowsForTesting.first)
         c.handle(.splitVertical)
         c.newTabForTesting()
-        await eventually("three terminals") { try await liveTerminals(of: c.windowID).count == 3 }
+        await eventually("three terminals") { try await liveTerminals(of: c).count == 3 }
         await quit(first)
         let savedStored = try await storedLayout()
         let saved = try XCTUnwrap(savedStored)
@@ -265,7 +280,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         XCTAssertEqual(view.activeTab, 1, "the active tab did not come back")
         XCTAssertEqual(view.tabs.first?.focusedPane, 1, "the split's focused pane did not come back")
         await eventually("the restored panes' terminals") {
-            try await liveTerminals(of: restored.windowID).count == 3
+            try await liveTerminals(of: restored).count == 3
         }
         await eventually("the relaunch's own write") {
             let stored = try await storedLayout()
@@ -273,7 +288,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
                 guard case .leaf(let pane) = tab.panes else { return nil }
                 return pane.terminal
             }
-            let live = try await liveTerminals(of: restored.windowID).map(\.address)
+            let live = try await liveTerminals(of: restored).map(\.address)
             return addresses?.allSatisfy(live.contains) == true && addresses?.isEmpty == false
         }
         let rewrittenStored = try await storedLayout()
@@ -281,5 +296,114 @@ final class ServerTerminalWindowTests: WindowTestCase {
         XCTAssertEqual(
             rewritten.workspaces.map(\.key), saved.workspaces.map(\.key), "the relaunch overwrote the layout")
         XCTAssertEqual(rewritten.workspaces.first?.tabs.count, 2)
+    }
+
+    private func relaunch() async throws -> (AppDelegate, WindowController) {
+        let relaunched = TerminalServer(
+            executable: endpoint.executable, session: endpoint.session, environment: endpoint.environment)
+        let delegate = try launch(relaunched)
+        await eventually("the restored window") { !delegate.windowsForTesting.isEmpty }
+        return (delegate, try XCTUnwrap(delegate.windowsForTesting.first))
+    }
+
+    private func firstPane(of c: WindowController) throws -> PaneHandle {
+        let tab = try XCTUnwrap(c.controllerForTesting(tab: XCTUnwrap(c.tabOrderForTesting.first)))
+        return try XCTUnwrap(tab.paneHandles.first)
+    }
+
+    private func useShell(_ shell: String, _ args: [String] = []) {
+        var general = GeneralConfig.current
+        general.shell = shell
+        general.shellArgs = args
+        GeneralConfig.setCurrentForTesting(general)
+    }
+
+    private func promptRows(_ surface: TerminalSurface) -> Int {
+        guard let grid = surface.grid else { return 0 }
+        return (0..<grid.rowCount).filter { grid.row($0)?.prompt == .start }.count
+    }
+
+    func test_aRelaunchReattachesThePane_withItsScreenScrollbackModesAndToken() async throws {
+        useShell("/bin/sh", ["-c", "seq 1 300; printf 'zen-%s\\n' ready; printf '\\033[?2004h'; exec cat -v"])
+        let first = try launch(server)
+        await eventually("the launch window") { !first.windowsForTesting.isEmpty }
+        let c = try XCTUnwrap(first.windowsForTesting.first)
+        let surface = try XCTUnwrap(c.anyTerminalSurface)
+        await eventually("the program's ready line") { surface.text(lastLines: 400)?.contains("zen-ready") == true }
+        let startedFound = try await liveTerminals(of: c)
+        let started = try XCTUnwrap(startedFound.first)
+        let token = try firstPane(of: c).token
+        await quit(first)
+
+        let (_, restored) = try await relaunch()
+        let shown = try XCTUnwrap(restored.anyTerminalSurface)
+        await eventually("the reattached screen") { shown.text(lastLines: 400)?.contains("zen-ready") == true }
+
+        let live = try await liveTerminals(of: restored)
+        XCTAssertEqual(live.map(\.address), [started.address], "the pane did not reattach to its terminal")
+        XCTAssertEqual(live.map(\.pid), [started.pid])
+        let lines = (shown.text(lastLines: 400) ?? "").split(separator: "\n").map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }
+        XCTAssertTrue(lines.contains("1"), "the scrollback did not come back")
+        shown.paste("pasted")
+        await eventually("a bracketed paste") { shown.text(lastLines: 5)?.contains("[200~pasted") == true }
+        XCTAssertEqual(try firstPane(of: restored).token, token, "the pane's token changed")
+        restored.newTabForTesting()
+        let tokens = try XCTUnwrap(restored.controllerForTesting(tab: XCTUnwrap(restored.tabOrderForTesting.last)))
+            .paneHandles.map(\.token)
+        XCTAssertTrue(tokens.allSatisfy { $0 > token }, "a new pane took a token at or below a restored one")
+    }
+
+    func test_aShellAtItsPromptReattaches_withItsPromptRowsMarked_andReadsIdle() async throws {
+        let zdotdir = root.appendingPathComponent("zdot")
+        try FileManager.default.createDirectory(at: zdotdir, withIntermediateDirectories: true)
+        try "PS1='zen%# '\n".write(to: zdotdir.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
+        setenv("ZDOTDIR", zdotdir.path, 1)
+        defer { unsetenv("ZDOTDIR") }
+        let first = try launch(server)
+        await eventually("the launch window") { !first.windowsForTesting.isEmpty }
+        let c = try XCTUnwrap(first.windowsForTesting.first)
+        let surface = try XCTUnwrap(c.anyTerminalSurface)
+        await eventually("the shell's prompt") { self.promptRows(surface) >= 1 && !surface.isBusy }
+        surface.submit()
+        await eventually("a second prompt") { self.promptRows(surface) >= 2 && !surface.isBusy }
+        let livePrompts = promptRows(surface)
+        let startedFound = try await liveTerminals(of: c)
+        let started = try XCTUnwrap(startedFound.first)
+        await quit(first)
+
+        let (_, restored) = try await relaunch()
+        let shown = try XCTUnwrap(restored.anyTerminalSurface)
+        await eventually("the reattached prompts") { self.promptRows(shown) >= livePrompts }
+
+        XCTAssertEqual(promptRows(shown), livePrompts, "the reattached screen lost its prompt rows")
+        XCTAssertFalse(shown.isBusy, "a shell at its prompt reads busy after a reattach")
+        let live = try await liveTerminals(of: restored)
+        XCTAssertEqual(live.map(\.address), [started.address])
+    }
+
+    func test_aPaneWhoseTerminalIsGone_startsAFreshShellInItsSavedFolder_withItsToken() async throws {
+        let first = try launch(server)
+        await eventually("the launch window") { !first.windowsForTesting.isEmpty }
+        let c = try XCTUnwrap(first.windowsForTesting.first)
+        await eventually("the pane's terminal") { try await liveTerminals(of: c).count == 1 }
+        let goneFound = try await liveTerminals(of: c)
+        let gone = try XCTUnwrap(goneFound.first)
+        let token = try firstPane(of: c).token
+        let keys = workspaceKeys(c)
+        await quit(first)
+        try await probe.connect()
+        _ = try await probe.kill(gone.address)
+        await eventually("the killed terminal to end") { try await liveTerminals(in: keys).isEmpty }
+
+        let (_, restored) = try await relaunch()
+        await eventually("a fresh terminal") { try await liveTerminals(of: restored).count == 1 }
+
+        let freshFound = try await liveTerminals(of: restored)
+        let fresh = try XCTUnwrap(freshFound.first)
+        XCTAssertNotEqual(fresh.address, gone.address)
+        XCTAssertEqual(fresh.cwd, gone.cwd, "the fresh shell did not start in the saved folder")
+        XCTAssertEqual(try firstPane(of: restored).token, token)
     }
 }

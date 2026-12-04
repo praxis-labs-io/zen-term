@@ -14,7 +14,7 @@ struct LayoutDocument: Codable, Equatable, Sendable {
         let name: String?
         let pinnedName: String?
         let worktree: Worktree?
-        let tabs: [Tab]
+        var tabs: [Tab]
     }
 
     struct Worktree: Codable, Equatable, Sendable {
@@ -24,11 +24,29 @@ struct LayoutDocument: Codable, Equatable, Sendable {
     }
 
     struct Tab: Codable, Equatable, Sendable {
+        var key: UUID?
         let name: String?
-        let panes: Pane
-        let drawers: Drawers
-        let floats: [Float]
+        var panes: Pane
+        var drawers: Drawers
+        var floats: [Float]
         var recipe: Recipe?
+
+        var terminals: [Terminal] {
+            panes.terminals + [drawers.bottom, drawers.right].compactMap { $0 } + floats.map(\.pane)
+        }
+
+        func mapTerminals(_ transform: (Terminal) -> Terminal) -> Tab {
+            var tab = self
+            tab.panes = panes.mapTerminals(transform)
+            tab.drawers.bottom = drawers.bottom.map(transform)
+            tab.drawers.right = drawers.right.map(transform)
+            tab.floats = floats.map { float in
+                var float = float
+                float.pane = transform(float.pane)
+                return float
+            }
+            return tab
+        }
     }
 
     // The configured tab a tab was built from, and the pane, in tree order, its main command runs in.
@@ -38,18 +56,20 @@ struct LayoutDocument: Codable, Equatable, Sendable {
     }
 
     struct Drawers: Codable, Equatable, Sendable {
-        let bottom: Terminal?
-        let right: Terminal?
+        var bottom: Terminal?
+        var right: Terminal?
     }
 
     struct Float: Codable, Equatable, Sendable {
         let name: String?
-        let pane: Terminal
+        var pane: Terminal
     }
 
+    // `pane` is the pane's `$ZEN_PANE` token.
     struct Terminal: Codable, Equatable, Sendable {
         let cwd: String?
-        let terminal: String?
+        var terminal: String?
+        var pane: Int?
     }
 
     enum Axis: String, Codable, Sendable {
@@ -151,6 +171,21 @@ extension LayoutDocument.Pane: Codable {
             try container.encode(terminal, forKey: .leaf)
         case .split(let axis, let ratio, let a, let b):
             try container.encode(Split(axis: axis, ratio: ratio, a: a, b: b), forKey: .split)
+        }
+    }
+
+    func mapTerminals(_ transform: (LayoutDocument.Terminal) -> LayoutDocument.Terminal) -> LayoutDocument.Pane {
+        switch self {
+        case .leaf(let terminal): return .leaf(transform(terminal))
+        case .split(let axis, let ratio, let a, let b):
+            return .split(axis: axis, ratio: ratio, a: a.mapTerminals(transform), b: b.mapTerminals(transform))
+        }
+    }
+
+    var terminals: [LayoutDocument.Terminal] {
+        switch self {
+        case .leaf(let terminal): return [terminal]
+        case .split(_, _, let a, let b): return a.terminals + b.terminals
         }
     }
 
