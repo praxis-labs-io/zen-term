@@ -1,4 +1,5 @@
 import AppKit
+import ControlProtocol
 import ServerKit
 import TerminalKit
 import XCTest
@@ -49,6 +50,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
 
     override func tearDownWithError() throws {
         for c in controllers + delegates.flatMap(\.windowsForTesting) {
+            c.paneWaits.pending.forEach { $0.cancel() }
             c.windowWillClose(Notification(name: NSWindow.willCloseNotification))
         }
         controllers = []
@@ -506,5 +508,55 @@ final class ServerTerminalWindowTests: WindowTestCase {
         XCTAssertNotEqual(
             second.address(of: surface), shown.address, "the second instance took the first one's terminal")
         XCTAssertFalse(second.isShowing(shown.address))
+    }
+
+    private func shellAtPrompt() async throws -> (window: WindowController, surface: TerminalSurface, token: Int) {
+        let c = window()
+        let surface = try XCTUnwrap(c.anyTerminalSurface)
+        await eventually("the shell's prompt") {
+            (surface.foregroundProcessGroupID.map { ForegroundGroup.isShell($0) } ?? false)
+                && !(surface.activeScreenText ?? "").allSatisfy(\.isWhitespace)
+        }
+        let token = try XCTUnwrap(c.listing().workspaces.first?.tabs.first?.panes.first?.token)
+        return (c, surface, token)
+    }
+
+    private func waitResult(
+        of request: ControlRequest, in c: WindowController, after act: () -> Void = {}
+    ) async throws -> WaitResult {
+        var reply: ControlReply?
+        ControlResponder(windows: { [c] }, keyWindow: { c }, paneWaits: c.paneWaits).respond(to: request) {
+            reply = $0
+        }
+        act()
+        await eventually("the wait to answer", timeout: 8) { reply != nil }
+        return try XCTUnwrap(try XCTUnwrap(reply).get() as? WaitResult)
+    }
+
+    func test_aWaitOnAJobShorterThanTheForegroundPollAnswersItsExit() async throws {
+        let (c, surface, token) = try await shellAtPrompt()
+
+        let result = try await waitResult(
+            of: ControlRequest(id: 1, cmd: .paneWait, args: ControlArgs(pane: .token(token), timeout: 5)), in: c
+        ) {
+            surface.paste("(exit 3)")
+            surface.submit()
+        }
+
+        XCTAssertEqual(result.reason, .exited)
+        XCTAssertEqual(result.exitCode, 3)
+    }
+
+    func test_aRunWaitOnAShortCommandAnswersItsExit() async throws {
+        let (c, _, caller) = try await shellAtPrompt()
+
+        let result = try await waitResult(
+            of: ControlRequest(
+                id: 1, cmd: .paneRun, args: ControlArgs(cmd: "exit 3", timeout: 5, wait: true),
+                caller: ControlCaller(pane: caller, cwd: FileManager.default.temporaryDirectory.path)),
+            in: c)
+
+        XCTAssertEqual(result.reason, .exited)
+        XCTAssertEqual(result.exitCode, 3)
     }
 }
