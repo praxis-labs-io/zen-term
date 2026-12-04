@@ -398,8 +398,8 @@
 #   focus_sidebar       (no default binding; ⌘⌥← past the leftmost pane gets there too)
 #   peek_sidebar        (shows a collapsed sidebar over the panes, as resting at the left
 #                        edge does, and leaves the keyboard in the pane. Press again or
-#                        click outside it to put it away. While the sidebar is docked,
-#                        the shortcut goes to the program in the pane)
+#                        click outside it to put it away. While the sidebar is docked or
+#                        a float is open, the shortcut goes to the program in front)
 #   toggle_scroll_mode  toggle_search
 #   scroll_to_top  scroll_to_bottom  scroll_page_up  scroll_page_down
 #   jump_to_previous_prompt  jump_to_next_prompt  scroll_to_selection

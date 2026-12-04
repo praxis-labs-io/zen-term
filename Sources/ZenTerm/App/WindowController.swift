@@ -411,7 +411,7 @@ final class WindowController: NSObject {
 
     var isSidebarFocused: Bool { sidebar.hasFocus }
 
-    private var canPeekSidebar: Bool { sidebar.isRevealed || !sidebar.edgeReveal.isSuppressed() }
+    private var canPeekSidebar: Bool { !sidebar.edgeReveal.isSuppressed() }
 
     private var activeFloatName: String? {
         floats.activeID.flatMap(ToolFloatCatalog.byID)

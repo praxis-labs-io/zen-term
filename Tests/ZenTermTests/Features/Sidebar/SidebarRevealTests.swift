@@ -867,6 +867,24 @@ final class SidebarRevealTests: WindowTestCase {
         XCTAssertFalse(controller.sidebarForTesting.isRevealed)
     }
 
+    func test_peekSidebarChord_goesToTheProgramInFront_onceAFloatOrModalSuppressesThePeek() throws {
+        let controller = try makeCollapsedController()
+        var suppressed = false
+        controller.sidebarForTesting.edgeReveal.isSuppressed = { suppressed }
+        try pressPeekSidebar(in: controller)
+        XCTAssertTrue(controller.sidebarForTesting.isRevealed, "premise: the chord floated the card")
+        suppressed = true
+        let keys = KeyInterceptor()
+        keys.setKeymap(KeymapDefaults.map)
+        keys.passThroughGuard = { chord, action in
+            controller.passesThrough(chord, as: action, firstResponder: controller.window.firstResponder)
+        }
+
+        let route = keys.resolve(Chord(command: true, key: "s"))
+
+        XCTAssertEqual(route, .deferToTerminal, "a float over a peeked card lost ⌘S to the peek")
+    }
+
     // The real suppression reads the key window and the mouse buttons, which the desktop flips mid-suite.
     private func makePeekableController() throws -> WindowController {
         let controller = try makeCollapsedController()
