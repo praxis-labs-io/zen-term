@@ -3,9 +3,35 @@ import AppKit
 /// Owners close it from `viewDidMoveToWindow`: the card lives on the content view and outlives a torn-out ancestor.
 @MainActor
 final class ListPopover {
+    @MainActor
     struct Row {
         let view: NSView
         let height: CGFloat
+
+        static func separator() -> Row {
+            let host = NSView()
+            let line = Divider()
+            host.addSubview(line)
+            NSLayoutConstraint.activate([
+                line.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+                line.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+                line.centerYAnchor.constraint(equalTo: host.centerYAnchor),
+            ])
+            return Row(view: host, height: ChromeMetrics.Spacing.s6)
+        }
+
+        static func header(_ text: String) -> Row {
+            let label = SectionCaption(text)
+            let host = NSView()
+            host.translatesAutoresizingMaskIntoConstraints = false
+            host.addSubview(label)
+            NSLayoutConstraint.activate([
+                label.leadingAnchor.constraint(
+                    equalTo: host.leadingAnchor, constant: ChromeMetrics.Spacing.controlInset),
+                label.centerYAnchor.constraint(equalTo: host.centerYAnchor),
+            ])
+            return Row(view: host, height: ChromeMetrics.Height.xs)
+        }
     }
 
     private struct Press: Sendable {
