@@ -1,6 +1,5 @@
 import AppKit
 import ControlProtocol
-import ServerKit
 import ServerTestSupport
 import TerminalKit
 import XCTest
@@ -649,16 +648,10 @@ final class ControlWorktreeTests: WindowTestCase {
         let root = try TestServerRoot()
         WorktreeServerSessions.environmentOverrideForTesting = ProcessInfo.processInfo.environment
             .merging(root.endpoint.environment) { $1 }
-        var session: String?
         var program: Process?
         let end = {
             program?.terminate()
             WorktreeServerSessions.environmentOverrideForTesting = nil
-            if let session {
-                try? ServerEndpoint(
-                    executable: TestServerRoot.executable, session: session, environment: root.endpoint.environment
-                ).stop()
-            }
             root.end()
         }
         do {
@@ -672,7 +665,6 @@ final class ControlWorktreeTests: WindowTestCase {
                 at: binary.deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.createSymbolicLink(at: binary, withDestinationURL: TestServerRoot.executable)
             let name = try XCTUnwrap(WorktreeServerSessions.session(of: build.resolvingSymlinksInPath()))
-            session = name
             let start = Process()
             start.executableURL = binary
             start.arguments = ["server", "start"]

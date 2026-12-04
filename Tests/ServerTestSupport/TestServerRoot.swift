@@ -51,14 +51,15 @@ public final class TestServerRoot {
         return server
     }
 
-    /// Closes every `terminalServer()`, stops the session's server and removes the root. Close any other connection
-    /// to it first, or that one starts it again.
+    /// Closes every `terminalServer()`, stops every session kept under the root and removes it. Close any other
+    /// connection to it first, or that one starts it again.
     @MainActor
     public func end() {
         servers.forEach { $0.close() }
         servers = []
-        try? endpoint.stop()
-        try? FileManager.default.removeItem(at: url)
+        if Self.stopSessions(at: url, executable: endpoint.executable) {
+            try? FileManager.default.removeItem(at: url)
+        }
     }
 
     /// Every zenterm-server process with a file open under the root.
@@ -86,8 +87,12 @@ public final class TestServerRoot {
     }
 
     static func endpoint(at root: URL, tag: String, executable: URL) -> ServerEndpoint {
+        endpoint(at: root, session: "t\(tag)", executable: executable)
+    }
+
+    static func endpoint(at root: URL, session: String, executable: URL) -> ServerEndpoint {
         ServerEndpoint(
-            executable: executable, session: "t\(tag)",
+            executable: executable, session: session,
             environment: [
                 "XDG_STATE_HOME": root.appendingPathComponent("s").path,
                 "XDG_CONFIG_HOME": root.appendingPathComponent("c").path,
@@ -108,9 +113,19 @@ public final class TestServerRoot {
             let recorded = fields.dropFirst().first.map { URL(fileURLWithPath: $0) }
             let binary =
                 recorded.flatMap { FileManager.default.isExecutableFile(atPath: $0.path) ? $0 : nil } ?? executable
-            let stopped = try? endpoint(at: root, tag: String(name.dropFirst(prefix.count)), executable: binary).stop()
-            guard stopped != nil else { continue }
+            guard stopSessions(at: root, executable: binary) else { continue }
             try? FileManager.default.removeItem(at: root)
         }
+    }
+
+    // Every session a test started under the root, its own and any other, such as a worktree build's.
+    static func stopSessions(at root: URL, executable: URL) -> Bool {
+        let tag = String(root.lastPathComponent.dropFirst(prefix.count))
+        let kept = root.appendingPathComponent("s/zenterm-server")
+        let sessions = Set(((try? FileManager.default.contentsOfDirectory(atPath: kept.path)) ?? []) + ["t\(tag)"])
+        let stopped = sessions.sorted().map { session in
+            (try? endpoint(at: root, session: session, executable: executable).stop()) != nil
+        }
+        return !stopped.contains(false)
     }
 }

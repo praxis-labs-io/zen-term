@@ -25,15 +25,17 @@ final class TestServerRootSweepTests: XCTestCase {
         let unowned = try TestServerRoot(in: parent, owner: try deadPID())
         roots.append(unowned)
         try FileManager.default.removeItem(at: unowned.url.appendingPathComponent(TestServerRoot.ownerFile))
-        for root in roots {
-            let connection = ServerConnection(endpoint: root.endpoint)
+        let other = TestServerRoot.endpoint(
+            at: abandoned.url, session: "build-0000", executable: TestServerRoot.executable)
+        for endpoint in roots.map(\.endpoint) + [other] {
+            let connection = ServerConnection(endpoint: endpoint)
             try await connection.connect()
             connection.close()
         }
 
         TestServerRoot.sweepAbandoned(in: parent)
 
-        XCTAssertEqual(abandoned.serverProcesses(), [], "the dead owner's server is still running")
+        XCTAssertEqual(abandoned.serverProcesses(), [], "a server of the dead owner's root is still running")
         XCTAssertFalse(
             FileManager.default.fileExists(atPath: abandoned.url.path), "the dead owner's root is still there")
         XCTAssertFalse(live.serverProcesses().isEmpty, "the sweep stopped a live owner's server")
