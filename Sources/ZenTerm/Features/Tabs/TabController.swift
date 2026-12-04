@@ -616,13 +616,16 @@ final class TabController: NSObject {
     private func makeDrawerPanel(edge: DrawerEdge, surface: TerminalSurface, id: SurfaceID) -> PanelHostView {
         let header = PaneHeader(
             content: drawerContent(surface, id: id),
-            controls: [.focusMode, .close],
-            pinned: PaneHeader.PinnedControl(
-                symbol: edge.symbol, label: "Hide Drawer", chord: edge.toggleChord,
-                onClick: { [weak self] in self?.hideDrawer(edge) }),
+            controls: [edge == .bottom ? .hideBottomDrawer : .hideRightDrawer, .focusMode, .close],
             onControl: { [weak self] control in
-                self?.focusDrawer(edge)
-                control.chord.map { self?.onHeaderControl?($0) }
+                guard let self else { return }
+                switch control {
+                case .hideBottomDrawer, .hideRightDrawer:
+                    guard edge == .bottom ? isBottomOpen : isRightOpen else { return }
+                default:
+                    focusDrawer(edge)
+                }
+                control.chord.map { self.onHeaderControl?($0) }
             })
         let panel = PanelHostView(
             content: surface.view,
@@ -630,13 +633,6 @@ final class TabController: NSObject {
             onFocusRequest: { [weak self] in self?.focusDrawer(edge) })
         panel.translatesAutoresizingMaskIntoConstraints = false
         return panel
-    }
-
-    private func hideDrawer(_ edge: DrawerEdge) {
-        switch edge {
-        case .bottom: if isBottomOpen { toggleBottomDrawer() }
-        case .right: if isRightOpen { toggleRightDrawer() }
-        }
     }
 
     private func drawerContent(_ surface: TerminalSurface, id: SurfaceID) -> PaneHeader.Content {

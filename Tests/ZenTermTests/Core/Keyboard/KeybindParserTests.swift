@@ -13,7 +13,7 @@ final class KeybindParserTests: XCTestCase {
             .splitVertical, .splitHorizontal, .navLeft, .navRight, .navUp, .navDown,
             .closePane, .closeTab, .closeWindow, .newTab, .newWindow, .prevTab, .nextTab,
             .resizeLeft, .resizeRight, .resizeUp, .resizeDown,
-            .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .fillScreen, .toggleSidebar,
+            .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .fillScreen, .toggleSidebar, .peekSidebar,
             .toggleRepoPicker, .createWorktree, .toggleCommandPalette, .openSettings,
             .reloadConfig, .checkForUpdates,
             .reportIssue, .toggleScrollMode, .toggleSearch,

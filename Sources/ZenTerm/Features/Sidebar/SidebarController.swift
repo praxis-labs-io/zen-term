@@ -43,6 +43,7 @@ final class SidebarController {
     private(set) var isDocked = SidebarController.lastChoiceIsDocked
     private(set) var isRevealed = false
     private var revealHoldsFocus = false
+    private var isPeekHeld = false
     private var edgeLeading: NSLayoutConstraint?
     private var canvasOffset: NSLayoutConstraint?
     private var leadWidth: NSLayoutConstraint?
@@ -343,6 +344,7 @@ final class SidebarController {
         guard !isDocked, !isRevealed, !isSliding, columnLeading != nil, columnBottom != nil else { return }
         isRevealed = true
         revealHoldsFocus = takingFocus
+        isPeekHeld = false
         revealID &+= 1
         let id = revealID
         applyRevealInsets()
@@ -374,6 +376,13 @@ final class SidebarController {
         if isRevealed { hideReveal() } else { reveal(takingFocus: true) }
     }
 
+    // The keyboard opened it, so the pointer wandering off is no reason to put it away.
+    func togglePeek() {
+        guard !isRevealed else { return hideReveal() }
+        reveal()
+        isPeekHeld = isRevealed
+    }
+
     func hideReveal(restoringFocus: Bool = true) {
         guard isRevealed, let columnLeading, let columnBottom else { return }
         let handBackFocus = restoringFocus && view.hasFocus
@@ -400,7 +409,7 @@ final class SidebarController {
     var isHoverCovered: Bool { view.isHoverCovered }
 
     private func isRevealPinned() -> Bool {
-        view.hasFocus || view.isHoverCovered || isPinnedExternally()
+        view.hasFocus || view.isHoverCovered || isPeekHeld || isPinnedExternally()
     }
 
     var isPinnedExternally: () -> Bool = { false }

@@ -549,7 +549,8 @@ its `TabController`s and their titles. `TabController` owns one tab: a
   and `isDocked` never moves, so the reveal is not a dock. Exit direction decides: running
   off the window's own edge is reaching for the card and keeps it, while leaving past it or
   through the top or bottom hides it. It is pinned by focus in the card, an open row menu or
-  confirm, and suppressed by a modal, a tool float, a window that is not key, or a held
+  confirm, or `peek_sidebar` having opened it (`SidebarController.togglePeek`, the same
+  `reveal()` without the keyboard), and suppressed by a modal, a tool float, a window that is not key, or a held
   mouse button. Suppression has to be explicit because tracking is geometric, not
   hit-tested.
   **Two toggles exist.** The card carries one and the window keeps one for the collapsed

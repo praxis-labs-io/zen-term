@@ -33,6 +33,7 @@ extension KeyInterceptor.ReservedChord {
         case .fillScreen: return "fill_screen"
         case .toggleSidebar: return "toggle_sidebar"
         case .focusSidebar: return "focus_sidebar"
+        case .peekSidebar: return "peek_sidebar"
         case .toggleToolFloat(let id): return "toggle_float:\(id)"
         case .toggleRepoPicker: return "toggle_workspace_picker"
         case .newWorkspace: return "new_workspace"
@@ -93,7 +94,7 @@ extension KeyInterceptor.ReservedChord {
             .newTab, .newWindow, .selectTab,
             .prevTab, .nextTab, .moveTabLeft, .moveTabRight, .renameTab,
             .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .fillScreen, .toggleSidebar, .focusSidebar,
-            .prevPane, .nextPane,
+            .peekSidebar, .prevPane, .nextPane,
             .toggleToolFloat, .toggleRepoPicker, .newWorkspace, .createWorktree, .removeWorktree,
             .toggleCommandPalette,
             .openSettings,
@@ -115,7 +116,8 @@ extension KeyInterceptor.ReservedChord {
         case .toggleRepoPicker, .toggleCommandPalette, .openSettings,
             .selectWorkspace, .prevWorkspace, .nextWorkspace, .closeWindow,
             .newWindow, .reloadConfig, .checkForUpdates, .increaseFontSize, .decreaseFontSize, .resetFontSize,
-            .toggleSidebar, .focusSidebar, .dismissToast, .dismissAllToasts, .nextWaitingAgent, .fillScreen,
+            .toggleSidebar, .focusSidebar, .peekSidebar, .dismissToast, .dismissAllToasts, .nextWaitingAgent,
+            .fillScreen,
             .newWorkspace, .toggleAgentPicker, .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish,
             .keepAwakeForOneHour, .keepAwakeWithDisplay:
             return true
@@ -151,7 +153,7 @@ extension KeyInterceptor.ReservedChord {
             .resizeLeft, .resizeRight, .resizeUp, .resizeDown,
             .newTab, .newWindow, .prevTab, .nextTab, .selectTab,
             .moveTabLeft, .moveTabRight, .renameTab,
-            .fillScreen, .toggleSidebar, .focusSidebar, .toggleBottomDrawer, .toggleRightDrawer,
+            .fillScreen, .toggleSidebar, .focusSidebar, .peekSidebar, .toggleBottomDrawer, .toggleRightDrawer,
             .toggleRepoPicker, .newWorkspace, .createWorktree, .removeWorktree, .toggleCommandPalette, .newTool,
             .openSettings,
             .dismissToast, .dismissAllToasts,
@@ -193,6 +195,7 @@ extension KeyInterceptor.ReservedChord {
         case "fill_screen": self = .fillScreen
         case "toggle_sidebar": self = .toggleSidebar
         case "focus_sidebar": self = .focusSidebar
+        case "peek_sidebar": self = .peekSidebar
         case "toggle_workspace_picker": self = .toggleRepoPicker
         case "toggle_repo_picker": self = .toggleRepoPicker
         case "new_workspace": self = .newWorkspace
@@ -263,6 +266,7 @@ extension KeyInterceptor.ReservedChord {
             .newTab, .newWindow, .closeTab, .closeWindow, .prevTab, .nextTab,
             .moveTabLeft, .moveTabRight, .renameTab,
             .toggleSidebar, .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .fillScreen, .focusSidebar,
+            .peekSidebar,
             .toggleScrollMode, .toggleSearch,
             .scrollToTop, .scrollToBottom, .scrollPageUp, .scrollPageDown,
             .jumpToPreviousPrompt, .jumpToNextPrompt, .scrollToSelection, .searchSelection, .findNext, .findPrevious,
@@ -319,6 +323,7 @@ enum KeymapDefaults {
         map[Chord(command: true, key: "⏎")] = .fillScreen
         map[Chord(command: true, shift: true, key: "⏎")] = .toggleZoom
         map[Chord(command: true, control: true, key: "s")] = .toggleSidebar
+        map[Chord(command: true, key: "s")] = .peekSidebar
 
         map[Chord(command: true, key: "f")] = .toggleSearch
 
