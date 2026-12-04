@@ -79,6 +79,8 @@ BUILD="${BUILD_OVERRIDE:-$(git rev-list --count HEAD 2>/dev/null || echo 0)}"
 APP="$DEST/$APP_BASENAME"
 BIN=".build/release/ZenTerm"
 ZEN_BIN=".build/release/zen"
+SERVER_APP="Server/ZenTerm Server.app"
+SERVER_SRC="vendor/zen-server"
 
 # SwiftPM resource bundles (brand SVGs, ghostty runtime resources). They ride in
 # Contents/Resources, which is Bundle.main.resourceURL at runtime: the location
@@ -207,6 +209,15 @@ ditto "$FRAMEWORK" "$STAGE/Contents/Frameworks/Sparkle.framework"
 SPARKLE="$STAGE/Contents/Frameworks/Sparkle.framework"
 rm -rf "$SPARKLE/Versions/B/XPCServices" "$SPARKLE/XPCServices"
 
+# ZenTerm Server rides where SMAppService looks for a login item, signed below under ZenTerm's identity.
+[[ -d "$SERVER_APP" ]] || {
+    echo "✗ $SERVER_APP missing: build it with bin/build-zenterm-server" >&2
+    exit 1
+}
+mkdir -p "$STAGE/Contents/Library/LoginItems"
+ditto "$SERVER_APP" "$STAGE/Contents/Library/LoginItems/ZenTerm Server.app"
+BUNDLED_SERVER="$STAGE/Contents/Library/LoginItems/ZenTerm Server.app"
+
 # Dev omits every Sparkle key: with no feed the updater never checks, which is
 # correct. A dev build is replaced by re-running this script, not by an update.
 # The framework is still embedded and signed below; only the feed config differs.
@@ -250,16 +261,15 @@ ${SPARKLE_KEYS}
 </plist>
 PLIST
 
-# Sign inside-out: the embedded Sparkle.framework is the first nested code this app has
-# carried, so its helper tool, updater app, and the framework itself must each be signed before the
-# outer app: the outer signature seals them, and bin/release's `codesign --verify --strict --deep`
-# now genuinely exercises all of it. GhosttyKit stays a static library linked into the executable,
+# Sign inside-out: Sparkle's helper tool, updater app and framework, zen, and ZenTerm Server's
+# executable and bundle must each be signed before the outer app: the outer signature seals them,
+# and bin/release's `codesign --verify --strict --deep` exercises all of it. GhosttyKit stays a static library linked into the executable,
 # and the SwiftPM .bundles are code-free resources sealed by the outer signature. Hardened runtime +
 # secure timestamp only on the Developer ID path; ad-hoc gets neither (it can't timestamp) but still
 # must sign the nested Mach-O, or the daily-driver build won't launch on arm64.
 SIGN=(codesign --force --sign "$IDENTITY")
 if [[ "$IDENTITY" == "-" ]]; then
-    echo "▸ Ad-hoc signing (nested Sparkle and zen, then the app)"
+    echo "▸ Ad-hoc signing (nested Sparkle, zen and ZenTerm Server, then the app)"
 else
     echo "▸ Signing with hardened runtime: $IDENTITY"
     SIGN+=(--options runtime --timestamp)
@@ -268,6 +278,9 @@ fi
 "${SIGN[@]}" "$SPARKLE/Versions/B/Updater.app"
 "${SIGN[@]}" "$SPARKLE"
 "${SIGN[@]}" --identifier "$BUNDLE_ID.zen" "$STAGE/Contents/MacOS/zen"
+SERVER_SIGN=("${SIGN[@]}" --entitlements "$SERVER_SRC/distribution/macos-entitlements.plist" --identifier com.drucial.ZenTerm.Server)
+"${SERVER_SIGN[@]}" "$BUNDLED_SERVER/Contents/MacOS/zenterm-server"
+"${SERVER_SIGN[@]}" "$BUNDLED_SERVER"
 
 # Pane programs run with this app as their responsible process, so TCC checks the mic entitlement here.
 SIGN_WORK="$(mktemp -d -t zenterm-package-app)"

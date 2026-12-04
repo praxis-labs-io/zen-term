@@ -32,6 +32,17 @@ digest in that integration's `shipped-digests.txt`, that is the user's edit, so 
 first. Each setup stamps its integration with the `CFBundleVersion` that wrote the files, so
 an older build leaves a newer build's untouched copies alone.
 
+## ZenTerm Server ships inside the app
+
+`bin/package-app` copies `Server/ZenTerm Server.app` to
+`Contents/Library/LoginItems/ZenTerm Server.app`, where `SMAppService` finds a login item.
+It signs the server's executable and then its bundle as `com.drucial.ZenTerm.Server`, with
+zen-server's `distribution/macos-entitlements.plist`, after `zen` and before the outer app.
+On the Developer ID path both carry the hardened runtime and a timestamp, so the app's
+notarization covers the server. zen-server's `scripts/zenterm-server` compiles in
+ZenTerm's Developer ID team, which the server checks an installed bundle against, and an
+empty releases URL, so the bundled server refuses `update`.
+
 ## The app declares microphone access
 
 `bin/package-app` signs the outer app with the `com.apple.security.device.audio-input`
