@@ -1,0 +1,409 @@
+diff --git i/include/ghostty.h w/include/ghostty.h
+index 9a12b9cad..cd2159558 100644
+--- i/include/ghostty.h
++++ w/include/ghostty.h
+@@ -505,6 +505,15 @@ typedef enum {
+   GHOSTTY_SURFACE_CONTEXT_SPLIT = 2,
+ } ghostty_surface_context_e;
+ 
++typedef void (*ghostty_external_io_write_cb)(void*, const uint8_t*, size_t);
++typedef void (*ghostty_external_io_resize_cb)(void*, uint16_t, uint16_t, uint32_t, uint32_t);
++
++typedef struct {
++  void* userdata;
++  ghostty_external_io_write_cb write;
++  ghostty_external_io_resize_cb resize;
++} ghostty_external_io_s;
++
+ typedef struct {
+   ghostty_platform_e platform_tag;
+   ghostty_platform_u platform;
+@@ -518,6 +527,7 @@ typedef struct {
+   const char* initial_input;
+   bool wait_after_command;
+   ghostty_surface_context_e context;
++  const ghostty_external_io_s* external_io;
+ } ghostty_surface_config_s;
+ 
+ typedef struct {
+@@ -1178,6 +1188,9 @@ GHOSTTY_API ghostty_surface_config_s ghostty_surface_config_new();
+ GHOSTTY_API ghostty_surface_t ghostty_surface_new(ghostty_app_t,
+                                                      const ghostty_surface_config_s*);
+ GHOSTTY_API void ghostty_surface_free(ghostty_surface_t);
++GHOSTTY_API void ghostty_surface_external_output(ghostty_surface_t,
++                                                 const uint8_t*,
++                                                 size_t);
+ GHOSTTY_API void* ghostty_surface_userdata(ghostty_surface_t);
+ GHOSTTY_API ghostty_app_t ghostty_surface_app(ghostty_surface_t);
+ GHOSTTY_API ghostty_surface_config_s ghostty_surface_inherited_config(ghostty_surface_t, ghostty_surface_context_e);
+diff --git i/src/Surface.zig w/src/Surface.zig
+index 369bb2399..c47e2b7d3 100644
+--- i/src/Surface.zig
++++ w/src/Surface.zig
+@@ -685,7 +685,15 @@ pub fn init(
+         };
+ 
+         // Initialize our IO backend
+-        var io_exec = try termio.Exec.init(alloc, .{
++        const external_io: ?termio.External.Config = if (@hasDecl(apprt.runtime.Surface, "externalIo"))
++            rt_surface.externalIo()
++        else
++            null;
++        var io_backend: termio.Backend = if (external_io) |external| backend: {
++            var unused_env = env;
++            unused_env.deinit();
++            break :backend .{ .external = .init(external) };
++        } else .{ .exec = try termio.Exec.init(alloc, .{
+             .command = command,
+             .env = env,
+             .env_override = config.env,
+@@ -697,8 +705,8 @@ pub fn init(
+             .term = config.term,
+             .rt_pre_exec_info = .init(config),
+             .rt_post_fork_info = .init(config),
+-        });
+-        errdefer io_exec.deinit();
++        }) };
++        errdefer io_backend.deinit();
+ 
+         // Initialize our IO mailbox
+         var io_mailbox = try termio.Mailbox.initSPSC(alloc);
+@@ -712,7 +720,7 @@ pub fn init(
+             .size = size,
+             .full_config = config,
+             .config = io_config,
+-            .backend = .{ .exec = io_exec },
++            .backend = io_backend,
+             .mailbox = io_mailbox,
+             .renderer_state = &self.renderer_state,
+             .renderer_wakeup = render_thread.wakeup,
+@@ -1386,6 +1394,7 @@ fn childExitedAbnormally(
+     // Build up our command for the error message
+     const command = try std.mem.join(alloc, " ", switch (self.io.backend) {
+         .exec => |*exec| exec.subprocess.args,
++        .external => &.{},
+     });
+     const runtime_str = try alloc.print("{d} ms", .{info.runtime_ms});
+ 
+diff --git i/src/apprt/embedded.zig w/src/apprt/embedded.zig
+index 697f0a786..9424aa4e1 100644
+--- i/src/apprt/embedded.zig
++++ w/src/apprt/embedded.zig
+@@ -16,6 +16,7 @@ const input = @import("../input.zig");
+ const internal_os = @import("../os/main.zig");
+ const renderer = @import("../renderer.zig");
+ const terminal = @import("../terminal/main.zig");
++const termio = @import("../termio.zig");
+ const CoreApp = @import("../App.zig");
+ const CoreInspector = @import("../inspector/main.zig").Inspector;
+ const CoreSurface = @import("../Surface.zig");
+@@ -458,6 +459,9 @@ pub const Surface = struct {
+     /// that getTitle works without the implementer needing to save it.
+     title: ?[:0]const u8 = null,
+ 
++    /// The external IO callbacks this surface was created with, if any.
++    external_io: ?termio.External.Config = null,
++
+     /// Surface initialization options.
+     pub const Options = extern struct {
+         /// The platform that this surface is being initialized for and
+@@ -499,6 +503,10 @@ pub const Surface = struct {
+ 
+         /// Context for the new surface
+         context: apprt.surface.NewSurfaceContext = .window,
++
++        /// When set, the surface runs no command: the host pushes output
++        /// with ghostty_surface_external_output and receives writes and resizes.
++        external_io: ?*const termio.External.Config = null,
+     };
+ 
+     pub fn init(self: *Surface, app: *App, opts: Options) !void {
+@@ -513,6 +521,7 @@ pub const Surface = struct {
+             },
+             .size = .{ .width = 800, .height = 600 },
+             .cursor_pos = .{ .x = -1, .y = -1 },
++            .external_io = if (opts.external_io) |v| v.* else null,
+         };
+ 
+         // Add ourselves to the list of surfaces on the app.
+@@ -1212,6 +1221,10 @@ pub const Surface = struct {
+         };
+     }
+ 
++    pub fn externalIo(self: *const Surface) ?termio.External.Config {
++        return self.external_io;
++    }
++
+     pub fn defaultTermioEnv(self: *const Surface) !std.process.Environ.Map {
+         _ = self;
+         var env = try global.environMap();
+@@ -1860,6 +1873,17 @@ pub const CAPI = struct {
+         ptr.app.closeSurface(ptr);
+     }
+ 
++    /// Feeds program output to a surface created with external_io. Safe from
++    /// any thread; the host must stop calling it before ghostty_surface_free.
++    export fn ghostty_surface_external_output(
++        surface: *Surface,
++        ptr: [*]const u8,
++        len: usize,
++    ) void {
++        if (surface.external_io == null) return;
++        surface.core_surface.io.processOutput(ptr[0..len]);
++    }
++
+     /// Returns the userdata associated with the surface.
+     export fn ghostty_surface_userdata(surface: *Surface) ?*anyopaque {
+         return surface.userdata;
+diff --git i/src/termio.zig w/src/termio.zig
+index b16885109..f0dab45bb 100644
+--- i/src/termio.zig
++++ w/src/termio.zig
+@@ -23,6 +23,7 @@ const message = @import("termio/message.zig");
+ pub const backend = @import("termio/backend.zig");
+ pub const mailbox = @import("termio/mailbox.zig");
+ pub const Exec = @import("termio/Exec.zig");
++pub const External = @import("termio/External.zig");
+ pub const Options = @import("termio/Options.zig");
+ pub const Termio = @import("termio/Termio.zig");
+ pub const Thread = @import("termio/Thread.zig");
+diff --git i/src/termio/External.zig w/src/termio/External.zig
+new file mode 100644
+index 000000000..d182c6555
+--- /dev/null
++++ w/src/termio/External.zig
+@@ -0,0 +1,121 @@
++//! A backend with no pty: the host pushes output in, and writes and resizes go to host callbacks.
++pub const External = @This();
++
++const std = @import("std");
++const Allocator = std.mem.Allocator;
++const renderer = @import("../renderer.zig");
++const terminal = @import("../terminal/main.zig");
++const termio = @import("../termio.zig");
++const ProcessInfo = @import("../pty.zig").ProcessInfo;
++
++/// Called on the IO thread with bytes for the program; the host copies them before returning.
++pub const WriteFn = *const fn (?*anyopaque, [*]const u8, usize) callconv(.c) void;
++
++/// Called on the IO thread with the new grid (columns, rows) and screen (width, height) size.
++pub const ResizeFn = *const fn (?*anyopaque, u16, u16, u32, u32) callconv(.c) void;
++
++pub const Config = extern struct {
++    userdata: ?*anyopaque = null,
++    write: ?WriteFn = null,
++    resize: ?ResizeFn = null,
++};
++
++config: Config,
++
++pub fn init(config: Config) External {
++    return .{ .config = config };
++}
++
++pub fn deinit(self: *External) void {
++    _ = self;
++}
++
++pub fn initTerminal(self: *External, t: *terminal.Terminal) void {
++    _ = self;
++    _ = t;
++}
++
++pub fn threadEnter(
++    self: *External,
++    alloc: Allocator,
++    io: *termio.Termio,
++    td: *termio.Termio.ThreadData,
++) !void {
++    _ = self;
++    _ = alloc;
++    _ = io;
++    td.backend = .{ .external = .{} };
++}
++
++pub fn threadExit(self: *External, td: *termio.Termio.ThreadData) void {
++    _ = self;
++    _ = td;
++}
++
++pub fn focusGained(self: *External, td: *termio.Termio.ThreadData, focused: bool) !void {
++    _ = self;
++    _ = td;
++    _ = focused;
++}
++
++pub fn resize(
++    self: *External,
++    grid_size: renderer.GridSize,
++    screen_size: renderer.ScreenSize,
++) !void {
++    const cb = self.config.resize orelse return;
++    cb(
++        self.config.userdata,
++        @intCast(grid_size.columns),
++        @intCast(grid_size.rows),
++        screen_size.width,
++        screen_size.height,
++    );
++}
++
++pub fn queueWrite(
++    self: *External,
++    alloc: Allocator,
++    td: *termio.Termio.ThreadData,
++    data: []const u8,
++    linefeed: bool,
++) !void {
++    _ = alloc;
++    _ = td;
++    const cb = self.config.write orelse return;
++    if (!linefeed) return cb(self.config.userdata, data.ptr, data.len);
++    var start: usize = 0;
++    for (data, 0..) |ch, i| {
++        if (ch != '\r') continue;
++        cb(self.config.userdata, data[start..].ptr, i + 1 - start);
++        cb(self.config.userdata, "\n", 1);
++        start = i + 1;
++    }
++    if (start < data.len) cb(self.config.userdata, data[start..].ptr, data.len - start);
++}
++
++pub fn childExitedAbnormally(
++    self: *External,
++    gpa: Allocator,
++    t: *terminal.Terminal,
++    exit_code: u32,
++    runtime_ms: u64,
++) !void {
++    _ = self;
++    _ = gpa;
++    _ = t;
++    _ = exit_code;
++    _ = runtime_ms;
++}
++
++pub fn getProcessInfo(self: *External, comptime info: ProcessInfo) ?ProcessInfo.Type(info) {
++    _ = self;
++    return null;
++}
++
++pub const ThreadData = struct {
++    pub fn deinit(self: *ThreadData, alloc: Allocator) void {
++        _ = self;
++        _ = alloc;
++    }
++};
+diff --git i/src/termio/backend.zig w/src/termio/backend.zig
+index c29009acb..14df85e3e 100644
+--- i/src/termio/backend.zig
++++ w/src/termio/backend.zig
+@@ -11,28 +11,34 @@ const ProcessInfo = @import("../pty.zig").ProcessInfo;
+ const WRITE_REQ_PREALLOC = std.math.pow(usize, 2, 5);
+ 
+ /// The kinds of backends.
+-pub const Kind = enum { exec };
++pub const Kind = enum { exec, external };
+ 
+ /// Configuration for the various backend types.
+ pub const Config = union(Kind) {
+     /// Exec uses posix exec to run a command with a pty.
+     exec: termio.Exec.Config,
++
++    /// External takes output from the host and sends writes and resizes to it.
++    external: termio.External.Config,
+ };
+ 
+ /// Backend implementations. A backend is responsible for owning the pty
+ /// behavior and providing read/write capabilities.
+ pub const Backend = union(Kind) {
+     exec: termio.Exec,
++    external: termio.External,
+ 
+     pub fn deinit(self: *Backend) void {
+         switch (self.*) {
+             .exec => |*exec| exec.deinit(),
++            .external => |*external| external.deinit(),
+         }
+     }
+ 
+     pub fn initTerminal(self: *Backend, t: *terminal.Terminal) void {
+         switch (self.*) {
+             .exec => |*exec| exec.initTerminal(t),
++            .external => |*external| external.initTerminal(t),
+         }
+     }
+ 
+@@ -44,12 +50,14 @@ pub const Backend = union(Kind) {
+     ) !void {
+         switch (self.*) {
+             .exec => |*exec| try exec.threadEnter(alloc, io, td),
++            .external => |*external| try external.threadEnter(alloc, io, td),
+         }
+     }
+ 
+     pub fn threadExit(self: *Backend, td: *termio.Termio.ThreadData) void {
+         switch (self.*) {
+             .exec => |*exec| exec.threadExit(td),
++            .external => |*external| external.threadExit(td),
+         }
+     }
+ 
+@@ -60,6 +68,7 @@ pub const Backend = union(Kind) {
+     ) !void {
+         switch (self.*) {
+             .exec => |*exec| try exec.focusGained(td, focused),
++            .external => |*external| try external.focusGained(td, focused),
+         }
+     }
+ 
+@@ -70,6 +79,7 @@ pub const Backend = union(Kind) {
+     ) !void {
+         switch (self.*) {
+             .exec => |*exec| try exec.resize(grid_size, screen_size),
++            .external => |*external| try external.resize(grid_size, screen_size),
+         }
+     }
+ 
+@@ -82,6 +92,7 @@ pub const Backend = union(Kind) {
+     ) !void {
+         switch (self.*) {
+             .exec => |*exec| try exec.queueWrite(alloc, td, data, linefeed),
++            .external => |*external| try external.queueWrite(alloc, td, data, linefeed),
+         }
+     }
+ 
+@@ -99,6 +110,12 @@ pub const Backend = union(Kind) {
+                 exit_code,
+                 runtime_ms,
+             ),
++            .external => |*external| try external.childExitedAbnormally(
++                gpa,
++                t,
++                exit_code,
++                runtime_ms,
++            ),
+         }
+     }
+ 
+@@ -108,6 +125,7 @@ pub const Backend = union(Kind) {
+     pub fn getProcessInfo(self: *Backend, comptime info: ProcessInfo) ?ProcessInfo.Type(info) {
+         return switch (self.*) {
+             .exec => |*exec| exec.getProcessInfo(info),
++            .external => |*external| external.getProcessInfo(info),
+         };
+     }
+ };
+@@ -115,10 +133,12 @@ pub const Backend = union(Kind) {
+ /// Termio thread data. See termio.ThreadData for docs.
+ pub const ThreadData = union(Kind) {
+     exec: termio.Exec.ThreadData,
++    external: termio.External.ThreadData,
+ 
+     pub fn deinit(self: *ThreadData, alloc: Allocator) void {
+         switch (self.*) {
+             .exec => |*exec| exec.deinit(alloc),
++            .external => |*external| external.deinit(alloc),
+         }
+     }
+ 
