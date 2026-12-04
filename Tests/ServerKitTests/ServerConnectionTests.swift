@@ -156,7 +156,8 @@ final class ServerConnectionTests: ServerTestCase {
         attachment.write(Data("before\n".utf8))
         await eventually("GOT:before") { log.text.contains("GOT:before") }
 
-        XCTAssertEqual(try hc(["server", "restart"]), 0)
+        let status = try await root.hc(["server", "restart"])
+        XCTAssertEqual(status, 0)
         await eventually("the attachment to reattach", timeout: 30) { log.reattaches > 0 }
         XCTAssertNil(log.ending, "\(log.events.suffix(3))")
 
@@ -174,7 +175,8 @@ final class ServerConnectionTests: ServerTestCase {
 
         attachment.unbind()
         for word in ["one", "two", "three"] { attachment.write(Data("\(word)\n".utf8)) }
-        XCTAssertEqual(try hc(["server", "restart"]), 0)
+        let status = try await root.hc(["server", "restart"])
+        XCTAssertEqual(status, 0)
         await eventually("the held lines to reach the program", timeout: 30) { log.text.contains("GOT:three") }
 
         let text = log.text
@@ -188,7 +190,8 @@ final class ServerConnectionTests: ServerTestCase {
 
         attachment.unbind()
         attachment.focus(false)
-        XCTAssertEqual(try hc(["server", "restart"]), 0)
+        let status = try await root.hc(["server", "restart"])
+        XCTAssertEqual(status, 0)
 
         await eventually("focus out once the stream reattaches", timeout: 30) { log.text.contains("GOT2 1b5b4f") }
     }
@@ -197,7 +200,8 @@ final class ServerConnectionTests: ServerTestCase {
         let (attachment, log) = try await focusedReporter()
 
         attachment.unbind()
-        XCTAssertEqual(try hc(["server", "restart"]), 0)
+        let status = try await root.hc(["server", "restart"])
+        XCTAssertEqual(status, 0)
 
         await eventually("focus in again once the stream reattaches", timeout: 30) {
             log.text.contains("GOT2 1b5b49")
@@ -206,7 +210,8 @@ final class ServerConnectionTests: ServerTestCase {
 
     func test_aKeptTerminalKeepsItsAttachmentThroughALossAndReattachesToItsNewShell() async throws {
         let terminal = try await runProgram()
-        XCTAssertEqual(try hc(["keep", terminal.address]), 0)
+        let status = try await root.hc(["keep", terminal.address])
+        XCTAssertEqual(status, 0)
         let (attachment, log) = try await attach(terminal)
         await eventually("READY") { log.text.contains("READY ") }
 

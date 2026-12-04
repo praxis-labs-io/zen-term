@@ -334,7 +334,7 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
     }
 
     private func hcJSON(_ arguments: [String]) throws -> [String: Any] {
-        let process = hcProcess(arguments + ["--json"])
+        let process = root.hcProcess(arguments + ["--json"])
         let output = Pipe()
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
