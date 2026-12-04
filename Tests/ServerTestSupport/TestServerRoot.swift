@@ -53,12 +53,7 @@ public final class TestServerRoot {
 
     /// Runs `hc` with `arguments` on this root's session, off the calling thread, and returns its exit status.
     public func hc(_ arguments: [String]) async throws -> Int32 {
-        let process = Process()
-        process.executableURL = endpoint.executable
-        process.arguments = arguments
-        var environment = ProcessInfo.processInfo.environment.merging(endpoint.environment) { $1 }
-        if let session = endpoint.session { environment["HC_SESSION"] = session }
-        process.environment = environment
+        let process = hcProcess(arguments)
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         return try await withCheckedThrowingContinuation { exited in
@@ -70,6 +65,17 @@ public final class TestServerRoot {
                 exited.resume(throwing: error)
             }
         }
+    }
+
+    /// An `hc` process with `arguments` on this root's session, not yet run.
+    public func hcProcess(_ arguments: [String]) -> Process {
+        let process = Process()
+        process.executableURL = endpoint.executable
+        process.arguments = arguments
+        var environment = ProcessInfo.processInfo.environment.merging(endpoint.environment) { $1 }
+        if let session = endpoint.session { environment["HC_SESSION"] = session }
+        process.environment = environment
+        return process
     }
 
     /// Closes every `terminalServer()`, stops every session kept under the root and removes it. Close any other
