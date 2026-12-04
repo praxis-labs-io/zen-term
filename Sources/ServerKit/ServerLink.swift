@@ -2,6 +2,8 @@ import Foundation
 
 // One `hc connect` child: plain-mode hello, then framed mode over its stdin and stdout.
 final class ServerLink: @unchecked Sendable {
+    static let helloTimeout: TimeInterval = 30
+
     private let endpoint: ServerEndpoint
     private let process = Process()
     private let toServer = Pipe()
@@ -10,6 +12,8 @@ final class ServerLink: @unchecked Sendable {
     private let writes = DispatchQueue(label: "zenterm.server.link.writes")
     private let lock = NSLock()
     private var stderrTail = Data()
+    private var isClosed = false
+    private var timedOut = false
     private var buffer = Data()
     private var consumed = 0
 
@@ -34,10 +38,21 @@ final class ServerLink: @unchecked Sendable {
         }
         _ = fcntl(toServer.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         do {
-            try process.run()
+            try lock.withLock {
+                guard !isClosed else { throw ServerError.closed }
+                try process.run()
+            }
+        } catch let error as ServerError {
+            throw error
         } catch {
             throw ServerError.launchFailed(detail: error.localizedDescription)
         }
+        let deadline = DispatchWorkItem { [weak self] in
+            self?.lock.withLock { self?.timedOut = true }
+            self?.close()
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + Self.helloTimeout, execute: deadline)
+        defer { deadline.cancel() }
         let hello: [String: Any] = [
             "jsonrpc": "2.0", "id": 0, "method": "hello",
             "params": ["framed": true, "generation": generation],
@@ -79,8 +94,12 @@ final class ServerLink: @unchecked Sendable {
     }
 
     func close() {
+        let running = lock.withLock {
+            isClosed = true
+            return process.isRunning
+        }
         try? toServer.fileHandleForWriting.close()
-        if process.isRunning { process.terminate() }
+        if running { process.terminate() }
     }
 
     private func readLine() -> Data? {
@@ -104,10 +123,12 @@ final class ServerLink: @unchecked Sendable {
     }
 
     private func launchFailure() -> ServerError {
+        if process.isRunning { process.terminate() }
         process.waitUntilExit()
-        let detail = lock.withLock { String(decoding: stderrTail, as: UTF8.self) }
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return .launchFailed(detail: detail.isEmpty ? "hc connect exited with \(process.terminationStatus)" : detail)
+        let (detail, expired) = lock.withLock { (String(decoding: stderrTail, as: UTF8.self), timedOut) }
+        if expired { return .launchFailed(detail: "no hello within \(Int(Self.helloTimeout)) seconds") }
+        let printed = detail.trimmingCharacters(in: .whitespacesAndNewlines)
+        return .launchFailed(detail: printed.isEmpty ? "hc connect exited with \(process.terminationStatus)" : printed)
     }
 
     static func helloResult(_ line: Data, generation: UInt32) throws -> [String: Any] {

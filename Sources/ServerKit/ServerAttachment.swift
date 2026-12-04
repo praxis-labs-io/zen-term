@@ -7,7 +7,8 @@ public final class ServerAttachment: @unchecked Sendable {
         case output(Data)
         /// The connection came back and the server repaints the screen in the `output` that follows.
         case reattached
-        /// The stream is over: the program ended, or a reattach was refused. No event follows.
+        /// The stream is over: the program ended, the server closed the stream, or a reattach was refused.
+        /// No event follows.
         case ended(TerminalEnding)
     }
 
@@ -35,7 +36,10 @@ public final class ServerAttachment: @unchecked Sendable {
     /// Sends keystrokes or pasted bytes. Dropped while the connection is down.
     public func write(_ bytes: Data) {
         guard let channel else { return }
-        connection?.send(ServerFrame(channel: channel, kind: .data, payload: bytes))
+        for start in stride(from: bytes.startIndex, to: bytes.endIndex, by: ServerFrame.maxPayload) {
+            let chunk = bytes[start..<min(start + ServerFrame.maxPayload, bytes.endIndex)]
+            connection?.send(ServerFrame(channel: channel, kind: .data, payload: Data(chunk)))
+        }
     }
 
     public func resize(columns: Int, rows: Int) {
@@ -94,10 +98,10 @@ public final class ServerAttachment: @unchecked Sendable {
                 onEvent(.output(frame.payload))
                 link.send(.credit(frame.channel, bytes: frame.payload.count))
             }
-        case .close where !frame.payload.isEmpty:
+        case .close:
             let ending =
                 (try? JSONDecoder().decode(TerminalEnding.self, from: frame.payload))
-                ?? TerminalEnding(reason: String(decoding: frame.payload, as: UTF8.self))
+                ?? TerminalEnding(reason: "closed")
             connection?.end(self, ending)
         default:
             break

@@ -2,8 +2,8 @@ import Foundation
 
 /// Why an attached terminal's stream ended.
 public struct TerminalEnding: Decodable, Equatable, Sendable {
-    /// `exited`, `killed`, `server_stop` and the other reasons the server's terminal record uses, or the server's
-    /// error kind when a reattach was refused.
+    /// `exited`, `killed`, `server_stop` and the other reasons the server's terminal record uses, `closed` for a
+    /// stream the server ended without one, or the server's error kind when a reattach was refused.
     public let reason: String
     public let exitCode: Int32?
     public let signal: Int32?

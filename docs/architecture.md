@@ -1194,7 +1194,9 @@ terminals, never the protocol.
   starts the session's server when none is running.
 - **A server of another generation fails `connect()`** with
   `ServerError.unsupportedGeneration`, whether the server refuses the hello or answers
-  with another generation.
+  with another generation. One that comes back on another generation after a drop ends
+  every attachment, and every later call throws that error. `connect()` gives up after
+  `ServerLink.helloTimeout` without a hello.
 - **No I/O on the caller's thread.** Each link has a reader thread and a serial write
   queue. Each attachment delivers its events in order on a queue of its own, and credits
   an output chunk once its handler returns.
