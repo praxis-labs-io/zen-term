@@ -3217,7 +3217,7 @@ final class WindowController: NSObject {
                 floats.close()
             case .toggleToolFloat, .newTab, .newWindow, .closeTab, .closeWindow,
                 .selectTab, .prevTab, .nextTab,
-                .moveTabLeft, .moveTabRight, .fillScreen, .toggleSidebar,
+                .moveTabLeft, .moveTabRight, .fillScreen, .toggleSidebar, .peekSidebar,
                 .increaseFontSize, .decreaseFontSize, .resetFontSize, .selectAll,
                 .toggleScrollMode, .toggleSearch, .searchSelection, .findNext, .findPrevious,
                 .scrollToTop, .scrollToBottom, .scrollPageUp, .scrollPageDown, .scrollToSelection,
@@ -3333,6 +3333,8 @@ final class WindowController: NSObject {
             } else {
                 _ = focusSidebar()
             }
+        case .peekSidebar:
+            if sidebar.isRevealed || !sidebar.edgeReveal.isSuppressed() { sidebar.togglePeek() }
         case .toggleToolFloat(let id):
             pendingModal = nil
             if let host = activeWorkspace?.host, id != ToolFloat.scratch.id { return toggleToolFloat(id, in: host) }
