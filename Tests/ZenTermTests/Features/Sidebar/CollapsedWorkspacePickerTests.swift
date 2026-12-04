@@ -204,6 +204,20 @@ final class CollapsedWorkspacePickerTests: WindowTestCase {
         XCTAssertEqual(lead.highlightedTitleForTesting, "polish-pass")
     }
 
+    func test_aLongerQuery_movesTheCursorOffAParentThatStoppedMatching() throws {
+        let lead = standaloneLead([
+            Self.row("alpha", current: true), Self.row("beta"), Self.row("beta-fix", nested: true),
+        ])
+        try press(lead)
+        lead.typeForTesting("beta")
+        XCTAssertEqual(lead.highlightedTitleForTesting, "beta")
+
+        lead.typeForTesting("beta-fix")
+
+        XCTAssertEqual(titles(lead), ["beta", "beta-fix"], "the parent stays listed above its worktree")
+        XCTAssertEqual(lead.highlightedTitleForTesting, "beta-fix")
+    }
+
     func test_rowsChangingUnderAnOpenList_keepTheCursorOnItsRow() throws {
         let rows = [Self.row("alpha", current: true), Self.row("beta"), Self.row("gamma")]
         let lead = standaloneLead(rows)

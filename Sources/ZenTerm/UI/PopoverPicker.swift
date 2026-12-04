@@ -147,6 +147,8 @@ class PopoverPicker: ControlView {
 
     func filteredHighlight() -> Int { visible.first ?? highlighted }
 
+    func highlightFits(_ index: Int) -> Bool { true }
+
     func noMatchesText() -> String { "No matches" }
 
     func styledTitle(isEditing: Bool, isEmphasized: Bool) -> NSAttributedString? { nil }
@@ -367,9 +369,17 @@ class PopoverPicker: ControlView {
         guard popover.isOpen else { return }
         let before = visible
         refilter()
-        guard visible != before else { return }
+        guard visible != before else { return refreshUnfitHighlight() }
         highlighted = query.isEmpty ? openingHighlight() : filteredHighlight()
         rebuildOpenList()
+    }
+
+    // The same rows can stay listed while the query moves which of them match.
+    private func refreshUnfitHighlight() {
+        guard !query.isEmpty, !highlightFits(highlighted) else { return }
+        highlighted = filteredHighlight()
+        renderRows()
+        revealHighlight()
     }
 
     private func listRows() -> [ListPopover.Row] {

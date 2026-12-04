@@ -156,6 +156,8 @@ final class CollapsedSidebarLead: PopoverPicker {
         return matched.first { !items[$0].isCurrent } ?? matched.first ?? highlighted
     }
 
+    override func highlightFits(_ index: Int) -> Bool { matches.contains(index) }
+
     // Matches keep the sidebar's order, and a matching worktree keeps its workspace above it.
     override func arrangeMatches(_ ranked: [Int]) -> [Int] {
         matches = Set(ranked)
