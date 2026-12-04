@@ -38,8 +38,9 @@ jobs:
           echo "open PRs into $BRANCH: $count"
           echo "targeted=$([ "$count" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
+  # A branch push's jobs take names no PR job has, so a PR's checks never list a skipped duplicate.
   build-test:
-    name: Build & Test
+    name: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' && 'Warm Build Caches' || 'Build & Test' }}
     needs: pr-base
     # Skip draft PRs. On a push to a branch other than main, run only when an open PR targets
     # it, and then only to save the build-input caches. !cancelled() lets a skipped pr-base pass.
@@ -125,7 +126,7 @@ jobs:
           key: ${{ steps.spm.outputs.cache-primary-key }}
 
   lint:
-    name: Lint
+    name: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' && 'Lint on PRs and main' || 'Lint' }}
     if: (github.event_name == 'pull_request' && github.event.pull_request.draft == false) || github.ref == 'refs/heads/main'
     runs-on: macos-26
     steps:
