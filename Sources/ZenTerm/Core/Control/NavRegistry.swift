@@ -25,7 +25,9 @@ final class NavRegistry {
     func mintToken() -> Int {
         let token = nextToken
         nextToken += 1
-        defaults?.set(token, forKey: highestIssuedTokenKey)
+        if let defaults, token > defaults.integer(forKey: highestIssuedTokenKey) {
+            defaults.set(token, forKey: highestIssuedTokenKey)
+        }
         return token
     }
 

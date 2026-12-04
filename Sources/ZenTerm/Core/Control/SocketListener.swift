@@ -185,12 +185,8 @@ final class SocketListener {
                 flavorLock = lock
                 recordClaim(candidate)
                 return true
-            case .heldByAnother:
+            case .heldByAnother, .failed:
                 lock.map { _ = close($0) }
-            case .failed:
-                lock.map { _ = close($0) }
-                recordClaim(candidates[candidates.count - 1])
-                return false
             }
         }
         recordClaim(candidates[candidates.count - 1])

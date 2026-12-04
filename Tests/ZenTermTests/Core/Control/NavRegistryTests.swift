@@ -30,6 +30,19 @@ final class NavRegistryTests: XCTestCase {
             defaults.integer(forKey: NavRegistry.highestIssuedTokenKey(flavor: "app")), try XCTUnwrap(stale.max()) + 1)
     }
 
+    func test_aSecondInstanceOfTheFlavor_neverLowersTheStoredHighestToken() throws {
+        let suite = "zenterm-nav-tokens-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let first = NavRegistry(defaults: defaults, flavor: "app")
+        let second = NavRegistry(defaults: defaults, flavor: "app")
+        let issued = (0..<10).map { _ in first.mintToken() }
+
+        _ = second.mintToken()
+
+        XCTAssertGreaterThan(NavRegistry(defaults: defaults, flavor: "app").mintToken(), try XCTUnwrap(issued.max()))
+    }
+
     func test_eachFlavor_countsItsOwnTokens() throws {
         let suite = "zenterm-nav-tokens-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
