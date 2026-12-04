@@ -27,9 +27,9 @@ jobs:
     # formatted and developed against, so swift-format can't drift vs local.
     runs-on: macos-26
     steps:
-      # No submodule content here on purpose: only the GhosttyKit cache-miss path needs
-      # the ghostty source, and bin/build-ghosttykit inits the submodule itself. This
-      # keeps the common (cache-hit) run from cloning ghostty at all.
+      # No submodule content here on purpose: only the cache-miss paths need the ghostty
+      # and zen-server sources, and each build script inits its submodule itself. This
+      # keeps the common (cache-hit) run from cloning either.
       - uses: actions/checkout@v4
 
       - name: Toolchain
@@ -43,7 +43,9 @@ jobs:
       # Zig/Metal rebuild; every other run restores them in seconds.
       - name: Resolve ghostty pin
         id: pin
-        run: echo "sha=$(git rev-parse HEAD:vendor/ghostty)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "sha=$(git rev-parse HEAD:vendor/ghostty)" >> "$GITHUB_OUTPUT"
+          echo "server=$(git rev-parse HEAD:vendor/zen-server)" >> "$GITHUB_OUTPUT"
 
       # Only main saves caches. A PR's caches are scoped to that PR, and a few multi-GiB
       # SwiftPM entries push main's out of the repo's 10 GB quota, leaving every PR cold.
@@ -71,6 +73,34 @@ jobs:
             Frameworks/GhosttyKit.xcframework
             Sources/TerminalKit/Resources/ghostty-resources
           key: ${{ steps.ghosttykit.outputs.cache-primary-key }}
+
+      # ZenTerm Server.app, built from the pinned vendor/zen-server by the same cache-miss model.
+      - name: Restore ZenTerm Server
+        id: server
+        uses: actions/cache/restore@v4
+        with:
+          path: Server
+          key: zenterm-server-${{ runner.os }}-${{ steps.pin.outputs.server }}-${{ steps.pin.outputs.sha }}-${{ hashFiles('bin/build-zenterm-server', 'mise.toml') }}
+
+      - name: Install mise (cache miss only)
+        if: steps.server.outputs.cache-hit != 'true'
+        uses: jdx/mise-action@v5
+        with:
+          install: false
+
+      - name: Build ZenTerm Server (cache miss only)
+        if: steps.server.outputs.cache-hit != 'true'
+        run: bin/build-zenterm-server
+
+      - name: Save ZenTerm Server
+        if: github.event_name == 'push' && steps.server.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: Server
+          key: ${{ steps.server.outputs.cache-primary-key }}
+
+      - name: Verify build inputs
+        run: bin/build-stamp verify
 
       - name: Restore SwiftPM
         id: spm
