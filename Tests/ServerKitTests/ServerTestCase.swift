@@ -4,7 +4,12 @@ import XCTest
 
 // Runs each test against its own zen-server session: own socket, state and config, never the user's server.
 class ServerTestCase: XCTestCase {
-    static let executable = ProcessInfo.processInfo.environment["ZENTERM_HC_PATH"]
+    static let executable =
+        ProcessInfo.processInfo.environment["ZENTERM_SERVER_PATH"]
+        ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(
+            "../../Server/zenterm-server"
+        )
+        .standardizedFileURL.path
 
     var endpoint: ServerEndpoint!
     var connection: ServerConnection!
@@ -12,8 +17,9 @@ class ServerTestCase: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        guard let executable = Self.executable, FileManager.default.isExecutableFile(atPath: executable) else {
-            throw XCTSkip("set ZENTERM_HC_PATH to a zen-server build to run the server tests")
+        let executable = Self.executable
+        guard FileManager.default.isExecutableFile(atPath: executable) else {
+            throw XCTSkip("build ZenTerm Server with bin/build-zenterm-server to run the server tests")
         }
         let tag = UUID().uuidString.prefix(8).lowercased()
         root = URL(fileURLWithPath: "/tmp/zs-\(tag)")

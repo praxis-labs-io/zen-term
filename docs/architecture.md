@@ -1205,9 +1205,9 @@ terminals, never the protocol.
   display. A `reattached` event precedes the server's repaint. A refused reattach ends the
   attachment with the terminal's ending. Keystrokes written while the link is down are
   dropped.
-- **Its tests need a server build.** `ZENTERM_HC_PATH` names one, and the server tests
-  skip without it. Each test runs its own server, with its own `HC_SESSION`, state and
-  config under `/tmp`.
+- **Its tests run the ZenTerm Server build** (`Server/zenterm-server`, or the binary
+  `ZENTERM_SERVER_PATH` names) and skip without one. Each test runs its own server, with
+  its own `HC_SESSION`, state and config under `/tmp`.
 
 ## Invariants that will bite you
 
