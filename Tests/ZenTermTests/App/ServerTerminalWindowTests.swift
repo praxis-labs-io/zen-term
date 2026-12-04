@@ -485,7 +485,9 @@ final class ServerTerminalWindowTests: WindowTestCase {
         return (second, restored, address)
     }
 
-    func test_aCommandRunningInScratchSurvivesARelaunch_atItsCardsSize_andShowsWhenScratchOpensAgain() async throws {
+    func test_aCommandRunningInScratchSurvivesARelaunch_takesItsCardsSizeHidden_andShowsWhenScratchOpensAgain()
+        async throws
+    {
         let (delegate, restored, address) = try await relaunchWithAScratchCommandRunning()
         let relaunched = try XCTUnwrap(delegate.terminalServer)
         let floats = restored.floatsForTesting
@@ -494,7 +496,11 @@ final class ServerTerminalWindowTests: WindowTestCase {
         await eventually("the hidden Scratch's attached screen") {
             hidden.text(lastLines: 20)?.contains("zen-42") == true
         }
-        let attached = try await probe.terminal(address)
+        let hiddenSize = [hidden.cellMetrics?.columns, hidden.cellMetrics?.rows]
+        await eventually("the server to hold the hidden Scratch's size") {
+            let terminal = try await self.probe.terminal(address)
+            return [terminal.columns, terminal.rows] == hiddenSize
+        }
 
         restored.handle(.toggleToolFloat(ToolFloat.scratch.id))
         let shown = try XCTUnwrap(floats.shownSurface)
@@ -505,14 +511,10 @@ final class ServerTerminalWindowTests: WindowTestCase {
         await eventually("the shown Scratch to push its card's frame") {
             host.bounds.size != .zero && host.lastPushedFrameForTesting == host.bounds.size
         }
-        let card = [shown.cellMetrics?.columns, shown.cellMetrics?.rows]
-        await eventually("the server to hold the shown size") {
-            let terminal = try await self.probe.terminal(address)
-            return [terminal.columns, terminal.rows] == card
-        }
 
         XCTAssertEqual(
-            [attached.columns, attached.rows], card, "the hidden Scratch attached at a size other than its card's")
+            [shown.cellMetrics?.columns, shown.cellMetrics?.rows], hiddenSize,
+            "the hidden Scratch held a size other than its card's")
     }
 
     func test_closingTheTabOfABusyAdoptedScratchWarns() async throws {
