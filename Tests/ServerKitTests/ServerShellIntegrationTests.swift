@@ -247,6 +247,7 @@ private final class SurfaceLink: ExternalTerminalIO, @unchecked Sendable {
 
     func surfaceWrote(_ bytes: Data) { attachment?.write(bytes) }
     func surfaceResized(columns: Int, rows: Int) { attachment?.resize(columns: columns, rows: rows) }
+    func surfaceTerminated() {}
 }
 
 private final class SurfaceSpy: TerminalSurfaceDelegate {

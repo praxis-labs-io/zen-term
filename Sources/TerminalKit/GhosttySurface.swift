@@ -395,6 +395,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     // Records sessions before the free, which closes the pty; the reap after it catches what SIGHUP missed.
     public func terminate() {
         isTerminated = true
+        defer { externalIO?.end() }
         SecureInput.shared.removeScoped(secureInputID)
         cancelShaderSettle()
         removeAppActiveObservers()
@@ -410,6 +411,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
 
     // Backstop for a release that skips `terminate()`; libghostty holds an unretained pointer to self.
     deinit {
+        defer { externalIO?.end() }
         SecureInput.shared.removeScoped(secureInputID)
         removeAppActiveObservers()
         if let surfacePtr {

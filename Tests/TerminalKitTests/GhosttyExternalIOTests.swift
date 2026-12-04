@@ -103,6 +103,16 @@ final class GhosttyExternalIOTests: XCTestCase {
         XCTAssertNotNil(awaitLine(grid) { $0 == "GOT:hello" }, "\(screen(grid).filter { !$0.isEmpty })")
     }
 
+    func test_terminateTellsTheHostOnce() throws {
+        let (surface, source, _) = try mounted("exec sleep 100")
+        XCTAssertEqual(source.terminations, 0)
+
+        surface.terminate()
+        surface.terminate()
+
+        XCTAssertEqual(source.terminations, 1)
+    }
+
     func test_aResizeReachesTheSource() throws {
         let (surface, source, grid) = try mounted(
             "printf 'READY\\n'; while read line; do echo \"SIZE:$(stty size)\"; done")

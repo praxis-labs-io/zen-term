@@ -1,0 +1,53 @@
+import XCTest
+
+@testable import ZenTerm
+
+final class ServerIdentityTests: XCTestCase {
+    private let worktree = URL(fileURLWithPath: "/Users/nobody/wt")
+
+    private func flavor(bundle: String, id: String?, executable: String) -> String {
+        SocketFlavor.name(
+            bundleURL: URL(fileURLWithPath: bundle), bundleIdentifier: id,
+            executable: URL(fileURLWithPath: executable))
+    }
+
+    func test_theReleaseAppReachesTheDefaultSession_andEveryDevBuildItsOwn() {
+        let release = ServerIdentity.session(
+            flavor: flavor(
+                bundle: "/Applications/ZenTerm.app", id: "com.drucial.ZenTerm",
+                executable: "/Applications/ZenTerm.app/Contents/MacOS/ZenTerm"))
+        let devApp = ServerIdentity.session(
+            flavor: flavor(
+                bundle: "/Applications/ZenTerm Dev.app", id: "com.drucial.ZenTerm.dev",
+                executable: "/Applications/ZenTerm Dev.app/Contents/MacOS/ZenTerm"))
+        let build = ServerIdentity.session(
+            flavor: flavor(
+                bundle: "/Users/nobody/wt/.build/debug", id: nil, executable: "/Users/nobody/wt/.build/debug/ZenTerm"))
+        let otherBuild = ServerIdentity.session(
+            flavor: flavor(
+                bundle: "/Users/nobody/wt2/.build/debug", id: nil, executable: "/Users/nobody/wt2/.build/debug/ZenTerm")
+        )
+
+        XCTAssertNil(release)
+        XCTAssertEqual(devApp, "dev-app")
+        XCTAssertNotNil(build)
+        XCTAssertNotNil(otherBuild)
+        XCTAssertNotEqual(build, otherBuild)
+    }
+
+    func test_anAppRunsItsBundledServer() {
+        let app = URL(fileURLWithPath: "/Applications/ZenTerm Dev.app")
+        XCTAssertEqual(
+            ServerIdentity.executable(bundleURL: app, executable: app.appendingPathComponent("Contents/MacOS/ZenTerm"))
+                .path,
+            "/Applications/ZenTerm Dev.app/Contents/Library/LoginItems/ZenTerm Server.app/Contents/MacOS/zenterm-server"
+        )
+    }
+
+    func test_aBareBuildRunsItsWorktreesServer() {
+        let binary = worktree.appendingPathComponent(".build/arm64-apple-macosx/debug/ZenTerm")
+        XCTAssertEqual(
+            ServerIdentity.executable(bundleURL: binary.deletingLastPathComponent(), executable: binary).path,
+            "/Users/nobody/wt/Server/zenterm-server")
+    }
+}

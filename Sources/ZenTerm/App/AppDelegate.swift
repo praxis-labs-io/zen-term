@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var navSocket: NavSocketServer?
     private var controlSocket: ControlServer?
     private var quitConfirmPending = false
+    var terminalServer: TerminalServer?
     private var updateController: UpdateController?
     #if DEBUG
         private var updateSimulator: UpdateSimulator?
@@ -70,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainMenu.install()
 
         AppConfig.loadAtLaunch()
+        if GeneralConfig.current.sessionPersistence { terminalServer = ServerIdentity.current() }
         MotionConfig.apply(GeneralConfig.current.reduceMotion)
         hostProbe.start(hosts: GeneralConfig.current.sshHostAliases)
         SSHSocketSweep.start()
@@ -292,7 +294,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func newWindow(initialCWD: URL?, atLaunch: Bool) {
         let offset = CGFloat(windows.count) * 28
         let rect = NSRect(x: 0, y: 0, width: 900, height: 560).offsetBy(dx: offset, dy: -offset)
-        let wc = WindowController(contentRect: rect, initialCWD: initialCWD)
+        let wc = WindowController(contentRect: rect, initialCWD: initialCWD, terminalServer: terminalServer)
         wc.keybindCapturer = keys
         wc.keyModeHost = keys
         wc.onAppGlobalCommand = { [weak self] chord in self?.route(chord, in: self?.keyController()) }
@@ -443,6 +445,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// `windowWillClose` does not fire on termination, so quit has to tear each window down itself.
     private func tearDownAllWindows(then completion: @escaping () -> Void) {
+        terminalServer?.detachAll()
         for wc in windows { wc.tearDownForQuit() }
         drainSessionSweeps(then: completion)
     }
@@ -459,7 +462,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return .terminateLater
         }
-        guard windows.contains(where: \.holdsSessions) else {
+        guard windows.contains(where: { $0.holdsSessions(outside: terminalServer) }) else {
             tearDownAllWindows {
                 self.worktreeRemovals.whenIdle { NSApp.reply(toApplicationShouldTerminate: true) }
             }
