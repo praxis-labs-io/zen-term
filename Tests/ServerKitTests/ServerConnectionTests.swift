@@ -148,4 +148,38 @@ final class ServerConnectionTests: ServerTestCase {
         XCTAssertEqual(record.pid, terminal.pid)
         XCTAssertTrue(record.isLive)
     }
+
+    func test_bytesWrittenWhileTheStreamIsDownArriveInOrderOnceItReattaches() async throws {
+        let terminal = try await runProgram()
+        let (attachment, log) = try await attach(terminal)
+        await eventually("READY") { log.text.contains("READY ") }
+
+        attachment.unbind()
+        for word in ["one", "two", "three"] { attachment.write(Data("\(word)\n".utf8)) }
+        XCTAssertEqual(try hc(["server", "restart"]), 0)
+        await eventually("the held lines to reach the program", timeout: 30) { log.text.contains("GOT:three") }
+
+        let text = log.text
+        let answers = ["GOT:one", "GOT:two", "GOT:three"].compactMap { text.range(of: $0)?.lowerBound }
+        XCTAssertEqual(answers.count, 3, text)
+        XCTAssertEqual(answers, answers.sorted(), "the held lines arrived out of order: \(text)")
+    }
+
+    func test_aKeptTerminalKeepsItsAttachmentThroughALossAndReattachesToItsNewShell() async throws {
+        let terminal = try await runProgram()
+        XCTAssertEqual(try hc(["keep", terminal.address]), 0)
+        let (attachment, log) = try await attach(terminal)
+        await eventually("READY") { log.text.contains("READY ") }
+
+        kill(pid_t(try XCTUnwrap(terminal.pid)), SIGKILL)
+        await eventually("the attachment to reattach to the new shell", timeout: 30) { log.reattaches > 0 }
+        XCTAssertNil(log.ending, "\(log.events.suffix(3))")
+
+        attachment.write(Data("echo AFTER-$((20+22))\n".utf8))
+        await eventually("the new shell to answer") { log.text.contains("AFTER-42") }
+        XCTAssertNil(log.ending)
+        let record = try await connection.terminal(terminal.address)
+        XCTAssertTrue(record.isLive)
+        XCTAssertNotEqual(record.pid, terminal.pid)
+    }
 }

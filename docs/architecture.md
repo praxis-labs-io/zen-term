@@ -1221,8 +1221,11 @@ terminals, never the protocol.
 - **A dropped link reconnects and reattaches.** Pending calls throw `disconnected`, the
   connection reconnects with backoff, and every attachment reattaches at its last size and
   display. A `reattached` event precedes the server's repaint. A refused reattach ends the
-  attachment with the terminal's ending. Keystrokes written while the link is down are
-  dropped.
+  attachment with the terminal's ending. Keystrokes written while a stream is down are held,
+  up to the last 1 MiB, and sent in order once it reattaches.
+- **A kept terminal's attachment outlives a loss.** When the server closes a stream and the
+  terminal's record is still live, the attachment waits instead of ending: it retries the
+  attach while the server answers `unavailable`, and reattaches to the restarted program.
 - **zen-server injects no shell integration.** `ShellIntegrationLaunch` (TerminalKit) builds
   the argv and environment libghostty gives a shell it starts: terminfo, `GHOSTTY_*`, and per
   shell `ZDOTDIR`, bash's `--posix` and `ENV`, or `XDG_DATA_DIRS`. Its paths point into the app

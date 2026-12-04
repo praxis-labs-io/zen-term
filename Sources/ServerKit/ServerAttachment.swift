@@ -1,3 +1,4 @@
+import AppLog
 import Foundation
 
 /// One viewer's stream to a server terminal: its output in, keystrokes, size and display facts out.
@@ -12,10 +13,15 @@ public final class ServerAttachment: @unchecked Sendable {
         case ended(TerminalEnding)
     }
 
+    // Past any paste a person makes, so input held through a drop arrives whole; a pane holds at most this much.
+    static let heldInputLimit = 1 << 20
+
     public let address: String
     private weak var connection: ServerConnection?
     private let onEvent: @Sendable (Event) -> Void
     private let deliveries = DispatchQueue(label: "zenterm.server.attachment")
+    private let writes = DispatchQueue(label: "zenterm.server.attachment.writes")
+    private var heldInput = Data()
     private let lock = NSLock()
     private var boundChannel: UInt32?
     private var grid: (columns: Int, rows: Int)
@@ -33,12 +39,20 @@ public final class ServerAttachment: @unchecked Sendable {
         self.onEvent = onEvent
     }
 
-    /// Sends keystrokes or pasted bytes. Dropped while the connection is down.
+    /// Sends keystrokes or pasted bytes in order. While the connection is down they are held, up to the last
+    /// 1 MiB, and sent once the stream reattaches.
     public func write(_ bytes: Data) {
-        guard let channel else { return }
-        for start in stride(from: bytes.startIndex, to: bytes.endIndex, by: ServerFrame.maxPayload) {
-            let chunk = bytes[start..<min(start + ServerFrame.maxPayload, bytes.endIndex)]
-            connection?.send(ServerFrame(channel: channel, kind: .data, payload: Data(chunk)))
+        writes.async { [self] in
+            guard !lock.withLock({ isOver }) else { return }
+            heldInput.append(bytes)
+            if heldInput.count > Self.heldInputLimit {
+                let dropped = heldInput.count - Self.heldInputLimit
+                heldInput = Data(heldInput.suffix(Self.heldInputLimit))
+                Log.warning(
+                    "dropped the oldest \(dropped) bytes of input to \(address) while its stream was down",
+                    category: Self.logCategory)
+            }
+            sendHeldInput()
         }
     }
 
@@ -83,6 +97,7 @@ public final class ServerAttachment: @unchecked Sendable {
             return true
         }
         if bound, announce { deliver(.reattached) }
+        if bound { writes.async { [self] in sendHeldInput() } }
         return bound
     }
 
@@ -108,7 +123,7 @@ public final class ServerAttachment: @unchecked Sendable {
             let ending =
                 (try? JSONDecoder().decode(TerminalEnding.self, from: frame.payload))
                 ?? TerminalEnding(reason: "closed")
-            connection?.end(self, ending)
+            connection?.streamClosed(self, channel: frame.channel, ending)
         default:
             break
         }
@@ -123,6 +138,17 @@ public final class ServerAttachment: @unchecked Sendable {
             return !isOver
         }
         if finishes { deliver(.ended(ending)) }
+    }
+
+    private static let logCategory = LogCategory("server")
+
+    private func sendHeldInput() {
+        guard let channel, let connection else { return }
+        while !heldInput.isEmpty {
+            let chunk = Data(heldInput.prefix(ServerFrame.maxPayload))
+            guard connection.send(ServerFrame(channel: channel, kind: .data, payload: chunk)) else { return }
+            heldInput = Data(heldInput.dropFirst(chunk.count))
+        }
     }
 
     private func deliver(_ event: Event) {

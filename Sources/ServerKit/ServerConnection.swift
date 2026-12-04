@@ -22,6 +22,7 @@ public final class ServerConnection: @unchecked Sendable {
     private var pending: [Int: PendingCall] = [:]
     private var attachments: [ObjectIdentifier: ServerAttachment] = [:]
     private var channels: [UInt32: ServerAttachment] = [:]
+    private var restarting: Set<ObjectIdentifier> = []
     private var isClosed = false
 
     public convenience init(endpoint: ServerEndpoint) {
@@ -113,14 +114,41 @@ public final class ServerConnection: @unchecked Sendable {
         return attachment
     }
 
-    func send(_ frame: ServerFrame) {
-        lock.withLock { link }?.send(frame)
+    @discardableResult
+    func send(_ frame: ServerFrame) -> Bool {
+        guard let link = lock.withLock({ link }) else { return false }
+        link.send(frame)
+        return true
     }
 
     func forget(_ attachment: ServerAttachment, channel: UInt32?) {
         lock.withLock {
             attachments[ObjectIdentifier(attachment)] = nil
             if let channel, channels[channel] === attachment { channels[channel] = nil }
+        }
+    }
+
+    func streamClosed(_ attachment: ServerAttachment, channel: UInt32, _ ending: TerminalEnding) {
+        let held = lock.withLock {
+            if channels[channel] === attachment { channels[channel] = nil }
+            return attachments[ObjectIdentifier(attachment)] === attachment
+        }
+        guard held else {
+            attachment.finish(ending)
+            return
+        }
+        attachment.unbind()
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                if try await terminal(attachment.address).isLive {
+                    await awaitRestart(attachment)
+                    return
+                }
+            } catch ServerError.disconnected, ServerError.closed {
+                return
+            } catch {}
+            end(attachment, ending)
         }
     }
 
@@ -150,7 +178,9 @@ public final class ServerConnection: @unchecked Sendable {
 
     private func bind(_ attachment: ServerAttachment, to channel: UInt32, announce: Bool) {
         let bound = lock.withLock {
-            guard !isClosed, attachment.bind(channel, announce: announce) else { return false }
+            guard !isClosed, attachment.channel == nil, attachment.bind(channel, announce: announce) else {
+                return false
+            }
             attachments[ObjectIdentifier(attachment)] = attachment
             channels[channel] = attachment
             return true
@@ -322,24 +352,50 @@ public final class ServerConnection: @unchecked Sendable {
     }
 
     private func reattachAll(on link: ServerLink) async {
-        for attachment in lock.withLock({ Array(attachments.values) }) {
+        let waiting = lock.withLock { attachments.filter { !restarting.contains($0.key) }.map(\.value) }
+        for attachment in waiting {
             guard lock.withLock({ self.link === link }) else { return }
             do {
                 try await openChannel(for: attachment, history: 0, announce: true, on: link)
+            } catch ServerError.refused("unavailable", _) {
+                Task { [weak self] in await self?.awaitRestart(attachment) }
             } catch ServerError.refused(let kind, _) {
-                let record = try? await terminal(attachment.address)
-                let ending =
-                    record.flatMap {
-                        $0.isLive
-                            ? nil : TerminalEnding(reason: $0.reason ?? kind, exitCode: $0.exitCode, signal: $0.signal)
-                    }
-                    ?? TerminalEnding(reason: kind)
-                end(attachment, ending)
+                await endRefused(attachment, kind)
             } catch {}
         }
     }
 
-    func end(_ attachment: ServerAttachment, _ ending: TerminalEnding) {
+    private func awaitRestart(_ attachment: ServerAttachment) async {
+        let key = ObjectIdentifier(attachment)
+        guard lock.withLock({ restarting.insert(key).inserted }) else { return }
+        defer { lock.withLock { _ = restarting.remove(key) } }
+        var attempt = 0
+        while lock.withLock({ !isClosed && attachments[key] === attachment }), attachment.channel == nil {
+            do {
+                try await openChannel(for: attachment, history: 0, announce: true)
+                return
+            } catch ServerError.refused("unavailable", _) {
+            } catch ServerError.refused(let kind, _) {
+                await endRefused(attachment, kind)
+                return
+            } catch {}
+            let delay = reconnectDelays[min(attempt, reconnectDelays.count - 1)]
+            attempt += 1
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+        }
+    }
+
+    private func endRefused(_ attachment: ServerAttachment, _ kind: String) async {
+        let record = try? await terminal(attachment.address)
+        let ending =
+            record.flatMap {
+                $0.isLive ? nil : TerminalEnding(reason: $0.reason ?? kind, exitCode: $0.exitCode, signal: $0.signal)
+            }
+            ?? TerminalEnding(reason: kind)
+        end(attachment, ending)
+    }
+
+    private func end(_ attachment: ServerAttachment, _ ending: TerminalEnding) {
         forget(attachment, channel: attachment.channel)
         attachment.finish(ending)
     }
