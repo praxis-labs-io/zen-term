@@ -112,9 +112,12 @@ class PopoverPicker: ControlView {
             ])
         case .plain:
             titleLeading.constant = Self.plainBleed
+            let queryTrailing = queryField.trailingAnchor.constraint(
+                equalTo: trailingAnchor, constant: -Self.plainBleed)
+            queryTrailing.priority = .defaultHigh
             NSLayoutConstraint.activate([
                 heightAnchor.constraint(equalToConstant: ChromeMetrics.Height.sm),
-                queryField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.plainBleed),
+                queryTrailing,
             ])
         }
         restyle()

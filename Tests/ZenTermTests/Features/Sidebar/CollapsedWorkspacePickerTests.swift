@@ -252,6 +252,19 @@ final class CollapsedWorkspacePickerTests: WindowTestCase {
         XCTAssertTrue(opened)
     }
 
+    func test_theLeadLaysOutDockedAndCollapsed_withoutAConstraintConflict() {
+        let conflicts = constraintConflicts {
+            let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)
+            controllers.append(c)
+            c.mountAndStart()
+            c.window.contentView?.layoutSubtreeIfNeeded()
+            c.handle(.toggleSidebar)
+            c.window.contentView?.layoutSubtreeIfNeeded()
+        }
+
+        XCTAssertEqual(conflicts, [], "a docked lead is zero wide, and its pins must give way")
+    }
+
     func test_noMatch_saysSo() throws {
         let (c, _) = try collapsedWindow(workspaces: ["alpha"])
         let lead = c.sidebarForTesting.lead
