@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let worktreeRemovals = WorktreeRemovalTracker()
     private let paneWaits = PaneWaits()
     private let paneDrafts = PaneDrafts()
+    private let launchedPaneExits = LaunchedPaneExits()
     private let claudeSetupOffer = ClaudeSetupOffer()
     private let piSetupOffer = PiSetupOffer()
     private var controlResponder: ControlResponder?
@@ -125,12 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         socket.start()
         navSocket = socket
 
-        let responder = ControlResponder(
-            windows: { [weak self] in self?.windows ?? [] }, keyWindow: { [weak self] in self?.controlTarget() },
-            bringForward: { Self.bringForward($0) },
-            isInFront: { NSApp.isActive && $0.window.isKeyWindow }, worktreeRemovals: worktreeRemovals,
-            runAction: { [weak self] in self?.route($0, in: self?.controlTarget()) }, paneWaits: paneWaits,
-            paneDrafts: paneDrafts, keepAwake: keepAwake)
+        let responder = makeControlResponder()
         controlResponder = responder
         let control = ControlServer { responder.respond(to: $0, hangup: $1, reply: $2) }
         control.start()
@@ -277,6 +273,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ordered.lazy.compactMap { window in controllers.first { $0.window === window } }.first ?? controllers.first
     }
 
+    private func makeControlResponder() -> ControlResponder {
+        ControlResponder(
+            windows: { [weak self] in self?.windows ?? [] }, keyWindow: { [weak self] in self?.controlTarget() },
+            bringForward: { Self.bringForward($0) },
+            isInFront: { NSApp.isActive && $0.window.isKeyWindow }, worktreeRemovals: worktreeRemovals,
+            runAction: { [weak self] in self?.route($0, in: self?.controlTarget()) }, paneWaits: paneWaits,
+            paneDrafts: paneDrafts, launchedPaneExits: launchedPaneExits, keepAwake: keepAwake)
+    }
+
     private func reportBackendShadow() {
         guard let surface = windows.lazy.compactMap({ $0.anyTerminalSurface }).first else { return }
         BackendShadow.report(assembled: GeneralConfig.current.keymap, probe: surface.disposition)
@@ -291,6 +296,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.onAppGlobalCommand = { [weak self] chord in self?.route(chord, in: self?.keyController()) }
         wc.worktreeRemovals = worktreeRemovals
         wc.paneWaits = paneWaits
+        wc.launchedPaneExits = launchedPaneExits
         wc.keepAwake = keepAwake
         wc.updateFlow = updateFlow
         wc.onWorkingAgentsChanged = { [weak self] in self?.keepAwake.activityChanged() }
@@ -484,6 +490,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         func addWindowForTesting() { newWindow(initialCWD: nil, centered: false) }
 
         var windowsForTesting: [WindowController] { windows }
+
+        func controlResponderForTesting() -> ControlResponder { makeControlResponder() }
 
         func quitTeardownForTesting(then completion: @escaping () -> Void) {
             tearDownAllWindows(then: completion)
