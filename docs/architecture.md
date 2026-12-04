@@ -1305,6 +1305,16 @@ terminals, never the protocol.
   `SocketFlavor`: the release app takes the default session, any other flavor a session of
   its name. An app runs the server in its `Contents/Library/LoginItems`, a bare build its
   worktree's `Server/zenterm-server`.
+- **A served pane keeps the server's scrollback.** `TerminalServer` starts each surface it
+  serves with `scrollbackLimitBytes`, 10 MiB, the `history_mb` default ZenTerm Server is
+  built with, so the pane and its terminal hold the same history. A reattach shows at most
+  `attachHistory` lines, so more would be memory no pane shows. A direct pane keeps
+  ghostty's own limit.
+- **`bin/measure-server-budgets` holds a server pane to its budgets**: throughput, keystroke
+  echo, attach time, replay size and server memory, each beside a direct pane in the same
+  run. `ServerTerminalBudgetTests` holds the budgets and runs only under
+  `ZENTERM_BUDGETS=1`, so `bin/check` and CI skip it. Rerun it after moving the ghostty or
+  zen-server pin.
 - **Its tests run the ZenTerm Server build** (`Server/zenterm-server`, or the binary
   `ZENTERM_SERVER_PATH` names) and skip without one. Each test runs its own server, with
   its own `HC_SESSION`, state and config under `/tmp`.
