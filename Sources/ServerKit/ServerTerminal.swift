@@ -20,6 +20,11 @@ public struct ServerTerminal: Decodable, Equatable, Sendable {
 
     public var isLive: Bool { state == "live" }
 
+    /// How the program ended, with `reason` when the record names none. Nil while it runs.
+    public func ending(or reason: String) -> TerminalEnding? {
+        isLive ? nil : TerminalEnding(reason: self.reason ?? reason, exitCode: exitCode, signal: signal)
+    }
+
     private enum CodingKeys: String, CodingKey {
         case address, name, state, pid, argv, cwd, labels, rows, title, reason, signal
         case columns = "cols"

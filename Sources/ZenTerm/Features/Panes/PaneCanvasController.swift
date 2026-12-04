@@ -711,11 +711,14 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
         onSurfaceExited?(s)
         guard exitHold.closesOnExit(id), let token = tokenByLeaf[id] else { return closePane(id) }
         let lastLines = s.text(lastLines: LaunchedExitHold<PaneID>.tailLines)
-        RunOutput.save(s, token: token) { [weak self] in self?.exited(id, lastLines: lastLines, outputFile: $0) }
+        let exitCode = code.map(Int.init)
+        RunOutput.save(s, token: token) { [weak self] in
+            self?.exited(id, exitCode: exitCode, lastLines: lastLines, outputFile: $0)
+        }
     }
 
-    private func exited(_ id: PaneID, lastLines: String?, outputFile: URL?) {
-        exitHold.recordExit(id, lastLines: lastLines, outputFile: outputFile)
+    private func exited(_ id: PaneID, exitCode: Int?, lastLines: String?, outputFile: URL?) {
+        exitHold.recordExit(id, exitCode: exitCode, lastLines: lastLines, outputFile: outputFile)
         if exitHold.hasMark(id) { return closeExited(id) }
         DispatchQueue.main.asyncAfter(deadline: .now() + LaunchedExitHold<PaneID>.markGrace) { [weak self] in
             self?.closeExited(id)

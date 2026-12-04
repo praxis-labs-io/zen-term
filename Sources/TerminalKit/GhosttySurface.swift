@@ -58,9 +58,9 @@ public final class GhosttySurface: NSObject, TerminalSurface {
         return liveGrid
     }
 
-    // Trails `cellMetrics` until the IO thread applies a resize, and only that resize redraws a cleared prompt.
-    var terminalSize: (columns: Int, rows: Int)? {
-        guard surfacePtr != nil else { return nil }
+    // Nil until the view has laid out, so a never-shown surface's provisional grid is never taken for its size.
+    var laidOutGridSize: (columns: Int, rows: Int)? {
+        guard surfacePtr != nil, hostView.hasPushedSize else { return nil }
         return liveGrid.size
     }
 
@@ -660,7 +660,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
                 self, commandDidFinish: Self.commandResult(action.action.command_finished))
             return true
         case GHOSTTY_ACTION_SHOW_CHILD_EXITED:
-            let code = Int32(action.action.child_exited.exit_code)
+            let code = Self.certainExitCode(action.action.child_exited.exit_code)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.delegate?.surfaceDidExit(self, code: code)
@@ -728,6 +728,11 @@ public final class GhosttySurface: NSObject, TerminalSurface {
         default:
             return false
         }
+    }
+
+    // libxev reports a signal death as status 0, and on macOS every exit arrives as 0, so only nonzero is certain.
+    static func certainExitCode(_ status: UInt32) -> Int32? {
+        status == 0 ? nil : Int32(truncatingIfNeeded: status)
     }
 
     static func commandResult(_ finished: ghostty_action_command_finished_s) -> TerminalCommandResult {
