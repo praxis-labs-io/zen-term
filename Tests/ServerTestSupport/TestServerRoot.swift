@@ -1,0 +1,94 @@
+import Darwin
+import Foundation
+import ServerKit
+
+/// A test's own zen-server session under `/tmp/zs-<tag>`, with its own socket, state and config, never the user's.
+/// Its `owner` file names the test process, so a later run ends what a cancelled run left behind.
+public final class TestServerRoot {
+    /// The worktree's `bin/build-zenterm-server` output, or `ZENTERM_SERVER_PATH`.
+    public static let executable = URL(
+        fileURLWithPath: ProcessInfo.processInfo.environment["ZENTERM_SERVER_PATH"]
+            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../Server/zenterm-server").standardizedFileURL.path)
+
+    // Short: zen-server refuses a socket path past 104 bytes, and the session folder repeats the tag.
+    static let parent = URL(fileURLWithPath: "/tmp")
+    static let prefix = "zs-"
+    static let ownerFile = "owner"
+    private static let sweep: Void = sweepAbandoned(in: parent)
+
+    public let url: URL
+    public let endpoint: ServerEndpoint
+
+    public var scratch: URL { url.appendingPathComponent("w") }
+
+    /// Ends every root a dead test process left, once per process, then makes this one owned by this process.
+    public convenience init() throws {
+        _ = Self.sweep
+        try self.init(in: Self.parent, owner: getpid())
+    }
+
+    init(in parent: URL, owner: pid_t) throws {
+        let tag = UUID().uuidString.prefix(8).lowercased()
+        url = parent.appendingPathComponent(Self.prefix + tag)
+        endpoint = Self.endpoint(at: url, tag: String(tag))
+        for folder in ["s", "c", "w"] {
+            try FileManager.default.createDirectory(
+                at: url.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        try Data("\(owner)\n".utf8).write(to: url.appendingPathComponent(Self.ownerFile))
+    }
+
+    /// Stops the session's server and removes the root. Close every connection to it first, or one restarts it.
+    public func end() {
+        try? endpoint.stop()
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    /// Every zenterm-server process with a file open under the root.
+    public func serverProcesses() -> [pid_t] {
+        let lsof = Process()
+        lsof.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
+        lsof.arguments = ["-n", "-P", "-F", "pn", "-c", "zenterm-server"]
+        let out = Pipe()
+        lsof.standardOutput = out
+        lsof.standardError = FileHandle.nullDevice
+        guard (try? lsof.run()) != nil else { return [] }
+        let listing = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        lsof.waitUntilExit()
+        let roots = [url.path + "/", "/private" + url.path + "/"]
+        var pids: Set<pid_t> = []
+        var current: pid_t?
+        for line in listing.split(separator: "\n") {
+            if line.hasPrefix("p") {
+                current = pid_t(line.dropFirst())
+            } else if line.hasPrefix("n"), let current, roots.contains(where: { line.dropFirst().hasPrefix($0) }) {
+                pids.insert(current)
+            }
+        }
+        return pids.sorted()
+    }
+
+    static func endpoint(at root: URL, tag: String) -> ServerEndpoint {
+        ServerEndpoint(
+            executable: executable, session: "t\(tag)",
+            environment: [
+                "XDG_STATE_HOME": root.appendingPathComponent("s").path,
+                "XDG_CONFIG_HOME": root.appendingPathComponent("c").path,
+            ])
+    }
+
+    // Only a root whose owner file names a dead process: a root without one, or with a live owner, is never touched.
+    static func sweepAbandoned(in parent: URL) {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: parent.path)) ?? []
+        for name in names where name.hasPrefix(prefix) {
+            let root = parent.appendingPathComponent(name)
+            guard let owner = try? String(contentsOf: root.appendingPathComponent(ownerFile), encoding: .utf8),
+                let pid = pid_t(owner.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 0,
+                kill(pid, 0) == -1, errno == ESRCH
+            else { continue }
+            guard (try? endpoint(at: root, tag: String(name.dropFirst(prefix.count))).stop()) != nil else { continue }
+            try? FileManager.default.removeItem(at: root)
+        }
+    }
+}

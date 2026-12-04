@@ -8,8 +8,7 @@ final class TerminalServerDocumentTests: ServerTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        server = await TerminalServer(
-            executable: endpoint.executable, session: endpoint.session, environment: endpoint.environment)
+        server = await terminalServer()
     }
 
     @MainActor

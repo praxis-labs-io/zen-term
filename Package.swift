@@ -113,9 +113,15 @@ let package = Package(
             dependencies: ["PaneKit", "TerminalKit"],
             swiftSettings: mainThreadEnforced
         ),
+        .target(
+            name: "ServerTestSupport",
+            dependencies: ["ServerKit"],
+            path: "Tests/ServerTestSupport",
+            swiftSettings: mainThreadEnforced
+        ),
         .testTarget(
             name: "ServerKitTests",
-            dependencies: ["ServerKit", "TerminalKit"],
+            dependencies: ["ServerKit", "TerminalKit", "ServerTestSupport"],
             swiftSettings: mainThreadEnforced
         ),
         .testTarget(
@@ -145,7 +151,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ZenTermTests",
-            dependencies: ["ZenTerm", "TabKit", "ControlProtocol", "AgentSetup", "ServerKit"],
+            dependencies: ["ZenTerm", "TabKit", "ControlProtocol", "AgentSetup", "ServerKit", "ServerTestSupport"],
             swiftSettings: mainThreadEnforced + [.defaultIsolation(MainActor.self)]
         ),
     ]

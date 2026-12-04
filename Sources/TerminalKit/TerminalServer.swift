@@ -133,6 +133,19 @@ public final class TerminalServer {
         links = [:]
     }
 
+    /// Detaches every surface and closes the connection for good: it never reconnects, so a stopped server stays
+    /// stopped. Every later call throws.
+    public func close() {
+        detachAll()
+        connection.close()
+    }
+
+    /// Stops `session`'s server through `executable`, and returns once it has exited or at once when none runs.
+    /// Blocks the calling thread. Throws when `hc server stop` fails.
+    public nonisolated static func stop(executable: URL, session: String?, environment: [String: String]) throws {
+        try ServerEndpoint(executable: executable, session: session, environment: environment).stop()
+    }
+
     static func request(for config: TerminalSurfaceConfig, labels: [String: String], inherited: [String: String])
         -> TerminalRunRequest?
     {

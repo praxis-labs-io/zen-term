@@ -396,6 +396,13 @@ accumulate across the run. Its sweep hangs off `tearDownWithError` after `super`
 teardown and orphaned shells otherwise outlive the process. It clears `isReleasedWhenClosed` before
 closing: removing that segfaults the suite, since `WindowController` holds its window strongly.
 
+**A test that runs zen-server makes its session with `TestServerRoot`, and closes every
+connection before it stops the server.** zen-server detaches its core through launchd, so a core
+outlives the test process, and a connection still open when the server stops starts a new one.
+`ServerTestCase.terminalServer()` makes every `TerminalServer` its tearDown closes. Each root's
+`owner` file names its test process, and the first root a run makes sweeps the roots of dead owners,
+so a cancelled run is cleaned up by the next one.
+
 **`WindowTestCase` also owns the Reduce Motion override.** It captures `Motion.isReduceMotionEnabled`
 in a property initializer and restores it after the sweep, so suites pin and restore nothing.
 `MotionOverrideRestoreTests` and `WindowSweepTests` drive the hooks directly, because a hook that stops

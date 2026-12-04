@@ -1,6 +1,7 @@
 import AppKit
 import ControlProtocol
 import ServerKit
+import ServerTestSupport
 import TerminalKit
 import XCTest
 
@@ -8,13 +9,10 @@ import XCTest
 
 // Panes on their own zen-server session, with its own state and config, never the user's server.
 final class ServerTerminalWindowTests: WindowTestCase {
-    private static let executable = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .deletingLastPathComponent().appendingPathComponent("Server/zenterm-server")
-
-    private var root: URL!
+    private var root: TestServerRoot!
     private var endpoint: ServerEndpoint!
     private var server: TerminalServer!
+    private var servers: [TerminalServer] = []
     private var probe: ServerConnection!
     private var originalConfig: GeneralConfig!
     private var originalOverride: (() -> TerminalSurface)?
@@ -24,21 +22,12 @@ final class ServerTerminalWindowTests: WindowTestCase {
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        guard FileManager.default.isExecutableFile(atPath: Self.executable.path) else {
+        guard FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path) else {
             throw XCTSkip("build ZenTerm Server with bin/build-zenterm-server to run the server tests")
         }
-        let tag = UUID().uuidString.prefix(8).lowercased()
-        root = URL(fileURLWithPath: "/tmp/zs-\(tag)")
-        let state = root.appendingPathComponent("s")
-        let config = root.appendingPathComponent("c")
-        for folder in [state, config] {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        }
-        endpoint = ServerEndpoint(
-            executable: Self.executable, session: "t\(tag)",
-            environment: ["XDG_STATE_HOME": state.path, "XDG_CONFIG_HOME": config.path])
-        server = TerminalServer(
-            executable: endpoint.executable, session: endpoint.session, environment: endpoint.environment)
+        root = try TestServerRoot()
+        endpoint = root.endpoint
+        server = terminalServer()
         probe = ServerConnection(endpoint: endpoint)
         originalConfig = GeneralConfig.current
         var general = GeneralConfig.builtIn
@@ -58,22 +47,19 @@ final class ServerTerminalWindowTests: WindowTestCase {
         if !viewsSuite.isEmpty { UserDefaults().removePersistentDomain(forName: viewsSuite) }
         TerminalSurfaceFactory.makeOverride = originalOverride
         if let originalConfig { GeneralConfig.setCurrentForTesting(originalConfig) }
+        servers.forEach { $0.close() }
+        servers = []
         probe?.close()
-        if endpoint != nil { stopServer() }
-        if let root { try? FileManager.default.removeItem(at: root) }
+        root?.end()
         try super.tearDownWithError()
     }
 
-    private func stopServer() {
-        let process = Process()
-        process.executableURL = endpoint.executable
-        process.arguments = ["server", "stop"]
-        process.environment = ProcessInfo.processInfo.environment.merging(endpoint.environment) { $1 }
-            .merging(["HC_SESSION": endpoint.session ?? ""]) { $1 }
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try? process.run()
-        process.waitUntilExit()
+    // A connection left open when the server stops starts it again, so every one tearDown closes is made here.
+    private func terminalServer() -> TerminalServer {
+        let server = TerminalServer(
+            executable: endpoint.executable, session: endpoint.session, environment: endpoint.environment)
+        servers.append(server)
+        return server
     }
 
     private func window() -> WindowController {
@@ -306,8 +292,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         let savedStored = try await storedLayout()
         let saved = try XCTUnwrap(savedStored)
 
-        let relaunched = TerminalServer(
-            executable: endpoint.executable, session: endpoint.session, environment: endpoint.environment)
+        let relaunched = terminalServer()
         let second = try launch(relaunched)
         await eventually("the restored window") { !second.windowsForTesting.isEmpty }
         let restored = try XCTUnwrap(second.windowsForTesting.first)
@@ -340,8 +325,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
     }
 
     private func relaunch() async throws -> (AppDelegate, WindowController) {
-        let relaunched = TerminalServer(
-            executable: endpoint.executable, session: endpoint.session, environment: endpoint.environment)
+        let relaunched = terminalServer()
         let delegate = try launch(relaunched)
         await eventually("the restored window") { !delegate.windowsForTesting.isEmpty }
         return (delegate, try XCTUnwrap(delegate.windowsForTesting.first))
@@ -459,16 +443,16 @@ final class ServerTerminalWindowTests: WindowTestCase {
         try await probe.connect()
         let labeled = try await probe.run(
             TerminalRunRequest(
-                argv: ["/bin/sleep", "300"], cwd: root.path,
+                argv: ["/bin/sleep", "300"], cwd: root.scratch.path,
                 labels: [
                     ServerLabel.workspace: workspace, ServerLabel.tab: tab.uuidString, ServerLabel.pane: String(token),
                 ]))
         let unlabeled = try await probe.run(
             TerminalRunRequest(
-                argv: ["/bin/sleep", "300"], cwd: root.path, labels: [ServerLabel.pane: String(token + 1)]))
+                argv: ["/bin/sleep", "300"], cwd: root.scratch.path, labels: [ServerLabel.pane: String(token + 1)]))
         let scratch = try await probe.run(
             TerminalRunRequest(
-                argv: ["/bin/sleep", "300"], cwd: root.path,
+                argv: ["/bin/sleep", "300"], cwd: root.scratch.path,
                 labels: [ServerLabel.workspace: workspace, ServerLabel.tool: ServerLabel.scratchTool]))
 
         let (_, restored) = try await relaunch()
@@ -497,8 +481,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         let shownFound = try await liveTerminals(of: c)
         let shown = try XCTUnwrap(shownFound.first)
 
-        let second = TerminalServer(
-            executable: endpoint.executable, session: endpoint.session, environment: endpoint.environment)
+        let second = terminalServer()
         let other = try launch(second, ownsServerTerminals: false)
         await eventually("the second instance's window") { !other.windowsForTesting.isEmpty }
         let restored = try XCTUnwrap(other.windowsForTesting.first)
