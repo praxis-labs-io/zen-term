@@ -277,8 +277,8 @@ enum WorktreeStore {
         }
 
         do {
-            if let move { try git(["checkout", move.to], in: move.checkout) }
-            try git(["worktree", "add", destination.path, branch], in: repo)
+            if let move { try git(["checkout", move.to], in: move.checkout, bound: .change) }
+            try git(["worktree", "add", destination.path, branch], in: repo, bound: .change)
         } catch {
             throw takingBack(claim, at: destination, undoing: move, in: repo, after: error)
         }
@@ -298,7 +298,7 @@ enum WorktreeStore {
     /// `--no-track`: an upstream named differently makes `push.default=simple` refuse the first push.
     private static func claimBranch(_ branch: String, at baseRef: String, in repo: URL) throws {
         do {
-            try git(["branch", "--no-track", "--", branch, baseRef], in: repo)
+            try git(["branch", "--no-track", "--", branch, baseRef], in: repo, bound: .change)
         } catch {
             throw branchExists(branch, in: repo) ? WorktreeError.branchExists(branch) : error
         }
@@ -324,8 +324,9 @@ enum WorktreeStore {
         _ claim: BranchClaim?, at destination: URL?, undoing move: CheckoutMove? = nil,
         in repo: URL, after cause: Error
     ) -> Error {
-        var leftBehind = rollback(claim, at: destination, in: repo)
-        if let move, (try? git(["checkout", move.from], in: move.checkout)) == nil {
+        let bound: GitCommand.Bound = cause is GitCommand.TimedOut ? .read : .change
+        var leftBehind = rollback(claim, at: destination, in: repo, bound: bound)
+        if let move, (try? git(["checkout", move.from], in: move.checkout, bound: bound)) == nil {
             leftBehind.append("your main checkout on \(move.to)")
         }
         guard leftBehind.isEmpty else {
@@ -336,10 +337,12 @@ enum WorktreeStore {
     }
 
     /// Unregisters the worktree first: git won't delete a branch still registered to one.
-    private static func rollback(_ claim: BranchClaim?, at destination: URL?, in repo: URL) -> [String] {
+    private static func rollback(
+        _ claim: BranchClaim?, at destination: URL?, in repo: URL, bound: GitCommand.Bound
+    ) -> [String] {
         var leftBehind: [String] = []
         if let destination {
-            _ = try? git(["worktree", "remove", "--force", destination.path], in: repo)
+            _ = try? git(["worktree", "remove", "--force", destination.path], in: repo, bound: bound)
             try? FileManager.default.removeItem(at: destination)
             _ = try? git(["worktree", "prune"], in: repo)
             if FileManager.default.fileExists(atPath: destination.path) {
@@ -368,7 +371,7 @@ enum WorktreeStore {
     static func remove(_ worktree: Worktree, in repo: URL) throws {
         guard !worktree.isLocked else { throw WorktreeError.isLocked(worktree.path) }
         WorktreeServerSessions.end(in: worktree.path)
-        try git(["worktree", "remove", "--force", worktree.path.path], in: repo)
+        try git(["worktree", "remove", "--force", worktree.path.path], in: repo, bound: .change)
     }
 
     static func directoryName(for repo: URL) -> String {
@@ -513,8 +516,8 @@ enum WorktreeStore {
     }
 
     @discardableResult
-    private static func git(_ args: [String], in dir: URL) throws -> String {
-        switch GitCommand.run(args, in: dir) {
+    private static func git(_ args: [String], in dir: URL, bound: GitCommand.Bound = .read) throws -> String {
+        switch GitCommand.run(args, in: dir, bound: bound) {
         case .success(let output): return output
         case .failure(let error):
             throw (error as? GitCommand.Failure).map(WorktreeError.gitFailed) ?? error

@@ -12,6 +12,7 @@ final class ControlPaneSendTests: WindowTestCase {
     private var controllers: [WindowController] = []
     private var spawned: [RecordingSurface] = []
     private let waits = PaneWaits()
+    private let exits = LaunchedPaneExits()
     private let drafts = PaneDrafts()
     private let clock = Clock()
     private let originalPresence = WindowController.isPresent
@@ -72,6 +73,7 @@ final class ControlPaneSendTests: WindowTestCase {
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
             initialCWD: FileManager.default.temporaryDirectory)
         c.paneWaits = waits
+        c.launchedPaneExits = exits
         c.paneDrafts = drafts
         c.mountAndStart()
         c.window.contentView?.layoutSubtreeIfNeeded()
@@ -82,7 +84,7 @@ final class ControlPaneSendTests: WindowTestCase {
     private var responder: ControlResponder {
         ControlResponder(
             windows: { [unowned self] in controllers }, keyWindow: { [unowned self] in controllers.first },
-            paneWaits: waits, paneDrafts: drafts)
+            paneWaits: waits, paneDrafts: drafts, launchedPaneExits: exits)
     }
 
     private func send(

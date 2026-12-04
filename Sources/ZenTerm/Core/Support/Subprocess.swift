@@ -52,11 +52,13 @@ enum Subprocess {
                     .trimmingCharacters(in: .whitespacesAndNewlines)))
     }
 
+    // `Process` makes the child a group leader, so signalling the group also stops the hooks it started.
     private static func stop(_ process: Process, exited: DispatchSemaphore) {
-        process.terminate()
-        guard exited.wait(timeout: .now() + killGrace) == .timedOut else { return }
-        kill(process.processIdentifier, SIGKILL)
-        exited.wait()
+        let group = -process.processIdentifier
+        kill(group, SIGTERM)
+        let exitedInGrace = exited.wait(timeout: .now() + killGrace) == .success
+        kill(group, SIGKILL)
+        if !exitedInGrace { exited.wait() }
     }
 
     // Its own thread, not the global pool: a saturated pool never runs the read and the wait never returns.

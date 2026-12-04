@@ -645,7 +645,9 @@ final class ServerTerminalWindowTests: WindowTestCase {
         of request: ControlRequest, in c: WindowController, after act: () -> Void = {}
     ) async throws -> WaitResult {
         var reply: ControlReply?
-        ControlResponder(windows: { [c] }, keyWindow: { c }, paneWaits: c.paneWaits).respond(to: request) {
+        ControlResponder(
+            windows: { [c] }, keyWindow: { c }, paneWaits: c.paneWaits, launchedPaneExits: c.launchedPaneExits
+        ).respond(to: request) {
             reply = $0
         }
         act()

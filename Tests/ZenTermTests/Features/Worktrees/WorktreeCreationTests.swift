@@ -19,6 +19,7 @@ final class WorktreeCreationTests: XCTestCase {
 
     override func tearDownWithError() throws {
         WorktreeStore.rootOverrideForTesting = nil
+        GitCommand.Bound.secondsOverrideForTesting = nil
         try? FileManager.default.removeItem(at: root)
         try super.tearDownWithError()
     }
@@ -58,5 +59,17 @@ final class WorktreeCreationTests: XCTestCase {
             XCTAssertEqual(error as? WorktreeStore.WorktreeError, .invalidBranchName("feat..x"))
         }
         XCTAssertEqual(try GitFixture.branches(in: repo), ["main"])
+    }
+
+    func test_aGitThatNeverExitsFailsTheCreateWithATimeout() throws {
+        try GitFixture.makeGitHang(in: repo)
+        GitCommand.Bound.secondsOverrideForTesting = 1
+
+        let result = try create(.newBranch("hung", .defaultBranch))
+
+        guard case .failure(let error) = result else { return XCTFail("a hung checkout should fail the create") }
+        XCTAssertEqual(error as? GitCommand.TimedOut, GitCommand.TimedOut(after: 1))
+        XCTAssertEqual(error.localizedDescription, "git timed out after 1 second.")
+        XCTAssertFalse(try GitFixture.branches(in: repo).contains("hung"), "the claimed branch is rolled back")
     }
 }
