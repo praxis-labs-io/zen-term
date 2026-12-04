@@ -22,11 +22,13 @@ public final class ServerAttachment: @unchecked Sendable {
     private let deliveries = DispatchQueue(label: "zenterm.server.attachment")
     private let writes = DispatchQueue(label: "zenterm.server.attachment.writes")
     private var heldInput = Data()
+    private var droppedHeldInput = false
     private let lock = NSLock()
     private var boundChannel: UInt32?
     private var grid: (columns: Int, rows: Int)
     private var facts: ViewerDisplay?
     private var isOver = false
+    private var discardsInput = false
 
     init(
         connection: ServerConnection, address: String, columns: Int, rows: Int, display: ViewerDisplay?,
@@ -40,42 +42,43 @@ public final class ServerAttachment: @unchecked Sendable {
     }
 
     /// Sends keystrokes or pasted bytes in order. While the connection is down they are held, up to the last
-    /// 1 MiB, and sent once the stream reattaches.
+    /// 1 MiB, and sent once the stream reattaches. Input to a program the server lost is dropped.
     public func write(_ bytes: Data) {
+        guard !lock.withLock({ isOver }) else { return }
         writes.async { [self] in
-            guard !lock.withLock({ isOver }) else { return }
+            guard !lock.withLock({ discardsInput }) else { return }
             heldInput.append(bytes)
-            if heldInput.count > Self.heldInputLimit {
-                let dropped = heldInput.count - Self.heldInputLimit
-                heldInput = Data(heldInput.suffix(Self.heldInputLimit))
+            sendHeldInput(on: channel)
+            guard heldInput.count > Self.heldInputLimit else { return }
+            heldInput = Data(heldInput.suffix(Self.heldInputLimit))
+            if !droppedHeldInput {
+                droppedHeldInput = true
                 Log.warning(
-                    "dropped the oldest \(dropped) bytes of input to \(address) while its stream was down",
+                    "dropped input to \(address) past the 1 MiB held while its stream was down",
                     category: Self.logCategory)
             }
-            sendHeldInput()
         }
     }
 
     public func resize(columns: Int, rows: Int) {
-        let channel = lock.withLock {
-            grid = (columns, rows)
-            return boundChannel
+        lock.withLock { grid = (columns, rows) }
+        writes.async { [self] in
+            guard let channel else { return }
+            connection?.send(.resize(channel, columns: columns, rows: rows))
         }
-        guard let channel else { return }
-        connection?.send(.resize(channel, columns: columns, rows: rows))
     }
 
     /// Tells the server the viewer's colors and cell size, which it answers the program's queries with.
     public func report(_ display: ViewerDisplay) {
-        let channel = lock.withLock {
-            facts = display
-            return boundChannel
+        lock.withLock { facts = display }
+        guard let payload = try? JSONSerialization.data(withJSONObject: display.json) else { return }
+        writes.async { [self] in
+            guard let channel else { return }
+            connection?.send(ServerFrame(channel: channel, kind: .facts, payload: payload))
         }
-        guard let channel, let payload = try? JSONSerialization.data(withJSONObject: display.json) else { return }
-        connection?.send(ServerFrame(channel: channel, kind: .facts, payload: payload))
     }
 
-    /// Stops the stream. The program keeps running.
+    /// Stops the stream after the input already written. The program keeps running.
     public func detach() {
         let channel: UInt32? = lock.withLock {
             isOver = true
@@ -83,7 +86,11 @@ public final class ServerAttachment: @unchecked Sendable {
             return boundChannel
         }
         connection?.forget(self, channel: channel)
-        if let channel { connection?.send(ServerFrame(channel: channel, kind: .close)) }
+        guard let channel else { return }
+        writes.async { [self] in
+            sendHeldInput(on: channel)
+            connection?.send(ServerFrame(channel: channel, kind: .close))
+        }
     }
 
     var channel: UInt32? { lock.withLock { boundChannel } }
@@ -94,10 +101,11 @@ public final class ServerAttachment: @unchecked Sendable {
         let bound = lock.withLock {
             guard !isOver else { return false }
             boundChannel = channel
+            discardsInput = false
             return true
         }
         if bound, announce { deliver(.reattached) }
-        if bound { writes.async { [self] in sendHeldInput() } }
+        if bound { writes.async { [self] in sendHeldInput(on: channel) } }
         return bound
     }
 
@@ -107,8 +115,13 @@ public final class ServerAttachment: @unchecked Sendable {
         if let display, display != sentDisplay { report(display) }
     }
 
-    func unbind() {
-        lock.withLock { boundChannel = nil }
+    func unbind(discardingInput: Bool = false) {
+        lock.withLock {
+            boundChannel = nil
+            if discardingInput { discardsInput = true }
+        }
+        guard discardingInput else { return }
+        writes.async { [self] in heldInput = Data() }
     }
 
     func receive(_ frame: ServerFrame, on link: ServerLink) {
@@ -142,13 +155,14 @@ public final class ServerAttachment: @unchecked Sendable {
 
     private static let logCategory = LogCategory("server")
 
-    private func sendHeldInput() {
+    private func sendHeldInput(on channel: UInt32?) {
         guard let channel, let connection else { return }
         while !heldInput.isEmpty {
             let chunk = Data(heldInput.prefix(ServerFrame.maxPayload))
             guard connection.send(ServerFrame(channel: channel, kind: .data, payload: chunk)) else { return }
             heldInput = Data(heldInput.dropFirst(chunk.count))
         }
+        droppedHeldInput = false
     }
 
     private func deliver(_ event: Event) {

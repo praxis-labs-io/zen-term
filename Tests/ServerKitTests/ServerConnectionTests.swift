@@ -11,6 +11,7 @@ final class ServerConnectionTests: ServerTestCase {
             color) stty raw -echo min 0 time 10; printf '\\033]11;?\\033\\\\'
               R=$(head -c 40 | tr -dc 'a-z0-9:/'); stty sane; echo "COLOR:$R" ;;
             flood) head -c 1000000 /dev/zero | tr '\\0' x; echo; echo FLOODED ;;
+            take) stty raw -echo; echo TAKING; N=$(head -c 2097152 | wc -c | tr -d ' '); stty sane; echo "TOOK:$N" ;;
             quit) exit 3 ;;
             *) echo "GOT:$line" ;;
           esac
@@ -172,14 +173,40 @@ final class ServerConnectionTests: ServerTestCase {
         await eventually("READY") { log.text.contains("READY ") }
 
         kill(pid_t(try XCTUnwrap(terminal.pid)), SIGKILL)
+        await eventually("the server to close the lost program's stream") { attachment.channel == nil }
+        attachment.write(Data("echo LEAKED-$((1+1))\n".utf8))
         await eventually("the attachment to reattach to the new shell", timeout: 30) { log.reattaches > 0 }
         XCTAssertNil(log.ending, "\(log.events.suffix(3))")
 
         attachment.write(Data("echo AFTER-$((20+22))\n".utf8))
         await eventually("the new shell to answer") { log.text.contains("AFTER-42") }
         XCTAssertNil(log.ending)
+        XCTAssertFalse(log.text.contains("LEAKED-2"), "input for the lost program ran in its replacement")
         let record = try await connection.terminal(terminal.address)
         XCTAssertTrue(record.isLive)
         XCTAssertNotEqual(record.pid, terminal.pid)
+    }
+
+    func test_aWriteOverTheHeldLimitArrivesWholeWhileConnected() async throws {
+        let terminal = try await runProgram()
+        let (attachment, log) = try await attach(terminal)
+        await eventually("READY") { log.text.contains("READY ") }
+
+        attachment.write(Data("take\n".utf8))
+        await eventually("the program to read raw input") { log.text.contains("TAKING") }
+        attachment.write(Data(repeating: UInt8(ascii: "x"), count: 2 << 20))
+        await eventually("all 2 MiB to arrive", timeout: 30) { log.text.contains("TOOK:") }
+        XCTAssertTrue(log.text.contains("TOOK:2097152"), String(log.text.suffix(80)))
+    }
+
+    func test_aWriteRightBeforeDetachStillReachesTheProgram() async throws {
+        let terminal = try await runProgram()
+        let (first, firstLog) = try await attach(terminal)
+        await eventually("READY") { firstLog.text.contains("READY ") }
+
+        first.write(Data("parting\n".utf8))
+        first.detach()
+        let (_, secondLog) = try await attach(terminal)
+        await eventually("the write before detach to reach the program") { secondLog.text.contains("GOT:parting") }
     }
 }
