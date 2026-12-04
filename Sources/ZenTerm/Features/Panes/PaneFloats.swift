@@ -99,8 +99,8 @@ final class PaneFloats: NSObject {
 
     func close(token: Int) {
         guard let index = entries.firstIndex(where: { $0.token == token }) else { return }
+        if let exit = exitHold.takeAtClose(token) { handOver(exit, of: entries[index]) }
         let entry = entries.remove(at: index)
-        exitHold.forget(token)
         entry.surface.terminate()
         NavRegistry.shared.unregister(token: token)
         Log.info("surface stopped (float pane)", category: .surface)
@@ -109,10 +109,7 @@ final class PaneFloats: NSObject {
     }
 
     func shutdown() {
-        for entry in entries {
-            if let exit = exitHold.takeAtClose(entry.token) { handOver(exit, of: entry) }
-            close(token: entry.token)
-        }
+        for token in entries.map(\.token) { close(token: token) }
     }
 
     private func entry(of s: TerminalSurface) -> Entry? { entries.first { $0.surface === s } }

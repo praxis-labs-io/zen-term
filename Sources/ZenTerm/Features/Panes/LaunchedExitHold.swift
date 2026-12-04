@@ -38,7 +38,7 @@ struct LaunchedExitHold<Key: Hashable> {
         return (codes[key], exit.lastLines, exit.outputFile)
     }
 
-    // A pane closed inside the hold hands over what is known: its output may not be saved, its mark may not have come.
+    // A pane closed inside the hold hands over what is known, which may lack the saved output or the mark's code.
     mutating func takeAtClose(_ key: Key) -> (exitCode: Int?, lastLines: String?, outputFile: URL?)? {
         defer { forget(key) }
         if let exit = take(key) { return exit }

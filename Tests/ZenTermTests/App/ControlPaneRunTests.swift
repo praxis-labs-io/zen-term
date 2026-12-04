@@ -597,7 +597,7 @@ final class ControlPaneRunTests: WindowTestCase {
         XCTAssertTrue(waited.text?.hasPrefix("FAIL x.test.ts") == true, "\(String(describing: waited.text))")
     }
 
-    func test_aWindowClosedInTheGraceOfAFloatPanesExit_stillKeepsTheExit() throws {
+    func test_aWindowClosedAsAFloatPaneExits_stillKeepsTheExit() throws {
         let launching = makeWindow()
         let parent = try XCTUnwrap(spawned.first)
         report(.idle, from: parent)
@@ -618,6 +618,43 @@ final class ControlPaneRunTests: WindowTestCase {
         let waited = try XCTUnwrap(
             try answer(.paneWait, ControlArgs(pane: .name("tests")), from: waiter).get() as? WaitResult)
         XCTAssertEqual(waited.reason, .exited)
+        XCTAssertEqual(waited.pane?.token, opened.pane)
+    }
+
+    func test_aPaneClosedWhileItsOutputSaves_stillKeepsTheExit() throws {
+        _ = makeWindow()
+        let caller = try token(of: XCTUnwrap(spawned.first))
+        let opened = try run(ControlArgs(cmd: "npm test", name: "tests", split: .right), from: caller)
+        let helper = try surface(opened.pane)
+
+        helper.delegate?.surface(helper, commandDidFinish: TerminalCommandResult(exitCode: 3, duration: 1))
+        helper.delegate?.surfaceDidExit(helper, code: 0)
+        _ = try answer(.paneClose, ControlArgs(force: true, pane: .token(opened.pane)))
+
+        let waited = try XCTUnwrap(
+            try answer(.paneWait, ControlArgs(pane: .name("tests")), from: caller).get() as? WaitResult)
+        XCTAssertEqual(waited.reason, .exited)
+        XCTAssertEqual(waited.exitCode, 3)
+        XCTAssertNil(waited.outputFile)
+    }
+
+    func test_aTabClosedWhileItsPanesOutputSaves_stillKeepsTheExit() throws {
+        let c = makeWindow()
+        let caller = try token(of: XCTUnwrap(spawned.first))
+        let opened = try run(ControlArgs(cmd: "npm test", name: "tests", split: .right), from: caller)
+        let helper = try surface(opened.pane)
+        let other = c.openUnconfiguredWorkspace(at: FileManager.default.temporaryDirectory, named: "other")
+        let waiter = try XCTUnwrap(c.listing(of: other)?.tabs.first?.panes.first?.token)
+        let tab = try XCTUnwrap(c.pane(token: opened.pane)?.tab)
+
+        helper.delegate?.surface(helper, commandDidFinish: TerminalCommandResult(exitCode: 3, duration: 1))
+        helper.delegate?.surfaceDidExit(helper, code: 0)
+        _ = try answer(.tabClose, ControlArgs(tab: ControlAddress.tab(window: c.windowID, tab: tab.raw), force: true))
+
+        let waited = try XCTUnwrap(
+            try answer(.paneWait, ControlArgs(pane: .name("tests")), from: waiter).get() as? WaitResult)
+        XCTAssertEqual(waited.reason, .exited)
+        XCTAssertEqual(waited.exitCode, 3)
         XCTAssertEqual(waited.pane?.token, opened.pane)
     }
 
