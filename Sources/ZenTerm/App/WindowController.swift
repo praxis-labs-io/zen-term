@@ -3476,11 +3476,8 @@ final class WindowController: NSObject {
         AgentNotifier.shared.clear(windowID: windowID, tabID: id)
     }
 
-    func presentQuitConfirm(
-        tabCount: Int, windowCount: Int, onQuit: @escaping () -> Void, onCancel: @escaping () -> Void
-    ) {
-        presentConfirm(
-            CloseWarning.quit(tabCount: tabCount, windowCount: windowCount), onConfirm: onQuit, onCancel: onCancel)
+    func presentQuitConfirm(_ prompt: ConfirmPrompt, onQuit: @escaping () -> Void, onCancel: @escaping () -> Void) {
+        presentConfirm(prompt, onConfirm: onQuit, onCancel: onCancel)
     }
 
     private func requestClosePane() {

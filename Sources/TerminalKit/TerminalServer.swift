@@ -71,17 +71,29 @@ public final class TerminalServer {
             forget(link)
             return end(address)
         }
-        let size = link.size ?? surface.cellMetrics.map { ($0.columns, $0.rows) } ?? (80, 24)
+        Task { await attach(address, to: link) }
+    }
+
+    // A link that drops between run and attach reconnects within the connection's backoff, so attach retries across it.
+    private static let attachRetryDelays: [TimeInterval] = [0.25, 0.5, 1, 2, 4]
+
+    private func attach(_ address: String, to link: ServerTerminalLink) async {
         let onEvent: @Sendable (ServerAttachment.Event) -> Void = { [weak link] event in link?.receive(event) }
-        Task {
+        var delays = Self.attachRetryDelays[...]
+        while true {
+            let size = link.size ?? link.surface?.cellMetrics.map { ($0.columns, $0.rows) } ?? (80, 24)
             do {
-                let attachment = try await connection.attach(
-                    address, columns: size.0, rows: size.1, onEvent: onEvent)
+                let attachment = try await connection.attach(address, columns: size.0, rows: size.1, onEvent: onEvent)
                 if !link.bind(attachment) { attachment.detach() }
+                return
             } catch {
-                Log.warning("server terminal \(address) did not attach: \(error)", category: .surface)
-                end(address)
-                ended(link, TerminalEnding(reason: "unattached"))
+                guard links[link.key] === link else { return }
+                guard let delay = delays.popFirst() else {
+                    Log.warning("server terminal \(address) did not attach: \(error)", category: .surface)
+                    end(address)
+                    return ended(link, TerminalEnding(reason: "unattached"))
+                }
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             }
         }
     }
@@ -96,6 +108,7 @@ public final class TerminalServer {
     func ended(_ link: ServerTerminalLink, _ ending: TerminalEnding) {
         guard links[link.key] === link, let surface = link.surface else { return }
         link.end()
+        link.address = nil
         forget(link)
         surface.delegate?.surfaceDidExit(surface, code: ending.exitCode)
     }

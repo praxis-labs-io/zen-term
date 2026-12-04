@@ -76,6 +76,7 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
 
     func surfaceResized(columns: Int, rows: Int) {
         let target: ServerAttachment? = lock.withLock {
+            guard !isEnded else { return nil }
             lastSize = (columns, rows)
             return attachment
         }

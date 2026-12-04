@@ -471,8 +471,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if quitConfirmPending { return .terminateCancel }
         quitConfirmPending = true
         let tabCount = windows.reduce(0) { $0 + $1.tabCount }
+        let prompt =
+            terminalServer == nil
+            ? CloseWarning.quit(tabCount: tabCount, windowCount: windows.count) : CloseWarning.quitKeepingServerPanes
         key.presentQuitConfirm(
-            tabCount: tabCount, windowCount: windows.count,
+            prompt,
             onQuit: { [weak self] in
                 guard let self else {
                     NSApp.reply(toApplicationShouldTerminate: true)

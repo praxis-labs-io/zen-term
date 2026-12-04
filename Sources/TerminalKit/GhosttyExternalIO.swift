@@ -40,7 +40,9 @@ public final class GhosttyExternalIO: @unchecked Sendable {
             defer { isEnded = true }
             return isEnded ? nil : host
         }
-        ending?.surfaceTerminated()
+        guard let ending else { return }
+        if Thread.isMainThread { return ending.surfaceTerminated() }
+        DispatchQueue.main.async { ending.surfaceTerminated() }
     }
 
     func withCallbacks<T>(_ body: (UnsafePointer<ghostty_external_io_s>) -> T) -> T {
