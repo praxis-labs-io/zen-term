@@ -29,6 +29,8 @@ public final class ServerConnection: @unchecked Sendable {
     private var foregroundWatch: ForegroundWatch?
     private var watchedLink: ServerLink?
     private var watchChannel: UInt32?
+    // zen-server opens an event channel before its subscribe reply, so its first frames can arrive ahead of the reply.
+    private var earlyWatchFrames: [ServerFrame]?
     private var isClosed = false
 
     public convenience init(endpoint: ServerEndpoint) {
@@ -67,6 +69,7 @@ public final class ServerConnection: @unchecked Sendable {
             foregroundWatch = nil
             watchedLink = nil
             watchChannel = nil
+            earlyWatchFrames = nil
             return (closing, failed)
         }
         for call in failed.values { call.continuation.resume(throwing: ServerError.closed) }
@@ -128,13 +131,16 @@ public final class ServerConnection: @unchecked Sendable {
     public func watchForegrounds(
         _ onChange: @escaping @Sendable (_ address: String, _ foreground: TerminalForeground?) -> Void
     ) {
-        let link: ServerLink? = lock.withLock {
-            guard !isClosed else { return nil }
-            foregroundWatch = ForegroundWatch(onChange: onChange)
-            watchedLink = nil
-            watchChannel = nil
-            return self.link
+        let (link, replaced): (ServerLink?, UInt32?) = lock.withLock {
+            guard !isClosed else { return (nil, nil) }
+            defer {
+                foregroundWatch = ForegroundWatch(onChange: onChange)
+                watchedLink = nil
+                watchChannel = nil
+            }
+            return (self.link, watchChannel)
         }
+        if let replaced { send(ServerFrame(channel: replaced, kind: .close)) }
         guard let link else { return }
         Task { await watch(on: link) }
     }
@@ -315,6 +321,7 @@ public final class ServerConnection: @unchecked Sendable {
         let watch: ForegroundWatch? = lock.withLock {
             guard let foregroundWatch, watchedLink !== link, self.link === link else { return nil }
             watchedLink = link
+            earlyWatchFrames = []
             return foregroundWatch
         }
         guard let watch else { return }
@@ -324,13 +331,37 @@ public final class ServerConnection: @unchecked Sendable {
                     let reply = try? JSONSerialization.jsonObject(with: result) as? [String: Any],
                     let channel = (reply["channel"] as? NSNumber)?.uint32Value
                 else { return }
-                lock.withLock { if self.foregroundWatch === watch, self.link === link { self.watchChannel = channel } }
-                watch.subscribed(result)
+                subscribed(watch, on: link, channel: channel, reply: result)
             }
         } catch {
-            lock.withLock { if watchedLink === link { watchedLink = nil } }
+            lock.withLock {
+                earlyWatchFrames = nil
+                if watchedLink === link { watchedLink = nil }
+            }
             Log.warning("foreground watch did not start: \(error)", category: .server)
         }
+    }
+
+    // Runs on the link's reader thread, so no frame is received between taking the early frames and replaying them.
+    private func subscribed(_ watch: ForegroundWatch, on link: ServerLink, channel: UInt32, reply: Data) {
+        let early: [ServerFrame]? = lock.withLock {
+            defer { earlyWatchFrames = nil }
+            guard foregroundWatch === watch, self.link === link else { return nil }
+            watchChannel = channel
+            return (earlyWatchFrames ?? []).filter { $0.channel == channel }
+        }
+        guard let early else {
+            link.send(ServerFrame(channel: channel, kind: .close))
+            return
+        }
+        watch.subscribed(reply)
+        for frame in early { deliver(frame, to: watch, on: link) }
+    }
+
+    private func deliver(_ frame: ServerFrame, to watch: ForegroundWatch, on link: ServerLink) {
+        guard frame.kind == ServerFrame.Kind.data.rawValue else { return }
+        let credit = ServerFrame.credit(frame.channel, bytes: frame.payload.count)
+        watch.receive(frame.payload) { link.send(credit) }
     }
 
     private func receive(_ frame: ServerFrame, on link: ServerLink) {
@@ -338,15 +369,23 @@ public final class ServerConnection: @unchecked Sendable {
             if frame.kind == ServerFrame.Kind.data.rawValue { reply(frame.payload) }
             return
         }
-        let (attachment, watch): (ServerAttachment?, ForegroundWatch?) = lock.withLock {
-            guard frame.channel == watchChannel else { return (channels[frame.channel], nil) }
-            if frame.kind == ServerFrame.Kind.close.rawValue { watchChannel = nil }
-            return (nil, foregroundWatch)
+        let isClose = frame.kind == ServerFrame.Kind.close.rawValue
+        let (attachment, watch, rewatch): (ServerAttachment?, ForegroundWatch?, Bool) = lock.withLock {
+            guard frame.channel == watchChannel else {
+                let attachment = channels[frame.channel]
+                if attachment == nil { earlyWatchFrames?.append(frame) }
+                return (attachment, nil, false)
+            }
+            guard !isClose else {
+                watchChannel = nil
+                watchedLink = nil
+                return (nil, nil, true)
+            }
+            return (nil, foregroundWatch, false)
         }
         attachment?.receive(frame, on: link)
-        guard let watch, frame.kind == ServerFrame.Kind.data.rawValue else { return }
-        let credit = ServerFrame.credit(frame.channel, bytes: frame.payload.count)
-        watch.receive(frame.payload) { link.send(credit) }
+        if let watch { deliver(frame, to: watch, on: link) }
+        if rewatch { Task { [weak self] in await self?.watch(on: link) } }
     }
 
     private func reply(_ payload: Data) {
@@ -377,6 +416,7 @@ public final class ServerConnection: @unchecked Sendable {
             pending = [:]
             channels = [:]
             watchChannel = nil
+            earlyWatchFrames = nil
             return (failed, Array(attachments.values), !isClosed)
         }
         link.close()

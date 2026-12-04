@@ -8,6 +8,7 @@ final class ForegroundWatch: @unchecked Sendable {
     private let deliveries = DispatchQueue(label: "zenterm.server.foreground")
     private var partialLine = Data()
     private var snapshotSeq: UInt64 = 0
+    private var reported: Set<String> = []
 
     init(onChange: @escaping Change) {
         self.onChange = onChange
@@ -46,10 +47,18 @@ final class ForegroundWatch: @unchecked Sendable {
 
     private func apply(snapshot params: [String: Any]) {
         snapshotSeq = (params["seq"] as? NSNumber)?.uint64Value ?? 0
+        var listed: Set<String> = []
         for record in params["terminals"] as? [[String: Any]] ?? [] {
             guard let address = record["address"] as? String else { continue }
-            onChange(address, TerminalForeground(json: record["foreground"]))
+            listed.insert(address)
+            change(address, TerminalForeground(json: record["foreground"]))
         }
+        for gone in reported.subtracting(listed) { change(gone, nil) }
+    }
+
+    private func change(_ address: String, _ foreground: TerminalForeground?) {
+        if foreground == nil { reported.remove(address) } else { reported.insert(address) }
+        onChange(address, foreground)
     }
 
     private func apply(event params: [String: Any]) {
@@ -57,10 +66,10 @@ final class ForegroundWatch: @unchecked Sendable {
             ((params["seq"] as? NSNumber)?.uint64Value ?? .max) > snapshotSeq
         else { return }
         switch params["type"] as? String {
-        case "foreground": onChange(address, TerminalForeground(json: params["data"]))
+        case "foreground": change(address, TerminalForeground(json: params["data"]))
         case "created", "restarted":
-            onChange(address, TerminalForeground(json: (params["data"] as? [String: Any])?["foreground"]))
-        case "lost", "finished", "removed": onChange(address, nil)
+            change(address, TerminalForeground(json: (params["data"] as? [String: Any])?["foreground"]))
+        case "lost", "finished", "removed": change(address, nil)
         default: break
         }
     }

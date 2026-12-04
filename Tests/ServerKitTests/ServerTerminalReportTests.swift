@@ -4,8 +4,7 @@ import XCTest
 @testable import ServerKit
 @testable import TerminalKit
 
-// What a server terminal reports back to its pane in place of a child process: its exit, its foreground and a
-// password prompt.
+// What a server terminal reports to its pane in place of a child process: exit, foreground, password prompt.
 final class ServerTerminalReportTests: ServedSurfaceTestCase {
     private static let prompt = """
         printf 'READY\\n'

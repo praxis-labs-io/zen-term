@@ -204,7 +204,9 @@ final class ServerTerminalWindowTests: WindowTestCase {
     func test_aProgramInAServerPaneReadsAsThatProgram_andThePromptAsTheShell() async throws {
         let c = window()
         let surface = try XCTUnwrap(c.anyTerminalSurface)
-        await eventually("the shell's foreground") { surface.foregroundProcessGroupID != nil }
+        await eventually("the shell's foreground") {
+            surface.foregroundProcessGroupID.map { ForegroundGroup.isShell($0) } ?? false
+        }
         XCTAssertNil(PaneCanvasController.runningProgram(in: surface), "the shell at its prompt read as a program")
 
         surface.paste("sleep 100")
