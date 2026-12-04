@@ -660,6 +660,12 @@ final class ControlWorktreeTests: WindowTestCase {
             try FileManager.default.createDirectory(
                 at: build.deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: URL(fileURLWithPath: "/bin/sleep"), to: build)
+            let sign = Process()
+            sign.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+            sign.arguments = ["--force", "--sign", "-", build.path]
+            try sign.run()
+            sign.waitUntilExit()
+            XCTAssertEqual(sign.terminationStatus, 0)
             let binary = worktree.path.appendingPathComponent("Server/zenterm-server")
             try FileManager.default.createDirectory(
                 at: binary.deletingLastPathComponent(), withIntermediateDirectories: true)
