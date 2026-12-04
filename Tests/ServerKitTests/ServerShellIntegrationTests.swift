@@ -14,7 +14,7 @@ final class ServerShellIntegrationTests: ServerTestCase {
     override func setUp() async throws {
         try await super.setUp()
         try XCTSkipIf(TerminalKitResources.ghosttyResourcesPath == nil, "ghostty resources are not staged")
-        folder = URL(fileURLWithPath: "/tmp/zsi-\(UUID().uuidString.prefix(6).lowercased())")
+        folder = root.scratch
         try FileManager.default.createDirectory(
             at: folder.appendingPathComponent("sub"), withIntermediateDirectories: true)
         try "PS1='zen%# '\n".write(to: folder.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
@@ -26,7 +26,6 @@ final class ServerShellIntegrationTests: ServerTestCase {
             window?.close()
             window = nil
         }
-        if let folder { try? FileManager.default.removeItem(at: folder) }
         try await super.tearDown()
     }
 

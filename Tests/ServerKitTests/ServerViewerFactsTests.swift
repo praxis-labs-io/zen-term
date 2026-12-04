@@ -22,9 +22,9 @@ final class ServerViewerFactsTests: ServedSurfaceTestCase {
         server?.detachAll()
         server = nil
         surface.terminate()
-        FileManager.default.createFile(atPath: folder.appendingPathComponent("go").path, contents: nil)
+        FileManager.default.createFile(atPath: root.scratch.appendingPathComponent("go").path, contents: nil)
 
-        let out = folder.appendingPathComponent("out")
+        let out = root.scratch.appendingPathComponent("out")
         let arrived = await waitFor { FileManager.default.fileExists(atPath: out.path) }
         XCTAssertTrue(arrived, "the program never finished reading its answers")
         let answers = String(decoding: (try? Data(contentsOf: out)) ?? Data(), as: UTF8.self)
@@ -56,7 +56,7 @@ final class ServerViewerFactsTests: ServedSurfaceTestCase {
 
     func test_aReplyArrivesAsAutomaticInput_soItNeverMakesItsViewerTheOneWhoseSizeCounts() async throws {
         let terminal = try await connection.run(
-            TerminalRunRequest(argv: ["/bin/sh", "-c", "exec cat > /dev/null"], cwd: folder.path, labels: [:]))
+            TerminalRunRequest(argv: ["/bin/sh", "-c", "exec cat > /dev/null"], cwd: root.scratch.path, labels: [:]))
         let typing = try await connection.attach(terminal.address, columns: 80, rows: 24) { _ in }
         let answering = try await connection.attach(terminal.address, columns: 100, rows: 30) { _ in }
         attachments = [typing, answering]

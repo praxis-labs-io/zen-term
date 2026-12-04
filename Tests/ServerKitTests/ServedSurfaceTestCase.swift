@@ -7,7 +7,6 @@ import XCTest
 // Surfaces in a real window that show terminals of the test's own server, started through `TerminalServer`.
 class ServedSurfaceTestCase: ServerTestCase {
     var window: NSWindow?
-    var folder: URL!
     var server: TerminalServer?
     var surfaces: [GhosttySurface] = []
     var attachments: [ServerAttachment] = []
@@ -17,8 +16,6 @@ class ServedSurfaceTestCase: ServerTestCase {
         try await super.setUp()
         try XCTSkipIf(TerminalKitResources.ghosttyResourcesPath == nil, "ghostty resources are not staged")
         tag = UUID().uuidString.prefix(6).lowercased()
-        folder = URL(fileURLWithPath: "/tmp/zvf-\(tag)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
     override func tearDown() async throws {
@@ -35,7 +32,6 @@ class ServedSurfaceTestCase: ServerTestCase {
             window?.close()
             window = nil
         }
-        if let folder { try? FileManager.default.removeItem(at: folder) }
         try await super.tearDown()
     }
 
@@ -62,13 +58,13 @@ class ServedSurfaceTestCase: ServerTestCase {
     final func served(_ script: String, theme: TerminalTheme? = nil, delegate: TerminalSurfaceDelegate? = nil)
         async throws -> (GhosttySurface, TerminalGrid)
     {
-        let server = TerminalServer(
-            executable: endpoint.executable, session: endpoint.session, environment: endpoint.environment)
+        let server = root.terminalServer()
         self.server = server
         let surface = mountedSurface(delegate: delegate)
         server.start(
             surface,
-            TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", script], workingDirectory: folder, theme: theme),
+            TerminalSurfaceConfig(
+                command: "/bin/sh", args: ["-c", script], workingDirectory: root.scratch, theme: theme),
             labels: ["owner": tag])
         let started = await waitFor { surface.surfacePtr != nil }
         try XCTSkipIf(!started, "the surface never started")
