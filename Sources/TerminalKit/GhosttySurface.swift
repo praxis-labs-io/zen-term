@@ -84,6 +84,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
 
     /// Starts on the external backend: no command runs, output arrives through the returned feed.
     public func startExternal(_ config: TerminalSurfaceConfig, host: ExternalTerminalIO) -> GhosttyExternalIO {
+        precondition(!isStarted, "startExternal on a surface that already started")
         let io = GhosttyExternalIO(host: host)
         externalIO = io
         start(config)

@@ -1,17 +1,11 @@
 import Foundation
 import GhosttyKit
 
-/// The host end of a surface with no pty. Called on libghostty's IO thread.
-public protocol ExternalTerminalIO: AnyObject {
-    func surfaceWrote(_ bytes: Data)
-    func surfaceResized(columns: Int, rows: Int)
-}
-
 /// Feeds program output into a surface started on the external backend, from any thread.
 public final class GhosttyExternalIO: @unchecked Sendable {
     private let lock = NSLock()
     private var surfacePtr: ghostty_surface_t?
-    let host: ExternalTerminalIO
+    private weak var host: ExternalTerminalIO?
 
     init(host: ExternalTerminalIO) {
         self.host = host
@@ -45,12 +39,12 @@ public final class GhosttyExternalIO: @unchecked Sendable {
             write: { userdata, bytes, count in
                 guard let userdata, let bytes else { return }
                 let io = Unmanaged<GhosttyExternalIO>.fromOpaque(userdata).takeUnretainedValue()
-                io.host.surfaceWrote(Data(bytes: bytes, count: count))
+                io.host?.surfaceWrote(Data(bytes: bytes, count: count))
             },
             resize: { userdata, columns, rows, _, _ in
                 guard let userdata else { return }
                 let io = Unmanaged<GhosttyExternalIO>.fromOpaque(userdata).takeUnretainedValue()
-                io.host.surfaceResized(columns: Int(columns), rows: Int(rows))
+                io.host?.surfaceResized(columns: Int(columns), rows: Int(rows))
             })
         return withUnsafePointer(to: &callbacks) { body($0) }
     }
