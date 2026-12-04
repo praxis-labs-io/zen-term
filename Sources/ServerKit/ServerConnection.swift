@@ -355,7 +355,18 @@ public final class ServerConnection: @unchecked Sendable {
             return
         }
         watch.subscribed(reply)
-        for frame in early { deliver(frame, to: watch, on: link) }
+        for frame in early {
+            guard frame.kind != ServerFrame.Kind.close.rawValue else { return watchChannelClosed(on: link) }
+            deliver(frame, to: watch, on: link)
+        }
+    }
+
+    private func watchChannelClosed(on link: ServerLink) {
+        lock.withLock {
+            watchChannel = nil
+            watchedLink = nil
+        }
+        Task { [weak self] in await self?.watch(on: link) }
     }
 
     private func deliver(_ frame: ServerFrame, to watch: ForegroundWatch, on link: ServerLink) {
@@ -370,22 +381,17 @@ public final class ServerConnection: @unchecked Sendable {
             return
         }
         let isClose = frame.kind == ServerFrame.Kind.close.rawValue
-        let (attachment, watch, rewatch): (ServerAttachment?, ForegroundWatch?, Bool) = lock.withLock {
+        let (attachment, watch, closesWatch): (ServerAttachment?, ForegroundWatch?, Bool) = lock.withLock {
             guard frame.channel == watchChannel else {
                 let attachment = channels[frame.channel]
                 if attachment == nil { earlyWatchFrames?.append(frame) }
                 return (attachment, nil, false)
             }
-            guard !isClose else {
-                watchChannel = nil
-                watchedLink = nil
-                return (nil, nil, true)
-            }
-            return (nil, foregroundWatch, false)
+            return (nil, foregroundWatch, isClose)
         }
         attachment?.receive(frame, on: link)
+        if closesWatch { return watchChannelClosed(on: link) }
         if let watch { deliver(frame, to: watch, on: link) }
-        if rewatch { Task { [weak self] in await self?.watch(on: link) } }
     }
 
     private func reply(_ payload: Data) {
