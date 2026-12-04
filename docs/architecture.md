@@ -567,8 +567,9 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   and `isDocked` never moves, so the reveal is not a dock. Exit direction decides: running
   off the window's own edge is reaching for the card and keeps it, while leaving past it or
   through the top or bottom hides it. It is pinned by focus in the card, an open row menu or
-  confirm, and suppressed by a modal, a tool float, a window that is not key, or a held
-  mouse button. Suppression has to be explicit because tracking is geometric, not
+  confirm, or `peek_sidebar` having opened it (`SidebarController.togglePeek`, the same
+  `reveal()` without the keyboard), and suppressed by a modal, a tool float, a window that is not key, a held
+  mouse button, or the collapsed lead's open list. Suppression has to be explicit because tracking is geometric, not
   hit-tested.
   **Two toggles exist.** The card carries one and the window keeps one for the collapsed
   sidebar, because the card's rides in and out with it while the window's holds its spot
@@ -579,6 +580,14 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   and taking the window below it while docked makes the sidebar yield to collapsed without
   changing the remembered choice. ⌃⌘S docks and collapses above that width and floats
   below it.
+- **Collapsed, the workspace name that leads the tab bar switches workspaces.**
+  `CollapsedSidebarLead` is a `PopoverPicker` whose frame is the name's box, so the toggle and
+  update button beside it keep their clicks. Its list is the sidebar's own rows, from the
+  `SidebarRowItem`s the sidebar renders, plus the hosts that are connected; the current row
+  carries ⌘P's Current suffix. A choice goes through the sidebar's paths (`onActivate`,
+  `onActivateHost`), and closing the list hands focus back to the pane. While the list is open
+  the pane reports unfocused, as it does while the sidebar holds focus. Docking or a reveal
+  closes it.
 - **Fill Screen** is a maximize, not native fullscreen.
 - **The window buttons are the titlebar's own, placed over a strip at the top of
   `SidebarView`** with the close button on the heading's leading edge, so no header row is
@@ -653,7 +662,7 @@ New modal surfaces compose the existing primitives.
   `ModalShell.submitButton` is the primary button, bound to ⌘Return. A failed submit
   or delete (a config write, git, the browser) shows in a `FormErrorLabel` above the action
   bar, never a toast.
-- **Popovers:** `ListPopover` is every anchored list (dropdowns, `BranchField`, the sidebar
+- **Popovers:** `ListPopover` is every anchored list (dropdowns, the collapsed lead, `BranchField`, the sidebar
   row menu, the icon grid) and owns its dismissal: a local event monitor closes it on Esc
   or a click outside the card, and when the window resizes, resigns key or closes. A click
   outside still lands, except on a toggle's own anchor (`anchorToggles`), where it would reopen

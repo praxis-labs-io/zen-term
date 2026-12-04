@@ -38,7 +38,10 @@ final class SettingsKeybindsSection: SettingsSection {
             ]
                 + (1...9).map { .selectTab($0) }
         ),
-        ("Window", [.toggleSidebar, .focusSidebar, .fillScreen, .closeWindow, .dismissToast, .dismissAllToasts]),
+        (
+            "Window",
+            [.toggleSidebar, .focusSidebar, .peekSidebar, .fillScreen, .closeWindow, .dismissToast, .dismissAllToasts]
+        ),
         ("Drawers", [.toggleBottomDrawer, .toggleRightDrawer]),
         (
             "Keep Awake",

@@ -808,6 +808,102 @@ final class SidebarRevealTests: WindowTestCase {
         XCTAssertTrue(passedThrough === click, "and the monitor hands the click on to the pane it was aimed at")
     }
 
+    func test_peekSidebarChord_floatsTheCard_leavesThePaneTheKeyboard_andAgainPutsItAway() throws {
+        let controller = try makePeekableController()
+        controller.window.makeKeyAndOrderFront(nil)
+        let sidebar = controller.sidebarForTesting
+        let responderBefore = controller.window.firstResponder
+        sidebar.edgeReveal.pointerIsInside = { false }
+
+        try pressPeekSidebar(in: controller)
+
+        XCTAssertTrue(sidebar.isRevealed, "the chord floats the card the edge would")
+        XCTAssertTrue(sidebar.column.isFloating)
+        XCTAssertFalse(sidebar.hasFocus, "a peek is a look, so the pane keeps typing")
+        XCTAssertTrue(controller.window.firstResponder === responderBefore)
+        sidebar.edgeReveal.recheck()
+        outlastTheFade()
+        XCTAssertTrue(sidebar.isRevealed, "the pointer never opened it, so its absence does not put it away")
+
+        try pressPeekSidebar(in: controller)
+
+        XCTAssertFalse(sidebar.isRevealed, "a second press puts it away")
+    }
+
+    func test_peekSidebarChord_clickingOutsideTheCard_putsItAway() throws {
+        let controller = try makePeekableController()
+        controller.window.makeKeyAndOrderFront(nil)
+        let sidebar = controller.sidebarForTesting
+        try pressPeekSidebar(in: controller)
+        XCTAssertTrue(sidebar.isRevealed, "premise: the chord floated the card")
+        controller.containerForTesting.layoutSubtreeIfNeeded()
+        let strip = sidebar.edgeReveal.stripForTesting
+        let outside = strip.convert(NSPoint(x: strip.bounds.maxX + 200, y: strip.bounds.midY), to: nil)
+        let click = try XCTUnwrap(
+            NSEvent.mouseEvent(
+                with: .leftMouseDown, location: outside, modifierFlags: [], timestamp: 0,
+                windowNumber: controller.window.windowNumber, context: nil, eventNumber: 0,
+                clickCount: 1, pressure: 1))
+
+        _ = sidebar.edgeReveal.clickForTesting(click)
+
+        XCTAssertFalse(sidebar.isRevealed, "a click in a pane puts a peek away, as it does a hover")
+    }
+
+    func test_peekSidebarChord_goesToThePane_whileTheSidebarIsDocked() throws {
+        let controller = try makeCollapsedController()
+        controller.window.makeKeyAndOrderFront(nil)
+        controller.handle(.toggleSidebar)
+        XCTAssertTrue(controller.sidebarForTesting.isDocked, "premise: the sidebar docked again")
+        let keys = KeyInterceptor()
+        keys.setKeymap(KeymapDefaults.map)
+        keys.passThroughGuard = { chord, action in
+            controller.passesThrough(chord, as: action, firstResponder: controller.window.firstResponder)
+        }
+
+        let route = keys.resolve(Chord(command: true, key: "s"))
+
+        XCTAssertEqual(route, .deferToTerminal, "a docked sidebar has nothing to peek, so the pane keeps ⌘S")
+        XCTAssertFalse(controller.sidebarForTesting.isRevealed)
+    }
+
+    func test_peekSidebarChord_goesToTheProgramInFront_onceAFloatOrModalSuppressesThePeek() throws {
+        let controller = try makeCollapsedController()
+        var suppressed = false
+        controller.sidebarForTesting.edgeReveal.isSuppressed = { suppressed }
+        try pressPeekSidebar(in: controller)
+        XCTAssertTrue(controller.sidebarForTesting.isRevealed, "premise: the chord floated the card")
+        suppressed = true
+        let keys = KeyInterceptor()
+        keys.setKeymap(KeymapDefaults.map)
+        keys.passThroughGuard = { chord, action in
+            controller.passesThrough(chord, as: action, firstResponder: controller.window.firstResponder)
+        }
+
+        let route = keys.resolve(Chord(command: true, key: "s"))
+
+        XCTAssertEqual(route, .deferToTerminal, "a float over a peeked card lost ⌘S to the peek")
+    }
+
+    // The real suppression reads the key window and the mouse buttons, which the desktop flips mid-suite.
+    private func makePeekableController() throws -> WindowController {
+        let controller = try makeCollapsedController()
+        controller.sidebarForTesting.edgeReveal.isSuppressed = { false }
+        return controller
+    }
+
+    private func pressPeekSidebar(in controller: WindowController) throws {
+        let keys = KeyInterceptor()
+        keys.setKeymap(KeymapDefaults.map)
+        keys.onReservedChord = { controller.handle($0) }
+        let event = try XCTUnwrap(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0,
+                windowNumber: controller.window.windowNumber, context: nil, characters: "s",
+                charactersIgnoringModifiers: "s", isARepeat: false, keyCode: 1))
+        XCTAssertNil(keys.route(event), "the shortcut is claimed, not passed to the pane")
+    }
+
     func test_clickingInsideTheCard_keepsIt() throws {
         let controller = try makeCollapsedController()
         let sidebar = controller.sidebarForTesting

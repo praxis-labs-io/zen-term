@@ -8,9 +8,10 @@ final class PaneHeader: ControlView, ThemeReapplying {
         var path: String?
     }
 
-    enum Control: CaseIterable {
+    enum Control {
         // A float's `end` stops its program, where ⌘W only hides it: that is `minimize`'s shortcut.
         case splitHorizontal, splitVertical, focusMode, minimize, close, end
+        case hideBottomDrawer, hideRightDrawer
 
         var symbol: String {
             switch self {
@@ -19,6 +20,8 @@ final class PaneHeader: ControlView, ThemeReapplying {
             case .focusMode: return "arrow.up.left.and.arrow.down.right"
             case .minimize: return "minus"
             case .close, .end: return "xmark"
+            case .hideBottomDrawer: return DrawerEdge.bottom.symbol
+            case .hideRightDrawer: return DrawerEdge.right.symbol
             }
         }
 
@@ -28,6 +31,8 @@ final class PaneHeader: ControlView, ThemeReapplying {
             case .splitVertical: return .splitVertical
             case .focusMode: return .toggleZoom
             case .close: return .closePane
+            case .hideBottomDrawer: return DrawerEdge.bottom.toggleChord
+            case .hideRightDrawer: return DrawerEdge.right.toggleChord
             case .minimize, .end: return nil
             }
         }
@@ -36,6 +41,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             switch self {
             case .minimize: return "Minimize"
             case .end: return "Close"
+            case .hideBottomDrawer, .hideRightDrawer: return "Hide Drawer"
             default: return chord.map { CommandCatalog.spec(for: $0).title } ?? ""
             }
         }
@@ -47,14 +53,6 @@ final class PaneHeader: ControlView, ThemeReapplying {
             default: return chord.map { CommandCatalog.spec(for: $0).shortcut }
             }
         }
-    }
-
-    // A control left of the others that stays shown while they fade at rest.
-    struct PinnedControl {
-        let symbol: String
-        let label: String
-        let chord: KeyInterceptor.ReservedChord
-        let onClick: () -> Void
     }
 
     var content: Content {
@@ -79,7 +77,6 @@ final class PaneHeader: ControlView, ThemeReapplying {
             chip.show(shownProcess)
             nameField.isHidden = isFinding
             controlStack.isHidden = isFinding
-            applyPinnedShown()
             applyText()
         }
     }
@@ -127,21 +124,17 @@ final class PaneHeader: ControlView, ThemeReapplying {
     private let nameField = NSTextField(labelWithString: "")
     private let pathField = NSTextField(labelWithString: "")
     private let controlStack = NSStackView()
-    private let trailingStack = NSStackView()
-    private let pinnedButton: IconButton?
     private var buttons: [Control: IconButton] = [:]
     private var isCollapsed = false
     private var controlsShown = false
 
     init(
-        content: Content, controls: [Control], pinned: PinnedControl? = nil,
-        onControl: @escaping (Control) -> Void
+        content: Content, controls: [Control], onControl: @escaping (Control) -> Void
     ) {
         self.content = content
         self.controls = controls
         self.onControl = onControl
         chip = IconBadge(process: content.process, size: .small)
-        pinnedButton = pinned.map(Self.button)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
@@ -162,13 +155,8 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
         controlStack.orientation = .horizontal
         controlStack.spacing = ChromeMetrics.Spacing.s2
+        controlStack.translatesAutoresizingMaskIntoConstraints = false
         controlStack.setContentCompressionResistancePriority(.required, for: .horizontal)
-        trailingStack.orientation = .horizontal
-        trailingStack.spacing = ChromeMetrics.Spacing.s2
-        trailingStack.translatesAutoresizingMaskIntoConstraints = false
-        trailingStack.setContentCompressionResistancePriority(.required, for: .horizontal)
-        if let pinnedButton { trailingStack.addArrangedSubview(pinnedButton) }
-        trailingStack.addArrangedSubview(controlStack)
         for control in controls {
             let button = IconButton(
                 symbol: control.symbol,
@@ -182,7 +170,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
         }
 
         chip.translatesAutoresizingMaskIntoConstraints = false
-        [chip, nameField, pathField, trailingStack].forEach(addSubview)
+        [chip, nameField, pathField, controlStack].forEach(addSubview)
         let gap = ChromeMetrics.Spacing.s8
         NSLayoutConstraint.activate([
             Self.yieldingGap(after: nameField, before: pathField),
@@ -193,29 +181,16 @@ final class PaneHeader: ControlView, ThemeReapplying {
             nameField.firstBaselineAnchor.constraint(
                 equalTo: chip.centerYAnchor, constant: Self.nameFont.xHeight / 2),
             pathField.firstBaselineAnchor.constraint(equalTo: nameField.firstBaselineAnchor),
-            nameField.trailingAnchor.constraint(lessThanOrEqualTo: trailingStack.leadingAnchor, constant: -gap),
-            pathField.trailingAnchor.constraint(lessThanOrEqualTo: trailingStack.leadingAnchor, constant: -gap),
-            trailingStack.trailingAnchor.constraint(equalTo: trailingAnchor),
-            trailingStack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            nameField.trailingAnchor.constraint(lessThanOrEqualTo: controlStack.leadingAnchor, constant: -gap),
+            pathField.trailingAnchor.constraint(lessThanOrEqualTo: controlStack.leadingAnchor, constant: -gap),
+            controlStack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            controlStack.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
         applyText()
         applyControlsShown(animated: false)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-    private static func button(_ pinned: PinnedControl) -> IconButton {
-        let button = IconButton(
-            symbol: pinned.symbol,
-            size: NSSize(width: ChromeMetrics.Height.xs, height: ChromeMetrics.Height.xs),
-            pointSize: ChromeMetrics.Icon.xs, accessibilityLabel: pinned.label,
-            shortcut: { CommandCatalog.spec(for: pinned.chord).shortcut }, restInk: .muted,
-            onClick: pinned.onClick)
-        button.firesOnRelease = true
-        return button
-    }
-
-    private func applyPinnedShown() { pinnedButton?.isHidden = isFinding || isCollapsed }
 
     // An empty path still holds its gap, so in a header too narrow for both gaps it is the one that gives.
     private static func yieldingGap(after name: NSView, before path: NSView) -> NSLayoutConstraint {
@@ -243,7 +218,6 @@ final class PaneHeader: ControlView, ThemeReapplying {
     }
     var controlsShownForTesting: Bool { controlsShown }
     func buttonForTesting(_ control: Control) -> IconButton? { buttons[control] }
-    var pinnedButtonForTesting: IconButton? { pinnedButton }
     var inksForTesting: (name: NSColor?, path: NSColor?) { (ink(of: nameField), ink(of: pathField)) }
     var pathTruncationForTesting: NSLineBreakMode? { paragraphStyle(of: pathField)?.lineBreakMode }
 
@@ -303,7 +277,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
     // The path truncates first, then the name; every control but close drops out once the name would get less room than they take.
     override func updateConstraints() {
         let gap = ChromeMetrics.Spacing.s8
-        let buttonCount = controls.count + (pinnedButton == nil ? 0 : 1)
+        let buttonCount = controls.count
         let fullControls =
             ChromeMetrics.Height.xs * CGFloat(buttonCount)
             + ChromeMetrics.Spacing.s2 * CGFloat(max(buttonCount - 1, 0))
@@ -313,7 +287,6 @@ final class PaneHeader: ControlView, ThemeReapplying {
         if collapsed != isCollapsed {
             isCollapsed = collapsed
             for (control, button) in buttons { button.isHidden = collapsed && control != .close && control != .end }
-            applyPinnedShown()
         }
         super.updateConstraints()
     }

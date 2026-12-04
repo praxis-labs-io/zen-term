@@ -64,17 +64,14 @@
         }
 
         private static func drawer(active: Bool) -> PaneHeader {
-            let hide = PaneHeader.PinnedControl(
-                symbol: DrawerEdge.bottom.symbol, label: "Hide Drawer", chord: DrawerEdge.bottom.toggleChord,
-                onClick: {})
-            return header(shell, controls: [.focusMode, .close], pinned: hide, active: active)
+            header(shell, controls: [.hideBottomDrawer, .focusMode, .close], active: active)
         }
 
         private static func header(
-            _ content: PaneHeader.Content, controls: [PaneHeader.Control] = paneControls,
-            pinned: PaneHeader.PinnedControl? = nil, active: Bool = false, width: CGFloat = 480
+            _ content: PaneHeader.Content, controls: [PaneHeader.Control] = paneControls, active: Bool = false,
+            width: CGFloat = 480
         ) -> PaneHeader {
-            let header = PaneHeader(content: content, controls: controls, pinned: pinned, onControl: { _ in })
+            let header = PaneHeader(content: content, controls: controls, onControl: { _ in })
             header.isActive = active
             header.widthAnchor.constraint(equalToConstant: width).isActive = true
             return header

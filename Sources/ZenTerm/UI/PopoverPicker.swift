@@ -1,6 +1,12 @@
 import AppKit
 
-class PopoverPicker: NSView {
+class PopoverPicker: ControlView {
+    enum AnchorStyle {
+        case field
+        // No box or chevron: the State ladder's fills on a mono caption, for a picker that reads as a label at rest.
+        case plain
+    }
+
     var onArrowUp: (() -> Void)?
     var onArrowDown: (() -> Void)?
     var onArrowLeft: (() -> Void)?
@@ -17,8 +23,10 @@ class PopoverPicker: NSView {
         equalTo: leadingAnchor, constant: ChromeMetrics.Spacing.controlInset)
     private let queryField = NSTextField()
     private let chevron = NSImageView()
+    private let style: AnchorStyle
+    private let maxListWidth: CGFloat?
     private lazy var popover: ListPopover = {
-        let popover = ListPopover(anchor: self, anchorToggles: true)
+        let popover = ListPopover(anchor: self, anchorToggles: true, fitsRowsUpTo: maxListWidth)
         popover.onSelfClose = { [weak self] in self?.finishClosing() }
         popover.absorbsEscape = { [weak self] in self?.clearQuery() ?? false }
         return popover
@@ -50,19 +58,23 @@ class PopoverPicker: NSView {
         control(queryField, textView: NSTextView(), doCommandBy: selector)
     }
 
-    init() {
+    static let plainFont = ChromeType.font(.caption, weight: .medium, face: .mono)
+
+    init(style: AnchorStyle = .field, maxListWidth: CGFloat? = nil) {
+        self.style = style
+        self.maxListWidth = maxListWidth
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
         layer?.cornerRadius = ChromeMetrics.Radius.control
-        FieldChrome.apply(to: self, isFocused: false)
+        let font = style == .field ? ChromeType.font(.body) : Self.plainFont
 
-        titleLabel.font = ChromeType.font(.body)
+        titleLabel.font = font
         titleLabel.textColor = Theme.current.chrome.ink(.normal)
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         titleLabel.lineBreakMode = .byTruncatingTail
 
-        queryField.font = ChromeType.font(.body)
+        queryField.font = font
         queryField.textColor = Theme.current.chrome.ink(.normal)
         queryField.isBordered = false
         queryField.makeSingleLine()
@@ -79,20 +91,40 @@ class PopoverPicker: NSView {
 
         addSubview(titleLabel)
         addSubview(queryField)
-        addSubview(chevron)
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: ChromeMetrics.Height.control),
             titleLeading,
             titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
             queryField.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
             queryField.centerYAnchor.constraint(equalTo: centerYAnchor),
-            queryField.trailingAnchor.constraint(equalTo: chevron.leadingAnchor, constant: -ChromeMetrics.Spacing.s6),
-            chevron.leadingAnchor.constraint(
-                greaterThanOrEqualTo: titleLabel.trailingAnchor, constant: ChromeMetrics.Spacing.s6),
-            chevron.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -ChromeMetrics.Spacing.controlInset),
-            chevron.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
+        switch style {
+        case .field:
+            addSubview(chevron)
+            NSLayoutConstraint.activate([
+                heightAnchor.constraint(equalToConstant: ChromeMetrics.Height.control),
+                queryField.trailingAnchor.constraint(
+                    equalTo: chevron.leadingAnchor, constant: -ChromeMetrics.Spacing.s6),
+                chevron.leadingAnchor.constraint(
+                    greaterThanOrEqualTo: titleLabel.trailingAnchor, constant: ChromeMetrics.Spacing.s6),
+                chevron.trailingAnchor.constraint(
+                    equalTo: trailingAnchor, constant: -ChromeMetrics.Spacing.controlInset),
+                chevron.centerYAnchor.constraint(equalTo: centerYAnchor),
+            ])
+        case .plain:
+            titleLeading.constant = Self.plainBleed
+            let queryTrailing = queryField.trailingAnchor.constraint(
+                equalTo: trailingAnchor, constant: -Self.plainBleed)
+            queryTrailing.priority = .defaultHigh
+            NSLayoutConstraint.activate([
+                heightAnchor.constraint(equalToConstant: ChromeMetrics.Height.sm),
+                queryTrailing,
+            ])
+        }
+        restyle()
     }
+
+    // The plain style's fill reaches this far past its text on each side, so the text holds still as it fills.
+    static let plainBleed: CGFloat = ChromeMetrics.Spacing.s4
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
@@ -110,7 +142,19 @@ class PopoverPicker: NSView {
 
     func pick(_ index: Int) {}
 
+    func listDidOpen() {}
+
     func listDidClose() {}
+
+    func arrangeMatches(_ ranked: [Int]) -> [Int] { ranked }
+
+    func filteredHighlight() -> Int { visible.first ?? highlighted }
+
+    func highlightFits(_ index: Int) -> Bool { true }
+
+    func noMatchesText() -> String { "No matches" }
+
+    func styledTitle(isEditing: Bool, isEmphasized: Bool) -> NSAttributedString? { nil }
 
     /// Rebuilds an open list too: its rows bake in the theme at build time.
     func reapplyTheme() {
@@ -132,6 +176,11 @@ class PopoverPicker: NSView {
         restyle()
         return super.resignFirstResponder()
     }
+
+    override func hoverDidChange() {
+        restyle()
+        renderTitle()
+    }
     override func drawFocusRingMask() {}
 
     /// The open card lives on the window's content view, so it would outlive a torn-out ancestor.
@@ -149,8 +198,16 @@ class PopoverPicker: NSView {
         func forceFocusForGallery() { showFocus() }
     #endif
 
+    var isEmphasized: Bool { popover.isOpen || showsHover }
+
     private func restyle() {
-        FieldChrome.apply(to: self, isFocused: isFocusedStop || popover.isOpen)
+        switch style {
+        case .field:
+            FieldChrome.apply(to: self, isFocused: isFocusedStop || popover.isOpen)
+        case .plain:
+            let chrome = Theme.current.chrome
+            easeFill(popover.isOpen ? chrome.fill(.active) : showsHover ? chrome.fill(.hover) : .clear)
+        }
     }
 
     /// Fallback only: an open list normally holds focus in the query field, whose delegate routes its keys.
@@ -196,6 +253,7 @@ class PopoverPicker: NSView {
         revealHighlight()
         beginEditing()
         restyle()
+        listDidOpen()
     }
 
     func closeList() {
@@ -239,8 +297,12 @@ class PopoverPicker: NSView {
 
     /// Stands in for the query field's placeholder while editing: setting a placeholder mid-edit ends the edit.
     private func renderTitle() {
-        titleLabel.stringValue = title
-        titleLabel.textColor = Theme.current.chrome.ink(isEditing ? .muted : .normal)
+        if let styled = styledTitle(isEditing: isEditing, isEmphasized: isEmphasized) {
+            titleLabel.attributedStringValue = styled
+        } else {
+            titleLabel.stringValue = title
+            titleLabel.textColor = Theme.current.chrome.ink(isEditing ? .muted : .normal)
+        }
         titleLabel.isHidden = isEditing && !query.isEmpty
     }
 
@@ -275,7 +337,7 @@ class PopoverPicker: NSView {
             return
         }
         let titles = itemTitles()
-        visible =
+        let ranked =
             titles.indices
             .compactMap { index -> (index: Int, score: Int)? in
                 guard let score = FuzzyMatch.score(query, titles[index]) else { return nil }
@@ -283,6 +345,18 @@ class PopoverPicker: NSView {
             }
             .sorted { $0.score == $1.score ? $0.index < $1.index : $0.score > $1.score }
             .map(\.index)
+        visible = arrangeMatches(ranked)
+    }
+
+    func reloadOpenList(keeping kept: Int?) {
+        guard popover.isOpen else { return }
+        refilter()
+        if let kept, visible.contains(kept) {
+            highlighted = kept
+        } else {
+            highlighted = query.isEmpty ? openingHighlight() : filteredHighlight()
+        }
+        rebuildOpenList()
     }
 
     private func rebuildOpenList() {
@@ -298,18 +372,27 @@ class PopoverPicker: NSView {
         guard popover.isOpen else { return }
         let before = visible
         refilter()
-        guard visible != before else { return }
-        highlighted = query.isEmpty ? openingHighlight() : visible.first ?? highlighted
+        guard visible != before else { return refreshUnfitHighlight() }
+        highlighted = query.isEmpty ? openingHighlight() : filteredHighlight()
         rebuildOpenList()
+    }
+
+    // The same rows can stay listed while the query moves which of them match.
+    private func refreshUnfitHighlight() {
+        guard !query.isEmpty, !highlightFits(highlighted) else { return }
+        highlighted = filteredHighlight()
+        renderRows()
+        revealHighlight()
     }
 
     private func listRows() -> [ListPopover.Row] {
         let rows = itemRows()
-        return visible.isEmpty ? [ListPopover.Row(view: Self.noMatchesRow(), height: Self.rowHeight)] : rows
+        return visible.isEmpty
+            ? [ListPopover.Row(view: Self.noMatchesRow(noMatchesText()), height: Self.rowHeight)] : rows
     }
 
-    private static func noMatchesRow() -> NSView {
-        let label = EmptyStateLabel("No matches")
+    private static func noMatchesRow(_ text: String) -> NSView {
+        let label = EmptyStateLabel(text)
         let host = NSView()
         host.translatesAutoresizingMaskIntoConstraints = false
         host.addSubview(label)
