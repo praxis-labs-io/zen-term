@@ -35,72 +35,13 @@ jobs:
       - name: Toolchain
         run: swift --version
 
-      # The GhosttyKit binaryTarget is linked unconditionally, so `swift build`
-      # needs the xcframework — and the staged runtime resources are a declared SwiftPM
-      # resource. Both are gitignored and built from the pinned vendor/ghostty
-      # submodule — same model as ghostty's own CI. Cache the built artifacts keyed on
-      # the ghostty pin + build script, so only a ghostty bump triggers the slow
-      # Zig/Metal rebuild; every other run restores them in seconds.
-      - name: Resolve ghostty pin
-        id: pin
-        run: |
-          echo "sha=$(git rev-parse HEAD:vendor/ghostty)" >> "$GITHUB_OUTPUT"
-          echo "server=$(git rev-parse HEAD:vendor/zen-server)" >> "$GITHUB_OUTPUT"
-
-      # Only main saves caches. A PR's caches are scoped to that PR, and a few multi-GiB
-      # SwiftPM entries push main's out of the repo's 10 GB quota, leaving every PR cold.
-      - name: Restore GhosttyKit artifacts
-        id: ghosttykit
-        uses: actions/cache/restore@v4
+      # A PR restores the caches its base branch saved. Branches other than main save
+      # theirs in build-caches.yml. SwiftPM saves on main only, so its large entries don't
+      # fill the repo's 10 GB quota.
+      - name: Build inputs
+        uses: ./.github/actions/build-inputs
         with:
-          path: |
-            Frameworks/GhosttyKit.xcframework
-            Sources/TerminalKit/Resources/ghostty-resources
-          key: ghosttykit-${{ runner.os }}-${{ steps.pin.outputs.sha }}-${{ hashFiles('bin/build-ghosttykit', 'patches/ghostty-*.patch') }}
-
-      - name: Build GhosttyKit (cache miss only)
-        if: steps.ghosttykit.outputs.cache-hit != 'true'
-        run: |
-          echo "selected: $(xcode-select -p), SDK $(xcrun --sdk macosx --show-sdk-version)"
-          xcodebuild -downloadComponent MetalToolchain
-          bin/build-ghosttykit
-
-      - name: Save GhosttyKit artifacts
-        if: github.event_name == 'push' && steps.ghosttykit.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            Frameworks/GhosttyKit.xcframework
-            Sources/TerminalKit/Resources/ghostty-resources
-          key: ${{ steps.ghosttykit.outputs.cache-primary-key }}
-
-      # ZenTerm Server.app, built from the pinned vendor/zen-server by the same cache-miss model.
-      - name: Restore ZenTerm Server
-        id: server
-        uses: actions/cache/restore@v4
-        with:
-          path: Server
-          key: zenterm-server-${{ runner.os }}-${{ steps.pin.outputs.server }}-${{ steps.pin.outputs.sha }}-${{ hashFiles('bin/build-zenterm-server', 'mise.toml') }}
-
-      - name: Install mise (cache miss only)
-        if: steps.server.outputs.cache-hit != 'true'
-        uses: jdx/mise-action@v5
-        with:
-          install: false
-
-      - name: Build ZenTerm Server (cache miss only)
-        if: steps.server.outputs.cache-hit != 'true'
-        run: bin/build-zenterm-server
-
-      - name: Save ZenTerm Server
-        if: github.event_name == 'push' && steps.server.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: Server
-          key: ${{ steps.server.outputs.cache-primary-key }}
-
-      - name: Verify build inputs
-        run: bin/build-stamp verify
+          save: ${{ github.event_name == 'push' }}
 
       - name: Restore SwiftPM
         id: spm
