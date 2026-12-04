@@ -126,12 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         socket.start()
         navSocket = socket
 
-        let responder = ControlResponder(
-            windows: { [weak self] in self?.windows ?? [] }, keyWindow: { [weak self] in self?.controlTarget() },
-            bringForward: { Self.bringForward($0) },
-            isInFront: { NSApp.isActive && $0.window.isKeyWindow }, worktreeRemovals: worktreeRemovals,
-            runAction: { [weak self] in self?.route($0, in: self?.controlTarget()) }, paneWaits: paneWaits,
-            paneDrafts: paneDrafts, launchedPaneExits: launchedPaneExits, keepAwake: keepAwake)
+        let responder = makeControlResponder()
         controlResponder = responder
         let control = ControlServer { responder.respond(to: $0, hangup: $1, reply: $2) }
         control.start()
@@ -276,6 +271,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     static func frontmost(of controllers: [WindowController], in ordered: [NSWindow]) -> WindowController? {
         ordered.lazy.compactMap { window in controllers.first { $0.window === window } }.first ?? controllers.first
+    }
+
+    private func makeControlResponder() -> ControlResponder {
+        ControlResponder(
+            windows: { [weak self] in self?.windows ?? [] }, keyWindow: { [weak self] in self?.controlTarget() },
+            bringForward: { Self.bringForward($0) },
+            isInFront: { NSApp.isActive && $0.window.isKeyWindow }, worktreeRemovals: worktreeRemovals,
+            runAction: { [weak self] in self?.route($0, in: self?.controlTarget()) }, paneWaits: paneWaits,
+            paneDrafts: paneDrafts, launchedPaneExits: launchedPaneExits, keepAwake: keepAwake)
     }
 
     private func reportBackendShadow() {
@@ -486,6 +490,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         func addWindowForTesting() { newWindow(initialCWD: nil, centered: false) }
 
         var windowsForTesting: [WindowController] { windows }
+
+        func controlResponderForTesting() -> ControlResponder { makeControlResponder() }
 
         func quitTeardownForTesting(then completion: @escaping () -> Void) {
             tearDownAllWindows(then: completion)
