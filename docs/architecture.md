@@ -326,7 +326,9 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   in bash, an sh that is bash, and ksh. dash shows its traps only to itself, not to a `$(trap)`,
   so it marks inline only. The command runs bare, so each of its jobs leads its own foreground
   group. The mark can trail the child exit, so a child exit with no code yet holds the close
-  until the mark or `LaunchedExitHold.markGrace` (async). The window
+  until the mark or `LaunchedExitHold.markGrace` (async). With no mark, the code is the one
+  `surfaceDidExit` reports, which is nil for a signal death: a server terminal's record tells
+  the two apart, and libghostty reports every local exit as 0, so a local pane reports nil. The window
   keeps the newest 64 in `launchedPaneExits`. `FirstTaskDelivery`, one per window, holds a
   run's task until the surface's first OSC 7501 report, its release, or 60 seconds.
   Every pane, drawer and float pane token a tab releases reaches its window (`onPaneTokensReleased`),
@@ -1253,7 +1255,14 @@ terminals, never the protocol.
   workspace's and tab's document keys, and `zen.pane` the pane's `$ZEN_PANE` token. Scratch's
   shell carries `zen.tool: scratch` and no token.
   It runs the terminal first, then starts the surface on the external backend and attaches,
-  so a server that cannot run it leaves the pane to start directly. The run request sends the
+  so a server that cannot run it leaves the pane to start directly. The server reflows the
+  screen to the attach size and paints it with hard line breaks, so an attach at any other
+  size splits every wider line for good. The attach waits for the surface's first laid-out
+  size, at most 100 ms. Then it takes the surface's grid once its view has laid out, since a view
+  laid out at the birth size gets no resize, else the terminal's recorded size, never the
+  surface's provisional one. A pane resized while its attach is in flight drops that paint and attaches
+  again at the new size. A program that ends before its pane attaches shows the text it left,
+  and its pane answers with the program's exit code. The run request sends the
   app's whole environment as `inherited`, with `ShellIntegrationLaunch`'s variables and the
   pane's own over it, rebuilt on every request.
 - **Close ends a terminal, quit detaches it.** A terminated surface tells its

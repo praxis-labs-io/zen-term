@@ -34,7 +34,9 @@ public final class TerminalServer {
                 try await connection.connect()
                 watchForegrounds()
                 let terminal = try await connection.run(request)
-                launched(terminal.address, in: link, config: config, isReattach: false)
+                launched(
+                    terminal.address, size: (terminal.columns, terminal.rows), in: link, config: config,
+                    isReattach: false)
             } catch {
                 Log.warning("server terminal did not start, running the pane directly: \(error)", category: .surface)
                 forget(link)
@@ -54,10 +56,12 @@ public final class TerminalServer {
         links[ObjectIdentifier(surface)] = link
         Task {
             let isLive: Bool
+            var recorded: ServerTerminal?
             do {
                 try await connection.connect()
                 watchForegrounds()
-                isLive = try await connection.terminal(address).isLive
+                recorded = try await connection.terminal(address)
+                isLive = recorded?.isLive == true
             } catch ServerError.refused(kind: "not_found", _) {
                 isLive = false
             } catch {
@@ -72,7 +76,8 @@ public final class TerminalServer {
                 onAddressesChanged?()
                 return start(surface, config, labels: labels)
             }
-            launched(address, in: link, config: config, isReattach: true)
+            launched(
+                address, size: recorded.map { ($0.columns, $0.rows) }, in: link, config: config, isReattach: true)
         }
     }
 
@@ -158,7 +163,8 @@ public final class TerminalServer {
 
     // A terminal this app just ran ends with its pane's failure; one it reattached to outlived the last app, and is kept.
     private func launched(
-        _ address: String, in link: ServerTerminalLink, config: TerminalSurfaceConfig, isReattach: Bool
+        _ address: String, size recorded: (columns: Int, rows: Int)?, in link: ServerTerminalLink,
+        config: TerminalSurfaceConfig, isReattach: Bool
     ) {
         guard links[link.key] === link, let surface = link.surface, !surface.isTerminated else {
             forget(link)
@@ -176,7 +182,7 @@ public final class TerminalServer {
             return
         }
         report(foregrounds[address], to: surface)
-        Task { await attach(address, to: link, isReattach: isReattach) }
+        Task { await attach(address, to: link, recorded: recorded, isReattach: isReattach) }
     }
 
     // A new program's first moments, and a reattached program's past, both arrive as history.
@@ -185,17 +191,37 @@ public final class TerminalServer {
     // A link that drops between run and attach reconnects within the connection's backoff, so attach retries across it.
     private static let attachRetryDelays: [TimeInterval] = [0.25, 0.5, 1, 2, 4]
 
-    private func attach(_ address: String, to link: ServerTerminalLink, isReattach: Bool) async {
-        let onEvent: @Sendable (ServerAttachment.Event) -> Void = { [weak link] event in link?.receive(event) }
+    // A surface reports its laid-out size about 25 ms after birth; past this it falls back to a size it can trust.
+    private static let layoutWait: TimeInterval = 0.1
+
+    // Each re-attach repaints the whole history, so one during a resize drag waits for the size to settle.
+    private static let resizeSettle: TimeInterval = 0.05
+
+    // The server paints at the attach size with hard line breaks, so an attach at any other size splits wider lines.
+    private func attach(
+        _ address: String, to link: ServerTerminalLink, recorded: (columns: Int, rows: Int)?, isReattach: Bool
+    ) async {
+        await link.awaitLaidOutSize(within: Self.layoutWait)
         var delays = Self.attachRetryDelays[...]
         while true {
-            let size = link.size ?? link.surface?.terminalSize ?? (80, 24)
+            let size = link.size ?? link.surface?.laidOutGridSize ?? recorded ?? (80, 24)
+            let attempt = link.beginAttempt()
+            let onEvent: @Sendable (ServerAttachment.Event) -> Void = { [weak link] event in
+                link?.receive(event, from: attempt)
+            }
             do {
                 let attachment = try await connection.attach(
-                    address, columns: size.0, rows: size.1, history: Self.attachHistory, display: link.display,
-                    onEvent: onEvent)
-                if !link.bind(attachment) { attachment.detach() }
-                return
+                    address, columns: size.columns, rows: size.rows, history: Self.attachHistory,
+                    display: link.display, onEvent: onEvent)
+                switch link.bind(attachment, attachedAt: size, attempt: attempt) {
+                case .bound: return
+                case .ended: return attachment.detach()
+                case .resized:
+                    attachment.detach()
+                    try? await Task.sleep(nanoseconds: UInt64(Self.resizeSettle * 1_000_000_000))
+                }
+            } catch ServerError.refused(kind: "finished", _) {
+                return await finishedBeforeAttach(address, in: link)
             } catch {
                 guard links[link.key] === link else { return }
                 guard let delay = delays.popFirst() else {
@@ -206,6 +232,16 @@ public final class TerminalServer {
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             }
         }
+    }
+
+    // A program that ends before its pane attaches leaves its text, which the pane shows above its ending.
+    private func finishedBeforeAttach(_ address: String, in link: ServerTerminalLink) async {
+        let read = try? await connection.read(address, lines: Self.attachHistory)
+        let left = read.map { String($0.reversed().drop { $0.isWhitespace }.reversed()) }
+        let record = try? await connection.terminal(address)
+        guard links[link.key] === link else { return }
+        if let left, !left.isEmpty { await link.show(Data(left.replacingOccurrences(of: "\n", with: "\r\n").utf8)) }
+        ended(link, record?.ending(or: "finished") ?? TerminalEnding(reason: "finished"))
     }
 
     func terminated(_ link: ServerTerminalLink) {

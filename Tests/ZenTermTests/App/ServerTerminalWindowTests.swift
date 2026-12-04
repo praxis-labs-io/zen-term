@@ -18,6 +18,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
     private var controllers: [WindowController] = []
     private var delegates: [AppDelegate] = []
     private var viewsSuite = ""
+    private var originalZDOTDIR: String?
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -28,6 +29,9 @@ final class ServerTerminalWindowTests: WindowTestCase {
         endpoint = root.endpoint
         server = root.terminalServer()
         probe = ServerConnection(endpoint: endpoint)
+        originalZDOTDIR = ProcessInfo.processInfo.environment["ZDOTDIR"]
+        try FileManager.default.createDirectory(at: zshConfig, withIntermediateDirectories: true)
+        setenv("ZDOTDIR", zshConfig.path, 1)
         originalConfig = GeneralConfig.current
         var general = GeneralConfig.builtIn
         general.shell = "/bin/zsh"
@@ -46,10 +50,14 @@ final class ServerTerminalWindowTests: WindowTestCase {
         if !viewsSuite.isEmpty { UserDefaults().removePersistentDomain(forName: viewsSuite) }
         TerminalSurfaceFactory.makeOverride = originalOverride
         if let originalConfig { GeneralConfig.setCurrentForTesting(originalConfig) }
+        if let originalZDOTDIR { setenv("ZDOTDIR", originalZDOTDIR, 1) } else { unsetenv("ZDOTDIR") }
         probe?.close()
         root?.end()
         try super.tearDownWithError()
     }
+
+    // A server shell inherits the app's environment, so zsh reads this folder's config, never the developer's.
+    private var zshConfig: URL { root.url.appendingPathComponent("z") }
 
     private func window() -> WindowController {
         let c = WindowController(
@@ -336,6 +344,20 @@ final class ServerTerminalWindowTests: WindowTestCase {
         return (0..<grid.rowCount).filter { grid.row($0)?.prompt == .start }.count
     }
 
+    private func rowTexts(_ surface: TerminalSurface, where include: (TerminalGridRow) -> Bool = { _ in true })
+        -> [String]
+    {
+        guard let grid = surface.grid else { return [] }
+        return (0..<grid.rowCount).compactMap { index in
+            guard let row = grid.row(index), include(row), !row.cells.isEmpty else { return nil }
+            let end = TerminalGridPoint(row: index, column: row.cells.count - 1)
+            return grid.text(from: TerminalGridPoint(row: index, column: 0), to: end)
+        }
+    }
+
+    // Wider than a surface's provisional grid, narrower than the test window's.
+    private static let wideText = "zen-" + String(repeating: "0123456789", count: 5) + "abcdef"
+
     func test_aRelaunchReattachesThePane_withItsScreenScrollbackModesAndToken() async throws {
         useShell("/bin/sh", ["-c", "seq 1 300; printf 'zen-%s\\n' ready; printf '\\033[?2004h'; exec cat -v"])
         let first = try launch(server)
@@ -369,7 +391,29 @@ final class ServerTerminalWindowTests: WindowTestCase {
         XCTAssertTrue(tokens.allSatisfy { $0 > token }, "a new pane took a token at or below a restored one")
     }
 
+    func test_aLineWiderThanANewSurface_isStillOneRowAfterARelaunch() async throws {
+        useShell("/bin/sh", ["-c", "printf '%s\\n' \(Self.wideText); exec cat"])
+        let first = try launch(server)
+        await eventually("the launch window") { !first.windowsForTesting.isEmpty }
+        let c = try XCTUnwrap(first.windowsForTesting.first)
+        let surface = try XCTUnwrap(c.anyTerminalSurface)
+        await eventually("the wide line") { surface.text(lastLines: 40)?.contains("zen-0123") == true }
+        XCTAssertTrue(
+            rowTexts(surface).contains { $0.contains(Self.wideText) }, "the wide line was split before the relaunch")
+        await awaitAddresses(c)
+        await quit(first)
+
+        let (_, restored) = try await relaunch()
+        let shown = try XCTUnwrap(restored.anyTerminalSurface)
+        await eventually("the reattached screen") { shown.text(lastLines: 40)?.contains("zen-0123") == true }
+
+        XCTAssertTrue(
+            rowTexts(shown).contains { $0.contains(Self.wideText) },
+            "the relaunch split the wide line: \(rowTexts(shown))")
+    }
+
     func test_aShellAtItsPromptReattaches_withItsPromptRowsMarked_andReadsIdle() async throws {
+        try Data("PS1='\(Self.wideText) %# '\n".utf8).write(to: zshConfig.appendingPathComponent(".zshrc"))
         let first = try launch(server)
         await eventually("the launch window") { !first.windowsForTesting.isEmpty }
         let c = try XCTUnwrap(first.windowsForTesting.first)
@@ -378,6 +422,9 @@ final class ServerTerminalWindowTests: WindowTestCase {
         surface.submit()
         await eventually("a second prompt") { self.promptRows(surface) >= 2 && !surface.isBusy }
         let livePrompts = promptRows(surface)
+        XCTAssertTrue(
+            rowTexts(surface) { $0.prompt == .start }.allSatisfy { $0.contains(Self.wideText) },
+            "a prompt was split before the relaunch")
         let startedFound = try await liveTerminals(of: c)
         let started = try XCTUnwrap(startedFound.first)
         await awaitAddresses(c)
@@ -388,6 +435,9 @@ final class ServerTerminalWindowTests: WindowTestCase {
         await eventually("the reattached prompts") { self.promptRows(shown) >= livePrompts }
 
         XCTAssertEqual(promptRows(shown), livePrompts, "the reattached screen lost its prompt rows")
+        XCTAssertTrue(
+            rowTexts(shown) { $0.prompt == .start }.allSatisfy { $0.contains(Self.wideText) },
+            "the relaunch split a prompt: \(rowTexts(shown))")
         XCTAssertFalse(shown.isBusy, "a shell at its prompt reads busy after a reattach")
         let live = try await liveTerminals(of: restored)
         XCTAssertEqual(live.map(\.address), [started.address])
@@ -622,11 +672,26 @@ final class ServerTerminalWindowTests: WindowTestCase {
 
         let result = try await waitResult(
             of: ControlRequest(
-                id: 1, cmd: .paneRun, args: ControlArgs(cmd: "exit 3", timeout: 5, wait: true),
+                id: 1, cmd: .paneRun, args: ControlArgs(cmd: "echo zen-short; exit 3", timeout: 5, wait: true),
                 caller: ControlCaller(pane: caller, cwd: FileManager.default.temporaryDirectory.path)),
             in: c)
 
         XCTAssertEqual(result.reason, .exited)
         XCTAssertEqual(result.exitCode, 3)
+        XCTAssertTrue(
+            result.text?.contains("zen-short") == true, "the short job's output was lost: \(result.text ?? "nil")")
+    }
+
+    func test_aRunWaitOnAJobASignalEnds_neverAnswersExitZero() async throws {
+        let (c, _, caller) = try await shellAtPrompt()
+
+        let result = try await waitResult(
+            of: ControlRequest(
+                id: 1, cmd: .paneRun, args: ControlArgs(cmd: "kill -9 $$", timeout: 5, wait: true),
+                caller: ControlCaller(pane: caller, cwd: FileManager.default.temporaryDirectory.path)),
+            in: c)
+
+        XCTAssertEqual(result.reason, .exited)
+        XCTAssertNil(result.exitCode, "a job a signal ended answered exit \(result.exitCode.map(String.init) ?? "nil")")
     }
 }
