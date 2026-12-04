@@ -1,0 +1,67 @@
+import Foundation
+
+// Reads one `events.subscribe` stream down to each terminal's foreground, and hands every change on in order.
+final class ForegroundWatch: @unchecked Sendable {
+    typealias Change = @Sendable (_ address: String, _ foreground: TerminalForeground?) -> Void
+
+    private let onChange: Change
+    private let deliveries = DispatchQueue(label: "zenterm.server.foreground")
+    private var partialLine = Data()
+    private var snapshotSeq: UInt64 = 0
+
+    init(onChange: @escaping Change) {
+        self.onChange = onChange
+    }
+
+    func subscribed(_ reply: Data) {
+        let params = (try? JSONSerialization.jsonObject(with: reply)) as? [String: Any] ?? [:]
+        deliveries.async { [self] in
+            partialLine = Data()
+            apply(snapshot: params)
+        }
+    }
+
+    func receive(_ bytes: Data, then done: @escaping @Sendable () -> Void) {
+        deliveries.async { [self] in
+            partialLine.append(bytes)
+            while let end = partialLine.firstIndex(of: UInt8(ascii: "\n")) {
+                let line = partialLine[partialLine.startIndex..<end]
+                partialLine = Data(partialLine[partialLine.index(after: end)...])
+                apply(line: line)
+            }
+            done()
+        }
+    }
+
+    private func apply(line: Data) {
+        guard let message = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
+            let params = message["params"] as? [String: Any]
+        else { return }
+        switch message["method"] as? String {
+        case "missed": apply(snapshot: params)
+        case "event": apply(event: params)
+        default: break
+        }
+    }
+
+    private func apply(snapshot params: [String: Any]) {
+        snapshotSeq = (params["seq"] as? NSNumber)?.uint64Value ?? 0
+        for record in params["terminals"] as? [[String: Any]] ?? [] {
+            guard let address = record["address"] as? String else { continue }
+            onChange(address, TerminalForeground(json: record["foreground"]))
+        }
+    }
+
+    private func apply(event params: [String: Any]) {
+        guard let address = params["terminal"] as? String,
+            ((params["seq"] as? NSNumber)?.uint64Value ?? .max) > snapshotSeq
+        else { return }
+        switch params["type"] as? String {
+        case "foreground": onChange(address, TerminalForeground(json: params["data"]))
+        case "created", "restarted":
+            onChange(address, TerminalForeground(json: (params["data"] as? [String: Any])?["foreground"]))
+        case "lost", "finished", "removed": onChange(address, nil)
+        default: break
+        }
+    }
+}

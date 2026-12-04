@@ -58,7 +58,7 @@ public final class ServerAttachment: @unchecked Sendable {
                 droppedHeldInput = true
                 Log.warning(
                     "dropped input to \(address) past the 1 MiB held while its stream was down",
-                    category: Self.logCategory)
+                    category: .server)
             }
         }
     }
@@ -178,8 +178,6 @@ public final class ServerAttachment: @unchecked Sendable {
         }
         if finishes { deliver(.ended(ending)) }
     }
-
-    private static let logCategory = LogCategory("server")
 
     private func sendHeldInput(on channel: UInt32?) {
         guard let channel, let connection else { return }

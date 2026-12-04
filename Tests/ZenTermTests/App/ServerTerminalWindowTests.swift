@@ -177,7 +177,12 @@ final class ServerTerminalWindowTests: WindowTestCase {
         delegate.addWindowForTesting()
         let c = try XCTUnwrap(delegate.windowsForTesting.first)
         c.newTabForTesting()
-        await eventually("both tabs' terminals") { try await liveTerminals(of: c.windowID).count == 2 }
+        for index in [1, 0] {
+            c.selectTabForTesting(index: index)
+            await eventually("tab \(index + 1)'s terminal address") {
+                c.anyTerminalSurface.flatMap { self.server.address(of: $0) } != nil
+            }
+        }
 
         let done = expectation(description: "quit teardown completed")
         delegate.quitTeardownForTesting { done.fulfill() }
@@ -194,6 +199,18 @@ final class ServerTerminalWindowTests: WindowTestCase {
         }
         let live = try await liveTerminals(of: c.windowID).map(\.address)
         XCTAssertEqual(Set(addresses), Set(live), "the document does not name the tabs' terminals")
+    }
+
+    func test_aProgramInAServerPaneReadsAsThatProgram_andThePromptAsTheShell() async throws {
+        let c = window()
+        let surface = try XCTUnwrap(c.anyTerminalSurface)
+        await eventually("the shell's foreground") { surface.foregroundProcessGroupID != nil }
+        XCTAssertNil(PaneCanvasController.runningProgram(in: surface), "the shell at its prompt read as a program")
+
+        surface.paste("sleep 100")
+        surface.submit()
+
+        await eventually("sleep in the foreground") { PaneCanvasController.runningProgram(in: surface) == "sleep" }
     }
 
     func test_aTerminalAddressArrivingLaterSignalsALayoutChange() async throws {

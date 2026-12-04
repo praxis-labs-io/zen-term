@@ -1,3 +1,4 @@
+import AppLog
 import Foundation
 
 /// The app's one connection to zen-server: RPC on channel 0 and a byte stream per attached terminal.
@@ -25,6 +26,9 @@ public final class ServerConnection: @unchecked Sendable {
     private var attachments: [ObjectIdentifier: ServerAttachment] = [:]
     private var channels: [UInt32: ServerAttachment] = [:]
     private var restarting: Set<ObjectIdentifier> = []
+    private var foregroundWatch: ForegroundWatch?
+    private var watchedLink: ServerLink?
+    private var watchChannel: UInt32?
     private var isClosed = false
 
     public convenience init(endpoint: ServerEndpoint) {
@@ -60,6 +64,9 @@ public final class ServerConnection: @unchecked Sendable {
             pending = [:]
             attachments = [:]
             channels = [:]
+            foregroundWatch = nil
+            watchedLink = nil
+            watchChannel = nil
             return (closing, failed)
         }
         for call in failed.values { call.continuation.resume(throwing: ServerError.closed) }
@@ -114,6 +121,22 @@ public final class ServerConnection: @unchecked Sendable {
             connection: self, address: address, columns: columns, rows: rows, display: display, onEvent: onEvent)
         try await openChannel(for: attachment, history: history, announce: false)
         return attachment
+    }
+
+    /// Hands `onChange` every terminal's foreground as the server reports it, nil once a terminal has none, in order
+    /// on a queue of its own. Each connection, the first included, starts with every live terminal's.
+    public func watchForegrounds(
+        _ onChange: @escaping @Sendable (_ address: String, _ foreground: TerminalForeground?) -> Void
+    ) {
+        let link: ServerLink? = lock.withLock {
+            guard !isClosed else { return nil }
+            foregroundWatch = ForegroundWatch(onChange: onChange)
+            watchedLink = nil
+            watchChannel = nil
+            return self.link
+        }
+        guard let link else { return }
+        Task { await watch(on: link) }
     }
 
     @discardableResult
@@ -284,7 +307,30 @@ public final class ServerConnection: @unchecked Sendable {
             link.readFrames { frame in self?.receive(frame, on: link) }
             self?.linkEnded(link)
         }
+        Task { [weak self] in await self?.watch(on: link) }
         return link
+    }
+
+    private func watch(on link: ServerLink) async {
+        let watch: ForegroundWatch? = lock.withLock {
+            guard let foregroundWatch, watchedLink !== link, self.link === link else { return nil }
+            watchedLink = link
+            return foregroundWatch
+        }
+        guard let watch else { return }
+        do {
+            _ = try await call("events.subscribe", [:], on: link) { [weak self] result in
+                guard let self,
+                    let reply = try? JSONSerialization.jsonObject(with: result) as? [String: Any],
+                    let channel = (reply["channel"] as? NSNumber)?.uint32Value
+                else { return }
+                lock.withLock { if self.foregroundWatch === watch, self.link === link { self.watchChannel = channel } }
+                watch.subscribed(result)
+            }
+        } catch {
+            lock.withLock { if watchedLink === link { watchedLink = nil } }
+            Log.warning("foreground watch did not start: \(error)", category: .server)
+        }
     }
 
     private func receive(_ frame: ServerFrame, on link: ServerLink) {
@@ -292,7 +338,15 @@ public final class ServerConnection: @unchecked Sendable {
             if frame.kind == ServerFrame.Kind.data.rawValue { reply(frame.payload) }
             return
         }
-        lock.withLock { channels[frame.channel] }?.receive(frame, on: link)
+        let (attachment, watch): (ServerAttachment?, ForegroundWatch?) = lock.withLock {
+            guard frame.channel == watchChannel else { return (channels[frame.channel], nil) }
+            if frame.kind == ServerFrame.Kind.close.rawValue { watchChannel = nil }
+            return (nil, foregroundWatch)
+        }
+        attachment?.receive(frame, on: link)
+        guard let watch, frame.kind == ServerFrame.Kind.data.rawValue else { return }
+        let credit = ServerFrame.credit(frame.channel, bytes: frame.payload.count)
+        watch.receive(frame.payload) { link.send(credit) }
     }
 
     private func reply(_ payload: Data) {
@@ -322,6 +376,7 @@ public final class ServerConnection: @unchecked Sendable {
             let failed = Array(pending.values)
             pending = [:]
             channels = [:]
+            watchChannel = nil
             return (failed, Array(attachments.values), !isClosed)
         }
         link.close()

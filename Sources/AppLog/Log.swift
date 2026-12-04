@@ -13,6 +13,7 @@ public struct LogCategory: Hashable, Sendable {
     public static let control = LogCategory("control")
     public static let update = LogCategory("update")
     public static let surface = LogCategory("surface")
+    public static let server = LogCategory("server")
     public static let workspace = LogCategory("workspace")
     public static let toolFloat = LogCategory("tool-float")
     public static let panes = LogCategory("panes")
