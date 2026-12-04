@@ -1312,8 +1312,9 @@ terminals, never the protocol.
   10,000 lines of scrollback. The link holds the address from the first call, so the
   recorder's first write keeps it. A pane whose terminal the server reports gone gets a fresh
   token and a shell in its saved folder; an unanswered check attaches anyway. A reattach that
-  fails leaves the program running, and a pane closed before its reattach lands ends it. `NavRegistry.mintToken(restoring:)` keeps a restored token
-  and mints above it, and gives a fresh one when a live pane already holds it.
+  fails leaves the program running, and a pane closed before its reattach lands ends it.
+  `NavRegistry.mintToken(restoring:)` keeps a restored token and mints above it, and gives a
+  fresh one when a live pane already holds it.
 - **A live pane terminal no pane names is adopted.** One with a `zen.pane` token no live pane
   holds opens as a float pane in the tab its `zen.tab` label names, else as a new tab in its
   `zen.workspace`, else as a new tab in the first window's active workspace. Any other
