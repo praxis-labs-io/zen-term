@@ -20,12 +20,20 @@ concurrency:
 
 jobs:
   build-test:
-    name: Build & Test
+    name: Build & Test (${{ matrix.shard }} of 3)
     # Skip draft PRs; run on pushes to main and once a PR is ready for review.
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # macos-26 ships Xcode 26 / Swift 6.2 — matches the toolchain the code is
     # formatted and developed against, so swift-format can't drift vs local.
     runs-on: macos-26
+    # Each shard runs its classes in one process, so window tests never share one with another run.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    defaults:
+      run:
+        shell: bash
     steps:
       # No submodule content here on purpose: only the GhosttyKit cache-miss path needs
       # the ghostty source, and bin/build-ghosttykit inits the submodule itself. This
@@ -35,13 +43,13 @@ jobs:
       - name: Toolchain
         run: swift --version
 
-      # A PR restores the caches its base branch saved. Branches other than main save
-      # theirs in build-caches.yml. SwiftPM saves on main only, so its large entries don't
-      # fill the repo's 10 GB quota.
+      # Cache steps go in .github/actions/build-inputs, so build-caches.yml warms them too.
+      # A PR restores the caches its base branch saved. SwiftPM saves on main only, so its
+      # large entries don't fill the repo's 10 GB quota. One shard saves, so shards don't race.
       - name: Build inputs
         uses: ./.github/actions/build-inputs
         with:
-          save: ${{ github.event_name == 'push' }}
+          save: ${{ github.event_name == 'push' && matrix.shard == 1 }}
 
       - name: Restore SwiftPM
         id: spm
@@ -52,18 +60,55 @@ jobs:
           restore-keys: spm-${{ runner.os }}-
 
       - name: Build
-        run: swift build
+        run: swift build --build-tests
+
+      - name: List tests
+        run: swift test list --skip-build > test-list.txt
 
       - name: Test
         timeout-minutes: 15
-        run: swift test
+        run: |
+          filter=$(bin/ci-test-shard filter ${{ matrix.shard }} 3 test-list.txt)
+          swift test --skip-build --filter "$filter" 2>&1 | tee test.log
+
+      - name: Record tests run
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p shard
+          cp test-list.txt shard/listed-${{ matrix.shard }}.txt
+          bin/ci-test-shard executed < test.log > shard/ran-${{ matrix.shard }}.txt
+
+      - name: Upload tests run
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: tests-run-${{ matrix.shard }}
+          path: shard/
 
       - name: Save SwiftPM
-        if: github.event_name == 'push' && steps.spm.outputs.cache-hit != 'true'
+        if: github.event_name == 'push' && matrix.shard == 1 && steps.spm.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: .build
           key: ${{ steps.spm.outputs.cache-primary-key }}
+
+  # Fails when a listed test ran in no shard or in two, so a new test class can't skip CI.
+  test-coverage:
+    name: Test Coverage
+    needs: build-test
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tests-run-*
+          path: shard
+          merge-multiple: true
+
+      - name: Every test ran once
+        run: bin/ci-test-shard verify shard/listed-*.txt -- shard/ran-*.txt
 
   lint:
     name: Lint

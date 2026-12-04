@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Splits the swift test run into CI shards by measured class time, and proves every listed test ran exactly once.
+
+  ci-test-shard filter SHARD COUNT TEST_LIST   print the --filter regex for shard SHARD (1-based) of COUNT
+  ci-test-shard executed < LOG                 print the tests an XCTest log reports as run
+  ci-test-shard verify TEST_LIST... -- RAN...  fail unless every listed test ran exactly once across RAN
+  ci-test-shard timings < LOG                  print per-class seconds from an XCTest log, for .github/test-timings.tsv
+"""
+
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+
+TIMINGS = Path(__file__).resolve().parent.parent / ".github" / "test-timings.tsv"
+CASE = re.compile(r"Test Case '-\[(\w+)\.(\w+) (\w+)\]' (?:passed|failed|skipped) \(([\d.]+) seconds\)")
+# The mean case time on main, so a class added after the timings were measured still carries weight.
+UNMEASURED_CASE_SECONDS = 0.13
+
+
+def read_lines(path):
+    return [line.strip() for line in Path(path).read_text().splitlines() if line.strip()]
+
+
+def class_of(test):
+    return test.split("/")[0]
+
+
+def measured_seconds():
+    rows = (line.split("\t") for line in read_lines(TIMINGS))
+    return {name: float(seconds) for name, seconds in rows}
+
+
+def shard_classes(tests, count):
+    measured = measured_seconds()
+    cases = Counter(class_of(test) for test in tests)
+    weight = {name: measured.get(name, n * UNMEASURED_CASE_SECONDS) for name, n in cases.items()}
+    loads = [0.0] * count
+    shards = [[] for _ in range(count)]
+    for name in sorted(weight, key=lambda name: (-weight[name], name)):
+        lightest = min(range(count), key=lambda index: (loads[index], index))
+        shards[lightest].append(name)
+        loads[lightest] += weight[name]
+    return shards, loads
+
+
+def filter_regex(shard, count, test_list):
+    shards, loads = shard_classes(read_lines(test_list), count)
+    classes = sorted(shards[shard - 1])
+    print(f"shard {shard} of {count}: {len(classes)} classes, {loads[shard - 1]:.0f} s measured", file=sys.stderr)
+    print("^(" + "|".join(re.escape(name) for name in classes) + ")/")
+
+
+def executed(log):
+    for match in CASE.finditer(log):
+        print(f"{match.group(1)}.{match.group(2)}/{match.group(3)}")
+
+
+def verify(test_lists, ran_lists):
+    listed = [read_lines(path) for path in test_lists]
+    if any(Counter(other) != Counter(listed[0]) for other in listed[1:]):
+        sys.exit("the shards listed different tests")
+    expected = Counter(listed[0])
+    ran = Counter(test for path in ran_lists for test in read_lines(path))
+    missing = sorted(test for test in expected if ran[test] == 0)
+    repeated = sorted(test for test in expected if ran[test] > 1)
+    unlisted = sorted(test for test in ran if test not in expected)
+    for label, tests in (("ran in no shard", missing), ("ran more than once", repeated), ("ran but not listed", unlisted)):
+        for test in tests:
+            print(f"{label}: {test}", file=sys.stderr)
+    if missing or repeated or unlisted:
+        sys.exit(f"{len(missing)} missing, {len(repeated)} repeated, {len(unlisted)} unlisted")
+    print(f"all {sum(expected.values())} listed tests ran exactly once across {len(ran_lists)} shards")
+
+
+def timings(log):
+    seconds = Counter()
+    for match in CASE.finditer(log):
+        seconds[f"{match.group(1)}.{match.group(2)}"] += float(match.group(4))
+    for name in sorted(seconds):
+        print(f"{name}\t{seconds[name]:.2f}")
+
+
+def main(args):
+    command, rest = (args[0], args[1:]) if args else (None, [])
+    if command == "filter" and len(rest) == 3:
+        filter_regex(int(rest[0]), int(rest[1]), rest[2])
+    elif command == "executed" and not rest:
+        executed(sys.stdin.read())
+    elif command == "verify" and "--" in rest:
+        split = rest.index("--")
+        verify(rest[:split], rest[split + 1 :])
+    elif command == "timings" and not rest:
+        timings(sys.stdin.read())
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
