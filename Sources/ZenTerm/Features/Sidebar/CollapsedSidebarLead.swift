@@ -5,8 +5,20 @@ final class CollapsedSidebarLead: PopoverPicker {
     static let tabGap: CGFloat = ChromeMetrics.Spacing.s4
 
     private enum Item: Equatable {
+        enum Key: Equatable {
+            case row(SidebarRowID)
+            case host(SSHHostID)
+        }
+
         case row(SidebarRowItem)
         case host(SidebarHostItem)
+
+        var key: Key {
+            switch self {
+            case .row(let row): return .row(row.id)
+            case .host(let host): return .host(host.id)
+            }
+        }
 
         var title: String {
             switch self {
@@ -36,6 +48,7 @@ final class CollapsedSidebarLead: PopoverPicker {
     private var workspaceName = ""
     private var worktreeName: String?
     private var items: [Item] = []
+    private var matches: Set<Int> = []
     private var rowViews: [(index: Int, row: ListRow)] = []
     private let tooltip = TooltipHost(label: "Switch workspace")
 
@@ -50,7 +63,12 @@ final class CollapsedSidebarLead: PopoverPicker {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    var contentWidth: CGFloat { titleLabel.intrinsicContentSize.width + Self.plainBleed * 2 }
+    // Measured at rest: an open list drops the colon, and a render while it is open would narrow the box.
+    var contentWidth: CGFloat {
+        let resting = NSTextField(
+            labelWithAttributedString: styledTitle(isEditing: false, isEmphasized: false) ?? NSAttributedString())
+        return min(resting.intrinsicContentSize.width, TabChip.maxChipWidth) + Self.plainBleed * 2
+    }
 
     func setWorkspaceName(_ name: String, worktree: String? = nil) {
         workspaceName = name
@@ -62,8 +80,9 @@ final class CollapsedSidebarLead: PopoverPicker {
     func setItems(rows: [SidebarRowItem], hosts: [SidebarHostItem]) {
         let next = rows.map(Item.row) + hosts.filter(\.status.isNavigable).map(Item.host)
         guard next != items else { return }
+        let kept = items.indices.contains(highlighted) ? items[highlighted].key : nil
         items = next
-        reloadOpenList()
+        reloadOpenList(keeping: kept.flatMap { key in items.firstIndex { $0.key == key } })
     }
 
     override func styledTitle(isEditing: Bool, isEmphasized: Bool) -> NSAttributedString? {
@@ -110,9 +129,7 @@ final class CollapsedSidebarLead: PopoverPicker {
 
     override func mouseDown(with event: NSEvent) {
         tooltip.hide(from: self)
-        let wasOpen = isPopoverOpen
         super.mouseDown(with: event)
-        if !wasOpen, isPopoverOpen { onListOpened() }
     }
 
     override func hoverDidChange() {
@@ -135,12 +152,14 @@ final class CollapsedSidebarLead: PopoverPicker {
     override func openingHighlight() -> Int { items.firstIndex(where: \.isCurrent) ?? 0 }
 
     override func filteredHighlight() -> Int {
-        visible.first { !items[$0].isCurrent } ?? visible.first ?? highlighted
+        let matched = visible.filter(matches.contains)
+        return matched.first { !items[$0].isCurrent } ?? matched.first ?? highlighted
     }
 
     // Matches keep the sidebar's order, and a matching worktree keeps its workspace above it.
     override func arrangeMatches(_ ranked: [Int]) -> [Int] {
-        var kept = Set(ranked)
+        matches = Set(ranked)
+        var kept = matches
         for index in ranked where items[index].isNested {
             if let parent = items[..<index].lastIndex(where: { !$0.isNested }) { kept.insert(parent) }
         }
@@ -155,6 +174,8 @@ final class CollapsedSidebarLead: PopoverPicker {
         case .host(let host): onActivateHost(host.id)
         }
     }
+
+    override func listDidOpen() { onListOpened() }
 
     override func listDidClose() {
         rowViews = []

@@ -139,6 +139,8 @@ class PopoverPicker: ControlView {
 
     func pick(_ index: Int) {}
 
+    func listDidOpen() {}
+
     func listDidClose() {}
 
     func arrangeMatches(_ ranked: [Int]) -> [Int] { ranked }
@@ -246,6 +248,7 @@ class PopoverPicker: ControlView {
         revealHighlight()
         beginEditing()
         restyle()
+        listDidOpen()
     }
 
     func closeList() {
@@ -340,10 +343,14 @@ class PopoverPicker: ControlView {
         visible = arrangeMatches(ranked)
     }
 
-    func reloadOpenList() {
+    func reloadOpenList(keeping kept: Int?) {
         guard popover.isOpen else { return }
         refilter()
-        highlighted = query.isEmpty ? openingHighlight() : filteredHighlight()
+        if let kept, visible.contains(kept) {
+            highlighted = kept
+        } else {
+            highlighted = query.isEmpty ? openingHighlight() : filteredHighlight()
+        }
         rebuildOpenList()
     }
 

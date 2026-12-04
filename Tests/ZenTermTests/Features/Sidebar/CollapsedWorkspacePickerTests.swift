@@ -75,11 +75,34 @@ final class CollapsedWorkspacePickerTests: WindowTestCase {
         lead.mouseDown(with: event)
     }
 
-    private func escape(in window: NSWindow) -> NSEvent {
-        NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
-            context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false,
-            keyCode: 53)!
+    private func key(_ code: UInt16, _ text: String, in window: NSWindow) throws -> NSEvent {
+        try XCTUnwrap(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code))
+    }
+
+    private func escape(in window: NSWindow) throws -> NSEvent { try key(53, "\u{1b}", in: window) }
+
+    private static func row(
+        _ name: String, nested: Bool = false, current: Bool = false, detail: String? = nil
+    ) -> SidebarRowItem {
+        SidebarRowItem(
+            id: .ghost(name), variant: nested ? .nested(.workspaceWorktree) : .leading(.workspace), name: name,
+            detail: detail, number: nil, isActive: current, makesWorktrees: false)
+    }
+
+    private func standaloneLead(_ rows: [SidebarRowItem]) -> CollapsedSidebarLead {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 400), styleMask: [.borderless], backing: .buffered,
+            defer: false)
+        let lead = CollapsedSidebarLead()
+        lead.translatesAutoresizingMaskIntoConstraints = true
+        window.contentView?.addSubview(lead)
+        lead.setWorkspaceName("alpha")
+        lead.setItems(rows: rows, hosts: [])
+        lead.frame = NSRect(x: 20, y: 40, width: lead.contentWidth, height: ChromeMetrics.Height.sm)
+        return lead
     }
 
     private func listedText(in c: WindowController) -> [String] {
@@ -137,11 +160,11 @@ final class CollapsedWorkspacePickerTests: WindowTestCase {
         try press(lead)
         lead.typeForTesting("be")
 
-        NSApp.sendEvent(escape(in: c.window))
+        NSApp.sendEvent(try escape(in: c.window))
         XCTAssertEqual(lead.queryForTesting, "")
         XCTAssertTrue(lead.isPopoverOpen, "the first Escape clears the query")
 
-        NSApp.sendEvent(escape(in: c.window))
+        NSApp.sendEvent(try escape(in: c.window))
         XCTAssertFalse(lead.isPopoverOpen)
         let responder = try XCTUnwrap(c.window.firstResponder as? NSView)
         XCTAssertTrue(responder.isDescendant(of: pane), "focus is back in the pane, not on the name")
@@ -167,6 +190,52 @@ final class CollapsedWorkspacePickerTests: WindowTestCase {
         lead.typeForTesting("alp")
 
         XCTAssertEqual(lead.highlightedTitleForTesting, "alpine")
+    }
+
+    func test_aQueryMatchingOnlyAWorktree_landsOnTheWorktree_notItsParent() throws {
+        let lead = standaloneLead([
+            Self.row("alpha", current: true), Self.row("zen-term"), Self.row("polish-pass", nested: true),
+        ])
+        try press(lead)
+
+        lead.typeForTesting("polish")
+
+        XCTAssertEqual(titles(lead), ["zen-term", "polish-pass"], "the worktree keeps its workspace above it")
+        XCTAssertEqual(lead.highlightedTitleForTesting, "polish-pass")
+    }
+
+    func test_rowsChangingUnderAnOpenList_keepTheCursorOnItsRow() throws {
+        let rows = [Self.row("alpha", current: true), Self.row("beta"), Self.row("gamma")]
+        let lead = standaloneLead(rows)
+        try press(lead)
+        lead.moveHighlightForTesting(1)
+        lead.moveHighlightForTesting(1)
+        XCTAssertEqual(lead.highlightedTitleForTesting, "gamma")
+
+        lead.setItems(rows: [rows[0], Self.row("beta", detail: "main"), rows[2]], hosts: [])
+
+        XCTAssertEqual(lead.highlightedTitleForTesting, "gamma")
+    }
+
+    func test_theNamesBox_keepsItsRestingWidth_whileTheListIsOpen() throws {
+        let lead = standaloneLead([Self.row("alpha", current: true)])
+        let resting = lead.contentWidth
+
+        try press(lead)
+
+        XCTAssertEqual(lead.contentWidth, resting, "a render while open would narrow the box to the colonless title")
+    }
+
+    func test_openingFromTheKeyboard_reportsTheListOpen() throws {
+        let lead = standaloneLead([Self.row("alpha", current: true)])
+        var opened = false
+        lead.onListOpened = { opened = true }
+        lead.window?.makeFirstResponder(lead)
+
+        lead.keyDown(with: try key(36, "\r", in: try XCTUnwrap(lead.window)))
+
+        XCTAssertTrue(lead.isPopoverOpen)
+        XCTAssertTrue(opened)
     }
 
     func test_noMatch_saysSo() throws {
