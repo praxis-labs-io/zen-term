@@ -109,18 +109,25 @@ final class PaneFloats: NSObject {
     }
 
     func shutdown() {
-        for token in entries.map(\.token) { close(token: token) }
+        for entry in entries {
+            if let exit = exitHold.takeAtClose(entry.token) { handOver(exit, of: entry) }
+            close(token: entry.token)
+        }
     }
 
     private func entry(of s: TerminalSurface) -> Entry? { entries.first { $0.surface === s } }
 
     private func closeExited(_ token: Int) {
         guard let entry = entries.first(where: { $0.token == token }), let exit = exitHold.take(token) else { return }
+        handOver(exit, of: entry)
+        close(token: token)
+    }
+
+    private func handOver(_ exit: (exitCode: Int?, lastLines: String?, outputFile: URL?), of entry: Entry) {
         onLaunchedPaneExited?(
             LaunchedPaneExit(
-                token: token, record: entry.record, exitCode: exit.exitCode, lastLines: exit.lastLines,
+                token: entry.token, record: entry.record, exitCode: exit.exitCode, lastLines: exit.lastLines,
                 outputFile: exit.outputFile))
-        close(token: token)
     }
 
     private func retryStart(_ token: Int) {
@@ -157,6 +164,7 @@ extension PaneFloats: TerminalSurfaceDelegate {
         onSurfaceExited?(s)
         guard exitHold.closesOnExit(token) else { return close(token: token) }
         let lastLines = s.text(lastLines: LaunchedExitHold<Int>.tailLines)
+        exitHold.recordEnd(token, lastLines: lastLines)
         RunOutput.save(s, token: token) { [weak self] in self?.exited(token, lastLines: lastLines, outputFile: $0) }
     }
 

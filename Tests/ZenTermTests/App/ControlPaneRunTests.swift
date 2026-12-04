@@ -575,6 +575,52 @@ final class ControlPaneRunTests: WindowTestCase {
         XCTAssertEqual(waited.pane?.token, opened.pane)
     }
 
+    func test_aWindowClosedWhileItsPanesOutputSaves_stillKeepsTheExit() throws {
+        let launching = makeWindow()
+        let caller = try token(of: XCTUnwrap(spawned.first))
+        let opened = try run(ControlArgs(cmd: "npm test", name: "tests", split: .right), from: caller)
+        let helper = try surface(opened.pane)
+        helper.scrollback = ["FAIL x.test.ts"]
+        _ = makeWindow()
+        let waiter = try token(of: XCTUnwrap(spawned.last))
+
+        helper.delegate?.surface(helper, commandDidFinish: TerminalCommandResult(exitCode: 3, duration: 1))
+        helper.delegate?.surfaceDidExit(helper, code: 0)
+        launching.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+        controllers.removeAll { $0 === launching }
+
+        let waited = try XCTUnwrap(
+            try answer(.paneWait, ControlArgs(pane: .name("tests")), from: waiter).get() as? WaitResult)
+        XCTAssertEqual(waited.reason, .exited)
+        XCTAssertEqual(waited.exitCode, 3)
+        XCTAssertEqual(waited.pane?.token, opened.pane)
+        XCTAssertTrue(waited.text?.hasPrefix("FAIL x.test.ts") == true, "\(String(describing: waited.text))")
+    }
+
+    func test_aWindowClosedInTheGraceOfAFloatPanesExit_stillKeepsTheExit() throws {
+        let launching = makeWindow()
+        let parent = try XCTUnwrap(spawned.first)
+        report(.idle, from: parent)
+        let caller = try token(of: parent)
+        waitUntil(launching.hasAgent(atOrAbove: caller), "the caller to run an agent")
+        let opened = try run(ControlArgs(cmd: "npm test", name: "tests", float: true), from: caller)
+        let helper = try surface(opened.pane)
+        _ = makeWindow()
+        let waiter = try token(of: XCTUnwrap(spawned.last))
+        let folder = try XCTUnwrap(RunOutput.folderOverrideForTesting)
+
+        helper.delegate?.surfaceDidExit(helper, code: 0)
+        waitUntil(
+            !((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).isEmpty, "the output to save")
+        launching.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+        controllers.removeAll { $0 === launching }
+
+        let waited = try XCTUnwrap(
+            try answer(.paneWait, ControlArgs(pane: .name("tests")), from: waiter).get() as? WaitResult)
+        XCTAssertEqual(waited.reason, .exited)
+        XCTAssertEqual(waited.pane?.token, opened.pane)
+    }
+
     func test_aLaunchedPaneSavesItsOutput_andTheWaitAnswerGivesItsPath() throws {
         let c = makeWindow()
         let caller = try token(of: XCTUnwrap(spawned.first))
