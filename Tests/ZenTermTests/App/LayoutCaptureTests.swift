@@ -95,4 +95,20 @@ final class LayoutCaptureTests: WindowTestCase {
         c.closeTabForTesting(index: 1)
         XCTAssertGreaterThan(changes, 0, "closing a tab did not signal")
     }
+
+    func test_aFloatPanesFolderChangeSignalsALayoutChange() throws {
+        let folder = try makeTempDir()
+        let c = makeController(cwd: folder)
+        let tab = try XCTUnwrap(c.tabOrderForTesting.first)
+        XCTAssertNotNil(c.openFloatPane(in: tab, running: nil, cwd: folder))
+        let float = try XCTUnwrap(spawned.last)
+        changes = 0
+
+        let moved = folder.appendingPathComponent("sub")
+        float.currentDirectory = moved
+        float.delegate?.surface(float, cwdDidChange: moved)
+
+        XCTAssertGreaterThan(changes, 0, "a float pane's folder change did not signal")
+        XCTAssertEqual(c.layout(address: address).first?.tabs[0].floats.map(\.pane.cwd), [moved.path])
+    }
 }

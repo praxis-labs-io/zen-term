@@ -147,7 +147,6 @@ final class WindowController: NSObject {
                     over: workspace?.connection, labels: self.serverLabels(tab: workspace?.activeID, in: workspace?.id)
                 )(surface, id, launch)
             })
-        controller.onFolderChanged = { [weak self] in self?.onLayoutChanged?() }
         controller.onStateChanged = { [weak self] in
             guard let self else { return }
             self.window.floatCoversPanes = self.floats.coversPanes
