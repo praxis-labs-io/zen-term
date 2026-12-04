@@ -618,8 +618,14 @@ final class TabController: NSObject {
             content: drawerContent(surface, id: id),
             controls: [edge == .bottom ? .hideBottomDrawer : .hideRightDrawer, .focusMode, .close],
             onControl: { [weak self] control in
-                self?.focusDrawer(edge)
-                control.chord.map { self?.onHeaderControl?($0) }
+                guard let self else { return }
+                switch control {
+                case .hideBottomDrawer, .hideRightDrawer:
+                    guard edge == .bottom ? isBottomOpen : isRightOpen else { return }
+                default:
+                    focusDrawer(edge)
+                }
+                control.chord.map { self.onHeaderControl?($0) }
             })
         let panel = PanelHostView(
             content: surface.view,

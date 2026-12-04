@@ -295,6 +295,39 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         XCTAssertNotNil(drawer.window, "the same drawer comes back")
     }
 
+    func test_anUnfocusedDrawersHideButton_leavesFocusInThePane_notTheOtherDrawer() throws {
+        let c = makeWindow()
+        let drawer = try openBottomDrawer(c)
+        c.handle(.toggleRightDrawer)
+        c.window.contentView?.layoutSubtreeIfNeeded()
+        let pane = try XCTUnwrap(paneHosts(c).first)
+        let point = pane.convert(CGPoint(x: pane.bounds.midX, y: pane.bounds.midY), to: nil)
+        let press = try XCTUnwrap(
+            NSEvent.mouseEvent(
+                with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
+                windowNumber: c.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        pane.mouseDown(with: press)
+        XCTAssertIdentical(c.focusedPanelForTesting, pane, "premise: focus sits in the pane")
+
+        try clickHide(on: drawer, in: c.window)
+
+        XCTAssertNil(drawer.window, "the drawer is still on screen")
+        XCTAssertIdentical(c.focusedPanelForTesting, pane, "hiding the drawer took focus from the pane")
+    }
+
+    func test_aDrawersHideButton_neverReopensTheDrawer() throws {
+        let c = makeWindow()
+        let drawer = try openBottomDrawer(c)
+        let hide = try XCTUnwrap(drawer.header?.buttonForTesting(.hideBottomDrawer))
+        try clickHide(on: drawer, in: c.window)
+        XCTAssertNil(drawer.window, "premise: the first click hid the drawer")
+
+        hide.onClick()
+        c.window.contentView?.layoutSubtreeIfNeeded()
+
+        XCTAssertNil(drawer.window, "a second Hide Drawer press opened the drawer again")
+    }
+
     func test_aZoomedDrawersHideButton_endsFocusMode_andHidesIt() throws {
         let c = makeWindow()
         let drawer = try openBottomDrawer(c)
