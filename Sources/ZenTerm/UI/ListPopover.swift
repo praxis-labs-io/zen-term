@@ -51,6 +51,7 @@ final class ListPopover {
     private unowned let anchor: NSView
     /// Swallows a click on the anchor: a toggle's own click would reopen the list it just closed.
     private let anchorToggles: Bool
+    private let fitsRowsUpTo: CGFloat?
     private var card: PopoverCard?
     private weak var scroll: FadingScrollView?
     private var resizeObserver: NSObjectProtocol?
@@ -70,9 +71,10 @@ final class ListPopover {
     /// Overlay scrollers draw over content, so without this lane the bar covers the content's trailing edge.
     private static let scrollerGutter: CGFloat = ChromeMetrics.Spacing.s16
 
-    init(anchor: NSView, anchorToggles: Bool = false) {
+    init(anchor: NSView, anchorToggles: Bool = false, fitsRowsUpTo: CGFloat? = nil) {
         self.anchor = anchor
         self.anchorToggles = anchorToggles
+        self.fitsRowsUpTo = fitsRowsUpTo
     }
 
     deinit {
@@ -119,7 +121,7 @@ final class ListPopover {
     private func rowsCard(_ rows: [Row]) -> PopoverCard {
         let (stack, contentHeight) = rowStack(rows)
         let (built, _) = assembleCard(around: stack)
-        built.frame.size = anchoredSize(contentHeight: contentHeight)
+        built.frame.size = anchoredSize(rows: rows, contentHeight: contentHeight)
         return built
     }
 
@@ -220,10 +222,14 @@ final class ListPopover {
         return anchorToggles && hit?.isDescendant(of: anchor) == true
     }
 
-    private func anchoredSize(contentHeight: CGFloat) -> NSSize {
-        NSSize(
-            width: max(anchor.bounds.width, Self.minWidth),
-            height: min(contentHeight + Self.verticalInset * 2, Self.maxHeight))
+    private func anchoredSize(rows: [Row], contentHeight: CGFloat) -> NSSize {
+        let floor = max(anchor.bounds.width, Self.minWidth)
+        var width = floor
+        if let cap = fitsRowsUpTo {
+            let widestRow = rows.map(\.view.fittingSize.width).max() ?? 0
+            width = min(max(widestRow + Self.horizontalInset * 2, floor), max(cap, floor))
+        }
+        return NSSize(width: width, height: min(contentHeight + Self.verticalInset * 2, Self.maxHeight))
     }
 
     private func naturalSize(of content: NSView, in contentView: NSView) -> (size: NSSize, scrolls: Bool) {

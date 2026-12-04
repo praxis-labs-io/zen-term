@@ -542,8 +542,9 @@ final class WindowController: NSObject {
         sidebar.edgeReveal.isSuppressed = { [weak self] in
             guard let self else { return true }
             return sidebar.isDocked || isModalOverlayOpen || isToolFloatOpen || !windowIsKey
-                || NSEvent.pressedMouseButtons != 0
+                || NSEvent.pressedMouseButtons != 0 || sidebar.lead.isPopoverOpen
         }
+        sidebar.onLeadListOpened = { [weak self] in self?.syncWindowFocus() }
         onActivateRow = { [weak self] in self?.activateFromSidebar($0) }
         onNewWorktree = { [weak self] in self?.createWorktreeFromSidebar($0) }
         onCloseWorkspace = { [weak self] in self?.requestCloseWorkspace(id: $0) }
@@ -1219,7 +1220,7 @@ final class WindowController: NSObject {
 
     // One surface reports focused: the focused one in the key window's active tab, as libghostty's own apprt does.
     private func syncWindowFocus() {
-        let holdsKeyFocus = windowIsKey && !sidebar.hasFocus
+        let holdsKeyFocus = windowIsKey && !sidebar.hasFocus && !sidebar.lead.isPopoverOpen
         activeController?.setFocusBorderVisible(holdsKeyFocus && !sidebar.isRevealed)
         for controller in allTabControllers {
             controller.setHoldsKeyFocus(holdsKeyFocus && controller === activeController)

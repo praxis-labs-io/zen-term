@@ -1,0 +1,232 @@
+import AppKit
+import TerminalKit
+import XCTest
+
+@testable import ZenTerm
+
+@MainActor
+final class CollapsedWorkspacePickerTests: WindowTestCase {
+    private var originalOverride: (() -> TerminalSurface)?
+    private var originalConfig: GeneralConfig!
+    private let originalPresence = WindowController.isPresent
+    private var controllers: [WindowController] = []
+    private var surfaces: [RecordingSurface] = []
+    private var root: URL!
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        originalConfig = GeneralConfig.current
+        GeneralConfig.setCurrentForTesting(.builtIn)
+        Motion.isReduceMotionEnabled = { true }
+        WindowController.isPresent = { _ in true }
+        SidebarController.resetLastChoiceForTesting()
+        originalOverride = TerminalSurfaceFactory.makeOverride
+        TerminalSurfaceFactory.makeOverride = { [weak self] in
+            let surface = RecordingSurface()
+            self?.surfaces.append(surface)
+            return surface
+        }
+        root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("zenterm-lead-picker-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        SSHHostStatusCenter.shared.setConnected(false, host: SSHHostID(alias: "prod"))
+        SSHHostStatusCenter.shared.setReachable(false, host: SSHHostID(alias: "prod"))
+        SSHHostStatusCenter.shared.setReachable(false, host: SSHHostID(alias: "stage"))
+        for controller in controllers {
+            controller.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+        }
+        controllers = []
+        surfaces = []
+        TerminalSurfaceFactory.makeOverride = originalOverride
+        WindowController.isPresent = originalPresence
+        SidebarController.resetLastChoiceForTesting()
+        GeneralConfig.setCurrentForTesting(originalConfig)
+        try? FileManager.default.removeItem(at: root)
+        try super.tearDownWithError()
+    }
+
+    private func collapsedWindow(workspaces names: [String]) throws -> (WindowController, [WorkspaceID]) {
+        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)
+        controllers.append(c)
+        c.mountAndStart()
+        c.window.makeKeyAndOrderFront(nil)
+        var ids: [WorkspaceID] = []
+        for name in names {
+            let folder = root.appendingPathComponent(name, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            ids.append(c.addWorkspaceForTesting(name: name, folder: folder))
+        }
+        if let first = ids.first { c.activateWorkspaceForTesting(first) }
+        c.handle(.toggleSidebar)
+        c.containerForTesting.layoutSubtreeIfNeeded()
+        return (c, ids)
+    }
+
+    private func press(_ lead: CollapsedSidebarLead) throws {
+        let event = try XCTUnwrap(
+            NSEvent.mouseEvent(
+                with: .leftMouseDown,
+                location: lead.convert(NSPoint(x: lead.bounds.midX, y: lead.bounds.midY), to: nil),
+                modifierFlags: [], timestamp: 0, windowNumber: lead.window?.windowNumber ?? 0, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 1))
+        lead.mouseDown(with: event)
+    }
+
+    private func escape(in window: NSWindow) -> NSEvent {
+        NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false,
+            keyCode: 53)!
+    }
+
+    private func listedText(in c: WindowController) -> [String] {
+        func labels(in view: NSView) -> [String] {
+            view.subviews.flatMap { (($0 as? NSTextField).map { [$0.stringValue] } ?? []) + labels(in: $0) }
+        }
+        guard let card = c.window.contentView?.subviews.last(where: { $0 is ShadowCardView }) else { return [] }
+        return labels(in: card)
+    }
+
+    private func titles(_ lead: CollapsedSidebarLead) -> [String] { lead.rowViewsForTesting.map(\.title) }
+
+    func test_clickingTheName_opensTheSidebarsRows_markingTheCurrentOne() throws {
+        let (c, _) = try collapsedWindow(workspaces: ["alpha", "beta"])
+        let lead = c.sidebarForTesting.lead
+
+        try press(lead)
+
+        XCTAssertTrue(lead.isPopoverOpen)
+        XCTAssertEqual(
+            titles(lead), c.sidebarForTesting.view.rowsForTesting.map(\.titleForTesting), "the list mirrors the sidebar"
+        )
+        let alpha = try XCTUnwrap(lead.rowViewsForTesting.first { $0.title == "alpha" })
+        XCTAssertEqual(alpha.content.titleSuffix, RepoPickerOverlay.State.current.rawValue)
+        XCTAssertNil(alpha.content.trailing, "no check mark, and no space held for one")
+        XCTAssertEqual(alpha.accessibilityValue() as? String, RepoPickerOverlay.State.current.rawValue)
+        XCTAssertNil(lead.rowViewsForTesting.first { $0.title == "beta" }?.content.titleSuffix)
+    }
+
+    func test_aLongName_widensTheCardToTheSidebarsWidth_andNoFurther() throws {
+        let (c, _) = try collapsedWindow(workspaces: ["alpha", String(repeating: "workspace-", count: 8)])
+        let lead = c.sidebarForTesting.lead
+
+        try press(lead)
+
+        XCTAssertEqual(lead.listCardSizeForTesting.width, SidebarView.width)
+    }
+
+    func test_choosingARow_switchesToItsWorkspace_andClosesTheList() throws {
+        let (c, ids) = try collapsedWindow(workspaces: ["alpha", "beta"])
+        let lead = c.sidebarForTesting.lead
+        try press(lead)
+
+        try sendClick(to: try XCTUnwrap(lead.rowViewsForTesting.first { $0.title == "beta" }))
+
+        XCTAssertEqual(c.activeWorkspaceIDForTesting, ids[1])
+        XCTAssertFalse(lead.isPopoverOpen)
+        XCTAssertFalse(c.sidebarForTesting.isShown, "the sidebar never opened")
+    }
+
+    func test_escape_clearsTheQueryFirst_thenCloses_andHandsFocusBackToThePane() throws {
+        let (c, _) = try collapsedWindow(workspaces: ["alpha", "beta"])
+        let lead = c.sidebarForTesting.lead
+        let pane = try XCTUnwrap(c.focusedPanelForTesting)
+        try press(lead)
+        lead.typeForTesting("be")
+
+        NSApp.sendEvent(escape(in: c.window))
+        XCTAssertEqual(lead.queryForTesting, "")
+        XCTAssertTrue(lead.isPopoverOpen, "the first Escape clears the query")
+
+        NSApp.sendEvent(escape(in: c.window))
+        XCTAssertFalse(lead.isPopoverOpen)
+        let responder = try XCTUnwrap(c.window.firstResponder as? NSView)
+        XCTAssertTrue(responder.isDescendant(of: pane), "focus is back in the pane, not on the name")
+    }
+
+    func test_typing_filtersTheRows_andReturnSwitchesToTheMatch() throws {
+        let (c, ids) = try collapsedWindow(workspaces: ["alpha", "beta", "gamma"])
+        let lead = c.sidebarForTesting.lead
+        try press(lead)
+
+        lead.typeForTesting("gam")
+
+        XCTAssertEqual(titles(lead), ["gamma"])
+        XCTAssertTrue(lead.fieldCommandForTesting(#selector(NSResponder.insertNewline(_:))))
+        XCTAssertEqual(c.activeWorkspaceIDForTesting, ids[2])
+    }
+
+    func test_aQuery_landsTheCursorOnTheFirstMatchThatIsNotCurrent() throws {
+        let (c, _) = try collapsedWindow(workspaces: ["alpha", "alpine"])
+        let lead = c.sidebarForTesting.lead
+        try press(lead)
+
+        lead.typeForTesting("alp")
+
+        XCTAssertEqual(lead.highlightedTitleForTesting, "alpine")
+    }
+
+    func test_noMatch_saysSo() throws {
+        let (c, _) = try collapsedWindow(workspaces: ["alpha"])
+        let lead = c.sidebarForTesting.lead
+        try press(lead)
+
+        lead.typeForTesting("zzz")
+
+        XCTAssertTrue(lead.rowViewsForTesting.isEmpty)
+        XCTAssertTrue(listedText(in: c).contains("No open workspace matches"))
+    }
+
+    func test_onlyConnectedHostsList_underTheirHeading() throws {
+        var config = GeneralConfig.builtIn
+        config.sshHosts = [SSHHostEntry(alias: "prod"), SSHHostEntry(alias: "stage")]
+        GeneralConfig.setCurrentForTesting(config)
+        let (c, _) = try collapsedWindow(workspaces: ["alpha"])
+        let lead = c.sidebarForTesting.lead
+        SSHHostStatusCenter.shared.setReachable(true, host: SSHHostID(alias: "stage"))
+
+        try press(lead)
+        XCTAssertFalse(titles(lead).contains("stage"), "a host that is online but not connected stays out")
+        XCTAssertFalse(titles(lead).contains("prod"))
+        XCTAssertFalse(listedText(in: c).contains(SidebarView.hostsTitle), "no heading without a host")
+        lead.closeList()
+
+        SSHHostStatusCenter.shared.setConnected(true, host: SSHHostID(alias: "prod"))
+        try press(lead)
+
+        XCTAssertEqual(titles(lead).last, "prod")
+        XCTAssertFalse(titles(lead).contains("stage"))
+        XCTAssertTrue(listedText(in: c).contains(SidebarView.hostsTitle))
+    }
+
+    func test_onlyTheNamesBoxTakesClicks_notTheToggleBesideIt() throws {
+        let (c, _) = try collapsedWindow(workspaces: ["alpha"])
+        let sidebar = c.sidebarForTesting
+        let container = c.containerForTesting
+        let toggle = sidebar.windowToggleForTesting
+        func hit(_ view: NSView) -> NSView? {
+            let center = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: container)
+            return container.hitTest(container.superview?.convert(center, from: container) ?? center)
+        }
+
+        XCTAssertTrue(hit(toggle)?.isDescendant(of: toggle) == true, "the toggle keeps its clicks")
+        XCTAssertTrue(hit(sidebar.lead) === sidebar.lead, "the name takes its own")
+    }
+
+    func test_anOpenList_keepsTheEdgeRevealAway_andDockingClosesIt() throws {
+        let (c, _) = try collapsedWindow(workspaces: ["alpha"])
+        let sidebar = c.sidebarForTesting
+        XCTAssertFalse(sidebar.edgeReveal.isSuppressed(), "precondition: the edge would reveal")
+        try press(sidebar.lead)
+
+        XCTAssertTrue(sidebar.edgeReveal.isSuppressed(), "the reveal card would cover the open list")
+
+        c.handle(.toggleSidebar)
+
+        XCTAssertTrue(sidebar.isDocked)
+        XCTAssertFalse(sidebar.lead.isPopoverOpen)
+    }
+}

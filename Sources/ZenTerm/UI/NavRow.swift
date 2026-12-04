@@ -71,16 +71,8 @@ final class NavRow: ListRow {
     private func refreshContent() {
         var shown: [NSView] = []
         if showsHoverAccessory, let hoverAccessory { shown.append(hoverAccessory) }
-        var next = Content(title: content.title, note: showsHoverAccessory ? nil : detail, ink: titleInkLevel)
-        switch variant {
-        case .leading(let process), .faint(let process):
-            next.leading = .process(titleInkLevel == .faint ? process.faded : process)
-        case .nested(let process):
-            next.leading = .process(process)
-            next.nesting = .underTitle(levels: 1)
-        case .standard:
-            break
-        }
+        var next = variant.content(title: content.title, ink: titleInkLevel)
+        next.note = showsHoverAccessory ? nil : detail
         render(next, accessories: shown)
         setAccessibilityValue(detail?.isEmpty == false ? detail : spokenStatus)
     }
@@ -133,5 +125,21 @@ final class NavRow: ListRow {
         case .escape where onEscape != nil && KeyboardFocus.isUnmodified(event): onEscape?()
         default: super.keyDown(with: event)
         }
+    }
+}
+
+extension NavRow.Variant {
+    func content(title: String, ink: ChromeTheme.InkLevel) -> ListRow.Content {
+        var content = ListRow.Content(title: title, ink: ink)
+        switch self {
+        case .leading(let process), .faint(let process):
+            content.leading = .process(ink == .faint ? process.faded : process)
+        case .nested(let process):
+            content.leading = .process(process)
+            content.nesting = .underTitle(levels: 1)
+        case .standard:
+            break
+        }
+        return content
     }
 }

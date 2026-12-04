@@ -45,6 +45,7 @@ final class SidebarController {
     private var revealHoldsFocus = false
     private var edgeLeading: NSLayoutConstraint?
     private var canvasOffset: NSLayoutConstraint?
+    private var leadLeading: NSLayoutConstraint?
     private var leadWidth: NSLayoutConstraint?
     private var tabBarLeading: NSLayoutConstraint?
     private var sidebarTop: NSLayoutConstraint?
@@ -70,6 +71,7 @@ final class SidebarController {
     var onFocusYield: () -> Void = {}
     var onFocusRestore: () -> Void = {}
     var onOpenUpdate: () -> Void = {}
+    var onLeadListOpened: () -> Void = {}
 
     init(
         onPalette: @escaping () -> Void, onSettings: @escaping () -> Void, onToggle: @escaping () -> Void,
@@ -82,7 +84,8 @@ final class SidebarController {
             onNewWorktree: onNewWorktree, onRenameWorkspace: onRenameWorkspace, onCloseWorkspace: onCloseWorkspace,
             onAdd: onAdd)
         collapsedToggle = SidebarFooter.button("sidebar.left", "Toggle sidebar", .toggleSidebar, onToggle)
-        lead = CollapsedSidebarLead(leadingInset: Self.leadInsetBesideToggle)
+        lead = CollapsedSidebarLead()
+        lead.onActivate = onActivate
         updateButton.isHidden = true
         updateButton.onClick = { [weak self] in self?.onOpenUpdate() }
         edgeReveal.onReveal = { [weak self] in self?.reveal() }
@@ -105,6 +108,9 @@ final class SidebarController {
         view.onJump = { [weak self] in self?.onJump($0) }
         view.onCloseAgent = { [weak self] in self?.onCloseAgent($0) }
         view.onActivateHost = { [weak self] in self?.onActivateHost($0) }
+        lead.onActivateHost = { [weak self] in self?.onActivateHost($0) }
+        lead.onListOpened = { [weak self] in self?.onLeadListOpened() }
+        lead.onListClosed = { [weak self] in self?.onFocusRestore() }
     }
 
     var view: SidebarView { column.rows }
@@ -123,6 +129,7 @@ final class SidebarController {
         container.addLayoutGuide(canvasEdge)
         let edgeLeading = edge.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: edgeOffset)
         let canvasOffset = canvasEdge.leadingAnchor.constraint(equalTo: edge.leadingAnchor, constant: canvasGap)
+        let leadLeading = lead.leadingAnchor.constraint(equalTo: edge.leadingAnchor, constant: leadLeadingOffset)
         let leadWidth = lead.widthAnchor.constraint(equalToConstant: leadOffset)
         let tabBarLeading = tabBar.leadingAnchor.constraint(equalTo: lead.trailingAnchor, constant: tabBarPull)
         let sidebarTop = column.topAnchor.constraint(equalTo: container.topAnchor, constant: ChromeMetrics.windowGutter)
@@ -132,6 +139,7 @@ final class SidebarController {
         self.columnBottom = columnBottom
         self.edgeLeading = edgeLeading
         self.canvasOffset = canvasOffset
+        self.leadLeading = leadLeading
         self.leadWidth = leadWidth
         self.tabBarLeading = tabBarLeading
         self.sidebarTop = sidebarTop
@@ -153,7 +161,7 @@ final class SidebarController {
             updateButton.leadingAnchor.constraint(
                 equalTo: collapsedToggle.trailingAnchor, constant: SidebarFooter.spacing),
             updateButton.centerYAnchor.constraint(equalTo: collapsedToggle.centerYAnchor),
-            lead.leadingAnchor.constraint(equalTo: edge.leadingAnchor),
+            leadLeading,
             lead.centerYAnchor.constraint(equalTo: tabBar.chipBandCenterYAnchor),
             leadWidth,
             tabBarLeading,
@@ -165,6 +173,8 @@ final class SidebarController {
 
     private var edgeOffset: CGFloat { isDocked ? SidebarView.width : 0 }
     private var leadOffset: CGFloat { isDocked ? 0 : lead.contentWidth }
+    // The lead is the name's box, so it starts its fill's bleed before the name, which sits beside the toggle.
+    private var leadLeadingOffset: CGFloat { isDocked ? 0 : leadInset - PopoverPicker.plainBleed }
     // Docked, the first tab lines up with the pane edge; collapsed, it sits a small gap after the workspace name.
     private var tabBarPull: CGFloat {
         isDocked
@@ -177,9 +187,10 @@ final class SidebarController {
     }
 
     func toggle(holding surfaces: [TerminalSurface], in root: NSView) {
-        guard let edgeLeading, let canvasOffset, let leadWidth, let tabBarLeading, let columnLeading,
+        guard let edgeLeading, let canvasOffset, let leadLeading, let leadWidth, let tabBarLeading, let columnLeading,
             let columnBottom, let contentTop = column.contentTop
         else { return }
+        lead.closeList()
         let wasRevealed = isRevealed
         isRevealed = false
         revealID &+= 1
@@ -197,7 +208,8 @@ final class SidebarController {
         slideID &+= 1
         let animate =
             [
-                (edgeLeading, edgeOffset), (canvasOffset, canvasGap), (leadWidth, leadOffset),
+                (edgeLeading, edgeOffset), (canvasOffset, canvasGap), (leadLeading, leadLeadingOffset),
+                (leadWidth, leadOffset),
                 (tabBarLeading, tabBarPull), (columnLeading, 0), (columnBottom, 0), (contentTop, 0),
             ] + slidesWithDocking()
         guard !Motion.isReduceMotionEnabled() else {
@@ -247,7 +259,8 @@ final class SidebarController {
 
     // Not the user's choice to collapse, so the remembered one is left alone for the next window.
     func yieldToNarrowWindow(in root: NSView) {
-        guard isDocked, let edgeLeading, let canvasOffset, let leadWidth, let tabBarLeading else { return }
+        guard isDocked, let edgeLeading, let canvasOffset, let leadLeading, let leadWidth, let tabBarLeading
+        else { return }
         if view.hasFocus { onFocusRestore() }
         isRevealed = false
         revealHoldsFocus = false
@@ -262,6 +275,7 @@ final class SidebarController {
         stopFloating()
         edgeLeading.constant = edgeOffset
         canvasOffset.constant = canvasGap
+        leadLeading.constant = leadLeadingOffset
         leadWidth.constant = leadOffset
         tabBarLeading.constant = tabBarPull
         for (constraint, target) in slidesWithDocking() { constraint.constant = target }
@@ -295,7 +309,6 @@ final class SidebarController {
         }
         updateButton.isHidden = collapsedToggle.isHidden || status == nil
         guard hadButton != (status != nil) else { return }
-        lead.setLeadingInset(leadInset)
         applyLeadWidth()
     }
 
@@ -341,6 +354,7 @@ final class SidebarController {
 
     func reveal(takingFocus: Bool = false) {
         guard !isDocked, !isRevealed, !isSliding, columnLeading != nil, columnBottom != nil else { return }
+        lead.closeList()
         isRevealed = true
         revealHoldsFocus = takingFocus
         revealID &+= 1
@@ -521,6 +535,7 @@ final class SidebarController {
     private func renderRows() {
         renderedRows = entries.map(Self.rowItem)
         view.render(renderedRows)
+        lead.setItems(rows: renderedRows, hosts: hosts)
         renderLead()
     }
 
@@ -540,9 +555,10 @@ final class SidebarController {
         applyLeadWidth()
     }
 
-    // The slide animates this constant, so writing it mid-flight would snap the lead and the tab bar to the end.
+    // The slide animates these constants, so writing them mid-flight would snap the lead and the tab bar to the end.
     private func applyLeadWidth() {
         guard !isSliding, !isDocked else { return }
+        leadLeading?.constant = leadLeadingOffset
         leadWidth?.constant = lead.contentWidth
     }
 
@@ -592,7 +608,6 @@ final class SidebarController {
 
     func reapplyChromeLayout() {
         sidebarTop?.constant = ChromeMetrics.windowGutter
-        lead.setLeadingInset(leadInset)
         applyLeadWidth()
         if !isSliding { tabBarLeading?.constant = tabBarPull }
         canvasOffset?.constant = canvasGap
