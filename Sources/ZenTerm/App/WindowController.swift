@@ -880,9 +880,11 @@ final class WindowController: NSObject {
 
     private func checkForRemovedWorktrees() {
         let roots = workspaces.compactMap(\.origin?.path)
+        if !roots.isEmpty { print("PROBE check \(ObjectIdentifier(self).hashValue) busy=\(isCheckingForRemovedWorktrees) roots=\(roots.map(\.lastPathComponent)) t=\(Date().timeIntervalSince1970)") }
         guard !isCheckingForRemovedWorktrees, !roots.isEmpty else { return }
         isCheckingForRemovedWorktrees = true
         GitRepoStatus.removedWorktrees(among: roots) { [weak self] removed in
+            print("PROBE done \(self.map { ObjectIdentifier($0).hashValue } ?? 0) removed=\(removed.map(\.lastPathComponent)) t=\(Date().timeIntervalSince1970)")
             self?.isCheckingForRemovedWorktrees = false
             self?.markRemovedWorktrees(removed)
         }

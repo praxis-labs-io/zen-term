@@ -116,7 +116,9 @@ enum GitRepoStatus {
     }()
 
     static func removedWorktrees(among roots: [URL], completion: @escaping (Set<URL>) -> Void) {
+        print("PROBE enqueue ops=\(removedWorktreeQueue.operationCount) t=\(Date().timeIntervalSince1970)")
         removedWorktreeQueue.addOperation {
+            print("PROBE op start t=\(Date().timeIntervalSince1970)")
             let removed = Set(roots.filter(WorktreeStore.isRemoved(at:)))
             DispatchQueue.main.async { completion(removed) }
         }

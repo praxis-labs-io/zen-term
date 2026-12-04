@@ -13,8 +13,10 @@ jobs:
         include:
           - variant: hover-after-close
             filter: '^ZenTermTests\.(CloseCommandTests|HoverUnderRestingPointerTests)/'
-          - variant: hover-solo
-            filter: '^ZenTermTests\.HoverUnderRestingPointerTests/'
+          - variant: tab-after-control
+            filter: '^ZenTermTests\.(ControlRefusalTests|ControlSSHHostTests|ControlServerTests|ControlViewTests|ControlWorkspaceTabTests)/'
+          - variant: tab-solo
+            filter: '^ZenTermTests\.ControlWorkspaceTabTests/'
     defaults:
       run:
         shell: bash
