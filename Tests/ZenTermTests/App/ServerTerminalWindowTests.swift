@@ -115,6 +115,21 @@ final class ServerTerminalWindowTests: WindowTestCase {
         XCTAssertTrue(c.holdsSessions(outside: nil), "with persistence off, quit asks as it always has")
     }
 
+    func test_outputFromBeforeTheAttachReachesTheScrollback() async throws {
+        var general = GeneralConfig.current
+        general.shell = "/bin/sh"
+        general.shellArgs = ["-c", "seq 1 300; printf 'zen-%s\\n' started; exec sleep 100"]
+        GeneralConfig.setCurrentForTesting(general)
+        let c = window()
+        let surface = try XCTUnwrap(c.anyTerminalSurface)
+        await eventually("the program's last line") { surface.text(lastLines: 400)?.contains("zen-started") == true }
+
+        let lines = (surface.text(lastLines: 400) ?? "").split(separator: "\n").map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }
+        XCTAssertTrue(lines.contains("1"), "the first lines never reached the scrollback")
+    }
+
     func test_closingATabEndsItsTerminal() async throws {
         let c = window()
         c.newTabForTesting()

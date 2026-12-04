@@ -74,6 +74,9 @@ public final class TerminalServer {
         Task { await attach(address, to: link) }
     }
 
+    // The program starts before its surface attaches, so output from its first moments arrives as history.
+    private static let startupHistory = 10_000
+
     // A link that drops between run and attach reconnects within the connection's backoff, so attach retries across it.
     private static let attachRetryDelays: [TimeInterval] = [0.25, 0.5, 1, 2, 4]
 
@@ -83,7 +86,8 @@ public final class TerminalServer {
         while true {
             let size = link.size ?? link.surface?.cellMetrics.map { ($0.columns, $0.rows) } ?? (80, 24)
             do {
-                let attachment = try await connection.attach(address, columns: size.0, rows: size.1, onEvent: onEvent)
+                let attachment = try await connection.attach(
+                    address, columns: size.0, rows: size.1, history: Self.startupHistory, onEvent: onEvent)
                 if !link.bind(attachment) { attachment.detach() }
                 return
             } catch {
