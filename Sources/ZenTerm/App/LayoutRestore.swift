@@ -1,0 +1,77 @@
+import AppLog
+import Foundation
+
+// The windows a launch opens from the layout document, this Mac's view state and the workspaces file.
+struct LayoutRestore {
+    struct Window {
+        let frame: CGRect?
+        let sidebarDocked: Bool?
+        let workspaces: [RestoredWorkspace]
+        let activeWorkspace: Int
+    }
+
+    struct RestoredWorkspace {
+        let layout: LayoutDocument.Workspace
+        let config: Workspace?
+        let origin: WorktreeOrigin?
+        let view: LayoutViewMemory.Workspace?
+
+        var folder: URL { URL(fileURLWithPath: layout.folder) }
+    }
+
+    let windows: [Window]
+
+    // Walks folders for repo roots, so it runs off main.
+    init(
+        document: LayoutDocument, views: [LayoutViewMemory.Window], configs: [Workspace],
+        repoRoot: (URL) -> URL? = { GitRepo.repoRoot(for: $0) }
+    ) {
+        let hosted = document.workspaces.filter { $0.host != nil }.count
+        if hosted > 0 { Log.info("layout restore skips \(hosted) SSH host workspaces", category: .workspace) }
+        let local = document.workspaces.filter { $0.host == nil }
+        let byKey = Dictionary(uniqueKeysWithValues: local.map { ($0.key, $0) })
+        func restored(_ layout: LayoutDocument.Workspace, _ view: LayoutViewMemory.Workspace?) -> RestoredWorkspace {
+            let (config, origin) = Self.config(of: layout, configs: configs, repoRoot: repoRoot)
+            return RestoredWorkspace(layout: layout, config: config, origin: origin, view: view)
+        }
+        var placed = Set<UUID>()
+        var windows: [Window] = []
+        for view in views {
+            let members = view.workspaces.filter { byKey[$0.key] != nil && placed.insert($0.key).inserted }
+            guard !members.isEmpty else { continue }
+            windows.append(
+                Window(
+                    frame: view.frame, sidebarDocked: view.sidebarDocked,
+                    workspaces: members.compactMap { member in byKey[member.key].map { restored($0, member) } },
+                    activeWorkspace: members.firstIndex { $0.key == view.activeWorkspace } ?? 0))
+        }
+        let unplaced = local.filter { !placed.contains($0.key) }.map { restored($0, nil) }
+        if !unplaced.isEmpty {
+            let last = windows.popLast()
+            windows.append(
+                Window(
+                    frame: last?.frame, sidebarDocked: last?.sidebarDocked,
+                    workspaces: (last?.workspaces ?? []) + unplaced, activeWorkspace: last?.activeWorkspace ?? 0))
+        }
+        self.windows = windows
+    }
+
+    private static func config(
+        of layout: LayoutDocument.Workspace, configs: [Workspace], repoRoot: (URL) -> URL?
+    ) -> (Workspace?, WorktreeOrigin?) {
+        let folder = URL(fileURLWithPath: layout.folder).standardizedFileURL
+        guard let worktree = layout.worktree else {
+            guard layout.configured else { return (nil, nil) }
+            return (configs.first { $0.path.standardizedFileURL == folder }, nil)
+        }
+        let parentFolder = URL(fileURLWithPath: worktree.parentFolder).standardizedFileURL
+        let parent =
+            configs.first { $0.path.standardizedFileURL == parentFolder }
+            ?? Workspace(title: worktree.parentTitle, path: parentFolder, tabs: [], env: [:])
+        let checkout = Worktree(
+            path: repoRoot(folder) ?? folder, branch: worktree.name, head: "", isLocked: false)
+        let origin = WorktreeOrigin(parent: parent, worktree: checkout)
+        guard layout.configured else { return (nil, origin) }
+        return (RepoPickerOverlay.workspace(for: checkout, parent: parent, repoRoot: repoRoot(parentFolder)), origin)
+    }
+}
