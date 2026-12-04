@@ -131,7 +131,24 @@ final class HoverUnderRestingPointerTests: WindowTestCase {
         window.pointer.x += 1
         button.mouseMoved(with: try move())
 
+        probe("after move")
+        let names: [Notification.Name] = [NSApplication.didResignActiveNotification, NSApplication.didBecomeActiveNotification, NSWindow.didResignKeyNotification, NSWindow.willCloseNotification, NSWindow.didBecomeKeyNotification]
+        let obs = names.map { n in NotificationCenter.default.addObserver(forName: n, object: nil, queue: .main) { note in print("PROBE note \(n.rawValue) \(String(describing: note.object.map { Swift.type(of: $0) }))") } }
         waitUntil(TooltipPresenter.shared.tooltipForTesting != nil, "the tooltip")
+        probe("after wait")
+        obs.forEach { NotificationCenter.default.removeObserver($0) }
         TooltipPresenter.shared.dismiss()
+    }
+
+    private func probe(_ when: String) {
+        let m = Mirror(reflecting: TooltipPresenter.shared)
+        let owner = m.children.first { $0.label == "owner" }?.value
+        let pending = m.children.first { $0.label == "pending" }?.value
+        print("PROBE \(when): owner=\(String(describing: owner)) pending=\(String(describing: pending)) tooltip=\(String(describing: TooltipPresenter.shared.tooltipForTesting)) resting=\(PointerRest.isResting) active=\(NSApp.isActive) key=\(String(describing: NSApp.keyWindow)) mouse=\(NSEvent.mouseLocation)")
+        for w in NSApp.windows {
+            let hs = w.contentView?.descendants(ofType: (any HoverSuppressing).self) ?? []
+            let shown = hs.compactMap { $0 as? ControlView }.filter { $0.showsHover }
+            print("PROBE   win \(Swift.type(of: w)) visible=\(w.isVisible) key=\(w.isKeyWindow) hs=\(hs.count) showsHover=\(shown.map { String(describing: Swift.type(of: $0)) })")
+        }
     }
 }

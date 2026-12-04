@@ -11,34 +11,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - variant: CloseCommandTests
+          - variant: hover-after-close
             filter: '^ZenTermTests\.(CloseCommandTests|HoverUnderRestingPointerTests)/'
-          - variant: CloseConfirmCardTests
-            filter: '^ZenTermTests\.(CloseConfirmCardTests|HoverUnderRestingPointerTests)/'
-          - variant: CollapsedUpdateButtonTests
-            filter: '^ZenTermTests\.(CollapsedUpdateButtonTests|HoverUnderRestingPointerTests)/'
-          - variant: CollapsedWorkspacePickerTests
-            filter: '^ZenTermTests\.(CollapsedWorkspacePickerTests|HoverUnderRestingPointerTests)/'
-          - variant: CommandCatalogTests
-            filter: '^ZenTermTests\.(CommandCatalogTests|HoverUnderRestingPointerTests)/'
-          - variant: ConfigApplierDiagnosticFilterTests
-            filter: '^ZenTermTests\.(ConfigApplierDiagnosticFilterTests|HoverUnderRestingPointerTests)/'
-          - variant: ConfigApplierDifferentialTests
-            filter: '^ZenTermTests\.(ConfigApplierDifferentialTests|HoverUnderRestingPointerTests)/'
-          - variant: ConfigChangeTests
-            filter: '^ZenTermTests\.(ConfigChangeTests|HoverUnderRestingPointerTests)/'
-          - variant: ConfigDiagnosticToastTests
-            filter: '^ZenTermTests\.(ConfigDiagnosticToastTests|HoverUnderRestingPointerTests)/'
-          - variant: ConfigFanOutDifferentialTests
-            filter: '^ZenTermTests\.(ConfigFanOutDifferentialTests|HoverUnderRestingPointerTests)/'
-          - variant: ControlRefusalTests
-            filter: '^ZenTermTests\.(ControlRefusalTests|ControlWorkspaceTabTests)/'
-          - variant: ControlSSHHostTests
-            filter: '^ZenTermTests\.(ControlSSHHostTests|ControlWorkspaceTabTests)/'
-          - variant: ControlServerTests
-            filter: '^ZenTermTests\.(ControlServerTests|ControlWorkspaceTabTests)/'
-          - variant: ControlViewTests
-            filter: '^ZenTermTests\.(ControlViewTests|ControlWorkspaceTabTests)/'
+          - variant: hover-solo
+            filter: '^ZenTermTests\.HoverUnderRestingPointerTests/'
     defaults:
       run:
         shell: bash
@@ -54,4 +30,4 @@ jobs:
           restore-keys: spm-${{ runner.os }}-
       - run: swift build --build-tests
       - run: |
-          swift test --skip-build --filter '${{ matrix.filter }}' 2>&1 | grep -E 'error: |Executed [0-9]+ tests'
+          swift test --skip-build --filter '${{ matrix.filter }}' 2>&1 | grep -E 'error: |Executed [0-9]+ tests|PROBE'
