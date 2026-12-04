@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Records which inputs GhosttyKit and ZenTerm Server were built from, and refuses a missing or stale one.
+# Usage: bin/build-stamp write ghosttykit|zenterm-server | verify
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+XCFRAMEWORK="$ROOT/Frameworks/GhosttyKit.xcframework"
+GHOSTTY_RESOURCES="$ROOT/Sources/TerminalKit/Resources/ghostty-resources"
+SERVER_DIR="$ROOT/Server"
+SERVER_APP="$SERVER_DIR/ZenTerm Server.app"
+
+# Inside the artifact's folder so a worktree's copy and CI's artifact cache carry it along.
+stamp_path() {
+    case "$1" in
+        ghosttykit) printf '%s' "$XCFRAMEWORK/zenterm-build-inputs" ;;
+        zenterm-server) printf '%s' "$SERVER_DIR/zenterm-build-inputs" ;;
+    esac
+}
+
+digest() {
+    for f in "$@"; do printf '%s\n' "$f"; cat "$f"; done | shasum -a 256 | cut -d' ' -f1
+}
+
+# The same inputs as CI's cache keys.
+fingerprint() {
+    case "$1" in
+        ghosttykit)
+            shopt -s nullglob
+            local inputs=("bin/build-ghosttykit" patches/ghostty-*.patch)
+            shopt -u nullglob
+            printf 'ghostty %s\ninputs %s\n' "$(git rev-parse HEAD:vendor/ghostty)" "$(digest "${inputs[@]}")"
+            ;;
+        zenterm-server)
+            printf 'zen-server %s\nghostty %s\ninputs %s\n' "$(git rev-parse HEAD:vendor/zen-server)" \
+                "$(git rev-parse HEAD:vendor/ghostty)" "$(digest bin/build-zenterm-server mise.toml)"
+            ;;
+    esac
+}
+
+verify_one() {
+    local kind="$1" name="$2" builder="$3"
+    shift 3
+    local artifact
+    for artifact in "$@"; do
+        if [[ ! -e "$artifact" ]]; then
+            echo "✗ $name is missing: build it with $builder" >&2
+            exit 1
+        fi
+    done
+    local stamp
+    stamp="$(stamp_path "$kind")"
+    if [[ ! -f "$stamp" ]] || [[ "$(cat "$stamp")" != "$(fingerprint "$kind")" ]]; then
+        echo "✗ $name is stale: an input it was built from changed since" >&2
+        echo "  rebuild it with $builder" >&2
+        exit 1
+    fi
+}
+
+verify() {
+    verify_one ghosttykit GhosttyKit bin/build-ghosttykit "$XCFRAMEWORK" "$GHOSTTY_RESOURCES"
+    verify_one zenterm-server "ZenTerm Server" bin/build-zenterm-server "$SERVER_APP"
+}
+
+case "${1:-} ${2:-}" in
+    "write ghosttykit" | "write zenterm-server") fingerprint "$2" > "$(stamp_path "$2")" ;;
+    "verify ") verify ;;
+    *) echo "usage: bin/build-stamp write ghosttykit|zenterm-server | verify" >&2; exit 2 ;;
+esac

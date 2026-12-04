@@ -90,6 +90,14 @@ the patches, the script), the same inputs as CI's cache key, and `bin/run`, `bin
 and `bin/release` refuse one whose stamp differs, so a worktree that adds a patch rebuilds
 rather than link the main checkout's older build.
 
+**ZenTerm Server is built from the pinned `vendor/zen-server` submodule**
+(`bin/build-zenterm-server`) into the gitignored `Server/ZenTerm Server.app`, with Rust
+and Zig from `mise.toml`. The build refuses a zen-server pin whose `vendor/ghostty` differs
+from the app's, so the server's libghostty-vt and the surface's libghostty are the same
+ghostty, unpatched on the server side. `bin/build-stamp` stamps it with the zen-server pin,
+the ghostty pin, the script and `mise.toml`, and `bin/run`, `bin/check` and `bin/release`
+refuse a missing or stale one as they do GhosttyKit.
+
 **ZenTerm builds ghostty with the patches in `patches/ghostty-*.patch`.** `bin/build-ghosttykit`
 applies each to the pinned source before the build and reverses it after, so `vendor/ghostty`
 stays at its pin, and stops on a patch that no longer applies. Every pin move re-applies them

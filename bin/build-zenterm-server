@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Build ZenTerm Server.app into Server/ from the pinned vendor/zen-server, with Rust and Zig from mise.toml.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+SERVER_SRC="$ROOT/vendor/zen-server"
+OUT="$ROOT/Server"
+
+command -v mise >/dev/null 2>&1 || {
+    echo "✗ mise not found: install it with: brew install mise" >&2
+    exit 1
+}
+
+PIN="$(git rev-parse HEAD:vendor/zen-server)"
+if [[ ! -f "$SERVER_SRC/Cargo.toml" ]]; then
+    echo "▸ initializing zen-server submodule"
+    git submodule update --init vendor/zen-server
+fi
+CHECKED_OUT="$(git -C "$SERVER_SRC" rev-parse HEAD)"
+if [[ "$CHECKED_OUT" != "$PIN" ]]; then
+    echo "✗ vendor/zen-server is at $CHECKED_OUT, not the pinned $PIN" >&2
+    echo "  check out the pin with: git submodule update vendor/zen-server" >&2
+    exit 1
+fi
+
+# The server's libghostty-vt has to parse output the way the app's libghostty renders it.
+APP_GHOSTTY="$(git rev-parse HEAD:vendor/ghostty)"
+SERVER_GHOSTTY="$(git -C "$SERVER_SRC" rev-parse HEAD:vendor/ghostty)"
+if [[ "$SERVER_GHOSTTY" != "$APP_GHOSTTY" ]]; then
+    echo "✗ zen-server pins ghostty $SERVER_GHOSTTY, but the app pins $APP_GHOSTTY" >&2
+    echo "  move one pin so both name the same ghostty commit" >&2
+    exit 1
+fi
+
+if [[ ! -f "$SERVER_SRC/vendor/ghostty/build.zig" ]]; then
+    echo "▸ initializing zen-server's ghostty submodule"
+    git -C "$SERVER_SRC" submodule update --init --recommend-shallow vendor/ghostty
+fi
+
+# A fresh worktree's mise.toml is untrusted until someone runs mise trust on it; this script trusts only its own.
+export MISE_TRUSTED_CONFIG_PATHS="$ROOT/mise.toml"
+echo "▸ installing Rust and Zig from mise.toml"
+mise install --quiet
+
+echo "▸ building ZenTerm Server.app (a clean build takes a few minutes)"
+mise exec -- "$SERVER_SRC/scripts/zenterm-server" "$OUT"
+
+"$ROOT/bin/build-stamp" write zenterm-server
+
+echo "✓ done: $OUT/ZenTerm Server.app"
