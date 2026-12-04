@@ -399,6 +399,7 @@ final class WindowController: NSObject {
     ) -> Bool {
         if TextEditingChords.owns(chord, firstResponder: firstResponder) { return true }
         if modalOwns(chord) { return true }
+        if case .peekSidebar = action, !canPeekSidebar { return true }
         if PickerChordGuard.shouldPassThrough(
             action: action, repoPickerIsOpen: isRepoPickerOpen, sidebarHasFocus: isSidebarFocused)
         {
@@ -409,6 +410,8 @@ final class WindowController: NSObject {
     }
 
     var isSidebarFocused: Bool { sidebar.hasFocus }
+
+    private var canPeekSidebar: Bool { sidebar.isRevealed || !sidebar.edgeReveal.isSuppressed() }
 
     private var activeFloatName: String? {
         floats.activeID.flatMap(ToolFloatCatalog.byID)
@@ -3334,7 +3337,7 @@ final class WindowController: NSObject {
                 _ = focusSidebar()
             }
         case .peekSidebar:
-            if sidebar.isRevealed || !sidebar.edgeReveal.isSuppressed() { sidebar.togglePeek() }
+            if canPeekSidebar { sidebar.togglePeek() }
         case .toggleToolFloat(let id):
             pendingModal = nil
             if let host = activeWorkspace?.host, id != ToolFloat.scratch.id { return toggleToolFloat(id, in: host) }

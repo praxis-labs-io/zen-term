@@ -850,6 +850,23 @@ final class SidebarRevealTests: WindowTestCase {
         XCTAssertFalse(sidebar.isRevealed, "a click in a pane puts a peek away, as it does a hover")
     }
 
+    func test_peekSidebarChord_goesToThePane_whileTheSidebarIsDocked() throws {
+        let controller = try makeCollapsedController()
+        controller.window.makeKeyAndOrderFront(nil)
+        controller.handle(.toggleSidebar)
+        XCTAssertTrue(controller.sidebarForTesting.isDocked, "premise: the sidebar docked again")
+        let keys = KeyInterceptor()
+        keys.setKeymap(KeymapDefaults.map)
+        keys.passThroughGuard = { chord, action in
+            controller.passesThrough(chord, as: action, firstResponder: controller.window.firstResponder)
+        }
+
+        let route = keys.resolve(Chord(command: true, key: "s"))
+
+        XCTAssertEqual(route, .deferToTerminal, "a docked sidebar has nothing to peek, so the pane keeps ⌘S")
+        XCTAssertFalse(controller.sidebarForTesting.isRevealed)
+    }
+
     private func pressPeekSidebar(in controller: WindowController) throws {
         let keys = KeyInterceptor()
         keys.setKeymap(KeymapDefaults.map)
