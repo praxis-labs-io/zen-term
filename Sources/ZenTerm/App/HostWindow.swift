@@ -78,13 +78,18 @@ final class HostWindow: NSWindow {
         let floor = frameRect(forContentRect: NSRect(origin: .zero, size: contentMinSize)).size
         target.size.width = max(target.width, floor.width)
         target.size.height = max(target.height, floor.height)
-        if let visible = (screen ?? NSScreen.main)?.visibleFrame {
+        if let visible = (Self.screen(holdingMostOf: target) ?? screen ?? NSScreen.main)?.visibleFrame {
             target.size.width = min(target.width, visible.width)
             target.size.height = min(target.height, visible.height)
             target.origin.x = min(max(target.minX, visible.minX), visible.maxX - target.width)
             target.origin.y = min(max(target.minY, visible.minY), visible.maxY - target.height)
         }
         setFrame(target, display: true, animate: animate)
+    }
+
+    private static func screen(holdingMostOf frame: NSRect) -> NSScreen? {
+        let overlaps = NSScreen.screens.map { ($0, $0.frame.intersection(frame)) }.filter { !$0.1.isNull }
+        return overlaps.max { $0.1.width * $0.1.height < $1.1.width * $1.1.height }?.0
     }
 
     // AppKit lays the titlebar out again on these, and on a hide or an alpha change, putting the buttons back.

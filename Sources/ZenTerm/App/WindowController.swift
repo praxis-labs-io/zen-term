@@ -303,6 +303,7 @@ final class WindowController: NSObject {
 
     var paneWaits = PaneWaits()
     var keepAwake: KeepAwake?
+    var frameMemory: WindowFrameMemory?
     var updateFlow: UpdateFlow? {
         didSet { observeUpdateFlow() }
     }
@@ -5245,7 +5246,12 @@ extension WindowController: NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) { tearDown() }
 
-    func windowDidResize(_ notification: Notification) { yieldSidebarIfNarrow() }
+    func windowDidResize(_ notification: Notification) {
+        yieldSidebarIfNarrow()
+        frameMemory?.remember(window)
+    }
+
+    func windowDidMove(_ notification: Notification) { frameMemory?.remember(window) }
 
     func windowDidResignKey(_ notification: Notification) {
         windowIsKey = false
@@ -5256,6 +5262,7 @@ extension WindowController: NSWindowDelegate {
 
     func windowDidBecomeKey(_ notification: Notification) {
         windowIsKey = true
+        frameMemory?.remember(window)
         if isConnectFrontmost { connectView?.takeBackFocus() }
         syncWindowFocus()
         sidebar.edgeReveal.recheck()
