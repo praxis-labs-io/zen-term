@@ -477,6 +477,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
 
         let (second, restored) = try await relaunch()
         await eventually("the kept Scratch") { restored.dockForTesting.scratchActivityForTesting }
+        try await probe.connect()
         return (second, restored, address)
     }
 
