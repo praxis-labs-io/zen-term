@@ -141,6 +141,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
 
         tracksBusy = config.tracksBusy
         lastTheme = config.theme
+        if let theme = config.theme { externalIO?.themed(theme) }
         lastBehavior = config.behavior ?? .default
         lastFontSize = config.fontSize ?? config.theme?.fontSize
         hostView.scrollMultiplier = (config.behavior ?? .default).scrollMultiplier
@@ -215,6 +216,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     // Keeps `backgroundOverride`: libghostty leaves a program's OSC 11 color in place across a config change.
     public func applyAppearance(theme: TerminalTheme, behavior: TerminalBehavior) {
         lastTheme = theme
+        externalIO?.themed(theme)
         lastBehavior = behavior
         GhosttyApp.shared.updateConfig(theme: theme, behavior: behavior)
         if hasPerSurfaceShaderConfig {

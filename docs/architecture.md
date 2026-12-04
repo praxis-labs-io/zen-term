@@ -120,9 +120,11 @@ selection. libghostty sends that action holding the terminal lock, so the surfac
 turn later. `ghostty-resize-scroll-report.patch` marks the first scrollbar report drawn after a
 resize that changes the grid as `resized`, and sends it even when the scrollbar is unchanged.
 `ghostty-external-io.patch` adds an `external` termio backend that runs no command: the host
-pushes program output with `ghostty_surface_external_output`, and the surface's writes,
-including its query replies, and its resizes go to the host's callbacks on the IO thread.
-`GhosttySurface.startExternal` starts a surface on it.
+pushes program output with `ghostty_surface_external_output`, and the surface's typed input,
+its query replies, its resizes with the cell size in pixels, and its focus changes go to
+separate host callbacks on the IO thread. Every write the stream handler or a report makes is
+a reply, as are the surface's title report and clipboard answers. On this backend termio sends
+no in-band focus report. `GhosttySurface.startExternal` starts a surface on it.
 
 **Never call `Bundle.module` in shippable code.** In a real `.app` it checks the
 bundle root and a build-machine path, then `fatalError`s, so it works on the build
@@ -1249,6 +1251,13 @@ terminals, never the protocol.
   terminal. Quit calls `TerminalServer.detachAll` before the window teardown, so the same
   teardown detaches instead, and quit asks only while a surface the server does not serve
   is open. A server shell is not the app's child, so `ShellSessionLedger` never records it.
+- **A pane tells its terminal how it looks.** `ServerTerminalLink` sends the theme's
+  background, foreground and cursor and the cell size as `FACTS` on attach and on each change,
+  focus as `FOCUS`, and query replies as `AUTOMATIC_INPUT`, so the server answers the
+  program's color, color-scheme and pixel-size queries while no pane is attached. The server
+  takes no palette: OSC 4 answers come from its defaults while detached. A reply made while
+  the stream is down is dropped. The server repaints a reattached pane with the program's last
+  OSC 7501 report.
 - **The layout lives in the server's `zenterm` document.** `LayoutDocument` holds every
   window's workspaces in order, each with its tabs, pane tree, drawers and pane floats, and
   each pane's folder and terminal address. It holds no view state: which window shows what,

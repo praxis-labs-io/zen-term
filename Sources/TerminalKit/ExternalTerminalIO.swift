@@ -1,10 +1,18 @@
 import Foundation
 
-/// The host end of a surface with no pty, held weakly. `surfaceWrote` and `surfaceResized` are called on libghostty's
-/// IO thread: copy and return, never block or wait on the main thread, or a feed in flight deadlocks the surface.
+/// The host end of a surface with no pty, held weakly. The `surface…` calls other than `surfaceThemed` and
+/// `surfaceTerminated` come on libghostty's IO thread: copy and return, never block or wait on the main thread, or a
+/// feed in flight deadlocks the surface.
 public protocol ExternalTerminalIO: AnyObject {
+    /// Input the user made: keys, pastes, mouse reports.
     func surfaceWrote(_ bytes: Data)
-    func surfaceResized(columns: Int, rows: Int)
+    /// A reply the surface made to one of the program's queries.
+    func surfaceAnswered(_ bytes: Data)
+    /// The grid's new size, and its cell size in pixels.
+    func surfaceResized(columns: Int, rows: Int, cellWidth: Int, cellHeight: Int)
+    func surfaceFocused(_ focused: Bool)
+    /// Called on the main thread with the theme the surface starts with, and again with each one it is given.
+    func surfaceThemed(_ theme: TerminalTheme)
     /// Called on the main thread once, when the surface is terminated or released. No call follows.
     func surfaceTerminated()
 }
