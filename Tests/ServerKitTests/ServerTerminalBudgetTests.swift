@@ -5,9 +5,13 @@ import XCTest
 @testable import ServerKit
 @testable import TerminalKit
 
-// What a pane in a server terminal costs, each measured beside a direct pane in the same run so load on the Mac lands
-// on both. Opt-in through bin/measure-server-budgets: the rounds take minutes and their numbers swing with that load.
+// What a pane in a server terminal costs in throughput, echo, attach time, replay size and server memory.
 final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
+    private enum MeasureError: Error {
+        case replayNeverSettled(bytes: Int)
+        case footprintUnreadable(pid: pid_t, status: Int32)
+    }
+
     private static let throughputRatio = 1.5
     private static let echoAddedMedian = 0.002
     private static let echoAddedP95 = 0.005
@@ -265,12 +269,16 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
         ) { event in
             if case .output(let bytes) = event { received.append(bytes) }
         }
+        defer { attachment.detach() }
+        let deadline = ProcessInfo.processInfo.systemUptime + 60
         var last = -1
         while received.count != last || last == 0 {
+            guard ProcessInfo.processInfo.systemUptime < deadline else {
+                throw MeasureError.replayNeverSettled(bytes: received.count)
+            }
             last = received.count
             try await Task.sleep(nanoseconds: 300_000_000)
         }
-        attachment.detach()
         return received.data
     }
 
@@ -279,7 +287,10 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
         let server = makeServer()
         _ = try await server.liveTerminals()
         let surface = mountedSurface(delegate: nil)
-        defer { dispose(surface) }
+        defer {
+            server.detachAll()
+            dispose(surface)
+        }
         let start = ProcessInfo.processInfo.systemUptime
         server.reattach(
             surface, to: address,
@@ -289,7 +300,6 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
             surface.grid.map { self.lineAboveCursor($0) == "FILLED" } == true
         }
         let end = try XCTUnwrap(shown, "the reattached pane never showed the terminal's last line")
-        server.detachAll()
         return end - start
     }
 
@@ -324,11 +334,7 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
     }
 
     private func hcJSON(_ arguments: [String]) throws -> [String: Any] {
-        let process = Process()
-        process.executableURL = endpoint.executable
-        process.arguments = arguments + ["--json"]
-        process.environment = ProcessInfo.processInfo.environment.merging(endpoint.environment) { $1 }
-            .merging(["HC_SESSION": endpoint.session ?? ""]) { $1 }
+        let process = hcProcess(arguments + ["--json"])
         let output = Pipe()
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
@@ -345,7 +351,7 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
                 proc_pid_rusage(pid, RUSAGE_INFO_V4, $0)
             }
         }
-        XCTAssertEqual(status, 0, "could not read the server's footprint")
+        guard status == 0 else { throw MeasureError.footprintUnreadable(pid: pid, status: status) }
         return Double(info.ri_phys_footprint)
     }
 

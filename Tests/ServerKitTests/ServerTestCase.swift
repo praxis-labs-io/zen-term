@@ -33,16 +33,21 @@ class ServerTestCase: XCTestCase {
 
     @discardableResult
     func hc(_ arguments: [String]) throws -> Int32 {
-        let process = Process()
-        process.executableURL = endpoint.executable
-        process.arguments = arguments
-        process.environment = ProcessInfo.processInfo.environment.merging(endpoint.environment) { $1 }
-            .merging(["HC_SESSION": endpoint.session ?? ""]) { $1 }
+        let process = hcProcess(arguments)
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()
         process.waitUntilExit()
         return process.terminationStatus
+    }
+
+    final func hcProcess(_ arguments: [String]) -> Process {
+        let process = Process()
+        process.executableURL = endpoint.executable
+        process.arguments = arguments
+        process.environment = ProcessInfo.processInfo.environment.merging(endpoint.environment) { $1 }
+            .merging(["HC_SESSION": endpoint.session ?? ""]) { $1 }
+        return process
     }
 
     func eventually(
