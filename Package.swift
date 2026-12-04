@@ -115,7 +115,7 @@ let package = Package(
         ),
         .target(
             name: "ServerTestSupport",
-            dependencies: ["ServerKit"],
+            dependencies: ["ServerKit", "TerminalKit"],
             path: "Tests/ServerTestSupport",
             swiftSettings: mainThreadEnforced
         ),

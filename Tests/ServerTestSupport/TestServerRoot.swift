@@ -1,9 +1,10 @@
 import Darwin
 import Foundation
 import ServerKit
+import TerminalKit
 
 /// A test's own zen-server session under `/tmp/zs-<tag>`, with its own socket, state and config, never the user's.
-/// Its `owner` file names the test process, so a later run ends what a cancelled run left behind.
+/// Its `owner` file names the test process and server binary, so a later run ends what a cancelled run left behind.
 public final class TestServerRoot {
     /// The worktree's `bin/build-zenterm-server` output, or `ZENTERM_SERVER_PATH`.
     public static let executable = URL(
@@ -19,6 +20,8 @@ public final class TestServerRoot {
 
     public let url: URL
     public let endpoint: ServerEndpoint
+    // A connection left open when the server stops starts it again, so `end` closes every one made here.
+    @MainActor private var servers: [TerminalServer] = []
 
     public var scratch: URL { url.appendingPathComponent("w") }
 
@@ -28,19 +31,32 @@ public final class TestServerRoot {
         try self.init(in: Self.parent, owner: getpid())
     }
 
-    init(in parent: URL, owner: pid_t) throws {
+    init(in parent: URL, owner: pid_t, executable: URL = TestServerRoot.executable) throws {
         let tag = UUID().uuidString.prefix(8).lowercased()
         url = parent.appendingPathComponent(Self.prefix + tag)
-        endpoint = Self.endpoint(at: url, tag: String(tag))
+        endpoint = Self.endpoint(at: url, tag: String(tag), executable: executable)
         for folder in ["s", "c", "w"] {
             try FileManager.default.createDirectory(
                 at: url.appendingPathComponent(folder), withIntermediateDirectories: true)
         }
-        try Data("\(owner)\n".utf8).write(to: url.appendingPathComponent(Self.ownerFile))
+        try Data("\(owner)\n\(executable.path)\n".utf8).write(to: url.appendingPathComponent(Self.ownerFile))
     }
 
-    /// Stops the session's server and removes the root. Close every connection to it first, or one restarts it.
+    /// A `TerminalServer` on this session, closed by `end`.
+    @MainActor
+    public func terminalServer() -> TerminalServer {
+        let server = TerminalServer(
+            executable: endpoint.executable, session: endpoint.session, environment: endpoint.environment)
+        servers.append(server)
+        return server
+    }
+
+    /// Closes every `terminalServer()`, stops the session's server and removes the root. Close any other connection
+    /// to it first, or that one starts it again.
+    @MainActor
     public func end() {
+        servers.forEach { $0.close() }
+        servers = []
         try? endpoint.stop()
         try? FileManager.default.removeItem(at: url)
     }
@@ -69,7 +85,7 @@ public final class TestServerRoot {
         return pids.sorted()
     }
 
-    static func endpoint(at root: URL, tag: String) -> ServerEndpoint {
+    static func endpoint(at root: URL, tag: String, executable: URL) -> ServerEndpoint {
         ServerEndpoint(
             executable: executable, session: "t\(tag)",
             environment: [
@@ -79,15 +95,21 @@ public final class TestServerRoot {
     }
 
     // Only a root whose owner file names a dead process: a root without one, or with a live owner, is never touched.
+    // It stops with the binary that started it, since another worktree's pin may refuse this one's.
     static func sweepAbandoned(in parent: URL) {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: parent.path)) ?? []
         for name in names where name.hasPrefix(prefix) {
             let root = parent.appendingPathComponent(name)
-            guard let owner = try? String(contentsOf: root.appendingPathComponent(ownerFile), encoding: .utf8),
-                let pid = pid_t(owner.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 0,
-                kill(pid, 0) == -1, errno == ESRCH
+            guard let owner = try? String(contentsOf: root.appendingPathComponent(ownerFile), encoding: .utf8)
             else { continue }
-            guard (try? endpoint(at: root, tag: String(name.dropFirst(prefix.count))).stop()) != nil else { continue }
+            let fields = owner.split(separator: "\n").map(String.init)
+            guard let pid = fields.first.flatMap({ pid_t($0) }), pid > 0, kill(pid, 0) == -1, errno == ESRCH
+            else { continue }
+            let recorded = fields.dropFirst().first.map { URL(fileURLWithPath: $0) }
+            let binary =
+                recorded.flatMap { FileManager.default.isExecutableFile(atPath: $0.path) ? $0 : nil } ?? executable
+            let stopped = try? endpoint(at: root, tag: String(name.dropFirst(prefix.count)), executable: binary).stop()
+            guard stopped != nil else { continue }
             try? FileManager.default.removeItem(at: root)
         }
     }

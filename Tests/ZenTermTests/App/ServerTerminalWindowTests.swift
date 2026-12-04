@@ -12,7 +12,6 @@ final class ServerTerminalWindowTests: WindowTestCase {
     private var root: TestServerRoot!
     private var endpoint: ServerEndpoint!
     private var server: TerminalServer!
-    private var servers: [TerminalServer] = []
     private var probe: ServerConnection!
     private var originalConfig: GeneralConfig!
     private var originalOverride: (() -> TerminalSurface)?
@@ -27,7 +26,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         }
         root = try TestServerRoot()
         endpoint = root.endpoint
-        server = terminalServer()
+        server = root.terminalServer()
         probe = ServerConnection(endpoint: endpoint)
         originalConfig = GeneralConfig.current
         var general = GeneralConfig.builtIn
@@ -47,19 +46,9 @@ final class ServerTerminalWindowTests: WindowTestCase {
         if !viewsSuite.isEmpty { UserDefaults().removePersistentDomain(forName: viewsSuite) }
         TerminalSurfaceFactory.makeOverride = originalOverride
         if let originalConfig { GeneralConfig.setCurrentForTesting(originalConfig) }
-        servers.forEach { $0.close() }
-        servers = []
         probe?.close()
         root?.end()
         try super.tearDownWithError()
-    }
-
-    // A connection left open when the server stops starts it again, so every one tearDown closes is made here.
-    private func terminalServer() -> TerminalServer {
-        let server = TerminalServer(
-            executable: endpoint.executable, session: endpoint.session, environment: endpoint.environment)
-        servers.append(server)
-        return server
     }
 
     private func window() -> WindowController {
@@ -292,7 +281,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         let savedStored = try await storedLayout()
         let saved = try XCTUnwrap(savedStored)
 
-        let relaunched = terminalServer()
+        let relaunched = root.terminalServer()
         let second = try launch(relaunched)
         await eventually("the restored window") { !second.windowsForTesting.isEmpty }
         let restored = try XCTUnwrap(second.windowsForTesting.first)
@@ -325,7 +314,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
     }
 
     private func relaunch() async throws -> (AppDelegate, WindowController) {
-        let relaunched = terminalServer()
+        let relaunched = root.terminalServer()
         let delegate = try launch(relaunched)
         await eventually("the restored window") { !delegate.windowsForTesting.isEmpty }
         return (delegate, try XCTUnwrap(delegate.windowsForTesting.first))
@@ -481,7 +470,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         let shownFound = try await liveTerminals(of: c)
         let shown = try XCTUnwrap(shownFound.first)
 
-        let second = terminalServer()
+        let second = root.terminalServer()
         let other = try launch(second, ownsServerTerminals: false)
         await eventually("the second instance's window") { !other.windowsForTesting.isEmpty }
         let restored = try XCTUnwrap(other.windowsForTesting.first)

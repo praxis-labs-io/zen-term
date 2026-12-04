@@ -58,7 +58,7 @@ class ServedSurfaceTestCase: ServerTestCase {
     final func served(_ script: String, theme: TerminalTheme? = nil, delegate: TerminalSurfaceDelegate? = nil)
         async throws -> (GhosttySurface, TerminalGrid)
     {
-        let server = terminalServer()
+        let server = root.terminalServer()
         self.server = server
         let surface = mountedSurface(delegate: delegate)
         server.start(

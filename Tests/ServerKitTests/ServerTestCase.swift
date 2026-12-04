@@ -1,5 +1,4 @@
 import ServerTestSupport
-import TerminalKit
 import XCTest
 
 @testable import ServerKit
@@ -9,7 +8,6 @@ class ServerTestCase: XCTestCase {
     var endpoint: ServerEndpoint!
     var connection: ServerConnection!
     var root: TestServerRoot!
-    private var servers: [TerminalServer] = []
 
     override func setUp() async throws {
         try await super.setUp()
@@ -27,22 +25,10 @@ class ServerTestCase: XCTestCase {
         try await super.tearDown()
     }
 
-    // A connection left open when the server stops starts it again, so every one closes first.
     final func endServer() async {
-        await MainActor.run {
-            servers.forEach { $0.close() }
-            servers = []
-        }
         connection?.close()
-        root?.end()
-    }
-
-    @MainActor
-    final func terminalServer() -> TerminalServer {
-        let server = TerminalServer(
-            executable: endpoint.executable, session: endpoint.session, environment: endpoint.environment)
-        servers.append(server)
-        return server
+        let root = root
+        await MainActor.run { root?.end() }
     }
 
     @discardableResult

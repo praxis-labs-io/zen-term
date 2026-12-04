@@ -399,9 +399,9 @@ closing: removing that segfaults the suite, since `WindowController` holds its w
 **A test that runs zen-server makes its session with `TestServerRoot`, and closes every
 connection before it stops the server.** zen-server detaches its core through launchd, so a core
 outlives the test process, and a connection still open when the server stops starts a new one.
-`ServerTestCase.terminalServer()` makes every `TerminalServer` its tearDown closes. Each root's
-`owner` file names its test process, and the first root a run makes sweeps the roots of dead owners,
-so a cancelled run is cleaned up by the next one.
+`TestServerRoot.terminalServer()` makes every `TerminalServer` its `end()` closes. Each root's
+`owner` file names its test process and server binary, and the first root a run makes sweeps the
+roots of dead owners, so a cancelled run is cleaned up by the next one.
 
 **`WindowTestCase` also owns the Reduce Motion override.** It captures `Motion.isReduceMotionEnabled`
 in a property initializer and restores it after the sweep, so suites pin and restore nothing.
