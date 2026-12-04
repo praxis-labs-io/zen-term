@@ -14,6 +14,7 @@ final class ControlPaneRunTests: WindowTestCase {
     private var raised: [WindowController] = []
     private let originalPresence = WindowController.isPresent
     private let waits = PaneWaits()
+    private let exits = LaunchedPaneExits()
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -48,6 +49,7 @@ final class ControlPaneRunTests: WindowTestCase {
             initialCWD: FileManager.default.temporaryDirectory, firstTaskWindow: firstTaskWindow)
         c.appWindows = { [weak self] in self?.controllers ?? [] }
         c.paneWaits = waits
+        c.launchedPaneExits = exits
         c.mountAndStart()
         c.window.contentView?.layoutSubtreeIfNeeded()
         controllers.append(c)
@@ -57,7 +59,7 @@ final class ControlPaneRunTests: WindowTestCase {
     private var responder: ControlResponder {
         var responder = ControlResponder(
             windows: { [unowned self] in controllers }, keyWindow: { [unowned self] in controllers.first },
-            paneWaits: waits)
+            paneWaits: waits, launchedPaneExits: exits)
         responder.bringForward = { [unowned self] in raised.append($0) }
         return responder
     }
@@ -550,6 +552,27 @@ final class ControlPaneRunTests: WindowTestCase {
         XCTAssertEqual(exit.record.name, "tests")
         XCTAssertEqual(exit.record.parent, caller)
         XCTAssertTrue(exit.lastLines?.hasPrefix("FAIL x.test.ts") == true, "\(String(describing: exit.lastLines))")
+    }
+
+    func test_aLaunchedPanesExitOutlivesItsWindow_soAWaitByNameStillFindsIt() throws {
+        let launching = makeWindow()
+        let caller = try token(of: XCTUnwrap(spawned.first))
+        let opened = try run(ControlArgs(cmd: "npm test", name: "tests", split: .right), from: caller)
+        let helper = try surface(opened.pane)
+        helper.delegate?.surface(helper, commandDidFinish: TerminalCommandResult(exitCode: 3, duration: 1))
+        helper.delegate?.surfaceDidExit(helper, code: 0)
+        waitUntil(everyPane(launching).map(\.token) == [caller], "the pane to close")
+        _ = makeWindow()
+        let waiter = try token(of: XCTUnwrap(spawned.last))
+
+        launching.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+        controllers.removeAll { $0 === launching }
+
+        let waited = try XCTUnwrap(
+            try answer(.paneWait, ControlArgs(pane: .name("tests")), from: waiter).get() as? WaitResult)
+        XCTAssertEqual(waited.reason, .exited)
+        XCTAssertEqual(waited.exitCode, 3)
+        XCTAssertEqual(waited.pane?.token, opened.pane)
     }
 
     func test_aLaunchedPaneSavesItsOutput_andTheWaitAnswerGivesItsPath() throws {
