@@ -384,8 +384,11 @@ final class ServerTerminalWindowTests: WindowTestCase {
         let zdotdir = root.appendingPathComponent("zdot")
         try FileManager.default.createDirectory(at: zdotdir, withIntermediateDirectories: true)
         try "PS1='zen%# '\n".write(to: zdotdir.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
+        let inherited = ProcessInfo.processInfo.environment["ZDOTDIR"]
         setenv("ZDOTDIR", zdotdir.path, 1)
-        defer { unsetenv("ZDOTDIR") }
+        defer {
+            if let inherited { setenv("ZDOTDIR", inherited, 1) } else { unsetenv("ZDOTDIR") }
+        }
         let first = try launch(server)
         await eventually("the launch window") { !first.windowsForTesting.isEmpty }
         let c = try XCTUnwrap(first.windowsForTesting.first)
