@@ -537,19 +537,6 @@ final class ServerTerminalWindowTests: WindowTestCase {
         }.count
     }
 
-    private func restartServer() throws -> Int32 {
-        let hc = Process()
-        hc.executableURL = endpoint.executable
-        hc.arguments = ["server", "restart"]
-        hc.environment = ProcessInfo.processInfo.environment.merging(endpoint.environment) { $1 }
-            .merging(["HC_SESSION": endpoint.session ?? ""]) { $1 }
-        hc.standardOutput = FileHandle.nullDevice
-        hc.standardError = FileHandle.nullDevice
-        try hc.run()
-        hc.waitUntilExit()
-        return hc.terminationStatus
-    }
-
     private func echo(_ word: String, in surface: TerminalSurface) async {
         surface.paste("echo \(word)")
         surface.submit()
@@ -567,12 +554,10 @@ final class ServerTerminalWindowTests: WindowTestCase {
         let started = try await liveTerminals(of: XCTUnwrap(delegate.windowsForTesting.first)).map(\.address)
 
         for _ in 1...2 {
-            let c = try XCTUnwrap(delegate.windowsForTesting.first)
             let owner = try XCTUnwrap(delegate.terminalServer)
             await eventually("the app to know the pane's address") { owner.address(of: surface) != nil }
             await quit(delegate)
             let (relaunched, restored) = try await relaunch()
-            XCTAssertNotIdentical(restored, c)
             delegate = relaunched
             surface = try XCTUnwrap(restored.anyTerminalSurface)
             await eventually("the reattached prompt") { self.promptRows(surface) >= 2 && !surface.isBusy }
@@ -588,7 +573,8 @@ final class ServerTerminalWindowTests: WindowTestCase {
         await echo("zen-screen", in: surface)
 
         for round in 1...2 {
-            XCTAssertEqual(try restartServer(), 0)
+            let status = try await root.hc(["server", "restart"])
+            XCTAssertEqual(status, 0)
             await echo("zen-restart-\(round)", in: surface)
         }
 

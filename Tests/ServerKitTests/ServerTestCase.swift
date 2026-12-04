@@ -31,20 +31,6 @@ class ServerTestCase: XCTestCase {
         await MainActor.run { root?.end() }
     }
 
-    @discardableResult
-    func hc(_ arguments: [String]) throws -> Int32 {
-        let process = Process()
-        process.executableURL = endpoint.executable
-        process.arguments = arguments
-        process.environment = ProcessInfo.processInfo.environment.merging(endpoint.environment) { $1 }
-            .merging(["HC_SESSION": endpoint.session ?? ""]) { $1 }
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        process.waitUntilExit()
-        return process.terminationStatus
-    }
-
     func eventually(
         _ what: String, timeout: TimeInterval = 15, file: StaticString = #filePath, line: UInt = #line,
         _ condition: () -> Bool
