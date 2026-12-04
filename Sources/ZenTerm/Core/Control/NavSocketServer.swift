@@ -23,17 +23,19 @@ final class NavSocketServer {
     private var listener: SocketListener?
 
     init(
-        path: String = NavSocketServer.socketPath, recvTimeout: time_t = 2,
+        placement: SocketListener.Placement = .standard, recvTimeout: time_t = 2,
         apply: @escaping (NavCommand) -> Void
     ) {
         self.recvTimeout = recvTimeout
         self.apply = apply
-        listener = SocketListener(prefix: Self.prefix, path: path, name: "NavSocket", category: .nav) {
+        listener = SocketListener(prefix: Self.prefix, placement: placement, name: "NavSocket", category: .nav) {
             [weak self] conn in self?.acceptOne(conn)
         }
     }
 
     func start() { listener?.start() }
+
+    var holdsFlavorPath: Bool { listener?.holdsFlavorPath ?? false }
 
     func stop() { listener?.stop() }
 

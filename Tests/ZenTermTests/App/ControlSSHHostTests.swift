@@ -564,7 +564,7 @@ final class ControlSSHHostTests: WindowTestCase {
         let token = try XCTUnwrap(login.lastConfig?.environment[ControlEndpoint.askpassTokenKey])
         let path = "/tmp/zt-askpass-\(getpid()).sock"
         let responder = self.responder
-        let server = ControlServer(path: path) { request, hangup, reply in
+        let server = ControlServer(placement: .fixed(path)) { request, hangup, reply in
             responder.respond(to: request, hangup: hangup, reply: reply)
         }
         server.start()
