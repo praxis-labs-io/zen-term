@@ -7,6 +7,8 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     weak var surface: GhosttySurface?
     private weak var server: TerminalServer?
     private let lock = NSLock()
+    // Held while output reaches the surface, so a bind's held paint goes in before any later output.
+    private let feeding = NSLock()
     private var attachment: ServerAttachment?
     private var unsent = Data()
     private var lastSize: (columns: Int, rows: Int)?
@@ -14,6 +16,9 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     private var lastDisplay = ViewerDisplay()
     private var output: GhosttyExternalIO?
     private var isEnded = false
+    private var sizeWaiters: [CheckedContinuation<Void, Never>] = []
+    private var attempt = 0
+    private var heldOutput = Data()
 
     @MainActor var address: String?
 
@@ -30,25 +35,68 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
 
     var size: (columns: Int, rows: Int)? { lock.withLock { lastSize } }
 
+    enum Binding { case bound, ended, resized }
+
+    // A surface is born at a provisional size, and an attach at it reflows the screen narrower for good.
+    func awaitLaidOutSize(within timeout: TimeInterval) async {
+        await withCheckedContinuation { (waiter: CheckedContinuation<Void, Never>) in
+            let isReady = lock.withLock {
+                guard lastSize == nil, !isEnded else { return true }
+                sizeWaiters.append(waiter)
+                return false
+            }
+            if isReady { return waiter.resume() }
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { [weak self] in self?.releaseSizeWaiters() }
+        }
+    }
+
+    private func releaseSizeWaiters() {
+        let waiters = lock.withLock {
+            defer { sizeWaiters = [] }
+            return sizeWaiters
+        }
+        waiters.forEach { $0.resume() }
+    }
+
     var display: ViewerDisplay? { lock.withLock { lastDisplay == ViewerDisplay() ? nil : lastDisplay } }
 
-    func bind(_ attachment: ServerAttachment) -> Bool {
+    // Each attach is an attempt, and only the current attempt's output reaches the surface.
+    func beginAttempt() -> Int {
         lock.withLock {
-            guard !isEnded else { return false }
+            attempt += 1
+            heldOutput = Data()
+            return attempt
+        }
+    }
+
+    // A pane resized while its attach was in flight was painted at the old size: that attempt's output is dropped.
+    func bind(_ attachment: ServerAttachment, attachedAt size: (columns: Int, rows: Int), attempt: Int) -> Binding {
+        feeding.lock()
+        defer { feeding.unlock() }
+        let (binding, held, target): (Binding, Data, GhosttyExternalIO?) = lock.withLock {
+            guard !isEnded, attempt == self.attempt else { return (.ended, Data(), nil) }
+            if let lastSize, lastSize != size {
+                self.attempt += 1
+                heldOutput = Data()
+                return (.resized, Data(), nil)
+            }
             self.attachment = attachment
-            if let lastSize { attachment.resize(columns: lastSize.columns, rows: lastSize.rows) }
             if lastDisplay != ViewerDisplay() { attachment.report(lastDisplay) }
             if let lastFocus { attachment.focus(lastFocus) }
             if !unsent.isEmpty { attachment.write(unsent) }
             unsent = Data()
             lastFocus = nil
-            return true
+            defer { heldOutput = Data() }
+            return (.bound, heldOutput, output)
         }
+        if !held.isEmpty { target?.feed(held) }
+        return binding
     }
 
     @discardableResult
     func end() -> ServerAttachment? {
-        lock.withLock {
+        defer { releaseSizeWaiters() }
+        return lock.withLock {
             isEnded = true
             output = nil
             defer { attachment = nil }
@@ -56,13 +104,24 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
         }
     }
 
-    func receive(_ event: ServerAttachment.Event) {
+    func receive(_ event: ServerAttachment.Event, from attempt: Int) {
         switch event {
         case .output(let bytes):
-            feed?.feed(bytes)
+            feeding.lock()
+            defer { feeding.unlock() }
+            let target: GhosttyExternalIO? = lock.withLock {
+                guard attempt == self.attempt else { return nil }
+                guard attachment != nil else {
+                    heldOutput.append(bytes)
+                    return nil
+                }
+                return output
+            }
+            target?.feed(bytes)
         case .reattached:
             break
         case .ended(let ending):
+            guard lock.withLock({ attempt == self.attempt }) else { return }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 MainActor.assumeIsolated { self.server?.ended(self, ending) }
@@ -90,6 +149,7 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
             lastSize = (columns, rows)
             return attachment
         }
+        releaseSizeWaiters()
         target?.resize(columns: columns, rows: rows)
         updateDisplay {
             $0.cellWidth = cellWidth
