@@ -37,7 +37,8 @@ an older build leaves a newer build's untouched copies alone.
 `bin/package-app` copies `Server/ZenTerm Server.app` to
 `Contents/Library/LoginItems/ZenTerm Server.app`, where `SMAppService` finds a login item.
 It signs the server's executable and then its bundle as `com.drucial.ZenTerm.Server`, with
-zen-server's `distribution/macos-entitlements.plist`, after `zen` and before the outer app.
+zen-server's `distribution/macos-entitlements.plist`, which `bin/build-zenterm-server` copies
+to `Server/entitlements.plist`, after `zen` and before the outer app.
 On the Developer ID path both carry the hardened runtime and a timestamp, so the app's
 notarization covers the server. zen-server's `scripts/zenterm-server` compiles in
 ZenTerm's Developer ID team, which the server checks an installed bundle against, and an

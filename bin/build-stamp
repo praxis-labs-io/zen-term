@@ -42,7 +42,7 @@ verify_one() {
     shift 3
     local artifact
     for artifact in "$@"; do
-        if [[ ! -e "$artifact" ]]; then
+        if [[ ! -d "$artifact" ]]; then
             echo "✗ $name is missing: build it with $builder" >&2
             exit 1
         fi
