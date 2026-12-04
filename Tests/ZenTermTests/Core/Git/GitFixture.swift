@@ -35,6 +35,15 @@ enum GitFixture {
         return dir
     }
 
+    static func makeGitHang(in repo: URL) throws {
+        let hooks = repo.appendingPathComponent(".git/hooks", isDirectory: true)
+        try FileManager.default.createDirectory(at: hooks, withIntermediateDirectories: true)
+        let hang = hooks.appendingPathComponent("post-checkout")
+        try write("#!/bin/sh\nexec /bin/sleep 30\n", to: hang)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hang.path)
+        try run(["config", "core.fsmonitor", hang.path], in: repo)
+    }
+
     @discardableResult
     static func run(_ args: [String], in dir: URL) throws -> String {
         try GitCommand.run(args, in: dir).get()

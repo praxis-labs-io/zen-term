@@ -25,27 +25,58 @@ enum GitCommand {
         }
     }
 
-    // `/usr/bin/git` is an xcrun shim that opens the install-tools prompt without CLT; `xcode-select -p` opens nothing.
-    static let isAvailable: Bool = {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/xcode-select")
-        process.arguments = ["-p"]
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        do {
-            try process.run()
-        } catch {
-            return false
-        }
-        process.waitUntilExit()
-        return process.terminationStatus == 0
-    }()
+    // A change gets minutes because checkout runs the repo's hooks and LFS downloads.
+    enum Bound {
+        case read
+        case change
 
-    static func run(_ args: [String], in dir: URL) -> Result<String, Error> {
+        var seconds: TimeInterval {
+            #if DEBUG
+                if let override = Self.secondsOverrideForTesting { return override }
+            #endif
+            switch self {
+            case .read: return 30
+            case .change: return 300
+            }
+        }
+
+        #if DEBUG
+            nonisolated(unsafe) static var secondsOverrideForTesting: TimeInterval?
+        #endif
+    }
+
+    struct TimedOut: Error, LocalizedError, Equatable {
+        let after: TimeInterval
+
+        var errorDescription: String? {
+            let formatter = DateComponentsFormatter()
+            formatter.unitsStyle = .full
+            formatter.allowedUnits = [.minute, .second]
+            return "git timed out after \(formatter.string(from: after) ?? "\(Int(after)) seconds")."
+        }
+    }
+
+    private static let availability = NSLock()
+    nonisolated(unsafe) private static var wasAvailable = false
+
+    // `xcode-select -p`, not the `/usr/bin/git` shim that prompts to install CLT; only a yes is cached.
+    static var isAvailable: Bool {
+        availability.lock()
+        defer { availability.unlock() }
+        guard !wasAvailable else { return true }
+        let probe = Subprocess.run(
+            URL(fileURLWithPath: "/usr/bin/xcode-select"), ["-p"], timeout: Bound.read.seconds)
+        wasAvailable = (try? probe.get().status) == 0
+        return wasAvailable
+    }
+
+    static func run(_ args: [String], in dir: URL, bound: Bound = .read) -> Result<String, Error> {
         guard isAvailable else {
             return .failure(Failure(status: -1, stderr: "git is not available."))
         }
-        return Subprocess.run(URL(fileURLWithPath: "/usr/bin/env"), ["git"] + args, in: dir)
+        let timeout = bound.seconds
+        return Subprocess.run(URL(fileURLWithPath: "/usr/bin/env"), ["git"] + args, in: dir, timeout: timeout)
+            .mapError { $0 is Subprocess.TimedOut ? TimedOut(after: timeout) : $0 }
             .flatMap { output in
                 guard output.status == 0 else {
                     return .failure(Failure(status: output.status, stderr: output.stderr))

@@ -1130,7 +1130,13 @@ The workspace `carry` key names ignored files to copy into a new worktree.
 pipes drain concurrently before it waits for exit, or a full stderr buffer deadlocks. Each drain
 gets its own thread, never the global dispatch pool, which AppKit can saturate. `GitCommand`
 runs git through it and gates on `xcode-select -p`, since `/usr/bin/git` without Command Line
-Tools opens a system prompt.
+Tools opens a system prompt. Only a yes is cached, so installing the tools needs no restart.
+Every git call is bounded: a read (`GitCommand.Bound.read`) gets 30 seconds, and a change that
+checks out files (`.change`, worktree create and remove) gets 5 minutes. Past the bound,
+`Subprocess` terminates git, then kills it, and the call fails with `GitCommand.TimedOut`, which
+callers can tell apart from a non-zero exit (`GitCommand.Failure`). A hung repo therefore holds a
+churn or worktree probe slot for one bound at most, and a hung create fails into the overlay's
+error line, which is what unlocks its Esc.
 
 ## Keep Awake
 
