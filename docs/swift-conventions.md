@@ -274,6 +274,11 @@ group across any claim-then-enter gap.
 `DispatchSource.makeProcessSource(identifier:eventMask: .exit)` names the moment. Arming against an
 exited, unreaped child still fires. Treat a fire as a prompt to re-check.
 
+**Never `setenv` or `unsetenv` in the app or test process.** libghostty keeps its own copy of the
+process environment list from launch. `unsetenv` shifts the list under it, and the next
+`ghostty_surface_new` reads a null entry and crashes. Give a child process its environment through its
+launch config instead.
+
 ## Carbon and the main thread
 
 **Every TIS call is main-thread-only, and violating it exits with code 6, no crash report, no stderr.**

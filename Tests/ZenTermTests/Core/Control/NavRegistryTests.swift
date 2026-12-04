@@ -20,6 +20,27 @@ final class NavRegistryTests: XCTestCase {
         XCTAssertEqual([b, c], [a + 1, a + 2])
     }
 
+    func test_aRestoredToken_isKept_andLaterMintsStartAboveIt() {
+        let registry = makeRegistry()
+        let first = registry.mintToken()
+
+        let restored = registry.mintToken(restoring: first + 40)
+
+        XCTAssertEqual(restored, first + 40)
+        XCTAssertEqual(registry.mintToken(), first + 41)
+    }
+
+    func test_aRestoredTokenALivePaneHolds_getsAFreshOne() {
+        let registry = makeRegistry()
+        let live = registry.mintToken()
+        registry.register(token: live) { _ in }
+
+        let restored = registry.mintToken(restoring: live)
+
+        XCTAssertNotEqual(restored, live)
+        XCTAssertGreaterThan(restored, live)
+    }
+
     func test_aRelaunchedRegistry_mintsAboveEveryTokenTheLastOneIssued() throws {
         let suite = "zenterm-nav-tokens-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

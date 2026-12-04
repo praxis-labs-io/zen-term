@@ -62,7 +62,15 @@ final class LayoutCaptureTests: WindowTestCase {
         XCTAssertEqual(ratio, 0.5, accuracy: 0.01)
         XCTAssertEqual([a.cwd, b.cwd], [folder.path, folder.path])
         XCTAssertEqual([a.terminal, b.terminal], ["t0", "t1"])
-        XCTAssertEqual(first.drawers.bottom, LayoutDocument.Terminal(cwd: folder.path, terminal: "t2"))
+        let handles = try XCTUnwrap(c.controllerForTesting(tab: XCTUnwrap(c.tabOrderForTesting.first))).paneHandles
+        let drawer = try XCTUnwrap(handles.first { $0.location == .drawer(.bottom) })
+        XCTAssertEqual(
+            first.drawers.bottom, LayoutDocument.Terminal(cwd: folder.path, terminal: "t2", pane: drawer.token))
+        XCTAssertEqual(
+            [a.pane, b.pane], handles.filter { $0.location == .tree }.map(\.token), "the panes' tokens are not saved")
+        XCTAssertNotNil(first.key)
+        XCTAssertEqual(
+            c.layout(address: address).first?.tabs.map(\.key), workspace.tabs.map(\.key), "a tab key changed")
         XCTAssertNil(first.drawers.right)
         XCTAssertEqual(c.layout(address: address).first?.key, workspace.key, "the workspace key changed")
     }

@@ -144,7 +144,9 @@ final class WindowController: NSObject {
                 guard let self else { return surface.start(launch) }
                 let workspace = self.activeWorkspace
                 self.surfaceStart(
-                    over: workspace?.connection, labels: self.serverLabels(tab: workspace?.activeID, in: workspace?.id)
+                    over: workspace?.connection,
+                    labels: Self.serverLabels(tab: self.activeController?.key, in: workspace)
+                        .merging([ServerLabel.tool: ServerLabel.scratchTool]) { $1 }
                 )(surface, id, launch)
             })
         controller.onStateChanged = { [weak self] in
@@ -578,7 +580,7 @@ final class WindowController: NSObject {
         onRight = { [weak self] in self?.handle(.toggleRightDrawer) }
         onToolFloat = { [weak self] spec in self?.handle(.toggleToolFloat(spec.id)) }
 
-        firstWorkspace.setController(makeController(cwd: initialCWD, id: firstID, in: firstWorkspace), for: firstID)
+        firstWorkspace.setController(makeController(cwd: initialCWD, in: firstWorkspace), for: firstID)
 
         layoutContainer()
         yieldSidebarIfNarrow()
@@ -960,8 +962,11 @@ final class WindowController: NSObject {
         if let updateFlowObserver { NotificationCenter.default.removeObserver(updateFlowObserver) }
     }
 
+    // Restored pane tokens to the running terminals those panes reattach to, each taken by the pane's first start.
+    private var reattachments: [Int: String] = [:]
+
     private func makeController(
-        cwd: URL?, id: TabID, in workspace: WorkspaceController, command: PaneProgram? = nil,
+        cwd: URL?, key: UUID = UUID(), in workspace: WorkspaceController, command: PaneProgram? = nil,
         config ws: Workspace? = nil, tab index: Int? = 0, restoring layout: LayoutDocument.Pane? = nil,
         focusedPane: Int = 0, mainPane: Int? = 0
     ) -> TabController {
@@ -969,10 +974,10 @@ final class WindowController: NSObject {
         let mainCommand =
             mainPane == nil ? nil : command ?? tab?.main.flatMap { $0 == "shell" ? nil : PaneProgram(command: $0) }
         let c = TabController(
-            initialCWD: cwd, initialCommand: mainCommand, env: ws?.env ?? [:], restoring: layout,
+            key: key, initialCWD: cwd, initialCommand: mainCommand, env: ws?.env ?? [:], restoring: layout,
             focusedPane: focusedPane, mainPane: mainPane ?? 0, backingScale: window.backingScaleFactor,
             isToolFloatOpen: { [weak self] in self?.floats.isOpen ?? false },
-            startSurface: surfaceStart(over: workspace.connection, labels: serverLabels(tab: id, in: workspace.id)))
+            startSurface: surfaceStart(over: workspace.connection, labels: Self.serverLabels(tab: key, in: workspace)))
         c.recipeTab = tab == nil ? nil : index
         c.rightDrawerCommand = tab?.right
         c.bottomDrawerCommand = tab?.bottom
@@ -987,16 +992,24 @@ final class WindowController: NSObject {
             }
         }
         guard let terminalServer else { return startSurfaceNow }
-        return { [weak terminalServer] surface, _, launch in
+        return { [weak self, weak terminalServer] surface, _, launch in
             guard let terminalServer else { return surface.start(launch) }
-            terminalServer.start(surface, ShellLaunch.resolvingShell(launch), labels: labels)
+            let config = ShellLaunch.resolvingShell(launch)
+            let token = launch.environment[NavSocketServer.paneTokenKey]
+            var labels = labels
+            labels[ServerLabel.pane] = token
+            if let token = token.flatMap(Int.init), let address = self?.reattachments.removeValue(forKey: token) {
+                terminalServer.reattach(surface, to: address, config, labels: labels)
+            } else {
+                terminalServer.start(surface, config, labels: labels)
+            }
         }
     }
 
-    private func serverLabels(tab: TabID?, in workspace: WorkspaceID?) -> [String: String] {
-        var labels = ["zen.window": String(windowID)]
-        labels["zen.workspace"] = workspace.map { String($0.raw) }
-        labels["zen.tab"] = tab.map { String($0.raw) }
+    private static func serverLabels(tab: UUID?, in workspace: WorkspaceController?) -> [String: String] {
+        var labels: [String: String] = [:]
+        labels[ServerLabel.workspace] = workspace?.key.uuidString
+        labels[ServerLabel.tab] = tab?.uuidString
         return labels
     }
 
@@ -1379,8 +1392,7 @@ final class WindowController: NSObject {
         id: TabID, in workspace: WorkspaceController, cwd: URL?, command: PaneProgram? = nil, config: Workspace?,
         tab index: Int = 0
     ) {
-        let c = makeController(
-            cwd: cwd, id: id, in: workspace, command: command, config: config, tab: index)
+        let c = makeController(cwd: cwd, in: workspace, command: command, config: config, tab: index)
         workspace.setController(c, for: id)
         wire(c, id: id)
         c.start()
@@ -3218,6 +3230,51 @@ final class WindowController: NSObject {
         renderTabBar()
     }
 
+    // Each running terminal's pane reattaches by its token, so one without a free token gets a fresh one to carry.
+    private func reattaching(_ terminal: LayoutDocument.Terminal) -> LayoutDocument.Terminal {
+        guard let address = terminal.terminal else { return terminal }
+        var terminal = terminal
+        let token =
+            terminal.pane.flatMap { NavRegistry.shared.isLive(token: $0) || reattachments[$0] != nil ? nil : $0 }
+            ?? NavRegistry.shared.mintToken()
+        terminal.pane = token
+        reattachments[token] = address
+        return terminal
+    }
+
+    enum OrphanPlacement { case itsTab, itsWorkspace, activeWorkspace }
+
+    func adopt(_ orphan: LayoutRestore.Orphan, into placement: OrphanPlacement) -> Bool {
+        switch placement {
+        case .itsTab:
+            guard let key = orphan.tab, let c = allTabControllers.first(where: { $0.key == key }) else { return false }
+            let terminal = reattaching(orphan.terminal)
+            _ = c.openFloatPane(
+                running: nil, cwd: terminal.cwd.map { URL(fileURLWithPath: $0) }, in: floatArea.frame.size,
+                restoring: terminal.pane)
+        case .itsWorkspace, .activeWorkspace:
+            let local = workspaces.filter { $0.host == nil }
+            let workspace =
+                placement == .itsWorkspace
+                ? orphan.workspace.flatMap { key in local.first { $0.key == key } }
+                : local.first { $0 === activeWorkspace } ?? local.first
+            guard let workspace else { return false }
+            let terminal = reattaching(orphan.terminal)
+            let id = mintTabID()
+            workspace.append(id)
+            let c = makeController(
+                cwd: terminal.cwd.map { URL(fileURLWithPath: $0) }, key: orphan.tab ?? UUID(), in: workspace,
+                restoring: .leaf(terminal), mainPane: nil)
+            workspace.setController(c, for: id)
+            wire(c, id: id)
+            c.start()
+            layOutUnmounted(c)
+            renderTabBar()
+        }
+        onLayoutChanged?()
+        return true
+    }
+
     private func restoreWorkspace(_ restored: LayoutRestore.RestoredWorkspace) -> WorkspaceController {
         let layout = restored.layout
         let tabs = layout.tabs.map { _ in mintTabID() }
@@ -3230,11 +3287,12 @@ final class WindowController: NSObject {
         let views = restored.view?.tabs ?? []
         for (index, id) in tabs.enumerated() {
             if index > 0 { workspace.append(id) }
-            let tab = layout.tabs[index]
             let view = index < views.count ? views[index] : nil
+            let tab = layout.tabs[index].mapTerminals(reattaching)
             let c = makeController(
-                cwd: restored.folder, id: id, in: workspace, config: restored.config, tab: tab.recipe?.tab,
-                restoring: tab.panes, focusedPane: view?.focusedPane ?? 0, mainPane: tab.recipe?.mainPane)
+                cwd: restored.folder, key: tab.key ?? UUID(), in: workspace, config: restored.config,
+                tab: tab.recipe?.tab, restoring: tab.panes, focusedPane: view?.focusedPane ?? 0,
+                mainPane: tab.recipe?.mainPane)
             c.pinnedTitle = tab.name
             workspace.setController(c, for: id)
             wire(c, id: id)
@@ -3242,7 +3300,8 @@ final class WindowController: NSObject {
             c.restoreDrawers(tab.drawers, view: view)
             for float in tab.floats {
                 let token = c.openFloatPane(
-                    running: nil, cwd: float.pane.cwd.map { URL(fileURLWithPath: $0) }, in: floatArea.frame.size)
+                    running: nil, cwd: float.pane.cwd.map { URL(fileURLWithPath: $0) }, in: floatArea.frame.size,
+                    restoring: float.pane.pane)
                 c.updateRecord(pane: token) { $0.name = float.name }
             }
             layOutUnmounted(c)
@@ -5114,7 +5173,7 @@ final class WindowController: NSObject {
         let workspace = WorkspaceController(
             id: mintWorkspaceID(), isConfigured: true, name: name, folder: folder, firstTab: id)
         workspaces.append(workspace)
-        let controller = makeController(cwd: folder, id: id, in: workspace)
+        let controller = makeController(cwd: folder, in: workspace)
         workspace.setController(controller, for: id)
         wire(controller, id: id)
         controller.start()

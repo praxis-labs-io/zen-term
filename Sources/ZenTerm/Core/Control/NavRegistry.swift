@@ -24,14 +24,23 @@ final class NavRegistry {
     private var routes: [Int: (Direction) -> Void] = [:]
     private var vimTokens: Set<Int> = []
 
-    // Never reused, even across a relaunch, so a stale message for a closed pane cannot land on a later one.
-    func mintToken() -> Int {
+    // Never reused across a relaunch either; `restoring` is the token a reattaching pane's program already holds.
+    func mintToken(restoring: Int? = nil) -> Int {
+        if let restoring, restoring > 0, routes[restoring] == nil {
+            nextToken = max(nextToken, restoring + 1)
+            record(restoring)
+            return restoring
+        }
         let token = nextToken
         nextToken += 1
+        record(token)
+        return token
+    }
+
+    private func record(_ token: Int) {
         if recordsIssuedTokens, let defaults, token > defaults.integer(forKey: highestIssuedTokenKey) {
             defaults.set(token, forKey: highestIssuedTokenKey)
         }
-        return token
     }
 
     func register(token: Int, navigate: @escaping (Direction) -> Void) {

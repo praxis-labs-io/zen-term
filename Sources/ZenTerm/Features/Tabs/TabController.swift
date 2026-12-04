@@ -331,14 +331,18 @@ final class TabController: NSObject {
 
     private let backingScale: CGFloat?
 
+    // Stable across a relaunch, where `TabID` is not: the layout document and its terminals' labels name the tab by it.
+    let key: UUID
+
     init(
-        initialCWD: URL?, initialCommand: PaneProgram? = nil, env: [String: String] = [:],
+        key: UUID = UUID(), initialCWD: URL?, initialCommand: PaneProgram? = nil, env: [String: String] = [:],
         restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, mainPane: Int = 0,
         backingScale: CGFloat? = nil,
         isToolFloatOpen: @escaping () -> Bool = { false },
         makeSurface: @escaping () -> TerminalSurface = TerminalSurfaceFactory.make,
         startSurface: @escaping SurfaceStart = startSurfaceNow
     ) {
+        self.key = key
         workspaceEnv = env
         self.startSurface = startSurface
         openedCWD = initialCWD
@@ -413,16 +417,18 @@ final class TabController: NSObject {
     func start() { paneCanvas.start() }
 
     func layout(address: (TerminalSurface) -> String?) -> LayoutDocument.Tab {
-        func terminal(_ surface: TerminalSurface?) -> LayoutDocument.Terminal? {
-            surface.map { LayoutDocument.Terminal(cwd: $0.currentDirectory?.path, terminal: address($0)) }
+        func terminal(_ surface: TerminalSurface?, token: Int?) -> LayoutDocument.Terminal? {
+            surface.map { LayoutDocument.Terminal(cwd: $0.currentDirectory?.path, terminal: address($0), pane: token) }
         }
         return LayoutDocument.Tab(
-            name: pinnedTitle, panes: paneCanvas.layout(address: address),
-            drawers: LayoutDocument.Drawers(bottom: terminal(bottomDrawerSurface), right: terminal(rightDrawerSurface)),
+            key: key, name: pinnedTitle, panes: paneCanvas.layout(address: address),
+            drawers: LayoutDocument.Drawers(
+                bottom: terminal(bottomDrawerSurface, token: bottomDrawerToken),
+                right: terminal(rightDrawerSurface, token: rightDrawerToken)),
             floats: paneFloats.handles.map {
                 LayoutDocument.Float(
                     name: $0.record.name,
-                    pane: LayoutDocument.Terminal(cwd: $0.cwd?.path, terminal: address($0.surface)))
+                    pane: LayoutDocument.Terminal(cwd: $0.cwd?.path, terminal: address($0.surface), pane: $0.token))
             },
             recipe: recipeTab.map { LayoutDocument.Recipe(tab: $0, mainPane: paneCanvas.mainPaneIndex) })
     }
@@ -449,9 +455,9 @@ final class TabController: NSObject {
     func isFloatPane(token: Int) -> Bool { paneFloats.contains(token: token) }
 
     // Starts hidden, sized to the card the window will show it in, so showing it does not reflow it.
-    func openFloatPane(running program: PaneProgram?, cwd: URL?, in area: NSSize) -> Int {
+    func openFloatPane(running program: PaneProgram?, cwd: URL?, in area: NSSize, restoring token: Int? = nil) -> Int {
         let size = area.width > 0 && area.height > 0 ? ToolFloatController.paneContentSize(in: area) : nil
-        return paneFloats.open(running: program, cwd: cwd ?? sessionCWD, size: size)
+        return paneFloats.open(running: program, cwd: cwd ?? sessionCWD, size: size, restoring: token)
     }
 
     @discardableResult func closeFocused() -> Bool {
@@ -481,11 +487,11 @@ final class TabController: NSObject {
     // A drawer that never reported a folder opens in the tab's, as a new drawer does.
     func restoreDrawers(_ drawers: LayoutDocument.Drawers, view: LayoutViewMemory.Tab?) {
         if let bottom = drawers.bottom {
-            _ = ensureBottomDrawerPanel(restoringAt: bottom.cwd.map { URL(fileURLWithPath: $0) }, restoring: true)
+            _ = ensureBottomDrawerPanel(restoring: bottom)
             isBottomOpen = view?.bottomDrawerOpen ?? false
         }
         if let right = drawers.right {
-            _ = ensureRightDrawerPanel(restoringAt: right.cwd.map { URL(fileURLWithPath: $0) }, restoring: true)
+            _ = ensureRightDrawerPanel(restoring: right)
             isRightOpen = view?.rightDrawerOpen ?? false
         }
         relayoutPanels()
@@ -548,17 +554,18 @@ final class TabController: NSObject {
         }
     }
 
-    private func ensureBottomDrawerPanel(restoringAt cwd: URL? = nil, restoring: Bool = false) -> PanelHostView {
+    private func ensureBottomDrawerPanel(restoring restored: LayoutDocument.Terminal? = nil) -> PanelHostView {
         if let existing = bottomDrawerPanel { return existing }
-        let command = restoring ? nil : bottomDrawerCommand
+        let command = restored == nil ? bottomDrawerCommand : nil
         let surface = makeSurface()
         surface.delegate = self
-        let token = registerDrawerToken(.bottomDrawer)
+        let token = registerDrawerToken(.bottomDrawer, restoring: restored?.pane)
         bottomDrawerToken = token
         let surfaceID = SurfaceIDs.mint()
         bottomDrawerSurfaceID = surfaceID
         onSurfacesRegistered?([surfaceID])
-        startSurface(surface, surfaceID, drawerConfig(command: command, token: token, cwd: cwd ?? sessionCWD))
+        let cwd = restored?.cwd.map { URL(fileURLWithPath: $0) } ?? sessionCWD
+        startSurface(surface, surfaceID, drawerConfig(command: command, token: token, cwd: cwd))
         announceLaunch(surfaceID, command)
         bottomDrawerSurface = surface
         let panel = makeDrawerPanel(edge: .bottom, surface: surface, id: surfaceID)
@@ -591,8 +598,8 @@ final class TabController: NSObject {
         }
     }
 
-    private func registerDrawerToken(_ panel: PanelRef) -> Int {
-        let token = NavRegistry.shared.mintToken()
+    private func registerDrawerToken(_ panel: PanelRef, restoring: Int? = nil) -> Int {
+        let token = NavRegistry.shared.mintToken(restoring: restoring)
         NavRegistry.shared.register(token: token) { [weak self] dir in
             guard let self, self.focusedPanel == panel, self.drawerToken(panel) == token else { return }
             self.navigate(dir)
@@ -635,17 +642,18 @@ final class TabController: NSObject {
         }
     }
 
-    private func ensureRightDrawerPanel(restoringAt cwd: URL? = nil, restoring: Bool = false) -> PanelHostView {
+    private func ensureRightDrawerPanel(restoring restored: LayoutDocument.Terminal? = nil) -> PanelHostView {
         if let existing = rightDrawerPanel { return existing }
-        let command = restoring ? nil : rightDrawerCommand
+        let command = restored == nil ? rightDrawerCommand : nil
         let surface = makeSurface()
         surface.delegate = self
-        let token = registerDrawerToken(.rightDrawer)
+        let token = registerDrawerToken(.rightDrawer, restoring: restored?.pane)
         rightDrawerToken = token
         let surfaceID = SurfaceIDs.mint()
         rightDrawerSurfaceID = surfaceID
         onSurfacesRegistered?([surfaceID])
-        startSurface(surface, surfaceID, drawerConfig(command: command, token: token, cwd: cwd ?? sessionCWD))
+        let cwd = restored?.cwd.map { URL(fileURLWithPath: $0) } ?? sessionCWD
+        startSurface(surface, surfaceID, drawerConfig(command: command, token: token, cwd: cwd))
         announceLaunch(surfaceID, command)
         rightDrawerSurface = surface
         let panel = makeDrawerPanel(edge: .right, surface: surface, id: surfaceID)

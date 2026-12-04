@@ -58,6 +58,12 @@ public final class GhosttySurface: NSObject, TerminalSurface {
         return liveGrid
     }
 
+    // Trails `cellMetrics` until the IO thread applies a resize, and only that resize redraws a cleared prompt.
+    var terminalSize: (columns: Int, rows: Int)? {
+        guard surfacePtr != nil else { return nil }
+        return liveGrid.size
+    }
+
     private var liveGrid: GhosttyGrid {
         if let ghosttyGrid { return ghosttyGrid }
         let grid = GhosttyGrid(surface: self)

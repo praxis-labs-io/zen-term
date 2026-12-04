@@ -34,13 +34,59 @@ public final class TerminalServer {
                 try await connection.connect()
                 watchForegrounds()
                 let terminal = try await connection.run(request)
-                launched(terminal.address, in: link, config: config)
+                launched(terminal.address, in: link, config: config, isReattach: false)
             } catch {
                 Log.warning("server terminal did not start, running the pane directly: \(error)", category: .surface)
                 forget(link)
                 ghostty.start(config)
             }
         }
+    }
+
+    /// Shows the running terminal at `address` in `surface`, with its screen and scrollback. When that terminal is
+    /// gone, starts `config` in a new terminal labeled `labels`, as `start` does.
+    public func reattach(
+        _ surface: TerminalSurface, to address: String, _ config: TerminalSurfaceConfig, labels: [String: String]
+    ) {
+        guard let ghostty = surface as? GhosttySurface, !isDetaching else { return surface.start(config) }
+        let link = ServerTerminalLink(surface: ghostty, server: self)
+        link.address = address
+        links[ObjectIdentifier(surface)] = link
+        Task {
+            let isLive: Bool
+            do {
+                try await connection.connect()
+                watchForegrounds()
+                isLive = try await connection.terminal(address).isLive
+            } catch ServerError.refused(kind: "not_found", _) {
+                isLive = false
+            } catch {
+                Log.warning("server terminal \(address) not checked, attaching anyway: \(error)", category: .surface)
+                isLive = true
+            }
+            guard isLive else {
+                Log.info("server terminal \(address) is gone, starting a fresh one", category: .surface)
+                guard links[link.key] === link else { return }
+                link.address = nil
+                forget(link)
+                onAddressesChanged?()
+                return start(surface, config, labels: labels)
+            }
+            launched(address, in: link, config: config, isReattach: true)
+        }
+    }
+
+    /// The live terminals this app's session runs, with their labels and folders.
+    public func liveTerminals() async throws -> [LiveTerminal] {
+        try await connection.connect()
+        return try await connection.terminals().filter(\.isLive).map {
+            LiveTerminal(address: $0.address, cwd: $0.cwd, labels: $0.labels)
+        }
+    }
+
+    /// Whether a surface shows, or is starting to show, the terminal at `address`.
+    public func isShowing(_ address: String) -> Bool {
+        links.values.contains { $0.address == address }
     }
 
     /// Whether `surface` shows a server terminal or is waiting for one.
@@ -97,7 +143,10 @@ public final class TerminalServer {
             argv: launch.argv, cwd: config.workingDirectory?.path, environment: environment, labels: labels)
     }
 
-    private func launched(_ address: String, in link: ServerTerminalLink, config: TerminalSurfaceConfig) {
+    // A terminal this app just ran ends with its pane's failure; one it reattached to outlived the last app, and is kept.
+    private func launched(
+        _ address: String, in link: ServerTerminalLink, config: TerminalSurfaceConfig, isReattach: Bool
+    ) {
         guard links[link.key] === link, let surface = link.surface else {
             return end(address)
         }
@@ -109,26 +158,27 @@ public final class TerminalServer {
         link.feed = surface.startExternal(external, host: link)
         guard surface.isStarted else {
             forget(link)
-            return end(address)
+            if !isReattach { end(address) }
+            return
         }
         report(foregrounds[address], to: surface)
-        Task { await attach(address, to: link) }
+        Task { await attach(address, to: link, isReattach: isReattach) }
     }
 
-    // The program starts before its surface attaches, so output from its first moments arrives as history.
-    private static let startupHistory = 10_000
+    // A new program's first moments, and a reattached program's past, both arrive as history.
+    private static let attachHistory = 10_000
 
     // A link that drops between run and attach reconnects within the connection's backoff, so attach retries across it.
     private static let attachRetryDelays: [TimeInterval] = [0.25, 0.5, 1, 2, 4]
 
-    private func attach(_ address: String, to link: ServerTerminalLink) async {
+    private func attach(_ address: String, to link: ServerTerminalLink, isReattach: Bool) async {
         let onEvent: @Sendable (ServerAttachment.Event) -> Void = { [weak link] event in link?.receive(event) }
         var delays = Self.attachRetryDelays[...]
         while true {
-            let size = link.size ?? link.surface?.cellMetrics.map { ($0.columns, $0.rows) } ?? (80, 24)
+            let size = link.size ?? link.surface?.terminalSize ?? (80, 24)
             do {
                 let attachment = try await connection.attach(
-                    address, columns: size.0, rows: size.1, history: Self.startupHistory, display: link.display,
+                    address, columns: size.0, rows: size.1, history: Self.attachHistory, display: link.display,
                     onEvent: onEvent)
                 if !link.bind(attachment) { attachment.detach() }
                 return
@@ -136,7 +186,7 @@ public final class TerminalServer {
                 guard links[link.key] === link else { return }
                 guard let delay = delays.popFirst() else {
                     Log.warning("server terminal \(address) did not attach: \(error)", category: .surface)
-                    end(address)
+                    if !isReattach { end(address) }
                     return ended(link, TerminalEnding(reason: "unattached"))
                 }
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
@@ -184,7 +234,8 @@ public final class TerminalServer {
         if links[link.key] === link { links[link.key] = nil }
     }
 
-    private func end(_ address: String) {
+    /// Ends the program of the terminal at `address`. Does nothing after `detachAll`.
+    public func end(_ address: String) {
         guard !isDetaching else { return }
         Task { _ = try? await connection.kill(address) }
     }
