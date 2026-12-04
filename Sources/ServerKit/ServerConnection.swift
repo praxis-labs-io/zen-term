@@ -16,7 +16,7 @@ public final class ServerConnection: @unchecked Sendable {
     private let opens = DispatchQueue(label: "zenterm.server.connection.open")
     private let lock = NSLock()
     private var link: ServerLink?
-    private var opening: ServerLink?
+    private var openings: [ObjectIdentifier: ServerLink] = [:]
     private var failure: ServerError?
     private var nextID = 1
     private var pending: [Int: PendingCall] = [:]
@@ -50,10 +50,10 @@ public final class ServerConnection: @unchecked Sendable {
     public func close() {
         let (closing, failed) = lock.withLock {
             isClosed = true
-            let closing = [link, opening]
+            let closing = [link] + Array(openings.values)
             let failed = pending
             link = nil
-            opening = nil
+            openings = [:]
             pending = [:]
             attachments = [:]
             channels = [:]
@@ -132,17 +132,19 @@ public final class ServerConnection: @unchecked Sendable {
     private func openChannel(
         for attachment: ServerAttachment, history: Int, announce: Bool, on expected: ServerLink? = nil
     ) async throws {
+        let size = attachment.size
+        let display = attachment.display
         var params: [String: Any] = [
-            "terminal": attachment.address, "cols": attachment.size.columns, "rows": attachment.size.rows,
-            "history": history,
+            "terminal": attachment.address, "cols": size.columns, "rows": size.rows, "history": history,
         ]
-        params["display"] = attachment.display?.json
+        params["display"] = display?.json
         _ = try await call("terminal.attach", params, on: expected) { [weak self] result in
             guard let self,
                 let reply = try? JSONSerialization.jsonObject(with: result) as? [String: Any],
                 let channel = (reply["channel"] as? NSNumber)?.uint32Value
             else { return }
             bind(attachment, to: channel, announce: announce)
+            attachment.sendChanges(sinceSize: size, display: display)
         }
     }
 
@@ -205,7 +207,7 @@ public final class ServerConnection: @unchecked Sendable {
         let generation = generation
         let started = lock.withLock {
             guard !isClosed else { return false }
-            opening = link
+            openings[ObjectIdentifier(link)] = link
             return true
         }
         guard started else { throw ServerError.closed }
@@ -223,12 +225,12 @@ public final class ServerConnection: @unchecked Sendable {
         } catch {
             link.close()
             let closed = lock.withLock {
-                if opening === link { opening = nil }
+                openings[ObjectIdentifier(link)] = nil
                 return isClosed
             }
             throw closed ? ServerError.closed : error
         }
-        lock.withLock { if opening === link { opening = nil } }
+        lock.withLock { openings[ObjectIdentifier(link)] = nil }
         return link
     }
 

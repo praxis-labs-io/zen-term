@@ -36,10 +36,10 @@ final class ServerLink: @unchecked Sendable {
             }
             lock.withLock { self.stderrTail = (self.stderrTail + chunk).suffix(4096) }
         }
-        _ = fcntl(toServer.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         do {
             try lock.withLock {
                 guard !isClosed else { throw ServerError.closed }
+                _ = fcntl(toServer.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
                 try process.run()
             }
         } catch let error as ServerError {
@@ -94,12 +94,11 @@ final class ServerLink: @unchecked Sendable {
     }
 
     func close() {
-        let running = lock.withLock {
+        lock.withLock {
+            guard !isClosed else { return }
             isClosed = true
-            return process.isRunning
+            if process.isRunning { process.terminate() }
         }
-        try? toServer.fileHandleForWriting.close()
-        if running { process.terminate() }
     }
 
     private func readLine() -> Data? {

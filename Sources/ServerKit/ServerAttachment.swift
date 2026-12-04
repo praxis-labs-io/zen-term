@@ -86,6 +86,12 @@ public final class ServerAttachment: @unchecked Sendable {
         return bound
     }
 
+    func sendChanges(sinceSize sent: (columns: Int, rows: Int), display sentDisplay: ViewerDisplay?) {
+        let (current, display) = lock.withLock { (grid, facts) }
+        if current != sent { resize(columns: current.columns, rows: current.rows) }
+        if let display, display != sentDisplay { report(display) }
+    }
+
     func unbind() {
         lock.withLock { boundChannel = nil }
     }
