@@ -62,6 +62,7 @@ let package = Package(
         ),
         .target(
             name: "ServerKit",
+            dependencies: ["AppLog"],
             swiftSettings: mainThreadEnforced
         ),
         .target(
