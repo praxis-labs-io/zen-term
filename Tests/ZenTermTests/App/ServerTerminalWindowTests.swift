@@ -625,7 +625,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
             let (relaunched, restored) = try await relaunch()
             delegate = relaunched
             surface = try XCTUnwrap(restored.anyTerminalSurface)
-            await eventually("the reattached prompt") { self.promptRows(surface) >= 2 && !surface.isBusy }
+            await eventually("the reattached history") { self.copies(of: "zen-history", in: surface) >= 1 }
             let shown = try await liveTerminals(of: restored).map(\.address)
             XCTAssertEqual(shown, started, "the pane did not reattach to its terminal")
         }
