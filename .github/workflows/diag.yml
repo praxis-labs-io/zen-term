@@ -11,18 +11,34 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - variant: solo
-            filter: '^ZenTermTests\.(HoverUnderRestingPointerTests|ControlWorkspaceTabTests)/'
-          - variant: g1
-            filter: '^ZenTermTests\.(AccentColorConfigTests|AcknowledgementsTests|AddSSHHostOverlayTests|AgentBannerClearingTests|AgentFamiliesTests|AgentFocusTests|AgentIdentificationTests|AgentNestingTests|AgentNotificationTests|AgentNotifierGateTests|AgentPasteTests|AgentPickerTests|AgentProgramStatusTests|AgentRosterTests|AgentRulesKeyTests|AgentStateEngineTests|AgentStateTrackerTests|AgentTitleRoutingTests|AgentWorkingStateTests|AppButtonTests|AppConfigTests|AppUpdateTests|ArrowKeysOverRestingPointerTests|AttentionCenterTests|AttentionCenterWindowTests|AttentionStoreBlockedCountTests|AttentionStoreTests|BackendShadowSweepTests|BackendShadowTests|BackgroundTabTests|BalancedLabelTests|BranchFieldTests|BrandMarkTests|BulletLabelTests|CarryPickerTests|CheckboxDropdownTests|ChordTests|ChromeScrollerTests|ChromeTextViewEscapeTests|ChromeThemeDeriverTests|ClaudeSetupOfferTests|HoverUnderRestingPointerTests|ControlWorkspaceTabTests)/'
-          - variant: g2
-            filter: '^ZenTermTests\.(CloseCommandTests|CloseConfirmCardTests|CollapsedUpdateButtonTests|CollapsedWorkspacePickerTests|CommandCatalogTests|ConfigApplierDiagnosticFilterTests|ConfigApplierDifferentialTests|ConfigChangeTests|ConfigDiagnosticToastTests|ConfigFanOutDifferentialTests|HoverUnderRestingPointerTests|ControlWorkspaceTabTests)/'
-          - variant: g3
-            filter: '^ZenTermTests\.(ConfigLoaderTests|ConfigTextTests|ConfigWriterTests|ConfirmCardTests|ConstraintConflictProbeTests|ControlActionTests|ControlAwakeTests|ControlChildrenWaitTests|ControlHelperNoteTests|ControlInterruptSignalTests|ControlListingTests|ControlPaneRunTests|ControlPaneSendTests|ControlPaneTests|ControlPaneWaitTests|HoverUnderRestingPointerTests|ControlWorkspaceTabTests)/'
-          - variant: g4
-            filter: '^ZenTermTests\.(ControlRefusalTests|ControlSSHHostTests|ControlServerTests|ControlViewTests|ControlWorkspaceTabTests|ControlWorktreeTests|DevAppIconTests|DiagnosticsBundleBuilderTests|DirectoryPickerFieldTests|DismissGateTests|DraftEditTests|DrawerAttentionTests|DrawerSlideSizeSyncTests|DropdownTests|EdgeFadeTests|EditMenuRoutingTests|HoverUnderRestingPointerTests|ControlWorkspaceTabTests)/'
-          - variant: g5
-            filter: '^ZenTermTests\.(FieldChromeTests|FindFieldInteractionTests|FloatAttentionTests|FloatBackgroundOverrideTests|FloatModeInteractionTests|FloatPaneTests|FloatShadowTests|FocusModeChordTests|FocusedCWDTests|FontSizePropagationTests|FooterGapTests|ForegroundGroupTests|FormCardHeightTests|FormErrorLabelTests|FuzzyMatchTests|GalleryButtonsTests|GallerySamplesTests|GallerySeamTests|GalleryThemeTests|GeneralConfigParserTests|GhosttyThemeParserTests|GitChurnTests|GitCommandTests|GitRepoStatusTests|GitRepoTests|GitStatusCategoryTests|HiddenFieldBoxTests|HintFooterTests|HostAgentTests|HostConnectEditHostTests|HostConnectInteractionTests|HostConnectLoginTests|HostConnectTimingTests|HostEmblemMotionTests|HostSignatureTests|HostWindowTests|HoverCardPlacementTests|HoverUnderRestingPointerTests|ControlWorkspaceTabTests)/'
+          - variant: CloseCommandTests
+            filter: '^ZenTermTests\.(CloseCommandTests|HoverUnderRestingPointerTests)/'
+          - variant: CloseConfirmCardTests
+            filter: '^ZenTermTests\.(CloseConfirmCardTests|HoverUnderRestingPointerTests)/'
+          - variant: CollapsedUpdateButtonTests
+            filter: '^ZenTermTests\.(CollapsedUpdateButtonTests|HoverUnderRestingPointerTests)/'
+          - variant: CollapsedWorkspacePickerTests
+            filter: '^ZenTermTests\.(CollapsedWorkspacePickerTests|HoverUnderRestingPointerTests)/'
+          - variant: CommandCatalogTests
+            filter: '^ZenTermTests\.(CommandCatalogTests|HoverUnderRestingPointerTests)/'
+          - variant: ConfigApplierDiagnosticFilterTests
+            filter: '^ZenTermTests\.(ConfigApplierDiagnosticFilterTests|HoverUnderRestingPointerTests)/'
+          - variant: ConfigApplierDifferentialTests
+            filter: '^ZenTermTests\.(ConfigApplierDifferentialTests|HoverUnderRestingPointerTests)/'
+          - variant: ConfigChangeTests
+            filter: '^ZenTermTests\.(ConfigChangeTests|HoverUnderRestingPointerTests)/'
+          - variant: ConfigDiagnosticToastTests
+            filter: '^ZenTermTests\.(ConfigDiagnosticToastTests|HoverUnderRestingPointerTests)/'
+          - variant: ConfigFanOutDifferentialTests
+            filter: '^ZenTermTests\.(ConfigFanOutDifferentialTests|HoverUnderRestingPointerTests)/'
+          - variant: ControlRefusalTests
+            filter: '^ZenTermTests\.(ControlRefusalTests|ControlWorkspaceTabTests)/'
+          - variant: ControlSSHHostTests
+            filter: '^ZenTermTests\.(ControlSSHHostTests|ControlWorkspaceTabTests)/'
+          - variant: ControlServerTests
+            filter: '^ZenTermTests\.(ControlServerTests|ControlWorkspaceTabTests)/'
+          - variant: ControlViewTests
+            filter: '^ZenTermTests\.(ControlViewTests|ControlWorkspaceTabTests)/'
     defaults:
       run:
         shell: bash
