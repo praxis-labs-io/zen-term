@@ -1,24 +1,27 @@
 diff --git i/include/ghostty.h w/include/ghostty.h
-index 9a12b9cad..cd2159558 100644
+index 9a12b9cad..25b98ccc6 100644
 --- i/include/ghostty.h
 +++ w/include/ghostty.h
-@@ -505,6 +505,15 @@ typedef enum {
+@@ -505,6 +505,18 @@ typedef enum {
    GHOSTTY_SURFACE_CONTEXT_SPLIT = 2,
  } ghostty_surface_context_e;
  
 +typedef void (*ghostty_external_io_write_cb)(void*, const uint8_t*, size_t);
 +typedef void (*ghostty_external_io_resize_cb)(void*, uint16_t, uint16_t, uint32_t, uint32_t);
++typedef void (*ghostty_external_io_focus_cb)(void*, bool);
 +
 +typedef struct {
 +  void* userdata;
 +  ghostty_external_io_write_cb write;
++  ghostty_external_io_write_cb automatic;
 +  ghostty_external_io_resize_cb resize;
++  ghostty_external_io_focus_cb focus;
 +} ghostty_external_io_s;
 +
  typedef struct {
    ghostty_platform_e platform_tag;
    ghostty_platform_u platform;
-@@ -518,6 +527,7 @@ typedef struct {
+@@ -518,6 +530,7 @@ typedef struct {
    const char* initial_input;
    bool wait_after_command;
    ghostty_surface_context_e context;
@@ -26,7 +29,7 @@ index 9a12b9cad..cd2159558 100644
  } ghostty_surface_config_s;
  
  typedef struct {
-@@ -1178,6 +1188,9 @@ GHOSTTY_API ghostty_surface_config_s ghostty_surface_config_new();
+@@ -1178,6 +1191,9 @@ GHOSTTY_API ghostty_surface_config_s ghostty_surface_config_new();
  GHOSTTY_API ghostty_surface_t ghostty_surface_new(ghostty_app_t,
                                                       const ghostty_surface_config_s*);
  GHOSTTY_API void ghostty_surface_free(ghostty_surface_t);
@@ -113,7 +116,7 @@ index 697f0a786..9424aa4e1 100644
          context: apprt.surface.NewSurfaceContext = .window,
 +
 +        /// When set, the surface runs no command: the host pushes output
-+        /// with ghostty_surface_external_output and receives writes and resizes.
++        /// with ghostty_surface_external_output and receives writes, replies, resizes and focus.
 +        external_io: ?*const termio.External.Config = null,
      };
  
@@ -169,11 +172,11 @@ index b16885109..f0dab45bb 100644
  pub const Thread = @import("termio/Thread.zig");
 diff --git i/src/termio/External.zig w/src/termio/External.zig
 new file mode 100644
-index 000000000..d182c6555
+index 000000000..eb7e2a047
 --- /dev/null
 +++ w/src/termio/External.zig
-@@ -0,0 +1,121 @@
-+//! A backend with no pty: the host pushes output in, and writes and resizes go to host callbacks.
+@@ -0,0 +1,134 @@
++//! A backend with no pty: the host pushes output in, and writes, replies, resizes and focus go to host callbacks.
 +pub const External = @This();
 +
 +const std = @import("std");
@@ -186,13 +189,20 @@ index 000000000..d182c6555
 +/// Called on the IO thread with bytes for the program; the host copies them before returning.
 +pub const WriteFn = *const fn (?*anyopaque, [*]const u8, usize) callconv(.c) void;
 +
-+/// Called on the IO thread with the new grid (columns, rows) and screen (width, height) size.
++/// Called on the IO thread with the new grid (columns, rows) and cell (width, height) size in pixels.
 +pub const ResizeFn = *const fn (?*anyopaque, u16, u16, u32, u32) callconv(.c) void;
++
++/// Called on the IO thread when the surface gains (true) or loses focus.
++pub const FocusFn = *const fn (?*anyopaque, bool) callconv(.c) void;
 +
 +pub const Config = extern struct {
 +    userdata: ?*anyopaque = null,
++    /// Input the user made: keys, pastes, mouse reports.
 +    write: ?WriteFn = null,
++    /// Replies the terminal made to the program's queries.
++    automatic: ?WriteFn = null,
 +    resize: ?ResizeFn = null,
++    focus: ?FocusFn = null,
 +};
 +
 +config: Config,
@@ -228,25 +238,23 @@ index 000000000..d182c6555
 +}
 +
 +pub fn focusGained(self: *External, td: *termio.Termio.ThreadData, focused: bool) !void {
-+    _ = self;
 +    _ = td;
-+    _ = focused;
++    const cb = self.config.focus orelse return;
++    cb(self.config.userdata, focused);
 +}
 +
-+pub fn resize(
-+    self: *External,
-+    grid_size: renderer.GridSize,
-+    screen_size: renderer.ScreenSize,
-+) !void {
++pub fn resize(self: *External, size: renderer.Size) !void {
 +    const cb = self.config.resize orelse return;
++    const grid_size = size.grid();
 +    cb(
 +        self.config.userdata,
 +        @intCast(grid_size.columns),
 +        @intCast(grid_size.rows),
-+        screen_size.width,
-+        screen_size.height,
++        size.cell.width,
++        size.cell.height,
 +    );
 +}
++
 +
 +pub fn queueWrite(
 +    self: *External,
@@ -257,7 +265,15 @@ index 000000000..d182c6555
 +) !void {
 +    _ = alloc;
 +    _ = td;
-+    const cb = self.config.write orelse return;
++    self.send(self.config.write, data, linefeed);
++}
++
++pub fn queueAutomaticWrite(self: *External, data: []const u8, linefeed: bool) void {
++    self.send(self.config.automatic, data, linefeed);
++}
++
++fn send(self: *External, write: ?WriteFn, data: []const u8, linefeed: bool) void {
++    const cb = write orelse return;
 +    if (!linefeed) return cb(self.config.userdata, data.ptr, data.len);
 +    var start: usize = 0;
 +    for (data, 0..) |ch, i| {
@@ -294,8 +310,103 @@ index 000000000..d182c6555
 +        _ = alloc;
 +    }
 +};
+diff --git i/src/termio/Termio.zig w/src/termio/Termio.zig
+index 49bd6e0cd..3f67de985 100644
+--- i/src/termio/Termio.zig
++++ w/src/termio/Termio.zig
+@@ -462,6 +462,16 @@ pub inline fn queueWrite(
+     try self.backend.queueWrite(self.alloc, td, data, linefeed);
+ }
+ 
++/// queueWrite for a reply the terminal made to the program, not input the user made.
++pub inline fn queueAutomaticWrite(
++    self: *Termio,
++    td: *ThreadData,
++    data: []const u8,
++    linefeed: bool,
++) !void {
++    try self.backend.queueAutomaticWrite(self.alloc, td, data, linefeed);
++}
++
+ /// Update the configuration.
+ pub fn changeConfig(self: *Termio, td: *ThreadData, config: *DerivedConfig) !void {
+     // The remainder of this function is modifying terminal state or
+@@ -537,7 +547,7 @@ pub fn resize(
+         // Resizing the pty can immediately wake the shell with SIGWINCH.
+         // Hold the same lock used by processOutput before notifying it, so
+         // its redraw cannot be parsed against the old terminal dimensions.
+-        try self.backend.resize(grid_size, size.terminal());
++        try self.backend.resize(size);
+ 
+         // Update the size of our terminal state
+         try self.terminal.resize(
+@@ -589,7 +599,7 @@ fn sizeReportLocked(self: *Termio, td: *ThreadData, style: termio.Message.SizeRe
+         report_size,
+     );
+ 
+-    try self.queueWrite(td, writer.buffered(), false);
++    try self.queueAutomaticWrite(td, writer.buffered(), false);
+ }
+ 
+ /// Reset the synchronized output mode. This is usually called by timer
+@@ -685,7 +695,7 @@ pub fn focusGained(self: *Termio, td: *ThreadData, focused: bool) !void {
+     self.renderer_state.mutex.unlock(global.io());
+ 
+     // If we have focus events enabled, we send the focus event.
+-    if (focus_event) {
++    if (focus_event and self.backend != .external) {
+         var buf: [terminalpkg.focus.max_encode_size]u8 = undefined;
+         var writer: std.Io.Writer = .fixed(&buf);
+         terminalpkg.focus.encode(&writer, if (focused) .gained else .lost) catch |err| {
+@@ -794,7 +804,7 @@ pub fn colorSchemeReportLocked(self: *Termio, td: *ThreadData, force: bool) !voi
+     var buf: [terminalpkg.device_status.max_color_scheme_report_encode_size]u8 = undefined;
+     var writer: std.Io.Writer = .fixed(&buf);
+     try terminalpkg.device_status.encodeColorSchemeReport(&writer, scheme);
+-    try self.queueWrite(td, writer.buffered(), false);
++    try self.queueAutomaticWrite(td, writer.buffered(), false);
+ }
+ 
+ /// Sends a visibility report to the pty. Unforced reports are only sent while
+@@ -818,7 +828,7 @@ pub fn visibilityReport(
+         &writer,
+         if (visible) .potentially_visible else .not_visible,
+     );
+-    try self.queueWrite(td, writer.buffered(), false);
++    try self.queueAutomaticWrite(td, writer.buffered(), false);
+ }
+ 
+ /// ThreadData is the data created and stored in the termio thread
+diff --git i/src/termio/Thread.zig w/src/termio/Thread.zig
+index 79cdf8936..1d643144c 100644
+--- i/src/termio/Thread.zig
++++ w/src/termio/Thread.zig
+@@ -364,6 +364,24 @@ fn drainMailbox(
+                     self.flags.linefeed_mode,
+                 );
+             },
++            .automatic_small => |v| try io.queueAutomaticWrite(
++                data,
++                v.data[0..v.len],
++                self.flags.linefeed_mode,
++            ),
++            .automatic_stable => |v| try io.queueAutomaticWrite(
++                data,
++                v,
++                self.flags.linefeed_mode,
++            ),
++            .automatic_alloc => |v| {
++                defer v.alloc.free(v.data);
++                try io.queueAutomaticWrite(
++                    data,
++                    v.data,
++                    self.flags.linefeed_mode,
++                );
++            },
+         }
+     }
+ 
 diff --git i/src/termio/backend.zig w/src/termio/backend.zig
-index c29009acb..14df85e3e 100644
+index c29009acb..cccb16951 100644
 --- i/src/termio/backend.zig
 +++ w/src/termio/backend.zig
 @@ -11,28 +11,34 @@ const ProcessInfo = @import("../pty.zig").ProcessInfo;
@@ -310,7 +421,7 @@ index c29009acb..14df85e3e 100644
      /// Exec uses posix exec to run a command with a pty.
      exec: termio.Exec.Config,
 +
-+    /// External takes output from the host and sends writes and resizes to it.
++    /// External takes output from the host and sends writes, replies, resizes and focus to it.
 +    external: termio.External.Config,
  };
  
@@ -349,7 +460,7 @@ index c29009acb..14df85e3e 100644
          }
      }
  
-@@ -60,6 +68,7 @@ pub const Backend = union(Kind) {
+@@ -60,16 +68,17 @@ pub const Backend = union(Kind) {
      ) !void {
          switch (self.*) {
              .exec => |*exec| try exec.focusGained(td, focused),
@@ -357,23 +468,41 @@ index c29009acb..14df85e3e 100644
          }
      }
  
-@@ -70,6 +79,7 @@ pub const Backend = union(Kind) {
+     pub fn resize(
+         self: *Backend,
+-        grid_size: renderer.GridSize,
+-        screen_size: renderer.ScreenSize,
++        size: renderer.Size,
      ) !void {
          switch (self.*) {
-             .exec => |*exec| try exec.resize(grid_size, screen_size),
-+            .external => |*external| try external.resize(grid_size, screen_size),
+-            .exec => |*exec| try exec.resize(grid_size, screen_size),
++            .exec => |*exec| try exec.resize(size.grid(), size.terminal()),
++            .external => |*external| try external.resize(size),
          }
      }
  
-@@ -82,6 +92,7 @@ pub const Backend = union(Kind) {
+@@ -82,6 +91,20 @@ pub const Backend = union(Kind) {
      ) !void {
          switch (self.*) {
              .exec => |*exec| try exec.queueWrite(alloc, td, data, linefeed),
 +            .external => |*external| try external.queueWrite(alloc, td, data, linefeed),
++        }
++    }
++
++    pub fn queueAutomaticWrite(
++        self: *Backend,
++        alloc: Allocator,
++        td: *termio.Termio.ThreadData,
++        data: []const u8,
++        linefeed: bool,
++    ) !void {
++        switch (self.*) {
++            .exec => |*exec| try exec.queueWrite(alloc, td, data, linefeed),
++            .external => |*external| external.queueAutomaticWrite(data, linefeed),
          }
      }
  
-@@ -99,6 +110,12 @@ pub const Backend = union(Kind) {
+@@ -99,6 +122,12 @@ pub const Backend = union(Kind) {
                  exit_code,
                  runtime_ms,
              ),
@@ -386,7 +515,7 @@ index c29009acb..14df85e3e 100644
          }
      }
  
-@@ -108,6 +125,7 @@ pub const Backend = union(Kind) {
+@@ -108,6 +137,7 @@ pub const Backend = union(Kind) {
      pub fn getProcessInfo(self: *Backend, comptime info: ProcessInfo) ?ProcessInfo.Type(info) {
          return switch (self.*) {
              .exec => |*exec| exec.getProcessInfo(info),
@@ -394,7 +523,7 @@ index c29009acb..14df85e3e 100644
          };
      }
  };
-@@ -115,10 +133,12 @@ pub const Backend = union(Kind) {
+@@ -115,10 +145,12 @@ pub const Backend = union(Kind) {
  /// Termio thread data. See termio.ThreadData for docs.
  pub const ThreadData = union(Kind) {
      exec: termio.Exec.ThreadData,
@@ -407,3 +536,56 @@ index c29009acb..14df85e3e 100644
          }
      }
  
+diff --git i/src/termio/message.zig w/src/termio/message.zig
+index 241687409..0142fd8de 100644
+--- i/src/termio/message.zig
++++ w/src/termio/message.zig
+@@ -97,6 +97,11 @@ pub const Message = union(enum) {
+     /// Write where the data is allocated and must be freed.
+     write_alloc: WriteReq.Alloc,
+ 
++    /// The write_* kinds for a reply the terminal made to a program's query.
++    automatic_small: WriteReq.Small,
++    automatic_stable: WriteReq.Stable,
++    automatic_alloc: WriteReq.Alloc,
++
+     /// The payload of the kitty_clipboard_grant_* messages. The
+     /// password is allocated and must be freed.
+     pub const KittyClipboardGrant = struct {
+@@ -123,7 +128,7 @@ pub const Message = union(enum) {
+                 v.ptr.deinit();
+                 v.alloc.destroy(v.ptr);
+             },
+-            .write_alloc => |v| v.alloc.free(v.data),
++            .write_alloc, .automatic_alloc => |v| v.alloc.free(v.data),
+             .kitty_clipboard_grant_read,
+             .kitty_clipboard_grant_write,
+             => |v| v.alloc.free(v.pw),
+diff --git i/src/termio/stream_handler.zig w/src/termio/stream_handler.zig
+index 0f1ee50f7..fdde43be2 100644
+--- i/src/termio/stream_handler.zig
++++ w/src/termio/stream_handler.zig
+@@ -149,7 +149,13 @@ pub const StreamHandler = struct {
+     }
+ 
+     inline fn messageWriter(self: *StreamHandler, msg: termio.Message) void {
+-        self.termio_mailbox.send(msg, self.renderer_state.mutex);
++        const automatic: termio.Message = switch (msg) {
++            .write_small => |v| .{ .automatic_small = v },
++            .write_stable => |v| .{ .automatic_stable = v },
++            .write_alloc => |v| .{ .automatic_alloc = v },
++            else => msg,
++        };
++        self.termio_mailbox.send(automatic, self.renderer_state.mutex);
+         self.termio_messaged = true;
+     }
+ 
+@@ -2012,7 +2018,7 @@ test "kitty clipboard write: oversized text replies EFBIG" {
+     const msg = response.?;
+     defer msg.deinit();
+     switch (msg) {
+-        .write_alloc => |v| try testing.expectEqualStrings(
++        .automatic_alloc => |v| try testing.expectEqualStrings(
+             "\x1B]5522;type=write:status=EFBIG:id=macos\x1B\\",
+             v.data,
+         ),

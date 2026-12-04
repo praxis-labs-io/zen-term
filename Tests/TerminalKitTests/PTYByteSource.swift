@@ -8,6 +8,10 @@ final class PTYByteSource: ExternalTerminalIO, @unchecked Sendable {
     private let process = Process()
     private let lock = NSLock()
     private var written = Data()
+    private var answered = Data()
+    private var focusChanges: [Bool] = []
+    private var cells: [(width: Int, height: Int)] = []
+    private var themes: [TerminalTheme] = []
     private var sizes: [(columns: Int, rows: Int)] = []
     private var output: GhosttyExternalIO?
     private var wakeRead: Int32 = -1
@@ -95,6 +99,11 @@ final class PTYByteSource: ExternalTerminalIO, @unchecked Sendable {
         return sizes
     }
 
+    var answers: Data { lock.withLock { answered } }
+    var focuses: [Bool] { lock.withLock { focusChanges } }
+    var cellSizes: [(width: Int, height: Int)] { lock.withLock { cells } }
+    var themesSeen: [TerminalTheme] { lock.withLock { themes } }
+
     func surfaceWrote(_ bytes: Data) {
         lock.lock()
         written.append(bytes)
@@ -102,9 +111,23 @@ final class PTYByteSource: ExternalTerminalIO, @unchecked Sendable {
         bytes.withUnsafeBytes { _ = write(master, $0.baseAddress, $0.count) }
     }
 
-    func surfaceResized(columns: Int, rows: Int) {
+    func surfaceAnswered(_ bytes: Data) {
+        lock.withLock { answered.append(bytes) }
+        bytes.withUnsafeBytes { _ = write(master, $0.baseAddress, $0.count) }
+    }
+
+    func surfaceFocused(_ focused: Bool) {
+        lock.withLock { focusChanges.append(focused) }
+    }
+
+    func surfaceThemed(_ theme: TerminalTheme) {
+        lock.withLock { themes.append(theme) }
+    }
+
+    func surfaceResized(columns: Int, rows: Int, cellWidth: Int, cellHeight: Int) {
         lock.lock()
         sizes.append((columns, rows))
+        cells.append((cellWidth, cellHeight))
         lock.unlock()
         var size = winsize(ws_row: UInt16(rows), ws_col: UInt16(columns), ws_xpixel: 0, ws_ypixel: 0)
         _ = ioctl(master, TIOCSWINSZ, &size)

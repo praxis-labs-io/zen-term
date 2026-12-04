@@ -69,6 +69,25 @@ public final class ServerAttachment: @unchecked Sendable {
         }
     }
 
+    /// Sends the viewer's reply to one of the program's queries, apart from keystrokes. Dropped while the
+    /// connection is down: the server answers queries itself while no viewer is attached.
+    public func answer(_ bytes: Data) {
+        guard !bytes.isEmpty, lock.withLock({ !isOver }) else { return }
+        writes.async { [self] in
+            guard let channel else { return }
+            connection?.send(ServerFrame(channel: channel, kind: .automaticInput, payload: bytes))
+        }
+    }
+
+    /// Tells the server the viewer gained or lost focus. Dropped while the connection is down.
+    public func focus(_ focused: Bool) {
+        guard lock.withLock({ !isOver }) else { return }
+        writes.async { [self] in
+            guard let channel else { return }
+            connection?.send(ServerFrame(channel: channel, kind: .focus, payload: Data([focused ? 1 : 0])))
+        }
+    }
+
     /// Tells the server the viewer's colors and cell size, which it answers the program's queries with.
     public func report(_ display: ViewerDisplay) {
         lock.withLock { facts = display }
