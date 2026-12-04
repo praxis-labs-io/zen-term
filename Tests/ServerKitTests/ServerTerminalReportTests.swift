@@ -13,6 +13,7 @@ final class ServerTerminalReportTests: ServedSurfaceTestCase {
             secret) stty -echo ;;
             open) stty echo ;;
             exit*) exit ${line#exit } ;;
+            die) kill -9 $$ ;;
           esac
         done
         """
@@ -30,6 +31,20 @@ final class ServerTerminalReportTests: ServedSurfaceTestCase {
         XCTAssertTrue(exited, "the program's exit never reached the surface")
         XCTAssertEqual(spy.exits, [7])
         XCTAssertNil(surface.foregroundProcessGroupID, "an ended terminal still reports a foreground")
+    }
+
+    @MainActor
+    func test_aProgramASignalEnds_neverReportsExitZero() async throws {
+        let spy = ExitSpy()
+        let (surface, grid) = try await served(Self.prompt, delegate: spy)
+        let ready = await awaitLine(grid) { $0 == "READY" }
+        XCTAssertNotNil(ready, "\(screen(grid))")
+
+        type("die", into: surface)
+
+        let exited = await waitFor { !spy.exits.isEmpty }
+        XCTAssertTrue(exited, "the program's death never reached the surface")
+        XCTAssertEqual(spy.exits, [nil])
     }
 
     @MainActor
