@@ -30,6 +30,7 @@ enum CommandCatalog {
         case .fillScreen: return window("Fill Screen", glyph, chord)
         case .toggleSidebar: return window("Toggle Sidebar", glyph, chord)
         case .focusSidebar: return window("Focus Sidebar", glyph, chord)
+        case .peekSidebar: return window("Peek Sidebar", glyph, chord)
         case .closePane: return pane("Close Pane", glyph, chord)
         case .closeTab: return tab("Close Tab", glyph, chord)
         case .closeWindow: return window("Close Window", glyph, chord)
@@ -133,7 +134,7 @@ enum CommandCatalog {
         ]
         chords += ToolFloatCatalog.all.map { .toggleToolFloat($0.id) }
         chords += [.newTool]
-        chords += [.fillScreen, .toggleSidebar, .focusSidebar, .closeWindow]
+        chords += [.fillScreen, .toggleSidebar, .focusSidebar, .peekSidebar, .closeWindow]
         chords += [
             .openSettings, .reloadConfig, .checkForUpdates,
             .increaseFontSize, .decreaseFontSize, .resetFontSize,

@@ -28,6 +28,7 @@ final class KeyInterceptor {
         case fillScreen
         case toggleSidebar
         case focusSidebar
+        case peekSidebar
         case toggleToolFloat(String)
         case toggleRepoPicker
         case newWorkspace

@@ -396,6 +396,10 @@
 #   rename_tab          (no default binding; double-click a tab, or use the palette)
 #   toggle_sidebar  toggle_bottom_drawer  toggle_right_drawer  toggle_focus_mode  fill_screen
 #   focus_sidebar       (no default binding; ⌘⌥← past the leftmost pane gets there too)
+#   peek_sidebar        (shows a collapsed sidebar over the panes, as resting at the left
+#                        edge does, and leaves the keyboard in the pane. Press again or
+#                        click outside it to put it away. While the sidebar is docked or
+#                        a float is open, the shortcut goes to the program in front)
 #   toggle_scroll_mode  toggle_search
 #   scroll_to_top  scroll_to_bottom  scroll_page_up  scroll_page_down
 #   jump_to_previous_prompt  jump_to_next_prompt  scroll_to_selection
@@ -454,6 +458,7 @@
 # keybind = move_tab_right=cmd+opt+]
 # keybind = select_tab_1=cmd+1                    # … through select_tab_9=cmd+9
 # keybind = toggle_sidebar=cmd+ctrl+s            # dock or collapse the workspace sidebar
+# keybind = peek_sidebar=cmd+s                   # show a collapsed sidebar without docking it
 # keybind = toggle_bottom_drawer=cmd+b
 # keybind = toggle_right_drawer=cmd+\
 # keybind = toggle_float:scratch=cmd+;           # the built-in scratch shell

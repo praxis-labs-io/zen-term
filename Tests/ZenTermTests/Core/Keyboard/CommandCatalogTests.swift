@@ -81,7 +81,7 @@ final class CommandCatalogTests: XCTestCase {
                 "Clear Screen", "Paste Selection", "Write Screen to File",
                 "Write Screen to File, Copy Path", "Write Screen to File and Open",
                 "New Tool Float…",
-                "Fill Screen", "Toggle Sidebar", "Focus Sidebar", "Close Window",
+                "Fill Screen", "Toggle Sidebar", "Focus Sidebar", "Peek Sidebar", "Close Window",
                 "Settings…", "Reload Config", "Check for Updates",
                 "Increase Font Size", "Decrease Font Size", "Reset Font Size",
                 "Dismiss Notice", "Dismiss All Notices", "Report an Issue…",
