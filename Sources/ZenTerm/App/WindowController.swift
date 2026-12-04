@@ -3252,10 +3252,8 @@ final class WindowController: NSObject {
     func adoptScratch(_ address: String, forTab key: UUID) -> Bool {
         guard let id = allTabIDs.first(where: { controller($0)?.key == key }), let workspace = workspace(of: id)
         else { return false }
-        let area = floatArea.frame.size
         floats.adoptScratch(
             in: id, cwd: controller(id)?.sessionCWD,
-            size: area.width > 0 && area.height > 0 ? ToolFloatController.paneContentSize(in: area) : nil,
             backingScale: window.backingScaleFactor,
             start: surfaceStart(
                 over: workspace.connection, labels: Self.scratchLabels(tab: key, in: workspace), reattaching: address))

@@ -160,7 +160,8 @@ public final class TerminalServer {
     private func launched(
         _ address: String, in link: ServerTerminalLink, config: TerminalSurfaceConfig, isReattach: Bool
     ) {
-        guard links[link.key] === link, let surface = link.surface else {
+        guard links[link.key] === link, let surface = link.surface, !surface.isTerminated else {
+            forget(link)
             return end(address)
         }
         link.address = address

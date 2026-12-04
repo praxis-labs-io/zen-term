@@ -540,6 +540,22 @@ final class ServerTerminalWindowTests: WindowTestCase {
         await eventually("the adopted Scratch terminal to end") { try await !self.probe.terminal(address).isLive }
     }
 
+    // Terminating a surface reads `NSApp`, which no window has made yet in this test.
+    func test_aSurfaceClosedBeforeItsReattachLands_endsItsTerminal() async throws {
+        _ = NSApplication.shared
+        try await probe.connect()
+        let running = try await probe.run(
+            TerminalRunRequest(argv: ["/bin/sleep", "300"], cwd: root.scratch.path, labels: [:]))
+        let surface = GhosttySurface()
+
+        server.reattach(surface, to: running.address, ShellLaunch.shell(cwd: nil), labels: [:])
+        surface.terminate()
+
+        await eventually("the closed surface's terminal to end") {
+            try await !self.probe.terminal(running.address).isLive
+        }
+    }
+
     func test_aSecondInstanceOfTheFlavor_startsItsOwnShells_andLeavesTheFirstOnesTerminalsAlone() async throws {
         let first = try launch(server)
         await eventually("the launch window") { !first.windowsForTesting.isEmpty }

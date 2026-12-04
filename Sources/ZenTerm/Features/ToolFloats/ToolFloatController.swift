@@ -299,14 +299,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
                 if control == .minimize { self?.close() } else { self?.onHeaderClose?() }
             })
         header.isActive = true
-        let overlay = SurfaceFloatOverlay(
-            content: surface.view,
-            widthFraction: card.widthFraction,
-            heightFraction: card.heightFraction,
-            contentInset: ChromeMetrics.Spacing.s10,
-            cornerRadius: ChromeMetrics.Radius.surface,
-            header: header,
-            onDismiss: { [weak self] in self?.close() })
+        let overlay = makeOverlay(card, content: surface.view, header: header)
         overlay.backgroundOverride = surface.backgroundOverride
         presentOverlay(overlay)
         activeFloat = (spec, surface, overlay, tab)
@@ -385,9 +378,35 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         }
     }
 
+    private func makeOverlay(_ card: ToolFloat, content: NSView, header: PaneHeader) -> SurfaceFloatOverlay {
+        SurfaceFloatOverlay(
+            content: content,
+            widthFraction: card.widthFraction,
+            heightFraction: card.heightFraction,
+            contentInset: ChromeMetrics.Spacing.s10,
+            cornerRadius: ChromeMetrics.Radius.surface,
+            header: header,
+            onDismiss: { [weak self] in self?.close() })
+    }
+
+    // Lays a card out rather than computing it: the card's edges round to the backing scale, which moves a row.
+    private func contentSize(of card: ToolFloat) -> NSSize {
+        let placeholder = NSView()
+        let header = PaneHeader(
+            content: PaneHeader.Content(process: .shell, name: "", path: nil), controls: [], onControl: { _ in })
+        let overlay = makeOverlay(card, content: placeholder, header: header)
+        presentOverlay(overlay)
+        overlay.superview?.layoutSubtreeIfNeeded()
+        defer { overlay.removeFromSuperview() }
+        return placeholder.frame.size
+    }
+
     // Starts hidden, sized to the card it shows in, so its first attach and its first show agree on the grid.
-    func adoptScratch(in tab: TabID, cwd: URL?, size: NSSize?, backingScale: CGFloat, start: @escaping SurfaceStart) {
-        let surface = spawn(.scratch, cwd: cwd, tab: tab, size: size, backingScale: backingScale, start: start)
+    func adoptScratch(in tab: TabID, cwd: URL?, backingScale: CGFloat, start: @escaping SurfaceStart) {
+        let size = contentSize(of: .scratch)
+        let surface = spawn(
+            .scratch, cwd: cwd, tab: tab, size: size.width > 0 && size.height > 0 ? size : nil,
+            backingScale: backingScale, start: start)
         liveFloats[registryKey(ToolFloat.scratch.id, in: tab)] = (surface, nil, .scratch, tab)
         onStateChanged?()
     }
