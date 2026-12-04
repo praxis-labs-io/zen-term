@@ -1,0 +1,45 @@
+# Saves build-input caches on a branch that open PRs target, so those PRs restore them.
+name: Build Caches
+
+on:
+  push:
+    branches-ignore: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-caches-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pr-base:
+    name: Find PRs Into Branch
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      targeted: ${{ steps.prs.outputs.targeted }}
+    steps:
+      - id: prs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          count=$(gh pr list --repo "$GITHUB_REPOSITORY" --base "$BRANCH" --state open --limit 1 --json number --jq length)
+          echo "open PRs into $BRANCH: $count"
+          echo "targeted=$([ "$count" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  warm:
+    name: Warm Build Caches
+    needs: pr-base
+    if: needs.pr-base.outputs.targeted == 'true'
+    # The same runner image as ci.yml, so the cache keys' runner.os and the built artifacts match.
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build inputs
+        uses: ./.github/actions/build-inputs
+        with:
+          save: true

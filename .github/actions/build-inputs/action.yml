@@ -1,0 +1,46 @@
+name: Build inputs
+description: Restore the gitignored artifacts `swift build` needs, build them on a cache miss, and save them when asked.
+
+inputs:
+  save:
+    description: Save the artifacts after a cache miss. Only pushes save, because a PR's caches are scoped to that PR.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # The GhosttyKit binaryTarget is linked unconditionally, so `swift build`
+    # needs the xcframework, and the staged runtime resources are a declared SwiftPM
+    # resource. Both are gitignored and built from the pinned vendor/ghostty
+    # submodule, the same model as ghostty's own CI. The key is the ghostty pin and
+    # build inputs, so only a change to them triggers the slow Zig/Metal rebuild.
+    - name: Resolve ghostty pin
+      id: pin
+      shell: bash
+      run: echo "sha=$(git rev-parse HEAD:vendor/ghostty)" >> "$GITHUB_OUTPUT"
+
+    - name: Restore GhosttyKit artifacts
+      id: ghosttykit
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          Frameworks/GhosttyKit.xcframework
+          Sources/TerminalKit/Resources/ghostty-resources
+        key: ghosttykit-${{ runner.os }}-${{ steps.pin.outputs.sha }}-${{ hashFiles('bin/build-ghosttykit', 'patches/ghostty-*.patch') }}
+
+    - name: Build GhosttyKit (cache miss only)
+      if: steps.ghosttykit.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        echo "selected: $(xcode-select -p), SDK $(xcrun --sdk macosx --show-sdk-version)"
+        xcodebuild -downloadComponent MetalToolchain
+        bin/build-ghosttykit
+
+    - name: Save GhosttyKit artifacts
+      if: inputs.save == 'true' && steps.ghosttykit.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          Frameworks/GhosttyKit.xcframework
+          Sources/TerminalKit/Resources/ghostty-resources
+        key: ${{ steps.ghosttykit.outputs.cache-primary-key }}

@@ -5,9 +5,8 @@ on:
   # plus pushes to a non-draft PR. See the per-job `if` guard below.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  # Every branch, so a branch that open PRs target can save caches those PRs restore.
   push:
-    branches: ['**']
+    branches: [main]
 
 # The workflow reads the repo and nothing else. Spelled out rather than inherited so a
 # fork PR, which runs with the base repo's default token scope, cannot be handed write.
@@ -20,37 +19,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  pr-base:
-    name: Find PRs Into Branch
-    if: github.event_name == 'push' && github.ref != 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read
-    outputs:
-      targeted: ${{ steps.prs.outputs.targeted }}
-    steps:
-      - id: prs
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ github.ref_name }}
-        run: |
-          count=$(gh pr list --repo "$GITHUB_REPOSITORY" --base "$BRANCH" --state open --limit 1 --json number --jq length)
-          echo "open PRs into $BRANCH: $count"
-          echo "targeted=$([ "$count" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-
-  # A branch push's jobs take names no PR job has, so a PR's checks never list a skipped duplicate.
   build-test:
-    name: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' && 'Warm Build Caches' || 'Build & Test' }}
-    needs: pr-base
-    # Skip draft PRs. On a push to a branch other than main, run only when an open PR targets
-    # it, and then only to save the build-input caches. !cancelled() lets a skipped pr-base pass.
-    if: >-
-      !cancelled() && (
-        (github.event_name == 'pull_request' && github.event.pull_request.draft == false)
-        || github.ref == 'refs/heads/main'
-        || needs.pr-base.outputs.targeted == 'true')
-    env:
-      CACHES_ONLY: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' }}
+    name: Build & Test
+    # Skip draft PRs; run on pushes to main and once a PR is ready for review.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # macos-26 ships Xcode 26 / Swift 6.2 — matches the toolchain the code is
     # formatted and developed against, so swift-format can't drift vs local.
     runs-on: macos-26
@@ -63,45 +35,15 @@ jobs:
       - name: Toolchain
         run: swift --version
 
-      # The GhosttyKit binaryTarget is linked unconditionally, so `swift build`
-      # needs the xcframework — and the staged runtime resources are a declared SwiftPM
-      # resource. Both are gitignored and built from the pinned vendor/ghostty
-      # submodule — same model as ghostty's own CI. Cache the built artifacts keyed on
-      # the ghostty pin + build script, so only a ghostty bump triggers the slow
-      # Zig/Metal rebuild; every other run restores them in seconds.
-      - name: Resolve ghostty pin
-        id: pin
-        run: echo "sha=$(git rev-parse HEAD:vendor/ghostty)" >> "$GITHUB_OUTPUT"
-
-      # Only pushes save caches, because a PR's caches are scoped to that PR, and a PR restores
-      # its base branch's. SwiftPM saves on main only: its large entries would fill the 10 GB quota.
-      - name: Restore GhosttyKit artifacts
-        id: ghosttykit
-        uses: actions/cache/restore@v4
+      # A PR restores the caches its base branch saved. Branches other than main save
+      # theirs in build-caches.yml. SwiftPM saves on main only, so its large entries don't
+      # fill the repo's 10 GB quota.
+      - name: Build inputs
+        uses: ./.github/actions/build-inputs
         with:
-          path: |
-            Frameworks/GhosttyKit.xcframework
-            Sources/TerminalKit/Resources/ghostty-resources
-          key: ghosttykit-${{ runner.os }}-${{ steps.pin.outputs.sha }}-${{ hashFiles('bin/build-ghosttykit', 'patches/ghostty-*.patch') }}
-
-      - name: Build GhosttyKit (cache miss only)
-        if: steps.ghosttykit.outputs.cache-hit != 'true'
-        run: |
-          echo "selected: $(xcode-select -p), SDK $(xcrun --sdk macosx --show-sdk-version)"
-          xcodebuild -downloadComponent MetalToolchain
-          bin/build-ghosttykit
-
-      - name: Save GhosttyKit artifacts
-        if: github.event_name == 'push' && steps.ghosttykit.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            Frameworks/GhosttyKit.xcframework
-            Sources/TerminalKit/Resources/ghostty-resources
-          key: ${{ steps.ghosttykit.outputs.cache-primary-key }}
+          save: ${{ github.event_name == 'push' }}
 
       - name: Restore SwiftPM
-        if: env.CACHES_ONLY != 'true'
         id: spm
         uses: actions/cache/restore@v4
         with:
@@ -110,24 +52,22 @@ jobs:
           restore-keys: spm-${{ runner.os }}-
 
       - name: Build
-        if: env.CACHES_ONLY != 'true'
         run: swift build
 
       - name: Test
-        if: env.CACHES_ONLY != 'true'
         timeout-minutes: 15
         run: swift test
 
       - name: Save SwiftPM
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && steps.spm.outputs.cache-hit != 'true'
+        if: github.event_name == 'push' && steps.spm.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: .build
           key: ${{ steps.spm.outputs.cache-primary-key }}
 
   lint:
-    name: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' && 'Lint on PRs and main' || 'Lint' }}
-    if: (github.event_name == 'pull_request' && github.event.pull_request.draft == false) || github.ref == 'refs/heads/main'
+    name: Lint
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
