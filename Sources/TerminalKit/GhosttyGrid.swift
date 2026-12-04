@@ -24,6 +24,8 @@ final class GhosttyGrid: TerminalGrid {
 
     var rowCount: Int { state.map { Int($0.total_rows) } ?? 0 }
 
+    var size: (columns: Int, rows: Int)? { state.map { (Int($0.columns), Int($0.rows)) } }
+
     var viewportTop: Int { state.map { Int($0.viewport_top) } ?? 0 }
 
     var screenTop: Int { state.map { max(Int($0.total_rows) - Int($0.rows), 0) } ?? 0 }

@@ -58,6 +58,12 @@ public final class GhosttySurface: NSObject, TerminalSurface {
         return liveGrid
     }
 
+    // Nil until the view has laid out, so a never-shown surface's provisional grid is never taken for its size.
+    var laidOutGridSize: (columns: Int, rows: Int)? {
+        guard surfacePtr != nil, hostView.hasPushedSize else { return nil }
+        return liveGrid.size
+    }
+
     private var liveGrid: GhosttyGrid {
         if let ghosttyGrid { return ghosttyGrid }
         let grid = GhosttyGrid(surface: self)

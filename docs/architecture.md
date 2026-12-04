@@ -1258,8 +1258,9 @@ terminals, never the protocol.
   so a server that cannot run it leaves the pane to start directly. The server reflows the
   screen to the attach size and paints it with hard line breaks, so an attach at any other
   size splits every wider line for good. The attach waits for the surface's first laid-out
-  size, at most 100 ms, then falls back to the terminal's recorded size, never the surface's
-  provisional one. A pane resized while its attach is in flight drops that paint and attaches
+  size, at most 100 ms. Then it takes the surface's grid once its view has laid out, since a view
+  laid out at the birth size gets no resize, else the terminal's recorded size, never the
+  surface's provisional one. A pane resized while its attach is in flight drops that paint and attaches
   again at the new size. A program that ends before its pane attaches shows the text it left,
   and its pane answers with the program's exit code. The run request sends the
   app's whole environment as `inherited`, with `ShellIntegrationLaunch`'s variables and the

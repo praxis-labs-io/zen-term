@@ -74,6 +74,9 @@ final class GhosttyHostView: NSView {
 
     private(set) var lastPushedFrameForTesting: NSSize?
 
+    // A view laid out at the surface's birth size pushes it unchanged, and libghostty then reports no resize.
+    private(set) var hasPushedSize = false
+
     // Coalesced to the turn's end: a narrow intermediate frame rewraps scrollback that libghostty then evicts.
     private func scheduleSizePush() {
         guard !hasPendingSizePush else { return }
@@ -97,6 +100,7 @@ final class GhosttyHostView: NSView {
         lastPushedFrameForTesting = bounds.size
         guard let backing = backingSize, backing.width >= 1, backing.height >= 1 else { return }
         guard let surfacePtr else { return }
+        hasPushedSize = true
         ghostty_surface_set_size(surfacePtr, UInt32(backing.width), UInt32(backing.height))
     }
 

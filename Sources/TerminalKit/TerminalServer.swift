@@ -190,7 +190,7 @@ public final class TerminalServer {
     // A link that drops between run and attach reconnects within the connection's backoff, so attach retries across it.
     private static let attachRetryDelays: [TimeInterval] = [0.25, 0.5, 1, 2, 4]
 
-    // A surface reports its laid-out size about 25 ms after birth; one that never does attaches at the recorded size.
+    // A surface reports its laid-out size about 25 ms after birth; past this it falls back to a size it can trust.
     private static let layoutWait: TimeInterval = 0.1
 
     // The server paints at the attach size with hard line breaks, so an attach at any other size splits wider lines.
@@ -200,7 +200,7 @@ public final class TerminalServer {
         await link.awaitLaidOutSize(within: Self.layoutWait)
         var delays = Self.attachRetryDelays[...]
         while true {
-            let size = link.size ?? recorded ?? (80, 24)
+            let size = link.size ?? link.surface?.laidOutGridSize ?? recorded ?? (80, 24)
             let attempt = link.beginAttempt()
             let onEvent: @Sendable (ServerAttachment.Event) -> Void = { [weak link] event in
                 link?.receive(event, from: attempt)
