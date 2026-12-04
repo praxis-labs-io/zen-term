@@ -85,7 +85,6 @@ public final class TerminalServer {
         links[ObjectIdentifier(surface)] != nil
     }
 
-
     /// The address of the server terminal `surface` shows, once it runs.
     public func address(of surface: TerminalSurface) -> String? {
         links[ObjectIdentifier(surface)]?.address
