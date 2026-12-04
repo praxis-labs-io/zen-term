@@ -1,0 +1,40 @@
+name: Diag
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  diag:
+    name: Diag ${{ matrix.variant }}
+    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: solo
+            filter: '^ZenTermTests\.(HoverUnderRestingPointerTests|ControlWorkspaceTabTests)/'
+          - variant: g1
+            filter: '^ZenTermTests\.(AccentColorConfigTests|AcknowledgementsTests|AddSSHHostOverlayTests|AgentBannerClearingTests|AgentFamiliesTests|AgentFocusTests|AgentIdentificationTests|AgentNestingTests|AgentNotificationTests|AgentNotifierGateTests|AgentPasteTests|AgentPickerTests|AgentProgramStatusTests|AgentRosterTests|AgentRulesKeyTests|AgentStateEngineTests|AgentStateTrackerTests|AgentTitleRoutingTests|AgentWorkingStateTests|AppButtonTests|AppConfigTests|AppUpdateTests|ArrowKeysOverRestingPointerTests|AttentionCenterTests|AttentionCenterWindowTests|AttentionStoreBlockedCountTests|AttentionStoreTests|BackendShadowSweepTests|BackendShadowTests|BackgroundTabTests|BalancedLabelTests|BranchFieldTests|BrandMarkTests|BulletLabelTests|CarryPickerTests|CheckboxDropdownTests|ChordTests|ChromeScrollerTests|ChromeTextViewEscapeTests|ChromeThemeDeriverTests|ClaudeSetupOfferTests|HoverUnderRestingPointerTests|ControlWorkspaceTabTests)/'
+          - variant: g2
+            filter: '^ZenTermTests\.(CloseCommandTests|CloseConfirmCardTests|CollapsedUpdateButtonTests|CollapsedWorkspacePickerTests|CommandCatalogTests|ConfigApplierDiagnosticFilterTests|ConfigApplierDifferentialTests|ConfigChangeTests|ConfigDiagnosticToastTests|ConfigFanOutDifferentialTests|HoverUnderRestingPointerTests|ControlWorkspaceTabTests)/'
+          - variant: g3
+            filter: '^ZenTermTests\.(ConfigLoaderTests|ConfigTextTests|ConfigWriterTests|ConfirmCardTests|ConstraintConflictProbeTests|ControlActionTests|ControlAwakeTests|ControlChildrenWaitTests|ControlHelperNoteTests|ControlInterruptSignalTests|ControlListingTests|ControlPaneRunTests|ControlPaneSendTests|ControlPaneTests|ControlPaneWaitTests|HoverUnderRestingPointerTests|ControlWorkspaceTabTests)/'
+          - variant: g4
+            filter: '^ZenTermTests\.(ControlRefusalTests|ControlSSHHostTests|ControlServerTests|ControlViewTests|ControlWorkspaceTabTests|ControlWorktreeTests|DevAppIconTests|DiagnosticsBundleBuilderTests|DirectoryPickerFieldTests|DismissGateTests|DraftEditTests|DrawerAttentionTests|DrawerSlideSizeSyncTests|DropdownTests|EdgeFadeTests|EditMenuRoutingTests|HoverUnderRestingPointerTests|ControlWorkspaceTabTests)/'
+          - variant: g5
+            filter: '^ZenTermTests\.(FieldChromeTests|FindFieldInteractionTests|FloatAttentionTests|FloatBackgroundOverrideTests|FloatModeInteractionTests|FloatPaneTests|FloatShadowTests|FocusModeChordTests|FocusedCWDTests|FontSizePropagationTests|FooterGapTests|ForegroundGroupTests|FormCardHeightTests|FormErrorLabelTests|FuzzyMatchTests|GalleryButtonsTests|GallerySamplesTests|GallerySeamTests|GalleryThemeTests|GeneralConfigParserTests|GhosttyThemeParserTests|GitChurnTests|GitCommandTests|GitRepoStatusTests|GitRepoTests|GitStatusCategoryTests|HiddenFieldBoxTests|HintFooterTests|HostAgentTests|HostConnectEditHostTests|HostConnectInteractionTests|HostConnectLoginTests|HostConnectTimingTests|HostEmblemMotionTests|HostSignatureTests|HostWindowTests|HoverCardPlacementTests|HoverUnderRestingPointerTests|ControlWorkspaceTabTests)/'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/build-inputs
+        with:
+          save: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: .build
+          key: spm-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
+          restore-keys: spm-${{ runner.os }}-
+      - run: swift build --build-tests
+      - run: swift test --skip-build --filter '${{ matrix.filter }}' 2>&1 | grep -E "error: |Executed [0-9]+ tests" 
