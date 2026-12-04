@@ -7,6 +7,10 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     weak var surface: GhosttySurface?
     private weak var server: TerminalServer?
     private let lock = NSLock()
+    // Held while output reaches the surface, so a bind's held paint goes in before any later output.
+    private let feeding = NSLock()
+    // Parsing a paint of 10,000 lines takes longer than a frame, so held output reaches the surface off main.
+    private let draining = DispatchQueue(label: "zenterm.server.link.draining")
     private var attachment: ServerAttachment?
     private var unsent = Data()
     private var lastSize: (columns: Int, rows: Int)?
@@ -14,6 +18,10 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     private var lastDisplay = ViewerDisplay()
     private var output: GhosttyExternalIO?
     private var isEnded = false
+    private var sizeWaiters: [CheckedContinuation<Void, Never>] = []
+    private var attempt = 0
+    private var heldOutput = Data()
+    private var isDraining = false
 
     @MainActor var address: String?
 
@@ -30,25 +38,91 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
 
     var size: (columns: Int, rows: Int)? { lock.withLock { lastSize } }
 
+    enum Binding { case bound, ended, resized }
+
+    // A surface is born at a provisional size, and an attach at it reflows the screen narrower for good.
+    func awaitLaidOutSize(within timeout: TimeInterval) async {
+        await withCheckedContinuation { (waiter: CheckedContinuation<Void, Never>) in
+            let isReady = lock.withLock {
+                guard lastSize == nil, !isEnded else { return true }
+                sizeWaiters.append(waiter)
+                return false
+            }
+            if isReady { return waiter.resume() }
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { [weak self] in self?.releaseSizeWaiters() }
+        }
+    }
+
+    private func releaseSizeWaiters() {
+        let waiters = lock.withLock {
+            defer { sizeWaiters = [] }
+            return sizeWaiters
+        }
+        waiters.forEach { $0.resume() }
+    }
+
     var display: ViewerDisplay? { lock.withLock { lastDisplay == ViewerDisplay() ? nil : lastDisplay } }
 
-    func bind(_ attachment: ServerAttachment) -> Bool {
+    // Each attach is an attempt, and only the current attempt's output reaches the surface.
+    func beginAttempt() -> Int {
         lock.withLock {
-            guard !isEnded else { return false }
+            attempt += 1
+            heldOutput = Data()
+            return attempt
+        }
+    }
+
+    // A pane resized while its attach was in flight was painted at the old size: that attempt's output is dropped.
+    func bind(_ attachment: ServerAttachment, attachedAt size: (columns: Int, rows: Int), attempt: Int) -> Binding {
+        let binding: Binding = lock.withLock {
+            guard !isEnded, attempt == self.attempt else { return .ended }
+            if let lastSize, lastSize != size {
+                self.attempt += 1
+                heldOutput = Data()
+                return .resized
+            }
             self.attachment = attachment
-            if let lastSize { attachment.resize(columns: lastSize.columns, rows: lastSize.rows) }
             if lastDisplay != ViewerDisplay() { attachment.report(lastDisplay) }
             if let lastFocus { attachment.focus(lastFocus) }
             if !unsent.isEmpty { attachment.write(unsent) }
             unsent = Data()
             lastFocus = nil
-            return true
+            isDraining = true
+            return .bound
         }
+        if binding == .bound { draining.async { [self] in feedHeldOutput() } }
+        return binding
+    }
+
+    // Off main and behind any held output, since a long text parses slower than a frame.
+    func show(_ text: Data) async {
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            draining.async { [self] in
+                feeding.lock()
+                defer { feeding.unlock() }
+                feed?.feed(text)
+                done.resume()
+            }
+        }
+    }
+
+    private func feedHeldOutput() {
+        feeding.lock()
+        defer { feeding.unlock() }
+        let (held, target): (Data, GhosttyExternalIO?) = lock.withLock {
+            defer {
+                heldOutput = Data()
+                isDraining = false
+            }
+            return (heldOutput, output)
+        }
+        if !held.isEmpty { target?.feed(held) }
     }
 
     @discardableResult
     func end() -> ServerAttachment? {
-        lock.withLock {
+        defer { releaseSizeWaiters() }
+        return lock.withLock {
             isEnded = true
             output = nil
             defer { attachment = nil }
@@ -56,13 +130,25 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
         }
     }
 
-    func receive(_ event: ServerAttachment.Event) {
+    func receive(_ event: ServerAttachment.Event, from attempt: Int) {
         switch event {
         case .output(let bytes):
-            feed?.feed(bytes)
+            feeding.lock()
+            defer { feeding.unlock() }
+            let target: GhosttyExternalIO? = lock.withLock {
+                guard attempt == self.attempt, !isEnded else { return nil }
+                guard attachment != nil, !isDraining else {
+                    heldOutput.append(bytes)
+                    return nil
+                }
+                return output
+            }
+            target?.feed(bytes)
         case .reattached:
             break
         case .ended(let ending):
+            guard lock.withLock({ attempt == self.attempt }) else { return }
+            feedHeldOutput()
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 MainActor.assumeIsolated { self.server?.ended(self, ending) }
@@ -90,6 +176,7 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
             lastSize = (columns, rows)
             return attachment
         }
+        releaseSizeWaiters()
         target?.resize(columns: columns, rows: rows)
         updateDisplay {
             $0.cellWidth = cellWidth

@@ -158,11 +158,14 @@ extension PaneFloats: TerminalSurfaceDelegate {
         onSurfaceExited?(s)
         guard exitHold.closesOnExit(token) else { return close(token: token) }
         let lastLines = s.text(lastLines: LaunchedExitHold<Int>.tailLines)
-        RunOutput.save(s, token: token) { [weak self] in self?.exited(token, lastLines: lastLines, outputFile: $0) }
+        let exitCode = code.map(Int.init)
+        RunOutput.save(s, token: token) { [weak self] in
+            self?.exited(token, exitCode: exitCode, lastLines: lastLines, outputFile: $0)
+        }
     }
 
-    private func exited(_ token: Int, lastLines: String?, outputFile: URL?) {
-        exitHold.recordExit(token, lastLines: lastLines, outputFile: outputFile)
+    private func exited(_ token: Int, exitCode: Int?, lastLines: String?, outputFile: URL?) {
+        exitHold.recordExit(token, exitCode: exitCode, lastLines: lastLines, outputFile: outputFile)
         if exitHold.hasMark(token) { return closeExited(token) }
         DispatchQueue.main.asyncAfter(deadline: .now() + LaunchedExitHold<Int>.markGrace) { [weak self] in
             self?.closeExited(token)

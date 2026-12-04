@@ -90,6 +90,12 @@ public final class ServerConnection: @unchecked Sendable {
         try await call("terminal.get", ["terminal": address], as: ServerTerminal.self)
     }
 
+    /// The terminal's screen and up to `lines` of history above it as plain text, also after its program ended.
+    public func read(_ address: String, lines: Int) async throws -> String {
+        struct Read: Decodable { let text: String }
+        return try await call("terminal.read", ["terminal": address, "lines": lines], as: Read.self).text
+    }
+
     /// Ends the terminal's program (hangup, then terminate, then kill) and returns its final record.
     public func kill(_ address: String) async throws -> ServerTerminal {
         try await call("terminal.kill", ["terminal": address], as: ServerTerminal.self)
@@ -494,12 +500,7 @@ public final class ServerConnection: @unchecked Sendable {
 
     private func endRefused(_ attachment: ServerAttachment, _ kind: String) async {
         let record = try? await terminal(attachment.address)
-        let ending =
-            record.flatMap {
-                $0.isLive ? nil : TerminalEnding(reason: $0.reason ?? kind, exitCode: $0.exitCode, signal: $0.signal)
-            }
-            ?? TerminalEnding(reason: kind)
-        end(attachment, ending)
+        end(attachment, record?.ending(or: kind) ?? TerminalEnding(reason: kind))
     }
 
     private func end(_ attachment: ServerAttachment, _ ending: TerminalEnding) {

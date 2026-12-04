@@ -401,7 +401,9 @@ connection before it stops the server.** zen-server detaches its core through la
 outlives the test process, and a connection still open when the server stops starts a new one.
 `TestServerRoot.terminalServer()` makes every `TerminalServer` its `end()` closes. Each root's
 `owner` file names its test process and server binary, and the first root a run makes sweeps the
-roots of dead owners, so a cancelled run is cleaned up by the next one.
+roots of dead owners, so a cancelled run is cleaned up by the next one. A server shell inherits the test
+process's environment, so a suite that runs zsh points `ZDOTDIR` at a folder of its own, or
+the shell reads the developer's `.zshrc`.
 
 **`WindowTestCase` also owns the Reduce Motion override.** It captures `Motion.isReduceMotionEnabled`
 in a property initializer and restores it after the sweep, so suites pin and restore nothing.
