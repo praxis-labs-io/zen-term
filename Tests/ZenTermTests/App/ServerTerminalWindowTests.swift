@@ -406,4 +406,36 @@ final class ServerTerminalWindowTests: WindowTestCase {
         XCTAssertEqual(fresh.cwd, gone.cwd, "the fresh shell did not start in the saved folder")
         XCTAssertEqual(try firstPane(of: restored).token, token)
     }
+
+    func test_aTerminalNoPaneNames_opensAsAFloatInItsTab_andOneWithoutLabelsInANewTab() async throws {
+        let first = try launch(server)
+        await eventually("the launch window") { !first.windowsForTesting.isEmpty }
+        let c = try XCTUnwrap(first.windowsForTesting.first)
+        await eventually("the pane's terminal") { try await liveTerminals(of: c).count == 1 }
+        let workspace = try XCTUnwrap(workspaceKeys(c).first)
+        let tab = try XCTUnwrap(c.controllerForTesting(tab: XCTUnwrap(c.tabOrderForTesting.first))).key
+        await quit(first)
+        let token = 9_000_000 + Int.random(in: 0..<100_000)
+        try await probe.connect()
+        let labeled = try await probe.run(
+            TerminalRunRequest(
+                argv: ["/bin/sleep", "300"], cwd: root.path,
+                labels: [
+                    ServerLabel.workspace: workspace, ServerLabel.tab: tab.uuidString, ServerLabel.pane: String(token),
+                ]))
+        let unlabeled = try await probe.run(TerminalRunRequest(argv: ["/bin/sleep", "300"], cwd: root.path))
+
+        let (_, restored) = try await relaunch()
+        await eventually("both terminals placed") { restored.tabOrderForTesting.count == 2 }
+
+        let tabs = try restored.tabOrderForTesting.map { try XCTUnwrap(restored.controllerForTesting(tab: $0)) }
+        XCTAssertEqual(tabs.first?.key, tab)
+        let float = try XCTUnwrap(tabs.first?.paneHandles.first { $0.location == .float })
+        XCTAssertEqual(float.token, token, "the float did not keep the terminal's token")
+        await eventually("the layout to name both terminals") {
+            let named = try await self.storedLayout()?.workspaces.flatMap { $0.tabs.flatMap(\.terminals) }
+                .compactMap(\.terminal)
+            return named.map { Set([labeled.address, unlabeled.address]).isSubset(of: $0) } == true
+        }
+    }
 }

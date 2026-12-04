@@ -82,6 +82,11 @@ public final class TerminalServer {
         links[ObjectIdentifier(surface)] != nil
     }
 
+    /// Whether a surface already shows, or is reattaching to, the terminal at `address`.
+    public func isShowing(_ address: String) -> Bool {
+        links.values.contains { $0.address == address }
+    }
+
     /// The address of the server terminal `surface` shows, once it runs.
     public func address(of surface: TerminalSurface) -> String? {
         links[ObjectIdentifier(surface)]?.address

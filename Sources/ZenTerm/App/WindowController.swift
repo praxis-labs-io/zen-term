@@ -3241,6 +3241,41 @@ final class WindowController: NSObject {
         return terminal
     }
 
+    enum OrphanPlacement { case itsTab, itsWorkspace, activeWorkspace }
+
+    /// Shows `orphan`'s terminal as a float pane in its tab, or as a new tab in its workspace or the active one.
+    /// Returns false when this window holds no such tab or workspace.
+    func adopt(_ orphan: LayoutRestore.Orphan, into placement: OrphanPlacement) -> Bool {
+        switch placement {
+        case .itsTab:
+            guard let key = orphan.tab, let c = allTabControllers.first(where: { $0.key == key }) else { return false }
+            let terminal = reattaching(orphan.terminal)
+            _ = c.openFloatPane(
+                running: nil, cwd: terminal.cwd.map { URL(fileURLWithPath: $0) }, in: floatArea.frame.size,
+                restoring: terminal.pane)
+        case .itsWorkspace, .activeWorkspace:
+            let local = workspaces.filter { $0.host == nil }
+            let workspace =
+                placement == .itsWorkspace
+                ? orphan.workspace.flatMap { key in local.first { $0.key == key } }
+                : local.first { $0 === activeWorkspace } ?? local.first
+            guard let workspace else { return false }
+            let terminal = reattaching(orphan.terminal)
+            let id = mintTabID()
+            workspace.append(id)
+            let c = makeController(
+                cwd: terminal.cwd.map { URL(fileURLWithPath: $0) }, key: orphan.tab ?? UUID(), in: workspace,
+                restoring: .leaf(terminal), mainPane: nil)
+            workspace.setController(c, for: id)
+            wire(c, id: id)
+            c.start()
+            layOutUnmounted(c)
+            renderTabBar()
+        }
+        onLayoutChanged?()
+        return true
+    }
+
     private func restoreWorkspace(_ restored: LayoutRestore.RestoredWorkspace) -> WorkspaceController {
         let layout = restored.layout
         let tabs = layout.tabs.map { _ in mintTabID() }

@@ -306,5 +306,31 @@ final class LayoutRestoreTests: WindowTestCase {
         let restored = try XCTUnwrap(restore.windows.first?.workspaces.first?.layout.tabs.first?.panes.terminals)
         XCTAssertEqual(restored.map(\.terminal), ["t1", nil])
         XCTAssertEqual(restored.map(\.pane), [77, gone.pane], "a running pane's token comes from its terminal")
+        XCTAssertEqual(restore.orphans, [])
+    }
+
+    func test_aRunningTerminalNoPaneNames_isAnOrphanWithItsLabels() throws {
+        let app = try folder("app")
+        let saved = workspace(app, tabs: [tab(leaf(app))])
+        let tabKey = UUID()
+        let live = [
+            LiveTerminal(
+                address: "t9", cwd: app.path,
+                labels: [
+                    ServerLabel.workspace: saved.key.uuidString, ServerLabel.tab: tabKey.uuidString,
+                    ServerLabel.pane: "12",
+                ]),
+            LiveTerminal(address: "t10", cwd: "/", labels: ["zen.window": "1"]),
+        ]
+
+        let restore = LayoutRestore(document: Doc(workspaces: [saved]), live: live, views: [], configs: [])
+
+        XCTAssertEqual(
+            restore.orphans,
+            [
+                LayoutRestore.Orphan(
+                    terminal: Doc.Terminal(cwd: app.path, terminal: "t9", pane: 12), workspace: saved.key, tab: tabKey),
+                LayoutRestore.Orphan(terminal: Doc.Terminal(cwd: "/", terminal: "t10"), workspace: nil, tab: nil),
+            ])
     }
 }

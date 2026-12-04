@@ -357,6 +357,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 } else if inTime {
                     self.newWindow(initialCWD: nil, atLaunch: true)
                 }
+                if case .loaded(let restore) = outcome { self.place(restore.orphans) }
                 if inTime { self.reportBackendShadow() }
                 guard case .failed = outcome, !retryDelays.isEmpty else { break }
                 let delay = retryDelays[min(attempt, retryDelays.count - 1)]
@@ -394,6 +395,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 document: document, live: running, views: views, configs: ConfigLoader.loadWorkspacesBlocking())
         }.value
         return .loaded(restore)
+    }
+
+    // Skips the terminals of a window that opened while the load ran late: the listing finds those too.
+    private func place(_ found: [LayoutRestore.Orphan]) {
+        let orphans = found.filter { orphan in
+            orphan.terminal.terminal.map { terminalServer?.isShowing($0) != true } ?? false
+        }
+        guard !orphans.isEmpty else { return }
+        Log.info("placing \(orphans.count) running terminals no pane named", category: .workspace)
+        for orphan in orphans {
+            let placed =
+                windows.contains { $0.adopt(orphan, into: .itsTab) }
+                || windows.contains { $0.adopt(orphan, into: .itsWorkspace) }
+                || windows.first?.adopt(orphan, into: .activeWorkspace) == true
+            if !placed { Log.warning("no window to place a running terminal in", category: .workspace) }
+        }
     }
 
     private func startRecordingLayout() {

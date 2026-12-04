@@ -20,7 +20,15 @@ struct LayoutRestore {
         var folder: URL { URL(fileURLWithPath: layout.folder) }
     }
 
+    // A running terminal no pane in the document names: a pane opened too soon before a crash for any write to hold it.
+    struct Orphan: Equatable {
+        let terminal: LayoutDocument.Terminal
+        let workspace: UUID?
+        let tab: UUID?
+    }
+
     let windows: [Window]
+    let orphans: [Orphan]
 
     // Walks folders for repo roots, so it runs off main.
     init(
@@ -56,6 +64,14 @@ struct LayoutRestore {
                     workspaces: (last?.workspaces ?? []) + unplaced, activeWorkspace: last?.activeWorkspace ?? 0))
         }
         self.windows = windows
+        let named = Set(document.workspaces.flatMap { $0.tabs.flatMap(\.terminals).compactMap(\.terminal) })
+        orphans = live.filter { !named.contains($0.address) }.map { terminal in
+            Orphan(
+                terminal: LayoutDocument.Terminal(
+                    cwd: terminal.cwd, terminal: terminal.address, pane: Self.token(of: terminal)),
+                workspace: terminal.labels[ServerLabel.workspace].flatMap(UUID.init(uuidString:)),
+                tab: terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)))
+        }
     }
 
     private static func token(of terminal: LiveTerminal) -> Int? {

@@ -1290,6 +1290,9 @@ terminals, never the protocol.
   recorder's first write keeps it. A pane whose terminal is gone keeps its token and starts a
   shell in its saved folder. `NavRegistry.mintToken(restoring:)` keeps a restored token and
   mints above it, and gives a fresh one when a live pane already holds it.
+- **A live terminal no pane names is adopted.** It opens as a float pane in the tab its
+  `zen.tab` label names, else as a new tab in its `zen.workspace`, else as a new tab in the
+  first window's active workspace. A terminal a window already shows is skipped.
 - **A dev build has a server of its own.** `ServerIdentity` derives the session from
   `SocketFlavor`: the release app takes the default session, any other flavor a session of
   its name. An app runs the server in its `Contents/Library/LoginItems`, a bare build its
