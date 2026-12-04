@@ -92,11 +92,12 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     }
 
     /// Starts on the external backend: no command runs, output arrives through the returned feed.
-    /// `scrollbackLimitBytes` replaces the app config's scrollback limit for this surface; nil keeps it.
+    /// A positive `scrollbackLimitBytes` replaces the app config's scrollback limit for this surface; nil keeps it.
     public func startExternal(
         _ config: TerminalSurfaceConfig, host: ExternalTerminalIO, scrollbackLimitBytes: Int? = nil
     ) -> GhosttyExternalIO {
         precondition(!isStarted, "startExternal on a surface that already started")
+        precondition((scrollbackLimitBytes ?? 1) > 0, "a scrollback limit of \(scrollbackLimitBytes ?? 0) bytes")
         let io = GhosttyExternalIO(host: host)
         begin(config, external: io, scrollbackLimitBytes: scrollbackLimitBytes)
         return io

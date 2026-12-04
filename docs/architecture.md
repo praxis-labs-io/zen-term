@@ -1324,12 +1324,11 @@ terminals, never the protocol.
   worktree's `Server/zenterm-server`.
 - **A served pane keeps the server's scrollback.** `TerminalServer` starts each surface it
   serves with `scrollbackLimitBytes`, 10 MiB, the `history_mb` default ZenTerm Server is
-  built with, so the pane and its terminal hold the same history. A reattach shows at most
-  `attachHistory` lines, so more would be memory no pane shows. A direct pane keeps
-  ghostty's own limit.
+  built with, so a pane scrolls back as far as its terminal keeps, before and after a
+  reattach. A direct pane keeps ghostty's own limit.
 - **`bin/measure-server-budgets` holds a server pane to its budgets**: throughput, keystroke
-  echo, attach time, replay size and server memory, each beside a direct pane in the same
-  run. `ServerTerminalBudgetTests` holds the budgets and runs only under
+  echo, attach time, replay size and server memory. Throughput and echo are measured beside
+  a direct pane in the same run. `ServerTerminalBudgetTests` holds the budgets and runs only under
   `ZENTERM_BUDGETS=1`, so `bin/check` and CI skip it. Rerun it after moving the ghostty or
   zen-server pin.
 - **Its tests run the ZenTerm Server build** (`Server/zenterm-server`, or the binary

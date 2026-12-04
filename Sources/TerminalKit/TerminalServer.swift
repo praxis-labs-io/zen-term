@@ -184,7 +184,7 @@ public final class TerminalServer {
         Task { await attach(address, to: link, recorded: recorded, isReattach: isReattach) }
     }
 
-    // ZenTerm Server's history default: a reattach shows at most `attachHistory` lines, about 10 MB of scrollback.
+    // ZenTerm Server's 10 MiB history default: a pane scrolls back as far as its terminal keeps, across a reattach.
     static let scrollbackLimitBytes = 10 * 1024 * 1024
 
     // A new program's first moments, and a reattached program's past, both arrive as history.
