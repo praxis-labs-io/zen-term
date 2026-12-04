@@ -20,9 +20,9 @@ final class LayoutRecorderTests: XCTestCase {
             ])
     }
 
-    private func recorder(delay: TimeInterval = 0.05) -> LayoutRecorder {
+    private func recorder(delay: TimeInterval = 0.05, longestWait: TimeInterval = 5) -> LayoutRecorder {
         LayoutRecorder(
-            delay: delay, capture: { [unowned self] in layout },
+            delay: delay, longestWait: longestWait, capture: { [unowned self] in layout },
             save: { [unowned self] json in
                 if hangs { try await Task.sleep(nanoseconds: 60_000_000_000) }
                 if failNext {
@@ -104,5 +104,20 @@ final class LayoutRecorderTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(started), 1)
         settle()
         XCTAssertEqual(calls, 1)
+    }
+
+    func test_changesThatNeverSettleAreStillWritten() {
+        let recorder = recorder(delay: 0.1, longestWait: 0.3)
+        let started = Date()
+        var folder = 0
+        while saved.isEmpty, Date().timeIntervalSince(started) < 2 {
+            folder += 1
+            layout = LayoutDocument(workspaces: [workspace("/\(folder)")])
+            recorder.layoutChanged()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+        }
+
+        XCTAssertFalse(saved.isEmpty, "a stream of changes held the write back")
+        XCTAssertLessThan(Date().timeIntervalSince(started), 1)
     }
 }

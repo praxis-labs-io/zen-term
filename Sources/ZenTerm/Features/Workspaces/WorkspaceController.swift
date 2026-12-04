@@ -6,7 +6,7 @@ import TerminalKit
 @MainActor
 final class WorkspaceController {
     let id: WorkspaceID
-    // `id` is minted per run; the layout document needs a name that a relaunch can carry.
+    // `id` is minted per window, so two windows' workspaces can share one; the layout document needs a unique name.
     let key = UUID()
     let isConfigured: Bool
     // Nil for a session: an unconfigured workspace nobody named reads as its active tab's folder, as the tab does.

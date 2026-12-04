@@ -195,4 +195,16 @@ final class ServerTerminalWindowTests: WindowTestCase {
         let live = try await liveTerminals(of: c.windowID).map(\.address)
         XCTAssertEqual(Set(addresses), Set(live), "the document does not name the tabs' terminals")
     }
+
+    func test_aTerminalAddressArrivingLaterSignalsALayoutChange() async throws {
+        var changes = 0
+        server.onAddressesChanged = { changes += 1 }
+        let c = window()
+
+        await eventually("the pane's terminal address") {
+            c.anyTerminalSurface.flatMap { self.server.address(of: $0) } != nil
+        }
+
+        XCTAssertGreaterThan(changes, 0, "the address arrived without a signal")
+    }
 }

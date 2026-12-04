@@ -18,7 +18,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controlSocket: ControlServer?
     private var quitConfirmPending = false
     var terminalServer: TerminalServer? {
-        didSet { layoutRecorder = terminalServer.map(makeLayoutRecorder) }
+        didSet {
+            layoutRecorder = terminalServer.map(makeLayoutRecorder)
+            terminalServer?.onAddressesChanged = { [weak self] in self?.layoutRecorder?.layoutChanged() }
+        }
     }
     private var layoutRecorder: LayoutRecorder?
     // The quit write never holds the quit longer than this.
@@ -467,7 +470,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             save: { [weak server] json in try await server?.saveDocument(named: LayoutDocument.name, json: json) })
     }
 
-    // Captures before the windows tear down, and signals once the write lands or its budget runs out.
+    // The teardown empties every window, so the last capture has to come before it.
     private func finishLayout() -> DispatchGroup {
         let written = DispatchGroup()
         guard let layoutRecorder else { return written }

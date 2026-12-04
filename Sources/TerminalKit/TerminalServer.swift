@@ -10,6 +10,9 @@ public final class TerminalServer {
     private var isDetaching = false
     private var documentVersions: [String: UInt64] = [:]
 
+    /// Runs when a surface's terminal address appears or goes away.
+    public var onAddressesChanged: (() -> Void)?
+
     /// `session` nil is the server's default session; `environment` goes to the server process it starts.
     public init(executable: URL, session: String?, environment: [String: String] = [:]) {
         connection = ServerConnection(
@@ -96,6 +99,7 @@ public final class TerminalServer {
             return end(address)
         }
         link.address = address
+        onAddressesChanged?()
         var external = config
         external.command = nil
         external.args = []
@@ -147,6 +151,7 @@ public final class TerminalServer {
         link.end()
         link.address = nil
         forget(link)
+        onAddressesChanged?()
         surface.delegate?.surfaceDidExit(surface, code: ending.exitCode)
     }
 

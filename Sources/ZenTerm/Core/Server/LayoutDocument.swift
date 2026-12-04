@@ -92,7 +92,6 @@ struct LayoutDocument: Codable, Equatable, Sendable {
         return document
     }
 
-    /// Nil, with the reason logged, for a document this app cannot open.
     static func read(_ data: Data) -> LayoutDocument? {
         do {
             return try decode(data)

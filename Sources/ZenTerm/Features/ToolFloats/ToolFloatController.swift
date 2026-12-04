@@ -32,6 +32,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     private var dismissingOverlay: SurfaceFloatOverlay?
 
     var onStateChanged: (() -> Void)?
+    var onFolderChanged: (() -> Void)?
     var onRequestToast: ((ToastContent) -> Void)?
     var onNotification: ((SurfaceID, TerminalNotification, ToolFloat, TabID?) -> Void)?
 
@@ -539,6 +540,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
 
     func surface(_ s: TerminalSurface, cwdDidChange url: URL) {
         if activeFloat?.surface === s { refreshHeader() }
+        onFolderChanged?()
     }
 
     func surface(_ s: TerminalSurface, backgroundDidChange color: TerminalColor) {

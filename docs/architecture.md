@@ -1254,7 +1254,8 @@ terminals, never the protocol.
   each pane's folder and terminal address. It holds no view state: which window shows what,
   focus, the sidebar and drawer open state stay on this Mac. `LayoutRecorder` captures it on
   main, skips a layout equal to the last one written, and writes it off main one write at a
-  time, a second after changes settle. Quit captures before the window teardown, ignores
+  time, a second after changes settle or five seconds into changes that never do. A terminal
+  address that arrives after its pane counts as a change. Quit captures before the window teardown, ignores
   later changes, and waits at most a second for that write. `TerminalServer.saveDocument`
   writes over the last version it saw; when another writer moved the document on, it
   rereads the version and writes again. A document of another schema, or a damaged one,

@@ -5,26 +5,35 @@ import Foundation
 @MainActor
 final class LayoutRecorder {
     nonisolated static let settleDelay: TimeInterval = 1
+    // A stream of changes that never settles still gets written this often.
+    nonisolated static let longestWait: TimeInterval = 5
 
     private let capture: () -> LayoutDocument
     private let save: (Data) async throws -> Void
     private let delay: TimeInterval
+    private let longestWait: TimeInterval
     private var written: LayoutDocument?
     private var settling: Task<Void, Never>?
+    private var unsettledSince: Date?
     private var writing: Task<Void, Never>?
     private var isFinished = false
 
     init(
-        delay: TimeInterval = LayoutRecorder.settleDelay, capture: @escaping () -> LayoutDocument,
+        delay: TimeInterval = LayoutRecorder.settleDelay, longestWait: TimeInterval = LayoutRecorder.longestWait,
+        capture: @escaping () -> LayoutDocument,
         save: @escaping (Data) async throws -> Void
     ) {
         self.delay = delay
+        self.longestWait = longestWait
         self.capture = capture
         self.save = save
     }
 
     func layoutChanged() {
         guard !isFinished else { return }
+        let since = unsettledSince ?? Date()
+        unsettledSince = since
+        guard Date().timeIntervalSince(since) < longestWait else { return }
         settling?.cancel()
         settling = Task { [weak self, delay] in
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
@@ -33,11 +42,11 @@ final class LayoutRecorder {
         }
     }
 
-    /// Writes the layout now, after any write still in flight.
     @discardableResult
     func record() -> Task<Void, Never>? {
         settling?.cancel()
         settling = nil
+        unsettledSince = nil
         let document = capture()
         guard document != written else { return writing }
         written = document
@@ -56,8 +65,6 @@ final class LayoutRecorder {
         return task
     }
 
-    /// Writes the layout one last time and ignores later changes. `completion` runs once that write lands, or after
-    /// `timeout`, whichever comes first.
     func finish(within timeout: TimeInterval, then completion: @escaping () -> Void) {
         let write = isFinished ? writing : record()
         isFinished = true

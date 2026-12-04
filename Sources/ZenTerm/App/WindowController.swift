@@ -147,6 +147,7 @@ final class WindowController: NSObject {
                     over: workspace?.connection, labels: self.serverLabels(tab: workspace?.activeID, in: workspace?.id)
                 )(surface, id, launch)
             })
+        controller.onFolderChanged = { [weak self] in self?.onLayoutChanged?() }
         controller.onStateChanged = { [weak self] in
             guard let self else { return }
             self.window.floatCoversPanes = self.floats.coversPanes
@@ -1533,6 +1534,7 @@ final class WindowController: NSObject {
         }
         Log.info("tab moved", category: .tabs)
         renderTabBar()
+        onLayoutChanged?()
     }
 
     private func openRenameTab(_ id: TabID) {
@@ -1555,6 +1557,7 @@ final class WindowController: NSObject {
         controller.pinnedTitle = name.isEmpty ? nil : name
         workspace.setTitle(controller.title, for: id)
         renderTabBar()
+        onLayoutChanged?()
     }
 
     private func openRenameWorkspace(_ id: WorkspaceID) {
@@ -1578,6 +1581,7 @@ final class WindowController: NSObject {
         workspace.pinnedName = trimmed.isEmpty ? nil : trimmed
         Log.info("workspace renamed", category: .workspace)
         renderTabBar()
+        onLayoutChanged?()
         refreshOpenPicker()
         onOpenWorkspacesChanged?()
         return true
@@ -5198,7 +5202,6 @@ final class WindowController: NSObject {
         }
         sidebar.render(order: order, workspaces: workspaces, active: activeWorkspace, activeHost: selection.host)
         renderAgents()
-        onLayoutChanged?()
         for (id, card) in attentionCards {
             cardTitles[id].map { card.setTitle($0()) }
             card.refreshShortcuts()
