@@ -8,6 +8,10 @@ public final class TerminalServer {
     private let connection: ServerConnection
     private var links: [ObjectIdentifier: ServerTerminalLink] = [:]
     private var isDetaching = false
+    private var documentVersions: [String: UInt64] = [:]
+
+    /// Runs when a surface's terminal address appears or goes away.
+    public var onAddressesChanged: (() -> Void)?
 
     /// `session` nil is the server's default session; `environment` goes to the server process it starts.
     public init(executable: URL, session: String?, environment: [String: String] = [:]) {
@@ -41,6 +45,38 @@ public final class TerminalServer {
         links[ObjectIdentifier(surface)] != nil
     }
 
+    /// The address of the server terminal `surface` shows, once it runs.
+    public func address(of surface: TerminalSurface) -> String? {
+        links[ObjectIdentifier(surface)]?.address
+    }
+
+    /// Document `name`'s JSON, or nil when it was never written.
+    public func loadDocument(named name: String) async throws -> Data? {
+        try await connection.connect()
+        let document = try await connection.document(named: name)
+        documentVersions[name] = document.version
+        return document.json
+    }
+
+    /// Writes `json` as document `name` over the version this app last read or wrote. When another writer moved the
+    /// document on, the server refuses that write, and this rereads the version and writes `json` again.
+    public func saveDocument(named name: String, json: Data) async throws {
+        try await connection.connect()
+        let known: UInt64
+        if let version = documentVersions[name] {
+            known = version
+        } else {
+            known = try await connection.document(named: name).version
+        }
+        do {
+            documentVersions[name] = try await connection.setDocument(named: name, json: json, version: known)
+        } catch ServerError.refused(kind: "conflict", _) {
+            Log.info("document \(name) moved past version \(known), writing it again", category: .surface)
+            let current = try await connection.document(named: name).version
+            documentVersions[name] = try await connection.setDocument(named: name, json: json, version: current)
+        }
+    }
+
     /// Stops every stream and leaves every terminal running. A surface terminated after this detaches, never ends.
     public func detachAll() {
         isDetaching = true
@@ -63,6 +99,7 @@ public final class TerminalServer {
             return end(address)
         }
         link.address = address
+        onAddressesChanged?()
         var external = config
         external.command = nil
         external.args = []
@@ -114,6 +151,7 @@ public final class TerminalServer {
         link.end()
         link.address = nil
         forget(link)
+        onAddressesChanged?()
         surface.delegate?.surfaceDidExit(surface, code: ending.exitCode)
     }
 

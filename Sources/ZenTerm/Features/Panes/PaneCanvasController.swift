@@ -6,7 +6,7 @@ import TerminalKit
 final class PaneCanvasController: NSObject {
     let canvasView = NSView()
 
-    private var tree: PaneTree
+    private var tree: PaneTree { didSet { onLayoutChanged?() } }
     private let registry: PaneSurfaceRegistry
     private var cwdByLeaf: [PaneID: URL] = [:]
     private var hostByLeaf: [PaneID: PanelHostView] = [:]
@@ -51,6 +51,8 @@ final class PaneCanvasController: NSObject {
     var onPaneTokensReleased: (([Int]) -> Void)?
 
     var onTitleChanged: (() -> Void)?
+
+    var onLayoutChanged: (() -> Void)?
 
     var onFocusChanged: (() -> Void)?
 
@@ -427,6 +429,24 @@ final class PaneCanvasController: NSObject {
 
     var focusedLeafID: PaneID { tree.focusedLeaf }
 
+    func layout(address: (TerminalSurface) -> String?) -> LayoutDocument.Pane {
+        layout(of: tree.root, address: address)
+    }
+
+    private func layout(of node: PaneNode, address: (TerminalSurface) -> String?) -> LayoutDocument.Pane {
+        switch node {
+        case .leaf(let id):
+            let surface = registry.surface(for: id)
+            return .leaf(
+                LayoutDocument.Terminal(
+                    cwd: (surface?.currentDirectory ?? cwdByLeaf[id])?.path, terminal: surface.flatMap(address)))
+        case .split(_, let axis, let ratio, let a, let b):
+            return .split(
+                axis: axis == .vertical ? .vertical : .horizontal, ratio: ratio,
+                a: layout(of: a, address: address), b: layout(of: b, address: address))
+        }
+    }
+
     func focusLeaf(_ id: PaneID) { focus(id) }
 
     func split(_ axis: SplitAxis) {
@@ -613,6 +633,7 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
         guard let id = leafID(of: s) else { return }
         cwdByLeaf[id] = url
         refreshHeader(of: id)
+        onLayoutChanged?()
         if id == tree.focusedLeaf { onTitleChanged?() }
     }
     func surface(_ s: TerminalSurface, titleDidChange title: String) {
