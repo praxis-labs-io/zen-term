@@ -9,7 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let worktreeRemovals = WorktreeRemovalTracker()
     private let paneWaits = PaneWaits()
     private let paneDrafts = PaneDrafts()
-    private let windowFrames = WindowFrameMemory()
+    private let windowFrames: WindowFrameMemory
     private let claudeSetupOffer = ClaudeSetupOffer()
     private let piSetupOffer = PiSetupOffer()
     private var controlResponder: ControlResponder?
@@ -51,6 +51,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             applyAutoCheckSetting: { [weak self] in self?.updateController?.applyAutoCheckSetting() },
             publishTheme: { ThemePublisher.publish() }))
+
+    init(windowFrames: WindowFrameMemory = WindowFrameMemory()) {
+        self.windowFrames = windowFrames
+        super.init()
+    }
 
     /// The menu goes up before the config load, which reads `NSApp.mainMenu` for the chords it protects.
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -482,7 +487,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     #if DEBUG
-        func addWindowForTesting() { newWindow(initialCWD: nil, atLaunch: false) }
+        func addWindowForTesting(atLaunch: Bool = false) { newWindow(initialCWD: nil, atLaunch: atLaunch) }
 
         var windowsForTesting: [WindowController] { windows }
 

@@ -1,6 +1,6 @@
 import AppKit
 
-// The frame of the window last moved, resized or brought to the front, for the next launch's window. Main-thread only.
+// The frame the user last gave a window, for the next launch's window.
 final class WindowFrameMemory {
     static let key = "LastWindowFrame"
 
@@ -17,8 +17,8 @@ final class WindowFrameMemory {
     }
 
     // A full screen or minimized frame is not one the user placed, and a window not yet shown has not been placed.
-    func remember(_ window: NSWindow) {
+    func remember(_ window: NSWindow, placedFrame: NSRect) {
         guard window.isVisible, !window.isMiniaturized, !window.styleMask.contains(.fullScreen) else { return }
-        defaults.set(NSStringFromRect(window.frame), forKey: Self.key)
+        defaults.set(NSStringFromRect(placedFrame), forKey: Self.key)
     }
 }

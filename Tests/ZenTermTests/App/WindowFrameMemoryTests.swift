@@ -17,6 +17,7 @@ final class WindowFrameMemoryTests: WindowTestCase {
         defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         memory = WindowFrameMemory(defaults: defaults)
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
+        Motion.isReduceMotionEnabled = { true }
     }
 
     override func tearDownWithError() throws {
@@ -60,10 +61,33 @@ final class WindowFrameMemoryTests: WindowTestCase {
         XCTAssertEqual(memory.frame?.size, NSSize(width: 700, height: 500))
     }
 
+    func test_fillingTheScreen_remembersTheFrameBeforeIt() throws {
+        let c = makeShownController()
+        let placed = try onScreenFrame(width: 700, height: 500)
+        c.window.setFrame(placed, display: true)
+
+        c.handle(.fillScreen)
+
+        XCTAssertNotEqual(c.window.frame, placed, "fill screen did not change the frame")
+        XCTAssertEqual(memory.frame, placed)
+    }
+
+    func test_theLaunchWindow_opensAtTheRememberedFrame() throws {
+        let remembered = try onScreenFrame(width: 820, height: 610)
+        defaults.set(NSStringFromRect(remembered), forKey: WindowFrameMemory.key)
+        let delegate = AppDelegate(windowFrames: memory)
+
+        delegate.addWindowForTesting(atLaunch: true)
+
+        let launched = try XCTUnwrap(delegate.windowsForTesting.first)
+        XCTAssertEqual(launched.window.frame, remembered)
+        launched.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+    }
+
     func test_aWindowNotYetShown_isNotRemembered() {
         let window = HostWindow(contentRect: NSRect(x: 10, y: 10, width: 800, height: 600))
 
-        memory.remember(window)
+        memory.remember(window, placedFrame: window.frame)
 
         XCTAssertNil(memory.frame)
     }

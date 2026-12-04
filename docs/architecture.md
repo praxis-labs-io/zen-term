@@ -227,7 +227,7 @@ its `TabController`s and their titles. `TabController` owns one tab: a
 The launch window opens at the frame `WindowFrameMemory` holds, clamped into the display it
 overlaps most, or centered when it holds none. Every window records its frame there when it moves,
 resizes or becomes key, skipping full screen and minimized frames, so the record is the last window
-the user touched and survives a crash.
+the user touched and survives a crash. A filled window records the frame Fill Screen would restore.
 
 - **A window starts with one workspace, with no config entry**, and shows either a workspace
   or an SSH host's Connect screen, which has no workspace behind it. A workspace without a

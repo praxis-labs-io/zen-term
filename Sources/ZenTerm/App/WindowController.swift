@@ -3418,6 +3418,11 @@ final class WindowController: NSObject {
 
     private var preFillFrame: NSRect?
 
+    // A filled window's frame is the screen's, and only `preFillFrame` can undo it, which a relaunch loses.
+    private func rememberFrame() {
+        frameMemory?.remember(window, placedFrame: preFillFrame ?? window.frame)
+    }
+
     private func toggleFillScreen() {
         let animate = !Motion.isReduceMotionEnabled()
         if let restore = preFillFrame {
@@ -5248,10 +5253,12 @@ extension WindowController: NSWindowDelegate {
 
     func windowDidResize(_ notification: Notification) {
         yieldSidebarIfNarrow()
-        frameMemory?.remember(window)
+        if !window.inLiveResize { rememberFrame() }
     }
 
-    func windowDidMove(_ notification: Notification) { frameMemory?.remember(window) }
+    func windowDidEndLiveResize(_ notification: Notification) { rememberFrame() }
+
+    func windowDidMove(_ notification: Notification) { rememberFrame() }
 
     func windowDidResignKey(_ notification: Notification) {
         windowIsKey = false
@@ -5262,7 +5269,7 @@ extension WindowController: NSWindowDelegate {
 
     func windowDidBecomeKey(_ notification: Notification) {
         windowIsKey = true
-        frameMemory?.remember(window)
+        rememberFrame()
         if isConnectFrontmost { connectView?.takeBackFocus() }
         syncWindowFocus()
         sidebar.edgeReveal.recheck()
