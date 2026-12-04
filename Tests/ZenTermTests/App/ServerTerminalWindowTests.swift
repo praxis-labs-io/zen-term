@@ -694,4 +694,55 @@ final class ServerTerminalWindowTests: WindowTestCase {
         XCTAssertEqual(result.reason, .exited)
         XCTAssertNil(result.exitCode, "a job a signal ended answered exit \(result.exitCode.map(String.init) ?? "nil")")
     }
+
+    private func copies(of line: String, in surface: TerminalSurface) -> Int {
+        (surface.text(lastLines: 5000) ?? "").split(separator: "\n").filter {
+            $0.trimmingCharacters(in: .whitespaces) == line
+        }.count
+    }
+
+    private func echo(_ word: String, in surface: TerminalSurface) async {
+        surface.paste("echo \(word)")
+        surface.submit()
+        await eventually("\(word) and the prompt after it", timeout: 30) {
+            self.copies(of: word, in: surface) >= 1 && !surface.isBusy
+        }
+    }
+
+    func test_twoRelaunchesAtAPrompt_leaveOneCopyOfThePanesHistory() async throws {
+        var delegate = try launch(server)
+        await eventually("the launch window") { !delegate.windowsForTesting.isEmpty }
+        var surface = try XCTUnwrap(delegate.windowsForTesting.first?.anyTerminalSurface)
+        await eventually("the shell's prompt") { self.promptRows(surface) >= 1 && !surface.isBusy }
+        await echo("zen-history", in: surface)
+        let started = try await liveTerminals(of: XCTUnwrap(delegate.windowsForTesting.first)).map(\.address)
+
+        for _ in 1...2 {
+            let owner = try XCTUnwrap(delegate.terminalServer)
+            await eventually("the app to know the pane's address") { owner.address(of: surface) != nil }
+            await quit(delegate)
+            let (relaunched, restored) = try await relaunch()
+            delegate = relaunched
+            surface = try XCTUnwrap(restored.anyTerminalSurface)
+            await eventually("the reattached history") { self.copies(of: "zen-history", in: surface) >= 1 }
+            let shown = try await liveTerminals(of: restored).map(\.address)
+            XCTAssertEqual(shown, started, "the pane did not reattach to its terminal")
+        }
+
+        XCTAssertEqual(copies(of: "zen-history", in: surface), 1, surface.text(lastLines: 60) ?? "")
+    }
+
+    func test_twoServerRestartsAtAPrompt_leaveOneCopyOfTheScreen() async throws {
+        let (_, surface, _) = try await shellAtPrompt()
+        await echo("zen-screen", in: surface)
+
+        for round in 1...2 {
+            let status = try await root.hc(["server", "restart"])
+            XCTAssertEqual(status, 0)
+            await echo("zen-restart-\(round)", in: surface)
+        }
+
+        XCTAssertEqual(copies(of: "zen-screen", in: surface), 1, surface.text(lastLines: 60) ?? "")
+        XCTAssertEqual(copies(of: "zen-restart-1", in: surface), 1, surface.text(lastLines: 60) ?? "")
+    }
 }
