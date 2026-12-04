@@ -35,6 +35,23 @@ final class ServerConnectionTests: ServerTestCase {
         return (attachment, log)
     }
 
+    private func focusedReporter() async throws -> (ServerAttachment, StreamLog) {
+        let terminal = try await connection.run(
+            TerminalRunRequest(
+                argv: [
+                    "/bin/sh", "-c",
+                    "stty raw -echo; printf '\\033[?1004hREADY\\r\\n'; "
+                        + "n=0; while :; do n=$((n+1)); "
+                        + "printf 'GOT%d %s\\r\\n' $n \"$(head -c 3 | od -An -tx1 | tr -d ' \\n')\"; done",
+                ],
+                cwd: "/tmp", labels: ["owner": "zen-779-tests"], columns: 80, rows: 24))
+        let (attachment, log) = try await attach(terminal)
+        await eventually("READY") { log.text.contains("READY") }
+        attachment.focus(true)
+        await eventually("focus in") { log.text.contains("GOT1 1b5b49") }
+        return (attachment, log)
+    }
+
     func test_aTerminalRunsAttachesExchangesBytesResizesAndReadsFacts() async throws {
         let terminal = try await runProgram()
         XCTAssertTrue(terminal.isLive)
@@ -167,24 +184,24 @@ final class ServerConnectionTests: ServerTestCase {
     }
 
     func test_aFocusChangeWhileTheStreamIsDownReachesTheProgramOnceItReattaches() async throws {
-        let terminal = try await connection.run(
-            TerminalRunRequest(
-                argv: [
-                    "/bin/sh", "-c",
-                    "stty raw -echo; printf '\\033[?1004hREADY\\r\\n'; "
-                        + "while :; do printf 'GOT %s\\r\\n' \"$(head -c 3 | od -An -tx1 | tr -d ' \\n')\"; done",
-                ],
-                cwd: "/tmp", labels: ["owner": "zen-779-tests"], columns: 80, rows: 24))
-        let (attachment, log) = try await attach(terminal)
-        await eventually("READY") { log.text.contains("READY") }
-        attachment.focus(true)
-        await eventually("focus in") { log.text.contains("GOT 1b5b49") }
+        let (attachment, log) = try await focusedReporter()
 
         attachment.unbind()
         attachment.focus(false)
         XCTAssertEqual(try hc(["server", "restart"]), 0)
 
-        await eventually("focus out once the stream reattaches", timeout: 30) { log.text.contains("GOT 1b5b4f") }
+        await eventually("focus out once the stream reattaches", timeout: 30) { log.text.contains("GOT2 1b5b4f") }
+    }
+
+    func test_anUnchangedFocusIsSentAgainOnceTheStreamReattaches() async throws {
+        let (attachment, log) = try await focusedReporter()
+
+        attachment.unbind()
+        XCTAssertEqual(try hc(["server", "restart"]), 0)
+
+        await eventually("focus in again once the stream reattaches", timeout: 30) {
+            log.text.contains("GOT2 1b5b49")
+        }
     }
 
     func test_aKeptTerminalKeepsItsAttachmentThroughALossAndReattachesToItsNewShell() async throws {

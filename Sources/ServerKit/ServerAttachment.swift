@@ -81,8 +81,7 @@ public final class ServerAttachment: @unchecked Sendable {
         }
     }
 
-    /// Tells the server the viewer gained or lost focus. A change made while the connection is down is sent once it
-    /// reattaches.
+    /// Tells the server the viewer gained or lost focus. Each reattach sends the latest focus again.
     public func focus(_ focused: Bool) {
         let wanted = lock.withLock {
             guard !isOver else { return false }
@@ -133,6 +132,7 @@ public final class ServerAttachment: @unchecked Sendable {
         if bound {
             writes.async { [self] in
                 if replaced { heldInput = Data() }
+                focusSent = nil
                 sendHeldInput(on: channel)
             }
         }
