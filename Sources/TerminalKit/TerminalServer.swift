@@ -166,7 +166,8 @@ public final class TerminalServer {
         _ address: String, size recorded: (columns: Int, rows: Int)?, in link: ServerTerminalLink,
         config: TerminalSurfaceConfig, isReattach: Bool
     ) {
-        guard links[link.key] === link, let surface = link.surface else {
+        guard links[link.key] === link, let surface = link.surface, !surface.isTerminated else {
+            forget(link)
             return end(address)
         }
         link.address = address

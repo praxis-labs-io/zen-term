@@ -145,8 +145,7 @@ final class WindowController: NSObject {
                 let workspace = self.activeWorkspace
                 self.surfaceStart(
                     over: workspace?.connection,
-                    labels: Self.serverLabels(tab: self.activeController?.key, in: workspace)
-                        .merging([ServerLabel.tool: ServerLabel.scratchTool]) { $1 }
+                    labels: Self.scratchLabels(tab: self.activeController?.key, in: workspace)
                 )(surface, id, launch)
             })
         controller.onStateChanged = { [weak self] in
@@ -985,7 +984,9 @@ final class WindowController: NSObject {
         return c
     }
 
-    private func surfaceStart(over connection: SSHConnection?, labels: [String: String]) -> SurfaceStart {
+    private func surfaceStart(
+        over connection: SSHConnection?, labels: [String: String], reattaching kept: String? = nil
+    ) -> SurfaceStart {
         if let connection {
             return { [weak connection] surface, id, launch in
                 connection?.start(surface, id: id, env: launch.environment, backingScale: launch.backingScale)
@@ -998,12 +999,16 @@ final class WindowController: NSObject {
             let token = launch.environment[NavSocketServer.paneTokenKey]
             var labels = labels
             labels[ServerLabel.pane] = token
-            if let token = token.flatMap(Int.init), let address = self?.reattachments.removeValue(forKey: token) {
+            if let address = kept ?? token.flatMap(Int.init).flatMap({ self?.reattachments.removeValue(forKey: $0) }) {
                 terminalServer.reattach(surface, to: address, config, labels: labels)
             } else {
                 terminalServer.start(surface, config, labels: labels)
             }
         }
+    }
+
+    private static func scratchLabels(tab: UUID?, in workspace: WorkspaceController?) -> [String: String] {
+        serverLabels(tab: tab, in: workspace).merging([ServerLabel.tool: ServerLabel.scratchTool]) { $1 }
     }
 
     private static func serverLabels(tab: UUID?, in workspace: WorkspaceController?) -> [String: String] {
@@ -3243,6 +3248,17 @@ final class WindowController: NSObject {
     }
 
     enum OrphanPlacement { case itsTab, itsWorkspace, activeWorkspace }
+
+    func adoptScratch(_ address: String, forTab key: UUID) -> Bool {
+        guard let id = allTabIDs.first(where: { controller($0)?.key == key }), let workspace = workspace(of: id)
+        else { return false }
+        floats.adoptScratch(
+            in: id, cwd: controller(id)?.sessionCWD,
+            backingScale: window.backingScaleFactor,
+            start: surfaceStart(
+                over: workspace.connection, labels: Self.scratchLabels(tab: key, in: workspace), reattaching: address))
+        return true
+    }
 
     func adopt(_ orphan: LayoutRestore.Orphan, into placement: OrphanPlacement) -> Bool {
         switch placement {

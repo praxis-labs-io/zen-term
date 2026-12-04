@@ -4,6 +4,6 @@ enum ServerLabel {
     static let tab = "zen.tab"
     static let pane = "zen.pane"
     static let tool = "zen.tool"
-    // Scratch is no pane and the layout never holds it, so a relaunch ends one it finds.
+    // Scratch is no pane and the layout never holds it, so a relaunch finds its terminal by this label and its tab.
     static let scratchTool = "scratch"
 }
