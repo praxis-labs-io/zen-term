@@ -9,6 +9,8 @@ public final class TerminalServer {
     private var links: [ObjectIdentifier: ServerTerminalLink] = [:]
     private var isDetaching = false
     private var documentVersions: [String: UInt64] = [:]
+    private var foregrounds: [String: TerminalForeground] = [:]
+    private var watchesForegrounds = false
 
     /// Runs when a surface's terminal address appears or goes away.
     public var onAddressesChanged: (() -> Void)?
@@ -30,6 +32,7 @@ public final class TerminalServer {
         Task {
             do {
                 try await connection.connect()
+                watchForegrounds()
                 let terminal = try await connection.run(request)
                 launched(terminal.address, in: link, config: config)
             } catch {
@@ -108,6 +111,7 @@ public final class TerminalServer {
             forget(link)
             return end(address)
         }
+        report(foregrounds[address], to: surface)
         Task { await attach(address, to: link) }
     }
 
@@ -153,7 +157,27 @@ public final class TerminalServer {
         link.address = nil
         forget(link)
         onAddressesChanged?()
+        report(nil, to: surface)
         surface.delegate?.surfaceDidExit(surface, code: ending.exitCode)
+    }
+
+    private func watchForegrounds() {
+        guard !watchesForegrounds else { return }
+        watchesForegrounds = true
+        connection.watchForegrounds { [weak self] address, foreground in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.foregroundChanged(address, foreground) } }
+        }
+    }
+
+    private func foregroundChanged(_ address: String, _ foreground: TerminalForeground?) {
+        foregrounds[address] = foreground
+        for link in links.values where link.address == address {
+            if let surface = link.surface { report(foreground, to: surface) }
+        }
+    }
+
+    private func report(_ foreground: TerminalForeground?, to surface: GhosttySurface) {
+        surface.reportForeground(group: foreground?.pid, passwordInput: foreground?.passwordInput ?? false)
     }
 
     private func forget(_ link: ServerTerminalLink) {

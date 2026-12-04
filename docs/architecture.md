@@ -1258,6 +1258,11 @@ terminals, never the protocol.
   takes no palette: OSC 4 answers come from its defaults while detached. A reply made while
   the stream is down is dropped. The server repaints a reattached pane with the program's last
   OSC 7501 report.
+- **A server terminal reports what a pty would.** `ServerConnection.watchForegrounds` subscribes
+  to the server's events on each connection, and `TerminalServer` hands each surface its
+  terminal's foreground: its pid answers `foregroundProcessGroupID`, so every reader stays
+  backend-blind, and `password_input` turns secure input on and off. Both lag the server's
+  half-second poll. The stream's ending carries the exit code to `surfaceDidExit`.
 - **The layout lives in the server's `zenterm` document.** `LayoutDocument` holds every
   window's workspaces in order, each with its tabs, pane tree, drawers and pane floats, and
   each pane's folder and terminal address. It holds no view state: which window shows what,
