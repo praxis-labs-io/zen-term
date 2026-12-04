@@ -1,7 +1,7 @@
 import Foundation
 import ServerKit
 
-// Joins one external-backend surface to its server terminal: keystrokes and size out, output in.
+// Joins an external-backend surface to its server terminal: input, size, focus and display out, output in.
 final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     let key: ObjectIdentifier
     weak var surface: GhosttySurface?
@@ -10,6 +10,8 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     private var attachment: ServerAttachment?
     private var unsent = Data()
     private var lastSize: (columns: Int, rows: Int)?
+    private var lastFocus: Bool?
+    private var lastDisplay = ViewerDisplay()
     private var output: GhosttyExternalIO?
     private var isEnded = false
 
@@ -28,17 +30,20 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
 
     var size: (columns: Int, rows: Int)? { lock.withLock { lastSize } }
 
+    var display: ViewerDisplay? { lock.withLock { lastDisplay == ViewerDisplay() ? nil : lastDisplay } }
+
     func bind(_ attachment: ServerAttachment) -> Bool {
-        let held: (Data, (columns: Int, rows: Int)?)? = lock.withLock {
-            guard !isEnded else { return nil }
+        lock.withLock {
+            guard !isEnded else { return false }
             self.attachment = attachment
-            defer { unsent = Data() }
-            return (unsent, lastSize)
+            if let lastSize { attachment.resize(columns: lastSize.columns, rows: lastSize.rows) }
+            if lastDisplay != ViewerDisplay() { attachment.report(lastDisplay) }
+            if let lastFocus { attachment.focus(lastFocus) }
+            if !unsent.isEmpty { attachment.write(unsent) }
+            unsent = Data()
+            lastFocus = nil
+            return true
         }
-        guard let (pending, size) = held else { return false }
-        if let size { attachment.resize(columns: size.columns, rows: size.rows) }
-        if !pending.isEmpty { attachment.write(pending) }
-        return true
     }
 
     @discardableResult
@@ -74,13 +79,51 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
         target?.write(bytes)
     }
 
-    func surfaceResized(columns: Int, rows: Int) {
+    func surfaceAnswered(_ bytes: Data) {
+        let target: ServerAttachment? = lock.withLock { isEnded ? nil : attachment }
+        target?.answer(bytes)
+    }
+
+    func surfaceResized(columns: Int, rows: Int, cellWidth: Int, cellHeight: Int) {
         let target: ServerAttachment? = lock.withLock {
             guard !isEnded else { return nil }
             lastSize = (columns, rows)
             return attachment
         }
         target?.resize(columns: columns, rows: rows)
+        updateDisplay {
+            $0.cellWidth = cellWidth
+            $0.cellHeight = cellHeight
+        }
+    }
+
+    func surfaceFocused(_ focused: Bool) {
+        let target: ServerAttachment? = lock.withLock {
+            guard !isEnded else { return nil }
+            if attachment == nil { lastFocus = focused }
+            return attachment
+        }
+        target?.focus(focused)
+    }
+
+    func surfaceThemed(_ theme: TerminalTheme) {
+        updateDisplay {
+            $0.background = theme.background.hex
+            $0.foreground = theme.foreground.hex
+            $0.cursor = theme.cursor.hex
+        }
+    }
+
+    // Reports under the lock, so a theme on the main thread and a cell size on the IO thread reach the server in order.
+    private func updateDisplay(_ change: (inout ViewerDisplay) -> Void) {
+        lock.withLock {
+            guard !isEnded else { return }
+            var display = lastDisplay
+            change(&display)
+            guard display != lastDisplay else { return }
+            lastDisplay = display
+            attachment?.report(display)
+        }
     }
 
     func surfaceTerminated() {

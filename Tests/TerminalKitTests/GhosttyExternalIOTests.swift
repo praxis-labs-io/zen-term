@@ -31,14 +31,16 @@ final class GhosttyExternalIOTests: XCTestCase {
         super.tearDown()
     }
 
-    private func mounted(_ script: String) throws -> (GhosttySurface, PTYByteSource, TerminalGrid) {
+    private func mounted(_ script: String, theme: TerminalTheme? = nil) throws
+        -> (GhosttySurface, PTYByteSource, TerminalGrid)
+    {
         let source = try PTYByteSource(script: script)
         sources.append(source)
         let surface = GhosttySurface()
         surfaces.append(surface)
         surface.view.frame = NSRect(x: 0, y: 0, width: 780, height: 560)
         window.contentView?.addSubview(surface.view)
-        source.feed = surface.startExternal(TerminalSurfaceConfig(), host: source)
+        source.feed = surface.startExternal(TerminalSurfaceConfig(theme: theme), host: source)
         try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed")
         source.startReading()
         surface.focus()
@@ -94,13 +96,15 @@ final class GhosttyExternalIOTests: XCTestCase {
     }
 
     func test_typedKeysReachTheSource_andItsOutputRenders() throws {
-        let (surface, _, grid) = try mounted("printf 'READY\\n'; read line; echo \"GOT:$line\"; exec sleep 100")
+        let (surface, source, grid) = try mounted("printf 'READY\\n'; read line; echo \"GOT:$line\"; exec sleep 100")
         XCTAssertNotNil(awaitLine(grid) { $0 == "READY" }, "pushed output never rendered")
         XCTAssertTrue(window.firstResponder === surface.view)
 
         try type("hello\r", into: surface)
 
         XCTAssertNotNil(awaitLine(grid) { $0 == "GOT:hello" }, "\(screen(grid).filter { !$0.isEmpty })")
+        XCTAssertTrue(String(decoding: source.writes, as: UTF8.self).contains("hello"))
+        XCTAssertTrue(source.answers.isEmpty, "typed keys went out as replies: \(source.answers)")
     }
 
     func test_terminateTellsTheHostOnce() throws {
@@ -131,7 +135,7 @@ final class GhosttyExternalIOTests: XCTestCase {
             "\(source.resizes) \(screen(grid).filter { !$0.isEmpty })")
     }
 
-    func test_terminalQueriesAreAnsweredOnceThroughTheWriteCallback() throws {
+    func test_terminalQueriesAreAnsweredOnceThroughTheAutomaticCallback() throws {
         let (_, source, grid) = try mounted(
             "stty raw -echo min 0 time 20; printf 'Q\\033[c\\033]11;?\\033\\\\'; "
                 + "H=$(head -c 400 | od -An -tx1 | tr -d ' \\n'); stty sane; "
@@ -139,10 +143,64 @@ final class GhosttyExternalIOTests: XCTestCase {
                 + "\"$(echo $H | grep -o 1b5d31313b | wc -l | tr -d ' ')\"; exec sleep 100")
         let line = try XCTUnwrap(awaitLine(grid) { $0.hasPrefix("GOT DA1:") }, "\(screen(grid))")
 
-        let written = String(decoding: source.writes, as: UTF8.self)
+        let answered = String(decoding: source.answers, as: UTF8.self)
         XCTAssertEqual(
-            written.components(separatedBy: "\u{1b}[?").count - 1, 1, "DA1 replies: \(written.debugDescription)")
-        XCTAssertEqual(written.components(separatedBy: "\u{1b}]11;rgb:").count - 1, 1, written.debugDescription)
+            answered.components(separatedBy: "\u{1b}[?").count - 1, 1, "DA1 replies: \(answered.debugDescription)")
+        XCTAssertEqual(answered.components(separatedBy: "\u{1b}]11;rgb:").count - 1, 1, answered.debugDescription)
+        XCTAssertTrue(source.writes.isEmpty, "replies went out as typed input: \(source.writes)")
         XCTAssertEqual(line, "GOT DA1:1 OSC11:1", "what the program received")
+    }
+
+    func test_aSizeReportIsAReply_andTheResizeCarriesTheCellSizeInPixels() throws {
+        let (surface, source, grid) = try mounted(
+            "stty raw -echo min 0 time 20; printf 'Q\\033[16t'; "
+                + "H=$(head -c 40 | od -An -tx1 | tr -d ' \\n'); stty sane; printf '\\nGOT %s\\n' \"$H\"; "
+                + "exec sleep 100")
+        let line = try XCTUnwrap(awaitLine(grid) { $0.hasPrefix("GOT ") }, "\(screen(grid))")
+        let metrics = try XCTUnwrap(surface.cellMetrics)
+        let scale = try XCTUnwrap(surface.view.window?.backingScaleFactor)
+        let cell = try XCTUnwrap(source.cellSizes.last)
+
+        XCTAssertEqual(cell.width, Int((metrics.cellWidth * scale).rounded()))
+        XCTAssertEqual(cell.height, Int((metrics.cellHeight * scale).rounded()))
+        let report = "\u{1b}[6;\(cell.height);\(cell.width)t"
+        XCTAssertEqual(String(decoding: source.answers, as: UTF8.self), report)
+        XCTAssertTrue(source.writes.isEmpty, "the size report went out as typed input: \(source.writes)")
+        XCTAssertNotEqual(line, "GOT ", "the program got no size report")
+    }
+
+    func test_focusGoesToTheFocusCallback_andNeverAsAnInBandReport() throws {
+        let (surface, source, grid) = try mounted("printf '\\033[?1004hREADY\\n'; exec sleep 100")
+        XCTAssertNotNil(awaitLine(grid) { $0 == "READY" })
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        XCTAssertTrue(waitFor { source.focuses.last == true }, "\(source.focuses)")
+
+        surface.setFocused(false)
+        XCTAssertTrue(waitFor { source.focuses.last == false }, "\(source.focuses)")
+        surface.setFocused(true)
+        XCTAssertTrue(waitFor { source.focuses.last == true }, "\(source.focuses)")
+
+        let sent = String(decoding: source.writes + source.answers, as: UTF8.self)
+        XCTAssertFalse(sent.contains("\u{1b}[I") || sent.contains("\u{1b}[O"), sent.debugDescription)
+    }
+
+    func test_theHostHearsTheStartingThemeAndEachNewOne() throws {
+        let first = Self.theme(background: TerminalColor(red: 0x10, green: 0x20, blue: 0x30))
+        let (surface, source, _) = try mounted("exec sleep 100", theme: first)
+        XCTAssertEqual(source.themesSeen, [first])
+
+        let second = Self.theme(background: TerminalColor(red: 0xf0, green: 0xf0, blue: 0xe0))
+        surface.applyAppearance(theme: second, behavior: .default)
+
+        XCTAssertEqual(source.themesSeen, [first, second])
+    }
+
+    private static func theme(background: TerminalColor) -> TerminalTheme {
+        let gray = TerminalColor(red: 0x80, green: 0x80, blue: 0x80)
+        return TerminalTheme(
+            fontName: "Menlo", fontSize: 13, background: background,
+            foreground: TerminalColor(red: 0xee, green: 0xee, blue: 0xee),
+            cursor: TerminalColor(red: 0xff, green: 0x00, blue: 0x80), selectionBackground: gray,
+            ansi: Array(repeating: gray, count: 16))
     }
 }

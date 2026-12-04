@@ -27,6 +27,8 @@ public final class ServerAttachment: @unchecked Sendable {
     private var boundChannel: UInt32?
     private var grid: (columns: Int, rows: Int)
     private var facts: ViewerDisplay?
+    private var focusWanted: Bool?
+    private var focusSent: Bool?
     private var isOver = false
     private var programID: Int?
 
@@ -69,14 +71,34 @@ public final class ServerAttachment: @unchecked Sendable {
         }
     }
 
-    /// Tells the server the viewer's colors and cell size, which it answers the program's queries with.
-    public func report(_ display: ViewerDisplay) {
-        lock.withLock { facts = display }
-        guard let payload = try? JSONSerialization.data(withJSONObject: display.json) else { return }
+    /// Sends the viewer's reply to one of the program's queries, apart from keystrokes. Dropped while the
+    /// connection is down.
+    public func answer(_ bytes: Data) {
+        guard !bytes.isEmpty, lock.withLock({ !isOver }) else { return }
         writes.async { [self] in
             guard let channel else { return }
-            connection?.send(ServerFrame(channel: channel, kind: .facts, payload: payload))
+            connection?.send(ServerFrame(channel: channel, kind: .automaticInput, payload: bytes))
         }
+    }
+
+    /// Tells the server the viewer gained or lost focus. Each reattach sends the latest focus again.
+    public func focus(_ focused: Bool) {
+        let wanted = lock.withLock {
+            guard !isOver else { return false }
+            focusWanted = focused
+            return true
+        }
+        guard wanted else { return }
+        writes.async { [self] in sendFocus(on: channel) }
+    }
+
+    /// Tells the server the viewer's colors and cell size, which it answers the program's queries with.
+    public func report(_ display: ViewerDisplay) {
+        let changed = lock.withLock {
+            defer { facts = display }
+            return facts != display
+        }
+        if changed { sendFacts(display) }
     }
 
     /// Stops the stream after the input already written. The program keeps running.
@@ -110,6 +132,7 @@ public final class ServerAttachment: @unchecked Sendable {
         if bound {
             writes.async { [self] in
                 if replaced { heldInput = Data() }
+                focusSent = nil
                 sendHeldInput(on: channel)
             }
         }
@@ -119,7 +142,8 @@ public final class ServerAttachment: @unchecked Sendable {
     func sendChanges(sinceSize sent: (columns: Int, rows: Int), display sentDisplay: ViewerDisplay?) {
         let (current, display) = lock.withLock { (grid, facts) }
         if current != sent { resize(columns: current.columns, rows: current.rows) }
-        if let display, display != sentDisplay { report(display) }
+        if let display, display != sentDisplay { sendFacts(display) }
+        writes.async { [self] in sendFocus(on: channel) }
     }
 
     func unbind() {
@@ -165,6 +189,21 @@ public final class ServerAttachment: @unchecked Sendable {
             heldInput = Data(heldInput.dropFirst(chunk.count))
         }
         droppedHeldInput = false
+    }
+
+    private func sendFacts(_ display: ViewerDisplay) {
+        guard let payload = try? JSONSerialization.data(withJSONObject: display.json) else { return }
+        writes.async { [self] in
+            guard let channel else { return }
+            connection?.send(ServerFrame(channel: channel, kind: .facts, payload: payload))
+        }
+    }
+
+    // Runs on `writes`, which alone touches `focusSent`.
+    private func sendFocus(on channel: UInt32?) {
+        guard let channel, let wanted = lock.withLock({ focusWanted }), wanted != focusSent else { return }
+        let frame = ServerFrame(channel: channel, kind: .focus, payload: Data([wanted ? 1 : 0]))
+        if connection?.send(frame) == true { focusSent = wanted }
     }
 
     private func deliver(_ event: Event) {

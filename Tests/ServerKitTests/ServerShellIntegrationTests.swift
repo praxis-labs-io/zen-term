@@ -235,21 +235,6 @@ final class ServerShellIntegrationTests: ServerTestCase {
     }
 }
 
-// The surface's keystrokes and size go to its attachment once there is one.
-private final class SurfaceLink: ExternalTerminalIO, @unchecked Sendable {
-    private let lock = NSLock()
-    private var target: ServerAttachment?
-
-    var attachment: ServerAttachment? {
-        get { lock.withLock { target } }
-        set { lock.withLock { target = newValue } }
-    }
-
-    func surfaceWrote(_ bytes: Data) { attachment?.write(bytes) }
-    func surfaceResized(columns: Int, rows: Int) { attachment?.resize(columns: columns, rows: rows) }
-    func surfaceTerminated() {}
-}
-
 private final class SurfaceSpy: TerminalSurfaceDelegate {
     var titles: [String] = []
     var cwds: [URL] = []

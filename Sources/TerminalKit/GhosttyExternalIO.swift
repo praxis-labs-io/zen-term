@@ -45,6 +45,11 @@ public final class GhosttyExternalIO: @unchecked Sendable {
         DispatchQueue.main.async { ending.surfaceTerminated() }
     }
 
+    func themed(_ theme: TerminalTheme) {
+        let host = lock.withLock { isEnded ? nil : self.host }
+        host?.surfaceThemed(theme)
+    }
+
     func withCallbacks<T>(_ body: (UnsafePointer<ghostty_external_io_s>) -> T) -> T {
         var callbacks = ghostty_external_io_s(
             userdata: Unmanaged.passUnretained(self).toOpaque(),
@@ -53,10 +58,21 @@ public final class GhosttyExternalIO: @unchecked Sendable {
                 let io = Unmanaged<GhosttyExternalIO>.fromOpaque(userdata).takeUnretainedValue()
                 io.host?.surfaceWrote(Data(bytes: bytes, count: count))
             },
-            resize: { userdata, columns, rows, _, _ in
+            automatic: { userdata, bytes, count in
+                guard let userdata, let bytes else { return }
+                let io = Unmanaged<GhosttyExternalIO>.fromOpaque(userdata).takeUnretainedValue()
+                io.host?.surfaceAnswered(Data(bytes: bytes, count: count))
+            },
+            resize: { userdata, columns, rows, cellWidth, cellHeight in
                 guard let userdata else { return }
                 let io = Unmanaged<GhosttyExternalIO>.fromOpaque(userdata).takeUnretainedValue()
-                io.host?.surfaceResized(columns: Int(columns), rows: Int(rows))
+                io.host?.surfaceResized(
+                    columns: Int(columns), rows: Int(rows), cellWidth: Int(cellWidth), cellHeight: Int(cellHeight))
+            },
+            focus: { userdata, focused in
+                guard let userdata else { return }
+                let io = Unmanaged<GhosttyExternalIO>.fromOpaque(userdata).takeUnretainedValue()
+                io.host?.surfaceFocused(focused)
             })
         return withUnsafePointer(to: &callbacks) { body($0) }
     }

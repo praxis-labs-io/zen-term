@@ -124,7 +124,8 @@ public final class TerminalServer {
             let size = link.size ?? link.surface?.cellMetrics.map { ($0.columns, $0.rows) } ?? (80, 24)
             do {
                 let attachment = try await connection.attach(
-                    address, columns: size.0, rows: size.1, history: Self.startupHistory, onEvent: onEvent)
+                    address, columns: size.0, rows: size.1, history: Self.startupHistory, display: link.display,
+                    onEvent: onEvent)
                 if !link.bind(attachment) { attachment.detach() }
                 return
             } catch {
