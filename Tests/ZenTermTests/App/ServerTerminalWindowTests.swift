@@ -107,6 +107,15 @@ final class ServerTerminalWindowTests: WindowTestCase {
         return try await probe.document(named: LayoutDocument.name).json.map(LayoutDocument.decode)
     }
 
+    // Quit before this writes panes without addresses, and the relaunch adopts their terminals as leftovers.
+    private func awaitAddresses(_ c: WindowController) async {
+        await eventually("the app to know every pane's address") {
+            c.layout(address: { self.server.address(of: $0) }).allSatisfy { workspace in
+                workspace.tabs.allSatisfy { $0.terminals.allSatisfy { $0.terminal != nil } }
+            }
+        }
+    }
+
     private func workspaceKeys(_ c: WindowController) -> Set<String> {
         Set(c.layout(address: { _ in nil }).map(\.key.uuidString))
     }
@@ -275,6 +284,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         c.handle(.splitVertical)
         c.newTabForTesting()
         await eventually("three terminals") { try await liveTerminals(of: c).count == 3 }
+        await awaitAddresses(c)
         await quit(first)
         let savedStored = try await storedLayout()
         let saved = try XCTUnwrap(savedStored)
@@ -347,6 +357,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         let startedFound = try await liveTerminals(of: c)
         let started = try XCTUnwrap(startedFound.first)
         let token = try firstPane(of: c).token
+        await awaitAddresses(c)
         await quit(first)
 
         let (_, restored) = try await relaunch()
@@ -385,6 +396,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         let livePrompts = promptRows(surface)
         let startedFound = try await liveTerminals(of: c)
         let started = try XCTUnwrap(startedFound.first)
+        await awaitAddresses(c)
         await quit(first)
 
         let (_, restored) = try await relaunch()
@@ -406,6 +418,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         let gone = try XCTUnwrap(goneFound.first)
         let token = try firstPane(of: c).token
         let keys = workspaceKeys(c)
+        await awaitAddresses(c)
         await quit(first)
         try await probe.connect()
         _ = try await probe.kill(gone.address)
@@ -428,9 +441,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         await eventually("the pane's terminal") { try await liveTerminals(of: c).count == 1 }
         let workspace = try XCTUnwrap(workspaceKeys(c).first)
         let tab = try XCTUnwrap(c.controllerForTesting(tab: XCTUnwrap(c.tabOrderForTesting.first))).key
-        await eventually("the app to know the pane's address") {
-            c.anyTerminalSurface.flatMap { self.server.address(of: $0) } != nil
-        }
+        await awaitAddresses(c)
         await quit(first)
         let token = 9_000_000 + Int.random(in: 0..<100_000)
         try await probe.connect()
