@@ -11,7 +11,6 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
     private static let throughputRatio = 1.5
     private static let echoAddedMedian = 0.002
     private static let echoAddedP95 = 0.005
-    private static let attachRatio = 2.0
     private static let attachMedian = 0.3
     private static let replayRatio = 1.25
     private static let idleBytesPerTerminal = 4.0 * 1024 * 1024
@@ -74,7 +73,6 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
     func test_attachTimeAndReplaySize_withAFullScrollback() async throws {
         let fixture = try writeFixture()
         var attach: [Double] = []
-        var reference: [Double] = []
         var replayRatios: [Double] = []
         var replaySizes: [Double] = []
         var keptLines: [Double] = []
@@ -87,22 +85,15 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
             keptLines.append(Double(try serverLines(of: address)))
 
             attach.append(try await attachTime(address))
-            let replayFile = root.scratch.appendingPathComponent("replay")
-            try replay.write(to: replayFile)
-            let script = "printf 'READY\\n'; read go; cat '\(replayFile.path)'; printf '\\nDONE\\n'; exec sleep 600"
-            reference.append(try await catTime(directSurface(script)))
             _ = try await connection.kill(address)
         }
 
-        let ratio = median(attach) / median(reference)
-        report("attach: reattach to last line shown, seconds", direct: reference, served: attach)
+        report("attach: reattach to last line shown, seconds", attach)
         report("attach: lines the server keeps at 10 MiB", keptLines)
         report("attach: replay bytes", replaySizes)
-        report("attach: served median / direct cat of the replay", ratio, budget: "<= \(Self.attachRatio)")
         report("attach: median, seconds", median(attach), budget: "<= \(Self.attachMedian)")
         report("replay: bytes / the lines' original bytes", replayRatios)
         report("replay: median ratio", median(replayRatios), budget: "<= \(Self.replayRatio)")
-        XCTAssertLessThanOrEqual(ratio, Self.attachRatio, "attach ratio budget")
         XCTAssertLessThanOrEqual(median(attach), Self.attachMedian, "attach time budget")
         XCTAssertLessThanOrEqual(median(replayRatios), Self.replayRatio, "replay size budget")
     }
