@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 final class WindowController: NSObject {
     let window: HostWindow
 
-    private var workspaces: [WorkspaceController]
+    private var workspaces: [WorkspaceController] { didSet { onLayoutChanged?() } }
     private var selection: WindowSelection
     private var nextWorkspaceID = 2
     private var attentionCards: [TabID: ToastView] = [:]
@@ -301,6 +301,12 @@ final class WindowController: NSObject {
     var openWorkspacesElsewhere: (() -> [RunningWorkspace])?
 
     var onOpenWorkspacesChanged: (() -> Void)?
+
+    var onLayoutChanged: (() -> Void)?
+
+    func layout(address: (TerminalSurface) -> String?) -> [LayoutDocument.Workspace] {
+        workspaces.filter { !$0.tabIDs.isEmpty }.map { $0.layout(address: address) }
+    }
 
     var revealWorkspaceElsewhere: ((Int, WorkspaceID) -> Bool)?
 
@@ -3759,6 +3765,7 @@ final class WindowController: NSObject {
         c.floatPanePresenter = floats
         c.removedWorktree = { [weak self] in self?.workspace(of: id)?.removedWorktree }
         c.onOverlayStateChanged = { [weak self] in self?.renderDock() }
+        c.onLayoutChanged = { [weak self] in self?.onLayoutChanged?() }
         c.onRequestToast = { [weak self] content in self?.toasts.show(content) }
         c.onPaneStartFailed = { [weak self] retry, close in
             self?.presentSurfaceFailureToast(retry: retry, close: close)
@@ -3788,9 +3795,11 @@ final class WindowController: NSObject {
         c.onSurfaceShown = { [weak self] surface in self?.surfaceShown(surface) }
         c.onSurfacesRegistered = { [weak self] ids in
             ids.forEach { self?.attention.register($0, tab: id) }
+            self?.onLayoutChanged?()
         }
         c.onSurfaceExited = { [weak self] surface in self?.workspace(of: id)?.connection?.surfaceExited(surface) }
         c.onSurfacesReleased = { [weak self] ids in
+            self?.onLayoutChanged?()
             ids.forEach { self?.floats.hidePane($0) }
             self?.paneWaits.panesClosed(ids)
             self?.paneDrafts.panesClosed(ids)
@@ -5189,6 +5198,7 @@ final class WindowController: NSObject {
         }
         sidebar.render(order: order, workspaces: workspaces, active: activeWorkspace, activeHost: selection.host)
         renderAgents()
+        onLayoutChanged?()
         for (id, card) in attentionCards {
             cardTitles[id].map { card.setTitle($0()) }
             card.refreshShortcuts()

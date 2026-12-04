@@ -286,6 +286,11 @@ final class TabController: NSObject {
 
     var onFocusChanged: (() -> Void)?
 
+    var onLayoutChanged: (() -> Void)? {
+        get { paneCanvas.onLayoutChanged }
+        set { paneCanvas.onLayoutChanged = newValue }
+    }
+
     var focusPastLeftEdge: (() -> Bool)?
     var noNeighborHint: ((Direction) -> String?)?
 
@@ -398,6 +403,20 @@ final class TabController: NSObject {
     }
 
     func start() { paneCanvas.start() }
+
+    func layout(address: (TerminalSurface) -> String?) -> LayoutDocument.Tab {
+        func terminal(_ surface: TerminalSurface?) -> LayoutDocument.Terminal? {
+            surface.map { LayoutDocument.Terminal(cwd: $0.currentDirectory?.path, terminal: address($0)) }
+        }
+        return LayoutDocument.Tab(
+            name: pinnedTitle, panes: paneCanvas.layout(address: address),
+            drawers: LayoutDocument.Drawers(bottom: terminal(bottomDrawerSurface), right: terminal(rightDrawerSurface)),
+            floats: paneFloats.handles.map {
+                LayoutDocument.Float(
+                    name: $0.record.name,
+                    pane: LayoutDocument.Terminal(cwd: $0.cwd?.path, terminal: address($0.surface)))
+            })
+    }
     func split(_ axis: SplitAxis) {
         if isZoomed { toastZoomBlocked("split"); return }
         paneCanvas.split(axis)
@@ -1294,6 +1313,7 @@ extension TabController: TerminalSurfaceDelegate {
         guard let id = drawerSurfaceID(of: s) else { return }
         if s === bottomDrawerSurface { refreshDrawerHeader(bottomDrawerPanel, s, id) }
         if s === rightDrawerSurface { refreshDrawerHeader(rightDrawerPanel, s, id) }
+        onLayoutChanged?()
     }
 
     private func drawerSurfaceID(of s: TerminalSurface) -> SurfaceID? {

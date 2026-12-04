@@ -17,7 +17,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var navSocket: NavSocketServer?
     private var controlSocket: ControlServer?
     private var quitConfirmPending = false
-    var terminalServer: TerminalServer?
+    var terminalServer: TerminalServer? {
+        didSet { layoutRecorder = terminalServer.map(makeLayoutRecorder) }
+    }
+    private var layoutRecorder: LayoutRecorder?
+    // The quit write never holds the quit longer than this.
+    private static let quitLayoutBudget: TimeInterval = 1
     private var updateController: UpdateController?
     #if DEBUG
         private var updateSimulator: UpdateSimulator?
@@ -329,6 +334,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return true
         }
         wc.appWindows = { [weak self] in self?.windows ?? [] }
+        wc.onLayoutChanged = { [weak self] in self?.layoutRecorder?.layoutChanged() }
         wc.isWorkspaceOpenInAnotherWindow = { [weak self, weak wc] path in
             self?.otherWindow(holding: path, asking: wc) != nil
         }
@@ -357,6 +363,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.onClosed = { [weak self, weak wc] in
             guard let self, let wc else { return }
             self.windows.removeAll { $0 === wc }
+            self.layoutRecorder?.layoutChanged()
             self.keepAwake.activityChanged()
         }
         windows.append(wc)
@@ -445,9 +452,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// `windowWillClose` does not fire on termination, so quit has to tear each window down itself.
     private func tearDownAllWindows(then completion: @escaping () -> Void) {
+        let written = finishLayout()
         terminalServer?.detachAll()
         for wc in windows { wc.tearDownForQuit() }
-        drainSessionSweeps(then: completion)
+        drainSessionSweeps { written.notify(queue: .main, execute: completion) }
+    }
+
+    private func makeLayoutRecorder(_ server: TerminalServer) -> LayoutRecorder {
+        LayoutRecorder(
+            capture: { [weak self, weak server] in
+                LayoutDocument(
+                    workspaces: self?.windows.flatMap { $0.layout(address: { server?.address(of: $0) }) } ?? [])
+            },
+            save: { [weak server] json in try await server?.saveDocument(named: LayoutDocument.name, json: json) })
+    }
+
+    // Captures before the windows tear down, and signals once the write lands or its budget runs out.
+    private func finishLayout() -> DispatchGroup {
+        let written = DispatchGroup()
+        guard let layoutRecorder else { return written }
+        written.enter()
+        layoutRecorder.finish(within: Self.quitLayoutBudget) { written.leave() }
+        return written
     }
 
     private func drainSessionSweeps(then completion: @escaping () -> Void) {
@@ -457,8 +483,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let key = keyController() else {
+            let written = finishLayout()
             worktreeRemovals.whenIdle {
-                self.drainSessionSweeps { NSApp.reply(toApplicationShouldTerminate: true) }
+                self.drainSessionSweeps {
+                    written.notify(queue: .main) { NSApp.reply(toApplicationShouldTerminate: true) }
+                }
             }
             return .terminateLater
         }

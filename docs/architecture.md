@@ -1249,6 +1249,16 @@ terminals, never the protocol.
   terminal. Quit calls `TerminalServer.detachAll` before the window teardown, so the same
   teardown detaches instead, and quit asks only while a surface the server does not serve
   is open. A server shell is not the app's child, so `ShellSessionLedger` never records it.
+- **The layout lives in the server's `zenterm` document.** `LayoutDocument` holds every
+  window's workspaces in order, each with its tabs, pane tree, drawers and pane floats, and
+  each pane's folder and terminal address. It holds no view state: which window shows what,
+  focus, the sidebar and drawer open state stay on this Mac. `LayoutRecorder` captures it on
+  main, skips a layout equal to the last one written, and writes it off main one write at a
+  time, a second after changes settle. Quit captures before the window teardown, ignores
+  later changes, and waits at most a second for that write. `TerminalServer.saveDocument`
+  writes over the last version it saw; when another writer moved the document on, it
+  rereads the version and writes again. A document of another schema, or a damaged one,
+  reads as nil and logs why. With `session-persistence` off nothing reads or writes it.
 - **A dev build has a server of its own.** `ServerIdentity` derives the session from
   `SocketFlavor`: the release app takes the default session, any other flavor a session of
   its name. An app runs the server in its `Contents/Library/LoginItems`, a bare build its
