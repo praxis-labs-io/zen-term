@@ -757,7 +757,9 @@ and dropped by the kernel on a crash, so a relaunch after a crash reclaims the p
 second instance of a flavor takes `<prefix><pid>.sock`. The sweep removes a flavor's socket
 only while holding its lock, and a pid-named one only when it refuses a connect. `stop`
 unlinks only the file it bound, by device and inode. Both servers start before the first
-window, whose panes are told the paths they took. A
+window, whose panes are told the paths they took. `NavRegistry` stores the highest token it
+issued under `HighestIssuedPaneToken.<flavor>` and mints above it, so a shell that reaches a
+relaunched app with its old `$ZEN_PANE` gets `not_found`, never another pane. A
 request decodes on the connection's thread, applies on main through `ControlResponder`,
 and is written back from the connection's thread, so a client that stops reading never
 stalls main. A command that reads off-main (`workspace.open` reading the workspaces file)

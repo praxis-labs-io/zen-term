@@ -15,6 +15,31 @@ final class NavRegistryTests: XCTestCase {
         XCTAssertEqual([b, c], [a + 1, a + 2])
     }
 
+    func test_aRelaunchedRegistry_mintsAboveEveryTokenTheLastOneIssued() throws {
+        let suite = "zenterm-nav-tokens-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let before = NavRegistry(defaults: defaults, flavor: "app")
+        let stale = (0..<3).map { _ in before.mintToken() }
+
+        let relaunched = NavRegistry(defaults: defaults, flavor: "app")
+
+        XCTAssertFalse(stale.contains { relaunched.isLive(token: $0) })
+        XCTAssertGreaterThan(relaunched.mintToken(), try XCTUnwrap(stale.max()))
+        XCTAssertEqual(
+            defaults.integer(forKey: NavRegistry.highestIssuedTokenKey(flavor: "app")), try XCTUnwrap(stale.max()) + 1)
+    }
+
+    func test_eachFlavor_countsItsOwnTokens() throws {
+        let suite = "zenterm-nav-tokens-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let app = NavRegistry(defaults: defaults, flavor: "app")
+        _ = (0..<5).map { _ in app.mintToken() }
+
+        XCTAssertEqual(NavRegistry(defaults: defaults, flavor: "dev-app").mintToken(), 1)
+    }
+
     func test_route_invokesRegisteredClosure() {
         let registry = makeRegistry()
         let token = registry.mintToken()
