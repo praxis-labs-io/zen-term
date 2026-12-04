@@ -50,6 +50,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
 
     override func tearDownWithError() throws {
         for c in controllers + delegates.flatMap(\.windowsForTesting) {
+            c.paneWaits.pending.forEach { $0.cancel() }
             c.windowWillClose(Notification(name: NSWindow.willCloseNotification))
         }
         controllers = []
@@ -300,7 +301,6 @@ final class ServerTerminalWindowTests: WindowTestCase {
 
     private func shellAtPrompt() async throws -> (window: WindowController, surface: TerminalSurface, token: Int) {
         let c = window()
-        c.paneWaits = PaneWaits()
         let surface = try XCTUnwrap(c.anyTerminalSurface)
         await eventually("the shell's prompt") {
             (surface.foregroundProcessGroupID.map { ForegroundGroup.isShell($0) } ?? false)
@@ -326,7 +326,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         let (c, surface, token) = try await shellAtPrompt()
 
         let result = try await waitResult(
-            of: ControlRequest(id: 1, cmd: .paneWait, args: ControlArgs(pane: .token(token), timeout: 10)), in: c
+            of: ControlRequest(id: 1, cmd: .paneWait, args: ControlArgs(pane: .token(token), timeout: 5)), in: c
         ) {
             surface.paste("(exit 3)")
             surface.submit()
@@ -341,7 +341,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
 
         let result = try await waitResult(
             of: ControlRequest(
-                id: 1, cmd: .paneRun, args: ControlArgs(cmd: "exit 3", timeout: 10, wait: true),
+                id: 1, cmd: .paneRun, args: ControlArgs(cmd: "exit 3", timeout: 5, wait: true),
                 caller: ControlCaller(pane: caller, cwd: FileManager.default.temporaryDirectory.path)),
             in: c)
 
