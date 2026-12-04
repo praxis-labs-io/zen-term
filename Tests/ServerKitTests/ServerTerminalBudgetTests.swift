@@ -87,7 +87,7 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
             keptLines.append(Double(try serverLines(of: address)))
 
             attach.append(try await attachTime(address))
-            let replayFile = folder.appendingPathComponent("replay")
+            let replayFile = root.scratch.appendingPathComponent("replay")
             try replay.write(to: replayFile)
             let script = "printf 'READY\\n'; read go; cat '\(replayFile.path)'; printf '\\nDONE\\n'; exec sleep 600"
             reference.append(try await catTime(directSurface(script)))
@@ -160,15 +160,14 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
             data.append(contentsOf: Array(Self.fixtureLine.utf8))
             number += 1
         }
-        let url = folder.appendingPathComponent("fixture")
+        let url = root.scratch.appendingPathComponent("fixture")
         try data.write(to: url)
         return url
     }
 
     @MainActor
     private func makeServer() -> TerminalServer {
-        let server = TerminalServer(
-            executable: endpoint.executable, session: endpoint.session, environment: endpoint.environment)
+        let server = root.terminalServer()
         self.server = server
         return server
     }
@@ -176,7 +175,7 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
     @MainActor
     private func directSurface(_ script: String) -> GhosttySurface {
         let surface = mountedSurface(delegate: nil)
-        surface.start(TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", script], workingDirectory: folder))
+        surface.start(TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", script], workingDirectory: root.scratch))
         return surface
     }
 
@@ -184,7 +183,7 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
     private func servedSurface(_ script: String, on server: TerminalServer) async throws -> GhosttySurface {
         let surface = mountedSurface(delegate: nil)
         server.start(
-            surface, TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", script], workingDirectory: folder),
+            surface, TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", script], workingDirectory: root.scratch),
             labels: ["owner": tag])
         let served = await waitFor { surface.isStarted && server.address(of: surface) != nil }
         _ = try XCTUnwrap(served ? surface : nil, "the pane started directly, not in a server terminal")
@@ -293,7 +292,8 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
         let start = ProcessInfo.processInfo.systemUptime
         server.reattach(
             surface, to: address,
-            TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", "exit"], workingDirectory: folder), labels: [:])
+            TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", "exit"], workingDirectory: root.scratch), labels: [:]
+        )
         let shown = await poll(every: 0.001, timeout: 60) {
             surface.grid.map { self.lineAboveCursor($0) == "FILLED" } == true
         }
@@ -309,7 +309,7 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
 
     private func run(_ argv: [String]) async throws -> ServerTerminal {
         try await connection.run(
-            TerminalRunRequest(argv: argv, cwd: folder.path, labels: ["owner": tag], columns: 100, rows: 30))
+            TerminalRunRequest(argv: argv, cwd: root.scratch.path, labels: ["owner": tag], columns: 100, rows: 30))
     }
 
     @MainActor
