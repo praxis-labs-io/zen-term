@@ -602,51 +602,96 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_removeEndsTheServerSessionItsBuildRan_andRemovesItsState() throws {
-        try XCTSkipUnless(
-            FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path),
-            "build ZenTerm Server with bin/build-zenterm-server to run the server tests")
-        let server = try TestServerRoot()
-        WorktreeServerSessions.environmentOverrideForTesting = ProcessInfo.processInfo.environment
-            .merging(server.endpoint.environment) { $1 }
-        let c = makeWindow()
-        let worktree = try openWorktree("feat/x", in: c)
-        let build = worktree.path.appendingPathComponent(".build/arm64-apple-macosx/debug/ZenTerm")
-        try FileManager.default.createDirectory(
-            at: build.deletingLastPathComponent(), withIntermediateDirectories: true)
-        XCTAssertTrue(
-            FileManager.default.createFile(atPath: build.path, contents: Data(), attributes: [.posixPermissions: 0o755])
-        )
-        let binary = worktree.path.appendingPathComponent("Server/zenterm-server")
-        try FileManager.default.createDirectory(
-            at: binary.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(at: binary, withDestinationURL: TestServerRoot.executable)
-        let session = try XCTUnwrap(WorktreeServerSessions.session(of: build.resolvingSymlinksInPath()))
-        let sessionEndpoint = ServerEndpoint(
-            executable: TestServerRoot.executable, session: session, environment: server.endpoint.environment)
-        defer {
-            WorktreeServerSessions.environmentOverrideForTesting = nil
-            try? sessionEndpoint.stop()
-            server.end()
-        }
-        let start = Process()
-        start.executableURL = binary
-        start.arguments = ["server", "start"]
-        start.environment = WorktreeServerSessions.environment.merging(["HC_SESSION": session]) { $1 }
-        start.standardOutput = FileHandle.nullDevice
-        try start.run()
-        start.waitUntilExit()
-        XCTAssertEqual(start.terminationStatus, 0)
-        let state = WorktreeServerSessions.stateFolder(of: session, environment: WorktreeServerSessions.environment)
+        let built = try buildWithServerSession(running: false)
+        defer { built.end() }
+        let state = WorktreeServerSessions.stateFolder(
+            of: built.session, environment: WorktreeServerSessions.environment)
         XCTAssertTrue(
             GitFixture.exists(state), "zen-server no longer keeps a session's state where worktree removal removes it")
-        XCTAssertFalse(server.serverProcesses().isEmpty, "the build's session never started")
+        XCTAssertFalse(built.root.serverProcesses().isEmpty, "the build's session never started")
 
         _ = try result(
             send(.worktreeRemove, ControlArgs(workspace: repo.path, force: true, branch: "feat/x")),
             as: NoPayload.self)
 
-        XCTAssertFalse(GitFixture.exists(worktree.path))
-        XCTAssertEqual(server.serverProcesses(), [], "the build's session outlived its worktree")
+        XCTAssertFalse(GitFixture.exists(built.worktree.path))
+        XCTAssertEqual(built.root.serverProcesses(), [], "the build's session outlived its worktree")
         XCTAssertFalse(GitFixture.exists(state), "the build's session state outlived its worktree")
+    }
+
+    func test_removeLeavesTheSessionOfABuildStillRunning() throws {
+        let built = try buildWithServerSession(running: true)
+        defer { built.end() }
+        let state = WorktreeServerSessions.stateFolder(
+            of: built.session, environment: WorktreeServerSessions.environment)
+
+        _ = try result(
+            send(.worktreeRemove, ControlArgs(workspace: repo.path, force: true, branch: "feat/x")),
+            as: NoPayload.self)
+
+        XCTAssertFalse(GitFixture.exists(built.worktree.path))
+        XCTAssertFalse(built.root.serverProcesses().isEmpty, "removal stopped a running build's session")
+        XCTAssertTrue(GitFixture.exists(state), "removal deleted a running build's session state")
+    }
+
+    private struct BuiltWorktree {
+        let worktree: Worktree
+        let session: String
+        let root: TestServerRoot
+        let end: () -> Void
+    }
+
+    // A worktree with a debug build and its own server binary, whose build session runs under a test root.
+    private func buildWithServerSession(running: Bool) throws -> BuiltWorktree {
+        try XCTSkipUnless(
+            FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path),
+            "build ZenTerm Server with bin/build-zenterm-server to run the server tests")
+        let root = try TestServerRoot()
+        WorktreeServerSessions.environmentOverrideForTesting = ProcessInfo.processInfo.environment
+            .merging(root.endpoint.environment) { $1 }
+        var session: String?
+        var program: Process?
+        let end = {
+            program?.terminate()
+            WorktreeServerSessions.environmentOverrideForTesting = nil
+            if let session {
+                try? ServerEndpoint(
+                    executable: TestServerRoot.executable, session: session, environment: root.endpoint.environment
+                ).stop()
+            }
+            root.end()
+        }
+        do {
+            let worktree = try openWorktree("feat/x", in: makeWindow())
+            let build = worktree.path.appendingPathComponent(".build/arm64-apple-macosx/debug/ZenTerm")
+            try FileManager.default.createDirectory(
+                at: build.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: URL(fileURLWithPath: "/bin/sleep"), to: build)
+            let binary = worktree.path.appendingPathComponent("Server/zenterm-server")
+            try FileManager.default.createDirectory(
+                at: binary.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.createSymbolicLink(at: binary, withDestinationURL: TestServerRoot.executable)
+            let name = try XCTUnwrap(WorktreeServerSessions.session(of: build.resolvingSymlinksInPath()))
+            session = name
+            let start = Process()
+            start.executableURL = binary
+            start.arguments = ["server", "start"]
+            start.environment = WorktreeServerSessions.environment.merging(["HC_SESSION": name]) { $1 }
+            start.standardOutput = FileHandle.nullDevice
+            try start.run()
+            start.waitUntilExit()
+            XCTAssertEqual(start.terminationStatus, 0)
+            if running {
+                let sleeper = Process()
+                sleeper.executableURL = build
+                sleeper.arguments = ["60"]
+                try sleeper.run()
+                program = sleeper
+            }
+            return BuiltWorktree(worktree: worktree, session: name, root: root, end: end)
+        } catch {
+            end()
+            throw error
+        }
     }
 }

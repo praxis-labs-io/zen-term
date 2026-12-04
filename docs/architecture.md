@@ -1233,7 +1233,8 @@ terminals, never the protocol.
   connection for good: close every connection to a session before stopping it.
 - **Removing a worktree ends its builds' sessions.** `WorktreeStore.remove` first stops the
   `build-<hash>` session of each `.build/*/{debug,release}/ZenTerm` in it, through the
-  worktree's own `Server/zenterm-server`, and removes that session's state folder.
+  worktree's own `Server/zenterm-server`, and removes that session's state folder. A build still
+  running keeps its session, since it would start a stopped one again.
 - **A kept terminal's attachment outlives a loss.** When the server closes a stream and the
   terminal's record is still live, the attachment waits instead of ending, and reattaches to
   the restarted program. Input written for the lost program is dropped, never replayed into

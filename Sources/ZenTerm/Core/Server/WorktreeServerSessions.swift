@@ -1,4 +1,5 @@
 import AppLog
+import Darwin
 import Foundation
 import TerminalKit
 
@@ -45,10 +46,27 @@ enum WorktreeServerSessions {
         return stateHome.appendingPathComponent("zenterm-server").appendingPathComponent(session)
     }
 
+    // A running build reconnects to a stopped session and starts it again, so its session is left to it.
+    static func runningExecutables() -> Set<String> {
+        let capacity = proc_listallpids(nil, 0)
+        guard capacity > 0 else { return [] }
+        var pids = [pid_t](repeating: 0, count: Int(capacity) * 2)
+        let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
+        var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        var paths: Set<String> = []
+        for pid in pids.prefix(Int(max(count, 0))) where proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 {
+            let path = String(cString: buffer)
+            guard path.hasSuffix("/ZenTerm") else { continue }
+            paths.insert(URL(fileURLWithPath: path).resolvingSymlinksInPath().path)
+        }
+        return paths
+    }
+
     // Blocks on `hc server stop`, so it runs off main with the rest of the removal.
     static func end(in worktree: URL) {
         let environment = environment
-        for build in builds(in: worktree) {
+        let running = runningExecutables()
+        for build in builds(in: worktree) where !running.contains(build.path) {
             guard let session = session(of: build) else { continue }
             let executable = ServerIdentity.executable(bundleURL: build.deletingLastPathComponent(), executable: build)
             guard FileManager.default.isExecutableFile(atPath: executable.path) else { continue }
