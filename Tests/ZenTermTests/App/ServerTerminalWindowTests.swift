@@ -162,6 +162,21 @@ final class ServerTerminalWindowTests: WindowTestCase {
         XCTAssertTrue(c.holdsSessions(outside: nil), "with persistence off, quit asks as it always has")
     }
 
+    func test_aPromptDrawnBeforeThePaneFirstResizes_staysOnScreen() async throws {
+        var general = GeneralConfig.current
+        general.shell = "/bin/sh"
+        let prompt = "printf '\\r\\033]133;A\\007zen-prompt \\033]133;B\\007'"
+        general.shellArgs = ["-c", "trap \"\(prompt)\" WINCH; \(prompt); while :; do sleep 1 & wait; done"]
+        GeneralConfig.setCurrentForTesting(general)
+        let c = window()
+        let surface = try XCTUnwrap(c.anyTerminalSurface)
+        await eventually("the prompt") { surface.activeScreenText?.contains("zen-prompt") == true }
+        try await Task.sleep(nanoseconds: 500_000_000)
+
+        XCTAssertTrue(
+            surface.activeScreenText?.contains("zen-prompt") == true, "the pane's own resize cleared the prompt")
+    }
+
     func test_outputFromBeforeTheAttachReachesTheScrollback() async throws {
         var general = GeneralConfig.current
         general.shell = "/bin/sh"

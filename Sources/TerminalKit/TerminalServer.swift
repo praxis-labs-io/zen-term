@@ -175,7 +175,7 @@ public final class TerminalServer {
         let onEvent: @Sendable (ServerAttachment.Event) -> Void = { [weak link] event in link?.receive(event) }
         var delays = Self.attachRetryDelays[...]
         while true {
-            let size = link.size ?? link.surface?.cellMetrics.map { ($0.columns, $0.rows) } ?? (80, 24)
+            let size = link.size ?? link.surface?.terminalSize ?? (80, 24)
             do {
                 let attachment = try await connection.attach(
                     address, columns: size.0, rows: size.1, history: Self.attachHistory, display: link.display,
