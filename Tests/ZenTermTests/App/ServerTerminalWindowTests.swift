@@ -383,7 +383,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         XCTAssertEqual(live.map(\.address), [started.address])
     }
 
-    func test_aPaneWhoseTerminalIsGone_startsAFreshShellInItsSavedFolder_withItsToken() async throws {
+    func test_aPaneWhoseTerminalIsGone_startsAFreshShellInItsSavedFolder_withAFreshToken() async throws {
         let first = try launch(server)
         await eventually("the launch window") { !first.windowsForTesting.isEmpty }
         let c = try XCTUnwrap(first.windowsForTesting.first)
@@ -404,10 +404,10 @@ final class ServerTerminalWindowTests: WindowTestCase {
         let fresh = try XCTUnwrap(freshFound.first)
         XCTAssertNotEqual(fresh.address, gone.address)
         XCTAssertEqual(fresh.cwd, gone.cwd, "the fresh shell did not start in the saved folder")
-        XCTAssertEqual(try firstPane(of: restored).token, token)
+        XCTAssertGreaterThan(try firstPane(of: restored).token, token, "the fresh shell reused the gone shell's token")
     }
 
-    func test_aTerminalNoPaneNames_opensAsAFloatInItsTab_andOneWithoutLabelsInANewTab() async throws {
+    func test_aPaneTerminalNoPaneNames_opensAsAFloatInItsTab_orInANewTab_andScratchEnds() async throws {
         let first = try launch(server)
         await eventually("the launch window") { !first.windowsForTesting.isEmpty }
         let c = try XCTUnwrap(first.windowsForTesting.first)
@@ -423,7 +423,13 @@ final class ServerTerminalWindowTests: WindowTestCase {
                 labels: [
                     ServerLabel.workspace: workspace, ServerLabel.tab: tab.uuidString, ServerLabel.pane: String(token),
                 ]))
-        let unlabeled = try await probe.run(TerminalRunRequest(argv: ["/bin/sleep", "300"], cwd: root.path))
+        let unlabeled = try await probe.run(
+            TerminalRunRequest(
+                argv: ["/bin/sleep", "300"], cwd: root.path, labels: [ServerLabel.pane: String(token + 1)]))
+        let scratch = try await probe.run(
+            TerminalRunRequest(
+                argv: ["/bin/sleep", "300"], cwd: root.path,
+                labels: [ServerLabel.workspace: workspace, ServerLabel.tool: ServerLabel.scratchTool]))
 
         let (_, restored) = try await relaunch()
         await eventually("both terminals placed") { restored.tabOrderForTesting.count == 2 }
@@ -437,5 +443,6 @@ final class ServerTerminalWindowTests: WindowTestCase {
                 .compactMap(\.terminal)
             return named.map { Set([labeled.address, unlabeled.address]).isSubset(of: $0) } == true
         }
+        await eventually("the scratch terminal to end") { try await !self.probe.terminal(scratch.address).isLive }
     }
 }

@@ -51,15 +51,7 @@ final class LayoutRestoreTests: WindowTestCase {
         return d
     }
 
-    private var issuedTokens = 0
-
-    // High above any token this run mints, so a restored token is never one a live pane holds.
-    private func token() -> Int {
-        issuedTokens += 1
-        return 5_000_000 + issuedTokens
-    }
-
-    private func terminal(_ cwd: URL?) -> Doc.Terminal { Doc.Terminal(cwd: cwd?.path, terminal: nil, pane: token()) }
+    private func terminal(_ cwd: URL?) -> Doc.Terminal { Doc.Terminal(cwd: cwd?.path, terminal: nil) }
 
     private func leaf(_ cwd: URL?) -> Doc.Pane { .leaf(terminal(cwd)) }
 
@@ -95,7 +87,14 @@ final class LayoutRestoreTests: WindowTestCase {
         }
     }
 
-    private func captured(_ c: WindowController) -> [Doc.Workspace] { c.layout(address: { _ in nil }) }
+    // A pane with no running terminal takes a fresh token, so the comparison leaves tokens out.
+    private func captured(_ c: WindowController) -> [Doc.Workspace] {
+        c.layout(address: { _ in nil }).map { workspace in
+            var workspace = workspace
+            workspace.tabs = workspace.tabs.map { $0.mapTerminals { Doc.Terminal(cwd: $0.cwd, terminal: $0.terminal) } }
+            return workspace
+        }
+    }
 
     func test_aDocumentRestoresTwoWindows_aWorktree_anUnconfiguredWorkspace_aSplitTab_andAnOpenDrawer() async throws {
         let app = try folder("app")
@@ -144,9 +143,7 @@ final class LayoutRestoreTests: WindowTestCase {
         let windows = d.windowsForTesting
         XCTAssertEqual(windows.count, 2)
         var drawersReportNoFolder = split
-        drawersReportNoFolder.drawers = Doc.Drawers(
-            bottom: Doc.Terminal(cwd: nil, pane: split.drawers.bottom?.pane),
-            right: Doc.Terminal(cwd: nil, pane: split.drawers.right?.pane))
+        drawersReportNoFolder.drawers = Doc.Drawers(bottom: Doc.Terminal(cwd: nil), right: Doc.Terminal(cwd: nil))
         let shellsReportNoFolder = Doc.Workspace(
             key: scratch.key, folder: scratch.folder, host: nil, configured: false, name: nil, pinnedName: nil,
             worktree: nil,
@@ -298,6 +295,7 @@ final class LayoutRestoreTests: WindowTestCase {
         running.terminal = "t1"
         var gone = terminal(app)
         gone.terminal = "t2"
+        gone.pane = 5
         let saved = workspace(app, tabs: [tab(.split(axis: .vertical, ratio: 0.5, a: .leaf(running), b: .leaf(gone)))])
         let live = [LiveTerminal(address: "t1", cwd: app.path, labels: [ServerLabel.pane: "77"])]
 
@@ -305,11 +303,11 @@ final class LayoutRestoreTests: WindowTestCase {
 
         let restored = try XCTUnwrap(restore.windows.first?.workspaces.first?.layout.tabs.first?.panes.terminals)
         XCTAssertEqual(restored.map(\.terminal), ["t1", nil])
-        XCTAssertEqual(restored.map(\.pane), [77, gone.pane], "a running pane's token comes from its terminal")
+        XCTAssertEqual(restored.map(\.pane), [77, nil], "a running pane takes its terminal's token, a gone one none")
         XCTAssertEqual(restore.orphans, [])
     }
 
-    func test_aRunningTerminalNoPaneNames_isAnOrphanWithItsLabels() throws {
+    func test_aRunningPaneTerminalNoPaneNames_isAnOrphan_scratchIsEnded_andAnyOtherIsLeftAlone() throws {
         let app = try folder("app")
         let saved = workspace(app, tabs: [tab(leaf(app))])
         let tabKey = UUID()
@@ -320,7 +318,9 @@ final class LayoutRestoreTests: WindowTestCase {
                     ServerLabel.workspace: saved.key.uuidString, ServerLabel.tab: tabKey.uuidString,
                     ServerLabel.pane: "12",
                 ]),
-            LiveTerminal(address: "t10", cwd: "/", labels: ["zen.window": "1"]),
+            LiveTerminal(address: "t10", cwd: "/", labels: [ServerLabel.pane: "13"]),
+            LiveTerminal(address: "t11", cwd: "/", labels: [ServerLabel.tool: ServerLabel.scratchTool]),
+            LiveTerminal(address: "t12", cwd: "/", labels: ["zen.window": "1"]),
         ]
 
         let restore = LayoutRestore(document: Doc(workspaces: [saved]), live: live, views: [], configs: [])
@@ -330,7 +330,9 @@ final class LayoutRestoreTests: WindowTestCase {
             [
                 LayoutRestore.Orphan(
                     terminal: Doc.Terminal(cwd: app.path, terminal: "t9", pane: 12), workspace: saved.key, tab: tabKey),
-                LayoutRestore.Orphan(terminal: Doc.Terminal(cwd: "/", terminal: "t10"), workspace: nil, tab: nil),
+                LayoutRestore.Orphan(
+                    terminal: Doc.Terminal(cwd: "/", terminal: "t10", pane: 13), workspace: nil, tab: nil),
             ])
+        XCTAssertEqual(restore.scratch, ["t11"])
     }
 }

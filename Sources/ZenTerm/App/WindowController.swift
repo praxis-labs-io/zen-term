@@ -146,6 +146,7 @@ final class WindowController: NSObject {
                 self.surfaceStart(
                     over: workspace?.connection,
                     labels: Self.serverLabels(tab: self.activeController?.key, in: workspace)
+                        .merging([ServerLabel.tool: ServerLabel.scratchTool]) { $1 }
                 )(surface, id, launch)
             })
         controller.onStateChanged = { [weak self] in
@@ -3243,8 +3244,6 @@ final class WindowController: NSObject {
 
     enum OrphanPlacement { case itsTab, itsWorkspace, activeWorkspace }
 
-    /// Shows `orphan`'s terminal as a float pane in its tab, or as a new tab in its workspace or the active one.
-    /// Returns false when this window holds no such tab or workspace.
     func adopt(_ orphan: LayoutRestore.Orphan, into placement: OrphanPlacement) -> Bool {
         switch placement {
         case .itsTab:

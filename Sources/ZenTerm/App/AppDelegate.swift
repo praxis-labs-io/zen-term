@@ -357,7 +357,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 } else if inTime {
                     self.newWindow(initialCWD: nil, atLaunch: true)
                 }
-                if case .loaded(let restore) = outcome { self.place(restore.orphans) }
+                if case .loaded(let restore) = outcome { self.place(restore.orphans, endingScratch: restore.scratch) }
                 if inTime { self.reportBackendShadow() }
                 guard case .failed = outcome, !retryDelays.isEmpty else { break }
                 let delay = retryDelays[min(attempt, retryDelays.count - 1)]
@@ -397,10 +397,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return .loaded(restore)
     }
 
-    // Skips the terminals of a window that opened while the load ran late: the listing finds those too.
-    private func place(_ found: [LayoutRestore.Orphan]) {
+    // A pane opened while the load ran late holds its token already, and the listing finds its terminal too.
+    private func place(_ found: [LayoutRestore.Orphan], endingScratch scratch: [String]) {
+        for address in scratch {
+            Log.info("ending scratch terminal \(address), which no float shows after a relaunch", category: .workspace)
+            terminalServer?.end(address)
+        }
         let orphans = found.filter { orphan in
-            orphan.terminal.terminal.map { terminalServer?.isShowing($0) != true } ?? false
+            orphan.terminal.pane.map { !NavRegistry.shared.isLive(token: $0) } ?? false
         }
         guard !orphans.isEmpty else { return }
         Log.info("placing \(orphans.count) running terminals no pane named", category: .workspace)

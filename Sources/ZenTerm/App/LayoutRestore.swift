@@ -29,6 +29,7 @@ struct LayoutRestore {
 
     let windows: [Window]
     let orphans: [Orphan]
+    let scratch: [String]
 
     // Walks folders for repo roots, so it runs off main.
     init(
@@ -65,10 +66,12 @@ struct LayoutRestore {
         }
         self.windows = windows
         let named = Set(document.workspaces.flatMap { $0.tabs.flatMap(\.terminals).compactMap(\.terminal) })
-        orphans = live.filter { !named.contains($0.address) }.map { terminal in
-            Orphan(
-                terminal: LayoutDocument.Terminal(
-                    cwd: terminal.cwd, terminal: terminal.address, pane: Self.token(of: terminal)),
+        let unnamed = live.filter { !named.contains($0.address) }
+        scratch = unnamed.filter { $0.labels[ServerLabel.tool] == ServerLabel.scratchTool }.map(\.address)
+        orphans = unnamed.compactMap { terminal in
+            guard let token = Self.token(of: terminal) else { return nil }
+            return Orphan(
+                terminal: LayoutDocument.Terminal(cwd: terminal.cwd, terminal: terminal.address, pane: token),
                 workspace: terminal.labels[ServerLabel.workspace].flatMap(UUID.init(uuidString:)),
                 tab: terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)))
         }
@@ -78,7 +81,8 @@ struct LayoutRestore {
         terminal.labels[ServerLabel.pane].flatMap(Int.init)
     }
 
-    // A terminal still running keeps its address and takes the token its program holds; a gone one keeps neither.
+    // A terminal still running keeps its address and takes the token its program holds. A gone one keeps neither, so
+    // no program that outlived it can reach the fresh shell by its old token.
     private static func reattaching(
         _ workspace: LayoutDocument.Workspace, to live: [String: LiveTerminal]
     ) -> LayoutDocument.Workspace {
@@ -86,6 +90,7 @@ struct LayoutRestore {
             var terminal = terminal
             guard let running = terminal.terminal.flatMap({ live[$0] }) else {
                 terminal.terminal = nil
+                terminal.pane = nil
                 return terminal
             }
             terminal.pane = token(of: running) ?? terminal.pane

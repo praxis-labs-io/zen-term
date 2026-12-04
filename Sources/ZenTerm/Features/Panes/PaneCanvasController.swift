@@ -14,8 +14,6 @@ final class PaneCanvasController: NSObject {
     private let startSurface: SurfaceStart
     private var tokenByLeaf: [PaneID: Int] = [:]
     private var restoredTokenByLeaf: [PaneID: Int] = [:]
-    // Restored leaves whose program still runs, so the recipe's main command does not start again in them.
-    private var reattachingLeaves: Set<PaneID> = []
     private var surfaceIDByLeaf: [PaneID: SurfaceID] = [:]
     /// Consumed on first start; a split never inherits it.
     private var startupCommandByLeaf: [PaneID: PaneProgram] = [:]
@@ -179,7 +177,7 @@ final class PaneCanvasController: NSObject {
         let leaves = tree.leafIDs
         if let initialCommand, leaves.indices.contains(mainPane) {
             mainLeaf = leaves[mainPane]
-            if !reattachingLeaves.contains(leaves[mainPane]) { startupCommandByLeaf[leaves[mainPane]] = initialCommand }
+            startupCommandByLeaf[leaves[mainPane]] = initialCommand
         }
         canvasView.wantsLayer = true
         canvasView.layer?.backgroundColor = NSColor.clear.cgColor
@@ -191,7 +189,6 @@ final class PaneCanvasController: NSObject {
             let id = mintPaneID()
             cwdByLeaf[id] = terminal.cwd.map { URL(fileURLWithPath: $0) } ?? fallbackCWD
             restoredTokenByLeaf[id] = terminal.pane
-            if terminal.terminal != nil { reattachingLeaves.insert(id) }
             return .leaf(id)
         case .split(let axis, let ratio, let a, let b):
             let id = mintSplitID()

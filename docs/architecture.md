@@ -1242,7 +1242,8 @@ terminals, never the protocol.
 - **Local panes start through it, SSH host panes and tool floats never do.**
   `WindowController.surfaceStart` hands shells, workspace programs, drawers, pane floats and
   Scratch to `TerminalServer.start` with `ServerLabel`s: `zen.workspace` and `zen.tab` hold the
-  workspace's and tab's document keys, and `zen.pane` the pane's `$ZEN_PANE` token.
+  workspace's and tab's document keys, and `zen.pane` the pane's `$ZEN_PANE` token. Scratch's
+  shell carries `zen.tool: scratch` and no token.
   It runs the terminal first, then starts the surface on the external backend and attaches,
   so a server that cannot run it leaves the pane to start directly. The run request sends the
   app's whole environment as `inherited`, with `ShellIntegrationLaunch`'s variables and the
@@ -1287,12 +1288,14 @@ terminals, never the protocol.
   terminals beside the document load. A pane whose address is still live keeps it, takes the
   token its `zen.pane` label holds, and `TerminalServer.reattach` shows that terminal with
   10,000 lines of scrollback. The link holds the address from the first call, so the
-  recorder's first write keeps it. A pane whose terminal is gone keeps its token and starts a
-  shell in its saved folder. `NavRegistry.mintToken(restoring:)` keeps a restored token and
-  mints above it, and gives a fresh one when a live pane already holds it.
-- **A live terminal no pane names is adopted.** It opens as a float pane in the tab its
-  `zen.tab` label names, else as a new tab in its `zen.workspace`, else as a new tab in the
-  first window's active workspace. A terminal a window already shows is skipped.
+  recorder's first write keeps it. A pane whose terminal the server reports gone gets a fresh
+  token and a shell in its saved folder; an unanswered check attaches anyway. A reattach that
+  fails leaves the program running. `NavRegistry.mintToken(restoring:)` keeps a restored token
+  and mints above it, and gives a fresh one when a live pane already holds it.
+- **A live pane terminal no pane names is adopted.** One with a `zen.pane` token no live pane
+  holds opens as a float pane in the tab its `zen.tab` label names, else as a new tab in its
+  `zen.workspace`, else as a new tab in the first window's active workspace. A Scratch
+  terminal no float can show again is ended, and any other terminal is left alone.
 - **A dev build has a server of its own.** `ServerIdentity` derives the session from
   `SocketFlavor`: the release app takes the default session, any other flavor a session of
   its name. An app runs the server in its `Contents/Library/LoginItems`, a bare build its
