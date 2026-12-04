@@ -323,7 +323,7 @@ enum KeymapDefaults {
         map[Chord(command: true, key: "⏎")] = .fillScreen
         map[Chord(command: true, shift: true, key: "⏎")] = .toggleZoom
         map[Chord(command: true, control: true, key: "s")] = .toggleSidebar
-        map[Chord(command: true, option: true, key: "s")] = .peekSidebar
+        map[Chord(command: true, key: "s")] = .peekSidebar
 
         map[Chord(command: true, key: "f")] = .toggleSearch
 

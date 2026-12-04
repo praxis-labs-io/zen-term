@@ -856,8 +856,8 @@ final class SidebarRevealTests: WindowTestCase {
         keys.onReservedChord = { controller.handle($0) }
         let event = try XCTUnwrap(
             NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: [.command, .option], timestamp: 0,
-                windowNumber: controller.window.windowNumber, context: nil, characters: "ß",
+                with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0,
+                windowNumber: controller.window.windowNumber, context: nil, characters: "s",
                 charactersIgnoringModifiers: "s", isARepeat: false, keyCode: 1))
         XCTAssertNil(keys.route(event), "the shortcut is claimed, not passed to the pane")
     }

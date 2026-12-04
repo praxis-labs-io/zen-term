@@ -457,7 +457,7 @@
 # keybind = move_tab_right=cmd+opt+]
 # keybind = select_tab_1=cmd+1                    # … through select_tab_9=cmd+9
 # keybind = toggle_sidebar=cmd+ctrl+s            # dock or collapse the workspace sidebar
-# keybind = peek_sidebar=cmd+opt+s               # show a collapsed sidebar without docking it
+# keybind = peek_sidebar=cmd+s                   # show a collapsed sidebar without docking it
 # keybind = toggle_bottom_drawer=cmd+b
 # keybind = toggle_right_drawer=cmd+\
 # keybind = toggle_float:scratch=cmd+;           # the built-in scratch shell
