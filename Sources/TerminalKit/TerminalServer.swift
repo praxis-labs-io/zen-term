@@ -155,7 +155,7 @@ public final class TerminalServer {
         var external = config
         external.command = nil
         external.args = []
-        link.feed = surface.startExternal(external, host: link)
+        link.feed = surface.startExternal(external, host: link, scrollbackLimitBytes: Self.scrollbackLimitBytes)
         guard surface.isStarted else {
             forget(link)
             if !isReattach { end(address) }
@@ -164,6 +164,9 @@ public final class TerminalServer {
         report(foregrounds[address], to: surface)
         Task { await attach(address, to: link, isReattach: isReattach) }
     }
+
+    // ZenTerm Server's history default: a reattach shows at most `attachHistory` lines, about 10 MB of scrollback.
+    static let scrollbackLimitBytes = 10 * 1024 * 1024
 
     // A new program's first moments, and a reattached program's past, both arrive as history.
     private static let attachHistory = 10_000

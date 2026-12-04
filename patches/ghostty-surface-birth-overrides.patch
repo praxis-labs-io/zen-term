@@ -1,8 +1,20 @@
+diff --git i/include/ghostty.h w/include/ghostty.h
+index 42bfc460a..f288b2d04 100644
+--- i/include/ghostty.h
++++ w/include/ghostty.h
+@@ -579,6 +579,7 @@ typedef struct {
+   bool wait_after_command;
+   ghostty_surface_context_e context;
+   const ghostty_external_io_s* external_io;
++  size_t scrollback_limit_bytes;
+ } ghostty_surface_config_s;
+ 
+ typedef struct {
 diff --git i/src/Surface.zig w/src/Surface.zig
-index 369bb23..0d01b5a 100644
+index 47319de2a..7bffc5c6f 100644
 --- i/src/Surface.zig
 +++ w/src/Surface.zig
-@@ -499,6 +499,10 @@ pub fn init(
+@@ -499,6 +499,11 @@ pub fn init(
          // don't need to dupe memory here because termio will derive
          // it. We preserve this so directory inheritance works.
          c.@"working-directory" = config_original.@"working-directory";
@@ -10,6 +22,32 @@ index 369bb23..0d01b5a 100644
 +        c.@"wait-after-command" = config_original.@"wait-after-command";
 +        c.env = config_original.env;
 +        c.input = config_original.input;
++        c.@"scrollback-limit-bytes" = config_original.@"scrollback-limit-bytes";
          break :config c;
      } else config_original;
  
+diff --git i/src/apprt/embedded.zig w/src/apprt/embedded.zig
+index b02b50e86..9894cbe19 100644
+--- i/src/apprt/embedded.zig
++++ w/src/apprt/embedded.zig
+@@ -507,6 +507,9 @@ pub const Surface = struct {
+         /// When set, the surface runs no command: the host pushes output
+         /// with ghostty_surface_external_output and receives writes, replies, resizes and focus.
+         external_io: ?*const termio.External.Config = null,
++
++        /// The surface's scrollback-limit-bytes in place of the config's. Zero keeps the config's.
++        scrollback_limit_bytes: usize = 0,
+     };
+ 
+     pub fn init(self: *Surface, app: *App, opts: Options) !void {
+@@ -621,6 +624,10 @@ pub const Surface = struct {
+             config.@"wait-after-command" = true;
+         }
+ 
++        if (opts.scrollback_limit_bytes > 0) {
++            config.@"scrollback-limit-bytes" = .{ .value = opts.scrollback_limit_bytes };
++        }
++
+         // Initialize our surface right away. We're given a view that is
+         // ready to use.
+         try self.core_surface.init(

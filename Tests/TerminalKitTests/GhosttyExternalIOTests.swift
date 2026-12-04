@@ -31,7 +31,7 @@ final class GhosttyExternalIOTests: XCTestCase {
         super.tearDown()
     }
 
-    private func mounted(_ script: String, theme: TerminalTheme? = nil) throws
+    private func mounted(_ script: String, theme: TerminalTheme? = nil, scrollbackLimitBytes: Int? = nil) throws
         -> (GhosttySurface, PTYByteSource, TerminalGrid)
     {
         let source = try PTYByteSource(script: script)
@@ -40,7 +40,8 @@ final class GhosttyExternalIOTests: XCTestCase {
         surfaces.append(surface)
         surface.view.frame = NSRect(x: 0, y: 0, width: 780, height: 560)
         window.contentView?.addSubview(surface.view)
-        source.feed = surface.startExternal(TerminalSurfaceConfig(theme: theme), host: source)
+        source.feed = surface.startExternal(
+            TerminalSurfaceConfig(theme: theme), host: source, scrollbackLimitBytes: scrollbackLimitBytes)
         try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed")
         source.startReading()
         surface.focus()
@@ -105,6 +106,17 @@ final class GhosttyExternalIOTests: XCTestCase {
         XCTAssertNotNil(awaitLine(grid) { $0 == "GOT:hello" }, "\(screen(grid).filter { !$0.isEmpty })")
         XCTAssertTrue(String(decoding: source.writes, as: UTF8.self).contains("hello"))
         XCTAssertTrue(source.answers.isEmpty, "typed keys went out as replies: \(source.answers)")
+    }
+
+    func test_aScrollbackLimitBoundsThatSurfaceAlone() throws {
+        let script = "seq 1 50000; echo END; exec sleep 100"
+        let (_, _, limited) = try mounted(script, scrollbackLimitBytes: 1 << 20)
+        let (_, _, unlimited) = try mounted(script)
+        XCTAssertNotNil(awaitLine(limited) { $0 == "END" })
+        XCTAssertNotNil(awaitLine(unlimited) { $0 == "END" })
+
+        XCTAssertLessThan(limited.rowCount, 25_000, "the limit kept the whole output")
+        XCTAssertGreaterThan(unlimited.rowCount, 50_000, "a surface with no limit of its own lost output")
     }
 
     func test_terminateTellsTheHostOnce() throws {

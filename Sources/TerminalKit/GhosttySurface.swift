@@ -92,19 +92,22 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     }
 
     /// Starts on the external backend: no command runs, output arrives through the returned feed.
-    public func startExternal(_ config: TerminalSurfaceConfig, host: ExternalTerminalIO) -> GhosttyExternalIO {
+    /// `scrollbackLimitBytes` replaces the app config's scrollback limit for this surface; nil keeps it.
+    public func startExternal(
+        _ config: TerminalSurfaceConfig, host: ExternalTerminalIO, scrollbackLimitBytes: Int? = nil
+    ) -> GhosttyExternalIO {
         precondition(!isStarted, "startExternal on a surface that already started")
         let io = GhosttyExternalIO(host: host)
-        begin(config, external: io)
+        begin(config, external: io, scrollbackLimitBytes: scrollbackLimitBytes)
         return io
     }
 
     public func start(_ config: TerminalSurfaceConfig) {
-        begin(config, external: nil)
+        begin(config, external: nil, scrollbackLimitBytes: nil)
     }
 
     // Syncs focus and occlusion at birth: libghostty defaults a new surface to focused and visible.
-    private func begin(_ config: TerminalSurfaceConfig, external: GhosttyExternalIO?) {
+    private func begin(_ config: TerminalSurfaceConfig, external: GhosttyExternalIO?, scrollbackLimitBytes: Int?) {
         guard !isTerminated else { return }
         externalIO = external
         var cfg = ghostty_surface_config_new()
@@ -115,6 +118,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
         hostView.detachedScale = config.backingScale
         cfg.scale_factor = Double(hostView.backingScale)
         cfg.font_size = config.fontSize.map { Float($0) } ?? 0
+        cfg.scrollback_limit_bytes = scrollbackLimitBytes ?? 0
 
         let command: String? = config.command.map { cmd in
             ([cmd] + config.args).map(Self.shellWordQuote).joined(separator: " ")
