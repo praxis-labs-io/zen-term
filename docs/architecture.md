@@ -1309,11 +1309,10 @@ terminals, never the protocol.
   holds opens as a float pane in the tab its `zen.tab` label names, else as a new tab in its
   `zen.workspace`, else as a new tab in the first window's active workspace. Any other
   terminal is left alone.
-- **A live Scratch terminal waits for its tab's next Scratch toggle.** The window holding the
-  tab its `zen.tab` label names keeps its address, the dock shows that tab's Scratch as live,
-  and the toggle reattaches instead of starting a shell. Closing the tab or window first ends
-  it. One with no tab label, a second one for a tab, or one whose tab did not come back is
-  ended.
+- **A live Scratch terminal reattaches as its tab's hidden Scratch.** The window holding the
+  tab its `zen.tab` label names attaches it at the Scratch card's size, so it counts as a
+  running float in that tab like any hidden Scratch, and the next toggle shows it. One with no
+  tab label, a second one for a tab, or one whose tab did not come back is ended.
 - **A dev build has a server of its own.** `ServerIdentity` derives the session from
   `SocketFlavor`: the release app takes the default session, any other flavor a session of
   its name. An app runs the server in its `Contents/Library/LoginItems`, a bare build its

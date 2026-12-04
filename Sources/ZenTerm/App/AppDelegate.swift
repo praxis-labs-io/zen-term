@@ -404,7 +404,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // A pane opened while the load ran late holds its token already, and the listing finds its terminal too.
     private func place(_ restore: LayoutRestore) {
         placeOrphans(restore.orphans)
-        keepScratch(restore.scratch, endingStray: restore.strayScratch)
+        adoptScratch(restore.scratchByTab, endingStray: restore.strayScratch)
     }
 
     private func placeOrphans(_ found: [LayoutRestore.Orphan]) {
@@ -423,9 +423,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // Runs after the orphans, since an orphan can open the tab a Scratch belongs to.
-    private func keepScratch(_ scratch: [UUID: String], endingStray stray: [String]) {
+    private func adoptScratch(_ scratch: [UUID: String], endingStray stray: [String]) {
         var ending = stray
-        for (tab, address) in scratch where !windows.contains(where: { $0.keepScratch(address, forTab: tab) }) {
+        for (tab, address) in scratch where !windows.contains(where: { $0.adoptScratch(address, forTab: tab) }) {
             ending.append(address)
         }
         for address in ending where terminalServer?.isShowing(address) == false {

@@ -140,10 +140,6 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         return liveFloats[registryKey(id, in: currentTabID())] != nil
     }
 
-    func isLive(_ id: String, in tab: TabID) -> Bool {
-        liveFloats[registryKey(id, in: tab)] != nil
-    }
-
     func isBusy(_ id: String) -> Bool {
         if let live = liveFloats[id] { return live.surface.isBusy }
         return liveFloats[registryKey(id, in: currentTabID())]?.surface.isBusy == true
@@ -372,7 +368,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             if spec.persist != .ephemeral, anchorHolds, spawnHolds { return live.surface }
             discard(key)
         }
-        let surface = spawn(spec, cwd: cwd)
+        let surface = spawn(spec, cwd: cwd, tab: scopedTab(for: spec), start: startShell)
         if spec.persist != .ephemeral {
             liveFloats[key] = (surface, anchor, spec, scopedTab(for: spec))
         }
@@ -389,15 +385,28 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         }
     }
 
+    // Starts hidden, sized to the card it shows in, so its first attach and its first show agree on the grid.
+    func adoptScratch(in tab: TabID, cwd: URL?, size: NSSize?, backingScale: CGFloat, start: @escaping SurfaceStart) {
+        let surface = spawn(.scratch, cwd: cwd, tab: tab, size: size, backingScale: backingScale, start: start)
+        liveFloats[registryKey(ToolFloat.scratch.id, in: tab)] = (surface, nil, .scratch, tab)
+        onStateChanged?()
+    }
+
     /// An empty command is Scratch, which takes a pane's shell launch; the parser rejects an empty user `command:`.
-    private func spawn(_ spec: ToolFloat, cwd: URL?) -> TerminalSurface {
+    private func spawn(
+        _ spec: ToolFloat, cwd: URL?, tab: TabID?, size: NSSize? = nil, backingScale: CGFloat? = nil,
+        start: SurfaceStart
+    ) -> TerminalSurface {
         let surface = makeSurface()
         surface.delegate = self
         let surfaceID = SurfaceIDs.mint()
         idBySurface[ObjectIdentifier(surface)] = surfaceID
-        onSurfaceRegistered?(surfaceID, scopedTab(for: spec))
+        onSurfaceRegistered?(surfaceID, tab)
+        if let size { surface.view.setFrameSize(size) }
         if spec.command.isEmpty {
-            startShell(surface, surfaceID, ShellLaunch.shell(cwd: cwd))
+            var launch = ShellLaunch.shell(cwd: cwd)
+            launch.backingScale = backingScale
+            start(surface, surfaceID, launch)
         } else {
             surface.start(
                 TerminalSurfaceConfig(

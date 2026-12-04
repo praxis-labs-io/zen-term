@@ -29,9 +29,7 @@ struct LayoutRestore {
 
     let windows: [Window]
     let orphans: [Orphan]
-    // A Scratch terminal left running, by the key of the tab whose Scratch it was.
-    let scratch: [UUID: String]
-    // Scratch terminals no tab can take: one with no tab label, or a second one for a tab.
+    let scratchByTab: [UUID: String]
     let strayScratch: [String]
 
     // Walks folders for repo roots, so it runs off main.
@@ -70,16 +68,17 @@ struct LayoutRestore {
         self.windows = windows
         let named = Set(document.workspaces.flatMap { $0.tabs.flatMap(\.terminals).compactMap(\.terminal) })
         let unnamed = live.filter { !named.contains($0.address) }
-        var scratch: [UUID: String] = [:]
+        var scratchByTab: [UUID: String] = [:]
         var strayScratch: [String] = []
         for terminal in unnamed where terminal.labels[ServerLabel.tool] == ServerLabel.scratchTool {
-            guard let tab = terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)), scratch[tab] == nil else {
+            guard let tab = terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)), scratchByTab[tab] == nil
+            else {
                 strayScratch.append(terminal.address)
                 continue
             }
-            scratch[tab] = terminal.address
+            scratchByTab[tab] = terminal.address
         }
-        self.scratch = scratch
+        self.scratchByTab = scratchByTab
         self.strayScratch = strayScratch
         orphans = unnamed.compactMap { terminal in
             guard let token = Self.token(of: terminal) else { return nil }

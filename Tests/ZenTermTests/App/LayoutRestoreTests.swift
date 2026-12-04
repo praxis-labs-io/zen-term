@@ -333,7 +333,7 @@ final class LayoutRestoreTests: WindowTestCase {
                 LayoutRestore.Orphan(
                     terminal: Doc.Terminal(cwd: "/", terminal: "t10", pane: 13), workspace: nil, tab: nil),
             ])
-        XCTAssertEqual(restore.scratch, [:])
+        XCTAssertEqual(restore.scratchByTab, [:])
         XCTAssertEqual(restore.strayScratch, ["t11"])
     }
 
@@ -354,7 +354,7 @@ final class LayoutRestoreTests: WindowTestCase {
 
         let restore = LayoutRestore(document: Doc(workspaces: [saved]), live: live, views: [], configs: [])
 
-        XCTAssertEqual(restore.scratch, [tabKey: "s1", otherKey: "s2"])
+        XCTAssertEqual(restore.scratchByTab, [tabKey: "s1", otherKey: "s2"])
         XCTAssertEqual(restore.strayScratch, ["s3"])
         XCTAssertEqual(restore.orphans, [], "a Scratch terminal is never an orphan")
     }
