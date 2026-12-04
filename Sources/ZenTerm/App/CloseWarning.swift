@@ -51,18 +51,24 @@ enum CloseWarning {
             confirmLabel: "Close", start: .onConfirm)
     }
 
-    static func quit(tabCount: Int, windowCount: Int) -> ConfirmPrompt {
-        let message: String
-        if windowCount > 1 {
-            message =
-                "Quitting will close \(tabCount) tabs in \(windowCount) windows "
-                + "and stop everything running in them."
-        } else if tabCount == 1 {
-            message = "Quitting will close your tab and stop everything running in it."
-        } else {
-            message = "Quitting will close all \(tabCount) tabs and stop everything running in them."
+    static func quit(tabCount: Int, windowCount: Int, naming names: [String]) -> ConfirmPrompt {
+        let tabs = tabCount == 1 ? "1 tab" : "\(tabCount) tabs"
+        let consequence: String
+        switch (windowCount > 1, tabCount) {
+        case (true, 0):
+            consequence = "Quitting will close \(windowCount) windows and stop everything running in them"
+        case (true, _):
+            consequence = "Quitting will close \(tabs) in \(windowCount) windows and stop everything running in them"
+        case (false, 0):
+            consequence = "Quitting will close the window and stop everything running in it"
+        case (false, 1):
+            consequence = "Quitting will close your tab and stop everything running in it"
+        case (false, _):
+            consequence = "Quitting will close all \(tabs) and stop everything running in them"
         }
-        return ConfirmPrompt(title: "Quit ZenTerm", body: .message(message), confirmLabel: "Quit", start: .onConfirm)
+        return ConfirmPrompt(
+            title: "Quit ZenTerm", body: .message(sentence(consequence, naming: names)), confirmLabel: "Quit",
+            start: .onConfirm)
     }
 
     // Only SSH host panes and tool floats run outside ZenTerm Server, so they are all a persistent quit stops.
@@ -76,12 +82,16 @@ enum CloseWarning {
     static func message(closing subject: Subject, naming names: [String], closingOtherWindows others: Int = 0)
         -> String
     {
-        let named = names.isEmpty ? subject.consequence + "." : subject.consequence + ", including " + list(names) + "."
+        let named = sentence(subject.consequence, naming: names)
         switch others {
         case 0: return named
         case 1: return named + " It also closes another window."
         default: return named + " It also closes \(others) other windows."
         }
+    }
+
+    private static func sentence(_ consequence: String, naming names: [String]) -> String {
+        names.isEmpty ? consequence + "." : consequence + ", including " + list(names) + "."
     }
 
     static func list(_ names: [String]) -> String {

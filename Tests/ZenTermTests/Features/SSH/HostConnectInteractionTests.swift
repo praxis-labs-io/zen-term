@@ -819,21 +819,37 @@ final class HostConnectInteractionTests: WindowTestCase {
         return true
     }
 
-    func test_quittingWithNothingOpenButAConnectScreen_doesNotAsk() throws {
+    func test_quittingWithAConnectedHostTab_asks_becauseItsRemoteWorkCannotBeSeen() throws {
         let delegate = AppDelegate()
         delegate.addWindowForTesting()
         let c = try XCTUnwrap(delegate.windowsForTesting.first)
         controllers.append(c)
-        _ = try connect(c)
+        let (_, login) = try connect(c)
         fake.connect()
         c.activateWorkspaceForTesting(c.workspaceIDsForTesting[0])
         c.handle(.closeTab)
-        XCTAssertTrue(quitAsks(in: delegate, c), "precondition: a connected host's tab is something to close")
+        XCTAssertFalse(login.isBusy, "precondition: a host pane never reports busy")
+
+        XCTAssertTrue(quitAsks(in: delegate, c), "quitting ends the remote session, whatever runs in it")
+    }
+
+    func test_quittingFromAnIdleConnectScreen_doesNotAsk_andTearsEveryWindowDown() throws {
+        let delegate = AppDelegate()
+        delegate.addWindowForTesting()
+        let c = try XCTUnwrap(delegate.windowsForTesting.first)
+        controllers.append(c)
+        let (_, login) = try connect(c)
+        fake.connect()
+        c.activateWorkspaceForTesting(c.workspaceIDsForTesting[0])
+        c.handle(.closeTab)
+        login.isBusy = true
+        XCTAssertTrue(quitAsks(in: delegate, c), "precondition: a busy host tab is something to warn about")
+        login.isBusy = false
 
         c.handle(.closeWorkspace)
 
         XCTAssertNotNil(c.connectViewForTesting)
-        XCTAssertFalse(quitAsks(in: delegate, c), "with no tab anywhere there is nothing to warn about")
+        XCTAssertFalse(quitAsks(in: delegate, c), "an idle Connect screen is nothing to warn about")
         XCTAssertTrue(delegate.windowsForTesting.isEmpty, "quitting without asking still tears every window down")
     }
 
