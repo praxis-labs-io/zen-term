@@ -3615,8 +3615,8 @@ final class WindowController: NSObject {
     var tabCount: Int { allTabIDs.count }
 
     // A served surface's program outlives the quit, so only a surface the server does not serve makes quit ask.
-    func holdsSessions(outside server: TerminalServer?) -> Bool {
-        guard let server else { return !allTabIDs.isEmpty || !floats.allSurfaces.isEmpty }
+    func quitWouldStopWork(outside server: TerminalServer?) -> Bool {
+        guard let server else { return windowIsRunning || !connectedHostNames.isEmpty }
         return allTerminalSurfaces.contains { !server.serves($0) }
     }
 
@@ -3817,8 +3817,13 @@ final class WindowController: NSObject {
         ) { [weak self] in self?.window.close() }
     }
 
-    private var windowIsRunning: Bool {
+    var windowIsRunning: Bool {
         workspaces.contains(where: isRunning(workspace:)) || floats.hasBusy
+    }
+
+    // A host pane never reports busy, so quit counts each host workspace with a tab as running.
+    var connectedHostNames: [String] {
+        workspaces.filter { $0.host != nil && !$0.tabIDs.isEmpty }.map(\.name)
     }
 
     private func isRunning(tab id: TabID) -> Bool {
@@ -3845,7 +3850,7 @@ final class WindowController: NSObject {
             ?? (pane.surface.title.isEmpty ? "pane \(pane.token)" : pane.surface.title)
     }
 
-    private func runningNamesInWindow() -> [String] {
+    func runningNamesInWindow() -> [String] {
         let named: [String]
         if workspaces.count > 1 {
             named = workspaces.filter(isRunning(workspace:)).map(\.name)
