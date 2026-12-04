@@ -1258,6 +1258,17 @@ terminals, never the protocol.
   takes no palette: OSC 4 answers come from its defaults while detached. A reply made while
   the stream is down is dropped. The server repaints a reattached pane with the program's last
   OSC 7501 report.
+- **The layout lives in the server's `zenterm` document.** `LayoutDocument` holds every
+  window's workspaces in order, each with its tabs, pane tree, drawers and pane floats, and
+  each pane's folder and terminal address. It holds no view state: which window shows what,
+  focus, the sidebar and drawer open state stay on this Mac. `LayoutRecorder` captures it on
+  main, skips a layout equal to the last one written, and writes it off main one write at a
+  time, a second after changes settle or five seconds into changes that never do. A terminal
+  address that arrives after its pane counts as a change. Quit captures before the window teardown, ignores
+  later changes, and waits at most a second for that write. `TerminalServer.saveDocument`
+  writes over the last version it saw; when another writer moved the document on, it
+  rereads the version and writes again. A document of another schema, or a damaged one,
+  reads as nil and logs why. With `session-persistence` off nothing reads or writes it.
 - **A dev build has a server of its own.** `ServerIdentity` derives the session from
   `SocketFlavor`: the release app takes the default session, any other flavor a session of
   its name. An app runs the server in its `Contents/Library/LoginItems`, a bare build its

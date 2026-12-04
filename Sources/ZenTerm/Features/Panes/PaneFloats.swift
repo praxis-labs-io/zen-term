@@ -34,6 +34,7 @@ final class PaneFloats: NSObject {
     var onProgress: ((SurfaceID, TerminalProgress?) -> Void)?
     var onProgramStatus: ((SurfaceID, TerminalProgramStatus?) -> Void)?
     var onTitle: ((SurfaceID, String) -> Void)?
+    var onFolderChanged: (() -> Void)?
     var onSurfaceStartFailed: ((@escaping () -> Void, @escaping () -> Void) -> Void)?
 
     init(
@@ -180,6 +181,10 @@ extension PaneFloats: TerminalSurfaceDelegate {
         presenter?.surface(s, hoveredLinkDidChange: url)
     }
     func surfaceWantsFocus(_ s: TerminalSurface) { presenter?.surfaceWantsFocus(s) }
+    func surface(_ s: TerminalSurface, cwdDidChange url: URL) {
+        presenter?.surface(s, cwdDidChange: url)
+        onFolderChanged?()
+    }
     func surface(_ s: TerminalSurface, scrollPositionDidChange position: TerminalScrollPosition) {
         presenter?.surface(s, scrollPositionDidChange: position)
     }

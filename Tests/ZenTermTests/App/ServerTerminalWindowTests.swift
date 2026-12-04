@@ -170,4 +170,41 @@ final class ServerTerminalWindowTests: WindowTestCase {
         XCTAssertEqual(kept.map(\.pid), [pid], "quit ended the terminal")
         XCTAssertEqual(kill(pid_t(pid), 0), 0, "the terminal's shell is gone")
     }
+
+    func test_quitWritesTheLayoutDocumentBeforeTheWindowsTearDown() async throws {
+        let delegate = AppDelegate()
+        delegate.terminalServer = server
+        delegate.addWindowForTesting()
+        let c = try XCTUnwrap(delegate.windowsForTesting.first)
+        c.newTabForTesting()
+        await eventually("both tabs' terminals") { try await liveTerminals(of: c.windowID).count == 2 }
+
+        let done = expectation(description: "quit teardown completed")
+        delegate.quitTeardownForTesting { done.fulfill() }
+        await fulfillment(of: [done], timeout: 10)
+
+        try await probe.connect()
+        let stored = try await probe.document(named: LayoutDocument.name)
+        let layout = try LayoutDocument.decode(XCTUnwrap(stored.json))
+        XCTAssertEqual(layout.workspaces.count, 1)
+        let workspace = try XCTUnwrap(layout.workspaces.first, "quit wrote the layout after the teardown")
+        let addresses = workspace.tabs.compactMap {
+            guard case .leaf(let pane) = $0.panes else { return nil as String? }
+            return pane.terminal
+        }
+        let live = try await liveTerminals(of: c.windowID).map(\.address)
+        XCTAssertEqual(Set(addresses), Set(live), "the document does not name the tabs' terminals")
+    }
+
+    func test_aTerminalAddressArrivingLaterSignalsALayoutChange() async throws {
+        var changes = 0
+        server.onAddressesChanged = { changes += 1 }
+        let c = window()
+
+        await eventually("the pane's terminal address") {
+            c.anyTerminalSurface.flatMap { self.server.address(of: $0) } != nil
+        }
+
+        XCTAssertGreaterThan(changes, 0, "the address arrived without a signal")
+    }
 }
