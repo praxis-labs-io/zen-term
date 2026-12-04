@@ -32,9 +32,9 @@
                             CloseWarning.prompt(closing: .login(host: "devbox", closing: .drawer), naming: [])
                         ),
                         ("Login tab", CloseWarning.prompt(closing: .login(host: "devbox", closing: .tab), naming: [])),
-                        ("Quit, one tab", CloseWarning.quit(tabCount: 1, windowCount: 1)),
-                        ("Quit, tabs", CloseWarning.quit(tabCount: 4, windowCount: 1)),
-                        ("Quit, windows", CloseWarning.quit(tabCount: 6, windowCount: 2)),
+                        ("Quit, one tab", CloseWarning.quit(tabCount: 1, windowCount: 1, naming: [])),
+                        ("Quit, tabs", CloseWarning.quit(tabCount: 4, windowCount: 1, naming: running)),
+                        ("Quit, windows", CloseWarning.quit(tabCount: 6, windowCount: 2, naming: running)),
                         ("Quit, keeping server panes", CloseWarning.quitKeepingServerPanes),
                     ]),
                 section(

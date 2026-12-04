@@ -135,8 +135,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         await eventually("the shell's output on screen") {
             !(surface.activeScreenText ?? "").allSatisfy(\.isWhitespace)
         }
-        XCTAssertFalse(c.holdsSessions(outside: server), "quit would ask about a pane it keeps running")
-        XCTAssertTrue(c.holdsSessions(outside: nil), "with persistence off, quit asks as it always has")
+        XCTAssertFalse(c.quitWouldStopWork(outside: server), "quit would ask about a pane it keeps running")
     }
 
     func test_aPromptDrawnBeforeThePaneFirstResizes_staysOnScreen() async throws {
