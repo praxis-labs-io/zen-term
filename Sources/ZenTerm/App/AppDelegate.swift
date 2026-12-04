@@ -439,13 +439,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let key = keyController() else {
+        guard let key = controlTarget() else {
             worktreeRemovals.whenIdle {
                 self.drainSessionSweeps { NSApp.reply(toApplicationShouldTerminate: true) }
             }
             return .terminateLater
         }
-        guard windows.contains(where: \.holdsSessions) else {
+        guard windows.contains(where: { $0.windowIsRunning || !$0.connectedHostNames.isEmpty }) else {
             tearDownAllWindows {
                 self.worktreeRemovals.whenIdle { NSApp.reply(toApplicationShouldTerminate: true) }
             }
@@ -454,8 +454,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if quitConfirmPending { return .terminateCancel }
         quitConfirmPending = true
         let tabCount = windows.reduce(0) { $0 + $1.tabCount }
+        key.window.makeKeyAndOrderFront(nil)
         key.presentQuitConfirm(
             tabCount: tabCount, windowCount: windows.count,
+            naming: windows.count == 1 ? quitNames(in: key) : [],
             onQuit: { [weak self] in
                 guard let self else {
                     NSApp.reply(toApplicationShouldTerminate: true)
@@ -471,6 +473,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSApp.reply(toApplicationShouldTerminate: false)
             })
         return .terminateLater
+    }
+
+    private func quitNames(in window: WindowController) -> [String] {
+        let running = window.runningNamesInWindow()
+        return running + window.connectedHostNames.filter { !running.contains($0) }
     }
 
     #if DEBUG
