@@ -446,7 +446,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         XCTAssertGreaterThan(try firstPane(of: restored).token, token, "the fresh shell reused the gone shell's token")
     }
 
-    func test_aPaneTerminalNoPaneNames_opensAsAFloatInItsTab_orInANewTab_andScratchEnds() async throws {
+    func test_aPaneTerminalNoPaneNames_opensAsAFloatInItsTab_orInANewTab_andAScratchWithNoTabEnds() async throws {
         let first = try launch(server)
         await eventually("the launch window") { !first.windowsForTesting.isEmpty }
         let c = try XCTUnwrap(first.windowsForTesting.first)
@@ -484,6 +484,52 @@ final class ServerTerminalWindowTests: WindowTestCase {
             return named.map { Set([labeled.address, unlabeled.address]).isSubset(of: $0) } == true
         }
         await eventually("the scratch terminal to end") { try await !self.probe.terminal(scratch.address).isLive }
+    }
+
+    // Quits with a command running in the first tab's Scratch, and relaunches; answers that terminal's address.
+    private func relaunchWithAScratchCommandRunning() async throws -> (AppDelegate, WindowController, String) {
+        let first = try launch(server)
+        await eventually("the launch window") { !first.windowsForTesting.isEmpty }
+        let c = try XCTUnwrap(first.windowsForTesting.first)
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        let surface = try XCTUnwrap(c.floatsForTesting.shownSurface)
+        await eventually("the Scratch shell's prompt") { self.promptRows(surface) >= 1 && !surface.isBusy }
+        surface.paste("echo zen-$((6 * 7)); sleep 300")
+        surface.submit()
+        await eventually("the Scratch command's output") { surface.text(lastLines: 20)?.contains("zen-42") == true }
+        await eventually("the Scratch terminal's address") { self.server.address(of: surface) != nil }
+        let address = try XCTUnwrap(server.address(of: surface))
+        await awaitAddresses(c)
+        await quit(first)
+
+        let (second, restored) = try await relaunch()
+        await eventually("the kept Scratch") { restored.dockForTesting.scratchActivityForTesting }
+        return (second, restored, address)
+    }
+
+    func test_aCommandRunningInScratchSurvivesARelaunch_andShowsWhenScratchOpensAgain() async throws {
+        let (delegate, restored, address) = try await relaunchWithAScratchCommandRunning()
+        let relaunched = try XCTUnwrap(delegate.terminalServer)
+        let kept = try await probe.terminal(address)
+        XCTAssertTrue(kept.isLive, "the relaunch ended the Scratch terminal")
+
+        restored.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        let shown = try XCTUnwrap(restored.floatsForTesting.shownSurface)
+        await eventually("the reattached Scratch screen") { shown.text(lastLines: 20)?.contains("zen-42") == true }
+
+        XCTAssertEqual(relaunched.address(of: shown), address, "Scratch started a fresh shell")
+        await eventually("the running command to read as busy") { shown.isBusy }
+    }
+
+    func test_closingTheTabOfAKeptScratchEndsItsTerminal() async throws {
+        let (_, restored, address) = try await relaunchWithAScratchCommandRunning()
+        let kept = try XCTUnwrap(restored.tabOrderForTesting.first)
+        restored.newTabForTesting()
+
+        restored.closeTabForTesting(tab: kept)
+        XCTAssertEqual(restored.tabOrderForTesting.count, 1, "the window closed, not the tab")
+
+        await eventually("the kept Scratch terminal to end") { try await !self.probe.terminal(address).isLive }
     }
 
     func test_aSecondInstanceOfTheFlavor_startsItsOwnShells_andLeavesTheFirstOnesTerminalsAlone() async throws {

@@ -307,7 +307,7 @@ final class LayoutRestoreTests: WindowTestCase {
         XCTAssertEqual(restore.orphans, [])
     }
 
-    func test_aRunningPaneTerminalNoPaneNames_isAnOrphan_scratchIsEnded_andAnyOtherIsLeftAlone() throws {
+    func test_aRunningPaneTerminalNoPaneNames_isAnOrphan_aScratchWithNoTabIsStray_andAnyOtherIsLeftAlone() throws {
         let app = try folder("app")
         let saved = workspace(app, tabs: [tab(leaf(app))])
         let tabKey = UUID()
@@ -333,6 +333,29 @@ final class LayoutRestoreTests: WindowTestCase {
                 LayoutRestore.Orphan(
                     terminal: Doc.Terminal(cwd: "/", terminal: "t10", pane: 13), workspace: nil, tab: nil),
             ])
-        XCTAssertEqual(restore.scratch, ["t11"])
+        XCTAssertEqual(restore.scratch, [:])
+        XCTAssertEqual(restore.strayScratch, ["t11"])
+    }
+
+    func test_aScratchTerminalIsKeptForItsTab_andASecondOneForThatTabIsStray() throws {
+        let app = try folder("app")
+        let saved = workspace(app, tabs: [tab(leaf(app))])
+        let tabKey = UUID()
+        let otherKey = UUID()
+        func scratch(_ address: String, tab: UUID) -> LiveTerminal {
+            LiveTerminal(
+                address: address, cwd: app.path,
+                labels: [
+                    ServerLabel.workspace: saved.key.uuidString, ServerLabel.tab: tab.uuidString,
+                    ServerLabel.tool: ServerLabel.scratchTool,
+                ])
+        }
+        let live = [scratch("s1", tab: tabKey), scratch("s2", tab: otherKey), scratch("s3", tab: tabKey)]
+
+        let restore = LayoutRestore(document: Doc(workspaces: [saved]), live: live, views: [], configs: [])
+
+        XCTAssertEqual(restore.scratch, [tabKey: "s1", otherKey: "s2"])
+        XCTAssertEqual(restore.strayScratch, ["s3"])
+        XCTAssertEqual(restore.orphans, [], "a Scratch terminal is never an orphan")
     }
 }

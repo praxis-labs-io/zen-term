@@ -140,6 +140,10 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         return liveFloats[registryKey(id, in: currentTabID())] != nil
     }
 
+    func isLive(_ id: String, in tab: TabID) -> Bool {
+        liveFloats[registryKey(id, in: tab)] != nil
+    }
+
     func isBusy(_ id: String) -> Bool {
         if let live = liveFloats[id] { return live.surface.isBusy }
         return liveFloats[registryKey(id, in: currentTabID())]?.surface.isBusy == true

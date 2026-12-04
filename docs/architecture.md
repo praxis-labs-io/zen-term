@@ -1299,8 +1299,13 @@ terminals, never the protocol.
   and mints above it, and gives a fresh one when a live pane already holds it.
 - **A live pane terminal no pane names is adopted.** One with a `zen.pane` token no live pane
   holds opens as a float pane in the tab its `zen.tab` label names, else as a new tab in its
-  `zen.workspace`, else as a new tab in the first window's active workspace. A Scratch
-  terminal no float can show again is ended, and any other terminal is left alone.
+  `zen.workspace`, else as a new tab in the first window's active workspace. Any other
+  terminal is left alone.
+- **A live Scratch terminal waits for its tab's next Scratch toggle.** The window holding the
+  tab its `zen.tab` label names keeps its address, the dock shows that tab's Scratch as live,
+  and the toggle reattaches instead of starting a shell. Closing the tab or window first ends
+  it. One with no tab label, a second one for a tab, or one whose tab did not come back is
+  ended.
 - **A dev build has a server of its own.** `ServerIdentity` derives the session from
   `SocketFlavor`: the release app takes the default session, any other flavor a session of
   its name. An app runs the server in its `Contents/Library/LoginItems`, a bare build its

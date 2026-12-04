@@ -143,10 +143,12 @@ final class WindowController: NSObject {
             startShell: { [weak self] surface, id, launch in
                 guard let self else { return surface.start(launch) }
                 let workspace = self.activeWorkspace
+                let tab = self.activeController?.key
                 self.surfaceStart(
                     over: workspace?.connection,
-                    labels: Self.serverLabels(tab: self.activeController?.key, in: workspace)
-                        .merging([ServerLabel.tool: ServerLabel.scratchTool]) { $1 }
+                    labels: Self.serverLabels(tab: tab, in: workspace)
+                        .merging([ServerLabel.tool: ServerLabel.scratchTool]) { $1 },
+                    reattaching: tab.flatMap { self.keptScratch.removeValue(forKey: $0) }
                 )(surface, id, launch)
             })
         controller.onStateChanged = { [weak self] in
@@ -965,6 +967,9 @@ final class WindowController: NSObject {
     // Restored pane tokens to the running terminals those panes reattach to, each taken by the pane's first start.
     private var reattachments: [Int: String] = [:]
 
+    // Tab keys to the Scratch terminal each tab left running, until that tab's next Scratch toggle attaches to it.
+    private var keptScratch: [UUID: String] = [:]
+
     private func makeController(
         cwd: URL?, key: UUID = UUID(), in workspace: WorkspaceController, command: PaneProgram? = nil,
         config ws: Workspace? = nil, tab index: Int? = 0, restoring layout: LayoutDocument.Pane? = nil,
@@ -985,7 +990,9 @@ final class WindowController: NSObject {
         return c
     }
 
-    private func surfaceStart(over connection: SSHConnection?, labels: [String: String]) -> SurfaceStart {
+    private func surfaceStart(
+        over connection: SSHConnection?, labels: [String: String], reattaching kept: String? = nil
+    ) -> SurfaceStart {
         if let connection {
             return { [weak connection] surface, id, launch in
                 connection?.start(surface, id: id, env: launch.environment, backingScale: launch.backingScale)
@@ -998,7 +1005,7 @@ final class WindowController: NSObject {
             let token = launch.environment[NavSocketServer.paneTokenKey]
             var labels = labels
             labels[ServerLabel.pane] = token
-            if let token = token.flatMap(Int.init), let address = self?.reattachments.removeValue(forKey: token) {
+            if let address = kept ?? token.flatMap(Int.init).flatMap({ self?.reattachments.removeValue(forKey: $0) }) {
                 terminalServer.reattach(surface, to: address, config, labels: labels)
             } else {
                 terminalServer.start(surface, config, labels: labels)
@@ -1642,6 +1649,7 @@ final class WindowController: NSObject {
         }
         tabController?.shutdown()
         floats.shutdownScope(id)
+        tabController.flatMap { keptScratch.removeValue(forKey: $0.key) }.map { terminalServer?.end($0) }
         clearAttention(id)
         attention.dropTab(id)
         guard workspace.close(id) else { return closeWorkspace(workspace) }
@@ -3243,6 +3251,15 @@ final class WindowController: NSObject {
     }
 
     enum OrphanPlacement { case itsTab, itsWorkspace, activeWorkspace }
+
+    func keepScratch(_ address: String, forTab key: UUID) -> Bool {
+        guard let id = allTabIDs.first(where: { controller($0)?.key == key }),
+            !floats.isLive(ToolFloat.scratch.id, in: id)
+        else { return false }
+        keptScratch[key] = address
+        renderDock()
+        return true
+    }
 
     func adopt(_ orphan: LayoutRestore.Orphan, into placement: OrphanPlacement) -> Bool {
         switch placement {
@@ -5351,12 +5368,20 @@ final class WindowController: NSObject {
         dock.render(
             overlay: overlay, floatID: floats.activeID,
             tab: activeWorkspace?.activeID,
-            isLiveInBackground: floats.isLiveInBackground, isFloatBusy: floats.isBusy,
+            isLiveInBackground: { [weak self] id in self?.isFloatLiveInBackground(id) ?? false },
+            isFloatBusy: floats.isBusy,
             drawerAttention: { [weak self] edge in self?.drawerAttention(edge) ?? .idle },
             floatAttention: { [weak self] id in self?.floatAttention(id) ?? .idle },
             showsToolFloat: { [weak self] _ in self?.showsToolFloats ?? true })
         lastBusyDots = busyDots()
         sidebar.setOpenModal(palette: modal?.kind == .commandPalette, settings: modal?.kind == .settings)
+    }
+
+    private func isFloatLiveInBackground(_ id: String) -> Bool {
+        guard id == ToolFloat.scratch.id, let tab = activeController?.key, keptScratch[tab] != nil else {
+            return floats.isLiveInBackground(id)
+        }
+        return true
     }
 
     private func floatAttention(_ id: String) -> SurfaceAttention {
@@ -5396,6 +5421,8 @@ final class WindowController: NSObject {
         if let hostStatusObserver { NotificationCenter.default.removeObserver(hostStatusObserver) }
         hostStatusObserver = nil
         floats.shutdown()
+        keptScratch.values.forEach { terminalServer?.end($0) }
+        keptScratch = [:]
         keepAwakeMenu?.shutdown()
         sidebar.shutdown()
         for workspace in workspaces {
