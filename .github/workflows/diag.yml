@@ -37,4 +37,5 @@ jobs:
           key: spm-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
           restore-keys: spm-${{ runner.os }}-
       - run: swift build --build-tests
-      - run: swift test --skip-build --filter '${{ matrix.filter }}' 2>&1 | grep -E "error: |Executed [0-9]+ tests" 
+      - run: |
+          swift test --skip-build --filter '${{ matrix.filter }}' 2>&1 | grep -E 'error: |Executed [0-9]+ tests'
