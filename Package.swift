@@ -113,7 +113,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ServerKitTests",
-            dependencies: ["ServerKit"],
+            dependencies: ["ServerKit", "TerminalKit"],
             swiftSettings: mainThreadEnforced
         ),
         .testTarget(

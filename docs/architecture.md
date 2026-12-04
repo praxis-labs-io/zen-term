@@ -1223,6 +1223,11 @@ terminals, never the protocol.
   display. A `reattached` event precedes the server's repaint. A refused reattach ends the
   attachment with the terminal's ending. Keystrokes written while the link is down are
   dropped.
+- **A shell on this Mac's server gets libghostty's shell integration from the app.** zen-server
+  injects none, so `ShellIntegrationLaunch` (TerminalKit) builds the argv and environment
+  libghostty gives a shell it starts: terminfo, `GHOSTTY_*`, and per shell `ZDOTDIR`, bash's
+  `--posix` and `ENV`, or `XDG_DATA_DIRS`. Its paths point into the app bundle, so a remote host
+  never gets it. `ShellIntegrationParityTests` holds it to what a real surface's shell receives.
 - **Its tests run the ZenTerm Server build** (`Server/zenterm-server`, or the binary
   `ZENTERM_SERVER_PATH` names) and skip without one. Each test runs its own server, with
   its own `HC_SESSION`, state and config under `/tmp`.
