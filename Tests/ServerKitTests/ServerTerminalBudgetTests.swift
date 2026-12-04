@@ -261,7 +261,7 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
         let filled = await poll(every: 0.01, timeout: 120) { self.lineAboveCursor(grid) == "FILLED" }
         _ = try XCTUnwrap(filled, "the terminal never finished its output")
         let address = try XCTUnwrap(server.address(of: surface))
-        let size = try XCTUnwrap(surface.terminalSize)
+        let size = try XCTUnwrap(surface.laidOutGridSize)
         server.detachAll()
         dispose(surface)
         return (address, size)
