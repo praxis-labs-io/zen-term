@@ -324,8 +324,9 @@ enum WorktreeStore {
         _ claim: BranchClaim?, at destination: URL?, undoing move: CheckoutMove? = nil,
         in repo: URL, after cause: Error
     ) -> Error {
-        var leftBehind = rollback(claim, at: destination, in: repo)
-        if let move, (try? git(["checkout", move.from], in: move.checkout, bound: .change)) == nil {
+        let bound: GitCommand.Bound = cause is GitCommand.TimedOut ? .read : .change
+        var leftBehind = rollback(claim, at: destination, in: repo, bound: bound)
+        if let move, (try? git(["checkout", move.from], in: move.checkout, bound: bound)) == nil {
             leftBehind.append("your main checkout on \(move.to)")
         }
         guard leftBehind.isEmpty else {
@@ -336,10 +337,12 @@ enum WorktreeStore {
     }
 
     /// Unregisters the worktree first: git won't delete a branch still registered to one.
-    private static func rollback(_ claim: BranchClaim?, at destination: URL?, in repo: URL) -> [String] {
+    private static func rollback(
+        _ claim: BranchClaim?, at destination: URL?, in repo: URL, bound: GitCommand.Bound
+    ) -> [String] {
         var leftBehind: [String] = []
         if let destination {
-            _ = try? git(["worktree", "remove", "--force", destination.path], in: repo, bound: .change)
+            _ = try? git(["worktree", "remove", "--force", destination.path], in: repo, bound: bound)
             try? FileManager.default.removeItem(at: destination)
             _ = try? git(["worktree", "prune"], in: repo)
             if FileManager.default.fileExists(atPath: destination.path) {

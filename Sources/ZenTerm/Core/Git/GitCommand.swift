@@ -58,16 +58,16 @@ enum GitCommand {
 
     private static let availability = NSLock()
     nonisolated(unsafe) private static var wasAvailable = false
+    private static let availabilityProbeTimeout: TimeInterval = 10
 
     // `xcode-select -p`, not the `/usr/bin/git` shim that prompts to install CLT; only a yes is cached.
     static var isAvailable: Bool {
-        availability.lock()
-        defer { availability.unlock() }
-        guard !wasAvailable else { return true }
+        if availability.withLock({ wasAvailable }) { return true }
         let probe = Subprocess.run(
-            URL(fileURLWithPath: "/usr/bin/xcode-select"), ["-p"], timeout: Bound.read.seconds)
-        wasAvailable = (try? probe.get().status) == 0
-        return wasAvailable
+            URL(fileURLWithPath: "/usr/bin/xcode-select"), ["-p"], timeout: availabilityProbeTimeout)
+        guard (try? probe.get().status) == 0 else { return false }
+        availability.withLock { wasAvailable = true }
+        return true
     }
 
     static func run(_ args: [String], in dir: URL, bound: Bound = .read) -> Result<String, Error> {

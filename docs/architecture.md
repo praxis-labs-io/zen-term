@@ -1133,10 +1133,12 @@ runs git through it and gates on `xcode-select -p`, since `/usr/bin/git` without
 Tools opens a system prompt. Only a yes is cached, so installing the tools needs no restart.
 Every git call is bounded: a read (`GitCommand.Bound.read`) gets 30 seconds, and a change that
 checks out files (`.change`, worktree create and remove) gets 5 minutes. Past the bound,
-`Subprocess` terminates git, then kills it, and the call fails with `GitCommand.TimedOut`, which
-callers can tell apart from a non-zero exit (`GitCommand.Failure`). A hung repo therefore holds a
-churn or worktree probe slot for one bound at most, and a hung create fails into the overlay's
-error line, which is what unlocks its Esc.
+`Subprocess` terminates the child's process group, then kills it, so hooks git started stop with
+it, and the call fails with `GitCommand.TimedOut`, which callers can tell apart from a non-zero
+exit (`GitCommand.Failure`). A create that timed out rolls back under the read bound, since the
+hook that hung it would hang the undo too. A hung repo therefore holds a churn or worktree probe
+slot for one bound at most, and a hung create fails into the overlay's error line, which is what
+unlocks its Esc.
 
 ## Keep Awake
 
