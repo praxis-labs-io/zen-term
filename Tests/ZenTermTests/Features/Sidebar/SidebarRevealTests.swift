@@ -809,7 +809,7 @@ final class SidebarRevealTests: WindowTestCase {
     }
 
     func test_peekSidebarChord_floatsTheCard_leavesThePaneTheKeyboard_andAgainPutsItAway() throws {
-        let controller = try makeCollapsedController()
+        let controller = try makePeekableController()
         controller.window.makeKeyAndOrderFront(nil)
         let sidebar = controller.sidebarForTesting
         let responderBefore = controller.window.firstResponder
@@ -831,7 +831,7 @@ final class SidebarRevealTests: WindowTestCase {
     }
 
     func test_peekSidebarChord_clickingOutsideTheCard_putsItAway() throws {
-        let controller = try makeCollapsedController()
+        let controller = try makePeekableController()
         controller.window.makeKeyAndOrderFront(nil)
         let sidebar = controller.sidebarForTesting
         try pressPeekSidebar(in: controller)
@@ -865,6 +865,13 @@ final class SidebarRevealTests: WindowTestCase {
 
         XCTAssertEqual(route, .deferToTerminal, "a docked sidebar has nothing to peek, so the pane keeps ⌘S")
         XCTAssertFalse(controller.sidebarForTesting.isRevealed)
+    }
+
+    // The real suppression reads the key window and the mouse buttons, which the desktop flips mid-suite.
+    private func makePeekableController() throws -> WindowController {
+        let controller = try makeCollapsedController()
+        controller.sidebarForTesting.edgeReveal.isSuppressed = { false }
+        return controller
     }
 
     private func pressPeekSidebar(in controller: WindowController) throws {
