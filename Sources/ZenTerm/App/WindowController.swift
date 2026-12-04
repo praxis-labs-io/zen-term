@@ -303,6 +303,7 @@ final class WindowController: NSObject {
 
     var paneWaits = PaneWaits()
     var keepAwake: KeepAwake?
+    var frameMemory: WindowFrameMemory?
     var updateFlow: UpdateFlow? {
         didSet { observeUpdateFlow() }
     }
@@ -3417,6 +3418,11 @@ final class WindowController: NSObject {
 
     private var preFillFrame: NSRect?
 
+    // A filled window's frame is the screen's, and only `preFillFrame` can undo it, which a relaunch loses.
+    private func rememberFrame() {
+        frameMemory?.remember(window, placedFrame: preFillFrame ?? window.frame)
+    }
+
     private func toggleFillScreen() {
         let animate = !Motion.isReduceMotionEnabled()
         if let restore = preFillFrame {
@@ -5245,7 +5251,14 @@ extension WindowController: NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) { tearDown() }
 
-    func windowDidResize(_ notification: Notification) { yieldSidebarIfNarrow() }
+    func windowDidResize(_ notification: Notification) {
+        yieldSidebarIfNarrow()
+        if !window.inLiveResize { rememberFrame() }
+    }
+
+    func windowDidEndLiveResize(_ notification: Notification) { rememberFrame() }
+
+    func windowDidMove(_ notification: Notification) { rememberFrame() }
 
     func windowDidResignKey(_ notification: Notification) {
         windowIsKey = false
@@ -5256,6 +5269,7 @@ extension WindowController: NSWindowDelegate {
 
     func windowDidBecomeKey(_ notification: Notification) {
         windowIsKey = true
+        rememberFrame()
         if isConnectFrontmost { connectView?.takeBackFocus() }
         syncWindowFocus()
         sidebar.edgeReveal.recheck()

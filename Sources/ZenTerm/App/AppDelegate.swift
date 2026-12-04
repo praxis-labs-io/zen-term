@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let worktreeRemovals = WorktreeRemovalTracker()
     private let paneWaits = PaneWaits()
     private let paneDrafts = PaneDrafts()
+    private let windowFrames: WindowFrameMemory
     private let claudeSetupOffer = ClaudeSetupOffer()
     private let piSetupOffer = PiSetupOffer()
     private var controlResponder: ControlResponder?
@@ -50,6 +51,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             applyAutoCheckSetting: { [weak self] in self?.updateController?.applyAutoCheckSetting() },
             publishTheme: { ThemePublisher.publish() }))
+
+    init(windowFrames: WindowFrameMemory = WindowFrameMemory()) {
+        self.windowFrames = windowFrames
+        super.init()
+    }
 
     /// The menu goes up before the config load, which reads `NSApp.mainMenu` for the chords it protects.
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -93,7 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let icon = Self.devIcon(for: Bundle.main.bundleURL) { NSApp.applicationIconImage = icon }
         #endif
 
-        newWindow(initialCWD: nil, centered: true)
+        newWindow(initialCWD: nil, atLaunch: true)
         reportBackendShadow()
         configApplier.surfaceConfigNotices()
         ThemePublisher.publish()
@@ -171,7 +177,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let target, target.isModalOverlayOpen || target.isConfirmOpen { return }
             newWindow(
                 initialCWD: ShellLaunch.newSessionCWD(focused: target?.sessionCWD),
-                centered: false)
+                atLaunch: false)
             return
         }
         if case .reloadConfig = chord {
@@ -282,7 +288,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         BackendShadow.report(assembled: GeneralConfig.current.keymap, probe: surface.disposition)
     }
 
-    private func newWindow(initialCWD: URL?, centered: Bool) {
+    private func newWindow(initialCWD: URL?, atLaunch: Bool) {
         let offset = CGFloat(windows.count) * 28
         let rect = NSRect(x: 0, y: 0, width: 900, height: 560).offsetBy(dx: offset, dy: -offset)
         let wc = WindowController(contentRect: rect, initialCWD: initialCWD)
@@ -292,6 +298,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.worktreeRemovals = worktreeRemovals
         wc.paneWaits = paneWaits
         wc.keepAwake = keepAwake
+        wc.frameMemory = windowFrames
         wc.updateFlow = updateFlow
         wc.onWorkingAgentsChanged = { [weak self] in self?.keepAwake.activityChanged() }
         wc.paneDrafts = paneDrafts
@@ -337,7 +344,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.hostSessionInAnyWindow = { [weak self] host in
             self?.windows.lazy.compactMap { $0.session(of: host) }.first
         }
-        if centered { wc.window.center() }
+        if atLaunch {
+            if let remembered = windowFrames.frame {
+                wc.window.setFrameWithinLimits(remembered, animate: false)
+            } else {
+                wc.window.center()
+            }
+        }
         wc.onClosed = { [weak self, weak wc] in
             guard let self, let wc else { return }
             self.windows.removeAll { $0 === wc }
@@ -474,7 +487,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     #if DEBUG
-        func addWindowForTesting() { newWindow(initialCWD: nil, centered: false) }
+        func addWindowForTesting(atLaunch: Bool = false) { newWindow(initialCWD: nil, atLaunch: atLaunch) }
 
         var windowsForTesting: [WindowController] { windows }
 
