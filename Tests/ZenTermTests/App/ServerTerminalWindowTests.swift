@@ -242,6 +242,20 @@ final class ServerTerminalWindowTests: WindowTestCase {
         XCTAssertEqual(Set(addresses), Set(live), "the document does not name the tabs' terminals")
     }
 
+    func test_aProgramInAServerPaneReadsAsThatProgram_andThePromptAsTheShell() async throws {
+        let c = window()
+        let surface = try XCTUnwrap(c.anyTerminalSurface)
+        await eventually("the shell's foreground") {
+            surface.foregroundProcessGroupID.map { ForegroundGroup.isShell($0) } ?? false
+        }
+        XCTAssertNil(PaneCanvasController.runningProgram(in: surface), "the shell at its prompt read as a program")
+
+        surface.paste("sleep 100")
+        surface.submit()
+
+        await eventually("sleep in the foreground") { PaneCanvasController.runningProgram(in: surface) == "sleep" }
+    }
+
     func test_aTerminalAddressArrivingLaterSignalsALayoutChange() async throws {
         var changes = 0
         server.onAddressesChanged = { changes += 1 }

@@ -8,7 +8,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     private var lastTitle = ""
     private var lastCwd: URL?
 
-    private var wantsSecureInput = false
+    private(set) var wantsSecureInput = false
     private var secureInputID: ObjectIdentifier { ObjectIdentifier(self) }
 
     private var lastTheme: TerminalTheme?
@@ -16,6 +16,8 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     private var tracksBusy = true
     private var isTerminated = false
     private var externalIO: GhosttyExternalIO?
+    private var reportedForegroundGroup: pid_t?
+    private var reportedPasswordInput = false
 
     public private(set) var backgroundOverride: TerminalColor?
 
@@ -72,6 +74,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     // libghostty answers 0 when the pty cannot say.
     public var foregroundProcessGroupID: pid_t? {
         guard let surfacePtr else { return nil }
+        if externalIO != nil { return reportedForegroundGroup }
         let group = ghostty_surface_foreground_pid(surfacePtr)
         return group > 0 && group <= UInt64(pid_t.max) ? pid_t(group) : nil
     }
@@ -761,6 +764,14 @@ public final class GhosttySurface: NSObject, TerminalSurface {
             url = URL(fileURLWithPath: NSString(string: string).standardizingPath)
         }
         NSWorkspace.shared.open(url)
+    }
+
+    // The external backend has no pty to read, so its terminal reports what the exec backend reads from one.
+    func reportForeground(group: pid_t?, passwordInput: Bool) {
+        reportedForegroundGroup = group
+        guard passwordInput != reportedPasswordInput else { return }
+        reportedPasswordInput = passwordInput
+        setSecureInput(for: passwordInput ? GHOSTTY_SECURE_INPUT_ON : GHOSTTY_SECURE_INPUT_OFF)
     }
 
     private func setSecureInput(for action: ghostty_action_secure_input_e) {
