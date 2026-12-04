@@ -22,17 +22,17 @@ ZenTerm injects two navigator variables into every pane's shell:
 The plugin **degrades to plain `wincmd`** when either is absent (i.e. Neovim is
 not running under ZenTerm).
 
-> **Long-lived sessions:** both vars are captured at shell launch, and the
-> socket is per app instance. A shell that outlives its instance (a reattached
-> tmux/screen session) holds a dead `$ZEN_SOCK`; hand-offs silently no-op there
-> until nvim is restarted in a fresh pane. ⌘⌥ arrow pane nav always works.
+> **Long-lived sessions:** both vars are captured at shell launch. The socket
+> path names the build, not the process, so a shell that outlives its instance
+> reaches the relaunched app on the same `$ZEN_SOCK`. ⌘⌥ arrow pane nav always
+> works.
 
 ## Socket
 
 - Path: `$ZEN_SOCK` (currently
-  `~/Library/Application Support/ZenTerm/nav.<pid>.sock`, one per app instance, so
-  two running ZenTerms never fight over one socket). Always discover it via the
-  env var, never hardcode.
+  `~/Library/Application Support/ZenTerm/nav.<flavor>.sock`, named like the
+  control socket in `docs/control-protocol.md`, so two running ZenTerms never
+  fight over one socket). Always discover it via the env var, never hardcode.
 - Type: `AF_UNIX`, `SOCK_STREAM`. Neovim connects natively with
   `sockconnect('pipe', $ZEN_SOCK)`, with no per-keystroke process spawn.
 - Framing: newline-delimited (`\n`) UTF-8 JSON, one command per line. A
@@ -114,8 +114,8 @@ For the crossing to hold, the plugin:
 5. Drops the channel when it reaches EOF and reopens it on the next command,
    re-sending the `setvim` hold first because the old connection's EOF already
    cleared the flag. A write alone cannot detect this: Neovim's `chansend` to a
-   dead peer still reports the bytes written. This recovers a socket rebound at
-   the same path, not a relaunched ZenTerm, whose `$ZEN_SOCK` path is new.
+   dead peer still reports the bytes written. This also recovers a relaunched
+   ZenTerm, which listens on the same `$ZEN_SOCK` path.
 
 ## Manual verification
 

@@ -740,18 +740,24 @@ and passes; a chord resolves; whatever is left goes to `modeHandler`, then the P
   row claims ⌥⏎ too.
 
 **The nav socket** backs zen-navigator.nvim (`docs/nvim-navigator-protocol.md`).
-`NavSocketServer` listens on `~/Library/Application Support/ZenTerm/nav.<pid>.sock`,
-exported as `$ZEN_SOCK`; per-pid so a dev build cannot unlink the installed app's socket.
+`NavSocketServer` listens on `~/Library/Application Support/ZenTerm/nav.<flavor>.sock`,
+exported as `$ZEN_SOCK`. `SocketFlavor` names the build, so a relaunch binds the path its
+surviving shells hold and a dev build never shares the installed app's socket.
 Failure is silent. `NavGuard.shouldPassThrough` passes Ctrl-nav only. An open tool float
 also claims Ctrl-nav and gets no `$ZEN_PANE`. A float pane gets one, registered with no
 navigation, so it stays live as a `parent`.
 
 **The control socket** backs `zen` (`docs/control-protocol.md`). `ControlServer` listens on
-`control.<pid>.sock` beside the nav socket, exported as `$ZEN_CONTROL_SOCK` by
+`control.<flavor>.sock` beside the nav socket, exported as `$ZEN_CONTROL_SOCK` by
 `PaneEnvironment` with the nav variables. Both servers sit on `SocketListener`, which owns
-bind, the per-pid path, the stale sweep, the `0600` mode and the `getpeereid` check. It
-binds and listens on `<prefix><pid>.bind`, then renames onto the `.sock` path, so a `.sock`
-that refuses a connect is always stale and a sibling's sweep never removes one mid-startup. A
+bind, the path, the stale sweep, the `0600` mode and the `getpeereid` check. It binds and
+listens on `<prefix><pid>.bind`, then renames it onto the `.sock` path. The flavor's path
+belongs to whoever holds the `flock` on `<prefix><flavor>.lock`, held for the listener's life
+and dropped by the kernel on a crash, so a relaunch after a crash reclaims the path and the
+second instance of a flavor takes `<prefix><pid>.sock`. The sweep removes a flavor's socket
+only while holding its lock, and a pid-named one only when it refuses a connect. `stop`
+unlinks only the file it bound, by device and inode. Both servers start before the first
+window, whose panes are told the paths they took. A
 request decodes on the connection's thread, applies on main through `ControlResponder`,
 and is written back from the connection's thread, so a client that stops reading never
 stalls main. A command that reads off-main (`workspace.open` reading the workspaces file)

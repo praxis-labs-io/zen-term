@@ -152,6 +152,9 @@ final class ControlResponseTests: XCTestCase {
 
     func test_socketFileNamesMatchOnlyControlSockets() {
         XCTAssertTrue(ControlEndpoint.isSocketFileName("control.123.sock"))
+        XCTAssertTrue(ControlEndpoint.isSocketFileName("control.app.sock"))
+        XCTAssertTrue(ControlEndpoint.isSocketFileName("control.build-1a2b3c4d.sock"))
+        XCTAssertFalse(ControlEndpoint.isSocketFileName("nav.app.sock"))
         XCTAssertFalse(ControlEndpoint.isSocketFileName("nav.123.sock"))
         XCTAssertFalse(ControlEndpoint.isSocketFileName("control..sock"))
         XCTAssertFalse(ControlEndpoint.isSocketFileName("control.123.sock.bak"))

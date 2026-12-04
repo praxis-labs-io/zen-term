@@ -7,7 +7,11 @@ The contract between a running ZenTerm and anything that drives it from outside,
 ## Transport
 
 - `AF_UNIX`, `SOCK_STREAM`, one socket per app instance at
-  `~/Library/Application Support/ZenTerm/control.<pid>.sock`.
+  `~/Library/Application Support/ZenTerm/control.<flavor>.sock`, so a relaunched
+  app answers on the path its surviving shells hold. `<flavor>` is `app` for
+  ZenTerm.app, `dev-app` for ZenTerm Dev.app, and `build-<8 hex>` for a bare
+  `.build` binary, named for its executable's path. A second instance of a flavor
+  that is already running listens on `control.<pid>.sock` instead.
 - Newline-delimited (`\n`) UTF-8 JSON: one request per line, one response per
   line. A connection may send any number of requests. Responses come back in
   request order and are matched by `id`.

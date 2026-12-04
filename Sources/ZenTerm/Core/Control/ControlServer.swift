@@ -22,7 +22,7 @@ final class ControlServer {
     private var listener: SocketListener?
 
     init(
-        path: String = ControlServer.socketPath, idleTimeout: time_t = 30,
+        placement: SocketListener.Placement = .standard, idleTimeout: time_t = 30,
         answerTimeout: TimeInterval = ControlServer.answerTimeout,
         respond: @escaping ControlRespond
     ) {
@@ -30,7 +30,7 @@ final class ControlServer {
         self.idleTimeout = idleTimeout
         self.answerTimeout = answerTimeout
         listener = SocketListener(
-            prefix: ControlEndpoint.fileNamePrefix, path: path, name: "ControlSocket", category: .control
+            prefix: ControlEndpoint.fileNamePrefix, placement: placement, name: "ControlSocket", category: .control
         ) { [weak self] conn in self?.acceptOne(conn) }
     }
 

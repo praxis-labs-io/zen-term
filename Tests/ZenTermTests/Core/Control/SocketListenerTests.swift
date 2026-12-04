@@ -6,7 +6,9 @@ import XCTest
 final class SocketListenerTests: XCTestCase {
     func test_socketFileIsOwnerOnly() throws {
         let path = "/tmp/zt-listener-mode-\(getpid()).sock"
-        let listener = SocketListener(prefix: "test.", path: path, name: "Test", category: .app) { close($0) }
+        let listener = SocketListener(prefix: "test.", placement: .fixed(path), name: "Test", category: .app) {
+            close($0)
+        }
         XCTAssertTrue(listener.start())
         defer { listener.stop() }
 
@@ -19,7 +21,7 @@ final class SocketListenerTests: XCTestCase {
         try? FileManager.default.removeItem(atPath: directory)
         defer { try? FileManager.default.removeItem(atPath: directory) }
         let listener = SocketListener(
-            prefix: "test.", path: directory + "/s.sock", name: "Test", category: .app
+            prefix: "test.", placement: .fixed(directory + "/s.sock"), name: "Test", category: .app
         ) { close($0) }
         XCTAssertTrue(listener.start())
         defer { listener.stop() }
@@ -31,7 +33,7 @@ final class SocketListenerTests: XCTestCase {
     func test_admitsAPeerRunningAsTheOwner() throws {
         let path = "/tmp/zt-listener-own-\(getpid()).sock"
         let accepted = expectation(description: "accepted")
-        let listener = SocketListener(prefix: "test.", path: path, name: "Test", category: .app) { conn in
+        let listener = SocketListener(prefix: "test.", placement: .fixed(path), name: "Test", category: .app) { conn in
             close(conn)
             accepted.fulfill()
         }
@@ -48,7 +50,7 @@ final class SocketListenerTests: XCTestCase {
         let accepted = expectation(description: "never accepted")
         accepted.isInverted = true
         let listener = SocketListener(
-            prefix: "test.", path: path, name: "Test", category: .app, ownerUID: geteuid() &+ 1
+            prefix: "test.", placement: .fixed(path), name: "Test", category: .app, ownerUID: geteuid() &+ 1
         ) { conn in
             close(conn)
             accepted.fulfill()
@@ -67,10 +69,12 @@ final class SocketListenerTests: XCTestCase {
 
     func test_finalPathAppearsOnlyOnceListening() throws {
         let path = "/tmp/zt-listener-late-\(getpid()).sock"
-        let bindingPath = SocketListener.bindingPath(for: path)
+        let bindingPath = SocketListener.bindingPath(prefix: "test.", beside: path)
         try FileManager.default.createDirectory(atPath: bindingPath, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(atPath: bindingPath) }
-        let listener = SocketListener(prefix: "test.", path: path, name: "Test", category: .app) { close($0) }
+        let listener = SocketListener(prefix: "test.", placement: .fixed(path), name: "Test", category: .app) {
+            close($0)
+        }
         defer { listener.stop() }
 
         XCTAssertFalse(listener.start())
@@ -91,6 +95,151 @@ final class SocketListenerTests: XCTestCase {
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: sibling))
         XCTAssertFalse(FileManager.default.fileExists(atPath: crashed))
+    }
+
+    func test_aRelaunchOnTheStablePath_answersAClientHoldingTheOldPath() throws {
+        let dir = try stableDirectory()
+        let first = makeStableListener(in: dir)
+        XCTAssertTrue(first.start())
+        let held = try XCTUnwrap(first.path)
+        first.stop()
+
+        let relaunched = makeStableListener(in: dir)
+        XCTAssertTrue(relaunched.start())
+        defer { relaunched.stop() }
+
+        XCTAssertEqual(relaunched.path, held)
+        XCTAssertTrue(answers(held))
+    }
+
+    func test_aRelaunchAfterACrash_replacesTheDeadSocketOnTheStablePath() throws {
+        let dir = try stableDirectory()
+        let stable = "\(dir)/test.flavor.sock"
+        try leaveDeadSocket(at: stable)
+        XCTAssertFalse(answers(stable))
+
+        let relaunched = makeStableListener(in: dir)
+        XCTAssertTrue(relaunched.start())
+        defer { relaunched.stop() }
+
+        XCTAssertEqual(relaunched.path, stable)
+        XCTAssertTrue(answers(stable))
+    }
+
+    func test_aSecondInstanceOfTheFlavor_takesThePidPathAndLeavesTheLiveSocket() throws {
+        let dir = try stableDirectory()
+        let first = makeStableListener(in: dir)
+        XCTAssertTrue(first.start())
+        defer { first.stop() }
+        let stable = try XCTUnwrap(first.path)
+
+        let second = makeStableListener(in: dir)
+        XCTAssertTrue(second.start())
+        XCTAssertEqual(second.path, "\(dir)/test.\(getpid()).sock")
+        second.stop()
+
+        XCTAssertTrue(answers(stable), "the second instance took or removed the live socket")
+    }
+
+    func test_stop_leavesASocketAnotherProcessPutInItsPlace() throws {
+        let dir = try stableDirectory()
+        let first = makeStableListener(in: dir)
+        XCTAssertTrue(first.start())
+        let stable = try XCTUnwrap(first.path)
+        unlink(stable)
+        let replacement = try listenWithoutAListener(at: stable)
+        defer { close(replacement) }
+
+        first.stop()
+
+        XCTAssertTrue(answers(stable))
+    }
+
+    func test_twoInstancesClaimingADeadStablePath_endWithOneOwner() throws {
+        let dir = try stableDirectory()
+        let stable = "\(dir)/test.flavor.sock"
+        try leaveDeadSocket(at: stable)
+        let first = makeStableListener(in: dir)
+        let second = makeStableListener(in: dir)
+
+        XCTAssertTrue(first.start())
+        XCTAssertTrue(second.start())
+        defer {
+            first.stop()
+            second.stop()
+        }
+
+        XCTAssertEqual(first.path, stable)
+        XCTAssertNotEqual(second.path, stable)
+    }
+
+    func test_sweep_removesADeadStableSocketAndItsLock_andKeepsALiveOne() throws {
+        let dir = try stableDirectory()
+        let live = makeStableListener(in: dir, flavor: "live")
+        XCTAssertTrue(live.start())
+        defer { live.stop() }
+        let livePath = try XCTUnwrap(live.path)
+        let dead = "\(dir)/test.crashed.sock"
+        try leaveDeadSocket(at: dead)
+        FileManager.default.createFile(atPath: SocketListener.lockPath(for: dead), contents: nil)
+
+        SocketListener.sweepStaleSockets(prefix: "test.", in: dir)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dead))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: SocketListener.lockPath(for: dead)))
+        XCTAssertTrue(answers(livePath))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: SocketListener.lockPath(for: livePath)))
+    }
+
+    func test_sweep_keepsAStableSocketWhoseOwnerIsStillStarting() throws {
+        let dir = try stableDirectory()
+        let starting = "\(dir)/test.starting.sock"
+        try leaveDeadSocket(at: starting)
+        let owner = open(SocketListener.lockPath(for: starting), O_RDWR | O_CREAT, 0o600)
+        XCTAssertEqual(flock(owner, LOCK_EX | LOCK_NB), 0)
+        defer { close(owner) }
+
+        SocketListener.sweepStaleSockets(prefix: "test.", in: dir)
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: starting))
+    }
+
+    private func stableDirectory() throws -> String {
+        let dir = "/tmp/zt-stable-\(getpid())-\(UUID().uuidString.prefix(8))"
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(atPath: dir) }
+        return dir
+    }
+
+    private func makeStableListener(
+        in dir: String, flavor: String = "flavor", accept: @escaping (Int32) -> Void = { close($0) }
+    ) -> SocketListener {
+        SocketListener(
+            prefix: "test.", placement: .stable(directory: dir, flavor: flavor), name: "Test", category: .app,
+            accept: accept)
+    }
+
+    private func answers(_ path: String) -> Bool {
+        guard let fd = try? UnixSocket.connect(to: path) else { return false }
+        close(fd)
+        return true
+    }
+
+    private func leaveDeadSocket(at path: String) throws {
+        close(try listenWithoutAListener(at: path))
+    }
+
+    private func listenWithoutAListener(at path: String) throws -> Int32 {
+        var addr = try XCTUnwrap(UnixSocket.address(for: path))
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        let bound = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
+        }
+        XCTAssertEqual(bound, 0)
+        XCTAssertEqual(Darwin.listen(fd, 1), 0)
+        return fd
     }
 
     private static let unassignablePid: pid_t = 99999  // xnu's PID_MAX: pids wrap one short of it

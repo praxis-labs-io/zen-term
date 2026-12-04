@@ -3,19 +3,42 @@ import ControlProtocol
 import Foundation
 
 final class SocketListener {
-    // Per pid: a shared path let a second instance bind over this one and delete it on quit.
-    static func path(prefix: String) -> String {
-        ControlEndpoint.directory.appendingPathComponent("\(prefix)\(getpid())\(ControlEndpoint.fileNameSuffix)").path
+    enum Placement: Equatable {
+        case fixed(String)
+        case stable(directory: String, flavor: String)
+
+        static var standard: Placement {
+            .stable(directory: ControlEndpoint.directory.path, flavor: SocketFlavor.current)
+        }
+
+        func candidates(prefix: String) -> [String] {
+            switch self {
+            case .fixed(let path): [path]
+            case .stable(let directory, let flavor):
+                [flavor, String(getpid())].map { "\(directory)/\(prefix)\($0)\(ControlEndpoint.fileNameSuffix)" }
+            }
+        }
     }
 
-    // Probes a socket with a connect rather than a pid check, which pid recycling could fool.
-    static func sweepStaleSockets(prefix: String, in directory: String) {
+    static func path(prefix: String) -> String {
+        claimsLock.withLock { claims[prefix] } ?? Placement.standard.candidates(prefix: prefix)[0]
+    }
+
+    private static let claimsLock = NSLock()
+    private static var claims: [String: String] = [:]
+
+    // Probes a pid-named socket with a connect rather than a pid check, which pid recycling could fool.
+    static func sweepStaleSockets(prefix: String, in directory: String, keeping kept: Set<String> = []) {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory) else { return }
         for name in names where name.hasPrefix(prefix) {
             let path = directory + "/" + name
-            if name.hasSuffix(ControlEndpoint.fileNameSuffix) {
+            if kept.contains(path) { continue }
+            if name.hasSuffix(lockSuffix) {
+                removeIfUnowned(lockPath: path)
+            } else if name.hasSuffix(ControlEndpoint.fileNameSuffix) {
                 if pid(in: name, prefix: prefix, suffix: ControlEndpoint.fileNameSuffix) == getpid() { continue }
-                if !hasListener(at: path) { unlink(path) }
+                if FileManager.default.fileExists(atPath: lockPath(for: path)) { continue }
+                removeIfDead(path)
             } else if name.hasSuffix(bindingSuffix), let pid = pid(in: name, prefix: prefix, suffix: bindingSuffix),
                 isGone(pid)
             {
@@ -24,11 +47,38 @@ final class SocketListener {
         }
     }
 
-    // Swaps the suffix rather than appending one, so a path that fits `sun_path` still fits while binding.
-    static func bindingPath(for path: String) -> String {
+    // Per process, beside the final path: two instances of one flavor never bind the same file.
+    static func bindingPath(prefix: String, beside path: String) -> String {
+        URL(fileURLWithPath: path).deletingLastPathComponent()
+            .appendingPathComponent("\(prefix)\(getpid())\(bindingSuffix)").path
+    }
+
+    static func lockPath(for socketPath: String) -> String {
         let suffix = ControlEndpoint.fileNameSuffix
-        let stem = path.hasSuffix(suffix) ? String(path.dropLast(suffix.count)) : path
-        return stem + bindingSuffix
+        return (socketPath.hasSuffix(suffix) ? String(socketPath.dropLast(suffix.count)) : socketPath) + lockSuffix
+    }
+
+    // The flavor's owner holds this for its life and the kernel drops it on a crash, so whoever takes it owns the path.
+    private static func takeFlavorLock(at path: String) -> Int32? {
+        let fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, socketMode)
+        guard fd >= 0 else { return nil }
+        var held = stat()
+        var named = stat()
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0, fstat(fd, &held) == 0, lstat(path, &named) == 0,
+            held.st_dev == named.st_dev, held.st_ino == named.st_ino
+        else {
+            close(fd)
+            return nil
+        }
+        return fd
+    }
+
+    private static func removeIfUnowned(lockPath: String) {
+        guard let fd = takeFlavorLock(at: lockPath) else { return }
+        let stem = String(lockPath.dropLast(lockSuffix.count))
+        unlink(stem + ControlEndpoint.fileNameSuffix)
+        unlink(lockPath)
+        close(fd)
     }
 
     private static func pid(in name: String, prefix: String, suffix: String) -> pid_t? {
@@ -38,6 +88,11 @@ final class SocketListener {
     // A recycled pid only keeps a crashed instance's half-bound file around, never removes a live one's.
     private static func isGone(_ pid: pid_t) -> Bool {
         kill(pid, 0) != 0 && errno == ESRCH
+    }
+
+    private static func removeIfDead(_ path: String) {
+        guard let probed = FileID(at: path), !hasListener(at: path), FileID(at: path) == probed else { return }
+        unlink(path)
     }
 
     // Answers live when the probe cannot run, so the sweep never deletes a file it did not check.
@@ -52,26 +107,48 @@ final class SocketListener {
         }
     }
 
+    private struct FileID: Equatable {
+        let device: dev_t
+        let inode: ino_t
+
+        init?(at path: String) {
+            var info = stat()
+            guard lstat(path, &info) == 0 else { return nil }
+            device = info.st_dev
+            inode = info.st_ino
+        }
+    }
+
+    private enum Claim {
+        case listening(Int32, FileID)
+        case heldByAnother
+        case failed
+    }
+
     // The final name only ever exists while something listens on it, so a sibling's sweep never sees it refuse.
     private static let bindingSuffix = ".bind"
+    private static let lockSuffix = ".lock"
     private static let socketMode: mode_t = 0o600
     private static let directoryMode = 0o700
 
     private let prefix: String
-    private let path: String
+    private let placement: Placement
     private let name: String
     private let category: LogCategory
     private let ownerUID: uid_t
     private let accept: (Int32) -> Void
     private let queue: DispatchQueue
     private var acceptSource: DispatchSourceRead?
+    private(set) var path: String?
+    private var ownedFile: FileID?
+    private var flavorLock: Int32?
 
     init(
-        prefix: String, path: String? = nil, name: String, category: LogCategory, ownerUID: uid_t = geteuid(),
-        accept: @escaping (Int32) -> Void
+        prefix: String, placement: Placement = .standard, name: String, category: LogCategory,
+        ownerUID: uid_t = geteuid(), accept: @escaping (Int32) -> Void
     ) {
         self.prefix = prefix
-        self.path = path ?? Self.path(prefix: prefix)
+        self.placement = placement
         self.name = name
         self.category = category
         self.ownerUID = ownerUID
@@ -82,58 +159,115 @@ final class SocketListener {
     @discardableResult
     func start() -> Bool {
         stop()
-
-        let directory = URL(fileURLWithPath: path).deletingLastPathComponent()
+        let candidates = placement.candidates(prefix: prefix)
+        let directory = URL(fileURLWithPath: candidates[0]).deletingLastPathComponent()
         try? FileManager.default.createDirectory(
             at: directory, withIntermediateDirectories: true,
             attributes: [.posixPermissions: Self.directoryMode])
 
-        if path == Self.path(prefix: prefix) {
+        if case .stable = placement {
             let prefix = prefix
-            queue.async { Self.sweepStaleSockets(prefix: prefix, in: directory.path) }
+            let kept = Set(candidates + [Self.lockPath(for: candidates[0])])
+            queue.async { Self.sweepStaleSockets(prefix: prefix, in: directory.path, keeping: kept) }
         }
 
-        let bindingPath = Self.bindingPath(for: path)
-        unlink(bindingPath)
-
-        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard fd >= 0 else {
-            Log.warning("\(name): socket() failed (\(errnoText())), listener disabled", category: category)
-            return false
-        }
-
-        guard var addr = UnixSocket.address(for: bindingPath) else {
-            Log.warning("\(name): socket path too long for sun_path: \(path), listener disabled", category: category)
-            close(fd)
-            return false
-        }
-
-        let bound = withUnsafePointer(to: &addr) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+        for (index, candidate) in candidates.enumerated() {
+            var lock: Int32?
+            if case .stable = placement, index == 0 {
+                guard let taken = Self.takeFlavorLock(at: Self.lockPath(for: candidate)) else { continue }
+                lock = taken
+            }
+            switch claim(candidate, owningTheName: lock != nil) {
+            case .listening(let fd, let file):
+                acceptConnections(on: fd)
+                path = candidate
+                ownedFile = file
+                flavorLock = lock
+                recordClaim(candidate)
+                return true
+            case .heldByAnother:
+                lock.map { _ = close($0) }
+            case .failed:
+                lock.map { _ = close($0) }
+                recordClaim(candidates[candidates.count - 1])
+                return false
             }
         }
-        guard bound == 0, chmod(bindingPath, Self.socketMode) == 0, listen(fd, 8) == 0, rename(bindingPath, path) == 0
-        else {
-            Log.warning(
-                "\(name): bind/listen on \(path) failed (\(errnoText())), listener disabled", category: category)
-            close(fd)
-            unlink(bindingPath)
-            return false
-        }
-
-        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
-        source.setEventHandler { [weak self] in self?.acceptOne(listenFD: fd) }
-        source.setCancelHandler { close(fd) }
-        source.resume()
-        acceptSource = source
-        return true
+        recordClaim(candidates[candidates.count - 1])
+        return false
     }
 
     func stop() {
         acceptSource?.cancel()
         acceptSource = nil
-        unlink(path)
+        if let path, let ownedFile, FileID(at: path) == ownedFile { unlink(path) }
+        if let flavorLock, let path {
+            unlink(Self.lockPath(for: path))
+            close(flavorLock)
+        }
+        path = nil
+        ownedFile = nil
+        flavorLock = nil
+    }
+
+    private func recordClaim(_ path: String) {
+        guard placement == .standard else { return }
+        let prefix = prefix
+        Self.claimsLock.withLock { Self.claims[prefix] = path }
+    }
+
+    // RENAME_EXCL refuses a live file atomically; a name whose flavor lock this process holds has no other owner.
+    private func claim(_ path: String, owningTheName: Bool) -> Claim {
+        let bindingPath = Self.bindingPath(prefix: prefix, beside: path)
+        unlink(bindingPath)
+
+        guard UnixSocket.address(for: path) != nil, var addr = UnixSocket.address(for: bindingPath) else {
+            Log.warning("\(name): socket path too long for sun_path: \(path), listener disabled", category: category)
+            return .failed
+        }
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard fd >= 0 else {
+            Log.warning("\(name): socket() failed (\(errnoText())), listener disabled", category: category)
+            return .failed
+        }
+        let bound = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
+        }
+        guard bound == 0, chmod(bindingPath, Self.socketMode) == 0, listen(fd, 8) == 0,
+            let file = FileID(at: bindingPath)
+        else {
+            return abandon(fd, bindingPath: bindingPath, path: path)
+        }
+        if owningTheName {
+            guard rename(bindingPath, path) == 0 else { return abandon(fd, bindingPath: bindingPath, path: path) }
+            return .listening(fd, file)
+        }
+        if renamex_np(bindingPath, path, UInt32(RENAME_EXCL)) == 0 { return .listening(fd, file) }
+        guard errno == EEXIST else { return abandon(fd, bindingPath: bindingPath, path: path) }
+        if Self.hasListener(at: path) {
+            close(fd)
+            unlink(bindingPath)
+            return .heldByAnother
+        }
+        guard rename(bindingPath, path) == 0 else { return abandon(fd, bindingPath: bindingPath, path: path) }
+        return .listening(fd, file)
+    }
+
+    private func abandon(_ fd: Int32, bindingPath: String, path: String) -> Claim {
+        Log.warning("\(name): bind/listen on \(path) failed (\(errnoText())), listener disabled", category: category)
+        close(fd)
+        unlink(bindingPath)
+        return .failed
+    }
+
+    private func acceptConnections(on fd: Int32) {
+        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
+        source.setEventHandler { [weak self] in self?.acceptOne(listenFD: fd) }
+        source.setCancelHandler { close(fd) }
+        source.resume()
+        acceptSource = source
     }
 
     private func acceptOne(listenFD: Int32) {

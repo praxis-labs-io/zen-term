@@ -99,6 +99,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let icon = Self.devIcon(for: Bundle.main.bundleURL) { NSApp.applicationIconImage = icon }
         #endif
 
+        let socket = NavSocketServer { command in
+            switch command {
+            case .focus(let token, let dir): NavRegistry.shared.route(focus: token, dir)
+            case .setVim(let token, let presence):
+                NavRegistry.shared.setVim(token: token, presence != .off)
+            }
+        }
+        socket.start()
+        navSocket = socket
+
+        let responder = ControlResponder(
+            windows: { [weak self] in self?.windows ?? [] }, keyWindow: { [weak self] in self?.controlTarget() },
+            bringForward: { Self.bringForward($0) },
+            isInFront: { NSApp.isActive && $0.window.isKeyWindow }, worktreeRemovals: worktreeRemovals,
+            runAction: { [weak self] in self?.route($0, in: self?.controlTarget()) }, paneWaits: paneWaits,
+            paneDrafts: paneDrafts, keepAwake: keepAwake)
+        controlResponder = responder
+        let control = ControlServer { responder.respond(to: $0, hangup: $1, reply: $2) }
+        control.start()
+        controlSocket = control
+
         newWindow(initialCWD: nil, atLaunch: true)
         reportBackendShadow()
         configApplier.surfaceConfigNotices()
@@ -120,27 +141,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         keys.setKeymap(GeneralConfig.current.keymap)
         keys.start()
-
-        let socket = NavSocketServer { command in
-            switch command {
-            case .focus(let token, let dir): NavRegistry.shared.route(focus: token, dir)
-            case .setVim(let token, let presence):
-                NavRegistry.shared.setVim(token: token, presence != .off)
-            }
-        }
-        socket.start()
-        navSocket = socket
-
-        let responder = ControlResponder(
-            windows: { [weak self] in self?.windows ?? [] }, keyWindow: { [weak self] in self?.controlTarget() },
-            bringForward: { Self.bringForward($0) },
-            isInFront: { NSApp.isActive && $0.window.isKeyWindow }, worktreeRemovals: worktreeRemovals,
-            runAction: { [weak self] in self?.route($0, in: self?.controlTarget()) }, paneWaits: paneWaits,
-            paneDrafts: paneDrafts, keepAwake: keepAwake)
-        controlResponder = responder
-        let control = ControlServer { responder.respond(to: $0, hangup: $1, reply: $2) }
-        control.start()
-        controlSocket = control
 
         AgentNotifier.shared.installDelegate()
         AgentNotifier.shared.onActivate = { [weak self] windowID, tabID in
