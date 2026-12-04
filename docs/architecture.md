@@ -1269,6 +1269,19 @@ terminals, never the protocol.
   writes over the last version it saw; when another writer moved the document on, it
   rereads the version and writes again. A document of another schema, or a damaged one,
   reads as nil and logs why. With `session-persistence` off nothing reads or writes it.
+- **Launch restores the layout before it records one.** With `session-persistence` on,
+  `AppDelegate` opens no window until `TerminalServer.loadDocument` answers, and makes the
+  `LayoutRecorder` only after the restore, so its first write never replaces a layout it has
+  not read. A load slower than `layoutLoadBudget` opens a fresh window, and the late layout
+  opens beside it. No document, an empty or unreadable one, or an unreachable server opens
+  one fresh window. A load that fails is retried, and nothing is recorded until one answers.
+  `LayoutRestore` pairs the document with `LayoutViewMemory`, the view
+  state the recorder's capture writes to this Mac's defaults: each window's frame,
+  workspaces by key, sidebar, active workspace and tab, and per tab the focused pane and
+  open drawers by position. A workspace no window claims joins the last window. Panes
+  start new shells in their saved folders. A tab's `recipe` names the configured tab it was
+  built from and the pane its main command runs in, and only that command reruns, there. SSH
+  host workspaces are skipped.
 - **A dev build has a server of its own.** `ServerIdentity` derives the session from
   `SocketFlavor`: the release app takes the default session, any other flavor a session of
   its name. An app runs the server in its `Contents/Library/LoginItems`, a bare build its

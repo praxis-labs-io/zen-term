@@ -7,7 +7,7 @@ import TerminalKit
 final class WorkspaceController {
     let id: WorkspaceID
     // `id` is minted per window, so two windows' workspaces can share one; the layout document needs a unique name.
-    let key = UUID()
+    let key: UUID
     let isConfigured: Bool
     // Nil for a session: an unconfigured workspace nobody named reads as its active tab's folder, as the tab does.
     private let chosenName: String?
@@ -35,9 +35,10 @@ final class WorkspaceController {
 
     init(
         id: WorkspaceID, isConfigured: Bool, name: String?, folder: URL, firstTab: TabID,
-        origin: WorktreeOrigin? = nil, seat: Int? = nil, connection: SSHConnection? = nil
+        origin: WorktreeOrigin? = nil, seat: Int? = nil, connection: SSHConnection? = nil, key: UUID = UUID()
     ) {
         self.id = id
+        self.key = key
         self.isConfigured = isConfigured
         self.chosenName = name
         self.folder = folder

@@ -18,6 +18,8 @@ final class ServerTerminalWindowTests: WindowTestCase {
     private var originalConfig: GeneralConfig!
     private var originalOverride: (() -> TerminalSurface)?
     private var controllers: [WindowController] = []
+    private var delegates: [AppDelegate] = []
+    private var viewsSuite = ""
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -46,8 +48,12 @@ final class ServerTerminalWindowTests: WindowTestCase {
     }
 
     override func tearDownWithError() throws {
-        for c in controllers { c.windowWillClose(Notification(name: NSWindow.willCloseNotification)) }
+        for c in controllers + delegates.flatMap(\.windowsForTesting) {
+            c.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+        }
         controllers = []
+        delegates = []
+        if !viewsSuite.isEmpty { UserDefaults().removePersistentDomain(forName: viewsSuite) }
         TerminalSurfaceFactory.makeOverride = originalOverride
         if let originalConfig { GeneralConfig.setCurrentForTesting(originalConfig) }
         probe?.close()
@@ -77,6 +83,28 @@ final class ServerTerminalWindowTests: WindowTestCase {
         c.window.orderFront(nil)
         c.window.contentView?.layoutSubtreeIfNeeded()
         return c
+    }
+
+    private func launch(_ server: TerminalServer) throws -> AppDelegate {
+        if viewsSuite.isEmpty { viewsSuite = "zenterm-server-views-\(UUID().uuidString)" }
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: viewsSuite))
+        let delegate = AppDelegate(
+            windowFrames: WindowFrameMemory(defaults: defaults), layoutViews: LayoutViewMemory(defaults: defaults))
+        delegates.append(delegate)
+        delegate.terminalServer = server
+        delegate.openLaunchWindowsForTesting()
+        return delegate
+    }
+
+    private func quit(_ delegate: AppDelegate) async {
+        let done = expectation(description: "quit teardown completed")
+        delegate.quitTeardownForTesting { done.fulfill() }
+        await fulfillment(of: [done], timeout: 10)
+    }
+
+    private func storedLayout() async throws -> LayoutDocument? {
+        try await probe.connect()
+        return try await probe.document(named: LayoutDocument.name).json.map(LayoutDocument.decode)
     }
 
     private func liveTerminals(of window: Int) async throws -> [ServerTerminal] {
@@ -172,20 +200,23 @@ final class ServerTerminalWindowTests: WindowTestCase {
     }
 
     func test_quitWritesTheLayoutDocumentBeforeTheWindowsTearDown() async throws {
-        let delegate = AppDelegate()
-        delegate.terminalServer = server
-        delegate.addWindowForTesting()
+        let delegate = try launch(server)
+        await eventually("the launch window") { !delegate.windowsForTesting.isEmpty }
         let c = try XCTUnwrap(delegate.windowsForTesting.first)
         c.newTabForTesting()
         await eventually("both tabs' terminals") { try await liveTerminals(of: c.windowID).count == 2 }
+        await eventually("the app to know both terminals' addresses") {
+            c.layout(address: { self.server.address(of: $0) }).first?.tabs.allSatisfy {
+                guard case .leaf(let pane) = $0.panes else { return false }
+                return pane.terminal != nil
+            } == true
+        }
 
-        let done = expectation(description: "quit teardown completed")
-        delegate.quitTeardownForTesting { done.fulfill() }
-        await fulfillment(of: [done], timeout: 10)
+        await quit(delegate)
 
-        try await probe.connect()
-        let stored = try await probe.document(named: LayoutDocument.name)
-        let layout = try LayoutDocument.decode(XCTUnwrap(stored.json))
+        let layoutStored = try await storedLayout()
+
+        let layout = try XCTUnwrap(layoutStored)
         XCTAssertEqual(layout.workspaces.count, 1)
         let workspace = try XCTUnwrap(layout.workspaces.first, "quit wrote the layout after the teardown")
         let addresses = workspace.tabs.compactMap {
@@ -206,5 +237,49 @@ final class ServerTerminalWindowTests: WindowTestCase {
         }
 
         XCTAssertGreaterThan(changes, 0, "the address arrived without a signal")
+    }
+
+    func test_aRelaunchRestoresTheLayoutQuitSaved_andItsFirstWriteKeepsIt() async throws {
+        let first = try launch(server)
+        await eventually("the launch window") { !first.windowsForTesting.isEmpty }
+        let c = try XCTUnwrap(first.windowsForTesting.first)
+        c.handle(.splitVertical)
+        c.newTabForTesting()
+        await eventually("three terminals") { try await liveTerminals(of: c.windowID).count == 3 }
+        await quit(first)
+        let savedStored = try await storedLayout()
+        let saved = try XCTUnwrap(savedStored)
+
+        let relaunched = TerminalServer(
+            executable: endpoint.executable, session: endpoint.session, environment: endpoint.environment)
+        let second = try launch(relaunched)
+        await eventually("the restored window") { !second.windowsForTesting.isEmpty }
+        let restored = try XCTUnwrap(second.windowsForTesting.first)
+
+        XCTAssertEqual(second.windowsForTesting.count, 1)
+        let workspace = try XCTUnwrap(restored.layout(address: { _ in nil }).first)
+        XCTAssertEqual(workspace.key, saved.workspaces.first?.key)
+        XCTAssertEqual(workspace.tabs.count, 2)
+        guard case .split = workspace.tabs[0].panes else { return XCTFail("the split did not come back") }
+        let view = try XCTUnwrap(restored.layoutView().workspaces.first)
+        XCTAssertEqual(view.activeTab, 1, "the active tab did not come back")
+        XCTAssertEqual(view.tabs.first?.focusedPane, 1, "the split's focused pane did not come back")
+        await eventually("the restored panes' terminals") {
+            try await liveTerminals(of: restored.windowID).count == 3
+        }
+        await eventually("the relaunch's own write") {
+            let stored = try await storedLayout()
+            let addresses = stored?.workspaces.first?.tabs.compactMap { tab -> String? in
+                guard case .leaf(let pane) = tab.panes else { return nil }
+                return pane.terminal
+            }
+            let live = try await liveTerminals(of: restored.windowID).map(\.address)
+            return addresses?.allSatisfy(live.contains) == true && addresses?.isEmpty == false
+        }
+        let rewrittenStored = try await storedLayout()
+        let rewritten = try XCTUnwrap(rewrittenStored)
+        XCTAssertEqual(
+            rewritten.workspaces.map(\.key), saved.workspaces.map(\.key), "the relaunch overwrote the layout")
+        XCTAssertEqual(rewritten.workspaces.first?.tabs.count, 2)
     }
 }

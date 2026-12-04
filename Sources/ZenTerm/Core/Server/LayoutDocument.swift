@@ -28,6 +28,13 @@ struct LayoutDocument: Codable, Equatable, Sendable {
         let panes: Pane
         let drawers: Drawers
         let floats: [Float]
+        var recipe: Recipe?
+    }
+
+    // The configured tab a tab was built from, and the pane, in tree order, its main command runs in.
+    struct Recipe: Codable, Equatable, Sendable {
+        let tab: Int
+        let mainPane: Int?
     }
 
     struct Drawers: Codable, Equatable, Sendable {

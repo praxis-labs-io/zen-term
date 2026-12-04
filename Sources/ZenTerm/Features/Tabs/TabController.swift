@@ -53,6 +53,7 @@ final class TabController: NSObject {
     private var isBottomOpen = false {
         didSet {
             onOverlayStateChanged?()
+            onLayoutChanged?()
             if isBottomOpen, let id = bottomDrawerSurfaceID { onSurfaceShown?(id) }
         }
     }
@@ -66,6 +67,7 @@ final class TabController: NSObject {
     private var isRightOpen = false {
         didSet {
             onOverlayStateChanged?()
+            onLayoutChanged?()
             if isRightOpen, let id = rightDrawerSurfaceID { onSurfaceShown?(id) }
         }
     }
@@ -317,6 +319,8 @@ final class TabController: NSObject {
 
     var rightDrawerCommand: String?
 
+    var recipeTab: Int?
+
     var bottomDrawerCommand: String?
 
     private let workspaceEnv: [String: String]
@@ -328,7 +332,9 @@ final class TabController: NSObject {
     private let backingScale: CGFloat?
 
     init(
-        initialCWD: URL?, initialCommand: PaneProgram? = nil, env: [String: String] = [:], backingScale: CGFloat? = nil,
+        initialCWD: URL?, initialCommand: PaneProgram? = nil, env: [String: String] = [:],
+        restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, mainPane: Int = 0,
+        backingScale: CGFloat? = nil,
         isToolFloatOpen: @escaping () -> Bool = { false },
         makeSurface: @escaping () -> TerminalSurface = TerminalSurfaceFactory.make,
         startSurface: @escaping SurfaceStart = startSurfaceNow
@@ -340,8 +346,9 @@ final class TabController: NSObject {
         self.isToolFloatOpen = isToolFloatOpen
         self.makeSurface = makeSurface
         paneCanvas = PaneCanvasController(
-            initialCWD: initialCWD, initialCommand: initialCommand, env: env, backingScale: backingScale,
-            isToolFloatOpen: isToolFloatOpen, makeSurface: makeSurface,
+            initialCWD: initialCWD, initialCommand: initialCommand, env: env, restoring: layout,
+            focusedPane: focusedPane, mainPane: mainPane, backingScale: backingScale, isToolFloatOpen: isToolFloatOpen,
+            makeSurface: makeSurface,
             startSurface: startSurface)
         paneFloats = PaneFloats(
             env: env, backingScale: backingScale, makeSurface: makeSurface, startSurface: startSurface)
@@ -416,7 +423,8 @@ final class TabController: NSObject {
                 LayoutDocument.Float(
                     name: $0.record.name,
                     pane: LayoutDocument.Terminal(cwd: $0.cwd?.path, terminal: address($0.surface)))
-            })
+            },
+            recipe: recipeTab.map { LayoutDocument.Recipe(tab: $0, mainPane: paneCanvas.mainPaneIndex) })
     }
     func split(_ axis: SplitAxis) {
         if isZoomed { toastZoomBlocked("split"); return }
@@ -468,6 +476,24 @@ final class TabController: NSObject {
         case .bottom where isBottomOpen: focusDrawer(.bottom)
         default: focusActivePane()
         }
+    }
+
+    // A drawer that never reported a folder opens in the tab's, as a new drawer does.
+    func restoreDrawers(_ drawers: LayoutDocument.Drawers, view: LayoutViewMemory.Tab?) {
+        if let bottom = drawers.bottom {
+            _ = ensureBottomDrawerPanel(restoringAt: bottom.cwd.map { URL(fileURLWithPath: $0) }, restoring: true)
+            isBottomOpen = view?.bottomDrawerOpen ?? false
+        }
+        if let right = drawers.right {
+            _ = ensureRightDrawerPanel(restoringAt: right.cwd.map { URL(fileURLWithPath: $0) }, restoring: true)
+            isRightOpen = view?.rightDrawerOpen ?? false
+        }
+        relayoutPanels()
+    }
+
+    var layoutView: LayoutViewMemory.Tab {
+        LayoutViewMemory.Tab(
+            focusedPane: paneCanvas.focusedPaneIndex, bottomDrawerOpen: isBottomOpen, rightDrawerOpen: isRightOpen)
     }
 
     func yieldFocusToFloat() {
@@ -522,8 +548,9 @@ final class TabController: NSObject {
         }
     }
 
-    private func ensureBottomDrawerPanel() -> PanelHostView {
+    private func ensureBottomDrawerPanel(restoringAt cwd: URL? = nil, restoring: Bool = false) -> PanelHostView {
         if let existing = bottomDrawerPanel { return existing }
+        let command = restoring ? nil : bottomDrawerCommand
         let surface = makeSurface()
         surface.delegate = self
         let token = registerDrawerToken(.bottomDrawer)
@@ -531,8 +558,8 @@ final class TabController: NSObject {
         let surfaceID = SurfaceIDs.mint()
         bottomDrawerSurfaceID = surfaceID
         onSurfacesRegistered?([surfaceID])
-        startSurface(surface, surfaceID, drawerConfig(command: bottomDrawerCommand, token: token))
-        announceLaunch(surfaceID, bottomDrawerCommand)
+        startSurface(surface, surfaceID, drawerConfig(command: command, token: token, cwd: cwd ?? sessionCWD))
+        announceLaunch(surfaceID, command)
         bottomDrawerSurface = surface
         let panel = makeDrawerPanel(edge: .bottom, surface: surface, id: surfaceID)
         bottomDrawerPanel = panel
@@ -544,13 +571,13 @@ final class TabController: NSObject {
         onProgramLaunched?(surface, command)
     }
 
-    private func drawerConfig(command: String?, token: Int) -> TerminalSurfaceConfig {
+    private func drawerConfig(command: String?, token: Int, cwd: URL?) -> TerminalSurfaceConfig {
         let env = PaneEnvironment.variables(base: workspaceEnv, token: token)
         var config =
             if let command, command != "shell" {
-                ShellLaunch.program(command, cwd: sessionCWD, env: env)
+                ShellLaunch.program(command, cwd: cwd, env: env)
             } else {
-                ShellLaunch.shell(cwd: sessionCWD, env: env)
+                ShellLaunch.shell(cwd: cwd, env: env)
             }
         config.backingScale = backingScale
         return config
@@ -608,8 +635,9 @@ final class TabController: NSObject {
         }
     }
 
-    private func ensureRightDrawerPanel() -> PanelHostView {
+    private func ensureRightDrawerPanel(restoringAt cwd: URL? = nil, restoring: Bool = false) -> PanelHostView {
         if let existing = rightDrawerPanel { return existing }
+        let command = restoring ? nil : rightDrawerCommand
         let surface = makeSurface()
         surface.delegate = self
         let token = registerDrawerToken(.rightDrawer)
@@ -617,8 +645,8 @@ final class TabController: NSObject {
         let surfaceID = SurfaceIDs.mint()
         rightDrawerSurfaceID = surfaceID
         onSurfacesRegistered?([surfaceID])
-        startSurface(surface, surfaceID, drawerConfig(command: rightDrawerCommand, token: token))
-        announceLaunch(surfaceID, rightDrawerCommand)
+        startSurface(surface, surfaceID, drawerConfig(command: command, token: token, cwd: cwd ?? sessionCWD))
+        announceLaunch(surfaceID, command)
         rightDrawerSurface = surface
         let panel = makeDrawerPanel(edge: .right, surface: surface, id: surfaceID)
         rightDrawerPanel = panel
