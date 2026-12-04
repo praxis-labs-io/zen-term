@@ -1,0 +1,82 @@
+import AppLog
+import Darwin
+import Foundation
+import TerminalKit
+
+// The zen-server sessions a worktree's own builds start, ended before its folder and server binary go.
+enum WorktreeServerSessions {
+    #if DEBUG
+        nonisolated(unsafe) static var environmentOverrideForTesting: [String: String]?
+    #endif
+
+    static var environment: [String: String] {
+        #if DEBUG
+            if let environmentOverrideForTesting { return environmentOverrideForTesting }
+        #endif
+        return ProcessInfo.processInfo.environment
+    }
+
+    static func builds(in worktree: URL) -> [URL] {
+        let products = worktree.appendingPathComponent(".build")
+        let triples = (try? FileManager.default.contentsOfDirectory(atPath: products.path)) ?? []
+        let binaries = triples.flatMap { triple in
+            ["debug", "release"].map {
+                products.appendingPathComponent(triple).appendingPathComponent($0).appendingPathComponent("ZenTerm")
+                    .resolvingSymlinksInPath()
+            }
+        }
+        return Set(binaries.filter { FileManager.default.isExecutableFile(atPath: $0.path) }.map(\.path))
+            .sorted().map { URL(fileURLWithPath: $0) }
+    }
+
+    static func session(of build: URL) -> String? {
+        ServerIdentity.session(
+            flavor: SocketFlavor.name(
+                bundleURL: build.deletingLastPathComponent(), bundleIdentifier: nil, executable: build))
+    }
+
+    // zen-server has no command that removes a session's state, so this repeats its layout; a test pins it.
+    static func stateFolder(of session: String, environment: [String: String]) -> URL {
+        let home =
+            environment["HOME"].map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.homeDirectoryForCurrentUser
+        let stateHome =
+            environment["XDG_STATE_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+            ?? home.appendingPathComponent(".local/state")
+        return stateHome.appendingPathComponent("zenterm-server").appendingPathComponent(session)
+    }
+
+    // A running build reconnects to a stopped session and starts it again, so its session is left to it.
+    static func runningExecutables() -> Set<String> {
+        let capacity = proc_listallpids(nil, 0)
+        guard capacity > 0 else { return [] }
+        var pids = [pid_t](repeating: 0, count: Int(capacity) * 2)
+        let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
+        var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        var paths: Set<String> = []
+        for pid in pids.prefix(Int(max(count, 0))) where proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 {
+            let path = String(cString: buffer)
+            guard path.hasSuffix("/ZenTerm") else { continue }
+            paths.insert(URL(fileURLWithPath: path).resolvingSymlinksInPath().path)
+        }
+        return paths
+    }
+
+    // Blocks on `hc server stop`, so it runs off main with the rest of the removal.
+    static func end(in worktree: URL) {
+        let environment = environment
+        let running = runningExecutables()
+        for build in builds(in: worktree) where !running.contains(build.path) {
+            guard let session = session(of: build) else { continue }
+            let executable = ServerIdentity.executable(bundleURL: build.deletingLastPathComponent(), executable: build)
+            guard FileManager.default.isExecutableFile(atPath: executable.path) else { continue }
+            do {
+                try TerminalServer.stop(executable: executable, session: session, environment: environment)
+                try? FileManager.default.removeItem(at: stateFolder(of: session, environment: environment))
+            } catch {
+                Log.error(
+                    "could not stop server session \(session): \(error.localizedDescription)", category: .server)
+            }
+        }
+    }
+}

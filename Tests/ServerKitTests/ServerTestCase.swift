@@ -1,45 +1,34 @@
+import ServerTestSupport
 import XCTest
 
 @testable import ServerKit
 
 // Runs each test against its own zen-server session: own socket, state and config, never the user's server.
 class ServerTestCase: XCTestCase {
-    static let executable =
-        ProcessInfo.processInfo.environment["ZENTERM_SERVER_PATH"]
-        ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(
-            "../../Server/zenterm-server"
-        )
-        .standardizedFileURL.path
-
     var endpoint: ServerEndpoint!
     var connection: ServerConnection!
-    private var root: URL!
+    var root: TestServerRoot!
 
     override func setUp() async throws {
         try await super.setUp()
-        let executable = Self.executable
-        guard FileManager.default.isExecutableFile(atPath: executable) else {
+        guard FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path) else {
             throw XCTSkip("build ZenTerm Server with bin/build-zenterm-server to run the server tests")
         }
-        let tag = UUID().uuidString.prefix(8).lowercased()
-        root = URL(fileURLWithPath: "/tmp/zs-\(tag)")
-        let state = root.appendingPathComponent("s")
-        let config = root.appendingPathComponent("c")
-        for folder in [state, config] {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        }
-        endpoint = ServerEndpoint(
-            executable: URL(fileURLWithPath: executable), session: "t\(tag)",
-            environment: ["XDG_STATE_HOME": state.path, "XDG_CONFIG_HOME": config.path])
+        root = try TestServerRoot()
+        endpoint = root.endpoint
         connection = ServerConnection(endpoint: endpoint)
         try await connection.connect()
     }
 
     override func tearDown() async throws {
-        connection?.close()
-        if endpoint != nil { _ = try? hc(["server", "stop"]) }
-        if let root { try? FileManager.default.removeItem(at: root) }
+        await endServer()
         try await super.tearDown()
+    }
+
+    final func endServer() async {
+        connection?.close()
+        let root = root
+        await MainActor.run { root?.end() }
     }
 
     @discardableResult

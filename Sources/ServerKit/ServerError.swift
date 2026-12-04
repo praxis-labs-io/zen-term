@@ -16,6 +16,8 @@ public enum ServerError: Error, Equatable, Sendable {
     case refused(kind: String, message: String)
     /// The server answered with something this client cannot read.
     case malformedReply(String)
+    /// `hc server stop` failed; `detail` is what it printed.
+    case stopFailed(detail: String)
 }
 
 extension ServerError: LocalizedError {
@@ -35,6 +37,8 @@ extension ServerError: LocalizedError {
             "zen-server refused the call (\(kind)): \(message)"
         case .malformedReply(let detail):
             "zen-server sent a reply this app cannot read: \(detail)"
+        case .stopFailed(let detail):
+            "zen-server did not stop: \(detail)"
         }
     }
 }

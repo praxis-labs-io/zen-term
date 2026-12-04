@@ -367,6 +367,7 @@ enum WorktreeStore {
     /// `--force` always: carried files are untracked and git refuses them without it.
     static func remove(_ worktree: Worktree, in repo: URL) throws {
         guard !worktree.isLocked else { throw WorktreeError.isLocked(worktree.path) }
+        WorktreeServerSessions.end(in: worktree.path)
         try git(["worktree", "remove", "--force", worktree.path.path], in: repo)
     }
 
