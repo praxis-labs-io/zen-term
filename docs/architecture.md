@@ -326,7 +326,9 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   in bash, an sh that is bash, and ksh. dash shows its traps only to itself, not to a `$(trap)`,
   so it marks inline only. The command runs bare, so each of its jobs leads its own foreground
   group. The mark can trail the child exit, so a child exit with no code yet holds the close
-  until the mark or `LaunchedExitHold.markGrace` (async). The window
+  until the mark or `LaunchedExitHold.markGrace` (async). With no mark, the code is the one
+  `surfaceDidExit` reports, which is nil for a signal death: a server terminal's record tells
+  the two apart, and libghostty reports every local exit as 0, so a local pane reports nil. The window
   keeps the newest 64 in `launchedPaneExits`. `FirstTaskDelivery`, one per window, holds a
   run's task until the surface's first OSC 7501 report, its release, or 60 seconds.
   Every pane, drawer and float pane token a tab releases reaches its window (`onPaneTokensReleased`),

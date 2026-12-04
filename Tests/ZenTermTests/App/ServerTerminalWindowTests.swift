@@ -531,4 +531,17 @@ final class ServerTerminalWindowTests: WindowTestCase {
         XCTAssertEqual(result.reason, .exited)
         XCTAssertEqual(result.exitCode, 3)
     }
+
+    func test_aRunWaitOnAJobASignalEnds_neverAnswersExitZero() async throws {
+        let (c, _, caller) = try await shellAtPrompt()
+
+        let result = try await waitResult(
+            of: ControlRequest(
+                id: 1, cmd: .paneRun, args: ControlArgs(cmd: "kill -9 $$", timeout: 5, wait: true),
+                caller: ControlCaller(pane: caller, cwd: FileManager.default.temporaryDirectory.path)),
+            in: c)
+
+        XCTAssertEqual(result.reason, .exited)
+        XCTAssertNil(result.exitCode, "a job a signal ended answered exit \(result.exitCode.map(String.init) ?? "nil")")
+    }
 }
