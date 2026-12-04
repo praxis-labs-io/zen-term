@@ -85,14 +85,14 @@ final class ServerTerminalWindowTests: WindowTestCase {
         return c
     }
 
-    private func launch(_ server: TerminalServer) throws -> AppDelegate {
+    private func launch(_ server: TerminalServer, ownsServerTerminals: Bool = true) throws -> AppDelegate {
         if viewsSuite.isEmpty { viewsSuite = "zenterm-server-views-\(UUID().uuidString)" }
         let defaults = try XCTUnwrap(UserDefaults(suiteName: viewsSuite))
         let delegate = AppDelegate(
             windowFrames: WindowFrameMemory(defaults: defaults), layoutViews: LayoutViewMemory(defaults: defaults))
         delegates.append(delegate)
         delegate.terminalServer = server
-        delegate.openLaunchWindowsForTesting()
+        delegate.openLaunchWindowsForTesting(ownsServerTerminals: ownsServerTerminals)
         return delegate
     }
 
@@ -414,6 +414,9 @@ final class ServerTerminalWindowTests: WindowTestCase {
         await eventually("the pane's terminal") { try await liveTerminals(of: c).count == 1 }
         let workspace = try XCTUnwrap(workspaceKeys(c).first)
         let tab = try XCTUnwrap(c.controllerForTesting(tab: XCTUnwrap(c.tabOrderForTesting.first))).key
+        await eventually("the app to know the pane's address") {
+            c.anyTerminalSurface.flatMap { self.server.address(of: $0) } != nil
+        }
         await quit(first)
         let token = 9_000_000 + Int.random(in: 0..<100_000)
         try await probe.connect()
@@ -444,5 +447,29 @@ final class ServerTerminalWindowTests: WindowTestCase {
             return named.map { Set([labeled.address, unlabeled.address]).isSubset(of: $0) } == true
         }
         await eventually("the scratch terminal to end") { try await !self.probe.terminal(scratch.address).isLive }
+    }
+
+    func test_aSecondInstanceOfTheFlavor_startsItsOwnShells_andLeavesTheFirstOnesTerminalsAlone() async throws {
+        let first = try launch(server)
+        await eventually("the launch window") { !first.windowsForTesting.isEmpty }
+        let c = try XCTUnwrap(first.windowsForTesting.first)
+        await eventually("the pane's terminal") { try await liveTerminals(of: c).count == 1 }
+        await eventually("the layout to name it") {
+            try await self.storedLayout()?.workspaces.first?.tabs.first?.terminals.first?.terminal != nil
+        }
+        let shownFound = try await liveTerminals(of: c)
+        let shown = try XCTUnwrap(shownFound.first)
+
+        let second = TerminalServer(
+            executable: endpoint.executable, session: endpoint.session, environment: endpoint.environment)
+        let other = try launch(second, ownsServerTerminals: false)
+        await eventually("the second instance's window") { !other.windowsForTesting.isEmpty }
+        let restored = try XCTUnwrap(other.windowsForTesting.first)
+        await eventually("its own terminal") { try await liveTerminals(of: restored).count == 2 }
+
+        let surface = try XCTUnwrap(restored.anyTerminalSurface)
+        XCTAssertNotEqual(
+            second.address(of: surface), shown.address, "the second instance took the first one's terminal")
+        XCTAssertFalse(second.isShowing(shown.address))
     }
 }

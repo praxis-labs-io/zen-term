@@ -80,6 +80,11 @@ public final class TerminalServer {
         }
     }
 
+    /// Whether a surface shows, or is starting to show, the terminal at `address`.
+    public func isShowing(_ address: String) -> Bool {
+        links.values.contains { $0.address == address }
+    }
+
     /// Whether `surface` shows a server terminal or is waiting for one.
     public func serves(_ surface: TerminalSurface) -> Bool {
         links[ObjectIdentifier(surface)] != nil

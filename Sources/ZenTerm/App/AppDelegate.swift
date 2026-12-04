@@ -139,6 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         control.start()
         controlSocket = control
         NavRegistry.shared.recordsIssuedTokens = socket.holdsFlavorPath || control.holdsFlavorPath
+        ownsServerTerminals = socket.holdsFlavorPath || control.holdsFlavorPath
 
         openLaunchWindows()
         configApplier.surfaceConfigNotices()
@@ -307,6 +308,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         BackendShadow.report(assembled: GeneralConfig.current.keymap, probe: surface.disposition)
     }
 
+    // A second instance of the flavor shares its server session, and the first one shows those terminals.
+    private var ownsServerTerminals = true
+
     private func openLaunchWindows() {
         guard let server = terminalServer else {
             newWindow(initialCWD: nil, atLaunch: true)
@@ -315,7 +319,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         restoreLayout(
             load: { try await server.loadDocument(named: LayoutDocument.name) },
-            live: { try await server.liveTerminals() },
+            live: { [ownsServerTerminals] in ownsServerTerminals ? try await server.liveTerminals() : [] },
             budget: Self.layoutLoadBudget)
     }
 
@@ -399,7 +403,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // A pane opened while the load ran late holds its token already, and the listing finds its terminal too.
     private func place(_ found: [LayoutRestore.Orphan], endingScratch scratch: [String]) {
-        for address in scratch {
+        for address in scratch where terminalServer?.isShowing(address) == false {
             Log.info("ending scratch terminal \(address), which no float shows after a relaunch", category: .workspace)
             terminalServer?.end(address)
         }
@@ -669,7 +673,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         var isRecordingLayoutForTesting: Bool { layoutRecorder != nil }
 
-        func openLaunchWindowsForTesting() { openLaunchWindows() }
+        func openLaunchWindowsForTesting(ownsServerTerminals owns: Bool = true) {
+            ownsServerTerminals = owns
+            openLaunchWindows()
+        }
 
         var windowsForTesting: [WindowController] { windows }
 
