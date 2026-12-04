@@ -40,7 +40,7 @@ final class SidebarController {
     private var updateStatus: UpdateCardView.State?
     private let edge = NSLayoutGuide()
     private let canvasEdge = NSLayoutGuide()
-    private(set) var isDocked = SidebarController.lastChoiceIsDocked
+    private(set) var isDocked: Bool
     private(set) var isRevealed = false
     private var revealHoldsFocus = false
     private var isPeekHeld = false

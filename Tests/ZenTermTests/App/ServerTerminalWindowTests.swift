@@ -278,7 +278,8 @@ final class ServerTerminalWindowTests: WindowTestCase {
         }
         let rewrittenStored = try await storedLayout()
         let rewritten = try XCTUnwrap(rewrittenStored)
-        XCTAssertEqual(rewritten.workspaces.map(\.key), saved.workspaces.map(\.key), "the relaunch overwrote the layout")
+        XCTAssertEqual(
+            rewritten.workspaces.map(\.key), saved.workspaces.map(\.key), "the relaunch overwrote the layout")
         XCTAssertEqual(rewritten.workspaces.first?.tabs.count, 2)
     }
 }

@@ -319,6 +319,8 @@ final class TabController: NSObject {
 
     var rightDrawerCommand: String?
 
+    var recipeTab: Int?
+
     var bottomDrawerCommand: String?
 
     private let workspaceEnv: [String: String]
@@ -331,7 +333,8 @@ final class TabController: NSObject {
 
     init(
         initialCWD: URL?, initialCommand: PaneProgram? = nil, env: [String: String] = [:],
-        restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, backingScale: CGFloat? = nil,
+        restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, mainPane: Int = 0,
+        backingScale: CGFloat? = nil,
         isToolFloatOpen: @escaping () -> Bool = { false },
         makeSurface: @escaping () -> TerminalSurface = TerminalSurfaceFactory.make,
         startSurface: @escaping SurfaceStart = startSurfaceNow
@@ -344,7 +347,8 @@ final class TabController: NSObject {
         self.makeSurface = makeSurface
         paneCanvas = PaneCanvasController(
             initialCWD: initialCWD, initialCommand: initialCommand, env: env, restoring: layout,
-            focusedPane: focusedPane, backingScale: backingScale, isToolFloatOpen: isToolFloatOpen, makeSurface: makeSurface,
+            focusedPane: focusedPane, mainPane: mainPane, backingScale: backingScale, isToolFloatOpen: isToolFloatOpen,
+            makeSurface: makeSurface,
             startSurface: startSurface)
         paneFloats = PaneFloats(
             env: env, backingScale: backingScale, makeSurface: makeSurface, startSurface: startSurface)
@@ -419,7 +423,8 @@ final class TabController: NSObject {
                 LayoutDocument.Float(
                     name: $0.record.name,
                     pane: LayoutDocument.Terminal(cwd: $0.cwd?.path, terminal: address($0.surface)))
-            })
+            },
+            recipe: recipeTab.map { LayoutDocument.Recipe(tab: $0, mainPane: paneCanvas.mainPaneIndex) })
     }
     func split(_ axis: SplitAxis) {
         if isZoomed { toastZoomBlocked("split"); return }

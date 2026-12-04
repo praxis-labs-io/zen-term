@@ -176,13 +176,67 @@ final class LayoutRestoreTests: WindowTestCase {
         XCTAssertEqual(d.windowsForTesting.count, 1)
     }
 
-    func test_anUnreachableServerOpensOneFreshWindow() async {
-        let d = makeDelegate()
+    private func unstartedServer() -> TerminalServer {
+        TerminalServer(executable: root.appendingPathComponent("no-server"), session: "none")
+    }
 
-        d.restoreLayoutForTesting(load: { throw CocoaError(.fileReadNoPermission) }, budget: 10)
+    func test_anUnreachableServerOpensOneFreshWindow_andRecordsNothing() async throws {
+        let d = makeDelegate()
+        d.terminalServer = unstartedServer()
+
+        d.restoreLayoutForTesting(
+            load: { throw CocoaError(.fileReadNoPermission) }, budget: 10, retryDelays: [0.05])
         await eventually("the fresh window") { !d.windowsForTesting.isEmpty }
+        try await Task.sleep(nanoseconds: 300_000_000)
 
         XCTAssertEqual(d.windowsForTesting.count, 1)
+        XCTAssertFalse(d.isRecordingLayoutForTesting, "a layout it never read could be overwritten")
+    }
+
+    func test_aServerThatAnswersAfterAFailedLoad_restoresBesideTheFreshWindow_thenRecords() async throws {
+        let docs = try folder("docs")
+        let notes = workspace(docs, name: "Notes", tabs: [tab(leaf(docs))])
+        let data = try Doc(workspaces: [notes]).encoded()
+        let d = makeDelegate()
+        d.terminalServer = unstartedServer()
+        var attempts = 0
+
+        d.restoreLayoutForTesting(
+            load: {
+                attempts += 1
+                if attempts == 1 { throw CocoaError(.fileReadNoPermission) }
+                return data
+            }, budget: 10, retryDelays: [0.05])
+        await eventually("the restored window beside the fresh one") { d.windowsForTesting.count == 2 }
+
+        XCTAssertEqual(d.windowsForTesting.last.map(captured), [notes])
+        await eventually("the recorder") { d.isRecordingLayoutForTesting }
+    }
+
+    func test_aConfiguredTabRerunsItsOwnMainCommandInItsOwnPane() async throws {
+        let app = try folder("app")
+        let config = Workspace(
+            title: "App", path: app, tabs: [Workspace.Tab(main: "nvim"), Workspace.Tab(main: "lazygit")], env: [:])
+        let lazygit = Doc.Tab(
+            name: nil, panes: .split(axis: .vertical, ratio: 0.5, a: leaf(app), b: leaf(app)),
+            drawers: Doc.Drawers(bottom: nil, right: nil), floats: [], recipe: Doc.Recipe(tab: 1, mainPane: 1))
+        let added = tab(leaf(app))
+        let layout = workspace(app, name: "App", configured: true, tabs: [lazygit, added])
+        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)
+        defer { c.windowWillClose(Notification(name: NSWindow.willCloseNotification)) }
+        spawned = []
+
+        c.restore([LayoutRestore.RestoredWorkspace(layout: layout, config: config, origin: nil, view: nil)], active: 0)
+        c.mountAndStart()
+
+        let commands = spawned.map { surface in
+            ([surface.lastConfig?.command] + (surface.lastConfig?.args ?? [])).compactMap { $0 }.joined(separator: " ")
+        }
+        XCTAssertEqual(commands.count, 3)
+        XCTAssertFalse(commands[0].contains("lazygit"), "the main command ran in the wrong pane")
+        XCTAssertTrue(commands[1].contains("lazygit"), "the tab's own main command did not rerun in its pane")
+        XCTAssertFalse(commands.joined().contains("nvim"), "a closed configured tab's command reran")
+        XCTAssertEqual(captured(c).first?.tabs.map(\.recipe), [Doc.Recipe(tab: 1, mainPane: 1), nil])
     }
 
     func test_aLoadSlowerThanTheBudget_opensAFreshWindow_thenStillRestoresBesideIt() async throws {

@@ -16,6 +16,7 @@ final class PaneCanvasController: NSObject {
     private var surfaceIDByLeaf: [PaneID: SurfaceID] = [:]
     /// Consumed on first start; a split never inherits it.
     private var startupCommandByLeaf: [PaneID: PaneProgram] = [:]
+    private var mainLeaf: PaneID?
     private var recordByLeaf: [PaneID: PaneRecord] = [:]
     private var exitHold = LaunchedExitHold<PaneID>()
     private let workspaceEnv: [String: String]
@@ -148,7 +149,8 @@ final class PaneCanvasController: NSObject {
 
     init(
         initialCWD: URL? = nil, initialCommand: PaneProgram? = nil, env: [String: String] = [:],
-        restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, backingScale: CGFloat? = nil,
+        restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, mainPane: Int = 0,
+        backingScale: CGFloat? = nil,
         isToolFloatOpen: @escaping () -> Bool = { false },
         makeSurface: @escaping () -> TerminalSurface = TerminalSurfaceFactory.make,
         startSurface: @escaping SurfaceStart = startSurfaceNow
@@ -171,7 +173,11 @@ final class PaneCanvasController: NSObject {
         } else if let initialCWD {
             cwdByLeaf[firstLeaf] = initialCWD
         }
-        if let initialCommand { startupCommandByLeaf[tree.leafIDs[0]] = initialCommand }
+        let leaves = tree.leafIDs
+        if let initialCommand, leaves.indices.contains(mainPane) {
+            mainLeaf = leaves[mainPane]
+            startupCommandByLeaf[leaves[mainPane]] = initialCommand
+        }
         canvasView.wantsLayer = true
         canvasView.layer?.backgroundColor = NSColor.clear.cgColor
     }
@@ -452,6 +458,8 @@ final class PaneCanvasController: NSObject {
     var focusedLeafID: PaneID { tree.focusedLeaf }
 
     var focusedPaneIndex: Int { tree.leafIDs.firstIndex(of: tree.focusedLeaf) ?? 0 }
+
+    var mainPaneIndex: Int? { mainLeaf.flatMap { tree.leafIDs.firstIndex(of: $0) } }
 
     func layout(address: (TerminalSurface) -> String?) -> LayoutDocument.Pane {
         layout(of: tree.root, address: address)

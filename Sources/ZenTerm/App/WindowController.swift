@@ -962,16 +962,18 @@ final class WindowController: NSObject {
 
     private func makeController(
         cwd: URL?, id: TabID, in workspace: WorkspaceController, command: PaneProgram? = nil,
-        config ws: Workspace? = nil, tab index: Int = 0, restoring layout: LayoutDocument.Pane? = nil,
-        focusedPane: Int = 0
+        config ws: Workspace? = nil, tab index: Int? = 0, restoring layout: LayoutDocument.Pane? = nil,
+        focusedPane: Int = 0, mainPane: Int? = 0
     ) -> TabController {
-        let tab = ws.flatMap { index < $0.tabs.count ? $0.tabs[index] : nil }
-        let mainCommand = command ?? tab?.main.flatMap { $0 == "shell" ? nil : PaneProgram(command: $0) }
+        let tab = index.flatMap { index in ws.flatMap { $0.tabs.indices.contains(index) ? $0.tabs[index] : nil } }
+        let mainCommand =
+            mainPane == nil ? nil : command ?? tab?.main.flatMap { $0 == "shell" ? nil : PaneProgram(command: $0) }
         let c = TabController(
             initialCWD: cwd, initialCommand: mainCommand, env: ws?.env ?? [:], restoring: layout,
-            focusedPane: focusedPane, backingScale: window.backingScaleFactor,
+            focusedPane: focusedPane, mainPane: mainPane ?? 0, backingScale: window.backingScaleFactor,
             isToolFloatOpen: { [weak self] in self?.floats.isOpen ?? false },
             startSurface: surfaceStart(over: workspace.connection, labels: serverLabels(tab: id, in: workspace.id)))
+        c.recipeTab = tab == nil ? nil : index
         c.rightDrawerCommand = tab?.right
         c.bottomDrawerCommand = tab?.bottom
         c.pinnedTitle = tab?.name
@@ -1391,7 +1393,9 @@ final class WindowController: NSObject {
 
     // An unmounted tab gets no layout pass, so its programs would start on libghostty's default grid.
     private func layOutUnmounted(_ c: TabController) {
-        guard c.view.window == nil, let frame = mountedCanvas?.frame else { return }
+        guard c.view.window == nil else { return }
+        let frame = mountedCanvas?.frame ?? canvasHost.bounds
+        guard !frame.isEmpty else { return }
         c.view.frame = frame
         c.view.layoutSubtreeIfNeeded()
     }
@@ -3204,6 +3208,7 @@ final class WindowController: NSObject {
 
     // Before `mountAndStart`, so the first workspace it replaces has started nothing.
     func restore(_ restored: [LayoutRestore.RestoredWorkspace], active: Int) {
+        window.contentView?.layoutSubtreeIfNeeded()
         let blank = workspaces
         let opened = restored.map(restoreWorkspace)
         guard !opened.isEmpty else { return }
@@ -3228,8 +3233,8 @@ final class WindowController: NSObject {
             let tab = layout.tabs[index]
             let view = index < views.count ? views[index] : nil
             let c = makeController(
-                cwd: restored.folder, id: id, in: workspace, config: restored.config, tab: index, restoring: tab.panes,
-                focusedPane: view?.focusedPane ?? 0)
+                cwd: restored.folder, id: id, in: workspace, config: restored.config, tab: tab.recipe?.tab,
+                restoring: tab.panes, focusedPane: view?.focusedPane ?? 0, mainPane: tab.recipe?.mainPane)
             c.pinnedTitle = tab.name
             workspace.setController(c, for: id)
             wire(c, id: id)
@@ -3516,6 +3521,7 @@ final class WindowController: NSObject {
 
     // A filled window's frame is the screen's, and only `preFillFrame` can undo it, which a relaunch loses.
     private func rememberFrame() {
+        onLayoutChanged?()
         frameMemory?.remember(window, placedFrame: preFillFrame ?? window.frame)
     }
 
