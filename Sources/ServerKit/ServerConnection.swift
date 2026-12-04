@@ -134,7 +134,7 @@ public final class ServerConnection: @unchecked Sendable {
         let held = lock.withLock {
             if channels[channel] === attachment { channels[channel] = nil }
             guard attachments[ObjectIdentifier(attachment)] === attachment else { return false }
-            attachment.unbind(discardingInput: true)
+            attachment.unbind()
             return true
         }
         guard held else {
@@ -174,14 +174,16 @@ public final class ServerConnection: @unchecked Sendable {
                 let reply = try? JSONSerialization.jsonObject(with: result) as? [String: Any],
                 let channel = (reply["channel"] as? NSNumber)?.uint32Value
             else { return }
-            bind(attachment, to: channel, announce: announce)
+            let program = ((reply["terminal"] as? [String: Any])?["pid"] as? NSNumber)?.intValue
+            bind(attachment, to: channel, program: program, announce: announce)
             attachment.sendChanges(sinceSize: size, display: display)
         }
     }
 
-    private func bind(_ attachment: ServerAttachment, to channel: UInt32, announce: Bool) {
+    private func bind(_ attachment: ServerAttachment, to channel: UInt32, program: Int?, announce: Bool) {
         let bound = lock.withLock {
-            guard !isClosed, attachment.channel == nil, attachment.bind(channel, announce: announce) else {
+            guard !isClosed, attachment.channel == nil, attachment.bind(channel, program: program, announce: announce)
+            else {
                 return false
             }
             attachments[ObjectIdentifier(attachment)] = attachment

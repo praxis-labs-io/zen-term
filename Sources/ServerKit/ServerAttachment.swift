@@ -28,7 +28,7 @@ public final class ServerAttachment: @unchecked Sendable {
     private var grid: (columns: Int, rows: Int)
     private var facts: ViewerDisplay?
     private var isOver = false
-    private var discardsInput = false
+    private var programID: Int?
 
     init(
         connection: ServerConnection, address: String, columns: Int, rows: Int, display: ViewerDisplay?,
@@ -42,11 +42,12 @@ public final class ServerAttachment: @unchecked Sendable {
     }
 
     /// Sends keystrokes or pasted bytes in order. While the connection is down they are held, up to the last
-    /// 1 MiB, and sent once the stream reattaches. Input to a program the server lost is dropped.
+    /// 1 MiB, and sent once the stream reattaches. Input to a program the server replaced is dropped.
     public func write(_ bytes: Data) {
-        guard !lock.withLock({ isOver }) else { return }
+        let writtenFor: Int?? = lock.withLock { isOver ? nil : .some(programID) }
+        guard let writtenFor else { return }
         writes.async { [self] in
-            guard !lock.withLock({ discardsInput }) else { return }
+            if let writtenFor, lock.withLock({ programID }) != writtenFor { return }
             heldInput.append(bytes)
             sendHeldInput(on: channel)
             guard heldInput.count > Self.heldInputLimit else { return }
@@ -97,15 +98,21 @@ public final class ServerAttachment: @unchecked Sendable {
     var size: (columns: Int, rows: Int) { lock.withLock { grid } }
     var display: ViewerDisplay? { lock.withLock { facts } }
 
-    func bind(_ channel: UInt32, announce: Bool) -> Bool {
-        let bound = lock.withLock {
-            guard !isOver else { return false }
+    func bind(_ channel: UInt32, program: Int?, announce: Bool) -> Bool {
+        let (bound, replaced) = lock.withLock {
+            guard !isOver else { return (false, false) }
             boundChannel = channel
-            discardsInput = false
-            return true
+            let replaced = program != nil && programID != nil && program != programID
+            if let program { programID = program }
+            return (true, replaced)
         }
         if bound, announce { deliver(.reattached) }
-        if bound { writes.async { [self] in sendHeldInput(on: channel) } }
+        if bound {
+            writes.async { [self] in
+                if replaced { heldInput = Data() }
+                sendHeldInput(on: channel)
+            }
+        }
         return bound
     }
 
@@ -115,13 +122,8 @@ public final class ServerAttachment: @unchecked Sendable {
         if let display, display != sentDisplay { report(display) }
     }
 
-    func unbind(discardingInput: Bool = false) {
-        lock.withLock {
-            boundChannel = nil
-            if discardingInput { discardsInput = true }
-        }
-        guard discardingInput else { return }
-        writes.async { [self] in heldInput = Data() }
+    func unbind() {
+        lock.withLock { boundChannel = nil }
     }
 
     func receive(_ frame: ServerFrame, on link: ServerLink) {
