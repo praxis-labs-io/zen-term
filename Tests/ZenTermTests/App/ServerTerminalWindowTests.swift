@@ -207,7 +207,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         delegate.terminalServer = server
         delegate.addWindowForTesting()
         let c = try XCTUnwrap(delegate.windowsForTesting.first)
-        await eventually("the pane's terminal") { try await liveTerminals(of: c).count == 1 }
+        await eventually("the pane's spawned terminal") { try await liveTerminals(of: c).first?.pid != nil }
         let started = try await liveTerminals(of: c)
         let pid = try XCTUnwrap(started.first?.pid)
         let keys = workspaceKeys(c)
@@ -381,14 +381,6 @@ final class ServerTerminalWindowTests: WindowTestCase {
     }
 
     func test_aShellAtItsPromptReattaches_withItsPromptRowsMarked_andReadsIdle() async throws {
-        let zdotdir = root.appendingPathComponent("zdot")
-        try FileManager.default.createDirectory(at: zdotdir, withIntermediateDirectories: true)
-        try "PS1='zen%# '\n".write(to: zdotdir.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
-        let inherited = ProcessInfo.processInfo.environment["ZDOTDIR"]
-        setenv("ZDOTDIR", zdotdir.path, 1)
-        defer {
-            if let inherited { setenv("ZDOTDIR", inherited, 1) } else { unsetenv("ZDOTDIR") }
-        }
         let first = try launch(server)
         await eventually("the launch window") { !first.windowsForTesting.isEmpty }
         let c = try XCTUnwrap(first.windowsForTesting.first)
