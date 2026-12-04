@@ -40,7 +40,7 @@ index 9a12b9cad..25b98ccc6 100644
  GHOSTTY_API ghostty_app_t ghostty_surface_app(ghostty_surface_t);
  GHOSTTY_API ghostty_surface_config_s ghostty_surface_inherited_config(ghostty_surface_t, ghostty_surface_context_e);
 diff --git i/src/Surface.zig w/src/Surface.zig
-index 369bb2399..c47e2b7d3 100644
+index 369bb2399..184ead8de 100644
 --- i/src/Surface.zig
 +++ w/src/Surface.zig
 @@ -685,7 +685,15 @@ pub fn init(
@@ -80,7 +80,26 @@ index 369bb2399..c47e2b7d3 100644
              .mailbox = io_mailbox,
              .renderer_state = &self.renderer_state,
              .renderer_wakeup = render_thread.wakeup,
-@@ -1386,6 +1394,7 @@ fn childExitedAbnormally(
+@@ -907,6 +915,9 @@ fn queueIo(
+             .write_small,
+             .write_stable,
+             .write_alloc,
++            .automatic_small,
++            .automatic_stable,
++            .automatic_alloc,
+             => {
+                 msg.deinit();
+                 return;
+@@ -1054,7 +1065,7 @@ pub fn handleMessage(self: *Surface, msg: Message) !void {
+             // the length of the title and this isn't a performance critical
+             // path.
+             self.queueIo(.{
+-                .write_alloc = .{
++                .automatic_alloc = .{
+                     .alloc = self.alloc,
+                     .data = data,
+                 },
+@@ -1386,6 +1397,7 @@ fn childExitedAbnormally(
      // Build up our command for the error message
      const command = try std.mem.join(alloc, " ", switch (self.io.backend) {
          .exec => |*exec| exec.subprocess.args,
@@ -88,8 +107,35 @@ index 369bb2399..c47e2b7d3 100644
      });
      const runtime_str = try alloc.print("{d} ms", .{info.runtime_ms});
  
+@@ -6436,7 +6448,7 @@ fn completeClipboardReadOSC52(
+     const encoded = enc.encode(buf[prefix.len..], data);
+     assert(encoded.len == size);
+ 
+-    self.queueIo(.{ .write_alloc = .{
++    self.queueIo(.{ .automatic_alloc = .{
+         .alloc = self.alloc,
+         .data = buf,
+     } }, .unlocked);
+@@ -6547,7 +6559,7 @@ fn kittyClipboardStatus(
+         .terminator = terminator,
+     }).encode(&aw.writer);
+ 
+-    self.queueIo(.{ .write_alloc = .{
++    self.queueIo(.{ .automatic_alloc = .{
+         .alloc = self.alloc,
+         .data = try aw.toOwnedSlice(),
+     } }, .unlocked);
+@@ -6603,7 +6615,7 @@ fn completeKittyClipboardRead(
+         .terminator = req.terminator,
+     }).encode(&aw.writer);
+ 
+-    self.queueIo(.{ .write_alloc = .{
++    self.queueIo(.{ .automatic_alloc = .{
+         .alloc = self.alloc,
+         .data = try aw.toOwnedSlice(),
+     } }, .unlocked);
 diff --git i/src/apprt/embedded.zig w/src/apprt/embedded.zig
-index 697f0a786..9424aa4e1 100644
+index 697f0a786..c2601f3a0 100644
 --- i/src/apprt/embedded.zig
 +++ w/src/apprt/embedded.zig
 @@ -16,6 +16,7 @@ const input = @import("../input.zig");
@@ -172,10 +218,10 @@ index b16885109..f0dab45bb 100644
  pub const Thread = @import("termio/Thread.zig");
 diff --git i/src/termio/External.zig w/src/termio/External.zig
 new file mode 100644
-index 000000000..eb7e2a047
+index 000000000..39806919d
 --- /dev/null
 +++ w/src/termio/External.zig
-@@ -0,0 +1,134 @@
+@@ -0,0 +1,133 @@
 +//! A backend with no pty: the host pushes output in, and writes, replies, resizes and focus go to host callbacks.
 +pub const External = @This();
 +
@@ -254,7 +300,6 @@ index 000000000..eb7e2a047
 +        size.cell.height,
 +    );
 +}
-+
 +
 +pub fn queueWrite(
 +    self: *External,
@@ -406,7 +451,7 @@ index 79cdf8936..1d643144c 100644
      }
  
 diff --git i/src/termio/backend.zig w/src/termio/backend.zig
-index c29009acb..cccb16951 100644
+index c29009acb..2a767c680 100644
 --- i/src/termio/backend.zig
 +++ w/src/termio/backend.zig
 @@ -11,28 +11,34 @@ const ProcessInfo = @import("../pty.zig").ProcessInfo;

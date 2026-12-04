@@ -123,8 +123,8 @@ resize that changes the grid as `resized`, and sends it even when the scrollbar 
 pushes program output with `ghostty_surface_external_output`, and the surface's typed input,
 its query replies, its resizes with the cell size in pixels, and its focus changes go to
 separate host callbacks on the IO thread. Every write the stream handler or a report makes is
-a reply. On this backend termio sends no in-band focus report. `GhosttySurface.startExternal`
-starts a surface on it.
+a reply, as are the surface's title report and clipboard answers. On this backend termio sends
+no in-band focus report. `GhosttySurface.startExternal` starts a surface on it.
 
 **Never call `Bundle.module` in shippable code.** In a real `.app` it checks the
 bundle root and a build-machine path, then `fatalError`s, so it works on the build
