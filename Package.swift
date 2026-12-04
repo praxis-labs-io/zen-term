@@ -61,6 +61,10 @@ let package = Package(
             swiftSettings: mainThreadEnforced
         ),
         .target(
+            name: "ServerKit",
+            swiftSettings: mainThreadEnforced
+        ),
+        .target(
             name: "TabKit",
             swiftSettings: mainThreadEnforced
         ),
@@ -105,6 +109,11 @@ let package = Package(
         .testTarget(
             name: "PaneKitTests",
             dependencies: ["PaneKit", "TerminalKit"],
+            swiftSettings: mainThreadEnforced
+        ),
+        .testTarget(
+            name: "ServerKitTests",
+            dependencies: ["ServerKit"],
             swiftSettings: mainThreadEnforced
         ),
         .testTarget(

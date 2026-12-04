@@ -72,6 +72,7 @@ TerminalKit          the ONLY target that may import GhosttyKit
   TabKit             pure leaf used by ZenTerm: imports nothing
   AppLog             Foundation + os leaf used by TerminalKit and ZenTerm
   ControlProtocol    Foundation leaf: the control socket's wire types, used by ZenTerm and zen
+  ServerKit          Foundation leaf: the zen-server client, with no caller yet
   AgentSetup         Foundation + CryptoKit leaf: the zen skills, agent integrations and their installers, used by ZenTerm and zen
   zen                the control CLI: ControlProtocol + AgentSetup + swift-argument-parser, nothing else
 ```
@@ -1180,6 +1181,33 @@ Notes opens it in that window. While the sidebar is collapsed and its card is ou
 button beside the window's sidebar toggle shows the offer. Its tooltip is the card's title and its dot
 the card's role (`UpdateCardView.State`), and it opens the notes page. Up to date and couldn't check are toasts in the key window. The page
 dims the whole window through `ModalShell.dimsWindow`.
+
+## zen-server
+
+`ServerKit` is the client for zen-server. It sits below the seam: the chrome sees
+terminals, never the protocol.
+
+- **One `hc connect` child is the connection.** `ServerConnection` says `hello` in plain
+  mode with `framed: true` and the protocol generation, then speaks frames
+  (`u32le channel | u8 kind | u32le length | payload`). Channel 0 carries JSON-RPC both
+  ways. `terminal.attach` answers with a channel for that terminal's stream. `hc connect`
+  starts the session's server when none is running.
+- **A server of another generation fails `connect()`** with
+  `ServerError.unsupportedGeneration`, whether the server refuses the hello or answers
+  with another generation. One that comes back on another generation after a drop ends
+  every attachment, and every later call throws that error. `connect()` gives up after
+  `ServerLink.helloTimeout` without a hello.
+- **No I/O on the caller's thread.** Each link has a reader thread and a serial write
+  queue. Each attachment delivers its events in order on a queue of its own, and credits
+  an output chunk once its handler returns.
+- **A dropped link reconnects and reattaches.** Pending calls throw `disconnected`, the
+  connection reconnects with backoff, and every attachment reattaches at its last size and
+  display. A `reattached` event precedes the server's repaint. A refused reattach ends the
+  attachment with the terminal's ending. Keystrokes written while the link is down are
+  dropped.
+- **Its tests run the ZenTerm Server build** (`Server/zenterm-server`, or the binary
+  `ZENTERM_SERVER_PATH` names) and skip without one. Each test runs its own server, with
+  its own `HC_SESSION`, state and config under `/tmp`.
 
 ## Invariants that will bite you
 
