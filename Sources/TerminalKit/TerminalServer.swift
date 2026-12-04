@@ -193,6 +193,9 @@ public final class TerminalServer {
     // A surface reports its laid-out size about 25 ms after birth; past this it falls back to a size it can trust.
     private static let layoutWait: TimeInterval = 0.1
 
+    // Each re-attach repaints the whole history, so one during a resize drag waits for the size to settle.
+    private static let resizeSettle: TimeInterval = 0.05
+
     // The server paints at the attach size with hard line breaks, so an attach at any other size splits wider lines.
     private func attach(
         _ address: String, to link: ServerTerminalLink, recorded: (columns: Int, rows: Int)?, isReattach: Bool
@@ -212,7 +215,9 @@ public final class TerminalServer {
                 switch link.bind(attachment, attachedAt: size, attempt: attempt) {
                 case .bound: return
                 case .ended: return attachment.detach()
-                case .resized: attachment.detach()
+                case .resized:
+                    attachment.detach()
+                    try? await Task.sleep(nanoseconds: UInt64(Self.resizeSettle * 1_000_000_000))
                 }
             } catch ServerError.refused(kind: "finished", _) {
                 return await finishedBeforeAttach(address, in: link)
@@ -230,10 +235,11 @@ public final class TerminalServer {
 
     // A program that ends before its pane attaches leaves its text, which the pane shows above its ending.
     private func finishedBeforeAttach(_ address: String, in link: ServerTerminalLink) async {
-        let left = try? await connection.read(address, lines: Self.attachHistory)
+        let read = try? await connection.read(address, lines: Self.attachHistory)
+        let left = read.map { String($0.reversed().drop { $0.isWhitespace }.reversed()) }
         let record = try? await connection.terminal(address)
         guard links[link.key] === link else { return }
-        if let left, !left.isEmpty { link.feed?.feed(Data(left.replacingOccurrences(of: "\n", with: "\r\n").utf8)) }
+        if let left, !left.isEmpty { await link.show(Data(left.replacingOccurrences(of: "\n", with: "\r\n").utf8)) }
         ended(link, record?.ending(or: "finished") ?? TerminalEnding(reason: "finished"))
     }
 

@@ -37,6 +37,44 @@ final class ServerTerminalLinkTests: XCTestCase {
         XCTAssertEqual(link.bind(attachment(73, 24), attachedAt: (73, 24), attempt: link.beginAttempt()), .bound)
     }
 
+    func test_outputHeldBeforeAnAttachBinds_reachesTheScreenWhenTheProgramEnds() throws {
+        _ = NSApplication.shared
+        let window = NSWindow(
+            contentRect: NSRect(x: 100, y: 100, width: 800, height: 600),
+            styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.orderFront(nil)
+        defer { window.close() }
+        let surface = GhosttySurface()
+        surface.view.frame = NSRect(x: 0, y: 0, width: 780, height: 560)
+        window.contentView?.addSubview(surface.view)
+        let link = ServerTerminalLink(surface: surface, server: TerminalServer(executable: noServer, session: nil))
+        link.feed = surface.startExternal(TerminalSurfaceConfig(command: "/bin/sh"), host: link)
+        defer {
+            surface.view.removeFromSuperview()
+            surface.terminate()
+        }
+        let grid = try XCTUnwrap(surface.grid)
+
+        let attempt = link.beginAttempt()
+        link.receive(.output(Data("zen-held\r\n".utf8)), from: attempt)
+        link.receive(.ended(TerminalEnding(reason: "exited", exitCode: 0)), from: attempt)
+
+        let deadline = Date().addingTimeInterval(5)
+        while Date() < deadline, !screen(grid).contains("zen-held") {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTAssertTrue(screen(grid).contains("zen-held"), "\(screen(grid))")
+    }
+
+    private func screen(_ grid: TerminalGrid) -> [String] {
+        (0..<grid.rowCount).compactMap { index in
+            grid.row(index).map { row in
+                row.cells.map { $0.text.isEmpty ? " " : $0.text }.joined().trimmingCharacters(in: .whitespaces)
+            }
+        }
+    }
+
     func test_anEndedPane_bindsNothing() {
         let link = link()
         let attempt = link.beginAttempt()

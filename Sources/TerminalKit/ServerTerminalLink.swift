@@ -9,6 +9,8 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     private let lock = NSLock()
     // Held while output reaches the surface, so a bind's held paint goes in before any later output.
     private let feeding = NSLock()
+    // Parsing a paint of 10,000 lines takes longer than a frame, so held output reaches the surface off main.
+    private let draining = DispatchQueue(label: "zenterm.server.link.draining")
     private var attachment: ServerAttachment?
     private var unsent = Data()
     private var lastSize: (columns: Int, rows: Int)?
@@ -19,6 +21,7 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     private var sizeWaiters: [CheckedContinuation<Void, Never>] = []
     private var attempt = 0
     private var heldOutput = Data()
+    private var isDraining = false
 
     @MainActor var address: String?
 
@@ -71,14 +74,12 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
 
     // A pane resized while its attach was in flight was painted at the old size: that attempt's output is dropped.
     func bind(_ attachment: ServerAttachment, attachedAt size: (columns: Int, rows: Int), attempt: Int) -> Binding {
-        feeding.lock()
-        defer { feeding.unlock() }
-        let (binding, held, target): (Binding, Data, GhosttyExternalIO?) = lock.withLock {
-            guard !isEnded, attempt == self.attempt else { return (.ended, Data(), nil) }
+        let binding: Binding = lock.withLock {
+            guard !isEnded, attempt == self.attempt else { return .ended }
             if let lastSize, lastSize != size {
                 self.attempt += 1
                 heldOutput = Data()
-                return (.resized, Data(), nil)
+                return .resized
             }
             self.attachment = attachment
             if lastDisplay != ViewerDisplay() { attachment.report(lastDisplay) }
@@ -86,11 +87,36 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
             if !unsent.isEmpty { attachment.write(unsent) }
             unsent = Data()
             lastFocus = nil
-            defer { heldOutput = Data() }
-            return (.bound, heldOutput, output)
+            isDraining = true
+            return .bound
+        }
+        if binding == .bound { draining.async { [self] in feedHeldOutput() } }
+        return binding
+    }
+
+    // Off main and behind any held output, since a long text parses slower than a frame.
+    func show(_ text: Data) async {
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            draining.async { [self] in
+                feeding.lock()
+                defer { feeding.unlock() }
+                feed?.feed(text)
+                done.resume()
+            }
+        }
+    }
+
+    private func feedHeldOutput() {
+        feeding.lock()
+        defer { feeding.unlock() }
+        let (held, target): (Data, GhosttyExternalIO?) = lock.withLock {
+            defer {
+                heldOutput = Data()
+                isDraining = false
+            }
+            return (heldOutput, output)
         }
         if !held.isEmpty { target?.feed(held) }
-        return binding
     }
 
     @discardableResult
@@ -110,8 +136,8 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
             feeding.lock()
             defer { feeding.unlock() }
             let target: GhosttyExternalIO? = lock.withLock {
-                guard attempt == self.attempt else { return nil }
-                guard attachment != nil else {
+                guard attempt == self.attempt, !isEnded else { return nil }
+                guard attachment != nil, !isDraining else {
                     heldOutput.append(bytes)
                     return nil
                 }
@@ -122,6 +148,7 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
             break
         case .ended(let ending):
             guard lock.withLock({ attempt == self.attempt }) else { return }
+            feedHeldOutput()
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 MainActor.assumeIsolated { self.server?.ended(self, ending) }
