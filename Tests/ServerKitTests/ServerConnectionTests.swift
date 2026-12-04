@@ -1,0 +1,151 @@
+import XCTest
+
+@testable import ServerKit
+
+final class ServerConnectionTests: ServerTestCase {
+    private static let program = """
+        printf 'READY %s\\n' $$
+        while read line; do
+          case $line in
+            size) echo "SIZE:$(stty size)" ;;
+            color) stty raw -echo min 0 time 10; printf '\\033]11;?\\033\\\\'
+              R=$(head -c 40 | tr -dc 'a-z0-9:/'); stty sane; echo "COLOR:$R" ;;
+            flood) head -c 1000000 /dev/zero | tr '\\0' x; echo; echo FLOODED ;;
+            quit) exit 3 ;;
+            *) echo "GOT:$line" ;;
+          esac
+        done
+        """
+
+    private func runProgram() async throws -> ServerTerminal {
+        try await connection.run(
+            TerminalRunRequest(
+                argv: ["/bin/sh", "-c", Self.program], cwd: "/tmp", labels: ["owner": "zen-899-tests"],
+                columns: 80, rows: 24))
+    }
+
+    private func attach(_ terminal: ServerTerminal, columns: Int = 80, rows: Int = 24) async throws
+        -> (ServerAttachment, StreamLog)
+    {
+        let log = StreamLog()
+        let attachment = try await connection.attach(terminal.address, columns: columns, rows: rows) {
+            log.record($0)
+        }
+        return (attachment, log)
+    }
+
+    func test_aTerminalRunsAttachesExchangesBytesResizesAndReadsFacts() async throws {
+        let terminal = try await runProgram()
+        XCTAssertTrue(terminal.isLive)
+        XCTAssertEqual(terminal.labels["owner"], "zen-899-tests")
+        let (attachment, log) = try await attach(terminal)
+        await eventually("READY") { log.text.contains("READY ") }
+
+        attachment.write(Data("hello\n".utf8))
+        await eventually("GOT:hello") { log.text.contains("GOT:hello") }
+
+        attachment.resize(columns: 100, rows: 30)
+        attachment.write(Data("size\n".utf8))
+        await eventually("SIZE:30 100") { log.text.contains("SIZE:30 100") }
+        let resized = try await connection.terminal(terminal.address)
+        XCTAssertEqual(resized.columns, 100)
+        XCTAssertEqual(resized.rows, 30)
+
+        attachment.report(ViewerDisplay(background: "#123456", foreground: "#abcdef"))
+        attachment.write(Data("color\n".utf8))
+        await eventually("the program's background query answered from the reported facts", timeout: 5) {
+            log.text.contains("rgb:1212/3434/5656")
+        }
+
+        let listed = try await connection.terminals(labels: ["owner": "zen-899-tests"])
+        XCTAssertEqual(listed.map(\.address), [terminal.address])
+    }
+
+    func test_outputPastTheFirstCreditWindowKeepsFlowing() async throws {
+        let terminal = try await runProgram()
+        let (attachment, log) = try await attach(terminal)
+        await eventually("READY") { log.text.contains("READY ") }
+
+        attachment.write(Data("flood\n".utf8))
+        await eventually("output past 256 KiB to arrive") { log.text.contains("FLOODED") }
+    }
+
+    func test_theProgramExitingEndsTheStreamWithItsCode() async throws {
+        let terminal = try await runProgram()
+        let (attachment, log) = try await attach(terminal)
+        await eventually("READY") { log.text.contains("READY ") }
+
+        attachment.write(Data("quit\n".utf8))
+        await eventually("the stream to end") { log.ending != nil }
+        XCTAssertEqual(log.ending, TerminalEnding(reason: "exited", exitCode: 3))
+        let record = try await connection.terminal(terminal.address)
+        XCTAssertFalse(record.isLive)
+    }
+
+    func test_closingATerminalEndsItsProgramAndItsStream() async throws {
+        let terminal = try await runProgram()
+        let (_, log) = try await attach(terminal)
+        await eventually("READY") { log.text.contains("READY ") }
+
+        let closed = try await connection.kill(terminal.address)
+        XCTAssertFalse(closed.isLive)
+        XCTAssertEqual(closed.reason, "killed")
+        await eventually("the stream to end") { log.ending != nil }
+        XCTAssertEqual(log.ending?.reason, "killed")
+    }
+
+    func test_aDetachedTerminalKeepsRunningAndRepaintsForTheNextViewer() async throws {
+        let terminal = try await runProgram()
+        let (first, firstLog) = try await attach(terminal)
+        await eventually("READY") { firstLog.text.contains("READY ") }
+        first.write(Data("before\n".utf8))
+        await eventually("GOT:before") { firstLog.text.contains("GOT:before") }
+
+        first.detach()
+        let (second, secondLog) = try await attach(terminal)
+        await eventually("the first paint to show the earlier screen") { secondLog.text.contains("GOT:before") }
+        second.write(Data("after\n".utf8))
+        await eventually("GOT:after") { secondLog.text.contains("GOT:after") }
+        XCTAssertFalse(firstLog.text.contains("GOT:after"), "a detached stream receives nothing more")
+    }
+
+    func test_theLayoutDocumentWritesOnlyAtItsCurrentVersion() async throws {
+        let blank = try await connection.document(named: "zenterm-layout")
+        XCTAssertEqual(blank, ServerDocument(json: nil, version: 0))
+
+        let layout = Data(#"{"tabs":[{"panes":["t1"]}]}"#.utf8)
+        let version = try await connection.setDocument(named: "zenterm-layout", json: layout, version: 0)
+        XCTAssertEqual(version, 1)
+        let read = try await connection.document(named: "zenterm-layout")
+        XCTAssertEqual(read.version, 1)
+        let json = try XCTUnwrap(read.json)
+        XCTAssertEqual(
+            try JSONSerialization.jsonObject(with: json) as? NSDictionary,
+            try JSONSerialization.jsonObject(with: layout) as? NSDictionary)
+
+        do {
+            _ = try await connection.setDocument(named: "zenterm-layout", json: layout, version: 0)
+            XCTFail("a stale version wrote")
+        } catch ServerError.refused(let kind, _) {
+            XCTAssertEqual(kind, "conflict")
+        }
+    }
+
+    func test_aServerRestartReattachesAndTheProgramKeepsRunning() async throws {
+        let terminal = try await runProgram()
+        let (attachment, log) = try await attach(terminal)
+        await eventually("READY") { log.text.contains("READY ") }
+        attachment.write(Data("before\n".utf8))
+        await eventually("GOT:before") { log.text.contains("GOT:before") }
+
+        XCTAssertEqual(try hc(["server", "restart"]), 0)
+        await eventually("the attachment to reattach", timeout: 30) { log.reattaches > 0 }
+        XCTAssertNil(log.ending, "\(log.events.suffix(3))")
+
+        attachment.write(Data("after\n".utf8))
+        await eventually("the same program to answer after the restart") { log.text.contains("GOT:after") }
+        let record = try await connection.terminal(terminal.address)
+        XCTAssertEqual(record.pid, terminal.pid)
+        XCTAssertTrue(record.isLive)
+    }
+}

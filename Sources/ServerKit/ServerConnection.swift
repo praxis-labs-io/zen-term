@@ -1,0 +1,310 @@
+import Foundation
+
+/// The app's one connection to zen-server: RPC on channel 0 and a byte stream per attached terminal.
+/// Every call does its I/O off the main thread. A dropped connection reconnects and reattaches what was attached.
+public final class ServerConnection: @unchecked Sendable {
+    public static let generation: UInt32 = 1
+
+    private struct PendingCall {
+        let continuation: CheckedContinuation<Data, Error>
+        let onResult: ((Data) -> Void)?
+    }
+
+    private let endpoint: ServerEndpoint
+    private let generation: UInt32
+    private let reconnectDelays: [TimeInterval]
+    private let opens = DispatchQueue(label: "zenterm.server.connection.open")
+    private let lock = NSLock()
+    private var link: ServerLink?
+    private var nextID = 1
+    private var pending: [Int: PendingCall] = [:]
+    private var attachments: [ObjectIdentifier: ServerAttachment] = [:]
+    private var channels: [UInt32: ServerAttachment] = [:]
+    private var isClosed = false
+
+    public convenience init(endpoint: ServerEndpoint) {
+        self.init(endpoint: endpoint, generation: Self.generation)
+    }
+
+    init(endpoint: ServerEndpoint, generation: UInt32, reconnectDelays: [TimeInterval] = [0.1, 0.25, 0.5, 1, 2, 5]) {
+        self.endpoint = endpoint
+        self.generation = generation
+        self.reconnectDelays = reconnectDelays
+    }
+
+    deinit {
+        close()
+    }
+
+    /// Starts the server's session if it is not running and says hello. Throws `unsupportedGeneration` for a
+    /// server this app cannot speak to, and `launchFailed` when `hc connect` ends first.
+    public func connect() async throws {
+        try install(try await openLink())
+    }
+
+    /// Ends the connection. Pending calls throw `closed`, attachments stop receiving, and programs keep running.
+    public func close() {
+        let (closing, failed) = lock.withLock {
+            isClosed = true
+            let closing = link
+            let failed = pending
+            link = nil
+            pending = [:]
+            attachments = [:]
+            channels = [:]
+            return (closing, failed)
+        }
+        for call in failed.values { call.continuation.resume(throwing: ServerError.closed) }
+        closing?.close()
+    }
+
+    public func run(_ request: TerminalRunRequest) async throws -> ServerTerminal {
+        try await call("terminal.run", request.params, as: ServerTerminal.self)
+    }
+
+    /// Live terminals carrying every one of `labels`.
+    public func terminals(labels: [String: String] = [:]) async throws -> [ServerTerminal] {
+        struct Listing: Decodable { let terminals: [ServerTerminal] }
+        return try await call("terminal.list", ["labels": labels], as: Listing.self).terminals
+    }
+
+    public func terminal(_ address: String) async throws -> ServerTerminal {
+        try await call("terminal.get", ["terminal": address], as: ServerTerminal.self)
+    }
+
+    /// Ends the terminal's program (hangup, then terminate, then kill) and returns its final record.
+    public func kill(_ address: String) async throws -> ServerTerminal {
+        try await call("terminal.kill", ["terminal": address], as: ServerTerminal.self)
+    }
+
+    public func document(named name: String) async throws -> ServerDocument {
+        let data = try await call("doc.get", ["name": name])
+        guard let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let version = (result["version"] as? NSNumber)?.uint64Value
+        else { throw ServerError.malformedReply(String(decoding: data, as: UTF8.self)) }
+        let value = result["value"].flatMap { $0 is NSNull ? nil : $0 }
+        let json = try value.map { try JSONSerialization.data(withJSONObject: $0, options: .fragmentsAllowed) }
+        return ServerDocument(json: json, version: version)
+    }
+
+    /// Writes `json` (nil deletes it) if the document is still at `version`, and returns the new version.
+    /// A stale version throws `refused` with kind `conflict`.
+    public func setDocument(named name: String, json: Data?, version: UInt64) async throws -> UInt64 {
+        struct Written: Decodable { let version: UInt64 }
+        let value = try json.map { try JSONSerialization.jsonObject(with: $0, options: .fragmentsAllowed) } ?? NSNull()
+        let params: [String: Any] = ["name": name, "value": value, "version": version]
+        return try await call("doc.set", params, as: Written.self).version
+    }
+
+    /// Attaches to a terminal at the viewer's grid size. The first `output` event paints the current screen, after
+    /// `history` lines of scrollback. Events arrive in order on a queue of the attachment's own.
+    public func attach(
+        _ address: String, columns: Int, rows: Int, history: Int = 0, display: ViewerDisplay? = nil,
+        onEvent: @escaping @Sendable (ServerAttachment.Event) -> Void
+    ) async throws -> ServerAttachment {
+        let attachment = ServerAttachment(
+            connection: self, address: address, columns: columns, rows: rows, display: display, onEvent: onEvent)
+        try await openChannel(for: attachment, history: history, announce: false)
+        return attachment
+    }
+
+    func send(_ frame: ServerFrame) {
+        lock.withLock { link }?.send(frame)
+    }
+
+    func forget(_ attachment: ServerAttachment, channel: UInt32?) {
+        lock.withLock {
+            attachments[ObjectIdentifier(attachment)] = nil
+            if let channel, channels[channel] === attachment { channels[channel] = nil }
+        }
+    }
+
+    static func refusal(_ error: [String: Any]) -> ServerError {
+        let kind = (error["data"] as? [String: Any])?["kind"] as? String ?? "unknown"
+        return .refused(kind: kind, message: error["message"] as? String ?? "")
+    }
+
+    private func openChannel(for attachment: ServerAttachment, history: Int, announce: Bool) async throws {
+        var params: [String: Any] = [
+            "terminal": attachment.address, "cols": attachment.size.columns, "rows": attachment.size.rows,
+            "history": history,
+        ]
+        params["display"] = attachment.display?.json
+        _ = try await call("terminal.attach", params) { [weak self] result in
+            guard let self,
+                let reply = try? JSONSerialization.jsonObject(with: result) as? [String: Any],
+                let channel = (reply["channel"] as? NSNumber)?.uint32Value
+            else { return }
+            bind(attachment, to: channel, announce: announce)
+        }
+    }
+
+    private func bind(_ attachment: ServerAttachment, to channel: UInt32, announce: Bool) {
+        let bound = lock.withLock {
+            guard !isClosed, attachment.bind(channel, announce: announce) else { return false }
+            attachments[ObjectIdentifier(attachment)] = attachment
+            channels[channel] = attachment
+            return true
+        }
+        if !bound { send(ServerFrame(channel: channel, kind: .close)) }
+    }
+
+    private func call<Result: Decodable>(_ method: String, _ params: [String: Any], as type: Result.Type)
+        async throws -> Result
+    {
+        let data = try await call(method, params)
+        do {
+            return try JSONDecoder().decode(Result.self, from: data)
+        } catch {
+            throw ServerError.malformedReply("\(method): \(error)")
+        }
+    }
+
+    private func call(_ method: String, _ params: [String: Any], onResult: ((Data) -> Void)? = nil)
+        async throws -> Data
+    {
+        try await withCheckedThrowingContinuation { continuation in
+            lock.lock()
+            guard !isClosed, let link else {
+                lock.unlock()
+                continuation.resume(throwing: isClosed ? ServerError.closed : ServerError.disconnected)
+                return
+            }
+            let id = nextID
+            nextID += 1
+            let request: [String: Any] = ["jsonrpc": "2.0", "id": id, "method": method, "params": params]
+            guard let body = try? JSONSerialization.data(withJSONObject: request) else {
+                lock.unlock()
+                continuation.resume(throwing: ServerError.malformedReply("\(method): params are not JSON"))
+                return
+            }
+            pending[id] = PendingCall(continuation: continuation, onResult: onResult)
+            lock.unlock()
+            link.send(ServerFrame(channel: 0, kind: .data, payload: body))
+        }
+    }
+
+    private func openLink() async throws -> ServerLink {
+        let endpoint = endpoint
+        let generation = generation
+        return try await withCheckedThrowingContinuation { continuation in
+            opens.async {
+                let link = ServerLink(endpoint: endpoint)
+                do {
+                    _ = try link.open(generation: generation)
+                    continuation.resume(returning: link)
+                } catch {
+                    link.close()
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    private func install(_ link: ServerLink) throws {
+        let installed = lock.withLock {
+            guard !isClosed else { return false }
+            self.link = link
+            return true
+        }
+        guard installed else {
+            link.close()
+            throw ServerError.closed
+        }
+        Thread.detachNewThread { [weak self] in
+            link.readFrames { frame in self?.receive(frame, on: link) }
+            self?.linkEnded(link)
+        }
+    }
+
+    private func receive(_ frame: ServerFrame, on link: ServerLink) {
+        guard frame.channel != 0 else {
+            if frame.kind == ServerFrame.Kind.data.rawValue { reply(frame.payload) }
+            return
+        }
+        lock.withLock { channels[frame.channel] }?.receive(frame, on: link)
+    }
+
+    private func reply(_ payload: Data) {
+        guard let message = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],
+            let id = (message["id"] as? NSNumber)?.intValue,
+            let call = lock.withLock({ pending.removeValue(forKey: id) })
+        else { return }
+        if let error = message["error"] as? [String: Any] {
+            call.continuation.resume(throwing: Self.refusal(error))
+            return
+        }
+        guard
+            let result = try? JSONSerialization.data(
+                withJSONObject: message["result"] ?? NSNull(), options: .fragmentsAllowed)
+        else {
+            call.continuation.resume(throwing: ServerError.malformedReply(String(decoding: payload, as: UTF8.self)))
+            return
+        }
+        call.onResult?(result)
+        call.continuation.resume(returning: result)
+    }
+
+    private func linkEnded(_ link: ServerLink) {
+        let ended: (failed: [PendingCall], dropped: [ServerAttachment], reconnects: Bool)? = lock.withLock {
+            guard self.link === link else { return nil }
+            self.link = nil
+            let failed = Array(pending.values)
+            pending = [:]
+            channels = [:]
+            return (failed, Array(attachments.values), !isClosed)
+        }
+        link.close()
+        guard let ended else { return }
+        for call in ended.failed { call.continuation.resume(throwing: ServerError.disconnected) }
+        for attachment in ended.dropped { attachment.unbind() }
+        if ended.reconnects { Task { await reconnect() } }
+    }
+
+    private func reconnect() async {
+        var attempt = 0
+        while !lock.withLock({ isClosed }) {
+            do {
+                try install(try await openLink())
+                await reattachAll()
+                return
+            } catch ServerError.closed {
+                return
+            } catch let error as ServerError {
+                if case .unsupportedGeneration = error {
+                    endAll(TerminalEnding(reason: "unsupported_generation"))
+                    return
+                }
+            } catch {}
+            let delay = reconnectDelays[min(attempt, reconnectDelays.count - 1)]
+            attempt += 1
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+        }
+    }
+
+    private func reattachAll() async {
+        for attachment in lock.withLock({ Array(attachments.values) }) {
+            do {
+                try await openChannel(for: attachment, history: 0, announce: true)
+            } catch ServerError.refused(let kind, _) {
+                let record = try? await terminal(attachment.address)
+                let ending =
+                    record.flatMap {
+                        $0.isLive
+                            ? nil : TerminalEnding(reason: $0.reason ?? kind, exitCode: $0.exitCode, signal: $0.signal)
+                    }
+                    ?? TerminalEnding(reason: kind)
+                end(attachment, ending)
+            } catch {}
+        }
+    }
+
+    func end(_ attachment: ServerAttachment, _ ending: TerminalEnding) {
+        forget(attachment, channel: attachment.channel)
+        attachment.finish(ending)
+    }
+
+    private func endAll(_ ending: TerminalEnding) {
+        for attachment in lock.withLock({ Array(attachments.values) }) { end(attachment, ending) }
+    }
+}

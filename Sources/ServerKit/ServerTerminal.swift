@@ -1,0 +1,28 @@
+import Foundation
+
+/// A terminal zen-server runs, as `terminal.get` reports it.
+public struct ServerTerminal: Decodable, Equatable, Sendable {
+    /// `t7`: the terminal's address on this server, for as long as the server keeps its record.
+    public let address: String
+    public let name: String?
+    /// `live` or `finished`.
+    public let state: String
+    public let pid: Int?
+    public let argv: [String]
+    public let cwd: String
+    public let labels: [String: String]
+    public let columns: Int
+    public let rows: Int
+    public let title: String?
+    public let reason: String?
+    public let exitCode: Int32?
+    public let signal: Int32?
+
+    public var isLive: Bool { state == "live" }
+
+    private enum CodingKeys: String, CodingKey {
+        case address, name, state, pid, argv, cwd, labels, rows, title, reason, signal
+        case columns = "cols"
+        case exitCode = "exit_code"
+    }
+}
