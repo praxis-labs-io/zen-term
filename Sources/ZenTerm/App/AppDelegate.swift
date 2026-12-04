@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let paneWaits = PaneWaits()
     private let paneDrafts = PaneDrafts()
     private let windowFrames: WindowFrameMemory
+    private let layoutViews: LayoutViewMemory
     private let claudeSetupOffer = ClaudeSetupOffer()
     private let piSetupOffer = PiSetupOffer()
     private var controlResponder: ControlResponder?
@@ -19,13 +20,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var quitConfirmPending = false
     var terminalServer: TerminalServer? {
         didSet {
-            layoutRecorder = terminalServer.map(makeLayoutRecorder)
             terminalServer?.onAddressesChanged = { [weak self] in self?.layoutRecorder?.layoutChanged() }
         }
     }
+    // Made once the launch has restored the last layout, so its first write never replaces one not yet read.
     private var layoutRecorder: LayoutRecorder?
     // The quit write never holds the quit longer than this.
     private static let quitLayoutBudget: TimeInterval = 1
+    // Past this the launch opens a fresh window, and a later layout opens beside it.
+    static let layoutLoadBudget: TimeInterval = 2
+    private var isAwaitingLayout = false
+    private var isQuitting = false
     private var updateController: UpdateController?
     #if DEBUG
         private var updateSimulator: UpdateSimulator?
@@ -61,8 +66,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             applyAutoCheckSetting: { [weak self] in self?.updateController?.applyAutoCheckSetting() },
             publishTheme: { ThemePublisher.publish() }))
 
-    init(windowFrames: WindowFrameMemory = WindowFrameMemory()) {
+    init(windowFrames: WindowFrameMemory = WindowFrameMemory(), layoutViews: LayoutViewMemory = LayoutViewMemory()) {
         self.windowFrames = windowFrames
+        self.layoutViews = layoutViews
         super.init()
     }
 
@@ -131,8 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controlSocket = control
         NavRegistry.shared.recordsIssuedTokens = socket.holdsFlavorPath || control.holdsFlavorPath
 
-        newWindow(initialCWD: nil, atLaunch: true)
-        reportBackendShadow()
+        openLaunchWindows()
         configApplier.surfaceConfigNotices()
         ThemePublisher.publish()
 
@@ -299,10 +304,82 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         BackendShadow.report(assembled: GeneralConfig.current.keymap, probe: surface.disposition)
     }
 
-    private func newWindow(initialCWD: URL?, atLaunch: Bool) {
+    private func openLaunchWindows() {
+        guard let server = terminalServer else {
+            newWindow(initialCWD: nil, atLaunch: true)
+            reportBackendShadow()
+            return
+        }
+        restoreLayout(load: { try await server.loadDocument(named: LayoutDocument.name) }, budget: Self.layoutLoadBudget)
+    }
+
+    private func restoreLayout(load: @escaping () async throws -> Data?, budget: TimeInterval) {
+        let started = Date()
+        isAwaitingLayout = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + budget) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.isAwaitingLayout, !self.isQuitting else { return }
+                self.isAwaitingLayout = false
+                Log.info("layout document still loading after \(budget) s, opening a fresh window", category: .workspace)
+                self.newWindow(initialCWD: nil, atLaunch: true)
+                self.reportBackendShadow()
+            }
+        }
+        let views = layoutViews.windows
+        Task { [weak self] in
+            let restore = await Self.layoutRestore(load: load, views: views)
+            let elapsed = Int(Date().timeIntervalSince(started) * 1000)
+            Log.info("layout document loaded in \(elapsed) ms", category: .workspace)
+            guard let self, !self.isQuitting else { return }
+            let inTime = self.isAwaitingLayout
+            self.isAwaitingLayout = false
+            if let restore, !restore.windows.isEmpty {
+                for window in restore.windows { self.newWindow(initialCWD: nil, atLaunch: inTime, restoring: window) }
+            } else if inTime {
+                self.newWindow(initialCWD: nil, atLaunch: true)
+            }
+            if inTime { self.reportBackendShadow() }
+            self.startRecordingLayout()
+        }
+    }
+
+    private static func layoutRestore(
+        load: () async throws -> Data?, views: [LayoutViewMemory.Window]
+    ) async -> LayoutRestore? {
+        let data: Data?
+        do {
+            data = try await load()
+        } catch {
+            Log.warning("layout document not loaded, opening a fresh window: \(error)", category: .workspace)
+            return nil
+        }
+        guard let data else {
+            Log.info("no layout document to restore", category: .workspace)
+            return nil
+        }
+        return await Task.detached {
+            guard let document = LayoutDocument.read(data) else { return nil }
+            guard !document.workspaces.isEmpty else {
+                Log.info("layout document holds no workspaces", category: .workspace)
+                return nil
+            }
+            return LayoutRestore(
+                document: document, views: views, configs: ConfigLoader.loadWorkspacesBlocking())
+        }.value
+    }
+
+    private func startRecordingLayout() {
+        guard let terminalServer, layoutRecorder == nil else { return }
+        layoutRecorder = makeLayoutRecorder(terminalServer)
+        layoutRecorder?.layoutChanged()
+    }
+
+    private func newWindow(initialCWD: URL?, atLaunch: Bool, restoring: LayoutRestore.Window? = nil) {
         let offset = CGFloat(windows.count) * 28
         let rect = NSRect(x: 0, y: 0, width: 900, height: 560).offsetBy(dx: offset, dy: -offset)
-        let wc = WindowController(contentRect: rect, initialCWD: initialCWD, terminalServer: terminalServer)
+        let wc = WindowController(
+            contentRect: rect, initialCWD: initialCWD, terminalServer: terminalServer,
+            sidebarDocked: restoring?.sidebarDocked)
         wc.keybindCapturer = keys
         wc.keyModeHost = keys
         wc.onAppGlobalCommand = { [weak self] chord in self?.route(chord, in: self?.keyController()) }
@@ -356,7 +433,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.hostSessionInAnyWindow = { [weak self] host in
             self?.windows.lazy.compactMap { $0.session(of: host) }.first
         }
-        if atLaunch {
+        if let frame = restoring?.frame {
+            wc.window.setFrameWithinLimits(frame, animate: false)
+        } else if atLaunch {
             if let remembered = windowFrames.frame {
                 wc.window.setFrameWithinLimits(remembered, animate: false)
             } else {
@@ -370,6 +449,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.keepAwake.activityChanged()
         }
         windows.append(wc)
+        if let restoring { wc.restore(restoring.workspaces, active: restoring.activeWorkspace) }
         wc.mountAndStart()
         wc.window.makeKeyAndOrderFront(nil)
     }
@@ -455,6 +535,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// `windowWillClose` does not fire on termination, so quit has to tear each window down itself.
     private func tearDownAllWindows(then completion: @escaping () -> Void) {
+        isQuitting = true
         let written = finishLayout()
         terminalServer?.detachAll()
         for wc in windows { wc.tearDownForQuit() }
@@ -464,8 +545,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func makeLayoutRecorder(_ server: TerminalServer) -> LayoutRecorder {
         LayoutRecorder(
             capture: { [weak self, weak server] in
-                LayoutDocument(
-                    workspaces: self?.windows.flatMap { $0.layout(address: { server?.address(of: $0) }) } ?? [])
+                guard let self else { return LayoutDocument(workspaces: []) }
+                self.layoutViews.remember(self.windows.map { $0.layoutView() })
+                return LayoutDocument(
+                    workspaces: self.windows.flatMap { $0.layout(address: { server?.address(of: $0) }) })
             },
             save: { [weak server] json in try await server?.saveDocument(named: LayoutDocument.name, json: json) })
     }
@@ -527,6 +610,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     #if DEBUG
         func addWindowForTesting(atLaunch: Bool = false) { newWindow(initialCWD: nil, atLaunch: atLaunch) }
+
+        func restoreLayoutForTesting(load: @escaping () async throws -> Data?, budget: TimeInterval) {
+            restoreLayout(load: load, budget: budget)
+        }
+
+        func openLaunchWindowsForTesting() { openLaunchWindows() }
 
         var windowsForTesting: [WindowController] { windows }
 

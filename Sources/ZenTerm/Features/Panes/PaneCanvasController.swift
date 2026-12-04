@@ -148,7 +148,7 @@ final class PaneCanvasController: NSObject {
 
     init(
         initialCWD: URL? = nil, initialCommand: PaneProgram? = nil, env: [String: String] = [:],
-        backingScale: CGFloat? = nil,
+        restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, backingScale: CGFloat? = nil,
         isToolFloatOpen: @escaping () -> Bool = { false },
         makeSurface: @escaping () -> TerminalSurface = TerminalSurfaceFactory.make,
         startSurface: @escaping SurfaceStart = startSurfaceNow
@@ -162,10 +162,32 @@ final class PaneCanvasController: NSObject {
         self.isToolFloatOpen = isToolFloatOpen
         super.init()
         nextID = 2
-        if let initialCWD { cwdByLeaf[firstLeaf] = initialCWD }
-        if let initialCommand { startupCommandByLeaf[firstLeaf] = initialCommand }
+        if let layout {
+            nextID = 1
+            cwdByLeaf = [:]
+            let root = restoredNode(layout, fallbackCWD: initialCWD)
+            let leaves = root.leafIDs
+            tree = PaneTree(root: root, focusedLeaf: leaves[min(max(focusedPane, 0), leaves.count - 1)])
+        } else if let initialCWD {
+            cwdByLeaf[firstLeaf] = initialCWD
+        }
+        if let initialCommand { startupCommandByLeaf[tree.leafIDs[0]] = initialCommand }
         canvasView.wantsLayer = true
         canvasView.layer?.backgroundColor = NSColor.clear.cgColor
+    }
+
+    private func restoredNode(_ pane: LayoutDocument.Pane, fallbackCWD: URL?) -> PaneNode {
+        switch pane {
+        case .leaf(let terminal):
+            let id = mintPaneID()
+            cwdByLeaf[id] = terminal.cwd.map { URL(fileURLWithPath: $0) } ?? fallbackCWD
+            return .leaf(id)
+        case .split(let axis, let ratio, let a, let b):
+            let id = mintSplitID()
+            return .split(
+                id: id, axis: axis == .vertical ? .vertical : .horizontal, ratio: ratio,
+                a: restoredNode(a, fallbackCWD: fallbackCWD), b: restoredNode(b, fallbackCWD: fallbackCWD))
+        }
     }
 
     private func mintPaneID() -> PaneID { defer { nextID += 1 }; return PaneID(nextID) }
@@ -428,6 +450,8 @@ final class PaneCanvasController: NSObject {
     }
 
     var focusedLeafID: PaneID { tree.focusedLeaf }
+
+    var focusedPaneIndex: Int { tree.leafIDs.firstIndex(of: tree.focusedLeaf) ?? 0 }
 
     func layout(address: (TerminalSurface) -> String?) -> LayoutDocument.Pane {
         layout(of: tree.root, address: address)

@@ -1,0 +1,227 @@
+import AppKit
+import TerminalKit
+import XCTest
+
+@testable import ZenTerm
+
+final class LayoutRestoreTests: WindowTestCase {
+    private typealias Doc = LayoutDocument
+
+    private var spawned: [RecordingSurface] = []
+    private var suiteName = ""
+    private var defaults: UserDefaults!
+    private var delegate: AppDelegate?
+    private var root: URL!
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        spawned = []
+        TerminalSurfaceFactory.makeOverride = { [weak self] in
+            let surface = RecordingSurface()
+            self?.spawned.append(surface)
+            return surface
+        }
+        Motion.isReduceMotionEnabled = { true }
+        suiteName = "zenterm-layout-restore-\(UUID().uuidString)"
+        defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        root = try makeTempDir()
+    }
+
+    override func tearDownWithError() throws {
+        for c in delegate?.windowsForTesting ?? [] {
+            c.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+        }
+        delegate = nil
+        TerminalSurfaceFactory.makeOverride = nil
+        defaults.removePersistentDomain(forName: suiteName)
+        try super.tearDownWithError()
+    }
+
+    private func folder(_ name: String) throws -> URL {
+        let url = root.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url.standardizedFileURL
+    }
+
+    private func makeDelegate(views: [LayoutViewMemory.Window] = []) -> AppDelegate {
+        let layoutViews = LayoutViewMemory(defaults: defaults)
+        layoutViews.remember(views)
+        let d = AppDelegate(windowFrames: WindowFrameMemory(defaults: defaults), layoutViews: layoutViews)
+        delegate = d
+        return d
+    }
+
+    private func leaf(_ cwd: URL?) -> Doc.Pane { .leaf(Doc.Terminal(cwd: cwd?.path, terminal: nil)) }
+
+    private func tab(
+        _ panes: Doc.Pane, name: String? = nil, bottom: URL?? = nil, right: URL?? = nil, floats: [Doc.Float] = []
+    ) -> Doc.Tab {
+        func drawer(_ cwd: URL??) -> Doc.Terminal? { cwd.map { Doc.Terminal(cwd: $0?.path, terminal: nil) } }
+        return Doc.Tab(
+            name: name, panes: panes, drawers: Doc.Drawers(bottom: drawer(bottom), right: drawer(right)), floats: floats
+        )
+    }
+
+    private func workspace(
+        _ folder: URL, name: String? = nil, configured: Bool = false, worktree: Doc.Worktree? = nil, tabs: [Doc.Tab]
+    ) -> Doc.Workspace {
+        Doc.Workspace(
+            key: UUID(), folder: folder.path, host: nil, configured: configured, name: name, pinnedName: nil,
+            worktree: worktree, tabs: tabs)
+    }
+
+    private func restore(_ data: Data?, in d: AppDelegate, budget: TimeInterval = 10) async {
+        d.restoreLayoutForTesting(load: { data }, budget: budget)
+        await eventually("the launch windows") { !d.windowsForTesting.isEmpty }
+    }
+
+    private func eventually(
+        _ what: String, timeout: TimeInterval = 5, file: StaticString = #filePath, line: UInt = #line,
+        _ condition: () -> Bool
+    ) async {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition() {
+            guard Date() < deadline else { return XCTFail("timed out waiting for \(what)", file: file, line: line) }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+    }
+
+    private func captured(_ c: WindowController) -> [Doc.Workspace] { c.layout(address: { _ in nil }) }
+
+    func test_aDocumentRestoresTwoWindows_aWorktree_anUnconfiguredWorkspace_aSplitTab_andAnOpenDrawer() async throws {
+        let app = try folder("app")
+        let sub = try folder("app/sub")
+        let checkout = try folder("app-feature")
+        let docs = try folder("docs")
+        let drawerFolder = try folder("app/drawer")
+        let split = tab(
+            .split(axis: .vertical, ratio: 0.3, a: leaf(app), b: leaf(sub)), bottom: .some(nil),
+            right: .some(drawerFolder))
+        let scratch = workspace(app, tabs: [split, tab(leaf(app), name: "Logs")])
+        let feature = workspace(
+            checkout, name: "Repo: feature", configured: true,
+            worktree: Doc.Worktree(parentTitle: "Repo", parentFolder: app.path, name: "feature"),
+            tabs: [tab(leaf(checkout))])
+        let notes = workspace(
+            docs, name: "Notes",
+            tabs: [tab(leaf(docs), floats: [Doc.Float(name: "dev", pane: Doc.Terminal(cwd: docs.path, terminal: nil))])]
+        )
+        let views = [
+            LayoutViewMemory.Window(
+                frame: nil, sidebarDocked: false, activeWorkspace: scratch.key,
+                workspaces: [
+                    LayoutViewMemory.Workspace(
+                        key: scratch.key, activeTab: 0,
+                        tabs: [
+                            LayoutViewMemory.Tab(focusedPane: 1, bottomDrawerOpen: true, rightDrawerOpen: false),
+                            LayoutViewMemory.Tab(focusedPane: 0, bottomDrawerOpen: false, rightDrawerOpen: false),
+                        ]),
+                    LayoutViewMemory.Workspace(
+                        key: feature.key, activeTab: 0,
+                        tabs: [LayoutViewMemory.Tab(focusedPane: 0, bottomDrawerOpen: false, rightDrawerOpen: false)]),
+                ]),
+            LayoutViewMemory.Window(
+                frame: nil, sidebarDocked: true, activeWorkspace: notes.key,
+                workspaces: [
+                    LayoutViewMemory.Workspace(
+                        key: notes.key, activeTab: 0,
+                        tabs: [LayoutViewMemory.Tab(focusedPane: 0, bottomDrawerOpen: false, rightDrawerOpen: false)])
+                ]),
+        ]
+        let d = makeDelegate(views: views)
+
+        await restore(try Doc(workspaces: [scratch, feature, notes]).encoded(), in: d)
+
+        let windows = d.windowsForTesting
+        XCTAssertEqual(windows.count, 2)
+        let shellsReportNoFolder = Doc.Workspace(
+            key: scratch.key, folder: scratch.folder, host: nil, configured: false, name: nil, pinnedName: nil,
+            worktree: nil,
+            tabs: [
+                tab(split.panes, bottom: .some(nil), right: .some(nil)), scratch.tabs[1],
+            ])
+        XCTAssertEqual(
+            windows.map(captured), [[shellsReportNoFolder, feature], [notes]],
+            "the restored layout differs from the saved one")
+        XCTAssertEqual(windows.map { $0.layoutView().workspaces }, views.map(\.workspaces))
+        XCTAssertEqual(windows.map { $0.layoutView().sidebarDocked }, [false, true])
+        XCTAssertEqual(windows.map { $0.layoutView().activeWorkspace }, [scratch.key, notes.key])
+
+        let first = try XCTUnwrap(windows.first)
+        let shown = try XCTUnwrap(first.controllerForTesting(tab: XCTUnwrap(first.tabOrderForTesting.first)))
+        XCTAssertNotNil(shown.bottomDrawerPanelForTesting?.superview, "the open drawer is not on screen")
+        let folders = spawned.prefix(4).compactMap { $0.lastConfig?.workingDirectory?.standardizedFileURL }
+        XCTAssertEqual(
+            folders.sorted { $0.path < $1.path }, [app, drawerFolder, sub, sub],
+            "a pane, the right drawer's saved folder, or the bottom drawer's fallback to the focused pane's folder")
+        XCTAssertTrue(spawned.allSatisfy { $0.lastConfig?.command == nil }, "a restored pane reran a program")
+    }
+
+    func test_aDamagedDocumentOpensOneFreshWindow() async throws {
+        let d = makeDelegate()
+
+        await restore(Data("{\"schema\":1,\"workspaces\":[{\"key\":".utf8), in: d)
+
+        XCTAssertEqual(d.windowsForTesting.count, 1)
+        let workspaces = try captured(XCTUnwrap(d.windowsForTesting.first))
+        XCTAssertEqual(workspaces.count, 1)
+        XCTAssertEqual(workspaces.first?.tabs.count, 1)
+    }
+
+    func test_anEmptyLayoutOpensOneFreshWindow() async throws {
+        let d = makeDelegate()
+
+        await restore(try Doc(workspaces: []).encoded(), in: d)
+
+        XCTAssertEqual(d.windowsForTesting.count, 1)
+    }
+
+    func test_anUnreachableServerOpensOneFreshWindow() async {
+        let d = makeDelegate()
+
+        d.restoreLayoutForTesting(load: { throw CocoaError(.fileReadNoPermission) }, budget: 10)
+        await eventually("the fresh window") { !d.windowsForTesting.isEmpty }
+
+        XCTAssertEqual(d.windowsForTesting.count, 1)
+    }
+
+    func test_aLoadSlowerThanTheBudget_opensAFreshWindow_thenStillRestoresBesideIt() async throws {
+        let docs = try folder("docs")
+        let notes = workspace(docs, name: "Notes", tabs: [tab(leaf(docs))])
+        let data = try Doc(workspaces: [notes]).encoded()
+        let d = makeDelegate()
+
+        d.restoreLayoutForTesting(
+            load: {
+                try await Task.sleep(nanoseconds: 500_000_000)
+                return data
+            }, budget: 0.05)
+        await eventually("the fresh window") { d.windowsForTesting.count == 1 }
+        XCTAssertNotEqual(d.windowsForTesting.first.map(captured), [notes], "the fresh window waited for the layout")
+
+        await eventually("the late layout's window") { d.windowsForTesting.count == 2 }
+        XCTAssertEqual(d.windowsForTesting.last.map(captured), [notes])
+    }
+
+    func test_workspacesTheViewStateMissesJoinTheLastWindow_andHostsAreSkipped() throws {
+        let a = workspace(try folder("a"), tabs: [tab(leaf(nil))])
+        let b = workspace(try folder("b"), tabs: [tab(leaf(nil))])
+        let host = Doc.Workspace(
+            key: UUID(), folder: "/", host: "box", configured: false, name: nil, pinnedName: nil, worktree: nil,
+            tabs: [tab(leaf(nil))])
+        let views = [
+            LayoutViewMemory.Window(
+                frame: nil, sidebarDocked: true, activeWorkspace: nil,
+                workspaces: [LayoutViewMemory.Workspace(key: UUID(), activeTab: 0, tabs: [])]),
+            LayoutViewMemory.Window(
+                frame: nil, sidebarDocked: false, activeWorkspace: a.key,
+                workspaces: [LayoutViewMemory.Workspace(key: a.key, activeTab: 0, tabs: [])]),
+        ]
+
+        let restore = LayoutRestore(document: Doc(workspaces: [host, a, b]), views: views, configs: [])
+
+        XCTAssertEqual(restore.windows.count, 1)
+        XCTAssertEqual(restore.windows.first?.workspaces.map(\.layout), [a, b])
+        XCTAssertEqual(restore.windows.first?.sidebarDocked, false)
+    }
+}

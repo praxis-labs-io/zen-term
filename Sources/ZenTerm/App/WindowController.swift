@@ -480,7 +480,7 @@ final class WindowController: NSObject {
 
     init(
         contentRect: NSRect, initialCWD: URL?, firstTaskWindow: TimeInterval = FirstTaskDelivery.readinessWindow,
-        terminalServer: TerminalServer? = nil
+        terminalServer: TerminalServer? = nil, sidebarDocked: Bool? = nil
     ) {
         firstTasks = FirstTaskDelivery(readinessWindow: firstTaskWindow)
         self.terminalServer = terminalServer
@@ -524,7 +524,7 @@ final class WindowController: NSObject {
             onPalette: { onPalette() }, onSettings: { onSettings() }, onToggle: { onToggleSidebar() },
             onActivate: { onActivateRow($0) }, onNewWorktree: { onNewWorktree($0) },
             onRenameWorkspace: { onRenameWorkspace($0) }, onCloseWorkspace: { onCloseWorkspace($0) },
-            onAdd: { onNewWorkspace() })
+            onAdd: { onNewWorkspace() }, docked: sidebarDocked)
         super.init()
         nextTabID = 2
 
@@ -962,13 +962,14 @@ final class WindowController: NSObject {
 
     private func makeController(
         cwd: URL?, id: TabID, in workspace: WorkspaceController, command: PaneProgram? = nil,
-        config ws: Workspace? = nil, tab index: Int = 0
+        config ws: Workspace? = nil, tab index: Int = 0, restoring layout: LayoutDocument.Pane? = nil,
+        focusedPane: Int = 0
     ) -> TabController {
-        let tab = ws?.tabs[index]
+        let tab = ws.flatMap { index < $0.tabs.count ? $0.tabs[index] : nil }
         let mainCommand = command ?? tab?.main.flatMap { $0 == "shell" ? nil : PaneProgram(command: $0) }
         let c = TabController(
-            initialCWD: cwd, initialCommand: mainCommand, env: ws?.env ?? [:],
-            backingScale: window.backingScaleFactor,
+            initialCWD: cwd, initialCommand: mainCommand, env: ws?.env ?? [:], restoring: layout,
+            focusedPane: focusedPane, backingScale: window.backingScaleFactor,
             isToolFloatOpen: { [weak self] in self?.floats.isOpen ?? false },
             startSurface: surfaceStart(over: workspace.connection, labels: serverLabels(tab: id, in: workspace.id)))
         c.rightDrawerCommand = tab?.right
@@ -1115,6 +1116,7 @@ final class WindowController: NSObject {
             canvasHost.addSubview(canvas, positioned: .above, relativeTo: outgoing)
         }
         mountedCanvas = canvas
+        onLayoutChanged?()
         restoreFocusToActive()
         renderDock()
         tabBarHeight?.constant = tabBarBand
@@ -3182,11 +3184,9 @@ final class WindowController: NSObject {
     ) -> WorkspaceController {
         Log.info("workspace opened", category: .workspace)
         let tabs = (0..<(config?.tabs.count ?? 1)).map { _ in mintTabID() }
-        let group = config.map { _ in (origin?.parent.path ?? folder).standardizedFileURL.path }
-        let seat = group.flatMap { group in workspaces.first { WorkspaceOrder.groupFolder(of: $0) == group }?.seat }
         let workspace = WorkspaceController(
             id: mintWorkspaceID(), isConfigured: config != nil, name: name, folder: folder, firstTab: tabs[0],
-            origin: origin, seat: seat)
+            origin: origin, seat: groupSeat(config: config, origin: origin, folder: folder))
         workspaces.append(workspace)
         for (index, tab) in tabs.enumerated() {
             if index > 0 { workspace.append(tab) }
@@ -3195,6 +3195,66 @@ final class WindowController: NSObject {
         if let config { workspace.select(tabs[config.focus.tab]) }
         renderTabBar()
         return workspace
+    }
+
+    private func groupSeat(config: Workspace?, origin: WorktreeOrigin?, folder: URL) -> Int? {
+        let group = config.map { _ in (origin?.parent.path ?? folder).standardizedFileURL.path }
+        return group.flatMap { group in workspaces.first { WorkspaceOrder.groupFolder(of: $0) == group }?.seat }
+    }
+
+    // Before `mountAndStart`, so the first workspace it replaces has started nothing.
+    func restore(_ restored: [LayoutRestore.RestoredWorkspace], active: Int) {
+        let blank = workspaces
+        let opened = restored.map(restoreWorkspace)
+        guard !opened.isEmpty else { return }
+        workspaces.removeAll { workspace in blank.contains { $0 === workspace } }
+        for workspace in blank { workspace.shutdown() }
+        selection = .workspace(opened[min(max(active, 0), opened.count - 1)])
+        renderTabBar()
+    }
+
+    private func restoreWorkspace(_ restored: LayoutRestore.RestoredWorkspace) -> WorkspaceController {
+        let layout = restored.layout
+        let tabs = layout.tabs.map { _ in mintTabID() }
+        let workspace = WorkspaceController(
+            id: mintWorkspaceID(), isConfigured: restored.config != nil, name: layout.name, folder: restored.folder,
+            firstTab: tabs[0], origin: restored.origin,
+            seat: groupSeat(config: restored.config, origin: restored.origin, folder: restored.folder), key: layout.key)
+        workspace.pinnedName = layout.pinnedName
+        workspaces.append(workspace)
+        let views = restored.view?.tabs ?? []
+        for (index, id) in tabs.enumerated() {
+            if index > 0 { workspace.append(id) }
+            let tab = layout.tabs[index]
+            let view = index < views.count ? views[index] : nil
+            let c = makeController(
+                cwd: restored.folder, id: id, in: workspace, config: restored.config, tab: index, restoring: tab.panes,
+                focusedPane: view?.focusedPane ?? 0)
+            c.pinnedTitle = tab.name
+            workspace.setController(c, for: id)
+            wire(c, id: id)
+            c.start()
+            c.restoreDrawers(tab.drawers, view: view)
+            for float in tab.floats {
+                let token = c.openFloatPane(
+                    running: nil, cwd: float.pane.cwd.map { URL(fileURLWithPath: $0) }, in: floatArea.frame.size)
+                c.updateRecord(pane: token) { $0.name = float.name }
+            }
+            layOutUnmounted(c)
+        }
+        workspace.select(tabs[min(max(restored.view?.activeTab ?? 0, 0), tabs.count - 1)])
+        return workspace
+    }
+
+    func layoutView() -> LayoutViewMemory.Window {
+        LayoutViewMemory.Window(
+            frame: preFillFrame ?? window.frame, sidebarDocked: sidebar.isDocked, activeWorkspace: activeWorkspace?.key,
+            workspaces: workspaces.filter { !$0.tabIDs.isEmpty }.map { workspace in
+                LayoutViewMemory.Workspace(
+                    key: workspace.key,
+                    activeTab: workspace.activeID.flatMap { workspace.tabIDs.firstIndex(of: $0) } ?? 0,
+                    tabs: workspace.tabIDs.compactMap { workspace.controller($0)?.layoutView })
+            })
     }
 
     func handle(_ chord: KeyInterceptor.ReservedChord) {
@@ -3432,6 +3492,7 @@ final class WindowController: NSObject {
 
     private func toggleSidebar() {
         Log.info("sidebar toggled", category: .workspace)
+        defer { onLayoutChanged?() }
         if sidebar.hasFocus { restoreFocusToActive() }
         keepAwakeMenu?.close()
         guard canDockSidebar else {
