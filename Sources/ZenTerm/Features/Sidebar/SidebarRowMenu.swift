@@ -9,19 +9,6 @@ final class SidebarRowMenu {
     }
 
     private static let rowHeight: CGFloat = ChromeMetrics.Height.control
-    private static let separatorHeight: CGFloat = ChromeMetrics.Spacing.s6
-
-    private static func separator() -> NSView {
-        let row = NSView()
-        let line = Divider()
-        row.addSubview(line)
-        NSLayoutConstraint.activate([
-            line.leadingAnchor.constraint(equalTo: row.leadingAnchor),
-            line.trailingAnchor.constraint(equalTo: row.trailingAnchor),
-            line.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-        ])
-        return row
-    }
 
     private static func content(_ item: Item) -> ListRow.Content {
         let shortcut = item.action.map { CommandCatalog.spec(for: $0).shortcut } ?? ""
@@ -47,7 +34,7 @@ final class SidebarRowMenu {
         popover.onSelfClose = { [weak self] in self?.close() }
         var rows: [ListPopover.Row] = []
         for (index, group) in groups.enumerated() {
-            if index > 0 { rows.append(ListPopover.Row(view: Self.separator(), height: Self.separatorHeight)) }
+            if index > 0 { rows.append(.separator()) }
             let views = group.map { item in
                 ListRow(Self.content(item)) { [weak self] in
                     self?.close()

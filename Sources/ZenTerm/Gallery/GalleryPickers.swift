@@ -139,14 +139,33 @@
             let checkbox = CheckboxDropdown(title: "3 of 5 shown", items: checkboxItems()) { _ in }
             let focusedCheckbox = CheckboxDropdown(title: "3 of 5 shown", items: checkboxItems()) { _ in }
             focusedCheckbox.forceFocusForGallery()
+            let lead = { (worktree: String?) -> CollapsedSidebarLead in
+                let lead = CollapsedSidebarLead()
+                lead.setWorkspaceName("zen-term", worktree: worktree)
+                lead.setItems(
+                    rows: [
+                        SidebarRowItem(
+                            id: .ghost("zen-term"), variant: .leading(.workspace), name: "zen-term", detail: nil,
+                            number: 1, isActive: true, makesWorktrees: true),
+                        SidebarRowItem(
+                            id: .ghost("polish-pass"), variant: .nested(.workspaceWorktree), name: "polish-pass",
+                            detail: nil, number: 2, isActive: false, makesWorktrees: false),
+                    ], hosts: [])
+                lead.widthAnchor.constraint(equalToConstant: lead.contentWidth).isActive = true
+                return lead
+            }
+            let hoveredLead = lead(nil)
+            hoveredLead.setHovered(true)
             return GallerySection(
-                title: "Dropdown and CheckboxDropdown",
+                title: "Dropdown, CheckboxDropdown and the plain anchor",
                 rows: [
                     GallerySection.Row(label: "Dropdown rest", samples: [sized(plain)]),
                     GallerySection.Row(label: "Dropdown swatch", samples: [sized(swatch)]),
                     GallerySection.Row(label: "Dropdown focused", samples: [sized(focused)]),
                     GallerySection.Row(label: "Checkbox rest", samples: [sized(checkbox)]),
                     GallerySection.Row(label: "Checkbox focused", samples: [sized(focusedCheckbox)]),
+                    GallerySection.Row(label: "Plain anchor", samples: [lead(nil), lead("polish-pass")]),
+                    GallerySection.Row(label: "Plain anchor hover", samples: [hoveredLead]),
                 ])
         }
 

@@ -60,7 +60,8 @@ final class SidebarView: NSView, ThemeReapplying {
     private var hoverCovers = 0
     private weak var hoverExempt: NSView?
     let rowMenu = SidebarRowMenu()
-    private let hostsCaption = SectionCaption("Remote Hosts")
+    static let hostsTitle = "Remote Hosts"
+    private let hostsCaption = SectionCaption(hostsTitle)
     private let hostStack = NSStackView()
     private var hostRows: [String: NavRow] = [:]
     private var hostNumbers: [String: Int] = [:]

@@ -25,8 +25,6 @@ final class Dropdown: PopoverPicker {
     private var titleAfterSwatch = NSLayoutConstraint()
     private var rowViews: [(index: Int, row: ListRow)] = []
 
-    private static let headerHeight: CGFloat = ChromeMetrics.Height.xs
-
     var itemsForTesting: [DropdownItem] { items }
     var highlightedRowForTesting: NSView? { highlightedRow() }
     var rowViewsForTesting: [ListRow] { rowViews.map(\.row) }
@@ -113,7 +111,7 @@ final class Dropdown: PopoverPicker {
         for index in visible {
             let item = items[index]
             if query.isEmpty, let group = item.group, group != previousGroup {
-                lines.append(ListPopover.Row(view: Self.groupHeaderView(group), height: Self.headerHeight))
+                lines.append(.header(group))
             }
             previousGroup = item.group
             let content = ListRow.Content(
@@ -125,17 +123,5 @@ final class Dropdown: PopoverPicker {
             lines.append(ListPopover.Row(view: row, height: Self.rowHeight))
         }
         return lines
-    }
-
-    private static func groupHeaderView(_ text: String) -> NSView {
-        let label = SectionCaption(text)
-        let host = NSView()
-        host.translatesAutoresizingMaskIntoConstraints = false
-        host.addSubview(label)
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: ChromeMetrics.Spacing.controlInset),
-            label.centerYAnchor.constraint(equalTo: host.centerYAnchor),
-        ])
-        return host
     }
 }
