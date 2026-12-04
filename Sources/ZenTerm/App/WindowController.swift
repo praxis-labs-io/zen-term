@@ -3437,8 +3437,6 @@ final class WindowController: NSObject {
 
     var tabCount: Int { allTabIDs.count }
 
-    var holdsSessions: Bool { !allTabIDs.isEmpty || !floats.allSurfaces.isEmpty }
-
     func selectTab(_ id: TabID) { reveal(id) }
 
     func clearActiveTabNotification() {
@@ -3447,10 +3445,12 @@ final class WindowController: NSObject {
     }
 
     func presentQuitConfirm(
-        tabCount: Int, windowCount: Int, onQuit: @escaping () -> Void, onCancel: @escaping () -> Void
+        tabCount: Int, windowCount: Int, naming names: [String], onQuit: @escaping () -> Void,
+        onCancel: @escaping () -> Void
     ) {
         presentConfirm(
-            CloseWarning.quit(tabCount: tabCount, windowCount: windowCount), onConfirm: onQuit, onCancel: onCancel)
+            CloseWarning.quit(tabCount: tabCount, windowCount: windowCount, naming: names),
+            onConfirm: onQuit, onCancel: onCancel)
     }
 
     private func requestClosePane() {
@@ -3639,7 +3639,7 @@ final class WindowController: NSObject {
         ) { [weak self] in self?.window.close() }
     }
 
-    private var windowIsRunning: Bool {
+    var windowIsRunning: Bool {
         workspaces.contains(where: isRunning(workspace:)) || floats.hasBusy
     }
 
@@ -3667,7 +3667,7 @@ final class WindowController: NSObject {
             ?? (pane.surface.title.isEmpty ? "pane \(pane.token)" : pane.surface.title)
     }
 
-    private func runningNamesInWindow() -> [String] {
+    func runningNamesInWindow() -> [String] {
         let named: [String]
         if workspaces.count > 1 {
             named = workspaces.filter(isRunning(workspace:)).map(\.name)

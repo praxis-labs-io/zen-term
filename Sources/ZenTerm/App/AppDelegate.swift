@@ -445,7 +445,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return .terminateLater
         }
-        guard windows.contains(where: \.holdsSessions) else {
+        guard windows.contains(where: \.windowIsRunning) else {
             tearDownAllWindows {
                 self.worktreeRemovals.whenIdle { NSApp.reply(toApplicationShouldTerminate: true) }
             }
@@ -455,7 +455,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quitConfirmPending = true
         let tabCount = windows.reduce(0) { $0 + $1.tabCount }
         key.presentQuitConfirm(
-            tabCount: tabCount, windowCount: windows.count,
+            tabCount: tabCount, windowCount: windows.count, naming: windows.flatMap { $0.runningNamesInWindow() },
             onQuit: { [weak self] in
                 guard let self else {
                     NSApp.reply(toApplicationShouldTerminate: true)

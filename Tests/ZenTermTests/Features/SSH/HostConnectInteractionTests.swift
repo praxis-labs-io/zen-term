@@ -824,11 +824,13 @@ final class HostConnectInteractionTests: WindowTestCase {
         delegate.addWindowForTesting()
         let c = try XCTUnwrap(delegate.windowsForTesting.first)
         controllers.append(c)
-        _ = try connect(c)
+        let (_, login) = try connect(c)
         fake.connect()
         c.activateWorkspaceForTesting(c.workspaceIDsForTesting[0])
         c.handle(.closeTab)
-        XCTAssertTrue(quitAsks(in: delegate, c), "precondition: a connected host's tab is something to close")
+        login.isBusy = true
+        XCTAssertTrue(quitAsks(in: delegate, c), "precondition: a busy host tab is something to warn about")
+        login.isBusy = false
 
         c.handle(.closeWorkspace)
 
