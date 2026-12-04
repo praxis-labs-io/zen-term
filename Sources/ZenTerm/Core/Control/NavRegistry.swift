@@ -8,6 +8,9 @@ final class NavRegistry {
     // Per flavor: a relaunch serves the socket paths that a surviving shell's old `$ZEN_PANE` still reaches.
     static func highestIssuedTokenKey(flavor: String) -> String { "HighestIssuedPaneToken.\(flavor)" }
 
+    // Only the flavor path's holder records: a pid-path instance's tokens die with its socket, and one writer cannot race.
+    var recordsIssuedTokens = false
+
     private let defaults: UserDefaults?
     private let highestIssuedTokenKey: String
     private var nextToken: Int
@@ -25,7 +28,7 @@ final class NavRegistry {
     func mintToken() -> Int {
         let token = nextToken
         nextToken += 1
-        if let defaults, token > defaults.integer(forKey: highestIssuedTokenKey) {
+        if recordsIssuedTokens, let defaults, token > defaults.integer(forKey: highestIssuedTokenKey) {
             defaults.set(token, forKey: highestIssuedTokenKey)
         }
         return token

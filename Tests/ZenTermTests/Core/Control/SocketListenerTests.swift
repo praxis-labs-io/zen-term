@@ -136,6 +136,8 @@ final class SocketListenerTests: XCTestCase {
         let second = makeStableListener(in: dir)
         XCTAssertTrue(second.start())
         XCTAssertEqual(second.path, "\(dir)/test.\(getpid()).sock")
+        XCTAssertTrue(first.holdsFlavorPath)
+        XCTAssertFalse(second.holdsFlavorPath)
         second.stop()
 
         XCTAssertTrue(answers(stable), "the second instance took or removed the live socket")

@@ -143,6 +143,8 @@ final class SocketListener {
     private var ownedFile: FileID?
     private var flavorLock: Int32?
 
+    var holdsFlavorPath: Bool { flavorLock != nil }
+
     init(
         prefix: String, placement: Placement = .standard, name: String, category: LogCategory,
         ownerUID: uid_t = geteuid(), accept: @escaping (Int32) -> Void

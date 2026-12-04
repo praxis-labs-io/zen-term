@@ -119,6 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let control = ControlServer { responder.respond(to: $0, hangup: $1, reply: $2) }
         control.start()
         controlSocket = control
+        NavRegistry.shared.recordsIssuedTokens = socket.holdsFlavorPath || control.holdsFlavorPath
 
         newWindow(initialCWD: nil, atLaunch: true)
         reportBackendShadow()

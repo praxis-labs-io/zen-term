@@ -36,6 +36,8 @@ final class ControlServer {
 
     func start() { listener?.start() }
 
+    var holdsFlavorPath: Bool { listener?.holdsFlavorPath ?? false }
+
     func stop() { listener?.stop() }
 
     private func acceptOne(_ conn: Int32) {
