@@ -439,7 +439,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let key = keyController() else {
+        guard let key = controlTarget() else {
             worktreeRemovals.whenIdle {
                 self.drainSessionSweeps { NSApp.reply(toApplicationShouldTerminate: true) }
             }
@@ -454,8 +454,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if quitConfirmPending { return .terminateCancel }
         quitConfirmPending = true
         let tabCount = windows.reduce(0) { $0 + $1.tabCount }
+        key.window.makeKeyAndOrderFront(nil)
         key.presentQuitConfirm(
-            tabCount: tabCount, windowCount: windows.count, naming: windows.flatMap { $0.runningNamesInWindow() },
+            tabCount: tabCount, windowCount: windows.count,
+            naming: windows.count == 1 ? key.runningNamesInWindow() : [],
             onQuit: { [weak self] in
                 guard let self else {
                     NSApp.reply(toApplicationShouldTerminate: true)

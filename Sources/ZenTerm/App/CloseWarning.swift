@@ -52,14 +52,19 @@ enum CloseWarning {
     }
 
     static func quit(tabCount: Int, windowCount: Int, naming names: [String]) -> ConfirmPrompt {
+        let tabs = tabCount == 1 ? "1 tab" : "\(tabCount) tabs"
         let consequence: String
-        if windowCount > 1 {
-            consequence =
-                "Quitting will close \(tabCount) tabs in \(windowCount) windows and stop everything running in them"
-        } else if tabCount == 1 {
+        switch (windowCount > 1, tabCount) {
+        case (true, 0):
+            consequence = "Quitting will close \(windowCount) windows and stop everything running in them"
+        case (true, _):
+            consequence = "Quitting will close \(tabs) in \(windowCount) windows and stop everything running in them"
+        case (false, 0):
+            consequence = "Quitting will close the window and stop everything running in it"
+        case (false, 1):
             consequence = "Quitting will close your tab and stop everything running in it"
-        } else {
-            consequence = "Quitting will close all \(tabCount) tabs and stop everything running in them"
+        case (false, _):
+            consequence = "Quitting will close all \(tabs) and stop everything running in them"
         }
         return ConfirmPrompt(
             title: "Quit ZenTerm", body: .message(sentence(consequence, naming: names)), confirmLabel: "Quit",

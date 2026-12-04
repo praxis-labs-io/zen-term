@@ -107,4 +107,37 @@ final class QuitConfirmTests: WindowTestCase {
         try press(button: "Quit", in: c)
         XCTAssertTrue(spawned.allSatisfy { $0.terminated }, "Quit tears every shell down")
     }
+
+    func test_quitAcrossWindows_namesNothing_becauseEachWindowNamesOnlyWhatItHides() throws {
+        let (delegate, windows) = try twoWindows()
+        windows[0].handle(.toggleBottomDrawer)
+        let drawer = try XCTUnwrap(spawned.last)
+        windows[0].handle(.toggleBottomDrawer)
+        drawer.isBusy = true
+        let visible = try XCTUnwrap(windows[1].focusedSurfaceForTesting as? RecordingSurface)
+        visible.isBusy = true
+
+        XCTAssertEqual(delegate.applicationShouldTerminate(NSApp), .terminateLater)
+        defer { NSApp.reply(toApplicationShouldTerminate: false) }
+
+        let asking = try XCTUnwrap(windows.first { $0.isConfirmOpen })
+        XCTAssertTrue(
+            texts(in: asking).contains(
+                "Quitting will close 2 tabs in 2 windows and stop everything running in them."),
+            "a partial list would hide the other window's running pane")
+    }
+
+    func test_quitCopy_countsTabsAndWindowsInEveryCombination() {
+        func message(_ tabs: Int, _ windows: Int) -> String? {
+            guard case .message(let text) = CloseWarning.quit(tabCount: tabs, windowCount: windows, naming: []).body
+            else { return nil }
+            return text
+        }
+        XCTAssertEqual(message(1, 1), "Quitting will close your tab and stop everything running in it.")
+        XCTAssertEqual(message(3, 1), "Quitting will close all 3 tabs and stop everything running in them.")
+        XCTAssertEqual(message(0, 1), "Quitting will close the window and stop everything running in it.")
+        XCTAssertEqual(message(1, 2), "Quitting will close 1 tab in 2 windows and stop everything running in them.")
+        XCTAssertEqual(message(4, 2), "Quitting will close 4 tabs in 2 windows and stop everything running in them.")
+        XCTAssertEqual(message(0, 2), "Quitting will close 2 windows and stop everything running in them.")
+    }
 }

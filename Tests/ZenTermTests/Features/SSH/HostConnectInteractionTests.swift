@@ -819,7 +819,7 @@ final class HostConnectInteractionTests: WindowTestCase {
         return true
     }
 
-    func test_quittingWithNothingOpenButAConnectScreen_doesNotAsk() throws {
+    func test_quittingFromAnIdleConnectScreen_doesNotAsk_andTearsEveryWindowDown() throws {
         let delegate = AppDelegate()
         delegate.addWindowForTesting()
         let c = try XCTUnwrap(delegate.windowsForTesting.first)
@@ -835,7 +835,7 @@ final class HostConnectInteractionTests: WindowTestCase {
         c.handle(.closeWorkspace)
 
         XCTAssertNotNil(c.connectViewForTesting)
-        XCTAssertFalse(quitAsks(in: delegate, c), "with no tab anywhere there is nothing to warn about")
+        XCTAssertFalse(quitAsks(in: delegate, c), "an idle Connect screen is nothing to warn about")
         XCTAssertTrue(delegate.windowsForTesting.isEmpty, "quitting without asking still tears every window down")
     }
 
