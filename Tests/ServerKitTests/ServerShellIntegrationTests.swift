@@ -13,6 +13,7 @@ final class ServerShellIntegrationTests: ServerTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
+        try XCTSkipIf(TerminalKitResources.ghosttyResourcesPath == nil, "ghostty resources are not staged")
         folder = URL(fileURLWithPath: "/tmp/zsi-\(UUID().uuidString.prefix(6).lowercased())")
         try FileManager.default.createDirectory(
             at: folder.appendingPathComponent("sub"), withIntermediateDirectories: true)
@@ -222,7 +223,7 @@ final class ServerShellIntegrationTests: ServerTestCase {
             exec sleep 100
             """
         let argv = ["/bin/sh", "-c", script]
-        let launch = ShellIntegrationLaunch(argv: argv)
+        let launch = ShellIntegrationLaunch(argv: argv, inherited: ProcessInfo.processInfo.environment)
         let terminal = try await connection.run(
             TerminalRunRequest(argv: launch.argv, environment: launch.environment, labels: ["owner": "zen-777-tests"]))
         let (_, grid) = try await attachedSurface(to: terminal)

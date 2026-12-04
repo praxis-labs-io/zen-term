@@ -3,12 +3,9 @@ import XCTest
 
 @testable import TerminalKit
 
-// Starts a stand-in for each shell in a real surface and checks the argv and environment libghostty gives it
-// against what ShellIntegrationLaunch builds, so a ghostty pin that changes the integration fails here.
-// libghostty reads the process environment once, at its first surface, so these tests cannot change it.
+// Holds ShellIntegrationLaunch to the argv and environment libghostty gives a stand-in for each shell.
 final class ShellIntegrationParityTests: XCTestCase {
-    // Not libghostty's integration: login(1), the stand-in's own shell, the surface itself, the binary's
-    // folder, and the terminal identity zen-server sets on its own.
+    // Set by login(1), the stand-in, the surface, the binary's folder, or zen-server's own terminal identity.
     private static let notIntegration: Set<String> = [
         "GHOSTTY_SURFACE_ID", "GHOSTTY_BIN_DIR", "PATH", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "SHLVL", "_",
         "PWD", "OLDPWD", "HOME", "SHELL", "USER", "LOGNAME", "__CF_USER_TEXT_ENCODING", "PARITY_OUT",
@@ -145,18 +142,31 @@ final class ShellIntegrationParityTests: XCTestCase {
         XCTAssertEqual(launch.environment["TERM"], "xterm-ghostty")
     }
 
-    func test_theValuesItReplacesAreKept() {
+    func test_theValuesItReplacesAreKept() throws {
+        let r = try XCTUnwrap(TerminalKitResources.ghosttyResourcesPath)
         let inherited = [
             "ZDOTDIR": "/z", "ENV": "/e", "XDG_DATA_DIRS": "/d", "MANPATH": "/m", "HISTFILE": "/h",
         ]
-        let zsh = ShellIntegrationLaunch(argv: ["zsh"], inherited: inherited, resources: "/r/ghostty")
+        let zsh = ShellIntegrationLaunch(argv: ["zsh"], inherited: inherited, resources: r)
         XCTAssertEqual(zsh.environment["GHOSTTY_ZSH_ZDOTDIR"], "/z")
-        XCTAssertEqual(zsh.environment["MANPATH"], "/m:/r/ghostty/../man")
-        let bash = ShellIntegrationLaunch(argv: ["bash"], inherited: inherited, resources: "/r/ghostty")
+        XCTAssertEqual(zsh.environment["MANPATH"], "/m:\(r)/../man")
+        let bash = ShellIntegrationLaunch(argv: ["bash"], inherited: inherited, resources: r)
         XCTAssertEqual(bash.environment["GHOSTTY_BASH_ENV"], "/e")
         XCTAssertNil(bash.environment["HISTFILE"])
-        let fish = ShellIntegrationLaunch(argv: ["fish"], inherited: inherited, resources: "/r/ghostty")
-        XCTAssertEqual(fish.environment["XDG_DATA_DIRS"], "/r/ghostty/shell-integration:/d:/r/ghostty/..")
+        let fish = ShellIntegrationLaunch(argv: ["fish"], inherited: inherited, resources: r)
+        XCTAssertEqual(fish.environment["XDG_DATA_DIRS"], "\(r)/shell-integration:/d:\(r)/..")
+    }
+
+    func test_aMissingIntegrationRunsTheShellUnchanged() {
+        for argv in [["zsh"], ["bash"], ["fish"], ["nu"]] {
+            let launch = ShellIntegrationLaunch(argv: argv, inherited: ["ZDOTDIR": "/z"], resources: "/missing/ghostty")
+            XCTAssertNil(launch.shell, "\(argv)")
+            XCTAssertEqual(launch.argv, argv)
+            XCTAssertNil(launch.environment["ZDOTDIR"])
+            XCTAssertNil(launch.environment["ENV"])
+            XCTAssertNil(launch.environment["GHOSTTY_SHELL_INTEGRATION_XDG_DIR"])
+            XCTAssertEqual(launch.environment["TERM"], "xterm-ghostty")
+        }
     }
 
     func test_anUnknownShellGetsOnlyTheTerminalEnvironment() throws {

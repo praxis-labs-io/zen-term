@@ -13,7 +13,7 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
     public let shell: Shell?
 
     /// `inherited` is the environment the program starts from before `environment` is applied.
-    public init(argv: [String], inherited: [String: String] = ProcessInfo.processInfo.environment) {
+    public init(argv: [String], inherited: [String: String]) {
         self.init(argv: argv, inherited: inherited, resources: TerminalKitResources.ghosttyResourcesPath)
     }
 
@@ -32,12 +32,15 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
         switch shell {
         case .zsh:
             if let old = inherited["ZDOTDIR"] { env["GHOSTTY_ZSH_ZDOTDIR"] = old }
+            guard Self.exists(integration + "/zsh") else { break }
             env["ZDOTDIR"] = integration + "/zsh"
             command = argv
         case .elvish, .fish:
+            guard Self.exists(integration) else { break }
             Self.prependDataDirectory(integration, to: &env)
             command = argv
         case .nushell:
+            guard Self.exists(integration) else { break }
             Self.prependDataDirectory(integration, to: &env)
             command = Self.nushellCommand(argv)
         case .bash:
@@ -126,6 +129,7 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
                 command.append(arg)
             }
         }
+        guard exists(integration + "/bash/ghostty.bash") else { return nil }
         if let old = inherited["ENV"] { env["GHOSTTY_BASH_ENV"] = old }
         env["ENV"] = integration + "/bash/ghostty.bash"
         env["GHOSTTY_BASH_INJECT"] = inject
@@ -135,6 +139,10 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
             env["GHOSTTY_BASH_UNEXPORT_HISTFILE"] = "1"
         }
         return command
+    }
+
+    private static func exists(_ path: String) -> Bool {
+        FileManager.default.fileExists(atPath: path)
     }
 
     private static func isShortOptionWithC(_ arg: String) -> Bool {
