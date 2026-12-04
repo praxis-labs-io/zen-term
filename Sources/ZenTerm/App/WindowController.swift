@@ -3643,6 +3643,11 @@ final class WindowController: NSObject {
         workspaces.contains(where: isRunning(workspace:)) || floats.hasBusy
     }
 
+    // A host pane never reports busy, so quit counts each host workspace with a tab as running.
+    var connectedHostNames: [String] {
+        workspaces.filter { $0.host != nil && !$0.tabIDs.isEmpty }.map(\.name)
+    }
+
     private func isRunning(tab id: TabID) -> Bool {
         controller(id)?.allSurfaces.contains(where: \.isBusy) == true || floats.hasBusyInScope(id)
             || holdsAwaitingLogin(tab: id)

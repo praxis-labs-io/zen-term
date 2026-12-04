@@ -819,6 +819,20 @@ final class HostConnectInteractionTests: WindowTestCase {
         return true
     }
 
+    func test_quittingWithAConnectedHostTab_asks_becauseItsRemoteWorkCannotBeSeen() throws {
+        let delegate = AppDelegate()
+        delegate.addWindowForTesting()
+        let c = try XCTUnwrap(delegate.windowsForTesting.first)
+        controllers.append(c)
+        let (_, login) = try connect(c)
+        fake.connect()
+        c.activateWorkspaceForTesting(c.workspaceIDsForTesting[0])
+        c.handle(.closeTab)
+        XCTAssertFalse(login.isBusy, "precondition: a host pane never reports busy")
+
+        XCTAssertTrue(quitAsks(in: delegate, c), "quitting ends the remote session, whatever runs in it")
+    }
+
     func test_quittingFromAnIdleConnectScreen_doesNotAsk_andTearsEveryWindowDown() throws {
         let delegate = AppDelegate()
         delegate.addWindowForTesting()

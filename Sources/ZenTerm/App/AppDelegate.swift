@@ -445,7 +445,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return .terminateLater
         }
-        guard windows.contains(where: \.windowIsRunning) else {
+        guard windows.contains(where: { $0.windowIsRunning || !$0.connectedHostNames.isEmpty }) else {
             tearDownAllWindows {
                 self.worktreeRemovals.whenIdle { NSApp.reply(toApplicationShouldTerminate: true) }
             }
@@ -457,7 +457,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         key.window.makeKeyAndOrderFront(nil)
         key.presentQuitConfirm(
             tabCount: tabCount, windowCount: windows.count,
-            naming: windows.count == 1 ? key.runningNamesInWindow() : [],
+            naming: windows.count == 1 ? quitNames(in: key) : [],
             onQuit: { [weak self] in
                 guard let self else {
                     NSApp.reply(toApplicationShouldTerminate: true)
@@ -473,6 +473,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSApp.reply(toApplicationShouldTerminate: false)
             })
         return .terminateLater
+    }
+
+    private func quitNames(in window: WindowController) -> [String] {
+        let running = window.runningNamesInWindow()
+        return running + window.connectedHostNames.filter { !running.contains($0) }
     }
 
     #if DEBUG
