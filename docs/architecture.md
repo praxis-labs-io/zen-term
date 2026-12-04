@@ -72,7 +72,7 @@ TerminalKit          the ONLY target that may import GhosttyKit
   TabKit             pure leaf used by ZenTerm: imports nothing
   AppLog             Foundation + os leaf used by TerminalKit and ZenTerm
   ControlProtocol    Foundation leaf: the control socket's wire types, used by ZenTerm and zen
-  ServerKit          Foundation leaf: the zen-server client, with no caller yet
+  ServerKit          Foundation leaf: the zen-server client, used by TerminalKit
   AgentSetup         Foundation + CryptoKit leaf: the zen skills, agent integrations and their installers, used by ZenTerm and zen
   zen                the control CLI: ControlProtocol + AgentSetup + swift-argument-parser, nothing else
 ```
@@ -1234,6 +1234,25 @@ terminals, never the protocol.
   shell `ZDOTDIR`, bash's `--posix` and `ENV`, or `XDG_DATA_DIRS`. Its paths point into the app
   bundle, so it is only for a terminal on this Mac. `ShellIntegrationParityTests` holds it to
   what a real surface's shell receives.
+- **`TerminalServer` (TerminalKit) is the app's one connection.** `AppDelegate` makes it at
+  launch only when `session-persistence` is on, and never re-reads the key: off, no server
+  object exists and every surface starts as before.
+- **Local panes start through it, SSH host panes and tool floats never do.**
+  `WindowController.surfaceStart` hands shells, workspace programs, drawers, pane floats and
+  Scratch to `TerminalServer.start` with `zen.window`, `zen.workspace` and `zen.tab` labels.
+  It runs the terminal first, then starts the surface on the external backend and attaches,
+  so a server that cannot run it leaves the pane to start directly. The run request sends the
+  app's whole environment as `inherited`, with `ShellIntegrationLaunch`'s variables and the
+  pane's own over it, rebuilt on every request.
+- **Close ends a terminal, quit detaches it.** A terminated surface tells its
+  `ServerTerminalLink` through `ExternalTerminalIO.surfaceTerminated`, which kills the
+  terminal. Quit calls `TerminalServer.detachAll` before the window teardown, so the same
+  teardown detaches instead, and quit asks only while a surface the server does not serve
+  is open. A server shell is not the app's child, so `ShellSessionLedger` never records it.
+- **A dev build has a server of its own.** `ServerIdentity` derives the session from
+  `SocketFlavor`: the release app takes the default session, any other flavor a session of
+  its name. An app runs the server in its `Contents/Library/LoginItems`, a bare build its
+  worktree's `Server/zenterm-server`.
 - **Its tests run the ZenTerm Server build** (`Server/zenterm-server`, or the binary
   `ZENTERM_SERVER_PATH` names) and skip without one. Each test runs its own server, with
   its own `HC_SESSION`, state and config under `/tmp`.

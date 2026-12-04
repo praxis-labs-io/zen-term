@@ -27,6 +27,7 @@ let package = Package(
             dependencies: [
                 "GhosttyKit",
                 "AppLog",
+                "ServerKit",
             ],
             resources: [
                 .copy("Resources/ghostty-resources"),
@@ -144,7 +145,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ZenTermTests",
-            dependencies: ["ZenTerm", "TabKit", "ControlProtocol", "AgentSetup"],
+            dependencies: ["ZenTerm", "TabKit", "ControlProtocol", "AgentSetup", "ServerKit"],
             swiftSettings: mainThreadEnforced + [.defaultIsolation(MainActor.self)]
         ),
     ]

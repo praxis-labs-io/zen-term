@@ -6,6 +6,7 @@ public final class GhosttyExternalIO: @unchecked Sendable {
     private let lock = NSLock()
     private var surfacePtr: ghostty_surface_t?
     private weak var host: ExternalTerminalIO?
+    private var isEnded = false
 
     init(host: ExternalTerminalIO) {
         self.host = host
@@ -31,6 +32,17 @@ public final class GhosttyExternalIO: @unchecked Sendable {
         lock.lock()
         surfacePtr = nil
         lock.unlock()
+    }
+
+    func end() {
+        let ending: ExternalTerminalIO? = lock.withLock {
+            surfacePtr = nil
+            defer { isEnded = true }
+            return isEnded ? nil : host
+        }
+        guard let ending else { return }
+        if Thread.isMainThread { return ending.surfaceTerminated() }
+        DispatchQueue.main.async { ending.surfaceTerminated() }
     }
 
     func withCallbacks<T>(_ body: (UnsafePointer<ghostty_external_io_s>) -> T) -> T {

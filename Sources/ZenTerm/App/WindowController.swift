@@ -22,6 +22,7 @@ final class WindowController: NSObject {
     private let agents = AgentRoster()
     private let agentStates = AgentStateTracker()
     private let firstTasks: FirstTaskDelivery
+    private let terminalServer: TerminalServer?
     private let taskPickups = TaskPickups()
     private let taskMarks = TaskMarks()
     private(set) var launchedPaneExits = LaunchedPaneExits()
@@ -140,7 +141,11 @@ final class WindowController: NSObject {
             restoreFocus: { [weak self] in self?.focusActive() },
             currentTabID: { [weak self] in self?.activeWorkspace?.activeID },
             startShell: { [weak self] surface, id, launch in
-                Self.surfaceStart(over: self?.activeWorkspace?.connection)(surface, id, launch)
+                guard let self else { return surface.start(launch) }
+                let workspace = self.activeWorkspace
+                self.surfaceStart(
+                    over: workspace?.connection, labels: self.serverLabels(tab: workspace?.activeID, in: workspace?.id)
+                )(surface, id, launch)
             })
         controller.onStateChanged = { [weak self] in
             guard let self else { return }
@@ -468,9 +473,11 @@ final class WindowController: NSObject {
     }
 
     init(
-        contentRect: NSRect, initialCWD: URL?, firstTaskWindow: TimeInterval = FirstTaskDelivery.readinessWindow
+        contentRect: NSRect, initialCWD: URL?, firstTaskWindow: TimeInterval = FirstTaskDelivery.readinessWindow,
+        terminalServer: TerminalServer? = nil
     ) {
         firstTasks = FirstTaskDelivery(readinessWindow: firstTaskWindow)
+        self.terminalServer = terminalServer
         window = HostWindow(contentRect: contentRect)
         windowID = WindowController.nextWindowID
         WindowController.nextWindowID += 1
@@ -565,7 +572,7 @@ final class WindowController: NSObject {
         onRight = { [weak self] in self?.handle(.toggleRightDrawer) }
         onToolFloat = { [weak self] spec in self?.handle(.toggleToolFloat(spec.id)) }
 
-        firstWorkspace.setController(makeController(cwd: initialCWD), for: firstID)
+        firstWorkspace.setController(makeController(cwd: initialCWD, id: firstID, in: firstWorkspace), for: firstID)
 
         layoutContainer()
         yieldSidebarIfNarrow()
@@ -948,8 +955,8 @@ final class WindowController: NSObject {
     }
 
     private func makeController(
-        cwd: URL?, command: PaneProgram? = nil, config ws: Workspace? = nil, tab index: Int = 0,
-        connection: SSHConnection? = nil
+        cwd: URL?, id: TabID, in workspace: WorkspaceController, command: PaneProgram? = nil,
+        config ws: Workspace? = nil, tab index: Int = 0
     ) -> TabController {
         let tab = ws?.tabs[index]
         let mainCommand = command ?? tab?.main.flatMap { $0 == "shell" ? nil : PaneProgram(command: $0) }
@@ -957,18 +964,31 @@ final class WindowController: NSObject {
             initialCWD: cwd, initialCommand: mainCommand, env: ws?.env ?? [:],
             backingScale: window.backingScaleFactor,
             isToolFloatOpen: { [weak self] in self?.floats.isOpen ?? false },
-            startSurface: Self.surfaceStart(over: connection))
+            startSurface: surfaceStart(over: workspace.connection, labels: serverLabels(tab: id, in: workspace.id)))
         c.rightDrawerCommand = tab?.right
         c.bottomDrawerCommand = tab?.bottom
         c.pinnedTitle = tab?.name
         return c
     }
 
-    private static func surfaceStart(over connection: SSHConnection?) -> SurfaceStart {
-        guard let connection else { return startSurfaceNow }
-        return { [weak connection] surface, id, launch in
-            connection?.start(surface, id: id, env: launch.environment, backingScale: launch.backingScale)
+    private func surfaceStart(over connection: SSHConnection?, labels: [String: String]) -> SurfaceStart {
+        if let connection {
+            return { [weak connection] surface, id, launch in
+                connection?.start(surface, id: id, env: launch.environment, backingScale: launch.backingScale)
+            }
         }
+        guard let terminalServer else { return startSurfaceNow }
+        return { [weak terminalServer] surface, _, launch in
+            guard let terminalServer else { return surface.start(launch) }
+            terminalServer.start(surface, ShellLaunch.resolvingShell(launch), labels: labels)
+        }
+    }
+
+    private func serverLabels(tab: TabID?, in workspace: WorkspaceID?) -> [String: String] {
+        var labels = ["zen.window": String(windowID)]
+        labels["zen.workspace"] = workspace.map { String($0.raw) }
+        labels["zen.tab"] = tab.map { String($0.raw) }
+        return labels
     }
 
     private func mintTabID() -> TabID { defer { nextTabID += 1 }; return TabID(nextTabID) }
@@ -1350,7 +1370,7 @@ final class WindowController: NSObject {
         tab index: Int = 0
     ) {
         let c = makeController(
-            cwd: cwd, command: command, config: config, tab: index, connection: workspace.connection)
+            cwd: cwd, id: id, in: workspace, command: command, config: config, tab: index)
         workspace.setController(c, for: id)
         wire(c, id: id)
         c.start()
@@ -3443,7 +3463,11 @@ final class WindowController: NSObject {
 
     var tabCount: Int { allTabIDs.count }
 
-    var holdsSessions: Bool { !allTabIDs.isEmpty || !floats.allSurfaces.isEmpty }
+    // A served surface's program outlives the quit, so only a surface the server does not serve makes quit ask.
+    func holdsSessions(outside server: TerminalServer?) -> Bool {
+        guard let server else { return !allTabIDs.isEmpty || !floats.allSurfaces.isEmpty }
+        return allTerminalSurfaces.contains { !server.serves($0) }
+    }
 
     func selectTab(_ id: TabID) { reveal(id) }
 
@@ -3452,11 +3476,8 @@ final class WindowController: NSObject {
         AgentNotifier.shared.clear(windowID: windowID, tabID: id)
     }
 
-    func presentQuitConfirm(
-        tabCount: Int, windowCount: Int, onQuit: @escaping () -> Void, onCancel: @escaping () -> Void
-    ) {
-        presentConfirm(
-            CloseWarning.quit(tabCount: tabCount, windowCount: windowCount), onConfirm: onQuit, onCancel: onCancel)
+    func presentQuitConfirm(_ prompt: ConfirmPrompt, onQuit: @escaping () -> Void, onCancel: @escaping () -> Void) {
+        presentConfirm(prompt, onConfirm: onQuit, onCancel: onCancel)
     }
 
     private func requestClosePane() {
@@ -5014,7 +5035,7 @@ final class WindowController: NSObject {
         let workspace = WorkspaceController(
             id: mintWorkspaceID(), isConfigured: true, name: name, folder: folder, firstTab: id)
         workspaces.append(workspace)
-        let controller = makeController(cwd: folder)
+        let controller = makeController(cwd: folder, id: id, in: workspace)
         workspace.setController(controller, for: id)
         wire(controller, id: id)
         controller.start()

@@ -86,14 +86,18 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     public func startExternal(_ config: TerminalSurfaceConfig, host: ExternalTerminalIO) -> GhosttyExternalIO {
         precondition(!isStarted, "startExternal on a surface that already started")
         let io = GhosttyExternalIO(host: host)
-        externalIO = io
-        start(config)
+        begin(config, external: io)
         return io
     }
 
-    // Syncs focus and occlusion at birth: libghostty defaults a new surface to focused and visible.
     public func start(_ config: TerminalSurfaceConfig) {
+        begin(config, external: nil)
+    }
+
+    // Syncs focus and occlusion at birth: libghostty defaults a new surface to focused and visible.
+    private func begin(_ config: TerminalSurfaceConfig, external: GhosttyExternalIO?) {
         guard !isTerminated else { return }
+        externalIO = external
         var cfg = ghostty_surface_config_new()
         cfg.platform_tag = GHOSTTY_PLATFORM_MACOS
         cfg.platform = ghostty_platform_u(
@@ -395,6 +399,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     // Records sessions before the free, which closes the pty; the reap after it catches what SIGHUP missed.
     public func terminate() {
         isTerminated = true
+        defer { externalIO?.end() }
         SecureInput.shared.removeScoped(secureInputID)
         cancelShaderSettle()
         removeAppActiveObservers()
@@ -410,6 +415,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
 
     // Backstop for a release that skips `terminate()`; libghostty holds an unretained pointer to self.
     deinit {
+        defer { externalIO?.end() }
         SecureInput.shared.removeScoped(secureInputID)
         removeAppActiveObservers()
         if let surfacePtr {

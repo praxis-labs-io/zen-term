@@ -14,6 +14,7 @@ final class PTYByteSource: ExternalTerminalIO, @unchecked Sendable {
     private var wakeWrite: Int32 = -1
     private var readerStarted = false
     private let readerDone = DispatchSemaphore(value: 0)
+    private(set) var terminations = 0
 
     var feed: GhosttyExternalIO? {
         get {
@@ -27,6 +28,8 @@ final class PTYByteSource: ExternalTerminalIO, @unchecked Sendable {
             lock.unlock()
         }
     }
+
+    func surfaceTerminated() { terminations += 1 }
 
     init(script: String) throws {
         master = posix_openpt(O_RDWR | O_NOCTTY)
