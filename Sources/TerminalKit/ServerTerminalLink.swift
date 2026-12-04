@@ -1,7 +1,7 @@
 import Foundation
 import ServerKit
 
-// Joins one external-backend surface to its server terminal: keystrokes, replies, size, focus and display out, output in.
+// Joins an external-backend surface to its server terminal: input, size, focus and display out, output in.
 final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     let key: ObjectIdentifier
     weak var surface: GhosttySurface?
@@ -30,22 +30,20 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
 
     var size: (columns: Int, rows: Int)? { lock.withLock { lastSize } }
 
+    var display: ViewerDisplay? { lock.withLock { lastDisplay == ViewerDisplay() ? nil : lastDisplay } }
+
     func bind(_ attachment: ServerAttachment) -> Bool {
-        let held: (Data, (columns: Int, rows: Int)?, Bool?)? = lock.withLock {
-            guard !isEnded else { return nil }
+        lock.withLock {
+            guard !isEnded else { return false }
             self.attachment = attachment
+            if let lastSize { attachment.resize(columns: lastSize.columns, rows: lastSize.rows) }
             if lastDisplay != ViewerDisplay() { attachment.report(lastDisplay) }
-            defer {
-                unsent = Data()
-                lastFocus = nil
-            }
-            return (unsent, lastSize, lastFocus)
+            if let lastFocus { attachment.focus(lastFocus) }
+            if !unsent.isEmpty { attachment.write(unsent) }
+            unsent = Data()
+            lastFocus = nil
+            return true
         }
-        guard let (pending, size, focus) = held else { return false }
-        if let size { attachment.resize(columns: size.columns, rows: size.rows) }
-        if let focus { attachment.focus(focus) }
-        if !pending.isEmpty { attachment.write(pending) }
-        return true
     }
 
     @discardableResult

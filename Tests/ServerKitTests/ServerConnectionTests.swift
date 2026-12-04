@@ -166,6 +166,27 @@ final class ServerConnectionTests: ServerTestCase {
         XCTAssertEqual(answers, answers.sorted(), "the held lines arrived out of order: \(text)")
     }
 
+    func test_aFocusChangeWhileTheStreamIsDownReachesTheProgramOnceItReattaches() async throws {
+        let terminal = try await connection.run(
+            TerminalRunRequest(
+                argv: [
+                    "/bin/sh", "-c",
+                    "stty raw -echo; printf '\\033[?1004hREADY\\r\\n'; "
+                        + "while :; do printf 'GOT %s\\r\\n' \"$(head -c 3 | od -An -tx1 | tr -d ' \\n')\"; done",
+                ],
+                cwd: "/tmp", labels: ["owner": "zen-779-tests"], columns: 80, rows: 24))
+        let (attachment, log) = try await attach(terminal)
+        await eventually("READY") { log.text.contains("READY") }
+        attachment.focus(true)
+        await eventually("focus in") { log.text.contains("GOT 1b5b49") }
+
+        attachment.unbind()
+        attachment.focus(false)
+        XCTAssertEqual(try hc(["server", "restart"]), 0)
+
+        await eventually("focus out once the stream reattaches", timeout: 30) { log.text.contains("GOT 1b5b4f") }
+    }
+
     func test_aKeptTerminalKeepsItsAttachmentThroughALossAndReattachesToItsNewShell() async throws {
         let terminal = try await runProgram()
         XCTAssertEqual(try hc(["keep", terminal.address]), 0)
