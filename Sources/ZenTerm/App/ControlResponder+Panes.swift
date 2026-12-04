@@ -24,7 +24,7 @@ extension ControlResponder {
                 if let own = locate(paneNamed: name, startedBy: parent) {
                     return .success(PanePlace(window: own.window, tab: own.tab, pane: own.pane))
                 }
-                if let exit = latestExit(named: name, startedBy: parent) {
+                if let exit = launchedPaneExits.latestExit(named: name, startedBy: parent) {
                     return .failure(ControlError(.notFound, "Pane \(exit.token), named \(name), exited."))
                 }
             }
@@ -511,22 +511,15 @@ extension ControlResponder {
             })
     }
 
-    func launchedExit(of token: Int) -> LaunchedPaneExit? {
-        windows().lazy.compactMap { $0.launchedPaneExits.exit(of: token) }.first
-    }
+    func launchedExit(of token: Int) -> LaunchedPaneExit? { launchedPaneExits.exit(of: token) }
 
     private func launchedExit(of address: ControlAddress.Pane, for request: ControlRequest) -> LaunchedPaneExit? {
         switch address {
         case .token(let token): return launchedExit(of: token)
         case .name(let name):
-            if let parent = request.caller?.pane, let own = latestExit(named: name, startedBy: parent) { return own }
-            return windows().compactMap { $0.launchedPaneExits.latestExit(named: name) }.max { $0.token < $1.token }
+            let own = request.caller?.pane.flatMap { launchedPaneExits.latestExit(named: name, startedBy: $0) }
+            return own ?? launchedPaneExits.latestExit(named: name)
         }
-    }
-
-    private func latestExit(named name: String, startedBy parent: Int) -> LaunchedPaneExit? {
-        windows().compactMap { $0.launchedPaneExits.latestExit(named: name, startedBy: parent) }
-            .max { $0.token < $1.token }
     }
 
     static func exited(_ exit: LaunchedPaneExit) -> WaitResult {

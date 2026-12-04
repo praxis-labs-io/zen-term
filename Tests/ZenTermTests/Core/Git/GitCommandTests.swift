@@ -38,6 +38,7 @@ final class GitCommandTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
+        GitCommand.Bound.secondsOverrideForTesting = nil
         try? FileManager.default.removeItem(at: dir)
     }
 
@@ -101,5 +102,31 @@ final class GitCommandTests: XCTestCase {
         }
         let status = try GitCommand.run(["status", "--porcelain"], in: repo).get()
         XCTAssertEqual(status.split(separator: "\n").count, 1500, "every file was staged")
+    }
+
+    func test_run_stopsAGitThatNeverExits() throws {
+        let dir = try XCTUnwrap(dir)
+        try GitFixture.makeRepo(at: dir)
+        try GitFixture.makeGitHang(in: dir)
+        GitCommand.Bound.secondsOverrideForTesting = 0.5
+
+        let finished = expectation(description: "git status returns")
+        var result: Result<String, Error>?
+        DispatchQueue.global(qos: .userInitiated).async {
+            result = GitCommand.run(["status", "--porcelain"], in: dir)
+            finished.fulfill()
+        }
+        wait(for: [finished], timeout: 10)
+
+        guard case .failure(let error) = try XCTUnwrap(result) else {
+            return XCTFail("a git that never exits should fail")
+        }
+        XCTAssertEqual(error as? GitCommand.TimedOut, GitCommand.TimedOut(after: 0.5))
+        XCTAssertTrue(error.localizedDescription.hasPrefix("git timed out after"))
+    }
+
+    func test_timedOut_namesTheBound() {
+        XCTAssertEqual(GitCommand.TimedOut(after: 300).errorDescription, "git timed out after 5 minutes.")
+        XCTAssertEqual(GitCommand.TimedOut(after: 30).errorDescription, "git timed out after 30 seconds.")
     }
 }

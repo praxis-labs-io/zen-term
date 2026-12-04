@@ -27,14 +27,19 @@ final class SubprocessTests: XCTestCase {
         XCTAssertEqual(errno, ESRCH)
     }
 
-    func test_aGrandchildHoldingThePipesOpen_cannotOutlastTheTimeout() {
+    func test_aGrandchildHoldingThePipesOpen_cannotOutlastTheTimeout() throws {
+        let pidFile = dir.appendingPathComponent("grandchild")
         let started = Date()
 
-        let result = Subprocess.run(URL(fileURLWithPath: "/bin/sh"), ["-c", "/bin/sleep 5 &"], timeout: 0.3)
+        let result = Subprocess.run(
+            URL(fileURLWithPath: "/bin/sh"), ["-c", "/bin/sleep 5 & echo $! > '\(pidFile.path)'"], timeout: 0.3)
 
         XCTAssertLessThan(Date().timeIntervalSince(started), 2)
         guard case .failure(let error) = result else { return XCTFail("expected the run to time out") }
         XCTAssertTrue(error is Subprocess.TimedOut)
+        let pidText = try String(contentsOf: pidFile, encoding: .utf8)
+        let pid = try XCTUnwrap(Int32(pidText.trimmingCharacters(in: .whitespacesAndNewlines)))
+        waitUntil(kill(pid, 0) == -1, "the grandchild to be stopped with its parent", timeout: 1)
     }
 
     func test_aChildWithinItsTimeout_returnsItsOutput() throws {

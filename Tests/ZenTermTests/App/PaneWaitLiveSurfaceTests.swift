@@ -11,6 +11,7 @@ final class PaneWaitLiveSurfaceTests: WindowTestCase {
     private var controller: WindowController?
     private var surfaces: [GhosttySurface] = []
     private let waits = PaneWaits()
+    private let exits = LaunchedPaneExits()
     private let originalPresence = WindowController.isPresent
 
     override func setUpWithError() throws {
@@ -48,6 +49,7 @@ final class PaneWaitLiveSurfaceTests: WindowTestCase {
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
             initialCWD: FileManager.default.temporaryDirectory)
         c.paneWaits = waits
+        c.launchedPaneExits = exits
         c.mountAndStart()
         c.window.orderFront(nil)
         c.window.contentView?.layoutSubtreeIfNeeded()
@@ -73,7 +75,7 @@ final class PaneWaitLiveSurfaceTests: WindowTestCase {
         let answer = Answer()
         let responder = ControlResponder(
             windows: { [unowned self] in controller.map { [$0] } ?? [] }, keyWindow: { [unowned self] in controller },
-            paneWaits: waits)
+            paneWaits: waits, launchedPaneExits: exits)
         responder.respond(
             to: ControlRequest(
                 id: 1, cmd: .paneWait, args: ControlArgs(pane: .token(pane), output: output, timeout: 30))
@@ -85,7 +87,7 @@ final class PaneWaitLiveSurfaceTests: WindowTestCase {
         var reply: ControlReply?
         ControlResponder(
             windows: { [unowned self] in controller.map { [$0] } ?? [] }, keyWindow: { [unowned self] in controller },
-            paneWaits: waits
+            paneWaits: waits, launchedPaneExits: exits
         ).respond(to: ControlRequest(id: 2, cmd: cmd, args: args)) { reply = $0 }
         return try XCTUnwrap(reply, "\(cmd.rawValue) never answered")
     }

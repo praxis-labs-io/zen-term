@@ -13,6 +13,7 @@ struct ControlResponder {
     var runAction: (KeyInterceptor.ReservedChord) -> Void = { _ in }
     var paneWaits = PaneWaits()
     var paneDrafts = PaneDrafts()
+    var launchedPaneExits = LaunchedPaneExits()
     var keepAwake: KeepAwake?
     var interruptGroup: (pid_t) -> Bool = ControlResponder.interrupt(group:)
 

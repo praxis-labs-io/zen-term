@@ -12,6 +12,7 @@ final class FloatPaneTests: WindowTestCase {
     private var controllers: [WindowController] = []
     private var spawned: [RecordingSurface] = []
     private let originalPresence = WindowController.isPresent
+    private let exits = LaunchedPaneExits()
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -45,6 +46,7 @@ final class FloatPaneTests: WindowTestCase {
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
             initialCWD: FileManager.default.temporaryDirectory)
         c.appWindows = { [weak self] in self?.controllers ?? [] }
+        c.launchedPaneExits = exits
         c.mountAndStart()
         c.window.contentView?.layoutSubtreeIfNeeded()
         controllers.append(c)
@@ -52,7 +54,9 @@ final class FloatPaneTests: WindowTestCase {
     }
 
     private var responder: ControlResponder {
-        ControlResponder(windows: { [unowned self] in controllers }, keyWindow: { [unowned self] in controllers.first })
+        ControlResponder(
+            windows: { [unowned self] in controllers }, keyWindow: { [unowned self] in controllers.first },
+            launchedPaneExits: exits)
     }
 
     private func answer(_ cmd: ControlCommand, _ args: ControlArgs = ControlArgs(), from pane: Int? = nil) throws

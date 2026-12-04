@@ -25,7 +25,6 @@ final class WindowController: NSObject {
     private let terminalServer: TerminalServer?
     private let taskPickups = TaskPickups()
     private let taskMarks = TaskMarks()
-    private(set) var launchedPaneExits = LaunchedPaneExits()
     private static let commandCompletionThreshold: TimeInterval = 10
     private var nextTabID = 1
 
@@ -314,6 +313,7 @@ final class WindowController: NSObject {
     var worktreeRemovals = WorktreeRemovalTracker()
 
     var paneWaits = PaneWaits()
+    var launchedPaneExits = LaunchedPaneExits()
     var keepAwake: KeepAwake?
     var frameMemory: WindowFrameMemory?
     var updateFlow: UpdateFlow? {

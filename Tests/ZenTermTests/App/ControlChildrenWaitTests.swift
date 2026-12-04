@@ -12,6 +12,7 @@ final class ControlChildrenWaitTests: WindowTestCase {
     private var controllers: [WindowController] = []
     private var spawned: [RecordingSurface] = []
     private let waits = PaneWaits()
+    private let exits = LaunchedPaneExits()
     private let originalPresence = WindowController.isPresent
 
     override func setUpWithError() throws {
@@ -49,6 +50,7 @@ final class ControlChildrenWaitTests: WindowTestCase {
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
             initialCWD: FileManager.default.temporaryDirectory, firstTaskWindow: 5)
         c.paneWaits = waits
+        c.launchedPaneExits = exits
         c.mountAndStart()
         c.window.contentView?.layoutSubtreeIfNeeded()
         controllers.append(c)
@@ -58,7 +60,7 @@ final class ControlChildrenWaitTests: WindowTestCase {
     private var responder: ControlResponder {
         ControlResponder(
             windows: { [unowned self] in controllers }, keyWindow: { [unowned self] in controllers.first },
-            paneWaits: waits)
+            paneWaits: waits, launchedPaneExits: exits)
     }
 
     private final class Answer {

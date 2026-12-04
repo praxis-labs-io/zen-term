@@ -16,6 +16,7 @@ final class GitRepoStatusTests: XCTestCase {
     override func tearDownWithError() throws {
         GitRepoStatus.resetForTesting()
         GitRepo.homeOverrideForTesting = nil
+        GitCommand.Bound.secondsOverrideForTesting = nil
         try? FileManager.default.removeItem(at: root)
         try super.tearDownWithError()
     }
@@ -186,6 +187,24 @@ final class GitRepoStatusTests: XCTestCase {
     func test_branch_isNilUntilSomethingProbes() throws {
         let repo = try makeRepo("repo", on: "main")
         XCTAssertNil(GitRepoStatus.branch(repo))
+    }
+
+    func test_refreshChurn_reachesAHealthyRepoBehindAQueueFullOfHungOnes() throws {
+        GitCommand.Bound.secondsOverrideForTesting = 1
+        let hung = try (0..<4).map { index in
+            let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("hung\(index)", isDirectory: true))
+            try GitFixture.makeGitHang(in: repo)
+            return repo
+        }
+        let healthy = try GitFixture.makeRepo(at: root.appendingPathComponent("healthy", isDirectory: true))
+        try GitFixture.write("loose\n", to: healthy.appendingPathComponent("untracked.txt"))
+        var landed = 0
+
+        GitRepoStatus.refreshChurn(hung + [healthy]) { landed += 1 }
+
+        waitUntil(landed == 5, "every probe to land, hung or not", timeout: 10)
+        XCTAssertEqual(GitRepoStatus.churn(healthy)?.untracked, 1)
+        for repo in hung { XCTAssertNil(GitRepoStatus.churn(repo), "a timed out probe has no counts") }
     }
 
     func test_refreshChurn_answersEvenForDirectoriesWithNoChurn() throws {

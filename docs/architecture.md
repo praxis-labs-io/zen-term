@@ -328,8 +328,8 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   group. The mark can trail the child exit, so a child exit with no code yet holds the close
   until the mark or `LaunchedExitHold.markGrace` (async). With no mark, the code is the one
   `surfaceDidExit` reports, which is nil for a signal death: a server terminal's record tells
-  the two apart, and libghostty reports every local exit as 0, so a local pane reports nil. The window
-  keeps the newest 64 in `launchedPaneExits`. `FirstTaskDelivery`, one per window, holds a
+  the two apart, and libghostty reports every local exit as 0, so a local pane reports nil. The app
+  keeps the newest 64 in one `LaunchedPaneExits`, so an exit outlives the window that launched it. `FirstTaskDelivery`, one per window, holds a
   run's task until the surface's first OSC 7501 report, its release, or 60 seconds.
   Every pane, drawer and float pane token a tab releases reaches its window (`onPaneTokensReleased`),
   which hands it to every window (`appWindows`), since a child sits wherever its `pane` put it.
@@ -801,7 +801,7 @@ as a single pane's does. A task submitted to a ready agent, a run's first task o
 with `enter`, sits in its window's `TaskPickups` until the agent's next report past `idle` or
 `done`, a cleared status, or its exit, and the child counts as working meanwhile. A task queued
 in `PaneDrafts` is noted at delivery; until then `PaneDrafts.hasQueuedTask` counts the child as
-working, holds back its `stopped` note, and keeps `PaneWait` from answering its agent's stop. A pane `pane.run` opened leaves its exit in its window's
+working, holds back its `stopped` note, and keeps `PaneWait` from answering its agent's stop. A pane `pane.run` opened leaves its exit in the app-wide
 `LaunchedPaneExits` as it closes, which a wait reads when the pane is gone. A `pane.send` to an
 agent queues in `PaneDrafts`, also app-wide, while the person has unsent text at its prompt.
 `WindowController.keyReachedFocus` feeds it each key the chrome did not claim from
@@ -1161,7 +1161,15 @@ The workspace `carry` key names ignored files to copy into a new worktree.
 pipes drain concurrently before it waits for exit, or a full stderr buffer deadlocks. Each drain
 gets its own thread, never the global dispatch pool, which AppKit can saturate. `GitCommand`
 runs git through it and gates on `xcode-select -p`, since `/usr/bin/git` without Command Line
-Tools opens a system prompt.
+Tools opens a system prompt. Only a yes is cached, so installing the tools needs no restart.
+Every git call is bounded: a read (`GitCommand.Bound.read`) gets 30 seconds, and a change that
+checks out files (`.change`, worktree create and remove) gets 5 minutes. Past the bound,
+`Subprocess` terminates the child's process group, then kills it, so hooks git started stop with
+it, and the call fails with `GitCommand.TimedOut`, which callers can tell apart from a non-zero
+exit (`GitCommand.Failure`). A create that timed out rolls back under the read bound, since the
+hook that hung it would hang the undo too. A hung repo therefore holds a churn or worktree probe
+slot for one bound at most, and a hung create fails into the overlay's error line, which is what
+unlocks its Esc.
 
 ## Keep Awake
 
