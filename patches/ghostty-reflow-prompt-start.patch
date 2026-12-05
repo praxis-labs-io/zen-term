@@ -1,0 +1,106 @@
+diff --git i/src/terminal/PageList.zig w/src/terminal/PageList.zig
+index 8a62b6f02..1531333fd 100644
+--- i/src/terminal/PageList.zig
++++ w/src/terminal/PageList.zig
+@@ -1749,14 +1749,24 @@ const ReflowCursor = struct {
+             self.new_rows -= 1;
+         }
+ 
+-        self.copyRowMetadata(src_row);
++        if (!src_row.wrap_continuation or
++            (self.x == 0 and !self.pending_wrap) or
++            src_row.semantic_prompt == .prompt or
++            self.page_row.semantic_prompt == .none)
++        {
++            self.copyRowMetadata(src_row);
++        }
+ 
+         var x: usize = 0;
+         while (x < cols_len) {
+             if (self.pending_wrap) {
++                const line_prompt = self.page_row.semantic_prompt;
+                 self.page_row.wrap = true;
+                 try self.cursorScrollOrNewPage(list, cap);
+-                self.copyRowMetadata(src_row);
++                self.page_row.semantic_prompt = switch (line_prompt) {
++                    .none => .none,
++                    .prompt, .prompt_continuation => .prompt_continuation,
++                };
+                 self.page_row.wrap_continuation = true;
+             }
+ 
+@@ -17673,11 +17683,73 @@ test "PageList resize reflow less cols no reflow preserves semantic prompt" {
+         {
+             const p = s.pin(.{ .active = .{ .y = 2 } }).?;
+             const rac = p.rowAndCell();
+-            try testing.expect(rac.row.semantic_prompt == .prompt);
++            try testing.expect(rac.row.semantic_prompt == .prompt_continuation);
+         }
+     }
+ }
+ 
++test "PageList resize reflow more cols keeps a wrapped prompt's start on its first row" {
++    const testing = std.testing;
++    const alloc = testing.allocator;
++
++    var s = try init(alloc, .{ .cols = 2, .rows = 4, .max_size = 0 });
++    defer s.deinit();
++    {
++        const page = s.pages.first.?.page();
++        for (0..2) |y| {
++            for (0..s.cols) |x| {
++                const rac = page.getRowAndCell(x, y);
++                rac.cell.* = .{
++                    .content_tag = .codepoint,
++                    .content = .{ .codepoint = .{ .data = 'A' } },
++                };
++            }
++        }
++        const first = page.getRowAndCell(0, 0).row;
++        first.semantic_prompt = .prompt;
++        first.wrap = true;
++        const second = page.getRowAndCell(0, 1).row;
++        second.semantic_prompt = .prompt_continuation;
++        second.wrap_continuation = true;
++    }
++
++    try s.resize(.{ .cols = 4, .reflow = true });
++
++    const page = s.pages.first.?.page();
++    const rac = page.getRowAndCell(0, 0);
++    try testing.expect(!rac.row.wrap);
++    try testing.expect(rac.row.semantic_prompt == .prompt);
++}
++
++test "PageList resize reflow more cols keeps a prompt that starts on a wrap continuation" {
++    const testing = std.testing;
++    const alloc = testing.allocator;
++
++    var s = try init(alloc, .{ .cols = 2, .rows = 4, .max_size = 0 });
++    defer s.deinit();
++    {
++        const page = s.pages.first.?.page();
++        for (0..2) |y| {
++            for (0..s.cols) |x| {
++                const rac = page.getRowAndCell(x, y);
++                rac.cell.* = .{
++                    .content_tag = .codepoint,
++                    .content = .{ .codepoint = .{ .data = 'A' } },
++                };
++            }
++        }
++        page.getRowAndCell(0, 0).row.wrap = true;
++        const second = page.getRowAndCell(0, 1).row;
++        second.semantic_prompt = .prompt;
++        second.wrap_continuation = true;
++    }
++
++    try s.resize(.{ .cols = 4, .reflow = true });
++
++    const page = s.pages.first.?.page();
++    try testing.expect(page.getRowAndCell(0, 0).row.semantic_prompt == .prompt);
++}
++
+ test "PageList resize reflow less cols no reflow preserves semantic prompt on first line" {
+     const testing = std.testing;
+     const alloc = testing.allocator;
