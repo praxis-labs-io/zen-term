@@ -74,8 +74,9 @@ public final class TerminalServer {
         }
     }
 
-    /// Shows the running terminal at `address` in `surface`, with its screen and scrollback. When that terminal is
-    /// gone, starts `config` in a new terminal labeled `labels`, as `start` does.
+    /// Shows the running terminal at `address` in `surface`, with its screen and scrollback. A terminal whose
+    /// program exited or was killed shows what it left and ends the surface. When the server lost the terminal or
+    /// holds no record of it, starts `config` in a new terminal labeled `labels`, as `start` does.
     public func reattach(
         _ surface: TerminalSurface, to address: String, _ config: TerminalSurfaceConfig, labels: [String: String]
     ) {
@@ -93,7 +94,7 @@ public final class TerminalServer {
                 try await connection.connect()
                 watchForegrounds()
                 recorded = try await connection.terminal(address)
-                attaches = recorded?.isLive == true
+                attaches = recorded?.isLive == true || recorded?.endedForGood == true
             } catch ServerError.refused(kind: "not_found", _) {
                 attaches = false
             } catch {
@@ -119,6 +120,13 @@ public final class TerminalServer {
         return try await connection.terminals().filter(\.isLive).map {
             LiveTerminal(address: $0.address, cwd: $0.cwd, labels: $0.labels)
         }
+    }
+
+    /// The addresses of this session's terminals whose program exited or was killed, for as long as the server
+    /// holds their records.
+    public func terminalsEndedForGood() async throws -> Set<String> {
+        try await connection.connect()
+        return Set(try await connection.terminals(includingFinished: true).filter(\.endedForGood).map(\.address))
     }
 
     /// Whether a surface shows, or is starting to show, the terminal at `address`.
@@ -290,7 +298,7 @@ public final class TerminalServer {
                     try? await Task.sleep(nanoseconds: UInt64(Self.resizeSettle * 1_000_000_000))
                 }
             } catch ServerError.refused(kind: "finished", _) {
-                settle(link, .failed, detail: "\(address) ended before it attached")
+                settle(link, isReattach ? .closed : .failed, detail: "\(address) ended before it attached")
                 return await finishedBeforeAttach(address, in: link)
             } catch let error as ServerError where Self.isWaitedOut(error) {
                 guard links[link.key] === link else {
@@ -416,6 +424,7 @@ public final class TerminalServer {
         case reattached
         case fresh = "started fresh"
         case direct = "ran directly"
+        case closed
         case failed
     }
 

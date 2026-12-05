@@ -110,10 +110,14 @@ public final class ServerConnection: @unchecked Sendable {
         try await call("terminal.run", request.params, as: ServerTerminal.self)
     }
 
-    /// Live terminals carrying every one of `labels`.
-    public func terminals(labels: [String: String] = [:]) async throws -> [ServerTerminal] {
+    /// Live terminals carrying every one of `labels`, and with `includingFinished` the finished ones the server
+    /// still holds a record of.
+    public func terminals(labels: [String: String] = [:], includingFinished: Bool = false) async throws
+        -> [ServerTerminal]
+    {
         struct Listing: Decodable { let terminals: [ServerTerminal] }
-        return try await call("terminal.list", ["labels": labels], as: Listing.self).terminals
+        let params: [String: Any] = ["labels": labels, "all": includingFinished]
+        return try await call("terminal.list", params, as: Listing.self).terminals
     }
 
     public func terminal(_ address: String) async throws -> ServerTerminal {

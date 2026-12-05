@@ -31,19 +31,30 @@ struct LayoutRestore {
     let orphans: [Orphan]
     let scratchByTab: [UUID: String]
     let strayScratch: [String]
+    // Running drawer and float pane terminals of a tab that closed with its last pane.
+    let closedWithTab: [String]
 
     // Walks folders for repo roots, so it runs off main.
     init(
-        document: LayoutDocument, live: [LiveTerminal], views: [LayoutViewMemory.Window], configs: [Workspace],
+        document: LayoutDocument, live: [LiveTerminal], endedForGood: Set<String> = [],
+        views: [LayoutViewMemory.Window], configs: [Workspace],
         repoRoot: (URL) -> URL? = { GitRepo.repoRoot(for: $0) }
     ) {
         let hosted = document.workspaces.filter { $0.host != nil }.count
         if hosted > 0 { Log.info("layout restore skips \(hosted) SSH host workspaces", category: .workspace) }
         let liveByAddress = Dictionary(live.map { ($0.address, $0) }) { first, _ in first }
-        let local = document.workspaces.filter { $0.host == nil }.map { Self.reattaching($0, to: liveByAddress) }
+        let open = document.workspaces.filter { $0.host == nil }.map { Self.closingEnded($0, endedForGood) }
+        let closed = open.reduce(0) { $0 + $1.closedPanes }
+        if closed > 0 {
+            Log.info("layout restore closes \(closed) panes whose program exited or was killed", category: .workspace)
+        }
+        closedWithTab = open.flatMap(\.closedWithTab).filter { liveByAddress[$0] != nil }
+        let survivorsByKey = Dictionary(uniqueKeysWithValues: open.map { ($0.workspace.key, $0) })
+        let local = open.map(\.workspace).filter { !$0.tabs.isEmpty }.map { Self.reattaching($0, to: liveByAddress) }
         let byKey = Dictionary(uniqueKeysWithValues: local.map { ($0.key, $0) })
         func restored(_ layout: LayoutDocument.Workspace, _ view: LayoutViewMemory.Workspace?) -> RestoredWorkspace {
             let (config, origin) = Self.config(of: layout, configs: configs, repoRoot: repoRoot)
+            let view = view.flatMap { view in survivorsByKey[layout.key].map { $0.view(of: view) } }
             return RestoredWorkspace(layout: layout, config: config, origin: origin, view: view)
         }
         var placed = Set<UUID>()
@@ -87,6 +98,83 @@ struct LayoutRestore {
                 workspace: terminal.labels[ServerLabel.workspace].flatMap(UUID.init(uuidString:)),
                 tab: terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)))
         }
+    }
+
+    // A workspace without the panes whose program ended for good, and which of its tabs and panes are left.
+    private struct Survivors {
+        var workspace: LayoutDocument.Workspace
+        var tabs: [Int] = []
+        var panesByTab: [[Int]] = []
+        var closedPanes = 0
+        var closedWithTab: [String] = []
+
+        // The view state pairs tabs and panes by position, so it follows the ones that closed.
+        func view(of view: LayoutViewMemory.Workspace) -> LayoutViewMemory.Workspace {
+            guard closedPanes > 0 else { return view }
+            let left = zip(tabs, panesByTab).filter { $0.0 < view.tabs.count }
+            return LayoutViewMemory.Workspace(
+                key: view.key, activeTab: Self.position(of: view.activeTab, in: tabs),
+                tabs: left.map { tab, panes in
+                    let was = view.tabs[tab]
+                    return LayoutViewMemory.Tab(
+                        focusedPane: Self.position(of: was.focusedPane, in: panes),
+                        bottomDrawerOpen: was.bottomDrawerOpen, rightDrawerOpen: was.rightDrawerOpen)
+                })
+        }
+
+        private static func position(of index: Int, in left: [Int]) -> Int {
+            left.firstIndex { $0 >= index } ?? max(left.count - 1, 0)
+        }
+    }
+
+    // A running app closes a pane when its program exits, so a relaunch does too. A recipe's main pane stays and
+    // reruns its command, and a tab closes with its last pane.
+    private static func closingEnded(_ workspace: LayoutDocument.Workspace, _ ended: Set<String>) -> Survivors {
+        func isEnded(_ terminal: LayoutDocument.Terminal) -> Bool { terminal.terminal.map(ended.contains) ?? false }
+        var survivors = Survivors(workspace: workspace)
+        survivors.workspace.tabs = []
+        for (index, tab) in workspace.tabs.enumerated() {
+            let main = tab.recipe?.mainPane
+            var next = 0
+            var left: [Int] = []
+            func surviving(_ pane: LayoutDocument.Pane) -> LayoutDocument.Pane? {
+                switch pane {
+                case .leaf(var terminal):
+                    defer { next += 1 }
+                    guard isEnded(terminal) else {
+                        left.append(next)
+                        return pane
+                    }
+                    guard next == main else { return nil }
+                    left.append(next)
+                    terminal.terminal = nil
+                    return .leaf(terminal)
+                case .split(let axis, let ratio, let a, let b):
+                    let a = surviving(a)
+                    let b = surviving(b)
+                    guard let a, let b else { return a ?? b }
+                    return .split(axis: axis, ratio: ratio, a: a, b: b)
+                }
+            }
+            let panes = surviving(tab.panes)
+            survivors.closedPanes += next - left.count
+            guard let panes else {
+                survivors.closedWithTab += tab.terminals.compactMap(\.terminal)
+                continue
+            }
+            var tab = tab
+            tab.panes = panes
+            if let bottom = tab.drawers.bottom, isEnded(bottom) { tab.drawers.bottom = nil }
+            if let right = tab.drawers.right, isEnded(right) { tab.drawers.right = nil }
+            tab.floats.removeAll { isEnded($0.pane) }
+            tab.recipe = tab.recipe.map { recipe in
+                LayoutDocument.Recipe(tab: recipe.tab, mainPane: recipe.mainPane.flatMap(left.firstIndex(of:)))
+            }
+            survivors.workspace.tabs.append(tab)
+            survivors.tabs.append(index)
+            survivors.panesByTab.append(left)
+        }
+        return survivors
     }
 
     private static func token(of terminal: LiveTerminal) -> Int? {

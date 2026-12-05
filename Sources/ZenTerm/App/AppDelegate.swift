@@ -333,6 +333,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         restoreLayout(
             load: { try await server.loadDocument(named: LayoutDocument.name) },
             live: { try await server.liveTerminals() },
+            endedForGood: { try await server.terminalsEndedForGood() },
             budget: Self.layoutLoadBudget)
     }
 
@@ -343,6 +344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func restoreLayout(
         load: @escaping () async throws -> Data?, live: @escaping () async throws -> [LiveTerminal],
+        endedForGood: @escaping () async throws -> Set<String>,
         budget: TimeInterval, retryDelays: [TimeInterval] = AppDelegate.layoutLoadRetryDelays
     ) {
         let started = Date()
@@ -361,7 +363,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { [weak self] in
             var attempt = 0
             while true {
-                let outcome = await Self.layoutRestore(load: load, live: live, views: views)
+                let outcome = await Self.layoutRestore(
+                    load: load, live: live, endedForGood: endedForGood, views: views)
                 let elapsed = Int(Date().timeIntervalSince(started) * 1000)
                 Log.info("layout document load took \(elapsed) ms", category: .workspace)
                 guard let self, !self.isQuitting else { return }
@@ -405,14 +408,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private static func layoutRestore(
         load: @escaping () async throws -> Data?, live: @escaping () async throws -> [LiveTerminal],
-        views: [LayoutViewMemory.Window]
+        endedForGood: @escaping () async throws -> Set<String>, views: [LayoutViewMemory.Window]
     ) async -> LayoutLoad {
         let data: Data?
         let running: [LiveTerminal]
+        let ended: Set<String>
         do {
             async let loaded = load()
             async let listed = live()
-            (data, running) = try await (loaded, listed)
+            async let finished = endedForGood()
+            (data, running, ended) = try await (loaded, listed, finished)
         } catch {
             Log.warning("layout document not loaded, trying again: \(error)", category: .workspace)
             return .failed
@@ -427,7 +432,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 document = LayoutDocument(workspaces: [])
             }
             return LayoutRestore(
-                document: document, live: running, views: views, configs: ConfigLoader.loadWorkspacesBlocking())
+                document: document, live: running, endedForGood: ended, views: views,
+                configs: ConfigLoader.loadWorkspacesBlocking())
         }.value
         return .loaded(restore)
     }
@@ -436,6 +442,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func place(_ restore: LayoutRestore) {
         placeOrphans(restore.orphans)
         adoptScratch(restore.scratchByTab, endingStray: restore.strayScratch)
+        for address in restore.closedWithTab where terminalServer?.isShowing(address) == false {
+            Log.info("ending terminal \(address), whose tab closed with its last pane", category: .workspace)
+            terminalServer?.end(address)
+        }
     }
 
     private func placeOrphans(_ found: [LayoutRestore.Orphan]) {
@@ -735,9 +745,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         func restoreLayoutForTesting(
             load: @escaping () async throws -> Data?, live: @escaping () async throws -> [LiveTerminal] = { [] },
+            endedForGood: @escaping () async throws -> Set<String> = { [] },
             budget: TimeInterval, retryDelays: [TimeInterval] = []
         ) {
-            restoreLayout(load: load, live: live, budget: budget, retryDelays: retryDelays)
+            restoreLayout(
+                load: load, live: live, endedForGood: endedForGood, budget: budget, retryDelays: retryDelays)
         }
 
         var isRecordingLayoutForTesting: Bool { layoutRecorder != nil }
