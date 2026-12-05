@@ -4210,6 +4210,8 @@ final class WindowController: NSObject {
             {
                 return self.endHostAgent(surface)
             }
+            let previous = self.agentStates.title(of: surface)
+            self.agentStates.noteTitle(title, of: surface)
             var joined = false
             if !self.agents.contains(surface), let name = AgentRules.agentName(matching: title) {
                 self.identifyAgent(surface, name: name, source: .signal)
@@ -4219,8 +4221,6 @@ final class WindowController: NSObject {
                 if self.listedProcesses[surface] != nil { self.renderAgents() }
                 return
             }
-            let previous = self.agentStates.title(of: surface)
-            self.agentStates.noteTitle(title, of: surface)
             if self.attention.agentWait(of: surface) != nil, self.agentStates.status(of: surface) == nil,
                 AgentRules.isClaudeResuming(from: previous, to: title, agentName: self.agents.agents[surface]?.name)
             {
