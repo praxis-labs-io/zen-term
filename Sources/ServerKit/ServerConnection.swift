@@ -32,27 +32,90 @@ public final class ServerConnection: @unchecked Sendable {
     private var isClosed = false
     private var isStopping = false
     private var linkEndWaiters: [CheckedContinuation<Bool, Never>] = []
+    private let executableOf: @Sendable (Int32) -> String?
+    private var command: Process?
+    // Both are touched only on `opens`.
+    private var hasCheckedSkew = false
+    private var hasRestarted = false
 
     public convenience init(endpoint: ServerEndpoint) {
         self.init(endpoint: endpoint, generation: Self.generation)
     }
 
-    init(endpoint: ServerEndpoint, generation: UInt32, reconnectDelays: [TimeInterval] = [0.1, 0.25, 0.5, 1, 2, 5]) {
+    init(
+        endpoint: ServerEndpoint, generation: UInt32, reconnectDelays: [TimeInterval] = [0.1, 0.25, 0.5, 1, 2, 5],
+        executableOf: @escaping @Sendable (Int32) -> String? = { ServerSkew.executable(of: $0) }
+    ) {
         self.endpoint = endpoint
         self.generation = generation
         self.reconnectDelays = reconnectDelays
+        self.executableOf = executableOf
     }
 
     deinit {
         close()
     }
 
-    /// Starts the server's session if it is not running and says hello; does nothing while connected. Throws
-    /// `unsupportedGeneration` for a server this app cannot speak to, and `launchFailed` when `hc connect` ends or
-    /// gives no hello within `ServerLink.helloTimeout`.
+    /// Starts the server's session if it is not running and says hello; does nothing while connected. The first
+    /// call restarts a running server that is not the one `endpoint.executable` starts, and a server of another
+    /// protocol generation, at most once between them. Throws `unsupportedGeneration` for a server this app still
+    /// cannot speak to, and `launchFailed` when `hc connect` ends or gives no hello within `ServerLink.helloTimeout`.
     public func connect() async throws {
         if lock.withLock({ link != nil }) { return }
-        _ = try install(try await openLink())
+        await onOpens { self.restartIfSkewed() }
+        do {
+            _ = try install(try await openLink())
+        } catch let error as ServerError {
+            guard case .unsupportedGeneration = error else { throw error }
+            guard await onOpens({ self.restartOnce(because: error.localizedDescription) }) else { throw error }
+            _ = try install(try await openLink())
+        }
+    }
+
+    private func onOpens<Result: Sendable>(_ work: @escaping @Sendable () -> Result) async -> Result {
+        await withCheckedContinuation { continuation in opens.async { continuation.resume(returning: work()) } }
+    }
+
+    private func restartIfSkewed() {
+        guard !hasCheckedSkew, !lock.withLock({ isClosed }) else { return }
+        hasCheckedSkew = true
+        do {
+            let status = try endpoint.status(onLaunch: holdCommand)
+            guard let skew = try endpoint.skew(of: status, executableOf: executableOf) else { return }
+            restartOnce(because: "\(skew)")
+        } catch {
+            guard !lock.withLock({ isClosed }) else { return }
+            Log.warning(
+                "server session \(sessionName) not checked against the bundled server: \(error.localizedDescription)",
+                category: .server)
+        }
+    }
+
+    @discardableResult
+    private func restartOnce(because reason: String) -> Bool {
+        guard !hasRestarted, !lock.withLock({ isClosed }) else { return false }
+        hasRestarted = true
+        do {
+            let core = try endpoint.restart(onLaunch: holdCommand)
+            Log.info(
+                "server session \(sessionName) restarted onto the bundled server, core pid \(core.pid): \(reason)",
+                category: .server)
+            return true
+        } catch {
+            Log.error(
+                "server session \(sessionName) did not restart: \(error.localizedDescription)", category: .server)
+            return false
+        }
+    }
+
+    private var sessionName: String { endpoint.session ?? "default" }
+
+    private func holdCommand(_ process: Process) {
+        let closed = lock.withLock {
+            command = process
+            return isClosed
+        }
+        if closed { process.terminate() }
     }
 
     /// Ends the connection. Pending calls throw `closed`, attachments stop receiving, and programs keep running.
@@ -61,6 +124,8 @@ public final class ServerConnection: @unchecked Sendable {
             isClosed = true
             let closing = [link] + Array(openings.values)
             let failed = pending
+            if command?.isRunning == true { command?.terminate() }
+            command = nil
             link = nil
             openings = [:]
             pending = [:]

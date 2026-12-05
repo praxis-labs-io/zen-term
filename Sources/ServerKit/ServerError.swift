@@ -18,6 +18,8 @@ public enum ServerError: Error, Equatable, Sendable {
     case malformedReply(String)
     /// `hc server stop` failed; `detail` is what it printed.
     case stopFailed(detail: String)
+    /// `hc <command>` could not run, failed or printed something unreadable; `detail` says which.
+    case commandFailed(command: String, detail: String)
 }
 
 extension ServerError: LocalizedError {
@@ -39,6 +41,8 @@ extension ServerError: LocalizedError {
             "zen-server sent a reply this app cannot read: \(detail)"
         case .stopFailed(let detail):
             "zen-server did not stop: \(detail)"
+        case .commandFailed(let command, let detail):
+            "zen-server's \(command) failed: \(detail)"
         }
     }
 }
