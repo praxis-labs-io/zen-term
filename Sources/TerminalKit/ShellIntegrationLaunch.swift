@@ -1,10 +1,16 @@
 import Foundation
 
 /// The argv and environment that let a shell another process starts on this Mac load libghostty's shell
-/// integration and find ghostty's terminfo, as libghostty gives a shell it starts itself.
+/// integration. TERM is xterm-ghostty with the bundled terminfo unless `term` names another.
 /// The paths point into this app's bundle, so they are wrong on any other machine.
 public struct ShellIntegrationLaunch: Equatable, Sendable {
     public enum Shell: String, CaseIterable, Sendable { case bash, elvish, fish, nushell, zsh }
+
+    /// TERM when a surface does not name one.
+    public static let defaultTerm = "xterm-ghostty"
+
+    /// The terminfo database ncurses ships, used when TERM is not xterm-ghostty.
+    static let systemTerminfo = "/usr/share/terminfo"
 
     public let argv: [String]
     /// Variables to set over `inherited`. A caller's own variables go over these, as a surface's do.
@@ -13,19 +19,20 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
     public let shell: Shell?
 
     /// `inherited` is the environment the program starts from before `environment` is applied.
-    public init(argv: [String], inherited: [String: String]) {
-        self.init(argv: argv, inherited: inherited, resources: TerminalKitResources.ghosttyResourcesPath)
+    public init(argv: [String], inherited: [String: String], term: String = defaultTerm) {
+        self.init(
+            argv: argv, inherited: inherited, resources: TerminalKitResources.ghosttyResourcesPath, term: term)
     }
 
     // libghostty's value for the config writer's `shell-integration-features = no-cursor`.
     static let features = "path,title"
 
-    init(argv: [String], inherited: [String: String], resources: String?) {
+    init(argv: [String], inherited: [String: String], resources: String?, term: String = defaultTerm) {
         guard let resources else {
             self.init(argv: argv, environment: [:], shell: nil)
             return
         }
-        var env = Self.terminalEnvironment(inherited: inherited, resources: resources)
+        var env = Self.terminalEnvironment(term: term, inherited: inherited, resources: resources)
         let integration = resources + "/shell-integration"
         var command: [String]?
         let shell = argv.first.flatMap(Self.detect)
@@ -68,23 +75,59 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
         }
     }
 
-    private static func terminalEnvironment(inherited: [String: String], resources: String) -> [String: String] {
-        let parent = (resources as NSString).deletingLastPathComponent
+    static func applyingTerm(
+        _ term: String, to environment: [String: String], inherited: [String: String], resources: String?
+    ) -> [String: String] {
+        guard let resources else { return environment }
+        let effective = environment["TERM"] ?? term
+        var merged = environment
+        let additions = termVariables(term: effective, inherited: inherited, resources: resources)
+        for (key, value) in additions where merged[key] == nil {
+            merged[key] = value
+        }
+        return merged
+    }
+
+    private static func terminalEnvironment(
+        term: String, inherited: [String: String], resources: String
+    ) -> [String: String] {
         let dataDirectories = inherited["XDG_DATA_DIRS"] ?? "/usr/local/share:/usr/share"
         var env = [
             "GHOSTTY_RESOURCES_DIR": resources,
             "GHOSTTY_SHELL_FEATURES": features,
-            "TERM": "xterm-ghostty",
-            "TERMINFO": parent + "/terminfo",
             "COLORTERM": "truecolor",
             "XDG_DATA_DIRS": appending(resources + "/..", to: dataDirectories),
             "MANPATH": (inherited["MANPATH"] ?? "") + ":" + resources + "/../man",
         ]
+        for (key, value) in termVariables(term: term, inherited: inherited, resources: resources) {
+            env[key] = value
+        }
         if let bin = executableDirectory {
             env["GHOSTTY_BIN_DIR"] = bin
             env["PATH"] = appending(bin, to: inherited["PATH"] ?? "")
         }
         return env
+    }
+
+    private static func termVariables(
+        term: String, inherited: [String: String], resources: String
+    ) -> [String: String] {
+        var env = ["TERM": term]
+        if term == defaultTerm {
+            let parent = (resources as NSString).deletingLastPathComponent
+            env["TERMINFO"] = parent + "/terminfo"
+        } else {
+            env["TERMINFO"] = systemTerminfo
+            env["TERMINFO_DIRS"] = terminfoDirectories(inherited["TERMINFO_DIRS"])
+        }
+        return env
+    }
+
+    private static func terminfoDirectories(_ existing: String?) -> String {
+        guard let existing, !existing.isEmpty else { return systemTerminfo }
+        let listed = existing.split(separator: ":", omittingEmptySubsequences: false)
+        if listed.contains(where: { $0 == systemTerminfo }) { return existing }
+        return existing + ":" + systemTerminfo
     }
 
     // The running executable's real folder, as libghostty reads it to set GHOSTTY_BIN_DIR.

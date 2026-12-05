@@ -56,6 +56,7 @@ struct GeneralConfig: Equatable {
 
     var shell: String?
     var shellArgs: [String]
+    var term: String
     var tabInheritCWD: Bool
 
     // Read once at launch: switching it while panes run would split them between two backends.
@@ -101,6 +102,7 @@ struct GeneralConfig: Equatable {
         debug: false,
         shell: nil,
         shellArgs: [],
+        term: ShellIntegrationLaunch.defaultTerm,
         tabInheritCWD: false,
         ai: nil,
         floats: [],

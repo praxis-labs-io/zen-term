@@ -164,6 +164,14 @@
 # shell = /bin/zsh
 # shell-args = -l -i                  # whitespace-separated argv
 
+# TERM for a local pane. Unset, this is xterm-ghostty, and TERMINFO points at
+# ZenTerm's terminfo, where that entry lives. Any other name, such as
+# xterm-256color, points TERMINFO at /usr/share/terminfo instead of ZenTerm's
+# database and adds that directory to TERMINFO_DIRS, so ncurses can resolve it.
+# A workspace env entry for TERM wins. SSH host panes stay xterm-256color.
+# In-app Settings edit: applies to new panes.
+# term = xterm-ghostty
+
 # Where a new tab (⌘T) or window (⌘N) starts. Off = your home directory, so a new
 # tab is a clean slate. On = the focused pane's working directory. Panes (⌘D / ⌘⇧D),
 # drawers, tool floats and ⌘P workspace tabs inherit either way.

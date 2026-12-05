@@ -1254,9 +1254,10 @@ terminals, never the protocol.
   its replacement.
 - **zen-server injects no shell integration.** `ShellIntegrationLaunch` (TerminalKit) builds
   the argv and environment libghostty gives a shell it starts: terminfo, `GHOSTTY_*`, and per
-  shell `ZDOTDIR`, bash's `--posix` and `ENV`, or `XDG_DATA_DIRS`. Its paths point into the app
-  bundle, so it is only for a terminal on this Mac. `ShellIntegrationParityTests` holds it to
-  what a real surface's shell receives.
+  shell `ZDOTDIR`, bash's `--posix` and `ENV`, or `XDG_DATA_DIRS`. A surface term other than
+  `xterm-ghostty` is TERM, and TERMINFO points at the system database. Its paths point
+  into the app bundle, so it is only for a terminal on this Mac. `ShellIntegrationParityTests`
+  holds it to what a real surface's shell receives.
 - **`TerminalServer` (TerminalKit) is the app's one connection.** `AppDelegate` makes it at
   launch only when `session-persistence` is on, and never re-reads the key: off, no server
   object exists and every surface starts as before.

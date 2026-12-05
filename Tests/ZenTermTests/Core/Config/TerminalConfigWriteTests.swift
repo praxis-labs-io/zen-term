@@ -17,6 +17,7 @@ final class TerminalConfigWriteTests: XCTestCase {
                 "macos-option-as-alt": LayoutFormat.boolToken(false),
                 "scroll-multiplier": LayoutFormat.number(2),
                 "shell": "/bin/zsh",
+                "term": "xterm-256color",
             ], configRoot: dir)
 
         let loaded = ConfigLoader.loadGeneralConfig(configRoot: dir)
@@ -28,6 +29,7 @@ final class TerminalConfigWriteTests: XCTestCase {
         XCTAssertEqual(loaded.optionAsAlt, false)
         XCTAssertEqual(loaded.scrollMultiplier, 2, accuracy: 0.001)
         XCTAssertEqual(loaded.shell, "/bin/zsh")
+        XCTAssertEqual(loaded.term, "xterm-256color")
     }
 
     func test_blankRemoval_fallsBackToBuiltIn() throws {

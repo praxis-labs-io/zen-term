@@ -18,10 +18,13 @@ final class ShellLaunchTests: XCTestCase {
 
     private var home: URL { FileManager.default.homeDirectoryForCurrentUser }
 
-    private func withConfig(shell: String? = nil, shellArgs: [String] = []) {
+    private func withConfig(
+        shell: String? = nil, shellArgs: [String] = [], term: String = ShellIntegrationLaunch.defaultTerm
+    ) {
         var config = GeneralConfig.builtIn
         config.shell = shell
         config.shellArgs = shellArgs
+        config.term = term
         GeneralConfig.setCurrentForTesting(config)
     }
 
@@ -56,6 +59,16 @@ final class ShellLaunchTests: XCTestCase {
         withConfig(shell: nil)
         let config = ShellLaunch.shell(cwd: nil, env: ["ZEN_PANE": "7"])
         XCTAssertEqual(config.environment["ZEN_PANE"], "7")
+        XCTAssertEqual(config.term, ShellIntegrationLaunch.defaultTerm)
+    }
+
+    func test_shell_carriesTheConfiguredTerm_underAWorkspaceTerm() {
+        withConfig(term: "xterm-256color")
+        let config = ShellLaunch.shell(cwd: nil, env: ["TERM": "screen", "ZEN_PANE": "7"])
+        XCTAssertEqual(config.term, "xterm-256color")
+        XCTAssertEqual(config.environment["TERM"], "screen", "a workspace env entry wins")
+        XCTAssertEqual(config.environment["ZEN_PANE"], "7")
+        XCTAssertEqual(ShellLaunch.program("nvim .", cwd: nil).term, "xterm-256color")
     }
 
     func test_program_wrapsCommandInLoginShellThatReExecs() {

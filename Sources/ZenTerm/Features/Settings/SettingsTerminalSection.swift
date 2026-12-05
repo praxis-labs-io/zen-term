@@ -50,6 +50,9 @@ final class SettingsTerminalSection: SettingsFormSection {
             self.addTextRow(
                 key: "shell-args", caption: "Shell args", blurb: "Applies to new tabs",
                 placeholder: "optional", read: { LayoutFormat.joinArgs($0.shellArgs) }, width: 200)
+            self.addTextRow(
+                key: "term", caption: "Term", blurb: "Applies to new panes",
+                placeholder: GeneralConfig.builtIn.term, read: { $0.term }, width: 200)
             self.addSegmentedRow(
                 key: "tab-inherit-cwd", caption: "Start directory",
                 blurb: "Applies to new tabs and windows",

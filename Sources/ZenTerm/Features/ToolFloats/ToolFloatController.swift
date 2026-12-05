@@ -438,7 +438,8 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
                     command: ShellLaunch.userShell, args: ["-l", "-i", "-c", spec.command],
                     workingDirectory: cwd, fontSize: SessionFontSize.points,
                     theme: Theme.current.terminal,
-                    behavior: GeneralConfig.current.terminalBehavior))
+                    behavior: GeneralConfig.current.terminalBehavior,
+                    term: GeneralConfig.current.term))
             onProgramLaunched?(surfaceID, spec.command)
         }
         return surface

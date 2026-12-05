@@ -155,7 +155,8 @@ public final class TerminalServer {
         -> TerminalRunRequest?
     {
         guard let command = config.command else { return nil }
-        let launch = ShellIntegrationLaunch(argv: [command] + config.args, inherited: inherited)
+        let term = config.environment["TERM"] ?? config.term ?? ShellIntegrationLaunch.defaultTerm
+        let launch = ShellIntegrationLaunch(argv: [command] + config.args, inherited: inherited, term: term)
         let environment = inherited.merging(launch.environment) { $1 }.merging(config.environment) { $1 }
         return TerminalRunRequest(
             argv: launch.argv, cwd: config.workingDirectory?.path, environment: environment, labels: labels)
