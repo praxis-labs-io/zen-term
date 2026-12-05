@@ -44,6 +44,13 @@ final class ConfigApplier {
         surfaceConflicts()
     }
 
+    // A window that closes takes its notices with it, and the gates would hold them back from the next one.
+    func resurfaceConfigNotices() {
+        lastAnnouncedDiagnostics = []
+        lastAnnouncedConflicts = []
+        surfaceConfigNotices()
+    }
+
     private func surfaceConfigDiagnostics() {
         let diagnostics = GeneralConfig.current.configDiagnostics.filter { !$0.isChordConflict }
         guard !diagnostics.isEmpty else {

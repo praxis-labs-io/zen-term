@@ -333,6 +333,51 @@ final class LayoutRestoreTests: WindowTestCase {
         XCTAssertFalse(fresh.window.isVisible, "the untouched fresh window stayed on screen")
     }
 
+    // One diagnostics toast and one conflict toast.
+    private func seedALaunchDiagnosticAndAConflict() throws {
+        ConfigLoader.defaultRootOverrideForTesting = root
+        addTeardownBlock { await MainActor.run { ConfigReset.toBuiltIn() } }
+        try "font-size = 200\nkeybind = split_vertical=cmd+shift+p\n"
+            .write(to: root.appendingPathComponent("config"), atomically: true, encoding: .utf8)
+        AppConfig.reload()
+    }
+
+    private func notices(in c: WindowController?) -> Int {
+        func toasts(in view: NSView) -> Int { view.subviews.reduce(view is ToastView ? 1 : 0) { $0 + toasts(in: $1) } }
+        return c?.window.contentView.map(toasts) ?? 0
+    }
+
+    func test_aLayoutLoadedInTime_showsTheLaunchConfigNoticesInItsFirstWindow() async throws {
+        try seedALaunchDiagnosticAndAConflict()
+        let docs = try folder("docs")
+        let d = makeDelegate()
+
+        await restore(try Doc(workspaces: [workspace(docs, tabs: [tab(leaf(docs))])]).encoded(), in: d)
+
+        await eventually("the launch notices") { self.notices(in: d.windowsForTesting.first) == 2 }
+    }
+
+    func test_aLoadThatFails_showsTheLaunchConfigNoticesInTheFreshWindow() async throws {
+        try seedALaunchDiagnosticAndAConflict()
+        let d = makeDelegate()
+
+        d.restoreLayoutForTesting(load: { throw CocoaError(.fileReadNoPermission) }, budget: 10)
+
+        await eventually("the launch notices") { self.notices(in: d.windowsForTesting.first) == 2 }
+    }
+
+    func test_aLateLayout_showsTheLaunchConfigNoticesInTheFreshWindow_thenInTheOneThatReplacesIt() async throws {
+        try seedALaunchDiagnosticAndAConflict()
+        var shownInFresh = 0
+
+        let (d, fresh, _) = try await lateLayout { shownInFresh = self.notices(in: $0) }
+
+        XCTAssertEqual(shownInFresh, 2, "the fresh window opened without the launch notices")
+        XCTAssertFalse(fresh.window.isVisible, "reading the notices kept the fresh window open")
+        XCTAssertEqual(d.windowsForTesting.count, 1)
+        await eventually("the launch notices") { self.notices(in: d.windowsForTesting.first) == 2 }
+    }
+
     func test_aLateLayout_keepsAFreshWindowAKeyWasTypedIn() async throws {
         try await assertAUsedFreshWindowStays { try sendKeys(typing: "l", to: $0) }
     }

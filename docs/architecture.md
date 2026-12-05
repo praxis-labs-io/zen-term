@@ -966,6 +966,10 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
 - **The config-problems notice is replaced all-or-nothing** in
   `WindowController.deliverConfigDiagnosticsNotice`, and retracted by `ConfigApplier`
   only when problems clear.
+- **Launch announces config notices once a window exists.** With the server, the launch windows
+  open after the layout load, so `AppDelegate.launchWindowsOpened` announces them then. A fresh
+  window the late layout closes takes its notices with it, and
+  `ConfigApplier.resurfaceConfigNotices` shows them again in the window that replaces it.
 - **No file watcher.** Hand edits apply on ⌘⇧,.
 - **Settings > Remote Hosts lists only the `ssh-host` lines.** `~/.ssh/config` is read by the probe and
   never written. A row shows its host's address from `SSHHostStatusCenter`, so Settings never runs
