@@ -176,6 +176,18 @@ public struct TerminalViewportRange: Equatable {
     public var rowCount: Int { endRow - startRow + 1 }
 }
 
+/// How a server-backed surface stands with the terminal it shows. A surface the server never serves reports none.
+public enum TerminalLinkState: Equatable {
+    /// Shows a server terminal, which outlives the app.
+    case connected
+    /// Could not reach the server, so its program runs directly and ends with the app.
+    case direct
+    /// The link to its terminal is down. Input is held and sent when it comes back.
+    case reconnecting
+    /// The link has been down past the input cutoff. New input is dropped; input held before it is still sent.
+    case waiting
+}
+
 public enum TerminalSearchStep: Equatable { case next, previous }
 
 public enum ScreenFileDisposition: Equatable {
@@ -252,6 +264,8 @@ public protocol TerminalSurfaceDelegate: AnyObject {
     func surfaceDidEndSearch(_ s: TerminalSurface)
     /// The backend asks the chrome to open its find field, seeded with `needle`.
     func surface(_ s: TerminalSurface, wantsSearchWithNeedle needle: String)
+    /// The surface's link to its server terminal changed, as `linkState` now reads. May repeat the current state.
+    func surface(_ s: TerminalSurface, linkStateDidChange state: TerminalLinkState)
 }
 
 /// Default no-ops, so a consumer implements only the events it needs.
@@ -274,6 +288,7 @@ public extension TerminalSurfaceDelegate {
     func surfaceSelectionDidChange(_ s: TerminalSurface) {}
     func surfaceDidEndSearch(_ s: TerminalSurface) {}
     func surface(_ s: TerminalSurface, wantsSearchWithNeedle needle: String) {}
+    func surface(_ s: TerminalSurface, linkStateDidChange state: TerminalLinkState) {}
 }
 
 public protocol TerminalSurface: AnyObject {
@@ -300,6 +315,9 @@ public protocol TerminalSurface: AnyObject {
 
     /// The background the terminal last reported (OSC 11), or nil if it never has.
     var backgroundOverride: TerminalColor? { get }
+
+    /// How the surface stands with its server terminal. `connected` for a surface the server never served.
+    var linkState: TerminalLinkState { get }
 
     /// Does nothing once `terminate()` has run.
     func start(_ config: TerminalSurfaceConfig)
@@ -389,6 +407,8 @@ public extension TerminalSurface {
     var foregroundProcessGroupID: pid_t? { nil }
 
     var backgroundOverride: TerminalColor? { nil }
+
+    var linkState: TerminalLinkState { .connected }
 
     var cellMetrics: TerminalCellMetrics? { nil }
 

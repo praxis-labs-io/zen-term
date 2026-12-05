@@ -23,6 +23,12 @@ final class LogFileSinkTests: XCTestCase {
         FileManager.default.fileExists(atPath: dir.appendingPathComponent(name).path)
     }
 
+    func testEachBuildFlavorWritesItsOwnFileAndTheInstalledAppKeepsTheOriginalName() {
+        XCTAssertEqual(LogFileSink.fileName(flavor: "app"), "zen-term.log")
+        XCTAssertEqual(LogFileSink.fileName(flavor: "dev-app"), "zen-term-dev-app.log")
+        XCTAssertEqual(LogFileSink.fileName(flavor: "build-1a2b3c4d"), "zen-term-build-1a2b3c4d.log")
+    }
+
     func testRotatesWhenActiveFileExceedsSizeCap() {
         let sink = LogFileSink(directory: dir, fileName: "zen-term.log", maxBytes: 64, maxFiles: 2)
         for i in 0..<10 { sink.writeLine("line number \(i)") }

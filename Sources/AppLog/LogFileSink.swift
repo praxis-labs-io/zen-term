@@ -15,11 +15,17 @@ public final class LogFileSink {
         self.maxFiles = max(1, maxFiles)
     }
 
-    /// `~/Library/Logs/ZenTerm/zen-term.log`, 5 MB x 2 files. Touches no disk until the first write.
-    public static func standard() -> LogFileSink {
+    /// The build `flavor`'s log in `~/Library/Logs/ZenTerm`, 5 MB x 2 files. Touches no disk until the first write.
+    public static func standard(flavor: String) -> LogFileSink {
         let logs = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Logs/ZenTerm", isDirectory: true)
-        return LogFileSink(directory: logs, fileName: "zen-term.log", maxBytes: 5 * 1024 * 1024, maxFiles: 2)
+        return LogFileSink(
+            directory: logs, fileName: fileName(flavor: flavor), maxBytes: 5 * 1024 * 1024, maxFiles: 2)
+    }
+
+    /// `zen-term.log` for the installed app's `app` flavor, `zen-term-<flavor>.log` for any other build.
+    public static func fileName(flavor: String) -> String {
+        flavor == "app" ? "zen-term.log" : "zen-term-\(flavor).log"
     }
 
     /// Formats and appends `line` plus a newline on a background queue. Returns immediately.

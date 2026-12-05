@@ -95,7 +95,7 @@ every theme. They live in `ProcessIcon`'s registry and nowhere else; no call sit
 one. Everything else comes from the system: the shape (`Radius.icon(_:)`, continuous
 corners), the size and mark box (`IconBadge.Size`), the edge (`fill(alpha:)` with `border`,
 at `Border.width`) and the sheen (`ChipSheen`), a fixed alpha mask lit from 12° left of straight above that every chip shares, and an SSH host's emblem tile in a longer, lighter spread.
-A chip with no brand (a shell, a generic program, a worktree in a tab) takes `chipRaised`, a lift a
+A pane header's link chips (`ProcessIcon.disconnected`, `.reconnecting`, `.waiting`) take a soft `tint(_:alpha:)` of `warning` at `badgeTint` over `chipRaised`, behind the glyph in `warning`. A chip with no brand (a shell, a generic program, a worktree in a tab) takes `chipRaised`, a lift a
 step above the floats solved like the raised fills, and `ink(.normal)`. Brand color means a
 program runs, so a resting shell and a worktree are never branded. A purpose tint names a
 group (`ProcessIcon.Purpose`): a soft `tint(_:alpha:)` of an ANSI hue at `badgeTint` over
@@ -218,7 +218,7 @@ Animation goes through `Motion`. Its helpers check Reduce Motion themselves, exc
 | `Linger.ack`, `.readout`, `.notice`, `.toast` | How long a confirmation, a readout, a notice and a toast stay on screen |
 | `springScaleFade` | Modals and floats appearing and leaving, toasts leaving |
 | `fade` | Plain opacity changes, tooltips, the link preview, and find in the header |
-| `crossfade` | A process chip swapping its mark when its program changes or find or scroll mode takes its header; with `whenReduced`, a dissolve that stands in for movement |
+| `crossfade` | A process chip swapping its mark when its program changes, find or scroll mode takes its header, or its link state changes; with `whenReduced`, a dissolve that stands in for movement |
 | `HostConnect` | The SSH host Connect screen's choreography: the emblem's rain and answer, the words after it, and the hand-off to the terminal |
 | `ease` | A hover fill or color change |
 | `stretch` | The selection pill sliding between tabs |
@@ -251,6 +251,8 @@ The command palette and the workspace picker share one shell, `PaletteOverlay`: 
 Every terminal pane, drawer and float wears a `PaneHeader` (unless `pane-headers` is off): its process chip at `.small`, its name in `.medium` weight and its path, both in `ink(.muted)` wherever focus sits, a quiet line of context; then its controls as `IconButton`s at `Icon.xs`, resting in `ink(.muted)`. A drawer's header leads its controls with Hide Drawer, and Scratch's with Hide Scratch, each in its toolbar toggle's glyph, which fades with the others. Scratch is named like any pane; a configured tool float is named by its float. A control that could not act there is disabled, never left to fail with a toast: Focus Mode on a lone pane with no drawer open, a split while in Focus Mode or on a pane too small to split. An unfocused header shows its controls only while the pointer is over it. A narrow header truncates the path from its front first, so the folder survives, then the name, then drops every control but close.
 
 Find takes the header's row: the chip turns to `ProcessIcon.find`, the name, path and controls step aside, and a flat `FindField` (no fill, edge or shadow) fills the row after the chip. A pane with headers off shows its header while find is open. The field's buttons match the header's (`Icon.xs`, resting in `ink(.muted)`), close is `escape`, not the pane's `xmark`, and the steppers are disabled while there is no match. A query wider than the field fades on the side its hidden text is on (`EdgeFade`).
+
+A pane whose terminal will not survive a relaunch, or is out of reach, says so in the header (`PaneHeader.linkState`): the chip turns to a link chip and the name reads Disconnected, Reconnecting or Waiting, the path and controls staying. Its tooltip explains the state after `Motion.hoverIntent`. A pane with headers off shows its header for it, with no controls. Waiting fades the terminal below the header through a `PaneVeilView` at `paneVeil`, since the chrome cannot recolor a terminal's text. Find and scroll mode take the header over it. Scratch and tool floats never show it.
 
 Scroll mode names itself in the header: the chip turns to `ProcessIcon.scrollMode`, the name reads Scroll mode and its readout (the cursor's position, a selection's count, a copy's confirmation) takes the path's place in its muted ink, in the `.digits` face; the controls stay. A pane with headers off keeps its header hidden. Find open over scroll mode keeps its own chip and field.
 
