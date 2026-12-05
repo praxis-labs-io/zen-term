@@ -899,6 +899,20 @@ final class SidebarAgentsTests: WindowTestCase {
         XCTAssertFalse(c.sidebarForTesting.hasFocus)
     }
 
+    func test_agentsInTwoWorkspaces_groupUnderTheirNames_andArrowsStepOverTheLabels() throws {
+        let c = makeWindow()
+        c.openWorkspaceForTesting(recipe("zen-review", right: "claude --resume"))
+        c.openWorkspaceForTesting(recipe("notes", right: "claude --resume"))
+        let agentRows = rows(c)
+        XCTAssertEqual(agentRows.count, 2, "precondition")
+        XCTAssertEqual(c.sidebarForTesting.view.agentPlaceLabelsForTesting, ["zen-review", "notes"])
+
+        agentRows[0].takeKeyboardFocus()
+        c.window.sendEvent(arrow(125, in: c))
+
+        XCTAssertTrue(c.window.firstResponder === agentRows[1], "↓ steps over the second workspace's label")
+    }
+
     func test_aWorkspaceRow_showsItsAgentsLoudestState() throws {
         let c = makeWindow()
         let home = c.activeWorkspaceIDForTesting

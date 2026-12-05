@@ -37,6 +37,39 @@ enum AgentFamilies {
         return families.sorted(by: precedes).flatMap { $0.map(\.item) }
     }
 
+    // Splits an arranged list back into its families: each top-level agent and the rows nested under it.
+    static func families(of items: [SidebarAgentItem]) -> [[SidebarAgentItem]] {
+        var families: [[SidebarAgentItem]] = []
+        for item in items {
+            if item.role == .agent || families.isEmpty {
+                families.append([item])
+            } else {
+                families[families.count - 1].append(item)
+            }
+        }
+        return families
+    }
+
+    struct PlaceGroup: Equatable {
+        let place: SidebarAgentItem.Place
+        let items: [SidebarAgentItem]
+    }
+
+    // Places keep the sidebar's order, so a group never moves when one of its agents changes state.
+    static func grouped(_ families: [[SidebarAgentItem]]) -> [PlaceGroup] {
+        var places: [SidebarAgentItem.Place] = []
+        var members: [SidebarAgentItem.Place: [SidebarAgentItem]] = [:]
+        for family in families {
+            let place = family[0].place
+            if members[place] == nil { places.append(place) }
+            members[place, default: []] += family
+        }
+        let ordered = places.enumerated().sorted { a, b in
+            a.element.order != b.element.order ? a.element.order < b.element.order : a.offset < b.offset
+        }.map(\.element)
+        return ordered.map { PlaceGroup(place: $0, items: members[$0] ?? []) }
+    }
+
     private static func startingAgents(of member: Member, in agents: [Int: Member], parents: [Int: Int]) -> [Member]? {
         var lineage: [Member] = []
         var seen = Set(member.token.map { [$0] } ?? [])

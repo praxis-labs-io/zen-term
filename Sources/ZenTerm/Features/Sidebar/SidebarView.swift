@@ -79,6 +79,8 @@ final class SidebarView: NSView, ThemeReapplying {
     private var contentEndsAtAgents: NSLayoutConstraint?
     private var agentRows: [SurfaceID: SidebarAgentRow] = [:]
     private var agentViews: [SidebarAgentRow] = []
+    private var agentListViews: [NSView] = []
+    private var placeHeaders: [SidebarAgentItem.Place: PaletteSectionHeader] = [:]
     var onHoverCoverChanged: ((Bool) -> Void)?
     var onLeave: (() -> Void)?
     var onFocusChanged: (() -> Void)?
@@ -290,13 +292,41 @@ final class SidebarView: NSView, ThemeReapplying {
     }
 
     private func arrangeAgents() {
-        for (index, view) in agentViews.enumerated()
+        for (index, view) in agentListViews.enumerated()
         where agentStack.arrangedSubviews.firstIndex(of: view) != index {
             let isNew = view.superview == nil
             if !isNew { agentStack.removeArrangedSubview(view) }
             agentStack.insertArrangedSubview(view, at: index)
             if isNew { view.widthAnchor.constraint(equalTo: agentStack.widthAnchor).isActive = true }
         }
+        for (index, view) in agentListViews.enumerated() {
+            let next = agentListViews.indices.contains(index + 1) ? agentListViews[index + 1] : nil
+            agentStack.setCustomSpacing(next is PaletteSectionHeader ? PaletteSectionHeader.sectionGap : 0, after: view)
+        }
+    }
+
+    private static func placeHeader(_ place: SidebarAgentItem.Place) -> PaletteSectionHeader {
+        let header = PaletteSectionHeader(title: place.name)
+        header.translatesAutoresizingMaskIntoConstraints = false
+        header.heightAnchor.constraint(equalToConstant: PaletteSectionHeader.height).isActive = true
+        return header
+    }
+
+    // One workspace's agents need no label, so a list from one place is rows alone.
+    private func groupedAgentViews(_ items: [SidebarAgentItem]) -> [NSView] {
+        let groups = AgentFamilies.grouped(AgentFamilies.families(of: items))
+        let labelled = groups.count > 1
+        var kept: [SidebarAgentItem.Place: PaletteSectionHeader] = [:]
+        let views = groups.flatMap { group -> [NSView] in
+            let rows = group.items.compactMap { agentRows[$0.id] as NSView? }
+            guard labelled else { return rows }
+            let header = placeHeaders[group.place] ?? Self.placeHeader(group.place)
+            kept[group.place] = header
+            return [header] + rows
+        }
+        for (place, header) in placeHeaders where kept[place] == nil { header.removeFromSuperview() }
+        placeHeaders = kept
+        return views
     }
 
     func renderAgents(_ items: [SidebarAgentItem]) {
@@ -314,6 +344,7 @@ final class SidebarView: NSView, ThemeReapplying {
             wireMenu(of: row, for: item.id)
             return row
         }
+        agentListViews = groupedAgentViews(items)
         refreshAgentsSection()
         refreshRowHover()
         if removedFocusedRow { onLeave?() }
@@ -527,7 +558,7 @@ final class SidebarView: NSView, ThemeReapplying {
     var hasFocus: Bool { focusStops.contains { KeyboardFocus.isFocused($0, in: window) } }
 
     var agentsSectionHasFocus: Bool {
-        agentStack.arrangedSubviews.contains { KeyboardFocus.isFocused($0, in: window) }
+        orderedAgentRows.contains { KeyboardFocus.isFocused($0, in: window) }
     }
 
     var hostsSectionHasFocus: Bool {
@@ -578,7 +609,7 @@ final class SidebarView: NSView, ThemeReapplying {
         scroll.reveal(stops[next])
     }
 
-    private var focusStops: [NSView] { orderedRows + hostStack.arrangedSubviews + agentStack.arrangedSubviews }
+    private var focusStops: [NSView] { orderedRows + hostStack.arrangedSubviews + orderedAgentRows }
 
     private var orderedAgentRows: [SidebarAgentRow] {
         agentStack.arrangedSubviews.compactMap { $0 as? SidebarAgentRow }
@@ -633,4 +664,8 @@ final class SidebarView: NSView, ThemeReapplying {
     var agentsAreHiddenForTesting: Bool { agentStack.isHidden && agentsCaption.isHidden }
 
     var agentSectionForTesting: [NSView] { agentStack.arrangedSubviews }
+
+    var agentPlaceLabelsForTesting: [String] {
+        agentStack.arrangedSubviews.compactMap { ($0 as? PaletteSectionHeader)?.title }
+    }
 }
