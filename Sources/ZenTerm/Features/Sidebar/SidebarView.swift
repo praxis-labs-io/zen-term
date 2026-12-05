@@ -57,6 +57,7 @@ final class SidebarView: NSView, ThemeReapplying {
     private var numbers: [SidebarRowID: Int] = [:]
     private var worktreeParents: Set<SidebarRowID> = []
     private var activeRow: SidebarRowID?
+    private var agentStates: [WorkspaceID: AttentionTone] = [:]
     private var hoverCovers = 0
     private weak var hoverExempt: NSView?
     let rowMenu = SidebarRowMenu()
@@ -318,6 +319,23 @@ final class SidebarView: NSView, ThemeReapplying {
         if removedFocusedRow { onLeave?() }
     }
 
+    func markAgentStates(_ states: [WorkspaceID: AttentionTone]) {
+        agentStates = states
+        for (id, row) in rows { showAgentState(on: row, for: id) }
+    }
+
+    // A workspace row's agents show as one mark, the agent rows' own, in the column their marks share.
+    private func showAgentState(on row: NavRow, for id: SidebarRowID) {
+        guard case .workspace(let workspace) = id, let state = agentStates[workspace] else {
+            row.spokenStatus = nil
+            return row.setRestingAccessory(nil)
+        }
+        let glyph = row.restingAccessory as? AgentStateGlyph ?? AgentStateGlyph()
+        glyph.show(state)
+        row.spokenStatus = state.accessibilityName
+        row.setRestingAccessory(glyph)
+    }
+
     func markShownAgent(_ shown: SurfaceID?) {
         for (id, row) in agentRows { row.isShown = id == shown }
     }
@@ -436,6 +454,7 @@ final class SidebarView: NSView, ThemeReapplying {
             guard let self, let row else { return }
             self.rowMenu.open(self.menuItems(for: id), from: row)
         }
+        showAgentState(on: row, for: id)
         fillSlide.adopt(row)
         rows[item.id] = row
         return row

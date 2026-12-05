@@ -899,7 +899,7 @@ final class SidebarAgentsTests: WindowTestCase {
         XCTAssertFalse(c.sidebarForTesting.hasFocus)
     }
 
-    func test_aWorkspaceRow_showsNoAgentState_whateverItsAgentsDo() throws {
+    func test_aWorkspaceRow_showsItsAgentsLoudestState() throws {
         let c = makeWindow()
         let home = c.activeWorkspaceIDForTesting
         c.openWorkspaceForTesting(recipe("zen-review", right: nil))
@@ -915,16 +915,16 @@ final class SidebarAgentsTests: WindowTestCase {
 
         progress(finished, working: true)
         XCTAssertEqual(c.agentStateForTesting(finished.id), .working, "precondition")
-        XCTAssertEqual(shownStates(), [[], []])
+        XCTAssertEqual(shownStates(), [[], [.working]], "the spinner's still dot under Reduce Motion")
 
         progress(finished, working: false)
         XCTAssertEqual(c.agentStateForTesting(finished.id), .done, "precondition")
-        XCTAssertEqual(shownStates(), [[], []])
+        XCTAssertEqual(shownStates(), [[], [.done]])
 
         notify(asking, "Wants to run swift test")
         XCTAssertEqual(c.agentStateForTesting(asking.id), .blocked, "precondition")
-        XCTAssertEqual(shownStates(), [[], []])
-        XCTAssertNil(rows[1].accessibilityValue(), "and says none")
+        XCTAssertEqual(shownStates(), [[], [.blocked]], "blocked over done")
+        XCTAssertEqual(rows[1].accessibilityValue() as? String, "Waiting")
     }
     func test_aCardOpenedFromAnAgentRow_handsFocusBackToIt() throws {
         let c = makeWindow()

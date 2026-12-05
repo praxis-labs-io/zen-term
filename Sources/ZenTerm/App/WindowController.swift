@@ -4690,6 +4690,7 @@ final class WindowController: NSObject {
         let items = agentItems()
         listedProcesses = Dictionary(uniqueKeysWithValues: items.filter { !$0.showsState }.map { ($0.id, $0.process) })
         sidebar.renderAgents(items)
+        sidebar.markAgentStates(Self.loudestTones(of: items) { [weak self] in self?.workspace(holding: $0)?.id })
         sidebar.markShownAgent(shownSurface)
         (modal?.overlay as? AgentPickerOverlay)?.show(items)
         renderTabChips(agents: items)
@@ -4742,6 +4743,13 @@ final class WindowController: NSObject {
     }
 
     private static let unnamedProcess = "process"
+
+    private static func loudestTones(
+        of items: [SidebarAgentItem], in workspace: (SurfaceID) -> WorkspaceID?
+    ) -> [WorkspaceID: AttentionTone] {
+        let shown = items.filter(\.showsState).compactMap { item in workspace(item.id).map { ($0, item.state) } }
+        return Dictionary(grouping: shown, by: \.0).compactMapValues { AttentionTone(loudestOf: Set($0.map(\.1))) }
+    }
 
     // The generic chip cannot say which agent it is, so its name stays in words unless the title already is it.
     private static func agentLabel(name: String?, title: String, process: ProcessIcon) -> String? {
@@ -5152,9 +5160,12 @@ final class WindowController: NSObject {
     }
 
     private static func indicator(for tones: Set<AttentionTone>) -> TabChip.Indicator? {
-        if tones.contains(.blocked) { return .dot(.blocked) }
-        if tones.contains(.done) { return .dot(.done) }
-        return tones.contains(.working) ? .spinner : nil
+        switch AttentionTone(loudestOf: tones) {
+        case .blocked: return .dot(.blocked)
+        case .done: return .dot(.done)
+        case .working: return .spinner
+        case .idle, nil: return nil
+        }
     }
 
     private func renderTabBar() {

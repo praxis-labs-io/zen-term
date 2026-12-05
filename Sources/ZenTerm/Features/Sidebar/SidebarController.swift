@@ -596,6 +596,8 @@ final class SidebarController {
 
     func markShownAgent(_ shown: SurfaceID?) { view.markShownAgent(shown) }
 
+    func markAgentStates(_ states: [WorkspaceID: AttentionTone]) { view.markAgentStates(states) }
+
     func setOpenModal(palette: Bool, settings: Bool) {
         footer.setPaletteOpen(palette)
         view.setSettingsOpen(settings)
