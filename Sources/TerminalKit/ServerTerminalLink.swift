@@ -24,11 +24,15 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     private var isDraining = false
 
     @MainActor var address: String?
+    let pane: String
+    @MainActor var awaitsRelaunchOutcome: Bool
 
-    init(surface: GhosttySurface, server: TerminalServer) {
+    init(surface: GhosttySurface, server: TerminalServer, pane: String, awaitsRelaunchOutcome: Bool) {
         key = ObjectIdentifier(surface)
         self.surface = surface
         self.server = server
+        self.pane = pane
+        self.awaitsRelaunchOutcome = awaitsRelaunchOutcome
     }
 
     var feed: GhosttyExternalIO? {

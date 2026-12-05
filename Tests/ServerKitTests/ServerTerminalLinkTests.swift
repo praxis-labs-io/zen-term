@@ -10,7 +10,9 @@ final class ServerTerminalLinkTests: XCTestCase {
 
     private func link() -> ServerTerminalLink {
         _ = NSApplication.shared
-        return ServerTerminalLink(surface: GhosttySurface(), server: TerminalServer(executable: noServer, session: nil))
+        return ServerTerminalLink(
+            surface: GhosttySurface(), server: TerminalServer(executable: noServer, session: nil), pane: "pane 1",
+            awaitsRelaunchOutcome: false)
     }
 
     private func attachment(_ columns: Int, _ rows: Int) -> ServerAttachment {
@@ -48,7 +50,9 @@ final class ServerTerminalLinkTests: XCTestCase {
         let surface = GhosttySurface()
         surface.view.frame = NSRect(x: 0, y: 0, width: 780, height: 560)
         window.contentView?.addSubview(surface.view)
-        let link = ServerTerminalLink(surface: surface, server: TerminalServer(executable: noServer, session: nil))
+        let link = ServerTerminalLink(
+            surface: surface, server: TerminalServer(executable: noServer, session: nil), pane: "pane 1",
+            awaitsRelaunchOutcome: false)
         link.feed = surface.startExternal(TerminalSurfaceConfig(command: "/bin/sh"), host: link)
         defer {
             surface.view.removeFromSuperview()
