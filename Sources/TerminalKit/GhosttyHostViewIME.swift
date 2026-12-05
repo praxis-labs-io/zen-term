@@ -85,7 +85,7 @@ extension GhosttyHostView: NSTextInputClient {
             return
         }
         let byteCount = UInt(chars.utf8.count)
-        chars.withCString { ghostty_surface_text(surfacePtr, $0, byteCount) }
+        chars.withCString { GhosttyInput.text(surfacePtr, $0, byteCount) }
     }
 
     // Swallows selectors to silence the bell; libghostty encodes those keys from the raw event in `keyDown`.

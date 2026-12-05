@@ -310,8 +310,7 @@ public protocol TerminalSurface: AnyObject {
     /// False until `start(_:)` brings the terminal up, after a failed start, and after `terminate()`.
     var isStarted: Bool { get }
 
-    /// Whether any input was written to the program, whatever its source: a key, a paste, a drop.
-    /// True for a started surface that cannot tell.
+    /// Whether any input was written to the program, whatever its source: a key, a paste, a click.
     var hasTakenInput: Bool { get }
 
     /// The screen and scrollback as cells, or nil while `isStarted` is false or when the backend has no grid.

@@ -52,7 +52,10 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     public var currentDirectory: URL? { lastCwd }
     public var isStarted: Bool { surfacePtr != nil }
 
-    public var hasTakenInput: Bool { externalIO?.hasWritten ?? isStarted }
+    public var hasTakenInput: Bool { externalIO?.hasWritten ?? tookDirectInput }
+
+    // A surface with its own pty has no write callback, so `GhosttyInput` marks each call that can write.
+    var tookDirectInput = false
 
     private var ghosttyGrid: GhosttyGrid?
 
@@ -288,9 +291,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     // `logsFailure` is off for actions whose false means "nothing to do", not a rejection.
     private func performBindingAction(_ action: String, logsFailure: Bool = true) {
         guard let surfacePtr else { return }
-        let performed = action.withCString {
-            ghostty_surface_binding_action(surfacePtr, $0, UInt(action.utf8.count))
-        }
+        let performed = GhosttyInput.bindingAction(surfacePtr, action)
         if !performed && logsFailure {
             Log.error("GhosttySurface: libghostty rejected \(action)", category: .surface)
         }
@@ -481,7 +482,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     public func paste(_ text: String) {
         guard let surfacePtr else { return }
         let byteCount = UInt(text.utf8.count)
-        text.withCString { ghostty_surface_text(surfacePtr, $0, byteCount) }
+        text.withCString { GhosttyInput.text(surfacePtr, $0, byteCount) }
     }
 
     public func submit() {
@@ -498,14 +499,14 @@ public final class GhosttySurface: NSObject, TerminalSurface {
         if let typed {
             typed.withCString {
                 event.text = $0
-                _ = ghostty_surface_key(surfacePtr, event)
+                GhosttyInput.key(surfacePtr, event)
             }
         } else {
-            _ = ghostty_surface_key(surfacePtr, event)
+            GhosttyInput.key(surfacePtr, event)
         }
         event.action = GHOSTTY_ACTION_RELEASE
         event.text = nil
-        _ = ghostty_surface_key(surfacePtr, event)
+        GhosttyInput.key(surfacePtr, event)
     }
 
     private static func typedText(_ codepoint: UInt32) -> String? {
