@@ -32,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static let layoutLoadBudget: TimeInterval = 2
     // A load that failed is tried again on this schedule, its last delay repeating, and the layout is not recorded
     // until one answers, so a server that is slow to come up never has its saved layout overwritten.
-    static let layoutLoadRetryDelays: [TimeInterval] = [1, 2, 5, 10, 30]
+    nonisolated static let layoutLoadRetryDelays: [TimeInterval] = [1, 2, 5, 10, 30]
     private var isAwaitingLayout = false
     private var isQuitting = false
     private var updateController: UpdateController?
