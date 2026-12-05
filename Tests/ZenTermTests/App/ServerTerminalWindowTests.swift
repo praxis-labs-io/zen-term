@@ -424,16 +424,19 @@ final class ServerTerminalWindowTests: WindowTestCase {
         surface.submit()
         await eventually("the long line") { surface.text(lastLines: 40)?.contains(long) == true }
         await eventually("the next prompt") { self.promptRows(surface) >= 2 && !surface.isBusy }
+        XCTAssertTrue(lines(surface).contains(long), "the long line was split before the relaunch")
         await awaitAddresses(c)
         await quit(first)
 
         let (_, restored) = try await relaunch()
         let shown = try XCTUnwrap(restored.anyTerminalSurface)
-        await eventually("the reattached screen") { shown.text(lastLines: 40)?.contains("zen-0123") == true }
+        await eventually("the reattached long line") { self.lines(shown).contains(long) }
 
-        XCTAssertTrue(
-            shown.text(lastLines: 40)?.contains(long) == true,
-            "the relaunch hard-wrapped the long line: \(shown.text(lastLines: 40) ?? "")")
+        XCTAssertTrue(lines(shown).contains(long), "the relaunch hard-wrapped the long line: \(lines(shown))")
+    }
+
+    private func lines(_ surface: TerminalSurface) -> [String] {
+        (surface.text(lastLines: 40) ?? "").split(separator: "\n").map(String.init)
     }
 
     func test_aShellAtItsPromptReattaches_withItsPromptRowsMarked_andReadsIdle() async throws {
