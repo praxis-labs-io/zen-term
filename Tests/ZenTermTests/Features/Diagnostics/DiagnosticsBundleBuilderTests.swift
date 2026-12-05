@@ -63,6 +63,49 @@ final class DiagnosticsBundleBuilderTests: XCTestCase {
         XCTAssertEqual(entries, ["metadata.txt", "zen-term.log"])
     }
 
+    func test_stage_carriesTheServerLogsAndOnlyTheRegistryFieldsThatTraceATerminal() throws {
+        let state = dir.appendingPathComponent("state", isDirectory: true)
+        try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
+        try "core\n".write(to: state.appendingPathComponent("core.log"), atomically: true, encoding: .utf8)
+        try "old holder\n".write(to: state.appendingPathComponent("holder.log.1"), atomically: true, encoding: .utf8)
+        let registry: [String: Any] = [
+            "next_id": 3, "drafts": ["1": "typed but unsent"], "replies": "queued",
+            "terminals": [
+                "1": [
+                    "address": "@1", "reason": "holder_lost", "restart_env": ["TOKEN": "secret"],
+                    "resume": ["token": "secret"], "scope": "secret", "argv": ["curl", "-H", "secret"],
+                ]
+            ],
+        ]
+        try JSONSerialization.data(withJSONObject: registry).write(to: state.appendingPathComponent("terminals.json"))
+        let staging = dir.appendingPathComponent("staged", isDirectory: true)
+
+        try DiagnosticsBundleBuilder(report: report, logFiles: [], serverState: state).stage(into: staging)
+
+        let server = staging.appendingPathComponent("zen-server")
+        XCTAssertEqual(
+            try FileManager.default.contentsOfDirectory(atPath: server.path).sorted(),
+            ["core.log", "holder.log.1", "terminals.json"])
+        XCTAssertEqual(try String(contentsOf: server.appendingPathComponent("core.log"), encoding: .utf8), "core\n")
+        let staged = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(contentsOf: server.appendingPathComponent("terminals.json")))
+                as? [String: Any])
+        XCTAssertEqual(staged.keys.sorted(), ["terminals"])
+        let record = try XCTUnwrap((staged["terminals"] as? [String: Any])?["1"] as? [String: Any])
+        XCTAssertEqual(record.keys.sorted(), ["address", "reason"])
+        XCTAssertEqual(record["reason"] as? String, "holder_lost")
+    }
+
+    func test_stage_addsNoServerFolderForASessionThatNeverRan() throws {
+        let staging = dir.appendingPathComponent("staged", isDirectory: true)
+
+        try DiagnosticsBundleBuilder(
+            report: report, logFiles: [], serverState: dir.appendingPathComponent("no-session")
+        ).stage(into: staging)
+
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: staging.path), ["metadata.txt"])
+    }
+
     func test_build_producesZipContainingMetadataAndLogs() throws {
         let active = try writeLog("zen-term.log", "active\n")
         let destination = dir.appendingPathComponent("out.zip")

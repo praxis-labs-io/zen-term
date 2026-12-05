@@ -111,7 +111,10 @@ final class WindowController: NSObject {
             guard response == .OK, let destination = panel.url, let self else { return }
             DispatchQueue.global(qos: .userInitiated).async {
                 let builder = DiagnosticsBundleBuilder(
-                    report: .current(), logFiles: Log.fileSink?.fileURLs ?? [])
+                    report: .current(), logFiles: Log.fileSink?.fileURLs ?? [],
+                    serverState: ServerIdentity.stateFolder(
+                        of: ServerIdentity.session(flavor: SocketFlavor.current),
+                        environment: ProcessInfo.processInfo.environment))
                 do {
                     try builder.build(to: destination)
                     Log.info("diagnostics exported to \(destination.lastPathComponent)", category: .app)

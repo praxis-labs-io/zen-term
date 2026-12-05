@@ -11,7 +11,8 @@ final class ServerTerminalLinkTests: XCTestCase {
     private func link() -> ServerTerminalLink {
         _ = NSApplication.shared
         return ServerTerminalLink(
-            surface: GhosttySurface(), server: TerminalServer(executable: noServer, session: nil), inputCutoff: 120)
+            surface: GhosttySurface(), server: TerminalServer(executable: noServer, session: nil), pane: "pane 1",
+            awaitsRelaunchOutcome: false, inputCutoff: 120)
     }
 
     private func attachment(_ columns: Int, _ rows: Int) -> ServerAttachment {
@@ -50,7 +51,8 @@ final class ServerTerminalLinkTests: XCTestCase {
         surface.view.frame = NSRect(x: 0, y: 0, width: 780, height: 560)
         window.contentView?.addSubview(surface.view)
         let link = ServerTerminalLink(
-            surface: surface, server: TerminalServer(executable: noServer, session: nil), inputCutoff: 120)
+            surface: surface, server: TerminalServer(executable: noServer, session: nil), pane: "pane 1",
+            awaitsRelaunchOutcome: false, inputCutoff: 120)
         link.feed = surface.startExternal(TerminalSurfaceConfig(command: "/bin/sh"), host: link)
         defer {
             surface.view.removeFromSuperview()
@@ -80,7 +82,8 @@ final class ServerTerminalLinkTests: XCTestCase {
     private func cutoffLink(_ cutoff: TimeInterval = 0.2) -> ServerTerminalLink {
         _ = NSApplication.shared
         return ServerTerminalLink(
-            surface: GhosttySurface(), server: TerminalServer(executable: noServer, session: nil), inputCutoff: cutoff)
+            surface: GhosttySurface(), server: TerminalServer(executable: noServer, session: nil), pane: "pane 1",
+            awaitsRelaunchOutcome: false, inputCutoff: cutoff)
     }
 
     private func waitFor(_ state: TerminalLinkState, on link: ServerTerminalLink, within timeout: TimeInterval = 5) {

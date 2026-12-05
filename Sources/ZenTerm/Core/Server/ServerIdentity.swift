@@ -22,6 +22,17 @@ enum ServerIdentity {
         return root.appendingPathComponent("Server/zenterm-server")
     }
 
+    // zen-server has no command that names a session's state folder, so this repeats its layout; a test pins it.
+    static func stateFolder(of session: String?, environment: [String: String]) -> URL {
+        let home =
+            environment["HOME"].map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.homeDirectoryForCurrentUser
+        let stateHome =
+            environment["XDG_STATE_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+            ?? home.appendingPathComponent(".local/state")
+        return stateHome.appendingPathComponent("zenterm-server").appendingPathComponent(session ?? "default")
+    }
+
     @MainActor
     static func current() -> TerminalServer {
         TerminalServer(

@@ -271,7 +271,7 @@ public final class ServerConnection: @unchecked Sendable {
         }
     }
 
-    private func openLink() async throws -> ServerLink {
+    private func openLink() async throws -> (link: ServerLink, reached: String) {
         let link = ServerLink(endpoint: endpoint)
         let generation = generation
         let started = lock.withLock {
@@ -280,12 +280,18 @@ public final class ServerConnection: @unchecked Sendable {
             return true
         }
         guard started else { throw ServerError.closed }
+        let began = Date()
+        let session = endpoint.session ?? "default"
+        let reached: String
         do {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            reached = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, Error>) in
                 opens.async {
                     do {
-                        _ = try link.open(generation: generation)
-                        continuation.resume()
+                        let hello = try link.open(generation: generation)
+                        let version = hello["version"] as? String ?? "unknown"
+                        let elapsed = Int(Date().timeIntervalSince(began) * 1000)
+                        continuation.resume(
+                            returning: "server session \(session) reached, version \(version), in \(elapsed) ms")
                     } catch {
                         continuation.resume(throwing: error)
                     }
@@ -300,10 +306,11 @@ public final class ServerConnection: @unchecked Sendable {
             throw closed ? ServerError.closed : error
         }
         lock.withLock { openings[ObjectIdentifier(link)] = nil }
-        return link
+        return (link, reached)
     }
 
-    private func install(_ link: ServerLink) throws -> ServerLink {
+    private func install(_ opened: (link: ServerLink, reached: String)) throws -> ServerLink {
+        let link = opened.link
         let current: ServerLink? = try lock.withLock {
             guard !isClosed else { throw ServerError.closed }
             if let existing = self.link { return existing }
@@ -314,6 +321,7 @@ public final class ServerConnection: @unchecked Sendable {
             link.close()
             return current
         }
+        Log.info(opened.reached, category: .server)
         Thread.detachNewThread { [weak self] in
             link.readFrames { frame in self?.receive(frame, on: link) }
             self?.linkEnded(link)
@@ -432,6 +440,9 @@ public final class ServerConnection: @unchecked Sendable {
         }
         link.close()
         guard let ended else { return }
+        if ended.reconnects {
+            Log.warning("server session \(endpoint.session ?? "default") link dropped, reconnecting", category: .server)
+        }
         for call in ended.failed { call.continuation.resume(throwing: ServerError.disconnected) }
         for attachment in ended.dropped {
             attachment.unbind()

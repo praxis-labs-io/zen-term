@@ -14,6 +14,11 @@ public final class TerminalServer {
     // Two minutes of typing into a pane that cannot answer is still one intent; past that it would land as a surprise.
     var inputCutoff: TimeInterval = 120
     private var lastReconnect: Date?
+    private var relaunching = 0
+    private var relaunched: [RelaunchOutcome: Int] = [:]
+
+    /// The label naming the pane a terminal belongs to, which log lines name it by.
+    public static let paneLabel = "zen.pane"
 
     /// Runs when a surface's terminal address appears or goes away.
     public var onAddressesChanged: (() -> Void)?
@@ -27,10 +32,27 @@ public final class TerminalServer {
     /// Runs `config`'s command in a new terminal labeled `labels` and shows it in `surface`. Starts `config` directly
     /// when it names no command or the server cannot run it. A surface terminated later ends its terminal.
     public func start(_ surface: TerminalSurface, _ config: TerminalSurfaceConfig, labels: [String: String]) {
+        start(surface, config, labels: labels, relaunching: false)
+    }
+
+    private func start(
+        _ surface: TerminalSurface, _ config: TerminalSurfaceConfig, labels: [String: String], relaunching: Bool
+    ) {
+        let pane = Self.pane(labels)
         guard let ghostty = surface as? GhosttySurface, !isDetaching,
             let request = Self.request(for: config, labels: labels, inherited: ProcessInfo.processInfo.environment)
-        else { return surface.start(config) }
-        let link = ServerTerminalLink(surface: ghostty, server: self, inputCutoff: inputCutoff)
+        else {
+            if relaunching {
+                let served = surface is GhosttySurface
+                let detail =
+                    isDetaching ? "the app is detaching" : served ? "it names no command" : "its surface is not served"
+                settle(.direct, pane: pane, detail: detail)
+            }
+            return surface.start(config)
+        }
+        let link = ServerTerminalLink(
+            surface: ghostty, server: self, pane: pane, awaitsRelaunchOutcome: relaunching,
+            inputCutoff: inputCutoff)
         links[ObjectIdentifier(surface)] = link
         Task {
             do {
@@ -41,7 +63,9 @@ public final class TerminalServer {
                     terminal.address, size: (terminal.columns, terminal.rows), in: link, config: config,
                     isReattach: false)
             } catch {
-                Log.warning("server terminal did not start, running the pane directly: \(error)", category: .surface)
+                Log.warning(
+                    "\(pane): server terminal did not start, running the pane directly: \(error)", category: .surface)
+                settle(link, .direct, detail: "the server terminal did not start")
                 forget(link)
                 ghostty.start(config)
                 if ghostty.isStarted { report(.direct, to: ghostty) }
@@ -55,7 +79,10 @@ public final class TerminalServer {
         _ surface: TerminalSurface, to address: String, _ config: TerminalSurfaceConfig, labels: [String: String]
     ) {
         guard let ghostty = surface as? GhosttySurface, !isDetaching else { return surface.start(config) }
-        let link = ServerTerminalLink(surface: ghostty, server: self, inputCutoff: inputCutoff)
+        let pane = Self.pane(labels)
+        relaunching += 1
+        let link = ServerTerminalLink(
+            surface: ghostty, server: self, pane: pane, awaitsRelaunchOutcome: true, inputCutoff: inputCutoff)
         link.address = address
         links[ObjectIdentifier(surface)] = link
         Task {
@@ -73,12 +100,12 @@ public final class TerminalServer {
                 isLive = true
             }
             guard isLive else {
-                Log.info("server terminal \(address) is gone, starting a fresh one", category: .surface)
-                guard links[link.key] === link else { return }
+                Log.info("\(pane): server terminal \(address) is gone, starting a fresh one", category: .surface)
+                guard links[link.key] === link else { return settle(.failed, pane: pane, detail: "its pane closed") }
                 link.address = nil
                 forget(link)
                 onAddressesChanged?()
-                return start(surface, config, labels: labels)
+                return start(surface, config, labels: labels, relaunching: true)
             }
             launched(
                 address, size: recorded.map { ($0.columns, $0.rows) }, in: link, config: config, isReattach: true)
@@ -171,6 +198,7 @@ public final class TerminalServer {
         config: TerminalSurfaceConfig, isReattach: Bool
     ) {
         guard links[link.key] === link, let surface = link.surface, !surface.isTerminated else {
+            settle(link, .failed, detail: "its pane closed before \(address) attached")
             forget(link)
             return end(address)
         }
@@ -181,6 +209,7 @@ public final class TerminalServer {
         external.args = []
         link.feed = surface.startExternal(external, host: link, scrollbackLimitBytes: Self.scrollbackLimitBytes)
         guard surface.isStarted else {
+            settle(link, .failed, detail: "its surface did not start for \(address)")
             forget(link)
             if !isReattach { end(address) }
             return
@@ -211,7 +240,9 @@ public final class TerminalServer {
     private func attach(
         _ address: String, to link: ServerTerminalLink, recorded: (columns: Int, rows: Int)?, isReattach: Bool
     ) async {
+        let began = Date()
         await link.awaitLaidOutSize(within: Self.layoutWait)
+        let sizeWaitTimedOut = link.size == nil
         var delays = Self.attachRetryDelays[...]
         var linkDownAttempt = 0
         while true {
@@ -225,16 +256,27 @@ public final class TerminalServer {
                     address, columns: size.columns, rows: size.rows, history: Self.attachHistory,
                     display: link.display, onEvent: onEvent)
                 switch link.bind(attachment, attachedAt: size, attempt: attempt) {
-                case .bound: return
-                case .ended: return attachment.detach()
+                case .bound:
+                    let line =
+                        "\(link.pane) attached \(address) at \(size.columns)x\(size.rows)"
+                        + (sizeWaitTimedOut ? ", size wait timed out" : "")
+                        + ", in \(Int(Date().timeIntervalSince(began) * 1000)) ms"
+                    Log.info(line, category: .surface)
+                    return settle(link, isReattach ? .reattached : .fresh, detail: address)
+                case .ended:
+                    settle(link, .failed, detail: "its pane closed while \(address) attached")
+                    return attachment.detach()
                 case .resized:
                     attachment.detach()
                     try? await Task.sleep(nanoseconds: UInt64(Self.resizeSettle * 1_000_000_000))
                 }
             } catch ServerError.refused(kind: "finished", _) {
+                settle(link, .failed, detail: "\(address) ended before it attached")
                 return await finishedBeforeAttach(address, in: link)
             } catch let error as ServerError where Self.isLinkDown(error) {
-                guard links[link.key] === link else { return }
+                guard links[link.key] === link else {
+                    return settle(link, .failed, detail: "its pane closed while \(address) attached")
+                }
                 link.linkDropped()
                 let delays = Self.attachRetryDelays
                 let delay = delays[min(linkDownAttempt, delays.count - 1)]
@@ -242,9 +284,12 @@ public final class TerminalServer {
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
                 await reconnect(within: delay)
             } catch {
-                guard links[link.key] === link else { return }
+                guard links[link.key] === link else {
+                    return settle(link, .failed, detail: "its pane closed while \(address) attached")
+                }
                 guard let delay = delays.popFirst() else {
-                    Log.warning("server terminal \(address) did not attach: \(error)", category: .surface)
+                    settle(link, .failed, detail: "\(address) did not attach")
+                    Log.warning("\(link.pane): server terminal \(address) did not attach: \(error)", category: .surface)
                     if !isReattach { end(address) }
                     return ended(link, TerminalEnding(reason: "unattached"))
                 }
@@ -325,6 +370,33 @@ public final class TerminalServer {
 
     private func report(_ foreground: TerminalForeground?, to surface: GhosttySurface) {
         surface.reportForeground(group: foreground?.pid, passwordInput: foreground?.passwordInput ?? false)
+    }
+
+    private static func pane(_ labels: [String: String]) -> String {
+        labels[paneLabel].map { "pane \($0)" } ?? "a terminal with no pane"
+    }
+
+    private func settle(_ link: ServerTerminalLink, _ outcome: RelaunchOutcome, detail: String) {
+        guard link.awaitsRelaunchOutcome else { return }
+        link.awaitsRelaunchOutcome = false
+        settle(outcome, pane: link.pane, detail: detail)
+    }
+
+    private func settle(_ outcome: RelaunchOutcome, pane: String, detail: String) {
+        relaunching -= 1
+        relaunched[outcome, default: 0] += 1
+        Log.info("relaunch: \(pane) \(outcome.rawValue): \(detail)", category: .surface)
+        guard relaunching == 0 else { return }
+        let summary = RelaunchOutcome.allCases.map { "\(relaunched[$0, default: 0]) \($0.rawValue)" }
+        Log.info("relaunch: \(summary.joined(separator: ", "))", category: .surface)
+        relaunched = [:]
+    }
+
+    private enum RelaunchOutcome: String, CaseIterable {
+        case reattached
+        case fresh = "started fresh"
+        case direct = "ran directly"
+        case failed
     }
 
     private func forget(_ link: ServerTerminalLink) {

@@ -26,7 +26,7 @@ public enum Log {
     /// Seeded from `ZENTERM_LOG_VERBOSE=1`; the app overrides it from config at launch.
     public static var isVerbose: Bool = ProcessInfo.processInfo.environment["ZENTERM_LOG_VERBOSE"] == "1"
 
-    /// Nil disables file logging. The app installs `LogFileSink.standard()` at launch.
+    /// Nil disables file logging. The app installs `LogFileSink.standard(flavor:)` at launch.
     public static var fileSink: LogFileSink?
 
     /// Builds and writes `message` only when `isVerbose` is on.

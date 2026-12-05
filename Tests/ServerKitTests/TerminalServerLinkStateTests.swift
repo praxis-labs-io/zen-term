@@ -1,4 +1,5 @@
 import AppKit
+import AppLog
 import XCTest
 
 @testable import ServerKit
@@ -67,6 +68,35 @@ final class TerminalServerLinkStateTests: XCTestCase {
         run(until: { recorder.exited }, within: 9)
         XCTAssertFalse(recorder.exited, "the pane ended on a lost link")
         XCTAssertTrue(server.serves(surface))
+    }
+
+    func test_aRestoredPaneClosedWhileItsLinkIsDown_settlesItsRelaunchOutcome() throws {
+        let logs = FileManager.default.temporaryDirectory.appendingPathComponent("relaunch-outage-\(UUID())")
+        let previousSink = Log.fileSink
+        Log.fileSink = LogFileSink(directory: logs, fileName: "zen-term.log", maxBytes: 1 << 20, maxFiles: 1)
+        defer {
+            Log.fileSink = previousSink
+            try? FileManager.default.removeItem(at: logs)
+        }
+        server.reattach(
+            surface, to: "t1", TerminalSurfaceConfig(command: "/bin/sh"), labels: [TerminalServer.paneLabel: "7"])
+        run(until: { recorder.states.last == .reconnecting }, within: 10)
+        let link = try XCTUnwrap(server.linkForTesting(of: surface))
+
+        server.terminated(link)
+
+        let logged = { () -> String in
+            Log.fileSink?.flush()
+            return (try? String(contentsOf: logs.appendingPathComponent("zen-term.log"), encoding: .utf8)) ?? ""
+        }
+        let summaryAfterPane7 = { () -> Bool in
+            let text = logged()
+            guard let pane7 = text.range(of: "relaunch: pane 7 failed: its pane closed") else { return false }
+            let summary = "relaunch: 0 reattached, 0 started fresh, 0 ran directly, 1 failed"
+            return text[pane7.upperBound...].contains(summary)
+        }
+        run(until: summaryAfterPane7, within: 10)
+        XCTAssertTrue(summaryAfterPane7(), logged())
     }
 
     func test_aPaneWhoseTerminalEndsWhileItsLinkIsDown_dropsItsLinkNotice() throws {

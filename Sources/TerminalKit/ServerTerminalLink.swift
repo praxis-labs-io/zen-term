@@ -27,11 +27,18 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     private var cutoffRun = 0
 
     @MainActor var address: String?
+    let pane: String
+    @MainActor var awaitsRelaunchOutcome: Bool
 
-    init(surface: GhosttySurface, server: TerminalServer, inputCutoff: TimeInterval) {
+    init(
+        surface: GhosttySurface, server: TerminalServer, pane: String, awaitsRelaunchOutcome: Bool,
+        inputCutoff: TimeInterval
+    ) {
         key = ObjectIdentifier(surface)
         self.surface = surface
         self.server = server
+        self.pane = pane
+        self.awaitsRelaunchOutcome = awaitsRelaunchOutcome
         self.inputCutoff = inputCutoff
     }
 
