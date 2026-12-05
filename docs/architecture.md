@@ -1264,8 +1264,10 @@ terminals, never the protocol.
   connection, since the worktree's `hc` is gone too, and the build then removes the state
   folder. Its quit confirm counts server panes as work, as a build with no server does. The
   installed app and a build whose worktree exists leave their session running on quit.
-- **Every terminal is kept.** `TerminalServer.request` runs each terminal with `keep`, so the
-  server recovers one it loses to a reboot, its holder, a server stop or a signal, in place and
+- **A terminal is kept unless its program's end closes its pane.** `TerminalServer.request`
+  runs each terminal with `keep`, except one whose config clears `restartsWhenLost`, which
+  `ShellLaunch.program` does for a `zen pane run` job that closes on exit, so a signal that
+  ends the job ends its pane. The server recovers a kept terminal it loses to a reboot, its holder, a server stop or a signal, in place and
   at the same address: with the resume command the program reported over OSC 7577, else the
   server's own shell in the terminal's last folder. No other program reruns. The server
   recovers at its own start, with the environment the run request carried, so a shell
