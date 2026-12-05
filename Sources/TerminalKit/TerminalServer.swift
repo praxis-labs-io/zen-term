@@ -145,6 +145,13 @@ public final class TerminalServer {
         connection.close()
     }
 
+    /// Stops this session's server over the open connection and closes it for good, as `ServerConnection.stopServer`
+    /// does. Every later call throws.
+    public func stopServer(within timeout: TimeInterval) async throws {
+        detachAll()
+        try await connection.stopServer(within: timeout)
+    }
+
     /// Stops `session`'s server through `executable`, and returns once it has exited or at once when none runs.
     /// Blocks the calling thread. Throws when `hc server stop` fails.
     public nonisolated static func stop(executable: URL, session: String?, environment: [String: String]) throws {

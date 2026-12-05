@@ -32,6 +32,9 @@ public final class ServerConnection: @unchecked Sendable {
     // zen-server opens an event channel before its subscribe reply, so its first frames can arrive ahead of the reply.
     private var earlyWatchFrames: [ServerFrame]?
     private var isClosed = false
+    private var isStopping = false
+    private var nextEndWaiter = 0
+    private var linkEndWaiters: [Int: CheckedContinuation<Bool, Never>] = [:]
 
     public convenience init(endpoint: ServerEndpoint) {
         self.init(endpoint: endpoint, generation: Self.generation)
@@ -74,6 +77,25 @@ public final class ServerConnection: @unchecked Sendable {
         }
         for call in failed.values { call.continuation.resume(throwing: ServerError.closed) }
         for link in closing { link?.close() }
+        for waiter in lock.withLock({ takeLinkEndWaiters() }) { waiter.resume(returning: false) }
+    }
+
+    /// Stops the session's server over this connection, waits up to `timeout` for it to exit, then closes the
+    /// connection for good. Needs `hc` only to connect, so a connected app stops a server whose binary is gone.
+    /// Throws `stopFailed` when the server refuses the stop or outlives `timeout`.
+    public func stopServer(within timeout: TimeInterval) async throws {
+        defer { close() }
+        try await connect()
+        lock.withLock { isStopping = true }
+        do {
+            _ = try await call("server.stop", [:])
+        } catch {
+            lock.withLock { isStopping = false }
+            throw ServerError.stopFailed(detail: "\(error)")
+        }
+        guard await linkEnd(within: timeout) else {
+            throw ServerError.stopFailed(detail: "the server did not exit within \(Int(timeout)) seconds")
+        }
     }
 
     public func run(_ request: TerminalRunRequest) async throws -> ServerTerminal {
@@ -429,10 +451,11 @@ public final class ServerConnection: @unchecked Sendable {
             channels = [:]
             watchChannel = nil
             earlyWatchFrames = nil
-            return (failed, Array(attachments.values), !isClosed)
+            return (failed, Array(attachments.values), !isClosed && !isStopping)
         }
         link.close()
         guard let ended else { return }
+        for waiter in lock.withLock({ takeLinkEndWaiters() }) { waiter.resume(returning: true) }
         for call in ended.failed { call.continuation.resume(throwing: ServerError.disconnected) }
         for attachment in ended.dropped { attachment.unbind() }
         guard ended.reconnects else { return }
@@ -443,6 +466,27 @@ public final class ServerConnection: @unchecked Sendable {
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             }
         }
+    }
+
+    private func linkEnd(within timeout: TimeInterval) async -> Bool {
+        await withCheckedContinuation { (waiter: CheckedContinuation<Bool, Never>) in
+            let id: Int? = lock.withLock {
+                guard link != nil, !isClosed else { return nil }
+                nextEndWaiter += 1
+                linkEndWaiters[nextEndWaiter] = waiter
+                return nextEndWaiter
+            }
+            guard let id else { return waiter.resume(returning: true) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { [weak self] in
+                guard let self else { return }
+                lock.withLock { self.linkEndWaiters.removeValue(forKey: id) }?.resume(returning: false)
+            }
+        }
+    }
+
+    private func takeLinkEndWaiters() -> [CheckedContinuation<Bool, Never>] {
+        defer { linkEndWaiters = [:] }
+        return Array(linkEndWaiters.values)
     }
 
     private func reconnect(attempt: Int) async -> TimeInterval? {

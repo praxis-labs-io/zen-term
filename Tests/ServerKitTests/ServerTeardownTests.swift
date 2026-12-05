@@ -16,4 +16,14 @@ final class ServerTeardownTests: ServedSurfaceTestCase {
         XCTAssertEqual(root.serverProcesses(), [], "a server outlived the test's teardown")
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.url.path), "the test's root outlived it")
     }
+
+    func test_stopServer_leavesNoServerProcess_andNeverStartsItAgain() async throws {
+        _ = try await connection.terminals()
+        XCTAssertFalse(root.serverProcesses().isEmpty, "the test's server never started")
+
+        try await connection.stopServer(within: 10)
+        try await Task.sleep(nanoseconds: restartWindow)
+
+        XCTAssertEqual(root.serverProcesses(), [], "the server outlived its stop, or its connection started it again")
+    }
 }
