@@ -319,6 +319,9 @@ relies on what an earlier test left. It must pass alone and in any order.
 
 **A window test never waits on real time.** It drives an injected clock or `after:` seam.
 
+**A tooltip that names a keymap shortcut is tested by reading its text, never by hovering.** A
+hardcoded shortcut only shows after a rebind, so no runbook glance catches it.
+
 **Synthetic mouse events are not hit-tested in an off-screen window.** Drive the control's
 `mouseDown` / `mouseUp` with real `NSEvent`s and leave click routing to the runbook.
 

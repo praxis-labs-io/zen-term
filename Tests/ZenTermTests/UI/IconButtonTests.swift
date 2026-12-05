@@ -96,4 +96,15 @@ final class IconButtonTests: WindowTestCase {
 
         XCTAssertEqual(fired(), 0)
     }
+
+    func test_tooltip_labelAndLiveShortcut() {
+        let withShortcut = IconButton(
+            symbol: "plus", accessibilityLabel: "New tab", shortcut: { "⌘T" }, onClick: {})
+        XCTAssertEqual(withShortcut.tooltipLabelForTesting, "New tab")
+        XCTAssertEqual(withShortcut.tooltipShortcutForTesting, "⌘T")
+
+        let plain = IconButton(symbol: "plus", accessibilityLabel: "New tab", onClick: {})
+        XCTAssertEqual(plain.tooltipLabelForTesting, "New tab")
+        XCTAssertNil(plain.tooltipShortcutForTesting, "no resolver → no shortcut in the tooltip")
+    }
 }

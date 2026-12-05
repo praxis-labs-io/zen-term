@@ -51,6 +51,23 @@ final class PaneHeaderTests: WindowTestCase {
         XCTAssertEqual(chosen, [.splitVertical])
     }
 
+    func test_aControlsTooltip_namesItsCommandAndShortcut() throws {
+        let (header, _) = mounted()
+        let split = try XCTUnwrap(header.buttonForTesting(.splitVertical))
+        XCTAssertEqual(split.tooltipLabelForTesting, CommandCatalog.spec(for: .splitVertical).title)
+        XCTAssertEqual(split.tooltipShortcutForTesting, CommandCatalog.spec(for: .splitVertical).shortcut)
+    }
+
+    func test_aFloatsClose_endsItsProgram_soItOffersNoHideShortcut() throws {
+        let (header, _) = mounted(controls: [.minimize, .end])
+        let minimize = try XCTUnwrap(header.buttonForTesting(.minimize))
+        let end = try XCTUnwrap(header.buttonForTesting(.end))
+        XCTAssertEqual(
+            minimize.tooltipShortcutForTesting, CommandCatalog.spec(for: .closePane).shortcut, "⌘W hides a float")
+        XCTAssertNil(end.tooltipShortcutForTesting, "nothing on the keyboard ends a float's program")
+        XCTAssertEqual(end.tooltipLabelForTesting, "Close")
+    }
+
     func test_scratchsHideButton_offersScratchsToggleShortcut() throws {
         let (header, _) = mounted(controls: [.hideScratch, .end])
         let hide = try XCTUnwrap(header.buttonForTesting(.hideScratch))

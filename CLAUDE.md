@@ -76,9 +76,11 @@ screen goes in the runbook.
   written against working code can assert the wrong thing and pass for the wrong
   reason.
 - **Layout, placement, motion, color, hover state and tooltips are the runbook's,
-  not a test's.** The one exception is a budget the eye cannot check: copy against a fixed wrap column
-  (`ToastView.messageFont` / `messageMaxWidth`) wraps mid-phrase invisibly, so
-  measure that.
+  not a test's.** One exception is a budget the eye cannot check: copy against a
+  fixed wrap column (`ToastView.messageFont` / `messageMaxWidth`) wraps mid-phrase
+  invisibly, so measure that. A tooltip's text that names a shortcut read from the
+  keymap is tested too, because a hardcoded shortcut only shows after a rebind. Read
+  the text directly, never by hovering.
 
 The failures behind each of these are in `docs/swift-conventions.md`.
 

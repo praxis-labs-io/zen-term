@@ -91,6 +91,19 @@ final class TabBarViewTests: WindowTestCase {
         XCTAssertNil(closing.superview, "the closed tab's chip leaves the bar")
     }
 
+    func test_render_renumbersAKeptChipsShortcut() {
+        let tabBar = TabBarView(onSelect: { _ in }, onClose: { _ in }, onRename: { _ in })
+        mount(tabBar)
+        tabBar.render([item(1, "one", index: 1, active: true), item(2, "two", index: 2)])
+        XCTAssertEqual(tabBar.chipTooltipsForTesting[1].shortcut, CommandCatalog.spec(for: .selectTab(2)).shortcut)
+
+        tabBar.render([item(2, "two", index: 1, active: true)])
+
+        XCTAssertEqual(
+            tabBar.chipTooltipsForTesting[0].shortcut, CommandCatalog.spec(for: .selectTab(1)).shortcut,
+            "the kept chip's tooltip names its new number")
+    }
+
     func test_reapplyTheme_beforeAnyRender_doesNotCrash() {
         let tabBar = TabBarView(onSelect: { _ in }, onClose: { _ in }, onRename: { _ in })
         tabBar.reapplyThemeTree()
@@ -103,6 +116,22 @@ final class TabBarViewTests: WindowTestCase {
         tabBar.render([item(1, "one", index: 1, active: true), item(10, "ten", index: 10)])
 
         XCTAssertEqual(tabBar.chipLabelsForTesting.map(\.string), ["one", "ten"], "no number, no command glyph")
+    }
+
+    func test_chipTooltip_namesThatTabsDirectoryWithCommandShortcut() {
+        let home = PathDisplay.homePath
+        let dirs = [TabID(1): URL(fileURLWithPath: home + "/Dev/one"), TabID(10): URL(fileURLWithPath: "/tmp/ten")]
+        let tabBar = TabBarView(onSelect: { _ in }, onClose: { _ in }, onRename: { _ in }, directory: { dirs[$0] })
+        tabBar.render([
+            TabBarItem(id: TabID(1), index: 1, title: "one", isActive: true, indicator: nil),
+            TabBarItem(id: TabID(10), index: 10, title: "ten", isActive: false, indicator: nil),
+        ])
+        let tooltips = tabBar.chipTooltipsForTesting
+        XCTAssertEqual(tooltips.count, 2)
+        XCTAssertEqual(tooltips[0].label, "~/Dev/one")
+        XCTAssertEqual(tooltips[0].shortcut, CommandCatalog.spec(for: .selectTab(1)).shortcut)
+        XCTAssertEqual(tooltips[1].label, "/tmp/ten")
+        XCTAssertNil(tooltips[1].shortcut)
     }
 
     private func mouseEvent() throws -> NSEvent {

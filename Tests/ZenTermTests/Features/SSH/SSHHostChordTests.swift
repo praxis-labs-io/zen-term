@@ -172,12 +172,23 @@ final class SSHHostChordTests: WindowTestCase {
         XCTAssertEqual(try status("devbox", in: c), "Connected")
     }
 
-    func test_aHostDisconnecting_takesItsNumber() throws {
+    func test_onlyConnectedHostRows_offerAWorkspaceShortcut() throws {
+        let c = makeWindow(hosts: ["down", "up", "live"], offline: ["down"], connected: ["live"])
+
+        XCTAssertEqual(try row("live", in: c).tooltip?.label, "Open host")
+        XCTAssertEqual(
+            try row("live", in: c).tooltip?.shortcutForTesting, CommandCatalog.spec(for: .selectWorkspace(2)).shortcut)
+        XCTAssertNil(try row("up", in: c).tooltip?.shortcutForTesting)
+        XCTAssertNil(try row("down", in: c).tooltip?.shortcutForTesting)
+    }
+
+    func test_aHostDisconnecting_takesItsNumberAndRedrawsItsRow() throws {
         let c = makeWindow(hosts: ["devbox"], connected: ["devbox"])
 
         SSHHostStatusCenter.shared.setConnected(false, host: SSHHostID(alias: "devbox"))
 
         XCTAssertEqual(try status("devbox", in: c), "Online")
+        XCTAssertNil(try row("devbox", in: c).tooltip?.shortcutForTesting)
         c.handle(.selectWorkspace(2))
         XCTAssertNil(selected(c))
     }

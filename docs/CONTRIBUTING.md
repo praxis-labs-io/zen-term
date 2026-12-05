@@ -113,8 +113,11 @@ written against working code can assert the wrong thing and pass for the wrong
 reason.
 
 **Layout, placement, motion, color, hover state and tooltips are not a test's
-job.** They go in the manual check list a pull request carries. The one exception is a budget the eye
-cannot check, like copy measured against a fixed wrap column.
+job.** They go in the manual check list a pull request carries. One exception is a
+budget the eye cannot check, like copy measured against a fixed wrap column. A
+tooltip's text that names a shortcut read from the keymap is tested too, because a
+hardcoded shortcut only shows after a rebind. Read the text directly, never by
+hovering.
 
 Tests must not touch real OS state: snapshot and restore `NSPasteboard.general`,
 pin `GeneralConfig.setCurrentForTesting(.builtIn)`, and never present a real

@@ -437,6 +437,17 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         XCTAssertEqual(c.activeWorkspaceIDForTesting, worktree)
     }
 
+    func test_rowTooltips_numberTheSidebar_skippingTheGhost() throws {
+        let c = makeWindow()
+        try openWorkspace(named: "Beta", in: c)
+        try openAlphaWorktree(branch: "feature/one", in: c)
+        XCTAssertEqual(titles(of: c), [startFolderName, "Beta", "Alpha", "feature/one"])
+
+        let shortcuts = rows(of: c).map { $0.tooltip?.shortcutForTesting }
+
+        XCTAssertEqual(shortcuts, ["⌘⌃1", "⌘⌃2", nil, "⌘⌃3"])
+    }
+
     func test_cmdCtrlBrackets_stepThroughTheSidebar_nestedWorktreesIncluded() throws {
         let c = makeWindow()
         try openWorkspace(named: "Alpha", in: c)
