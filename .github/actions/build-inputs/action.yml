@@ -28,7 +28,7 @@ runs:
         path: |
           Frameworks/GhosttyKit.xcframework
           Sources/TerminalKit/Resources/ghostty-resources
-        key: ghosttykit-${{ runner.os }}-${{ steps.pin.outputs.sha }}-${{ hashFiles('bin/build-ghosttykit', 'patches/ghostty-*.patch') }}
+        key: ghosttykit-${{ runner.os }}-${{ steps.pin.outputs.sha }}-${{ hashFiles('bin/build-ghosttykit', 'bin/lib/ghostty-patches.sh', 'patches/ghostty-*.patch') }}
 
     - name: Build GhosttyKit (cache miss only)
       if: steps.ghosttykit.outputs.cache-hit != 'true'
@@ -53,7 +53,7 @@ runs:
       uses: actions/cache/restore@v4
       with:
         path: Server
-        key: zenterm-server-${{ runner.os }}-${{ steps.pin.outputs.server }}-${{ steps.pin.outputs.sha }}-${{ hashFiles('bin/build-zenterm-server', 'mise.toml') }}
+        key: zenterm-server-${{ runner.os }}-${{ steps.pin.outputs.server }}-${{ steps.pin.outputs.sha }}-${{ hashFiles('bin/build-zenterm-server', 'mise.toml', 'bin/lib/ghostty-patches.sh', 'patches/ghostty-*.patch') }}
 
     - name: Install mise (cache miss only)
       if: steps.server.outputs.cache-hit != 'true'

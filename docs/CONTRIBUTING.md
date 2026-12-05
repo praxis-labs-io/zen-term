@@ -25,9 +25,10 @@ checkout or the build fails.
 `bin/build-zenterm-server` inits the `vendor/zen-server` submodule and builds
 `Server/ZenTerm Server.app` from it, with the Rust and Zig that `mise.toml` names.
 mise installs those under its own folder, and nothing installs globally. The
-script stops when zen-server's ghostty pin differs from the app's. `bin/run` and
-`bin/check` stop when the server is missing or one of its inputs changed: the
-zen-server pin, the ghostty pin, `mise.toml`, or the script. A fresh worktree needs
+script stops when zen-server's ghostty pin differs from the app's, and applies the
+same ghostty patches to the server's ghostty. `bin/run` and `bin/check` stop when
+the server is missing or one of its inputs changed: the zen-server pin, the ghostty
+pin, `mise.toml`, a patch, or the script. A fresh worktree needs
 `Server` copied or symlinked in from the main checkout, or its own build.
 
 You need Xcode 26 or later. The manifest declares `swift-tools-version: 6.2`, so
