@@ -59,8 +59,8 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
 
     // A float pane is named like any pane, from the tab that owns it.
     var paneHeaderContent: ((SurfaceID, TerminalSurface) -> PaneHeader.Content?)?
-    // A tool's program is read like a pane's, so an agent under a runtime shows as the agent.
-    var programIcon: ((SurfaceID, TerminalSurface) -> ProcessIcon?)?
+    // A float's program is read like a pane's, so an agent under a runtime shows as the agent.
+    var program: ((SurfaceID, TerminalSurface) -> PaneIdentity.Running?)?
     var onHeaderClose: (() -> Void)?
 
     init(
@@ -294,9 +294,9 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         }
         let header = PaneHeader(
             content: headerContent(spec, surface, pane: pane),
-            controls: spec?.persist == .ephemeral ? [.end] : [.minimize, .end],
+            controls: Self.headerControls(spec),
             onControl: { [weak self] control in
-                if control == .minimize { self?.close() } else { self?.onHeaderClose?() }
+                if control == .end { self?.onHeaderClose?() } else { self?.close() }
             })
         header.isActive = true
         let overlay = SurfaceFloatOverlay(
@@ -318,21 +318,28 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         onStateChanged?()
     }
 
-    // A tool is named by its float; its chip is the program in front, else its command's, else its own icon.
+    // Scratch hides with its toolbar toggle's glyph, as a drawer does.
+    private static func headerControls(_ spec: ToolFloat?) -> [PaneHeader.Control] {
+        if spec?.persist == .ephemeral { return [.end] }
+        return spec?.id == ToolFloat.scratch.id ? [.hideScratch, .end] : [.minimize, .end]
+    }
+
+    // Scratch reads as a pane; a configured tool is named by its float, its chip the program in front, else its own icon.
     private func headerContent(_ spec: ToolFloat?, _ surface: TerminalSurface, pane: SurfaceID?) -> PaneHeader.Content {
         let place = surface.currentDirectory
-        guard let spec else {
+        let running =
+            idBySurface[ObjectIdentifier(surface)].flatMap { program?($0, surface) }
+            ?? PaneIdentity.running(in: surface)
+        guard let spec, spec.id != ToolFloat.scratch.id else {
             return pane.flatMap { paneHeaderContent?($0, surface) }
-                ?? PaneIdentity.header(named: nil, running: PaneIdentity.running(in: surface), directory: place)
+                ?? PaneIdentity.header(named: nil, running: running, directory: place)
         }
-        let program =
-            idBySurface[ObjectIdentifier(surface)].flatMap { programIcon?($0, surface) }
-            ?? PaneIdentity.running(in: surface).process
-        let running = PaneIdentity.Running(
+        let program = running.process
+        let tool = PaneIdentity.Running(
             process: [program, Self.launchingProgram(spec, surface)].first { $0 != .shell }
                 ?? ProcessIcon.toolFloat(spec) ?? .tool,
             name: spec.title)
-        return PaneIdentity.header(named: nil, running: running, directory: spec.command.isEmpty ? place : nil)
+        return PaneIdentity.header(named: nil, running: tool, directory: spec.command.isEmpty ? place : nil)
     }
 
     // The launch shell is in front until it starts the command; a prompt in front means the command is done.

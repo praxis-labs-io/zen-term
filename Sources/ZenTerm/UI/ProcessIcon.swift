@@ -12,7 +12,7 @@ struct ProcessIcon: Equatable {
         case purpose(Purpose)
         // A terminal mode while it runs, in the accent like the Workspaces tint.
         case accent
-        // The one look that may draw an SF Symbol: a tool float's icon picker name, or a drawer's own glyph.
+        // The one look that may draw an SF Symbol: a tool float's own icon picker name.
         case catalog
 
         func hue(beside accent: AccentSlot) -> AccentSlot? {
