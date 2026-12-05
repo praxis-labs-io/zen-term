@@ -1269,7 +1269,7 @@ terminals, never the protocol.
   `ShellLaunch.program` does for a `zen pane run` job that closes on exit, so a signal that
   ends the job ends its pane. The server recovers a kept terminal it loses to a reboot, its holder, a server stop or a signal, in place and
   at the same address: with the resume command the program reported over OSC 7577, else the
-  server's own shell in the terminal's last folder. No other program reruns. The server
+  server's own shell, `$SHELL -l` and never the config's `shell`, in the terminal's last folder. No other program reruns. The server
   recovers at its own start, with the environment the run request carried, so a shell
   recovered after the app bundle moved keeps integration paths into the old bundle. A program
   that exits with a code, or is killed, ends for good. A run the server gives up waiting on can
@@ -1368,7 +1368,8 @@ terminals, never the protocol.
   (`ServerTerminal.endedForGood`) closes, as it does in a running app: `LayoutRestore` drops
   it, a tab closes with its last pane and its drawer and float pane terminals are ended, the
   view state follows the panes left, and a restore that leaves no pane opens one fresh window.
-  A recipe's main pane stays and reruns its command. A pane whose terminal the server lost
+  A recipe's main pane stays and reruns its command. The server drops an ended record after a
+  day, and that pane then starts fresh. A pane whose terminal the server lost
   without keeping it, or holds no record of, gets a fresh
   token, no name or parent, and a shell in its saved folder; an unanswered check attaches anyway.
   A reattach whose attach the server refuses as finished or unknown follows the same rule: an

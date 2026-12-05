@@ -332,8 +332,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         restoreLayout(
             load: { try await server.loadDocument(named: LayoutDocument.name) },
-            live: { try await server.liveTerminals() },
-            endedForGood: { try await server.terminalsEndedForGood() },
+            terminals: { try await server.relaunchTerminals() },
             budget: Self.layoutLoadBudget)
     }
 
@@ -343,8 +342,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func restoreLayout(
-        load: @escaping () async throws -> Data?, live: @escaping () async throws -> [LiveTerminal],
-        endedForGood: @escaping () async throws -> Set<String>,
+        load: @escaping () async throws -> Data?, terminals: @escaping () async throws -> RelaunchTerminals,
         budget: TimeInterval, retryDelays: [TimeInterval] = AppDelegate.layoutLoadRetryDelays
     ) {
         let started = Date()
@@ -364,7 +362,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             var attempt = 0
             while true {
                 let outcome = await Self.layoutRestore(
-                    load: load, live: live, endedForGood: endedForGood, views: views)
+                    load: load, terminals: terminals, views: views)
                 let elapsed = Int(Date().timeIntervalSince(started) * 1000)
                 Log.info("layout document load took \(elapsed) ms", category: .workspace)
                 guard let self, !self.isQuitting else { return }
@@ -407,17 +405,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private static func layoutRestore(
-        load: @escaping () async throws -> Data?, live: @escaping () async throws -> [LiveTerminal],
-        endedForGood: @escaping () async throws -> Set<String>, views: [LayoutViewMemory.Window]
+        load: @escaping () async throws -> Data?, terminals: @escaping () async throws -> RelaunchTerminals,
+        views: [LayoutViewMemory.Window]
     ) async -> LayoutLoad {
         let data: Data?
-        let running: [LiveTerminal]
-        let ended: Set<String>
+        let listed: RelaunchTerminals
         do {
             async let loaded = load()
-            async let listed = live()
-            async let finished = endedForGood()
-            (data, running, ended) = try await (loaded, listed, finished)
+            async let listing = terminals()
+            (data, listed) = try await (loaded, listing)
         } catch {
             Log.warning("layout document not loaded, trying again: \(error)", category: .workspace)
             return .failed
@@ -432,7 +428,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 document = LayoutDocument(workspaces: [])
             }
             return LayoutRestore(
-                document: document, live: running, endedForGood: ended, views: views,
+                document: document, live: listed.live, endedForGood: listed.endedForGood, views: views,
                 configs: ConfigLoader.loadWorkspacesBlocking())
         }.value
         return .loaded(restore)
@@ -745,11 +741,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         func restoreLayoutForTesting(
             load: @escaping () async throws -> Data?, live: @escaping () async throws -> [LiveTerminal] = { [] },
-            endedForGood: @escaping () async throws -> Set<String> = { [] },
             budget: TimeInterval, retryDelays: [TimeInterval] = []
         ) {
             restoreLayout(
-                load: load, live: live, endedForGood: endedForGood, budget: budget, retryDelays: retryDelays)
+                load: load, terminals: { RelaunchTerminals(live: try await live()) }, budget: budget,
+                retryDelays: retryDelays)
         }
 
         var isRecordingLayoutForTesting: Bool { layoutRecorder != nil }

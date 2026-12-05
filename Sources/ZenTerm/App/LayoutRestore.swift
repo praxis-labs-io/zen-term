@@ -127,8 +127,7 @@ struct LayoutRestore {
         }
     }
 
-    // A running app closes a pane when its program exits, so a relaunch does too. A recipe's main pane stays and
-    // reruns its command, and a tab closes with its last pane.
+    // A running app closes a pane when its program exits, so a relaunch does too.
     private static func closingEnded(_ workspace: LayoutDocument.Workspace, _ ended: Set<String>) -> Survivors {
         func isEnded(_ terminal: LayoutDocument.Terminal) -> Bool { terminal.terminal.map(ended.contains) ?? false }
         var survivors = Survivors(workspace: workspace)

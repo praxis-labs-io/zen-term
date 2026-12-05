@@ -33,21 +33,8 @@ final class TerminalServerKeepTests: ServedSurfaceTestCase {
         try Data("shell = \(shell)\n".utf8).write(to: folder.appendingPathComponent("config.toml"))
     }
 
-    private func holder() async throws -> pid_t {
-        let process = root.hcProcess(["server", "status", "--json"])
-        let out = Pipe()
-        process.standardOutput = out
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        let data = out.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        let status = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        let holder = try XCTUnwrap(status["holder"] as? [String: Any])
-        return pid_t(try XCTUnwrap(holder["pid"] as? NSNumber).int32Value)
-    }
-
     private func loseProgram(of address: String) async throws {
-        kill(try await holder(), SIGKILL)
+        kill(try root.holderPID(), SIGKILL)
         await eventually("\(address) to lose its program") {
             (try? self.terminalsFile().contains("holder_lost")) == true
         }

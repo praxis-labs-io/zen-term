@@ -74,10 +74,9 @@ public final class TerminalServer {
         }
     }
 
-    /// Shows the running terminal at `address` in `surface`, with its screen and scrollback. A terminal whose
-    /// program exited or was killed shows what it left and ends the surface. When the server lost the terminal or
-    /// holds no record of it, starts `config` in a new terminal labeled `labels`. A surface that learns so only
-    /// once it shows the terminal ends when the server refuses that run.
+    /// Shows the running terminal at `address` in `surface`, with its screen and scrollback. One whose program
+    /// exited or was killed shows what it left and ends the surface. One the server lost or holds no record of is
+    /// replaced by `config` in a new terminal labeled `labels`, and the surface ends when that run is refused.
     public func reattach(
         _ surface: TerminalSurface, to address: String, _ config: TerminalSurfaceConfig, labels: [String: String]
     ) {
@@ -125,11 +124,13 @@ public final class TerminalServer {
         }
     }
 
-    /// The addresses of this session's terminals whose program exited or was killed, for as long as the server
-    /// holds their records.
-    public func terminalsEndedForGood() async throws -> Set<String> {
+    /// The session's running terminals and the ones that ended for good, read in one listing.
+    public func relaunchTerminals() async throws -> RelaunchTerminals {
         try await connection.connect()
-        return Set(try await connection.terminals(includingFinished: true).filter(\.endedForGood).map(\.address))
+        let listed = try await connection.terminals(includingFinished: true)
+        return RelaunchTerminals(
+            live: listed.filter(\.isLive).map { LiveTerminal(address: $0.address, cwd: $0.cwd, labels: $0.labels) },
+            endedForGood: Set(listed.filter(\.endedForGood).map(\.address)))
     }
 
     /// Whether a surface shows, or is starting to show, the terminal at `address`.
@@ -214,7 +215,8 @@ public final class TerminalServer {
 
     // A kept run the server gave up waiting on still starts once its holder answers, and no pane would show it.
     private func endStrandedRun(of request: TerminalRunRequest) async {
-        guard !request.labels.isEmpty, let running = try? await connection.terminals(labels: request.labels)
+        guard !request.labels.isEmpty, (try? await connection.connect()) != nil,
+            let running = try? await connection.terminals(labels: request.labels)
         else { return }
         for terminal in running where !isShowing(terminal.address) {
             Log.info("ending \(terminal.address), which started after its pane ran directly", category: .surface)
@@ -307,9 +309,16 @@ public final class TerminalServer {
             } catch ServerError.refused(let kind, _)
                 where isReattach && link.awaitsRelaunchOutcome && fresh != nil && Self.goneKinds.contains(kind)
             {
-                if kind == "finished", (try? await connection.terminal(address))?.endedForGood == true {
-                    settle(link, .closed, detail: "\(address) ended before it attached")
-                    return await finishedBeforeAttach(address, in: link)
+                if kind == "finished" {
+                    do {
+                        if try await connection.terminal(address).endedForGood {
+                            settle(link, .closed, detail: "\(address) ended before it attached")
+                            return await finishedBeforeAttach(address, in: link)
+                        }
+                    } catch let error as ServerError where Self.isLinkDown(error) {
+                        await waitOutLinkDown(link, attempt: &linkDownAttempt)
+                        continue
+                    } catch {}
                 }
                 guard let fresh, let terminal = await run(fresh, inPlaceOf: address, in: link) else { return }
                 address = terminal.address

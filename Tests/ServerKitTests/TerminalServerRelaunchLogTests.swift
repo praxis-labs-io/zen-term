@@ -33,19 +33,6 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceTestCase {
         return (text ?? "").split(separator: "\n").map(String.init)
     }
 
-    private func holder() async throws -> pid_t {
-        let process = root.hcProcess(["server", "status", "--json"])
-        let out = Pipe()
-        process.standardOutput = out
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        let data = out.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        let status = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        let holder = try XCTUnwrap(status["holder"] as? [String: Any])
-        return pid_t(try XCTUnwrap(holder["pid"] as? NSNumber).int32Value)
-    }
-
     private func ended(_ address: String) async throws -> ServerTerminal {
         for _ in 0..<200 {
             let record = try await connection.terminal(address)
@@ -59,7 +46,7 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceTestCase {
     func test_aRelaunchReattachesARunningTerminal_closesAnExitedOne_andStartsALostOrUnknownOneFresh() async throws {
         let lost = try await connection.run(
             TerminalRunRequest(argv: ["/bin/sleep", "300"], cwd: root.scratch.path, labels: ["owner": tag]))
-        kill(try await holder(), SIGKILL)
+        kill(try root.holderPID(), SIGKILL)
         let lostRecord = try await ended(lost.address)
         XCTAssertEqual(lostRecord.reason, "holder_lost")
         let live = try await connection.run(
@@ -105,7 +92,7 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceTestCase {
     func test_aRestoredPaneWhoseTerminalWasLost_startsFreshOnceAnUnreachableServerAnswers() async throws {
         let lost = try await connection.run(
             TerminalRunRequest(argv: ["/bin/sleep", "300"], cwd: root.scratch.path, labels: ["owner": tag]))
-        kill(try await holder(), SIGKILL)
+        kill(try root.holderPID(), SIGKILL)
         let record = try await ended(lost.address)
         XCTAssertEqual(record.reason, "holder_lost")
 
