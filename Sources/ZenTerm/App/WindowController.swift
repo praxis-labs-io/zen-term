@@ -587,6 +587,7 @@ final class WindowController: NSObject {
         layoutContainer()
         yieldSidebarIfNarrow()
         window.delegate = self
+        window.onPress = { [weak self] in self?.wasPressedOrCommanded = true }
         wireModes()
         attention.onChange = { [weak self] in
             self?.renderAttention()
@@ -3344,6 +3345,7 @@ final class WindowController: NSObject {
     }
 
     func handle(_ chord: KeyInterceptor.ReservedChord) {
+        wasPressedOrCommanded = true
         if let activeWorkspace, activeWorkspace.activeID == nil { return }
         closingModalKind = nil
         let active = activeController
@@ -3619,6 +3621,17 @@ final class WindowController: NSObject {
     }
 
     var tabCount: Int { allTabIDs.count }
+
+    private var wasPressedOrCommanded = false
+
+    // What a late layout asks before it closes the fresh window it replaces.
+    var isUntouched: Bool {
+        guard !wasPressedOrCommanded, !windowIsRunning, workspaces.count == 1,
+            !allTerminalSurfaces.contains(where: \.hasTakenInput)
+        else { return false }
+        let tabs = layout(address: { _ in nil }).flatMap(\.tabs)
+        return tabs.count == 1 && tabs[0].terminals.count == 1
+    }
 
     // A served surface's program outlives the quit, so only a surface the server does not serve makes quit ask.
     func quitWouldStopWork(outside server: TerminalServer?) -> Bool {

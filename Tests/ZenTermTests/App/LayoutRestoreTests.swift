@@ -239,7 +239,7 @@ final class LayoutRestoreTests: WindowTestCase {
         XCTAssertFalse(d.isRecordingLayoutForTesting, "a layout it never read could be overwritten")
     }
 
-    func test_aServerThatAnswersAfterAFailedLoad_restoresBesideTheFreshWindow_thenRecords() async throws {
+    func test_aServerThatAnswersAfterAFailedLoad_replacesTheUntouchedFreshWindow_thenRecords() async throws {
         let docs = try folder("docs")
         let notes = workspace(docs, name: "Notes", tabs: [tab(leaf(docs))])
         let data = try Doc(workspaces: [notes]).encoded()
@@ -251,11 +251,16 @@ final class LayoutRestoreTests: WindowTestCase {
             load: {
                 attempts += 1
                 if attempts == 1 { throw CocoaError(.fileReadNoPermission) }
+                try await Task.sleep(nanoseconds: 300_000_000)
                 return data
             }, budget: 10, retryDelays: [0.05])
-        await eventually("the restored window beside the fresh one") { d.windowsForTesting.count == 2 }
+        await eventually("the fresh window") { d.windowsForTesting.count == 1 }
+        let fresh = try XCTUnwrap(d.windowsForTesting.first)
 
-        XCTAssertEqual(d.windowsForTesting.last.map(captured), [notes])
+        await eventually("the restored window alone") {
+            d.windowsForTesting.count == 1 && d.windowsForTesting.first !== fresh
+        }
+        XCTAssertEqual(d.windowsForTesting.map(captured), [[notes]])
         await eventually("the recorder") { d.isRecordingLayoutForTesting }
     }
 
@@ -285,22 +290,84 @@ final class LayoutRestoreTests: WindowTestCase {
         XCTAssertEqual(captured(c).first?.tabs.map(\.recipe), [Doc.Recipe(tab: 1, mainPane: 1), nil])
     }
 
-    func test_aLoadSlowerThanTheBudget_opensAFreshWindow_thenStillRestoresBesideIt() async throws {
+    private func lateLayout(
+        after touch: (WindowController) throws -> Void = { _ in }
+    ) async throws -> (delegate: AppDelegate, fresh: WindowController, restored: Doc.Workspace) {
         let docs = try folder("docs")
         let notes = workspace(docs, name: "Notes", tabs: [tab(leaf(docs))])
         let data = try Doc(workspaces: [notes]).encoded()
         let d = makeDelegate()
+        var arrived = false
 
         d.restoreLayoutForTesting(
             load: {
-                try await Task.sleep(nanoseconds: 500_000_000)
+                try await Task.sleep(nanoseconds: 400_000_000)
                 return data
-            }, budget: 0.05)
+            }, live: { [] }, budget: 0.05)
         await eventually("the fresh window") { d.windowsForTesting.count == 1 }
-        XCTAssertNotEqual(d.windowsForTesting.first.map(captured), [notes], "the fresh window waited for the layout")
+        let fresh = try XCTUnwrap(d.windowsForTesting.first)
+        XCTAssertNotEqual(captured(fresh), [notes], "the fresh window waited for the layout")
+        try touch(fresh)
 
-        await eventually("the late layout's window") { d.windowsForTesting.count == 2 }
-        XCTAssertEqual(d.windowsForTesting.last.map(captured), [notes])
+        await eventually("the late layout's window") {
+            arrived = arrived || d.windowsForTesting.contains { self.captured($0) == [notes] }
+            return arrived
+        }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        return (d, fresh, notes)
+    }
+
+    private func assertAUsedFreshWindowStays(
+        file: StaticString = #filePath, line: UInt = #line, _ touch: (WindowController) throws -> Void
+    ) async throws {
+        let (d, fresh, notes) = try await lateLayout(after: touch)
+
+        XCTAssertEqual(d.windowsForTesting.count, 2, "the late layout closed a used window", file: file, line: line)
+        XCTAssertTrue(d.windowsForTesting.first === fresh, file: file, line: line)
+        XCTAssertEqual(d.windowsForTesting.last.map(captured), [notes], file: file, line: line)
+    }
+
+    func test_aLateLayout_closesTheFreshWindowNothingHappenedIn() async throws {
+        let (d, fresh, notes) = try await lateLayout()
+
+        XCTAssertEqual(d.windowsForTesting.map(captured), [[notes]])
+        XCTAssertFalse(fresh.window.isVisible, "the untouched fresh window stayed on screen")
+    }
+
+    func test_aLateLayout_keepsAFreshWindowAKeyWasTypedIn() async throws {
+        try await assertAUsedFreshWindowStays { try sendKeys(typing: "l", to: $0) }
+    }
+
+    func test_aLateLayout_keepsAFreshWindowThatWasClicked() async throws {
+        try await assertAUsedFreshWindowStays { fresh in
+            let press = try XCTUnwrap(
+                NSEvent.mouseEvent(
+                    with: .leftMouseDown, location: NSPoint(x: 40, y: 40), modifierFlags: [], timestamp: 0,
+                    windowNumber: fresh.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            fresh.window.sendEvent(press)
+        }
+    }
+
+    func test_aLateLayout_keepsAFreshWindowAShortcutActedOn() async throws {
+        try await assertAUsedFreshWindowStays { $0.handle(.toggleSidebar) }
+    }
+
+    func test_aLateLayout_keepsAFreshWindowWhosePaneTookInput() async throws {
+        try await assertAUsedFreshWindowStays { _ in self.spawned.first?.hasTakenInput = true }
+    }
+
+    func test_aLateLayout_keepsAFreshWindowWithASecondPane() async throws {
+        try await assertAUsedFreshWindowStays { fresh in
+            let tab = try XCTUnwrap(fresh.tabOrderForTesting.first)
+            try XCTUnwrap(fresh.controllerForTesting(tab: tab)).split(.vertical)
+        }
+    }
+
+    func test_aLateLayout_keepsAFreshWindowThatWasMoved() async throws {
+        try await assertAUsedFreshWindowStays { fresh in
+            let origin = fresh.window.frame.origin
+            fresh.window.setFrameOrigin(NSPoint(x: origin.x + 24, y: origin.y - 24))
+        }
     }
 
     func test_workspacesTheViewStateMissesJoinTheLastWindow_andHostsAreSkipped() throws {
