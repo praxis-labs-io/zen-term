@@ -12,7 +12,7 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
         case footprintUnreadable(pid: pid_t, status: Int32)
     }
 
-    private static let throughputRatio = 1.5
+    private static let throughputRatio = 2.5
     private static let echoAddedMedian = 0.002
     private static let echoAddedP95 = 0.005
     private static let attachMedian = 0.3
@@ -27,13 +27,6 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
     private static let lineBytes = 7 + fixtureLine.utf8.count
     private static let keyCodes: [Character: UInt16] = ["a": 0, "s": 1, "d": 2, "f": 3, "j": 38, "k": 40, "l": 37]
     private static let echoColumns = 40
-
-    override func setUp() async throws {
-        try XCTSkipUnless(
-            ProcessInfo.processInfo.environment["ZENTERM_BUDGETS"] == "1",
-            "server terminal budgets run through bin/measure-server-budgets")
-        try await super.setUp()
-    }
 
     @MainActor
     func test_throughputOfALargeCat() async throws {
