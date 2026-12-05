@@ -50,4 +50,13 @@ final class PaneChromeSurfaceTests: WindowTestCase {
 
         XCTAssertEqual(terminal.frame, before, "the field floats over the header, so the grid must not reflow")
     }
+
+    func test_aPanesLinkState_reachesItsHeader() throws {
+        let host = try focusedHost()
+        let surface = try XCTUnwrap(controller.allSurfaces.first)
+
+        surface.delegate?.surface(surface, linkStateDidChange: .direct)
+
+        XCTAssertEqual(host.header?.nameForTesting, "Disconnected")
+    }
 }

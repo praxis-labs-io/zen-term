@@ -185,6 +185,9 @@ extension PaneFloats: TerminalSurfaceDelegate {
     func surface(_ s: TerminalSurface, backgroundDidChange color: TerminalColor) {
         presenter?.surface(s, backgroundDidChange: color)
     }
+    func surface(_ s: TerminalSurface, linkStateDidChange state: TerminalLinkState) {
+        presenter?.surface(s, linkStateDidChange: state)
+    }
     func surface(_ s: TerminalSurface, hoveredLinkDidChange url: String?) {
         presenter?.surface(s, hoveredLinkDidChange: url)
     }

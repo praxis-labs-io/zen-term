@@ -264,7 +264,7 @@ public protocol TerminalSurfaceDelegate: AnyObject {
     func surfaceDidEndSearch(_ s: TerminalSurface)
     /// The backend asks the chrome to open its find field, seeded with `needle`.
     func surface(_ s: TerminalSurface, wantsSearchWithNeedle needle: String)
-    /// The surface's link to its server terminal changed. May repeat the current state.
+    /// The surface's link to its server terminal changed, as `linkState` now reads. May repeat the current state.
     func surface(_ s: TerminalSurface, linkStateDidChange state: TerminalLinkState)
 }
 
@@ -315,6 +315,9 @@ public protocol TerminalSurface: AnyObject {
 
     /// The background the terminal last reported (OSC 11), or nil if it never has.
     var backgroundOverride: TerminalColor? { get }
+
+    /// How the surface stands with its server terminal. `connected` for a surface the server never served.
+    var linkState: TerminalLinkState { get }
 
     /// Does nothing once `terminate()` has run.
     func start(_ config: TerminalSurfaceConfig)
@@ -404,6 +407,8 @@ public extension TerminalSurface {
     var foregroundProcessGroupID: pid_t? { nil }
 
     var backgroundOverride: TerminalColor? { nil }
+
+    var linkState: TerminalLinkState { .connected }
 
     var cellMetrics: TerminalCellMetrics? { nil }
 

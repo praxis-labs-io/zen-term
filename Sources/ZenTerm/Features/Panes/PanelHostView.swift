@@ -151,6 +151,8 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
 
     var findFieldForTesting: FindField? { chrome.findFieldForTesting }
 
+    var isLinkVeiledForTesting: Bool { chrome.isLinkVeiledForTesting }
+
     var isHitTransparent = false
     override func hitTest(_ point: NSPoint) -> NSView? { isHitTransparent ? nil : super.hitTest(point) }
 
@@ -187,6 +189,7 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
         ring.isHidden = isSolid || fillsContent
         ring.color = translucent
         veil.color = background
+        chrome.linkVeilColor = background
     }
 
     private func updateBorder() {

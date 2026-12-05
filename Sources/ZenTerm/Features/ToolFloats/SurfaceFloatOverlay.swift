@@ -135,6 +135,7 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
         ring.isHidden = isSolid
         blur.isHidden = isSolid
         ring.color = background.withAlphaComponent(alpha)
+        chrome.linkVeilColor = background
     }
 
     var borderForTesting: (color: CGColor?, width: CGFloat) {

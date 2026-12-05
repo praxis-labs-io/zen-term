@@ -1282,8 +1282,9 @@ terminals, never the protocol.
   unreachable waits the same way and never falls back. `ServerTerminalLink` reports
   `reconnecting` through `surface(_:linkStateDidChange:)` when its attach fails that way or its
   attachment detaches, `waiting` once it has stayed down past `TerminalServer.inputCutoff`, and
-  `connected` once it binds again. While waiting it drops new keystrokes; what it held before is
-  still sent.
+  `connected` once it binds again, and `GhosttySurface.linkState` holds the latest. While waiting it
+  drops new keystrokes; what it held before is still sent. Pane, drawer and float pane headers show
+  every state but `connected`.
 - **Close ends a terminal, quit detaches it.** A terminated surface tells its
   `ServerTerminalLink` through `ExternalTerminalIO.surfaceTerminated`, which kills the
   terminal, retrying across a dropped link for longer than the reconnect backoff. Quit calls

@@ -43,7 +43,7 @@ public final class TerminalServer {
                 Log.warning("server terminal did not start, running the pane directly: \(error)", category: .surface)
                 forget(link)
                 ghostty.start(config)
-                if ghostty.isStarted { ghostty.delegate?.surface(ghostty, linkStateDidChange: .direct) }
+                if ghostty.isStarted { report(.direct, to: ghostty) }
             }
         }
     }
@@ -273,6 +273,11 @@ public final class TerminalServer {
 
     func linkStateChanged(_ link: ServerTerminalLink, _ state: TerminalLinkState) {
         guard links[link.key] === link, let surface = link.surface else { return }
+        report(state, to: surface)
+    }
+
+    private func report(_ state: TerminalLinkState, to surface: GhosttySurface) {
+        surface.linkState = state
         surface.delegate?.surface(surface, linkStateDidChange: state)
     }
 

@@ -51,6 +51,7 @@ final class TerminalServerLinkStateTests: XCTestCase {
 
         run(until: { !recorder.states.isEmpty }, within: 10)
         XCTAssertEqual(recorder.states, [.direct])
+        XCTAssertEqual(surface.linkState, .direct)
         XCTAssertTrue(surface.isStarted)
     }
 
@@ -61,6 +62,7 @@ final class TerminalServerLinkStateTests: XCTestCase {
 
         run(until: { recorder.states.last == .waiting }, within: 10)
         XCTAssertEqual(recorder.states, [.reconnecting, .waiting])
+        XCTAssertEqual(surface.linkState, .waiting)
         run(until: { recorder.exited }, within: 9)
         XCTAssertFalse(recorder.exited, "the pane ended on a lost link")
         XCTAssertTrue(server.serves(surface))
