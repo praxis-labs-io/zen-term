@@ -94,6 +94,30 @@ final class SettingsTerminalRowsTests: WindowTestCase {
         XCTAssertFalse(GeneralConfig.current.fontThicken)
     }
 
+    func test_term_defaultsToXtermGhostty() throws {
+        let field = try XCTUnwrap(section?.controlForTesting("term") as? FieldBox)
+        XCTAssertEqual(field.text, "xterm-ghostty")
+    }
+
+    func test_term_typedValue_writesAndClearsBackToTheDefault() throws {
+        let field = try XCTUnwrap(section?.controlForTesting("term") as? FieldBox)
+
+        field.setText("xterm-256color")
+        field.onChange?()
+        field.onEndEditing?()
+
+        XCTAssertTrue(configText().contains("term = xterm-256color"), "got: \(configText())")
+        XCTAssertEqual(GeneralConfig.current.term, "xterm-256color")
+
+        field.setText("")
+        field.onChange?()
+        field.onEndEditing?()
+
+        XCTAssertFalse(configText().contains("term ="), "got: \(configText())")
+        XCTAssertEqual(GeneralConfig.current.term, "xterm-ghostty")
+        XCTAssertEqual(field.text, "xterm-ghostty")
+    }
+
     func test_tabInheritCWD_defaultsToHome() throws {
         let directory = try segment("tab-inherit-cwd")
         XCTAssertEqual(directory.selectedIndex, 0, "home is the shipped default, and Home is index 0")

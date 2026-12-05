@@ -119,6 +119,8 @@ enum GeneralConfigParser {
                 if !value.isEmpty { config.shell = value }
             case "shell-args":
                 config.shellArgs = value.split(whereSeparator: \.isWhitespace).map(String.init)
+            case "term":
+                if let term = parseTerm(value, &diagnostics) { config.term = term }
             case "tab-inherit-cwd":
                 if let b = parseBool(value, key, &diagnostics) { config.tabInheritCWD = b }
             case "session-persistence":
@@ -203,6 +205,25 @@ enum GeneralConfigParser {
             Log.warning("GeneralConfig: unparseable keybind line `\(value)` — ignored", category: .keybinds)
             diagnostics.append(ConfigDiagnostic(scope: .keybindLine, problem: .unparseableLine(value)))
         }
+    }
+
+    private static func parseTerm(_ value: String, _ diagnostics: inout [ConfigDiagnostic]) -> String? {
+        guard !value.isEmpty else { return nil }
+        guard isTerminalName(value) else {
+            Log.warning(
+                "GeneralConfig: `term` expected a terminal name, got `\(value)` — using default",
+                category: .config)
+            diagnostics.append(invalid("term", got: value, expected: "a terminal name"))
+            return nil
+        }
+        return value
+    }
+
+    private static func isTerminalName(_ value: String) -> Bool {
+        let letters = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
+        let rest = letters.union(CharacterSet(charactersIn: "+_.-"))
+        guard let first = value.unicodeScalars.first, letters.contains(first) else { return false }
+        return value.unicodeScalars.allSatisfy { rest.contains($0) }
     }
 
     private static func parseBool(

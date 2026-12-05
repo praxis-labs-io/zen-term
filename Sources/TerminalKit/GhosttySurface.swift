@@ -124,6 +124,12 @@ public final class GhosttySurface: NSObject, TerminalSurface {
         let command: String? = config.command.map { cmd in
             ([cmd] + config.args).map(Self.shellWordQuote).joined(separator: " ")
         }
+        let environment =
+            config.term.map {
+                ShellIntegrationLaunch.applyingTerm(
+                    $0, to: config.environment, inherited: ProcessInfo.processInfo.environment,
+                    resources: TerminalKitResources.ghosttyResourcesPath)
+            } ?? config.environment
 
         let ghosttyApp = GhosttyApp.shared(theme: config.theme, behavior: config.behavior)
         ghosttyApp.adoptColorScheme(for: config.theme)
@@ -131,7 +137,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
             &cfg,
             workingDirectory: config.workingDirectory?.path,
             command: command,
-            environment: config.environment
+            environment: environment
         ) { cfg in
             guard let externalIO else { return ghostty_surface_new(ghosttyApp.app, &cfg) }
             return externalIO.withCallbacks { callbacks in

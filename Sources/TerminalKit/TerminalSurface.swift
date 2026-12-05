@@ -12,6 +12,8 @@ public struct TerminalSurfaceConfig {
     public var tracksBusy: Bool
     /// The backing scale of the window the surface will mount into. Sizes the grid while it has no window.
     public var backingScale: CGFloat?
+    /// TERM for the shell this surface starts. Nil keeps xterm-ghostty, and a TERM already in `environment` wins.
+    public var term: String?
 
     public init(
         command: String? = nil,
@@ -22,7 +24,8 @@ public struct TerminalSurfaceConfig {
         theme: TerminalTheme? = nil,
         behavior: TerminalBehavior? = nil,
         tracksBusy: Bool = true,
-        backingScale: CGFloat? = nil
+        backingScale: CGFloat? = nil,
+        term: String? = nil
     ) {
         self.command = command
         self.args = args
@@ -33,6 +36,7 @@ public struct TerminalSurfaceConfig {
         self.behavior = behavior
         self.tracksBusy = tracksBusy
         self.backingScale = backingScale
+        self.term = term
     }
 }
 

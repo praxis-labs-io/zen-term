@@ -44,7 +44,7 @@ final class ShellIntegrationParityTests: XCTestCase {
         var environment: [String: String]
     }
 
-    private func startInSurface(_ shell: String, _ arguments: [String]) throws -> Started {
+    private func startInSurface(_ shell: String, _ arguments: [String], term: String? = nil) throws -> Started {
         let out = folder.appendingPathComponent("out-\(UUID().uuidString.prefix(6))").path
         let window = NSWindow(
             contentRect: NSRect(x: 100, y: 100, width: 800, height: 600),
@@ -58,7 +58,7 @@ final class ShellIntegrationParityTests: XCTestCase {
         surface.start(
             TerminalSurfaceConfig(
                 command: folder.appendingPathComponent(shell).path, args: arguments,
-                environment: ["PARITY_OUT": out]))
+                environment: ["PARITY_OUT": out], term: term))
         defer {
             surface.view.removeFromSuperview()
             surface.terminate()
@@ -85,12 +85,14 @@ final class ShellIntegrationParityTests: XCTestCase {
 
     private func assertParity(
         _ shell: String, _ arguments: [String], expecting expected: ShellIntegrationLaunch.Shell?,
+        term: String = ShellIntegrationLaunch.defaultTerm,
         file: StaticString = #filePath, line: UInt = #line
     ) throws {
         let inherited = ProcessInfo.processInfo.environment
-        let started = try startInSurface(shell, arguments)
+        let surfaced = term == ShellIntegrationLaunch.defaultTerm ? nil : term
+        let started = try startInSurface(shell, arguments, term: surfaced)
         let path = folder.appendingPathComponent(shell).path
-        let built = ShellIntegrationLaunch(argv: [path] + arguments, inherited: inherited)
+        let built = ShellIntegrationLaunch(argv: [path] + arguments, inherited: inherited, term: term)
         let label = "\(shell) \(arguments)"
 
         XCTAssertEqual(built.shell, expected, label, file: file, line: line)
@@ -148,6 +150,8 @@ final class ShellIntegrationParityTests: XCTestCase {
         XCTAssertEqual(launch.argv, ["/bin/bash", "-l"])
         XCTAssertNil(launch.environment["ENV"])
         XCTAssertEqual(launch.environment["TERM"], "xterm-ghostty")
+        XCTAssertEqual(launch.environment["TERMINFO"], "/r/terminfo")
+        XCTAssertNil(launch.environment["TERMINFO_DIRS"])
     }
 
     func test_theValuesItReplacesAreKept() throws {
@@ -179,5 +183,72 @@ final class ShellIntegrationParityTests: XCTestCase {
 
     func test_anUnknownShellGetsOnlyTheTerminalEnvironment() throws {
         try assertParity("sh", ["-l"], expecting: nil)
+    }
+
+    func test_aCustomTermMatchesTheSurfaceAndAddsTheSystemTerminfo() throws {
+        try assertParity("sh", ["-l"], expecting: nil, term: "xterm-256color")
+        let launch = ShellIntegrationLaunch(
+            argv: ["/bin/sh", "-l"], inherited: ["TERMINFO_DIRS": "/custom"], resources: "/r/ghostty",
+            term: "xterm-256color")
+        XCTAssertEqual(launch.environment["TERM"], "xterm-256color")
+        XCTAssertEqual(launch.environment["TERMINFO"], "/usr/share/terminfo")
+        XCTAssertEqual(launch.environment["TERMINFO_DIRS"], "/custom:/usr/share/terminfo")
+        let listed = ShellIntegrationLaunch(
+            argv: ["/bin/sh"], inherited: ["TERMINFO_DIRS": "/usr/share/terminfo:/custom"],
+            resources: "/r/ghostty", term: "xterm-256color")
+        XCTAssertEqual(listed.environment["TERMINFO_DIRS"], "/usr/share/terminfo:/custom")
+    }
+
+    func test_applyingTermFollowsAWorkspaceTermAndKeepsItsTerminfo() {
+        let ghostty = ShellIntegrationLaunch.applyingTerm(
+            "xterm-256color", to: ["TERM": "xterm-ghostty"], inherited: [:], resources: "/r/ghostty")
+        XCTAssertEqual(ghostty["TERM"], "xterm-ghostty")
+        XCTAssertEqual(ghostty["TERMINFO"], "/r/terminfo")
+        XCTAssertNil(ghostty["TERMINFO_DIRS"])
+
+        let screen = ShellIntegrationLaunch.applyingTerm(
+            "xterm-ghostty", to: ["TERM": "screen", "TERMINFO": "/custom"], inherited: [:],
+            resources: "/r/ghostty")
+        XCTAssertEqual(screen["TERM"], "screen")
+        XCTAssertEqual(screen["TERMINFO"], "/custom")
+        XCTAssertEqual(screen["TERMINFO_DIRS"], "/usr/share/terminfo")
+    }
+
+    func test_xterm256colorResolvesOnceTerminfoIsNotTheBundledDatabase() throws {
+        let out = folder.appendingPathComponent("infocmp-\(UUID().uuidString.prefix(6))").path
+        let script = folder.appendingPathComponent("infocmp.sh")
+        try """
+        #!/bin/sh
+        printf '%s\\n' "$TERM" > '\(out)'
+        if /usr/bin/infocmp -x xterm-256color >/dev/null 2>&1; then
+          echo ok >> '\(out)'
+        else
+          echo missing >> '\(out)'
+        fi
+        """.write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        let window = NSWindow(
+            contentRect: NSRect(x: 100, y: 100, width: 800, height: 600),
+            styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.orderFront(nil)
+        defer { window.close() }
+        let surface = GhosttySurface()
+        surface.view.frame = NSRect(x: 0, y: 0, width: 780, height: 560)
+        window.contentView?.addSubview(surface.view)
+        surface.start(TerminalSurfaceConfig(command: script.path, term: "xterm-256color"))
+        defer {
+            surface.view.removeFromSuperview()
+            surface.terminate()
+        }
+        try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed")
+        let deadline = Date().addingTimeInterval(20)
+        var text = ""
+        while Date() < deadline, !text.contains("ok"), !text.contains("missing") {
+            text = String(decoding: FileManager.default.contents(atPath: out) ?? Data(), as: UTF8.self)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTAssertTrue(text.hasPrefix("xterm-256color\n"), text)
+        XCTAssertTrue(text.contains("ok"), "ncurses did not resolve xterm-256color: \(text)")
     }
 }

@@ -1,3 +1,4 @@
+import TerminalKit
 import XCTest
 
 @testable import ZenTerm
@@ -44,6 +45,7 @@ final class GeneralConfigParserTests: XCTestCase {
             reduce-motion = on
             shell = /bin/bash
             shell-args = -l -i
+            term = screen-256color
             tab-inherit-cwd = true
             ai = codex
             """)
@@ -67,6 +69,7 @@ final class GeneralConfigParserTests: XCTestCase {
         XCTAssertEqual(config.reduceMotion, .on)
         XCTAssertEqual(config.shell, "/bin/bash")
         XCTAssertEqual(config.shellArgs, ["-l", "-i"])
+        XCTAssertEqual(config.term, "screen-256color")
         XCTAssertTrue(config.tabInheritCWD)
         XCTAssertEqual(config.ai, "codex")
     }
@@ -176,6 +179,34 @@ final class GeneralConfigParserTests: XCTestCase {
         XCTAssertTrue(parse("session-persistence = true\n").sessionPersistence)
         XCTAssertFalse(parse("session-persistence = false\n").sessionPersistence)
         XCTAssertFalse(parse("").sessionPersistence)
+    }
+
+    func test_term_defaultsToXtermGhostty() {
+        XCTAssertEqual(parse("font-size = 14\n").term, "xterm-ghostty")
+        XCTAssertEqual(parse("").term, ShellIntegrationLaunch.defaultTerm)
+    }
+
+    func test_term_readsACustomValue() {
+        XCTAssertEqual(parse("term = xterm-256color\n").term, "xterm-256color")
+        XCTAssertEqual(parse("term = xterm-256color\nterm = tmux-256color\n").term, "tmux-256color")
+    }
+
+    func test_term_emptyOrInvalid_fallsBackToTheDefault() {
+        let empty = parse("term =\n")
+        XCTAssertEqual(empty.term, "xterm-ghostty")
+        XCTAssertTrue(empty.configDiagnostics.isEmpty)
+
+        let invalid = parse("term = xterm 256color\n")
+        XCTAssertEqual(invalid.term, "xterm-ghostty")
+        XCTAssertEqual(
+            invalid.configDiagnostics,
+            [
+                ConfigDiagnostic(
+                    scope: .setting(key: "term"),
+                    problem: .invalidValue(got: "xterm 256color", expected: "a terminal name"))
+            ])
+        XCTAssertEqual(parse("term = ../xterm\n").term, "xterm-ghostty")
+        XCTAssertEqual(parse("term = xterm:256\n").term, "xterm-ghostty")
     }
 
     func test_tabInheritCWD_parsesAndDefaultsOff() {
