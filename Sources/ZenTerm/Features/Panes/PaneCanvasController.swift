@@ -6,16 +6,18 @@ import TerminalKit
 final class PaneCanvasController: NSObject {
     let canvasView = NSView()
 
-    private var tree: PaneTree
+    private var tree: PaneTree { didSet { onLayoutChanged?() } }
     private let registry: PaneSurfaceRegistry
     private var cwdByLeaf: [PaneID: URL] = [:]
     private var hostByLeaf: [PaneID: PanelHostView] = [:]
     private var launchByLeaf: [PaneID: TerminalSurfaceConfig] = [:]
     private let startSurface: SurfaceStart
     private var tokenByLeaf: [PaneID: Int] = [:]
+    private var restoredTokenByLeaf: [PaneID: Int] = [:]
     private var surfaceIDByLeaf: [PaneID: SurfaceID] = [:]
     /// Consumed on first start; a split never inherits it.
     private var startupCommandByLeaf: [PaneID: PaneProgram] = [:]
+    private var mainLeaf: PaneID?
     private var recordByLeaf: [PaneID: PaneRecord] = [:]
     private var exitHold = LaunchedExitHold<PaneID>()
     private let workspaceEnv: [String: String]
@@ -51,6 +53,8 @@ final class PaneCanvasController: NSObject {
     var onPaneTokensReleased: (([Int]) -> Void)?
 
     var onTitleChanged: (() -> Void)?
+
+    var onLayoutChanged: (() -> Void)?
 
     var onFocusChanged: (() -> Void)?
 
@@ -146,6 +150,7 @@ final class PaneCanvasController: NSObject {
 
     init(
         initialCWD: URL? = nil, initialCommand: PaneProgram? = nil, env: [String: String] = [:],
+        restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, mainPane: Int = 0,
         backingScale: CGFloat? = nil,
         isToolFloatOpen: @escaping () -> Bool = { false },
         makeSurface: @escaping () -> TerminalSurface = TerminalSurfaceFactory.make,
@@ -160,10 +165,37 @@ final class PaneCanvasController: NSObject {
         self.isToolFloatOpen = isToolFloatOpen
         super.init()
         nextID = 2
-        if let initialCWD { cwdByLeaf[firstLeaf] = initialCWD }
-        if let initialCommand { startupCommandByLeaf[firstLeaf] = initialCommand }
+        if let layout {
+            nextID = 1
+            cwdByLeaf = [:]
+            let root = restoredNode(layout, fallbackCWD: initialCWD)
+            let leaves = root.leafIDs
+            tree = PaneTree(root: root, focusedLeaf: leaves[min(max(focusedPane, 0), leaves.count - 1)])
+        } else if let initialCWD {
+            cwdByLeaf[firstLeaf] = initialCWD
+        }
+        let leaves = tree.leafIDs
+        if let initialCommand, leaves.indices.contains(mainPane) {
+            mainLeaf = leaves[mainPane]
+            startupCommandByLeaf[leaves[mainPane]] = initialCommand
+        }
         canvasView.wantsLayer = true
         canvasView.layer?.backgroundColor = NSColor.clear.cgColor
+    }
+
+    private func restoredNode(_ pane: LayoutDocument.Pane, fallbackCWD: URL?) -> PaneNode {
+        switch pane {
+        case .leaf(let terminal):
+            let id = mintPaneID()
+            cwdByLeaf[id] = terminal.cwd.map { URL(fileURLWithPath: $0) } ?? fallbackCWD
+            restoredTokenByLeaf[id] = terminal.pane
+            return .leaf(id)
+        case .split(let axis, let ratio, let a, let b):
+            let id = mintSplitID()
+            return .split(
+                id: id, axis: axis == .vertical ? .vertical : .horizontal, ratio: ratio,
+                a: restoredNode(a, fallbackCWD: fallbackCWD), b: restoredNode(b, fallbackCWD: fallbackCWD))
+        }
     }
 
     private func mintPaneID() -> PaneID { defer { nextID += 1 }; return PaneID(nextID) }
@@ -171,7 +203,7 @@ final class PaneCanvasController: NSObject {
 
     /// Only the focused pane may hand off, so a stale or background `focus` is dropped.
     private func registerNavToken(for id: PaneID) -> Int {
-        let token = NavRegistry.shared.mintToken()
+        let token = NavRegistry.shared.mintToken(restoring: restoredTokenByLeaf.removeValue(forKey: id))
         tokenByLeaf[id] = token
         NavRegistry.shared.register(token: token) { [weak self] dir in
             guard let self, self.focusedPaneToken == token else { return }
@@ -427,6 +459,29 @@ final class PaneCanvasController: NSObject {
 
     var focusedLeafID: PaneID { tree.focusedLeaf }
 
+    var focusedPaneIndex: Int { tree.leafIDs.firstIndex(of: tree.focusedLeaf) ?? 0 }
+
+    var mainPaneIndex: Int? { mainLeaf.flatMap { tree.leafIDs.firstIndex(of: $0) } }
+
+    func layout(address: (TerminalSurface) -> String?) -> LayoutDocument.Pane {
+        layout(of: tree.root, address: address)
+    }
+
+    private func layout(of node: PaneNode, address: (TerminalSurface) -> String?) -> LayoutDocument.Pane {
+        switch node {
+        case .leaf(let id):
+            let surface = registry.surface(for: id)
+            return .leaf(
+                LayoutDocument.Terminal(
+                    cwd: (surface?.currentDirectory ?? cwdByLeaf[id])?.path, terminal: surface.flatMap(address),
+                    pane: tokenByLeaf[id], record: recordByLeaf[id]))
+        case .split(_, let axis, let ratio, let a, let b):
+            return .split(
+                axis: axis == .vertical ? .vertical : .horizontal, ratio: ratio,
+                a: layout(of: a, address: address), b: layout(of: b, address: address))
+        }
+    }
+
     func focusLeaf(_ id: PaneID) { focus(id) }
 
     func split(_ axis: SplitAxis) {
@@ -615,6 +670,7 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
         guard let id = leafID(of: s) else { return }
         cwdByLeaf[id] = url
         refreshHeader(of: id)
+        onLayoutChanged?()
         if id == tree.focusedLeaf { onTitleChanged?() }
     }
     func surface(_ s: TerminalSurface, titleDidChange title: String) {
@@ -657,12 +713,15 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
         onSurfaceExited?(s)
         guard exitHold.closesOnExit(id), let token = tokenByLeaf[id] else { return closePane(id) }
         let lastLines = s.text(lastLines: LaunchedExitHold<PaneID>.tailLines)
-        exitHold.recordEnd(id, lastLines: lastLines)
-        RunOutput.save(s, token: token) { [weak self] in self?.exited(id, lastLines: lastLines, outputFile: $0) }
+        let exitCode = code.map(Int.init)
+        exitHold.recordEnd(id, exitCode: exitCode, lastLines: lastLines)
+        RunOutput.save(s, token: token) { [weak self] in
+            self?.exited(id, exitCode: exitCode, lastLines: lastLines, outputFile: $0)
+        }
     }
 
-    private func exited(_ id: PaneID, lastLines: String?, outputFile: URL?) {
-        exitHold.recordExit(id, lastLines: lastLines, outputFile: outputFile)
+    private func exited(_ id: PaneID, exitCode: Int?, lastLines: String?, outputFile: URL?) {
+        exitHold.recordExit(id, exitCode: exitCode, lastLines: lastLines, outputFile: outputFile)
         if exitHold.hasMark(id) { return closeExited(id) }
         DispatchQueue.main.asyncAfter(deadline: .now() + LaunchedExitHold<PaneID>.markGrace) { [weak self] in
             self?.closeExited(id)

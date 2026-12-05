@@ -34,6 +34,7 @@ final class PaneFloats: NSObject {
     var onProgress: ((SurfaceID, TerminalProgress?) -> Void)?
     var onProgramStatus: ((SurfaceID, TerminalProgramStatus?) -> Void)?
     var onTitle: ((SurfaceID, String) -> Void)?
+    var onFolderChanged: (() -> Void)?
     var onSurfaceStartFailed: ((@escaping () -> Void, @escaping () -> Void) -> Void)?
 
     init(
@@ -66,10 +67,10 @@ final class PaneFloats: NSObject {
     func surface(_ id: SurfaceID) -> TerminalSurface? { entries.first { $0.surfaceID == id }?.surface }
 
     // Sized before it starts, because a view never attached to a window has no frame to push to its grid.
-    func open(running program: PaneProgram?, cwd: URL?, size: NSSize?) -> Int {
+    func open(running program: PaneProgram?, cwd: URL?, size: NSSize?, restoring: Int? = nil) -> Int {
         let surface = makeSurface()
         surface.delegate = self
-        let token = NavRegistry.shared.mintToken()
+        let token = NavRegistry.shared.mintToken(restoring: restoring)
         NavRegistry.shared.register(token: token) { _ in }
         let surfaceID = SurfaceIDs.mint()
         let env = PaneEnvironment.variables(base: workspaceEnv, token: token)
@@ -161,12 +162,15 @@ extension PaneFloats: TerminalSurfaceDelegate {
         onSurfaceExited?(s)
         guard exitHold.closesOnExit(token) else { return close(token: token) }
         let lastLines = s.text(lastLines: LaunchedExitHold<Int>.tailLines)
-        exitHold.recordEnd(token, lastLines: lastLines)
-        RunOutput.save(s, token: token) { [weak self] in self?.exited(token, lastLines: lastLines, outputFile: $0) }
+        let exitCode = code.map(Int.init)
+        exitHold.recordEnd(token, exitCode: exitCode, lastLines: lastLines)
+        RunOutput.save(s, token: token) { [weak self] in
+            self?.exited(token, exitCode: exitCode, lastLines: lastLines, outputFile: $0)
+        }
     }
 
-    private func exited(_ token: Int, lastLines: String?, outputFile: URL?) {
-        exitHold.recordExit(token, lastLines: lastLines, outputFile: outputFile)
+    private func exited(_ token: Int, exitCode: Int?, lastLines: String?, outputFile: URL?) {
+        exitHold.recordExit(token, exitCode: exitCode, lastLines: lastLines, outputFile: outputFile)
         if exitHold.hasMark(token) { return closeExited(token) }
         DispatchQueue.main.asyncAfter(deadline: .now() + LaunchedExitHold<Int>.markGrace) { [weak self] in
             self?.closeExited(token)
@@ -185,6 +189,10 @@ extension PaneFloats: TerminalSurfaceDelegate {
         presenter?.surface(s, hoveredLinkDidChange: url)
     }
     func surfaceWantsFocus(_ s: TerminalSurface) { presenter?.surfaceWantsFocus(s) }
+    func surface(_ s: TerminalSurface, cwdDidChange url: URL) {
+        presenter?.surface(s, cwdDidChange: url)
+        onFolderChanged?()
+    }
     func surface(_ s: TerminalSurface, scrollPositionDidChange position: TerminalScrollPosition) {
         presenter?.surface(s, scrollPositionDidChange: position)
     }

@@ -44,7 +44,10 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
 
 - `bin/build-ghosttykit` once per machine, and again whenever the ghostty pin, a
   `patches/ghostty-*.patch`, or the script changes. `bin/run`, `bin/check` and
-  `bin/release` refuse a GhosttyKit built from other inputs (`bin/ghosttykit-stamp`).
+  `bin/release` refuse a GhosttyKit built from other inputs (`bin/build-stamp`).
+- `bin/build-zenterm-server` once per machine, and again whenever the zen-server pin,
+  the ghostty pin, `mise.toml`, or the script changes. Needs `mise`. The same three
+  scripts refuse a missing server or one built from other inputs.
 - `bin/run` (build and launch, filters linker noise) / `swift build` / `swift test`
 - `bin/check` is **the full local gate** (mirrors CI): build, test,
   `swift format lint --strict`, `swiftlint --strict`. `bin/check --fix`
@@ -113,7 +116,7 @@ view-level test covers that.
 - **Comments follow the global comment rules exactly.** Only three kinds:
   - a one-line file purpose, only when the file name doesn't already say it;
   - contract docs, only on names visible outside their module: `public` API in
-    `TerminalKit`, `PaneKit`, `TabKit` and `AppLog`, never `ZenTerm` (an app target) and
+    `TerminalKit`, `ServerKit`, `PaneKit`, `TabKit` and `AppLog`, never `ZenTerm` (an app target) and
     never tests. One sentence by default, 3 lines at most, none when the signature
     already says it, and never how it works, why it exists, or its history;
   - a one-line why on a declaration, only when the reason can't be read from the code.

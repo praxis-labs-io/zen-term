@@ -1,5 +1,6 @@
 import AppKit
 import ControlProtocol
+import ServerTestSupport
 import TerminalKit
 import XCTest
 
@@ -597,5 +598,114 @@ final class ControlWorktreeTests: WindowTestCase {
         XCTAssertEqual(missing.code, .notFound)
         XCTAssertTrue(
             missing.message.hasSuffix("has no worktree on a branch or in a folder named feat/none."), missing.message)
+    }
+
+    func test_removeEndsTheServerSessionItsBuildRan_andRemovesItsState() throws {
+        try assertRemovalEndsTheSession(ofBuildAt: ".build/arm64-apple-macosx/debug/ZenTerm")
+    }
+
+    func test_removeEndsTheServerSessionOfABuildInSwiftPMsProductsLayout() throws {
+        try assertRemovalEndsTheSession(ofBuildAt: ".build/out/Products/Debug/ZenTerm")
+    }
+
+    private func assertRemovalEndsTheSession(ofBuildAt layout: String) throws {
+        let built = try buildWithServerSession(running: false, layout: layout)
+        defer { built.end() }
+        let state = WorktreeServerSessions.stateFolder(
+            of: built.session, environment: WorktreeServerSessions.environment)
+        XCTAssertTrue(
+            GitFixture.exists(state), "zen-server no longer keeps a session's state where worktree removal removes it")
+        XCTAssertFalse(built.root.serverProcesses().isEmpty, "the build's session never started")
+
+        _ = try result(
+            send(.worktreeRemove, ControlArgs(workspace: repo.path, force: true, branch: "feat/x")),
+            as: NoPayload.self)
+
+        XCTAssertFalse(GitFixture.exists(built.worktree.path))
+        XCTAssertEqual(built.root.serverProcesses(), [], "the build's session outlived its worktree")
+        XCTAssertFalse(GitFixture.exists(state), "the build's session state outlived its worktree")
+    }
+
+    func test_removeLeavesTheSessionOfABuildStillRunning() throws {
+        try assertRemovalLeavesTheSession(ofRunningBuildAt: ".build/arm64-apple-macosx/debug/ZenTerm")
+    }
+
+    func test_removeLeavesTheSessionOfABuildStillRunningInSwiftPMsProductsLayout() throws {
+        try assertRemovalLeavesTheSession(ofRunningBuildAt: ".build/out/Products/Debug/ZenTerm")
+    }
+
+    private func assertRemovalLeavesTheSession(ofRunningBuildAt layout: String) throws {
+        let built = try buildWithServerSession(running: true, layout: layout)
+        defer { built.end() }
+        let state = WorktreeServerSessions.stateFolder(
+            of: built.session, environment: WorktreeServerSessions.environment)
+
+        _ = try result(
+            send(.worktreeRemove, ControlArgs(workspace: repo.path, force: true, branch: "feat/x")),
+            as: NoPayload.self)
+
+        XCTAssertFalse(GitFixture.exists(built.worktree.path))
+        XCTAssertFalse(built.root.serverProcesses().isEmpty, "removal stopped a running build's session")
+        XCTAssertTrue(GitFixture.exists(state), "removal deleted a running build's session state")
+    }
+
+    private struct BuiltWorktree {
+        let worktree: Worktree
+        let session: String
+        let root: TestServerRoot
+        let end: () -> Void
+    }
+
+    // A worktree with a debug build and its own server binary, whose build session runs under a test root.
+    private func buildWithServerSession(running: Bool, layout: String) throws -> BuiltWorktree {
+        try XCTSkipUnless(
+            FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path),
+            "build ZenTerm Server with bin/build-zenterm-server to run the server tests")
+        let root = try TestServerRoot()
+        WorktreeServerSessions.environmentOverrideForTesting = ProcessInfo.processInfo.environment
+            .merging(root.endpoint.environment) { $1 }
+        var program: Process?
+        let end = {
+            program?.terminate()
+            WorktreeServerSessions.environmentOverrideForTesting = nil
+            root.end()
+        }
+        do {
+            let worktree = try openWorktree("feat/x", in: makeWindow())
+            let build = worktree.path.appendingPathComponent(layout)
+            try FileManager.default.createDirectory(
+                at: build.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: URL(fileURLWithPath: "/bin/sleep"), to: build)
+            let sign = Process()
+            sign.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+            sign.arguments = ["--force", "--sign", "-", build.path]
+            try sign.run()
+            sign.waitUntilExit()
+            XCTAssertEqual(sign.terminationStatus, 0)
+            let binary = worktree.path.appendingPathComponent("Server/zenterm-server")
+            try FileManager.default.createDirectory(
+                at: binary.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.createSymbolicLink(at: binary, withDestinationURL: TestServerRoot.executable)
+            let name = try XCTUnwrap(WorktreeServerSessions.session(of: build.resolvingSymlinksInPath()))
+            let start = Process()
+            start.executableURL = binary
+            start.arguments = ["server", "start"]
+            start.environment = WorktreeServerSessions.environment.merging(["HC_SESSION": name]) { $1 }
+            start.standardOutput = FileHandle.nullDevice
+            try start.run()
+            start.waitUntilExit()
+            XCTAssertEqual(start.terminationStatus, 0)
+            if running {
+                let sleeper = Process()
+                sleeper.executableURL = build
+                sleeper.arguments = ["60"]
+                try sleeper.run()
+                program = sleeper
+            }
+            return BuiltWorktree(worktree: worktree, session: name, root: root, end: end)
+        } catch {
+            end()
+            throw error
+        }
     }
 }

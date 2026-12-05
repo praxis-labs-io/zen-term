@@ -6,6 +6,8 @@ import TerminalKit
 @MainActor
 final class WorkspaceController {
     let id: WorkspaceID
+    // `id` is minted per window, so two windows' workspaces can share one; the layout document needs a unique name.
+    let key: UUID
     let isConfigured: Bool
     // Nil for a session: an unconfigured workspace nobody named reads as its active tab's folder, as the tab does.
     private let chosenName: String?
@@ -33,9 +35,10 @@ final class WorkspaceController {
 
     init(
         id: WorkspaceID, isConfigured: Bool, name: String?, folder: URL, firstTab: TabID,
-        origin: WorktreeOrigin? = nil, seat: Int? = nil, connection: SSHConnection? = nil
+        origin: WorktreeOrigin? = nil, seat: Int? = nil, connection: SSHConnection? = nil, key: UUID = UUID()
     ) {
         self.id = id
+        self.key = key
         self.isConfigured = isConfigured
         self.chosenName = name
         self.folder = folder
@@ -83,6 +86,17 @@ final class WorkspaceController {
         controllerByTab[id] = nil
         titleByTab[id] = nil
         return survived
+    }
+
+    func layout(address: (TerminalSurface) -> String?) -> LayoutDocument.Workspace {
+        LayoutDocument.Workspace(
+            key: key, folder: folder.standardizedFileURL.path, host: host?.alias, configured: isConfigured,
+            name: chosenName, pinnedName: pinnedName,
+            worktree: origin.map {
+                LayoutDocument.Worktree(
+                    parentTitle: $0.parent.title, parentFolder: $0.parent.path.standardizedFileURL.path, name: $0.name)
+            },
+            tabs: tabs.order.compactMap { controllerByTab[$0]?.layout(address: address) })
     }
 
     func shutdown() {

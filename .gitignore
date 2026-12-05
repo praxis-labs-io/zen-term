@@ -16,8 +16,12 @@ DerivedData/
 # worktree, which is how a symlink carrying a machine-absolute path got committed once.
 /vendor/*
 !/vendor/ghostty
+!/vendor/zen-server
 /Frameworks/GhosttyKit.xcframework
 /Sources/TerminalKit/Resources/ghostty-resources
+
+# ZenTerm Server.app and its stamp, built from vendor/zen-server by bin/build-zenterm-server.
+/Server
 
 # Playwright MCP session artifacts (console logs, traces)
 .playwright-mcp/

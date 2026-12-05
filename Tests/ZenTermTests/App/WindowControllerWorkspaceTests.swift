@@ -267,6 +267,25 @@ final class WindowControllerWorkspaceTests: WindowTestCase {
         XCTAssertTrue(c.isToolFloatOpen, "a tab closing out of sight must not shut the float on screen")
     }
 
+    func test_anAdoptedScratchLightsItsTabsDockDot_andOnlyItsOwnTabTakesIt() throws {
+        let c = makeWindow()
+        let kept = try XCTUnwrap(c.activeTabIDForTesting)
+        let key = try XCTUnwrap(c.controllerForTesting(tab: kept)?.key)
+        XCTAssertFalse(c.dockForTesting.scratchActivityForTesting)
+
+        XCTAssertFalse(c.adoptScratch("t-other", forTab: UUID()), "no tab of this window has that key")
+        XCTAssertTrue(c.adoptScratch("t1", forTab: key))
+        XCTAssertTrue(c.dockForTesting.scratchActivityForTesting, "the adopted Scratch reads as live")
+
+        c.newTabForTesting()
+        drainMainQueue()
+        XCTAssertFalse(c.dockForTesting.scratchActivityForTesting, "another tab's Scratch is not this tab's")
+
+        c.selectTab(kept)
+        drainMainQueue()
+        XCTAssertTrue(c.dockForTesting.scratchActivityForTesting)
+    }
+
     private func press(
         _ key: String, typing characters: String, keyCode: UInt16, in c: WindowController
     ) throws {

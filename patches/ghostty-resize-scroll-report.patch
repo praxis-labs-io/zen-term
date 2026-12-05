@@ -103,7 +103,7 @@ index 19b1a2024..726f463b4 100644
 +++ w/src/termio/Termio.zig
 @@ -539,6 +539,9 @@ pub fn resize(
          // its redraw cannot be parsed against the old terminal dimensions.
-         try self.backend.resize(grid_size, size.terminal());
+         try self.backend.resize(size);
  
 +        const grid_changed = self.terminal.cols != grid_size.columns or
 +            self.terminal.rows != grid_size.rows;

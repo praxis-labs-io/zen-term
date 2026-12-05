@@ -44,7 +44,7 @@ of one of them. A keystroke goes to whatever is frontmost. Targeting by name wil
 eventually type a command into the session driving it.
 
 So `zt-drive.sh` resolves its target **by binary path**: `bin/run` produces
-`.build/<triple>/debug/ZenTerm`, and the other instances are bundles under
+a `ZenTerm` binary under `.build/`, and the other instances are bundles under
 /Applications. The script accepts only a `.build/` path, which makes it
 structurally incapable of driving the instance hosting a session. **Do not add a
 by-name lookup.** That single property is the safety model; everything else is

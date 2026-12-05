@@ -72,6 +72,7 @@ TerminalKit          the ONLY target that may import GhosttyKit
   TabKit             pure leaf used by ZenTerm: imports nothing
   AppLog             Foundation + os leaf used by TerminalKit and ZenTerm
   ControlProtocol    Foundation leaf: the control socket's wire types, used by ZenTerm and zen
+  ServerKit          Foundation leaf: the zen-server client, used by TerminalKit
   AgentSetup         Foundation + CryptoKit leaf: the zen skills, agent integrations and their installers, used by ZenTerm and zen
   zen                the control CLI: ControlProtocol + AgentSetup + swift-argument-parser, nothing else
 ```
@@ -89,6 +90,14 @@ directory. `bin/build-ghosttykit` stamps the xcframework with its inputs (the gh
 the patches, the script), the same inputs as CI's cache key, and `bin/run`, `bin/check`
 and `bin/release` refuse one whose stamp differs, so a worktree that adds a patch rebuilds
 rather than link the main checkout's older build.
+
+**ZenTerm Server is built from the pinned `vendor/zen-server` submodule**
+(`bin/build-zenterm-server`) into the gitignored `Server/ZenTerm Server.app`, with Rust
+and Zig from `mise.toml`. The build refuses a zen-server pin whose `vendor/ghostty` differs
+from the app's, so the server's libghostty-vt and the surface's libghostty are the same
+ghostty, unpatched on the server side. `bin/build-stamp` stamps it with the zen-server pin,
+the ghostty pin, the script and `mise.toml`, and `bin/run`, `bin/check` and `bin/release`
+refuse a missing or stale one as they do GhosttyKit.
 
 **ZenTerm builds ghostty with the patches in `patches/ghostty-*.patch`.** `bin/build-ghosttykit`
 applies each to the pinned source before the build and reverses it after, so `vendor/ghostty`
@@ -110,6 +119,12 @@ sends `GHOSTTY_ACTION_SELECTION_CHANGED` when a screen clear or a screen switch 
 selection. libghostty sends that action holding the terminal lock, so the surface relays it a
 turn later. `ghostty-resize-scroll-report.patch` marks the first scrollbar report drawn after a
 resize that changes the grid as `resized`, and sends it even when the scrollbar is unchanged.
+`ghostty-external-io.patch` adds an `external` termio backend that runs no command: the host
+pushes program output with `ghostty_surface_external_output`, and the surface's typed input,
+its query replies, its resizes with the cell size in pixels, and its focus changes go to
+separate host callbacks on the IO thread. Every write the stream handler or a report makes is
+a reply, as are the surface's title report and clipboard answers. On this backend termio sends
+no in-band focus report. `GhosttySurface.startExternal` starts a surface on it.
 
 **Never call `Bundle.module` in shippable code.** In a real `.app` it checks the
 bundle root and a build-machine path, then `fatalError`s, so it works on the build
@@ -220,6 +235,11 @@ single modal slot, tab bar and dock. `WorkspaceController` owns one workspace: a
 its `TabController`s and their titles. `TabController` owns one tab: a
 `PaneCanvasController`, two drawers and its float panes (`PaneFloats`).
 
+The launch window opens at the frame `WindowFrameMemory` holds, clamped into the display it
+overlaps most, or centered when it holds none. Every window records its frame there when it moves,
+resizes or becomes key, skipping full screen and minimized frames, so the record is the last window
+the user touched and survives a crash. A filled window records the frame Fill Screen would restore.
+
 - **A window starts with one workspace, with no config entry**, and shows either a workspace
   or an SSH host's Connect screen, which has no workspace behind it. A workspace without a
   config entry is named for its active tab's focused pane's folder, live, by the
@@ -306,8 +326,11 @@ its `TabController`s and their titles. `TabController` owns one tab: a
   in bash, an sh that is bash, and ksh. dash shows its traps only to itself, not to a `$(trap)`,
   so it marks inline only. The command runs bare, so each of its jobs leads its own foreground
   group. The mark can trail the child exit, so a child exit with no code yet holds the close
-  until the mark or `LaunchedExitHold.markGrace` (async). A pane, tab or window closed inside the
-  hold hands over the exit with what it has then, so it may lack the code or the file. The app
+  until the mark or `LaunchedExitHold.markGrace` (async). With no mark, the code is the one
+  `surfaceDidExit` reports, which is nil for a signal death: a server terminal's record tells
+  the two apart, and libghostty reports every local exit as 0, so a local pane reports nil. A pane,
+  tab or window closed inside the hold hands over the exit with what it has then, so it may lack
+  the code or the file. The app
   keeps the newest 64 in one `LaunchedPaneExits`, so an exit outlives the window that launched it. `FirstTaskDelivery`, one per window, holds a
   run's task until the surface's first OSC 7501 report, its release, or 60 seconds.
   Every pane, drawer and float pane token a tab releases reaches its window (`onPaneTokensReleased`),
@@ -745,18 +768,27 @@ and passes; a chord resolves; whatever is left goes to `modeHandler`, then the P
   row claims ⌥⏎ too.
 
 **The nav socket** backs zen-navigator.nvim (`docs/nvim-navigator-protocol.md`).
-`NavSocketServer` listens on `~/Library/Application Support/ZenTerm/nav.<pid>.sock`,
-exported as `$ZEN_SOCK`; per-pid so a dev build cannot unlink the installed app's socket.
+`NavSocketServer` listens on `~/Library/Application Support/ZenTerm/nav.<flavor>.sock`,
+exported as `$ZEN_SOCK`. `SocketFlavor` names the build, so a relaunch binds the path its
+surviving shells hold and a dev build never shares the installed app's socket.
 Failure is silent. `NavGuard.shouldPassThrough` passes Ctrl-nav only. An open tool float
 also claims Ctrl-nav and gets no `$ZEN_PANE`. A float pane gets one, registered with no
 navigation, so it stays live as a `parent`.
 
 **The control socket** backs `zen` (`docs/control-protocol.md`). `ControlServer` listens on
-`control.<pid>.sock` beside the nav socket, exported as `$ZEN_CONTROL_SOCK` by
+`control.<flavor>.sock` beside the nav socket, exported as `$ZEN_CONTROL_SOCK` by
 `PaneEnvironment` with the nav variables. Both servers sit on `SocketListener`, which owns
-bind, the per-pid path, the stale sweep, the `0600` mode and the `getpeereid` check. It
-binds and listens on `<prefix><pid>.bind`, then renames onto the `.sock` path, so a `.sock`
-that refuses a connect is always stale and a sibling's sweep never removes one mid-startup. A
+bind, the path, the stale sweep, the `0600` mode and the `getpeereid` check. It binds and
+listens on `<prefix><pid>.bind`, then renames it onto the `.sock` path. The flavor's path
+belongs to whoever holds the `flock` on `<prefix><flavor>.lock`, held for the listener's life
+and dropped by the kernel on a crash, so a relaunch after a crash reclaims the path and the
+second instance of a flavor takes `<prefix><pid>.sock`. The sweep removes a flavor's socket
+only while holding its lock, and a pid-named one only when it refuses a connect. `stop`
+unlinks only the file it bound, by device and inode. Both servers start before the first
+window, whose panes are told the paths they took. `NavRegistry` mints above the highest token
+stored under `HighestIssuedPaneToken.<flavor>`, and records its own there only while this
+instance holds a flavor path, since a pid-path instance's tokens die with its socket. So a shell that reaches a
+relaunched app with its old `$ZEN_PANE` gets its own reattached pane or `not_found`, never another pane. A
 request decodes on the connection's thread, applies on main through `ControlResponder`,
 and is written back from the connection's thread, so a client that stops reading never
 stalls main. A command that reads off-main (`workspace.open` reading the workspaces file)
@@ -1186,6 +1218,146 @@ button beside the window's sidebar toggle shows the offer. Its tooltip is the ca
 the card's role (`UpdateCardView.State`), and it opens the notes page. Up to date and couldn't check are toasts in the key window. The page
 dims the whole window through `ModalShell.dimsWindow`.
 
+## zen-server
+
+`ServerKit` is the client for zen-server. It sits below the seam: the chrome sees
+terminals, never the protocol.
+
+- **One `hc connect` child is the connection.** `ServerConnection` says `hello` in plain
+  mode with `framed: true` and the protocol generation, then speaks frames
+  (`u32le channel | u8 kind | u32le length | payload`). Channel 0 carries JSON-RPC both
+  ways. `terminal.attach` answers with a channel for that terminal's stream. `hc connect`
+  starts the session's server when none is running.
+- **A server of another generation fails `connect()`** with
+  `ServerError.unsupportedGeneration`, whether the server refuses the hello or answers
+  with another generation. One that comes back on another generation after a drop ends
+  every attachment, and every later call throws that error. `connect()` gives up after
+  `ServerLink.helloTimeout` without a hello.
+- **No I/O on the caller's thread.** Each link has a reader thread and a serial write
+  queue. Each attachment delivers its events in order on a queue of its own, and credits
+  an output chunk once its handler returns.
+- **A dropped link reconnects and reattaches.** Pending calls throw `disconnected`, the
+  connection reconnects with backoff, and every attachment reattaches at its last size and
+  display. A `reattached` event precedes the server's repaint. A reattach refused with
+  `unavailable` retries for `ServerConnection.restartWait`; any other refusal ends the
+  attachment with the terminal's ending. Keystrokes written while a stream is down are held,
+  up to the last 1 MiB, and sent in order once it reattaches. Bytes already handed to a link
+  that died before the client noticed are lost.
+- **Only a closed connection stays down.** A server stopped under an open connection is
+  started again by its reconnect, through launchd, so it outlives the process that stopped it.
+  `ServerEndpoint.stop()` runs `hc server stop`, and `TerminalServer.close()` ends the
+  connection for good: close every connection to a session before stopping it.
+- **Removing a worktree ends its builds' sessions.** `WorktreeStore.remove` first stops the
+  `build-<hash>` session of each `.build/*/{debug,release}/ZenTerm` and
+  `.build/out/Products/{Debug,Release}/ZenTerm` in it, through the
+  worktree's own `Server/zenterm-server`, and removes that session's state folder. A build still
+  running keeps its session, since it would start a stopped one again.
+- **A kept terminal's attachment outlives a loss.** When the server closes a stream and the
+  terminal's record is still live, the attachment waits instead of ending, and reattaches to
+  the restarted program. Input written for the lost program is dropped, never replayed into
+  its replacement.
+- **zen-server injects no shell integration.** `ShellIntegrationLaunch` (TerminalKit) builds
+  the argv and environment libghostty gives a shell it starts: terminfo, `GHOSTTY_*`, and per
+  shell `ZDOTDIR`, bash's `--posix` and `ENV`, or `XDG_DATA_DIRS`. Its paths point into the app
+  bundle, so it is only for a terminal on this Mac. `ShellIntegrationParityTests` holds it to
+  what a real surface's shell receives.
+- **`TerminalServer` (TerminalKit) is the app's one connection.** `AppDelegate` makes it at
+  launch only when `session-persistence` is on, and never re-reads the key: off, no server
+  object exists and every surface starts as before.
+- **Local panes start through it, SSH host panes and tool floats never do.**
+  `WindowController.surfaceStart` hands shells, workspace programs, drawers, pane floats and
+  Scratch to `TerminalServer.start` with `ServerLabel`s: `zen.workspace` and `zen.tab` hold the
+  workspace's and tab's document keys, and `zen.pane` the pane's `$ZEN_PANE` token. Scratch's
+  shell carries `zen.tool: scratch` and no token.
+  It runs the terminal first, then starts the surface on the external backend and attaches,
+  so a server that cannot run it leaves the pane to start directly. The server reflows the
+  screen to the attach size and paints it with hard line breaks, so an attach at any other
+  size splits every wider line for good. The attach waits for the surface's first laid-out
+  size, at most 100 ms. Then it takes the surface's grid once its view has laid out, since a view
+  laid out at the birth size gets no resize, else the terminal's recorded size, never the
+  surface's provisional one. A pane resized while its attach is in flight drops that paint and attaches
+  again at the new size. A program that ends before its pane attaches shows the text it left,
+  and its pane answers with the program's exit code. The run request sends the
+  app's whole environment as `inherited`, with `ShellIntegrationLaunch`'s variables and the
+  pane's own over it, rebuilt on every request.
+- **Close ends a terminal, quit detaches it.** A terminated surface tells its
+  `ServerTerminalLink` through `ExternalTerminalIO.surfaceTerminated`, which kills the
+  terminal, retrying across a dropped link for longer than the reconnect backoff. Quit calls
+  `TerminalServer.detachAll` before the window teardown, so the same
+  teardown detaches instead, and quit asks only while a surface the server does not serve
+  is open. A server shell is not the app's child, so `ShellSessionLedger` never records it.
+- **A pane tells its terminal how it looks.** `ServerTerminalLink` sends the theme's
+  background, foreground and cursor and the cell size as `FACTS` on attach and on each change,
+  focus as `FOCUS`, and query replies as `AUTOMATIC_INPUT`, so the server answers the
+  program's color, color-scheme and pixel-size queries while no pane is attached. The server
+  takes no palette: OSC 4 answers come from its defaults while detached. A reply made while
+  the stream is down is dropped. The server repaints a reattached pane with the program's last
+  OSC 7501 report.
+- **A server terminal reports what a pty would.** `ServerConnection.watchForegrounds` subscribes
+  to the server's events on each connection, and `TerminalServer` hands each surface its
+  terminal's foreground: its pid answers `foregroundProcessGroupID`, so every reader stays
+  backend-blind, and `password_input` turns secure input on and off. Both lag the server's
+  half-second poll. The stream's ending carries the exit code to `surfaceDidExit`.
+- **The layout lives in the server's `zenterm` document.** `LayoutDocument` holds every
+  window's workspaces in order, each with its tabs by key, pane tree, drawers and pane floats,
+  and each pane's folder, terminal address, token, and the name, parent and outlive-parent
+  flag `zen` gave it. It holds no view state: which window shows what,
+  focus, the sidebar and drawer open state stay on this Mac. `LayoutRecorder` captures it on
+  main, skips a layout equal to the last one written, and writes it off main one write at a
+  time, a second after changes settle or five seconds into changes that never do. A terminal
+  address that arrives after its pane counts as a change. Quit captures before the window teardown, ignores
+  later changes, and waits at most a second for that write. `TerminalServer.saveDocument`
+  writes over the last version it saw; when another writer moved the document on, it
+  rereads the version and writes again. A document of another schema, or a damaged one,
+  reads as nil and logs why. With `session-persistence` off nothing reads or writes it.
+- **Launch restores the layout before it records one.** With `session-persistence` on,
+  a second instance of the flavor, which holds no flavor socket path, opens one fresh window
+  and never reads or writes the document. Otherwise `AppDelegate` opens no window until `TerminalServer.loadDocument` answers, and makes the
+  `LayoutRecorder` only after the restore, so its first write never replaces a layout it has
+  not read. A load slower than `layoutLoadBudget` opens a fresh window, and the late layout
+  opens beside it. No document, an empty or unreadable one, or an unreachable server opens
+  one fresh window. A load that fails is retried, and nothing is recorded until one answers.
+  `LayoutRestore` pairs the document with `LayoutViewMemory`, the view
+  state the recorder's capture writes to this Mac's defaults: each window's frame,
+  workspaces by key, sidebar, active workspace and tab, and per tab the focused pane and
+  open drawers by position. A workspace no window claims joins the last window. A tab's
+  `recipe` names the configured tab it was built from and the pane its main command runs in,
+  and only that command reruns, there, in a pane whose terminal is gone. SSH host workspaces
+  are skipped.
+- **A restored pane reattaches to its terminal.** The restore lists the server's live
+  terminals beside the document load. A pane whose address is still live keeps it, takes the
+  token its `zen.pane` label holds, and `TerminalServer.reattach` shows that terminal with
+  10,000 lines of scrollback. The link holds the address from the first call, so the
+  recorder's first write keeps it. A pane whose terminal the server reports gone gets a fresh
+  token, no name or parent, and a shell in its saved folder; an unanswered check attaches anyway. A reattach that
+  fails leaves the program running, and a pane closed before its reattach lands ends it.
+  `NavRegistry.mintToken(restoring:)` keeps a restored token and mints above it, and gives a
+  fresh one when a live pane already holds it.
+- **A live pane terminal no pane names is adopted.** One with a `zen.pane` token no live pane
+  holds opens as a float pane in the tab its `zen.tab` label names, else as a new tab in its
+  `zen.workspace`, else as a new tab in the first window's active workspace. Any other
+  terminal is left alone.
+- **A live Scratch terminal reattaches as its tab's hidden Scratch.** The window holding the
+  tab its `zen.tab` label names attaches it at the Scratch card's size, so it counts as a
+  running float in that tab like any hidden Scratch, and the next toggle shows it. One with no
+  tab label, a second one for a tab, or one whose tab did not come back is ended.
+- **A dev build has a server of its own.** `ServerIdentity` derives the session from
+  `SocketFlavor`: the release app takes the default session, any other flavor a session of
+  its name. An app runs the server in its `Contents/Library/LoginItems`, a bare build its
+  worktree's `Server/zenterm-server`.
+- **A served pane keeps the server's scrollback.** `TerminalServer` starts each surface it
+  serves with `scrollbackLimitBytes`, 10 MiB, the `history_mb` default ZenTerm Server is
+  built with, so a pane scrolls back as far as its terminal keeps, before and after a
+  reattach. A direct pane keeps ghostty's own limit.
+- **`bin/measure-server-budgets` holds a server pane to its budgets**: throughput, keystroke
+  echo, attach time, replay size and server memory. Throughput and echo are measured beside
+  a direct pane in the same run. `ServerTerminalBudgetTests` holds the budgets and runs only under
+  `ZENTERM_BUDGETS=1`, so `bin/check` and CI skip it. Rerun it after moving the ghostty or
+  zen-server pin.
+- **Its tests run the ZenTerm Server build** (`Server/zenterm-server`, or the binary
+  `ZENTERM_SERVER_PATH` names) and skip without one. Each test runs its own server, with
+  its own `HC_SESSION`, state and config under `/tmp`.
+
 ## Invariants that will bite you
 
 - **Closures capture by id, never by object.**
@@ -1221,5 +1393,5 @@ dims the whole window through `ModalShell.dimsWindow`.
 
 - No web panes, no built-in floats besides Scratch, no second backend
   (DEBUG `makeOverride` is for test stubs).
-- No session restore or detach/reattach, no smooth scroll, no drag-to-reorder in the tab bar.
+- No smooth scroll, no drag-to-reorder in the tab bar.
 - `surfaceDidRingBell` is emitted with no consumers.

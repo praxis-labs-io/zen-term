@@ -27,9 +27,9 @@ jobs:
     # formatted and developed against, so swift-format can't drift vs local.
     runs-on: macos-26
     steps:
-      # No submodule content here on purpose: only the GhosttyKit cache-miss path needs
-      # the ghostty source, and bin/build-ghosttykit inits the submodule itself. This
-      # keeps the common (cache-hit) run from cloning ghostty at all.
+      # No submodule content here on purpose: only the cache-miss paths need the ghostty
+      # and zen-server sources, and each build script inits its submodule itself. This
+      # keeps the common (cache-hit) run from cloning either.
       - uses: actions/checkout@v4
 
       - name: Toolchain

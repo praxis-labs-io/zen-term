@@ -230,6 +230,7 @@ public protocol TerminalSurfaceDelegate: AnyObject {
     /// The program repainted this surface's background (OSC 11, or an OSC 111 reset to the current
     /// theme color). Foreground, cursor and palette changes send nothing.
     func surface(_ s: TerminalSurface, backgroundDidChange color: TerminalColor)
+    /// The program ended. `code` is its exit status, nil when a signal ended it or the backend cannot tell.
     func surfaceDidExit(_ s: TerminalSurface, code: Int32?)
     /// The pointer entered a clickable link, or left one (nil). A `String` because an OSC 8 URI may not parse.
     func surface(_ s: TerminalSurface, hoveredLinkDidChange url: String?)

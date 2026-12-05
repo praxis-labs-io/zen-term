@@ -8,13 +8,16 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     private var lastTitle = ""
     private var lastCwd: URL?
 
-    private var wantsSecureInput = false
+    private(set) var wantsSecureInput = false
     private var secureInputID: ObjectIdentifier { ObjectIdentifier(self) }
 
     private var lastTheme: TerminalTheme?
     private var lastBehavior: TerminalBehavior = .default
     private var tracksBusy = true
-    private var isTerminated = false
+    private(set) var isTerminated = false
+    private var externalIO: GhosttyExternalIO?
+    private var reportedForegroundGroup: pid_t?
+    private var reportedPasswordInput = false
 
     public private(set) var backgroundOverride: TerminalColor?
 
@@ -55,6 +58,12 @@ public final class GhosttySurface: NSObject, TerminalSurface {
         return liveGrid
     }
 
+    // Nil until the view has laid out, so a never-shown surface's provisional grid is never taken for its size.
+    var laidOutGridSize: (columns: Int, rows: Int)? {
+        guard surfacePtr != nil, hostView.hasPushedSize else { return nil }
+        return liveGrid.size
+    }
+
     private var liveGrid: GhosttyGrid {
         if let ghosttyGrid { return ghosttyGrid }
         let grid = GhosttyGrid(surface: self)
@@ -71,6 +80,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     // libghostty answers 0 when the pty cannot say.
     public var foregroundProcessGroupID: pid_t? {
         guard let surfacePtr else { return nil }
+        if externalIO != nil { return reportedForegroundGroup }
         let group = ghostty_surface_foreground_pid(surfacePtr)
         return group > 0 && group <= UInt64(pid_t.max) ? pid_t(group) : nil
     }
@@ -81,9 +91,26 @@ public final class GhosttySurface: NSObject, TerminalSurface {
         observeAppActive()
     }
 
-    // Syncs focus and occlusion at birth: libghostty defaults a new surface to focused and visible.
+    /// Starts on the external backend: no command runs, output arrives through the returned feed.
+    /// A positive `scrollbackLimitBytes` replaces the app config's scrollback limit for this surface; nil keeps it.
+    public func startExternal(
+        _ config: TerminalSurfaceConfig, host: ExternalTerminalIO, scrollbackLimitBytes: Int? = nil
+    ) -> GhosttyExternalIO {
+        precondition(!isStarted, "startExternal on a surface that already started")
+        precondition((scrollbackLimitBytes ?? 1) > 0, "a scrollback limit of \(scrollbackLimitBytes ?? 0) bytes")
+        let io = GhosttyExternalIO(host: host)
+        begin(config, external: io, scrollbackLimitBytes: scrollbackLimitBytes)
+        return io
+    }
+
     public func start(_ config: TerminalSurfaceConfig) {
+        begin(config, external: nil, scrollbackLimitBytes: nil)
+    }
+
+    // Syncs focus and occlusion at birth: libghostty defaults a new surface to focused and visible.
+    private func begin(_ config: TerminalSurfaceConfig, external: GhosttyExternalIO?, scrollbackLimitBytes: Int?) {
         guard !isTerminated else { return }
+        externalIO = external
         var cfg = ghostty_surface_config_new()
         cfg.platform_tag = GHOSTTY_PLATFORM_MACOS
         cfg.platform = ghostty_platform_u(
@@ -92,6 +119,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
         hostView.detachedScale = config.backingScale
         cfg.scale_factor = Double(hostView.backingScale)
         cfg.font_size = config.fontSize.map { Float($0) } ?? 0
+        cfg.scrollback_limit_bytes = scrollbackLimitBytes ?? 0
 
         let command: String? = config.command.map { cmd in
             ([cmd] + config.args).map(Self.shellWordQuote).joined(separator: " ")
@@ -104,9 +132,16 @@ public final class GhosttySurface: NSObject, TerminalSurface {
             workingDirectory: config.workingDirectory?.path,
             command: command,
             environment: config.environment
-        ) { ghostty_surface_new(ghosttyApp.app, &$0) }
+        ) { cfg in
+            guard let externalIO else { return ghostty_surface_new(ghosttyApp.app, &cfg) }
+            return externalIO.withCallbacks { callbacks in
+                cfg.external_io = callbacks
+                return ghostty_surface_new(ghosttyApp.app, &cfg)
+            }
+        }
 
         hostView.surfacePtr = surfacePtr
+        if let surfacePtr { externalIO?.attach(surfacePtr) }
 
         guard surfacePtr != nil else {
             DispatchQueue.main.async { [weak self] in
@@ -120,6 +155,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
 
         tracksBusy = config.tracksBusy
         lastTheme = config.theme
+        if let theme = config.theme { externalIO?.themed(theme) }
         lastBehavior = config.behavior ?? .default
         lastFontSize = config.fontSize ?? config.theme?.fontSize
         hostView.scrollMultiplier = (config.behavior ?? .default).scrollMultiplier
@@ -194,6 +230,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     // Keeps `backgroundOverride`: libghostty leaves a program's OSC 11 color in place across a config change.
     public func applyAppearance(theme: TerminalTheme, behavior: TerminalBehavior) {
         lastTheme = theme
+        externalIO?.themed(theme)
         lastBehavior = behavior
         GhosttyApp.shared.updateConfig(theme: theme, behavior: behavior)
         if hasPerSurfaceShaderConfig {
@@ -378,12 +415,14 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     // Records sessions before the free, which closes the pty; the reap after it catches what SIGHUP missed.
     public func terminate() {
         isTerminated = true
+        defer { externalIO?.end() }
         SecureInput.shared.removeScoped(secureInputID)
         cancelShaderSettle()
         removeAppActiveObservers()
         guard let surfacePtr else { return }
         ShellSessionLedger.shared.record(ShellSession.leaderChildren())
         ghosttyGrid?.releaseMarks(surfacePtr)
+        externalIO?.detach()
         ghostty_surface_free(surfacePtr)
         self.surfacePtr = nil
         hostView.surfacePtr = nil
@@ -392,11 +431,13 @@ public final class GhosttySurface: NSObject, TerminalSurface {
 
     // Backstop for a release that skips `terminate()`; libghostty holds an unretained pointer to self.
     deinit {
+        defer { externalIO?.end() }
         SecureInput.shared.removeScoped(secureInputID)
         removeAppActiveObservers()
         if let surfacePtr {
             ShellSessionLedger.shared.record(ShellSession.leaderChildren())
             ghosttyGrid?.releaseMarks(surfacePtr)
+            externalIO?.detach()
             ghostty_surface_free(surfacePtr)
             hostView.surfacePtr = nil
             ShellSessionReaper.shared.reapOrphans()
@@ -620,7 +661,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
                 self, commandDidFinish: Self.commandResult(action.action.command_finished))
             return true
         case GHOSTTY_ACTION_SHOW_CHILD_EXITED:
-            let code = Int32(action.action.child_exited.exit_code)
+            let code = Self.certainExitCode(action.action.child_exited.exit_code)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.delegate?.surfaceDidExit(self, code: code)
@@ -690,6 +731,11 @@ public final class GhosttySurface: NSObject, TerminalSurface {
         }
     }
 
+    // libxev reports a signal death as status 0, and on macOS every exit arrives as 0, so only nonzero is certain.
+    static func certainExitCode(_ status: UInt32) -> Int32? {
+        status == 0 ? nil : Int32(truncatingIfNeeded: status)
+    }
+
     static func commandResult(_ finished: ghostty_action_command_finished_s) -> TerminalCommandResult {
         TerminalCommandResult(
             exitCode: finished.exit_code < 0 ? nil : Int(finished.exit_code),
@@ -734,6 +780,14 @@ public final class GhosttySurface: NSObject, TerminalSurface {
             url = URL(fileURLWithPath: NSString(string: string).standardizingPath)
         }
         NSWorkspace.shared.open(url)
+    }
+
+    // The external backend has no pty to read, so its terminal reports what the exec backend reads from one.
+    func reportForeground(group: pid_t?, passwordInput: Bool) {
+        reportedForegroundGroup = group
+        guard passwordInput != reportedPasswordInput else { return }
+        reportedPasswordInput = passwordInput
+        setSecureInput(for: passwordInput ? GHOSTTY_SECURE_INPUT_ON : GHOSTTY_SECURE_INPUT_OFF)
     }
 
     private func setSecureInput(for action: ghostty_action_secure_input_e) {

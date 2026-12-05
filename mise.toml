@@ -1,0 +1,4 @@
+# The toolchain bin/build-zenterm-server builds ZenTerm Server with; zen-server's CI pins the same Rust.
+[tools]
+rust = "1.95.0"
+zig = "0.17.0"

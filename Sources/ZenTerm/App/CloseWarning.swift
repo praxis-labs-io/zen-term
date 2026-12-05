@@ -71,6 +71,14 @@ enum CloseWarning {
             start: .onConfirm)
     }
 
+    // Only SSH host panes and tool floats run outside ZenTerm Server, so they are all a persistent quit stops.
+    static let quitKeepingServerPanes = ConfirmPrompt(
+        title: "Quit ZenTerm",
+        body: .message(
+            "Quitting will stop everything running in SSH host panes and tool floats. "
+                + "Your other panes keep running in ZenTerm Server."),
+        confirmLabel: "Quit", start: .onConfirm)
+
     static func message(closing subject: Subject, naming names: [String], closingOtherWindows others: Int = 0)
         -> String
     {

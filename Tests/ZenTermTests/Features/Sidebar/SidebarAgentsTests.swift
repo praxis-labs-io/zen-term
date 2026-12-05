@@ -372,6 +372,19 @@ final class SidebarAgentsTests: WindowTestCase {
         XCTAssertEqual(rows(c).first?.summaryTextForTesting, "Something else", "a cleared report takes its title")
     }
 
+    func test_aPaneTitleSetBeforeItsAgentIsKnown_titlesTheAgentsRow() throws {
+        let c = makeWindow()
+        let agent = try focusedAgent(c)
+        retitle(agent, "Fix the sidebar")
+        XCTAssertTrue(rows(c).isEmpty, "precondition: a plain title names no agent")
+
+        agent.surface.delegate?.surface(
+            agent.surface, programStatusDidChange: TerminalProgramStatus(state: .working, app: "claude-code"))
+        drainMainQueue()
+
+        XCTAssertEqual(rows(c).first?.summaryTextForTesting, "Fix the sidebar")
+    }
+
     func test_anAgentRowsTitle_isItsPaneTitle_elseItsName_evenWhileItAsks() throws {
         let c = makeWindow()
         let agent = try focusedAgent(c)

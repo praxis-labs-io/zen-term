@@ -27,6 +27,15 @@ enum ShellLaunch {
             fontSize: SessionFontSize.points, theme: Theme.current.terminal, behavior: behavior)
     }
 
+    // A server terminal needs an argv, so a config left to libghostty's login shell names the user's shell.
+    static func resolvingShell(_ config: TerminalSurfaceConfig) -> TerminalSurfaceConfig {
+        guard config.command == nil else { return config }
+        var resolved = config
+        resolved.command = userShell
+        resolved.args = ["-l", "-i"]
+        return resolved
+    }
+
     static func program(
         _ command: String, cwd: URL?, env: [String: String] = [:], exitClosesPane: Bool = false,
         marksExit: Bool = false

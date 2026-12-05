@@ -27,6 +27,7 @@ let package = Package(
             dependencies: [
                 "GhosttyKit",
                 "AppLog",
+                "ServerKit",
             ],
             resources: [
                 .copy("Resources/ghostty-resources"),
@@ -58,6 +59,11 @@ let package = Package(
         .target(
             name: "PaneKit",
             dependencies: ["TerminalKit"],
+            swiftSettings: mainThreadEnforced
+        ),
+        .target(
+            name: "ServerKit",
+            dependencies: ["AppLog"],
             swiftSettings: mainThreadEnforced
         ),
         .target(
@@ -107,6 +113,17 @@ let package = Package(
             dependencies: ["PaneKit", "TerminalKit"],
             swiftSettings: mainThreadEnforced
         ),
+        .target(
+            name: "ServerTestSupport",
+            dependencies: ["ServerKit", "TerminalKit"],
+            path: "Tests/ServerTestSupport",
+            swiftSettings: mainThreadEnforced
+        ),
+        .testTarget(
+            name: "ServerKitTests",
+            dependencies: ["ServerKit", "TerminalKit", "ServerTestSupport"],
+            swiftSettings: mainThreadEnforced
+        ),
         .testTarget(
             name: "TabKitTests",
             dependencies: ["TabKit"],
@@ -134,7 +151,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ZenTermTests",
-            dependencies: ["ZenTerm", "TabKit", "ControlProtocol", "AgentSetup"],
+            dependencies: ["ZenTerm", "TabKit", "ControlProtocol", "AgentSetup", "ServerKit", "ServerTestSupport"],
             swiftSettings: mainThreadEnforced + [.defaultIsolation(MainActor.self)]
         ),
     ]

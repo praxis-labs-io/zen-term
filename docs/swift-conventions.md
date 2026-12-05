@@ -274,6 +274,11 @@ group across any claim-then-enter gap.
 `DispatchSource.makeProcessSource(identifier:eventMask: .exit)` names the moment. Arming against an
 exited, unreaped child still fires. Treat a fire as a prompt to re-check.
 
+**Never `setenv` or `unsetenv` in the app or test process.** libghostty keeps its own copy of the
+process environment list from launch. `unsetenv` shifts the list under it, and the next
+`ghostty_surface_new` reads a null entry and crashes. Give a child process its environment through its
+launch config instead.
+
 ## Carbon and the main thread
 
 **Every TIS call is main-thread-only, and violating it exits with code 6, no crash report, no stderr.**
@@ -385,6 +390,15 @@ accumulate across the run. Its sweep hangs off `tearDownWithError` after `super`
 `super.tearDownWithError()` last. It closes rather than orders out, because `windowWillClose` drives
 teardown and orphaned shells otherwise outlive the process. It clears `isReleasedWhenClosed` before
 closing: removing that segfaults the suite, since `WindowController` holds its window strongly.
+
+**A test that runs zen-server makes its session with `TestServerRoot`, and closes every
+connection before it stops the server.** zen-server detaches its core through launchd, so a core
+outlives the test process, and a connection still open when the server stops starts a new one.
+`TestServerRoot.terminalServer()` makes every `TerminalServer` its `end()` closes. Each root's
+`owner` file names its test process and server binary, and the first root a run makes sweeps the
+roots of dead owners, so a cancelled run is cleaned up by the next one. A server shell inherits the test
+process's environment, so a suite that runs zsh points `ZDOTDIR` at a folder of its own, or
+the shell reads the developer's `.zshrc`.
 
 **`WindowTestCase` also owns the Reduce Motion override.** It captures `Motion.isReduceMotionEnabled`
 in a property initializer and restores it after the sweep, so suites pin and restore nothing.

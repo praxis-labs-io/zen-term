@@ -22,6 +22,7 @@ final class AgentStateTracker {
         self.now = now
     }
 
+    // Kept for every pane, since a reattached agent repaints its title before anything names it an agent.
     func noteTitle(_ title: String, of id: SurfaceID) {
         entries[id, default: Entry()].title = title
     }
