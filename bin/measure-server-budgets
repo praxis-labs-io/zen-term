@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Measures a server pane against a direct pane and fails on a missed budget. Rerun after moving the ghostty or zen-server pin.
+# Runs only the server pane budget tests, which every swift test also runs, and prints each measurement beside its budget.
 # Pass a test name (test_keystrokeEchoLatency) to run one measurement. Keeps the full log in .build/server-budgets.log.
 set -euo pipefail
 cd "$(dirname "$0")/.."
