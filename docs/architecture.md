@@ -87,21 +87,24 @@ no backend (`SpySurface`).
 and `Sources/TerminalKit/Resources/ghostty-resources` symlinked from the main
 checkout. The ignore patterns are slashless because git does not treat a symlink as a
 directory. `bin/build-ghosttykit` stamps the xcframework with its inputs (the ghostty pin,
-the patches, the script), the same inputs as CI's cache key, and `bin/run`, `bin/check`
+the patches, `bin/lib/ghostty-patches.sh`, the script), the same inputs as CI's cache key, and `bin/run`, `bin/check`
 and `bin/release` refuse one whose stamp differs, so a worktree that adds a patch rebuilds
 rather than link the main checkout's older build.
 
 **ZenTerm Server is built from the pinned `vendor/zen-server` submodule**
 (`bin/build-zenterm-server`) into the gitignored `Server/ZenTerm Server.app`, with Rust
 and Zig from `mise.toml`. The build refuses a zen-server pin whose `vendor/ghostty` differs
-from the app's, so the server's libghostty-vt and the surface's libghostty are the same
-ghostty, unpatched on the server side. `bin/build-stamp` stamps it with the zen-server pin,
-the ghostty pin, the script and `mise.toml`, and `bin/run`, `bin/check` and `bin/release`
-refuse a missing or stale one as they do GhosttyKit.
+from the app's, and applies the same `patches/ghostty-*.patch` to the server's ghostty, so the
+server's libghostty-vt and the surface's libghostty are the same patched ghostty. A terminal
+with no viewer runs at the server's headless size, so the server's own reflow decides what a
+reattach paints. `bin/build-stamp` stamps it with the zen-server pin, the ghostty pin, the
+script, `mise.toml`, the patches and `bin/lib/ghostty-patches.sh`, and `bin/run`, `bin/check` and `bin/release` refuse a
+missing or stale one as they do GhosttyKit.
 
 **ZenTerm builds ghostty with the patches in `patches/ghostty-*.patch`.** `bin/build-ghosttykit`
-applies each to the pinned source before the build and reverses it after, so `vendor/ghostty`
-stays at its pin, and stops on a patch that no longer applies. Every pin move re-applies them
+and `bin/build-zenterm-server` apply each to their pinned source before the build and reverse it
+after (`bin/lib/ghostty-patches.sh`), so the checkout stays at its pin, and stop on a patch that
+no longer applies. Every pin move re-applies them
 and rebases any that fail. `ghostty-program-status.patch` makes termio answer the OSC 7501
 support query and raise `GHOSTTY_ACTION_PROGRAM_STATUS` with the program's own report (state,
 kind, app, decoded msg and title), dropping reports about a sub-record (`id=`). The answer
@@ -125,15 +128,22 @@ its query replies, its resizes with the cell size in pixels, and its focus chang
 separate host callbacks on the IO thread. Every write the stream handler or a report makes is
 a reply, as are the surface's title report and clipboard answers. On this backend termio sends
 no in-band focus report. `GhosttySurface.startExternal` starts a surface on it.
+`ghostty-reflow-prompt-start.patch` keeps a wrapped prompt's start mark on its first row
+through a reflow: a wrap continuation joined onto that row leaves its mark alone, and a row
+split off mid-line is a prompt continuation, never a second start.
 
 **Never call `Bundle.module` in shippable code.** In a real `.app` it checks the
 bundle root and a build-machine path, then `fatalError`s, so it works on the build
 machine and crashes for everyone else. Use `Bundle.zenResourceBundle(named:fallback:)`.
 
 **Logging.** `Log` tees to `os.Logger` and `~/Library/Logs/ZenTerm/zen-term.log`
-(off-main; `debug` lines only with `debug = true` or `ZENTERM_LOG_VERBOSE=1`). Export
-Diagnostics (`DiagnosticsBundleBuilder`) and Report an Issue (`ReportIssueOverlay`)
-share `SystemReport`, and never carry the environment or config.
+(off-main; `debug` lines only with `debug = true` or `ZENTERM_LOG_VERBOSE=1`). Each build
+flavor other than the installed app writes `zen-term-<flavor>.log`, so builds running
+together never interleave. Export Diagnostics (`DiagnosticsBundleBuilder`) and Report an
+Issue (`ReportIssueOverlay`) share `SystemReport`, and never carry the environment or
+config. The bundle adds the app's server session's `core.log`, `holder.log` and a
+`terminals.json` cut to the record fields `DiagnosticsBundleBuilder` lists, so no command
+line, folder, environment or typed input leaves the machine.
 
 ## The backend
 
@@ -1234,9 +1244,9 @@ terminals, never the protocol.
   an output chunk once its handler returns.
 - **A dropped link reconnects and reattaches.** Pending calls throw `disconnected`, the
   connection reconnects with backoff, and every attachment reattaches at its last size and
-  display. A `reattached` event precedes the server's repaint. A reattach refused with
-  `unavailable` retries for `ServerConnection.restartWait`; any other refusal ends the
-  attachment with the terminal's ending. Keystrokes written while a stream is down are held,
+  display. A `detached` event marks the stream going down and a `reattached` event precedes the
+  server's repaint. A reattach refused with `unavailable` retries until the terminal comes back
+  or the attachment detaches; any other refusal ends the attachment with the terminal's ending. Keystrokes written while a stream is down are held,
   up to the last 1 MiB, and sent in order once it reattaches. Bytes already handed to a link
   that died before the client noticed are lost.
 - **Only a closed connection stays down.** A server stopped under an open connection is
@@ -1272,7 +1282,8 @@ terminals, never the protocol.
   workspace's and tab's document keys, and `zen.pane` the pane's `$ZEN_PANE` token. Scratch's
   shell carries `zen.tool: scratch` and no token.
   It runs the terminal first, then starts the surface on the external backend and attaches,
-  so a server that cannot run it leaves the pane to start directly. The server reflows the
+  so a server that cannot run it leaves the pane to start directly, and the surface reports
+  `TerminalLinkState.direct`. The server reflows the
   screen to the attach size and paints it with hard line breaks, so an attach at any other
   size splits every wider line for good. The attach waits for the surface's first laid-out
   size, at most 100 ms. Then it takes the surface's grid once its view has laid out, since a view
@@ -1282,6 +1293,14 @@ terminals, never the protocol.
   and its pane answers with the program's exit code. The run request sends the
   app's whole environment as `inherited`, with `ShellIntegrationLaunch`'s variables and the
   pane's own over it, rebuilt on every request.
+- **A pane never ends on a lost link.** An attach that fails while the link is down retries,
+  reconnecting each pass, for as long as the pane is open; a restored pane whose server is
+  unreachable waits the same way and never falls back. `ServerTerminalLink` reports
+  `reconnecting` through `surface(_:linkStateDidChange:)` when its attach fails that way or its
+  attachment detaches, `waiting` once it has stayed down past `TerminalServer.inputCutoff`, and
+  `connected` once it binds again, and `GhosttySurface.linkState` holds the latest. While waiting it
+  drops new keystrokes; what it held before is still sent. Pane, drawer and float pane headers show
+  every state but `connected`.
 - **Close ends a terminal, quit detaches it.** A terminated surface tells its
   `ServerTerminalLink` through `ExternalTerminalIO.surfaceTerminated`, which kills the
   terminal, retrying across a dropped link for longer than the reconnect backoff. Quit calls

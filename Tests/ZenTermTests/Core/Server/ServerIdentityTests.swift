@@ -62,4 +62,15 @@ final class ServerIdentityTests: XCTestCase {
             ServerIdentity.worktree(bundleURL: binary.deletingLastPathComponent(), executable: binary)?.path,
             worktree.path)
     }
+
+    func test_theInstalledAppsStateIsTheDefaultSessionsFolder_andXDGStateHomeMovesEverySession() {
+        XCTAssertEqual(
+            ServerIdentity.stateFolder(of: nil, environment: ["HOME": "/Users/nobody"]).path,
+            "/Users/nobody/.local/state/zenterm-server/default")
+        XCTAssertEqual(
+            ServerIdentity.stateFolder(
+                of: "dev-app", environment: ["HOME": "/Users/nobody", "XDG_STATE_HOME": "/tmp/state"]
+            ).path,
+            "/tmp/state/zenterm-server/dev-app")
+    }
 }

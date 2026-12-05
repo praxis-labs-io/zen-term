@@ -811,12 +811,15 @@ final class ServerTerminalWindowTests: WindowTestCase {
         }
     }
 
-    func test_twoRelaunchesAtAPrompt_leaveOneCopyOfThePanesHistory() async throws {
+    func test_twoRelaunchesAtAPrompt_leaveOneCopyOfThePanesHistory_andItsPromptMarks() async throws {
+        try Data("PS1='\(Self.wideText) %# '\n".utf8).write(to: zshConfig.appendingPathComponent(".zshrc"))
         var delegate = try launch(server)
         await eventually("the launch window") { !delegate.windowsForTesting.isEmpty }
         var surface = try XCTUnwrap(delegate.windowsForTesting.first?.anyTerminalSurface)
         await eventually("the shell's prompt") { self.promptRows(surface) >= 1 && !surface.isBusy }
         await echo("zen-history", in: surface)
+        XCTAssertTrue(
+            surface.grid?.row(0)?.wraps == true, "the prompt and its command fit one row: \(rowTexts(surface))")
         let started = try await liveTerminals(of: XCTUnwrap(delegate.windowsForTesting.first)).map(\.address)
 
         for _ in 1...2 {
@@ -826,7 +829,8 @@ final class ServerTerminalWindowTests: WindowTestCase {
             let (relaunched, restored) = try await relaunch()
             delegate = relaunched
             surface = try XCTUnwrap(restored.anyTerminalSurface)
-            await eventually("the reattached history") { self.copies(of: "zen-history", in: surface) >= 1 }
+            await eventually("the reattached prompt") { self.promptRows(surface) >= 2 && !surface.isBusy }
+            XCTAssertEqual(promptRows(surface), 2, "the relaunch moved a prompt's start: \(rowTexts(surface))")
             let shown = try await liveTerminals(of: restored).map(\.address)
             XCTAssertEqual(shown, started, "the pane did not reattach to its terminal")
         }

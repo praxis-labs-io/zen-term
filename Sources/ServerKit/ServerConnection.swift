@@ -5,8 +5,6 @@ import Foundation
 /// Every call does its I/O off the main thread. A dropped connection reconnects and reattaches what was attached.
 public final class ServerConnection: @unchecked Sendable {
     public static let generation: UInt32 = 1
-    // Longer than zen-server's slowest kept-terminal retry (60 s), so a restart that comes is never missed.
-    static let restartWait: TimeInterval = 120
 
     private struct PendingCall {
         let continuation: CheckedContinuation<Data, Error>
@@ -212,6 +210,7 @@ public final class ServerConnection: @unchecked Sendable {
             guard let self else { return }
             do {
                 if try await terminal(attachment.address).isLive {
+                    attachment.announceDetached()
                     await awaitRestart(attachment)
                     return
                 }
@@ -304,7 +303,7 @@ public final class ServerConnection: @unchecked Sendable {
         }
     }
 
-    private func openLink() async throws -> ServerLink {
+    private func openLink() async throws -> (link: ServerLink, reached: String) {
         let link = ServerLink(endpoint: endpoint)
         let generation = generation
         let started = lock.withLock {
@@ -313,12 +312,18 @@ public final class ServerConnection: @unchecked Sendable {
             return true
         }
         guard started else { throw ServerError.closed }
+        let began = Date()
+        let session = endpoint.session ?? "default"
+        let reached: String
         do {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            reached = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, Error>) in
                 opens.async {
                     do {
-                        _ = try link.open(generation: generation)
-                        continuation.resume()
+                        let hello = try link.open(generation: generation)
+                        let version = hello["version"] as? String ?? "unknown"
+                        let elapsed = Int(Date().timeIntervalSince(began) * 1000)
+                        continuation.resume(
+                            returning: "server session \(session) reached, version \(version), in \(elapsed) ms")
                     } catch {
                         continuation.resume(throwing: error)
                     }
@@ -333,10 +338,11 @@ public final class ServerConnection: @unchecked Sendable {
             throw closed ? ServerError.closed : error
         }
         lock.withLock { openings[ObjectIdentifier(link)] = nil }
-        return link
+        return (link, reached)
     }
 
-    private func install(_ link: ServerLink) throws -> ServerLink {
+    private func install(_ opened: (link: ServerLink, reached: String)) throws -> ServerLink {
+        let link = opened.link
         let current: ServerLink? = try lock.withLock {
             guard !isClosed else { throw ServerError.closed }
             if let existing = self.link { return existing }
@@ -347,6 +353,7 @@ public final class ServerConnection: @unchecked Sendable {
             link.close()
             return current
         }
+        Log.info(opened.reached, category: .server)
         Thread.detachNewThread { [weak self] in
             link.readFrames { frame in self?.receive(frame, on: link) }
             self?.linkEnded(link)
@@ -466,8 +473,14 @@ public final class ServerConnection: @unchecked Sendable {
         link.close()
         guard let ended else { return }
         for waiter in lock.withLock({ takeLinkEndWaiters() }) { waiter.resume(returning: true) }
+        if ended.reconnects {
+            Log.warning("server session \(endpoint.session ?? "default") link dropped, reconnecting", category: .server)
+        }
         for call in ended.failed { call.continuation.resume(throwing: ServerError.disconnected) }
-        for attachment in ended.dropped { attachment.unbind() }
+        for attachment in ended.dropped {
+            attachment.unbind()
+            attachment.announceDetached()
+        }
         guard ended.reconnects else { return }
         Task { [weak self] in
             var attempt = 0
@@ -531,13 +544,12 @@ public final class ServerConnection: @unchecked Sendable {
         let key = ObjectIdentifier(attachment)
         guard lock.withLock({ restarting.insert(key).inserted }) else { return }
         defer { lock.withLock { _ = restarting.remove(key) } }
-        let deadline = Date().addingTimeInterval(Self.restartWait)
         var attempt = 0
         while lock.withLock({ !isClosed && attachments[key] === attachment }), attachment.channel == nil {
             do {
                 try await openChannel(for: attachment, history: 0, announce: true)
                 return
-            } catch ServerError.refused("unavailable", _) where Date() < deadline {
+            } catch ServerError.refused("unavailable", _) {
             } catch ServerError.refused(let kind, _) {
                 await endRefused(attachment, kind)
                 return

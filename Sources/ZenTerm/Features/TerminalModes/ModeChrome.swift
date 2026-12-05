@@ -11,6 +11,11 @@ final class ModeChrome {
 
     private let cursor = ScrollCursorView()
 
+    // The chrome cannot recolor a terminal's text, so a pane refusing input fades its terminal, not its header.
+    private let linkVeil = PaneVeilView()
+
+    var linkVeilColor: NSColor = .clear { didSet { linkVeil.color = linkVeilColor } }
+
     private let header: PaneHeader?
     private var isHeaderShown = false
     private var contentTopToHeader: NSLayoutConstraint?
@@ -54,19 +59,39 @@ final class ModeChrome {
             cursor.topAnchor.constraint(equalTo: content.topAnchor),
             cursor.bottomAnchor.constraint(equalTo: content.bottomAnchor),
         ])
+        linkVeil.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(linkVeil)
+        NSLayoutConstraint.activate([
+            linkVeil.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            linkVeil.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            linkVeil.topAnchor.constraint(equalTo: content.topAnchor, constant: -padding),
+            linkVeil.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+        ])
         if let header { mount(header) }
         setHeaderShown(showsHeader)
+        header?.showsControls = GeneralConfig.current.paneHeaders
+        linkVeil.setRaised(header?.linkState == .waiting, animated: false)
+        header?.onLinkNoticeChanged = { [weak self] in self?.linkNoticeChanged() }
     }
 
+    private func linkNoticeChanged() {
+        applyHeaderShown()
+        linkVeil.setRaised(header?.linkState == .waiting, animated: container.window != nil)
+    }
+
+    var isLinkVeiledForTesting: Bool { linkVeil.isRaised }
+
     func applyHeaderShown() {
+        header?.showsControls = GeneralConfig.current.paneHeaders
         guard showsHeader != isHeaderShown else { return }
         setHeaderShown(showsHeader)
         onStripsChanged()
     }
 
-    /// Find lives in the header, so a pane with headers off shows its header while a search runs.
+    /// Find and a link notice live in the header, so a pane with headers off shows its header for either.
     private var showsHeader: Bool {
-        header != nil && (GeneralConfig.current.paneHeaders || isFindFieldShown)
+        guard let header else { return false }
+        return GeneralConfig.current.paneHeaders || isFindFieldShown || header.showsLinkNotice
     }
 
     private func setHeaderShown(_ shown: Bool) {

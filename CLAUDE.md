@@ -43,11 +43,12 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
 (`open Package.swift` only for a debugger or Instruments session).
 
 - `bin/build-ghosttykit` once per machine, and again whenever the ghostty pin, a
-  `patches/ghostty-*.patch`, or the script changes. `bin/run`, `bin/check` and
+  `patches/ghostty-*.patch`, `bin/lib/ghostty-patches.sh`, or the script changes. `bin/run`, `bin/check` and
   `bin/release` refuse a GhosttyKit built from other inputs (`bin/build-stamp`).
 - `bin/build-zenterm-server` once per machine, and again whenever the zen-server pin,
-  the ghostty pin, `mise.toml`, or the script changes. Needs `mise`. The same three
-  scripts refuse a missing server or one built from other inputs.
+  the ghostty pin, `mise.toml`, a `patches/ghostty-*.patch`, `bin/lib/ghostty-patches.sh`,
+  or the script changes. Needs
+  `mise`. The same three scripts refuse a missing server or one built from other inputs.
 - `bin/run` (build and launch, filters linker noise) / `swift build` / `swift test`
 - `bin/check` is **the full local gate** (mirrors CI): build, test,
   `swift format lint --strict`, `swiftlint --strict`. `bin/check --fix`
@@ -227,7 +228,7 @@ way round.
 ## Shipping
 
 The **`ship-feature` skill** owns the PR flow (local gate, `/code-review`, triage,
-PR ready for review, Codex's review on the PR). Cutting a public release is the
+PR ready for review). Cutting a public release is the
 **`release` skill**, over `docs/releasing.md`.
 
 **Neither runs on its own.** A feature looking finished is not the trigger; Drew

@@ -60,6 +60,20 @@ final class TabControllerSurfaceStartTests: WindowTestCase {
         XCTAssertTrue(spawned.allSatisfy { $0.startCount == 0 }, "nothing may start a surface behind the tab's back")
     }
 
+    func test_aDrawersLinkState_reachesItsHeader() throws {
+        let controller = makeController()
+        controller.start()
+        controller.toggleBottomDrawer()
+        let drawer = try XCTUnwrap(spawned.last)
+
+        drawer.delegate?.surface(drawer, linkStateDidChange: .reconnecting)
+
+        let host = try XCTUnwrap(
+            sequence(first: drawer.view.superview, next: { $0?.superview }).lazy.compactMap { $0 as? PanelHostView }
+                .first)
+        XCTAssertEqual(host.header?.nameForTesting, "Reconnecting")
+    }
+
     func test_aPaneRetriedAfterAFailedStart_goesThroughTheTabsStartAgain() throws {
         let controller = makeController()
         var retry: (() -> Void)?

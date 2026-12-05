@@ -1,4 +1,5 @@
 import AppKit
+import TerminalKit
 
 // The strip atop a terminal pane, drawer or float: its process chip, name and path, then its controls.
 final class PaneHeader: ControlView, ThemeReapplying {
@@ -79,7 +80,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             guard isFinding != oldValue else { return }
             chip.show(shownProcess)
             nameField.isHidden = isFinding
-            controlStack.isHidden = isFinding
+            controlStack.isHidden = isFinding || !showsControls
             applyText()
         }
     }
@@ -99,14 +100,66 @@ final class PaneHeader: ControlView, ThemeReapplying {
         }
     }
 
+    // A pane that will not survive a relaunch, or whose terminal is out of reach, says so in place of its program.
+    var linkState: TerminalLinkState = .connected {
+        didSet {
+            guard linkState != oldValue else { return }
+            chip.show(shownProcess)
+            if window != nil, let layer = nameField.layer { Motion.crossfade(layer) }
+            linkTip.label = Self.linkNotice(for: linkState)?.tooltip ?? ""
+            applyText()
+            if !showsLinkNotice { linkTip.hide(from: self) }
+            onLinkNoticeChanged?()
+        }
+    }
+
+    var showsLinkNotice: Bool { Self.linkNotice(for: linkState) != nil }
+
+    var onLinkNoticeChanged: (() -> Void)?
+
+    // A header shown only for its link notice, while pane headers are off, has no controls.
+    var showsControls = true {
+        didSet {
+            guard showsControls != oldValue else { return }
+            controlStack.isHidden = isFinding || !showsControls
+        }
+    }
+
+    private static func linkNotice(for state: TerminalLinkState) -> (process: ProcessIcon, tooltip: String)? {
+        switch state {
+        case .connected:
+            return nil
+        case .direct:
+            return (
+                .disconnected,
+                "Quitting ZenTerm ends this pane. It could not start in the ZenTerm server, so it runs directly."
+            )
+        case .reconnecting:
+            return (
+                .reconnecting,
+                "The ZenTerm server stopped answering. What you type is held and sent when it reconnects."
+            )
+        case .waiting:
+            return (
+                .waiting,
+                "The ZenTerm server has not answered for 2 minutes. What you type now is not sent. "
+                    + "This pane reconnects when the server answers."
+            )
+        }
+    }
+
     private var shownReadout: String? { isScrolling && !isFinding ? scrollReadout : nil }
 
     private var shownProcess: ProcessIcon {
         if isFinding { return ProcessIcon.find.active }
-        return isScrolling ? ProcessIcon.scrollMode.active : content.process
+        if isScrolling { return ProcessIcon.scrollMode.active }
+        return Self.linkNotice(for: linkState)?.process ?? content.process
     }
 
-    private var shownName: String { isScrolling && !isFinding ? "Scroll mode" : content.name }
+    private var shownName: String {
+        if isScrolling && !isFinding { return "Scroll mode" }
+        return Self.linkNotice(for: linkState)?.process.name ?? content.name
+    }
 
     var chipTrailingAnchor: NSLayoutXAxisAnchor { chip.trailingAnchor }
 
@@ -128,6 +181,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
     private let pathField = NSTextField(labelWithString: "")
     private let controlStack = NSStackView()
     private var buttons: [Control: IconButton] = [:]
+    private let linkTip = TooltipHost(label: "")
     private var isCollapsed = false
     private var controlsShown = false
 
@@ -205,7 +259,14 @@ final class PaneHeader: ControlView, ThemeReapplying {
     // A press on the strip reaches the pane around it, which focuses the pane.
     override var mouseDownCanMoveWindow: Bool { false }
 
-    override func hoverDidChange() { applyControlsShown(animated: true) }
+    override func hoverDidChange() {
+        applyControlsShown(animated: true)
+        if !showsHover { linkTip.hide(from: self) }
+    }
+
+    override func pointerDidArrive() {
+        if showsLinkNotice { linkTip.show(from: self) }
+    }
 
     func reapplyTheme() { applyText() }
 
@@ -215,6 +276,8 @@ final class PaneHeader: ControlView, ThemeReapplying {
     var processForTesting: ProcessIcon { content.process }
     var chipForTesting: ProcessIcon? { chip.shownProcessForTesting }
     var showsTitleAndControlsForTesting: Bool { !nameField.isHidden && !controlStack.isHidden }
+    var showsControlsForTesting: Bool { !controlStack.isHidden }
+    var linkTooltipForTesting: String? { showsLinkNotice ? linkTip.label : nil }
     var controlsForTesting: [Control] { controls }
     var visibleControlsForTesting: [Control] {
         controls.filter { buttons[$0]?.isHidden == false }

@@ -93,15 +93,14 @@ struct LayoutRestore {
         terminal.labels[ServerLabel.pane].flatMap(Int.init)
     }
 
-    // A terminal still running keeps its address and takes the token its program holds. A gone one keeps neither, so
-    // no program that outlived it can reach the fresh shell by its old token.
+    // A terminal still running takes the token its program holds. A gone one keeps only its address, so the relaunch
+    // logs its pane started fresh, and no program that outlived it can reach the fresh shell by its old token.
     private static func reattaching(
         _ workspace: LayoutDocument.Workspace, to live: [String: LiveTerminal]
     ) -> LayoutDocument.Workspace {
         func resolved(_ terminal: LayoutDocument.Terminal) -> LayoutDocument.Terminal {
             var terminal = terminal
             guard let running = terminal.terminal.flatMap({ live[$0] }) else {
-                terminal.terminal = nil
                 terminal.pane = nil
                 terminal.record = nil
                 return terminal

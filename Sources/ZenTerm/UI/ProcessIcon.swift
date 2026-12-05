@@ -14,6 +14,8 @@ struct ProcessIcon: Equatable {
         case accent
         // The one look that may draw an SF Symbol: a tool float's own icon picker name.
         case catalog
+        // A pane whose terminal will not survive a relaunch, or is out of reach.
+        case warning
 
         func hue(beside accent: AccentSlot) -> AccentSlot? {
             switch self {
@@ -51,7 +53,7 @@ struct ProcessIcon: Equatable {
         switch look {
         case .artwork: return BrandMark.artwork(mark)
         case .catalog: return IconCatalog.image(mark, weight: .regular)
-        case .brand, .neutral, .muted, .faint, .purpose, .accent: return BrandMark.image(mark)
+        case .brand, .neutral, .muted, .faint, .purpose, .accent, .warning: return BrandMark.image(mark)
         }
     }
 
@@ -84,6 +86,9 @@ struct ProcessIcon: Equatable {
     static let scrollMode = neutral("Scroll Mode", "arrow-up-down")
     static let tool = neutral("Tool", "hammer")
     static let app = neutral("App", "settings")
+    static let disconnected = warning("Disconnected", "unlink-2")
+    static let reconnecting = warning("Reconnecting", "rotate-cw")
+    static let waiting = warning("Waiting", "hourglass")
 
     // Nil for an icon name nothing draws, such as a typo in config, so the row falls back to its group's chip.
     static func toolFloat(_ float: ToolFloat) -> ProcessIcon? {
@@ -136,6 +141,10 @@ struct ProcessIcon: Equatable {
 
     private static func neutral(_ name: String, _ mark: String) -> ProcessIcon {
         ProcessIcon(name: name, mark: mark, look: .neutral, scale: lucideScale)
+    }
+
+    private static func warning(_ name: String, _ mark: String) -> ProcessIcon {
+        ProcessIcon(name: name, mark: mark, look: .warning, scale: lucideScale)
     }
 
     private static func muted(_ name: String, _ mark: String) -> ProcessIcon {

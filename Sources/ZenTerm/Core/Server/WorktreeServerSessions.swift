@@ -28,20 +28,11 @@ enum WorktreeServerSessions {
     }
 
     static func session(of build: URL) -> String? {
-        ServerIdentity.session(
-            flavor: SocketFlavor.name(
-                bundleURL: build.deletingLastPathComponent(), bundleIdentifier: nil, executable: build))
+        ServerIdentity.session(flavor: flavor(of: build))
     }
 
-    // zen-server has no command that removes a session's state, so this repeats its layout; a test pins it.
-    static func stateFolder(of session: String, environment: [String: String]) -> URL {
-        let home =
-            environment["HOME"].map { URL(fileURLWithPath: $0) }
-            ?? FileManager.default.homeDirectoryForCurrentUser
-        let stateHome =
-            environment["XDG_STATE_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
-            ?? home.appendingPathComponent(".local/state")
-        return stateHome.appendingPathComponent("zenterm-server").appendingPathComponent(session)
+    static func flavor(of build: URL) -> String {
+        SocketFlavor.name(bundleURL: build.deletingLastPathComponent(), bundleIdentifier: nil, executable: build)
     }
 
     // A running build reconnects to a stopped session and starts it again, so its session is left to it.
@@ -65,12 +56,16 @@ enum WorktreeServerSessions {
         let environment = environment
         let running = runningExecutables()
         for build in builds(in: worktree) where !running.contains(build.path) {
+            for log in LogFileSink.standard(flavor: flavor(of: build)).fileURLs {
+                try? FileManager.default.removeItem(at: log)
+            }
             guard let session = session(of: build) else { continue }
             let executable = ServerIdentity.executable(bundleURL: build.deletingLastPathComponent(), executable: build)
             guard FileManager.default.isExecutableFile(atPath: executable.path) else { continue }
             do {
                 try TerminalServer.stop(executable: executable, session: session, environment: environment)
-                try? FileManager.default.removeItem(at: stateFolder(of: session, environment: environment))
+                try? FileManager.default.removeItem(
+                    at: ServerIdentity.stateFolder(of: session, environment: environment))
             } catch {
                 Log.error(
                     "could not stop server session \(session): \(error.localizedDescription)", category: .server)
@@ -90,7 +85,7 @@ enum WorktreeServerSessions {
             return Log.error(
                 "could not stop server session \(session): \(error.localizedDescription)", category: .server)
         }
-        let state = stateFolder(of: session, environment: environment)
+        let state = ServerIdentity.stateFolder(of: session, environment: environment)
         await Task.detached { try? FileManager.default.removeItem(at: state) }.value
     }
 

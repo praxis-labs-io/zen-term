@@ -79,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The menu goes up before the config load, which reads `NSApp.mainMenu` for the chords it protects.
     func applicationDidFinishLaunching(_ notification: Notification) {
-        Log.fileSink = .standard()
+        Log.fileSink = .standard(flavor: SocketFlavor.current)
 
         worktreeRemovals.onChanged = { [weak self] change in
             for window in self?.windows ?? [] { window.worktreeRemovalsChanged(change) }

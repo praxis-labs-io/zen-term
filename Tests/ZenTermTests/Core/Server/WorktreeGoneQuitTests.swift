@@ -49,7 +49,7 @@ final class WorktreeGoneQuitTests: XCTestCase {
         let build: URL
         let session: String
         let environment: [String: String]
-        var state: URL { WorktreeServerSessions.stateFolder(of: session, environment: environment) }
+        var state: URL { ServerIdentity.stateFolder(of: session, environment: environment) }
     }
 
     // The worktree holds its own copy of the server binary, so removing it leaves the session no `hc` to stop it with.

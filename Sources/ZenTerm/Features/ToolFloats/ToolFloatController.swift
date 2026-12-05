@@ -299,6 +299,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
                 if control == .end { self?.onHeaderClose?() } else { self?.close() }
             })
         header.isActive = true
+        if pane != nil { header.linkState = surface.linkState }
         let overlay = makeOverlay(card, content: surface.view, header: header)
         overlay.backgroundOverride = surface.backgroundOverride
         presentOverlay(overlay)
@@ -582,6 +583,12 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     func surface(_ s: TerminalSurface, backgroundDidChange color: TerminalColor) {
         guard let active = activeFloat, s === active.surface else { return }
         active.overlay.backgroundOverride = color
+    }
+
+    // Scratch and a configured tool name their kind in the chip, so only a float pane shows its link.
+    func surface(_ s: TerminalSurface, linkStateDidChange state: TerminalLinkState) {
+        guard let active = activeFloat, s === active.surface, shownPane != nil else { return }
+        active.overlay.header?.linkState = state
     }
 
     func surface(_ s: TerminalSurface, hoveredLinkDidChange url: String?) {
