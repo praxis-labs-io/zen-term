@@ -33,8 +33,7 @@ public final class ServerConnection: @unchecked Sendable {
     private var earlyWatchFrames: [ServerFrame]?
     private var isClosed = false
     private var isStopping = false
-    private var nextEndWaiter = 0
-    private var linkEndWaiters: [Int: CheckedContinuation<Bool, Never>] = [:]
+    private var linkEndWaiters: [CheckedContinuation<Bool, Never>] = []
 
     public convenience init(endpoint: ServerEndpoint) {
         self.init(endpoint: endpoint, generation: Self.generation)
@@ -80,22 +79,32 @@ public final class ServerConnection: @unchecked Sendable {
         for waiter in lock.withLock({ takeLinkEndWaiters() }) { waiter.resume(returning: false) }
     }
 
-    /// Stops the session's server over this connection, waits up to `timeout` for it to exit, then closes the
-    /// connection for good. Needs `hc` only to connect, so a connected app stops a server whose binary is gone.
-    /// Throws `stopFailed` when the server refuses the stop or outlives `timeout`.
+    /// Stops the session's server over this connection, waits for it to exit, then closes the connection for good.
+    /// Needs `hc` only to connect. Throws what `connect` throws, or `stopFailed` when the server refuses the stop or
+    /// has not exited within `timeout`, counted from the call.
     public func stopServer(within timeout: TimeInterval) async throws {
-        defer { close() }
-        try await connect()
+        let deadline = DispatchWorkItem { [weak self] in self?.close() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: deadline)
+        defer {
+            deadline.cancel()
+            close()
+        }
+        let expired = ServerError.stopFailed(detail: "the server did not exit within \(Int(timeout)) seconds")
+        do {
+            try await connect()
+        } catch ServerError.closed {
+            throw expired
+        }
         lock.withLock { isStopping = true }
         do {
             _ = try await call("server.stop", [:])
+        } catch ServerError.closed {
+            throw expired
         } catch {
             lock.withLock { isStopping = false }
             throw ServerError.stopFailed(detail: "\(error)")
         }
-        guard await linkEnd(within: timeout) else {
-            throw ServerError.stopFailed(detail: "the server did not exit within \(Int(timeout)) seconds")
-        }
+        guard await linkEnd() else { throw expired }
     }
 
     public func run(_ request: TerminalRunRequest) async throws -> ServerTerminal {
@@ -468,25 +477,21 @@ public final class ServerConnection: @unchecked Sendable {
         }
     }
 
-    private func linkEnd(within timeout: TimeInterval) async -> Bool {
+    private func linkEnd() async -> Bool {
         await withCheckedContinuation { (waiter: CheckedContinuation<Bool, Never>) in
-            let id: Int? = lock.withLock {
-                guard link != nil, !isClosed else { return nil }
-                nextEndWaiter += 1
-                linkEndWaiters[nextEndWaiter] = waiter
-                return nextEndWaiter
+            let ended: Bool? = lock.withLock {
+                if isClosed { return false }
+                if link == nil { return true }
+                linkEndWaiters.append(waiter)
+                return nil
             }
-            guard let id else { return waiter.resume(returning: true) }
-            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { [weak self] in
-                guard let self else { return }
-                lock.withLock { self.linkEndWaiters.removeValue(forKey: id) }?.resume(returning: false)
-            }
+            if let ended { waiter.resume(returning: ended) }
         }
     }
 
     private func takeLinkEndWaiters() -> [CheckedContinuation<Bool, Never>] {
-        defer { linkEndWaiters = [:] }
-        return Array(linkEndWaiters.values)
+        defer { linkEndWaiters = [] }
+        return linkEndWaiters
     }
 
     private func reconnect(attempt: Int) async -> TimeInterval? {
