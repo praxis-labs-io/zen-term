@@ -1,17 +1,20 @@
 import Foundation
 
-// Reads one `events.subscribe` stream down to each terminal's foreground, and hands every change on in order.
+// Reads one `events.subscribe` stream down to each terminal's foreground and to the moments the terminal list may
+// hold a new terminal, and hands both on in order.
 final class ForegroundWatch: @unchecked Sendable {
     typealias Change = @Sendable (_ address: String, _ foreground: TerminalForeground?) -> Void
 
     private let onChange: Change
+    private let onAppearance: @Sendable () -> Void
     private let deliveries = DispatchQueue(label: "zenterm.server.foreground")
     private var partialLine = Data()
     private var snapshotSeq: UInt64 = 0
     private var reported: Set<String> = []
 
-    init(onChange: @escaping Change) {
+    init(onChange: @escaping Change, onAppearance: @escaping @Sendable () -> Void = {}) {
         self.onChange = onChange
+        self.onAppearance = onAppearance
     }
 
     func subscribed(_ reply: Data) {
@@ -54,6 +57,7 @@ final class ForegroundWatch: @unchecked Sendable {
             change(address, TerminalForeground(json: record["foreground"]))
         }
         for gone in reported.subtracting(listed) { change(gone, nil) }
+        onAppearance()
     }
 
     private func change(_ address: String, _ foreground: TerminalForeground?) {
@@ -69,6 +73,8 @@ final class ForegroundWatch: @unchecked Sendable {
         case "foreground": change(address, TerminalForeground(json: params["data"]))
         case "created", "restarted":
             change(address, TerminalForeground(json: (params["data"] as? [String: Any])?["foreground"]))
+            onAppearance()
+        case "labels": onAppearance()
         case "lost", "finished", "removed": change(address, nil)
         default: break
         }
