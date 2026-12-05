@@ -345,17 +345,40 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         try XCTUnwrap(descendants(of: c.window.contentView!).compactMap { $0 as? SurfaceFloatOverlay }.first)
     }
 
-    func test_aKeptFloatsMinimize_hidesIt_andKeepsItsProgram() throws {
+    func test_scratchsHideButton_hidesIt_andKeepsItsProgram() throws {
         let c = makeWindow()
         c.handle(.toggleToolFloat(ToolFloat.scratch.id))
         let card = try floatCard(c)
         let surface = try XCTUnwrap(spawned.last)
-        XCTAssertEqual(card.header?.controlsForTesting, [.minimize, .end])
+        XCTAssertEqual(card.header?.controlsForTesting, [.hideScratch, .end])
 
-        try click(.minimize, on: card.header, in: c.window)
+        try click(.hideScratch, on: card.header, in: c.window)
+
+        XCTAssertFalse(c.floatsForTesting.isOpen)
+        XCTAssertFalse(surface.terminated, "hiding keeps the program running")
+    }
+
+    func test_aKeptToolFloatsMinimize_hidesIt_andKeepsItsProgram() throws {
+        let (c, _, header, surface) = try openProbeFloat()
+        XCTAssertEqual(header?.controlsForTesting, [.minimize, .end])
+
+        try click(.minimize, on: header, in: c.window)
 
         XCTAssertFalse(c.floatsForTesting.isOpen)
         XCTAssertFalse(surface.terminated, "minimize hides; the program keeps running")
+    }
+
+    func test_scratchsHeader_namesTheProgramInFront_likeAnyPane() throws {
+        let c = makeWindow()
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        let header = try floatCard(c).shownHeaderForTesting
+        let surface = try XCTUnwrap(spawned.last)
+
+        surface.foregroundProcessGroupID = try jobs.start(named: "nvim")
+        c.pollTitlesForTesting()
+
+        XCTAssertEqual(header?.processForTesting, ProcessIcon.forProgram("nvim"))
+        XCTAssertEqual(header?.nameForTesting, "nvim")
     }
 
     func test_scratchShowsItsFolder_theMomentItsShellReportsOne() throws {
@@ -368,7 +391,7 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         surface.currentDirectory = root
         surface.delegate?.surface(surface, cwdDidChange: root)
 
-        XCTAssertEqual(header?.nameForTesting, "Scratch")
+        XCTAssertEqual(header?.nameForTesting, "shell", "named like any pane")
         XCTAssertEqual(header?.pathForTesting, PathDisplay.abbreviatingHome(root.path), "without waiting for a poll")
     }
 

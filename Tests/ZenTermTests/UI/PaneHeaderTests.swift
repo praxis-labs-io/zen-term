@@ -108,6 +108,14 @@ final class PaneHeaderTests: WindowTestCase {
         XCTAssertEqual(end.tooltipLabelForTesting, "Close")
     }
 
+    func test_scratchsHideButton_offersScratchsToggleShortcut() throws {
+        let (header, _) = mounted(controls: [.hideScratch, .end])
+        let hide = try XCTUnwrap(header.buttonForTesting(.hideScratch))
+        XCTAssertEqual(
+            hide.tooltipShortcutForTesting, CommandCatalog.spec(for: .toggleToolFloat(ToolFloat.scratch.id)).shortcut)
+        XCTAssertEqual(hide.tooltipLabelForTesting, "Hide Scratch")
+    }
+
     func test_aNarrowHeader_truncatesTheLabelFirst_thenDropsEveryControlButClose() {
         let all: [PaneHeader.Control] = [.splitHorizontal, .splitVertical, .focusMode, .close]
         XCTAssertEqual(mounted().0.visibleControlsForTesting, all)
