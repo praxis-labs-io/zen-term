@@ -102,7 +102,8 @@
 # window-chrome = true                # true | false
 
 # A header atop every pane, drawer and float: what runs there and where, with
-# buttons to split, enter Focus Mode, hide a drawer, minimize a float, and close.
+# buttons to split, enter Focus Mode, hide a drawer or Scratch, minimize a float,
+# and close.
 # Off = no headers; every one of those actions keeps its shortcut, except a float's
 # close, which ends its program (⌘W only hides a float).
 # In-app Settings edit: applies live.

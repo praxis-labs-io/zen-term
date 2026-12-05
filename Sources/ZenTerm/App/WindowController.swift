@@ -180,7 +180,7 @@ final class WindowController: NSObject {
         }
         controller.onSurfaceEvent = { [weak self] surface, event in self?.report(surface, event) }
         controller.paneHeaderContent = { [weak self] id, surface in self?.floatPaneHeader(id, surface) }
-        controller.programIcon = { [weak self] id, surface in self?.program(id, surface).process }
+        controller.program = { [weak self] id, surface in self?.program(id, surface) }
         controller.onHeaderClose = { [weak self] in self?.requestCloseFloat() }
         return controller
     }()

@@ -11,7 +11,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
     enum Control {
         // A float's `end` stops its program, where ⌘W only hides it: that is `minimize`'s shortcut.
         case splitHorizontal, splitVertical, focusMode, minimize, close, end
-        case hideBottomDrawer, hideRightDrawer
+        case hideBottomDrawer, hideRightDrawer, hideScratch
 
         var symbol: String {
             switch self {
@@ -22,6 +22,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             case .close, .end: return "xmark"
             case .hideBottomDrawer: return DrawerEdge.bottom.symbol
             case .hideRightDrawer: return DrawerEdge.right.symbol
+            case .hideScratch: return ToolFloat.scratch.icon
             }
         }
 
@@ -33,6 +34,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             case .close: return .closePane
             case .hideBottomDrawer: return DrawerEdge.bottom.toggleChord
             case .hideRightDrawer: return DrawerEdge.right.toggleChord
+            case .hideScratch: return .toggleToolFloat(ToolFloat.scratch.id)
             case .minimize, .end: return nil
             }
         }
@@ -42,6 +44,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             case .minimize: return "Minimize"
             case .end: return "Close"
             case .hideBottomDrawer, .hideRightDrawer: return "Hide Drawer"
+            case .hideScratch: return "Hide \(ToolFloat.scratch.title)"
             default: return chord.map { CommandCatalog.spec(for: $0).title } ?? ""
             }
         }
