@@ -44,10 +44,12 @@ final class ServerIdentityTests: XCTestCase {
         )
     }
 
-    func test_aBareBuildRunsItsWorktreesServer() {
-        let binary = worktree.appendingPathComponent(".build/arm64-apple-macosx/debug/ZenTerm")
-        XCTAssertEqual(
-            ServerIdentity.executable(bundleURL: binary.deletingLastPathComponent(), executable: binary).path,
-            "/Users/nobody/wt/Server/zenterm-server")
+    func test_aBareBuildRunsItsWorktreesServer_inEitherSwiftPMLayout() {
+        for layout in [".build/arm64-apple-macosx/debug/ZenTerm", ".build/out/Products/Debug/ZenTerm"] {
+            let binary = worktree.appendingPathComponent(layout)
+            XCTAssertEqual(
+                ServerIdentity.executable(bundleURL: binary.deletingLastPathComponent(), executable: binary).path,
+                "/Users/nobody/wt/Server/zenterm-server", layout)
+        }
     }
 }
