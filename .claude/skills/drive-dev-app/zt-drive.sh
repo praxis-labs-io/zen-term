@@ -2,7 +2,7 @@
 # Drive an in-flight `bin/run` dev build of ZenTerm.
 #
 # THE SAFETY MODEL, in one line: the target is resolved by binary path, never by
-# name. `bin/run` produces `.build/<triple>/debug/ZenTerm`; the installed app and
+# name. `bin/run` produces a `ZenTerm` binary under `.build/`; the installed app and
 # ZenTerm Dev.app live in bundles under /Applications. This script only ever accepts
 # a `.build/` path, so it structurally cannot drive the instance hosting a Claude
 # Code session. Every input action re-confirms the frontmost pid immediately before
