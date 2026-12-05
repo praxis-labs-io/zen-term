@@ -226,6 +226,11 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
 
     var unsentForTesting: Data { lock.withLock { unsent } }
 
+    // Input typed for a terminal that turned out gone was never meant for the one started in its place.
+    func dropUnsentInput() {
+        lock.withLock { unsent = Data() }
+    }
+
     func surfaceAnswered(_ bytes: Data) {
         let target: ServerAttachment? = lock.withLock { isEnded ? nil : attachment }
         target?.answer(bytes)
