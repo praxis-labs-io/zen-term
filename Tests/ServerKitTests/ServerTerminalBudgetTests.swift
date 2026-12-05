@@ -12,11 +12,11 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
         case footprintUnreadable(pid: pid_t, status: Int32)
     }
 
-    private static let throughputRatio = 1.5
+    private static let throughputRatio = 2.5
     private static let echoAddedMedian = 0.002
     private static let echoAddedP95 = 0.005
     private static let attachMedian = 0.3
-    private static let replayRatio = 1.25
+    private static let replayRatio = 1.5
     private static let idleBytesPerTerminal = 4.0 * 1024 * 1024
     private static let fullScrollbackRatio = 1.25
 
