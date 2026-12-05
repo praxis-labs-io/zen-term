@@ -71,7 +71,7 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
     private static func terminalEnvironment(inherited: [String: String], resources: String) -> [String: String] {
         let parent = (resources as NSString).deletingLastPathComponent
         let dataDirectories = inherited["XDG_DATA_DIRS"] ?? "/usr/local/share:/usr/share"
-        return [
+        var env = [
             "GHOSTTY_RESOURCES_DIR": resources,
             "GHOSTTY_SHELL_FEATURES": features,
             "TERM": "xterm-ghostty",
@@ -80,6 +80,21 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
             "XDG_DATA_DIRS": appending(resources + "/..", to: dataDirectories),
             "MANPATH": (inherited["MANPATH"] ?? "") + ":" + resources + "/../man",
         ]
+        if let bin = executableDirectory {
+            env["GHOSTTY_BIN_DIR"] = bin
+            env["PATH"] = appending(bin, to: inherited["PATH"] ?? "")
+        }
+        return env
+    }
+
+    // The running executable's real folder, as libghostty reads it to set GHOSTTY_BIN_DIR.
+    static var executableDirectory: String? {
+        var size: UInt32 = 0
+        _ = _NSGetExecutablePath(nil, &size)
+        var raw = [CChar](repeating: 0, count: Int(size))
+        guard _NSGetExecutablePath(&raw, &size) == 0, let real = realpath(raw, nil) else { return nil }
+        defer { free(real) }
+        return (String(cString: real) as NSString).deletingLastPathComponent
     }
 
     private static func appending(_ value: String, to current: String) -> String {

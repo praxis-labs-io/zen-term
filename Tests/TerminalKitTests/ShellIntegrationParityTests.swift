@@ -5,9 +5,9 @@ import XCTest
 
 // Holds ShellIntegrationLaunch to the argv and environment libghostty gives a stand-in for each shell.
 final class ShellIntegrationParityTests: XCTestCase {
-    // Set by login(1), the stand-in, the surface, the binary's folder, or zen-server's own terminal identity.
+    // Set by login(1), the stand-in, the surface, or zen-server's own terminal identity.
     private static let notIntegration: Set<String> = [
-        "GHOSTTY_SURFACE_ID", "GHOSTTY_BIN_DIR", "PATH", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "SHLVL", "_",
+        "GHOSTTY_SURFACE_ID", "PATH", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "SHLVL", "_",
         "PWD", "OLDPWD", "HOME", "SHELL", "USER", "LOGNAME", "__CF_USER_TEXT_ENCODING", "PARITY_OUT",
     ]
 
@@ -132,6 +132,14 @@ final class ShellIntegrationParityTests: XCTestCase {
 
     func test_nushellWithACommandKeepsTheDataDirectoryButRunsUnchanged() throws {
         try assertParity("nu", ["--command", "true"], expecting: nil)
+    }
+
+    func test_aServerShellFindsTheAppsBinariesOnItsPath() throws {
+        let bin = try XCTUnwrap(ShellIntegrationLaunch.executableDirectory)
+        let launch = ShellIntegrationLaunch(argv: ["/bin/zsh", "-l"], inherited: ["PATH": "/usr/bin:/bin"])
+
+        XCTAssertEqual(launch.environment["GHOSTTY_BIN_DIR"], bin)
+        XCTAssertEqual(launch.environment["PATH"], "/usr/bin:/bin:" + bin)
     }
 
     func test_applesBashRunsUnchanged() {
