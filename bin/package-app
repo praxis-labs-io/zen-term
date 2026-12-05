@@ -103,6 +103,7 @@ EXPECTED_BUNDLES=(ZenTerm_TerminalKit.bundle ZenTerm_ZenTerm.bundle ZenTerm_Agen
 # Filters libghostty's linker noise like bin/check; `|| true` inside covers only grep, so pipefail fails a failed build.
 LINKER_NOISE='could not find symbol .* in object file'
 filter_noise() { grep --line-buffered -vE "$LINKER_NOISE" || true; }
+bin/build-stamp verify
 echo "▸ Building release…"
 rm -rf .build/release/*.bundle
 swift build -c release 2>&1 | filter_noise || {
@@ -210,7 +211,6 @@ SPARKLE="$STAGE/Contents/Frameworks/Sparkle.framework"
 rm -rf "$SPARKLE/Versions/B/XPCServices" "$SPARKLE/XPCServices"
 
 # ZenTerm Server rides where SMAppService looks for a login item, signed below under ZenTerm's identity.
-bin/build-stamp verify
 mkdir -p "$STAGE/Contents/Library/LoginItems"
 ditto "$SERVER_APP" "$STAGE/Contents/Library/LoginItems/ZenTerm Server.app"
 BUNDLED_SERVER="$STAGE/Contents/Library/LoginItems/ZenTerm Server.app"
