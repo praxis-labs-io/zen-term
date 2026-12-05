@@ -47,7 +47,7 @@ Instruments; everything else is the terminal.
 | `bin/check --fix` | applies the formatter and linter fixes, then tells you to re-run |
 | `bin/run` | build and launch |
 | `swift test` | tests alone |
-| `bin/package-app` | an ad-hoc-signed "ZenTerm Dev.app" in `~/Applications` |
+| `bin/package-app` | a "ZenTerm Dev.app" in `~/Applications`, signed with your Apple Development identity or ad hoc |
 
 Green means all four, not build and test. Format-lint and swiftlint fail CI on
 their own.
