@@ -124,6 +124,28 @@ final class ServerTerminalLinkTests: XCTestCase {
         XCTAssertEqual(link.state, .connected)
     }
 
+    func test_anAttachThatBindsWhileItsStreamIsUp_restoresTheLink() {
+        let link = cutoffLink()
+        link.linkDropped()
+        let bound = attachment(80, 24)
+        _ = bound.bind(1, program: nil, announce: false)
+
+        XCTAssertEqual(link.bind(bound, attachedAt: (80, 24), attempt: link.beginAttempt()), .bound)
+        XCTAssertEqual(link.state, .connected)
+    }
+
+    func test_anAttachWhoseStreamDroppedBeforeItBound_staysReconnecting() {
+        let link = cutoffLink()
+        let attempt = link.beginAttempt()
+        let dropped = attachment(80, 24)
+        _ = dropped.bind(1, program: nil, announce: false)
+        dropped.unbind()
+        link.receive(.detached, from: attempt)
+
+        XCTAssertEqual(link.bind(dropped, attachedAt: (80, 24), attempt: attempt), .bound)
+        XCTAssertEqual(link.state, .reconnecting)
+    }
+
     func test_anEndedPane_bindsNothing() {
         let link = link()
         let attempt = link.beginAttempt()

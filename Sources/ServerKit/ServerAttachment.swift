@@ -120,6 +120,9 @@ public final class ServerAttachment: @unchecked Sendable {
     }
 
     var channel: UInt32? { lock.withLock { boundChannel } }
+
+    /// False from a dropped stream until it reattaches.
+    public var isStreamUp: Bool { channel != nil }
     var size: (columns: Int, rows: Int) { lock.withLock { grid } }
     var display: ViewerDisplay? { lock.withLock { facts } }
 

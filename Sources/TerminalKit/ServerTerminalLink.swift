@@ -50,12 +50,13 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     }
 
     func linkRestored() {
-        let changed = lock.withLock {
-            guard !isEnded, linkState != .connected else { return false }
-            linkState = .connected
-            return true
-        }
-        if changed { reportState() }
+        if lock.withLock({ restoreLink() }) { reportState() }
+    }
+
+    private func restoreLink() -> Bool {
+        guard !isEnded, linkState != .connected else { return false }
+        linkState = .connected
+        return true
     }
 
     private func cutOffInput(_ run: Int) {
@@ -118,6 +119,7 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
 
     // A pane resized while its attach was in flight was painted at the old size: that attempt's output is dropped.
     func bind(_ attachment: ServerAttachment, attachedAt size: (columns: Int, rows: Int), attempt: Int) -> Binding {
+        var restored = false
         let binding: Binding = lock.withLock {
             guard !isEnded, attempt == self.attempt else { return .ended }
             if let lastSize, lastSize != size {
@@ -132,8 +134,10 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
             unsent = Data()
             lastFocus = nil
             isDraining = true
+            restored = attachment.isStreamUp && restoreLink()
             return .bound
         }
+        if restored { reportState() }
         if binding == .bound { draining.async { [self] in feedHeldOutput() } }
         return binding
     }

@@ -225,9 +225,7 @@ public final class TerminalServer {
                     address, columns: size.columns, rows: size.rows, history: Self.attachHistory,
                     display: link.display, onEvent: onEvent)
                 switch link.bind(attachment, attachedAt: size, attempt: attempt) {
-                case .bound:
-                    link.linkRestored()
-                    return
+                case .bound: return
                 case .ended: return attachment.detach()
                 case .resized:
                     attachment.detach()
