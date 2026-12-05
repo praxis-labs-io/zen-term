@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 
+@testable import ServerKit
 @testable import TerminalKit
 
 @MainActor
@@ -55,7 +56,7 @@ final class TerminalServerLinkStateTests: XCTestCase {
         XCTAssertTrue(surface.isStarted)
     }
 
-    // Past the attach retries' old budget of about 8 s, which ended the pane.
+    // Longer than every attach retry delay summed, the budget a failure other than a lost link gets.
     func test_aRestoredPaneWhoseServerIsDown_reconnectsThenWaits_andNeverEnds() {
         server.inputCutoff = 0.3
         server.reattach(surface, to: "t1", TerminalSurfaceConfig(command: "/bin/sh"), labels: [:])
@@ -66,5 +67,18 @@ final class TerminalServerLinkStateTests: XCTestCase {
         run(until: { recorder.exited }, within: 9)
         XCTAssertFalse(recorder.exited, "the pane ended on a lost link")
         XCTAssertTrue(server.serves(surface))
+    }
+
+    func test_aPaneWhoseTerminalEndsWhileItsLinkIsDown_dropsItsLinkNotice() throws {
+        server.inputCutoff = 0.3
+        server.reattach(surface, to: "t1", TerminalSurfaceConfig(command: "/bin/sh"), labels: [:])
+        run(until: { recorder.states.last == .reconnecting }, within: 10)
+        let link = try XCTUnwrap(server.linkForTesting(of: surface))
+
+        server.ended(link, TerminalEnding(reason: "not_found"))
+
+        XCTAssertEqual(surface.linkState, .connected)
+        XCTAssertEqual(recorder.states.last, .connected)
+        XCTAssertTrue(recorder.exited)
     }
 }

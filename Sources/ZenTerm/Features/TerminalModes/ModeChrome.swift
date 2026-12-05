@@ -69,6 +69,8 @@ final class ModeChrome {
         ])
         if let header { mount(header) }
         setHeaderShown(showsHeader)
+        header?.showsControls = GeneralConfig.current.paneHeaders
+        linkVeil.setRaised(header?.linkState == .waiting, animated: false)
         header?.onLinkNoticeChanged = { [weak self] in self?.linkNoticeChanged() }
     }
 

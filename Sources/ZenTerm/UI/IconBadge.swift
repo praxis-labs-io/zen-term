@@ -145,13 +145,13 @@ final class IconBadge: NSView, ThemeReapplying {
                     break
                 }
                 fallthrough
+            case .neutral, .catalog:
+                fill = chrome.chipRaised.nsColor
+                icon.contentTintColor = chrome.ink(.normal)
             case .warning:
                 fill = ChromeTheme.surface(
                     tint: chrome.tint(chrome.warning, alpha: ChromeTheme.badgeTint), over: chrome.chipRaised.nsColor)
                 icon.contentTintColor = chrome.warning.nsColor
-            case .neutral, .catalog:
-                fill = chrome.chipRaised.nsColor
-                icon.contentTintColor = chrome.ink(.normal)
             case .muted:
                 fill = chrome.chipRaised.nsColor
                 icon.contentTintColor = chrome.ink(.muted)

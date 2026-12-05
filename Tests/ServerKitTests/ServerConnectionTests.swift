@@ -96,6 +96,7 @@ final class ServerConnectionTests: ServerTestCase {
         attachment.write(Data("quit\n".utf8))
         await eventually("the stream to end") { log.ending != nil }
         XCTAssertEqual(log.ending, TerminalEnding(reason: "exited", exitCode: 3))
+        XCTAssertFalse(log.events.contains(.detached), "an exit read as a lost link")
         let record = try await connection.terminal(terminal.address)
         XCTAssertFalse(record.isLive)
     }

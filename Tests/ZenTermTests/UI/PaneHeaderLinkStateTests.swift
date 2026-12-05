@@ -93,6 +93,20 @@ final class PaneHeaderLinkStateTests: WindowTestCase {
         XCTAssertNil(panel.shownHeaderForTesting)
     }
 
+    func test_aHeaderAlreadyWaiting_whenItsPaneIsBuilt_hidesItsControlsAndFadesTheTerminal() throws {
+        var config = GeneralConfig.builtIn
+        config.paneHeaders = false
+        GeneralConfig.setCurrentForTesting(config)
+        let waiting = header()
+        waiting.linkState = .waiting
+
+        let panel = PanelHostView(content: NSView(), header: waiting, onFocusRequest: {})
+
+        XCTAssertTrue(panel.shownHeaderForTesting === waiting)
+        XCTAssertFalse(waiting.showsControlsForTesting)
+        XCTAssertTrue(panel.isLinkVeiledForTesting)
+    }
+
     func test_withHeadersOn_aLinkNotice_keepsTheControls() throws {
         let panel = mountedPanel()
         let header = try XCTUnwrap(panel.header)

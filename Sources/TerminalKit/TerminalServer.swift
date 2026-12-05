@@ -13,6 +13,7 @@ public final class TerminalServer {
     private var watchesForegrounds = false
     // Two minutes of typing into a pane that cannot answer is still one intent; past that it would land as a surprise.
     var inputCutoff: TimeInterval = 120
+    private var lastReconnect: Date?
 
     /// Runs when a surface's terminal address appears or goes away.
     public var onAddressesChanged: (() -> Void)?
@@ -241,7 +242,7 @@ public final class TerminalServer {
                 let delay = delays[min(linkDownAttempt, delays.count - 1)]
                 linkDownAttempt += 1
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-                try? await connection.connect()
+                await reconnect(within: delay)
             } catch {
                 guard links[link.key] === link else { return }
                 guard let delay = delays.popFirst() else {
@@ -264,12 +265,22 @@ public final class TerminalServer {
         ended(link, record?.ending(or: "finished") ?? TerminalEnding(reason: "finished"))
     }
 
+    // Every waiting pane's attach loop lands here, so one connect per delay serves them all.
+    private func reconnect(within delay: TimeInterval) async {
+        let now = Date()
+        if let last = lastReconnect, now.timeIntervalSince(last) < delay { return }
+        lastReconnect = now
+        try? await connection.connect()
+    }
+
     private static func isLinkDown(_ error: ServerError) -> Bool {
         switch error {
         case .disconnected, .launchFailed: return true
         default: return false
         }
     }
+
+    func linkForTesting(of surface: TerminalSurface) -> ServerTerminalLink? { links[ObjectIdentifier(surface)] }
 
     func linkStateChanged(_ link: ServerTerminalLink, _ state: TerminalLinkState) {
         guard links[link.key] === link, let surface = link.surface else { return }
@@ -295,6 +306,7 @@ public final class TerminalServer {
         forget(link)
         onAddressesChanged?()
         report(nil, to: surface)
+        if surface.linkState != .connected { report(.connected, to: surface) }
         surface.delegate?.surfaceDidExit(surface, code: ending.exitCode)
     }
 

@@ -150,11 +150,11 @@ public final class ServerAttachment: @unchecked Sendable {
     }
 
     func unbind() {
-        let wasBound = lock.withLock {
-            defer { boundChannel = nil }
-            return boundChannel != nil && !isOver
-        }
-        if wasBound { deliver(.detached) }
+        lock.withLock { boundChannel = nil }
+    }
+
+    func announceDetached() {
+        if lock.withLock({ !isOver }) { deliver(.detached) }
     }
 
     func receive(_ frame: ServerFrame, on link: ServerLink) {

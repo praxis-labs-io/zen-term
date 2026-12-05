@@ -178,6 +178,7 @@ public final class ServerConnection: @unchecked Sendable {
             guard let self else { return }
             do {
                 if try await terminal(attachment.address).isLive {
+                    attachment.announceDetached()
                     await awaitRestart(attachment)
                     return
                 }
@@ -432,7 +433,10 @@ public final class ServerConnection: @unchecked Sendable {
         link.close()
         guard let ended else { return }
         for call in ended.failed { call.continuation.resume(throwing: ServerError.disconnected) }
-        for attachment in ended.dropped { attachment.unbind() }
+        for attachment in ended.dropped {
+            attachment.unbind()
+            attachment.announceDetached()
+        }
         guard ended.reconnects else { return }
         Task { [weak self] in
             var attempt = 0
