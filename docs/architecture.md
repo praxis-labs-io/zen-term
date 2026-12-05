@@ -1250,8 +1250,9 @@ terminals, never the protocol.
   running keeps its session, since it would start a stopped one again. That build ends the
   session itself when it quits after its worktree is gone: `ServerConnection.stopServer` sends
   `server.stop` over the open connection, since the worktree's `hc` is gone too, and the build
-  removes the state folder. The installed app and a build whose worktree exists leave their
-  session running on quit.
+  removes the state folder. Its quit confirm counts server panes as work, as a build with no
+  server does. The installed app and a build whose worktree exists leave their session running
+  on quit.
 - **A kept terminal's attachment outlives a loss.** When the server closes a stream and the
   terminal's record is still live, the attachment waits instead of ending, and reattaches to
   the restarted program. Input written for the lost program is dropped, never replayed into

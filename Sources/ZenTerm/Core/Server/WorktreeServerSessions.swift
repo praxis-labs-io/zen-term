@@ -85,9 +85,7 @@ enum WorktreeServerSessions {
     static func endIfWorktreeGone(
         _ server: TerminalServer, build: URL, bundleURL: URL, session: String?, environment: [String: String]
     ) async {
-        guard let session, let worktree = ServerIdentity.worktree(bundleURL: bundleURL, executable: build),
-            !FileManager.default.fileExists(atPath: worktree.path)
-        else { return }
+        guard let session, worktreeIsGone(build: build, bundleURL: bundleURL) else { return }
         do {
             try await server.stopServer(within: quitStopBudget)
             try? FileManager.default.removeItem(at: stateFolder(of: session, environment: environment))
@@ -96,6 +94,19 @@ enum WorktreeServerSessions {
         } catch {
             Log.error("could not stop server session \(session): \(error.localizedDescription)", category: .server)
         }
+    }
+
+    // A build whose worktree is gone ends its session at quit, so no server keeps its panes running past it.
+    @MainActor
+    static func serverKeptByQuit(
+        _ server: TerminalServer?, build: URL, bundleURL: URL, session: String?
+    ) -> TerminalServer? {
+        session != nil && worktreeIsGone(build: build, bundleURL: bundleURL) ? nil : server
+    }
+
+    private static func worktreeIsGone(build: URL, bundleURL: URL) -> Bool {
+        guard let worktree = ServerIdentity.worktree(bundleURL: bundleURL, executable: build) else { return false }
+        return !FileManager.default.fileExists(atPath: worktree.path)
     }
 
     // zen-server gives its programs 6 seconds to end before it exits.

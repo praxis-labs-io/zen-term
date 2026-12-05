@@ -650,7 +650,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return .terminateLater
         }
-        guard windows.contains(where: { $0.quitWouldStopWork(outside: terminalServer) }) else {
+        let kept = WorktreeServerSessions.serverKeptByQuit(
+            terminalServer, build: Self.build, bundleURL: Bundle.main.bundleURL,
+            session: ServerIdentity.session(flavor: SocketFlavor.current))
+        guard windows.contains(where: { $0.quitWouldStopWork(outside: kept) }) else {
             tearDownAllWindows {
                 self.worktreeRemovals.whenIdle { self.replyToQuit() }
             }
@@ -660,7 +663,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quitConfirmPending = true
         let tabCount = windows.reduce(0) { $0 + $1.tabCount }
         let prompt =
-            terminalServer == nil
+            kept == nil
             ? CloseWarning.quit(
                 tabCount: tabCount, windowCount: windows.count, naming: windows.count == 1 ? quitNames(in: key) : [])
             : CloseWarning.quitKeepingServerPanes
@@ -684,12 +687,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return .terminateLater
     }
 
+    private static var build: URL { Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]) }
+
     private func replyToQuit() {
         guard let terminalServer else { return NSApp.reply(toApplicationShouldTerminate: true) }
-        let build = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
         Task {
             await WorktreeServerSessions.endIfWorktreeGone(
-                terminalServer, build: build, bundleURL: Bundle.main.bundleURL,
+                terminalServer, build: Self.build, bundleURL: Bundle.main.bundleURL,
                 session: ServerIdentity.session(flavor: SocketFlavor.current),
                 environment: WorktreeServerSessions.environment)
             NSApp.reply(toApplicationShouldTerminate: true)
