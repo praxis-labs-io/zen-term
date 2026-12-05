@@ -147,6 +147,33 @@ final class FloatPaneTests: WindowTestCase {
         XCTAssertEqual(c.listing().workspaces.flatMap(\.tabs).count, 1, "a float pane opened a tab")
     }
 
+    func test_aShownFloatPanesLinkState_reachesItsHeader_andHoldsWhenShownAgain() throws {
+        let c = makeWindow()
+        let lead = try token(of: XCTUnwrap(spawned.first))
+        let float = try openFloat(in: c, beside: lead)
+        try show(float, in: c)
+        let program = try surface(float)
+
+        program.delegate?.surface(program, linkStateDidChange: .direct)
+        XCTAssertEqual(c.floatsForTesting.shownOverlayForTesting?.header?.nameForTesting, "Disconnected")
+
+        program.linkState = .waiting
+        c.floatsForTesting.close()
+        try show(float, in: c)
+        XCTAssertEqual(c.floatsForTesting.shownOverlayForTesting?.header?.nameForTesting, "Waiting")
+    }
+
+    func test_scratchsHeader_showsNoLinkState() throws {
+        let c = makeWindow()
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        let overlay = try XCTUnwrap(c.floatsForTesting.shownOverlayForTesting)
+        let scratch = try XCTUnwrap(spawned.first { $0.view.isDescendant(of: overlay) })
+
+        scratch.delegate?.surface(scratch, linkStateDidChange: .direct)
+
+        XCTAssertNotEqual(overlay.header?.nameForTesting, "Disconnected")
+    }
+
     func test_zenReachesAHiddenFloatPaneByItsToken() throws {
         let c = makeWindow()
         let lead = try token(of: XCTUnwrap(spawned.first))

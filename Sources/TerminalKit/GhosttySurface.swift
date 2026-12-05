@@ -20,6 +20,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     private var reportedPasswordInput = false
 
     public private(set) var backgroundOverride: TerminalColor?
+    public internal(set) var linkState = TerminalLinkState.connected
 
     // Every per-surface config push carries it, or libghostty resets an unadjusted surface to the config's size.
     private var lastFontSize: CGFloat?

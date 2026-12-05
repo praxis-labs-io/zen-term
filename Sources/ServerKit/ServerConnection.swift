@@ -5,8 +5,6 @@ import Foundation
 /// Every call does its I/O off the main thread. A dropped connection reconnects and reattaches what was attached.
 public final class ServerConnection: @unchecked Sendable {
     public static let generation: UInt32 = 1
-    // Longer than zen-server's slowest kept-terminal retry (60 s), so a restart that comes is never missed.
-    static let restartWait: TimeInterval = 120
 
     private struct PendingCall {
         let continuation: CheckedContinuation<Data, Error>
@@ -180,6 +178,7 @@ public final class ServerConnection: @unchecked Sendable {
             guard let self else { return }
             do {
                 if try await terminal(attachment.address).isLive {
+                    attachment.announceDetached()
                     await awaitRestart(attachment)
                     return
                 }
@@ -434,7 +433,10 @@ public final class ServerConnection: @unchecked Sendable {
         link.close()
         guard let ended else { return }
         for call in ended.failed { call.continuation.resume(throwing: ServerError.disconnected) }
-        for attachment in ended.dropped { attachment.unbind() }
+        for attachment in ended.dropped {
+            attachment.unbind()
+            attachment.announceDetached()
+        }
         guard ended.reconnects else { return }
         Task { [weak self] in
             var attempt = 0
@@ -481,13 +483,12 @@ public final class ServerConnection: @unchecked Sendable {
         let key = ObjectIdentifier(attachment)
         guard lock.withLock({ restarting.insert(key).inserted }) else { return }
         defer { lock.withLock { _ = restarting.remove(key) } }
-        let deadline = Date().addingTimeInterval(Self.restartWait)
         var attempt = 0
         while lock.withLock({ !isClosed && attachments[key] === attachment }), attachment.channel == nil {
             do {
                 try await openChannel(for: attachment, history: 0, announce: true)
                 return
-            } catch ServerError.refused("unavailable", _) where Date() < deadline {
+            } catch ServerError.refused("unavailable", _) {
             } catch ServerError.refused(let kind, _) {
                 await endRefused(attachment, kind)
                 return

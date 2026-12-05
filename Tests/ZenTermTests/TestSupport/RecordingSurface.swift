@@ -22,6 +22,7 @@ final class RecordingSurface: NSObject, TerminalSurface {
     var isBusy = false
     var foregroundProcessGroupID: pid_t?
     var backgroundOverride: TerminalColor?
+    var linkState = TerminalLinkState.connected
     var terminated = false
     var failOnStart = false
     private(set) var startCount = 0
