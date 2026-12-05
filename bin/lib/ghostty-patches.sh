@@ -2,8 +2,7 @@
 
 GHOSTTY_PATCHES_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
-# Applies every carried patch to the ghostty checkout at $1 and reverses them when the calling script exits,
-# so the checkout stays at its pin. A patch that no longer applies stops the script.
+# Takes over the caller's EXIT trap, so a caller that sets its own loses the patch reversal.
 apply_ghostty_patches() {
     GHOSTTY_PATCHED_TREE="$1"
     shopt -s nullglob
