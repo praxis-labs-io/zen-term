@@ -6,6 +6,9 @@ public final class ServerAttachment: @unchecked Sendable {
     public enum Event: Sendable, Equatable {
         /// Program output. The server gets credit for it once the handler returns.
         case output(Data)
+        /// The stream went down: the connection dropped, or the server cannot reach the terminal for now. Input is
+        /// held until `reattached`.
+        case detached
         /// The connection came back and the server repaints the screen in the `output` that follows.
         case reattached
         /// The stream is over: the program ended, the server closed the stream, or a reattach was refused.
@@ -147,7 +150,11 @@ public final class ServerAttachment: @unchecked Sendable {
     }
 
     func unbind() {
-        lock.withLock { boundChannel = nil }
+        let wasBound = lock.withLock {
+            defer { boundChannel = nil }
+            return boundChannel != nil && !isOver
+        }
+        if wasBound { deliver(.detached) }
     }
 
     func receive(_ frame: ServerFrame, on link: ServerLink) {

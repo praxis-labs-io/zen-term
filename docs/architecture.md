@@ -1234,9 +1234,9 @@ terminals, never the protocol.
   an output chunk once its handler returns.
 - **A dropped link reconnects and reattaches.** Pending calls throw `disconnected`, the
   connection reconnects with backoff, and every attachment reattaches at its last size and
-  display. A `reattached` event precedes the server's repaint. A reattach refused with
-  `unavailable` retries for `ServerConnection.restartWait`; any other refusal ends the
-  attachment with the terminal's ending. Keystrokes written while a stream is down are held,
+  display. A `detached` event marks the stream going down and a `reattached` event precedes the
+  server's repaint. A reattach refused with `unavailable` retries until the terminal comes back
+  or the attachment detaches; any other refusal ends the attachment with the terminal's ending. Keystrokes written while a stream is down are held,
   up to the last 1 MiB, and sent in order once it reattaches. Bytes already handed to a link
   that died before the client noticed are lost.
 - **Only a closed connection stays down.** A server stopped under an open connection is
@@ -1266,7 +1266,8 @@ terminals, never the protocol.
   workspace's and tab's document keys, and `zen.pane` the pane's `$ZEN_PANE` token. Scratch's
   shell carries `zen.tool: scratch` and no token.
   It runs the terminal first, then starts the surface on the external backend and attaches,
-  so a server that cannot run it leaves the pane to start directly. The server reflows the
+  so a server that cannot run it leaves the pane to start directly, and the surface reports
+  `TerminalLinkState.direct`. The server reflows the
   screen to the attach size and paints it with hard line breaks, so an attach at any other
   size splits every wider line for good. The attach waits for the surface's first laid-out
   size, at most 100 ms. Then it takes the surface's grid once its view has laid out, since a view
@@ -1276,6 +1277,13 @@ terminals, never the protocol.
   and its pane answers with the program's exit code. The run request sends the
   app's whole environment as `inherited`, with `ShellIntegrationLaunch`'s variables and the
   pane's own over it, rebuilt on every request.
+- **A pane never ends on a lost link.** An attach that fails while the link is down retries,
+  reconnecting each pass, for as long as the pane is open; a restored pane whose server is
+  unreachable waits the same way and never falls back. `ServerTerminalLink` reports
+  `reconnecting` through `surface(_:linkStateDidChange:)` when its attach fails that way or its
+  attachment detaches, `waiting` once it has stayed down past `TerminalServer.inputCutoff`, and
+  `connected` once it binds again. While waiting it drops new keystrokes; what it held before is
+  still sent.
 - **Close ends a terminal, quit detaches it.** A terminated surface tells its
   `ServerTerminalLink` through `ExternalTerminalIO.surfaceTerminated`, which kills the
   terminal, retrying across a dropped link for longer than the reconnect backoff. Quit calls

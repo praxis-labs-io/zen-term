@@ -22,13 +22,57 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     private var attempt = 0
     private var heldOutput = Data()
     private var isDraining = false
+    private let inputCutoff: TimeInterval
+    private var linkState = TerminalLinkState.connected
+    private var cutoffRun = 0
 
     @MainActor var address: String?
 
-    init(surface: GhosttySurface, server: TerminalServer) {
+    init(surface: GhosttySurface, server: TerminalServer, inputCutoff: TimeInterval) {
         key = ObjectIdentifier(surface)
         self.surface = surface
         self.server = server
+        self.inputCutoff = inputCutoff
+    }
+
+    var state: TerminalLinkState { lock.withLock { linkState } }
+
+    func linkDropped() {
+        let run: Int? = lock.withLock {
+            guard !isEnded, linkState == .connected else { return nil }
+            linkState = .reconnecting
+            cutoffRun += 1
+            return cutoffRun
+        }
+        guard let run else { return }
+        reportState()
+        DispatchQueue.global().asyncAfter(deadline: .now() + inputCutoff) { [weak self] in self?.cutOffInput(run) }
+    }
+
+    func linkRestored() {
+        let changed = lock.withLock {
+            guard !isEnded, linkState != .connected else { return false }
+            linkState = .connected
+            return true
+        }
+        if changed { reportState() }
+    }
+
+    private func cutOffInput(_ run: Int) {
+        let cut = lock.withLock {
+            guard !isEnded, linkState == .reconnecting, run == cutoffRun else { return false }
+            linkState = .waiting
+            return true
+        }
+        if cut { reportState() }
+    }
+
+    // Reports the state current on arrival, so reports hopping to main from different threads never land stale.
+    private func reportState() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            MainActor.assumeIsolated { self.server?.linkStateChanged(self, self.state) }
+        }
     }
 
     var feed: GhosttyExternalIO? {
@@ -144,8 +188,12 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
                 return output
             }
             target?.feed(bytes)
+        case .detached:
+            guard lock.withLock({ attempt == self.attempt }) else { return }
+            linkDropped()
         case .reattached:
-            break
+            guard lock.withLock({ attempt == self.attempt }) else { return }
+            linkRestored()
         case .ended(let ending):
             guard lock.withLock({ attempt == self.attempt }) else { return }
             feedHeldOutput()
@@ -158,12 +206,14 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
 
     func surfaceWrote(_ bytes: Data) {
         let target: ServerAttachment? = lock.withLock {
-            guard !isEnded else { return nil }
+            guard !isEnded, linkState != .waiting else { return nil }
             if attachment == nil { unsent.append(bytes) }
             return attachment
         }
         target?.write(bytes)
     }
+
+    var unsentForTesting: Data { lock.withLock { unsent } }
 
     func surfaceAnswered(_ bytes: Data) {
         let target: ServerAttachment? = lock.withLock { isEnded ? nil : attachment }

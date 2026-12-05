@@ -160,6 +160,10 @@ final class ServerConnectionTests: ServerTestCase {
         XCTAssertEqual(status, 0)
         await eventually("the attachment to reattach", timeout: 30) { log.reattaches > 0 }
         XCTAssertNil(log.ending, "\(log.events.suffix(3))")
+        let detached = log.events.firstIndex(of: .detached)
+        let reattached = log.events.firstIndex(of: .reattached)
+        XCTAssertNotNil(detached, "the drop was never reported")
+        XCTAssertLessThan(detached ?? .max, reattached ?? .min, "the drop was reported after the reattach")
 
         attachment.write(Data("after\n".utf8))
         await eventually("the same program to answer after the restart") { log.text.contains("GOT:after") }
