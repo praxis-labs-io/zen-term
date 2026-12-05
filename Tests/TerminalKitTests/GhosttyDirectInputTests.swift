@@ -192,8 +192,7 @@ final class GhosttyDirectInputTests: XCTestCase {
         }
     }
 
-    func test_aPasteLibghosttyReadsFromTheClipboardIsInput() throws {
-        let surface = try started()
+    private func withClipboard(_ text: String, _ body: () throws -> Void) rethrows {
         let pasteboard = NSPasteboard.general
         let held = pasteboard.string(forType: .string)
         defer {
@@ -201,16 +200,24 @@ final class GhosttyDirectInputTests: XCTestCase {
             if let held { pasteboard.setString(held, forType: .string) }
         }
         pasteboard.clearContents()
-        pasteboard.setString("x", forType: .string)
+        pasteboard.setString(text, forType: .string)
+        try body()
+    }
+
+    func test_aPasteLibghosttyReadsFromTheClipboardIsInput() throws {
+        let surface = try started()
         let action = "paste_from_clipboard"
 
-        _ = action.withCString { ghostty_surface_binding_action(surface.surfacePtr, $0, UInt(action.utf8.count)) }
-
-        XCTAssertTrue(waitFor(2) { surface.hasTakenInput })
+        try withClipboard("x") {
+            _ = action.withCString { ghostty_surface_binding_action(surface.surfacePtr, $0, UInt(action.utf8.count)) }
+            XCTAssertTrue(waitFor(2) { surface.hasTakenInput })
+        }
     }
 
     func test_aClipboardReadAProgramAsksForIsInput() throws {
-        let surface = try started("printf '\\033]52;c;?\\007'; echo READY; exec cat", takingNoInput: false)
-        XCTAssertTrue(waitFor(2) { surface.hasTakenInput })
+        try withClipboard("x") {
+            let surface = try started("printf '\\033]52;c;?\\007'; echo READY; exec cat", takingNoInput: false)
+            XCTAssertTrue(waitFor(2) { surface.hasTakenInput })
+        }
     }
 }
