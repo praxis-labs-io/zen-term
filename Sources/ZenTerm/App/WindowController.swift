@@ -1652,8 +1652,8 @@ final class WindowController: NSObject {
         if workspace.connection?.state != .failed, let connectView, connectView.host == host {
             connectView.abandonLogin()
         }
-        workspaces.removeAll { $0 === workspace }
         workspace.shutdown()
+        workspaces.removeAll { $0 === workspace }
         SSHHostStatusCenter.shared.setConnecting(false, host: host)
         guard workspace === activeWorkspace else { renderAttention(); return }
         selection = .host(host)

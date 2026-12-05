@@ -559,7 +559,8 @@ Holds until something happens to the pane, then answers once with why:
   it closes, with the `exitCode` and `text` read then, also when the wait begins after.
   `outputFile` is the path of its last 2,000 screen lines, a wrapped line counting once per row,
   saved in `~/Library/Caches/ZenTerm/run-output` before it closes and readable only by the user.
-  When earlier output was cut, the file's first line says so. A pane run with `keep` saves none.
+  When earlier output was cut, the file's first line says so. A pane run with `keep` saves none,
+  and a pane closed as it exits, alone or with its tab or window, may answer without the file or the code.
   A name then reaches the most recent such pane with that name, `caller.pane`'s own first. The
   app keeps the 64 most recent such exits, and their 64 most recent output files; an older exit
   is `not_found`.

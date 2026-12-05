@@ -306,7 +306,8 @@ its `TabController`s and their titles. `TabController` owns one tab: a
   in bash, an sh that is bash, and ksh. dash shows its traps only to itself, not to a `$(trap)`,
   so it marks inline only. The command runs bare, so each of its jobs leads its own foreground
   group. The mark can trail the child exit, so a child exit with no code yet holds the close
-  until the mark or `LaunchedExitHold.markGrace` (async). The app
+  until the mark or `LaunchedExitHold.markGrace` (async). A pane, tab or window closed inside the
+  hold hands over the exit with what it has then, so it may lack the code or the file. The app
   keeps the newest 64 in one `LaunchedPaneExits`, so an exit outlives the window that launched it. `FirstTaskDelivery`, one per window, holds a
   run's task until the surface's first OSC 7501 report, its release, or 60 seconds.
   Every pane, drawer and float pane token a tab releases reaches its window (`onPaneTokensReleased`),
