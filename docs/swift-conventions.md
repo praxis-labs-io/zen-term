@@ -314,13 +314,11 @@ whichever thread touches it first. Both hold the built-in default until `AppConf
 
 The rules are in `CLAUDE.md`. These are the AppKit mechanics behind them.
 
-**A window test owns its state.** It sets the pointer, key window and focus it needs, and never
-relies on what an earlier test left. It must pass alone and in any order.
+**A window test owns its state.** It sets the pointer (`PointerRest.pointerLocation`), key window
+and focus it needs, and never relies on what an earlier test left. It must pass alone and in any
+order.
 
-**A window test never waits on real time.** It drives an injected clock or `after:` seam.
-
-**A tooltip that names a keymap shortcut is tested by reading its text, never by hovering.** A
-hardcoded shortcut only shows after a rebind, so no runbook glance catches it.
+**A new window test never waits on real time.** It drives an injected clock or `after:` seam.
 
 **Synthetic mouse events are not hit-tested in an off-screen window.** Drive the control's
 `mouseDown` / `mouseUp` with real `NSEvent`s and leave click routing to the runbook.
