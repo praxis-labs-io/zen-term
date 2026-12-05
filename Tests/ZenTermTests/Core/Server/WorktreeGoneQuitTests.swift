@@ -1,3 +1,4 @@
+import ServerKit
 import ServerTestSupport
 import TerminalKit
 import XCTest
@@ -6,8 +7,6 @@ import XCTest
 
 @MainActor
 final class WorktreeGoneQuitTests: XCTestCase {
-    // Past every reconnect a still-open connection makes after a stop, and the core it would start.
-    private let restartWindow: UInt64 = 3_000_000_000
     private var root: TestServerRoot!
     private var server: TerminalServer?
 
@@ -30,7 +29,7 @@ final class WorktreeGoneQuitTests: XCTestCase {
         try FileManager.default.removeItem(at: built.worktree)
 
         await quit(built)
-        try await Task.sleep(nanoseconds: restartWindow)
+        try await Task.sleep(nanoseconds: TestServerRoot.restartWindow)
 
         XCTAssertEqual(root.serverProcesses(), [], "the session outlived its build's quit")
         XCTAssertFalse(FileManager.default.fileExists(atPath: built.state.path), "the session's state outlived it")
@@ -40,10 +39,27 @@ final class WorktreeGoneQuitTests: XCTestCase {
         let built = try await buildWithLiveSession()
 
         await quit(built)
-        try await Task.sleep(nanoseconds: restartWindow)
+        try await Task.sleep(nanoseconds: TestServerRoot.restartWindow)
 
         XCTAssertFalse(root.serverProcesses().isEmpty, "quit stopped the session of a build whose worktree exists")
         XCTAssertTrue(FileManager.default.fileExists(atPath: built.state.path), "quit removed the session's state")
+    }
+
+    func test_aBuildWhoseWorktreeIsGone_removesTheStateOfASessionItCannotReach() async throws {
+        let built = try await buildWithLiveSession()
+        server?.close()
+        try ServerEndpoint(
+            executable: TestServerRoot.executable, session: built.session, environment: root.endpoint.environment
+        ).stop()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: built.state.path), "a stopped session kept no state")
+        try FileManager.default.removeItem(at: built.worktree)
+        server = TerminalServer(
+            executable: built.worktree.appendingPathComponent("Server/zenterm-server"), session: built.session,
+            environment: root.endpoint.environment)
+
+        await quit(built)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: built.state.path), "the session's state outlived it")
     }
 
     private struct BuiltWorktree {

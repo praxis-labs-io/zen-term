@@ -691,7 +691,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await WorktreeServerSessions.endIfWorktreeGone(
                 terminalServer, build: build, bundleURL: Bundle.main.bundleURL,
                 session: ServerIdentity.session(flavor: SocketFlavor.current),
-                environment: ProcessInfo.processInfo.environment)
+                environment: WorktreeServerSessions.environment)
             NSApp.reply(toApplicationShouldTerminate: true)
         }
     }
