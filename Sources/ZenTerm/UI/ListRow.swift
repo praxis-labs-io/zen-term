@@ -30,15 +30,11 @@ class ListRow: ControlView, ThemeReapplying {
         var trailing: Trailing?
         var ink: ChromeTheme.InkLevel
         var nesting: Nesting
-        var leadingOnTitleLine: Bool
-        // The subtitle's descent hangs into the bottom padding, so the row's ink sits as far from its bottom as its top.
-        var trimsSubtitleDescent: Bool
 
         init(
             title: String, subtitle: String? = nil, subtitleTruncation: NSLineBreakMode = .byTruncatingTail,
             note: String? = nil, titleSuffix: String? = nil, leading: Leading? = nil, trailing: Trailing? = nil,
-            ink: ChromeTheme.InkLevel = .normal, nesting: Nesting = .none, leadingOnTitleLine: Bool = false,
-            trimsSubtitleDescent: Bool = false
+            ink: ChromeTheme.InkLevel = .normal, nesting: Nesting = .none
         ) {
             self.title = title
             self.subtitle = subtitle
@@ -49,8 +45,6 @@ class ListRow: ControlView, ThemeReapplying {
             self.trailing = trailing
             self.ink = ink
             self.nesting = nesting
-            self.leadingOnTitleLine = leadingOnTitleLine
-            self.trimsSubtitleDescent = trimsSubtitleDescent
         }
 
         var nests: Bool { nesting != .none }
@@ -131,12 +125,6 @@ class ListRow: ControlView, ThemeReapplying {
 
     var title: String { content.title }
 
-    var trimmedSubtitleDescent: CGFloat {
-        guard content.trimsSubtitleDescent, content.subtitle != nil, let subtitleLine else { return 0 }
-        let scale = window?.backingScaleFactor ?? 2
-        return (subtitleLine.lastBaselineOffsetFromBottom * scale).rounded() / scale
-    }
-
     var processBadgeForTesting: IconBadge? {
         guard case .process = content.leading else { return nil }
         return processBadge
@@ -214,12 +202,8 @@ class ListRow: ControlView, ThemeReapplying {
         let glyph = content.leading.map { leadingView($0, chrome) }
         nestIndent = Self.nestIndent(content.nesting, glyph: glyph)
         var lead: [NSView] = []
-        if content.leadingOnTitleLine, content.subtitle != nil, let glyph {
-            lead.append(titleView(chrome, leading: glyph))
-        } else {
-            if let glyph { lead.append(glyph) }
-            lead.append(titleView(chrome))
-        }
+        if let glyph { lead.append(glyph) }
+        lead.append(titleView(chrome))
 
         var trail: [NSView] = accessoryViews
         if let note = content.note {
@@ -241,7 +225,7 @@ class ListRow: ControlView, ThemeReapplying {
         pinTitleLine()
     }
 
-    private func titleView(_ chrome: ChromeTheme, leading glyph: NSView? = nil) -> NSView {
+    private func titleView(_ chrome: ChromeTheme) -> NSView {
         let title = titleLabel
         title.stringValue = content.title
         title.font = ChromeType.font(content.nests ? .small : .body)
@@ -257,25 +241,13 @@ class ListRow: ControlView, ThemeReapplying {
         line.textColor = chrome.ink(.muted)
         line.lineBreakMode = content.subtitleTruncation
         line.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let lines = NSStackView(views: [
-            glyph.map { Self.titleLine(leading: $0, title: head) } ?? head,
-            glyph.map { Self.indented(line, past: $0) } ?? line,
-        ])
+        let lines = NSStackView(views: [head, line])
         lines.orientation = .vertical
         lines.alignment = .leading
         lines.spacing = Self.lineGap
         lines.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         lines.setContentHuggingPriority(.defaultLow, for: .horizontal)
         return lines
-    }
-
-    // The second line starts where the title's text does, not under the glyph.
-    private static func indented(_ line: NSTextField, past glyph: NSView) -> NSView {
-        let inset = NSStackView(views: [line])
-        inset.edgeInsets = NSEdgeInsets(top: 0, left: glyph.fittingSize.width + titleLineGap, bottom: 0, right: 0)
-        inset.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        inset.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        return inset
     }
 
     private static let titleLineGap = ChromeMetrics.Spacing.s6
@@ -303,22 +275,12 @@ class ListRow: ControlView, ThemeReapplying {
         return line
     }
 
-    private static func titleLine(leading glyph: NSView, title: NSView) -> NSView {
-        let line = NSStackView(views: [glyph, title])
-        line.orientation = .horizontal
-        line.alignment = .centerY
-        line.spacing = titleLineGap
-        line.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        line.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        return line
-    }
-
     // A one-line row centers in the height its owner gives it; a taller row pads itself.
     private func refreshInsets() {
         let pad = content.subtitle != nil || footnote != nil ? Self.tallPadding : 0
         stackLeading.constant = ChromeMetrics.Spacing.controlInset + nestIndent
         stackTop.constant = pad
-        stackBottom.constant = trimmedSubtitleDescent - pad
+        stackBottom.constant = -pad
         footnoteBottom?.constant = -pad
     }
 

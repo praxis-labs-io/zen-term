@@ -65,9 +65,6 @@ final class SidebarAgentRow: SidebarJumpRow {
             announce(item)
         }
     }
-    private lazy var heightPin = heightAnchor.constraint(equalToConstant: Self.height)
-
-    static let height: CGFloat = ChromeMetrics.Height.xl
     private static let jumpHint = "Jump to agent"
     private static let processJumpHint = "Jump to process"
 
@@ -76,7 +73,7 @@ final class SidebarAgentRow: SidebarJumpRow {
         stateGlyph = glyph
         super.init(accessories: [glyph], tooltip: Self.jumpHint, onActivate: onActivate)
 
-        heightPin.isActive = true
+        heightAnchor.constraint(equalToConstant: ChromeMetrics.Height.control).isActive = true
         centerOnTitleLine(stateGlyph.marks)
     }
 
@@ -106,24 +103,13 @@ final class SidebarAgentRow: SidebarJumpRow {
         case .agent:
             render(
                 Content(
-                    title: item.summary, subtitle: item.detail, leading: .process(item.process), ink: ink,
-                    leadingOnTitleLine: true, trimsSubtitleDescent: true))
+                    title: item.summary, titleSuffix: item.agentLabel, leading: .process(item.process), ink: ink))
         case .helper, .process:
             render(
                 Content(
                     title: item.summary, leading: .process(item.process), ink: ink,
                     nesting: .underTitle(levels: item.level)))
         }
-        pinHeight()
-    }
-
-    private func pinHeight() {
-        heightPin.constant = item?.role == .agent ? Self.height - trimmedSubtitleDescent : ChromeMetrics.Height.control
-    }
-
-    override func viewDidChangeBackingProperties() {
-        super.viewDidChangeBackingProperties()
-        pinHeight()
     }
 
     // The chip names the program only to the eye, since the row is the one accessibility element.
