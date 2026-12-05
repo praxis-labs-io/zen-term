@@ -80,16 +80,17 @@ public final class ServerConnection: @unchecked Sendable {
     }
 
     /// Stops the session's server over this connection, waits for it to exit, then closes the connection for good.
-    /// Needs `hc` only to connect. Throws what `connect` throws, or `stopFailed` when the server refuses the stop or
-    /// has not exited within `timeout`, counted from the call.
+    /// Needs `hc` only to connect. Throws `closed` on a closed connection, what `connect` throws, or `stopFailed`
+    /// when the server refuses the stop or has not exited within `timeout`, counted from the call.
     public func stopServer(within timeout: TimeInterval) async throws {
+        guard !lock.withLock({ isClosed }) else { throw ServerError.closed }
         let deadline = DispatchWorkItem { [weak self] in self?.close() }
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: deadline)
         defer {
             deadline.cancel()
             close()
         }
-        let expired = ServerError.stopFailed(detail: "the server did not exit within \(Int(timeout)) seconds")
+        let expired = ServerError.stopFailed(detail: "the server did not exit within \(timeout) seconds")
         do {
             try await connect()
         } catch ServerError.closed {
