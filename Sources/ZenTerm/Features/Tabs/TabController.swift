@@ -12,6 +12,15 @@ enum DrawerEdge {
         }
     }
 
+    var title: String {
+        switch self {
+        case .bottom: return ToolbarButton.bottomDrawer.displayName
+        case .right: return ToolbarButton.rightDrawer.displayName
+        }
+    }
+
+    var chip: ProcessIcon { ProcessIcon(name: title, mark: symbol, look: .catalog, scale: 1) }
+
     var toggleChord: KeyInterceptor.ReservedChord {
         switch self {
         case .bottom: return .toggleBottomDrawer
@@ -615,7 +624,7 @@ final class TabController: NSObject {
 
     private func makeDrawerPanel(edge: DrawerEdge, surface: TerminalSurface, id: SurfaceID) -> PanelHostView {
         let header = PaneHeader(
-            content: drawerContent(surface, id: id),
+            content: drawerContent(edge, surface, id: id),
             controls: [edge == .bottom ? .hideBottomDrawer : .hideRightDrawer, .focusMode, .close],
             onControl: { [weak self] control in
                 guard let self else { return }
@@ -635,19 +644,26 @@ final class TabController: NSObject {
         return panel
     }
 
-    private func drawerContent(_ surface: TerminalSurface, id: SurfaceID) -> PaneHeader.Content {
-        PaneIdentity.header(named: nil, running: running(id, surface), directory: surface.currentDirectory)
+    // A drawer is named by its edge, as a tool is by its float; its chip is the program in front, else the drawer's own.
+    private func drawerContent(_ edge: DrawerEdge, _ surface: TerminalSurface, id: SurfaceID) -> PaneHeader.Content {
+        let program = running(id, surface).process
+        return PaneIdentity.header(
+            named: edge.title,
+            running: PaneIdentity.Running(process: program == .shell ? edge.chip : program, name: edge.title),
+            directory: surface.currentDirectory)
     }
 
     func refreshHeaders() {
         paneCanvas.refreshHeaders()
-        refreshDrawerHeader(bottomDrawerPanel, bottomDrawerSurface, bottomDrawerSurfaceID)
-        refreshDrawerHeader(rightDrawerPanel, rightDrawerSurface, rightDrawerSurfaceID)
+        refreshDrawerHeader(.bottom, bottomDrawerPanel, bottomDrawerSurface, bottomDrawerSurfaceID)
+        refreshDrawerHeader(.right, rightDrawerPanel, rightDrawerSurface, rightDrawerSurfaceID)
     }
 
-    private func refreshDrawerHeader(_ panel: PanelHostView?, _ surface: TerminalSurface?, _ id: SurfaceID?) {
+    private func refreshDrawerHeader(
+        _ edge: DrawerEdge, _ panel: PanelHostView?, _ surface: TerminalSurface?, _ id: SurfaceID?
+    ) {
         guard let header = panel?.header, let surface, let id else { return }
-        header.content = drawerContent(surface, id: id)
+        header.content = drawerContent(edge, surface, id: id)
     }
 
     private func focusDrawer(_ edge: DrawerEdge) {
@@ -1292,8 +1308,8 @@ extension TabController: TerminalSurfaceDelegate {
 
     func surface(_ s: TerminalSurface, cwdDidChange url: URL) {
         guard let id = drawerSurfaceID(of: s) else { return }
-        if s === bottomDrawerSurface { refreshDrawerHeader(bottomDrawerPanel, s, id) }
-        if s === rightDrawerSurface { refreshDrawerHeader(rightDrawerPanel, s, id) }
+        if s === bottomDrawerSurface { refreshDrawerHeader(.bottom, bottomDrawerPanel, s, id) }
+        if s === rightDrawerSurface { refreshDrawerHeader(.right, rightDrawerPanel, s, id) }
     }
 
     private func drawerSurfaceID(of s: TerminalSurface) -> SurfaceID? {

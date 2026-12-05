@@ -142,6 +142,20 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         XCTAssertEqual(drawer.header?.controlsShownForTesting, true, "focus lands in a drawer as it opens")
     }
 
+    func test_aDrawerAtAShell_isNamedByItsEdge_andWearsTheDrawersChip() throws {
+        let c = makeWindow()
+        c.handle(.toggleBottomDrawer)
+        c.handle(.toggleRightDrawer)
+        c.window.contentView?.layoutSubtreeIfNeeded()
+        let drawers = hosts(c).filter { !paneHosts(c).contains($0) }
+
+        XCTAssertEqual(
+            Set(drawers.compactMap { $0.header?.nameForTesting }), ["Bottom Drawer", "Right Drawer"])
+        XCTAssertEqual(
+            Set(drawers.compactMap { $0.header?.chipForTesting?.mark }),
+            [DrawerEdge.bottom.symbol, DrawerEdge.right.symbol])
+    }
+
     func test_aDrawersPath_followsItsFolderTheMomentItChanges() throws {
         let c = makeWindow()
         c.handle(.toggleBottomDrawer)
