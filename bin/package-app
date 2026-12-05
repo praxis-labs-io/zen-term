@@ -2,7 +2,7 @@
 # Package ZenTerm as a standalone .app.
 # Usage: bin/package-app [--version X.Y.Z] [--identity "NAME"] [--dest DIR] [--variant dev|release] [--build N]
 #   --version   CFBundleShortVersionString (default: latest tag + "+<commits since>")
-#   --identity  codesign identity (default "-" = ad-hoc, for daily driving)
+#   --identity  codesign identity (default: the keychain's Apple Development identity, else "-" = ad-hoc)
 #   --dest      output directory (default ~/Applications)
 #   --variant   dev (default): "ZenTerm Dev", com.drucial.ZenTerm.dev, dev icon, no Sparkle feed.
 #               release: "ZenTerm", com.drucial.ZenTerm, release icon, public Sparkle feed.
@@ -14,7 +14,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 VERSION=""
-IDENTITY="-"
+IDENTITY=""
 DEST="$HOME/Applications"
 VARIANT="dev"
 BUILD_OVERRIDE=""
@@ -33,6 +33,12 @@ while [[ $# -gt 0 ]]; do
         *) echo "unknown argument: $1" >&2; exit 1 ;;
     esac
 done
+
+# A certificate keeps TCC grants across rebuilds; ad hoc's cdhash requirement loses them (docs/releasing.md).
+if [[ -z "$IDENTITY" ]]; then
+    IDENTITY="$(security find-identity -v -p codesigning | awk '/"Apple Development: /{print $2; exit}')"
+    IDENTITY="${IDENTITY:--}"
+fi
 
 if [[ -n "$BUILD_OVERRIDE" && ! "$BUILD_OVERRIDE" =~ ^[0-9]+$ ]]; then
     echo "✗ --build must be a non-negative integer, got: $BUILD_OVERRIDE" >&2
@@ -267,9 +273,11 @@ PLIST
 SIGN=(codesign --force --sign "$IDENTITY")
 if [[ "$IDENTITY" == "-" ]]; then
     echo "▸ Ad-hoc signing (nested Sparkle, zen and ZenTerm Server, then the app)"
-else
+elif [[ "$IDENTITY" == "Developer ID Application:"* ]]; then
     echo "▸ Signing with hardened runtime: $IDENTITY"
     SIGN+=(--options runtime --timestamp)
+else
+    echo "▸ Signing for development: $IDENTITY"
 fi
 "${SIGN[@]}" "$SPARKLE/Versions/B/Autoupdate"
 "${SIGN[@]}" "$SPARKLE/Versions/B/Updater.app"

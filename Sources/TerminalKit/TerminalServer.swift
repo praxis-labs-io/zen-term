@@ -11,6 +11,9 @@ public final class TerminalServer {
     private var documentVersions: [String: UInt64] = [:]
     private var foregrounds: [String: TerminalForeground] = [:]
     private var watchesForegrounds = false
+    // Two minutes of typing into a pane that cannot answer is still one intent; past that it would land as a surprise.
+    var inputCutoff: TimeInterval = 120
+    private var lastReconnect: Date?
     private var relaunching = 0
     private var relaunched: [RelaunchOutcome: Int] = [:]
 
@@ -47,7 +50,9 @@ public final class TerminalServer {
             }
             return surface.start(config)
         }
-        let link = ServerTerminalLink(surface: ghostty, server: self, pane: pane, awaitsRelaunchOutcome: relaunching)
+        let link = ServerTerminalLink(
+            surface: ghostty, server: self, pane: pane, awaitsRelaunchOutcome: relaunching,
+            inputCutoff: inputCutoff)
         links[ObjectIdentifier(surface)] = link
         Task {
             do {
@@ -63,6 +68,7 @@ public final class TerminalServer {
                 settle(link, .direct, detail: "the server terminal did not start")
                 forget(link)
                 ghostty.start(config)
+                if ghostty.isStarted { report(.direct, to: ghostty) }
             }
         }
     }
@@ -75,7 +81,8 @@ public final class TerminalServer {
         guard let ghostty = surface as? GhosttySurface, !isDetaching else { return surface.start(config) }
         let pane = Self.pane(labels)
         relaunching += 1
-        let link = ServerTerminalLink(surface: ghostty, server: self, pane: pane, awaitsRelaunchOutcome: true)
+        let link = ServerTerminalLink(
+            surface: ghostty, server: self, pane: pane, awaitsRelaunchOutcome: true, inputCutoff: inputCutoff)
         link.address = address
         links[ObjectIdentifier(surface)] = link
         Task {
@@ -217,7 +224,7 @@ public final class TerminalServer {
     // A new program's first moments, and a reattached program's past, both arrive as history.
     static let attachHistory = 10_000
 
-    // A link that drops between run and attach reconnects within the connection's backoff, so attach retries across it.
+    // An attach that fails while the link is down retries at the last delay for as long as the pane is open; any other failure gives up after these.
     private static let attachRetryDelays: [TimeInterval] = [0.25, 0.5, 1, 2, 4]
 
     // Outlasts the connection's reconnect backoff, so a pane closed while the link is down still ends its program.
@@ -237,6 +244,7 @@ public final class TerminalServer {
         await link.awaitLaidOutSize(within: Self.layoutWait)
         let sizeWaitTimedOut = link.size == nil
         var delays = Self.attachRetryDelays[...]
+        var linkDownAttempt = 0
         while true {
             let size = link.size ?? link.surface?.laidOutGridSize ?? recorded ?? (80, 24)
             let attempt = link.beginAttempt()
@@ -265,6 +273,16 @@ public final class TerminalServer {
             } catch ServerError.refused(kind: "finished", _) {
                 settle(link, .failed, detail: "\(address) ended before it attached")
                 return await finishedBeforeAttach(address, in: link)
+            } catch let error as ServerError where Self.isLinkDown(error) {
+                guard links[link.key] === link else {
+                    return settle(link, .failed, detail: "its pane closed while \(address) attached")
+                }
+                link.linkDropped()
+                let delays = Self.attachRetryDelays
+                let delay = delays[min(linkDownAttempt, delays.count - 1)]
+                linkDownAttempt += 1
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                await reconnect(within: delay)
             } catch {
                 guard links[link.key] === link else {
                     return settle(link, .failed, detail: "its pane closed while \(address) attached")
@@ -290,6 +308,33 @@ public final class TerminalServer {
         ended(link, record?.ending(or: "finished") ?? TerminalEnding(reason: "finished"))
     }
 
+    // Every waiting pane's attach loop lands here, so one connect per delay serves them all.
+    private func reconnect(within delay: TimeInterval) async {
+        let now = Date()
+        if let last = lastReconnect, now.timeIntervalSince(last) < delay { return }
+        lastReconnect = now
+        try? await connection.connect()
+    }
+
+    private static func isLinkDown(_ error: ServerError) -> Bool {
+        switch error {
+        case .disconnected, .launchFailed: return true
+        default: return false
+        }
+    }
+
+    func linkForTesting(of surface: TerminalSurface) -> ServerTerminalLink? { links[ObjectIdentifier(surface)] }
+
+    func linkStateChanged(_ link: ServerTerminalLink, _ state: TerminalLinkState) {
+        guard links[link.key] === link, let surface = link.surface else { return }
+        report(state, to: surface)
+    }
+
+    private func report(_ state: TerminalLinkState, to surface: GhosttySurface) {
+        surface.linkState = state
+        surface.delegate?.surface(surface, linkStateDidChange: state)
+    }
+
     func terminated(_ link: ServerTerminalLink) {
         let attachment = link.end()
         attachment?.detach()
@@ -304,6 +349,7 @@ public final class TerminalServer {
         forget(link)
         onAddressesChanged?()
         report(nil, to: surface)
+        if surface.linkState != .connected { report(.connected, to: surface) }
         surface.delegate?.surfaceDidExit(surface, code: ending.exitCode)
     }
 

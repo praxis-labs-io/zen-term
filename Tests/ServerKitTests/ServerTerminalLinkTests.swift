@@ -12,7 +12,7 @@ final class ServerTerminalLinkTests: XCTestCase {
         _ = NSApplication.shared
         return ServerTerminalLink(
             surface: GhosttySurface(), server: TerminalServer(executable: noServer, session: nil), pane: "pane 1",
-            awaitsRelaunchOutcome: false)
+            awaitsRelaunchOutcome: false, inputCutoff: 120)
     }
 
     private func attachment(_ columns: Int, _ rows: Int) -> ServerAttachment {
@@ -52,7 +52,7 @@ final class ServerTerminalLinkTests: XCTestCase {
         window.contentView?.addSubview(surface.view)
         let link = ServerTerminalLink(
             surface: surface, server: TerminalServer(executable: noServer, session: nil), pane: "pane 1",
-            awaitsRelaunchOutcome: false)
+            awaitsRelaunchOutcome: false, inputCutoff: 120)
         link.feed = surface.startExternal(TerminalSurfaceConfig(command: "/bin/sh"), host: link)
         defer {
             surface.view.removeFromSuperview()
@@ -77,6 +77,76 @@ final class ServerTerminalLinkTests: XCTestCase {
                 row.cells.map { $0.text.isEmpty ? " " : $0.text }.joined().trimmingCharacters(in: .whitespaces)
             }
         }
+    }
+
+    private func cutoffLink(_ cutoff: TimeInterval = 0.2) -> ServerTerminalLink {
+        _ = NSApplication.shared
+        return ServerTerminalLink(
+            surface: GhosttySurface(), server: TerminalServer(executable: noServer, session: nil), pane: "pane 1",
+            awaitsRelaunchOutcome: false, inputCutoff: cutoff)
+    }
+
+    private func waitFor(_ state: TerminalLinkState, on link: ServerTerminalLink, within timeout: TimeInterval = 5) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline, link.state != state { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
+        XCTAssertEqual(link.state, state)
+    }
+
+    func test_aDroppedLink_holdsInput_thenRefusesNewInputPastTheCutoff_andKeepsWhatItHeld() {
+        let link = cutoffLink()
+        link.linkDropped()
+        XCTAssertEqual(link.state, .reconnecting)
+        link.surfaceWrote(Data("held".utf8))
+
+        waitFor(.waiting, on: link)
+        link.surfaceWrote(Data("late".utf8))
+        XCTAssertEqual(String(decoding: link.unsentForTesting, as: UTF8.self), "held")
+
+        link.linkRestored()
+        XCTAssertEqual(link.state, .connected)
+        link.surfaceWrote(Data("-again".utf8))
+        XCTAssertEqual(String(decoding: link.unsentForTesting, as: UTF8.self), "held-again")
+    }
+
+    func test_aLinkThatComesBack_startsItsCutoffAfreshOnTheNextDrop() {
+        let link = cutoffLink(1)
+        link.linkDropped()
+        link.linkRestored()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        link.linkDropped()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        XCTAssertEqual(link.state, .reconnecting)
+    }
+
+    func test_theAttachmentDetachingAndReattaching_movesTheLinkState() {
+        let link = cutoffLink()
+        let attempt = link.beginAttempt()
+        link.receive(.detached, from: attempt)
+        XCTAssertEqual(link.state, .reconnecting)
+        link.receive(.reattached, from: attempt)
+        XCTAssertEqual(link.state, .connected)
+    }
+
+    func test_anAttachThatBindsWhileItsStreamIsUp_restoresTheLink() {
+        let link = cutoffLink()
+        link.linkDropped()
+        let bound = attachment(80, 24)
+        _ = bound.bind(1, program: nil, announce: false)
+
+        XCTAssertEqual(link.bind(bound, attachedAt: (80, 24), attempt: link.beginAttempt()), .bound)
+        XCTAssertEqual(link.state, .connected)
+    }
+
+    func test_anAttachWhoseStreamDroppedBeforeItBound_staysReconnecting() {
+        let link = cutoffLink()
+        let attempt = link.beginAttempt()
+        let dropped = attachment(80, 24)
+        _ = dropped.bind(1, program: nil, announce: false)
+        dropped.unbind()
+        link.receive(.detached, from: attempt)
+
+        XCTAssertEqual(link.bind(dropped, attachedAt: (80, 24), attempt: attempt), .bound)
+        XCTAssertEqual(link.state, .reconnecting)
     }
 
     func test_anEndedPane_bindsNothing() {

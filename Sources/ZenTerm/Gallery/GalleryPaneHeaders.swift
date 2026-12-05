@@ -1,5 +1,6 @@
 #if DEBUG
     import AppKit
+    import TerminalKit
 
     @MainActor
     enum GalleryPaneHeaders {
@@ -42,6 +43,10 @@
                             ]),
                         GallerySection.Row(label: "Focus mode", samples: [zoomed]),
                         GallerySection.Row(label: "Scroll mode", samples: [scrolling]),
+                        GallerySection.Row(label: "Disconnected", samples: [linked(.direct)]),
+                        GallerySection.Row(label: "Reconnecting", samples: [linked(.reconnecting)]),
+                        GallerySection.Row(label: "Waiting", samples: [linked(.waiting)]),
+                        GallerySection.Row(label: "Waiting, headers off", samples: [linked(.waiting, controls: false)]),
                         GallerySection.Row(label: "Drawer", samples: [drawer(active: true)]),
                         GallerySection.Row(label: "Drawer, at rest", samples: [drawer(active: false)]),
                         GallerySection.Row(
@@ -63,6 +68,13 @@
                             ]),
                     ])
             ]
+        }
+
+        private static func linked(_ state: TerminalLinkState, controls: Bool = true) -> PaneHeader {
+            let linked = header(shell, active: true)
+            linked.linkState = state
+            linked.showsControls = controls
+            return linked
         }
 
         private static func drawer(active: Bool) -> PaneHeader {
