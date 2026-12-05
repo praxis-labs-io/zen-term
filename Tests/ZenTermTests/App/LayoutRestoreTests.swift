@@ -325,7 +325,7 @@ final class LayoutRestoreTests: WindowTestCase {
         XCTAssertEqual(restore.windows.first?.sidebarDocked, false)
     }
 
-    func test_aRunningTerminalKeepsItsAddressAndTakesItsLabeledToken_andAGoneOneKeepsNeither() throws {
+    func test_aRunningTerminalKeepsItsAddressAndTakesItsLabeledToken_andAGoneOneKeepsOnlyItsAddress() throws {
         let app = try folder("app")
         var running = terminal(app)
         running.terminal = "t1"
@@ -340,7 +340,8 @@ final class LayoutRestoreTests: WindowTestCase {
         let restore = LayoutRestore(document: Doc(workspaces: [saved]), live: live, views: [], configs: [])
 
         let restored = try XCTUnwrap(restore.windows.first?.workspaces.first?.layout.tabs.first?.panes.terminals)
-        XCTAssertEqual(restored.map(\.terminal), ["t1", nil])
+        XCTAssertEqual(
+            restored.map(\.terminal), ["t1", "t2"], "a gone pane lost the address its relaunch outcome names")
         XCTAssertEqual(restored.map(\.pane), [77, nil], "a running pane takes its terminal's token, a gone one none")
         XCTAssertEqual(restored.map(\.record?.name), ["tests", nil], "a fresh shell kept a gone helper's record")
         XCTAssertEqual(restore.orphans, [])
