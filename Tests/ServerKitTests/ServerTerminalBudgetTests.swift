@@ -28,13 +28,6 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
     private static let keyCodes: [Character: UInt16] = ["a": 0, "s": 1, "d": 2, "f": 3, "j": 38, "k": 40, "l": 37]
     private static let echoColumns = 40
 
-    override func setUp() async throws {
-        try XCTSkipUnless(
-            ProcessInfo.processInfo.environment["ZENTERM_BUDGETS"] == "1",
-            "server terminal budgets run through bin/measure-server-budgets")
-        try await super.setUp()
-    }
-
     @MainActor
     func test_throughputOfALargeCat() async throws {
         let fixture = try writeFixture()
