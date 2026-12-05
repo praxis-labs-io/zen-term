@@ -17,7 +17,9 @@ runs:
     - name: Resolve ghostty pin
       id: pin
       shell: bash
-      run: echo "sha=$(git rev-parse HEAD:vendor/ghostty)" >> "$GITHUB_OUTPUT"
+      run: |
+        echo "sha=$(git rev-parse HEAD:vendor/ghostty)" >> "$GITHUB_OUTPUT"
+        echo "server=$(git rev-parse HEAD:vendor/zen-server)" >> "$GITHUB_OUTPUT"
 
     - name: Restore GhosttyKit artifacts
       id: ghosttykit
@@ -44,3 +46,33 @@ runs:
           Frameworks/GhosttyKit.xcframework
           Sources/TerminalKit/Resources/ghostty-resources
         key: ${{ steps.ghosttykit.outputs.cache-primary-key }}
+
+    # ZenTerm Server.app, built from the pinned vendor/zen-server by the same cache-miss model.
+    - name: Restore ZenTerm Server
+      id: server
+      uses: actions/cache/restore@v4
+      with:
+        path: Server
+        key: zenterm-server-${{ runner.os }}-${{ steps.pin.outputs.server }}-${{ steps.pin.outputs.sha }}-${{ hashFiles('bin/build-zenterm-server', 'mise.toml') }}
+
+    - name: Install mise (cache miss only)
+      if: steps.server.outputs.cache-hit != 'true'
+      uses: jdx/mise-action@v5
+      with:
+        install: false
+
+    - name: Build ZenTerm Server (cache miss only)
+      if: steps.server.outputs.cache-hit != 'true'
+      shell: bash
+      run: bin/build-zenterm-server
+
+    - name: Save ZenTerm Server
+      if: inputs.save == 'true' && steps.server.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: Server
+        key: ${{ steps.server.outputs.cache-primary-key }}
+
+    - name: Verify build inputs
+      shell: bash
+      run: bin/build-stamp verify

@@ -16,7 +16,7 @@ final class ControlServerTests: XCTestCase {
         super.setUp()
         path = "/tmp/zt-control-\(getpid())-\(name.hashValue & 0xFFFF).sock"
         appliedOnMain = []
-        let server = ControlServer(path: path, idleTimeout: 1, answerTimeout: Self.answerTimeout) {
+        let server = ControlServer(placement: .fixed(path), idleTimeout: 1, answerTimeout: Self.answerTimeout) {
             [unowned self] request, hangup, reply in
             appliedOnMain.append(Thread.isMainThread)
             switch request.cmd {
@@ -260,8 +260,8 @@ final class ControlServerTests: XCTestCase {
         XCTAssertEqual(mode, 0o600)
     }
 
-    func test_defaultPathIsPerProcessBesideTheNavSocket() {
-        XCTAssertTrue(ControlServer.socketPath.hasSuffix("/ZenTerm/control.\(getpid()).sock"))
+    func test_defaultPathNamesTheFlavorBesideTheNavSocket() {
+        XCTAssertTrue(ControlServer.socketPath.hasSuffix("/ZenTerm/control.\(SocketFlavor.current).sock"))
         XCTAssertEqual(
             URL(fileURLWithPath: ControlServer.socketPath).deletingLastPathComponent(),
             URL(fileURLWithPath: NavSocketServer.socketPath).deletingLastPathComponent())

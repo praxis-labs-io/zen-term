@@ -825,13 +825,26 @@ final class ControlPaneRunTests: WindowTestCase {
         XCTAssertEqual(c.launchedPaneExits.exit(of: opened.pane)?.exitCode, 3)
     }
 
-    func test_aLaunchedPaneWhoseExitMarkNeverLandsClosesAfterTheGrace_withNoCode() throws {
+    func test_aLaunchedPaneWhoseExitMarkNeverLandsClosesAfterTheGrace_withItsProgramsCode() throws {
         let c = makeWindow()
         let caller = try token(of: XCTUnwrap(spawned.first))
         let opened = try run(ControlArgs(cmd: "npm test", split: .right), from: caller)
         let helper = try surface(opened.pane)
 
-        helper.delegate?.surfaceDidExit(helper, code: 0)
+        helper.delegate?.surfaceDidExit(helper, code: 5)
+
+        waitUntil(everyPane(c).count == 1, "the pane to close", timeout: 2)
+        let exit = try XCTUnwrap(c.launchedPaneExits.exit(of: opened.pane))
+        XCTAssertEqual(exit.exitCode, 5)
+    }
+
+    func test_aLaunchedPaneWhoseProgramASignalEnds_closesWithNoCode() throws {
+        let c = makeWindow()
+        let caller = try token(of: XCTUnwrap(spawned.first))
+        let opened = try run(ControlArgs(cmd: "npm test", split: .right), from: caller)
+        let helper = try surface(opened.pane)
+
+        helper.delegate?.surfaceDidExit(helper, code: nil)
 
         waitUntil(everyPane(c).count == 1, "the pane to close", timeout: 2)
         let exit = try XCTUnwrap(c.launchedPaneExits.exit(of: opened.pane))

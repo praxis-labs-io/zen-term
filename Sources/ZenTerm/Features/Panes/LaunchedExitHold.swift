@@ -8,8 +8,8 @@ struct LaunchedExitHold<Key: Hashable> {
 
     private var closing: Set<Key> = []
     private var codes: [Key: Int] = [:]
-    private var exits: [Key: (lastLines: String?, outputFile: URL?)] = [:]
-    private var ended: [Key: String?] = [:]
+    private var exits: [Key: (exitCode: Int?, lastLines: String?, outputFile: URL?)] = [:]
+    private var ended: [Key: (exitCode: Int?, lastLines: String?)] = [:]
 
     mutating func watch(_ key: Key) { closing.insert(key) }
 
@@ -23,27 +23,27 @@ struct LaunchedExitHold<Key: Hashable> {
         if closing.contains(key) { codes[key] = exitCode }
     }
 
-    mutating func recordEnd(_ key: Key, lastLines: String?) {
-        if closing.contains(key) { ended[key] = lastLines }
+    mutating func recordEnd(_ key: Key, exitCode: Int?, lastLines: String?) {
+        if closing.contains(key) { ended[key] = (exitCode, lastLines) }
     }
 
-    mutating func recordExit(_ key: Key, lastLines: String?, outputFile: URL?) {
-        if closing.contains(key) { exits[key] = (lastLines, outputFile) }
+    mutating func recordExit(_ key: Key, exitCode: Int?, lastLines: String?, outputFile: URL?) {
+        if closing.contains(key) { exits[key] = (exitCode, lastLines, outputFile) }
     }
 
     // Removes the exit as it hands it over, so a late mark and the grace cannot both report it.
     mutating func take(_ key: Key) -> (exitCode: Int?, lastLines: String?, outputFile: URL?)? {
         guard let exit = exits.removeValue(forKey: key) else { return nil }
         ended[key] = nil
-        return (codes[key], exit.lastLines, exit.outputFile)
+        return (codes[key] ?? exit.exitCode, exit.lastLines, exit.outputFile)
     }
 
     // A pane closed inside the hold hands over what is known, which may lack the saved output or the mark's code.
     mutating func takeAtClose(_ key: Key) -> (exitCode: Int?, lastLines: String?, outputFile: URL?)? {
         defer { forget(key) }
         if let exit = take(key) { return exit }
-        guard let lastLines = ended[key] else { return nil }
-        return (codes[key], lastLines, nil)
+        guard let end = ended[key] else { return nil }
+        return (codes[key] ?? end.exitCode, end.lastLines, nil)
     }
 
     mutating func forget(_ key: Key) {

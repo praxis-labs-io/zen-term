@@ -2,3 +2,7 @@
 	path = vendor/ghostty
 	url = https://github.com/ghostty-org/ghostty.git
 	ignore = dirty
+[submodule "vendor/zen-server"]
+	path = vendor/zen-server
+	url = https://github.com/praxis-labs-io/zen-server.git
+	ignore = dirty

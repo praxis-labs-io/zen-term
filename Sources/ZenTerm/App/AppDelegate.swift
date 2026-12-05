@@ -9,6 +9,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let worktreeRemovals = WorktreeRemovalTracker()
     private let paneWaits = PaneWaits()
     private let paneDrafts = PaneDrafts()
+    private let windowFrames: WindowFrameMemory
+    private let layoutViews: LayoutViewMemory
     private let launchedPaneExits = LaunchedPaneExits()
     private let claudeSetupOffer = ClaudeSetupOffer()
     private let piSetupOffer = PiSetupOffer()
@@ -17,6 +19,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var navSocket: NavSocketServer?
     private var controlSocket: ControlServer?
     private var quitConfirmPending = false
+    var terminalServer: TerminalServer? {
+        didSet {
+            terminalServer?.onAddressesChanged = { [weak self] in self?.layoutRecorder?.layoutChanged() }
+        }
+    }
+    // Made once the launch has restored the last layout, so its first write never replaces one not yet read.
+    private var layoutRecorder: LayoutRecorder?
+    // The quit write never holds the quit longer than this.
+    private static let quitLayoutBudget: TimeInterval = 1
+    // Past this the launch opens a fresh window, and a later layout opens beside it.
+    static let layoutLoadBudget: TimeInterval = 2
+    // A load that failed is tried again on this schedule, its last delay repeating, and the layout is not recorded
+    // until one answers, so a server that is slow to come up never has its saved layout overwritten.
+    static let layoutLoadRetryDelays: [TimeInterval] = [1, 2, 5, 10, 30]
+    private var isAwaitingLayout = false
+    private var isQuitting = false
     private var updateController: UpdateController?
     #if DEBUG
         private var updateSimulator: UpdateSimulator?
@@ -52,6 +70,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             applyAutoCheckSetting: { [weak self] in self?.updateController?.applyAutoCheckSetting() },
             publishTheme: { ThemePublisher.publish() }))
 
+    init(windowFrames: WindowFrameMemory = WindowFrameMemory(), layoutViews: LayoutViewMemory = LayoutViewMemory()) {
+        self.windowFrames = windowFrames
+        self.layoutViews = layoutViews
+        super.init()
+    }
+
     /// The menu goes up before the config load, which reads `NSApp.mainMenu` for the chords it protects.
     func applicationDidFinishLaunching(_ notification: Notification) {
         Log.fileSink = .standard()
@@ -65,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainMenu.install()
 
         AppConfig.loadAtLaunch()
+        if GeneralConfig.current.sessionPersistence { terminalServer = ServerIdentity.current() }
         MotionConfig.apply(GeneralConfig.current.reduceMotion)
         hostProbe.start(hosts: GeneralConfig.current.sshHostAliases)
         SSHSocketSweep.start()
@@ -94,8 +119,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let icon = Self.devIcon(for: Bundle.main.bundleURL) { NSApp.applicationIconImage = icon }
         #endif
 
-        newWindow(initialCWD: nil, centered: true)
-        reportBackendShadow()
+        let socket = NavSocketServer { command in
+            switch command {
+            case .focus(let token, let dir): NavRegistry.shared.route(focus: token, dir)
+            case .setVim(let token, let presence):
+                NavRegistry.shared.setVim(token: token, presence != .off)
+            }
+        }
+        socket.start()
+        navSocket = socket
+
+        let responder = makeControlResponder()
+        controlResponder = responder
+        let control = ControlServer { responder.respond(to: $0, hangup: $1, reply: $2) }
+        control.start()
+        controlSocket = control
+        NavRegistry.shared.recordsIssuedTokens = socket.holdsFlavorPath || control.holdsFlavorPath
+        ownsServerTerminals = socket.holdsFlavorPath || control.holdsFlavorPath
+
+        openLaunchWindows()
         configApplier.surfaceConfigNotices()
         ThemePublisher.publish()
 
@@ -115,22 +157,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         keys.setKeymap(GeneralConfig.current.keymap)
         keys.start()
-
-        let socket = NavSocketServer { command in
-            switch command {
-            case .focus(let token, let dir): NavRegistry.shared.route(focus: token, dir)
-            case .setVim(let token, let presence):
-                NavRegistry.shared.setVim(token: token, presence != .off)
-            }
-        }
-        socket.start()
-        navSocket = socket
-
-        let responder = makeControlResponder()
-        controlResponder = responder
-        let control = ControlServer { responder.respond(to: $0, hangup: $1, reply: $2) }
-        control.start()
-        controlSocket = control
 
         AgentNotifier.shared.installDelegate()
         AgentNotifier.shared.onActivate = { [weak self] windowID, tabID in
@@ -167,7 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let target, target.isModalOverlayOpen || target.isConfirmOpen { return }
             newWindow(
                 initialCWD: ShellLaunch.newSessionCWD(focused: target?.sessionCWD),
-                centered: false)
+                atLaunch: false)
             return
         }
         if case .reloadConfig = chord {
@@ -287,10 +313,145 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         BackendShadow.report(assembled: GeneralConfig.current.keymap, probe: surface.disposition)
     }
 
-    private func newWindow(initialCWD: URL?, centered: Bool) {
+    // A second instance of the flavor shares its server session, and the first one shows those terminals and
+    // owns the layout document.
+    private var ownsServerTerminals = true
+
+    private func openLaunchWindows() {
+        guard let server = terminalServer, ownsServerTerminals else {
+            newWindow(initialCWD: nil, atLaunch: true)
+            reportBackendShadow()
+            return
+        }
+        restoreLayout(
+            load: { try await server.loadDocument(named: LayoutDocument.name) },
+            live: { try await server.liveTerminals() },
+            budget: Self.layoutLoadBudget)
+    }
+
+    private enum LayoutLoad {
+        case failed
+        case loaded(LayoutRestore)
+    }
+
+    private func restoreLayout(
+        load: @escaping () async throws -> Data?, live: @escaping () async throws -> [LiveTerminal],
+        budget: TimeInterval, retryDelays: [TimeInterval] = AppDelegate.layoutLoadRetryDelays
+    ) {
+        let started = Date()
+        isAwaitingLayout = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + budget) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.isAwaitingLayout, !self.isQuitting else { return }
+                self.isAwaitingLayout = false
+                Log.info(
+                    "layout document still loading after \(budget) s, opening a fresh window", category: .workspace)
+                self.newWindow(initialCWD: nil, atLaunch: true)
+                self.reportBackendShadow()
+            }
+        }
+        let views = layoutViews.windows
+        Task { [weak self] in
+            var attempt = 0
+            while true {
+                let outcome = await Self.layoutRestore(load: load, live: live, views: views)
+                let elapsed = Int(Date().timeIntervalSince(started) * 1000)
+                Log.info("layout document load took \(elapsed) ms", category: .workspace)
+                guard let self, !self.isQuitting else { return }
+                let inTime = self.isAwaitingLayout
+                self.isAwaitingLayout = false
+                if case .loaded(let restore) = outcome, !restore.windows.isEmpty {
+                    for window in restore.windows {
+                        self.newWindow(initialCWD: nil, atLaunch: inTime, restoring: window)
+                    }
+                } else if inTime {
+                    self.newWindow(initialCWD: nil, atLaunch: true)
+                }
+                if case .loaded(let restore) = outcome { self.place(restore) }
+                if inTime { self.reportBackendShadow() }
+                guard case .failed = outcome, !retryDelays.isEmpty else { break }
+                let delay = retryDelays[min(attempt, retryDelays.count - 1)]
+                attempt += 1
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            }
+            self?.startRecordingLayout()
+        }
+    }
+
+    private static func layoutRestore(
+        load: @escaping () async throws -> Data?, live: @escaping () async throws -> [LiveTerminal],
+        views: [LayoutViewMemory.Window]
+    ) async -> LayoutLoad {
+        let data: Data?
+        let running: [LiveTerminal]
+        do {
+            async let loaded = load()
+            async let listed = live()
+            (data, running) = try await (loaded, listed)
+        } catch {
+            Log.warning("layout document not loaded, trying again: \(error)", category: .workspace)
+            return .failed
+        }
+        let restore = await Task.detached { () -> LayoutRestore in
+            let document: LayoutDocument
+            if let data, let read = LayoutDocument.read(data) {
+                document = read
+                if read.workspaces.isEmpty { Log.info("layout document holds no workspaces", category: .workspace) }
+            } else {
+                if data == nil { Log.info("no layout document to restore", category: .workspace) }
+                document = LayoutDocument(workspaces: [])
+            }
+            return LayoutRestore(
+                document: document, live: running, views: views, configs: ConfigLoader.loadWorkspacesBlocking())
+        }.value
+        return .loaded(restore)
+    }
+
+    // A pane opened while the load ran late holds its token already, and the listing finds its terminal too.
+    private func place(_ restore: LayoutRestore) {
+        placeOrphans(restore.orphans)
+        adoptScratch(restore.scratchByTab, endingStray: restore.strayScratch)
+    }
+
+    private func placeOrphans(_ found: [LayoutRestore.Orphan]) {
+        let orphans = found.filter { orphan in
+            orphan.terminal.pane.map { !NavRegistry.shared.isLive(token: $0) } ?? false
+        }
+        guard !orphans.isEmpty else { return }
+        Log.info("placing \(orphans.count) running terminals no pane named", category: .workspace)
+        for orphan in orphans {
+            let placed =
+                windows.contains { $0.adopt(orphan, into: .itsTab) }
+                || windows.contains { $0.adopt(orphan, into: .itsWorkspace) }
+                || windows.first?.adopt(orphan, into: .activeWorkspace) == true
+            if !placed { Log.warning("no window to place a running terminal in", category: .workspace) }
+        }
+    }
+
+    // Runs after the orphans, since an orphan can open the tab a Scratch belongs to.
+    private func adoptScratch(_ scratch: [UUID: String], endingStray stray: [String]) {
+        var ending = stray
+        for (tab, address) in scratch where !windows.contains(where: { $0.adoptScratch(address, forTab: tab) }) {
+            ending.append(address)
+        }
+        for address in ending where terminalServer?.isShowing(address) == false {
+            Log.info("ending scratch terminal \(address), which no tab takes after a relaunch", category: .workspace)
+            terminalServer?.end(address)
+        }
+    }
+
+    private func startRecordingLayout() {
+        guard let terminalServer, layoutRecorder == nil else { return }
+        layoutRecorder = makeLayoutRecorder(terminalServer)
+        layoutRecorder?.layoutChanged()
+    }
+
+    private func newWindow(initialCWD: URL?, atLaunch: Bool, restoring: LayoutRestore.Window? = nil) {
         let offset = CGFloat(windows.count) * 28
         let rect = NSRect(x: 0, y: 0, width: 900, height: 560).offsetBy(dx: offset, dy: -offset)
-        let wc = WindowController(contentRect: rect, initialCWD: initialCWD)
+        let wc = WindowController(
+            contentRect: rect, initialCWD: initialCWD, terminalServer: terminalServer,
+            sidebarDocked: restoring?.sidebarDocked)
         wc.keybindCapturer = keys
         wc.keyModeHost = keys
         wc.onAppGlobalCommand = { [weak self] chord in self?.route(chord, in: self?.keyController()) }
@@ -298,6 +459,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.paneWaits = paneWaits
         wc.launchedPaneExits = launchedPaneExits
         wc.keepAwake = keepAwake
+        wc.frameMemory = windowFrames
         wc.updateFlow = updateFlow
         wc.onWorkingAgentsChanged = { [weak self] in self?.keepAwake.activityChanged() }
         wc.paneDrafts = paneDrafts
@@ -325,6 +487,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return true
         }
         wc.appWindows = { [weak self] in self?.windows ?? [] }
+        wc.onLayoutChanged = { [weak self] in self?.layoutRecorder?.layoutChanged() }
         wc.isWorkspaceOpenInAnotherWindow = { [weak self, weak wc] path in
             self?.otherWindow(holding: path, asking: wc) != nil
         }
@@ -343,13 +506,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.hostSessionInAnyWindow = { [weak self] host in
             self?.windows.lazy.compactMap { $0.session(of: host) }.first
         }
-        if centered { wc.window.center() }
+        if let frame = restoring?.frame {
+            wc.window.setFrameWithinLimits(frame, animate: false)
+        } else if atLaunch || restoring != nil {
+            if let remembered = windowFrames.frame {
+                wc.window.setFrameWithinLimits(remembered, animate: false)
+            } else {
+                wc.window.center()
+            }
+        }
         wc.onClosed = { [weak self, weak wc] in
             guard let self, let wc else { return }
             self.windows.removeAll { $0 === wc }
+            self.layoutRecorder?.layoutChanged()
             self.keepAwake.activityChanged()
         }
         windows.append(wc)
+        if let restoring { wc.restore(restoring.workspaces, active: restoring.activeWorkspace) }
         wc.mountAndStart()
         wc.window.makeKeyAndOrderFront(nil)
     }
@@ -435,8 +608,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// `windowWillClose` does not fire on termination, so quit has to tear each window down itself.
     private func tearDownAllWindows(then completion: @escaping () -> Void) {
+        isQuitting = true
+        let written = finishLayout()
+        terminalServer?.detachAll()
         for wc in windows { wc.tearDownForQuit() }
-        drainSessionSweeps(then: completion)
+        drainSessionSweeps { written.notify(queue: .main, execute: completion) }
+    }
+
+    private func makeLayoutRecorder(_ server: TerminalServer) -> LayoutRecorder {
+        LayoutRecorder(
+            capture: { [weak self, weak server] in
+                guard let self else { return LayoutDocument(workspaces: []) }
+                self.layoutViews.remember(self.windows.map { $0.layoutView() })
+                return LayoutDocument(
+                    workspaces: self.windows.flatMap { $0.layout(address: { server?.address(of: $0) }) })
+            },
+            save: { [weak server] json in try await server?.saveDocument(named: LayoutDocument.name, json: json) })
+    }
+
+    // The teardown empties every window, so the last capture has to come before it.
+    private func finishLayout() -> DispatchGroup {
+        let written = DispatchGroup()
+        guard let layoutRecorder else { return written }
+        written.enter()
+        layoutRecorder.finish(within: Self.quitLayoutBudget) { written.leave() }
+        return written
     }
 
     private func drainSessionSweeps(then completion: @escaping () -> Void) {
@@ -446,12 +642,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let key = controlTarget() else {
+            let written = finishLayout()
             worktreeRemovals.whenIdle {
-                self.drainSessionSweeps { NSApp.reply(toApplicationShouldTerminate: true) }
+                self.drainSessionSweeps {
+                    written.notify(queue: .main) { NSApp.reply(toApplicationShouldTerminate: true) }
+                }
             }
             return .terminateLater
         }
-        guard windows.contains(where: { $0.windowIsRunning || !$0.connectedHostNames.isEmpty }) else {
+        guard windows.contains(where: { $0.quitWouldStopWork(outside: terminalServer) }) else {
             tearDownAllWindows {
                 self.worktreeRemovals.whenIdle { NSApp.reply(toApplicationShouldTerminate: true) }
             }
@@ -460,10 +659,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if quitConfirmPending { return .terminateCancel }
         quitConfirmPending = true
         let tabCount = windows.reduce(0) { $0 + $1.tabCount }
+        let prompt =
+            terminalServer == nil
+            ? CloseWarning.quit(
+                tabCount: tabCount, windowCount: windows.count, naming: windows.count == 1 ? quitNames(in: key) : [])
+            : CloseWarning.quitKeepingServerPanes
         key.window.makeKeyAndOrderFront(nil)
         key.presentQuitConfirm(
-            tabCount: tabCount, windowCount: windows.count,
-            naming: windows.count == 1 ? quitNames(in: key) : [],
+            prompt,
             onQuit: { [weak self] in
                 guard let self else {
                     NSApp.reply(toApplicationShouldTerminate: true)
@@ -487,7 +690,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     #if DEBUG
-        func addWindowForTesting() { newWindow(initialCWD: nil, centered: false) }
+        func addWindowForTesting(atLaunch: Bool = false) { newWindow(initialCWD: nil, atLaunch: atLaunch) }
+
+        func restoreLayoutForTesting(
+            load: @escaping () async throws -> Data?, live: @escaping () async throws -> [LiveTerminal] = { [] },
+            budget: TimeInterval, retryDelays: [TimeInterval] = []
+        ) {
+            restoreLayout(load: load, live: live, budget: budget, retryDelays: retryDelays)
+        }
+
+        var isRecordingLayoutForTesting: Bool { layoutRecorder != nil }
+
+        func openLaunchWindowsForTesting(ownsServerTerminals owns: Bool = true) {
+            ownsServerTerminals = owns
+            openLaunchWindows()
+        }
 
         var windowsForTesting: [WindowController] { windows }
 

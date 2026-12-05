@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Measures a server pane against a direct pane and fails on a missed budget. Rerun after moving the ghostty or zen-server pin.
+# Pass a test name (test_keystrokeEchoLatency) to run one measurement. Keeps the full log in .build/server-budgets.log.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+bin/build-stamp verify
+
+FILTER="ServerKitTests.ServerTerminalBudgetTests"
+[[ -n "${1:-}" ]] && FILTER="$FILTER/$1"
+LOG=.build/server-budgets.log
+mkdir -p .build
+
+status=0
+ZENTERM_BUDGETS=1 swift test --jobs "${SWIFT_BUILD_JOBS:-4}" --filter "$FILTER" 2>&1 \
+    | grep --line-buffered -vE 'could not find symbol .* in object file' | tee "$LOG" || status=$?
+
+echo
+echo "▸ budgets (direct and served measured in alternating rounds, same run)"
+grep '^BUDGET ' "$LOG" | sed 's/^BUDGET /  /' || true
+grep -E 'error: .*budget' "$LOG" | sed 's/^.*error: /✗ /' || true
+exit "$status"

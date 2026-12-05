@@ -186,11 +186,7 @@ final class GhosttyApp {
 
     // Always overrides an inherited `GHOSTTY_RESOURCES_DIR`, which launching from Ghostty would mismatch.
     private static func useBundledResources() {
-        guard
-            let dir = TerminalKitResources.bundle.resourceURL?
-                .appendingPathComponent("ghostty-resources/ghostty").path,
-            FileManager.default.fileExists(atPath: dir)
-        else {
+        guard let dir = TerminalKitResources.ghosttyResourcesPath else {
             Log.warning(
                 "GhosttyApp: staged ghostty resources missing — shell integration and "
                     + "terminfo degraded. Re-run bin/build-ghosttykit.", category: .surface)

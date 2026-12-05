@@ -99,6 +99,20 @@ final class ControlPaneTests: WindowTestCase {
         c.listing().workspaces.flatMap(\.tabs).filter(\.active).flatMap(\.panes)
     }
 
+    func test_aBareCloseFromATokenNoLivePaneHolds_answersNotFoundAndClosesNothing() throws {
+        let gone = makeWindow()
+        let staleToken = try token(of: try XCTUnwrap(spawned.first))
+        gone.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+        controllers.removeAll { $0 === gone }
+        let c = makeWindow()
+        let before = panes(c).map(\.token)
+
+        XCTAssertEqual(try error(send(.paneClose, ControlArgs(force: true), from: staleToken)).code, .notFound)
+
+        XCTAssertEqual(panes(c).map(\.token), before)
+        XCTAssertFalse(before.contains(staleToken))
+    }
+
     func test_splitFromAPaneLaunchesTheCommandBesideItAndLeavesFocusWhereItWas() throws {
         let c = makeWindow()
         let caller = try XCTUnwrap(spawned.first)

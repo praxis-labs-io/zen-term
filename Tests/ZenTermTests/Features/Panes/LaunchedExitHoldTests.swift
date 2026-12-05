@@ -9,8 +9,8 @@ final class LaunchedExitHoldTests: XCTestCase {
         var hold = LaunchedExitHold<Int>()
         hold.watch(1)
         hold.recordMark(1, exitCode: 3)
-        hold.recordEnd(1, lastLines: "boom")
-        hold.recordExit(1, lastLines: "boom", outputFile: file)
+        hold.recordEnd(1, exitCode: nil, lastLines: "boom")
+        hold.recordExit(1, exitCode: nil, lastLines: "boom", outputFile: file)
 
         let exit = try XCTUnwrap(hold.takeAtClose(1))
         XCTAssertEqual(exit.exitCode, 3)
@@ -21,7 +21,7 @@ final class LaunchedExitHoldTests: XCTestCase {
     func test_aCloseWhileTheOutputSaves_handsOverTheLinesWithNoFileOrCode() throws {
         var hold = LaunchedExitHold<Int>()
         hold.watch(1)
-        hold.recordEnd(1, lastLines: "boom")
+        hold.recordEnd(1, exitCode: nil, lastLines: "boom")
 
         let exit = try XCTUnwrap(hold.takeAtClose(1))
         XCTAssertNil(exit.exitCode)
@@ -30,11 +30,21 @@ final class LaunchedExitHoldTests: XCTestCase {
         XCTAssertNil(hold.takeAtClose(1))
     }
 
+    func test_aCloseWhileTheOutputSaves_handsOverTheServersCodeWhenNoMarkCame() throws {
+        var hold = LaunchedExitHold<Int>()
+        hold.watch(1)
+        hold.recordEnd(1, exitCode: 7, lastLines: "boom")
+
+        let exit = try XCTUnwrap(hold.takeAtClose(1))
+        XCTAssertEqual(exit.exitCode, 7)
+        XCTAssertEqual(exit.lastLines, "boom")
+    }
+
     func test_anExitAlreadyTaken_isNotHandedOverAgainAtClose() {
         var hold = LaunchedExitHold<Int>()
         hold.watch(1)
-        hold.recordEnd(1, lastLines: "boom")
-        hold.recordExit(1, lastLines: "boom", outputFile: file)
+        hold.recordEnd(1, exitCode: nil, lastLines: "boom")
+        hold.recordExit(1, exitCode: nil, lastLines: "boom", outputFile: file)
 
         XCTAssertNotNil(hold.take(1))
         XCTAssertNil(hold.takeAtClose(1))

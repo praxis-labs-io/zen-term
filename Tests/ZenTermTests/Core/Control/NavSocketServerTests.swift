@@ -9,7 +9,7 @@ final class NavSocketServerTests: XCTestCase {
         let focusReceived = expectation(description: "focus dispatched")
         let vimReceived = expectation(description: "setvim dispatched")
         var commands: [NavCommand] = []
-        let server = NavSocketServer(path: path) { command in
+        let server = NavSocketServer(placement: .fixed(path)) { command in
             commands.append(command)
             if case .focus = command { focusReceived.fulfill() }
             if case .setVim = command { vimReceived.fulfill() }
@@ -32,7 +32,7 @@ final class NavSocketServerTests: XCTestCase {
         let first = expectation(description: "first line")
         let second = expectation(description: "second line")
         var commands: [NavCommand] = []
-        let server = NavSocketServer(path: path) { command in
+        let server = NavSocketServer(placement: .fixed(path)) { command in
             commands.append(command)
             if commands.count == 1 { first.fulfill() }
             if commands.count == 2 { second.fulfill() }
@@ -52,7 +52,7 @@ final class NavSocketServerTests: XCTestCase {
 
     func test_stop_removesSocketFile() {
         let path = "/tmp/zt-nav-stop-\(getpid()).sock"
-        let server = NavSocketServer(path: path) { _ in }
+        let server = NavSocketServer(placement: .fixed(path)) { _ in }
         server.start()
         XCTAssertTrue(FileManager.default.fileExists(atPath: path))
         server.stop()
@@ -64,7 +64,7 @@ final class NavSocketServerTests: XCTestCase {
         var commands: [NavCommand] = []
         let firstRound = expectation(description: "first round dispatched")
         let secondRound = expectation(description: "second round dispatched")
-        let server = NavSocketServer(path: path) { command in
+        let server = NavSocketServer(placement: .fixed(path)) { command in
             commands.append(command)
             if commands.count == 1 { firstRound.fulfill() }
             if commands.count == 2 { secondRound.fulfill() }
@@ -83,8 +83,8 @@ final class NavSocketServerTests: XCTestCase {
         XCTAssertEqual(commands, [.focus(token: 1, dir: .left), .focus(token: 2, dir: .right)])
     }
 
-    func test_socketPath_isPerProcess() {
-        XCTAssertTrue(NavSocketServer.socketPath.hasSuffix("nav.\(getpid()).sock"))
+    func test_socketPath_namesTheFlavor() {
+        XCTAssertTrue(NavSocketServer.socketPath.hasSuffix("nav.\(SocketFlavor.current).sock"))
     }
 
     func test_secondServer_neverDisturbsFirst() throws {
@@ -93,7 +93,7 @@ final class NavSocketServerTests: XCTestCase {
         var commands: [NavCommand] = []
         let first = expectation(description: "before B")
         let second = expectation(description: "after B stopped")
-        let serverA = NavSocketServer(path: pathA) { command in
+        let serverA = NavSocketServer(placement: .fixed(pathA)) { command in
             commands.append(command)
             if commands.count == 1 { first.fulfill() }
             if commands.count == 2 { second.fulfill() }
@@ -103,7 +103,7 @@ final class NavSocketServerTests: XCTestCase {
         try sendLine(#"{"cmd":"focus","dir":"left","pane":1}"#, to: pathA)
         wait(for: [first], timeout: 3)
 
-        let serverB = NavSocketServer(path: pathB) { _ in }
+        let serverB = NavSocketServer(placement: .fixed(pathB)) { _ in }
         serverB.start()
         serverB.stop()
 
@@ -119,7 +119,7 @@ final class NavSocketServerTests: XCTestCase {
         defer { try? FileManager.default.removeItem(atPath: dir) }
 
         let live = "\(dir)/nav.99999.sock"
-        let liveServer = NavSocketServer(path: live) { _ in }
+        let liveServer = NavSocketServer(placement: .fixed(live)) { _ in }
         liveServer.start()
         defer { liveServer.stop() }
 
@@ -145,7 +145,7 @@ final class NavSocketServerTests: XCTestCase {
         var commands: [NavCommand] = []
         let flagged = expectation(description: "setvim held")
         let cleared = expectation(description: "cleared on close")
-        let server = NavSocketServer(path: path) { command in
+        let server = NavSocketServer(placement: .fixed(path)) { command in
             commands.append(command)
             if command == .setVim(token: 9, presence: .held) { flagged.fulfill() }
             if command == .setVim(token: 9, presence: .off) { cleared.fulfill() }
@@ -165,7 +165,7 @@ final class NavSocketServerTests: XCTestCase {
         var commands: [NavCommand] = []
         let flagged = expectation(description: "setvim latched")
         let barrier = expectation(description: "focus dispatched after the close")
-        let server = NavSocketServer(path: path) { command in
+        let server = NavSocketServer(placement: .fixed(path)) { command in
             commands.append(command)
             if command == .setVim(token: 9, presence: .latched) { flagged.fulfill() }
             if command == .focus(token: 9, dir: .left) { barrier.fulfill() }
@@ -185,7 +185,7 @@ final class NavSocketServerTests: XCTestCase {
         let path = "/tmp/zt-nav-idle-\(getpid()).sock"
         let flagged = expectation(description: "setvim held")
         let moved = expectation(description: "focus after idle")
-        let server = NavSocketServer(path: path, recvTimeout: 1) { command in
+        let server = NavSocketServer(placement: .fixed(path), recvTimeout: 1) { command in
             if command == .setVim(token: 9, presence: .held) { flagged.fulfill() }
             if command == .focus(token: 9, dir: .left) { moved.fulfill() }
         }
@@ -209,7 +209,7 @@ final class NavSocketServerTests: XCTestCase {
         let path = "/tmp/zt-nav-once-\(getpid()).sock"
         var clears = 0
         let cleared = expectation(description: "explicit clear")
-        let server = NavSocketServer(path: path) { command in
+        let server = NavSocketServer(placement: .fixed(path)) { command in
             if command == .setVim(token: 9, presence: .off) {
                 clears += 1
                 if clears == 1 { cleared.fulfill() }
@@ -238,7 +238,7 @@ final class NavSocketServerTests: XCTestCase {
         bothHeld.expectedFulfillmentCount = 2
         let firstCleared = expectation(description: "pane 7 cleared")
         let secondCleared = expectation(description: "pane 9 cleared")
-        let server = NavSocketServer(path: path) { command in
+        let server = NavSocketServer(placement: .fixed(path)) { command in
             if case .setVim(_, .held) = command { bothHeld.fulfill() }
             if command == .setVim(token: 7, presence: .off) { firstCleared.fulfill() }
             if command == .setVim(token: 9, presence: .off) { secondCleared.fulfill() }
@@ -260,7 +260,7 @@ final class NavSocketServerTests: XCTestCase {
         var commands: [NavCommand] = []
         let latched = expectation(description: "downgraded to latched")
         let barrier = expectation(description: "focus dispatched after the close")
-        let server = NavSocketServer(path: path) { command in
+        let server = NavSocketServer(placement: .fixed(path)) { command in
             commands.append(command)
             if command == .setVim(token: 9, presence: .latched) { latched.fulfill() }
             if command == .focus(token: 9, dir: .left) { barrier.fulfill() }
@@ -282,7 +282,7 @@ final class NavSocketServerTests: XCTestCase {
     func test_releasedHold_regainsTheSilenceBound() throws {
         let path = "/tmp/zt-nav-rebound-\(getpid()).sock"
         let released = expectation(description: "hold released")
-        let server = NavSocketServer(path: path, recvTimeout: 1) { command in
+        let server = NavSocketServer(placement: .fixed(path), recvTimeout: 1) { command in
             if command == .setVim(token: 9, presence: .off) { released.fulfill() }
         }
         server.start()
@@ -321,7 +321,7 @@ final class NavSocketServerTests: XCTestCase {
 
         let dispatched = expectation(description: "both commands dispatched")
         var count = 0
-        let server = NavSocketServer(path: path) { _ in
+        let server = NavSocketServer(placement: .fixed(path)) { _ in
             count += 1
             if count == 2 { dispatched.fulfill() }
         }

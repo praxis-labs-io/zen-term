@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 final class WindowController: NSObject {
     let window: HostWindow
 
-    private var workspaces: [WorkspaceController]
+    private var workspaces: [WorkspaceController] { didSet { onLayoutChanged?() } }
     private var selection: WindowSelection
     private var nextWorkspaceID = 2
     private var attentionCards: [TabID: ToastView] = [:]
@@ -22,6 +22,7 @@ final class WindowController: NSObject {
     private let agents = AgentRoster()
     private let agentStates = AgentStateTracker()
     private let firstTasks: FirstTaskDelivery
+    private let terminalServer: TerminalServer?
     private let taskPickups = TaskPickups()
     private let taskMarks = TaskMarks()
     private static let commandCompletionThreshold: TimeInterval = 10
@@ -139,7 +140,12 @@ final class WindowController: NSObject {
             restoreFocus: { [weak self] in self?.focusActive() },
             currentTabID: { [weak self] in self?.activeWorkspace?.activeID },
             startShell: { [weak self] surface, id, launch in
-                Self.surfaceStart(over: self?.activeWorkspace?.connection)(surface, id, launch)
+                guard let self else { return surface.start(launch) }
+                let workspace = self.activeWorkspace
+                self.surfaceStart(
+                    over: workspace?.connection,
+                    labels: Self.scratchLabels(tab: self.activeController?.key, in: workspace)
+                )(surface, id, launch)
             })
         controller.onStateChanged = { [weak self] in
             guard let self else { return }
@@ -296,6 +302,12 @@ final class WindowController: NSObject {
 
     var onOpenWorkspacesChanged: (() -> Void)?
 
+    var onLayoutChanged: (() -> Void)?
+
+    func layout(address: (TerminalSurface) -> String?) -> [LayoutDocument.Workspace] {
+        workspaces.filter { !$0.tabIDs.isEmpty }.map { $0.layout(address: address) }
+    }
+
     var revealWorkspaceElsewhere: ((Int, WorkspaceID) -> Bool)?
 
     var worktreeRemovals = WorktreeRemovalTracker()
@@ -303,6 +315,7 @@ final class WindowController: NSObject {
     var paneWaits = PaneWaits()
     var launchedPaneExits = LaunchedPaneExits()
     var keepAwake: KeepAwake?
+    var frameMemory: WindowFrameMemory?
     var updateFlow: UpdateFlow? {
         didSet { observeUpdateFlow() }
     }
@@ -467,9 +480,11 @@ final class WindowController: NSObject {
     }
 
     init(
-        contentRect: NSRect, initialCWD: URL?, firstTaskWindow: TimeInterval = FirstTaskDelivery.readinessWindow
+        contentRect: NSRect, initialCWD: URL?, firstTaskWindow: TimeInterval = FirstTaskDelivery.readinessWindow,
+        terminalServer: TerminalServer? = nil, sidebarDocked: Bool? = nil
     ) {
         firstTasks = FirstTaskDelivery(readinessWindow: firstTaskWindow)
+        self.terminalServer = terminalServer
         window = HostWindow(contentRect: contentRect)
         windowID = WindowController.nextWindowID
         WindowController.nextWindowID += 1
@@ -510,7 +525,7 @@ final class WindowController: NSObject {
             onPalette: { onPalette() }, onSettings: { onSettings() }, onToggle: { onToggleSidebar() },
             onActivate: { onActivateRow($0) }, onNewWorktree: { onNewWorktree($0) },
             onRenameWorkspace: { onRenameWorkspace($0) }, onCloseWorkspace: { onCloseWorkspace($0) },
-            onAdd: { onNewWorkspace() })
+            onAdd: { onNewWorkspace() }, docked: sidebarDocked)
         super.init()
         nextTabID = 2
 
@@ -564,7 +579,7 @@ final class WindowController: NSObject {
         onRight = { [weak self] in self?.handle(.toggleRightDrawer) }
         onToolFloat = { [weak self] spec in self?.handle(.toggleToolFloat(spec.id)) }
 
-        firstWorkspace.setController(makeController(cwd: initialCWD), for: firstID)
+        firstWorkspace.setController(makeController(cwd: initialCWD, in: firstWorkspace), for: firstID)
 
         layoutContainer()
         yieldSidebarIfNarrow()
@@ -946,28 +961,61 @@ final class WindowController: NSObject {
         if let updateFlowObserver { NotificationCenter.default.removeObserver(updateFlowObserver) }
     }
 
+    // Restored pane tokens to the running terminals those panes reattach to, each taken by the pane's first start.
+    private var reattachments: [Int: String] = [:]
+
     private func makeController(
-        cwd: URL?, command: PaneProgram? = nil, config ws: Workspace? = nil, tab index: Int = 0,
-        connection: SSHConnection? = nil
+        cwd: URL?, key: UUID = UUID(), in workspace: WorkspaceController, command: PaneProgram? = nil,
+        config ws: Workspace? = nil, tab index: Int? = 0, restoring layout: LayoutDocument.Pane? = nil,
+        focusedPane: Int = 0, mainPane: Int? = 0
     ) -> TabController {
-        let tab = ws?.tabs[index]
-        let mainCommand = command ?? tab?.main.flatMap { $0 == "shell" ? nil : PaneProgram(command: $0) }
+        let tab = index.flatMap { index in ws.flatMap { $0.tabs.indices.contains(index) ? $0.tabs[index] : nil } }
+        let mainCommand =
+            mainPane == nil ? nil : command ?? tab?.main.flatMap { $0 == "shell" ? nil : PaneProgram(command: $0) }
         let c = TabController(
-            initialCWD: cwd, initialCommand: mainCommand, env: ws?.env ?? [:],
-            backingScale: window.backingScaleFactor,
+            key: key, initialCWD: cwd, initialCommand: mainCommand, env: ws?.env ?? [:], restoring: layout,
+            focusedPane: focusedPane, mainPane: mainPane ?? 0, backingScale: window.backingScaleFactor,
             isToolFloatOpen: { [weak self] in self?.floats.isOpen ?? false },
-            startSurface: Self.surfaceStart(over: connection))
+            startSurface: surfaceStart(over: workspace.connection, labels: Self.serverLabels(tab: key, in: workspace)))
+        c.recipeTab = tab == nil ? nil : index
         c.rightDrawerCommand = tab?.right
         c.bottomDrawerCommand = tab?.bottom
         c.pinnedTitle = tab?.name
         return c
     }
 
-    private static func surfaceStart(over connection: SSHConnection?) -> SurfaceStart {
-        guard let connection else { return startSurfaceNow }
-        return { [weak connection] surface, id, launch in
-            connection?.start(surface, id: id, env: launch.environment, backingScale: launch.backingScale)
+    private func surfaceStart(
+        over connection: SSHConnection?, labels: [String: String], reattaching kept: String? = nil
+    ) -> SurfaceStart {
+        if let connection {
+            return { [weak connection] surface, id, launch in
+                connection?.start(surface, id: id, env: launch.environment, backingScale: launch.backingScale)
+            }
         }
+        guard let terminalServer else { return startSurfaceNow }
+        return { [weak self, weak terminalServer] surface, _, launch in
+            guard let terminalServer else { return surface.start(launch) }
+            let config = ShellLaunch.resolvingShell(launch)
+            let token = launch.environment[NavSocketServer.paneTokenKey]
+            var labels = labels
+            labels[ServerLabel.pane] = token
+            if let address = kept ?? token.flatMap(Int.init).flatMap({ self?.reattachments.removeValue(forKey: $0) }) {
+                terminalServer.reattach(surface, to: address, config, labels: labels)
+            } else {
+                terminalServer.start(surface, config, labels: labels)
+            }
+        }
+    }
+
+    private static func scratchLabels(tab: UUID?, in workspace: WorkspaceController?) -> [String: String] {
+        serverLabels(tab: tab, in: workspace).merging([ServerLabel.tool: ServerLabel.scratchTool]) { $1 }
+    }
+
+    private static func serverLabels(tab: UUID?, in workspace: WorkspaceController?) -> [String: String] {
+        var labels: [String: String] = [:]
+        labels[ServerLabel.workspace] = workspace?.key.uuidString
+        labels[ServerLabel.tab] = tab?.uuidString
+        return labels
     }
 
     private func mintTabID() -> TabID { defer { nextTabID += 1 }; return TabID(nextTabID) }
@@ -1088,6 +1136,7 @@ final class WindowController: NSObject {
             canvasHost.addSubview(canvas, positioned: .above, relativeTo: outgoing)
         }
         mountedCanvas = canvas
+        onLayoutChanged?()
         restoreFocusToActive()
         renderDock()
         tabBarHeight?.constant = tabBarBand
@@ -1348,8 +1397,7 @@ final class WindowController: NSObject {
         id: TabID, in workspace: WorkspaceController, cwd: URL?, command: PaneProgram? = nil, config: Workspace?,
         tab index: Int = 0
     ) {
-        let c = makeController(
-            cwd: cwd, command: command, config: config, tab: index, connection: workspace.connection)
+        let c = makeController(cwd: cwd, in: workspace, command: command, config: config, tab: index)
         workspace.setController(c, for: id)
         wire(c, id: id)
         c.start()
@@ -1362,7 +1410,9 @@ final class WindowController: NSObject {
 
     // An unmounted tab gets no layout pass, so its programs would start on libghostty's default grid.
     private func layOutUnmounted(_ c: TabController) {
-        guard c.view.window == nil, let frame = mountedCanvas?.frame else { return }
+        guard c.view.window == nil else { return }
+        let frame = mountedCanvas?.frame ?? canvasHost.bounds
+        guard !frame.isEmpty else { return }
         c.view.frame = frame
         c.view.layoutSubtreeIfNeeded()
     }
@@ -1506,6 +1556,7 @@ final class WindowController: NSObject {
         }
         Log.info("tab moved", category: .tabs)
         renderTabBar()
+        onLayoutChanged?()
     }
 
     private func openRenameTab(_ id: TabID) {
@@ -1528,6 +1579,7 @@ final class WindowController: NSObject {
         controller.pinnedTitle = name.isEmpty ? nil : name
         workspace.setTitle(controller.title, for: id)
         renderTabBar()
+        onLayoutChanged?()
     }
 
     private func openRenameWorkspace(_ id: WorkspaceID) {
@@ -1551,6 +1603,7 @@ final class WindowController: NSObject {
         workspace.pinnedName = trimmed.isEmpty ? nil : trimmed
         Log.info("workspace renamed", category: .workspace)
         renderTabBar()
+        onLayoutChanged?()
         refreshOpenPicker()
         onOpenWorkspacesChanged?()
         return true
@@ -3152,11 +3205,9 @@ final class WindowController: NSObject {
     ) -> WorkspaceController {
         Log.info("workspace opened", category: .workspace)
         let tabs = (0..<(config?.tabs.count ?? 1)).map { _ in mintTabID() }
-        let group = config.map { _ in (origin?.parent.path ?? folder).standardizedFileURL.path }
-        let seat = group.flatMap { group in workspaces.first { WorkspaceOrder.groupFolder(of: $0) == group }?.seat }
         let workspace = WorkspaceController(
             id: mintWorkspaceID(), isConfigured: config != nil, name: name, folder: folder, firstTab: tabs[0],
-            origin: origin, seat: seat)
+            origin: origin, seat: groupSeat(config: config, origin: origin, folder: folder))
         workspaces.append(workspace)
         for (index, tab) in tabs.enumerated() {
             if index > 0 { workspace.append(tab) }
@@ -3165,6 +3216,128 @@ final class WindowController: NSObject {
         if let config { workspace.select(tabs[config.focus.tab]) }
         renderTabBar()
         return workspace
+    }
+
+    private func groupSeat(config: Workspace?, origin: WorktreeOrigin?, folder: URL) -> Int? {
+        let group = config.map { _ in (origin?.parent.path ?? folder).standardizedFileURL.path }
+        return group.flatMap { group in workspaces.first { WorkspaceOrder.groupFolder(of: $0) == group }?.seat }
+    }
+
+    // Before `mountAndStart`, so the first workspace it replaces has started nothing.
+    func restore(_ restored: [LayoutRestore.RestoredWorkspace], active: Int) {
+        window.contentView?.layoutSubtreeIfNeeded()
+        let blank = workspaces
+        let opened = restored.map(restoreWorkspace)
+        guard !opened.isEmpty else { return }
+        workspaces.removeAll { workspace in blank.contains { $0 === workspace } }
+        for workspace in blank { workspace.shutdown() }
+        selection = .workspace(opened[min(max(active, 0), opened.count - 1)])
+        renderTabBar()
+    }
+
+    // Each running terminal's pane reattaches by its token, so one without a free token gets a fresh one to carry.
+    private func reattaching(_ terminal: LayoutDocument.Terminal) -> LayoutDocument.Terminal {
+        guard let address = terminal.terminal else { return terminal }
+        var terminal = terminal
+        let token =
+            terminal.pane.flatMap { NavRegistry.shared.isLive(token: $0) || reattachments[$0] != nil ? nil : $0 }
+            ?? NavRegistry.shared.mintToken()
+        terminal.pane = token
+        reattachments[token] = address
+        return terminal
+    }
+
+    enum OrphanPlacement { case itsTab, itsWorkspace, activeWorkspace }
+
+    func adoptScratch(_ address: String, forTab key: UUID) -> Bool {
+        guard let id = allTabIDs.first(where: { controller($0)?.key == key }), let workspace = workspace(of: id)
+        else { return false }
+        floats.adoptScratch(
+            in: id, cwd: controller(id)?.sessionCWD,
+            backingScale: window.backingScaleFactor,
+            start: surfaceStart(
+                over: workspace.connection, labels: Self.scratchLabels(tab: key, in: workspace), reattaching: address))
+        return true
+    }
+
+    func adopt(_ orphan: LayoutRestore.Orphan, into placement: OrphanPlacement) -> Bool {
+        switch placement {
+        case .itsTab:
+            guard let key = orphan.tab, let c = allTabControllers.first(where: { $0.key == key }) else { return false }
+            let terminal = reattaching(orphan.terminal)
+            _ = c.openFloatPane(
+                running: nil, cwd: terminal.cwd.map { URL(fileURLWithPath: $0) }, in: floatArea.frame.size,
+                restoring: terminal.pane)
+        case .itsWorkspace, .activeWorkspace:
+            let local = workspaces.filter { $0.host == nil }
+            let workspace =
+                placement == .itsWorkspace
+                ? orphan.workspace.flatMap { key in local.first { $0.key == key } }
+                : local.first { $0 === activeWorkspace } ?? local.first
+            guard let workspace else { return false }
+            let terminal = reattaching(orphan.terminal)
+            let id = mintTabID()
+            workspace.append(id)
+            let c = makeController(
+                cwd: terminal.cwd.map { URL(fileURLWithPath: $0) }, key: orphan.tab ?? UUID(), in: workspace,
+                restoring: .leaf(terminal), mainPane: nil)
+            workspace.setController(c, for: id)
+            wire(c, id: id)
+            c.start()
+            layOutUnmounted(c)
+            renderTabBar()
+        }
+        onLayoutChanged?()
+        return true
+    }
+
+    private func restoreWorkspace(_ restored: LayoutRestore.RestoredWorkspace) -> WorkspaceController {
+        let layout = restored.layout
+        let tabs = layout.tabs.map { _ in mintTabID() }
+        let workspace = WorkspaceController(
+            id: mintWorkspaceID(), isConfigured: restored.config != nil, name: layout.name, folder: restored.folder,
+            firstTab: tabs[0], origin: restored.origin,
+            seat: groupSeat(config: restored.config, origin: restored.origin, folder: restored.folder), key: layout.key)
+        workspace.pinnedName = layout.pinnedName
+        workspaces.append(workspace)
+        let views = restored.view?.tabs ?? []
+        for (index, id) in tabs.enumerated() {
+            if index > 0 { workspace.append(id) }
+            let view = index < views.count ? views[index] : nil
+            let tab = layout.tabs[index].mapTerminals(reattaching)
+            let c = makeController(
+                cwd: restored.folder, key: tab.key ?? UUID(), in: workspace, config: restored.config,
+                tab: tab.recipe?.tab, restoring: tab.panes, focusedPane: view?.focusedPane ?? 0,
+                mainPane: tab.recipe?.mainPane)
+            c.pinnedTitle = tab.name
+            workspace.setController(c, for: id)
+            wire(c, id: id)
+            c.start()
+            c.restoreDrawers(tab.drawers, view: view)
+            for float in tab.floats {
+                _ = c.openFloatPane(
+                    running: nil, cwd: float.pane.cwd.map { URL(fileURLWithPath: $0) }, in: floatArea.frame.size,
+                    restoring: float.pane.pane)
+            }
+            for terminal in tab.panes.terminals + tab.floats.map(\.pane) {
+                guard let token = terminal.pane, let record = terminal.record else { continue }
+                c.updateRecord(pane: token) { record.apply(to: &$0) }
+            }
+            layOutUnmounted(c)
+        }
+        workspace.select(tabs[min(max(restored.view?.activeTab ?? 0, 0), tabs.count - 1)])
+        return workspace
+    }
+
+    func layoutView() -> LayoutViewMemory.Window {
+        LayoutViewMemory.Window(
+            frame: preFillFrame ?? window.frame, sidebarDocked: sidebar.isDocked, activeWorkspace: activeWorkspace?.key,
+            workspaces: workspaces.filter { !$0.tabIDs.isEmpty }.map { workspace in
+                LayoutViewMemory.Workspace(
+                    key: workspace.key,
+                    activeTab: workspace.activeID.flatMap { workspace.tabIDs.firstIndex(of: $0) } ?? 0,
+                    tabs: workspace.tabIDs.compactMap { workspace.controller($0)?.layoutView })
+            })
     }
 
     func handle(_ chord: KeyInterceptor.ReservedChord) {
@@ -3402,6 +3575,7 @@ final class WindowController: NSObject {
 
     private func toggleSidebar() {
         Log.info("sidebar toggled", category: .workspace)
+        defer { onLayoutChanged?() }
         if sidebar.hasFocus { restoreFocusToActive() }
         keepAwakeMenu?.close()
         guard canDockSidebar else {
@@ -3423,6 +3597,12 @@ final class WindowController: NSObject {
 
     private var preFillFrame: NSRect?
 
+    // A filled window's frame is the screen's, and only `preFillFrame` can undo it, which a relaunch loses.
+    private func rememberFrame() {
+        onLayoutChanged?()
+        frameMemory?.remember(window, placedFrame: preFillFrame ?? window.frame)
+    }
+
     private func toggleFillScreen() {
         let animate = !Motion.isReduceMotionEnabled()
         if let restore = preFillFrame {
@@ -3437,6 +3617,12 @@ final class WindowController: NSObject {
 
     var tabCount: Int { allTabIDs.count }
 
+    // A served surface's program outlives the quit, so only a surface the server does not serve makes quit ask.
+    func quitWouldStopWork(outside server: TerminalServer?) -> Bool {
+        guard let server else { return windowIsRunning || !connectedHostNames.isEmpty }
+        return allTerminalSurfaces.contains { !server.serves($0) }
+    }
+
     func selectTab(_ id: TabID) { reveal(id) }
 
     func clearActiveTabNotification() {
@@ -3444,13 +3630,8 @@ final class WindowController: NSObject {
         AgentNotifier.shared.clear(windowID: windowID, tabID: id)
     }
 
-    func presentQuitConfirm(
-        tabCount: Int, windowCount: Int, naming names: [String], onQuit: @escaping () -> Void,
-        onCancel: @escaping () -> Void
-    ) {
-        presentConfirm(
-            CloseWarning.quit(tabCount: tabCount, windowCount: windowCount, naming: names),
-            onConfirm: onQuit, onCancel: onCancel)
+    func presentQuitConfirm(_ prompt: ConfirmPrompt, onQuit: @escaping () -> Void, onCancel: @escaping () -> Void) {
+        presentConfirm(prompt, onConfirm: onQuit, onCancel: onCancel)
     }
 
     private func requestClosePane() {
@@ -3737,6 +3918,7 @@ final class WindowController: NSObject {
         c.floatPanePresenter = floats
         c.removedWorktree = { [weak self] in self?.workspace(of: id)?.removedWorktree }
         c.onOverlayStateChanged = { [weak self] in self?.renderDock() }
+        c.onLayoutChanged = { [weak self] in self?.onLayoutChanged?() }
         c.onRequestToast = { [weak self] content in self?.toasts.show(content) }
         c.onPaneStartFailed = { [weak self] retry, close in
             self?.presentSurfaceFailureToast(retry: retry, close: close)
@@ -3766,9 +3948,11 @@ final class WindowController: NSObject {
         c.onSurfaceShown = { [weak self] surface in self?.surfaceShown(surface) }
         c.onSurfacesRegistered = { [weak self] ids in
             ids.forEach { self?.attention.register($0, tab: id) }
+            self?.onLayoutChanged?()
         }
         c.onSurfaceExited = { [weak self] surface in self?.workspace(of: id)?.connection?.surfaceExited(surface) }
         c.onSurfacesReleased = { [weak self] ids in
+            self?.onLayoutChanged?()
             ids.forEach { self?.floats.hidePane($0) }
             self?.paneWaits.panesClosed(ids)
             self?.paneDrafts.panesClosed(ids)
@@ -4026,6 +4210,8 @@ final class WindowController: NSObject {
             {
                 return self.endHostAgent(surface)
             }
+            let previous = self.agentStates.title(of: surface)
+            self.agentStates.noteTitle(title, of: surface)
             var joined = false
             if !self.agents.contains(surface), let name = AgentRules.agentName(matching: title) {
                 self.identifyAgent(surface, name: name, source: .signal)
@@ -4035,8 +4221,6 @@ final class WindowController: NSObject {
                 if self.listedProcesses[surface] != nil { self.renderAgents() }
                 return
             }
-            let previous = self.agentStates.title(of: surface)
-            self.agentStates.noteTitle(title, of: surface)
             if self.attention.agentWait(of: surface) != nil, self.agentStates.status(of: surface) == nil,
                 AgentRules.isClaudeResuming(from: previous, to: title, agentName: self.agents.agents[surface]?.name)
             {
@@ -5010,7 +5194,7 @@ final class WindowController: NSObject {
         let workspace = WorkspaceController(
             id: mintWorkspaceID(), isConfigured: true, name: name, folder: folder, firstTab: id)
         workspaces.append(workspace)
-        let controller = makeController(cwd: folder)
+        let controller = makeController(cwd: folder, in: workspace)
         workspace.setController(controller, for: id)
         wire(controller, id: id)
         controller.start()
@@ -5253,7 +5437,14 @@ extension WindowController: NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) { tearDown() }
 
-    func windowDidResize(_ notification: Notification) { yieldSidebarIfNarrow() }
+    func windowDidResize(_ notification: Notification) {
+        yieldSidebarIfNarrow()
+        if !window.inLiveResize { rememberFrame() }
+    }
+
+    func windowDidEndLiveResize(_ notification: Notification) { rememberFrame() }
+
+    func windowDidMove(_ notification: Notification) { rememberFrame() }
 
     func windowDidResignKey(_ notification: Notification) {
         windowIsKey = false
@@ -5264,6 +5455,7 @@ extension WindowController: NSWindowDelegate {
 
     func windowDidBecomeKey(_ notification: Notification) {
         windowIsKey = true
+        rememberFrame()
         if isConnectFrontmost { connectView?.takeBackFocus() }
         syncWindowFocus()
         sidebar.edgeReveal.recheck()

@@ -1,0 +1,211 @@
+import AppLog
+import Foundation
+
+/// One viewer's stream to a server terminal: its output in, keystrokes, size and display facts out.
+public final class ServerAttachment: @unchecked Sendable {
+    public enum Event: Sendable, Equatable {
+        /// Program output. The server gets credit for it once the handler returns.
+        case output(Data)
+        /// The connection came back and the server repaints the screen in the `output` that follows.
+        case reattached
+        /// The stream is over: the program ended, the server closed the stream, or a reattach was refused.
+        /// No event follows.
+        case ended(TerminalEnding)
+    }
+
+    // Past any paste a person makes, so input held through a drop arrives whole; a pane holds at most this much.
+    static let heldInputLimit = 1 << 20
+
+    public let address: String
+    private weak var connection: ServerConnection?
+    private let onEvent: @Sendable (Event) -> Void
+    private let deliveries = DispatchQueue(label: "zenterm.server.attachment")
+    private let writes = DispatchQueue(label: "zenterm.server.attachment.writes")
+    private var heldInput = Data()
+    private var droppedHeldInput = false
+    private let lock = NSLock()
+    private var boundChannel: UInt32?
+    private var grid: (columns: Int, rows: Int)
+    private var facts: ViewerDisplay?
+    private var focusWanted: Bool?
+    private var focusSent: Bool?
+    private var isOver = false
+    private var programID: Int?
+
+    init(
+        connection: ServerConnection, address: String, columns: Int, rows: Int, display: ViewerDisplay?,
+        onEvent: @escaping @Sendable (Event) -> Void
+    ) {
+        self.connection = connection
+        self.address = address
+        self.grid = (columns, rows)
+        self.facts = display
+        self.onEvent = onEvent
+    }
+
+    /// Sends keystrokes or pasted bytes in order. While the connection is down they are held, up to the last
+    /// 1 MiB, and sent once the stream reattaches. Input to a program the server replaced is dropped.
+    public func write(_ bytes: Data) {
+        let writtenFor: Int?? = lock.withLock { isOver ? nil : .some(programID) }
+        guard let writtenFor else { return }
+        writes.async { [self] in
+            if let writtenFor, lock.withLock({ programID }) != writtenFor { return }
+            heldInput.append(bytes)
+            sendHeldInput(on: channel)
+            guard heldInput.count > Self.heldInputLimit else { return }
+            heldInput = Data(heldInput.suffix(Self.heldInputLimit))
+            if !droppedHeldInput {
+                droppedHeldInput = true
+                Log.warning(
+                    "dropped input to \(address) past the 1 MiB held while its stream was down",
+                    category: .server)
+            }
+        }
+    }
+
+    public func resize(columns: Int, rows: Int) {
+        lock.withLock { grid = (columns, rows) }
+        writes.async { [self] in
+            guard let channel else { return }
+            connection?.send(.resize(channel, columns: columns, rows: rows))
+        }
+    }
+
+    /// Sends the viewer's reply to one of the program's queries, apart from keystrokes. Dropped while the
+    /// connection is down.
+    public func answer(_ bytes: Data) {
+        guard !bytes.isEmpty, lock.withLock({ !isOver }) else { return }
+        writes.async { [self] in
+            guard let channel else { return }
+            connection?.send(ServerFrame(channel: channel, kind: .automaticInput, payload: bytes))
+        }
+    }
+
+    /// Tells the server the viewer gained or lost focus. Each reattach sends the latest focus again.
+    public func focus(_ focused: Bool) {
+        let wanted = lock.withLock {
+            guard !isOver else { return false }
+            focusWanted = focused
+            return true
+        }
+        guard wanted else { return }
+        writes.async { [self] in sendFocus(on: channel) }
+    }
+
+    /// Tells the server the viewer's colors and cell size, which it answers the program's queries with.
+    public func report(_ display: ViewerDisplay) {
+        let changed = lock.withLock {
+            defer { facts = display }
+            return facts != display
+        }
+        if changed { sendFacts(display) }
+    }
+
+    /// Stops the stream after the input already written. The program keeps running.
+    public func detach() {
+        let channel: UInt32? = lock.withLock {
+            isOver = true
+            defer { boundChannel = nil }
+            return boundChannel
+        }
+        connection?.forget(self, channel: channel)
+        guard let channel else { return }
+        writes.async { [self] in
+            sendHeldInput(on: channel)
+            connection?.send(ServerFrame(channel: channel, kind: .close))
+        }
+    }
+
+    var channel: UInt32? { lock.withLock { boundChannel } }
+    var size: (columns: Int, rows: Int) { lock.withLock { grid } }
+    var display: ViewerDisplay? { lock.withLock { facts } }
+
+    func bind(_ channel: UInt32, program: Int?, announce: Bool) -> Bool {
+        let (bound, replaced) = lock.withLock {
+            guard !isOver else { return (false, false) }
+            boundChannel = channel
+            let replaced = program != nil && programID != nil && program != programID
+            if let program { programID = program }
+            return (true, replaced)
+        }
+        if bound, announce { deliver(.reattached) }
+        if bound {
+            writes.async { [self] in
+                if replaced { heldInput = Data() }
+                focusSent = nil
+                sendHeldInput(on: channel)
+            }
+        }
+        return bound
+    }
+
+    func sendChanges(sinceSize sent: (columns: Int, rows: Int), display sentDisplay: ViewerDisplay?) {
+        let (current, display) = lock.withLock { (grid, facts) }
+        if current != sent { resize(columns: current.columns, rows: current.rows) }
+        if let display, display != sentDisplay { sendFacts(display) }
+        writes.async { [self] in sendFocus(on: channel) }
+    }
+
+    func unbind() {
+        lock.withLock { boundChannel = nil }
+    }
+
+    func receive(_ frame: ServerFrame, on link: ServerLink) {
+        switch ServerFrame.Kind(rawValue: frame.kind) {
+        case .data:
+            let onEvent = onEvent
+            deliveries.async {
+                onEvent(.output(frame.payload))
+                link.send(.credit(frame.channel, bytes: frame.payload.count))
+            }
+        case .close:
+            let ending =
+                (try? JSONDecoder().decode(TerminalEnding.self, from: frame.payload))
+                ?? TerminalEnding(reason: "closed")
+            connection?.streamClosed(self, channel: frame.channel, ending)
+        default:
+            break
+        }
+    }
+
+    func finish(_ ending: TerminalEnding) {
+        let finishes = lock.withLock {
+            defer {
+                isOver = true
+                boundChannel = nil
+            }
+            return !isOver
+        }
+        if finishes { deliver(.ended(ending)) }
+    }
+
+    private func sendHeldInput(on channel: UInt32?) {
+        guard let channel, let connection else { return }
+        while !heldInput.isEmpty {
+            let chunk = Data(heldInput.prefix(ServerFrame.maxPayload))
+            guard connection.send(ServerFrame(channel: channel, kind: .data, payload: chunk)) else { return }
+            heldInput = Data(heldInput.dropFirst(chunk.count))
+        }
+        droppedHeldInput = false
+    }
+
+    private func sendFacts(_ display: ViewerDisplay) {
+        guard let payload = try? JSONSerialization.data(withJSONObject: display.json) else { return }
+        writes.async { [self] in
+            guard let channel else { return }
+            connection?.send(ServerFrame(channel: channel, kind: .facts, payload: payload))
+        }
+    }
+
+    // Runs on `writes`, which alone touches `focusSent`.
+    private func sendFocus(on channel: UInt32?) {
+        guard let channel, let wanted = lock.withLock({ focusWanted }), wanted != focusSent else { return }
+        let frame = ServerFrame(channel: channel, kind: .focus, payload: Data([wanted ? 1 : 0]))
+        if connection?.send(frame) == true { focusSent = wanted }
+    }
+
+    private func deliver(_ event: Event) {
+        let onEvent = onEvent
+        deliveries.async { onEvent(event) }
+    }
+}

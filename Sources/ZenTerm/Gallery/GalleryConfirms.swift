@@ -35,6 +35,7 @@
                         ("Quit, one tab", CloseWarning.quit(tabCount: 1, windowCount: 1, naming: [])),
                         ("Quit, tabs", CloseWarning.quit(tabCount: 4, windowCount: 1, naming: running)),
                         ("Quit, windows", CloseWarning.quit(tabCount: 6, windowCount: 2, naming: running)),
+                        ("Quit, keeping server panes", CloseWarning.quitKeepingServerPanes),
                     ]),
                 section(
                     "Confirm cards: deleting",
