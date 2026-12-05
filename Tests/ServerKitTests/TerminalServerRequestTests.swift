@@ -7,6 +7,16 @@ import XCTest
 final class TerminalServerRequestTests: XCTestCase {
     private let inherited = ["HOME": "/Users/nobody", "PATH": "/usr/bin:/bin", "ZDOTDIR": "/Users/nobody/zsh"]
 
+    func test_liveTerminalsLeaveOutFinishedOnes_andOnesOnAnotherMachine() throws {
+        func record(_ address: String, _ state: String) -> String {
+            #"{"address":"\#(address)","state":"\#(state)","argv":[],"cwd":"/w","labels":{},"cols":80,"rows":24}"#
+        }
+        let json = "[\(record("t1", "live")),\(record("t2", "finished")),\(record("rohan/t7", "live"))]"
+        let listed = try JSONDecoder().decode([ServerTerminal].self, from: Data(json.utf8))
+
+        XCTAssertEqual(TerminalServer.liveHere(listed), [LiveTerminal(address: "t1", cwd: "/w", labels: [:])])
+    }
+
     func test_theRequestCarriesTheAppsEnvironmentUnderTheIntegrationAndThePanesOwnVariables() throws {
         try XCTSkipIf(TerminalKitResources.ghosttyResourcesPath == nil, "ghostty resources are not staged")
         let config = TerminalSurfaceConfig(

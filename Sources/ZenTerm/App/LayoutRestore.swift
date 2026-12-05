@@ -20,7 +20,7 @@ struct LayoutRestore {
         var folder: URL { URL(fileURLWithPath: layout.folder) }
     }
 
-    // A running terminal no pane in the document names: a pane opened too soon before a crash for any write to hold it.
+    // A running terminal no pane shows. `workspace` is its label's, or for one with no label the workspace its folder is in.
     struct Orphan: Equatable {
         let terminal: LayoutDocument.Terminal
         let workspace: UUID?
@@ -80,11 +80,23 @@ struct LayoutRestore {
         }
         self.scratchByTab = scratchByTab
         self.strayScratch = strayScratch
-        orphans = unnamed.compactMap { terminal in
-            guard let token = Self.token(of: terminal) else { return nil }
+        let folders = local.filter(\.configured).map { ($0.key, URL(fileURLWithPath: $0.folder)) }
+        orphans = Self.orphans(among: unnamed, configuredFolders: Dictionary(folders) { first, _ in first })
+    }
+
+    // Scratch belongs to its tab, so it is never an orphan. Resolves symlinks, so it runs off main.
+    static func orphans(among terminals: [LiveTerminal], configuredFolders: [UUID: URL]) -> [Orphan] {
+        let folders = configuredFolders.mapValues { $0.resolvingSymlinksInPath().pathComponents }
+        func workspace(holding cwd: String) -> UUID? {
+            let path = URL(fileURLWithPath: cwd).resolvingSymlinksInPath().pathComponents
+            return folders.filter { path.starts(with: $0.value) }.max { $0.value.count < $1.value.count }?.key
+        }
+        return terminals.filter { $0.labels[ServerLabel.tool] != ServerLabel.scratchTool }.map { terminal in
+            let token = token(of: terminal)
+            let labeled = terminal.labels[ServerLabel.workspace].flatMap(UUID.init(uuidString:))
             return Orphan(
                 terminal: LayoutDocument.Terminal(cwd: terminal.cwd, terminal: terminal.address, pane: token),
-                workspace: terminal.labels[ServerLabel.workspace].flatMap(UUID.init(uuidString:)),
+                workspace: labeled ?? (token == nil ? workspace(holding: terminal.cwd) : nil),
                 tab: terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)))
         }
     }

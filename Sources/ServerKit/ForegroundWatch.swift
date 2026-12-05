@@ -1,7 +1,6 @@
 import Foundation
 
-// Reads one `events.subscribe` stream down to each terminal's foreground and to the moments the terminal list may
-// hold a new terminal, and hands both on in order.
+// Reads one `events.subscribe` stream down to each terminal's foreground and to when a terminal may have appeared.
 final class ForegroundWatch: @unchecked Sendable {
     typealias Change = @Sendable (_ address: String, _ foreground: TerminalForeground?) -> Void
 

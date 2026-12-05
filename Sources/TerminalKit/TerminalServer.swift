@@ -11,6 +11,7 @@ public final class TerminalServer {
     private var documentVersions: [String: UInt64] = [:]
     private var foregrounds: [String: TerminalForeground] = [:]
     private var watchesForegrounds = false
+    private var withheld: Set<String> = []
     // Two minutes of typing into a pane that cannot answer is still one intent; past that it would land as a surprise.
     var inputCutoff: TimeInterval = 120
     private var lastReconnect: Date?
@@ -22,6 +23,10 @@ public final class TerminalServer {
 
     /// Runs when a surface's terminal address appears or goes away.
     public var onAddressesChanged: (() -> Void)?
+
+    /// Runs when the server may run a terminal no surface shows: one started, restarted or changed labels, or the
+    /// connection started.
+    public var onTerminalsAppeared: (() -> Void)?
 
     /// `session` nil is the server's default session; `environment` goes to the server process it starts.
     public init(executable: URL, session: String?, environment: [String: String] = [:]) {
@@ -74,9 +79,11 @@ public final class TerminalServer {
     }
 
     /// Shows the running terminal at `address` in `surface`, with its screen and scrollback. When that terminal is
-    /// gone, starts `config` in a new terminal labeled `labels`, as `start` does.
+    /// gone, starts `config` in a new terminal labeled `labels`, as `start` does, or with `startingFreshWhenGone`
+    /// false reports the surface exited.
     public func reattach(
-        _ surface: TerminalSurface, to address: String, _ config: TerminalSurfaceConfig, labels: [String: String]
+        _ surface: TerminalSurface, to address: String, _ config: TerminalSurfaceConfig, labels: [String: String],
+        startingFreshWhenGone: Bool = true
     ) {
         guard let ghostty = surface as? GhosttySurface, !isDetaching else { return surface.start(config) }
         let pane = Self.pane(labels)
@@ -105,6 +112,11 @@ public final class TerminalServer {
                 link.address = nil
                 forget(link)
                 onAddressesChanged?()
+                guard startingFreshWhenGone else {
+                    settle(.failed, pane: pane, detail: "\(address) ended before its pane attached")
+                    surface.delegate?.surfaceDidExit(surface, code: nil)
+                    return
+                }
                 return start(surface, config, labels: labels, relaunching: true)
             }
             launched(
@@ -112,10 +124,16 @@ public final class TerminalServer {
         }
     }
 
-    /// The live terminals this app's session runs, with their labels and folders.
+    /// The live terminals this app's session runs on this machine, with their labels and folders.
     public func liveTerminals() async throws -> [LiveTerminal] {
         try await connection.connect()
-        return try await connection.terminals().filter(\.isLive).map {
+        watchForegrounds()
+        return Self.liveHere(try await connection.terminals())
+    }
+
+    // The server lists an added machine's terminals too, addressed `machine/t7`.
+    static func liveHere(_ terminals: [ServerTerminal]) -> [LiveTerminal] {
+        terminals.filter { $0.isLive && !$0.address.contains("/") }.map {
             LiveTerminal(address: $0.address, cwd: $0.cwd, labels: $0.labels)
         }
     }
@@ -123,6 +141,12 @@ public final class TerminalServer {
     /// Whether a surface shows, or is starting to show, the terminal at `address`.
     public func isShowing(_ address: String) -> Bool {
         links.values.contains { $0.address == address }
+    }
+
+    /// Whether the terminal at `address` is to stay unshown: this app asked it to end and has no answer yet, or it
+    /// refused a pane's attach.
+    public func isWithheld(_ address: String) -> Bool {
+        withheld.contains(address)
     }
 
     /// Whether `surface` shows a server terminal or is waiting for one.
@@ -297,7 +321,7 @@ public final class TerminalServer {
                 guard let delay = delays.popFirst() else {
                     settle(link, .failed, detail: "\(address) did not attach")
                     Log.warning("\(link.pane): server terminal \(address) did not attach: \(error)", category: .surface)
-                    if !isReattach { end(address) }
+                    if isReattach { withheld.insert(address) } else { end(address) }
                     return ended(link, TerminalEnding(reason: "unattached"))
                 }
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
@@ -363,9 +387,13 @@ public final class TerminalServer {
     private func watchForegrounds() {
         guard !watchesForegrounds else { return }
         watchesForegrounds = true
-        connection.watchForegrounds { [weak self] address, foreground in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.foregroundChanged(address, foreground) } }
-        }
+        connection.watchForegrounds(
+            { [weak self] address, foreground in
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.foregroundChanged(address, foreground) } }
+            },
+            onAppearance: { [weak self] in
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.onTerminalsAppeared?() } }
+            })
     }
 
     private func foregroundChanged(_ address: String, _ foreground: TerminalForeground?) {
@@ -413,22 +441,30 @@ public final class TerminalServer {
     /// Ends the program of the terminal at `address`. Does nothing after `detachAll`.
     public func end(_ address: String) {
         guard !isDetaching else { return }
-        Task { await kill(address) }
+        withheld.insert(address)
+        Task {
+            if await kill(address) { withheld.remove(address) }
+        }
     }
 
-    private func kill(_ address: String) async {
+    // False when the server never answered, so the program may still run.
+    private func kill(_ address: String) async -> Bool {
         var delays = Self.killRetryDelays[...]
         while true {
             do {
                 _ = try await connection.kill(address)
-                return
+                return true
             } catch ServerError.disconnected {
                 guard let delay = delays.popFirst() else {
-                    return Log.warning("server terminal \(address) not ended, its link stayed down", category: .surface)
+                    Log.warning("server terminal \(address) not ended, its link stayed down", category: .surface)
+                    return false
                 }
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            } catch ServerError.refused {
+                return true
             } catch {
-                return
+                Log.warning("server terminal \(address) not ended: \(error)", category: .surface)
+                return false
             }
         }
     }

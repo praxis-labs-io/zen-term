@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var terminalServer: TerminalServer? {
         didSet {
             terminalServer?.onAddressesChanged = { [weak self] in self?.layoutRecorder?.layoutChanged() }
+            terminalServer?.onTerminalsAppeared = { [weak self] in self?.placeAppearedTerminals() }
         }
     }
     private var flavorInstances: FlavorInstances?
@@ -35,6 +36,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // until one answers, so a server that is slow to come up never has its saved layout overwritten.
     nonisolated static let layoutLoadRetryDelays: [TimeInterval] = [1, 2, 5, 10, 30]
     private var isAwaitingLayout = false
+    private var isListingTerminals = false
+    private var listsTerminalsAgain = false
     private weak var freshLaunchWindow: WindowController?
     private var freshLaunchFrame = NSRect.zero
     private var isQuitting = false
@@ -439,17 +442,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func placeOrphans(_ found: [LayoutRestore.Orphan]) {
-        let orphans = found.filter { orphan in
-            orphan.terminal.pane.map { !NavRegistry.shared.isLive(token: $0) } ?? false
-        }
+        let orphans = found.filter(isUnshown)
         guard !orphans.isEmpty else { return }
-        Log.info("placing \(orphans.count) running terminals no pane named", category: .workspace)
+        Log.info("placing \(orphans.count) running terminals no pane shows", category: .workspace)
         for orphan in orphans {
+            let recovered = windows.first { $0.holdsRecoveredWorkspace } ?? windows.first
             let placed =
                 windows.contains { $0.adopt(orphan, into: .itsTab) }
                 || windows.contains { $0.adopt(orphan, into: .itsWorkspace) }
-                || windows.first?.adopt(orphan, into: .activeWorkspace) == true
+                || (orphan.terminal.pane == nil
+                    ? recovered?.adopt(orphan, into: .recoveredWorkspace) == true
+                    : windows.first?.adopt(orphan, into: .activeWorkspace) == true)
             if !placed { Log.warning("no window to place a running terminal in", category: .workspace) }
+        }
+    }
+
+    // A pane that holds the token, shows the address or waits to reattach to it has the terminal already.
+    private func isUnshown(_ orphan: LayoutRestore.Orphan) -> Bool {
+        guard let address = orphan.terminal.terminal else { return false }
+        if terminalServer?.isShowing(address) == true || terminalServer?.isWithheld(address) == true { return false }
+        if windows.contains(where: { $0.awaitsReattach(to: address) }) { return false }
+        return orphan.terminal.pane.map { !NavRegistry.shared.isLive(token: $0) } ?? true
+    }
+
+    // The server's events say when to look and its list says what runs. Another instance's panes run in this session too.
+    private func placeAppearedTerminals() {
+        guard let server = terminalServer, ownsServerTerminals, layoutRecorder != nil, !isQuitting,
+            flavorInstances?.isOnlyInstance ?? true
+        else { return }
+        guard !isListingTerminals else {
+            listsTerminalsAgain = true
+            return
+        }
+        isListingTerminals = true
+        let folders = Dictionary(windows.flatMap(\.configuredFolders)) { first, _ in first }
+        Task { [weak self] in
+            var orphans: [LayoutRestore.Orphan] = []
+            do {
+                let live = try await server.liveTerminals()
+                orphans = await Task.detached {
+                    LayoutRestore.orphans(among: live, configuredFolders: folders)
+                }.value
+            } catch {
+                Log.warning("running terminals not listed, so none is placed: \(error)", category: .workspace)
+            }
+            guard let self else { return }
+            self.isListingTerminals = false
+            if !self.isQuitting { self.placeOrphans(orphans) }
+            guard self.listsTerminalsAgain else { return }
+            self.listsTerminalsAgain = false
+            self.placeAppearedTerminals()
         }
     }
 
@@ -469,6 +511,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let terminalServer, layoutRecorder == nil else { return }
         layoutRecorder = makeLayoutRecorder(terminalServer)
         layoutRecorder?.layoutChanged()
+        placeAppearedTerminals()
     }
 
     private func newWindow(initialCWD: URL?, atLaunch: Bool, restoring: LayoutRestore.Window? = nil) {
@@ -750,6 +793,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         var windowsForTesting: [WindowController] { windows }
+
+        func setFlavorInstancesForTesting(_ instances: FlavorInstances?) { flavorInstances = instances }
 
         func controlResponderForTesting() -> ControlResponder { makeControlResponder() }
 

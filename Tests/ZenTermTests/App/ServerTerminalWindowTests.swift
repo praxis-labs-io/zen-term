@@ -575,6 +575,184 @@ final class ServerTerminalWindowTests: WindowTestCase {
         await eventually("the scratch terminal to end") { try await !self.probe.terminal(scratch.address).isLive }
     }
 
+    private func launchedWindow(_ launched: AppDelegate? = nil) async throws -> (AppDelegate, WindowController) {
+        let delegate = try launched ?? launch(server)
+        await eventually("the launch window") { !delegate.windowsForTesting.isEmpty }
+        let c = try XCTUnwrap(delegate.windowsForTesting.first)
+        await eventually("the pane's terminal") { try await self.liveTerminals(of: c).count == 1 }
+        await eventually("the launch to finish restoring") { delegate.isRecordingLayoutForTesting }
+        return (delegate, c)
+    }
+
+    private func startSleeper(
+        _ argv: [String] = ["/bin/sleep", "300"], in cwd: URL? = nil, labels: [String: String] = [:]
+    ) async throws -> ServerTerminal {
+        try await probe.connect()
+        return try await probe.run(
+            TerminalRunRequest(argv: argv, cwd: (cwd ?? root.scratch).path, labels: labels))
+    }
+
+    private func recoveredWorkspace(in c: WindowController) -> WorkspaceID? {
+        zip(c.workspaceIDsForTesting, c.workspaceNamesForTesting).first { $0.1 == "Recovered" }?.0
+    }
+
+    private func recoveredTabs(in c: WindowController) -> [TabController] {
+        guard let id = recoveredWorkspace(in: c) else { return [] }
+        return c.tabIDsForTesting(workspace: id).compactMap { c.controllerForTesting(tab: $0) }
+    }
+
+    private func confirmClose(in c: WindowController) throws {
+        func descendants(of view: NSView) -> [NSView] { view.subviews + view.subviews.flatMap(descendants) }
+        let buttons = descendants(of: try XCTUnwrap(c.window.contentView)).compactMap { $0 as? AppButton }
+        try XCTUnwrap(buttons.first { $0.title == "Close" }, "no confirmation to answer").performClick(nil)
+    }
+
+    func test_aLabeledTerminalStartedAfterLaunch_opensAsAFloatInItsTab() async throws {
+        let (_, c) = try await launchedWindow()
+        let workspace = try XCTUnwrap(workspaceKeys(c).first)
+        let tab = try XCTUnwrap(c.controllerForTesting(tab: XCTUnwrap(c.tabOrderForTesting.first)))
+        let token = 9_000_000 + Int.random(in: 0..<100_000)
+
+        let started = try await startSleeper(labels: [
+            ServerLabel.workspace: workspace, ServerLabel.tab: tab.key.uuidString, ServerLabel.pane: String(token),
+        ])
+
+        await eventually("the terminal as a float in its tab") {
+            tab.paneHandles.contains { $0.location == .float && $0.token == token }
+        }
+        await eventually("the float showing the terminal") { self.server.isShowing(started.address) }
+        XCTAssertEqual(c.tabOrderForTesting.count, 1, "a terminal that names its tab opened a tab of its own")
+        XCTAssertNil(recoveredWorkspace(in: c))
+    }
+
+    func test_unlabeledTerminalsStartedAfterLaunch_shareOneRecoveredWorkspace_andClosingItAsksThenEndsThem()
+        async throws
+    {
+        let (_, c) = try await launchedWindow()
+        let home = c.activeWorkspaceIDForTesting
+
+        let first = try await startSleeper()
+        let second = try await startSleeper()
+
+        await eventually("both terminals as tabs in Recovered") { self.recoveredTabs(in: c).count == 2 }
+        XCTAssertEqual(c.workspaceIDsForTesting.count, 2, "each terminal got a workspace of its own")
+        XCTAssertEqual(c.activeWorkspaceIDForTesting, home, "a placed terminal took the screen")
+        await eventually("both terminals showing") {
+            self.server.isShowing(first.address) && self.server.isShowing(second.address)
+        }
+        await eventually("both panes to read busy") {
+            self.recoveredTabs(in: c).allSatisfy { $0.allSurfaces.contains(where: \.isBusy) }
+        }
+
+        c.requestCloseWorkspace(id: try XCTUnwrap(recoveredWorkspace(in: c)))
+        XCTAssertTrue(c.isConfirmOpen, "closing Recovered with running terminals did not ask")
+        try confirmClose(in: c)
+
+        await eventually("both terminals to end") {
+            let (one, two) = try await (self.probe.terminal(first.address), self.probe.terminal(second.address))
+            return !one.isLive && !two.isLive
+        }
+        XCTAssertEqual(c.workspaceIDsForTesting, [home])
+    }
+
+    func test_anUnlabeledTerminalInsideConfiguredWorkspaces_opensAsATabInTheDeepestOne() async throws {
+        let (_, c) = try await launchedWindow()
+        let outer = root.scratch.appendingPathComponent("outer")
+        let inner = outer.appendingPathComponent("inner")
+        let source = inner.appendingPathComponent("src")
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        let home = c.activeWorkspaceIDForTesting
+        c.openWorkspaceForTesting(Workspace(title: "Outer", path: outer, tabs: [.init()], env: [:]))
+        c.openWorkspaceForTesting(Workspace(title: "Inner", path: inner, tabs: [.init()], env: [:]))
+        c.activateWorkspaceForTesting(home)
+        let innerID = try XCTUnwrap(c.workspaceIDsForTesting.last)
+
+        let started = try await startSleeper(in: source)
+
+        await eventually("the terminal as a second tab in Inner") {
+            c.tabIDsForTesting(workspace: innerID).count == 2 && self.server.isShowing(started.address)
+        }
+        XCTAssertNil(recoveredWorkspace(in: c), "a terminal inside a configured workspace went to Recovered")
+        XCTAssertEqual(c.workspaceIDsForTesting.map { c.tabIDsForTesting(workspace: $0).count }, [1, 1, 2])
+    }
+
+    func test_aTerminalStillEndingAfterItsPaneClosed_isNotPlacedAgain() async throws {
+        let (_, c) = try await launchedWindow()
+        let stubborn = try await startSleeper(["/bin/sh", "-c", "trap '' HUP TERM; exec /bin/sleep 300"])
+        await eventually("the terminal in Recovered") { self.server.isShowing(stubborn.address) }
+        let tab = try XCTUnwrap(recoveredWorkspace(in: c).flatMap { c.tabIDsForTesting(workspace: $0).first })
+
+        c.closeTabForTesting(tab: tab)
+        XCTAssertTrue(server.isWithheld(stubborn.address), "precondition: the terminal outlives its pane's close")
+        let next = try await startSleeper()
+
+        await eventually("the next terminal in Recovered") { self.server.isShowing(next.address) }
+        XCTAssertFalse(server.isShowing(stubborn.address), "a terminal the app is ending came back as a tab")
+        XCTAssertEqual(recoveredTabs(in: c).count, 1)
+        await eventually("the closed terminal to end") { try await !self.probe.terminal(stubborn.address).isLive }
+    }
+
+    func test_aTerminalThatEndedBeforeItsAdoptionAttached_leavesNoShellBehind() async throws {
+        let delegate = try launch(server)
+        let (_, c) = try await launchedWindow(delegate)
+        let gone = LiveTerminal(address: "t999999", cwd: root.scratch.path, labels: [:])
+
+        delegate.restoreLayoutForTesting(load: { nil }, live: { [gone] }, budget: 5)
+
+        await eventually("the listed terminal placed, then its tab closed") {
+            delegate.windowsForTesting.count == 2
+                && delegate.windowsForTesting.allSatisfy { self.recoveredWorkspace(in: $0) == nil }
+        }
+        try await Task.sleep(nanoseconds: 500_000_000)
+        try await probe.connect()
+        let live = try await probe.terminals().filter(\.isLive)
+        XCTAssertEqual(live.count, 2, "a shell started in place of the terminal that ended")
+        XCTAssertNil(recoveredWorkspace(in: c))
+    }
+
+    func test_whileAnotherInstanceOfTheFlavorRuns_itsTerminalsAreNotPlaced() async throws {
+        let lock = root.url.appendingPathComponent("instances.lock").path
+        let delegate = try launch(server)
+        delegate.setFlavorInstancesForTesting(FlavorInstances(path: lock))
+        let (_, c) = try await launchedWindow(delegate)
+        var other = FlavorInstances(path: lock)
+        XCTAssertNotNil(other, "precondition: a second instance holds the flavor's lock")
+
+        let theirs = try await startSleeper()
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        XCTAssertFalse(server.isShowing(theirs.address), "another instance's terminal opened as a tab here")
+        XCTAssertNil(recoveredWorkspace(in: c))
+
+        other = nil
+        let later = try await startSleeper()
+        await eventually("both terminals placed once this is the only instance") {
+            self.server.isShowing(theirs.address) && self.server.isShowing(later.address)
+        }
+    }
+
+    func test_anUnlabeledTerminalFoundAtLaunch_opensInRecovered_andTheNextLaunchAddsToThatWorkspace() async throws {
+        let (first, _) = try await launchedWindow()
+        await quit(first)
+        let early = try await startSleeper()
+
+        let (second, restored) = try await relaunch()
+        await eventually("the terminal in Recovered") { self.recoveredTabs(in: restored).count == 1 }
+        await eventually("the layout to name the terminal") {
+            let named = try await self.storedLayout()?.workspaces.flatMap { $0.tabs.flatMap(\.terminals) }
+            return named?.compactMap(\.terminal).contains(early.address) == true
+        }
+        await quit(second)
+        let late = try await startSleeper()
+
+        let (third, again) = try await relaunch()
+        await eventually("both terminals in Recovered") { self.recoveredTabs(in: again).count == 2 }
+        XCTAssertEqual(again.workspaceNamesForTesting.filter { $0 == "Recovered" }.count, 1)
+        await eventually("both terminals showing") {
+            let surfaces = self.recoveredTabs(in: again).flatMap(\.allSurfaces)
+            return Set(surfaces.compactMap { third.terminalServer?.address(of: $0) }) == [early.address, late.address]
+        }
+    }
+
     private func relaunchWithAScratchCommandRunning() async throws -> (AppDelegate, WindowController, String) {
         let first = try launch(server)
         await eventually("the launch window") { !first.windowsForTesting.isEmpty }
