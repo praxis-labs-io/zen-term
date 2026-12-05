@@ -7,20 +7,27 @@ enum ServerIdentity {
         flavor == "app" ? nil : flavor
     }
 
-    // A bare build sits somewhere under the worktree's `.build`, whose depth depends on the SwiftPM version.
     static func executable(bundleURL: URL, executable: URL) -> URL {
         if bundleURL.pathExtension == "app" {
             return bundleURL.appendingPathComponent(
                 "Contents/Library/LoginItems/ZenTerm Server.app/Contents/MacOS/zenterm-server")
         }
-        let binary = executable.resolvingSymlinksInPath()
-        let components = binary.pathComponents
         let root =
-            components.lastIndex(of: ".build").map {
-                URL(fileURLWithPath: NSString.path(withComponents: Array(components[..<$0])))
-            } ?? binary.deletingLastPathComponent()
+            worktree(bundleURL: bundleURL, executable: executable)
+            ?? executable.resolvingSymlinksInPath().deletingLastPathComponent()
         return root.appendingPathComponent("Server/zenterm-server")
     }
+
+    // A bare build sits somewhere under the worktree's `.build`, whose depth depends on the SwiftPM version.
+    static func worktree(bundleURL: URL, executable: URL) -> URL? {
+        guard bundleURL.pathExtension != "app" else { return nil }
+        let components = executable.resolvingSymlinksInPath().pathComponents
+        return components.lastIndex(of: ".build").map {
+            URL(fileURLWithPath: NSString.path(withComponents: Array(components[..<$0])))
+        }
+    }
+
+    static var build: URL { Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]) }
 
     // zen-server has no command that names a session's state folder, so this repeats its layout; a test pins it.
     static func stateFolder(of session: String?, environment: [String: String]) -> URL {
@@ -36,9 +43,7 @@ enum ServerIdentity {
     @MainActor
     static func current() -> TerminalServer {
         TerminalServer(
-            executable: executable(
-                bundleURL: Bundle.main.bundleURL,
-                executable: Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])),
+            executable: executable(bundleURL: Bundle.main.bundleURL, executable: build),
             session: session(flavor: SocketFlavor.current))
     }
 }

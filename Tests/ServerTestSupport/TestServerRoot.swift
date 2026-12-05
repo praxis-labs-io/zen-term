@@ -18,6 +18,9 @@ public final class TestServerRoot {
     static let ownerFile = "owner"
     private static let sweep: Void = sweepAbandoned(in: parent)
 
+    /// Past every reconnect a still-open connection makes after a stop, and the core it would start, in nanoseconds.
+    public static let restartWindow: UInt64 = 3_000_000_000
+
     public let url: URL
     public let endpoint: ServerEndpoint
     // A connection left open when the server stops starts it again, so `end` closes every one made here.

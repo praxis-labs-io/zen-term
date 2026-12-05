@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             terminalServer?.onAddressesChanged = { [weak self] in self?.layoutRecorder?.layoutChanged() }
         }
     }
+    private var flavorInstances: FlavorInstances?
     // Made once the launch has restored the last layout, so its first write never replaces one not yet read.
     private var layoutRecorder: LayoutRecorder?
     // The quit write never holds the quit longer than this.
@@ -89,7 +90,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainMenu.install()
 
         AppConfig.loadAtLaunch()
-        if GeneralConfig.current.sessionPersistence { terminalServer = ServerIdentity.current() }
+        if GeneralConfig.current.sessionPersistence {
+            terminalServer = ServerIdentity.current()
+            flavorInstances = FlavorInstances.forCurrentFlavor()
+        }
         MotionConfig.apply(GeneralConfig.current.reduceMotion)
         hostProbe.start(hosts: GeneralConfig.current.sshHostAliases)
         SSHSocketSweep.start()
@@ -641,18 +645,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let kept = WorktreeServerSessions.serverKeptByQuit(
+            terminalServer, build: ServerIdentity.build, bundleURL: Bundle.main.bundleURL,
+            session: ServerIdentity.session(flavor: SocketFlavor.current),
+            isOnlyInstance: flavorInstances?.isOnlyInstance ?? false)
         guard let key = controlTarget() else {
             let written = finishLayout()
             worktreeRemovals.whenIdle {
                 self.drainSessionSweeps {
-                    written.notify(queue: .main) { NSApp.reply(toApplicationShouldTerminate: true) }
+                    written.notify(queue: .main) { self.replyToQuit(mayEndSession: kept == nil) }
                 }
             }
             return .terminateLater
         }
-        guard windows.contains(where: { $0.quitWouldStopWork(outside: terminalServer) }) else {
+        guard windows.contains(where: { $0.quitWouldStopWork(outside: kept) }) else {
             tearDownAllWindows {
-                self.worktreeRemovals.whenIdle { NSApp.reply(toApplicationShouldTerminate: true) }
+                self.worktreeRemovals.whenIdle { self.replyToQuit(mayEndSession: kept == nil) }
             }
             return .terminateLater
         }
@@ -660,7 +668,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quitConfirmPending = true
         let tabCount = windows.reduce(0) { $0 + $1.tabCount }
         let prompt =
-            terminalServer == nil
+            kept == nil
             ? CloseWarning.quit(
                 tabCount: tabCount, windowCount: windows.count, naming: windows.count == 1 ? quitNames(in: key) : [])
             : CloseWarning.quitKeepingServerPanes
@@ -674,7 +682,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 self.quitConfirmPending = false
                 self.tearDownAllWindows {
-                    self.worktreeRemovals.whenIdle { NSApp.reply(toApplicationShouldTerminate: true) }
+                    self.worktreeRemovals.whenIdle { self.replyToQuit(mayEndSession: kept == nil) }
                 }
             },
             onCancel: { [weak self] in
@@ -682,6 +690,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSApp.reply(toApplicationShouldTerminate: false)
             })
         return .terminateLater
+    }
+
+    // A session quit did not ask about stays running, even if its worktree went while quit waited.
+    private func replyToQuit(mayEndSession: Bool) {
+        guard mayEndSession, let terminalServer else { return NSApp.reply(toApplicationShouldTerminate: true) }
+        Task {
+            await WorktreeServerSessions.endIfWorktreeGone(
+                terminalServer, build: ServerIdentity.build, bundleURL: Bundle.main.bundleURL,
+                session: ServerIdentity.session(flavor: SocketFlavor.current),
+                environment: WorktreeServerSessions.environment)
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
     }
 
     private func quitNames(in window: WindowController) -> [String] {

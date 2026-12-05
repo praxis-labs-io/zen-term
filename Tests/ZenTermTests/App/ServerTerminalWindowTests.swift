@@ -159,6 +159,33 @@ final class ServerTerminalWindowTests: WindowTestCase {
         XCTAssertFalse(c.quitWouldStopWork(outside: server), "quit would ask about a pane it keeps running")
     }
 
+    func test_aBuildWhoseWorktreeIsGone_countsItsServerPanesAsWorkOnQuit() async throws {
+        let c = window()
+        let surface = try XCTUnwrap(c.anyTerminalSurface)
+        await eventually("the shell's foreground") {
+            surface.foregroundProcessGroupID.map { ForegroundGroup.isShell($0) } ?? false
+        }
+        surface.paste("sleep 100")
+        surface.submit()
+        await eventually("sleep in the foreground") { surface.isBusy }
+        let worktree = root.scratch.appendingPathComponent("wt")
+        try FileManager.default.createDirectory(at: worktree, withIntermediateDirectories: true)
+        let build = worktree.appendingPathComponent(".build/arm64-apple-macosx/debug/ZenTerm")
+        let session = WorktreeServerSessions.session(of: build)
+        func kept(isOnlyInstance: Bool = true) -> TerminalServer? {
+            WorktreeServerSessions.serverKeptByQuit(
+                server, build: build, bundleURL: build.deletingLastPathComponent(), session: session,
+                isOnlyInstance: isOnlyInstance)
+        }
+
+        XCTAssertFalse(c.quitWouldStopWork(outside: kept()), "quit asked about a pane its worktree's session keeps")
+        try FileManager.default.removeItem(at: worktree)
+        XCTAssertTrue(c.quitWouldStopWork(outside: kept()), "quit would end a busy server pane without asking")
+        XCTAssertFalse(
+            c.quitWouldStopWork(outside: kept(isOnlyInstance: false)),
+            "quit counted a pane whose session another instance of the build keeps")
+    }
+
     func test_aPromptDrawnBeforeThePaneFirstResizes_staysOnScreen() async throws {
         var general = GeneralConfig.current
         general.shell = "/bin/sh"
