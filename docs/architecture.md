@@ -125,6 +125,9 @@ its query replies, its resizes with the cell size in pixels, and its focus chang
 separate host callbacks on the IO thread. Every write the stream handler or a report makes is
 a reply, as are the surface's title report and clipboard answers. On this backend termio sends
 no in-band focus report. `GhosttySurface.startExternal` starts a surface on it.
+`ghostty-reflow-prompt-start.patch` keeps a wrapped prompt's start mark on its first row
+through a reflow: a wrap continuation joined onto that row leaves its mark alone, and a row
+split off mid-line is a prompt continuation, never a second start.
 
 **Never call `Bundle.module` in shippable code.** In a real `.app` it checks the
 bundle root and a build-machine path, then `fatalError`s, so it works on the build
