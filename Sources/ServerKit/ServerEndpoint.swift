@@ -34,7 +34,8 @@ public struct ServerEndpoint: Sendable, Equatable {
     }
 
     func status(onLaunch: ((Process) -> Void)?) throws -> ServerStatus {
-        try Self.decodeStatus(try run(["server", "status", "--json"], onLaunch: onLaunch), command: "server status")
+        let printed = try run(["server", "status", "--json"], within: Self.queryTimeout, onLaunch: onLaunch)
+        return try Self.decodeStatus(printed, command: "server status")
     }
 
     /// Replaces the session's core with one started from this executable and returns the new core. Programs keep
@@ -50,7 +51,7 @@ public struct ServerEndpoint: Sendable, Equatable {
     /// The version of the server this executable starts. Blocks the calling thread.
     /// Throws `commandFailed` when `hc --version` cannot run or prints no version.
     public func bundledVersion() throws -> String {
-        let printed = String(decoding: try run(["--version"]), as: UTF8.self)
+        let printed = String(decoding: try run(["--version"], within: Self.queryTimeout), as: UTF8.self)
         guard let version = printed.split(whereSeparator: \.isWhitespace).last else {
             throw ServerError.commandFailed(command: "--version", detail: "it printed no version")
         }
@@ -69,13 +70,14 @@ public struct ServerEndpoint: Sendable, Equatable {
     /// What a diagnostics export says about the session's server: `ServerStatus.report`, or why it gave none.
     /// Starts the server when none runs, so a core up for 0 s was not running before. Blocks the calling thread.
     public func statusReport(executableOf: (Int32) -> String? = ServerSkew.executable(of:)) -> String {
+        let status: ServerStatus
         do {
-            let status = try status()
-            return status.report(
-                skew: try skew(of: status, executableOf: executableOf), executable: executableOf(status.pid))
+            status = try self.status()
         } catch {
             return "- Server: not reachable: \(error.localizedDescription)"
         }
+        let comparison = Result { try skew(of: status, executableOf: executableOf) }
+        return status.report(comparison: comparison, executable: executableOf(status.pid))
     }
 
     private static func decodeStatus(_ printed: Data, command: String) throws -> ServerStatus {
@@ -89,7 +91,13 @@ public struct ServerEndpoint: Sendable, Equatable {
     // zen-server waits 30 seconds for a core to exit, so a command still running past this is stuck.
     static let commandTimeout: TimeInterval = 60
 
-    private func run(_ arguments: [String], onLaunch: ((Process) -> Void)? = nil) throws -> Data {
+    // `hc` waits on a core that accepts and never answers for as long as it is let, and every pane waits behind it.
+    static let queryTimeout: TimeInterval = 5
+
+    private func run(
+        _ arguments: [String], within timeout: TimeInterval = ServerEndpoint.commandTimeout,
+        onLaunch: ((Process) -> Void)? = nil
+    ) throws -> Data {
         let command = arguments.joined(separator: " ")
         let process = Process()
         process.executableURL = executable
@@ -109,7 +117,7 @@ public struct ServerEndpoint: Sendable, Equatable {
         }
         onLaunch?(process)
         let deadline = DispatchWorkItem { if process.isRunning { process.terminate() } }
-        DispatchQueue.global().asyncAfter(deadline: .now() + Self.commandTimeout, execute: deadline)
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: deadline)
         defer { deadline.cancel() }
         var detail = Data()
         let reading = DispatchGroup()

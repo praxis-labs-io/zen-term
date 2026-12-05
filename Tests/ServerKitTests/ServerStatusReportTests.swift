@@ -10,7 +10,7 @@ final class ServerStatusReportTests: XCTestCase {
 
     func test_aCoreRunningTheBundledServer_saysSo() throws {
         XCTAssertEqual(
-            try status().report(skew: nil, executable: "/a/zenterm-server"),
+            try status().report(comparison: .success(nil), executable: "/a/zenterm-server"),
             """
             - Server: running, version 1.2.3, core pid 41, up 65 s
             - Core executable: /a/zenterm-server (the bundled server)
@@ -23,7 +23,7 @@ final class ServerStatusReportTests: XCTestCase {
         let holders =
             #"[{"pid":7,"instance":"a","current":true,"terminals":1},{"pid":9,"instance":"b","current":false,"terminals":1}]"#
         let report = try status(holders).report(
-            skew: .executable(running: nil, bundled: "/b/zenterm-server"), executable: nil)
+            comparison: .success(.executable(running: nil, bundled: "/b/zenterm-server")), executable: nil)
 
         XCTAssertEqual(
             report,
@@ -39,10 +39,18 @@ final class ServerStatusReportTests: XCTestCase {
 
     func test_aCoreOfAnotherVersion_namesTheBundledVersion() throws {
         let report = try status().report(
-            skew: .version(running: "1.2.3", bundled: "1.3.0"), executable: "/a/zenterm-server")
+            comparison: .success(.version(running: "1.2.3", bundled: "1.3.0")), executable: "/a/zenterm-server")
 
         XCTAssertTrue(
             report.contains("/a/zenterm-server (not the bundled server, which is version 1.3.0)"), report)
+    }
+
+    func test_aCoreThatCouldNotBeCompared_keepsItsStatusLines() throws {
+        let failure = ServerError.commandFailed(command: "--version", detail: "it printed no version")
+        let report = try status().report(comparison: .failure(failure), executable: "/a/zenterm-server")
+
+        XCTAssertTrue(report.hasPrefix("- Server: running, version 1.2.3, core pid 41, up 65 s\n"), report)
+        XCTAssertTrue(report.contains("(not compared with the bundled server: zen-server's --version failed:"), report)
     }
 
     func test_aServerThatCannotBeAsked_saysWhy() {

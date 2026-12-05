@@ -58,7 +58,8 @@ apart from the installed app:
 1. Launch the last release's build and leave a program running in a pane.
 2. Quit it, replace it with the new build and launch.
 3. The pane shows the same program, still running, and the log holds
-   `restarted onto the bundled server` with the generation refusal as its reason.
+   `restarted onto the bundled server`. Its reason is the version or the executable, since that
+   check runs before the hello. The generation refusal is the reason only when both match.
 4. No pane fell back to running directly: the log holds no `running the pane directly`.
 
 ## The app declares microphone access

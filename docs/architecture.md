@@ -143,7 +143,9 @@ together never interleave. Export Diagnostics (`DiagnosticsBundleBuilder`) and R
 Issue (`ReportIssueOverlay`) share `SystemReport`, and never carry the environment or
 config. The bundle adds the app's server session's `core.log`, `holder.log` and a
 `terminals.json` cut to the record fields `DiagnosticsBundleBuilder` lists, so no command
-line, folder, environment or typed input leaves the machine.
+line, folder, environment or typed input leaves the machine. With the server in use it also
+adds `status.txt`, `ServerEndpoint.statusReport`: the core's version, pid and executable path,
+whether that is the bundled server, the live terminal count and each holder.
 
 ## The backend
 
@@ -1279,8 +1281,7 @@ terminals, never the protocol.
   what a real surface's shell receives.
 - **`TerminalServer` (TerminalKit) is the app's one connection.** `AppDelegate` makes it at
   launch unless `session-persistence` is off, and never re-reads the key: off, no server
-  object exists and every surface starts directly. The key defaults to on and has no Settings
-  row. Nothing registers a login item: the first `hc` call of a launch starts the session's
+  object exists and every surface starts directly. The key has no Settings row. Nothing registers a login item: the first `hc` call of a launch starts the session's
   server when none runs.
 - **A launch restarts a server that is not the bundled one.** `ServerConnection.connect`
   first runs `hc server status` and compares the running core with `ServerEndpoint.executable`:
@@ -1290,7 +1291,9 @@ terminals, never the protocol.
   from the one still running out of the replaced bundle. On a difference it runs
   `hc server restart`, which starts a core from the bundled executable while each holder
   keeps its programs running. A hello refused with `unsupported_generation` restarts the same
-  way and connects again. One connection restarts at most once, so a core whose path cannot
+  way and connects again, but only before the connection's first link: later, another app's
+  launch moved the server, and restarting back would end that app's panes. One connection
+  restarts at most once, so a core whose path cannot
   be read costs one restart per launch. A file renamed over the running executable's own path
   reads as unchanged. Two app copies at different paths that share a session restart its core
   on each one's launch. A reconnect never restarts.

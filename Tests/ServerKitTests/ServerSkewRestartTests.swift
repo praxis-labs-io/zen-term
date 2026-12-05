@@ -95,6 +95,8 @@ final class ServerRestartLimitTests: XCTestCase {
 
     private static let refusal =
         #"echo '{"jsonrpc":"2.0","id":0,"error":{"code":-32000,"message":"protocol generation 1 not supported","data":{"kind":"unsupported_generation","hint":"this core speaks generation 2"}}}'"#
+    private static let helloThenDrop =
+        #"echo '{"jsonrpc":"2.0","id":0,"result":{"generation":1,"framed":true}}'; sleep 0.3"#
     private static let hello = #"echo '{"jsonrpc":"2.0","id":0,"result":{"generation":1,"framed":true}}'; exec cat"#
 
     func test_aCoreWhoseExecutableCannotBeRead_isRestartedOncePerLaunch() async throws {
@@ -128,6 +130,45 @@ final class ServerRestartLimitTests: XCTestCase {
         try await connection.connect()
 
         XCTAssertEqual(restartCount, 1)
+    }
+
+    func test_twoConnectsRefusedForTheirGenerationAtOnce_bothSucceedAfterOneRestart() async throws {
+        let endpoint = try fakeServer(
+            connect: "if [ -f \"\(restarts.path)\" ]; then \(Self.hello); else \(Self.refusal); fi")
+        let bundled = endpoint.executable.path
+        let connection = ServerConnection(endpoint: endpoint, generation: 1, executableOf: { _ in bundled })
+        defer { connection.close() }
+
+        async let first: Void = connection.connect()
+        async let second: Void = connection.connect()
+        _ = try await (first, second)
+
+        XCTAssertEqual(restartCount, 1)
+    }
+
+    func test_aCoreThatMovesToAnotherGenerationAfterTheFirstLink_isLeftRunning() async throws {
+        let linked = folder.appendingPathComponent("linked").path
+        let firstLink = "touch \"\(linked)\"; \(Self.helloThenDrop)"
+        let endpoint = try fakeServer(connect: "if [ -f \"\(linked)\" ]; then \(Self.refusal); else \(firstLink); fi")
+        let bundled = endpoint.executable.path
+        let connection = ServerConnection(
+            endpoint: endpoint, generation: 1, reconnectDelays: [0.05], executableOf: { _ in bundled })
+        defer { connection.close() }
+        try await connection.connect()
+
+        var refusal: ServerError?
+        let deadline = Date().addingTimeInterval(10)
+        while refusal == nil, Date() < deadline {
+            do {
+                try await connection.connect()
+            } catch {
+                refusal = error as? ServerError
+            }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+
+        XCTAssertEqual(refusal, .unsupportedGeneration(app: 1, server: 2))
+        XCTAssertEqual(restartCount, 0, "a running app restarted the server another launch had moved")
     }
 
     func test_aCoreStillOfAnotherGenerationAfterItsRestart_failsWithoutRestartingAgain() async throws {

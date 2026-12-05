@@ -34,9 +34,11 @@ public final class ServerConnection: @unchecked Sendable {
     private var linkEndWaiters: [CheckedContinuation<Bool, Never>] = []
     private let executableOf: @Sendable (Int32) -> String?
     private var command: Process?
-    // Both are touched only on `opens`.
+    // The three below are touched only on `opens`.
     private var hasCheckedSkew = false
     private var hasRestarted = false
+    private var hasRestartedCore = false
+    private var hasConnected = false
 
     public convenience init(endpoint: ServerEndpoint) {
         self.init(endpoint: endpoint, generation: Self.generation)
@@ -56,20 +58,30 @@ public final class ServerConnection: @unchecked Sendable {
         close()
     }
 
-    /// Starts the server's session if it is not running and says hello; does nothing while connected. The first
-    /// call restarts a running server that is not the one `endpoint.executable` starts, and a server of another
-    /// protocol generation, at most once between them. Throws `unsupportedGeneration` for a server this app still
-    /// cannot speak to, and `launchFailed` when `hc connect` ends or gives no hello within `ServerLink.helloTimeout`.
+    /// Says hello, starting the session's server if none runs and restarting one that is not `endpoint.executable`'s
+    /// or speaks another generation; does nothing while connected. Throws `unsupportedGeneration` for a server it
+    /// still cannot speak to, and `launchFailed` when `hc connect` ends or gives no hello in `ServerLink.helloTimeout`.
     public func connect() async throws {
-        if lock.withLock({ link != nil }) { return }
+        let (connected, failure) = lock.withLock { (link != nil, failure) }
+        if let failure { throw failure }
+        if connected { return }
         await onOpens { self.restartIfSkewed() }
         do {
             _ = try install(try await openLink())
         } catch let error as ServerError {
             guard case .unsupportedGeneration = error else { throw error }
-            guard await onOpens({ self.restartOnce(because: error.localizedDescription) }) else { throw error }
+            let restarted = await onOpens { self.restartForGeneration(because: error.localizedDescription) }
+            guard restarted else { throw error }
+            if lock.withLock({ link != nil }) { return }
             _ = try install(try await openLink())
         }
+    }
+
+    // Another launch's restart can put this app's generation out of reach later, and restarting back would end that app's panes.
+    private func restartForGeneration(because reason: String) -> Bool {
+        guard !lock.withLock({ hasConnected }) else { return false }
+        restartOnce(because: reason)
+        return hasRestartedCore
     }
 
     private func onOpens<Result: Sendable>(_ work: @escaping @Sendable () -> Result) async -> Result {
@@ -91,20 +103,19 @@ public final class ServerConnection: @unchecked Sendable {
         }
     }
 
-    @discardableResult
-    private func restartOnce(because reason: String) -> Bool {
-        guard !hasRestarted, !lock.withLock({ isClosed }) else { return false }
+    private func restartOnce(because reason: String) {
+        guard !hasRestarted, !lock.withLock({ isClosed }) else { return }
         hasRestarted = true
         do {
             let core = try endpoint.restart(onLaunch: holdCommand)
+            hasRestartedCore = true
             Log.info(
                 "server session \(sessionName) restarted onto the bundled server, core pid \(core.pid): \(reason)",
                 category: .server)
-            return true
         } catch {
+            guard !lock.withLock({ isClosed }) else { return }
             Log.error(
                 "server session \(sessionName) did not restart: \(error.localizedDescription)", category: .server)
-            return false
         }
     }
 
@@ -412,6 +423,7 @@ public final class ServerConnection: @unchecked Sendable {
             guard !isClosed else { throw ServerError.closed }
             if let existing = self.link { return existing }
             self.link = link
+            hasConnected = true
             return nil
         }
         if let current {

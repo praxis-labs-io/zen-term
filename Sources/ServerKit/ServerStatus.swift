@@ -25,12 +25,13 @@ public struct ServerStatus: Decodable, Equatable, Sendable {
 
 extension ServerStatus {
     /// The lines a diagnostics export carries: the core, whether it is the bundled server, and each holder.
-    public func report(skew: ServerSkew?, executable: String?) -> String {
+    public func report(comparison: Result<ServerSkew?, Error>, executable: String?) -> String {
         let source =
-            switch skew {
-            case nil: "the bundled server"
-            case .version(_, let bundled): "not the bundled server, which is version \(bundled)"
-            case .executable(_, let bundled): "not the bundled server at \(bundled)"
+            switch comparison {
+            case .success(nil): "the bundled server"
+            case .success(.version(_, let bundled)): "not the bundled server, which is version \(bundled)"
+            case .success(.executable(_, let bundled)): "not the bundled server at \(bundled)"
+            case .failure(let error): "not compared with the bundled server: \(error.localizedDescription)"
             }
         let holderLines = holders.map { holder in
             let role = holder.current ? "current" : "draining"
