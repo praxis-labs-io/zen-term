@@ -428,8 +428,6 @@ final class ToastPile: NSView {
 
         required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-        var recessionForTesting: CGFloat { veil.layer?.backgroundColor?.alpha ?? 0 }
-
         func reapplyTheme() {
             CardChrome.reapplyTheme(to: self, tier: .float)
             veil.layer?.backgroundColor =
