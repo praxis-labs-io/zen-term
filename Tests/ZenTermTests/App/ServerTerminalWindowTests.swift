@@ -412,6 +412,33 @@ final class ServerTerminalWindowTests: WindowTestCase {
             "the relaunch split the wide line: \(rowTexts(shown))")
     }
 
+    func test_aLineWiderThanItsPane_staysOneLineAfterARelaunch_besideARightPrompt() async throws {
+        let long = "zen-" + String(repeating: "0123456789", count: 40)
+        try Data("PS1='%# '\nRPROMPT='right'\n".utf8).write(to: zshConfig.appendingPathComponent(".zshrc"))
+        let first = try launch(server)
+        await eventually("the launch window") { !first.windowsForTesting.isEmpty }
+        let c = try XCTUnwrap(first.windowsForTesting.first)
+        let surface = try XCTUnwrap(c.anyTerminalSurface)
+        await eventually("the shell's prompt") { self.promptRows(surface) >= 1 && !surface.isBusy }
+        surface.paste("printf '%s\\n' \(long)")
+        surface.submit()
+        await eventually("the long line") { surface.text(lastLines: 40)?.contains(long) == true }
+        await eventually("the next prompt") { self.promptRows(surface) >= 2 && !surface.isBusy }
+        XCTAssertTrue(lines(surface).contains(long), "the long line was split before the relaunch")
+        await awaitAddresses(c)
+        await quit(first)
+
+        let (_, restored) = try await relaunch()
+        let shown = try XCTUnwrap(restored.anyTerminalSurface)
+        await eventually("the reattached long line") { self.lines(shown).contains(long) }
+
+        XCTAssertTrue(lines(shown).contains(long), "the relaunch hard-wrapped the long line: \(lines(shown))")
+    }
+
+    private func lines(_ surface: TerminalSurface) -> [String] {
+        (surface.text(lastLines: 40) ?? "").split(separator: "\n").map(String.init)
+    }
+
     func test_aShellAtItsPromptReattaches_withItsPromptRowsMarked_andReadsIdle() async throws {
         try Data("PS1='\(Self.wideText) %# '\n".utf8).write(to: zshConfig.appendingPathComponent(".zshrc"))
         let first = try launch(server)
