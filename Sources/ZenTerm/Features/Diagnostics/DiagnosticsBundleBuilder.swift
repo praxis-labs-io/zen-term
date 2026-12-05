@@ -4,6 +4,7 @@ struct DiagnosticsBundleBuilder {
     let report: SystemReport
     let logFiles: [URL]
     var serverState: URL?
+    var serverStatus: String?
 
     private static let serverLogs = ["core.log", "core.log.1", "holder.log", "holder.log.1"]
 
@@ -16,8 +17,13 @@ struct DiagnosticsBundleBuilder {
         for log in logFiles {
             try? fileManager.copyItem(at: log, to: directory.appendingPathComponent(log.lastPathComponent))
         }
+        let server = directory.appendingPathComponent("zen-server")
         if let serverState, fileManager.fileExists(atPath: serverState.path) {
-            stageServer(from: serverState, into: directory.appendingPathComponent("zen-server"))
+            stageServer(from: serverState, into: server)
+        }
+        if let serverStatus {
+            try? fileManager.createDirectory(at: server, withIntermediateDirectories: true)
+            try? Data(serverStatus.utf8).write(to: server.appendingPathComponent("status.txt"))
         }
     }
 

@@ -44,6 +44,10 @@ final class ServerSkewRestartTests: ServerTestCase {
         let second = try await launch(from: copy)
         XCTAssertNotEqual(second.pid, first.pid, "a core running another executable was left running")
         XCTAssertTrue(try coreRuns(second, from: copy), "the restart did not start the launching copy's server")
+        XCTAssertEqual(second.holders.filter { !$0.current }.map(\.terminals), [1], "no holder drains the program")
+        let report = endpoint.statusReport()
+        XCTAssertTrue(report.contains("(not the bundled server at \(endpoint.executable.path))"), report)
+        XCTAssertTrue(report.contains(": draining, 1 live terminals"), report)
 
         let third = try await launch(from: endpoint)
         XCTAssertNotEqual(third.pid, second.pid, "the first copy's launch left the second copy's core running")

@@ -22,3 +22,27 @@ public struct ServerStatus: Decodable, Equatable, Sendable {
         case uptimeMilliseconds = "uptime_ms"
     }
 }
+
+extension ServerStatus {
+    /// The lines a diagnostics export carries: the core, whether it is the bundled server, and each holder.
+    public func report(skew: ServerSkew?, executable: String?) -> String {
+        let source =
+            switch skew {
+            case nil: "the bundled server"
+            case .version(_, let bundled): "not the bundled server, which is version \(bundled)"
+            case .executable(_, let bundled): "not the bundled server at \(bundled)"
+            }
+        let holderLines = holders.map { holder in
+            let role = holder.current ? "current" : "draining"
+            return "  - pid \(holder.pid): \(role), \(holder.terminals) live terminals"
+        }
+        let lines =
+            [
+                "- Server: running, version \(version), core pid \(pid), up \(uptimeMilliseconds / 1000) s",
+                "- Core executable: \(executable ?? "gone or unreadable") (\(source))",
+                "- Live terminals: \(live)",
+                "- Holders: \(holders.count)",
+            ] + holderLines
+        return lines.joined(separator: "\n")
+    }
+}

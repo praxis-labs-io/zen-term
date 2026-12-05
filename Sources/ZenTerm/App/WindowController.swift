@@ -109,12 +109,19 @@ final class WindowController: NSObject {
         panel.canCreateDirectories = true
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let destination = panel.url, let self else { return }
+            let servesPanes = self.terminalServer != nil
             DispatchQueue.global(qos: .userInitiated).async {
+                let session = ServerIdentity.session(flavor: SocketFlavor.current)
                 let builder = DiagnosticsBundleBuilder(
                     report: .current(), logFiles: Log.fileSink?.fileURLs ?? [],
                     serverState: ServerIdentity.stateFolder(
-                        of: ServerIdentity.session(flavor: SocketFlavor.current),
-                        environment: ProcessInfo.processInfo.environment))
+                        of: session, environment: ProcessInfo.processInfo.environment),
+                    serverStatus: servesPanes
+                        ? TerminalServer.statusReport(
+                            executable: ServerIdentity.executable(
+                                bundleURL: Bundle.main.bundleURL, executable: ServerIdentity.build),
+                            session: session, environment: [:])
+                        : nil)
                 do {
                     try builder.build(to: destination)
                     Log.info("diagnostics exported to \(destination.lastPathComponent)", category: .app)

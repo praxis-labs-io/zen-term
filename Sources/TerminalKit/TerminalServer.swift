@@ -189,6 +189,14 @@ public final class TerminalServer {
         try ServerEndpoint(executable: executable, session: session, environment: environment).stop()
     }
 
+    /// What a diagnostics export says about `session`'s server, as `ServerEndpoint.statusReport` gives it.
+    /// Blocks the calling thread.
+    public nonisolated static func statusReport(executable: URL, session: String?, environment: [String: String])
+        -> String
+    {
+        ServerEndpoint(executable: executable, session: session, environment: environment).statusReport()
+    }
+
     static func request(for config: TerminalSurfaceConfig, labels: [String: String], inherited: [String: String])
         -> TerminalRunRequest?
     {
