@@ -26,13 +26,16 @@ fingerprint() {
     case "$1" in
         ghosttykit)
             shopt -s nullglob
-            local inputs=("bin/build-ghosttykit" patches/ghostty-*.patch)
+            local inputs=("bin/build-ghosttykit" bin/lib/ghostty-patches.sh patches/ghostty-*.patch)
             shopt -u nullglob
             printf 'ghostty %s\ninputs %s\n' "$(git rev-parse HEAD:vendor/ghostty)" "$(digest "${inputs[@]}")"
             ;;
         zenterm-server)
+            shopt -s nullglob
+            local inputs=(bin/build-zenterm-server mise.toml bin/lib/ghostty-patches.sh patches/ghostty-*.patch)
+            shopt -u nullglob
             printf 'zen-server %s\nghostty %s\ninputs %s\n' "$(git rev-parse HEAD:vendor/zen-server)" \
-                "$(git rev-parse HEAD:vendor/ghostty)" "$(digest bin/build-zenterm-server mise.toml)"
+                "$(git rev-parse HEAD:vendor/ghostty)" "$(digest "${inputs[@]}")"
             ;;
     esac
 }

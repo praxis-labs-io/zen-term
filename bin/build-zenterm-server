@@ -15,7 +15,7 @@ PIN="$(git rev-parse HEAD:vendor/zen-server)"
 echo "▸ checking out zen-server $PIN"
 git submodule update --init vendor/zen-server
 
-# The server's libghostty-vt has to parse output the way the app's libghostty renders it.
+# The server's libghostty-vt has to parse output the way the app's libghostty renders it, so it carries the same patches.
 APP_GHOSTTY="$(git rev-parse HEAD:vendor/ghostty)"
 SERVER_GHOSTTY="$(git -C "$SERVER_SRC" rev-parse HEAD:vendor/ghostty)"
 if [[ "$SERVER_GHOSTTY" != "$APP_GHOSTTY" ]]; then
@@ -25,6 +25,8 @@ if [[ "$SERVER_GHOSTTY" != "$APP_GHOSTTY" ]]; then
 fi
 
 git -C "$SERVER_SRC" submodule update --init --recommend-shallow vendor/ghostty
+source "$ROOT/bin/lib/ghostty-patches.sh"
+apply_ghostty_patches "$SERVER_SRC/vendor/ghostty"
 
 # A fresh worktree's mise.toml is untrusted until someone runs mise trust on it; this script trusts only its own.
 export MISE_TRUSTED_CONFIG_PATHS="$ROOT/mise.toml"
