@@ -276,5 +276,4 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
 
     var titleForTesting: String { titleLabel.stringValue }
     var progressBarForTesting: UpdateProgressBar { progressBar }
-    var glyphTintForTesting: NSColor? { glyph.contentTintColor }
 }

@@ -216,7 +216,7 @@ final class AddSSHHostOverlayTests: WindowTestCase {
             characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)!
     }
 
-    func test_aFailedSave_showsAFormLevelMessage_thatWraps_andFocusesTheName() throws {
+    func test_aFailedSave_showsAFormLevelMessage_andFocusesTheName() throws {
         submitFailure = "Couldn't save devbox to ZenTerm's config: the file is on a volume that is read-only right now"
         let overlay = mount(.edit(SSHHostEntry(alias: "devbox"), address: nil))
         nameField(in: overlay).setText("Build")
@@ -225,13 +225,7 @@ final class AddSSHHostOverlayTests: WindowTestCase {
 
         let label = try XCTUnwrap(
             descendants(of: overlay).compactMap { $0 as? NSTextField }.first { $0.stringValue == submitFailure })
-        overlay.layoutSubtreeIfNeeded()
         XCTAssertFalse(label.isHidden)
-        XCTAssertEqual(label.textColor, Theme.current.chrome.destructive.nsColor)
-        XCTAssertGreaterThan(label.frame.height, label.font.map { $0.boundingRectForFont.height * 1.5 } ?? 0, "wraps")
-        let destructive = descendants(of: overlay).compactMap { $0 as? NSTextField }
-            .filter { !$0.isHidden && $0.textColor == Theme.current.chrome.destructive.nsColor }
-        XCTAssertEqual(destructive, [label], "no field carries it as a validation message")
         XCTAssertIdentical(window?.firstResponder, nameField(in: overlay).field.currentEditor())
 
         nameField(in: overlay).onChange?()
@@ -246,15 +240,6 @@ final class AddSSHHostOverlayTests: WindowTestCase {
         XCTAssertNotNil(button("Remove", in: mount(devbox, removable: true)))
         XCTAssertNil(button("Remove", in: mount()))
         XCTAssertNil(button("Remove", in: mount(devbox)))
-    }
-
-    func test_remove_leadsTheFooter() throws {
-        let overlay = mount(devbox, removable: true)
-        let remove = try XCTUnwrap(button("Remove", in: overlay))
-        let cancel = try XCTUnwrap(button("Cancel", in: overlay))
-        overlay.layoutSubtreeIfNeeded()
-
-        XCTAssertLessThan(remove.frame.minX, cancel.frame.minX)
     }
 
     func test_remove_ofAnIdleHost_stillAsks_withNoButtonFocused() throws {

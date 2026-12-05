@@ -457,18 +457,14 @@ final class HostConnectView: NSView, ThemeReapplying {
 
     var nameForTesting: String { nameLine.stringValue }
     var nameFieldForTesting: NSTextField { nameLine }
-    var addressFieldForTesting: NSTextField { addressLine }
     var statusForTesting: String { statusWord.stringValue }
     var showsOnlineDotForTesting: Bool { !onlineDot.isHidden }
-    var onlineDotForTesting: StateDot { onlineDot }
     var destinationForTesting: String? { addressLine.isHidden ? nil : addressLine.stringValue }
     var emblemForTesting: HostEmblemView { emblem }
-    var detachedForTesting: [NSView] { stack.detachedViews }
     var panelForTesting: PanelHostView { panel }
     var actionButtonForTesting: AppButton {
         isFailed(shownOutcome) ? retryButton : isOffline ? connectAnywayButton : connectButton
     }
-    var statusColorForTesting: NSColor? { statusWord.textColor }
     var promptForTesting: String? { login?.question == nil ? nil : statusWord.stringValue }
     var messageLabelForTesting: BalancedLabel { statusWord }
     var fingerprintForTesting: String? { fingerprintLine.isHidden ? nil : fingerprintLine.stringValue }

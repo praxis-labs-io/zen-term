@@ -163,12 +163,5 @@ final class IconBadge: NSView, ThemeReapplying {
 
     var fillForTesting: CGColor? { layer?.backgroundColor }
     var shownProcessForTesting: ProcessIcon? { shown }
-    var edgeForTesting: CGColor? { (layer?.borderWidth ?? 0) > 0 ? layer?.borderColor : nil }
-    var hasSheenForTesting: Bool {
-        sheen.superview === self && sheenLayer.colors?.count == ChipSheen.colors(.chip).count
-    }
-    var sheenLitFromTopForTesting: Bool { sheenLayer.startPoint.y > sheenLayer.endPoint.y && !sheen.isFlipped }
-    var iconTintForTesting: NSColor? { icon.contentTintColor }
     var iconImageForTesting: NSImage? { icon.image }
-    var iconFrameForTesting: NSRect { icon.frame }
 }

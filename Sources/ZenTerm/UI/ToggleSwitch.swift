@@ -162,11 +162,6 @@ final class ToggleSwitch: ControlView, ThemeReapplying {
         Motion.ease(knob, keyPath: "position", to: NSValue(point: target))
     }
 
-    var knobCenterForTesting: CGPoint { knob.position }
-    var knobFillForTesting: CGColor? { knob.backgroundColor }
-    var trackFillForTesting: CGColor? { layer?.backgroundColor }
-    var isKnobSlidingForTesting: Bool { knob.animation(forKey: "motion.position") != nil }
-
     #if DEBUG
         func forceFocusForGallery() { setKeyboardFocus(true) }
         func forceHoverForGallery() { setHovered(true) }

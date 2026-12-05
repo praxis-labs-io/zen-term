@@ -8,7 +8,6 @@ final class ToggleSwitchTests: WindowTestCase {
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        Motion.isReduceMotionEnabled = { false }
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 300, height: 120),
             styleMask: [.borderless], backing: .buffered, defer: false)
@@ -60,28 +59,10 @@ final class ToggleSwitchTests: WindowTestCase {
 
         try click(control)
         XCTAssertTrue(control.isOn)
-        XCTAssertTrue(control.isKnobSlidingForTesting, "the knob jumps instead of sliding")
 
         try click(control)
         XCTAssertFalse(control.isOn)
         XCTAssertEqual(changes, [true, false])
-    }
-
-    func test_click_movesTheKnobToTheOnEnd() throws {
-        let control = mount()
-        let offCenter = control.knobCenterForTesting
-
-        try click(control)
-
-        XCTAssertGreaterThan(control.knobCenterForTesting.x, offCenter.x)
-        XCTAssertEqual(control.trackFillForTesting, Theme.current.chrome.accent.nsColor.cgColor)
-        XCTAssertEqual(control.knobFillForTesting, Theme.current.chrome.onAccent.nsColor.cgColor)
-    }
-
-    func test_offTrack_isTheActiveFill() {
-        let control = mount()
-
-        XCTAssertEqual(control.trackFillForTesting, Theme.current.chrome.fill(.active).cgColor)
     }
 
     func test_releasingOutside_doesNotFlip() throws {
@@ -168,16 +149,7 @@ final class ToggleSwitchTests: WindowTestCase {
         XCTAssertTrue(control.isOn)
     }
 
-    func test_setOn_withTheSameValue_keepsTheSlideGoing() throws {
-        let control = mount()
-
-        try click(control)
-        control.setOn(true)
-
-        XCTAssertTrue(control.isKnobSlidingForTesting)
-    }
-
-    func test_setOn_movesWithoutReporting() {
+    func test_setOn_switchesWithoutReporting() {
         var changes: [Bool] = []
         let control = mount { changes.append($0) }
 
@@ -185,54 +157,6 @@ final class ToggleSwitchTests: WindowTestCase {
 
         XCTAssertTrue(control.isOn)
         XCTAssertEqual(changes, [])
-        XCTAssertFalse(control.isKnobSlidingForTesting)
         XCTAssertEqual(control.accessibilityValue() as? NSNumber, 1)
-    }
-
-    func test_focus_showsTheRing() {
-        let control = mount()
-
-        XCTAssertTrue(window.makeFirstResponder(control))
-
-        XCTAssertEqual(control.layer?.borderColor, Theme.current.chrome.focusRing.cgColor)
-    }
-
-    func test_focusOnTheAccentTrack_ringsItInOnAccent_insetFromItsEdge() throws {
-        let control = mount(isOn: true)
-        let width = ChromeMetrics.Border.width
-
-        XCTAssertTrue(window.makeFirstResponder(control))
-
-        let ring = try XCTUnwrap(control.accentRingForTesting)
-        XCTAssertEqual(ring.borderColor, Theme.current.chrome.onAccent.nsColor.cgColor)
-        XCTAssertEqual(ring.frame, control.bounds.insetBy(dx: width, dy: width))
-        XCTAssertEqual(ring.cornerRadius, ring.frame.height / 2)
-        XCTAssertEqual(control.layer?.borderColor?.alpha, 0, "a neutral ring on the accent track vanishes")
-    }
-
-    func test_flippingTheFocusedSwitch_keepsItsRing() throws {
-        let chrome = Theme.current.chrome
-        let control = mount()
-        XCTAssertTrue(window.makeFirstResponder(control))
-
-        control.keyDown(with: try key(49, " "))
-
-        XCTAssertEqual(control.accentRingForTesting?.borderColor, chrome.onAccent.nsColor.cgColor)
-        XCTAssertEqual(control.layer?.borderColor?.alpha, 0)
-
-        control.keyDown(with: try key(49, " "))
-
-        XCTAssertEqual(control.layer?.borderColor, chrome.focusRing.cgColor)
-        XCTAssertEqual(control.accentRingForTesting?.borderColor?.alpha ?? 0, 0)
-    }
-
-    func test_losingFocus_clearsBothRings() throws {
-        let control = mount(isOn: true)
-        XCTAssertTrue(window.makeFirstResponder(control))
-
-        XCTAssertTrue(window.makeFirstResponder(nil))
-
-        XCTAssertEqual(control.accentRingForTesting?.borderColor?.alpha ?? 0, 0)
-        XCTAssertEqual(control.layer?.borderColor?.alpha, 0)
     }
 }

@@ -104,8 +104,6 @@ final class TextAreaBox: NSView, NSTextViewDelegate {
         func forceFocusForGallery() { setFocused(true) }
     #endif
 
-    var scrollForTesting: FadingScrollView { scroll }
-
     func reapplyTheme() {
         setFocused(window?.firstResponder === textView)
         textView.textColor = Theme.current.chrome.ink(.normal)

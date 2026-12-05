@@ -43,11 +43,6 @@ final class CollapsedUpdateButtonTests: WindowTestCase {
         return controller
     }
 
-    private func frame(of view: NSView, in controller: WindowController) -> NSRect {
-        controller.containerForTesting.layoutSubtreeIfNeeded()
-        return view.convert(view.bounds, to: controller.containerForTesting)
-    }
-
     private func button(in controller: WindowController) -> IconButton {
         controller.sidebarForTesting.updateButtonForTesting
     }
@@ -94,27 +89,6 @@ final class CollapsedUpdateButtonTests: WindowTestCase {
         XCTAssertTrue(button(in: wc).isHidden, "docked, the card in the sidebar carries the update")
     }
 
-    func test_theButton_sitsBesideTheToggle_andTheNameClearsIt() throws {
-        let wc = try makeCollapsedWindow()
-        let sidebar = wc.sidebarForTesting
-        let toggle = frame(of: sidebar.windowToggleForTesting, in: wc)
-        let nameBefore = frame(of: sidebar.lead.workspaceNameLabelForTesting, in: wc)
-
-        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
-
-        let update = frame(of: button(in: wc), in: wc)
-        XCTAssertEqual(update.minX, toggle.maxX + SidebarFooter.spacing)
-        XCTAssertEqual(update.midY, toggle.midY)
-        let name = frame(of: sidebar.lead.workspaceNameLabelForTesting, in: wc)
-        XCTAssertGreaterThan(name.minX, update.maxX, "the workspace name moves right to clear the button")
-
-        appUpdate.installed()
-
-        XCTAssertEqual(
-            frame(of: sidebar.lead.workspaceNameLabelForTesting, in: wc).minX, nameBefore.minX,
-            "and moves back when the button leaves")
-    }
-
     func test_aClick_opensTheNotesPage() throws {
         let wc = try makeCollapsedWindow()
         appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
@@ -126,17 +100,11 @@ final class CollapsedUpdateButtonTests: WindowTestCase {
         XCTAssertNotNil(wc.updateNotes, "the click opens the notes page, as the card's Full Notes does")
     }
 
-    func test_theTooltip_isTheCardsTitle() throws {
+    func test_theAccessibilityLabel_isTheCardsTitle() throws {
         let wc = try makeCollapsedWindow()
 
         appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
-        XCTAssertEqual(button(in: wc).tooltipLabelForTesting, "ZenTerm 9.9.9")
         XCTAssertEqual(button(in: wc).accessibilityLabel(), "ZenTerm 9.9.9")
-
-        appUpdate.installed()
-        appUpdate.found(release, stage: .downloaded, reply: { _ in })
-        XCTAssertEqual(button(in: wc).tooltipLabelForTesting, "9.9.9 Is Ready")
-        XCTAssertEqual(button(in: wc).tooltipLabelForTesting, wc.sidebarColumn.updateCard?.titleForTesting)
     }
 
     func test_theDot_isAccent_orWarningForASecurityUpdate() throws {

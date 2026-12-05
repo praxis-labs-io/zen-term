@@ -148,13 +148,7 @@ final class SegmentedControl: ControlView, ThemeReapplying {
         Motion.stretch(selectedSurface, to: segments[selectedIndex].frame, animated: animated && window != nil)
     }
 
-    var selectedSurfaceFrameForTesting: CGRect { selectedSurface.frame }
-    var selectedSurfaceFillForTesting: CGColor? { selectedSurface.backgroundColor }
-    var isSelectedSurfaceSlidingForTesting: Bool { selectedSurface.animation(forKey: "stretch.left") != nil }
     var segmentsForTesting: [NSView] { segments }
-
-    func segmentInkForTesting(_ index: Int) -> NSColor? { segments[index].inkForTesting }
-    func segmentFillForTesting(_ index: Int) -> CGColor? { segments[index].layer?.backgroundColor }
 
     #if DEBUG
         func forceFocusForGallery() { setKeyboardFocus(true) }
@@ -212,8 +206,6 @@ private final class Segment: ControlView {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-    var inkForTesting: NSColor? { label.textColor }
 
     override func hoverDidChange() { restyle() }
 

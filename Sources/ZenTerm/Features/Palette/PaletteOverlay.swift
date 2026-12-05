@@ -382,8 +382,6 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
     var barHintsForTesting: [HintFooter.Hint] { footer.hints }
 
-    var fillSlideForTesting: RowFillSlide { fillSlide }
-
     override func animateIn() {
         super.animateIn()
         guard revealsOnPresent else { return }

@@ -53,11 +53,4 @@ final class BalancedLabel: NSTextField {
         return cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude)).height
             .rounded(.up)
     }
-
-    var lineCountForTesting: Int {
-        guard let font, let cell else { return 0 }
-        let lineHeight = NSLayoutManager().defaultLineHeight(for: font)
-        let bounds = NSRect(x: 0, y: 0, width: frame.width, height: .greatestFiniteMagnitude)
-        return Int((cell.cellSize(forBounds: bounds).height / lineHeight).rounded())
-    }
 }

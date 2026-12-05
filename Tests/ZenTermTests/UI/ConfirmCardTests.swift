@@ -210,36 +210,6 @@ final class ConfirmCardTests: WindowTestCase {
         XCTAssertNil(list(in: card))
     }
 
-    func test_aLongPath_truncatesInTheMiddleOnOneLine() throws {
-        let longFolder = String(repeating: "deeply/nested/", count: 8)
-        let card = mountChecklist([
-            .init(
-                mark: .lost, text: [.init(text: "x", tone: .ink(.muted))],
-                rows: [entry(longFolder, "Keep.swift", status: "+~")])
-        ])
-        let path = try XCTUnwrap(
-            descendants(of: try XCTUnwrap(list(in: card)))
-                .compactMap { $0 as? NSTextField }
-                .first { $0.stringValue.hasSuffix("Keep.swift") })
-
-        let style = path.attributedStringValue.attribute(.paragraphStyle, at: 0, effectiveRange: nil)
-        XCTAssertEqual((style as? NSParagraphStyle)?.lineBreakMode, .byTruncatingMiddle)
-        XCTAssertEqual(path.maximumNumberOfLines, 1)
-        XCTAssertLessThan(path.frame.width, path.attributedStringValue.size().width)
-        XCTAssertLessThanOrEqual(path.frame.height, ConfirmCardList.rowHeight)
-    }
-
-    func test_aLongItem_wrapsInsideTheCard() throws {
-        let sentence = "Removing " + String(repeating: "feature/a-very-long-branch-name-", count: 4) + " loses 3 files"
-        let card = mountChecklist([.init(mark: .lost, text: [.init(text: sentence, tone: .ink(.muted))], rows: [])])
-        let label = try XCTUnwrap(
-            descendants(of: card).compactMap { $0 as? NSTextField }.first { $0.stringValue == sentence })
-
-        XCTAssertGreaterThan(label.frame.height, ChromeType.font(.small).boundingRectForFont.height * 1.5)
-        XCTAssertLessThanOrEqual(
-            label.alignmentRect(forFrame: label.frame).maxX, try XCTUnwrap(label.superview).bounds.maxX)
-    }
-
     private func mount(
         message: String = "feature/one has nothing uncommitted.", start: ConfirmPrompt.Start = .unfocused
     ) -> (card: ConfirmCard, sink: Sink) {

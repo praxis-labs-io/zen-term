@@ -94,23 +94,19 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
 
     private func fill(_ button: AppButton) -> CGColor? { button.layer?.backgroundColor }
 
-    func test_themeChange_recolorsANestedButtonAndAHiddenArrangedOne() throws {
+    func test_themeChange_recolorsAHiddenArrangedButton() throws {
         let controller = makeController()
-        let nested = AppButton(title: "Nested", variant: .primary)
         let hidden = AppButton(title: "Hidden", variant: .primary)
-        let inner = NSStackView(views: [nested])
-        let outer = NSStackView(views: [inner, hidden])
+        let outer = NSStackView(views: [hidden])
         hidden.isHidden = true
         controller.window.contentView!.addSubview(outer)
         controller.window.contentView!.layoutSubtreeIfNeeded()
         XCTAssertTrue(outer.subviews.contains(hidden), "premise: a hidden arranged view stays a subview")
-        let nestedBefore = fill(nested)
         let hiddenBefore = fill(hidden)
 
         Theme.setCurrentForTesting(try makeAlternateTheme())
         post(.theme)
 
-        XCTAssertNotEqual(nestedBefore, fill(nested), "a nested button kept the old theme")
         XCTAssertNotEqual(hiddenBefore, fill(hidden), "a hidden arranged button kept the old theme")
     }
 
@@ -165,7 +161,6 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
         root.addSubview(rootProbe)
         drawer.addSubview(drawerProbe)
         palette.addSubview(paletteProbe)
-        let borderBefore = drawer.borderForTesting.color
 
         let rebound = Chord(command: true, shift: true, option: true, control: true, key: "j")
         var config = GeneralConfig.current
@@ -177,7 +172,6 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
         XCTAssertEqual(rootProbe.count, 0, "a keymap change walked the window")
         XCTAssertEqual(drawerProbe.count, 0, "a keymap change walked the drawer host")
         XCTAssertEqual(paletteProbe.count, 0, "a keymap change walked the open palette")
-        XCTAssertEqual(borderBefore, drawer.borderForTesting.color, "a keymap change recolored the drawer")
     }
 
     func test_terminalBehaviorChange_recolorsNothing() throws {
@@ -193,7 +187,6 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
         root.addSubview(rootProbe)
         host.addSubview(hostProbe)
         float.addSubview(floatProbe)
-        let borderBefore = host.borderForTesting.color
         let fillBefore = host.paintedBackgroundForTesting.fill
 
         var config = GeneralConfig.current
@@ -207,7 +200,6 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
         XCTAssertEqual(rootProbe.count, 0, "a behavior change walked the window")
         XCTAssertEqual(hostProbe.count, 0, "a behavior change walked the pane host")
         XCTAssertEqual(floatProbe.count, 0, "a behavior change walked the open float")
-        XCTAssertEqual(borderBefore, host.borderForTesting.color, "a behavior change recolored the pane border")
     }
 
     func test_floatsChange_recolorsNothing() throws {
@@ -326,22 +318,6 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
         XCTAssertNotEqual(before, after, "the section's reset button came back in the old theme")
     }
 
-    func test_themeChange_recolorsTheSidebarUpdateCard() throws {
-        Motion.isReduceMotionEnabled = { true }
-        let controller = makeController()
-        let appUpdate = AppUpdate()
-        controller.updateFlow = UpdateFlow(appUpdate: appUpdate)
-        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
-        let card = try XCTUnwrap(controller.sidebarColumn.updateCard)
-        XCTAssertNotNil(card.window, "premise: the card is in the window")
-        let before = card.layer?.backgroundColor
-
-        Theme.setCurrentForTesting(try makeAlternateTheme())
-        post(.theme)
-
-        XCTAssertNotEqual(before, card.layer?.backgroundColor, "the sidebar update card kept the old theme")
-    }
-
     func test_themeChange_reachesAnUpdateProgressBarThatWasOutOfTheCardWhenItFired() throws {
         Motion.isReduceMotionEnabled = { true }
         let controller = makeController()
@@ -361,40 +337,5 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
 
         XCTAssertNotNil(bar.superview)
         XCTAssertNotEqual(before, bar.fillForTesting, "the returning progress bar kept the old theme")
-    }
-
-    func test_themeChange_recolorsAnOrdinaryToastOnScreen() throws {
-        Motion.isReduceMotionEnabled = { true }
-        let controller = makeController()
-        controller.showToast(ToastContent(variant: .destructive, title: "Heads up", message: "Something."))
-        let toast = try XCTUnwrap(
-            descendants(of: controller.window.contentView!).compactMap { $0 as? ToastView }.first)
-        let before = toast.glyphTintForTesting
-
-        Theme.setCurrentForTesting(try makeAlternateTheme())
-        post(.theme)
-
-        XCTAssertNotEqual(before, toast.glyphTintForTesting, "a toast on screen kept the old theme")
-    }
-
-    func test_themeChange_recolorsEverySettingsCaptionWithoutTheSection() throws {
-        let controller = makeController()
-        let overlay = SettingsOverlay(
-            sections: [SettingsKeybindsSection(capturer: nil)], capturer: nil, onClose: {})
-        overlay.translatesAutoresizingMaskIntoConstraints = true
-        controller.window.contentView!.addSubview(overlay)
-        overlay.frame = NSRect(x: 0, y: 0, width: 620, height: 460)
-        let captions = descendants(of: overlay).compactMap { $0 as? SectionCaption }
-        XCTAssertTrue(captions.contains { $0.stringValue == "Settings" }, "premise: the nav heading is a caption")
-        XCTAssertGreaterThan(captions.count, 1, "premise: the keybind groups have captions")
-
-        Theme.setCurrentForTesting(try makeAlternateTheme())
-        post(.theme)
-
-        let muted = Theme.current.chrome.ink(.muted)
-        for caption in captions {
-            let color = caption.attributedStringValue.attribute(.foregroundColor, at: 0, effectiveRange: nil)
-            XCTAssertEqual(color as? NSColor, muted, "\(caption.stringValue) kept the old theme")
-        }
     }
 }

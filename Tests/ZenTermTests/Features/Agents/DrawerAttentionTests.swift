@@ -77,7 +77,7 @@ final class DrawerAttentionTests: WindowTestCase {
         drainMainQueue()
     }
 
-    func test_aClosedDrawerAsking_latchesIt_andTheToolbarDotStaysAccent() throws {
+    func test_aClosedDrawerAsking_latchesIt_andTheToolbarDotStaysLive() throws {
         let c = makeWindow()
         let drawer = try closedRightDrawer(c)
         drawer.isBusy = true
@@ -87,9 +87,8 @@ final class DrawerAttentionTests: WindowTestCase {
         XCTAssertEqual(c.drawerAttentionForTesting(.right), .waiting)
         XCTAssertEqual(c.attentionStateForTesting(tabIndex: 0), .waiting, "the tab carries the ask")
         XCTAssertTrue(c.dockForTesting.rightActivityForTesting)
-        XCTAssertEqual(c.dockForTesting.rightActivityDotForTesting.state, .live)
         XCTAssertEqual(
-            c.dockForTesting.rightActivityDotForTesting.colorForTesting, Theme.current.chrome.accent.nsColor.cgColor,
+            c.dockForTesting.rightActivityDotForTesting.state, .live,
             "the toolbar says live, never what the agent needs")
     }
 

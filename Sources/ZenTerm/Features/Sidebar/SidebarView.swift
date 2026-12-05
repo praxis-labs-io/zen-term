@@ -614,8 +614,4 @@ final class SidebarView: NSView, ThemeReapplying {
     var agentsAreHiddenForTesting: Bool { agentStack.isHidden && agentsCaption.isHidden }
 
     var agentSectionForTesting: [NSView] { agentStack.arrangedSubviews }
-
-    var scrollForTesting: FadingScrollView { scroll }
-
-    var fillSlideForTesting: RowFillSlide { fillSlide }
 }

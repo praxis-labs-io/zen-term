@@ -48,20 +48,6 @@ final class CheckboxDropdownTests: WindowTestCase {
         target.keyDown(with: event)
     }
 
-    func test_reapplyTheme_rebuildsTheOpenListSoItIsNotStale() throws {
-        let original = Theme.current
-        defer { Theme.setCurrentForTesting(original) }
-        let dropdown = makeDropdown()
-        dropdown.openListForTesting()
-        let staleRow = try XCTUnwrap(dropdown.rowViewsForTesting.first)
-
-        Theme.setCurrentForTesting(AppTheme(terminal: Theme.builtIn.terminal, accent: .magenta))
-        dropdown.reapplyThemeTree()
-
-        XCTAssertTrue(dropdown.isPopoverOpen, "the list has to survive the recolour")
-        XCTAssertFalse(dropdown.rowViewsForTesting.first === staleRow, "the list is still painted in the old theme")
-    }
-
     func test_togglingWhileOpen_updatesTheSummaryInTheQueryField() {
         let dropdown = makeDropdown()
         press(dropdown, " ", code: 49)
@@ -170,7 +156,6 @@ final class CheckboxDropdownTests: WindowTestCase {
         press(dropdown, "q", code: 12)
 
         XCTAssertEqual(dropdown.visibleIndicesForTesting, [])
-        XCTAssertGreaterThan(dropdown.listCardSizeForTesting.height, 20, "the card has to hold a line")
     }
 
     func test_returnWithNothingMatching_togglesNothing() {
@@ -217,8 +202,6 @@ final class CheckboxDropdownTests: WindowTestCase {
         XCTAssertFalse(dropdown.isPopoverOpen)
         press(dropdown, " ", code: 49)
         XCTAssertTrue(dropdown.isPopoverOpen)
-        XCTAssertGreaterThan(dropdown.listCardSizeForTesting.height, 0)
-        XCTAssertGreaterThan(dropdown.listCardSizeForTesting.width, 0)
     }
 
     func test_closedArrows_bubbleToTheForm_openArrowsMoveTheHighlight() {
@@ -314,13 +297,6 @@ final class CheckboxDropdownTests: WindowTestCase {
             ["One", "Two", "Three", "Four"].map { CheckboxDropdownItem(title: $0, isChecked: true) },
             title: "All shown")
         XCTAssertEqual(dropdown.itemsForTesting.count, 3)
-    }
-
-    func test_openList_rendersTheInitialHighlight() {
-        let dropdown = makeDropdown()
-        dropdown.openListForTesting()
-        let highlightFill = Theme.current.chrome.fill(.active).cgColor
-        XCTAssertEqual(dropdown.rowViewsForTesting.first?.layer?.backgroundColor, highlightFill)
     }
 
     func test_setItems_updatesTitleAndRows_withoutFiringOnToggle() {

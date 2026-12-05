@@ -139,8 +139,6 @@ final class ControlState {
         CATransaction.commit()
     }
 
-    var accentRingForTesting: CALayer? { accentRing }
-
     private func makeAccentRing() -> CALayer? {
         guard let layer = host.layer else { return nil }
         let ring = CALayer()

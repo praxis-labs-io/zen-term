@@ -56,10 +56,7 @@ final class Spinner: NSView, ThemeReapplying {
         NSSize(width: Self.size, height: Self.size)
     }
 
-    var stillDotStateForTesting: StateDot.State? { stillDot.isHidden ? nil : stillDot.state }
-    var dotsForTesting: [CALayer] { dots }
     var isOnClockForTesting: Bool { Self.spinning.contains(self) }
-    static func tickForTesting() { tick() }
 
     override func layout() {
         super.layout()

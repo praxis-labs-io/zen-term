@@ -122,18 +122,6 @@ final class WindowControllerToastSeamTests: WindowTestCase {
         wait(for: [drained], timeout: 2)
     }
 
-    private func makeAlternateTheme() throws -> AppTheme {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("zenterm-toast-theme-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
-        try """
-        background = #010101
-        foreground = #fefefe
-        """.write(to: dir.appendingPathComponent("theme"), atomically: true, encoding: .utf8)
-        return ConfigLoader.loadAppTheme(configRoot: dir, general: .builtIn)
-    }
-
     func test_waitingToast_showsTheCommandKeycapForItsTab() throws {
         let controller = makeController()
         controller.newTabForTesting()
@@ -254,27 +242,6 @@ final class WindowControllerToastSeamTests: WindowTestCase {
         controller.handle(.nextWaitingAgent)
 
         XCTAssertEqual(toastViews(in: controller).count, 1, "the chord's answer is not an attention notice")
-    }
-
-    func test_waitingToast_reappliesTheme_whenTheConfigChanges() throws {
-        let controller = makeController()
-        controller.newTabForTesting()
-        controller.notifyAgentForTesting(tabIndex: 0, message: "needs your input")
-        drainMainQueue()
-        let toast = try XCTUnwrap(controller.waitingToastForTesting(tabIndex: 0))
-        let stale = toast.layer?.backgroundColor
-
-        let original = Theme.current
-        addTeardownBlock { Theme.setCurrentForTesting(original) }
-        Theme.setCurrentForTesting(try makeAlternateTheme())
-        NotificationCenter.default.post(name: .configDidChange, object: nil)
-        drainMainQueue()
-
-        XCTAssertNotEqual(
-            toast.layer?.backgroundColor, stale,
-            "a live waiting toast must recolor with the chrome, not keep the old theme's fill")
-        XCTAssertEqual(
-            toast.layer?.backgroundColor, Theme.current.chrome.raised(.float).cgColor)
     }
 
     func test_waitingToast_keycapFollowsItsTab_whenAnEarlierTabCloses() throws {

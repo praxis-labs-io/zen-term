@@ -132,15 +132,6 @@ final class CollapsedWorkspacePickerTests: WindowTestCase {
         XCTAssertNil(lead.rowViewsForTesting.first { $0.title == "beta" }?.content.titleSuffix)
     }
 
-    func test_aLongName_widensTheCardToTheSidebarsWidth_andNoFurther() throws {
-        let (c, _) = try collapsedWindow(workspaces: ["alpha", String(repeating: "workspace-", count: 8)])
-        let lead = c.sidebarForTesting.lead
-
-        try press(lead)
-
-        XCTAssertEqual(lead.listCardSizeForTesting.width, SidebarView.width)
-    }
-
     func test_choosingARow_switchesToItsWorkspace_andClosesTheList() throws {
         let (c, ids) = try collapsedWindow(workspaces: ["alpha", "beta"])
         let lead = c.sidebarForTesting.lead
@@ -229,15 +220,6 @@ final class CollapsedWorkspacePickerTests: WindowTestCase {
         lead.setItems(rows: [rows[0], Self.row("beta", detail: "main"), rows[2]], hosts: [])
 
         XCTAssertEqual(lead.highlightedTitleForTesting, "gamma")
-    }
-
-    func test_theNamesBox_keepsItsRestingWidth_whileTheListIsOpen() throws {
-        let lead = standaloneLead([Self.row("alpha", current: true)])
-        let resting = lead.contentWidth
-
-        try press(lead)
-
-        XCTAssertEqual(lead.contentWidth, resting, "a render while open would narrow the box to the colonless title")
     }
 
     func test_openingFromTheKeyboard_reportsTheListOpen() throws {

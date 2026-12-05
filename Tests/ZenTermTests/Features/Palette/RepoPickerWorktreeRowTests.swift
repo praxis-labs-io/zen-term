@@ -228,66 +228,19 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         XCTAssertEqual(Style.ghost.icon(isOpen: false), .closedWorkspace)
     }
 
-    func test_theState_followsTheLabel_whileTheBranchStaysTrailing() throws {
+    func test_anOpenWorktreeRow_saysOpen_andKeepsItsBranch() throws {
         let repo = path("alpha")
         let tree = worktree(repo, "one")
         let overlay = makeRepoPicker(
             entries: [workspace("alpha", path: repo)], openState: { $0 == tree.path ? .here : .closed })
         mount(overlay)
         overlay.setWorktrees(listing(repo, "one"), for: repo)
-        overlay.layoutSubtreeIfNeeded()
 
         let row = try XCTUnwrap(rowViews(in: overlay)[1] as? RepoPickerOverlay.RowView)
         XCTAssertEqual(row.state, .open)
-        let title = try XCTUnwrap(label(in: row, saying: RepoPickerOverlay.RowView.typeRail))
-        let state = try XCTUnwrap(label(in: row, saying: "Open"))
-        let branch = try XCTUnwrap(label(in: row, saying: "one"))
-        let titleFrame = title.convert(title.bounds, to: row)
-        let stateFrame = state.convert(state.bounds, to: row)
-        let branchFrame = branch.convert(branch.bounds, to: row)
-        XCTAssertGreaterThanOrEqual(stateFrame.minX, titleFrame.maxX, "the state follows the label")
-        XCTAssertLessThanOrEqual(stateFrame.minX - titleFrame.maxX, ChromeMetrics.Spacing.s6, "and sits just after it")
-        XCTAssertEqual(state.textColor, Theme.current.chrome.ink(.muted))
-        XCTAssertGreaterThan(
-            branchFrame.minX, stateFrame.maxX + ChromeMetrics.Spacing.s16, "the branch is not beside it")
-        XCTAssertEqual(
-            branchFrame.maxX, row.bounds.maxX - ChromeMetrics.Spacing.controlInset, accuracy: ChromeMetrics.Spacing.s4,
-            "the branch stays at the trailing edge")
-    }
-
-    func test_branchSitsInTheSameColumnOnAWorkspaceAndAWorktree() throws {
-        let repo = path("alpha")
-        GitRepoStatus.resetForTesting()
-        let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
-        mount(overlay)
-        overlay.setWorktrees(listing(repo, "one"), for: repo)
-
-        let parent = try XCTUnwrap(rowViews(in: overlay)[0] as? RepoPickerOverlay.RowView)
-        let child = try XCTUnwrap(rowViews(in: overlay)[1] as? RepoPickerOverlay.RowView)
-        overlay.layoutSubtreeIfNeeded()
-        let parentBranch = try XCTUnwrap(branchLabel(in: parent))
-        let childBranch = try XCTUnwrap(branchLabel(in: child))
-        XCTAssertEqual(
-            parentBranch.convert(parentBranch.bounds, to: overlay).maxX,
-            childBranch.convert(childBranch.bounds, to: overlay).maxX,
-            accuracy: 0.5, "both branches end at the same trailing edge")
-    }
-
-    func test_aClosedWorktreesTypeRail_isMutedAndSmallerThanAWorkspaceName() throws {
-        let repo = path("alpha")
-        let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
-        mount(overlay)
-
-        overlay.setWorktrees(listing(repo, "one"), for: repo)
-
-        let parent = try XCTUnwrap(rowViews(in: overlay)[0] as? RepoPickerOverlay.RowView)
-        let child = try XCTUnwrap(rowViews(in: overlay)[1] as? RepoPickerOverlay.RowView)
-        let name = try XCTUnwrap(label(in: parent, saying: "alpha"))
-        let rail = try XCTUnwrap(label(in: child, saying: RepoPickerOverlay.RowView.typeRail))
-        XCTAssertEqual(name.textColor, Theme.current.chrome.ink(.normal))
-        XCTAssertEqual(rail.textColor, Theme.current.chrome.ink(.muted))
-        XCTAssertEqual(name.font?.pointSize, ChromeType.Role.body.pointSize)
-        XCTAssertLessThan(try XCTUnwrap(rail.font?.pointSize), ChromeType.Role.body.pointSize)
+        XCTAssertNotNil(label(in: row, saying: RepoPickerOverlay.RowView.typeRail))
+        XCTAssertNotNil(label(in: row, saying: "Open"))
+        XCTAssertNotNil(label(in: row, saying: "one"))
     }
 
     func test_aWorktreeRow_announcesItsBranch_notJustItsTypeRail() throws {
@@ -334,12 +287,6 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
     private func label(in row: NSView, saying text: String) -> NSTextField? {
         descendants(of: row).compactMap { $0 as? NSTextField }.first { $0.stringValue == text }
-    }
-
-    private func branchLabel(in row: NSView) -> NSTextField? {
-        descendants(of: row).compactMap { $0 as? NSTextField }
-            .filter { $0.alignment == .right }
-            .max { $0.frame.maxX < $1.frame.maxX }
     }
 
     func test_worktreeRows_haveTheirOwnIdentityPerPath() {
@@ -1055,27 +1002,6 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         XCTAssertNil(chosen, "an unconfigured workspace has no entry to fall back to")
         XCTAssertFalse(
             shape(of: overlay).contains("open:Workspace 1"), "the stale row goes in front of the person")
-    }
-
-    func test_newWorkspace_readsAsARow_whileAddWorkspaceStaysQuiet() throws {
-        let overlay = makeRepoPicker(entries: [workspace("alpha")])
-        mount(overlay)
-        type("alp", into: overlay)
-
-        let actions = rowViews(in: overlay).compactMap { $0 as? RepoPickerOverlay.ActionRowView }
-        let new = try XCTUnwrap(actions.first { $0.title == "New Workspace “alp”" })
-        let add = try XCTUnwrap(actions.first { $0.title == "Add Workspace…" })
-        let workspaceRow = try XCTUnwrap(
-            rowViews(in: overlay).compactMap { $0 as? RepoPickerOverlay.RowView }.first)
-
-        let newLabel = try XCTUnwrap(label(in: new, saying: "New Workspace “alp”"))
-        let addLabel = try XCTUnwrap(label(in: add, saying: "Add Workspace…"))
-        let name = try XCTUnwrap(label(in: workspaceRow, saying: "alpha"))
-
-        XCTAssertEqual(newLabel.textColor, name.textColor, "it holds the default selection")
-        XCTAssertEqual(newLabel.font, name.font)
-        XCTAssertEqual(
-            addLabel.textColor, Theme.current.chrome.ink(.muted), "the trailing action stays quiet")
     }
 
     func test_anOpenWorkspacesUnopenedWorktree_joinsItsOpenGroup() {

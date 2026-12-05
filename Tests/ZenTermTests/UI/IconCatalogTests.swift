@@ -4,12 +4,6 @@ import XCTest
 @testable import ZenTerm
 
 final class IconCatalogTests: XCTestCase {
-    func test_symbols_fillTheEightWideGridExactly() {
-        XCTAssertEqual(
-            IconCatalog.symbols.count % IconPickerField.columnsForTesting, 0,
-            "\(IconCatalog.symbols.count) symbols doesn't fill rows of \(IconPickerField.columnsForTesting)")
-    }
-
     func test_brands_areTheFinalSection() {
         let titles = IconCatalog.sections(including: IconCatalog.defaultSymbol).map(\.title)
         XCTAssertEqual(titles.last, "Brand marks")

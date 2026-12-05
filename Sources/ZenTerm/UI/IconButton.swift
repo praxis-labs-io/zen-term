@@ -155,9 +155,6 @@ final class IconButton: ControlView, ThemeReapplying {
         if window == nil { tooltip.hide(from: self) }
     }
 
-    var isHoveredForTesting: Bool { isHovered }
-    var iconTintForTesting: NSColor? { icon.contentTintColor }
-
     var tooltipLabelForTesting: String { tooltip.label }
     var tooltipShortcutForTesting: String? { tooltip.shortcutForTesting }
 

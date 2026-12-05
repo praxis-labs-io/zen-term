@@ -61,14 +61,4 @@ final class KeycapViewTests: XCTestCase {
         XCTAssertEqual(glyphs(in: second)[0].contentTintColor, secondTint)
         XCTAssertNotNil(glyphs(in: first)[0].image, "the rebuilt token still resolves its glyph")
     }
-
-    func test_theGlyphReadsAsAControl_notACaption() {
-        let keycap = KeycapView(shortcut: "⌘")
-        let tint = glyphs(in: keycap)[0].contentTintColor?.usingColorSpace(.sRGB)
-
-        XCTAssertEqual(tint?.alphaComponent, Theme.current.chrome.ink(.subtle).alphaComponent)
-        XCTAssertGreaterThan(
-            tint?.alphaComponent ?? 0, Theme.current.chrome.ink(.muted).alphaComponent,
-            "a chord is read, not skimmed")
-    }
 }

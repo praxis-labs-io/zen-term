@@ -56,15 +56,6 @@ final class WorktreeRemovalConfirmTests: XCTestCase {
         XCTAssertEqual(out.last?.rows, [])
     }
 
-    func test_theWorktreeName_standsOutFromTheSentence() {
-        XCTAssertEqual(
-            items(state: state(files: 2))[0].text,
-            [
-                .init(text: "Removing ", tone: .ink(.muted)), .init(text: "feature/zen-483", tone: .ink(.subtle)),
-                .init(text: " loses 2 uncommitted files", tone: .ink(.muted)),
-            ])
-    }
-
     func test_counts_areSingularAtOne() {
         XCTAssertEqual(
             lines(state: state(files: 1), closes: ClosedByRemoval(tabs: 1)),

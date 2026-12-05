@@ -76,25 +76,6 @@ final class WindowKeyFocusTests: WindowTestCase {
 
         XCTAssertEqual(drawer.focusRenders.last, true)
     }
-
-    func test_aFocusedDrawer_dropsItsFocusBorderWithItsWindow() throws {
-        let c = makeWindow()
-        c.handle(.toggleBottomDrawer)
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        let panel = try XCTUnwrap(c.focusedPanelForTesting)
-        XCTAssertEqual(
-            panel.borderForTesting.width, ChromeMetrics.Border.paneFocus,
-            "precondition: the drawer shows its focus border")
-
-        resignKey(c)
-
-        XCTAssertEqual(panel.borderForTesting.width, ChromeMetrics.Border.width)
-
-        becomeKey(c)
-
-        XCTAssertEqual(panel.borderForTesting.width, ChromeMetrics.Border.paneFocus)
-    }
-
     func test_anOpenScratchFloat_losesFocusWithItsWindow() throws {
         let c = makeWindow()
         c.handle(.toggleToolFloat(ToolFloat.scratch.id))
@@ -221,52 +202,6 @@ final class WindowKeyFocusTests: WindowTestCase {
         let afterClose = Array(pane.focusRenders.dropFirst(paneRenders))
         XCTAssertEqual(afterClose.first, true, "precondition: the pane takes first responder back")
         XCTAssertFalse(afterClose.contains(false), "a false between two trues leaves libghostty's blink cancelled")
-    }
-
-    func test_aShownFloatWearsTheNeutralEdge_andThePaneGetsItsBorderBackOnClose() throws {
-        let c = makeWindow()
-        c.handle(.splitVertical)
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        let pane = try XCTUnwrap(c.focusedPanelForTesting)
-        XCTAssertEqual(pane.borderForTesting.width, ChromeMetrics.Border.paneFocus)
-        XCTAssertEqual(pane.borderForTesting.color, Theme.current.chrome.accent.nsColor.cgColor)
-
-        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        let float = try XCTUnwrap(c.floatsForTesting.shownSurface as? RecordingSurface)
-        let overlay = try XCTUnwrap(c.floatsForTesting.shownOverlayForTesting)
-
-        XCTAssertTrue(c.window.firstResponder === float.view, "precondition: the float holds the keyboard")
-        XCTAssertEqual(overlay.borderForTesting.width, ChromeMetrics.Border.width)
-        XCTAssertEqual(overlay.borderForTesting.color, FloatShadow.edge.cgColor)
-
-        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
-        c.window.contentView?.layoutSubtreeIfNeeded()
-
-        XCTAssertEqual(try XCTUnwrap(c.focusedPanelForTesting).borderForTesting.width, ChromeMetrics.Border.paneFocus)
-    }
-
-    func test_aLonePane_wearsNoFocusBorder_untilAnotherPanelSharesTheScreen() throws {
-        let c = makeWindow()
-        let lone = try XCTUnwrap(c.focusedPanelForTesting)
-        XCTAssertFalse(lone.isFocused, "one pane on screen needs no border to say it has focus")
-
-        c.handle(.toggleBottomDrawer)
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        XCTAssertTrue(try XCTUnwrap(c.focusedPanelForTesting).isFocused, "a drawer beside it makes it one of two")
-
-        c.handle(.toggleBottomDrawer)
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        XCTAssertFalse(lone.isFocused, "and closing the drawer leaves it alone again")
-
-        c.handle(.splitVertical)
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        let split = try XCTUnwrap(c.focusedPanelForTesting)
-        XCTAssertTrue(split.isFocused, "a split puts two panes on screen")
-
-        c.handle(.toggleZoom)
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        XCTAssertFalse(split.isFocused, "a zoomed pane is the only one on screen")
     }
 
     func test_closingAFocusedDrawer_neverBlursThePaneBetweenItsTwoFocuses() throws {

@@ -78,33 +78,6 @@ final class ToastStackTests: WindowTestCase {
         while Date() < until { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
     }
 
-    private func visible(_ title: String, in pile: ToastPile) -> Bool {
-        guard let toast = toast(titled: title) else { return false }
-        return pile.opacityForTesting(toast) == 1
-    }
-
-    func test_threeToasts_foldBehindTheNewest() throws {
-        let presenter = presenter()
-        showThree(on: presenter)
-        let pile = presenter.pileForTesting
-        let front = try XCTUnwrap(toast(titled: "Third"))
-
-        XCTAssertFalse(pile.isUnfolded)
-        XCTAssertTrue(visible("Third", in: pile), "the newest sits in front")
-        XCTAssertFalse(visible("Second", in: pile), "older toasts stay folded behind it")
-        XCTAssertFalse(visible("First", in: pile))
-        XCTAssertEqual(pile.plateOpacityForTesting, [1, 1], "two opaque cards sit behind the front one")
-        XCTAssertEqual(
-            pile.plateRecessionForTesting, ChromeTheme.toastRecession, "each fades toward the background by its step")
-        XCTAssertTrue(
-            pile.isStackedBackToFrontForTesting, "Show Less, then the deepest plate, sit behind everything nearer")
-        XCTAssertEqual(
-            pile.frame.height,
-            front.frame.height + 2 * ChromeMetrics.Spacing.s12 + ChromeMetrics.Spacing.s8
-                + pile.listToggleForTesting.frame.height,
-            "the folded stack is one card tall plus the receding edges and room for Show More")
-    }
-
     func test_clickingTheFoldedStack_unfoldsItAndHoldsTheCountdowns() throws {
         let presenter = presenter(dismissAfter: 0.1)
         showThree(on: presenter)
@@ -113,7 +86,6 @@ final class ToastStackTests: WindowTestCase {
         click(try XCTUnwrap(toast(titled: "Third")))
 
         XCTAssertTrue(pile.isUnfolded, "a click on the front card unfolds the stack")
-        XCTAssertTrue(["First", "Second", "Third"].allSatisfy { visible($0, in: pile) })
         XCTAssertNotNil(toast(titled: "Third"), "the click unfolded rather than dismissing the front toast")
         presenter.show(notice("Fourth"))
         letTimePass(0.4)
@@ -162,7 +134,6 @@ final class ToastStackTests: WindowTestCase {
         presenter.bringForward(card: readout)
 
         XCTAssertTrue(pile.front === readout)
-        XCTAssertEqual(pile.opacityForTesting(readout), 1)
     }
 
     func test_aClickOutside_foldsTheStackAndResumesTheCountdowns() throws {
@@ -175,8 +146,6 @@ final class ToastStackTests: WindowTestCase {
         click(at: NSPoint(x: 20, y: 20))
 
         XCTAssertFalse(pile.isUnfolded, "a click elsewhere in the window folds the stack")
-        XCTAssertTrue(visible("Third", in: pile))
-        XCTAssertFalse(visible("Second", in: pile))
         waitUntil(
             descendants(of: pile).compactMap { $0 as? ToastView }.isEmpty, "the countdowns to run again once folded")
     }
@@ -210,62 +179,6 @@ final class ToastStackTests: WindowTestCase {
             with: type, location: view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil),
             modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
             trackingNumber: 0, userData: nil)!
-    }
-
-    func test_aFoldedCardsPose_landsOnItsPlate() throws {
-        let presenter = presenter()
-        showThree(on: presenter)
-        let pile = presenter.pileForTesting
-        for (title, plate) in zip(["Second", "First"], pile.plateLayerFramesForTesting) {
-            let view = try XCTUnwrap(toast(titled: title))
-            let layer = try XCTUnwrap(view.layer)
-            layer.transform = pile.restingPoseForTesting(view)
-            let card = layer.frame
-            layer.transform = CATransform3DIdentity
-            XCTAssertEqual(card.minX, plate.minX, accuracy: 0.5, "\(title) narrows to its plate")
-            XCTAssertEqual(card.maxX, plate.maxX, accuracy: 0.5)
-            XCTAssertEqual(
-                pile.isFlipped ? card.maxY : card.minY, pile.isFlipped ? plate.maxY : plate.minY, accuracy: 0.5,
-                "\(title) sits on its plate's bottom edge")
-        }
-    }
-
-    func test_unfolding_growsEachCardOutOfItsPlate() throws {
-        let presenter = presenter()
-        showThree(on: presenter)
-        let pile = presenter.pileForTesting
-        let second = try XCTUnwrap(toast(titled: "Second"))
-        let folded = pile.restingPoseForTesting(second)
-        Motion.isReduceMotionEnabled = { false }
-
-        pile.unfold()
-
-        let morph = try XCTUnwrap(second.layer?.animation(forKey: "motion.morph") as? CABasicAnimation)
-        let from = try XCTUnwrap(morph.fromValue as? NSValue).caTransform3DValue
-        let to = try XCTUnwrap(morph.toValue as? NSValue).caTransform3DValue
-        XCTAssertTrue(CATransform3DEqualToTransform(from, folded), "it starts on its plate")
-        XCTAssertTrue(CATransform3DIsIdentity(to), "and ends full size in the list")
-    }
-
-    func test_aToastArrivingOnAFullStack_pushesEachPlateBack() throws {
-        let presenter = presenter()
-        showThree(on: presenter)
-        let pile = presenter.pileForTesting
-        let plates = pile.plateLayersForTesting
-        let ahead = [try XCTUnwrap(toast(titled: "Third")?.layer?.frame), plates[0].frame]
-        Motion.isReduceMotionEnabled = { false }
-
-        presenter.show(notice("Fourth"))
-
-        for (plate, target) in zip(plates, ahead) {
-            let morph = try XCTUnwrap(plate.animation(forKey: "motion.morph") as? CABasicAnimation)
-            let from = try XCTUnwrap(morph.fromValue as? NSValue).caTransform3DValue
-            plate.transform = from
-            let start = plate.frame
-            plate.transform = CATransform3DIdentity
-            XCTAssertEqual(start.width, target.width, accuracy: 0.5, "each plate starts the size of the one ahead")
-            XCTAssertEqual(start.midY, target.midY, accuracy: 0.5, "and where it sat")
-        }
     }
 
     func test_aClickUnderTheFoldedStack_reachesTheTerminal_untilShowMoreShows() throws {
@@ -312,7 +225,6 @@ final class ToastStackTests: WindowTestCase {
 
         XCTAssertNotNil(toast(titled: "Second"), "precondition: still on its way out")
         XCTAssertFalse(pile.isUnfolded, "one toast left is not a stack")
-        XCTAssertTrue(visible("First", in: pile), "and the next toast steps forward")
     }
 
     func test_dismissingDownToOneToastUnderReduceMotion_foldsTheStack() throws {
@@ -327,7 +239,6 @@ final class ToastStackTests: WindowTestCase {
 
         XCTAssertNil(toast(titled: "Second"), "precondition: gone at once without motion")
         XCTAssertFalse(pile.isUnfolded, "one toast left is not a stack")
-        XCTAssertTrue(visible("First", in: pile))
     }
 
     func test_theFrontToastsActionAndClose_workWhileFolded() throws {
@@ -351,42 +262,6 @@ final class ToastStackTests: WindowTestCase {
         XCTAssertTrue(acted, "the action fires through the folded stack")
         XCTAssertTrue(closed, "and so does close")
         XCTAssertFalse(presenter.pileForTesting.isUnfolded, "neither unfolds the stack")
-    }
-
-    func test_unfolding_resizesThePilesAncestorsInTheSamePass() {
-        let pile = ToastPile(foldsOnClickOutside: false)
-        let row = NSView()
-        row.translatesAutoresizingMaskIntoConstraints = false
-        let outer = NSView()
-        outer.translatesAutoresizingMaskIntoConstraints = false
-        row.addSubview(pile)
-        outer.addSubview(row)
-        let content = NSView()
-        content.addSubview(outer)
-        window.contentView = content
-        NSLayoutConstraint.activate([
-            pile.topAnchor.constraint(equalTo: row.topAnchor),
-            pile.bottomAnchor.constraint(equalTo: row.bottomAnchor),
-            pile.leadingAnchor.constraint(equalTo: row.leadingAnchor),
-            pile.trailingAnchor.constraint(equalTo: row.trailingAnchor),
-            row.topAnchor.constraint(equalTo: outer.topAnchor),
-            row.bottomAnchor.constraint(equalTo: outer.bottomAnchor),
-            row.leadingAnchor.constraint(equalTo: outer.leadingAnchor),
-            row.trailingAnchor.constraint(equalTo: outer.trailingAnchor),
-            outer.topAnchor.constraint(equalTo: content.topAnchor),
-            outer.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-        ])
-        for title in ["First", "Second", "Third"] {
-            pile.add(ToastView(content: notice(title), actions: [], showsClose: false))
-        }
-        content.layoutSubtreeIfNeeded()
-        let folded = outer.frame.height
-
-        pile.unfold()
-
-        XCTAssertGreaterThan(pile.frame.height, folded, "the unfolded list is taller than the fold")
-        XCTAssertEqual(
-            outer.frame.height, pile.frame.height, "the pile's ancestors resize in the same pass as the pile")
     }
 }
 

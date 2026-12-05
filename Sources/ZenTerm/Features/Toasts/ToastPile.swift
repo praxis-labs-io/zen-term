@@ -400,19 +400,8 @@ final class ToastPile: NSView {
     }
 
     func clickForTesting(_ event: NSEvent) -> NSEvent { clickPassingThrough(event) }
-    func opacityForTesting(_ card: NSView) -> Float? { card.isHidden ? 0 : card.layer?.opacity }
-    var plateOpacityForTesting: [Float] { plates.map { $0.isHidden ? 0 : $0.layer?.opacity ?? 0 } }
     var listToggleForTesting: AppButton { listToggle }
     var clearForTesting: AppButton { clear }
-    func restingPoseForTesting(_ card: NSView) -> CATransform3D { restingTransform(of: card) }
-    var plateLayerFramesForTesting: [CGRect] { plates.compactMap { $0.layer?.frame } }
-    var plateLayersForTesting: [CALayer] { plates.compactMap(\.layer) }
-    var plateRecessionForTesting: [CGFloat] { plates.map(\.recessionForTesting) }
-    var isStackedBackToFrontForTesting: Bool {
-        let backdrop = ([footer] + plates.reversed()).compactMap { subviews.firstIndex(of: $0) }
-        let front = cards.compactMap { subviews.firstIndex(of: $0) }
-        return backdrop == backdrop.sorted() && (backdrop.last ?? 0) < (front.min() ?? .max)
-    }
 
     // Opaque, so a folded card never shows the one behind it; the recession veil fades it instead.
     private final class Plate: ShadowCardView, ThemeReapplying {
@@ -438,8 +427,6 @@ final class ToastPile: NSView {
         }
 
         required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-        var recessionForTesting: CGFloat { veil.layer?.backgroundColor?.alpha ?? 0 }
 
         func reapplyTheme() {
             CardChrome.reapplyTheme(to: self, tier: .float)

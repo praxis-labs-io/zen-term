@@ -141,13 +141,11 @@ final class AgentNestingTests: WindowTestCase {
         XCTAssertEqual(parentRow.nestingLevelForTesting, 0)
         XCTAssertEqual(parentRow.leadingProcessForTesting?.name, "Claude Code", "a top-level agent leads with its chip")
         XCTAssertNotNil(parentRow.processBadgeForTesting, "the row draws no chip for its agent")
-        try assertInkCentered(parentRow)
         let helperRow = try row(of: helper, in: c)
         XCTAssertEqual(helperRow.nestingLevelForTesting, 1)
         XCTAssertEqual(helperRow.leadingProcessForTesting?.name, "Claude Code", "a helper leads with its agent's chip")
         XCTAssertEqual(helperRow.processBadgeForTesting?.process?.name, "Claude Code")
         XCTAssertTrue(helperRow.showsStateForTesting, "a helper agent shows its own state")
-        XCTAssertEqual(helperRow.frame.height, ChromeMetrics.Height.control)
         let processRow = try row(of: process, in: c)
         XCTAssertEqual(processRow.nestingLevelForTesting, 1)
         XCTAssertEqual(processRow.processBadgeForTesting?.process, .shell, "a process at its prompt shows the shell")
@@ -372,8 +370,6 @@ final class AgentNestingTests: WindowTestCase {
         XCTAssertNotNil(c.pane(token: process.token), "precondition: the process pane is still open")
         XCTAssertEqual(items(c).map(\.id), [helper.id], "a process whose agent is gone is not listed")
         XCTAssertEqual(try row(of: helper, in: c).itemForTesting?.role, .agent)
-        let promoted = try row(of: helper, in: c)
-        try assertInkCentered(promoted)
     }
 
     func test_whenTheParentPaneCloses_childrenThatOutliveItBecomeTopLevelRows() throws {

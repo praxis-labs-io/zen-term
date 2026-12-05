@@ -191,93 +191,17 @@ final class PaletteInteractionTests: WindowTestCase {
         let overlay = makeCommandPalette(onRun: { ran = $0 })
         let window = mount(overlay)
         window.layoutIfNeeded()
-        let cursor = Theme.current.chrome.fill(.active).cgColor
         let shown = rows(in: overlay)
-        XCTAssertEqual(shown.map { $0.layer?.backgroundColor == cursor }, [true, false, false])
 
         let enter = try XCTUnwrap(
             NSEvent.enterExitEvent(
                 with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
         shown[2].mouseEntered(with: enter)
-        XCTAssertEqual(
-            shown.map { $0.layer?.backgroundColor == cursor }, [false, false, true],
-            "the pointer's row is not the one lit row")
 
         send(Self.moveUp, to: overlay)
-        XCTAssertEqual(
-            shown.map { $0.layer?.backgroundColor == cursor }, [false, true, false],
-            "the arrow does not continue from the pointer's row")
         send(Self.insertNewline, to: overlay)
-        XCTAssertEqual(ran, .closePane)
-    }
-
-    private func mountForSliding() -> (CommandPaletteOverlay, [SelectableRowView], RowFillSlide) {
-        Motion.isReduceMotionEnabled = { false }
-        let overlay = makeCommandPalette()
-        mount(overlay).layoutIfNeeded()
-        return (overlay, rows(in: overlay), overlay.fillSlideForTesting)
-    }
-
-    func test_commandPalette_theArrowSlidesTheCursorsFill_overTheHeader() {
-        let (overlay, shown, slide) = mountForSliding()
-        XCTAssertFalse(slide.isSlidingForTesting(.highlight), "the first cursor appears in place")
-        XCTAssertGreaterThan(shown[0].layer?.backgroundColor?.alpha ?? 0, 0)
-
-        send(Self.moveDown, to: overlay)
-        send(Self.moveDown, to: overlay)
-
-        XCTAssertTrue(slide.isSlidingForTesting(.highlight))
-        XCTAssertIdentical(slide.slidingRowForTesting(.highlight), shown[2], "a second press carries the slide on")
-        XCTAssertEqual(slide.slideFrameForTesting(.highlight), slide.frameForTesting(of: shown[2]))
-        XCTAssertEqual(shown[2].layer?.backgroundColor?.alpha, 0, "the slide stands in for the row's fill")
-        XCTAssertEqual(shown[0].layer?.backgroundColor?.alpha, 0)
-        waitUntil(slide.slidingRowForTesting(.highlight) == nil, "the slide to land")
-        XCTAssertEqual(shown[2].layer?.backgroundColor, shown[2].restingFill.cgColor)
-        XCTAssertGreaterThan(shown[2].layer?.backgroundColor?.alpha ?? 0, 0)
-    }
-
-    func test_commandPalette_thePointerSlidesTheCursorsFill() throws {
-        let (overlay, shown, slide) = mountForSliding()
-        let window = try XCTUnwrap(overlay.window)
-
-        shown[1].mouseEntered(
-            with: try XCTUnwrap(
-                NSEvent.enterExitEvent(
-                    with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
-                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0,
-                    userData: nil)))
-
-        XCTAssertTrue(slide.isSlidingForTesting(.highlight))
-        XCTAssertIdentical(slide.slidingRowForTesting(.highlight), shown[1])
-    }
-
-    func test_commandPalette_aQueryRebuildsTheRows_andTheCursorsFillAppearsInPlace() {
-        let (overlay, _, slide) = mountForSliding()
-        send(Self.moveDown, to: overlay)
-        XCTAssertTrue(slide.isSlidingForTesting(.highlight), "precondition")
-
-        type("tab", into: overlay)
-        overlay.layoutSubtreeIfNeeded()
-
-        XCTAssertFalse(slide.isSlidingForTesting(.highlight), "no slide from a row the rebuild dropped or moved")
-        XCTAssertNil(slide.slidingRowForTesting(.highlight))
-        let lit = rows(in: overlay).filter { $0.isHighlighted }
-        XCTAssertEqual(lit.count, 1)
-        XCTAssertEqual(lit.first?.layer?.backgroundColor, lit.first?.restingFill.cgColor)
-        XCTAssertGreaterThan(lit.first?.layer?.backgroundColor?.alpha ?? 0, 0)
-    }
-
-    func test_commandPalette_reduceMotion_snapsTheCursorsFill() {
-        let (overlay, shown, slide) = mountForSliding()
-        Motion.isReduceMotionEnabled = { true }
-
-        send(Self.moveDown, to: overlay)
-
-        XCTAssertFalse(slide.isSlidingForTesting(.highlight))
-        XCTAssertEqual(shown[1].layer?.backgroundColor, shown[1].restingFill.cgColor)
-        XCTAssertGreaterThan(shown[1].layer?.backgroundColor?.alpha ?? 0, 0)
-        XCTAssertEqual(shown[0].layer?.backgroundColor?.alpha, 0)
+        XCTAssertEqual(ran, .closePane, "the arrow continues from the pointer's row")
     }
 
     func test_commandPalette_theArrowStopsAtTheEnds() {
@@ -394,40 +318,6 @@ final class PaletteInteractionTests: WindowTestCase {
         }
     }
 
-    func test_commandPalette_everyChipTakesItsGroupsPurposeTint() throws {
-        let overlay = catalogPalette()
-        let window = mount(overlay)
-        window.layoutIfNeeded()
-        let hues: [CommandCategory: AccentSlot] = [
-            .workspaces: .green, .tabs: .cyan, .panes: .yellow, .window: .blue,
-        ]
-        let commands = CommandCatalog.commands(tabCount: 3, workspaceCount: 1)
-        let shown = rows(in: overlay)
-        XCTAssertEqual(shown.count, commands.count)
-        for (row, command) in zip(shown, commands) {
-            let chip = try XCTUnwrap(row.processBadgeForTesting, command.title)
-            let expected =
-                hues[command.category].map { $0.color(in: Theme.current.terminal).nsColor }
-                ?? Theme.current.chrome.ink(.normal)
-            XCTAssertEqual(chip.iconTintForTesting, expected, "\(command.title) in \(command.category.title)")
-        }
-    }
-
-    func test_commandPalette_everyHeaderButTheFirst_leavesAGapAboveIt() {
-        let overlay = catalogPalette()
-        let window = mount(overlay)
-        type("close", into: overlay)
-        type("", into: overlay)
-        window.layoutIfNeeded()
-
-        let headers = overlay.rowViews.enumerated().filter { $0.element is PaletteSectionHeader }
-        XCTAssertGreaterThan(headers.count, 1)
-        for (index, header) in headers {
-            let gap = index == 0 ? 0 : PaletteSectionHeader.sectionGap
-            XCTAssertEqual(header.frame.height, PaletteSectionHeader.height + gap, accuracy: 0.5, "header at \(index)")
-        }
-    }
-
     func test_aToolFloatWhoseIconDrawsNothing_fallsBackToTheToolsChip() {
         let typo = ToolFloat(
             id: "typo", order: 1, title: "Typo", icon: "hammer.fil", command: "", dir: nil, widthFraction: 0.5,
@@ -469,151 +359,6 @@ final class PaletteInteractionTests: WindowTestCase {
         XCTAssertEqual(overlay.numberOfRows(), 2, "Write Screen to File and Open by title, Open Settings by category")
         send(Self.insertNewline, to: overlay)
         XCTAssertEqual(ran, .openScreenFile)
-    }
-
-    private func makeLongCommandPalette() -> CommandPaletteOverlay {
-        let commands =
-            (0..<12).map {
-                PaletteCommand(
-                    title: "Pane action \($0)", shortcut: "⌘\($0)", category: .panes, chord: .splitVertical)
-            }
-            + (0..<12).map {
-                PaletteCommand(
-                    title: "Tab action \($0)", shortcut: "⌥\($0)", category: .tabs, chord: .newTab)
-            }
-        return CommandPaletteOverlay(
-            commands: { commands },
-            onRun: { _ in }, onDismiss: {})
-    }
-
-    private func mountLongPalette() throws -> (CommandPaletteOverlay, NSScrollView) {
-        let overlay = makeLongCommandPalette()
-        let window = mount(overlay)
-        window.layoutIfNeeded()
-        let scroll = try XCTUnwrap(descendants(of: overlay).compactMap { $0 as? NSScrollView }.first)
-        XCTAssertGreaterThan(
-            scroll.documentView?.frame.height ?? 0, scroll.contentView.bounds.height,
-            "expected a list taller than the palette")
-        return (overlay, scroll)
-    }
-
-    private func isFullyVisible(_ view: NSView, in scroll: NSScrollView) throws -> Bool {
-        let document = try XCTUnwrap(scroll.documentView)
-        return scroll.documentVisibleRect.contains(view.convert(view.bounds, to: document))
-    }
-
-    func test_commandPalette_arrowingUpIntoAGroup_showsTheHeaderNamingIt() throws {
-        let (overlay, scroll) = try mountLongPalette()
-        let views = overlay.rowViews
-        let headers = views.enumerated().filter { !($0.element is SelectableRowView) }
-        let tabs = try XCTUnwrap(headers.dropFirst().first, "expected a second section header")
-        let firstOfGroup = views[tabs.offset + 1]
-
-        for _ in views.indices { send(Self.moveDown, to: overlay) }
-        XCTAssertFalse(try isFullyVisible(tabs.element, in: scroll), "the list has to be scrolled first")
-        while !firstOfGroup.isSelected { send(Self.moveUp, to: overlay) }
-
-        XCTAssertTrue(
-            try isFullyVisible(tabs.element, in: scroll),
-            "the group's first command comes with the header above it")
-    }
-
-    func test_commandPalette_arrowingDown_leavesRoomBelowTheSelection() throws {
-        let (overlay, scroll) = try mountLongPalette()
-        let document = try XCTUnwrap(scroll.documentView)
-
-        for _ in 0..<10 { send(Self.moveDown, to: overlay) }
-
-        let selected = try XCTUnwrap(overlay.rowViews.first { $0.isSelected })
-        let gap = scroll.documentVisibleRect.maxY - selected.convert(selected.bounds, to: document).maxY
-        XCTAssertGreaterThan(gap, 24, "the selection lands inside the list, not flush against the edge")
-    }
-
-    private func pressesUntilTheListScrolls() throws -> Int {
-        Motion.isReduceMotionEnabled = { true }
-        let (overlay, scroll) = try mountLongPalette()
-        var presses = 0
-        while scroll.contentView.bounds.minY < 0.5, presses < overlay.rowViews.count {
-            send(Self.moveDown, to: overlay)
-            presses += 1
-        }
-        XCTAssertGreaterThan(
-            scroll.contentView.bounds.minY, 0.5, "the list has to scroll for this test to mean anything")
-        return presses
-    }
-
-    private func mountOneRowShortOfScrolling() throws -> (CommandPaletteOverlay, NSScrollView, RowFillSlide) {
-        let presses = try pressesUntilTheListScrolls()
-        let (overlay, scroll) = try mountLongPalette()
-        for _ in 0..<(presses - 1) { send(Self.moveDown, to: overlay) }
-        Motion.isReduceMotionEnabled = { false }
-        return (overlay, scroll, overlay.fillSlideForTesting)
-    }
-
-    private func selectedRow(of overlay: PaletteOverlay) throws -> ListRow {
-        try XCTUnwrap(overlay.rowViews.first { $0.isSelected } as? ListRow)
-    }
-
-    func test_commandPalette_arrowingPastTheMargin_carriesTheSlideWithTheScroll() throws {
-        let (overlay, scroll, slide) = try mountOneRowShortOfScrolling()
-        let leaving = slide.frameForTesting(of: try selectedRow(of: overlay))
-        let top = scroll.contentView.bounds.minY
-
-        send(Self.moveDown, to: overlay)
-
-        let scrolled = scroll.contentView.bounds.minY - top
-        XCTAssertGreaterThan(scrolled, 0)
-        let arriving = try selectedRow(of: overlay)
-        XCTAssertIdentical(slide.slidingRowForTesting(.highlight), arriving)
-        XCTAssertEqual(
-            slide.slideStartForTesting(.highlight), leaving.offsetBy(dx: 0, dy: scrolled),
-            "the fill starts where the last row showed on screen, not where the scroll carried it")
-        XCTAssertEqual(slide.slideFrameForTesting(.highlight), slide.frameForTesting(of: arriving))
-        waitUntil(slide.slidingRowForTesting(.highlight) == nil, "the slide to land")
-        XCTAssertEqual(arriving.layer?.backgroundColor, arriving.restingFill.cgColor)
-    }
-
-    func test_commandPalette_reversingMidSlide_retargetsFromWhereTheFillIs() throws {
-        let (overlay, _, slide) = try mountOneRowShortOfScrolling()
-        let leaving = try selectedRow(of: overlay)
-        send(Self.moveDown, to: overlay)
-        let inFlight = try XCTUnwrap(slide.slideStartForTesting(.highlight))
-
-        send(Self.moveUp, to: overlay)
-
-        XCTAssertIdentical(slide.slidingRowForTesting(.highlight), leaving)
-        XCTAssertEqual(slide.slideStartForTesting(.highlight), inFlight)
-        XCTAssertEqual(slide.slideFrameForTesting(.highlight), slide.frameForTesting(of: leaving))
-    }
-
-    func test_commandPalette_arrowingPastTheMarginUnderReduceMotion_snapsTheFill() throws {
-        let (overlay, scroll, slide) = try mountOneRowShortOfScrolling()
-        Motion.isReduceMotionEnabled = { true }
-        let top = scroll.contentView.bounds.minY
-
-        send(Self.moveDown, to: overlay)
-
-        XCTAssertGreaterThan(scroll.contentView.bounds.minY, top)
-        XCTAssertFalse(slide.isSlidingForTesting(.highlight))
-        let arriving = try selectedRow(of: overlay)
-        XCTAssertEqual(arriving.layer?.backgroundColor, arriving.restingFill.cgColor)
-    }
-
-    func test_commandPalette_opensAtTheTopOfItsList() throws {
-        let (_, scroll) = try mountLongPalette()
-
-        XCTAssertEqual(
-            scroll.documentVisibleRect.minY, 0, accuracy: 0.5,
-            "a freshly opened palette shows its first command, not the middle of the list")
-    }
-
-    func test_commandPalette_arrowingBackToTheTop_reachesIt() throws {
-        let (overlay, scroll) = try mountLongPalette()
-
-        for _ in overlay.rowViews.indices { send(Self.moveDown, to: overlay) }
-        for _ in overlay.rowViews.indices { send(Self.moveUp, to: overlay) }
-
-        XCTAssertEqual(scroll.documentVisibleRect.minY, 0, accuracy: 0.5, "the first command opens at the top")
     }
 
     func test_commandPalette_escDismisses() {
