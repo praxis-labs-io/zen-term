@@ -3,7 +3,7 @@ import Darwin
 import Foundation
 import TerminalKit
 
-// The zen-server sessions a worktree's own builds start, ended before its folder and server binary go.
+// The zen-server sessions a worktree's own builds start, ended when its folder and server binary go.
 enum WorktreeServerSessions {
     #if DEBUG
         nonisolated(unsafe) static var environmentOverrideForTesting: [String: String]?
@@ -72,4 +72,36 @@ enum WorktreeServerSessions {
             }
         }
     }
+
+    // Removal leaves a running build's session to it, so a build whose worktree is gone ends that session itself.
+    @MainActor
+    static func endIfWorktreeGone(
+        _ server: TerminalServer, build: URL, bundleURL: URL, session: String?, environment: [String: String]
+    ) async {
+        guard let session, worktreeIsGone(build: build, bundleURL: bundleURL) else { return }
+        do {
+            try await server.stopServer(within: quitStopBudget)
+        } catch {
+            return Log.error(
+                "could not stop server session \(session): \(error.localizedDescription)", category: .server)
+        }
+        let state = ServerIdentity.stateFolder(of: session, environment: environment)
+        await Task.detached { try? FileManager.default.removeItem(at: state) }.value
+    }
+
+    // The last instance of a build whose worktree is gone ends its session at quit, so no server keeps its panes.
+    @MainActor
+    static func serverKeptByQuit(
+        _ server: TerminalServer?, build: URL, bundleURL: URL, session: String?, isOnlyInstance: Bool
+    ) -> TerminalServer? {
+        session != nil && isOnlyInstance && worktreeIsGone(build: build, bundleURL: bundleURL) ? nil : server
+    }
+
+    private static func worktreeIsGone(build: URL, bundleURL: URL) -> Bool {
+        guard let worktree = ServerIdentity.worktree(bundleURL: bundleURL, executable: build) else { return false }
+        return !FileManager.default.fileExists(atPath: worktree.path)
+    }
+
+    // zen-server gives its programs 6 seconds to end before it exits.
+    static let quitStopBudget: TimeInterval = 10
 }

@@ -5,7 +5,7 @@ import Foundation
 enum SocketFlavor {
     static let current = name(
         bundleURL: Bundle.main.bundleURL, bundleIdentifier: Bundle.main.bundleIdentifier,
-        executable: Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]))
+        executable: ServerIdentity.build)
 
     // A bare `.build` binary has no bundle id, and each worktree's build has its own executable path.
     static func name(bundleURL: URL, bundleIdentifier: String?, executable: URL) -> String {

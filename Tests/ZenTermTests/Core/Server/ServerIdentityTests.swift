@@ -53,6 +53,16 @@ final class ServerIdentityTests: XCTestCase {
         }
     }
 
+    func test_onlyABareBuildHasAWorktree_soNoAppEndsItsSessionOnQuit() {
+        let app = URL(fileURLWithPath: "/Users/nobody/wt/.build/ZenTerm Dev.app")
+        XCTAssertNil(
+            ServerIdentity.worktree(bundleURL: app, executable: app.appendingPathComponent("Contents/MacOS/ZenTerm")))
+        let binary = worktree.appendingPathComponent(".build/arm64-apple-macosx/debug/ZenTerm")
+        XCTAssertEqual(
+            ServerIdentity.worktree(bundleURL: binary.deletingLastPathComponent(), executable: binary)?.path,
+            worktree.path)
+    }
+
     func test_theInstalledAppsStateIsTheDefaultSessionsFolder_andXDGStateHomeMovesEverySession() {
         XCTAssertEqual(
             ServerIdentity.stateFolder(of: nil, environment: ["HOME": "/Users/nobody"]).path,
