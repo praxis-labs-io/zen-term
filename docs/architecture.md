@@ -328,7 +328,9 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   group. The mark can trail the child exit, so a child exit with no code yet holds the close
   until the mark or `LaunchedExitHold.markGrace` (async). With no mark, the code is the one
   `surfaceDidExit` reports, which is nil for a signal death: a server terminal's record tells
-  the two apart, and libghostty reports every local exit as 0, so a local pane reports nil. The app
+  the two apart, and libghostty reports every local exit as 0, so a local pane reports nil. A pane,
+  tab or window closed inside the hold hands over the exit with what it has then, so it may lack
+  the code or the file. The app
   keeps the newest 64 in one `LaunchedPaneExits`, so an exit outlives the window that launched it. `FirstTaskDelivery`, one per window, holds a
   run's task until the surface's first OSC 7501 report, its release, or 60 seconds.
   Every pane, drawer and float pane token a tab releases reaches its window (`onPaneTokensReleased`),

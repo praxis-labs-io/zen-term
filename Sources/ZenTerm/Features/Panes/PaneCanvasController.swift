@@ -592,6 +592,7 @@ final class PaneCanvasController: NSObject {
 
     private func close(_ leaf: PaneID, refocusing: Bool) -> Bool {
         guard let next = tree.closing(leaf) else { return false }
+        handOverHeldExit(leaf)
         let closing = captureDyingPane(leaf)
         tree = next
         clearZoomIfLeafGone()
@@ -633,6 +634,7 @@ final class PaneCanvasController: NSObject {
     }
 
     func shutdown() {
+        tokenByLeaf.keys.forEach(handOverHeldExit)
         registry.terminateAll()
         if !surfaceIDByLeaf.isEmpty { onSurfacesReleased?(Array(surfaceIDByLeaf.values)) }
         surfaceIDByLeaf.removeAll()
@@ -712,6 +714,7 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
         guard exitHold.closesOnExit(id), let token = tokenByLeaf[id] else { return closePane(id) }
         let lastLines = s.text(lastLines: LaunchedExitHold<PaneID>.tailLines)
         let exitCode = code.map(Int.init)
+        exitHold.recordEnd(id, exitCode: exitCode, lastLines: lastLines)
         RunOutput.save(s, token: token) { [weak self] in
             self?.exited(id, exitCode: exitCode, lastLines: lastLines, outputFile: $0)
         }
@@ -727,11 +730,20 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
 
     private func closeExited(_ id: PaneID) {
         guard let token = tokenByLeaf[id], let exit = exitHold.take(id) else { return }
+        handOver(exit, of: id, token: token)
+        closePane(id)
+    }
+
+    private func handOverHeldExit(_ id: PaneID) {
+        guard let token = tokenByLeaf[id], let exit = exitHold.takeAtClose(id) else { return }
+        handOver(exit, of: id, token: token)
+    }
+
+    private func handOver(_ exit: (exitCode: Int?, lastLines: String?, outputFile: URL?), of id: PaneID, token: Int) {
         onLaunchedPaneExited?(
             LaunchedPaneExit(
                 token: token, record: recordByLeaf[id] ?? PaneRecord(), exitCode: exit.exitCode,
                 lastLines: exit.lastLines, outputFile: exit.outputFile))
-        closePane(id)
     }
 
     func surfaceDidFailToStart(_ s: TerminalSurface) {
@@ -746,6 +758,7 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
             onLastPaneClosed?()
             return
         }
+        handOverHeldExit(id)
         let closing = captureDyingPane(id)
         tree = next
         clearZoomIfLeafGone()
