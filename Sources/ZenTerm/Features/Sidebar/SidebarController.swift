@@ -572,17 +572,16 @@ final class SidebarController {
     }
 
     private static func rowItem(_ entry: Entry) -> SidebarRowItem {
-        let branch = entry.folder.flatMap(GitRepoStatus.branch)
         switch entry.kind {
         case .workspace:
             let isRepo = entry.folder.flatMap(GitRepoStatus.known) == true
             return SidebarRowItem(
-                id: entry.row, variant: .leading(.workspace), name: entry.name, detail: branch, number: entry.number,
+                id: entry.row, variant: .leading(.workspace), name: entry.name, detail: nil, number: entry.number,
                 isActive: entry.isActive, makesWorktrees: entry.isConfigured && isRepo)
         case .worktree(let origin):
             return SidebarRowItem(
                 id: entry.row, variant: .nested(.workspaceWorktree),
-                name: entry.pinnedName ?? branch ?? origin.name,
+                name: entry.pinnedName ?? entry.folder.flatMap(GitRepoStatus.branch) ?? origin.name,
                 detail: entry.isWorktreeRemoved ? WorktreeOrigin.removedDetail : nil, number: entry.number,
                 isActive: entry.isActive, makesWorktrees: false)
         case .ghost:

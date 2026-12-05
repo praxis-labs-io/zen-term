@@ -132,10 +132,10 @@ ZenTerm does not scan directories to fill this list, so it holds only what you p
 there. Several open at once in a window, each holding its own tabs, and the sidebar on ⌘⌃S lists them with
 their worktrees and the agents running in them.
 
-![The sidebar listing workspaces with their branch, a worktree nested under its workspace, remote hosts, and an Agents section with a helper and a command nested under the agent that started them](docs/images/sidebar.png)
+![The sidebar listing workspaces, a worktree nested under its workspace, remote hosts, and an Agents section with a helper and a command nested under the agent that started them](docs/images/sidebar.png)
 
-The sidebar is the window's list of what is open: a workspace with its branch, its
-worktrees nested under it, your remote hosts, and the agents running in the window.
+The sidebar is the window's list of what is open: your workspaces with their
+worktrees nested under them, your remote hosts, and the agents running in the window.
 An agent's helpers and commands nest under it, and a dot marks an agent that waits
 on you or finished its turn.
 

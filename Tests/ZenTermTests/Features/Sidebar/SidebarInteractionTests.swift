@@ -1040,40 +1040,48 @@ final class SidebarInteractionTests: WindowTestCase {
         XCTAssertTrue(controller.isModalOverlayOpen, "the card it was pressed over stays open")
     }
 
-    func test_row_showsItsWorkspaceBranch() throws {
+    func test_workspaceRow_showsNoBranch() throws {
         let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("repo", isDirectory: true))
         let controller = makeController()
+        let sidebar = controller.sidebarForTesting
         let id = controller.addWorkspaceForTesting(name: "repo", folder: repo)
         controller.activateWorkspaceForTesting(id)
+        waitUntil(GitRepoStatus.branch(repo) == "main", "the branch to be read off the main thread")
+        waitUntil(sidebar.branchProbesInFlightForTesting.isEmpty, "every probe to land")
 
-        waitUntil(
-            controller.sidebarForTesting.view.rowsForTesting.last?.detailForTesting == "main",
-            "the branch to land once it is read off the main thread")
+        XCTAssertEqual(sidebar.view.rowsForTesting.first { $0.titleForTesting == "repo" }?.detailForTesting, "")
     }
 
-    func test_row_followsABranchSwitchedWhileTheWindowStaysKey() throws {
+    // A worktree row is named by its checkout's branch, so it is the row a branch read still changes.
+    private func openWorktree(at folder: URL, in controller: WindowController) {
+        let parent = Workspace(title: "Parent", path: root, tabs: [.init()], env: [:])
+        let worktree = Worktree(path: folder, branch: nil, head: "a41c9e2d0f", isLocked: false)
+        controller.openWorkspaceForTesting(
+            Workspace(title: "Parent: \(worktree.name)", path: folder, tabs: [.init()], env: [:]),
+            origin: WorktreeOrigin(parent: parent, worktree: worktree))
+    }
+
+    private func worktreeTitle(_ controller: WindowController) -> String? {
+        controller.sidebarForTesting.view.rowsForTesting.last?.titleForTesting
+    }
+
+    func test_worktreeRow_followsABranchSwitchedWhileTheWindowStaysKey() throws {
         let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("repo", isDirectory: true))
         let controller = makeController()
-        let id = controller.addWorkspaceForTesting(name: "repo", folder: repo)
-        controller.activateWorkspaceForTesting(id)
-        waitUntil(
-            controller.sidebarForTesting.view.rowsForTesting.last?.detailForTesting == "main",
-            "the first branch read to land")
+        openWorktree(at: repo, in: controller)
+        waitUntil(worktreeTitle(controller) == "main", "the first branch read to land")
 
         try GitFixture.write("ref: refs/heads/other\n", to: repo.appendingPathComponent(".git/HEAD"))
 
-        waitUntil(
-            controller.sidebarForTesting.view.rowsForTesting.last?.detailForTesting == "other",
-            "the title poll to pick up the switch", timeout: 5)
+        waitUntil(worktreeTitle(controller) == "other", "the title poll to pick up the switch", timeout: 5)
     }
 
     func test_branchRefresh_rendersNothingWhenNoBranchMoved() throws {
         let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("repo", isDirectory: true))
         let controller = makeController()
         let sidebar = controller.sidebarForTesting
-        let id = controller.addWorkspaceForTesting(name: "repo", folder: repo)
-        controller.activateWorkspaceForTesting(id)
-        waitUntil(sidebar.view.rowsForTesting.last?.detailForTesting == "main", "the first branch read to land")
+        openWorktree(at: repo, in: controller)
+        waitUntil(worktreeTitle(controller) == "main", "the first branch read to land")
         waitUntil(sidebar.branchProbesInFlightForTesting.isEmpty, "every first probe to land")
         let renders = sidebar.view.rendersForTesting
 
@@ -1088,33 +1096,22 @@ final class SidebarInteractionTests: WindowTestCase {
         let live = try GitFixture.makeRepo(at: root.appendingPathComponent("live", isDirectory: true))
         let controller = makeController()
         let sidebar = controller.sidebarForTesting
-        controller.activateWorkspaceForTesting(controller.addWorkspaceForTesting(name: "stuck", folder: stuck))
-        controller.activateWorkspaceForTesting(controller.addWorkspaceForTesting(name: "live", folder: live))
-        func detail(_ name: String) -> String? {
-            sidebar.view.rowsForTesting.first { $0.titleForTesting == name }?.detailForTesting
-        }
-        waitUntil(detail("stuck") == "main" && detail("live") == "main", "the first branch reads to land")
+        openWorktree(at: stuck, in: controller)
+        openWorktree(at: live, in: controller)
+        func titles() -> [String] { sidebar.view.rowsForTesting.map(\.titleForTesting) }
+        waitUntil(titles().filter { $0 == "main" }.count == 2, "the first branch reads to land")
         waitUntil(sidebar.branchProbesInFlightForTesting.isEmpty, "every first probe to land")
 
         sidebar.holdBranchProbeForTesting(stuck)
-        try GitFixture.write("ref: refs/heads/other\n", to: stuck.appendingPathComponent(".git/HEAD"))
-        try GitFixture.write("ref: refs/heads/other\n", to: live.appendingPathComponent(".git/HEAD"))
+        try GitFixture.write("ref: refs/heads/stuck-moved\n", to: stuck.appendingPathComponent(".git/HEAD"))
+        try GitFixture.write("ref: refs/heads/live-moved\n", to: live.appendingPathComponent(".git/HEAD"))
         sidebar.refreshBranches()
 
-        waitUntil(detail("live") == "other", "a hung folder must not stop the others refreshing")
-        XCTAssertEqual(detail("stuck"), "main", "a folder still in flight is not probed again")
+        waitUntil(titles().contains("live-moved"), "a hung folder must not stop the others refreshing")
+        XCTAssertFalse(titles().contains("stuck-moved"), "a folder still in flight is not probed again")
         waitUntil(
             sidebar.branchProbesInFlightForTesting == [stuck.standardizedFileURL],
             "every probe but the hung folder's to land")
-    }
-
-    func test_aWindowsFirstRow_showsTheBranchOfTheFolderItStartedIn() throws {
-        let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("repo", isDirectory: true))
-        let controller = makeController(initialCWD: repo)
-
-        waitUntil(
-            controller.sidebarForTesting.view.rowsForTesting.first?.detailForTesting == "main",
-            "the first workspace's branch to come from the folder its shell started in")
     }
 
     func test_slide_holdsAnOpenFloatsGridToo() throws {
