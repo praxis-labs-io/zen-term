@@ -1350,7 +1350,9 @@ terminals, never the protocol.
   token its `zen.pane` label holds, and `TerminalServer.reattach` shows that terminal with
   10,000 lines of scrollback. The link holds the address from the first call, so the
   recorder's first write keeps it. A pane whose terminal the server reports gone gets a fresh
-  token, no name or parent, and a shell in its saved folder; an unanswered check attaches anyway. A reattach that
+  token, no name or parent, and a shell in its saved folder; an unanswered check attaches anyway,
+  and an attach the server then refuses as finished or unknown runs the pane's command in a
+  new terminal on the same surface, or ends the pane when that run is refused. A reattach that
   fails leaves the program running, and a pane closed before its reattach lands ends it.
   `NavRegistry.mintToken(restoring:)` keeps a restored token and mints above it, and gives a
   fresh one when a live pane already holds it.

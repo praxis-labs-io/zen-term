@@ -1,11 +1,21 @@
 import AppKit
 import AppLog
 import ServerKit
+import ServerTestSupport
 import XCTest
 
 @testable import TerminalKit
 
 final class TerminalServerRelaunchLogTests: ServedSurfaceTestCase {
+    private final class Recorder: TerminalSurfaceDelegate {
+        var states: [TerminalLinkState] = []
+        var exited = false
+        func surface(_ s: TerminalSurface, linkStateDidChange state: TerminalLinkState) {
+            if states.last != state { states.append(state) }
+        }
+        func surfaceDidExit(_ s: TerminalSurface, code: Int32?) { exited = true }
+    }
+
     private var logs: URL?
     private var previousSink: LogFileSink?
 
@@ -66,5 +76,103 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceTestCase {
             lines.contains { $0.contains("relaunch: 1 reattached, 1 started fresh, 0 ran directly, 0 failed") })
         XCTAssertTrue(lines.contains { $0.contains("pane 41 attached \(live.address) at ") && $0.contains(" ms") })
         XCTAssertTrue(lines.contains { $0.contains("[server]") && $0.contains(" reached, version ") })
+    }
+
+    @MainActor
+    func test_aRestoredPaneWhoseTerminalFinished_startsFreshOnceAnUnreachableServerAnswers() async throws {
+        let gone = try await connection.run(
+            TerminalRunRequest(argv: ["/usr/bin/true"], cwd: root.scratch.path, labels: ["owner": tag]))
+        var ended = false
+        for _ in 0..<200 where !ended {
+            ended = try await connection.terminal(gone.address).isLive == false
+            if !ended { try await Task.sleep(nanoseconds: 50_000_000) }
+        }
+        XCTAssertTrue(ended, "the short terminal never ended")
+
+        try await assertStartsFresh(reattachingTo: gone.address)
+    }
+
+    @MainActor
+    func test_aRestoredPaneWhoseTerminalIsUnknown_startsFreshOnceAnUnreachableServerAnswers() async throws {
+        try await assertStartsFresh(reattachingTo: "t9zzzz")
+    }
+
+    @MainActor
+    func test_aRestoredPaneWhoseFreshTerminalCannotSpawn_endsAndLogsWhy() async throws {
+        let missing = root.scratch.appendingPathComponent("missing")
+        let config = TerminalSurfaceConfig(command: "/bin/sleep", args: ["300"], workingDirectory: missing)
+
+        let pane = try await relaunchedOnceAnUnreachableServerAnswers(reattachingTo: "t9zzzz", config)
+
+        XCTAssertTrue(pane.exited, pane.lines.joined(separator: "\n"))
+        XCTAssertNil(pane.address)
+        XCTAssertTrue(
+            pane.lines.contains {
+                $0.contains("relaunch: pane 9 failed: no fresh terminal started in place of t9zzzz")
+            }, pane.lines.joined(separator: "\n"))
+    }
+
+    @MainActor
+    private func assertStartsFresh(
+        reattachingTo address: String, file: StaticString = #filePath, line: UInt = #line
+    ) async throws {
+        let config = TerminalSurfaceConfig(command: "/bin/sleep", args: ["300"], workingDirectory: root.scratch)
+
+        let pane = try await relaunchedOnceAnUnreachableServerAnswers(reattachingTo: address, config)
+
+        let log = pane.lines.joined(separator: "\n")
+        XCTAssertFalse(pane.exited, "the restored pane ended instead of starting fresh", file: file, line: line)
+        XCTAssertEqual(pane.state, .connected, file: file, line: line)
+        let started = try XCTUnwrap(pane.address, "the pane shows no terminal", file: file, line: line)
+        XCTAssertNotEqual(started, address, file: file, line: line)
+        let isLive = try await connection.terminal(started).isLive
+        XCTAssertTrue(isLive, "\(started) is not running", file: file, line: line)
+        XCTAssertTrue(
+            pane.lines.contains { $0.contains("relaunch: pane 9 started fresh: \(started)") }, log, file: file,
+            line: line)
+    }
+
+    private struct RelaunchedPane {
+        var exited: Bool
+        var state: TerminalLinkState?
+        var address: String?
+        var lines: [String]
+    }
+
+    // The server's executable fails until `reachable` exists, so the relaunch lookup ends in a link error.
+    @MainActor
+    private func relaunchedOnceAnUnreachableServerAnswers(
+        reattachingTo address: String, _ config: TerminalSurfaceConfig
+    ) async throws -> RelaunchedPane {
+        let reachable = root.url.appendingPathComponent("reachable")
+        let executable = root.url.appendingPathComponent("unreachable-hc")
+        let script = """
+            #!/bin/sh
+            [ -f '\(reachable.path)' ] || exit 1
+            exec '\(TestServerRoot.executable.path)' "$@"
+
+            """
+        try script.write(to: executable, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
+        let server = TerminalServer(
+            executable: executable, session: root.endpoint.session, environment: root.endpoint.environment)
+        self.server = server
+        let recorder = Recorder()
+        let surface = mountedSurface(delegate: recorder)
+
+        server.reattach(surface, to: address, config, labels: [TerminalServer.paneLabel: "9", "owner": tag])
+        let reconnecting = await waitFor(10) { recorder.states.last == .reconnecting }
+        XCTAssertTrue(reconnecting, "the lookup never failed on the link: \(recorder.states)")
+        FileManager.default.createFile(atPath: reachable.path, contents: Data())
+
+        let settled = await waitFor {
+            recorder.exited || self.logged().contains { $0.contains("relaunch: pane 9 ") }
+        }
+        let pane = RelaunchedPane(
+            exited: recorder.exited, state: recorder.states.last, address: server.address(of: surface),
+            lines: logged())
+        server.close()
+        XCTAssertTrue(settled, pane.lines.joined(separator: "\n"))
+        return pane
     }
 }
