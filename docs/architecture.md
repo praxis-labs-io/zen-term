@@ -87,7 +87,7 @@ no backend (`SpySurface`).
 and `Sources/TerminalKit/Resources/ghostty-resources` symlinked from the main
 checkout. The ignore patterns are slashless because git does not treat a symlink as a
 directory. `bin/build-ghosttykit` stamps the xcframework with its inputs (the ghostty pin,
-the patches, the script), the same inputs as CI's cache key, and `bin/run`, `bin/check`
+the patches, `bin/lib/ghostty-patches.sh`, the script), the same inputs as CI's cache key, and `bin/run`, `bin/check`
 and `bin/release` refuse one whose stamp differs, so a worktree that adds a patch rebuilds
 rather than link the main checkout's older build.
 
@@ -98,7 +98,7 @@ from the app's, and applies the same `patches/ghostty-*.patch` to the server's g
 server's libghostty-vt and the surface's libghostty are the same patched ghostty. A terminal
 with no viewer runs at the server's headless size, so the server's own reflow decides what a
 reattach paints. `bin/build-stamp` stamps it with the zen-server pin, the ghostty pin, the
-script, `mise.toml` and the patches, and `bin/run`, `bin/check` and `bin/release` refuse a
+script, `mise.toml`, the patches and `bin/lib/ghostty-patches.sh`, and `bin/run`, `bin/check` and `bin/release` refuse a
 missing or stale one as they do GhosttyKit.
 
 **ZenTerm builds ghostty with the patches in `patches/ghostty-*.patch`.** `bin/build-ghosttykit`
