@@ -172,14 +172,18 @@ final class ServerTerminalWindowTests: WindowTestCase {
         try FileManager.default.createDirectory(at: worktree, withIntermediateDirectories: true)
         let build = worktree.appendingPathComponent(".build/arm64-apple-macosx/debug/ZenTerm")
         let session = WorktreeServerSessions.session(of: build)
-        func kept() -> TerminalServer? {
+        func kept(isOnlyInstance: Bool = true) -> TerminalServer? {
             WorktreeServerSessions.serverKeptByQuit(
-                server, build: build, bundleURL: build.deletingLastPathComponent(), session: session)
+                server, build: build, bundleURL: build.deletingLastPathComponent(), session: session,
+                isOnlyInstance: isOnlyInstance)
         }
 
         XCTAssertFalse(c.quitWouldStopWork(outside: kept()), "quit asked about a pane its worktree's session keeps")
         try FileManager.default.removeItem(at: worktree)
         XCTAssertTrue(c.quitWouldStopWork(outside: kept()), "quit would end a busy server pane without asking")
+        XCTAssertFalse(
+            c.quitWouldStopWork(outside: kept(isOnlyInstance: false)),
+            "quit counted a pane whose session another instance of the build keeps")
     }
 
     func test_aPromptDrawnBeforeThePaneFirstResizes_staysOnScreen() async throws {

@@ -94,12 +94,12 @@ enum WorktreeServerSessions {
         await Task.detached { try? FileManager.default.removeItem(at: state) }.value
     }
 
-    // A build whose worktree is gone ends its session at quit, so no server keeps its panes running past it.
+    // The last instance of a build whose worktree is gone ends its session at quit, so no server keeps its panes.
     @MainActor
     static func serverKeptByQuit(
-        _ server: TerminalServer?, build: URL, bundleURL: URL, session: String?
+        _ server: TerminalServer?, build: URL, bundleURL: URL, session: String?, isOnlyInstance: Bool
     ) -> TerminalServer? {
-        session != nil && worktreeIsGone(build: build, bundleURL: bundleURL) ? nil : server
+        session != nil && isOnlyInstance && worktreeIsGone(build: build, bundleURL: bundleURL) ? nil : server
     }
 
     private static func worktreeIsGone(build: URL, bundleURL: URL) -> Bool {

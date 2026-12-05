@@ -1247,8 +1247,9 @@ terminals, never the protocol.
   `build-<hash>` session of each `.build/*/{debug,release}/ZenTerm` and
   `.build/out/Products/{Debug,Release}/ZenTerm` in it, through the
   worktree's own `Server/zenterm-server`, and removes that session's state folder. A build still
-  running keeps its session, since it would start a stopped one again. That build ends the
-  session itself when it quits after its worktree is gone: `ServerConnection.stopServer` sends
+  running keeps its session, since it would start a stopped one again. The last instance of
+  that build ends the session itself when it quits after its worktree is gone. Each instance
+  holds a shared `flock` on its flavor's `FlavorInstances` file, so quit can tell it is the last: `ServerConnection.stopServer` sends
   `server.stop` over the open connection, since the worktree's `hc` is gone too, and the build
   removes the state folder. Its quit confirm counts server panes as work, as a build with no
   server does. The installed app and a build whose worktree exists leave their session running

@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             terminalServer?.onAddressesChanged = { [weak self] in self?.layoutRecorder?.layoutChanged() }
         }
     }
+    private var flavorInstances: FlavorInstances?
     // Made once the launch has restored the last layout, so its first write never replaces one not yet read.
     private var layoutRecorder: LayoutRecorder?
     // The quit write never holds the quit longer than this.
@@ -89,7 +90,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainMenu.install()
 
         AppConfig.loadAtLaunch()
-        if GeneralConfig.current.sessionPersistence { terminalServer = ServerIdentity.current() }
+        if GeneralConfig.current.sessionPersistence {
+            terminalServer = ServerIdentity.current()
+            flavorInstances = FlavorInstances.forCurrentFlavor()
+        }
         MotionConfig.apply(GeneralConfig.current.reduceMotion)
         hostProbe.start(hosts: GeneralConfig.current.sshHostAliases)
         SSHSocketSweep.start()
@@ -641,18 +645,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let kept = WorktreeServerSessions.serverKeptByQuit(
+            terminalServer, build: ServerIdentity.build, bundleURL: Bundle.main.bundleURL,
+            session: ServerIdentity.session(flavor: SocketFlavor.current),
+            isOnlyInstance: flavorInstances?.isOnlyInstance ?? false)
         guard let key = controlTarget() else {
             let written = finishLayout()
             worktreeRemovals.whenIdle {
                 self.drainSessionSweeps {
-                    written.notify(queue: .main) { self.replyToQuit(mayEndSession: true) }
+                    written.notify(queue: .main) { self.replyToQuit(mayEndSession: kept == nil) }
                 }
             }
             return .terminateLater
         }
-        let kept = WorktreeServerSessions.serverKeptByQuit(
-            terminalServer, build: ServerIdentity.build, bundleURL: Bundle.main.bundleURL,
-            session: ServerIdentity.session(flavor: SocketFlavor.current))
         guard windows.contains(where: { $0.quitWouldStopWork(outside: kept) }) else {
             tearDownAllWindows {
                 self.worktreeRemovals.whenIdle { self.replyToQuit(mayEndSession: kept == nil) }
