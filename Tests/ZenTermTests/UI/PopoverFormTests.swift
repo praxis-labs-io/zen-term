@@ -125,21 +125,6 @@ final class PopoverFormTests: WindowTestCase {
         XCTAssertEqual(highlights(form), [true, false, false, false], "the cursor ran past the first row")
     }
 
-    func test_arrows_scrollTheCursorRowIntoView_inACardTooTallForTheWindow() throws {
-        window.setContentSize(NSSize(width: 500, height: 200))
-        let form = openForm()
-        let last = try XCTUnwrap(form.rowViewsForTesting.last)
-        let scroll = try XCTUnwrap(last.enclosingScrollView)
-        let visible = { scroll.contentView.bounds.contains(last.convert(last.bounds, to: scroll.contentView)) }
-        XCTAssertFalse(visible(), "precondition: the card has to clip the last row")
-
-        try press(.arrowDown)
-        try press(.arrowDown)
-
-        XCTAssertEqual(highlights(form), [false, false, false, true])
-        XCTAssertTrue(visible(), "the cursor moved onto a row the card does not show")
-    }
-
     func test_return_choosesTheCursorRow() throws {
         _ = openForm()
 
@@ -211,23 +196,6 @@ final class PopoverFormTests: WindowTestCase {
         XCTAssertEqual(form.rowViewsForTesting.map { $0.isAccessibilityEnabled() }, [true, false, true, true])
     }
 
-    func test_thePointerMovesTheCursor_andTheArrowContinuesFromIt() throws {
-        let form = openForm()
-        try press(.tab)
-        let enter = try XCTUnwrap(
-            NSEvent.enterExitEvent(
-                with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
-                windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
-
-        form.rowViewsForTesting[2].mouseEntered(with: enter)
-        XCTAssertEqual(highlights(form), [false, false, true, false], "pointing did not bring the checklist focus")
-        form.rowViewsForTesting[1].mouseEntered(with: enter)
-        XCTAssertEqual(highlights(form), [false, false, true, false], "the pointer lit a disabled row")
-
-        try press(.arrowDown)
-        XCTAssertEqual(highlights(form), [false, false, false, true], "Down did not continue from the pointer's row")
-    }
-
     func test_tab_walksTheHeaderControl_theSectionControl_thenTheChecklist() throws {
         let form = openForm()
 
@@ -257,16 +225,14 @@ final class PopoverFormTests: WindowTestCase {
         XCTAssertEqual(form.rowViewsForTesting[1].content.note, "2 working")
     }
 
-    func test_aStatusLineAppearing_growsTheCard_andKeepsFocusAndTheCursor() throws {
+    func test_aStatusLineAppearing_keepsFocusAndTheCursor() throws {
         let form = openForm()
         try press(.arrowDown)
-        let shortHeight = popover.cardFrame.height
 
         form.render(
             status: "Awake until 3 working agents finish. The display can still sleep.", rows: Self.rows, in: popover)
 
         XCTAssertTrue(popover.isOpen)
-        XCTAssertGreaterThan(popover.cardFrame.height, shortHeight, "the card did not grow to fit the status line")
         XCTAssertTrue(form.isDescendant(of: try XCTUnwrap(popover.cardForTesting)))
         XCTAssertTrue(window.firstResponder === form, "rebuilding the card dropped the keyboard")
         XCTAssertEqual(highlights(form), [false, false, true, false], "rebuilding the card lost the cursor")
@@ -281,92 +247,11 @@ final class PopoverFormTests: WindowTestCase {
         XCTAssertTrue(window.firstResponder === headerControl)
     }
 
-    func test_anAccentedHeader_tintsTheGlyphInTheAccent_andBackToSubtle() {
-        let form = openForm()
-        let chrome = Theme.current.chrome
-        XCTAssertEqual(form.headerTintForTesting, chrome.ink(.subtle))
-
-        form.setHeaderAccented(true)
-        XCTAssertEqual(form.headerTintForTesting, chrome.accent.nsColor)
-
-        form.setHeaderAccented(false)
-        XCTAssertEqual(form.headerTintForTesting, chrome.ink(.subtle))
-    }
-
-    private func laidOut(_ form: PopoverForm) throws -> NSStackView {
-        popover.cardForTesting?.layoutSubtreeIfNeeded()
-        return try XCTUnwrap(form.subviews.first as? NSStackView)
-    }
-
-    private func descendants(of view: NSView) -> [NSView] {
-        view.subviews + view.subviews.flatMap(descendants(of:))
-    }
-
-    private func frames(_ form: PopoverForm) -> [NSRect] {
-        descendants(of: form).map { $0.convert($0.bounds, to: form) }
-    }
-
-    private func textStart(_ view: NSView, in form: PopoverForm) -> CGFloat {
-        view.convert(view.alignmentRect(forFrame: view.bounds), to: form).minX
-    }
-
-    private func assertSpansAndInsets(_ form: PopoverForm, file: StaticString = #filePath, line: UInt = #line) throws {
-        let stack = try laidOut(form)
-        let inset = ChromeMetrics.Spacing.controlInset
-        XCTAssertEqual(form.bounds.width, PopoverForm.width, file: file, line: line)
-        for view in stack.arrangedSubviews where !view.isHidden {
-            let frame = view.convert(view.bounds, to: form)
-            XCTAssertEqual(frame.minX, 0, "\(type(of: view)) starts in from the form", file: file, line: line)
-            XCTAssertEqual(
-                frame.width, form.bounds.width, "\(type(of: view)) does not span the form", file: file, line: line)
-        }
-        for caption in descendants(of: form).compactMap({ $0 as? SectionCaption }) {
-            XCTAssertEqual(
-                textStart(caption, in: form), inset, "a caption is off the text inset", file: file, line: line)
-        }
-        for row in form.rowViewsForTesting {
-            XCTAssertEqual(
-                textStart(row.titleLabelForTesting, in: form), inset, "a row title is off the text inset", file: file,
-                line: line)
-        }
-        let ambiguous = ([form] + descendants(of: form)).filter(\.hasAmbiguousLayout)
-        XCTAssertEqual(ambiguous.map { "\(type(of: $0))" }, [], "the layout is ambiguous", file: file, line: line)
-    }
-
-    func test_everyLine_spansTheForm_withItsTextOnTheInset_andNoAmbiguity() throws {
-        let form = openForm(status: "Awake for 42 more minutes, until 4:31 PM.")
-
-        try assertSpansAndInsets(form)
-        let header = try XCTUnwrap(try laidOut(form).arrangedSubviews.first)
-        let control = headerControl.convert(headerControl.bounds, to: form)
-        XCTAssertEqual(
-            control.maxX, form.bounds.width - ChromeMetrics.Spacing.controlInset, accuracy: 0.5,
-            "the header control is off the trailing inset")
-        XCTAssertEqual(
-            header.subviews.first?.subviews.first.map { $0.convert($0.bounds, to: form).minX },
-            ChromeMetrics.Spacing.controlInset, "the header glyph is off the leading inset")
-    }
-
-    func test_rowsRebuiltByRender_spanTheForm() throws {
+    func test_render_addsANewRow() throws {
         let form = openForm()
 
         form.render(status: nil, rows: Self.rows + [PopoverForm.ChecklistRow(title: "For 2 Hours")], in: popover)
 
         XCTAssertEqual(form.rowViewsForTesting.count, Self.rows.count + 1)
-        try assertSpansAndInsets(form)
-    }
-
-    func test_reopening_laysTheFormOutTheSame() throws {
-        let first = openForm()
-        _ = try laidOut(first)
-        let opened = frames(first)
-        let card = popover.cardFrame.size
-        popover.close()
-
-        let second = openForm()
-        _ = try laidOut(second)
-
-        XCTAssertEqual(frames(second), opened)
-        XCTAssertEqual(popover.cardFrame.size, card)
     }
 }

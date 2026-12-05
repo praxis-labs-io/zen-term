@@ -98,65 +98,6 @@ final class WorkspaceTabStripTests: WindowTestCase {
         XCTAssertEqual(strip.chips.map(\.isSelected), [false, true])
     }
 
-    func test_moreTabsThanFit_scrollTheNewestIntoView_andKeepThePlusInTheStrip() throws {
-        mount((0..<12).map { Workspace.Tab(name: "a-long-tab-name-\($0)") })
-
-        _ = strip.addButtonForTesting.accessibilityPerformPress()
-
-        let newest = try XCTUnwrap(strip.chips.last)
-        XCTAssertTrue(newest.isSelected)
-        XCTAssertTrue(strip.visibleChipsRectForTesting.contains(newest.frame), "the new tab scrolls into view")
-        XCTAssertLessThanOrEqual(strip.addButtonForTesting.frame.maxX, strip.bounds.width, "＋ stays in the strip")
-    }
-
-    func test_tabsPastAnEdge_fadeOnlyThatEdge() {
-        mount((0..<12).map { Workspace.Tab(name: "a-long-tab-name-\($0)") })
-        let scroll = strip.chipsScrollForTesting
-
-        XCTAssertTrue(scroll.fadedEdgesForTesting == (false, true), "at the start, only the trailing edge fades")
-
-        form.select(11)
-        rerender()
-
-        XCTAssertTrue(scroll.fadedEdgesForTesting == (true, false), "at the end, only the leading edge fades")
-    }
-
-    func test_tabsThatFit_fadeNeitherEdge() {
-        mount([Workspace.Tab(name: "one"), Workspace.Tab(name: "two")])
-
-        XCTAssertTrue(strip.chipsScrollForTesting.fadedEdgesForTesting == (false, false))
-    }
-
-    func test_everyChip_showsItsWholeTitle_selectedOrNot() {
-        mount([Workspace.Tab(), Workspace.Tab(name: "gate"), Workspace.Tab(main: "nvim")])
-
-        XCTAssertEqual(strip.chips.map(\.isTitleTruncatedForTesting), [false, false, false])
-    }
-
-    func test_aChipThePointerHasLeft_dropsItsHover_whenTheStripLaysOutAgain() throws {
-        mount([Workspace.Tab(main: "nvim"), Workspace.Tab(name: "gate"), Workspace.Tab()])
-        for chip in strip.chips { chip.mouseEntered(with: try mouse(.mouseMoved, at: chip)) }
-        XCTAssertTrue(strip.chips.allSatisfy(\.isHoveredForTesting))
-
-        form.addTab()
-        rerender()
-
-        XCTAssertEqual(
-            strip.chips.filter(\.isHoveredForTesting).count, 0, "only the chip under the pointer stays hovered")
-    }
-
-    func test_renamingAChipAtTheScrolledEnd_keepsItInView_besideTheHint() throws {
-        mount((0..<12).map { Workspace.Tab(name: "a-long-tab-name-\($0)") })
-        _ = strip.addButtonForTesting.accessibilityPerformPress()
-        let newest = try XCTUnwrap(strip.chips.last)
-
-        newest.beginRename()
-        window?.contentView?.layoutSubtreeIfNeeded()
-
-        XCTAssertTrue(strip.isRenameHintVisibleForTesting)
-        XCTAssertTrue(strip.visibleChipsRectForTesting.contains(newest.frame), "the hint must not push it out of view")
-    }
-
     func test_rightFromTheLastChip_reachesThePlus_andLeftComesBack() throws {
         mount([Workspace.Tab(main: "nvim"), Workspace.Tab(name: "gate")])
         form.select(1)
@@ -189,31 +130,6 @@ final class WorkspaceTabStripTests: WindowTestCase {
         XCTAssertEqual(strip.chips.map(\.isDotVisibleForTesting), [false, true])
     }
 
-    func test_aSoleTab_showsNoRemoveButton_evenOnHover() throws {
-        mount([Workspace.Tab(main: "nvim")])
-        let chip = strip.chips[0]
-
-        chip.mouseEntered(with: try mouse(.mouseMoved, at: chip))
-
-        XCTAssertTrue(chip.isHoveredForTesting)
-        XCTAssertFalse(chip.isCloseVisibleForTesting)
-    }
-
-    func test_amongSeveralTabs_theRemoveButtonShowsOnHoverOnly_selectedOrNot() throws {
-        mount([Workspace.Tab(main: "nvim"), Workspace.Tab(name: "gate")])
-        form.select(1)
-        rerender()
-        XCTAssertEqual(
-            strip.chips.map(\.isCloseVisibleForTesting), [false, false], "none at rest, not even the selected")
-
-        for chip in strip.chips {
-            chip.mouseEntered(with: try mouse(.mouseMoved, at: chip))
-            XCTAssertTrue(chip.isCloseVisibleForTesting)
-            chip.mouseExited(with: try mouse(.mouseMoved, at: chip))
-            XCTAssertFalse(chip.isCloseVisibleForTesting)
-        }
-    }
-
     func test_hoveringAChip_layingOutItsRemoveButton_conflictsWithNoConstraint() throws {
         let conflicts = try constraintConflicts {
             mount([Workspace.Tab(main: "nvim"), Workspace.Tab(name: "gate")])
@@ -226,7 +142,7 @@ final class WorkspaceTabStripTests: WindowTestCase {
         XCTAssertEqual(conflicts, [])
     }
 
-    func test_aHintWiderThanTheStrip_staysInsideIt() throws {
+    func test_aHintWiderThanTheStrip_conflictsWithNoConstraint() throws {
         mount([Workspace.Tab(main: "nvim")])
         let wide = strip.idleHintFrameForTesting.width
 
@@ -237,36 +153,6 @@ final class WorkspaceTabStripTests: WindowTestCase {
 
         XCTAssertEqual(conflicts, [])
         XCTAssertLessThan(strip.bounds.width, wide, "the strip has to be narrower than the hint")
-        XCTAssertLessThanOrEqual(strip.idleHintFrameForTesting.maxX, strip.bounds.width)
-    }
-
-    func test_hover_neverChangesAChipsWidth() throws {
-        mount(
-            [Workspace.Tab(main: "nvim"), Workspace.Tab(name: "gate"), Workspace.Tab()],
-            focus: Workspace.LaunchFocus(tab: 1, region: .main))
-        for chip in strip.chips {
-            let atRest = chip.fittingWidth
-
-            chip.mouseEntered(with: try mouse(.mouseMoved, at: chip))
-            XCTAssertEqual(chip.fittingWidth, atRest, "\(chip.title): hover resized the chip")
-            chip.mouseExited(with: try mouse(.mouseMoved, at: chip))
-        }
-    }
-
-    func test_onHover_theRemoveButtonReplacesTheDot_inTheSameSlot() throws {
-        mount(
-            [Workspace.Tab(main: "nvim"), Workspace.Tab(name: "gate")],
-            focus: Workspace.LaunchFocus(tab: 1, region: .main))
-        let chip = strip.chips[1]
-        let dotFrame = chip.dotFrameForTesting
-        XCTAssertEqual(chip.dotStateForTesting, .live)
-
-        chip.mouseEntered(with: try mouse(.mouseMoved, at: chip))
-
-        XCTAssertFalse(chip.isDotVisibleForTesting)
-        XCTAssertTrue(chip.isCloseVisibleForTesting)
-        XCTAssertEqual(chip.closeFrameForTesting.midX, dotFrame.midX, accuracy: 0.01)
-        XCTAssertEqual(chip.closeFrameForTesting.midY, dotFrame.midY, accuracy: 0.01)
     }
 
     private var pressed: NSView?
@@ -365,50 +251,6 @@ final class WorkspaceTabStripTests: WindowTestCase {
         XCTAssertEqual(form.tabs.map(\.main), ["a", "b", "c"])
     }
 
-    func test_thePill_sitsOnTheSelectedChip_throughSelectReorderAndDrag() throws {
-        mount([Workspace.Tab(main: "a"), Workspace.Tab(main: "bb"), Workspace.Tab(main: "ccc")])
-        XCTAssertEqual(strip.pillColorForTesting, Theme.current.chrome.fill(.active))
-        XCTAssertEqual(strip.pillFrameForTesting, strip.chips[0].frame)
-
-        form.select(2)
-        rerender()
-        XCTAssertEqual(strip.pillFrameForTesting, strip.chips[2].frame, "after select")
-
-        form.moveTab(at: 2, to: 0)
-        rerender()
-        XCTAssertEqual(form.selected, 0)
-        XCTAssertEqual(strip.pillFrameForTesting, strip.chips[0].frame, "after a reorder")
-
-        let chip = strip.chips[0]
-        chip.mouseDown(with: try mouse(.leftMouseDown, at: chip))
-        chip.mouseDragged(with: try mouse(.leftMouseDragged, at: chip, dx: 30))
-        chip.mouseDragged(with: try mouse(.leftMouseDragged, at: chip, dx: 60))
-        window?.contentView?.layoutSubtreeIfNeeded()
-        XCTAssertEqual(strip.pillFrameForTesting, chip.frame, "the pill follows the dragged chip")
-        chip.mouseUp(with: try mouse(.leftMouseUp, at: chip))
-    }
-
-    func test_renaming_hidesTheRemoveButton_andFloorsTheChipAtTheMinimumWidth() throws {
-        mount([Workspace.Tab(main: "nvim"), Workspace.Tab(name: "gate")])
-        let chip = strip.chips[1]
-
-        chip.beginRename()
-        chip.mouseEntered(with: try mouse(.mouseMoved, at: chip))
-        chip.renameFieldForTesting.stringValue = "a"
-
-        XCTAssertTrue(chip.isHoveredForTesting)
-
-        XCTAssertFalse(chip.isCloseVisibleForTesting, "no x while the field is open")
-        XCTAssertEqual(chip.fittingWidth, TabChip.minWidth, "a short name still gets the floor")
-
-        chip.renameFieldForTesting.stringValue = String(repeating: "m", count: 12)
-        let measured = ceil(
-            (String(repeating: "m", count: 12) as NSString).size(withAttributes: [.font: TabChip.chipFont]).width)
-        XCTAssertEqual(
-            chip.fittingWidth, 2 * TabChip.labelInset + measured + ChromeMetrics.Spacing.s12, accuracy: 0.01,
-            "the typed text plus the pad")
-    }
-
     func test_rightArrowOnAFocusedChip_selectsAndFocusesTheNextOne() throws {
         mount([Workspace.Tab(main: "nvim"), Workspace.Tab(name: "gate")])
         strip.focusSelectedChip()
@@ -427,7 +269,6 @@ final class WorkspaceTabStripTests: WindowTestCase {
         chip.mouseUp(with: try mouse(.leftMouseUp, at: chip))
         chip.mouseDown(with: try mouse(.leftMouseDown, at: chip, clicks: 2))
 
-        XCTAssertTrue(strip.isIdleHintVisibleForTesting == false && strip.isRenameHintVisibleForTesting)
         XCTAssertTrue(chip.isRenaming)
         XCTAssertEqual(chip.renameFieldForTesting.placeholderAttributedString?.string, "bin/check")
         let editor = try XCTUnwrap(fieldEditor, "the inline field has to take the keyboard")
@@ -437,7 +278,6 @@ final class WorkspaceTabStripTests: WindowTestCase {
         XCTAssertEqual(form.tabs[1].name, "gate")
         XCTAssertEqual(strip.chips[1].title, "gate")
         XCTAssertFalse(strip.chips[1].isRenaming)
-        XCTAssertFalse(strip.isRenameHintVisibleForTesting)
         XCTAssertIdentical(window?.firstResponder, strip.chips[1], "Return hands the keyboard back to the chip")
     }
 

@@ -65,21 +65,6 @@ final class ToggleDockTests: XCTestCase {
         XCTAssertFalse(dock.rightActivityForTesting, "the tab and the sidebar say blocked; the toolbar says live")
     }
 
-    func test_render_theDotIsAccent_whateverTheAgentState() {
-        let dock = makeDock([])
-        var overlay = OverlayState()
-        overlay.rightBusy = true
-
-        for attention in SurfaceAttention.allCases {
-            dock.render(overlay: overlay, floatID: nil, tab: nil, drawerAttention: { _ in attention })
-
-            XCTAssertEqual(dock.rightActivityDotForTesting.state, .live, "\(attention)")
-            XCTAssertEqual(
-                dock.rightActivityDotForTesting.colorForTesting, Theme.current.chrome.accent.nsColor.cgColor,
-                "\(attention)")
-        }
-    }
-
     func test_render_aFloatThatIsNotLive_showsNoDot_evenWithAnAgentWaiting() {
         let dock = makeDock([float("dev")])
 

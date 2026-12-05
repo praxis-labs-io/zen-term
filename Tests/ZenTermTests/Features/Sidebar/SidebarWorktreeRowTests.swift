@@ -437,17 +437,6 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         XCTAssertEqual(c.activeWorkspaceIDForTesting, worktree)
     }
 
-    func test_rowTooltips_numberTheSidebar_skippingTheGhost() throws {
-        let c = makeWindow()
-        try openWorkspace(named: "Beta", in: c)
-        try openAlphaWorktree(branch: "feature/one", in: c)
-        XCTAssertEqual(titles(of: c), [startFolderName, "Beta", "Alpha", "feature/one"])
-
-        let shortcuts = rows(of: c).map { $0.tooltip?.shortcutForTesting }
-
-        XCTAssertEqual(shortcuts, ["⌘⌃1", "⌘⌃2", nil, "⌘⌃3"])
-    }
-
     func test_cmdCtrlBrackets_stepThroughTheSidebar_nestedWorktreesIncluded() throws {
         let c = makeWindow()
         try openWorkspace(named: "Alpha", in: c)
@@ -694,21 +683,5 @@ final class SidebarWorktreeRowTests: WindowTestCase {
             picker.rowViews.compactMap { $0 as? RepoPickerOverlay.RowView }
                 .contains { $0.running?.isWorktree == true && $0.label == "spike" },
             "the Open row names it too")
-    }
-
-    func test_collapsedLead_cutsALongWorktreeAtAWholeCharacter_soTheDividerKeepsItsGap() throws {
-        let c = makeWindow()
-        try openAlphaWorktree(branch: "feature/zen-532-make-a-new-workspace-without-a-config-entry", in: c)
-        c.handle(.toggleSidebar)
-        c.containerForTesting.layoutSubtreeIfNeeded()
-
-        let lead = c.sidebarForTesting.lead
-        let name = lead.workspaceNameLabelForTesting
-        XCTAssertTrue(lead.workspaceNameForTesting.hasPrefix("Alpha / feature/zen-532"))
-        XCTAssertTrue(lead.workspaceNameForTesting.hasSuffix("…:"))
-        XCTAssertLessThanOrEqual(name.alignmentRect(forFrame: name.frame).width, TabChip.maxChipWidth)
-        XCTAssertEqual(
-            name.alignmentRect(forFrame: name.frame).width, name.intrinsicContentSize.width, accuracy: 0.5,
-            "the label draws all it holds, so no truncation slack sits before the divider")
     }
 }

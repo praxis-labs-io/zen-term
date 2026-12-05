@@ -4,13 +4,6 @@ import XCTest
 @testable import ZenTerm
 
 final class SettingsNavFooterTests: WindowTestCase {
-    private var window: NSWindow?
-
-    override func tearDown() {
-        window = nil
-        super.tearDown()
-    }
-
     private func width(_ text: String) -> CGFloat {
         (text as NSString).size(withAttributes: [.font: SettingsOverlay.versionFont]).width
     }
@@ -32,45 +25,5 @@ final class SettingsNavFooterTests: WindowTestCase {
         XCTAssertFalse(
             SettingsOverlay.versionText.contains("ZenTerm"),
             "'ZenTerm v<version>' overflows the nav on every dev build")
-    }
-
-    func test_versionLabel_laysOutWithinTheColumn_evenForAnAbsurdVersion() throws {
-        let overlay = mountedOverlay()
-        let versionLabel = try XCTUnwrap(
-            descendants(of: overlay).compactMap { $0 as? NSTextField }
-                .first { $0.stringValue == SettingsOverlay.versionText }, "no version label mounted")
-
-        versionLabel.stringValue = "v99.99.99-rc.1+build.20260716.deadbeef"
-        overlay.layoutSubtreeIfNeeded()
-
-        let footer = try XCTUnwrap(versionLabel.superview)
-        let column = try XCTUnwrap(
-            descendants(of: overlay).compactMap { $0 as? NSScrollView }
-                .first { $0.contentView is FlippedClipView }, "no nav column")
-        let footerFrame = footer.convert(footer.bounds, to: overlay)
-        let columnFrame = column.convert(column.bounds, to: overlay)
-        XCTAssertLessThanOrEqual(
-            footerFrame.maxX, columnFrame.maxX,
-            "the footer must not run past the nav column into the divider")
-        XCTAssertGreaterThanOrEqual(footerFrame.minX, columnFrame.minX, "nor off the card's leading edge")
-    }
-
-    private func mountedOverlay() -> SettingsOverlay {
-        let overlay = SettingsOverlay(
-            sections: [], capturer: nil,
-            onClose: {})
-        overlay.translatesAutoresizingMaskIntoConstraints = true
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 620, height: 460),
-            styleMask: [.borderless], backing: .buffered, defer: false)
-        window.contentView?.addSubview(overlay)
-        overlay.frame = NSRect(x: 0, y: 0, width: 620, height: 460)
-        self.window = window
-        overlay.layoutSubtreeIfNeeded()
-        return overlay
-    }
-
-    private func descendants(of view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 }

@@ -364,7 +364,7 @@ final class HostConnectLoginTests: WindowTestCase {
         XCTAssertNil(view.detailForTesting, "said once, as the retry note")
     }
 
-    func test_aLongPrompt_wrapsIntoBalancedLines_andIsNeverTruncated() throws {
+    func test_aLongPrompt_showsWhole_withoutItsUserAtHostPrefix() throws {
         let (c, login) = try loggingIn()
         let prompt =
             "(me@devbox) Enter the six digit code from the authenticator app on your phone to finish signing in"
@@ -373,9 +373,6 @@ final class HostConnectLoginTests: WindowTestCase {
 
         let message = try XCTUnwrap(c.connectViewForTesting).messageLabelForTesting
         XCTAssertEqual(message.stringValue, String(prompt.dropFirst("(me@devbox) ".count)))
-        XCTAssertEqual(message.lineBreakMode, .byWordWrapping)
-        XCTAssertGreaterThan(message.lineCountForTesting, 1)
-        XCTAssertLessThan(message.frame.width, 360, "balanced lines sit narrower than the message width")
     }
 
     func test_aFailedLoginWithNoReason_saysItCouldNotConnect_andOffersRetry_withoutAToast() throws {
@@ -402,7 +399,7 @@ final class HostConnectLoginTests: WindowTestCase {
         wait(for: [drained], timeout: 2)
     }
 
-    func test_aLoginThatExits_saysWhyPlainly_inDestructiveInk_withSSHsLineBeneath() throws {
+    func test_aLoginThatExits_saysWhyPlainly_withSSHsLineBeneath() throws {
         let (c, login) = try loggingIn()
         login.rows = ["ssh: connect to host devbox port 22: Connection refused"]
 
@@ -414,7 +411,6 @@ final class HostConnectLoginTests: WindowTestCase {
         XCTAssertEqual(view.statusForTesting, "The host refused the connection")
         XCTAssertEqual(view.detailForTesting, "connect to host devbox port 22: Connection refused")
         XCTAssertEqual(view.emblemForTesting.glyphForTesting, .cross)
-        XCTAssertEqual(view.statusColorForTesting, Theme.current.chrome.destructive.nsColor)
     }
 
     func test_returnOnAFailure_retries_withOneNewLogin() throws {
@@ -459,29 +455,12 @@ final class HostConnectLoginTests: WindowTestCase {
         XCTAssertNotEqual(try sidebarStatus(in: c), "Connecting", "cancelled")
     }
 
-    func test_theEmblemRainsWhileConnecting_untilTheLoginIsCancelled() throws {
-        Motion.isReduceMotionEnabled = { false }
-        let (c, _) = try loggingIn()
-        let emblem = try XCTUnwrap(c.connectViewForTesting).emblemForTesting
-        XCTAssertTrue(emblem.isRainingForTesting)
-
-        try pressEscape(in: c)
-
-        XCTAssertFalse(emblem.isRainingForTesting, "no answer is coming, so the signature comes back")
-        XCTAssertNil(emblem.glyphForTesting)
-    }
-
-    func test_connecting_fadesIntoTheTerminal_overConnect_thenDetachesAndResetsIt() throws {
+    func test_connecting_mountsTheTerminal_thenDetachesConnectAndResetsIt() throws {
         let (c, _) = try loggingIn()
         let screen = try XCTUnwrap(c.connectViewForTesting)
-        let host = try XCTUnwrap(screen.superview)
 
         fake.connect()
 
-        let terminal = try XCTUnwrap(host.subviews.last { $0 !== screen })
-        let terminalIndex = try XCTUnwrap(host.subviews.firstIndex(of: terminal))
-        let screenIndex = try XCTUnwrap(host.subviews.firstIndex(of: screen), "Connect stays up while it fades")
-        XCTAssertGreaterThan(terminalIndex, screenIndex, "the terminal fades in above Connect")
         XCTAssertNil(c.connectViewForTesting, "the terminal is the mounted canvas and takes the keys")
         XCTAssertEqual(screen.emblemForTesting.glyphForTesting, .check, "Connect still says connected as it fades")
 

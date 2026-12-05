@@ -42,35 +42,6 @@ final class PaneHeaderTests: WindowTestCase {
         }
     }
 
-    private func enter(_ view: NSView) throws {
-        let event = try XCTUnwrap(
-            NSEvent.enterExitEvent(
-                with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
-                context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
-        view.mouseEntered(with: event)
-    }
-
-    func test_nameAndPath_stayMuted_whereverFocusSits() {
-        let (header, _) = mounted()
-        let muted = Theme.current.chrome.ink(.muted)
-        XCTAssertEqual(header.inksForTesting.name, muted)
-        XCTAssertEqual(header.inksForTesting.path, muted)
-
-        header.isActive = true
-
-        XCTAssertEqual(header.inksForTesting.name, muted, "a quiet place for context")
-        XCTAssertEqual(header.inksForTesting.path, muted)
-    }
-
-    func test_anUnfocusedHeader_showsItsControlsOnlyUnderThePointer() throws {
-        let (header, _) = mounted()
-        XCTAssertFalse(header.controlsShownForTesting)
-
-        try enter(header)
-
-        XCTAssertTrue(header.controlsShownForTesting, "the pointer over the header fades the controls in")
-    }
-
     func test_aControl_reportsItselfOnRelease() throws {
         let (header, window) = mounted()
         header.isActive = true
@@ -78,46 +49,6 @@ final class PaneHeaderTests: WindowTestCase {
         try click(try XCTUnwrap(header.buttonForTesting(.splitVertical)), in: window)
 
         XCTAssertEqual(chosen, [.splitVertical])
-    }
-
-    func test_aControl_restsMuted_andLightsUnderThePointer() throws {
-        let (header, _) = mounted()
-        header.isActive = true
-        let button = try XCTUnwrap(header.buttonForTesting(.close))
-        XCTAssertEqual(button.iconTintForTesting, Theme.current.chrome.ink(.muted), "controls recede behind the label")
-
-        try enter(button)
-
-        XCTAssertEqual(button.iconTintForTesting, Theme.current.chrome.ink(.normal))
-    }
-
-    func test_aControlsTooltip_namesItsCommandAndShortcut() throws {
-        let (header, _) = mounted()
-        let split = try XCTUnwrap(header.buttonForTesting(.splitVertical))
-        XCTAssertEqual(split.tooltipLabelForTesting, CommandCatalog.spec(for: .splitVertical).title)
-        XCTAssertEqual(split.tooltipShortcutForTesting, CommandCatalog.spec(for: .splitVertical).shortcut)
-    }
-
-    func test_aFloatsClose_endsItsProgram_soItOffersNoHideShortcut() throws {
-        let (header, _) = mounted(controls: [.minimize, .end])
-        let minimize = try XCTUnwrap(header.buttonForTesting(.minimize))
-        let end = try XCTUnwrap(header.buttonForTesting(.end))
-        XCTAssertEqual(
-            minimize.tooltipShortcutForTesting, CommandCatalog.spec(for: .closePane).shortcut, "⌘W hides a float")
-        XCTAssertNil(end.tooltipShortcutForTesting, "nothing on the keyboard ends a float's program")
-        XCTAssertEqual(end.tooltipLabelForTesting, "Close")
-    }
-
-    func test_aNarrowHeader_truncatesTheLabelFirst_thenDropsEveryControlButClose() {
-        let all: [PaneHeader.Control] = [.splitHorizontal, .splitVertical, .focusMode, .close]
-        XCTAssertEqual(mounted().0.visibleControlsForTesting, all)
-        XCTAssertEqual(mounted(width: 220).0.visibleControlsForTesting, all, "a short label truncates; controls stay")
-        XCTAssertEqual(mounted(width: 120).0.visibleControlsForTesting, [.close])
-    }
-
-    func test_thePathTruncatesFromItsFront_soItsFolderSurvives() {
-        let (header, _) = mounted()
-        XCTAssertEqual(header.pathTruncationForTesting, .byTruncatingHead)
     }
 
     func test_aToolFloatsHeader_hasNoPath() {

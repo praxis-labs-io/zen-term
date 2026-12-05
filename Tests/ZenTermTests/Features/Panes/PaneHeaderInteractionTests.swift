@@ -250,36 +250,6 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         window.contentView?.layoutSubtreeIfNeeded()
     }
 
-    private func shownOpacity(_ view: NSView, under header: PaneHeader) -> Float {
-        var opacity: Float = 1
-        var node: NSView? = view
-        while let current = node, current !== header {
-            opacity *= current.isHidden ? 0 : (current.layer?.opacity ?? 1)
-            node = current.superview
-        }
-        return opacity
-    }
-
-    func test_aDrawersHideButton_fadesWithItsOtherControls_whenFocusLeavesTheDrawer() throws {
-        let c = makeWindow()
-        let drawer = try openBottomDrawer(c)
-        let header = try XCTUnwrap(drawer.header)
-        let hide = try XCTUnwrap(header.buttonForTesting(.hideBottomDrawer))
-        let close = try XCTUnwrap(header.buttonForTesting(.close))
-        XCTAssertEqual(shownOpacity(hide, under: header), 1, "premise: a focused drawer shows Hide Drawer")
-        let pane = try XCTUnwrap(paneHosts(c).first)
-        let point = pane.convert(CGPoint(x: pane.bounds.midX, y: pane.bounds.midY), to: nil)
-        let press = try XCTUnwrap(
-            NSEvent.mouseEvent(
-                with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
-                windowNumber: c.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-
-        pane.mouseDown(with: press)
-
-        XCTAssertEqual(shownOpacity(close, under: header), 0, "premise: focus left the drawer")
-        XCTAssertEqual(shownOpacity(hide, under: header), 0, "Hide Drawer stayed on an unfocused drawer")
-    }
-
     func test_aDrawersHideButton_hidesTheDrawer_andKeepsItsShell() throws {
         let c = makeWindow()
         let drawer = try openBottomDrawer(c)

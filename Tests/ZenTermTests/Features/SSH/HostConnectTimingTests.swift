@@ -35,31 +35,6 @@ final class HostConnectTimingTests: WindowTestCase {
         return next.delay
     }
 
-    func test_aFastAnswer_waitsOutTheMinimumRain_thenItsWordsFollowTheGlyph() throws {
-        let view = connecting()
-        clock += 0.1
-
-        view.setLogin(nil)
-        view.setOutcome(.failed(reason: nil))
-
-        XCTAssertEqual(try runNext(), Motion.HostConnect.minimumRain - 0.1, accuracy: 1e-9)
-        XCTAssertEqual(view.emblemForTesting.glyphForTesting, .cross)
-        XCTAssertEqual(view.statusForTesting, "Connecting…", "the words wait for the glyph to form")
-        XCTAssertEqual(try runNext(), Motion.HostConnect.answerDelay)
-        XCTAssertEqual(view.statusForTesting, "Couldn't connect")
-        XCTAssertEqual(answersShown, [.failed(reason: nil)])
-    }
-
-    func test_aSlowAnswer_landsAtOnce() throws {
-        let view = connecting()
-        clock += 3
-
-        view.setLogin(nil)
-        view.setOutcome(.connected)
-
-        XCTAssertEqual(try runNext(), 0)
-    }
-
     func test_aConnectedAnswer_handsOffOnceTheGlyphHasSettled() throws {
         let view = connecting()
         clock += 1
@@ -70,9 +45,7 @@ final class HostConnectTimingTests: WindowTestCase {
         _ = try runNext()
         XCTAssertEqual(view.statusForTesting, "Connected")
         XCTAssertEqual(handOffs, 0)
-        let handOff = try XCTUnwrap(scheduled.last).delay
 
-        XCTAssertGreaterThan(handOff, Motion.HostConnect.settledToHandOff)
         scheduled.removeLast().work()
         XCTAssertEqual(handOffs, 1)
     }

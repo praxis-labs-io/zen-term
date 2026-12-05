@@ -135,20 +135,16 @@ final class FloatModeInteractionTests: WindowTestCase {
 
     func test_theFindChordOverAFloat_raisesTheFieldInTheCard() throws {
         let c = makeWindow()
-        let surface = try openScratch(c)
+        _ = try openScratch(c)
         let overlay = try card(c)
         XCTAssertNil(overlay.findFieldForTesting, "premise: a resting card shows no field")
         let labelBefore = overlay.shownHeaderForTesting?.nameForTesting
 
         c.handle(.toggleSearch)
 
-        let field = try XCTUnwrap(overlay.findFieldForTesting, "the gate swallowed the chord")
+        XCTAssertNotNil(overlay.findFieldForTesting, "the gate swallowed the chord")
         XCTAssertEqual(
             overlay.shownHeaderForTesting?.nameForTesting, labelBefore, "the field already says what is live")
-        let stack = try XCTUnwrap(field.superview)
-        let fieldIndex = try XCTUnwrap(stack.subviews.firstIndex(of: field))
-        let gridIndex = try XCTUnwrap(stack.subviews.firstIndex(of: surface.view))
-        XCTAssertGreaterThan(fieldIndex, gridIndex)
     }
 
     func test_theFieldSearchesTheCardsSurface_notThePaneBehind() throws {

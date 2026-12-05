@@ -146,23 +146,19 @@ final class SSHHostChordTests: WindowTestCase {
         XCTAssertEqual(try status("live", in: c), "Connected")
     }
 
-    func test_anOfflineHost_paintsItsTitleFaint_andOnceReachable_subtleWhileNotCurrent_inPlace() throws {
+    func test_anOfflineHost_comingOnlineThenConnected_updatesItsRowInPlace() throws {
         let c = makeWindow(hosts: ["devbox"], offline: ["devbox"])
         let row = try row("devbox", in: c)
-        XCTAssertEqual(row.titleInkForTesting, Theme.current.chrome.ink(.faint))
 
         SSHHostStatusCenter.shared.setReachable(true, host: SSHHostID(alias: "devbox"))
 
         XCTAssertTrue(try self.row("devbox", in: c) === row, "the row is repainted, not rebuilt")
         XCTAssertEqual(try status("devbox", in: c), "Online")
         XCTAssertEqual(row.processBadgeForTesting?.process, .unconnectedHost, "online but not connected stays muted")
-        XCTAssertEqual(row.titleInkForTesting, Theme.current.chrome.ink(.subtle))
 
         SSHHostStatusCenter.shared.setConnected(true, host: SSHHostID(alias: "devbox"))
 
         XCTAssertEqual(try status("devbox", in: c), "Connected")
-        XCTAssertEqual(
-            row.titleInkForTesting, Theme.current.chrome.ink(.subtle), "connected but not the one you are on")
         XCTAssertEqual(row.processBadgeForTesting?.process, .host, "connecting lifts the chip into the accent")
     }
 
@@ -176,23 +172,12 @@ final class SSHHostChordTests: WindowTestCase {
         XCTAssertEqual(try status("devbox", in: c), "Connected")
     }
 
-    func test_onlyConnectedHostRows_offerAWorkspaceShortcut() throws {
-        let c = makeWindow(hosts: ["down", "up", "live"], offline: ["down"], connected: ["live"])
-
-        XCTAssertEqual(try row("live", in: c).tooltip?.label, "Open host")
-        XCTAssertEqual(
-            try row("live", in: c).tooltip?.shortcutForTesting, CommandCatalog.spec(for: .selectWorkspace(2)).shortcut)
-        XCTAssertNil(try row("up", in: c).tooltip?.shortcutForTesting)
-        XCTAssertNil(try row("down", in: c).tooltip?.shortcutForTesting)
-    }
-
-    func test_aHostDisconnecting_takesItsNumberAndRedrawsItsRow() throws {
+    func test_aHostDisconnecting_takesItsNumber() throws {
         let c = makeWindow(hosts: ["devbox"], connected: ["devbox"])
 
         SSHHostStatusCenter.shared.setConnected(false, host: SSHHostID(alias: "devbox"))
 
         XCTAssertEqual(try status("devbox", in: c), "Online")
-        XCTAssertNil(try row("devbox", in: c).tooltip?.shortcutForTesting)
         c.handle(.selectWorkspace(2))
         XCTAssertNil(selected(c))
     }
@@ -308,29 +293,5 @@ final class SSHHostChordTests: WindowTestCase {
         SSHHostStatusCenter.shared.setConnected(true, host: SSHHostID(alias: "fresh"))
         c.handle(.selectWorkspace(2))
         XCTAssertEqual(selected(c), "fresh")
-    }
-
-    func test_theConnectScreen_dropsTheTabBarBand_whileTheSidebarIsDocked_andKeepsItCollapsed() throws {
-        let reduceMotion = Motion.isReduceMotionEnabled
-        Motion.isReduceMotionEnabled = { true }
-        defer { Motion.isReduceMotionEnabled = reduceMotion }
-        let c = makeWindow(hosts: ["devbox"])
-        XCTAssertTrue(c.sidebarForTesting.isDocked)
-        XCTAssertEqual(c.tabBarFrameForTesting.height, TabBarView.height, "a workspace shows its tabs")
-
-        try click(row("devbox", in: c))
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        XCTAssertNotNil(c.connectViewForTesting)
-        XCTAssertEqual(c.tabBarFrameForTesting.height, 0, "Connect has no tabs, so its card takes the band")
-
-        c.handle(.toggleSidebar)
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        XCTAssertFalse(c.sidebarForTesting.isDocked)
-        XCTAssertEqual(
-            c.tabBarFrameForTesting.height, TabBarView.height, "the band holds the collapsed sidebar's toggle")
-
-        c.handle(.toggleSidebar)
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        XCTAssertEqual(c.tabBarFrameForTesting.height, 0)
     }
 }

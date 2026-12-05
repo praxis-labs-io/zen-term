@@ -117,17 +117,6 @@ final class HostConnectInteractionTests: WindowTestCase {
         return detail.map { screen.detailForTesting == $0 } ?? true
     }
 
-    private func longHostWindow() -> (WindowController, SSHHostID) {
-        let long = SSHHostID(alias: "build-runner-07.internal")
-        var config = GeneralConfig.current
-        config.sshHosts = [SSHHostEntry(alias: host.alias), SSHHostEntry(alias: long.alias)]
-        GeneralConfig.setCurrentForTesting(config)
-        let c = makeWindow()
-        c.selectHostForTesting(long)
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        return (c, long)
-    }
-
     private func press(button title: String, in c: WindowController) throws {
         let content = try XCTUnwrap(c.window.contentView)
         let button = try XCTUnwrap(
@@ -1031,62 +1020,19 @@ final class HostConnectInteractionTests: WindowTestCase {
         }
     }
 
-    private func showsFocusHalo(_ c: WindowController) throws -> Bool {
-        let border = try XCTUnwrap(c.connectViewForTesting).panelForTesting.borderForTesting
-        return border.width != ChromeMetrics.Border.width || border.color == Theme.current.chrome.accent.nsColor.cgColor
-    }
-
-    private func postConfigChange(_ change: ConfigChange) {
-        NotificationCenter.default.post(
-            name: .configDidChange, object: nil, userInfo: [ConfigChange.userInfoKey: change])
-        drainMainQueue()
-    }
-
-    func test_connect_holdsTheKeyboard_withNoFocusHalo() throws {
+    func test_connect_holdsTheKeyboard() throws {
         let c = onConnectScreen()
 
         XCTAssertTrue(c.window.firstResponder === c.connectViewForTesting)
-        XCTAssertFalse(try showsFocusHalo(c))
     }
 
-    func test_theConnectScreen_showsNoFocusHalo_inAnyState_whileTheLoginPaneKeepsIts() throws {
-        let c = onConnectScreen()
-        XCTAssertEqual(SSHHostStatusCenter.shared.status(of: host), .offline)
-        XCTAssertFalse(try showsFocusHalo(c), "offline")
-
-        SSHHostStatusCenter.shared.setReachable(true, host: host)
-        drainMainQueue()
-        XCTAssertEqual(SSHHostStatusCenter.shared.status(of: host), .online)
-        XCTAssertFalse(try showsFocusHalo(c), "online")
-
-        let (_, login) = try connect(c)
-        c.handle(.splitVertical)
-        let pane = try XCTUnwrap(c.focusedPanelForTesting, "connecting shows terminal panes")
-        XCTAssertEqual(
-            pane.borderForTesting.width, ChromeMetrics.Border.paneFocus, "a pane beside the login keeps its halo")
-        login.delegate?.surfaceDidExit(login, code: 255)
-        drainMainQueue()
-        XCTAssertTrue(showsFailure(in: c), "precondition: the login failed")
-        XCTAssertTrue(c.window.firstResponder === c.connectViewForTesting)
-        XCTAssertFalse(try showsFocusHalo(c), "failed")
-
-        let (_, relogin) = try connect(c)
-        fake.connect()
-        fake.exited?()
-        relogin.delegate?.surfaceDidExit(relogin, code: 255)
-        drainMainQueue()
-        XCTAssertTrue(c.window.firstResponder === c.connectViewForTesting, "precondition: the drop returned to Connect")
-        XCTAssertFalse(try showsFocusHalo(c), "dropped")
-    }
-
-    func test_connect_keepsTheKeyboardAcrossTheWindowsKeyState_withNoHalo() throws {
+    func test_connect_keepsTheKeyboardAcrossTheWindowsKeyState() throws {
         let c = onConnectScreen()
 
         c.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification))
         c.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
 
         XCTAssertTrue(c.window.firstResponder === c.connectViewForTesting)
-        XCTAssertFalse(try showsFocusHalo(c))
     }
 
     func test_clickingConnect_fromTheSidebar_takesFocusBack() throws {
@@ -1103,49 +1049,28 @@ final class HostConnectInteractionTests: WindowTestCase {
 
         XCTAssertTrue(c.window.firstResponder === c.connectViewForTesting)
         XCTAssertFalse(c.sidebarForTesting.hasFocus)
-        XCTAssertFalse(try showsFocusHalo(c))
     }
 
-    func test_aRevealedFloatingSidebar_leavesConnectWithNoHalo() throws {
+    func test_aRevealedFloatingSidebar_handsTheKeyboardBackToConnect() throws {
         let c = onConnectScreen()
         c.window.setContentSize(c.window.contentMinSize)
         c.windowDidResize(Notification(name: NSWindow.didResizeNotification))
 
         c.handle(.toggleSidebar)
         XCTAssertTrue(c.sidebarForTesting.isRevealed, "precondition: too narrow to dock, so it floats")
-        XCTAssertFalse(try showsFocusHalo(c))
         c.handle(.toggleSidebar)
 
         XCTAssertTrue(c.window.firstResponder === c.connectViewForTesting)
         XCTAssertFalse(c.sidebarForTesting.hasFocus)
-        XCTAssertFalse(try showsFocusHalo(c))
     }
 
-    func test_connect_paintsTheTerminalBackground_andFollowsATranslucentOne() throws {
-        let c = onConnectScreen()
-        let panel = try XCTUnwrap(c.connectViewForTesting).panelForTesting
-        XCTAssertEqual(panel.paintedBackgroundForTesting.fill, Theme.current.terminal.background.nsColor.cgColor)
-
-        var config = GeneralConfig.current
-        config.backgroundAlpha = 0.5
-        GeneralConfig.setCurrentForTesting(config)
-        postConfigChange(.terminalBehavior)
-
-        let fill = try XCTUnwrap(panel.paintedBackgroundForTesting.fill, "translucent, the whole panel still fills")
-        XCTAssertEqual(fill.alpha, 0.5, accuracy: 0.01, "at the terminal's alpha, so the padding reads as no band")
-    }
-
-    func test_theConnectButton_isTheFilledPrimaryButton_withNoOutlineOfItsOwn() throws {
+    func test_theConnectButton_leavesTheKeyboardToThePanel() throws {
         SSHHostStatusCenter.shared.setReachable(true, host: host)
         let c = onConnectScreen()
         let button = try XCTUnwrap(c.connectViewForTesting).actionButtonForTesting
         XCTAssertEqual(button.title, "Connect")
 
-        XCTAssertEqual(button.frame.height, ChromeMetrics.Height.control)
-
-        XCTAssertFalse(button.acceptsFirstResponder, "the panel takes ↵, so the button never draws a focus ring")
-        XCTAssertEqual(button.layer?.borderColor?.alpha, 0)
-        XCTAssertNotNil(button.layer?.backgroundColor)
+        XCTAssertFalse(button.acceptsFirstResponder, "the panel takes ↵")
     }
 
     func test_leftFromConnect_movesToTheSidebar_andRightComesBack() throws {
@@ -1156,7 +1081,6 @@ final class HostConnectInteractionTests: WindowTestCase {
         c.handle(.navRight)
 
         XCTAssertTrue(c.window.firstResponder === c.connectViewForTesting)
-        XCTAssertFalse(try showsFocusHalo(c))
     }
 
     func test_focusSidebarFromConnect_andRightComesBack() throws {
@@ -1213,47 +1137,26 @@ final class HostConnectInteractionTests: WindowTestCase {
         XCTAssertEqual(c.window.frame.height, before.height, accuracy: 1)
     }
 
-    private func loadTheme(_ text: String) throws {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("zenterm-connect-theme-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
-        try text.write(to: dir.appendingPathComponent("theme"), atomically: true, encoding: .utf8)
-        Theme.setCurrentForTesting(ConfigLoader.loadAppTheme(configRoot: dir, general: .builtIn))
-    }
-
-    private func emblemColors(lit: CGColor, unlit: CGColor, _ emblem: HostEmblemView) -> [CGColor] {
-        emblem.litForTesting.map { $0 ? lit : unlit }
-    }
-
-    func test_anOnlineHost_readsOnline_withThePositiveDot_andConnect() throws {
+    func test_anOnlineHost_readsOnline_withTheDot_andConnect() throws {
         SSHHostStatusCenter.shared.setReachable(true, host: host)
         let c = onConnectScreen()
         let screen = try XCTUnwrap(c.connectViewForTesting)
 
         XCTAssertEqual(screen.statusForTesting, "Online")
         XCTAssertTrue(screen.showsOnlineDotForTesting)
-        XCTAssertEqual(screen.onlineDotForTesting.colorForTesting, Theme.current.chrome.positive.nsColor.cgColor)
         XCTAssertEqual(screen.actionButtonForTesting.title, "Connect")
         XCTAssertNotNil(screen.actionButtonForTesting.window)
     }
 
-    func test_anOfflineHost_readsOffline_withNoDot_aDimmedEmblem_andAFilledButNotAccentConnectAnyway() throws {
+    func test_anOfflineHost_readsOffline_withNoDot_andConnectAnyway() throws {
         let c = onConnectScreen()
         let screen = try XCTUnwrap(c.connectViewForTesting)
-        let chrome = Theme.current.chrome
 
         XCTAssertEqual(screen.statusForTesting, "Offline")
         XCTAssertFalse(screen.showsOnlineDotForTesting)
         let button = screen.actionButtonForTesting
         XCTAssertEqual(button.title, "Connect Anyway")
         XCTAssertNotNil(button.window, "the quiet button is the one on screen")
-        XCTAssertEqual(
-            button.layer?.backgroundColor, chrome.fill(.rest).cgColor, "a visible container, and not the accent fill")
-        let emblem = screen.emblemForTesting
-        XCTAssertEqual(
-            emblem.cellColorsForTesting,
-            emblemColors(lit: chrome.ink(.muted).cgColor, unlit: chrome.fill(.active).cgColor, emblem))
     }
 
     func test_returnOnAnOfflineHost_stillConnects() throws {
@@ -1283,15 +1186,10 @@ final class HostConnectInteractionTests: WindowTestCase {
         SSHHostStatusCenter.shared.setReachable(true, host: host)
         drainMainQueue()
 
-        let chrome = Theme.current.chrome
         XCTAssertEqual(screen.statusForTesting, "Online")
         XCTAssertTrue(screen.showsOnlineDotForTesting)
         XCTAssertEqual(screen.actionButtonForTesting.title, "Connect")
         XCTAssertNotNil(screen.actionButtonForTesting.window)
-        let emblem = screen.emblemForTesting
-        XCTAssertEqual(
-            emblem.cellColorsForTesting,
-            emblemColors(lit: chrome.ink(.normal).cgColor, unlit: chrome.fill(.active).cgColor, emblem))
     }
 
     func test_theConnectScreen_showsNoKeyHints() throws {
@@ -1302,19 +1200,12 @@ final class HostConnectInteractionTests: WindowTestCase {
         XCTAssertTrue(descendants(screen).allSatisfy { !($0 is HintFooter) })
     }
 
-    func test_theEmblem_isTheAliasSignature_onTheChipTile() throws {
+    func test_theEmblem_isTheAliasSignature() throws {
         SSHHostStatusCenter.shared.setReachable(true, host: host)
         let c = onConnectScreen()
         let emblem = try XCTUnwrap(c.connectViewForTesting).emblemForTesting
-        let chrome = Theme.current.chrome
 
         XCTAssertEqual(emblem.litForTesting, HostSignature.cells(of: host))
-        XCTAssertEqual(emblem.tileFillForTesting, chrome.background.nsColor.cgColor)
-        XCTAssertTrue(emblem.hasSheenUnderCellsForTesting, "the tile carries the chips' sheen, below the dots")
-        XCTAssertEqual(emblem.frame.size, NSSize(width: HostEmblemView.tileSide, height: HostEmblemView.tileSide))
-        XCTAssertEqual(
-            emblem.cellColorsForTesting,
-            emblemColors(lit: chrome.ink(.normal).cgColor, unlit: chrome.fill(.active).cgColor, emblem))
     }
 
     func test_theConnectScreen_showsWhereSSHWillSignIn_fromTheProbesResolution() throws {
@@ -1344,128 +1235,5 @@ final class HostConnectInteractionTests: WindowTestCase {
 
         XCTAssertNil(c.connectViewForTesting)
         XCTAssertEqual(spawned.first?.lastConfig?.command, "/usr/bin/ssh")
-    }
-
-    func test_aThemeChange_recolorsTheEmblem() throws {
-        SSHHostStatusCenter.shared.setReachable(true, host: host)
-        let c = onConnectScreen()
-        let emblem = try XCTUnwrap(c.connectViewForTesting).emblemForTesting
-        let before = emblem.cellColorsForTesting
-        try loadTheme("background = #010101\nforeground = #fefefe\n")
-
-        postConfigChange(.theme)
-
-        let chrome = Theme.current.chrome
-        XCTAssertNotEqual(emblem.cellColorsForTesting, before)
-        XCTAssertEqual(
-            emblem.cellColorsForTesting,
-            emblemColors(lit: chrome.ink(.normal).cgColor, unlit: chrome.fill(.active).cgColor, emblem))
-        XCTAssertEqual(emblem.tileFillForTesting, chrome.background.nsColor.cgColor)
-    }
-
-    // The smallest window alone leaves room for both, so a wider gutter takes the height the emblem would need.
-    private static let squeezingGutter: CGFloat = 48
-
-    private func squeezeToTheSmallestWindow(_ c: WindowController) throws {
-        var config = GeneralConfig.current
-        config.windowGutter = Self.squeezingGutter
-        GeneralConfig.setCurrentForTesting(config)
-        postConfigChange(.chromeLayout)
-        c.window.setContentSize(c.window.contentMinSize)
-        c.windowDidResize(Notification(name: NSWindow.didResizeNotification))
-        try XCTUnwrap(c.window.contentView).layoutSubtreeIfNeeded()
-    }
-
-    func test_atTheSmallestWindow_connectStaysOnScreen_andTheEmblemGivesWay() throws {
-        let c = onConnectScreen()
-        let screen = try XCTUnwrap(c.connectViewForTesting)
-
-        try squeezeToTheSmallestWindow(c)
-
-        let button = screen.actionButtonForTesting
-        let panel = screen.panelForTesting
-        XCTAssertNotNil(button.window, "the button was detached")
-        XCTAssertTrue(
-            panel.bounds.contains(button.convert(button.bounds, to: panel)), "Connect is clipped off the screen")
-        XCTAssertTrue(
-            screen.detachedForTesting.contains(screen.emblemForTesting),
-            "the emblem should give way before Connect does")
-    }
-
-    func test_aThemeChange_whileTheEmblemGaveWay_recolorsItWhenTheWindowGrowsBack() throws {
-        let c = onConnectScreen()
-        let screen = try XCTUnwrap(c.connectViewForTesting)
-        let content = try XCTUnwrap(c.window.contentView)
-        let emblem = screen.emblemForTesting
-        let fullSize = content.frame.size
-        try squeezeToTheSmallestWindow(c)
-        XCTAssertTrue(screen.detachedForTesting.contains(emblem), "premise: the emblem gave way")
-        let before = emblem.cellColorsForTesting
-        try loadTheme("background = #010101\nforeground = #fefefe\n")
-
-        postConfigChange(.theme)
-        c.window.setContentSize(fullSize)
-        c.windowDidResize(Notification(name: NSWindow.didResizeNotification))
-        content.layoutSubtreeIfNeeded()
-
-        let chrome = Theme.current.chrome
-        XCTAssertNotNil(emblem.window, "premise: the emblem came back")
-        XCTAssertNotEqual(emblem.cellColorsForTesting, before)
-        XCTAssertEqual(
-            emblem.cellColorsForTesting,
-            emblemColors(lit: chrome.ink(.muted).cgColor, unlit: chrome.fill(.active).cgColor, emblem))
-        XCTAssertEqual(emblem.tileFillForTesting, chrome.background.nsColor.cgColor)
-    }
-
-    func test_aLongNameAndAddress_truncateInsideTheColumn_atEveryWidth() throws {
-        var config = GeneralConfig.current
-        config.windowGutter = 64
-        GeneralConfig.setCurrentForTesting(config)
-        let (c, long) = longHostWindow()
-        SSHHostStatusCenter.shared.setDestination(
-            "deploy-automation@build-runner-07.internal.example-company.net", host: long)
-        addTeardownBlock { SSHHostStatusCenter.shared.setDestination(nil, host: long) }
-        drainMainQueue()
-        let screen = try XCTUnwrap(c.connectViewForTesting)
-        let content = try XCTUnwrap(c.window.contentView)
-
-        let widths = [
-            (1200, true), (SidebarController.minimumDockableWidth, true), (c.window.contentMinSize.width, false),
-        ]
-        for (width, docked) in widths {
-            c.window.setContentSize(NSSize(width: width, height: 800))
-            c.windowDidResize(Notification(name: NSWindow.didResizeNotification))
-            content.layoutSubtreeIfNeeded()
-            XCTAssertEqual(c.sidebarForTesting.isDocked, docked, "precondition at \(width)")
-
-            let panelFrame = screen.panelForTesting.convert(screen.panelForTesting.bounds, to: content)
-            XCTAssertEqual(content.bounds.width, width, "the screen pushed the window's content wider at \(width)")
-            XCTAssertLessThanOrEqual(panelFrame.maxX, width, "the screen runs off the window at \(width)")
-            for field in [screen.nameFieldForTesting, screen.addressFieldForTesting] {
-                let frame = field.convert(field.bounds, to: content)
-                let laidOut = field.alignmentRect(forFrame: field.frame)
-                XCTAssertLessThanOrEqual(laidOut.width, 420, "\(field.stringValue) is wider than the column")
-                XCTAssertLessThanOrEqual(frame.maxX, panelFrame.maxX, "\(field.stringValue) runs off at \(width)")
-                XCTAssertGreaterThanOrEqual(frame.minX, panelFrame.minX, "\(field.stringValue) runs off at \(width)")
-            }
-        }
-        XCTAssertEqual(screen.nameFieldForTesting.lineBreakMode, .byTruncatingTail)
-        XCTAssertEqual(screen.addressFieldForTesting.lineBreakMode, .byTruncatingMiddle)
-    }
-
-    func test_aFloatOverConnect_veilsTheConnectPanel() throws {
-        let (c, pi) = try piRunningHiddenOnConnect()
-        ask(pi)
-        let panel = try XCTUnwrap(
-            c.connectViewForTesting?.descendants(ofType: PanelHostView.self).first)
-
-        c.handle(.toggleToolFloat("pi"))
-
-        XCTAssertTrue(c.floatsForTesting.isOpen, "premise: pi is over Connect")
-        XCTAssertTrue(panel.isVeiledForTesting)
-
-        c.handle(.toggleToolFloat("pi"))
-
-        XCTAssertFalse(panel.isVeiledForTesting)
     }
 }

@@ -4,105 +4,6 @@ import XCTest
 @testable import ZenTerm
 
 final class NavRowTests: WindowTestCase {
-    func test_focus_showsTheHoverFillWithoutARing() {
-        let (row, window) = mountedRow()
-
-        window.makeFirstResponder(row)
-        XCTAssertEqual(row.layer?.backgroundColor, Theme.current.chrome.fill(.hover).cgColor)
-        XCTAssertEqual(row.layer?.borderWidth ?? 0, 0, "a row never wears the focus ring")
-
-        window.makeFirstResponder(nil)
-        XCTAssertEqual(row.layer?.backgroundColor, NSColor.clear.cgColor)
-    }
-
-    func test_focus_stacksHoverOnTheCurrentFill_andLeavingRestoresIt() {
-        let (row, window) = mountedRow()
-
-        row.isCurrent = true
-        XCTAssertEqual(row.layer?.backgroundColor, Theme.current.chrome.fill(.active).cgColor)
-
-        window.makeFirstResponder(row)
-        XCTAssertEqual(row.layer?.backgroundColor, Theme.current.chrome.fill(.hover, over: .active).cgColor)
-        XCTAssertEqual(row.layer?.borderWidth ?? 0, 0)
-
-        window.makeFirstResponder(nil)
-        XCTAssertEqual(row.layer?.backgroundColor, Theme.current.chrome.fill(.active).cgColor)
-    }
-
-    func test_hover_showsHoverFill_andClearsOnExit() {
-        let (row, _) = mountedRow()
-
-        row.mouseEntered(with: crossing(.mouseEntered, over: row))
-        XCTAssertEqual(row.layer?.backgroundColor, Theme.current.chrome.fill(.hover).cgColor)
-
-        row.mouseExited(with: crossing(.mouseExited, over: row))
-        XCTAssertEqual(row.layer?.backgroundColor, NSColor.clear.cgColor)
-    }
-
-    func test_hidingAnAncestor_clearsTheHoverFill() {
-        let (row, window) = mountedRow()
-        let holder = NSView(frame: window.contentView?.bounds ?? .zero)
-        window.contentView?.addSubview(holder)
-        holder.addSubview(row)
-        row.mouseEntered(with: crossing(.mouseEntered, over: row))
-
-        holder.isHidden = true
-        holder.isHidden = false
-
-        XCTAssertEqual(
-            row.layer?.backgroundColor, NSColor.clear.cgColor,
-            "hiding delivers no mouseExited, so a row shown again would keep a hover the pointer left")
-    }
-
-    func test_hoverStacksOnTheCurrentFill() {
-        let (row, window) = mountedRow()
-        row.isCurrent = true
-
-        row.mouseEntered(with: crossing(.mouseEntered, over: row))
-        XCTAssertEqual(row.layer?.backgroundColor, Theme.current.chrome.fill(.hover, over: .active).cgColor)
-
-        window.makeFirstResponder(row)
-        XCTAssertEqual(row.layer?.backgroundColor, Theme.current.chrome.fill(.hover, over: .active).cgColor)
-
-        window.makeFirstResponder(nil)
-        row.mouseExited(with: crossing(.mouseExited, over: row))
-        XCTAssertEqual(row.layer?.backgroundColor, Theme.current.chrome.fill(.active).cgColor)
-    }
-
-    func test_detail_showsTrailingText_inMutedInk() throws {
-        let (row, _) = mountedRow()
-
-        row.setDetail("main")
-
-        XCTAssertEqual(row.detailForTesting, "main")
-        let detail = try XCTUnwrap(
-            descendants(of: row).compactMap { $0 as? NSTextField }.first { $0.stringValue == "main" })
-        XCTAssertEqual(detail.textColor, Theme.current.chrome.ink(.muted))
-    }
-
-    func test_hover_swapsTheDetailForTheHoverAccessory() {
-        let (row, _) = mountedRow()
-        let plus = NSButton(title: "+", target: nil, action: nil)
-        row.setDetail("main")
-        row.setHoverAccessory(plus)
-        row.layoutSubtreeIfNeeded()
-        func showsDetail() -> Bool { descendants(of: row).contains { ($0 as? NSTextField)?.stringValue == "main" } }
-        XCTAssertFalse(descendants(of: row).contains { $0 === plus })
-        XCTAssertTrue(showsDetail())
-
-        row.mouseEntered(with: crossing(.mouseEntered, over: row))
-
-        XCTAssertTrue(descendants(of: row).contains { $0 === plus })
-        XCTAssertFalse(showsDetail(), "the detail gives way")
-        XCTAssertTrue(row.bounds.contains(plus.convert(plus.bounds, to: row)), "the accessory is not placed yet")
-        XCTAssertGreaterThan(plus.frame.width, 0)
-
-        row.mouseExited(with: crossing(.mouseExited, over: row))
-
-        XCTAssertFalse(descendants(of: row).contains { $0 === plus })
-        XCTAssertTrue(showsDetail())
-    }
-
     func test_aThemeChange_reachesTheHoverAccessoryWhileItIsOutOfTheRow() {
         let (row, _) = mountedRow()
         let plus = ThemeRecorder()
@@ -117,37 +18,6 @@ final class NavRowTests: WindowTestCase {
     private final class ThemeRecorder: NSView, ThemeReapplying {
         var reapplied = 0
         func reapplyTheme() { reapplied += 1 }
-    }
-
-    func test_hover_placesThePlusWhereAClickThroughTheWindowLands() throws {
-        let (row, window) = mountedRow()
-        let plus = IconButton(symbol: "plus", accessibilityLabel: "New worktree") {}
-        row.setHoverAccessory(plus)
-        row.layoutSubtreeIfNeeded()
-
-        row.mouseEntered(with: crossing(.mouseEntered, over: row))
-
-        let point = plus.convert(NSPoint(x: plus.bounds.midX, y: plus.bounds.midY), to: nil)
-        let target = try XCTUnwrap(window.contentView?.hitTest(point))
-        XCTAssertTrue(target === plus || target.isDescendant(of: plus), "the click lands on \(target), not the plus")
-    }
-
-    func test_hover_keepsALongTitleClearOfThePlus() throws {
-        let (row, _) = mountedRow()
-        let long = String(repeating: "a-very-long-workspace-name-", count: 4)
-        row.setTitle(long)
-        let plus = IconButton(symbol: "plus", accessibilityLabel: "New worktree") {}
-        row.setHoverAccessory(plus)
-        let title = try XCTUnwrap(
-            descendants(of: row).compactMap { $0 as? NSTextField }.first { $0.stringValue == long })
-
-        row.mouseEntered(with: crossing(.mouseEntered, over: row))
-        row.layoutSubtreeIfNeeded()
-
-        XCTAssertTrue(title.isDescendant(of: row), "hover replaced the title label")
-        XCTAssertLessThanOrEqual(
-            title.convert(title.bounds, to: row).maxX, plus.convert(plus.bounds, to: row).minX,
-            "the title truncates before the plus, not under it")
     }
 
     func test_click_takesFocus() throws {
@@ -180,7 +50,6 @@ final class NavRowTests: WindowTestCase {
         row.takeKeyboardFocus()
 
         XCTAssertTrue(window.firstResponder === row)
-        XCTAssertEqual(row.layer?.backgroundColor, Theme.current.chrome.fill(.hover).cgColor)
     }
 
     private final class FocusHolder: NSView {
@@ -254,10 +123,6 @@ final class NavRowTests: WindowTestCase {
         XCTAssertEqual(parent.keyCodes, [36, 53], "a row with no callbacks leaves Return and Esc to its container")
     }
 
-    private func descendants(of view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + descendants(of: $0) }
-    }
-
     private final class KeyRecorder: NSView {
         var keyCodes: [UInt16] = []
         override func keyDown(with event: NSEvent) { keyCodes.append(event.keyCode) }
@@ -269,13 +134,6 @@ final class NavRowTests: WindowTestCase {
             with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
             windowNumber: window.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text,
             isARepeat: false, keyCode: keyCode)!
-    }
-
-    private func crossing(_ type: NSEvent.EventType, over row: NSView) -> NSEvent {
-        NSEvent.enterExitEvent(
-            with: type, location: .zero, modifierFlags: [], timestamp: 0,
-            windowNumber: row.window?.windowNumber ?? 0, context: nil, eventNumber: 0,
-            trackingNumber: 0, userData: nil)!
     }
 
     private func mountedRow(

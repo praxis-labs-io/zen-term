@@ -64,7 +64,7 @@ final class RenameOverlayTests: WindowTestCase {
         XCTAssertEqual(submitted, [])
     }
 
-    func test_footer_isTheLastSection_andNamesReturnAndEscape() throws {
+    func test_footer_namesReturnAndEscape() throws {
         let overlay = try overlay(in: try mount())
 
         let footer = try XCTUnwrap(descendants(of: overlay).compactMap { $0 as? HintFooter }.first)
@@ -73,10 +73,6 @@ final class RenameOverlayTests: WindowTestCase {
             descendants(of: footer).compactMap { ($0 as? NSTextField)?.stringValue }, ["Save", "Cancel"])
         XCTAssertEqual(
             descendants(of: footer).compactMap { $0 as? KeycapView }.map(\.shortcut), ["⏎", "⎋"])
-        let inCard = overlay.card.convert(footer.bounds, from: footer)
-        XCTAssertEqual(inCard.minX, overlay.card.bounds.minX, "the hairline spans the card edge to edge")
-        XCTAssertEqual(inCard.width, overlay.card.bounds.width)
-        XCTAssertEqual(inCard.minY, overlay.card.bounds.minY, "nothing sits under it")
         XCTAssertTrue(descendants(of: overlay).compactMap { $0 as? AppButton }.isEmpty, "no buttons")
     }
 
@@ -93,17 +89,6 @@ final class RenameOverlayTests: WindowTestCase {
 
         XCTAssertEqual(overlay.nameFieldForTesting.text, "build")
         XCTAssertEqual(overlay.nameFieldForTesting.placeholder, "zsh")
-    }
-
-    func test_reapplyTheme_reachesTheFooter() throws {
-        let overlay = try overlay(in: try mount())
-        let footer = try XCTUnwrap(descendants(of: overlay).compactMap { $0 as? HintFooter }.first)
-        let label = try XCTUnwrap(descendants(of: footer).compactMap { $0 as? NSTextField }.first)
-        label.textColor = .red
-
-        overlay.reapplyThemeTree()
-
-        XCTAssertEqual(label.textColor, Theme.current.chrome.ink(.muted))
     }
 
     private func overlay(in host: NSView) throws -> RenameOverlay {

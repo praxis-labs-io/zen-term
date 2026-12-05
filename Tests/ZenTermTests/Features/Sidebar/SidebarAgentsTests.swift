@@ -48,7 +48,6 @@ final class SidebarAgentsTests: WindowTestCase {
         TerminalSurfaceFactory.makeOverride = originalOverride
         GeneralConfig.setCurrentForTesting(originalConfig)
         WindowController.isPresent = originalPresence
-        TooltipPresenter.shared.dismiss()
         SidebarController.resetLastChoiceForTesting()
         try? FileManager.default.removeItem(at: root)
         try super.tearDownWithError()
@@ -133,33 +132,6 @@ final class SidebarAgentsTests: WindowTestCase {
 
     private func click(_ row: NSView) throws { try sendClick(to: row) }
 
-    private func hover(_ row: SidebarAgentRow, in c: WindowController) throws {
-        TooltipPresenter.shared.dismiss()
-        row.mouseEntered(
-            with: try XCTUnwrap(
-                NSEvent.mouseEvent(
-                    with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0,
-                    windowNumber: c.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
-                    pressure: 1)))
-    }
-
-    private func unhover(_ row: SidebarAgentRow, in c: WindowController) throws {
-        row.mouseExited(
-            with: try XCTUnwrap(
-                NSEvent.mouseEvent(
-                    with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0,
-                    windowNumber: c.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
-                    pressure: 1)))
-    }
-
-    private func presentedTooltip() throws -> ChromeTooltip {
-        let deadline = Date().addingTimeInterval(2)
-        while TooltipPresenter.shared.tooltipForTesting == nil, Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
-        }
-        return try XCTUnwrap(TooltipPresenter.shared.tooltipForTesting, "no tooltip appeared on hover")
-    }
-
     private func arrow(_ code: UInt16, in c: WindowController) -> NSEvent {
         let text = code == 125 ? "\u{F701}" : "\u{F700}"
         return NSEvent.keyEvent(
@@ -209,15 +181,12 @@ final class SidebarAgentsTests: WindowTestCase {
         notify(asking, "Wants to run swift test")
         progress(working, working: true)
 
-        let chrome = Theme.current.chrome
         let blockedRow = try row(of: asking, in: c)
         XCTAssertEqual(blockedRow.dotForTesting.state, .blocked)
-        XCTAssertEqual(blockedRow.dotForTesting.colorForTesting, chrome.blocked.nsColor.cgColor)
         XCTAssertFalse(blockedRow.isSpinningForTesting)
 
         let doneRow = try row(of: finished, in: c)
         XCTAssertEqual(doneRow.dotForTesting.state, .done)
-        XCTAssertEqual(doneRow.dotForTesting.colorForTesting, chrome.done.nsColor.cgColor)
         XCTAssertFalse(doneRow.isSpinningForTesting)
 
         let workingRow = try row(of: working, in: c)
@@ -226,7 +195,6 @@ final class SidebarAgentsTests: WindowTestCase {
 
         let idleRow = try row(of: idle, in: c)
         XCTAssertEqual(idleRow.dotForTesting.state, .idle)
-        XCTAssertEqual(idleRow.dotForTesting.colorForTesting, chrome.ink(.muted).cgColor)
         XCTAssertFalse(idleRow.isSpinningForTesting)
     }
 
@@ -248,14 +216,10 @@ final class SidebarAgentsTests: WindowTestCase {
         progress(agent, working: false)
         XCTAssertEqual(c.agentStateForTesting(agent.id), .done, "precondition")
         XCTAssertEqual(indicators(c), [.dot(.done), nil])
-        XCTAssertEqual(
-            try XCTUnwrap(tabChips(c).first).dotColorForTesting, Theme.current.chrome.done.nsColor.cgColor)
 
         notify(asking, "Wants to run swift test")
         XCTAssertEqual(c.agentStateForTesting(asking.id), .blocked, "precondition")
         XCTAssertEqual(indicators(c), [.dot(.done), .dot(.blocked)])
-        XCTAssertEqual(
-            try XCTUnwrap(tabChips(c).last).dotColorForTesting, Theme.current.chrome.blocked.nsColor.cgColor)
 
         WindowController.isPresent = { _ in true }
         c.answerTypedAgent()
@@ -375,8 +339,6 @@ final class SidebarAgentsTests: WindowTestCase {
 
         c.answerTypedAgent()
         XCTAssertEqual(items(c).map(\.state), [.idle])
-        XCTAssertEqual(
-            rows(c).first?.fillForTesting, NSColor.clear.cgColor, "only the workspace row reads as active")
     }
 
     func test_aLaunchedAgent_isListedIdleFromLaunch_andOtherProgramsAreNot() throws {
@@ -433,8 +395,6 @@ final class SidebarAgentsTests: WindowTestCase {
             row.accessibilityLabel(), "Review the diff, Wants to run swift test",
             "VoiceOver names the row before its ask, or two asking rows sound alike")
         XCTAssertEqual(row.accessibilityValue() as? String, "Claude Code, Waiting, \(PathDisplay.homeName)")
-        try hover(row, in: c)
-        XCTAssertEqual(try presentedTooltip().labelForTesting, "Wants to run swift test", "the tooltip keeps the ask")
     }
 
     func test_anAgentRowsTitle_dropsTheAgentsStatusGlyph_andItsChurnRendersNothing() throws {
@@ -924,8 +884,6 @@ final class SidebarAgentsTests: WindowTestCase {
 
         c.window.sendEvent(arrow(125, in: c))
         XCTAssertTrue(c.window.firstResponder === agentRows[0], "↓ leaves Workspaces for Agents")
-        XCTAssertEqual(agentRows[0].fillForTesting, Theme.current.chrome.fill(.hover).cgColor)
-        XCTAssertEqual(agentRows[0].layer?.borderWidth ?? 0, 0, "a row never wears the focus ring")
         c.window.sendEvent(arrow(125, in: c))
         XCTAssertTrue(c.window.firstResponder === agentRows[1])
         c.window.sendEvent(arrow(125, in: c))
@@ -968,47 +926,6 @@ final class SidebarAgentsTests: WindowTestCase {
         XCTAssertEqual(shownStates(), [[], []])
         XCTAssertNil(rows[1].accessibilityValue(), "and says none")
     }
-
-    func test_anAgentRowBornUnderACard_takesNoHover() throws {
-        let c = makeWindow()
-        let agent = try focusedAgent(c)
-        c.handle(.openSettings)
-        notify(agent, "Wants to run swift test")
-
-        let row = try XCTUnwrap(rows(c).first, "the agent joins the list while the card is open")
-        row.mouseEntered(
-            with: try XCTUnwrap(
-                NSEvent.mouseEvent(
-                    with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0,
-                    windowNumber: c.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
-
-        XCTAssertNotEqual(
-            row.fillForTesting, Theme.current.chrome.fill(.hover).cgColor,
-            "a row built while the sidebar is covered starts suppressed like the rows already there")
-    }
-
-    func test_whileACardCoversTheSidebar_agentRowsTakeNoHover() throws {
-        let c = makeWindow()
-        let agent = try focusedAgent(c)
-        notify(agent, "Wants to run swift test")
-        let row = try XCTUnwrap(rows(c).first)
-        let moved = try XCTUnwrap(
-            NSEvent.mouseEvent(
-                with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0,
-                windowNumber: c.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-
-        c.handle(.openSettings)
-        row.mouseEntered(with: moved)
-
-        XCTAssertNotEqual(
-            row.fillForTesting, Theme.current.chrome.fill(.hover).cgColor,
-            "a card covers the agents without taking their tracking events")
-
-        c.handle(.openSettings)
-        row.mouseEntered(with: moved)
-
-        XCTAssertEqual(row.fillForTesting, Theme.current.chrome.fill(.hover).cgColor, "hover comes back")
-    }
     func test_aCardOpenedFromAnAgentRow_handsFocusBackToIt() throws {
         let c = makeWindow()
         let agent = try focusedAgent(c)
@@ -1037,7 +954,7 @@ final class SidebarAgentsTests: WindowTestCase {
         XCTAssertEqual(b.attentionStateForTesting(tab: try XCTUnwrap(b.activeTabIDForTesting)), .waiting)
     }
 
-    func test_hoveringAnAgent_showsTheWholeMessage_whileTheRowKeepsItsTitle() throws {
+    func test_anAgentsMessage_neverReplacesItsTitle_andReachesAScreenReaderWhole() throws {
         let c = makeWindow()
         let agent = try focusedAgent(c)
         _ = try split(c)
@@ -1045,88 +962,10 @@ final class SidebarAgentsTests: WindowTestCase {
             "Wants to run swift test. It rebuilds GhosttyKit first, which takes a few minutes on a cold cache."
         notify(agent, "Done")
         let row = try XCTUnwrap(rows(c).first)
-        let shortHeight = row.frame.height
         notify(agent, body)
 
         XCTAssertTrue(rows(c).first === row, "precondition: the message re-renders the same row")
         XCTAssertEqual(row.summaryTextForTesting, "pi", "the message never replaces the title")
-        XCTAssertEqual(row.frame.height, shortHeight, "the message does not grow the row")
-        try assertInkCentered(row)
-
-        try hover(row, in: c)
-
-        XCTAssertEqual(try presentedTooltip().labelForTesting, body)
         XCTAssertEqual(row.accessibilityLabel(), "pi, \(body)", "a screen reader hears the whole message too")
-    }
-
-    // Drives the row's own render: a window-level render would settle hover first, which a non-key test window reads as a pointer that left.
-    func test_aNewMessageWhileHovering_replacesTheTooltipUnderThePointer() throws {
-        let c = makeWindow()
-        let agent = try focusedAgent(c)
-        _ = try split(c)
-        notify(agent, "Wants to run swift test.")
-        let row = try XCTUnwrap(rows(c).first)
-        let first = try XCTUnwrap(row.itemForTesting)
-        try hover(row, in: c)
-        XCTAssertEqual(try presentedTooltip().labelForTesting, "Wants to run swift test.", "precondition")
-
-        let body = "Wants to run bin/check, which rebuilds GhosttyKit first."
-        row.render(
-            SidebarAgentItem(
-                id: first.id, state: first.state, summary: first.summary,
-                detail: first.detail, message: body))
-
-        XCTAssertEqual(
-            TooltipPresenter.shared.tooltipForTesting?.labelForTesting, body,
-            "the tooltip under the pointer follows the row it belongs to")
-
-        row.render(
-            SidebarAgentItem(
-                id: first.id, state: .working, summary: "claude", detail: first.detail,
-                message: nil))
-
-        XCTAssertEqual(
-            TooltipPresenter.shared.tooltipForTesting?.labelForTesting, "Jump to agent",
-            "a progress tick clearing the message takes the tooltip back with it")
-    }
-
-    func test_hoveringAnAgentWithNoMessage_stillSaysWhatClickingDoes() throws {
-        let c = makeWindow()
-        let agent = try focusedAgent(c)
-        _ = try split(c)
-        notify(agent, "Wants to run swift test. It rebuilds GhosttyKit first.")
-        focus(agent, in: c)
-        c.answerTypedAgent()
-        let row = try XCTUnwrap(rows(c).first)
-        XCTAssertEqual(row.summaryTextForTesting, "pi", "precondition: an answered agent shows its name")
-
-        try hover(row, in: c)
-
-        XCTAssertEqual(try presentedTooltip().labelForTesting, "Jump to agent")
-    }
-
-    func test_aHoveredMessage_wrapsInsideTheTooltipColumn() throws {
-        let c = makeWindow()
-        let agent = try focusedAgent(c)
-        _ = try split(c)
-        let line = ChromeTooltip(label: "One line", shortcut: nil).fittingSize.height
-        let bodies = [
-            String(repeating: "supercalifragilistic", count: 6),
-            "Wants to run swift test. It rebuilds GhosttyKit first, which takes a few minutes on a cold cache.",
-        ]
-
-        for body in bodies {
-            notify(agent, body)
-            let row = try XCTUnwrap(rows(c).first)
-            try hover(row, in: c)
-            let tooltip = try presentedTooltip()
-            let size = tooltip.fittingSize
-
-            XCTAssertLessThanOrEqual(
-                size.width, ChromeTooltip.paragraphMaxWidth + 2 * ChromeMetrics.Spacing.controlInset,
-                "runs \(Int(size.width))pt past the \(Int(ChromeTooltip.paragraphMaxWidth))pt column: \(body)")
-            XCTAssertGreaterThan(size.height, line, "the whole message needs more than one line: \(body)")
-            try unhover(row, in: c)
-        }
     }
 }

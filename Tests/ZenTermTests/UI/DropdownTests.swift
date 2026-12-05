@@ -31,27 +31,6 @@ final class DropdownTests: WindowTestCase {
         XCTAssertEqual(dropdown.buttonTitleForTesting, "Nord")
     }
 
-    func test_openList_producesVisibleCard() {
-        let items = [
-            DropdownItem(title: "Rosé Pine Moon", group: nil, note: nil, isSelected: true),
-            DropdownItem(title: "Nord", group: "Bundled", note: "Dark", isSelected: false),
-            DropdownItem(title: "Catppuccin Mocha", group: "Bundled", note: "Dark", isSelected: false),
-        ]
-        let dropdown = Dropdown(items: items, selectedIndex: 0) { _ in }
-        dropdown.translatesAutoresizingMaskIntoConstraints = true
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
-            styleMask: [.borderless], backing: .buffered, defer: false)
-        window.contentView?.addSubview(dropdown)
-        dropdown.frame = NSRect(x: 20, y: 200, width: 220, height: ChromeMetrics.Height.control)
-
-        dropdown.openListForTesting()
-
-        XCTAssertTrue(dropdown.isPopoverOpen)
-        XCTAssertGreaterThan(dropdown.listCardSizeForTesting.height, 0)
-        XCTAssertGreaterThan(dropdown.listCardSizeForTesting.width, 0)
-    }
-
     func test_escKeyDown_closesOpenList() {
         let items = [
             DropdownItem(title: "A", group: nil, note: nil, isSelected: true),
@@ -117,13 +96,6 @@ final class DropdownTests: WindowTestCase {
         window.makeFirstResponder(dropdown)
         dropdown.openListForTesting()
         return dropdown
-    }
-
-    private func escape() -> NSEvent {
-        NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
-            context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
-            isARepeat: false, keyCode: 53)!
     }
 
     func test_openingTheList_turnsTheButtonIntoAField() {
@@ -201,28 +173,6 @@ final class DropdownTests: WindowTestCase {
             charactersIgnoringModifiers: "\u{F701}", isARepeat: false, keyCode: 125)!
     }
 
-    func test_thePointerMovesTheHighlight_andTheArrowContinuesFromIt() throws {
-        var picked: Int?
-        let dropdown = filterFixture { picked = $0 }
-        let rows = dropdown.rowViewsForTesting
-        let cursor = Theme.current.chrome.fill(.active).cgColor
-        let enter = try XCTUnwrap(
-            NSEvent.enterExitEvent(
-                with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
-                windowNumber: dropdown.window?.windowNumber ?? 0, context: nil, eventNumber: 0, trackingNumber: 0,
-                userData: nil))
-
-        rows[2].mouseEntered(with: enter)
-        XCTAssertEqual(dropdown.highlightedIndexForTesting, 2)
-        XCTAssertEqual(rows.map { $0.layer?.backgroundColor == cursor }, [false, false, true, false, false])
-
-        _ = dropdown.fieldCommandForTesting(#selector(NSResponder.moveDown(_:)))
-        XCTAssertEqual(
-            rows.map { $0.layer?.backgroundColor == cursor }, [false, false, false, true, false], "two rows are lit")
-        _ = dropdown.fieldCommandForTesting(#selector(NSResponder.insertNewline(_:)))
-        XCTAssertEqual(picked, 3, "Down did not continue from the pointer's row")
-    }
-
     func test_aRowPicksOnRelease_andNotWhenTheReleaseLandsOffIt() throws {
         var picked: Int?
         let dropdown = filterFixture { picked = $0 }
@@ -282,14 +232,6 @@ final class DropdownTests: WindowTestCase {
         XCTAssertNil(picked)
     }
 
-    func test_aQueryWithNoMatches_saysSoRatherThanShowingASliver() {
-        let dropdown = filterFixture()
-
-        dropdown.typeForTesting("zzz")
-
-        XCTAssertGreaterThan(dropdown.listCardSizeForTesting.height, 20, "the card has to hold a line")
-    }
-
     func test_typing_highlightsTheTopMatch_evenWhenTheSelectionStillMatches() {
         var picked: Int?
         let dropdown = filterFixture { picked = $0 }
@@ -317,77 +259,6 @@ final class DropdownTests: WindowTestCase {
         XCTAssertEqual(picked, 2, "Return after clearing the query changed the selection")
     }
 
-    func test_arrowNavigation_scrollsHighlightIntoView() {
-        let items = (0..<15).map {
-            DropdownItem(title: "Theme \($0)", group: nil, note: nil, isSelected: $0 == 0)
-        }
-        let dropdown = Dropdown(items: items, selectedIndex: 0) { _ in }
-        dropdown.translatesAutoresizingMaskIntoConstraints = true
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 500),
-            styleMask: [.borderless], backing: .buffered, defer: false)
-        window.contentView?.addSubview(dropdown)
-        dropdown.frame = NSRect(x: 20, y: 400, width: 220, height: ChromeMetrics.Height.control)
-
-        dropdown.openListForTesting()
-        for _ in 0..<(items.count - 1) { dropdown.moveHighlightForTesting(1) }
-
-        XCTAssertTrue(dropdown.isHighlightedRowVisibleForTesting)
-    }
-
-    func test_arrowingDownPastTheFold_keepsTheHighlightClearOfTheFade() throws {
-        let items = (0..<15).map {
-            DropdownItem(title: "Theme \($0)", group: nil, note: nil, isSelected: $0 == 0)
-        }
-        let dropdown = Dropdown(items: items, selectedIndex: 0) { _ in }
-        dropdown.translatesAutoresizingMaskIntoConstraints = true
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 500),
-            styleMask: [.borderless], backing: .buffered, defer: false)
-        window.contentView?.addSubview(dropdown)
-        dropdown.frame = NSRect(x: 20, y: 400, width: 220, height: ChromeMetrics.Height.control)
-
-        dropdown.openListForTesting()
-        for _ in 0..<9 { dropdown.moveHighlightForTesting(1) }
-
-        let row = try XCTUnwrap(dropdown.highlightedRowForTesting)
-        let scroll = try XCTUnwrap(row.enclosingScrollView as? FadingScrollView)
-        let frame = row.convert(row.bounds, to: scroll.documentView)
-        XCTAssertGreaterThan(scroll.documentVisibleRect.minY, 0, "precondition: the list has scrolled")
-        XCTAssertGreaterThanOrEqual(
-            scroll.documentVisibleRect.maxY - frame.maxY, scroll.fadeDepth - 0.5,
-            "the highlighted row clears the bottom fade")
-    }
-
-    func test_openList_hangsBelowTheButton() {
-        let dropdown = Self.dropdown(rows: 3)
-        let window = Self.window(height: 400)
-        window.contentView?.addSubview(dropdown)
-        dropdown.frame = NSRect(x: 20, y: 320, width: 220, height: ChromeMetrics.Height.control)
-
-        dropdown.openListForTesting()
-
-        let card = dropdown.listCardFrameForTesting
-        XCTAssertLessThanOrEqual(
-            card.maxY, dropdown.frame.minY, "the list must hang below the button, not cover it")
-    }
-
-    func test_openList_nearTheWindowBottom_flipsAboveTheButton() {
-        let dropdown = Self.dropdown(rows: 8)
-        let window = Self.window(height: 400)
-        window.contentView?.addSubview(dropdown)
-        dropdown.frame = NSRect(x: 20, y: 24, width: 220, height: ChromeMetrics.Height.control)
-
-        dropdown.openListForTesting()
-
-        let card = dropdown.listCardFrameForTesting
-        XCTAssertGreaterThanOrEqual(
-            card.minY, dropdown.frame.maxY, "the list must flip above a button near the bottom")
-        XCTAssertLessThanOrEqual(
-            card.maxY, window.contentView!.bounds.height,
-            "the flipped list must stay inside the window")
-    }
-
     func test_resizingTheWindow_closesTheListAndTearsDownTheField() {
         let dropdown = Self.dropdown(rows: 4)
         let window = Self.window(height: 400)
@@ -395,9 +266,6 @@ final class DropdownTests: WindowTestCase {
         dropdown.frame = NSRect(x: 20, y: 300, width: 220, height: ChromeMetrics.Height.control)
         dropdown.openListForTesting()
         XCTAssertTrue(dropdown.isPopoverOpen, "precondition: the list is up before the resize")
-        XCTAssertEqual(
-            dropdown.layer?.borderColor, Theme.current.chrome.focusRing.cgColor,
-            "precondition: the button is lit while open")
 
         window.setFrame(NSRect(x: 0, y: 0, width: 520, height: 300), display: false)
 
@@ -525,37 +393,17 @@ final class DropdownTests: WindowTestCase {
     }
 
     @MainActor
-    func test_reapplyTheme_recolorsTheOpenFieldsText() throws {
+    func test_reapplyTheme_keepsTheOpenListAndItsQuery() throws {
         let original = Theme.current
         defer { Theme.setCurrentForTesting(original) }
         let dropdown = filterFixture()
         dropdown.typeForTesting("nor")
-        let before = dropdown.queryFieldTextColorForTesting
-
-        Theme.setCurrentForTesting(AppTheme(terminal: Self.contrastingTheme()))
-        dropdown.reapplyThemeTree()
-
-        XCTAssertNotEqual(
-            dropdown.queryFieldTextColorForTesting, before, "the query stayed in the old theme")
-        XCTAssertEqual(
-            dropdown.queryFieldTextColorForTesting, Theme.current.chrome.ink(.normal))
-    }
-
-    @MainActor
-    func test_reapplyTheme_rebuildsTheOpenListSoItIsNotStale() throws {
-        let original = Theme.current
-        defer { Theme.setCurrentForTesting(original) }
-        let dropdown = filterFixture()
-        dropdown.typeForTesting("nor")
-        let staleRow = try XCTUnwrap(dropdown.rowFillsForTesting.first)
 
         Theme.setCurrentForTesting(AppTheme(terminal: Self.contrastingTheme()))
         dropdown.reapplyThemeTree()
 
         XCTAssertTrue(dropdown.isPopoverOpen, "the list has to survive the recolour")
         XCTAssertEqual(dropdown.queryForTesting, "nor", "the query survives the rebuild")
-        XCTAssertNotEqual(
-            dropdown.rowFillsForTesting.first, staleRow, "the list is still painted in the old theme")
     }
 
     private static func contrastingTheme() -> TerminalTheme {

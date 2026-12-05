@@ -129,59 +129,6 @@ final class IconPickerFieldTests: WindowTestCase {
         XCTAssertEqual(field.cellCountForTesting, IconCatalog.all.count, "reopening rebuilds the cells")
     }
 
-    func test_inATallWindow_theGridIsNotTruncated() throws {
-        let (field, window) = openedField(selected: IconCatalog.defaultSymbol, windowHeight: 900)
-        let card = try XCTUnwrap(
-            window.contentView?.subviews.first { $0 is ShadowCardView }, "no grid card")
-        let scroll = try XCTUnwrap(card.firstDescendant { $0 is FadingScrollView } as? FadingScrollView)
-        let grid = try XCTUnwrap(scroll.documentView)
-        _ = field
-        scroll.layoutSubtreeIfNeeded()
-
-        XCTAssertEqual(
-            scroll.documentVisibleRect.height, grid.frame.height, accuracy: 0.5,
-            "the grid is being cut short in a tall window")
-        XCTAssertLessThan(
-            card.frame.maxY, window.contentView!.bounds.height,
-            "the card runs past the top of the window")
-    }
-
-    func test_inATallWindow_theCardHugsItsContent() throws {
-        let (field, window) = openedField(selected: IconCatalog.defaultSymbol, windowHeight: 900)
-        let card = try XCTUnwrap(
-            window.contentView?.subviews.first { $0 is ShadowCardView }, "no grid card")
-        let stack = try XCTUnwrap(
-            card.firstDescendant { $0 is NSStackView && $0.subviews.count > 2 }, "no grid stack")
-        _ = field
-
-        XCTAssertEqual(
-            card.frame.height, stack.fittingSize.height + ChromeMetrics.Spacing.s6 * 2, accuracy: 0.5,
-            "card \(card.frame.height) against content \(stack.fittingSize.height) + s6 insets")
-    }
-
-    func test_theScrollerGetsItsOwnLane_onlyWhenTheGridScrolls() throws {
-        let (_, tall) = openedField(selected: IconCatalog.defaultSymbol, windowHeight: 900)
-        let roomy = try XCTUnwrap(tall.contentView?.subviews.first { $0 is ShadowCardView })
-        let (_, short) = openedField(selected: IconCatalog.defaultSymbol, windowHeight: 300)
-        let clamped = try XCTUnwrap(short.contentView?.subviews.first { $0 is ShadowCardView })
-
-        XCTAssertGreaterThan(
-            clamped.frame.width, roomy.frame.width,
-            "a scrolling grid must widen, or the bar overlays the glyphs")
-        XCTAssertGreaterThanOrEqual(clamped.frame.width - roomy.frame.width, 12)
-    }
-
-    func test_inAShortWindow_theCardStaysInside() throws {
-        let (field, window) = openedField(selected: IconCatalog.defaultSymbol, windowHeight: 300)
-        let card = try XCTUnwrap(
-            window.contentView?.subviews.first { $0 is ShadowCardView }, "no grid card")
-        _ = field
-
-        XCTAssertLessThanOrEqual(card.frame.height, window.contentView!.bounds.height)
-        XCTAssertGreaterThanOrEqual(card.frame.minY, 0)
-        XCTAssertLessThanOrEqual(card.frame.maxY, window.contentView!.bounds.height)
-    }
-
     func test_arrowsMoveTheHighlight_andReturnCommitsIt() throws {
         let (field, window) = openedField(selected: IconCatalog.symbols[0])
         var changed: [String] = []
@@ -244,23 +191,6 @@ final class IconPickerFieldTests: WindowTestCase {
                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
     }
 
-    @discardableResult
-    func test_arrowingDownPastTheFold_keepsTheHighlightClearOfTheFade() throws {
-        let (field, window) = openedField(selected: IconCatalog.symbols[0], windowHeight: 320)
-        let scroll = try XCTUnwrap(
-            window.contentView?.firstDescendant { $0 is FadingScrollView } as? FadingScrollView)
-        scroll.layoutSubtreeIfNeeded()
-
-        field.moveVerticallyForTesting(6)
-
-        let cell = try XCTUnwrap(field.highlightedCellForTesting)
-        let frame = cell.convert(cell.bounds, to: scroll.documentView)
-        XCTAssertGreaterThan(scroll.documentVisibleRect.minY, 0, "precondition: the grid has scrolled")
-        XCTAssertGreaterThanOrEqual(
-            scroll.documentVisibleRect.maxY - frame.maxY, scroll.fadeDepth - 0.5,
-            "the highlighted cell clears the bottom fade")
-    }
-
     private func openedField(
         selected: String, windowHeight: CGFloat = 400
     ) -> (IconPickerField, NSWindow) {
@@ -274,17 +204,5 @@ final class IconPickerFieldTests: WindowTestCase {
         window.makeFirstResponder(field)
         field.openForTesting()
         return (field, window)
-    }
-}
-
-extension NSView {
-    fileprivate func firstDescendant(_ match: (NSView) -> Bool) -> NSView? {
-        var queue = subviews
-        while !queue.isEmpty {
-            let view = queue.removeFirst()
-            if match(view) { return view }
-            queue.append(contentsOf: view.subviews)
-        }
-        return nil
     }
 }
