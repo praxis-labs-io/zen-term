@@ -322,7 +322,6 @@ public final class TerminalServer {
         -> ServerTerminal?
     {
         Log.info("\(link.pane): server terminal \(gone) is gone, starting a fresh one", category: .surface)
-        link.dropUnsentInput()
         var delays = Self.attachRetryDelays[...]
         var linkDownAttempt = 0
         while true {
@@ -342,6 +341,7 @@ public final class TerminalServer {
                     end(terminal.address)
                     return nil
                 }
+                link.dropUnsentInput()
                 link.address = terminal.address
                 onAddressesChanged?()
                 report(foregrounds[terminal.address], to: surface)
