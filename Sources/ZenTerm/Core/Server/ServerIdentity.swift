@@ -7,19 +7,24 @@ enum ServerIdentity {
         flavor == "app" ? nil : flavor
     }
 
-    // A bare build sits somewhere under the worktree's `.build`, whose depth depends on the SwiftPM version.
     static func executable(bundleURL: URL, executable: URL) -> URL {
         if bundleURL.pathExtension == "app" {
             return bundleURL.appendingPathComponent(
                 "Contents/Library/LoginItems/ZenTerm Server.app/Contents/MacOS/zenterm-server")
         }
-        let binary = executable.resolvingSymlinksInPath()
-        let components = binary.pathComponents
         let root =
-            components.lastIndex(of: ".build").map {
-                URL(fileURLWithPath: NSString.path(withComponents: Array(components[..<$0])))
-            } ?? binary.deletingLastPathComponent()
+            worktree(bundleURL: bundleURL, executable: executable)
+            ?? executable.resolvingSymlinksInPath().deletingLastPathComponent()
         return root.appendingPathComponent("Server/zenterm-server")
+    }
+
+    // A bare build sits somewhere under the worktree's `.build`, whose depth depends on the SwiftPM version.
+    static func worktree(bundleURL: URL, executable: URL) -> URL? {
+        guard bundleURL.pathExtension != "app" else { return nil }
+        let components = executable.resolvingSymlinksInPath().pathComponents
+        return components.lastIndex(of: ".build").map {
+            URL(fileURLWithPath: NSString.path(withComponents: Array(components[..<$0])))
+        }
     }
 
     @MainActor

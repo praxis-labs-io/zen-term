@@ -645,14 +645,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let written = finishLayout()
             worktreeRemovals.whenIdle {
                 self.drainSessionSweeps {
-                    written.notify(queue: .main) { NSApp.reply(toApplicationShouldTerminate: true) }
+                    written.notify(queue: .main) { self.replyToQuit() }
                 }
             }
             return .terminateLater
         }
         guard windows.contains(where: { $0.quitWouldStopWork(outside: terminalServer) }) else {
             tearDownAllWindows {
-                self.worktreeRemovals.whenIdle { NSApp.reply(toApplicationShouldTerminate: true) }
+                self.worktreeRemovals.whenIdle { self.replyToQuit() }
             }
             return .terminateLater
         }
@@ -674,7 +674,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 self.quitConfirmPending = false
                 self.tearDownAllWindows {
-                    self.worktreeRemovals.whenIdle { NSApp.reply(toApplicationShouldTerminate: true) }
+                    self.worktreeRemovals.whenIdle { self.replyToQuit() }
                 }
             },
             onCancel: { [weak self] in
@@ -682,6 +682,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSApp.reply(toApplicationShouldTerminate: false)
             })
         return .terminateLater
+    }
+
+    private func replyToQuit() {
+        guard let terminalServer else { return NSApp.reply(toApplicationShouldTerminate: true) }
+        let build = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
+        Task {
+            await WorktreeServerSessions.endIfWorktreeGone(
+                terminalServer, build: build, bundleURL: Bundle.main.bundleURL,
+                session: ServerIdentity.session(flavor: SocketFlavor.current),
+                environment: ProcessInfo.processInfo.environment)
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
     }
 
     private func quitNames(in window: WindowController) -> [String] {

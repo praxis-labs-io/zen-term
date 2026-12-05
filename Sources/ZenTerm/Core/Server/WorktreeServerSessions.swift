@@ -3,7 +3,7 @@ import Darwin
 import Foundation
 import TerminalKit
 
-// The zen-server sessions a worktree's own builds start, ended before its folder and server binary go.
+// The zen-server sessions a worktree's own builds start, ended when its folder and server binary go.
 enum WorktreeServerSessions {
     #if DEBUG
         nonisolated(unsafe) static var environmentOverrideForTesting: [String: String]?
@@ -77,4 +77,23 @@ enum WorktreeServerSessions {
             }
         }
     }
+
+    // Removal leaves a running build's session to it, so a build whose worktree is gone ends that session itself.
+    @MainActor
+    static func endIfWorktreeGone(
+        _ server: TerminalServer, build: URL, bundleURL: URL, session: String?, environment: [String: String]
+    ) async {
+        guard let session, let worktree = ServerIdentity.worktree(bundleURL: bundleURL, executable: build),
+            !FileManager.default.fileExists(atPath: worktree.path)
+        else { return }
+        do {
+            try await server.stopServer(within: quitStopBudget)
+            try? FileManager.default.removeItem(at: stateFolder(of: session, environment: environment))
+        } catch {
+            Log.error("could not stop server session \(session): \(error.localizedDescription)", category: .server)
+        }
+    }
+
+    // zen-server gives its programs 6 seconds to end before it exits.
+    static let quitStopBudget: TimeInterval = 10
 }
