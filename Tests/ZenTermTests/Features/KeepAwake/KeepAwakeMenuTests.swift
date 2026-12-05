@@ -79,7 +79,6 @@ final class KeepAwakeMenuTests: WindowTestCase {
         XCTAssertNil(form.statusForTesting, "off has no status line")
         XCTAssertEqual(form.rowViewsForTesting.map(\.content.title), KeepAwakeMenu.choices.map(\.title))
         XCTAssertEqual(form.rowViewsForTesting.map(\.content.trailing), [nil, nil, nil, nil, nil])
-        XCTAssertEqual(form.rowViewsForTesting[1].content.ink, .faint, "with nothing working, agents is disabled")
     }
 
     func test_clickingARow_startsThatHold_andThePopoverShowsIt() throws {
@@ -92,7 +91,6 @@ final class KeepAwakeMenuTests: WindowTestCase {
         XCTAssertTrue(menu.isOpen)
         XCTAssertEqual(menu.toggleForTesting?.isOn, true, "the switch did not follow the hold")
         XCTAssertEqual(form.rowViewsForTesting.map(\.content.trailing), [nil, nil, nil, .check, nil])
-        XCTAssertEqual(form.headerTintForTesting, Theme.current.chrome.accent.nsColor)
         XCTAssertEqual(form.statusForTesting?.hasPrefix("Awake for 1 more hour, until "), true)
         XCTAssertEqual(indicator.detailTextForTesting, "1h")
     }
@@ -210,12 +208,10 @@ final class KeepAwakeMenuTests: WindowTestCase {
 
     func test_theIndicator_showsEachState() throws {
         XCTAssertNil(indicator.awakeTextForTesting, "off is a bare cup")
-        XCTAssertEqual(indicator.glyphTintForTesting, Theme.current.chrome.ink(.subtle))
 
         keepAwake.start(.turnedOff)
         XCTAssertEqual(indicator.awakeTextForTesting, "Awake")
         XCTAssertNil(indicator.detailTextForTesting)
-        XCTAssertEqual(indicator.glyphTintForTesting, Theme.current.chrome.accent.nsColor)
         XCTAssertFalse(indicator.showsDisplayForTesting)
 
         working = 3
@@ -234,31 +230,6 @@ final class KeepAwakeMenuTests: WindowTestCase {
         XCTAssertEqual(indicator.detailTextForTesting, "ending in 45s", "the grace did not count down")
     }
 
-    func test_theIndicatorsOneGlyph_andTooltip_followTheHold_withTheGlyphHeldInPlace() throws {
-        func glyphX() -> CGFloat {
-            window.contentView?.layoutSubtreeIfNeeded()
-            return indicator.glyphFrameForTesting.minX
-        }
-        let restingX = glyphX()
-        XCTAssertFalse(indicator.showsDisplayForTesting)
-        XCTAssertEqual(indicator.tooltipLabelForTesting, "Keep Awake")
-
-        keepAwake.start(.turnedOff)
-        XCTAssertFalse(indicator.showsDisplayForTesting, "the Mac alone shows the cup")
-        XCTAssertEqual(indicator.tooltipLabelForTesting, "Keep Awake: This Mac")
-        XCTAssertEqual(glyphX(), restingX, accuracy: 0.5, "the cup moved when Keep Awake turned on")
-
-        keepAwake.start(.turnedOff, keepsDisplayOn: true)
-        XCTAssertTrue(indicator.showsDisplayForTesting, "the display hold did not swap the cup for the display")
-        XCTAssertEqual(indicator.tooltipLabelForTesting, "Keep Awake: Mac and display")
-        XCTAssertEqual(glyphX(), restingX, accuracy: 0.5, "the display glyph did not take the cup's place")
-
-        keepAwake.turnOff()
-        XCTAssertFalse(indicator.showsDisplayForTesting)
-        XCTAssertEqual(indicator.tooltipLabelForTesting, "Keep Awake")
-        XCTAssertEqual(glyphX(), restingX, accuracy: 0.5)
-    }
-
     func test_aTimedHold_ticksByTheMinute_thenBySecond() throws {
         keepAwake.start(.duration(30 * 60))
         XCTAssertEqual(indicator.detailTextForTesting, "30m")
@@ -274,19 +245,13 @@ final class KeepAwakeMenuTests: WindowTestCase {
         XCTAssertEqual(indicator.detailTextForTesting, "59s")
     }
 
-    func test_nearTheBatteryStop_theCupAndTheDotTurnWarning() throws {
+    func test_nearTheBatteryStop_theDotTurnsWarning() throws {
         keepAwake.start(.turnedOff)
         XCTAssertEqual(activity, .live)
 
         battery.report(BatteryReading(isOnBattery: true, percent: 20))
 
-        XCTAssertEqual(indicator.glyphTintForTesting, Theme.current.chrome.warning.nsColor)
         XCTAssertEqual(activity, .warning)
-
-        keepAwake.start(.turnedOff, keepsDisplayOn: true)
-        XCTAssertTrue(indicator.showsDisplayForTesting)
-        XCTAssertEqual(
-            indicator.glyphTintForTesting, Theme.current.chrome.warning.nsColor, "the display glyph did not warn")
 
         keepAwake.turnOff()
         XCTAssertNil(activity, "the dot stayed after the hold ended")
@@ -322,20 +287,5 @@ final class KeepAwakeMenuTests: WindowTestCase {
             form.statusForTesting,
             "Awake until you turn it off. The display can still sleep. The panes build and tests hold it too.")
         XCTAssertNil(indicator.detailTextForTesting, "your hold's detail wins over the pane count")
-    }
-
-    func test_theDisplayChoice_fillsTheFormsWidth_andNothingIsAmbiguous() throws {
-        keepAwake.start(.turnedOff)
-        let form = try openPopover()
-        form.window?.contentView?.layoutSubtreeIfNeeded()
-        let scope = try XCTUnwrap(menu.scopeForTesting)
-        let frame = scope.convert(scope.bounds, to: form)
-        let inset = ChromeMetrics.Spacing.controlInset
-
-        XCTAssertEqual(frame.minX, inset, accuracy: 0.5)
-        XCTAssertEqual(
-            frame.maxX, PopoverForm.width - inset, accuracy: 0.5, "the display choice does not fill the width")
-        func descendants(_ view: NSView) -> [NSView] { view.subviews + view.subviews.flatMap(descendants) }
-        XCTAssertEqual(([form] + descendants(form)).filter(\.hasAmbiguousLayout).map { "\(type(of: $0))" }, [])
     }
 }

@@ -174,11 +174,6 @@ final class FindField: NSView, ThemeReapplying {
     var newerButtonForTesting: IconButton { newerButton }
     var closeButtonForTesting: IconButton { closeButton }
 
-    var fadedQueryEdgesForTesting: (start: Bool, end: Bool) {
-        let colors = (queryFade.layer.colors as? [CGColor]) ?? []
-        return (colors.first?.alpha == 0, colors.last?.alpha == 0)
-    }
-
     func reapplyTheme() {
         let chrome = Theme.current.chrome
         field.applyThemedEditor()

@@ -45,9 +45,6 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
 
     var scrollCursorForTesting: ScrollCursorView { chrome.scrollCursorForTesting }
 
-    /// `cacheDisplay` draws regardless of `needsDisplay`, so a rendered check cannot stand in for this.
-    var ringNeedsDisplayForTesting: Bool { ring.needsDisplay }
-
     private let padding: CGFloat = ChromeMetrics.Spacing.s10
 
     @MainActor static var cornerRadius: CGFloat {
@@ -145,8 +142,6 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
     var paintedBackgroundForTesting: (fill: CGColor?, ring: NSColor) {
         (clip.layer?.backgroundColor, ring.color)
     }
-
-    var cornerRadiusForTesting: CGFloat { pane.layer?.cornerRadius ?? -1 }
 
     var borderForTesting: (color: CGColor?, width: CGFloat) {
         (pane.layer?.borderColor, pane.layer?.borderWidth ?? -1)

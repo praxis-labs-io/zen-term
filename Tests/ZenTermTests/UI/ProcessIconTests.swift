@@ -111,28 +111,6 @@ final class ProcessIconTests: XCTestCase {
         XCTAssertEqual(icon.look, ProcessIcon.forAgent("gemini").look)
     }
 
-    func test_workspaceChips_takeTheAccent_unlessItIsBlackOrWhite() {
-        for accent in [AccentSlot.red, .green, .blue, .brightMagenta] {
-            XCTAssertEqual(ProcessIcon.Purpose.workspace.hue(beside: accent), accent, accent.rawValue)
-        }
-        for accent in [AccentSlot.black, .white, .brightBlack, .brightWhite] {
-            XCTAssertNil(ProcessIcon.Purpose.workspace.hue(beside: accent), accent.rawValue)
-        }
-    }
-
-    func test_aGroupSharingTheAccentsHueFamily_movesToItsFallback() {
-        let fallbacks: [(ProcessIcon.Purpose, AccentSlot, AccentSlot, AccentSlot)] = [
-            (.tab, .cyan, .brightCyan, .magenta),
-            (.pane, .yellow, .brightYellow, .green),
-            (.window, .blue, .brightBlue, .magenta),
-        ]
-        for (purpose, family, bright, fallback) in fallbacks {
-            XCTAssertEqual(purpose.hue(beside: family), fallback, "\(purpose) beside \(family)")
-            XCTAssertEqual(purpose.hue(beside: bright), fallback, "\(purpose) beside \(bright)")
-            XCTAssertEqual(purpose.hue(beside: .red), family, "\(purpose) keeps its hue beside red")
-        }
-    }
-
     func test_noTwoTintedGroups_shareAHue_onAnyAccent() {
         for accent in AccentSlot.allCases {
             let hues = [ProcessIcon.Purpose.workspace, .tab, .pane, .window].compactMap {

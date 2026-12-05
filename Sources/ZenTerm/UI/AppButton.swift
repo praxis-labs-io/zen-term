@@ -266,8 +266,6 @@ final class AppButton: NSButton, HoverSuppressing {
 
     @objc private func fire() { onTap() }
 
-    var insetRingForTesting: CALayer? { controlState.accentRingForTesting }
-
     #if DEBUG
         func forceFocusForGallery() { controlState.setKeyboardFocus(true) }
     #endif

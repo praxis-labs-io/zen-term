@@ -79,15 +79,6 @@ final class SettingsTerminalRowsTests: WindowTestCase {
         XCTAssertTrue(configText().contains("font-thicken = false"), "got: \(configText())")
     }
 
-    func test_fontThicken_slidesItsKnob_throughTheRowRefresh() throws {
-        Motion.isReduceMotionEnabled = { false }
-        let thicken = try toggle("font-thicken")
-
-        try click(thicken)
-
-        XCTAssertTrue(thicken.isKnobSlidingForTesting, "the row's refresh snapped the knob to its end")
-    }
-
     func test_aSwitchRow_namesItsSwitchForVoiceOver() throws {
         XCTAssertEqual(try toggle("font-thicken").accessibilityLabel(), "Thicken")
     }

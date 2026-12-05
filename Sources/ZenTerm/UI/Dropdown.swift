@@ -26,15 +26,7 @@ final class Dropdown: PopoverPicker {
     private var rowViews: [(index: Int, row: ListRow)] = []
 
     var itemsForTesting: [DropdownItem] { items }
-    var highlightedRowForTesting: NSView? { highlightedRow() }
     var rowViewsForTesting: [ListRow] { rowViews.map(\.row) }
-    var isHighlightedRowVisibleForTesting: Bool {
-        guard let row = highlightedRow(), let clip = row.enclosingScrollView?.contentView else { return false }
-        return clip.bounds.intersects(row.convert(row.bounds, to: clip))
-    }
-    var rowFillsForTesting: [NSColor?] {
-        rowViews.map { $0.row.layer?.backgroundColor.flatMap(NSColor.init(cgColor:)) }
-    }
 
     init(items: [DropdownItem], selectedIndex: Int, onChange: @escaping (Int) -> Void) {
         self.items = items

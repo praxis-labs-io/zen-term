@@ -86,11 +86,4 @@ final class FadingScrollView: NSScrollView {
         let startIsTop = layer?.contentsAreFlipped() ?? false
         return startIsTop ? (hidesAbove, hidesBelow) : (hidesBelow, hidesAbove)
     }
-
-    var fadeForTesting: CAGradientLayer { fade.layer }
-
-    var fadedEdgesForTesting: (start: Bool, end: Bool) {
-        let colors = (fade.layer.colors as? [CGColor]) ?? []
-        return (colors.first?.alpha == 0, colors.last?.alpha == 0)
-    }
 }

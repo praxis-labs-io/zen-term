@@ -227,11 +227,4 @@ final class HostEmblemView: NSView, ThemeReapplying {
     var glyphForTesting: HostEmblemGlyph? { glyph }
     var isRainingForTesting: Bool { run != nil && run?.glyph == nil }
     var segmentsPlayedForTesting: Int { segmentsPlayed }
-    var cellColorsForTesting: [CGColor?] {
-        lights.map { $0.opacity > 0 ? $0.backgroundColor : cells.first?.backgroundColor }
-    }
-    var tileFillForTesting: CGColor? { layer?.backgroundColor }
-    var hasSheenUnderCellsForTesting: Bool {
-        layer?.sublayers?.first === sheen && sheen.colors?.count == ChipSheen.colors(.tile).count
-    }
 }

@@ -12,7 +12,6 @@ final class SettingsToolsSection: SettingsSection {
     private weak var droppedFloatNotice: NSTextField?
     private var rowsStack: NSStackView?
     private var fillSlide: RowFillSlide?
-    var fillSlideForTesting: RowFillSlide? { fillSlide }
     private var configObserver: NSObjectProtocol?
 
     init() {

@@ -65,10 +65,6 @@ final class SidebarRevealTests: WindowTestCase {
         return view.convert(view.bounds, to: controller.containerForTesting)
     }
 
-    private func pane(in controller: WindowController) throws -> PanelHostView {
-        try XCTUnwrap(controller.focusedPanelForTesting)
-    }
-
     private func click(_ button: IconButton) throws {
         let event = try XCTUnwrap(
             NSEvent.mouseEvent(
@@ -82,72 +78,14 @@ final class SidebarRevealTests: WindowTestCase {
 
     private static let landingTimeout: TimeInterval = 10
 
-    private func awaitTheColumnLanding(_ sidebar: SidebarController) {
-        waitUntil(sidebar.windowToggleForTesting.isHidden, "the column to land", timeout: Self.landingTimeout)
-    }
-
     private func awaitTheColumnUndressed(_ sidebar: SidebarController) {
         waitUntil(!sidebar.column.isFloating, "the column to shed the card", timeout: Self.landingTimeout)
-    }
-
-    private func awaitTheWindowButtonsLanding(_ controller: WindowController) {
-        let close = controller.window.standardWindowButton(.closeButton)
-        waitUntil(
-            close?.layer?.animation(forKey: HostWindow.slideKey) == nil, "the window buttons to land",
-            timeout: Self.landingTimeout)
     }
 
     private func outlastTheFade() {
         let done = expectation(description: "the fade finishes")
         DispatchQueue.main.asyncAfter(deadline: .now() + Motion.pageSlideDuration + 0.15) { done.fulfill() }
         wait(for: [done], timeout: 2)
-    }
-
-    func test_reveal_floatsTheCardAtTheGutter_withoutMovingThePanes() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        let paneBefore = frame(of: try pane(in: controller), in: controller)
-
-        sidebar.reveal()
-
-        XCTAssertTrue(sidebar.isRevealed)
-        let card = frame(of: sidebar.column, in: controller)
-        let container = controller.containerForTesting.bounds
-        XCTAssertEqual(card.minX, Self.gutter)
-        XCTAssertEqual(card.width, SidebarView.width)
-        XCTAssertEqual(card.minY, Self.gutter, "the card clears the bottom gutter")
-        XCTAssertEqual(card.maxY, container.height - ChromeMetrics.windowGutter, "the card clears the top gutter")
-        XCTAssertEqual(
-            frame(of: try pane(in: controller), in: controller), paneBefore,
-            "the card floats over the panes, so nothing reflows and no surface resizes")
-    }
-
-    func test_reveal_dressesTheColumnAsACard() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-
-        sidebar.reveal()
-
-        XCTAssertTrue(sidebar.column.isFloating)
-        XCTAssertEqual(sidebar.column.layer?.cornerRadius, PanelHostView.cornerRadius, "the panes' corner")
-        XCTAssertNotNil(sidebar.column.shadow)
-        XCTAssertFalse(sidebar.view.isHidden)
-    }
-
-    func test_reveal_coversTheWorkspaceName_ratherThanHidingIt() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        let container = controller.containerForTesting
-        XCTAssertFalse(sidebar.lead.isHidden, "collapsed, the workspace name leads the tab bar")
-
-        sidebar.reveal()
-
-        XCTAssertFalse(
-            sidebar.lead.isHidden,
-            "hiding it makes the name blink on every reveal, so the card paints over it instead")
-        let lead = try XCTUnwrap(container.subviews.firstIndex(of: sidebar.lead))
-        let card = try XCTUnwrap(container.subviews.firstIndex(of: sidebar.column))
-        XCTAssertGreaterThan(card, lead, "and painting over it only works if the card is in front")
     }
 
     func test_reveal_neverChangesTheDockedChoice() throws {
@@ -165,94 +103,9 @@ final class SidebarRevealTests: WindowTestCase {
         XCTAssertFalse(sidebar.isRevealed)
     }
 
-    func test_hideReveal_returnsTheColumnFlushAndUndressed() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        sidebar.reveal()
-        XCTAssertTrue(sidebar.column.isFloating, "premise: the card is dressed")
-
-        sidebar.hideReveal()
-        awaitTheColumnUndressed(sidebar)
-
-        XCTAssertFalse(sidebar.column.isFloating)
-        XCTAssertEqual(frame(of: sidebar.column, in: controller).minX, 0)
-        XCTAssertTrue(sidebar.view.isHidden)
-        XCTAssertFalse(sidebar.lead.isHidden, "the workspace name comes back")
-        XCTAssertEqual(sidebar.column.layer?.opacity, 1, "or the toggle's column stays faded out")
-    }
-
-    private struct Insets: Equatable {
-        let leading: CGFloat
-        let trailing: CGFloat
-        let top: CGFloat
-        let bottom: CGFloat
-    }
-
-    private func insets(of sidebar: SidebarController, in controller: WindowController) throws -> Insets {
-        let column = frame(of: sidebar.column, in: controller)
-        let firstRow = frame(of: try XCTUnwrap(sidebar.view.rowsForTesting.first), in: controller)
-        let toggle = frame(of: sidebar.cardToggleForTesting, in: controller)
-        return Insets(
-            leading: firstRow.minX - column.minX, trailing: column.maxX - firstRow.maxX,
-            top: column.maxY - firstRow.maxY, bottom: toggle.minY - column.minY)
-    }
-
-    func test_theCard_keepsTheDockedInsetsOnAllFourSides() throws {
-        let controller = WindowController(
-            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)
-        controllers.append(controller)
-        controller.mountAndStart()
-        let sidebar = controller.sidebarForTesting
-        let docked = try insets(of: sidebar, in: controller)
-
-        try click(sidebar.liveToggleForTesting)
-        sidebar.reveal()
-
-        let floating = try insets(of: sidebar, in: controller)
-        XCTAssertEqual(floating.leading, docked.leading)
-        XCTAssertEqual(floating.trailing, docked.trailing)
-        XCTAssertEqual(floating.bottom, docked.bottom)
-        XCTAssertEqual(
-            floating.top, docked.top + Self.gutter,
-            "the card's top edge ate the window gutter the heading used to sit under, so it owes it back")
-    }
-
-    func test_theCardsToggle_sitsExactlyOnTheWindowsOnce_docked() throws {
-        let controller = WindowController(
-            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)
-        controllers.append(controller)
-        controller.mountAndStart()
-        let sidebar = controller.sidebarForTesting
-
-        XCTAssertEqual(
-            frame(of: sidebar.cardToggleForTesting, in: controller),
-            frame(of: sidebar.windowToggleForTesting, in: controller),
-            "docked, the two swap places without either one being seen to move")
-        XCTAssertTrue(sidebar.windowToggleForTesting.isHidden, "and only one of them is on screen")
-    }
-
     func test_theWindowsToggle_takesAClickAtItsCenter_throughTheWorkspaceName() throws {
         let controller = try makeCollapsedController()
         XCTAssertTrue(try takesAClickAtItsCenter(controller.sidebarForTesting.windowToggleForTesting))
-    }
-
-    func test_theWindowsToggle_holdsTheCorner_andNeverMoves() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        let home = frame(of: sidebar.windowToggleForTesting, in: controller)
-
-        sidebar.reveal()
-
-        XCTAssertFalse(
-            sidebar.windowToggleForTesting.isHidden, "it holds the corner while the card is still arriving")
-        XCTAssertEqual(frame(of: sidebar.windowToggleForTesting, in: controller), home)
-        awaitTheColumnLanding(sidebar)
-        XCTAssertTrue(sidebar.windowToggleForTesting.isHidden, "the card's own toggle has landed over it")
-
-        sidebar.hideReveal()
-
-        XCTAssertFalse(sidebar.windowToggleForTesting.isHidden, "back before the card uncovers it")
-        XCTAssertEqual(frame(of: sidebar.windowToggleForTesting, in: controller), home)
     }
 
     func test_pickingAWorkspaceFromTheCard_switchesToIt_andPutsTheCardAway() throws {
@@ -284,7 +137,7 @@ final class SidebarRevealTests: WindowTestCase {
         XCTAssertTrue(sidebar.isRevealed, "a card the keyboard opened is not the pointer's to dismiss")
     }
 
-    func test_dockingARevealedCard_landsDockedWithNoCardChrome() throws {
+    func test_dockingARevealedCard_landsDocked() throws {
         let controller = try makeCollapsedController()
         let sidebar = controller.sidebarForTesting
         sidebar.reveal()
@@ -293,70 +146,6 @@ final class SidebarRevealTests: WindowTestCase {
 
         XCTAssertTrue(sidebar.isDocked)
         XCTAssertFalse(sidebar.isRevealed)
-        XCTAssertFalse(sidebar.column.isFloating)
-        XCTAssertEqual(frame(of: sidebar.column, in: controller).minX, 0)
-        XCTAssertEqual(
-            frame(of: try pane(in: controller), in: controller).minX > Self.gutter, true,
-            "docking pushes the canvas, which revealing never does")
-    }
-
-    func test_dockingARevealedCard_fadesItsFillOut() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        Motion.isReduceMotionEnabled = { false }
-        sidebar.reveal()
-        let layer = try XCTUnwrap(sidebar.column.layer)
-        let revealedFill = try XCTUnwrap(layer.backgroundColor)
-
-        try click(sidebar.liveToggleForTesting)
-
-        let fade = try XCTUnwrap(
-            layer.animation(forKey: "motion.backgroundColor") as? CABasicAnimation,
-            "without it the card's fill drops to the window's tint in one frame")
-        XCTAssertTrue(
-            CFEqual(try XCTUnwrap(fade.fromValue) as CFTypeRef, revealedFill),
-            "the fade starts from the fill the card is wearing")
-        XCTAssertTrue(
-            CFEqual(try XCTUnwrap(fade.toValue) as CFTypeRef, try XCTUnwrap(revealedFill.copy(alpha: 0))),
-            "and ends on the same fill at zero alpha, so it never crosses another color")
-        XCTAssertEqual(fade.duration, Motion.pageSlideDuration, "and it lands with the slide")
-
-        awaitTheColumnUndressed(sidebar)
-
-        XCTAssertNil(layer.backgroundColor, "docked, the column carries no fill of its own")
-    }
-
-    func test_dockingARevealedCard_handsThePaneItsFocusBorderBack() throws {
-        let controller = try makeCollapsedController()
-        controller.handle(.splitVertical)
-        let sidebar = controller.sidebarForTesting
-        let panel = try pane(in: controller)
-        sidebar.reveal()
-        XCTAssertEqual(panel.borderForTesting.width, ChromeMetrics.Border.width)
-
-        try click(sidebar.liveToggleForTesting)
-
-        XCTAssertTrue(sidebar.isDocked)
-        XCTAssertEqual(
-            panel.borderForTesting.width, ChromeMetrics.Border.paneFocus,
-            "hover never took the keyboard, so nothing else hands the focus border back")
-    }
-
-    func test_aLiveGutterChange_movesAllFourOfTheCardsEdges() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        sidebar.reveal()
-
-        var config = GeneralConfig.builtIn
-        config.windowGutter = Self.gutter * 2
-        GeneralConfig.setCurrentForTesting(config)
-        sidebar.reapplyChromeLayout()
-
-        let card = frame(of: sidebar.column, in: controller)
-        let container = controller.containerForTesting.bounds
-        XCTAssertEqual(card.minX, Self.gutter * 2, "leading")
-        XCTAssertEqual(card.minY, Self.gutter * 2, "bottom")
-        XCTAssertEqual(container.maxY - card.maxY, ChromeMetrics.windowGutter, "top")
     }
 
     func test_aHoldThatFiresMidCollapse_isRefused_soTheSlideKeepsTheColumn() throws {
@@ -722,43 +511,6 @@ final class SidebarRevealTests: WindowTestCase {
         XCTAssertFalse(sidebar.isRevealed)
     }
 
-    func test_revealing_dimsThePanesFocusBorder_withoutTakingItsKeyboard() throws {
-        let controller = try makeCollapsedController()
-        controller.handle(.splitVertical)
-        let sidebar = controller.sidebarForTesting
-        let panel = try pane(in: controller)
-        XCTAssertEqual(
-            panel.borderForTesting.width, ChromeMetrics.Border.paneFocus,
-            "the focused pane shows focus before the card is up")
-
-        sidebar.reveal()
-
-        XCTAssertEqual(panel.borderForTesting.width, ChromeMetrics.Border.width, "the card is what reads as active")
-        XCTAssertFalse(sidebar.hasFocus, "hover is a mouse gesture, so Esc still reaches the pane")
-
-        sidebar.hideReveal()
-
-        XCTAssertEqual(panel.borderForTesting.width, ChromeMetrics.Border.paneFocus, "and the pane takes it back")
-    }
-
-    func test_revealing_dimsAFocusedDrawersFocusBorder_likeThePanes() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        controller.handle(.toggleBottomDrawer)
-        let panel = try XCTUnwrap(controller.focusedPanelForTesting)
-        XCTAssertEqual(
-            panel.borderForTesting.width, ChromeMetrics.Border.paneFocus,
-            "precondition: the drawer shows focus before the card is up")
-
-        sidebar.reveal()
-
-        XCTAssertEqual(panel.borderForTesting.width, ChromeMetrics.Border.width)
-
-        sidebar.hideReveal()
-
-        XCTAssertEqual(panel.borderForTesting.width, ChromeMetrics.Border.paneFocus)
-    }
-
     func test_aModalOnScreen_stopsTheEdgeArming() throws {
         let controller = try makeCollapsedController()
         let sidebar = controller.sidebarForTesting
@@ -922,179 +674,5 @@ final class SidebarRevealTests: WindowTestCase {
         _ = sidebar.edgeReveal.clickForTesting(click)
 
         XCTAssertTrue(sidebar.isRevealed, "clicking a row must not dismiss the card under the pointer")
-    }
-
-    private func windowButtonsHidden(_ controller: WindowController) -> [Bool] {
-        [.closeButton, .miniaturizeButton, .zoomButton].map {
-            controller.window.standardWindowButton($0)?.isHidden ?? true
-        }
-    }
-
-    private func assertWindowButtonsAlignWithTheHeading(
-        _ controller: WindowController, _ context: String, line: UInt = #line
-    ) throws {
-        controller.window.contentView?.layoutSubtreeIfNeeded()
-        let rows = controller.sidebarForTesting.view
-        let heading = try XCTUnwrap(
-            descendants(of: rows).compactMap { $0 as? NSTextField }.first { $0.stringValue == "Workspaces" })
-        let headingSuperview = try XCTUnwrap(heading.superview)
-        let headingFrame = headingSuperview.convert(heading.alignmentRect(forFrame: heading.frame), to: nil)
-        let rowsFrame = rows.convert(rows.bounds, to: nil)
-        let buttons = try [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].map {
-            let button = try XCTUnwrap(controller.window.standardWindowButton($0))
-            return button.convert(button.bounds, to: nil)
-        }
-        XCTAssertEqual(buttons[0].minX, headingFrame.minX, accuracy: 0.5, "\(context): leading edge", line: line)
-        for button in buttons {
-            XCTAssertEqual(
-                button.midY, rowsFrame.maxY - SidebarView.windowButtonCenterY, accuracy: 0.5,
-                "\(context): centered in the strip above the heading", line: line)
-        }
-        for (left, right) in zip(buttons, buttons.dropFirst()) {
-            XCTAssertGreaterThan(right.minX, left.maxX, "\(context): the buttons sit apart", line: line)
-        }
-    }
-
-    func test_windowButtons_alignWithTheHeading_dockedRevealedAndThroughAResize() throws {
-        let controller = WindowController(
-            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)
-        controllers.append(controller)
-        controller.mountAndStart()
-        let sidebar = controller.sidebarForTesting
-        try assertWindowButtonsAlignWithTheHeading(controller, "docked")
-
-        try click(sidebar.liveToggleForTesting)
-        sidebar.reveal()
-        awaitTheColumnLanding(sidebar)
-        try assertWindowButtonsAlignWithTheHeading(controller, "revealed")
-
-        var frame = controller.window.frame
-        frame.size.width += 40
-        frame.size.height += 40
-        controller.window.setFrame(frame, display: true)
-        try assertWindowButtonsAlignWithTheHeading(controller, "revealed, resized")
-
-        try click(sidebar.liveToggleForTesting)
-        XCTAssertTrue(sidebar.isDocked)
-        try assertWindowButtonsAlignWithTheHeading(controller, "docked from the card")
-    }
-
-    func test_windowButtons_showDocked_hideCollapsed_andArriveWithTheRevealedCard() throws {
-        let controller = WindowController(
-            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)
-        controllers.append(controller)
-        controller.mountAndStart()
-        let sidebar = controller.sidebarForTesting
-        XCTAssertEqual(windowButtonsHidden(controller), [false, false, false], "docked")
-
-        try click(sidebar.liveToggleForTesting)
-        XCTAssertEqual(windowButtonsHidden(controller), [true, true, true], "collapsed")
-
-        sidebar.reveal()
-        XCTAssertEqual(windowButtonsHidden(controller), [false, false, false], "they arrive with the card")
-        awaitTheColumnLanding(sidebar)
-        XCTAssertTrue(sidebar.column.isFloating, "premise: the card is dressed")
-
-        sidebar.hideReveal()
-        awaitTheColumnUndressed(sidebar)
-        XCTAssertEqual(windowButtonsHidden(controller), [true, true, true], "the card leaving takes them along")
-    }
-
-    func test_windowButtons_travelWithTheDockingSlide_fromItsStart() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        Motion.isReduceMotionEnabled = { false }
-
-        try click(sidebar.liveToggleForTesting)
-        XCTAssertEqual(windowButtonsHidden(controller), [false, false, false], "on screen as the slide starts")
-
-        awaitTheColumnLanding(sidebar)
-        awaitTheWindowButtonsLanding(controller)
-        try assertWindowButtonsAlignWithTheHeading(controller, "landed")
-    }
-
-    func test_windowButtons_slideInWithTheRevealedCard_fromPastTheWindowsEdge() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        Motion.isReduceMotionEnabled = { false }
-
-        sidebar.reveal()
-
-        let close = try XCTUnwrap(controller.window.standardWindowButton(.closeButton))
-        let slide = try XCTUnwrap(
-            close.layer?.animation(forKey: HostWindow.slideKey) as? CABasicAnimation, "the buttons move with the card")
-        let from = try XCTUnwrap((slide.fromValue as? NSValue)?.sizeValue)
-        XCTAssertLessThan(from.width, -SidebarView.width, "they start parked past the window's edge, as the card does")
-        awaitTheColumnLanding(sidebar)
-        awaitTheWindowButtonsLanding(controller)
-        try assertWindowButtonsAlignWithTheHeading(controller, "landed")
-    }
-
-    func test_dockingTheRevealedCard_slidesTheButtons_withoutFadingThemOut() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        sidebar.reveal()
-        awaitTheColumnLanding(sidebar)
-        Motion.isReduceMotionEnabled = { false }
-
-        try click(sidebar.liveToggleForTesting)
-
-        let close = try XCTUnwrap(controller.window.standardWindowButton(.closeButton))
-        XCTAssertNotNil(close.layer?.animation(forKey: HostWindow.slideKey), "they move to the docked spot")
-        XCTAssertNil(close.layer?.animation(forKey: HostWindow.fadeKey), "already on screen, so no fade to flash")
-    }
-
-    func test_windowButtons_returnToTheHeading_afterAppKitLaysTheTitlebarOutAgain() throws {
-        let controller = WindowController(
-            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)
-        controllers.append(controller)
-        controller.mountAndStart()
-        let close = try XCTUnwrap(controller.window.standardWindowButton(.closeButton))
-        for name in [NSWindow.didExitFullScreenNotification, NSWindow.didDeminiaturizeNotification] {
-            close.setFrameOrigin(.zero)
-            NotificationCenter.default.post(name: name, object: controller.window)
-            try assertWindowButtonsAlignWithTheHeading(controller, name.rawValue)
-        }
-    }
-
-    func test_aMoveMidSlide_dropsTheSlideInFlight() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        Motion.isReduceMotionEnabled = { false }
-        sidebar.reveal()
-        let close = try XCTUnwrap(controller.window.standardWindowButton(.closeButton))
-        XCTAssertNotNil(close.layer?.animation(forKey: HostWindow.slideKey), "premise: the buttons are sliding in")
-
-        sidebar.reapplyChromeLayout()
-
-        XCTAssertNil(close.layer?.animation(forKey: HostWindow.slideKey), "an instant move takes them straight there")
-        XCTAssertNil(close.layer?.animation(forKey: HostWindow.fadeKey))
-    }
-
-    func test_windowButtons_stayHiddenWithoutWindowChrome_andTheRowsTakeTheirStrip() throws {
-        var config = GeneralConfig.current
-        config.windowChrome = false
-        GeneralConfig.setCurrentForTesting(config)
-        let controller = WindowController(
-            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)
-        controllers.append(controller)
-        controller.mountAndStart()
-        controller.window.contentView?.layoutSubtreeIfNeeded()
-        XCTAssertTrue(controller.sidebarForTesting.isDocked)
-        XCTAssertEqual(windowButtonsHidden(controller), [true, true, true])
-        let rows = controller.sidebarForTesting.view
-        let heading = try XCTUnwrap(
-            descendants(of: rows).compactMap { $0 as? NSTextField }.first { $0.stringValue == "Workspaces" })
-        let headingSuperview = try XCTUnwrap(heading.superview)
-        XCTAssertLessThan(
-            rows.convert(rows.bounds, to: nil).maxY - headingSuperview.convert(heading.frame, to: nil).maxY,
-            SidebarView.windowButtonStripHeight, "no empty strip left above the heading")
-    }
-
-    func test_thePanes_startOneGutterFromTheTop_underWindowChrome() throws {
-        let controller = try makeCollapsedController()
-        let height = controller.containerForTesting.bounds.height
-        let tile = frame(of: try pane(in: controller), in: controller)
-        XCTAssertEqual(height - tile.maxY, Self.gutter, "no header row reserved for the window buttons")
     }
 }

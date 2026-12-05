@@ -630,15 +630,11 @@ final class SidebarController {
 
     var windowToggleForTesting: IconButton { collapsedToggle }
 
-    var cardToggleForTesting: IconButton { column.toggle }
-
     var updateButtonForTesting: IconButton { updateButton }
 
     var liveToggleForTesting: IconButton { column.toggle.isHidden ? collapsedToggle : column.toggle }
 
     static func resetLastChoiceForTesting() { lastChoiceIsDocked = true }
-
-    func rerenderRowsForTesting() { renderRows() }
 
     var branchProbesInFlightForTesting: Set<URL> { branchProbesInFlight }
 

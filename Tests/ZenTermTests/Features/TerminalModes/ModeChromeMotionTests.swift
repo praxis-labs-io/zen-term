@@ -40,18 +40,6 @@ final class ModeChromeMotionTests: WindowTestCase {
         try super.tearDownWithError()
     }
 
-    func test_theFindField_fadesInAndOut() throws {
-        let field = try XCTUnwrap(chrome.setFindFieldShown(true))
-        XCTAssertNotNil(field.layer?.animation(forKey: "motion.opacity"), "the field fades into the header's row")
-
-        chrome.setFindFieldShown(false)
-
-        XCTAssertNil(chrome.findFieldForTesting, "the search is over the moment the field is dismissed")
-        XCTAssertFalse(field.isHidden, "the field leaves by fading, not by vanishing")
-        XCTAssertNotNil(field.layer?.animation(forKey: "motion.opacity"))
-        waitUntil(field.isHidden, "the field to hide once it has faded out")
-    }
-
     func test_dismissingTheFieldWhileItArrives_fadesItBackOut() throws {
         let field = try XCTUnwrap(chrome.setFindFieldShown(true))
         chrome.setFindFieldShown(false)

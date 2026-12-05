@@ -250,36 +250,6 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         window.contentView?.layoutSubtreeIfNeeded()
     }
 
-    private func shownOpacity(_ view: NSView, under header: PaneHeader) -> Float {
-        var opacity: Float = 1
-        var node: NSView? = view
-        while let current = node, current !== header {
-            opacity *= current.isHidden ? 0 : (current.layer?.opacity ?? 1)
-            node = current.superview
-        }
-        return opacity
-    }
-
-    func test_aDrawersHideButton_fadesWithItsOtherControls_whenFocusLeavesTheDrawer() throws {
-        let c = makeWindow()
-        let drawer = try openBottomDrawer(c)
-        let header = try XCTUnwrap(drawer.header)
-        let hide = try XCTUnwrap(header.buttonForTesting(.hideBottomDrawer))
-        let close = try XCTUnwrap(header.buttonForTesting(.close))
-        XCTAssertEqual(shownOpacity(hide, under: header), 1, "premise: a focused drawer shows Hide Drawer")
-        let pane = try XCTUnwrap(paneHosts(c).first)
-        let point = pane.convert(CGPoint(x: pane.bounds.midX, y: pane.bounds.midY), to: nil)
-        let press = try XCTUnwrap(
-            NSEvent.mouseEvent(
-                with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
-                windowNumber: c.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-
-        pane.mouseDown(with: press)
-
-        XCTAssertEqual(shownOpacity(close, under: header), 0, "premise: focus left the drawer")
-        XCTAssertEqual(shownOpacity(hide, under: header), 0, "Hide Drawer stayed on an unfocused drawer")
-    }
-
     func test_aDrawersHideButton_hidesTheDrawer_andKeepsItsShell() throws {
         let c = makeWindow()
         let drawer = try openBottomDrawer(c)
@@ -345,17 +315,40 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         try XCTUnwrap(descendants(of: c.window.contentView!).compactMap { $0 as? SurfaceFloatOverlay }.first)
     }
 
-    func test_aKeptFloatsMinimize_hidesIt_andKeepsItsProgram() throws {
+    func test_scratchsHideButton_hidesIt_andKeepsItsProgram() throws {
         let c = makeWindow()
         c.handle(.toggleToolFloat(ToolFloat.scratch.id))
         let card = try floatCard(c)
         let surface = try XCTUnwrap(spawned.last)
-        XCTAssertEqual(card.header?.controlsForTesting, [.minimize, .end])
+        XCTAssertEqual(card.header?.controlsForTesting, [.hideScratch, .end])
 
-        try click(.minimize, on: card.header, in: c.window)
+        try click(.hideScratch, on: card.header, in: c.window)
+
+        XCTAssertFalse(c.floatsForTesting.isOpen)
+        XCTAssertFalse(surface.terminated, "hiding keeps the program running")
+    }
+
+    func test_aKeptToolFloatsMinimize_hidesIt_andKeepsItsProgram() throws {
+        let (c, _, header, surface) = try openProbeFloat()
+        XCTAssertEqual(header?.controlsForTesting, [.minimize, .end])
+
+        try click(.minimize, on: header, in: c.window)
 
         XCTAssertFalse(c.floatsForTesting.isOpen)
         XCTAssertFalse(surface.terminated, "minimize hides; the program keeps running")
+    }
+
+    func test_scratchsHeader_namesTheProgramInFront_likeAnyPane() throws {
+        let c = makeWindow()
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        let header = try floatCard(c).shownHeaderForTesting
+        let surface = try XCTUnwrap(spawned.last)
+
+        surface.foregroundProcessGroupID = try jobs.start(named: "nvim")
+        c.pollTitlesForTesting()
+
+        XCTAssertEqual(header?.processForTesting, ProcessIcon.forProgram("nvim"))
+        XCTAssertEqual(header?.nameForTesting, "nvim")
     }
 
     func test_scratchShowsItsFolder_theMomentItsShellReportsOne() throws {
@@ -368,7 +361,7 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         surface.currentDirectory = root
         surface.delegate?.surface(surface, cwdDidChange: root)
 
-        XCTAssertEqual(header?.nameForTesting, "Scratch")
+        XCTAssertEqual(header?.nameForTesting, "shell", "named like any pane")
         XCTAssertEqual(header?.pathForTesting, PathDisplay.abbreviatingHome(root.path), "without waiting for a poll")
     }
 

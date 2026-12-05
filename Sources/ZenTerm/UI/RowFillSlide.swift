@@ -88,16 +88,6 @@ final class RowFillSlide {
         tracks[mark]?.layer.animation(forKey: "slideFill.position") != nil
     }
 
-    func slidingRowForTesting(_ mark: Mark) -> ListRow? { tracks[mark]?.arriving }
-
-    func slideFrameForTesting(_ mark: Mark) -> CGRect { tracks[mark]?.layer.frame ?? .zero }
-
-    func slideStartForTesting(_ mark: Mark) -> CGRect? { tracks[mark]?.uncommittedStart?.frame }
-
-    func slideColorForTesting(_ mark: Mark) -> CGColor? { tracks[mark]?.layer.backgroundColor }
-
-    func frameForTesting(of row: ListRow) -> CGRect { frame(of: row) ?? .zero }
-
     // A slide carries only its own mark's fill; a row keeping another mark paints that one over it.
     private static func fill(of mark: Mark) -> NSColor {
         mark == .focus ? Theme.current.chrome.fill(.hover) : Theme.current.chrome.fill(.active)

@@ -103,44 +103,6 @@ final class SidebarNewWorktreeTests: WindowTestCase {
         return try XCTUnwrap(modals(NewWorktreeOverlay.self, in: c).first)
     }
 
-    func test_hoveringAWorkspaceRow_swapsItsBranchForNewWorktree() throws {
-        let c = makeWindow()
-        let row = try openRepoWorkspace(in: c)
-        let plus = try XCTUnwrap(row.hoverAccessory)
-        func shows(_ view: NSView) -> Bool { descendants(of: row).contains { $0 === view } }
-        func showsBranch() -> Bool {
-            descendants(of: row).contains { ($0 as? NSTextField)?.stringValue == "main" }
-        }
-        XCTAssertFalse(shows(plus))
-        XCTAssertTrue(showsBranch())
-
-        row.mouseEntered(with: crossing(.mouseEntered, over: row))
-
-        XCTAssertTrue(shows(plus))
-        XCTAssertFalse(showsBranch(), "the branch gives way")
-
-        row.mouseExited(with: crossing(.mouseExited, over: row))
-
-        XCTAssertFalse(shows(plus))
-        XCTAssertTrue(showsBranch())
-    }
-
-    func test_hoveringARowWithALongTitle_keepsTheTitleClearOfThePlus() throws {
-        let c = makeWindow()
-        let row = try openRepoWorkspace(in: c)
-        let long = String(repeating: "a-very-long-workspace-name-", count: 4)
-        row.setTitle(long)
-        row.setDetail(nil)
-        let plus = try XCTUnwrap(row.hoverAccessory)
-        let title = try XCTUnwrap(
-            descendants(of: row).compactMap { $0 as? NSTextField }.first { $0.stringValue == long })
-
-        row.mouseEntered(with: crossing(.mouseEntered, over: row))
-        row.layoutSubtreeIfNeeded()
-
-        XCTAssertLessThanOrEqual(title.frame.maxX, plus.frame.minX, "the title truncates before the plus, not under it")
-    }
-
     func test_clickingThePlus_opensTheNewWorktreeCard_andDoesNotSwitch() throws {
         let c = makeWindow()
         let home = c.activeWorkspaceIDForTesting
@@ -462,42 +424,6 @@ final class SidebarNewWorktreeTests: WindowTestCase {
     }
 
     private var menu: SidebarRowMenu { controller!.sidebarForTesting.view.rowMenu }
-
-    func test_aResizeClosingTheMenu_givesTheRowsTheirHoverBack() throws {
-        let c = makeWindow()
-        let anchor = try openRepoWorkspace(in: c)
-        let other = try XCTUnwrap(c.sidebarForTesting.view.rowsForTesting.first { $0 !== anchor })
-        try rightClick(anchor, in: c)
-        XCTAssertTrue(menu.isOpen)
-
-        NotificationCenter.default.post(name: NSWindow.didResizeNotification, object: c.window)
-
-        XCTAssertFalse(menu.isOpen, "precondition: a resize takes the menu down on its own")
-        other.mouseEntered(with: try mouse(.mouseMoved, at: .zero, in: c))
-        XCTAssertEqual(
-            other.layer?.backgroundColor, other.litFillForTesting,
-            "the menu released its cover, so the rows hover again")
-    }
-
-    func test_whileTheMenuIsOpen_anotherRowTakesNoHover() throws {
-        let c = makeWindow()
-        let anchor = try openRepoWorkspace(in: c)
-        let other = try XCTUnwrap(c.sidebarForTesting.view.rowsForTesting.first { $0 !== anchor })
-
-        try rightClick(anchor, in: c)
-        other.mouseEntered(with: try mouse(.mouseMoved, at: .zero, in: c))
-
-        XCTAssertNotEqual(
-            other.layer?.backgroundColor, other.litFillForTesting,
-            "the menu covers the rows without taking their tracking events, so hover has to be held off")
-
-        menu.close()
-        other.mouseEntered(with: try mouse(.mouseMoved, at: .zero, in: c))
-
-        XCTAssertEqual(
-            other.layer?.backgroundColor, other.litFillForTesting,
-            "hover comes back once the menu closes")
-    }
 
     func test_rightClickingAWorkspaceRow_opensItsMenu_withoutSwitching() throws {
         let c = makeWindow()

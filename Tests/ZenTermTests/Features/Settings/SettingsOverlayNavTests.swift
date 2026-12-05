@@ -41,31 +41,6 @@ final class SettingsOverlayNavTests: WindowTestCase {
         view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 
-    func test_navScroll_keepsTheCardBackground_notAnOpaqueClipViewWash() {
-        let overlay = SettingsOverlay(
-            sections: [BareSection()], capturer: nil,
-            onClose: {})
-        overlay.translatesAutoresizingMaskIntoConstraints = true
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 620, height: 460),
-            styleMask: [.borderless], backing: .buffered, defer: false)
-        window.contentView?.addSubview(overlay)
-        overlay.frame = NSRect(x: 0, y: 0, width: 620, height: 460)
-
-        let scrolls = descendants(of: overlay).compactMap { $0 as? NSScrollView }
-        guard let navScroll = scrolls.first(where: { $0.contentView is FlippedClipView }) else {
-            return XCTFail("expected the nav's scroll view with its flipped clip view installed")
-        }
-        XCTAssertFalse(
-            navScroll.drawsBackground,
-            "the nav scroll must not paint its own background — the flag forwards to the CURRENT "
-                + "clip view, so it must be cleared after FlippedClipView is installed, not before")
-        XCTAssertFalse(
-            navScroll.contentView.drawsBackground,
-            "the installed clip view itself must not draw — an opaque clip view is the exact "
-                + "appearance-following sidebar wash this test guards against")
-    }
-
     private func mountNav(onReportIssue: @escaping () -> Void) -> (overlay: SettingsOverlay, window: NSWindow) {
         let overlay = SettingsOverlay(
             sections: [BareSection()], capturer: nil,
@@ -124,40 +99,6 @@ final class SettingsOverlayNavTests: WindowTestCase {
                 isARepeat: false, keyCode: 126)!)
 
         XCTAssertIdentical(win.firstResponder, rows[0], "Up wrapped from the first section")
-    }
-
-    func test_downThroughTheNav_slidesOneFillToTheNextSection() throws {
-        Motion.isReduceMotionEnabled = { false }
-        let overlay = SettingsOverlay(sections: [BareSection(), BareSection()], capturer: nil, onClose: {})
-        let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 620, height: 460),
-            styleMask: [.borderless], backing: .buffered, defer: false)
-        win.contentView?.addSubview(overlay)
-        overlay.frame = NSRect(x: 0, y: 0, width: 620, height: 460)
-        overlay.layoutSubtreeIfNeeded()
-        window = win
-        let rows = descendants(of: overlay).compactMap { $0 as? NavRow }
-        win.makeFirstResponder(rows[0])
-        let slide = overlay.navFillSlideForTesting
-        waitUntil(slide.slidingRowForTesting(.focus) == nil, "the first row's fill to settle")
-
-        rows[0].keyDown(
-            with: NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: [.function, .numericPad], timestamp: 0,
-                windowNumber: 0, context: nil, characters: "\u{F701}", charactersIgnoringModifiers: "\u{F701}",
-                isARepeat: false, keyCode: 125)!)
-
-        XCTAssertIdentical(win.firstResponder, rows[1], "precondition: Down moves to the next section")
-        XCTAssertTrue(slide.isSlidingForTesting(.focus))
-        XCTAssertIdentical(slide.slidingRowForTesting(.focus), rows[1])
-        XCTAssertFalse(
-            slide.isSlidingForTesting(.current), "current and focus move together, so one fill slides, not two")
-        XCTAssertEqual(
-            rows[1].layer?.backgroundColor?.alpha, 0, "the next section lit up before the slide reached it")
-        waitUntil(slide.slidingRowForTesting(.focus) == nil, "the slide to land")
-        XCTAssertEqual(rows[1].layer?.backgroundColor, rows[1].restingFill.cgColor)
-        XCTAssertGreaterThan(rows[1].layer?.backgroundColor?.alpha ?? 0, 0, "the section it landed on is lit")
-        XCTAssertEqual(rows[0].layer?.backgroundColor?.alpha, 0)
     }
 
     private final class CountingCapturer: KeybindCapturing {

@@ -45,6 +45,8 @@
                         GallerySection.Row(label: "Drawer", samples: [drawer(active: true)]),
                         GallerySection.Row(label: "Drawer, at rest", samples: [drawer(active: false)]),
                         GallerySection.Row(
+                            label: "Scratch", samples: [header(shell, controls: [.hideScratch, .end], active: true)]),
+                        GallerySection.Row(
                             label: "Tool float",
                             samples: [
                                 header(

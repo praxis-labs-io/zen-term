@@ -164,10 +164,6 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
         reposition()
     }
 
-    var inputWidthForTesting: CGFloat { previewHost.superview?.frame.width ?? 0 }
-
-    var hintsWidthForTesting: CGFloat { footer.hintsWidth }
-
     var previewedChordForTesting: String? {
         (previewHost.subviews.first as? KeycapView)?.shortcut
     }

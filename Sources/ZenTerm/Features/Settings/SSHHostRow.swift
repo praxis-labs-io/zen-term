@@ -36,7 +36,6 @@ final class SSHHostRow: SettingsFocusRow {
             (statusLabel.stringValue, statusLabel.textColor)
         }
 
-        var statusFrameInRowForTesting: NSRect { statusLabel.convert(statusLabel.bounds, to: self) }
     #endif
 
     private func showStatus() {

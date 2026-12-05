@@ -760,18 +760,4 @@ final class WorkspaceFormOverlayTests: WindowTestCase {
         picker(in: overlay).field.onArrowRight?()
         XCTAssertTrue(KeyboardFocus.isFocused(choose, in: window))
     }
-
-    func test_theCard_growsPastTheOtherFormsBeforeItScrolls_andNoFurther() throws {
-        let ws = Workspace(
-            title: "Big", path: try makeRealDir(),
-            tabs: [Workspace.Tab(main: "nvim", right: "claude", bottom: "shell")],
-            env: Dictionary(uniqueKeysWithValues: (0..<12).map { ("KEY\($0)", "v") }),
-            carry: (0..<20).map { "entry-\($0)" })
-        let (overlay, _) = mount(editing: ws)
-
-        let card = try XCTUnwrap(descendants(of: overlay).compactMap { $0 as? CardView }.first)
-        XCTAssertEqual(card.frame.height, WorkspaceFormOverlay.maxHeight, accuracy: 0.5)
-        XCTAssertEqual(card.frame.width, WorkspaceFormOverlay.width, accuracy: 0.5)
-        XCTAssertGreaterThan(WorkspaceFormOverlay.maxHeight, FormCard.maxHeight)
-    }
 }

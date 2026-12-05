@@ -63,7 +63,6 @@ final class TabController: NSObject {
     private var rightDrawerSurface: TerminalSurface?
     private var rightDrawerPanel: PanelHostView?
 
-    var bottomDrawerPanelForTesting: PanelHostView? { bottomDrawerPanel }
     private var isRightOpen = false {
         didSet {
             onOverlayStateChanged?()

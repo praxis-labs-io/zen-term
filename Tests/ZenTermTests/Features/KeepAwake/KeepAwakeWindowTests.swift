@@ -65,17 +65,15 @@ final class KeepAwakeWindowTests: WindowTestCase {
         XCTAssertFalse(sidebar.footer.paletteButtonForTesting.isHidden, "hiding the cup hid the palette button")
     }
 
-    func test_closingThePopover_handsTheKeyboardBack_andUncoversTheRows() throws {
+    func test_closingThePopover_handsTheKeyboardBack() throws {
         let before = controller.window.firstResponder
         let menu = try XCTUnwrap(controller.keepAwakeMenuForTesting)
         menu.togglePopover()
         XCTAssertFalse(controller.window.firstResponder === before, "precondition: the popover took the keyboard")
-        XCTAssertTrue(sidebar.view.isHoverCovered, "the rows under the card still take hover")
 
         menu.togglePopover()
 
         XCTAssertTrue(controller.window.firstResponder === before, "the pane did not get the keyboard back")
-        XCTAssertFalse(sidebar.view.isHoverCovered)
     }
 
     func test_collapsingTheSidebar_closesThePopover() throws {

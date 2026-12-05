@@ -10,7 +10,6 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     private let navScroll = FadingScrollView()
     private var navRows: [NavRow] = []
     private lazy var navFillSlide = RowFillSlide(host: navStack)
-    var navFillSlideForTesting: RowFillSlide { navFillSlide }
     private let detailContainer = NSView()
     private var selectedIndex = 0
     private let heading = SectionCaption("Settings")

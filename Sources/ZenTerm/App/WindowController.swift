@@ -186,7 +186,7 @@ final class WindowController: NSObject {
         }
         controller.onSurfaceEvent = { [weak self] surface, event in self?.report(surface, event) }
         controller.paneHeaderContent = { [weak self] id, surface in self?.floatPaneHeader(id, surface) }
-        controller.programIcon = { [weak self] id, surface in self?.program(id, surface).process }
+        controller.program = { [weak self] id, surface in self?.program(id, surface) }
         controller.onHeaderClose = { [weak self] in self?.requestCloseFloat() }
         return controller
     }()
@@ -5059,8 +5059,6 @@ final class WindowController: NSObject {
 
     func presentModalForTesting(_ overlay: ModalOverlay) { presentModal(overlay, kind: .workspaceForm) }
 
-    func closeModalForTesting() { closeModal() }
-
     func openWorkspaceForTesting(_ ws: Workspace, origin: WorktreeOrigin? = nil) {
         openWorkspace(ws, origin: origin)
     }
@@ -5177,7 +5175,6 @@ final class WindowController: NSObject {
     var selectedHostForTesting: SSHHostID? { selection.host }
 
     var connectViewForTesting: HostConnectView? { mountedCanvas as? HostConnectView }
-    var tabBarFrameForTesting: NSRect { tabBar.frame }
 
     var activeConnectionForTesting: SSHConnection? { activeWorkspace?.connection }
     func connectionForTesting(of host: SSHHostID) -> SSHConnection? { workspaces.first { $0.host == host }?.connection }

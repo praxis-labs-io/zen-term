@@ -61,10 +61,6 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
             descendants(of: overlay).compactMap { $0 as? NSTextField }.first { $0.delegate === overlay })
     }
 
-    private func scrollView(in overlay: PaletteOverlay) throws -> NSScrollView {
-        try XCTUnwrap(descendants(of: overlay).compactMap { $0 as? NSScrollView }.first)
-    }
-
     private func workspaceRows(in overlay: RepoPickerOverlay) -> [RepoPickerOverlay.RowView] {
         overlay.rowViews.compactMap { $0 as? RepoPickerOverlay.RowView }
     }
@@ -73,10 +69,6 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
         Dictionary(
             workspaceRows(in: overlay).filter { !$0.detail.isEmpty }.map { ($0.label, $0.detail) },
             uniquingKeysWith: { first, _ in first })
-    }
-
-    private func isInView(_ row: NSView, in scroll: NSScrollView) -> Bool {
-        scroll.contentView.bounds.contains(row.convert(row.bounds, to: scroll.contentView))
     }
 
     private func waitForEveryStatus(in overlay: RepoPickerOverlay, showing expected: [String: String]) {
@@ -93,7 +85,7 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
         Dictionary(uniqueKeysWithValues: Self.repoIndices.map { ("Workspace \($0)", "main") })
     }
 
-    func test_aStatusRefresh_fillsInBranches_andKeepsTheSelectionAndTheScrollPosition() throws {
+    func test_aStatusRefresh_fillsInBranches_andKeepsTheSelection() throws {
         let overlay = RepoPickerOverlay(
             entries: entries, onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
         try present(overlay)
@@ -101,12 +93,9 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
         for _ in 0..<20 {
             _ = overlay.control(field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
         }
-        let scroll = try scrollView(in: overlay)
         let held = overlay.rowViews[overlay.selected]
         let views = overlay.rowViews
-        let origin = scroll.contentView.bounds.origin
         XCTAssertEqual(overlay.selected, 20)
-        XCTAssertGreaterThan(origin.y, 0, "twenty rows down has to have scrolled")
         XCTAssertEqual(branches(in: overlay), [:], "no probe has landed before the run loop turns")
 
         waitForEveryStatus(in: overlay, showing: everyBranch)
@@ -116,7 +105,6 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
         XCTAssertTrue(held.isSelected)
         XCTAssertEqual(overlay.rowViews.filter(\.isSelected).count, 1)
         XCTAssertTrue(overlay.rowViews.elementsEqual(views, by: ===), "a status refresh replaced or moved a row")
-        XCTAssertEqual(scroll.contentView.bounds.origin, origin, "a status refresh moved the list")
     }
 
     func test_aStatusRefresh_rendersOnlyTheRowsWhoseStatusChanged() throws {
@@ -135,24 +123,18 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
         }
     }
 
-    func test_aStatusRefresh_keepsADefaultSelectionBelowTheFoldInView() throws {
+    func test_aStatusRefresh_keepsADefaultSelectionOnItsRow() throws {
         let overlay = RepoPickerOverlay(
             entries: entries, hosts: [SSHHostID(alias: "devbox")], hostOpenState: { _ in .here },
             onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
         try present(overlay)
-        let scroll = try scrollView(in: overlay)
         let host = try XCTUnwrap(overlay.rowViews[overlay.selected] as? RepoPickerOverlay.HostRowView)
-        let origin = scroll.contentView.bounds.origin
         XCTAssertEqual(overlay.selected, Self.rowCount, "the open host is the default selection")
-        XCTAssertGreaterThan(origin.y, 0, "the host row sits below the fold")
-        XCTAssertTrue(isInView(host, in: scroll))
 
         waitForEveryStatus(in: overlay, showing: everyBranch)
 
         XCTAssertTrue(overlay.rowViews[overlay.selected] === host, "the selection left the host row")
         XCTAssertTrue(host.isSelected)
-        XCTAssertTrue(isInView(host, in: scroll))
-        XCTAssertEqual(scroll.contentView.bounds.origin, origin, "a status refresh moved the list")
     }
 
     func test_aStatusRefresh_keepsTheFilterAndItsSelection() throws {

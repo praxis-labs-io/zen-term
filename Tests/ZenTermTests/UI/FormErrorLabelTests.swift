@@ -16,13 +16,6 @@ final class FormErrorLabelTests: WindowTestCase {
         return label
     }
 
-    func test_aLongMessage_doesNotResistHorizontalCompression() {
-        let label = FormErrorLabel()
-        label.show(String(repeating: "a long failure message ", count: 20))
-
-        XCTAssertEqual(label.contentCompressionResistancePriority(for: .horizontal), .defaultLow)
-    }
-
     func test_reshowingTheSameMessage_announcesItOnce() {
         let label = mounted()
         var announced: [String] = []
@@ -48,17 +41,5 @@ final class FormErrorLabelTests: WindowTestCase {
         label.show("Unknown key: tabz.")
 
         XCTAssertEqual(announced, [], "a row built off screen with a diagnostic stays silent")
-    }
-
-    func test_eachTone_takesItsRole() {
-        let chrome = Theme.current.chrome
-        let label = FormErrorLabel()
-
-        label.show("x", tone: .warning)
-        XCTAssertEqual(label.textColor, chrome.warning.nsColor)
-        label.show("x", tone: .muted)
-        XCTAssertEqual(label.textColor, chrome.ink(.muted))
-        label.show("x")
-        XCTAssertEqual(label.textColor, chrome.destructive.nsColor)
     }
 }

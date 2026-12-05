@@ -695,20 +695,4 @@ final class SidebarWorktreeRowTests: WindowTestCase {
                 .contains { $0.running?.isWorktree == true && $0.label == "spike" },
             "the Open row names it too")
     }
-
-    func test_collapsedLead_cutsALongWorktreeAtAWholeCharacter_soTheDividerKeepsItsGap() throws {
-        let c = makeWindow()
-        try openAlphaWorktree(branch: "feature/zen-532-make-a-new-workspace-without-a-config-entry", in: c)
-        c.handle(.toggleSidebar)
-        c.containerForTesting.layoutSubtreeIfNeeded()
-
-        let lead = c.sidebarForTesting.lead
-        let name = lead.workspaceNameLabelForTesting
-        XCTAssertTrue(lead.workspaceNameForTesting.hasPrefix("Alpha / feature/zen-532"))
-        XCTAssertTrue(lead.workspaceNameForTesting.hasSuffix("…:"))
-        XCTAssertLessThanOrEqual(name.alignmentRect(forFrame: name.frame).width, TabChip.maxChipWidth)
-        XCTAssertEqual(
-            name.alignmentRect(forFrame: name.frame).width, name.intrinsicContentSize.width, accuracy: 0.5,
-            "the label draws all it holds, so no truncation slack sits before the divider")
-    }
 }

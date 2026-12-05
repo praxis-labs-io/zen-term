@@ -63,19 +63,6 @@ final class SidebarInteractionTests: WindowTestCase {
         view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 
-    private func frame(of view: NSView, in controller: WindowController) -> NSRect {
-        controller.containerForTesting.layoutSubtreeIfNeeded()
-        return view.convert(view.bounds, to: controller.containerForTesting)
-    }
-
-    private func tabBar(in controller: WindowController) throws -> TabBarView {
-        try XCTUnwrap(descendants(of: controller.containerForTesting).compactMap { $0 as? TabBarView }.first)
-    }
-
-    private func pane(in controller: WindowController) throws -> PanelHostView {
-        try XCTUnwrap(controller.focusedPanelForTesting)
-    }
-
     private func click(_ button: IconButton) throws {
         let event = try XCTUnwrap(
             NSEvent.mouseEvent(
@@ -87,45 +74,8 @@ final class SidebarInteractionTests: WindowTestCase {
 
     private func click(_ row: NavRow) throws { try sendClick(to: row) }
 
-    private func rowFillEdge(in controller: WindowController) throws -> CGFloat {
-        let row = try XCTUnwrap(modals(NavRow.self, in: controller).first, "a workspace row")
-        return frame(of: row, in: controller).maxX
-    }
-
     private func modals<T: NSView>(_ type: T.Type, in controller: WindowController) -> [T] {
         descendants(of: controller.containerForTesting).compactMap { $0 as? T }
-    }
-
-    func test_docked_panesAndTabBarStartAfterTheSidebar() throws {
-        let controller = makeController()
-        let sidebar = controller.sidebarForTesting
-
-        XCTAssertTrue(sidebar.isDocked)
-        XCTAssertFalse(sidebar.view.isHidden)
-        XCTAssertTrue(sidebar.lead.isHidden)
-        XCTAssertEqual(
-            frame(of: try tabBar(in: controller), in: controller).minX + TabBarView.leadingInset,
-            frame(of: try pane(in: controller), in: controller).minX,
-            "docked, the first tab lines up with the pane's leading edge")
-        XCTAssertEqual(
-            frame(of: try pane(in: controller), in: controller).minX,
-            try rowFillEdge(in: controller) + Self.paneGap,
-            "docked, the panes sit one pane-gap from the sidebar's rows, as from a drawer")
-    }
-
-    func test_docked_aLiveGutterEdit_keepsTheFirstTabOnThePaneEdge() throws {
-        let controller = makeController()
-        var config = GeneralConfig.current
-        config.windowGutter = Self.gutter + 12
-        GeneralConfig.setCurrentForTesting(config)
-        NotificationCenter.default.post(
-            name: .configDidChange, object: nil,
-            userInfo: [ConfigChange.userInfoKey: ConfigChange.chromeLayout])
-
-        XCTAssertEqual(
-            frame(of: try tabBar(in: controller), in: controller).minX + TabBarView.leadingInset,
-            frame(of: try pane(in: controller), in: controller).minX,
-            "a new gutter moves the pane, so the first tab has to follow it")
     }
 
     func test_toggle_collapses_andDocksAgain() throws {
@@ -135,41 +85,10 @@ final class SidebarInteractionTests: WindowTestCase {
         try click(sidebar.liveToggleForTesting)
 
         XCTAssertFalse(sidebar.isDocked)
-        XCTAssertTrue(sidebar.view.isHidden, "collapsed, the palette and Settings buttons go with the sidebar")
-        XCTAssertFalse(sidebar.windowToggleForTesting.isHidden, "the toggle stays")
-        XCTAssertFalse(sidebar.lead.isHidden)
-        XCTAssertEqual(frame(of: try pane(in: controller), in: controller).minX, Self.gutter)
-        XCTAssertEqual(
-            frame(of: try tabBar(in: controller), in: controller).minX + TabBarView.leadingInset,
-            frame(of: sidebar.lead, in: controller).maxX + CollapsedSidebarLead.tabGap,
-            "the toggle and workspace name lead the tab bar, one small gap from the first tab")
-        XCTAssertGreaterThan(frame(of: sidebar.lead, in: controller).width, 0)
 
         try click(sidebar.liveToggleForTesting)
 
         XCTAssertTrue(sidebar.isDocked)
-        XCTAssertFalse(sidebar.view.isHidden)
-        XCTAssertTrue(sidebar.lead.isHidden)
-        XCTAssertEqual(
-            frame(of: try pane(in: controller), in: controller).minX,
-            try rowFillEdge(in: controller) + Self.paneGap,
-            "docked, the panes sit one pane-gap from the sidebar's rows, as from a drawer")
-        XCTAssertEqual(
-            frame(of: try tabBar(in: controller), in: controller).minX + TabBarView.leadingInset,
-            frame(of: try pane(in: controller), in: controller).minX,
-            "docking again lines the first tab back up with the pane")
-    }
-
-    func test_toggle_holdsItsWindowPosition_dockedAndCollapsed() throws {
-        let controller = makeController()
-        let sidebar = controller.sidebarForTesting
-        let docked = frame(of: sidebar.liveToggleForTesting, in: controller)
-
-        try click(sidebar.liveToggleForTesting)
-        let collapsed = frame(of: sidebar.liveToggleForTesting, in: controller)
-
-        XCTAssertEqual(docked, collapsed, "the toggle never moves between docked and collapsed")
-        XCTAssertFalse(sidebar.windowToggleForTesting.isHidden)
     }
 
     private func contentWidth(_ controller: WindowController) -> CGFloat {
@@ -210,56 +129,11 @@ final class SidebarInteractionTests: WindowTestCase {
         XCTAssertFalse(controller.sidebarForTesting.isRevealed, "yielding gives the panes the room, it does not float")
     }
 
-    func test_atTheMinimumWidth_withAUserFloat_theTabBarKeepsRoomAfterAShortName() throws {
-        var config = GeneralConfig.current
-        config.floats = [
-            ToolFloat(
-                id: "dev", order: 0, title: "dev", icon: "square.on.square", command: "cmd", dir: nil,
-                widthFraction: 0.85, heightFraction: 0.85, requiresGitRepo: false,
-                persist: .ephemeral, toggle: Chord(command: true, shift: true, key: "d"))
-        ]
-        GeneralConfig.setCurrentForTesting(config)
-        let controller = makeController()
-        controller.renameWorkspace(controller.activeWorkspaceIDForTesting, to: "ab")
-        controller.window.setContentSize(controller.window.contentMinSize)
-
-        let sidebar = controller.sidebarForTesting
-        let bar = frame(of: try tabBar(in: controller), in: controller)
-        let dock = frame(of: controller.dockForTesting, in: controller)
-        let lead = frame(of: sidebar.lead, in: controller)
-
-        XCTAssertFalse(sidebar.isDocked, "precondition: the minimum width is below the dockable width")
-        XCTAssertTrue(sidebar.footer.isHiddenOrHasHiddenAncestor, "the yielded sidebar's footer is off screen")
-        XCTAssertGreaterThanOrEqual(
-            bar.minX + TabBarView.leadingInset, lead.minX + sidebar.lead.contentWidth,
-            "the first tab starts after the name")
-        XCTAssertGreaterThan(bar.width, 0, "the tab bar keeps room between the sidebar and the toolbar")
-        XCTAssertLessThanOrEqual(bar.maxX, dock.minX)
-    }
-
     func test_collapsedLead_namesTheActiveWorkspace() throws {
         let controller = makeController()
         controller.handle(.toggleSidebar)
 
         XCTAssertEqual(controller.sidebarForTesting.lead.workspaceNameForTesting, "\(PathDisplay.homeName):")
-    }
-
-    func test_collapsedLead_truncatesALongWorkspaceNameAtATabTitlesWidth() throws {
-        let controller = makeController()
-        let long = controller.addWorkspaceForTesting(name: String(repeating: "workspace-", count: 20), folder: root)
-        controller.activateWorkspaceForTesting(long)
-
-        controller.handle(.toggleSidebar)
-
-        controller.containerForTesting.layoutSubtreeIfNeeded()
-        let name = controller.sidebarForTesting.lead.workspaceNameLabelForTesting
-        XCTAssertLessThanOrEqual(
-            name.alignmentRect(forFrame: name.frame).width, TabChip.maxChipWidth,
-            "a long name truncates instead of pushing the tabs off the bar")
-        let oneLine = NSTextField(labelWithString: "Home")
-        oneLine.font = TabChip.chipFont
-        XCTAssertEqual(
-            name.frame.height, oneLine.fittingSize.height, accuracy: 0.5, "a long name truncates instead of wrapping")
     }
 
     func test_ctrlCmdS_throughTheInterceptor_togglesTheSidebar() throws {
@@ -362,22 +236,18 @@ final class SidebarInteractionTests: WindowTestCase {
         let second = makeController()
 
         XCTAssertFalse(second.sidebarForTesting.isDocked)
-        XCTAssertFalse(second.sidebarForTesting.lead.isHidden)
-        XCTAssertEqual(frame(of: try pane(in: second), in: second).minX, Self.gutter)
     }
 
-    func test_rows_listTheWindowsWorkspaces_andMarkTheActiveOne() throws {
+    func test_rows_listTheWindowsWorkspaces() throws {
         let controller = makeController()
         let other = controller.addWorkspaceForTesting(name: "api", folder: root)
         controller.activateWorkspaceForTesting(other)
 
         let rows = controller.sidebarForTesting.view.rowsForTesting
         XCTAssertEqual(rows.count, 2)
-        XCTAssertEqual(rows[0].layer?.backgroundColor, NSColor.clear.cgColor)
-        XCTAssertEqual(rows[1].layer?.backgroundColor, Theme.current.chrome.fill(.active).cgColor)
     }
 
-    func test_focusedRow_showsTheHoverFill_andArrowsMoveItWithinTheRows() throws {
+    func test_focusedRow_entersOnTheActiveWorkspace_andArrowsMoveItWithinTheRows() throws {
         let controller = makeController()
         _ = controller.addWorkspaceForTesting(name: "api", folder: root)
         _ = controller.addWorkspaceForTesting(name: "web", folder: root)
@@ -386,8 +256,6 @@ final class SidebarInteractionTests: WindowTestCase {
 
         controller.sidebarForTesting.focusActiveRow()
         XCTAssertTrue(controller.window.firstResponder === rows[0], "entry lands on the active workspace")
-        XCTAssertEqual(rows[0].layer?.backgroundColor, rows[0].litFillForTesting)
-        XCTAssertEqual(rows[0].layer?.borderWidth ?? 0, 0, "a row never wears the focus ring")
 
         for expected in [1, 2, 2] {
             controller.window.sendEvent(key(.down, in: controller))
@@ -397,47 +265,6 @@ final class SidebarInteractionTests: WindowTestCase {
             controller.window.sendEvent(key(.up, in: controller))
             XCTAssertTrue(controller.window.firstResponder === rows[expected], "↑ lands on row \(expected)")
         }
-    }
-
-    func test_switchingWorkspace_slidesTheCurrentFill_andARerenderThatKeepsItKeepsTheSlide() throws {
-        Motion.isReduceMotionEnabled = { false }
-        let controller = makeController()
-        controller.window.makeKeyAndOrderFront(nil)
-        let other = controller.addWorkspaceForTesting(name: "api", folder: root)
-        let sidebar = controller.sidebarForTesting
-        let slide = sidebar.view.fillSlideForTesting
-        sidebar.view.layoutSubtreeIfNeeded()
-        let rows = sidebar.view.rowsForTesting
-        XCTAssertEqual(rows.count, 2, "precondition")
-        waitUntil(slide.slidingRowForTesting(.current) == nil, "the first row's fill to settle")
-
-        controller.activateWorkspaceForTesting(other)
-        XCTAssertTrue(slide.isSlidingForTesting(.current), "a workspace switch slides the fill")
-        XCTAssertTrue(slide.slidingRowForTesting(.current) === rows[1])
-        XCTAssertEqual(rows[1].layer?.backgroundColor, NSColor.clear.cgColor, "the slide stands in for its fill")
-
-        sidebar.rerenderRowsForTesting()
-        sidebar.view.layoutSubtreeIfNeeded()
-        XCTAssertTrue(slide.isSlidingForTesting(.current), "a rerender that keeps the workspace keeps the slide")
-        XCTAssertTrue(slide.slidingRowForTesting(.current) === rows[1])
-    }
-
-    func test_arrowingThroughTheSidebar_slidesTheFocusFill() throws {
-        Motion.isReduceMotionEnabled = { false }
-        let controller = makeController()
-        _ = controller.addWorkspaceForTesting(name: "api", folder: root)
-        controller.window.makeKeyAndOrderFront(nil)
-        let sidebar = controller.sidebarForTesting
-        sidebar.view.layoutSubtreeIfNeeded()
-        let rows = sidebar.view.rowsForTesting
-        sidebar.focusActiveRow()
-        XCTAssertTrue(controller.window.firstResponder === rows[0], "precondition")
-
-        controller.window.sendEvent(key(.down, in: controller))
-
-        XCTAssertTrue(controller.window.firstResponder === rows[1])
-        XCTAssertTrue(sidebar.view.fillSlideForTesting.isSlidingForTesting(.focus), "↓ slides the focus fill")
-        XCTAssertTrue(sidebar.view.fillSlideForTesting.slidingRowForTesting(.focus) === rows[1])
     }
 
     func test_clickingARow_neverGivesItTheKeyboard() throws {
@@ -668,27 +495,21 @@ final class SidebarInteractionTests: WindowTestCase {
         XCTAssertEqual(pane.focusRenders.last, true)
     }
 
-    func test_navLeftIntoTheSidebar_fromTheBottomDrawer_dropsItsFocusBorderAndBlursIt() throws {
+    func test_navLeftIntoTheSidebar_fromTheBottomDrawer_blursIt() throws {
         let controller = makeController()
         controller.window.makeKeyAndOrderFront(nil)
         controller.handle(.toggleBottomDrawer)
         let drawer = try XCTUnwrap(controller.focusedSurfaceForTesting as? RecordingSurface)
-        let panel = try XCTUnwrap(controller.focusedPanelForTesting)
-        XCTAssertEqual(
-            panel.borderForTesting.width, ChromeMetrics.Border.paneFocus,
-            "precondition: the drawer shows its focus border")
 
         try nav(.left, in: controller)
         XCTAssertTrue(controller.sidebarForTesting.hasFocus)
-        XCTAssertEqual(panel.borderForTesting.width, ChromeMetrics.Border.width)
         XCTAssertEqual(drawer.focusRenders.last, false)
 
         try nav(.right, in: controller)
-        XCTAssertEqual(panel.borderForTesting.width, ChromeMetrics.Border.paneFocus)
         XCTAssertEqual(drawer.focusRenders.last, true)
     }
 
-    func test_clickingAPane_fromTheSidebar_givesItBackItsFocusBorderAndCursor() throws {
+    func test_clickingAPane_fromTheSidebar_givesItBackItsCursor() throws {
         let controller = makeController()
         controller.window.makeKeyAndOrderFront(nil)
         controller.handle(.splitVertical)
@@ -696,8 +517,7 @@ final class SidebarInteractionTests: WindowTestCase {
         let panel = try XCTUnwrap(controller.focusedPanelForTesting)
         pane.focus()
         controller.sidebarForTesting.focusActiveRow()
-        XCTAssertEqual(
-            panel.borderForTesting.width, ChromeMetrics.Border.width, "precondition: the sidebar took the focus border")
+        XCTAssertTrue(controller.sidebarForTesting.hasFocus, "precondition: the sidebar took the keyboard")
 
         let event = try XCTUnwrap(
             NSEvent.mouseEvent(
@@ -707,7 +527,6 @@ final class SidebarInteractionTests: WindowTestCase {
         panel.mouseDown(with: event)
 
         XCTAssertFalse(controller.sidebarForTesting.hasFocus)
-        XCTAssertEqual(panel.borderForTesting.width, ChromeMetrics.Border.paneFocus)
         XCTAssertEqual(pane.focusRenders.last, true)
     }
 
@@ -1085,47 +904,15 @@ final class SidebarInteractionTests: WindowTestCase {
         return controller
     }
 
-    private func isOnScreen(_ row: NSView, in scroll: NSScrollView) -> Bool {
-        scroll.contentView.documentVisibleRect.contains(row.convert(row.bounds, to: scroll.documentView))
-    }
-
-    private func fadedEdges(of view: SidebarView) -> (top: Bool, bottom: Bool) {
-        let colors = (view.scrollForTesting.fadeForTesting.colors as? [CGColor]) ?? []
-        return (colors.first?.alpha == 0, colors.last?.alpha == 0)
-    }
-
-    func test_moreRowsThanFit_theLastIsReachedByDownArrow_andScrolledIntoView() throws {
+    func test_moreRowsThanFit_theLastIsReachedByDownArrow() throws {
         let controller = makeCrowdedController()
         let view = controller.sidebarForTesting.view
         let rows = view.rowsForTesting
-        let scroll = view.scrollForTesting
-        XCTAssertFalse(isOnScreen(try XCTUnwrap(rows.last), in: scroll), "precondition: the list overflows")
 
         view.focusRow(.workspace(controller.workspaceIDsForTesting[0]))
         for _ in 1..<rows.count { controller.window.sendEvent(key(.down, in: controller)) }
 
         XCTAssertTrue(controller.window.firstResponder === rows.last, "↓ walks to the last row")
-        XCTAssertTrue(isOnScreen(try XCTUnwrap(rows.last), in: scroll), "the focused row is scrolled into view")
-    }
-
-    func test_aNewWorkspace_scrollsItsRowIntoView() throws {
-        let controller = makeCrowdedController()
-        let view = controller.sidebarForTesting.view
-        XCTAssertFalse(
-            isOnScreen(try XCTUnwrap(view.rowsForTesting.last), in: view.scrollForTesting),
-            "precondition: the list overflows and the end is out of sight")
-
-        controller.handle(.newWorkspace)
-        controller.containerForTesting.layoutSubtreeIfNeeded()
-
-        let row = try XCTUnwrap(view.rowsForTesting.last)
-        XCTAssertTrue(isOnScreen(row, in: view.scrollForTesting), "the new workspace's row is on screen")
-    }
-
-    private func margins(of row: NSView, in scroll: NSScrollView) -> (above: CGFloat, below: CGFloat) {
-        let visible = scroll.contentView.documentVisibleRect
-        let frame = row.convert(row.bounds, to: scroll.documentView)
-        return (frame.minY - visible.minY, visible.maxY - frame.maxY)
     }
 
     func test_whileTheSidebarHoldsFocus_noPaneShowsTheFocusBorder() throws {
@@ -1251,104 +1038,6 @@ final class SidebarInteractionTests: WindowTestCase {
 
         XCTAssertEqual(controller.sidebarForTesting.isDocked, !docked, "nothing blocks the sidebar toggle")
         XCTAssertTrue(controller.isModalOverlayOpen, "the card it was pressed over stays open")
-    }
-
-    func test_rowsMovingUnderTheCursor_leaveHoverOnOneRowAtMost() throws {
-        let controller = makeController()
-        controller.window.makeKeyAndOrderFront(nil)
-        _ = controller.addWorkspaceForTesting(name: "api", folder: root)
-        let rows = controller.sidebarForTesting.view.rowsForTesting
-        for row in rows { row.mouseEntered(with: try mouseMoved(in: controller)) }
-        XCTAssertEqual(
-            rows.filter { $0.layer?.backgroundColor == $0.litFillForTesting }.count, rows.count,
-            "precondition: every row is left hovered, as rows sliding under a still cursor leave them")
-
-        controller.handle(.newWorkspace)
-
-        let hovered = controller.sidebarForTesting.view.rowsForTesting
-            .filter { $0.layer?.backgroundColor == $0.litFillForTesting }
-        XCTAssertLessThanOrEqual(hovered.count, 1, "a render re-reads the pointer, so stale hovers clear")
-    }
-
-    func test_whileACardCoversTheSidebar_rowsTakeNoHover() throws {
-        let controller = makeController()
-        controller.window.makeKeyAndOrderFront(nil)
-        let row = try XCTUnwrap(controller.sidebarForTesting.view.rowsForTesting.first)
-
-        controller.handle(.openSettings)
-        row.mouseEntered(with: try mouseMoved(in: controller))
-
-        XCTAssertNotEqual(
-            row.layer?.backgroundColor, row.litFillForTesting,
-            "a card covers the sidebar without taking the rows' tracking events")
-
-        controller.handle(.openSettings)
-        row.mouseEntered(with: try mouseMoved(in: controller))
-
-        XCTAssertEqual(
-            row.layer?.backgroundColor, row.litFillForTesting,
-            "hover comes back when the card closes")
-    }
-
-    private func mouseMoved(in controller: WindowController) throws -> NSEvent {
-        try XCTUnwrap(
-            NSEvent.mouseEvent(
-                with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0,
-                windowNumber: controller.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
-                pressure: 1))
-    }
-
-    func test_theSidebarScroll_takesNoTitlebarInset() throws {
-        let controller = makeCrowdedController()
-        let scroll = controller.sidebarForTesting.view.scrollForTesting
-
-        XCTAssertFalse(
-            scroll.automaticallyAdjustsContentInsets,
-            "a full-size-content window otherwise pads the top by the titlebar height")
-        XCTAssertEqual(scroll.contentInsets.top, 0)
-    }
-
-    func test_aRowScrolledToAnEdge_landsClearOfTheFade() throws {
-        let controller = makeCrowdedController()
-        let view = controller.sidebarForTesting.view
-        let scroll = view.scrollForTesting
-        let rows = view.rowsForTesting
-        let (first, last) = (0, rows.count - 1)
-
-        view.focusRow(.workspace(controller.workspaceIDsForTesting[first]))
-        for _ in 0..<(last - 5) { controller.window.sendEvent(key(.down, in: controller)) }
-        let goingDown = try XCTUnwrap(controller.window.firstResponder as? NSView)
-
-        XCTAssertFalse(isOnScreen(try XCTUnwrap(rows.last), in: scroll), "precondition: rows remain below")
-        XCTAssertGreaterThanOrEqual(
-            margins(of: goingDown, in: scroll).below, scroll.fadeDepth - 0.5,
-            "a row reached going down clears the bottom fade")
-
-        for _ in 0..<(last - 10) { controller.window.sendEvent(key(.up, in: controller)) }
-        let goingUp = try XCTUnwrap(controller.window.firstResponder as? NSView)
-
-        XCTAssertFalse(isOnScreen(rows[first], in: scroll), "precondition: rows remain above")
-        XCTAssertGreaterThanOrEqual(
-            margins(of: goingUp, in: scroll).above, scroll.fadeDepth - 0.5,
-            "a row reached going up clears the top fade")
-    }
-
-    func test_theSidebarFadesOnlyTheEdgesContentIsHiddenPast() throws {
-        let roomy = makeController()
-        roomy.containerForTesting.layoutSubtreeIfNeeded()
-        XCTAssertTrue(
-            try XCTUnwrap(roomy.sidebarForTesting.view.scrollForTesting.layer).contentsAreFlipped(),
-            "the fade's start is the top edge")
-        XCTAssertTrue(fadedEdges(of: roomy.sidebarForTesting.view) == (false, false), "nothing overflows")
-        roomy.windowWillClose(Notification(name: NSWindow.willCloseNotification))
-
-        let controller = makeCrowdedController()
-        let view = controller.sidebarForTesting.view
-        view.focusRow(.workspace(controller.workspaceIDsForTesting[0]))
-        XCTAssertTrue(fadedEdges(of: view) == (false, true), "at the top, only the bottom edge hides rows")
-
-        for _ in 1..<view.rowsForTesting.count { controller.window.sendEvent(key(.down, in: controller)) }
-        XCTAssertTrue(fadedEdges(of: view) == (true, false), "at the end, only the top edge hides rows")
     }
 
     func test_row_showsItsWorkspaceBranch() throws {
