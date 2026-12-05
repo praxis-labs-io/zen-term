@@ -108,6 +108,19 @@ final class GhosttyExternalIOTests: XCTestCase {
         XCTAssertTrue(source.answers.isEmpty, "typed keys went out as replies: \(source.answers)")
     }
 
+    func test_theWriteCallbackAloneSaysASurfaceTookInput() throws {
+        let (surface, source, grid) = try mounted("printf 'READY\\n'; exec sleep 100")
+        let io = try XCTUnwrap(source.feed)
+        XCTAssertNotNil(awaitLine(grid) { $0 == "READY" })
+        XCTAssertFalse(surface.hasTakenInput, "starting, focus or output counted as input: \(source.writes)")
+
+        surface.paste("x")
+        surface.tookInput = false
+
+        XCTAssertTrue(waitFor { io.hasWritten }, "a paste never reached the write callback's mark")
+        XCTAssertTrue(surface.hasTakenInput)
+    }
+
     func test_aScrollbackLimitBoundsThatSurfaceAlone() throws {
         let script = "seq 1 50000; echo END; exec sleep 100"
         let (_, _, limited) = try mounted(script, scrollbackLimitBytes: 1 << 20)

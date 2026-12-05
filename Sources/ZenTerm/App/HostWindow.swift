@@ -101,6 +101,22 @@ final class HostWindow: NSWindow {
         didSet { titlebarWasLaidOut() }
     }
 
+    var onPress: (() -> Void)?
+
+    override func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown: onPress?()
+        default: break
+        }
+        super.sendEvent(event)
+    }
+
+    // A menu shortcut such as Paste comes here and never through `sendEvent`.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.type == .keyDown { onPress?() }
+        return super.performKeyEquivalent(with: event)
+    }
+
     override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? {
         guard object is NSTextField else { return super.fieldEditor(createFlag, for: object) }
         return chromeFieldEditor

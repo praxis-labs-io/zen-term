@@ -17,6 +17,13 @@ custom_rules:
     regex: "\\b(HACK|XXX|TEMP|REMOVEME)\\b"
     message: "Remove the marker and fix it now, or file a Linear ticket (CLAUDE.md)."
     severity: warning
+  unmarked_terminal_input:
+    name: "Unmarked terminal input"
+    included: "Sources/.*\\.swift"
+    excluded: "Sources/TerminalKit/GhosttyInput\\.swift"
+    regex: "ghostty_surface_(key|text|mouse_button|binding_action|complete_clipboard_request)\\("
+    message: "Send input through GhosttyInput, so the surface knows it took some."
+    severity: warning
   unfaded_scroll_view:
     name: "Unfaded scroll view"
     included: "Sources/ZenTerm/.*\\.swift"

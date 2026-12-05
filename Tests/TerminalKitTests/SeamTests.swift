@@ -10,6 +10,7 @@ private final class SpySurface: TerminalSurface {
     var isFocused = false
     private(set) var started = false
     var isStarted: Bool { started }
+    var hasTakenInput = false
 
     func start(_ config: TerminalSurfaceConfig) {
         started = true

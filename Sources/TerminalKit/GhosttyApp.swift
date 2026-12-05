@@ -255,7 +255,7 @@ final class GhosttyApp {
                             available_len: listsText ? 1 : 0,
                             confirmed: false,
                             remember: false)
-                        ghostty_surface_complete_clipboard_request(surfacePtr, &complete, state)
+                        GhosttyInput.completeClipboardRequest(surfacePtr, &complete, state)
                     }
                 }
             }
@@ -280,7 +280,7 @@ final class GhosttyApp {
             available_len: request.available_len,
             confirmed: true,
             remember: false)
-        ghostty_surface_complete_clipboard_request(ptr, &complete, state)
+        GhosttyInput.completeClipboardRequest(ptr, &complete, state)
     }
 
     // The data is length-delimited and not NUL-terminated.

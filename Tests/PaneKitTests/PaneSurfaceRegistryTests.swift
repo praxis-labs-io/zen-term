@@ -11,6 +11,7 @@ private final class FakeSurface: NSObject, TerminalSurface {
     var isFocused = false
     private(set) var terminated = false
     private(set) var isStarted = false
+    var hasTakenInput = false
     func start(_ config: TerminalSurfaceConfig) { isStarted = true }
     func focus() {}
     func terminate() { terminated = true }
