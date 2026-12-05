@@ -51,6 +51,14 @@ final class PaneHeaderTests: WindowTestCase {
         XCTAssertEqual(chosen, [.splitVertical])
     }
 
+    func test_scratchsHideButton_offersScratchsToggleShortcut() throws {
+        let (header, _) = mounted(controls: [.hideScratch, .end])
+        let hide = try XCTUnwrap(header.buttonForTesting(.hideScratch))
+        XCTAssertEqual(
+            hide.tooltipShortcutForTesting, CommandCatalog.spec(for: .toggleToolFloat(ToolFloat.scratch.id)).shortcut)
+        XCTAssertEqual(hide.tooltipLabelForTesting, "Hide Scratch")
+    }
+
     func test_aToolFloatsHeader_hasNoPath() {
         let (header, _) = mounted(controls: [.minimize, .end])
         header.content = PaneHeader.Content(process: .tool, name: "Zen Octo", path: nil)
