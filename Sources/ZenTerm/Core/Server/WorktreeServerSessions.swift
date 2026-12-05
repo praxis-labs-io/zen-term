@@ -28,9 +28,11 @@ enum WorktreeServerSessions {
     }
 
     static func session(of build: URL) -> String? {
-        ServerIdentity.session(
-            flavor: SocketFlavor.name(
-                bundleURL: build.deletingLastPathComponent(), bundleIdentifier: nil, executable: build))
+        ServerIdentity.session(flavor: flavor(of: build))
+    }
+
+    static func flavor(of build: URL) -> String {
+        SocketFlavor.name(bundleURL: build.deletingLastPathComponent(), bundleIdentifier: nil, executable: build)
     }
 
     // A running build reconnects to a stopped session and starts it again, so its session is left to it.
@@ -54,6 +56,9 @@ enum WorktreeServerSessions {
         let environment = environment
         let running = runningExecutables()
         for build in builds(in: worktree) where !running.contains(build.path) {
+            for log in LogFileSink.standard(flavor: flavor(of: build)).fileURLs {
+                try? FileManager.default.removeItem(at: log)
+            }
             guard let session = session(of: build) else { continue }
             let executable = ServerIdentity.executable(bundleURL: build.deletingLastPathComponent(), executable: build)
             guard FileManager.default.isExecutableFile(atPath: executable.path) else { continue }

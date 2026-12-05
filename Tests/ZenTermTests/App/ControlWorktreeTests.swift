@@ -1,4 +1,5 @@
 import AppKit
+import AppLog
 import ControlProtocol
 import ServerTestSupport
 import TerminalKit
@@ -615,6 +616,7 @@ final class ControlWorktreeTests: WindowTestCase {
             of: built.session, environment: WorktreeServerSessions.environment)
         XCTAssertTrue(
             GitFixture.exists(state), "zen-server no longer keeps a session's state where worktree removal removes it")
+        let log = try buildLog(built)
         XCTAssertFalse(built.root.serverProcesses().isEmpty, "the build's session never started")
 
         _ = try result(
@@ -624,6 +626,7 @@ final class ControlWorktreeTests: WindowTestCase {
         XCTAssertFalse(GitFixture.exists(built.worktree.path))
         XCTAssertEqual(built.root.serverProcesses(), [], "the build's session outlived its worktree")
         XCTAssertFalse(GitFixture.exists(state), "the build's session state outlived its worktree")
+        XCTAssertFalse(GitFixture.exists(log), "the build's app log outlived its worktree")
     }
 
     func test_removeLeavesTheSessionOfABuildStillRunning() throws {
@@ -639,6 +642,8 @@ final class ControlWorktreeTests: WindowTestCase {
         defer { built.end() }
         let state = ServerIdentity.stateFolder(
             of: built.session, environment: WorktreeServerSessions.environment)
+        let log = try buildLog(built)
+        defer { try? FileManager.default.removeItem(at: log) }
 
         _ = try result(
             send(.worktreeRemove, ControlArgs(workspace: repo.path, force: true, branch: "feat/x")),
@@ -647,10 +652,19 @@ final class ControlWorktreeTests: WindowTestCase {
         XCTAssertFalse(GitFixture.exists(built.worktree.path))
         XCTAssertFalse(built.root.serverProcesses().isEmpty, "removal stopped a running build's session")
         XCTAssertTrue(GitFixture.exists(state), "removal deleted a running build's session state")
+        XCTAssertTrue(GitFixture.exists(log), "removal deleted a running build's app log")
+    }
+
+    // The build's own app log, which only that build writes, so the test may create and remove it.
+    private func buildLog(_ built: BuiltWorktree) throws -> URL {
+        let sink = LogFileSink.standard(flavor: WorktreeServerSessions.flavor(of: built.build))
+        sink.writeLine("a line the build wrote")
+        return try XCTUnwrap(sink.fileURLs.first)
     }
 
     private struct BuiltWorktree {
         let worktree: Worktree
+        let build: URL
         let session: String
         let root: TestServerRoot
         let end: () -> Void
@@ -702,7 +716,8 @@ final class ControlWorktreeTests: WindowTestCase {
                 try sleeper.run()
                 program = sleeper
             }
-            return BuiltWorktree(worktree: worktree, session: name, root: root, end: end)
+            return BuiltWorktree(
+                worktree: worktree, build: build.resolvingSymlinksInPath(), session: name, root: root, end: end)
         } catch {
             end()
             throw error

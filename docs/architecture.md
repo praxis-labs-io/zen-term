@@ -131,9 +131,13 @@ bundle root and a build-machine path, then `fatalError`s, so it works on the bui
 machine and crashes for everyone else. Use `Bundle.zenResourceBundle(named:fallback:)`.
 
 **Logging.** `Log` tees to `os.Logger` and `~/Library/Logs/ZenTerm/zen-term.log`
-(off-main; `debug` lines only with `debug = true` or `ZENTERM_LOG_VERBOSE=1`). Export
-Diagnostics (`DiagnosticsBundleBuilder`) and Report an Issue (`ReportIssueOverlay`)
-share `SystemReport`, and never carry the environment or config.
+(off-main; `debug` lines only with `debug = true` or `ZENTERM_LOG_VERBOSE=1`). Each build
+flavor other than the installed app writes `zen-term-<flavor>.log`, so builds running
+together never interleave. Export Diagnostics (`DiagnosticsBundleBuilder`) and Report an
+Issue (`ReportIssueOverlay`) share `SystemReport`, and never carry the environment or
+config. The bundle adds the app's server session's `core.log`, `holder.log` and a
+`terminals.json` cut to the record fields `DiagnosticsBundleBuilder` lists, so no command
+line, folder, environment or typed input leaves the machine.
 
 ## The backend
 
