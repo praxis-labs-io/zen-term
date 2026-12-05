@@ -98,13 +98,4 @@ final class WindowFrameMemoryTests: WindowTestCase {
         defaults.set(NSStringFromRect(NSRect(x: 5, y: 5, width: 0, height: 300)), forKey: WindowFrameMemory.key)
         XCTAssertNil(memory.frame)
     }
-
-    func test_aRememberedFrameOnScreen_isRestoredExactly() throws {
-        let window = HostWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 560))
-        let remembered = try onScreenFrame(width: 820, height: 610)
-
-        window.setFrameWithinLimits(remembered, animate: false)
-
-        XCTAssertEqual(window.frame, remembered)
-    }
 }

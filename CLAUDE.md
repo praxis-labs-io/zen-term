@@ -116,7 +116,7 @@ view-level test covers that.
 - **Comments follow the global comment rules exactly.** Only three kinds:
   - a one-line file purpose, only when the file name doesn't already say it;
   - contract docs, only on names visible outside their module: `public` API in
-    `TerminalKit`, `PaneKit`, `TabKit` and `AppLog`, never `ZenTerm` (an app target) and
+    `TerminalKit`, `ServerKit`, `PaneKit`, `TabKit` and `AppLog`, never `ZenTerm` (an app target) and
     never tests. One sentence by default, 3 lines at most, none when the signature
     already says it, and never how it works, why it exists, or its history;
   - a one-line why on a declaration, only when the reason can't be read from the code.
