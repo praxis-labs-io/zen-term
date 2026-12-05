@@ -19,4 +19,19 @@ final class TooltipPresenterTests: WindowTestCase {
 
         XCTAssertEqual(conflicts, [])
     }
+
+    func test_relabelingDuringTheHoverDelay_showsTheNewLabel() throws {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
+            styleMask: [.borderless], backing: .buffered, defer: false)
+        let source = NSView(frame: NSRect(x: 400, y: 300, width: 24, height: 24))
+        window.contentView?.addSubview(source)
+
+        TooltipPresenter.shared.scheduleShow(for: source, label: "Keep Awake", shortcut: nil)
+        TooltipPresenter.shared.relabel(for: source, label: "Keep Awake: This Mac", shortcut: nil, style: .line)
+        waitUntil(TooltipPresenter.shared.tooltipForTesting != nil, "the tooltip")
+
+        XCTAssertEqual(TooltipPresenter.shared.tooltipForTesting?.labelForTesting, "Keep Awake: This Mac")
+        TooltipPresenter.shared.dismiss()
+    }
 }

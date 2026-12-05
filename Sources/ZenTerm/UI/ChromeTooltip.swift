@@ -36,6 +36,8 @@ final class ChromeTooltip: HoverCardView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    var labelForTesting: String { labelField.stringValue }
+
     private static func makeParagraphLabel(_ text: String) -> NSTextField {
         let label = makeLabel(text)
         label.usesSingleLineMode = false
