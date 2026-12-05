@@ -33,17 +33,6 @@ enum WorktreeServerSessions {
                 bundleURL: build.deletingLastPathComponent(), bundleIdentifier: nil, executable: build))
     }
 
-    // zen-server has no command that removes a session's state, so this repeats its layout; a test pins it.
-    static func stateFolder(of session: String, environment: [String: String]) -> URL {
-        let home =
-            environment["HOME"].map { URL(fileURLWithPath: $0) }
-            ?? FileManager.default.homeDirectoryForCurrentUser
-        let stateHome =
-            environment["XDG_STATE_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
-            ?? home.appendingPathComponent(".local/state")
-        return stateHome.appendingPathComponent("zenterm-server").appendingPathComponent(session)
-    }
-
     // A running build reconnects to a stopped session and starts it again, so its session is left to it.
     static func runningExecutables() -> Set<String> {
         let capacity = proc_listallpids(nil, 0)
@@ -70,7 +59,8 @@ enum WorktreeServerSessions {
             guard FileManager.default.isExecutableFile(atPath: executable.path) else { continue }
             do {
                 try TerminalServer.stop(executable: executable, session: session, environment: environment)
-                try? FileManager.default.removeItem(at: stateFolder(of: session, environment: environment))
+                try? FileManager.default.removeItem(
+                    at: ServerIdentity.stateFolder(of: session, environment: environment))
             } catch {
                 Log.error(
                     "could not stop server session \(session): \(error.localizedDescription)", category: .server)

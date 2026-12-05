@@ -611,7 +611,7 @@ final class ControlWorktreeTests: WindowTestCase {
     private func assertRemovalEndsTheSession(ofBuildAt layout: String) throws {
         let built = try buildWithServerSession(running: false, layout: layout)
         defer { built.end() }
-        let state = WorktreeServerSessions.stateFolder(
+        let state = ServerIdentity.stateFolder(
             of: built.session, environment: WorktreeServerSessions.environment)
         XCTAssertTrue(
             GitFixture.exists(state), "zen-server no longer keeps a session's state where worktree removal removes it")
@@ -637,7 +637,7 @@ final class ControlWorktreeTests: WindowTestCase {
     private func assertRemovalLeavesTheSession(ofRunningBuildAt layout: String) throws {
         let built = try buildWithServerSession(running: true, layout: layout)
         defer { built.end() }
-        let state = WorktreeServerSessions.stateFolder(
+        let state = ServerIdentity.stateFolder(
             of: built.session, environment: WorktreeServerSessions.environment)
 
         _ = try result(
