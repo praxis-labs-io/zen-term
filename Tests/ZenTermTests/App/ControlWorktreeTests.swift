@@ -601,7 +601,15 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_removeEndsTheServerSessionItsBuildRan_andRemovesItsState() throws {
-        let built = try buildWithServerSession(running: false)
+        try assertRemovalEndsTheSession(ofBuildAt: ".build/arm64-apple-macosx/debug/ZenTerm")
+    }
+
+    func test_removeEndsTheServerSessionOfABuildInSwiftPMsProductsLayout() throws {
+        try assertRemovalEndsTheSession(ofBuildAt: ".build/out/Products/Debug/ZenTerm")
+    }
+
+    private func assertRemovalEndsTheSession(ofBuildAt layout: String) throws {
+        let built = try buildWithServerSession(running: false, layout: layout)
         defer { built.end() }
         let state = WorktreeServerSessions.stateFolder(
             of: built.session, environment: WorktreeServerSessions.environment)
@@ -641,7 +649,9 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     // A worktree with a debug build and its own server binary, whose build session runs under a test root.
-    private func buildWithServerSession(running: Bool) throws -> BuiltWorktree {
+    private func buildWithServerSession(
+        running: Bool, layout: String = ".build/arm64-apple-macosx/debug/ZenTerm"
+    ) throws -> BuiltWorktree {
         try XCTSkipUnless(
             FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path),
             "build ZenTerm Server with bin/build-zenterm-server to run the server tests")
@@ -656,7 +666,7 @@ final class ControlWorktreeTests: WindowTestCase {
         }
         do {
             let worktree = try openWorktree("feat/x", in: makeWindow())
-            let build = worktree.path.appendingPathComponent(".build/arm64-apple-macosx/debug/ZenTerm")
+            let build = worktree.path.appendingPathComponent(layout)
             try FileManager.default.createDirectory(
                 at: build.deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: URL(fileURLWithPath: "/bin/sleep"), to: build)

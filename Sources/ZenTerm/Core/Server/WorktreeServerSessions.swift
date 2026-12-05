@@ -19,12 +19,10 @@ enum WorktreeServerSessions {
     static func builds(in worktree: URL) -> [URL] {
         let products = worktree.appendingPathComponent(".build")
         let triples = (try? FileManager.default.contentsOfDirectory(atPath: products.path)) ?? []
-        let binaries = triples.flatMap { triple in
-            ["debug", "release"].map {
-                products.appendingPathComponent(triple).appendingPathComponent($0).appendingPathComponent("ZenTerm")
-                    .resolvingSymlinksInPath()
-            }
-        }
+        let layouts =
+            triples.flatMap { triple in ["debug", "release"].map { "\(triple)/\($0)/ZenTerm" } }
+            + ["out/Products/Debug/ZenTerm", "out/Products/Release/ZenTerm"]
+        let binaries = layouts.map { products.appendingPathComponent($0).resolvingSymlinksInPath() }
         return Set(binaries.filter { FileManager.default.isExecutableFile(atPath: $0.path) }.map(\.path))
             .sorted().map { URL(fileURLWithPath: $0) }
     }
