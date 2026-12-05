@@ -348,6 +348,17 @@ final class LayoutRestoreTests: WindowTestCase {
         }
     }
 
+    func test_aLateLayout_keepsAFreshWindowAMenuShortcutWasPressedIn() async throws {
+        try await assertAUsedFreshWindowStays { fresh in
+            let paste = try XCTUnwrap(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                    windowNumber: fresh.window.windowNumber, context: nil, characters: "v",
+                    charactersIgnoringModifiers: "v", isARepeat: false, keyCode: 9))
+            _ = fresh.window.performKeyEquivalent(with: paste)
+        }
+    }
+
     func test_aLateLayout_keepsAFreshWindowAShortcutActedOn() async throws {
         try await assertAUsedFreshWindowStays { $0.handle(.toggleSidebar) }
     }
