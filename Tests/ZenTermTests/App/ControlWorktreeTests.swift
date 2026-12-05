@@ -627,7 +627,15 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_removeLeavesTheSessionOfABuildStillRunning() throws {
-        let built = try buildWithServerSession(running: true)
+        try assertRemovalLeavesTheSession(ofRunningBuildAt: ".build/arm64-apple-macosx/debug/ZenTerm")
+    }
+
+    func test_removeLeavesTheSessionOfABuildStillRunningInSwiftPMsProductsLayout() throws {
+        try assertRemovalLeavesTheSession(ofRunningBuildAt: ".build/out/Products/Debug/ZenTerm")
+    }
+
+    private func assertRemovalLeavesTheSession(ofRunningBuildAt layout: String) throws {
+        let built = try buildWithServerSession(running: true, layout: layout)
         defer { built.end() }
         let state = WorktreeServerSessions.stateFolder(
             of: built.session, environment: WorktreeServerSessions.environment)
@@ -649,9 +657,7 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     // A worktree with a debug build and its own server binary, whose build session runs under a test root.
-    private func buildWithServerSession(
-        running: Bool, layout: String = ".build/arm64-apple-macosx/debug/ZenTerm"
-    ) throws -> BuiltWorktree {
+    private func buildWithServerSession(running: Bool, layout: String) throws -> BuiltWorktree {
         try XCTSkipUnless(
             FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path),
             "build ZenTerm Server with bin/build-zenterm-server to run the server tests")
