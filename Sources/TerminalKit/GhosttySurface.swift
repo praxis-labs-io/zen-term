@@ -52,6 +52,8 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     public var currentDirectory: URL? { lastCwd }
     public var isStarted: Bool { surfacePtr != nil }
 
+    public var hasTakenInput: Bool { externalIO?.hasWritten ?? isStarted }
+
     private var ghosttyGrid: GhosttyGrid?
 
     public var grid: TerminalGrid? {
