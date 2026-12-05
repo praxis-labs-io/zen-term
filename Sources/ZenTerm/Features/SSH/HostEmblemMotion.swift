@@ -155,6 +155,4 @@ final class HostEmblemMotion {
         let column = Double(cell % HostSignature.side) - center
         return (row * row + column * column).squareRoot()
     }
-
-    var orderForTesting: [Int] { order }
 }

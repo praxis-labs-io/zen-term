@@ -145,26 +145,6 @@ final class TabBarView: NSView, ThemeReapplying {
 
     var pillColorForTesting: NSColor? { pill.backgroundColor.flatMap { NSColor(cgColor: $0) } }
 
-    var pillFrameForTesting: CGRect { pill.frame }
-
-    var isPillSlidingForTesting: Bool { pill.animation(forKey: "stretch.left") != nil }
-
-    var isOverflowFadedForTesting: Bool { scrollView.fadedEdgesForTesting.end }
-
-    var isLeadingFadedForTesting: Bool { scrollView.fadedEdgesForTesting.start }
-
-    var chipTooltipsForTesting: [(label: String?, shortcut: String?)] {
-        chips.map { ($0.tooltipLabelForTesting, $0.tooltipShortcutForTesting) }
-    }
-
-    var visibleStripRectForTesting: CGRect { scrollView.contentView.documentVisibleRect }
-
-    func scrollToForTesting(x: CGFloat) {
-        let clip = scrollView.contentView
-        clip.scroll(to: CGPoint(x: x, y: 0))
-        scrollView.reflectScrolledClipView(clip)
-    }
-
     override func layout() {
         super.layout()
         layoutChips()

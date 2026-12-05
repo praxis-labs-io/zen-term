@@ -41,8 +41,6 @@
             super.updateConstraints()
         }
 
-        var lineCountForTesting: Int { lines.count }
-
         private func place(within width: CGFloat) {
             placedWidth = width
             NSLayoutConstraint.deactivate(placement)

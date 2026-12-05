@@ -248,17 +248,6 @@ final class ToastView: ShadowCardView, ThemeReapplying {
         messageLabel.attributedStringValue = text
     }
 
-    var messageForTesting: NSAttributedString? { messageLabel?.attributedStringValue }
-
-    var actionTitleColorsForTesting: [NSColor] {
-        actionButtons.compactMap {
-            $0.attributedTitle.length > 0
-                ? $0.attributedTitle.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
-                : nil
-        }
-    }
-
-    var glyphTintForTesting: NSColor? { glyph.contentTintColor }
     var titleForTesting: String { titleLabel.stringValue }
 
     func setTitle(_ title: String) {

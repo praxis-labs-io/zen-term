@@ -218,8 +218,6 @@ final class PaneHeader: ControlView, ThemeReapplying {
     }
     var controlsShownForTesting: Bool { controlsShown }
     func buttonForTesting(_ control: Control) -> IconButton? { buttons[control] }
-    var inksForTesting: (name: NSColor?, path: NSColor?) { (ink(of: nameField), ink(of: pathField)) }
-    var pathTruncationForTesting: NSLineBreakMode? { paragraphStyle(of: pathField)?.lineBreakMode }
 
     #if DEBUG
         func forceHoverForGallery() { setHovered(true) }

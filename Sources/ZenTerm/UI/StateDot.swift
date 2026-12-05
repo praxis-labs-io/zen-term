@@ -42,8 +42,6 @@ final class StateDot: NSView, ThemeReapplying {
 
     override var intrinsicContentSize: NSSize { NSSize(width: Self.diameter, height: Self.diameter) }
 
-    var colorForTesting: CGColor? { layer?.backgroundColor }
-
     func reapplyTheme() {
         layer?.backgroundColor = state.map(Self.color)?.cgColor
     }

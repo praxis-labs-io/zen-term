@@ -61,7 +61,6 @@ final class PopoverForm: NSView, ThemeReapplying {
     }
 
     var rowViewsForTesting: [ListRow] { rowViews }
-    var headerTintForTesting: NSColor? { glyph.contentTintColor }
     var statusForTesting: String? { statusView.isHidden ? nil : statusLabel.stringValue }
 
     init(

@@ -47,20 +47,11 @@ class TabChip: ControlView, ThemeReapplying {
     var isDotVisibleForTesting: Bool { !dot.isHidden }
     var processBadgeForTesting: IconBadge? { processBadge.isHidden ? nil : processBadge }
     var closeButtonForTesting: IconButton { closeButton }
-    var isHoveredForTesting: Bool { isHovered }
     var dotStateForTesting: StateDot.State? { dot.state }
-    var dotColorForTesting: CGColor? { dot.colorForTesting }
-    var dotFrameForTesting: CGRect { dot.frame }
     var isSpinningForTesting: Bool { !spinner.isHidden && spinner.isSpinning }
-    var spinnerFrameForTesting: CGRect { spinner.frame }
     var closeFrameForTesting: CGRect { closeButton.frame }
-    var closeSlotForTesting: CGRect { closeSlot }
     var labelFrameForTesting: CGRect { labelFrame }
-    var isLabelFadedForTesting: Bool { labelContainer.layer?.mask != nil }
     var backgroundColorForTesting: NSColor? { layer?.backgroundColor.flatMap { NSColor(cgColor: $0) } }
-    var isTitleTruncatedForTesting: Bool {
-        label.cell?.expansionFrame(withFrame: label.bounds, in: label).isEmpty == false
-    }
 
     init(closeLabel: String, closeShortcut: (() -> String?)? = nil) {
         closeButton = IconButton(

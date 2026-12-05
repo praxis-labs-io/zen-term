@@ -4878,8 +4878,6 @@ final class WindowController: NSObject {
 
     func presentModalForTesting(_ overlay: ModalOverlay) { presentModal(overlay, kind: .workspaceForm) }
 
-    func closeModalForTesting() { closeModal() }
-
     func openWorkspaceForTesting(_ ws: Workspace, origin: WorktreeOrigin? = nil) {
         openWorkspace(ws, origin: origin)
     }
@@ -4996,7 +4994,6 @@ final class WindowController: NSObject {
     var selectedHostForTesting: SSHHostID? { selection.host }
 
     var connectViewForTesting: HostConnectView? { mountedCanvas as? HostConnectView }
-    var tabBarFrameForTesting: NSRect { tabBar.frame }
 
     var activeConnectionForTesting: SSHConnection? { activeWorkspace?.connection }
     func connectionForTesting(of host: SSHHostID) -> SSHConnection? { workspaces.first { $0.host == host }?.connection }

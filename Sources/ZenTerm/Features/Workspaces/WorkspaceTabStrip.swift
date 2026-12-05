@@ -33,12 +33,7 @@ final class WorkspaceTabStrip: NSView, ThemeReapplying {
     private var hintLabels: [NSTextField] = []
 
     var addButtonForTesting: IconButton { addButton }
-    var isRenameHintVisibleForTesting: Bool { !renameHint.isHidden }
-    var isIdleHintVisibleForTesting: Bool { !idleHint.isHidden }
     var idleHintFrameForTesting: CGRect { idleHint.frame }
-    var visibleChipsRectForTesting: CGRect { scrollView.contentView.documentVisibleRect }
-    var chipsScrollForTesting: FadingScrollView { scrollView }
-    var pillFrameForTesting: CGRect { pill.frame }
     var pillColorForTesting: NSColor? { pill.backgroundColor.flatMap { NSColor(cgColor: $0) } }
 
     init() {

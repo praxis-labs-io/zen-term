@@ -114,9 +114,7 @@ final class KeepAwakeIndicator: ControlView, ThemeReapplying {
         if window == nil { tooltip.hide(from: self) }
     }
 
-    var glyphTintForTesting: NSColor? { glyph.contentTintColor }
     var showsDisplayForTesting: Bool { glyph.image != nil && glyph.image === Self.displayImage }
-    var glyphFrameForTesting: NSRect { glyph.convert(glyph.bounds, to: nil) }
     var tooltipLabelForTesting: String { tooltip.label }
     var awakeTextForTesting: String? { awakeLabel.isHidden ? nil : awakeLabel.stringValue }
     var detailTextForTesting: String? { detailLabel.isHidden ? nil : detailLabel.stringValue }
