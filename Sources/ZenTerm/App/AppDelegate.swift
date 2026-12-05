@@ -191,6 +191,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func route(_ chord: KeyInterceptor.ReservedChord, in target: WindowController?) {
+        target?.markUsed()
         if case .newWindow = chord {
             if let target, target.isModalOverlayOpen || target.isConfirmOpen { return }
             newWindow(
@@ -720,6 +721,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         var isRecordingLayoutForTesting: Bool { layoutRecorder != nil }
+
+        func routeForTesting(_ chord: KeyInterceptor.ReservedChord) { route(chord, in: keyController()) }
 
         func openLaunchWindowsForTesting(ownsServerTerminals owns: Bool = true) {
             ownsServerTerminals = owns

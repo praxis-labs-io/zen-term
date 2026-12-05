@@ -587,7 +587,7 @@ final class WindowController: NSObject {
         layoutContainer()
         yieldSidebarIfNarrow()
         window.delegate = self
-        window.onPress = { [weak self] in self?.wasPressedOrCommanded = true }
+        window.onPress = { [weak self] in self?.markUsed() }
         wireModes()
         attention.onChange = { [weak self] in
             self?.renderAttention()
@@ -3345,7 +3345,7 @@ final class WindowController: NSObject {
     }
 
     func handle(_ chord: KeyInterceptor.ReservedChord) {
-        wasPressedOrCommanded = true
+        markUsed()
         if let activeWorkspace, activeWorkspace.activeID == nil { return }
         closingModalKind = nil
         let active = activeController
@@ -3623,6 +3623,8 @@ final class WindowController: NSObject {
     var tabCount: Int { allTabIDs.count }
 
     private var wasPressedOrCommanded = false
+
+    func markUsed() { wasPressedOrCommanded = true }
 
     var isUntouched: Bool {
         guard !wasPressedOrCommanded, workspaces.count == 1, modal == nil, !isConfirmOpen,

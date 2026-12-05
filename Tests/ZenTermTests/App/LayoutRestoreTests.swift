@@ -354,12 +354,17 @@ final class LayoutRestoreTests: WindowTestCase {
                     with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
                     windowNumber: fresh.window.windowNumber, context: nil, characters: "v",
                     charactersIgnoringModifiers: "v", isARepeat: false, keyCode: 9))
-            _ = fresh.window.performKeyEquivalent(with: paste)
+            fresh.window.makeKey()
+            NSApp.sendEvent(paste)
         }
     }
 
     func test_aLateLayout_keepsAFreshWindowWithACardOpenedFromTheMenuBar() async throws {
         try await assertAUsedFreshWindowStays { $0.openReportIssue() }
+    }
+
+    func test_aLateLayout_keepsAFreshWindowAnAppWideShortcutWasPressedIn() async throws {
+        try await assertAUsedFreshWindowStays { _ in self.delegate?.routeForTesting(.checkForUpdates) }
     }
 
     func test_aLateLayout_keepsAFreshWindowAShortcutActedOn() async throws {
