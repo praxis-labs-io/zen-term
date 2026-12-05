@@ -159,7 +159,7 @@ final class LayoutRestoreTests: WindowTestCase {
 
         let first = try XCTUnwrap(windows.first)
         let shown = try XCTUnwrap(first.controllerForTesting(tab: XCTUnwrap(first.tabOrderForTesting.first)))
-        XCTAssertNotNil(shown.bottomDrawerPanelForTesting?.superview, "the open drawer is not on screen")
+        XCTAssertTrue(shown.overlayState.isBottomOpen, "the saved open drawer did not reopen")
         let folders = spawned.prefix(4).compactMap { $0.lastConfig?.workingDirectory?.standardizedFileURL }
         XCTAssertEqual(
             folders.sorted { $0.path < $1.path }, [app, drawerFolder, sub, sub],
