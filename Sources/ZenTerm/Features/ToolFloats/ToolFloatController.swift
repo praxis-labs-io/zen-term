@@ -334,9 +334,8 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             return pane.flatMap { paneHeaderContent?($0, surface) }
                 ?? PaneIdentity.header(named: nil, running: running, directory: place)
         }
-        let program = running.process
         let tool = PaneIdentity.Running(
-            process: [program, Self.launchingProgram(spec, surface)].first { $0 != .shell }
+            process: [running.process, Self.launchingProgram(spec, surface)].first { $0 != .shell }
                 ?? ProcessIcon.toolFloat(spec) ?? .tool,
             name: spec.title)
         return PaneIdentity.header(named: nil, running: tool, directory: spec.command.isEmpty ? place : nil)
