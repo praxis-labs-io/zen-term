@@ -245,17 +245,19 @@ final class LayoutRestoreTests: WindowTestCase {
         let data = try Doc(workspaces: [notes]).encoded()
         let d = makeDelegate()
         d.terminalServer = unstartedServer()
+        let (answered, answer) = AsyncStream<Void>.makeStream()
         var attempts = 0
 
         d.restoreLayoutForTesting(
             load: {
                 attempts += 1
                 if attempts == 1 { throw CocoaError(.fileReadNoPermission) }
-                try await Task.sleep(nanoseconds: 300_000_000)
+                for await _ in answered { break }
                 return data
             }, budget: 10, retryDelays: [0.05])
         await eventually("the fresh window") { d.windowsForTesting.count == 1 }
         let fresh = try XCTUnwrap(d.windowsForTesting.first)
+        answer.yield()
 
         await eventually("the restored window alone") {
             d.windowsForTesting.count == 1 && d.windowsForTesting.first !== fresh
@@ -297,23 +299,20 @@ final class LayoutRestoreTests: WindowTestCase {
         let notes = workspace(docs, name: "Notes", tabs: [tab(leaf(docs))])
         let data = try Doc(workspaces: [notes]).encoded()
         let d = makeDelegate()
-        var arrived = false
+        let (answered, answer) = AsyncStream<Void>.makeStream()
 
         d.restoreLayoutForTesting(
             load: {
-                try await Task.sleep(nanoseconds: 400_000_000)
+                for await _ in answered { break }
                 return data
             }, live: { [] }, budget: 0.05)
         await eventually("the fresh window") { d.windowsForTesting.count == 1 }
         let fresh = try XCTUnwrap(d.windowsForTesting.first)
         XCTAssertNotEqual(captured(fresh), [notes], "the fresh window waited for the layout")
         try touch(fresh)
+        answer.yield()
 
-        await eventually("the late layout's window") {
-            arrived = arrived || d.windowsForTesting.contains { self.captured($0) == [notes] }
-            return arrived
-        }
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await eventually("the late layout's window") { d.windowsForTesting.contains { self.captured($0) == [notes] } }
         return (d, fresh, notes)
     }
 
@@ -357,6 +356,10 @@ final class LayoutRestoreTests: WindowTestCase {
                     charactersIgnoringModifiers: "v", isARepeat: false, keyCode: 9))
             _ = fresh.window.performKeyEquivalent(with: paste)
         }
+    }
+
+    func test_aLateLayout_keepsAFreshWindowWithACardOpenedFromTheMenuBar() async throws {
+        try await assertAUsedFreshWindowStays { $0.openReportIssue() }
     }
 
     func test_aLateLayout_keepsAFreshWindowAShortcutActedOn() async throws {

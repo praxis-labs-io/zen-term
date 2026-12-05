@@ -3624,10 +3624,9 @@ final class WindowController: NSObject {
 
     private var wasPressedOrCommanded = false
 
-    // What a late layout asks before it closes the fresh window it replaces.
     var isUntouched: Bool {
-        guard !wasPressedOrCommanded, !windowIsRunning, workspaces.count == 1,
-            !allTerminalSurfaces.contains(where: \.hasTakenInput)
+        guard !wasPressedOrCommanded, workspaces.count == 1, modal == nil, !isConfirmOpen,
+            window.attachedSheet == nil, !allTerminalSurfaces.contains(where: \.hasTakenInput)
         else { return false }
         let tabs = layout(address: { _ in nil }).flatMap(\.tabs)
         return tabs.count == 1 && tabs[0].terminals.count == 1

@@ -1331,7 +1331,9 @@ terminals, never the protocol.
   `LayoutRecorder` only after the restore, so its first write never replaces a layout it has
   not read. A load slower than `layoutLoadBudget` opens a fresh window. The late layout closes
   that window when `WindowController.isUntouched` holds and its frame is the one it opened at,
-  and opens beside it otherwise. No document, an empty or unreadable one, or an unreachable server opens
+  and opens beside it otherwise. A pane counts as touched once `TerminalSurface.hasTakenInput`
+  reads true: a served surface learns it from its write callback, and one with its own pty from
+  `GhosttyInput`, the only place TerminalKit may call a libghostty input function. No document, an empty or unreadable one, or an unreachable server opens
   one fresh window. A load that fails is retried, and nothing is recorded until one answers.
   `LayoutRestore` pairs the document with `LayoutViewMemory`, the view
   state the recorder's capture writes to this Mac's defaults: each window's frame,
