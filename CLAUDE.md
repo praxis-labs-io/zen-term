@@ -61,9 +61,13 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
 thing can be broken while looking fine. Anything you would catch by glancing at the
 screen goes in the runbook.
 
-- **AppKit controls get window-based interaction tests, not state-only tests.**
-  Drive the real control in a real window. A test that only checks the backing
-  view-model passes while the control is dead.
+- **One window test per wiring path. Everything else runs without a window.** A
+  control, chord, menu item or gesture gets one test that drives the real control in
+  a real window with a real event, proving the event reaches its action. A test that
+  only checks the backing view model passes while the control is dead, so this test
+  is not optional. Every other case, such as which tab opens, where a pane lands or
+  what a command does, tests the logic below the control directly. Reaching logic
+  through a window because it is the easy path is the bug this rule exists to stop.
 - **The event has to be real too.** AppKit puts `.function` and `.numericPad` on
   every arrow `keyDown`, so a synthesized `modifierFlags: .option` is a keystroke
   macOS never sends. Match modifiers against the reservable set (`[.command,
@@ -71,8 +75,8 @@ screen goes in the runbook.
 - **Prove a new test can fail.** Reinstate the bug and watch it go red. A test
   written against working code can assert the wrong thing and pass for the wrong
   reason.
-- **Layout, placement, motion and color are the runbook's, not a test's.** The one
-  exception is a budget the eye cannot check: copy against a fixed wrap column
+- **Layout, placement, motion, color, hover state and tooltips are the runbook's,
+  not a test's.** The one exception is a budget the eye cannot check: copy against a fixed wrap column
   (`ToastView.messageFont` / `messageMaxWidth`) wraps mid-phrase invisibly, so
   measure that.
 

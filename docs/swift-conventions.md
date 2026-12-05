@@ -161,8 +161,8 @@ content-fit width or measure with the label's own attributes and pad. A kerned l
 runs under `cell.cellSize.width`, so size a chip from `cellSize`.
 
 **Measure a wrapping label's text width from its alignment rect.** A wrapping `NSTextField` is about
-2pt wider per side than its usable text width (`ConfirmCardTests` reads `alignmentRect(forFrame:)`).
-An `NSTextView` adds 5pt `lineFragmentPadding` per end; `TextAreaBox` sets it to 0.
+2pt wider per side than its usable text width; read it with `alignmentRect(forFrame:)`. An
+`NSTextView` adds 5pt `lineFragmentPadding` per end; `TextAreaBox` sets it to 0.
 
 **A non-truncating label holds its container, and the window, open.** High compression resistance
 makes its intrinsic width a floor that can stop the window reaching `contentMinSize`. Give it a
@@ -229,7 +229,7 @@ re-running on the next turn because `backingScaleFactor` is not updated when it 
 
 **A transition that mounts two views has to order them.** `pinCanvas` mounts canvases at the back, so
 the arriving canvas landed under the opaque outgoing one and the animation ran invisibly. Order the
-pair explicitly and assert the subview index.
+pair explicitly.
 
 **Under Reduce Motion a `Motion` completion runs synchronously**, except where a fade stands in for
 movement (`slideFade`, `handOff`). A caller whose remaining work sits
@@ -314,8 +314,10 @@ whichever thread touches it first. Both hold the built-in default until `AppConf
 
 The rules are in `CLAUDE.md`. These are the AppKit mechanics behind them.
 
-**Mounted is not visible.** `superview` membership says nothing about paint order. For layered views
-(floats, overlays, toasts), assert the subview index relative to what they must cover.
+**A window test owns its state.** It sets the pointer, key window and focus it needs, and never
+relies on what an earlier test left. It must pass alone and in any order.
+
+**A window test never waits on real time.** It drives an injected clock or `after:` seam.
 
 **Synthetic mouse events are not hit-tested in an off-screen window.** Drive the control's
 `mouseDown` / `mouseUp` with real `NSEvent`s and leave click routing to the runbook.
@@ -329,13 +331,6 @@ calls `makeFirstResponder`, which reaches `becomeFirstResponder`, and so the sur
 only when the view is in a window, is not already first responder, and the call succeeds. Recording that
 report unconditionally invents a push production never makes; recording nothing hides the one it does.
 
-**A render tears down a tooltip that has not appeared yet.** `SidebarView.refreshRowHover` suppresses
-and then calls `row.refreshHover()`, which reads `pointerIsInside`; that is false whenever the window
-is not key, and a test window is not key. So the first render after a synthesized `mouseEntered`
-clears `isHovered`, hides the tooltip, and cancels `TooltipPresenter`'s `Motion.hoverIntent` work item. It follows
-hover order, not row kind, and a workspace open renders several times while it settles. Hover once the
-window is quiet, or assert the row's own hover state rather than a presented tooltip.
-
 **A synthesized `keyDown` commits text from the keyCode and layout, not `characters`, and only when
 `NSApp.currentEvent` is set.** `currentEvent` cannot be cleared and leaks between cases, so a key test
 must hold on either branch: use a key that types nothing (Escape, or an arrow with its real flags).
@@ -345,8 +340,7 @@ Code reading `currentEvent` for modifiers needs the event pinned first (`sendRet
 **A run-loop wait also lands work dispatched from the block it waited on.** Assert pre-async state
 before anything turns the run loop, usually by building the view without mounting it.
 
-**A test window is never key, so pin key status with an `isKeyWindow` override.** TextKit 1 honors
-it and draws a focused selection; TextKit 2 does not (`TextSelectionThemeTests`).
+**A test window is never key, so pin key status with an `isKeyWindow` override.**
 
 **`RunLoop.run(mode:before:)` returns at once when nothing is attached.** Loop to a deadline, like
 `waitUntil`.
