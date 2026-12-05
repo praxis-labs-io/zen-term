@@ -20,6 +20,7 @@ final class RecordingSurface: NSObject, TerminalSurface {
     var lastConfig: TerminalSurfaceConfig?
     var currentDirectory: URL?
     var isBusy = false
+    var hasTakenInput = false
     var foregroundProcessGroupID: pid_t?
     var backgroundOverride: TerminalColor?
     var linkState = TerminalLinkState.connected

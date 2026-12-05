@@ -318,7 +318,7 @@ final class GhosttyHostView: NSView {
     override func keyDown(with event: NSEvent) {
         guard let surfacePtr else { return }
         if markedText.length == 0, event.isSoftNewline {
-            ghostty_surface_text(surfacePtr, "\n", 1)
+            GhosttyInput.text(surfacePtr, "\n", 1)
             return
         }
 
@@ -451,13 +451,14 @@ final class GhosttyHostView: NSView {
         guard let surfacePtr else { return false }
         var key = event.ghosttyKeyEvent(action, translationMods: translationEvent?.modifierFlags)
         key.composing = composing
+        if event.type == .flagsChanged { return GhosttyInput.modifierKey(surfacePtr, key) }
         if let text, let first = text.utf8.first, first >= 0x20 {
             return text.withCString {
                 key.text = $0
-                return ghostty_surface_key(surfacePtr, key)
+                return GhosttyInput.key(surfacePtr, key)
             }
         }
-        return ghostty_surface_key(surfacePtr, key)
+        return GhosttyInput.key(surfacePtr, key)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -465,13 +466,13 @@ final class GhosttyHostView: NSView {
         heldButtons.insert(0)
         owner?.reportFocusWanted()
         guard let surfacePtr else { return }
-        _ = ghostty_surface_mouse_button(surfacePtr, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT, event.ghosttyMods)
+        GhosttyInput.mouseButton(surfacePtr, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT, event.ghosttyMods)
     }
 
     override func mouseUp(with event: NSEvent) {
         heldButtons.remove(0)
         guard let surfacePtr else { return }
-        _ = ghostty_surface_mouse_button(surfacePtr, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT, event.ghosttyMods)
+        GhosttyInput.mouseButton(surfacePtr, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT, event.ghosttyMods)
         settleSkippedExit(event)
     }
 
@@ -479,13 +480,13 @@ final class GhosttyHostView: NSView {
         recoverRetiredPointer(event)
         heldButtons.insert(1)
         guard let surfacePtr else { return super.rightMouseDown(with: event) }
-        _ = ghostty_surface_mouse_button(surfacePtr, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RIGHT, event.ghosttyMods)
+        GhosttyInput.mouseButton(surfacePtr, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RIGHT, event.ghosttyMods)
     }
 
     override func rightMouseUp(with event: NSEvent) {
         heldButtons.remove(1)
         guard let surfacePtr else { return super.rightMouseUp(with: event) }
-        _ = ghostty_surface_mouse_button(surfacePtr, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_RIGHT, event.ghosttyMods)
+        GhosttyInput.mouseButton(surfacePtr, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_RIGHT, event.ghosttyMods)
         settleSkippedExit(event)
     }
 
@@ -495,14 +496,14 @@ final class GhosttyHostView: NSView {
         heldButtons.insert(event.buttonNumber)
         owner?.reportFocusWanted()
         guard let surfacePtr else { return }
-        _ = ghostty_surface_mouse_button(
+        GhosttyInput.mouseButton(
             surfacePtr, GHOSTTY_MOUSE_PRESS, Self.mouseButton(for: event.buttonNumber), event.ghosttyMods)
     }
 
     override func otherMouseUp(with event: NSEvent) {
         heldButtons.remove(event.buttonNumber)
         guard let surfacePtr else { return }
-        _ = ghostty_surface_mouse_button(
+        GhosttyInput.mouseButton(
             surfacePtr, GHOSTTY_MOUSE_RELEASE, Self.mouseButton(for: event.buttonNumber), event.ghosttyMods)
         settleSkippedExit(event)
     }

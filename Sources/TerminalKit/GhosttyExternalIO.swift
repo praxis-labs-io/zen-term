@@ -7,6 +7,11 @@ public final class GhosttyExternalIO: @unchecked Sendable {
     private var surfacePtr: ghostty_surface_t?
     private weak var host: ExternalTerminalIO?
     private var isEnded = false
+    // Its own lock, since the write callback comes on the IO thread while `feed` can hold `lock`.
+    private let writeLock = NSLock()
+    private var wrote = false
+
+    var hasWritten: Bool { writeLock.withLock { wrote } }
 
     init(host: ExternalTerminalIO) {
         self.host = host
@@ -56,6 +61,7 @@ public final class GhosttyExternalIO: @unchecked Sendable {
             write: { userdata, bytes, count in
                 guard let userdata, let bytes else { return }
                 let io = Unmanaged<GhosttyExternalIO>.fromOpaque(userdata).takeUnretainedValue()
+                io.writeLock.withLock { io.wrote = true }
                 io.host?.surfaceWrote(Data(bytes: bytes, count: count))
             },
             automatic: { userdata, bytes, count in

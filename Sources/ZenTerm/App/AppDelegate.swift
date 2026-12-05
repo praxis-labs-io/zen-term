@@ -29,12 +29,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var layoutRecorder: LayoutRecorder?
     // The quit write never holds the quit longer than this.
     private static let quitLayoutBudget: TimeInterval = 1
-    // Past this the launch opens a fresh window, and a later layout opens beside it.
+    // Past this the launch opens a fresh window, which a later layout replaces unless it was used.
     static let layoutLoadBudget: TimeInterval = 2
     // A load that failed is tried again on this schedule, its last delay repeating, and the layout is not recorded
     // until one answers, so a server that is slow to come up never has its saved layout overwritten.
     nonisolated static let layoutLoadRetryDelays: [TimeInterval] = [1, 2, 5, 10, 30]
     private var isAwaitingLayout = false
+    private weak var freshLaunchWindow: WindowController?
+    private var freshLaunchFrame = NSRect.zero
     private var isQuitting = false
     private var updateController: UpdateController?
     #if DEBUG
@@ -193,6 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func route(_ chord: KeyInterceptor.ReservedChord, in target: WindowController?) {
+        target?.markUsed()
         if case .newWindow = chord {
             if let target, target.isModalOverlayOpen || target.isConfirmOpen { return }
             newWindow(
@@ -350,7 +353,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.isAwaitingLayout = false
                 Log.info(
                     "layout document still loading after \(budget) s, opening a fresh window", category: .workspace)
-                self.newWindow(initialCWD: nil, atLaunch: true)
+                self.openFreshLaunchWindow()
                 self.reportBackendShadow()
             }
         }
@@ -369,9 +372,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         self.newWindow(initialCWD: nil, atLaunch: inTime, restoring: window)
                     }
                 } else if inTime {
-                    self.newWindow(initialCWD: nil, atLaunch: true)
+                    self.openFreshLaunchWindow()
                 }
-                if case .loaded(let restore) = outcome { self.place(restore) }
+                if case .loaded(let restore) = outcome {
+                    self.place(restore)
+                    if !restore.windows.isEmpty { self.closeFreshLaunchWindowIfUntouched() }
+                }
                 if inTime { self.reportBackendShadow() }
                 guard case .failed = outcome, !retryDelays.isEmpty else { break }
                 let delay = retryDelays[min(attempt, retryDelays.count - 1)]
@@ -380,6 +386,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             self?.startRecordingLayout()
         }
+    }
+
+    private func openFreshLaunchWindow() {
+        newWindow(initialCWD: nil, atLaunch: true)
+        freshLaunchWindow = windows.last
+        freshLaunchFrame = windows.last?.window.frame ?? .zero
+    }
+
+    // Runs after the orphans are placed, so a fresh window that took one stays.
+    private func closeFreshLaunchWindowIfUntouched() {
+        guard let fresh = freshLaunchWindow, windows.contains(where: { $0 === fresh }), fresh.isUntouched,
+            fresh.window.frame == freshLaunchFrame
+        else { return }
+        Log.info("closing the untouched fresh window the late layout replaces", category: .workspace)
+        fresh.window.close()
     }
 
     private static func layoutRestore(
@@ -720,6 +741,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         var isRecordingLayoutForTesting: Bool { layoutRecorder != nil }
+
+        func routeForTesting(_ chord: KeyInterceptor.ReservedChord) { route(chord, in: keyController()) }
 
         func openLaunchWindowsForTesting(ownsServerTerminals owns: Bool = true) {
             ownsServerTerminals = owns
