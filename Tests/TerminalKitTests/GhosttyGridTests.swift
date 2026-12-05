@@ -137,6 +137,37 @@ final class GhosttyGridTests: XCTestCase {
         XCTAssertEqual(output.cells[0].kind, .output)
     }
 
+    func test_aWrappedPromptKeepsOneStartOnItsFirstRow_throughAResizeEachWay() throws {
+        let prompt = "PROMPT" + String(repeating: "-", count: 60) + "> "
+        let (surface, grid) = try mounted(
+            #"printf '\033]133;A\007\#(prompt)\033]133;B\007echo hi\n\033]133;C\007OUT2\n'"#)
+        surface.view.frame = NSRect(x: 0, y: 0, width: 400, height: 560)
+        _ = try awaitRow(grid, "OUT2")
+        XCTAssertTrue(waitFor { self.promptLine(grid).count == 2 }, "the prompt never wrapped: \(promptLine(grid))")
+
+        surface.view.frame = NSRect(x: 0, y: 0, width: 780, height: 560)
+        XCTAssertTrue(waitFor { self.promptLine(grid).count == 1 }, "the prompt never rejoined: \(promptLine(grid))")
+        XCTAssertEqual(promptLine(grid).map(\.prompt), [.start], "widening moved the prompt's start")
+
+        surface.view.frame = NSRect(x: 0, y: 0, width: 400, height: 560)
+        XCTAssertTrue(waitFor { self.promptLine(grid).count == 2 }, "the prompt never split: \(promptLine(grid))")
+        XCTAssertEqual(promptLine(grid).map(\.prompt), [.start, .continuation], "narrowing moved the prompt's start")
+    }
+
+    private func promptLine(_ grid: TerminalGrid) -> [TerminalGridRow] {
+        guard
+            var index = (0..<grid.rowCount).first(where: { text(of: grid.row($0))?.hasPrefix("PROMPT") == true }),
+            var row = grid.row(index)
+        else { return [] }
+        var rows = [row]
+        while row.wraps, let next = grid.row(index + 1) {
+            index += 1
+            row = next
+            rows.append(row)
+        }
+        return rows
+    }
+
     func test_textReadsAcrossTheViewportsTopEdge() throws {
         let (surface, grid) = try mounted("seq 5000")
         let last = try awaitRow(grid, "5000")

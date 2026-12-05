@@ -136,7 +136,7 @@ point, not the notes.
 
 ## Variants
 
-`bin/package-app` alone produces the ad-hoc-signed daily-driver build and stamps
+`bin/package-app` alone produces the daily-driver build and stamps
 `<last-tag>+<commits since>` (e.g. `0.1.0+7`), so a dogfood bug report names an
 exact build. It counts **commits, not PRs**: main carries direct-to-main commits
 alongside squash-merges. `CFBundleVersion` stays the total commit count, because it
@@ -148,6 +148,12 @@ the daily driver runs beside the installed release without either one hiding the
 other in Raycast or the Dock. `bin/release` passes `--variant release` for the
 shipping identity ("ZenTerm", `com.drucial.ZenTerm`, release icon, public appcast).
 Both variants read the same `~/.config/zen-term` config.
+
+Without `--identity`, `bin/package-app` signs with the keychain's "Apple Development"
+identity, and ad hoc only when there is none. TCC keys Accessibility and Screen
+Recording grants to the designated requirement: ad hoc's is the cdhash, which every
+rebuild changes, and a certificate's is the bundle id and team, which survive it.
+Hardened runtime and the timestamp go on only for a Developer ID identity.
 
 ## One-time setup
 

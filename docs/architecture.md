@@ -87,21 +87,24 @@ no backend (`SpySurface`).
 and `Sources/TerminalKit/Resources/ghostty-resources` symlinked from the main
 checkout. The ignore patterns are slashless because git does not treat a symlink as a
 directory. `bin/build-ghosttykit` stamps the xcframework with its inputs (the ghostty pin,
-the patches, the script), the same inputs as CI's cache key, and `bin/run`, `bin/check`
+the patches, `bin/lib/ghostty-patches.sh`, the script), the same inputs as CI's cache key, and `bin/run`, `bin/check`
 and `bin/release` refuse one whose stamp differs, so a worktree that adds a patch rebuilds
 rather than link the main checkout's older build.
 
 **ZenTerm Server is built from the pinned `vendor/zen-server` submodule**
 (`bin/build-zenterm-server`) into the gitignored `Server/ZenTerm Server.app`, with Rust
 and Zig from `mise.toml`. The build refuses a zen-server pin whose `vendor/ghostty` differs
-from the app's, so the server's libghostty-vt and the surface's libghostty are the same
-ghostty, unpatched on the server side. `bin/build-stamp` stamps it with the zen-server pin,
-the ghostty pin, the script and `mise.toml`, and `bin/run`, `bin/check` and `bin/release`
-refuse a missing or stale one as they do GhosttyKit.
+from the app's, and applies the same `patches/ghostty-*.patch` to the server's ghostty, so the
+server's libghostty-vt and the surface's libghostty are the same patched ghostty. A terminal
+with no viewer runs at the server's headless size, so the server's own reflow decides what a
+reattach paints. `bin/build-stamp` stamps it with the zen-server pin, the ghostty pin, the
+script, `mise.toml`, the patches and `bin/lib/ghostty-patches.sh`, and `bin/run`, `bin/check` and `bin/release` refuse a
+missing or stale one as they do GhosttyKit.
 
 **ZenTerm builds ghostty with the patches in `patches/ghostty-*.patch`.** `bin/build-ghosttykit`
-applies each to the pinned source before the build and reverses it after, so `vendor/ghostty`
-stays at its pin, and stops on a patch that no longer applies. Every pin move re-applies them
+and `bin/build-zenterm-server` apply each to their pinned source before the build and reverse it
+after (`bin/lib/ghostty-patches.sh`), so the checkout stays at its pin, and stop on a patch that
+no longer applies. Every pin move re-applies them
 and rebases any that fail. `ghostty-program-status.patch` makes termio answer the OSC 7501
 support query and raise `GHOSTTY_ACTION_PROGRAM_STATUS` with the program's own report (state,
 kind, app, decoded msg and title), dropping reports about a sub-record (`id=`). The answer
@@ -125,6 +128,9 @@ its query replies, its resizes with the cell size in pixels, and its focus chang
 separate host callbacks on the IO thread. Every write the stream handler or a report makes is
 a reply, as are the surface's title report and clipboard answers. On this backend termio sends
 no in-band focus report. `GhosttySurface.startExternal` starts a surface on it.
+`ghostty-reflow-prompt-start.patch` keeps a wrapped prompt's start mark on its first row
+through a reflow: a wrap continuation joined onto that row leaves its mark alone, and a row
+split off mid-line is a prompt continuation, never a second start.
 
 **Never call `Bundle.module` in shippable code.** In a real `.app` it checks the
 bundle root and a build-machine path, then `fatalError`s, so it works on the build
