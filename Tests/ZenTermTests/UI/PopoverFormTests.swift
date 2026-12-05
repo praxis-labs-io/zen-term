@@ -196,6 +196,23 @@ final class PopoverFormTests: WindowTestCase {
         XCTAssertEqual(form.rowViewsForTesting.map { $0.isAccessibilityEnabled() }, [true, false, true, true])
     }
 
+    func test_thePointerMovesTheCursor_andTheArrowContinuesFromIt() throws {
+        let form = openForm()
+        try press(.tab)
+        let enter = try XCTUnwrap(
+            NSEvent.enterExitEvent(
+                with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+
+        form.rowViewsForTesting[2].mouseEntered(with: enter)
+        XCTAssertEqual(highlights(form), [false, false, true, false], "pointing did not bring the checklist focus")
+        form.rowViewsForTesting[1].mouseEntered(with: enter)
+        XCTAssertEqual(highlights(form), [false, false, true, false], "the pointer lit a disabled row")
+
+        try press(.arrowDown)
+        XCTAssertEqual(highlights(form), [false, false, false, true], "Down did not continue from the pointer's row")
+    }
+
     func test_tab_walksTheHeaderControl_theSectionControl_thenTheChecklist() throws {
         let form = openForm()
 

@@ -2,6 +2,7 @@ import AppKit
 
 // Typing hides the pointer, and rows scrolling or re-laying out under it still get hover: neither is the person pointing.
 enum PointerRest {
+    static var pointerLocation: () -> NSPoint = { NSEvent.mouseLocation }
     private static var restingAt: NSPoint?
 
     static var isResting: Bool { restingAt.map { $0 == pointerLocation() } ?? false }
@@ -20,8 +21,6 @@ enum PointerRest {
         return true
     }
 
-    private static func pointerLocation() -> NSPoint { NSEvent.mouseLocation }
-
     private static func restDidChange() {
         MainActor.assumeIsolated {
             NSApp?.windows.compactMap(\.contentView)
@@ -32,5 +31,6 @@ enum PointerRest {
 
     static func resetForTesting() {
         restingAt = nil
+        pointerLocation = { NSEvent.mouseLocation }
     }
 }
