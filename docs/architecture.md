@@ -145,7 +145,9 @@ config. The bundle adds the app's server session's `core.log`, `holder.log` and 
 `terminals.json` cut to the record fields `DiagnosticsBundleBuilder` lists, so no command
 line, folder, environment or typed input leaves the machine. With the server in use it also
 adds `status.txt`, `ServerEndpoint.statusReport`: the core's version, pid and executable path,
-whether that is the bundled server, the live terminal count and each holder.
+whether that is the bundled server, the live terminal count, each holder, and
+`TerminalServer.directStartsReport`, the count of panes run directly because their server
+terminal did not start.
 
 ## The backend
 
