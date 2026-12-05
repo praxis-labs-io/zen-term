@@ -7,15 +7,6 @@ import XCTest
 @testable import TerminalKit
 
 final class TerminalServerRelaunchLogTests: ServedSurfaceTestCase {
-    private final class Recorder: TerminalSurfaceDelegate {
-        var states: [TerminalLinkState] = []
-        var exited = false
-        func surface(_ s: TerminalSurface, linkStateDidChange state: TerminalLinkState) {
-            if states.last != state { states.append(state) }
-        }
-        func surfaceDidExit(_ s: TerminalSurface, code: Int32?) { exited = true }
-    }
-
     private var logs: URL?
     private var previousSink: LogFileSink?
 
@@ -113,6 +104,20 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceTestCase {
     }
 
     @MainActor
+    func test_aRestoredPaneWhoseFreshRunAlreadyStarted_showsThatTerminalAndRunsNoSecond() async throws {
+        let labels = [TerminalServer.paneLabel: "9", "owner": tag]
+        let stranded = try await connection.run(
+            TerminalRunRequest(argv: ["/bin/sleep", "300"], cwd: root.scratch.path, labels: labels))
+        let config = TerminalSurfaceConfig(command: "/bin/sleep", args: ["300"], workingDirectory: root.scratch)
+
+        let pane = try await relaunchedOnceAnUnreachableServerAnswers(reattachingTo: "t9zzzz", config)
+
+        XCTAssertEqual(pane.address, stranded.address, pane.lines.joined(separator: "\n"))
+        let live = try await connection.terminals(labels: labels).filter(\.isLive)
+        XCTAssertEqual(live.map(\.address), [stranded.address])
+    }
+
+    @MainActor
     private func assertStartsFresh(
         reattachingTo address: String, file: StaticString = #filePath, line: UInt = #line
     ) async throws {
@@ -157,17 +162,23 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceTestCase {
         let server = TerminalServer(
             executable: executable, session: root.endpoint.session, environment: root.endpoint.environment)
         self.server = server
-        let recorder = Recorder()
+        let recorder = LinkStateRecorder()
         let surface = mountedSurface(delegate: recorder)
 
         server.reattach(surface, to: address, config, labels: [TerminalServer.paneLabel: "9", "owner": tag])
         let reconnecting = await waitFor(10) { recorder.states.last == .reconnecting }
         XCTAssertTrue(reconnecting, "the lookup never failed on the link: \(recorder.states)")
+        server.linkForTesting(of: surface)?.surfaceWrote(Data("typed-for-the-gone-terminal\r".utf8))
         FileManager.default.createFile(atPath: reachable.path, contents: Data())
 
         let settled = await waitFor {
-            recorder.exited || self.logged().contains { $0.contains("relaunch: pane 9 ") }
+            recorder.exited
+                || (recorder.states.last == .connected && self.logged().contains { $0.contains("relaunch: pane 9 ") })
         }
+        let typedReachedTheFreshTerminal = await waitFor(1) {
+            surface.grid.map { self.screen($0).contains { $0.contains("typed-for-the-gone-terminal") } } ?? false
+        }
+        XCTAssertFalse(typedReachedTheFreshTerminal, "input typed for the gone terminal reached the fresh one")
         let pane = RelaunchedPane(
             exited: recorder.exited, state: recorder.states.last, address: server.address(of: surface),
             lines: logged())

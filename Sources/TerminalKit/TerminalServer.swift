@@ -74,7 +74,8 @@ public final class TerminalServer {
     }
 
     /// Shows the running terminal at `address` in `surface`, with its screen and scrollback. When that terminal is
-    /// gone, starts `config` in a new terminal labeled `labels`, as `start` does.
+    /// gone, starts `config` in a new terminal labeled `labels`. A surface that learns so only once it shows the
+    /// terminal ends when the server refuses that run.
     public func reattach(
         _ surface: TerminalSurface, to address: String, _ config: TerminalSurfaceConfig, labels: [String: String]
     ) {
@@ -246,7 +247,6 @@ public final class TerminalServer {
     private static let resizeSettle: TimeInterval = 0.05
 
     // The server paints at the attach size with hard line breaks, so an attach at any other size splits wider lines.
-    // A relaunch whose lookup went unanswered learns here that its terminal is gone, and runs `fresh` in its place.
     private func attach(
         _ address: String, to link: ServerTerminalLink, recorded: (columns: Int, rows: Int)?, isReattach: Bool,
         fresh: TerminalRunRequest?
@@ -322,6 +322,8 @@ public final class TerminalServer {
         -> ServerTerminal?
     {
         Log.info("\(link.pane): server terminal \(gone) is gone, starting a fresh one", category: .surface)
+        link.dropUnsentInput()
+        var delays = Self.attachRetryDelays[...]
         var linkDownAttempt = 0
         while true {
             guard links[link.key] === link else {
@@ -329,7 +331,12 @@ public final class TerminalServer {
                 return nil
             }
             do {
-                let terminal = try await connection.run(request)
+                let terminal: ServerTerminal
+                if let stranded = try await strandedRun(of: request) {
+                    terminal = stranded
+                } else {
+                    terminal = try await connection.run(request)
+                }
                 guard links[link.key] === link, let surface = link.surface else {
                     settle(link, .failed, detail: "its pane closed before \(terminal.address) attached")
                     end(terminal.address)
@@ -341,6 +348,9 @@ public final class TerminalServer {
                 return terminal
             } catch let error as ServerError where Self.isLinkDown(error) {
                 await waitOutLinkDown(link, attempt: &linkDownAttempt)
+            } catch ServerError.refused(kind: "unavailable", _) where !delays.isEmpty {
+                let delay = delays.removeFirst()
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             } catch {
                 settle(link, .failed, detail: "no fresh terminal started in place of \(gone): \(error)")
                 Log.warning(
@@ -348,6 +358,14 @@ public final class TerminalServer {
                 ended(link, TerminalEnding(reason: "unattached"))
                 return nil
             }
+        }
+    }
+
+    // A run whose reply the link dropped still started its terminal, and running again would start a second one.
+    private func strandedRun(of request: TerminalRunRequest) async throws -> ServerTerminal? {
+        guard let pane = request.labels[Self.paneLabel] else { return nil }
+        return try await connection.terminals(labels: [Self.paneLabel: pane]).first {
+            $0.isLive && !isShowing($0.address)
         }
     }
 
