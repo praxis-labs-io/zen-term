@@ -1,7 +1,6 @@
 import AppLog
 import Darwin
 import Foundation
-import ServerKit
 import TerminalKit
 
 // The zen-server sessions a worktree's own builds start, ended when its folder and server binary go.
@@ -80,7 +79,6 @@ enum WorktreeServerSessions {
     }
 
     // Removal leaves a running build's session to it, so a build whose worktree is gone ends that session itself.
-    // A session it cannot reach has no server left that any build can start, so its state goes either way.
     @MainActor
     static func endIfWorktreeGone(
         _ server: TerminalServer, build: URL, bundleURL: URL, session: String?, environment: [String: String]
@@ -88,12 +86,12 @@ enum WorktreeServerSessions {
         guard let session, worktreeIsGone(build: build, bundleURL: bundleURL) else { return }
         do {
             try await server.stopServer(within: quitStopBudget)
-            try? FileManager.default.removeItem(at: stateFolder(of: session, environment: environment))
-        } catch ServerError.launchFailed {
-            try? FileManager.default.removeItem(at: stateFolder(of: session, environment: environment))
         } catch {
-            Log.error("could not stop server session \(session): \(error.localizedDescription)", category: .server)
+            return Log.error(
+                "could not stop server session \(session): \(error.localizedDescription)", category: .server)
         }
+        let state = stateFolder(of: session, environment: environment)
+        await Task.detached { try? FileManager.default.removeItem(at: state) }.value
     }
 
     // A build whose worktree is gone ends its session at quit, so no server keeps its panes running past it.

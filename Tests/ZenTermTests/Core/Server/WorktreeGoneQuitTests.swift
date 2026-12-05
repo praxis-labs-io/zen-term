@@ -1,4 +1,3 @@
-import ServerKit
 import ServerTestSupport
 import TerminalKit
 import XCTest
@@ -43,23 +42,6 @@ final class WorktreeGoneQuitTests: XCTestCase {
 
         XCTAssertFalse(root.serverProcesses().isEmpty, "quit stopped the session of a build whose worktree exists")
         XCTAssertTrue(FileManager.default.fileExists(atPath: built.state.path), "quit removed the session's state")
-    }
-
-    func test_aBuildWhoseWorktreeIsGone_removesTheStateOfASessionItCannotReach() async throws {
-        let built = try await buildWithLiveSession()
-        server?.close()
-        try ServerEndpoint(
-            executable: TestServerRoot.executable, session: built.session, environment: root.endpoint.environment
-        ).stop()
-        XCTAssertTrue(FileManager.default.fileExists(atPath: built.state.path), "a stopped session kept no state")
-        try FileManager.default.removeItem(at: built.worktree)
-        server = TerminalServer(
-            executable: built.worktree.appendingPathComponent("Server/zenterm-server"), session: built.session,
-            environment: root.endpoint.environment)
-
-        await quit(built)
-
-        XCTAssertFalse(FileManager.default.fileExists(atPath: built.state.path), "the session's state outlived it")
     }
 
     private struct BuiltWorktree {

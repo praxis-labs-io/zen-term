@@ -27,12 +27,12 @@ enum ServerIdentity {
         }
     }
 
+    static var build: URL { Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]) }
+
     @MainActor
     static func current() -> TerminalServer {
         TerminalServer(
-            executable: executable(
-                bundleURL: Bundle.main.bundleURL,
-                executable: Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])),
+            executable: executable(bundleURL: Bundle.main.bundleURL, executable: build),
             session: session(flavor: SocketFlavor.current))
     }
 }

@@ -645,17 +645,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let written = finishLayout()
             worktreeRemovals.whenIdle {
                 self.drainSessionSweeps {
-                    written.notify(queue: .main) { self.replyToQuit() }
+                    written.notify(queue: .main) { self.replyToQuit(mayEndSession: true) }
                 }
             }
             return .terminateLater
         }
         let kept = WorktreeServerSessions.serverKeptByQuit(
-            terminalServer, build: Self.build, bundleURL: Bundle.main.bundleURL,
+            terminalServer, build: ServerIdentity.build, bundleURL: Bundle.main.bundleURL,
             session: ServerIdentity.session(flavor: SocketFlavor.current))
         guard windows.contains(where: { $0.quitWouldStopWork(outside: kept) }) else {
             tearDownAllWindows {
-                self.worktreeRemovals.whenIdle { self.replyToQuit() }
+                self.worktreeRemovals.whenIdle { self.replyToQuit(mayEndSession: kept == nil) }
             }
             return .terminateLater
         }
@@ -677,7 +677,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 self.quitConfirmPending = false
                 self.tearDownAllWindows {
-                    self.worktreeRemovals.whenIdle { self.replyToQuit() }
+                    self.worktreeRemovals.whenIdle { self.replyToQuit(mayEndSession: kept == nil) }
                 }
             },
             onCancel: { [weak self] in
@@ -687,13 +687,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return .terminateLater
     }
 
-    private static var build: URL { Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]) }
-
-    private func replyToQuit() {
-        guard let terminalServer else { return NSApp.reply(toApplicationShouldTerminate: true) }
+    // A session quit did not ask about stays running, even if its worktree went while quit waited.
+    private func replyToQuit(mayEndSession: Bool) {
+        guard mayEndSession, let terminalServer else { return NSApp.reply(toApplicationShouldTerminate: true) }
         Task {
             await WorktreeServerSessions.endIfWorktreeGone(
-                terminalServer, build: Self.build, bundleURL: Bundle.main.bundleURL,
+                terminalServer, build: ServerIdentity.build, bundleURL: Bundle.main.bundleURL,
                 session: ServerIdentity.session(flavor: SocketFlavor.current),
                 environment: WorktreeServerSessions.environment)
             NSApp.reply(toApplicationShouldTerminate: true)
