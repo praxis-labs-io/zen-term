@@ -132,7 +132,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
         case .direct:
             return (
                 .disconnected,
-                "Quitting ZenTerm ends this pane. It could not reach the ZenTerm server, so its shell runs directly."
+                "Quitting ZenTerm ends this pane. It could not start in the ZenTerm server, so it runs directly."
             )
         case .reconnecting:
             return (
