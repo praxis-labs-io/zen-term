@@ -171,15 +171,15 @@
 # tab-inherit-cwd = false             # true | false
 
 # Keep programs running when ZenTerm quits or crashes. On = shells, workspace
-# programs, drawers and Scratch run in ZenTerm Server. Closing a pane, tab or
-# workspace still ends its programs. SSH host panes and tool floats run directly
-# either way, so quit asks only when one of them is open. On also reopens your
-# windows, workspaces, tabs, panes, drawers and float panes at launch. A pane
-# whose program still runs shows it again, and any other pane starts a new
-# shell in its last folder. SSH host workspaces do not reopen. Off = every
-# pane runs directly, and quit ends its programs.
+# programs, drawers and Scratch run in ZenTerm Server, which ZenTerm starts at
+# launch. Closing a pane, tab or workspace still ends its programs. SSH host
+# panes and tool floats run directly either way, so quit asks only when one of
+# them is open. On also reopens your windows, workspaces, tabs, panes, drawers
+# and float panes at launch. A pane whose program still runs shows it again,
+# and any other pane starts a new shell in its last folder. SSH host workspaces
+# do not reopen. Off = every pane runs directly, and quit ends its programs.
 # Takes effect at the next launch.
-# session-persistence = false         # true | false
+# session-persistence = true          # true | false
 
 # ─── Agents ──────────────────────────────────────────────────────────────────
 
