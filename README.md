@@ -102,6 +102,7 @@ your current shortcut for each action.
 | Select tab 1 through 9 | ⌘1 – ⌘9 |
 | Workspaces | ⌘P |
 | Workspace sidebar | ⌘⌃S |
+| Peek a collapsed sidebar | ⌘S |
 | Select workspace 1 through 9 | ⌘⌃1 – ⌘⌃9 |
 | Command palette | ⌘⇧P |
 | Scroll mode | ⌘⇧S |
