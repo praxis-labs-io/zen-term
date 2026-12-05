@@ -112,7 +112,7 @@ final class LayoutRestoreTests: WindowTestCase {
             tabs: [tab(leaf(checkout))])
         let notes = workspace(
             docs, name: "Notes",
-            tabs: [tab(leaf(docs), floats: [Doc.Float(name: "dev", pane: terminal(docs))])]
+            tabs: [tab(leaf(docs), floats: [Doc.Float(pane: terminal(docs))])]
         )
         let views = [
             LayoutViewMemory.Window(
@@ -165,6 +165,42 @@ final class LayoutRestoreTests: WindowTestCase {
             folders.sorted { $0.path < $1.path }, [app, drawerFolder, sub, sub],
             "a pane, the right drawer's saved folder, or the bottom drawer's fallback to the focused pane's folder")
         XCTAssertTrue(spawned.allSatisfy { $0.lastConfig?.command == nil }, "a restored pane reran a program")
+    }
+
+    func test_aRestoredHelperKeepsItsNameParentAndOutlivesParent_inTheTreeAndAsAFloat() async throws {
+        let app = try folder("app")
+        func pane(_ address: String, _ token: Int, _ record: PaneRecord? = nil) -> Doc.Terminal {
+            Doc.Terminal(cwd: app.path, terminal: address, pane: token, record: record)
+        }
+        let parent = pane("t1", 40)
+        let helper = pane("t2", 41, PaneRecord(name: "tests", parent: 40))
+        let float = pane("t3", 42, PaneRecord(name: "dev", parent: 40, outlivesParent: true))
+        let saved = workspace(
+            app,
+            tabs: [
+                tab(
+                    .split(axis: .vertical, ratio: 0.5, a: .leaf(parent), b: .leaf(helper)),
+                    floats: [
+                        Doc.Float(pane: float)
+                    ])
+            ])
+        let live = [("t1", 40), ("t2", 41), ("t3", 42)].map {
+            LiveTerminal(address: $0.0, cwd: app.path, labels: [ServerLabel.pane: "\($0.1)"])
+        }
+        let data = try Doc(workspaces: [saved]).encoded()
+        let d = makeDelegate()
+
+        d.restoreLayoutForTesting(load: { data }, live: { live }, budget: 10)
+        await eventually("the launch windows") { !d.windowsForTesting.isEmpty }
+
+        let c = try XCTUnwrap(d.windowsForTesting.first)
+        let records = c.layout(address: { _ in nil }).flatMap(\.tabs).flatMap(\.terminals).map(\.record)
+        XCTAssertEqual(
+            records,
+            [
+                nil, Doc.Record(PaneRecord(name: "tests", parent: 40)),
+                Doc.Record(PaneRecord(name: "dev", parent: 40, outlivesParent: true)),
+            ])
     }
 
     func test_aDamagedDocumentOpensOneFreshWindow() async throws {
@@ -293,9 +329,11 @@ final class LayoutRestoreTests: WindowTestCase {
         let app = try folder("app")
         var running = terminal(app)
         running.terminal = "t1"
+        running.record = Doc.Record(PaneRecord(name: "tests", parent: 3))
         var gone = terminal(app)
         gone.terminal = "t2"
         gone.pane = 5
+        gone.record = Doc.Record(PaneRecord(name: "dev", parent: 3))
         let saved = workspace(app, tabs: [tab(.split(axis: .vertical, ratio: 0.5, a: .leaf(running), b: .leaf(gone)))])
         let live = [LiveTerminal(address: "t1", cwd: app.path, labels: [ServerLabel.pane: "77"])]
 
@@ -304,6 +342,7 @@ final class LayoutRestoreTests: WindowTestCase {
         let restored = try XCTUnwrap(restore.windows.first?.workspaces.first?.layout.tabs.first?.panes.terminals)
         XCTAssertEqual(restored.map(\.terminal), ["t1", nil])
         XCTAssertEqual(restored.map(\.pane), [77, nil], "a running pane takes its terminal's token, a gone one none")
+        XCTAssertEqual(restored.map(\.record?.name), ["tests", nil], "a fresh shell kept a gone helper's record")
         XCTAssertEqual(restore.orphans, [])
     }
 

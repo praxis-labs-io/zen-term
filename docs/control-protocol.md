@@ -42,9 +42,11 @@ Every pane, drawer and float pane shell gets:
 | `ZEN_CONTROL_SOCK` | Absolute path to this instance's control socket.    |
 | `ZEN_PANE`         | This pane's token (also the nav protocol's token).   |
 
-Tool floats get neither: a float pane is one of its tab's panes, which a tool float is not. A shell that outlives its instance (a tmux session across a
-relaunch) holds a dead `$ZEN_CONTROL_SOCK`, and its `$ZEN_PANE` names a pane in that
-dead instance, since tokens restart in a new one.
+Tool floats get neither: a float pane is one of its tab's panes, which a tool float is not. The socket path names the build, so a shell that outlives its instance
+reaches a relaunch of the same build on the same `$ZEN_CONTROL_SOCK`. With
+`session-persistence` on, a pane that reattaches to its program after the relaunch
+keeps its token, so that program's `$ZEN_PANE` still names it. Any other shell from
+before holds a token no pane has.
 
 The ssh of an SSH host's first login, started from its Connect screen, also gets
 `SSH_ASKPASS` (the `zen` beside the app), `SSH_ASKPASS_REQUIRE=force` and
@@ -119,7 +121,7 @@ write side is not closing it: the answer still comes.
 
 | Thing  | Address                           | Notes                                         |
 | ------ | --------------------------------- | --------------------------------------------- |
-| Pane   | its `$ZEN_PANE` token, e.g. `31`, or its name, e.g. `"review"` | A token is unique across the app and never reused, even by a relaunch of the same build, so a token a surviving shell holds from before is `not_found`. Drawers have tokens. A name is the one `pane.run` gave it, unique among the open panes one parent started, and is sent as a string; a string of digits is read as a token. A name reaches `caller.pane`'s own pane of that name first, else the one open pane with it anywhere; more than one there is `ambiguous`. When `caller.pane`'s own pane of that name has exited, the name is `not_found`, except to `pane.wait`. |
+| Pane   | its `$ZEN_PANE` token, e.g. `31`, or its name, e.g. `"review"` | A token is unique across the app and never reused, even by a relaunch of the same build. A pane that reattaches to its program after a relaunch keeps its token, name and parent; any other token from before is `not_found`. Drawers have tokens. A name is the one `pane.run` gave it, unique among the open panes one parent started, and is sent as a string; a string of digits is read as a token. A name reaches `caller.pane`'s own pane of that name first, else the one open pane with it anywhere; more than one there is `ambiguous`. When `caller.pane`'s own pane of that name has exited, the name is `not_found`, except to `pane.wait`. |
 | Tab    | `w<window>.t<tab>`, e.g. `w1.t14` | Tab ids are minted per window, so the window is part of it. |
 | Workspace | its folder as an absolute path, or its title | Matched across every window. A folder that exists also matches the folder the disk resolves it to, so a symlink to it does, and so does another spelling of its case on a volume that ignores case. An exact spelling wins over those, and an open workspace's folder is tried before the workspaces file's. The title is its current name, so after a rename the old one is `not_found`, except to `workspace.open`, which still reaches a renamed configured workspace through its entry's folder. More than one match is `ambiguous`. |
 | Remote host workspace | `ssh:<host>`             | The host's alias in Settings, never its name. A host not in Settings is `not_found`, and so is one with no session or a failed login, except to `workspace.open` and the worktree commands, which refuse a host in Settings whether it has a session or not. A folder or title never names a host's workspace. |

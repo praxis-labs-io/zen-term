@@ -784,7 +784,7 @@ unlinks only the file it bound, by device and inode. Both servers start before t
 window, whose panes are told the paths they took. `NavRegistry` mints above the highest token
 stored under `HighestIssuedPaneToken.<flavor>`, and records its own there only while this
 instance holds a flavor path, since a pid-path instance's tokens die with its socket. So a shell that reaches a
-relaunched app with its old `$ZEN_PANE` gets `not_found`, never another pane. A
+relaunched app with its old `$ZEN_PANE` gets its own reattached pane or `not_found`, never another pane. A
 request decodes on the connection's thread, applies on main through `ControlResponder`,
 and is written back from the connection's thread, so a client that stops reading never
 stalls main. A command that reads off-main (`workspace.open` reading the workspaces file)
@@ -1278,7 +1278,8 @@ terminals, never the protocol.
   pane's own over it, rebuilt on every request.
 - **Close ends a terminal, quit detaches it.** A terminated surface tells its
   `ServerTerminalLink` through `ExternalTerminalIO.surfaceTerminated`, which kills the
-  terminal. Quit calls `TerminalServer.detachAll` before the window teardown, so the same
+  terminal, retrying across a dropped link for longer than the reconnect backoff. Quit calls
+  `TerminalServer.detachAll` before the window teardown, so the same
   teardown detaches instead, and quit asks only while a surface the server does not serve
   is open. A server shell is not the app's child, so `ShellSessionLedger` never records it.
 - **A pane tells its terminal how it looks.** `ServerTerminalLink` sends the theme's
@@ -1295,7 +1296,8 @@ terminals, never the protocol.
   half-second poll. The stream's ending carries the exit code to `surfaceDidExit`.
 - **The layout lives in the server's `zenterm` document.** `LayoutDocument` holds every
   window's workspaces in order, each with its tabs by key, pane tree, drawers and pane floats,
-  and each pane's folder, terminal address and token. It holds no view state: which window shows what,
+  and each pane's folder, terminal address, token, and the name, parent and outlive-parent
+  flag `zen` gave it. It holds no view state: which window shows what,
   focus, the sidebar and drawer open state stay on this Mac. `LayoutRecorder` captures it on
   main, skips a layout equal to the last one written, and writes it off main one write at a
   time, a second after changes settle or five seconds into changes that never do. A terminal
@@ -1305,7 +1307,8 @@ terminals, never the protocol.
   rereads the version and writes again. A document of another schema, or a damaged one,
   reads as nil and logs why. With `session-persistence` off nothing reads or writes it.
 - **Launch restores the layout before it records one.** With `session-persistence` on,
-  `AppDelegate` opens no window until `TerminalServer.loadDocument` answers, and makes the
+  a second instance of the flavor, which holds no flavor socket path, opens one fresh window
+  and never reads or writes the document. Otherwise `AppDelegate` opens no window until `TerminalServer.loadDocument` answers, and makes the
   `LayoutRecorder` only after the restore, so its first write never replaces a layout it has
   not read. A load slower than `layoutLoadBudget` opens a fresh window, and the late layout
   opens beside it. No document, an empty or unreadable one, or an unreachable server opens
@@ -1322,7 +1325,7 @@ terminals, never the protocol.
   token its `zen.pane` label holds, and `TerminalServer.reattach` shows that terminal with
   10,000 lines of scrollback. The link holds the address from the first call, so the
   recorder's first write keeps it. A pane whose terminal the server reports gone gets a fresh
-  token and a shell in its saved folder; an unanswered check attaches anyway. A reattach that
+  token, no name or parent, and a shell in its saved folder; an unanswered check attaches anyway. A reattach that
   fails leaves the program running, and a pane closed before its reattach lands ends it.
   `NavRegistry.mintToken(restoring:)` keeps a restored token and mints above it, and gives a
   fresh one when a live pane already holds it.
@@ -1386,5 +1389,5 @@ terminals, never the protocol.
 
 - No web panes, no built-in floats besides Scratch, no second backend
   (DEBUG `makeOverride` is for test stubs).
-- No session restore or detach/reattach, no smooth scroll, no drag-to-reorder in the tab bar.
+- No smooth scroll, no drag-to-reorder in the tab bar.
 - `surfaceDidRingBell` is emitted with no consumers.

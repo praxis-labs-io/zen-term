@@ -474,7 +474,7 @@ final class PaneCanvasController: NSObject {
             return .leaf(
                 LayoutDocument.Terminal(
                     cwd: (surface?.currentDirectory ?? cwdByLeaf[id])?.path, terminal: surface.flatMap(address),
-                    pane: tokenByLeaf[id]))
+                    pane: tokenByLeaf[id], record: recordByLeaf[id]))
         case .split(_, let axis, let ratio, let a, let b):
             return .split(
                 axis: axis == .vertical ? .vertical : .horizontal, ratio: ratio,

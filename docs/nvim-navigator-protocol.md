@@ -25,7 +25,8 @@ not running under ZenTerm).
 > **Long-lived sessions:** both vars are captured at shell launch. The socket
 > path names the build, not the process, so a shell that outlives its instance
 > (a reattached tmux/screen session) reaches the relaunched app on the same
-> `$ZEN_SOCK`. Its old `$ZEN_PANE` names no pane there, so hand-offs silently
+> `$ZEN_SOCK`. Its old `$ZEN_PANE` names a pane there only when that pane
+> reattached to the shell (`session-persistence`). Otherwise hand-offs silently
 > no-op until nvim is restarted in a fresh pane. ⌘⌥ arrow pane nav always works.
 
 ## Socket
@@ -116,8 +117,8 @@ For the crossing to hold, the plugin:
    re-sending the `setvim` hold first because the old connection's EOF already
    cleared the flag. A write alone cannot detect this: Neovim's `chansend` to a
    dead peer still reports the bytes written. This recovers a socket rebound at
-   the same path, not a relaunched ZenTerm, which does not know the old
-   `$ZEN_PANE`.
+   the same path. A relaunched ZenTerm knows the old `$ZEN_PANE` only when its
+   pane reattached to the shell.
 
 ## Manual verification
 

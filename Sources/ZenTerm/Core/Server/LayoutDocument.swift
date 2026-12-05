@@ -61,7 +61,6 @@ struct LayoutDocument: Codable, Equatable, Sendable {
     }
 
     struct Float: Codable, Equatable, Sendable {
-        let name: String?
         var pane: Terminal
     }
 
@@ -70,6 +69,34 @@ struct LayoutDocument: Codable, Equatable, Sendable {
         let cwd: String?
         var terminal: String?
         var pane: Int?
+        var record: Record?
+
+        init(cwd: String?, terminal: String? = nil, pane: Int? = nil, record: PaneRecord? = nil) {
+            self.cwd = cwd
+            self.terminal = terminal
+            self.pane = pane
+            self.record = record.flatMap(Record.init)
+        }
+    }
+
+    // What `zen` finds a pane by and closes it with, kept for a program that outlives the app.
+    struct Record: Codable, Equatable, Sendable {
+        let name: String?
+        let parent: Int?
+        let outlivesParent: Bool
+
+        init?(_ record: PaneRecord) {
+            guard record.name != nil || record.parent != nil else { return nil }
+            name = record.name
+            parent = record.parent
+            outlivesParent = record.outlivesParent
+        }
+
+        func apply(to record: inout PaneRecord) {
+            record.name = name
+            record.parent = parent
+            record.outlivesParent = outlivesParent
+        }
     }
 
     enum Axis: String, Codable, Sendable {

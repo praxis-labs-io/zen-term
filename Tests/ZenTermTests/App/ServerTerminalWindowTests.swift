@@ -18,7 +18,6 @@ final class ServerTerminalWindowTests: WindowTestCase {
     private var controllers: [WindowController] = []
     private var delegates: [AppDelegate] = []
     private var viewsSuite = ""
-    private var originalZDOTDIR: String?
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -29,12 +28,10 @@ final class ServerTerminalWindowTests: WindowTestCase {
         endpoint = root.endpoint
         server = root.terminalServer()
         probe = ServerConnection(endpoint: endpoint)
-        originalZDOTDIR = ProcessInfo.processInfo.environment["ZDOTDIR"]
         try FileManager.default.createDirectory(at: zshConfig, withIntermediateDirectories: true)
-        setenv("ZDOTDIR", zshConfig.path, 1)
         originalConfig = GeneralConfig.current
         var general = GeneralConfig.builtIn
-        general.shell = "/bin/zsh"
+        general.shell = try zshReadingTestConfig().path
         GeneralConfig.setCurrentForTesting(general)
         originalOverride = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { GhosttySurface() }
@@ -50,14 +47,30 @@ final class ServerTerminalWindowTests: WindowTestCase {
         if !viewsSuite.isEmpty { UserDefaults().removePersistentDomain(forName: viewsSuite) }
         TerminalSurfaceFactory.makeOverride = originalOverride
         if let originalConfig { GeneralConfig.setCurrentForTesting(originalConfig) }
-        if let originalZDOTDIR { setenv("ZDOTDIR", originalZDOTDIR, 1) } else { unsetenv("ZDOTDIR") }
         probe?.close()
         root?.end()
         try super.tearDownWithError()
     }
 
-    // A server shell inherits the app's environment, so zsh reads this folder's config, never the developer's.
     private var zshConfig: URL { root.url.appendingPathComponent("z") }
+
+    // Named zsh so shell integration still applies. Ghostty's zsh integration takes ZDOTDIR and hands back
+    // GHOSTTY_ZSH_ZDOTDIR, so the config folder goes in whichever one the integration left.
+    private func zshReadingTestConfig() throws -> URL {
+        let bin = root.url.appendingPathComponent("bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let zsh = bin.appendingPathComponent("zsh")
+        let script = """
+            #!/bin/sh
+            if [ -n "$ZDOTDIR" ]; then export GHOSTTY_ZSH_ZDOTDIR='\(zshConfig.path)'
+            else export ZDOTDIR='\(zshConfig.path)'; fi
+            exec /bin/zsh "$@"
+
+            """
+        try Data(script.utf8).write(to: zsh)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: zsh.path)
+        return zsh
+    }
 
     private func window() -> WindowController {
         let c = WindowController(
@@ -134,7 +147,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
 
         let live = try await liveTerminals(of: c)
         let terminal = try XCTUnwrap(live.first)
-        XCTAssertEqual(terminal.argv.first, "/bin/zsh")
+        XCTAssertEqual(terminal.argv.first, GeneralConfig.current.shell)
         let tab = try XCTUnwrap(c.controllerForTesting(tab: XCTUnwrap(c.tabOrderForTesting.first)))
         XCTAssertEqual(terminal.labels[ServerLabel.workspace], workspaceKeys(c).first)
         XCTAssertEqual(terminal.labels[ServerLabel.tab], tab.key.uuidString)
@@ -634,7 +647,36 @@ final class ServerTerminalWindowTests: WindowTestCase {
         }
     }
 
-    func test_aSecondInstanceOfTheFlavor_startsItsOwnShells_andLeavesTheFirstOnesTerminalsAlone() async throws {
+    func test_aSurfaceClosedWhileTheServerLinkIsDown_endsItsTerminalOnceTheLinkReturns() async throws {
+        _ = NSApplication.shared
+        try await probe.connect()
+        let running = try await probe.run(
+            TerminalRunRequest(argv: ["/bin/sleep", "300"], cwd: root.scratch.path, labels: [:]))
+        let surface = GhosttySurface()
+        server.reattach(surface, to: running.address, ShellLaunch.shell(cwd: nil), labels: [:])
+        await eventually("the surface to show the terminal") { surface.isStarted }
+
+        let restart = Task { try await root.hc(["server", "restart"]) }
+        await eventually("the server link to drop", timeout: 30) {
+            do {
+                _ = try await self.probe.terminal(running.address)
+                return false
+            } catch ServerError.disconnected {
+                return true
+            }
+        }
+        surface.terminate()
+        let status = try await restart.value
+        XCTAssertEqual(status, 0)
+
+        await eventually("the closed surface's terminal to end", timeout: 30) {
+            try await !self.probe.terminal(running.address).isLive
+        }
+    }
+
+    func test_aSecondInstanceOfTheFlavor_startsItsOwnShells_andLeavesTheFirstOnesTerminalsAndLayoutAlone()
+        async throws
+    {
         let first = try launch(server)
         await eventually("the launch window") { !first.windowsForTesting.isEmpty }
         let c = try XCTUnwrap(first.windowsForTesting.first)
@@ -648,13 +690,17 @@ final class ServerTerminalWindowTests: WindowTestCase {
         let second = root.terminalServer()
         let other = try launch(second, ownsServerTerminals: false)
         await eventually("the second instance's window") { !other.windowsForTesting.isEmpty }
-        let restored = try XCTUnwrap(other.windowsForTesting.first)
-        await eventually("its own terminal") { try await liveTerminals(of: restored).count == 2 }
+        let opened = try XCTUnwrap(other.windowsForTesting.first)
+        await eventually("its own terminal") { try await liveTerminals(of: opened).count == 1 }
 
-        let surface = try XCTUnwrap(restored.anyTerminalSurface)
+        let surface = try XCTUnwrap(opened.anyTerminalSurface)
         XCTAssertNotEqual(
             second.address(of: surface), shown.address, "the second instance took the first one's terminal")
         XCTAssertFalse(second.isShowing(shown.address))
+        XCTAssertEqual(other.windowsForTesting.count, 1)
+        XCTAssertFalse(other.isRecordingLayoutForTesting, "the second instance records over the first one's layout")
+        let stored = try await storedLayout()?.workspaces.flatMap(\.tabs).flatMap(\.terminals).map(\.terminal)
+        XCTAssertEqual(stored, [shown.address])
     }
 
     private func shellAtPrompt() async throws -> (window: WindowController, surface: TerminalSurface, token: Int) {

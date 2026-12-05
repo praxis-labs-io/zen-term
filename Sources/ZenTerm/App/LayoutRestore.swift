@@ -103,6 +103,7 @@ struct LayoutRestore {
             guard let running = terminal.terminal.flatMap({ live[$0] }) else {
                 terminal.terminal = nil
                 terminal.pane = nil
+                terminal.record = nil
                 return terminal
             }
             terminal.pane = token(of: running) ?? terminal.pane

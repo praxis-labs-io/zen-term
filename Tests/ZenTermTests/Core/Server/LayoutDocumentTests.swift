@@ -15,7 +15,12 @@ final class LayoutDocumentTests: XCTestCase {
         let tab = LayoutDocument.Tab(
             name: "Build", panes: split,
             drawers: LayoutDocument.Drawers(bottom: terminal("/repo", "t4"), right: nil),
-            floats: [LayoutDocument.Float(name: "tests", pane: terminal("/repo", "t5"))])
+            floats: [
+                LayoutDocument.Float(
+                    pane: LayoutDocument.Terminal(
+                        cwd: "/repo", terminal: "t5", pane: 7,
+                        record: PaneRecord(name: "tests", parent: 3, outlivesParent: true)))
+            ])
         let worktree = LayoutDocument.Workspace(
             key: UUID(), folder: "/repo-wt", host: nil, configured: true, name: "Repo", pinnedName: nil,
             worktree: LayoutDocument.Worktree(parentTitle: "Repo", parentFolder: "/repo", name: "wt"),

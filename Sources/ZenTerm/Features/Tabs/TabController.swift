@@ -426,8 +426,8 @@ final class TabController: NSObject {
                 right: terminal(rightDrawerSurface, token: rightDrawerToken)),
             floats: paneFloats.handles.map {
                 LayoutDocument.Float(
-                    name: $0.record.name,
-                    pane: LayoutDocument.Terminal(cwd: $0.cwd?.path, terminal: address($0.surface), pane: $0.token))
+                    pane: LayoutDocument.Terminal(
+                        cwd: $0.cwd?.path, terminal: address($0.surface), pane: $0.token, record: $0.record))
             },
             recipe: recipeTab.map { LayoutDocument.Recipe(tab: $0, mainPane: paneCanvas.mainPaneIndex) })
     }

@@ -313,18 +313,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         BackendShadow.report(assembled: GeneralConfig.current.keymap, probe: surface.disposition)
     }
 
-    // A second instance of the flavor shares its server session, and the first one shows those terminals.
+    // A second instance of the flavor shares its server session, and the first one shows those terminals and
+    // owns the layout document.
     private var ownsServerTerminals = true
 
     private func openLaunchWindows() {
-        guard let server = terminalServer else {
+        guard let server = terminalServer, ownsServerTerminals else {
             newWindow(initialCWD: nil, atLaunch: true)
             reportBackendShadow()
             return
         }
         restoreLayout(
             load: { try await server.loadDocument(named: LayoutDocument.name) },
-            live: { [ownsServerTerminals] in ownsServerTerminals ? try await server.liveTerminals() : [] },
+            live: { try await server.liveTerminals() },
             budget: Self.layoutLoadBudget)
     }
 

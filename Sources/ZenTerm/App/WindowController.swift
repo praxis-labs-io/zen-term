@@ -3315,10 +3315,13 @@ final class WindowController: NSObject {
             c.start()
             c.restoreDrawers(tab.drawers, view: view)
             for float in tab.floats {
-                let token = c.openFloatPane(
+                _ = c.openFloatPane(
                     running: nil, cwd: float.pane.cwd.map { URL(fileURLWithPath: $0) }, in: floatArea.frame.size,
                     restoring: float.pane.pane)
-                c.updateRecord(pane: token) { $0.name = float.name }
+            }
+            for terminal in tab.panes.terminals + tab.floats.map(\.pane) {
+                guard let token = terminal.pane, let record = terminal.record else { continue }
+                c.updateRecord(pane: token) { record.apply(to: &$0) }
             }
             layOutUnmounted(c)
         }

@@ -194,6 +194,9 @@ public final class TerminalServer {
     // A link that drops between run and attach reconnects within the connection's backoff, so attach retries across it.
     private static let attachRetryDelays: [TimeInterval] = [0.25, 0.5, 1, 2, 4]
 
+    // Outlasts the connection's reconnect backoff, so a pane closed while the link is down still ends its program.
+    private static let killRetryDelays: [TimeInterval] = [0.25, 0.5, 1, 2, 4, 8, 15]
+
     // A surface reports its laid-out size about 25 ms after birth; past this it falls back to a size it can trust.
     private static let layoutWait: TimeInterval = 0.1
 
@@ -290,6 +293,23 @@ public final class TerminalServer {
     /// Ends the program of the terminal at `address`. Does nothing after `detachAll`.
     public func end(_ address: String) {
         guard !isDetaching else { return }
-        Task { _ = try? await connection.kill(address) }
+        Task { await kill(address) }
+    }
+
+    private func kill(_ address: String) async {
+        var delays = Self.killRetryDelays[...]
+        while true {
+            do {
+                _ = try await connection.kill(address)
+                return
+            } catch ServerError.disconnected {
+                guard let delay = delays.popFirst() else {
+                    return Log.warning("server terminal \(address) not ended, its link stayed down", category: .surface)
+                }
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            } catch {
+                return
+            }
+        }
     }
 }
