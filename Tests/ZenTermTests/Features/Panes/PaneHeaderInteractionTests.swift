@@ -156,6 +156,22 @@ final class PaneHeaderInteractionTests: WindowTestCase {
             [DrawerEdge.bottom.symbol, DrawerEdge.right.symbol])
     }
 
+    func test_aDrawersChip_isTheProgramInFront_andItsNameStaysTheDrawers() throws {
+        let c = makeWindow()
+        c.handle(.toggleBottomDrawer)
+        c.window.contentView?.layoutSubtreeIfNeeded()
+        let drawer = try XCTUnwrap(hosts(c).first { !paneHosts(c).contains($0) })
+        let surface = try XCTUnwrap(surface(of: drawer))
+        let jobs = ProgramJobs()
+        defer { jobs.stopAll() }
+
+        surface.foregroundProcessGroupID = try jobs.start(named: "nvim")
+        surface.delegate?.surface(surface, cwdDidChange: root)
+
+        XCTAssertEqual(drawer.header?.chipForTesting, ProcessIcon.forProgram("nvim"))
+        XCTAssertEqual(drawer.header?.nameForTesting, "Bottom Drawer")
+    }
+
     func test_aDrawersPath_followsItsFolderTheMomentItChanges() throws {
         let c = makeWindow()
         c.handle(.toggleBottomDrawer)

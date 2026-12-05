@@ -648,7 +648,7 @@ final class TabController: NSObject {
     private func drawerContent(_ edge: DrawerEdge, _ surface: TerminalSurface, id: SurfaceID) -> PaneHeader.Content {
         let program = running(id, surface).process
         return PaneIdentity.header(
-            named: edge.title,
+            named: nil,
             running: PaneIdentity.Running(process: program == .shell ? edge.chip : program, name: edge.title),
             directory: surface.currentDirectory)
     }
