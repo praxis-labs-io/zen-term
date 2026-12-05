@@ -13,6 +13,12 @@ enum GhosttyInput {
         return ghostty_surface_key(surface, key)
     }
 
+    // A modifier alone types nothing, and every surface is told when one moves anywhere in the app.
+    @discardableResult
+    static func modifierKey(_ surface: ghostty_surface_t, _ key: ghostty_input_key_s) -> Bool {
+        ghostty_surface_key(surface, key)
+    }
+
     static func text(_ surface: ghostty_surface_t, _ text: UnsafePointer<CChar>, _ byteCount: UInt) {
         mark(surface)
         ghostty_surface_text(surface, text, byteCount)
@@ -42,6 +48,6 @@ enum GhosttyInput {
 
     private static func mark(_ surface: ghostty_surface_t) {
         guard let userdata = ghostty_surface_userdata(surface) else { return }
-        Unmanaged<GhosttySurface>.fromOpaque(userdata).takeUnretainedValue().tookDirectInput = true
+        Unmanaged<GhosttySurface>.fromOpaque(userdata).takeUnretainedValue().tookInput = true
     }
 }

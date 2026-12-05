@@ -69,12 +69,19 @@ final class GhosttyDirectInputTests: XCTestCase {
                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
     }
 
-    func test_focusChangesAndPointerMovementAreNotInput() throws {
+    func test_focusChangesPointerMovementAndAModifierAloneAreNotInput() throws {
         let surface = try started()
 
         surface.setFocused(false)
         surface.setFocused(true)
         surface.view.mouseMoved(with: try mouse(.mouseMoved))
+        let commandDown = try XCTUnwrap(
+            NSEvent.keyEvent(
+                with: .flagsChanged, location: .zero, modifierFlags: NSEvent.ModifierFlags(rawValue: 0x100008),
+                timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "",
+                charactersIgnoringModifiers: "", isARepeat: false, keyCode: 55))
+        window.sendEvent(commandDown)
+        surface.modifiersDidChange(commandDown)
 
         XCTAssertFalse(surface.hasTakenInput)
     }

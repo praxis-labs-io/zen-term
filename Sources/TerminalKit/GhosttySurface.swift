@@ -52,10 +52,10 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     public var currentDirectory: URL? { lastCwd }
     public var isStarted: Bool { surfacePtr != nil }
 
-    public var hasTakenInput: Bool { externalIO?.hasWritten ?? tookDirectInput }
+    public var hasTakenInput: Bool { tookInput || externalIO?.hasWritten == true }
 
-    // A surface with its own pty has no write callback, so `GhosttyInput` marks each call that can write.
-    var tookDirectInput = false
+    // Set on main as input is sent: a surface with its own pty has no write callback, and a served one's comes later.
+    var tookInput = false
 
     private var ghosttyGrid: GhosttyGrid?
 

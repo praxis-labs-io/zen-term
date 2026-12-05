@@ -451,6 +451,7 @@ final class GhosttyHostView: NSView {
         guard let surfacePtr else { return false }
         var key = event.ghosttyKeyEvent(action, translationMods: translationEvent?.modifierFlags)
         key.composing = composing
+        if event.type == .flagsChanged { return GhosttyInput.modifierKey(surfacePtr, key) }
         if let text, let first = text.utf8.first, first >= 0x20 {
             return text.withCString {
                 key.text = $0
