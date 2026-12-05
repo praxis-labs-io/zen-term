@@ -7,18 +7,9 @@ import XCTest
 
 @MainActor
 final class TerminalServerLinkStateTests: XCTestCase {
-    private final class Recorder: TerminalSurfaceDelegate {
-        var states: [TerminalLinkState] = []
-        var exited = false
-        func surface(_ s: TerminalSurface, linkStateDidChange state: TerminalLinkState) {
-            if states.last != state { states.append(state) }
-        }
-        func surfaceDidExit(_ s: TerminalSurface, code: Int32?) { exited = true }
-    }
-
     private var window: NSWindow!
     private var surface: GhosttySurface!
-    private let recorder = Recorder()
+    private let recorder = LinkStateRecorder()
     private let server = TerminalServer(executable: URL(fileURLWithPath: "/usr/bin/false"), session: nil)
 
     override func setUp() async throws {
