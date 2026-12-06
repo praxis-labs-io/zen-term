@@ -4,8 +4,8 @@ import AppKit
 class ControlView: NSView, HoverSuppressing {
     private lazy var state = ControlState(
         host: self,
-        hoverChanged: { [unowned self] in hoverDidChange() },
-        focusChanged: { [unowned self] in focusDidChange() })
+        hoverChanged: { [weak self] in self?.hoverDidChange() },
+        focusChanged: { [weak self] in self?.focusDidChange() })
 
     var isHovered: Bool { state.isHovered }
     var hasKeyboardFocus: Bool { state.hasKeyboardFocus }

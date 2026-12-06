@@ -79,6 +79,7 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
 
     // The card's own fill at zero alpha, so docking fades it out without crossing another color on the way.
     static var fadedFill: CGColor {
+        // swiftlint:disable:next raw_alpha - the fill's own color at zero alpha, so the fade crosses no other color
         CardChrome.fill(.float).withAlphaComponent(0).cgColor
     }
 

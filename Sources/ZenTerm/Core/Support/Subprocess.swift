@@ -25,6 +25,7 @@ enum Subprocess {
         let err = Pipe()
         process.standardOutput = out
         process.standardError = err
+        // swiftlint:disable:next dispatch_semaphore - blocking by design: callers run it off the main thread and the cooperative pool
         let exited = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in exited.signal() }
 

@@ -122,6 +122,7 @@ final class SSHHostProbe {
     private func observe(
         _ notifications: NotificationCenter, _ name: Notification.Name, _ handle: @escaping (SSHHostProbe) -> Void
     ) {
+        // swiftlint:disable:next discarded_notification_center_observer - the probe lives as long as the app
         _ = notifications.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -324,7 +325,9 @@ final class SSHHostProbe {
             }
         }
         let progress = Progress()
+        // swiftlint:disable:next dispatch_semaphore - a blocking probe that runs on its own operation queue, not the cooperative pool
         let connected = DispatchSemaphore(value: 0)
+        // swiftlint:disable:next dispatch_semaphore - a blocking probe that runs on its own operation queue, not the cooperative pool
         let answered = DispatchSemaphore(value: 0)
         connection.stateUpdateHandler = { state in
             switch state {

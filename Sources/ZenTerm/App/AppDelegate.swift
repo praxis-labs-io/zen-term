@@ -114,6 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.keyController()?.showToast(WindowController.keepAwakeEndedToast(release, panesHolding: panes))
         }
         paneWaits.onPendingChanged = { [weak self] in self?.keepAwake.activityChanged() }
+        // swiftlint:disable:next discarded_notification_center_observer - lives as long as the app
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -174,6 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.activateTab(windowID: windowID, tabID: tabID)
         }
 
+        // swiftlint:disable:next discarded_notification_center_observer - lives as long as the app
         NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -182,6 +184,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+        // swiftlint:disable:next discarded_notification_center_observer - lives as long as the app
         NotificationCenter.default.addObserver(
             forName: .configDidChange, object: nil, queue: .main
         ) { [weak self] note in
