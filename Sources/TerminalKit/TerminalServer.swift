@@ -55,9 +55,11 @@ public final class TerminalServer {
             inputCutoff: inputCutoff)
         links[ObjectIdentifier(surface)] = link
         Task {
+            var sentRun = false
             do {
                 try await connection.connect()
                 watchForegrounds()
+                sentRun = true
                 let terminal = try await connection.run(request)
                 launched(
                     terminal.address, size: (terminal.columns, terminal.rows), in: link, config: config,
@@ -69,13 +71,14 @@ public final class TerminalServer {
                 forget(link)
                 ghostty.start(config)
                 if ghostty.isStarted { report(.direct, to: ghostty) }
+                if sentRun { await endStrandedRun(of: request) }
             }
         }
     }
 
-    /// Shows the running terminal at `address` in `surface`, with its screen and scrollback. When that terminal is
-    /// gone, starts `config` in a new terminal labeled `labels`. A surface that learns so only once it shows the
-    /// terminal ends when the server refuses that run.
+    /// Shows the running terminal at `address` in `surface`, with its screen and scrollback. One whose program
+    /// exited or was killed shows what it left and ends the surface. One the server lost or holds no record of is
+    /// replaced by `config` in a new terminal labeled `labels`, and the surface ends when that run is refused.
     public func reattach(
         _ surface: TerminalSurface, to address: String, _ config: TerminalSurfaceConfig, labels: [String: String]
     ) {
@@ -87,20 +90,20 @@ public final class TerminalServer {
         link.address = address
         links[ObjectIdentifier(surface)] = link
         Task {
-            let isLive: Bool
+            let attaches: Bool
             var recorded: ServerTerminal?
             do {
                 try await connection.connect()
                 watchForegrounds()
                 recorded = try await connection.terminal(address)
-                isLive = recorded?.isLive == true
+                attaches = recorded?.isLive == true || recorded?.endedForGood == true
             } catch ServerError.refused(kind: "not_found", _) {
-                isLive = false
+                attaches = false
             } catch {
                 Log.warning("server terminal \(address) not checked, attaching anyway: \(error)", category: .surface)
-                isLive = true
+                attaches = true
             }
-            guard isLive else {
+            guard attaches else {
                 Log.info("\(pane): server terminal \(address) is gone, starting a fresh one", category: .surface)
                 guard links[link.key] === link else { return settle(.failed, pane: pane, detail: "its pane closed") }
                 link.address = nil
@@ -121,6 +124,15 @@ public final class TerminalServer {
         return try await connection.terminals().filter(\.isLive).map {
             LiveTerminal(address: $0.address, cwd: $0.cwd, labels: $0.labels)
         }
+    }
+
+    /// The session's running terminals and the ones that ended for good, read in one listing.
+    public func relaunchTerminals() async throws -> RelaunchTerminals {
+        try await connection.connect()
+        let listed = try await connection.terminals(includingFinished: true)
+        return RelaunchTerminals(
+            live: listed.filter(\.isLive).map { LiveTerminal(address: $0.address, cwd: $0.cwd, labels: $0.labels) },
+            endedForGood: Set(listed.filter(\.endedForGood).map(\.address)))
     }
 
     /// Whether a surface shows, or is starting to show, the terminal at `address`.
@@ -199,7 +211,19 @@ public final class TerminalServer {
         let launch = ShellIntegrationLaunch(argv: [command] + config.args, inherited: inherited)
         let environment = inherited.merging(launch.environment) { $1 }.merging(config.environment) { $1 }
         return TerminalRunRequest(
-            argv: launch.argv, cwd: config.workingDirectory?.path, environment: environment, labels: labels)
+            argv: launch.argv, cwd: config.workingDirectory?.path, environment: environment, labels: labels,
+            keep: config.restartsWhenLost)
+    }
+
+    // A kept run the server gave up waiting on still starts once its holder answers, and no pane would show it.
+    private func endStrandedRun(of request: TerminalRunRequest) async {
+        guard !request.labels.isEmpty, (try? await connection.connect()) != nil,
+            let running = try? await connection.terminals(labels: request.labels)
+        else { return }
+        for terminal in running where !isShowing(terminal.address) {
+            Log.info("ending \(terminal.address), which started after its pane ran directly", category: .surface)
+            end(terminal.address)
+        }
     }
 
     // A terminal this app just ran ends with its pane's failure; one it reattached to outlived the last app, and is kept.
@@ -287,15 +311,26 @@ public final class TerminalServer {
             } catch ServerError.refused(let kind, _)
                 where isReattach && link.awaitsRelaunchOutcome && fresh != nil && Self.goneKinds.contains(kind)
             {
+                if kind == "finished" {
+                    do {
+                        if try await connection.terminal(address).endedForGood {
+                            settle(link, .closed, detail: "\(address) ended before it attached")
+                            return await finishedBeforeAttach(address, in: link)
+                        }
+                    } catch let error as ServerError where Self.isLinkDown(error) {
+                        await waitOutLinkDown(link, attempt: &linkDownAttempt)
+                        continue
+                    } catch {}
+                }
                 guard let fresh, let terminal = await run(fresh, inPlaceOf: address, in: link) else { return }
                 address = terminal.address
                 recorded = (terminal.columns, terminal.rows)
                 isReattach = false
                 delays = Self.attachRetryDelays[...]
             } catch ServerError.refused(kind: "finished", _) {
-                settle(link, .failed, detail: "\(address) ended before it attached")
+                settle(link, isReattach ? .closed : .failed, detail: "\(address) ended before it attached")
                 return await finishedBeforeAttach(address, in: link)
-            } catch let error as ServerError where Self.isLinkDown(error) {
+            } catch let error as ServerError where Self.isWaitedOut(error) {
                 guard links[link.key] === link else {
                     return settle(link, .failed, detail: "its pane closed while \(address) attached")
                 }
@@ -396,6 +431,12 @@ public final class TerminalServer {
         try? await connection.connect()
     }
 
+    // A lost link, and a kept terminal the server is still starting a program in.
+    private static func isWaitedOut(_ error: ServerError) -> Bool {
+        if case .refused(kind: "unavailable", _) = error { return true }
+        return isLinkDown(error)
+    }
+
     private static func isLinkDown(_ error: ServerError) -> Bool {
         switch error {
         case .disconnected, .launchFailed: return true
@@ -476,6 +517,7 @@ public final class TerminalServer {
         case reattached
         case fresh = "started fresh"
         case direct = "ran directly"
+        case closed
         case failed
     }
 

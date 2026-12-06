@@ -98,7 +98,7 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
     @MainActor
     func test_serverMemoryPerTerminal_idleAndWithAFullScrollback() async throws {
         let fixture = try writeFixture()
-        let pid = try XCTUnwrap(try hcJSON(["server", "status"])["pid"] as? Int)
+        let pid = try XCTUnwrap(try root.hcJSON(["server", "status"])["pid"] as? Int)
         let count = 10
         var idle: [Double] = []
         var full: [Double] = []
@@ -117,7 +117,7 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
             }
             for address in filling {
                 let filled = await poll(every: 0.2, timeout: 120) {
-                    ((try? self.hcJSON(["read", address]))?["text"] as? String)?.contains("FILLED") == true
+                    ((try? self.root.hcJSON(["read", address]))?["text"] as? String)?.contains("FILLED") == true
                 }
                 XCTAssertNotNil(filled, "\(address) never finished its output")
             }
@@ -297,7 +297,7 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
     }
 
     private func serverLines(of address: String) throws -> Int {
-        let text = try XCTUnwrap(try hcJSON(["read", address, "--lines", "1000000"])["text"] as? String)
+        let text = try XCTUnwrap(try root.hcJSON(["read", address, "--lines", "1000000"])["text"] as? String)
         return text.split(separator: "\n", omittingEmptySubsequences: false).count
     }
 
@@ -324,17 +324,6 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
             if left > 0 { usleep(useconds_t(left * 1_000_000)) }
         }
         return done() ? ProcessInfo.processInfo.systemUptime : nil
-    }
-
-    private func hcJSON(_ arguments: [String]) throws -> [String: Any] {
-        let process = root.hcProcess(arguments + ["--json"])
-        let output = Pipe()
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 
     private func footprint(_ pid: pid_t) throws -> Double {

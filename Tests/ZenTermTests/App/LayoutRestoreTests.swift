@@ -484,4 +484,75 @@ final class LayoutRestoreTests: WindowTestCase {
         XCTAssertEqual(restore.strayScratch, ["s3"])
         XCTAssertEqual(restore.orphans, [], "a Scratch terminal is never an orphan")
     }
+
+    private func at(_ address: String) -> Doc.Terminal { Doc.Terminal(cwd: "/", terminal: address) }
+
+    private func running(_ addresses: String...) -> [LiveTerminal] {
+        addresses.map { LiveTerminal(address: $0, cwd: "/", labels: [:]) }
+    }
+
+    func test_aPaneWhoseProgramEndedForGoodCloses_aTabClosesWithItsLastPane_andTheViewFollows() throws {
+        let app = try folder("app")
+        var split = tab(
+            .split(
+                axis: .vertical, ratio: 0.5, a: .leaf(at("t1")),
+                b: .split(axis: .horizontal, ratio: 0.3, a: .leaf(at("t2")), b: .leaf(at("t3")))),
+            floats: [Doc.Float(pane: at("t5")), Doc.Float(pane: at("t6"))])
+        split.drawers = Doc.Drawers(bottom: at("t4"), right: nil)
+        var emptied = tab(.leaf(at("t7")))
+        emptied.drawers = Doc.Drawers(bottom: nil, right: at("t8"))
+        let last = tab(.leaf(at("t9")))
+        let saved = workspace(app, tabs: [split, emptied, last])
+        func view(_ focused: Int) -> LayoutViewMemory.Tab {
+            LayoutViewMemory.Tab(focusedPane: focused, bottomDrawerOpen: true, rightDrawerOpen: false)
+        }
+        let views = [
+            LayoutViewMemory.Window(
+                frame: nil, sidebarDocked: true, activeWorkspace: saved.key,
+                workspaces: [
+                    LayoutViewMemory.Workspace(key: saved.key, activeTab: 2, tabs: [view(2), view(0), view(0)])
+                ])
+        ]
+
+        let restore = LayoutRestore(
+            document: Doc(workspaces: [saved]), live: running("t1", "t6", "t8", "t9"),
+            endedForGood: ["t2", "t4", "t5", "t7"], views: views, configs: [])
+
+        let restored = try XCTUnwrap(restore.windows.first?.workspaces.first)
+        XCTAssertEqual(restored.layout.tabs.map(\.key), [split.key, last.key], "a tab outlived its last pane")
+        let panes = try XCTUnwrap(restored.layout.tabs.first?.panes)
+        guard case .split(.vertical, 0.5, .leaf(let a), .leaf(let b)) = panes else {
+            return XCTFail("the split did not collapse onto the pane left: \(panes)")
+        }
+        XCTAssertEqual([a.terminal, b.terminal], ["t1", "t3"], "a lost terminal's pane closed with the exited one")
+        XCTAssertNil(restored.layout.tabs.first?.drawers.bottom)
+        XCTAssertEqual(restored.layout.tabs.first?.floats.map(\.pane.terminal), ["t6"])
+        XCTAssertEqual(restored.view?.activeTab, 1)
+        XCTAssertEqual(restored.view?.tabs.map(\.focusedPane), [1, 0])
+        XCTAssertEqual(restore.closedWithTab, ["t8"])
+        XCTAssertEqual(restore.orphans, [])
+    }
+
+    func test_aRecipesMainPaneWhoseProgramEndedForGoodStays_withNoTerminal_soItsCommandReruns() throws {
+        let app = try folder("app")
+        var recipe = tab(.split(axis: .vertical, ratio: 0.5, a: .leaf(at("t1")), b: .leaf(at("t2"))))
+        recipe.recipe = Doc.Recipe(tab: 0, mainPane: 1)
+        let saved = workspace(app, tabs: [recipe])
+
+        let restore = LayoutRestore(
+            document: Doc(workspaces: [saved]), live: [], endedForGood: ["t1", "t2"], views: [], configs: [])
+
+        let tab = try XCTUnwrap(restore.windows.first?.workspaces.first?.layout.tabs.first)
+        XCTAssertEqual(tab.panes, .leaf(Doc.Terminal(cwd: "/", terminal: nil)))
+        XCTAssertEqual(tab.recipe, Doc.Recipe(tab: 0, mainPane: 0))
+    }
+
+    func test_aLayoutWhoseEveryPaneEndedForGoodRestoresNoWindow() throws {
+        let saved = workspace(try folder("app"), tabs: [tab(.leaf(at("t1"))), tab(.leaf(at("t2")))])
+
+        let restore = LayoutRestore(
+            document: Doc(workspaces: [saved]), live: [], endedForGood: ["t1", "t2"], views: [], configs: [])
+
+        XCTAssertTrue(restore.windows.isEmpty)
+    }
 }

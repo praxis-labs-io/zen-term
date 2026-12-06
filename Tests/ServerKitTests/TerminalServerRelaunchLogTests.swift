@@ -33,54 +33,87 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceTestCase {
         return (text ?? "").split(separator: "\n").map(String.init)
     }
 
-    @MainActor
-    func test_aRelaunchLogsEachPanesOutcomeAndThenASummary() async throws {
-        let live = try await connection.run(
-            TerminalRunRequest(argv: ["/bin/sleep", "300"], cwd: root.scratch.path, labels: ["owner": tag]))
-        let gone = try await connection.run(
-            TerminalRunRequest(argv: ["/usr/bin/true"], cwd: root.scratch.path, labels: ["owner": tag]))
-        var ended = false
-        for _ in 0..<200 where !ended {
-            ended = try await connection.terminal(gone.address).isLive == false
-            if !ended { try await Task.sleep(nanoseconds: 50_000_000) }
+    private func ended(_ address: String) async throws -> ServerTerminal {
+        for _ in 0..<200 {
+            let record = try await connection.terminal(address)
+            if !record.isLive { return record }
+            try await Task.sleep(nanoseconds: 50_000_000)
         }
-        XCTAssertTrue(ended, "the short terminal never ended")
-        let server = root.terminalServer()
-        self.server = server
-        let config = TerminalSurfaceConfig(command: "/bin/sleep", args: ["300"], workingDirectory: root.scratch)
-
-        server.reattach(
-            mountedSurface(delegate: nil), to: live.address, config,
-            labels: [TerminalServer.paneLabel: "41", "owner": tag])
-        server.reattach(
-            mountedSurface(delegate: nil), to: gone.address, config,
-            labels: [TerminalServer.paneLabel: "42", "owner": tag])
-
-        let summarized = await waitFor {
-            self.logged().contains { $0.contains("relaunch: 1 reattached, 1 started fresh") }
-        }
-        let lines = logged()
-        XCTAssertTrue(summarized, lines.joined(separator: "\n"))
-        XCTAssertTrue(lines.contains { $0.contains("relaunch: pane 41 reattached: \(live.address)") })
-        XCTAssertTrue(lines.contains { $0.contains("relaunch: pane 42 started fresh:") })
-        XCTAssertTrue(
-            lines.contains { $0.contains("relaunch: 1 reattached, 1 started fresh, 0 ran directly, 0 failed") })
-        XCTAssertTrue(lines.contains { $0.contains("pane 41 attached \(live.address) at ") && $0.contains(" ms") })
-        XCTAssertTrue(lines.contains { $0.contains("[server]") && $0.contains(" reached, version ") })
+        return try await connection.terminal(address)
     }
 
     @MainActor
-    func test_aRestoredPaneWhoseTerminalFinished_startsFreshOnceAnUnreachableServerAnswers() async throws {
-        let gone = try await connection.run(
-            TerminalRunRequest(argv: ["/usr/bin/true"], cwd: root.scratch.path, labels: ["owner": tag]))
-        var ended = false
-        for _ in 0..<200 where !ended {
-            ended = try await connection.terminal(gone.address).isLive == false
-            if !ended { try await Task.sleep(nanoseconds: 50_000_000) }
-        }
-        XCTAssertTrue(ended, "the short terminal never ended")
+    func test_aRelaunchReattachesARunningTerminal_closesAnExitedOne_andStartsALostOrUnknownOneFresh() async throws {
+        let lost = try await connection.run(
+            TerminalRunRequest(argv: ["/bin/sleep", "300"], cwd: root.scratch.path, labels: ["owner": tag]))
+        kill(try await root.holderPID(), SIGKILL)
+        let lostRecord = try await ended(lost.address)
+        XCTAssertEqual(lostRecord.reason, "holder_lost")
+        let live = try await connection.run(
+            TerminalRunRequest(argv: ["/bin/sleep", "300"], cwd: root.scratch.path, labels: ["owner": tag]))
+        let exited = try await connection.run(
+            TerminalRunRequest(
+                argv: ["/bin/sh", "-c", "echo LEFT-$((40 + 2))"], cwd: root.scratch.path, labels: ["owner": tag]))
+        let exitedRecord = try await ended(exited.address)
+        XCTAssertEqual(exitedRecord.reason, "exited")
+        let server = root.terminalServer()
+        self.server = server
+        let config = TerminalSurfaceConfig(command: "/bin/sleep", args: ["300"], workingDirectory: root.scratch)
+        let recorders = (0..<4).map { _ in LinkStateRecorder() }
+        let surfaces = recorders.map { mountedSurface(delegate: $0) }
 
-        try await assertStartsFresh(reattachingTo: gone.address)
+        let addresses = [live.address, exited.address, lost.address, "t9zz"]
+        for (index, address) in addresses.enumerated() {
+            server.reattach(
+                surfaces[index], to: address, config, labels: [TerminalServer.paneLabel: "\(41 + index)", "owner": tag])
+        }
+
+        let summary = "relaunch: 1 reattached, 2 started fresh, 0 ran directly, 1 closed, 0 failed"
+        let summarized = await waitFor { self.logged().contains { $0.contains(summary) } }
+        let lines = logged()
+        XCTAssertTrue(summarized, lines.joined(separator: "\n"))
+        XCTAssertTrue(lines.contains { $0.contains("relaunch: pane 41 reattached: \(live.address)") })
+        XCTAssertTrue(lines.contains { $0.contains("relaunch: pane 42 closed:") })
+        XCTAssertTrue(lines.contains { $0.contains("relaunch: pane 43 started fresh:") })
+        XCTAssertTrue(lines.contains { $0.contains("relaunch: pane 44 started fresh:") })
+        XCTAssertTrue(lines.contains { $0.contains("pane 41 attached \(live.address) at ") && $0.contains(" ms") })
+        XCTAssertTrue(lines.contains { $0.contains("[server]") && $0.contains(" reached, version ") })
+        let closed = await waitFor { recorders[1].exited }
+        XCTAssertTrue(closed, "the pane of an exited program stayed open")
+        let left = try XCTUnwrap(surfaces[1].grid)
+        XCTAssertTrue(screen(left).contains("LEFT-42"), screen(left).joined(separator: "\n"))
+        XCTAssertEqual(recorders.map(\.exited), [false, true, false, false])
+        XCTAssertNotNil(server.address(of: surfaces[2]))
+        XCTAssertNotEqual(server.address(of: surfaces[2]), lost.address)
+        XCTAssertNotNil(server.address(of: surfaces[3]))
+    }
+
+    @MainActor
+    func test_aRestoredPaneWhoseTerminalWasLost_startsFreshOnceAnUnreachableServerAnswers() async throws {
+        let lost = try await connection.run(
+            TerminalRunRequest(argv: ["/bin/sleep", "300"], cwd: root.scratch.path, labels: ["owner": tag]))
+        kill(try await root.holderPID(), SIGKILL)
+        let record = try await ended(lost.address)
+        XCTAssertEqual(record.reason, "holder_lost")
+
+        try await assertStartsFresh(reattachingTo: lost.address)
+    }
+
+    @MainActor
+    func test_aRestoredPaneWhoseProgramExited_closesOnceAnUnreachableServerAnswers() async throws {
+        let exited = try await connection.run(
+            TerminalRunRequest(argv: ["/usr/bin/true"], cwd: root.scratch.path, labels: ["owner": tag]))
+        let record = try await ended(exited.address)
+        XCTAssertEqual(record.reason, "exited")
+        let config = TerminalSurfaceConfig(command: "/bin/sleep", args: ["300"], workingDirectory: root.scratch)
+
+        let pane = try await relaunchedOnceAnUnreachableServerAnswers(reattachingTo: exited.address, config)
+
+        XCTAssertTrue(pane.exited, pane.lines.joined(separator: "\n"))
+        XCTAssertNil(pane.address)
+        XCTAssertTrue(
+            pane.lines.contains { $0.contains("relaunch: pane 9 closed: \(exited.address) ended before it attached") },
+            pane.lines.joined(separator: "\n"))
     }
 
     @MainActor
