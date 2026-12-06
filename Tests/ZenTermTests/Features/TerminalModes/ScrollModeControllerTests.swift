@@ -90,7 +90,8 @@ struct ScrollModeControllerTests {
         defer { board.releaseGlobally() }
         mode.yankPasteboard = board
         enter(["xxxx", "keep this text", "END"], on: TerminalGridPoint(row: 1, column: 0))
-        try type("v$")
+        try press("v")
+        try press(.chord("$", .shift, keyCode: 21))
         #expect(grid.selectionBounds == TerminalGridPoint(row: 1, column: 0)...TerminalGridPoint(row: 1, column: 13))
 
         rewrapPushingRowsDown(below: 0)
@@ -124,12 +125,15 @@ struct ScrollModeControllerTests {
     }
 
     @Test func theModesOwnSelectionChangesKeepItUp() throws {
-        grid.onSetSelection = { [mode, surface] in mode.reportSelectionChange(from: surface) }
+        var reports = 0
+        grid.onSetSelection = { reports += 1 }
         enter(["hello there"], on: TerminalGridPoint(row: 0, column: 0))
 
-        try type("vw")
-        try press(.escape)
-        try press("v")
+        for key: TypedKey in [.character("v"), .character("w"), .escape, .character("v")] {
+            try press(key)
+            for _ in 0..<reports { mode.reportSelectionChange(from: surface) }
+            reports = 0
+        }
 
         #expect(mode.isActive, "every set and clear above reported back, and none was a click")
         #expect(grid.selectionBounds != nil)
