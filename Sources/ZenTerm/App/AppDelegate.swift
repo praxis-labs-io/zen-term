@@ -104,6 +104,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hostProbe.start(hosts: GeneralConfig.current.sshHostAliases)
         ConfigLoader.loadWorkspaces { GitRepoStatus.refreshWorktrees($0.map(\.path)) { _, _ in } }
         SSHSocketSweep.start()
+        WorktreeServerSessions.sweepAtLaunch(
+            recording: terminalServer == nil ? nil : ServerIdentity.session(flavor: SocketFlavor.current))
 
         if GeneralConfig.current.debug { Log.isVerbose = true }
         Log.info("ZenTerm launched v\(AppVersion.current)", category: .app)
