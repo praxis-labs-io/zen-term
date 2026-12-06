@@ -47,7 +47,7 @@ final class BranchFieldTests: XCTestCase {
     }
 
     private func arrow(_ key: UInt16) {
-        field.box.control(
+        _ = field.box.control(
             field.box.field, textView: NSTextView(),
             doCommandBy: key == 126 ? #selector(NSResponder.moveUp(_:)) : #selector(NSResponder.moveDown(_:)))
     }

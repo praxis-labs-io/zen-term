@@ -24,7 +24,7 @@ final class DrawerAttentionTests: WindowTestCase {
             self?.spawned.append(surface)
             return surface
         }
-        var config = GeneralConfig.builtInWithStickyCards
+        let config = GeneralConfig.builtInWithStickyCards
         GeneralConfig.setCurrentForTesting(config)
     }
 

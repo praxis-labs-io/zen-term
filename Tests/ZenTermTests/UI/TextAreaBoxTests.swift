@@ -55,7 +55,7 @@ final class TextAreaBoxTests: WindowTestCase {
         let box = TextAreaBox(placeholder: "What went wrong")
 
         XCTAssertEqual(
-            box.textView.accessibilityPlaceholderValue() as? String, "What went wrong",
+            box.textView.accessibilityPlaceholderValue(), "What went wrong",
             "a placeholder painted in draw is invisible to the accessibility tree on its own")
     }
 }

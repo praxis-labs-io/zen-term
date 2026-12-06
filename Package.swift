@@ -1,13 +1,13 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// Tools 6.2 is only for `.treatWarning`; no target compiles in Swift 6 language mode yet.
+// Tools 6.2 is only for `.treatAllWarnings`; no target compiles in Swift 6 language mode yet.
 let swift5 = SwiftSetting.swiftLanguageMode(.v5)
 
 // Does not escalate a call from inside a closure; only Swift 6 language mode makes that an error.
-let mainThreadEnforced: [SwiftSetting] = [
+let warningsAsErrors: [SwiftSetting] = [
     swift5,
-    .treatWarning("ActorIsolatedCall", as: .error),
+    .treatAllWarnings(as: .error),
 ]
 
 let package = Package(
@@ -33,7 +33,7 @@ let package = Package(
                 .copy("Resources/ghostty-resources"),
                 .copy("Resources/passthrough.glsl"),
             ],
-            swiftSettings: mainThreadEnforced,
+            swiftSettings: warningsAsErrors,
             linkerSettings: [
                 .linkedLibrary("c++"),
                 .linkedFramework("AppKit"),
@@ -54,30 +54,30 @@ let package = Package(
         ),
         .target(
             name: "AppLog",
-            swiftSettings: mainThreadEnforced
+            swiftSettings: warningsAsErrors
         ),
         .target(
             name: "PaneKit",
             dependencies: ["TerminalKit"],
-            swiftSettings: mainThreadEnforced
+            swiftSettings: warningsAsErrors
         ),
         .target(
             name: "ServerKit",
             dependencies: ["AppLog"],
-            swiftSettings: mainThreadEnforced
+            swiftSettings: warningsAsErrors
         ),
         .target(
             name: "TabKit",
-            swiftSettings: mainThreadEnforced
+            swiftSettings: warningsAsErrors
         ),
         .target(
             name: "ControlProtocol",
-            swiftSettings: mainThreadEnforced
+            swiftSettings: warningsAsErrors
         ),
         .target(
             name: "AgentSetup",
             resources: [.copy("Claude"), .copy("Pi")],
-            swiftSettings: mainThreadEnforced
+            swiftSettings: warningsAsErrors
         ),
         .executableTarget(
             name: "ZenTerm",
@@ -90,7 +90,7 @@ let package = Package(
                 .copy("Themes"),
                 .copy("Shaders"),
             ],
-            swiftSettings: mainThreadEnforced,
+            swiftSettings: warningsAsErrors,
             linkerSettings: [
                 .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])
             ]
@@ -101,58 +101,58 @@ let package = Package(
                 "ControlProtocol", "AgentSetup",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ],
-            swiftSettings: mainThreadEnforced
+            swiftSettings: warningsAsErrors
         ),
         .testTarget(
             name: "TerminalKitTests",
             dependencies: ["TerminalKit"],
-            swiftSettings: mainThreadEnforced
+            swiftSettings: warningsAsErrors
         ),
         .testTarget(
             name: "PaneKitTests",
             dependencies: ["PaneKit", "TerminalKit"],
-            swiftSettings: mainThreadEnforced
+            swiftSettings: warningsAsErrors
         ),
         .target(
             name: "ServerTestSupport",
             dependencies: ["ServerKit", "TerminalKit"],
             path: "Tests/ServerTestSupport",
-            swiftSettings: mainThreadEnforced
+            swiftSettings: warningsAsErrors
         ),
         .testTarget(
             name: "ServerKitTests",
             dependencies: ["ServerKit", "TerminalKit", "ServerTestSupport"],
-            swiftSettings: mainThreadEnforced
+            swiftSettings: warningsAsErrors
         ),
         .testTarget(
             name: "TabKitTests",
             dependencies: ["TabKit"],
-            swiftSettings: mainThreadEnforced
+            swiftSettings: warningsAsErrors
         ),
         .testTarget(
             name: "ControlProtocolTests",
             dependencies: ["ControlProtocol"],
-            swiftSettings: mainThreadEnforced
+            swiftSettings: warningsAsErrors
         ),
         .testTarget(
             name: "AgentSetupTests",
             dependencies: ["AgentSetup"],
-            swiftSettings: mainThreadEnforced
+            swiftSettings: warningsAsErrors
         ),
         .testTarget(
             name: "zenTests",
             dependencies: ["zen", "ControlProtocol"],
-            swiftSettings: mainThreadEnforced
+            swiftSettings: warningsAsErrors
         ),
         .testTarget(
             name: "AppLogTests",
             dependencies: ["AppLog"],
-            swiftSettings: mainThreadEnforced
+            swiftSettings: warningsAsErrors
         ),
         .testTarget(
             name: "ZenTermTests",
             dependencies: ["ZenTerm", "TabKit", "ControlProtocol", "AgentSetup", "ServerKit", "ServerTestSupport"],
-            swiftSettings: mainThreadEnforced + [.defaultIsolation(MainActor.self)]
+            swiftSettings: warningsAsErrors + [.defaultIsolation(MainActor.self)]
         ),
     ]
 )

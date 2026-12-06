@@ -208,7 +208,7 @@ final class GhosttyDirectInputTests: XCTestCase {
         let surface = try started()
         let action = "paste_from_clipboard"
 
-        try withClipboard("x") {
+        withClipboard("x") {
             _ = action.withCString { ghostty_surface_binding_action(surface.surfacePtr, $0, UInt(action.utf8.count)) }
             XCTAssertTrue(waitFor(2) { surface.hasTakenInput })
         }
