@@ -20,7 +20,6 @@ final class HostConnectInteractionTests: WindowTestCase {
         originalOverride = TerminalSurfaceFactory.makeOverride
         originalConfig = GeneralConfig.current
         originalTheme = Theme.current
-        Motion.isReduceMotionEnabled = { true }
         SidebarController.resetLastChoiceForTesting()
         TerminalSurfaceFactory.makeOverride = { [weak self] in
             let surface = RecordingSurface()

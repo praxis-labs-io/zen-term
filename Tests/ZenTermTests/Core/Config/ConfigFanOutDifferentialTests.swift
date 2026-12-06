@@ -16,7 +16,6 @@ final class ConfigFanOutDifferentialTests: WindowTestCase {
         originalConfig = GeneralConfig.current
         originalTheme = Theme.current
         originalOverride = TerminalSurfaceFactory.makeOverride
-        Motion.isReduceMotionEnabled = { true }
     }
 
     override func tearDownWithError() throws {

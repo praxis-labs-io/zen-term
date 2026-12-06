@@ -18,7 +18,6 @@ final class CollapsedUpdateButtonTests: WindowTestCase {
         try super.setUpWithError()
         originalOverride = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
-        Motion.isReduceMotionEnabled = { true }
         SidebarController.resetLastChoiceForTesting()
         appUpdate = AppUpdate()
         flow = UpdateFlow(appUpdate: appUpdate)

@@ -17,7 +17,6 @@ final class WindowFrameMemoryTests: WindowTestCase {
         defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         memory = WindowFrameMemory(defaults: defaults)
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
-        Motion.isReduceMotionEnabled = { true }
     }
 
     override func tearDownWithError() throws {

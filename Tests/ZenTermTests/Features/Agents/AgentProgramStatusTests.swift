@@ -20,7 +20,6 @@ final class AgentProgramStatusTests: WindowTestCase {
         originalConfig = GeneralConfig.current
         GeneralConfig.setCurrentForTesting(.builtInWithStickyCards)
         originalOverride = TerminalSurfaceFactory.makeOverride
-        Motion.isReduceMotionEnabled = { true }
         TerminalSurfaceFactory.makeOverride = { [weak self] in
             let surface = RecordingSurface()
             self?.spawned.append(surface)

@@ -36,6 +36,9 @@ enum Motion {
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 
+    // Every completion that waits on Core Animation passes through here, so a test can hold it and land it.
+    static var landing: (@escaping () -> Void) -> () -> Void = { $0 }
+
     static func springScaleFade(_ view: NSView, appearing: Bool, completion: (() -> Void)? = nil) {
         view.wantsLayer = true
         view.layoutSubtreeIfNeeded()
@@ -213,14 +216,13 @@ enum Motion {
         slideAnim.duration = pageSlideDuration
         slideAnim.timingFunction = landingTiming
 
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = pageSlideDuration
-            ctx.timingFunction = landingTiming
-            for (constraint, target) in animate { constraint.animator().constant = target }
-            panel.layer?.add(slideAnim, forKey: "drawer.slide")
-        } completionHandler: {
-            completion()
-        }
+        NSAnimationContext.runAnimationGroup(
+            { ctx in
+                ctx.duration = pageSlideDuration
+                ctx.timingFunction = landingTiming
+                for (constraint, target) in animate { constraint.animator().constant = target }
+                panel.layer?.add(slideAnim, forKey: "drawer.slide")
+            }, completionHandler: landing(completion))
     }
 
     // Reduce Motion asks for a fade in place of movement, so this one keeps fading where the others snap.
@@ -433,7 +435,7 @@ enum Motion {
 
     private static func run(completion: (() -> Void)?, _ add: () -> Void) {
         CATransaction.begin()
-        CATransaction.setCompletionBlock { completion?() }
+        CATransaction.setCompletionBlock(completion.map(landing))
         add()
         CATransaction.commit()
     }

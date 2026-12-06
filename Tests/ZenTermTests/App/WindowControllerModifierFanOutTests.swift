@@ -16,7 +16,6 @@ final class WindowControllerModifierFanOutTests: WindowTestCase {
         originalOverride = TerminalSurfaceFactory.makeOverride
         originalConfig = GeneralConfig.current
         GeneralConfig.setCurrentForTesting(GeneralConfig.builtIn)
-        Motion.isReduceMotionEnabled = { true }
         TerminalSurfaceFactory.makeOverride = { [weak self] in
             let surface = RecordingSurface()
             self?.made.append(surface)

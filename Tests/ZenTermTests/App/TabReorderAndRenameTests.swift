@@ -17,7 +17,6 @@ final class TabReorderAndRenameTests: WindowTestCase {
         originalOverride = TerminalSurfaceFactory.makeOverride
         originalConfig = GeneralConfig.current
         GeneralConfig.setCurrentForTesting(GeneralConfig.builtIn)
-        Motion.isReduceMotionEnabled = { true }
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-tabmove-\(UUID().uuidString)", isDirectory: true)

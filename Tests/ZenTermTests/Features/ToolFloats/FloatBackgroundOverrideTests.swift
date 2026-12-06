@@ -16,7 +16,6 @@ final class FloatBackgroundOverrideTests: WindowTestCase {
         try super.setUpWithError()
         originalConfig = GeneralConfig.current
         GeneralConfig.setCurrentForTesting(.builtIn)
-        Motion.isReduceMotionEnabled = { true }
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-float-bg-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

@@ -22,7 +22,6 @@ final class SSHHostRemovalTests: WindowTestCase {
         AppConfig.reload()
         originalSurface = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
-        Motion.isReduceMotionEnabled = { true }
         WindowController.isPresent = { _ in true }
         fake = FakeSSHWatchers()
         SSHConnection.watchersOverrideForTesting = fake.watchers
