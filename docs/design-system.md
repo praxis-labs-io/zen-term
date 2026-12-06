@@ -226,7 +226,7 @@ Animation goes through `Motion`. Its helpers check Reduce Motion themselves, exc
 | `crossfade` | A process chip swapping its mark when its program changes, find or scroll mode takes its header, or its link state changes; with `whenReduced`, a dissolve that stands in for movement |
 | `HostConnect` | The SSH host Connect screen's choreography: the emblem's rain and answer, the words after it, and the hand-off to the terminal |
 | `ease` | A hover fill or color change |
-| `loop` | A back-and-forth that repeats until `cancel`led, like the update progress bar's sweep |
+| `loop` | A back-and-forth that repeats until cancelled, like the update progress bar's sweep |
 | `stretch` | The selection pill sliding between tabs |
 | `slideFill` | A row list's current, focus or cursor fill sliding straight to the next row (`RowFillSlide`) |
 | `slideSwap` | Switching workspaces |

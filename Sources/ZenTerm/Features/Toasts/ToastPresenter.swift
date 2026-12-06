@@ -8,7 +8,6 @@ final class ToastPresenter {
     private let topConstraint: NSLayoutConstraint
     private let trailingConstraint: NSLayoutConstraint
 
-    // A blur radius describes the falloff, not the full extent of the painted shadow.
     private static let shadowRoom = FloatShadow.Tier.float.reach
     private static let shadowFall = shadowRoom - FloatShadow.Tier.float.offset.height
     // Defaults to yes, so a caller that cannot tell whether you are here keeps today's behavior.

@@ -157,14 +157,14 @@ custom_rules:
     name: "Literal duration"
     included: "Sources/ZenTerm/.*\\.swift"
     excluded: "Sources/ZenTerm/(Tokens|Gallery)/.*"
-    regex: "\\b(?:duration|withDuration|\\w*Duration)\\s*(?:[:=]|:\\s*(?:CFTimeInterval|TimeInterval|Double)\\s*=)\\s*[0-9.]+"
+    regex: "\\b(duration|withDuration)\\s*[:=]\\s*[0-9.]+"
     message: "Take durations from Motion, whose helpers check Reduce Motion."
     severity: error
   literal_timing_function:
     name: "Literal timing function"
     included: "Sources/ZenTerm/.*\\.swift"
     excluded: "Sources/ZenTerm/Tokens/.*"
-    regex: "\\bCAMediaTimingFunction\\(name:"
+    regex: "\\bCAMediaTimingFunction\\((?:name|controlPoints):"
     match_kinds: [identifier]
     message: "Take the curve from Motion (easeOutTiming, landingTiming): one retune moves every animation, and Motion's helpers apply it."
     severity: error

@@ -438,7 +438,6 @@ enum Motion {
         return CATransform3DTranslate(t, -cx, -cy, 0)
     }
 
-    // Loops a back-and-forth until cancelled; it does nothing under Reduce Motion.
     static func loop(_ layer: CALayer, keyPath: String, from start: CGFloat, to end: CGFloat) {
         guard !isReduceMotionEnabled(), !isRunning(on: layer, keyPath: keyPath) else { return }
         let sweep = CABasicAnimation(keyPath: keyPath)
