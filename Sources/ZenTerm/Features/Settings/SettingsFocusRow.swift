@@ -24,8 +24,12 @@ class SettingsFocusRow: ListRow {
         let key = KeyboardFocus.key(for: event)
         if KeyboardFocus.isOptionOnly(event) {
             switch key {
-            case .up where onMoveUp != nil: onMoveUp?(); return
-            case .down where onMoveDown != nil: onMoveDown?(); return
+            case .up where onMoveUp != nil:
+                onMoveUp?()
+                return
+            case .down where onMoveDown != nil:
+                onMoveDown?()
+                return
             default: break
             }
         }

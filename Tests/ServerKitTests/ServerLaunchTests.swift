@@ -28,8 +28,18 @@ final class ServerLaunchTests: XCTestCase {
         let connection = ServerConnection(endpoint: ServerEndpoint(executable: silentServer()))
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { connection.close() }
         let started = Date()
-        async let first: Error? = { do { try await connection.connect(); return nil } catch { return error } }()
-        async let second: Error? = { do { try await connection.connect(); return nil } catch { return error } }()
+        async let first: Error? = {
+            do {
+                try await connection.connect()
+                return nil
+            } catch { return error }
+        }()
+        async let second: Error? = {
+            do {
+                try await connection.connect()
+                return nil
+            } catch { return error }
+        }()
         let errors = await [first, second]
         XCTAssertEqual(errors.map { $0 as? ServerError }, [.closed, .closed])
         XCTAssertLessThan(Date().timeIntervalSince(started), 5, "close left an open waiting out the hello deadline")

@@ -172,9 +172,11 @@ final class IconButton: ControlView, ThemeReapplying {
             bg = restsFilled ? chrome.fill(.rest) : .clear
             tint = chrome.ink(.faint)
         } else if isActive {
-            bg = chrome.fill(.active); tint = chrome.ink(.normal)
+            bg = chrome.fill(.active)
+            tint = chrome.ink(.normal)
         } else if showsHover {
-            bg = chrome.fill(.hover); tint = chrome.ink(.normal)
+            bg = chrome.fill(.hover)
+            tint = chrome.ink(.normal)
         } else {
             bg = restsFilled ? chrome.fill(.rest) : .clear
             tint = chrome.ink(restInk)

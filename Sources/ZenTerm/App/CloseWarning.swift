@@ -4,7 +4,9 @@ enum CloseWarning {
     enum Subject: Equatable {
         case pane, drawer, float, tab, window
         case workspace(String)
-        case lastPane(running: Bool), lastTab(running: Bool), lastWorkspace(running: Bool)
+        case lastPane(running: Bool)
+        case lastTab(running: Bool)
+        case lastWorkspace(running: Bool)
         case login(host: String, closing: LoginTarget)
 
         var title: String {

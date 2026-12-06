@@ -7,7 +7,11 @@ final class SidebarController {
     private static var lastChoiceIsDocked = true
 
     private struct Entry {
-        enum Kind { case workspace, worktree(WorktreeOrigin), ghost }
+        enum Kind {
+            case workspace
+            case worktree(WorktreeOrigin)
+            case ghost
+        }
 
         let row: SidebarRowID
         let kind: Kind
@@ -228,17 +232,17 @@ final class SidebarController {
             panel: view, opening: isDocked,
             parkOffset: wasRevealed ? .zero : CGVector(dx: -SidebarView.width, dy: 0),
             animate: animate, in: root,
-            beforeSlide: { surfaces.forEach { $0.setSizeSyncSuspended(true) } }
-        ) { [weak self] in
-            surfaces.forEach { $0.setSizeSyncSuspended(false) }
-            guard let self, self.slideID == id else { return }
-            self.isSliding = false
-            self.view.layer?.transform = CATransform3DIdentity
-            self.stopFloating()
-            self.applyLeadWidth()
-            self.settle()
-            self.edgeReveal.rearmIfPointerRests()
-        }
+            beforeSlide: { surfaces.forEach { $0.setSizeSyncSuspended(true) } },
+            completion: { [weak self] in
+                surfaces.forEach { $0.setSizeSyncSuspended(false) }
+                guard let self, self.slideID == id else { return }
+                self.isSliding = false
+                self.view.layer?.transform = CATransform3DIdentity
+                self.stopFloating()
+                self.applyLeadWidth()
+                self.settle()
+                self.edgeReveal.rearmIfPointerRests()
+            })
     }
 
     // The fill, radius, edge and shadow would otherwise pop in one frame as the card lands against the window.

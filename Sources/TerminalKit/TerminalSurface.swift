@@ -61,7 +61,11 @@ public struct TerminalProgress {
 
 /// What a program says it is doing (OSC 7501), as it changes.
 public struct TerminalProgramStatus: Equatable {
-    public enum State: Equatable { case idle, working, done, blocked(Need?), failed }
+    public enum State: Equatable {
+        case idle, working, done
+        case blocked(Need?)
+        case failed
+    }
     public enum Need: Equatable { case permission, question, auth }
     public var state: State
     /// A stable program name such as `claude-code`, for matching, not display.
@@ -273,26 +277,26 @@ public protocol TerminalSurfaceDelegate: AnyObject {
 }
 
 /// Default no-ops, so a consumer implements only the events it needs.
-public extension TerminalSurfaceDelegate {
-    func surface(_ s: TerminalSurface, titleDidChange title: String) {}
-    func surface(_ s: TerminalSurface, cwdDidChange url: URL) {}
-    func surfaceDidRingBell(_ s: TerminalSurface) {}
-    func surface(_ s: TerminalSurface, didPostNotification n: TerminalNotification) {}
-    func surface(_ s: TerminalSurface, progressDidChange p: TerminalProgress?) {}
-    func surface(_ s: TerminalSurface, programStatusDidChange status: TerminalProgramStatus?) {}
-    func surface(_ s: TerminalSurface, commandDidFinish result: TerminalCommandResult) {}
-    func surface(_ s: TerminalSurface, backgroundDidChange color: TerminalColor) {}
-    func surfaceDidExit(_ s: TerminalSurface, code: Int32?) {}
-    func surface(_ s: TerminalSurface, hoveredLinkDidChange url: String?) {}
-    func surfaceWantsFocus(_ s: TerminalSurface) {}
-    func surfaceDidFailToStart(_ s: TerminalSurface) {}
-    func surface(_ s: TerminalSurface, scrollPositionDidChange position: TerminalScrollPosition) {}
-    func surface(_ s: TerminalSurface, searchTotalDidChange total: Int?) {}
-    func surface(_ s: TerminalSurface, searchSelectionDidChange index: Int?, start: TerminalGridMark?) {}
-    func surfaceSelectionDidChange(_ s: TerminalSurface) {}
-    func surfaceDidEndSearch(_ s: TerminalSurface) {}
-    func surface(_ s: TerminalSurface, wantsSearchWithNeedle needle: String) {}
-    func surface(_ s: TerminalSurface, linkStateDidChange state: TerminalLinkState) {}
+extension TerminalSurfaceDelegate {
+    public func surface(_ s: TerminalSurface, titleDidChange title: String) {}
+    public func surface(_ s: TerminalSurface, cwdDidChange url: URL) {}
+    public func surfaceDidRingBell(_ s: TerminalSurface) {}
+    public func surface(_ s: TerminalSurface, didPostNotification n: TerminalNotification) {}
+    public func surface(_ s: TerminalSurface, progressDidChange p: TerminalProgress?) {}
+    public func surface(_ s: TerminalSurface, programStatusDidChange status: TerminalProgramStatus?) {}
+    public func surface(_ s: TerminalSurface, commandDidFinish result: TerminalCommandResult) {}
+    public func surface(_ s: TerminalSurface, backgroundDidChange color: TerminalColor) {}
+    public func surfaceDidExit(_ s: TerminalSurface, code: Int32?) {}
+    public func surface(_ s: TerminalSurface, hoveredLinkDidChange url: String?) {}
+    public func surfaceWantsFocus(_ s: TerminalSurface) {}
+    public func surfaceDidFailToStart(_ s: TerminalSurface) {}
+    public func surface(_ s: TerminalSurface, scrollPositionDidChange position: TerminalScrollPosition) {}
+    public func surface(_ s: TerminalSurface, searchTotalDidChange total: Int?) {}
+    public func surface(_ s: TerminalSurface, searchSelectionDidChange index: Int?, start: TerminalGridMark?) {}
+    public func surfaceSelectionDidChange(_ s: TerminalSurface) {}
+    public func surfaceDidEndSearch(_ s: TerminalSurface) {}
+    public func surface(_ s: TerminalSurface, wantsSearchWithNeedle needle: String) {}
+    public func surface(_ s: TerminalSurface, linkStateDidChange state: TerminalLinkState) {}
 }
 
 public protocol TerminalSurface: AnyObject {
@@ -403,42 +407,42 @@ public protocol TerminalSurface: AnyObject {
     func modifiersDidChange(_ event: NSEvent)
 }
 
-public extension TerminalSurface {
-    func setFocused(_ focused: Bool) {}
+extension TerminalSurface {
+    public func setFocused(_ focused: Bool) {}
 
-    func disposition(of key: TerminalKey) -> ChordDisposition { .ignores }
+    public func disposition(of key: TerminalKey) -> ChordDisposition { .ignores }
 
-    var currentDirectory: URL? { nil }
+    public var currentDirectory: URL? { nil }
 
-    var isBusy: Bool { false }
+    public var isBusy: Bool { false }
 
-    var foregroundProcessGroupID: pid_t? { nil }
+    public var foregroundProcessGroupID: pid_t? { nil }
 
-    var backgroundOverride: TerminalColor? { nil }
+    public var backgroundOverride: TerminalColor? { nil }
 
-    var linkState: TerminalLinkState { .connected }
+    public var linkState: TerminalLinkState { .connected }
 
-    var cellMetrics: TerminalCellMetrics? { nil }
+    public var cellMetrics: TerminalCellMetrics? { nil }
 
-    var grid: TerminalGrid? { nil }
+    public var grid: TerminalGrid? { nil }
 
-    func text(viewportRow row: Int) -> String? { nil }
+    public func text(viewportRow row: Int) -> String? { nil }
 
-    var activeScreenText: String? { nil }
+    public var activeScreenText: String? { nil }
 
-    func search(_ needle: String) {}
-    func stepSearch(_ step: TerminalSearchStep) {}
-    func endSearch() {}
+    public func search(_ needle: String) {}
+    public func stepSearch(_ step: TerminalSearchStep) {}
+    public func endSearch() {}
 
-    func applyAppearance(theme: TerminalTheme, behavior: TerminalBehavior) {}
+    public func applyAppearance(theme: TerminalTheme, behavior: TerminalBehavior) {}
 
-    func setFontSize(_ points: CGFloat) {}
+    public func setFontSize(_ points: CGFloat) {}
 
-    func setSizeSyncSuspended(_ suspended: Bool) {}
+    public func setSizeSyncSuspended(_ suspended: Bool) {}
 
-    func clearScreen() {}
-    func selectAll() {}
-    func writeScreenToFile(_ disposition: ScreenFileDisposition) {}
+    public func clearScreen() {}
+    public func selectAll() {}
+    public func writeScreenToFile(_ disposition: ScreenFileDisposition) {}
 
-    func modifiersDidChange(_ event: NSEvent) {}
+    public func modifiersDidChange(_ event: NSEvent) {}
 }
