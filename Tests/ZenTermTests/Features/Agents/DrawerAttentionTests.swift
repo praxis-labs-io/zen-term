@@ -23,8 +23,7 @@ final class DrawerAttentionTests: WindowTestCase {
             self?.spawned.append(surface)
             return surface
         }
-        var config = GeneralConfig.builtInWithStickyCards
-        GeneralConfig.setCurrentForTesting(config)
+        GeneralConfig.setCurrentForTesting(GeneralConfig.builtInWithStickyCards)
     }
 
     override func tearDownWithError() throws {

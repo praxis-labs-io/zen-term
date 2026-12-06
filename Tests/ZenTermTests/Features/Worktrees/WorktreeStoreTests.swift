@@ -480,10 +480,10 @@ final class WorktreeStoreTests: XCTestCase {
     func test_create_leavesABranchItDidNotCreateAlone() throws {
         var theirCommit = ""
         WorktreeStore.beforeClaimingForTesting = { repo in
-            try? GitFixture.run(["branch", "raced"], in: repo)
+            _ = try? GitFixture.run(["branch", "raced"], in: repo)
             let commit = try? GitFixture.run(
                 ["commit-tree", "-m", "their work", "-p", "HEAD", "HEAD^{tree}"], in: repo)
-            try? GitFixture.run(["update-ref", "refs/heads/raced", commit ?? ""], in: repo)
+            _ = try? GitFixture.run(["update-ref", "refs/heads/raced", commit ?? ""], in: repo)
             theirCommit = (try? GitFixture.run(["rev-parse", "raced"], in: repo)) ?? ""
         }
 
@@ -495,7 +495,7 @@ final class WorktreeStoreTests: XCTestCase {
 
     func test_create_leavesABranchRacedOntoTheSameBaseAlone() throws {
         WorktreeStore.beforeClaimingForTesting = { repo in
-            try? GitFixture.run(["branch", "raced", "origin/main"], in: repo)
+            _ = try? GitFixture.run(["branch", "raced", "origin/main"], in: repo)
         }
 
         XCTAssertThrowsError(try WorktreeStore.create(branch: "raced", in: repo)) { error in

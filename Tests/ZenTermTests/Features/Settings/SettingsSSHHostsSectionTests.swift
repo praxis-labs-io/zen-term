@@ -329,6 +329,7 @@ final class SettingsSSHHostsSectionTests: WindowTestCase {
         descendants(of: view).compactMap { $0 as? SSHHostRow }
     }
 
+    @discardableResult
     private func click(_ view: NSView, in c: WindowController) throws -> NSView {
         let content = try XCTUnwrap(c.window.contentView)
         let point = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
@@ -376,7 +377,7 @@ final class SettingsSSHHostsSectionTests: WindowTestCase {
             let boxes = descendants(of: overlay).compactMap { $0 as? FieldBox }
             XCTAssertEqual(boxes.map(\.text), ["devbox", "Build box"])
 
-            overlay.performKeyEquivalent(with: escape())
+            _ = overlay.performKeyEquivalent(with: escape())
             waitUntil(form(in: content) == nil && !captions(in: content).isEmpty, "Settings to come back")
             content.layoutSubtreeIfNeeded()
             let deploy = try XCTUnwrap(rowCaption(rows(in: content)[1]))

@@ -42,6 +42,7 @@ final class ControlPaneRunTests: WindowTestCase {
         try super.tearDownWithError()
     }
 
+    @discardableResult
     private func makeWindow(firstTaskWindow: TimeInterval = 5) -> WindowController {
         let c = WindowController(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
