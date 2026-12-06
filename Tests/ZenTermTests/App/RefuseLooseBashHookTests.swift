@@ -48,7 +48,10 @@ final class RefuseLooseBashHookTests: XCTestCase {
             [
                 "pkill -f Products/Debug/ZenTerm", "killall ZenTerm", "pkill -9 -f ZenTermTests",
                 "kill $(pgrep -f ZenTerm)", "pgrep -f ZenTerm | xargs kill", "cd x && pkill -f 'Debug/ZenTerm'",
-                "kill `pgrep ZenTerm`", "bash -c 'pkill -f ZenTerm'",
+                "kill `pgrep ZenTerm`", "bash -c 'pkill -f ZenTerm'", #"kill "$(pgrep -f ZenTerm)""#,
+                "pgrep -f ZenTerm | xargs -r kill", "sudo -n pkill -f ZenTerm", #"bash -lc "pkill -f ZenTerm""#,
+                #"eval "pkill -f ZenTerm""#, #"pkill -f 'ZenTerm|\.build/.*/ZenTerm$'"#, "pkill -f Products/Debug",
+                "pkill -f xctest",
             ],
             naming: ["zt-drive.sh quit", #"pgrep -f '\.build/.*/ZenTerm$'"#])
     }
@@ -58,6 +61,7 @@ final class RefuseLooseBashHookTests: XCTestCase {
             [
                 "git commit --no-verify -m x", "git commit -n -m x", "git commit -anm x", "git -C /tmp/w commit -n",
                 "git commit -m x --no-ver", "git status && git commit -n", "bash -c 'git commit -n'",
+                "git -c core.hooksPath=/dev/null commit -m x",
             ],
             naming: ["bin/lint"])
     }
@@ -66,6 +70,7 @@ final class RefuseLooseBashHookTests: XCTestCase {
         try assertPasses([
             "kill 1234", "kill -9 1234", "pkill -f '\\.build/.*/ZenTerm$'", "pgrep -f ZenTerm",
             "kill $(pgrep -f '\\.build/.*/ZenTerm$')", "pkill node",
+            #"kill "$(pgrep -f '\.build/.*/ZenTerm$')""#,
         ])
     }
 
@@ -73,6 +78,8 @@ final class RefuseLooseBashHookTests: XCTestCase {
         try assertPasses([
             "git commit -m 'Add x'", "git commit -am 'fix -n thing'", "git commit -m 'use --no-verify'",
             "git commit -m n", "git log -n 3", "git commit --amend --no-edit",
+            "git log --grep commit -n 3", "git -c user.name=x commit -m y",
+            "cat <<'EOF' > f\ngit commit -n\npkill ZenTerm\nEOF",
             "git commit -m \"$(cat <<'EOF'\nmessage with -n\nEOF\n)\"",
         ])
     }
