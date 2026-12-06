@@ -12,6 +12,10 @@ concurrency:
   group: build-caches-${{ github.ref }}
   cancel-in-progress: true
 
+# The same Xcode as ci.yml, so the artifacts it caches are the ones CI would build.
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.0.app
+
 jobs:
   pr-base:
     name: Find PRs Into Branch
@@ -35,7 +39,7 @@ jobs:
     needs: pr-base
     if: needs.pr-base.outputs.targeted == 'true'
     # The same runner image as ci.yml, so the cache keys' runner.os and the built artifacts match.
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
 
