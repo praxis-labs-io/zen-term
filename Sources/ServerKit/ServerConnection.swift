@@ -32,7 +32,7 @@ public final class ServerConnection: @unchecked Sendable {
     private var isClosed = false
     private var isStopping = false
     private var linkEndWaiters: [CheckedContinuation<Bool, Never>] = []
-    private let executableOf: @Sendable (Int32) -> String?
+    private let executableOf: @Sendable (Int32) -> RunningExecutable
     private var command: Process?
     // The three below are touched only on `opens`.
     private var hasCheckedSkew = false
@@ -46,7 +46,7 @@ public final class ServerConnection: @unchecked Sendable {
 
     init(
         endpoint: ServerEndpoint, generation: UInt32, reconnectDelays: [TimeInterval] = [0.1, 0.25, 0.5, 1, 2, 5],
-        executableOf: @escaping @Sendable (Int32) -> String? = { ServerSkew.executable(of: $0) }
+        executableOf: @escaping @Sendable (Int32) -> RunningExecutable = { RunningExecutable(of: $0) }
     ) {
         self.endpoint = endpoint
         self.generation = generation

@@ -1298,17 +1298,19 @@ terminals, never the protocol.
   server when none runs.
 - **A launch restarts a server that is not the bundled one.** `ServerConnection.connect`
   first runs `hc server status` and compares the running core with `ServerEndpoint.executable`:
-  its version against `hc --version`, and its executable path, which `proc_pidpath` gives for
-  the core's pid, against the bundled file. The server reports no build id, and two app
-  releases can bundle one server version, so the path is what tells an updated app's server
-  from the one still running out of the replaced bundle. On a difference it runs
+  its version against `hc --version`, and the file it runs against the bundled file, by device
+  and inode. `RunningExecutable` reads the core's file from its lowest file-backed memory
+  region (`proc_pidinfo`), because `proc_pidpath` names whatever file is at the path now. The
+  server reports no build id, and two app releases can bundle one server version, so the file
+  is what tells an updated app's server from the one still running the replaced binary, at
+  another path or the same one. A file rewritten in place keeps its inode and reads as
+  unchanged. On a difference it runs
   `hc server restart`, which starts a core from the bundled executable while each holder
   keeps its programs running. A hello refused with `unsupported_generation` restarts the same
   way and connects again, but only before the connection's first link: later, another app's
   launch moved the server, and restarting back would end that app's panes. One connection
-  restarts at most once, so a core whose path cannot
-  be read costs one restart per launch. A file renamed over the running executable's own path
-  reads as unchanged. Two app copies at different paths that share a session restart its core
+  restarts at most once, so a core whose file cannot
+  be read costs one restart per launch. Two app copies at different paths that share a session restart its core
   on each one's launch. A reconnect never restarts.
 - **Local panes start through it, SSH host panes and tool floats never do.**
   `WindowController.surfaceStart` hands shells, workspace programs, drawers, pane floats and

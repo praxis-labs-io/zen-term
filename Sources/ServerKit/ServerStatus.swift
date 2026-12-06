@@ -30,7 +30,10 @@ extension ServerStatus {
             switch comparison {
             case .success(nil): "the bundled server"
             case .success(.version(_, let bundled)): "not the bundled server, which is version \(bundled)"
-            case .success(.executable(_, let bundled)): "not the bundled server at \(bundled)"
+            case .success(.executable(let running, let bundled)):
+                running == bundled
+                    ? "the file an install replaced there, not the bundled server"
+                    : "not the bundled server at \(bundled)"
             case .failure(let error): "not compared with the bundled server: \(error.localizedDescription)"
             }
         let holderLines = holders.map { holder in

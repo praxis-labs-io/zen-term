@@ -60,24 +60,25 @@ public struct ServerEndpoint: Sendable, Equatable {
 
     /// Why `status`'s core is not the server this executable starts, or nil when it is. Blocks the calling thread.
     /// Throws what `bundledVersion` throws.
-    public func skew(of status: ServerStatus, executableOf: (Int32) -> String? = ServerSkew.executable(of:)) throws
-        -> ServerSkew?
-    {
+    public func skew(
+        of status: ServerStatus, executableOf: (Int32) -> RunningExecutable = RunningExecutable.init(of:)
+    ) throws -> ServerSkew? {
         ServerSkew.between(
             status, bundledVersion: try bundledVersion(), bundledExecutable: executable, executableOf: executableOf)
     }
 
     /// What a diagnostics export says about the session's server: `ServerStatus.report`, or why it gave none.
     /// Starts the server when none runs, so a core up for 0 s was not running before. Blocks the calling thread.
-    public func statusReport(executableOf: (Int32) -> String? = ServerSkew.executable(of:)) -> String {
+    public func statusReport(executableOf: (Int32) -> RunningExecutable = RunningExecutable.init(of:)) -> String {
         let status: ServerStatus
         do {
             status = try self.status()
         } catch {
             return "- Server: not reachable: \(error.localizedDescription)"
         }
-        let comparison = Result { try skew(of: status, executableOf: executableOf) }
-        return status.report(comparison: comparison, executable: executableOf(status.pid))
+        let running = executableOf(status.pid)
+        let comparison = Result { try skew(of: status, executableOf: { _ in running }) }
+        return status.report(comparison: comparison, executable: running.path)
     }
 
     private static func decodeStatus(_ printed: Data, command: String) throws -> ServerStatus {
