@@ -10,6 +10,8 @@ enum GitRepoStatus {
 
     private static var cache: [URL: Status] = [:]
     private static var listings: [URL: WorktreeListing] = [:]
+    // Probes run four at a time, so an older one can answer after the probe or removal that superseded it.
+    private static var listingProbes: [URL: Int] = [:]
 
     /// Per caller, because two windows' pickers share the queue and a global cancel drops the other's answers.
     final class RefreshToken {
@@ -32,8 +34,14 @@ enum GitRepoStatus {
 
     static func worktrees(_ dir: URL) -> WorktreeListing? { listings[dir.standardizedFileURL] }
 
-    static func rememberWorktrees(_ listing: WorktreeListing, for dir: URL) {
-        listings[dir.standardizedFileURL] = listing
+    static func forgetWorktree(at path: URL) {
+        let target = path.standardizedFileURL
+        for (dir, listing) in listings {
+            listings[dir] = WorktreeListing(
+                commonDir: listing.commonDir,
+                worktrees: listing.worktrees.filter { $0.path.standardizedFileURL != target })
+            listingProbes[dir, default: 0] += 1
+        }
     }
 
     static func refresh(_ dirs: [URL], completion: @escaping () -> Void) {
@@ -91,12 +99,14 @@ enum GitRepoStatus {
     ) -> RefreshToken {
         let token = RefreshToken()
         for dir in dirs.map(\.standardizedFileURL) {
+            listingProbes[dir, default: 0] += 1
+            let asked = listingProbes[dir]
             let probe = BlockOperation {
                 let commonDir = WorktreeStore.commonDir(of: dir)
                 let worktrees = (try? WorktreeStore.list(in: dir, pruning: false)) ?? []
                 DispatchQueue.main.async {
                     let listing = WorktreeListing(commonDir: commonDir, worktrees: worktrees)
-                    listings[dir] = listing
+                    if listingProbes[dir] == asked { listings[dir] = listing }
                     guard !token.isCancelled else { return }
                     completion(dir, listing)
                 }
@@ -146,9 +156,14 @@ enum GitRepoStatus {
     }
 
     #if DEBUG
+        static func setWorktreesForTesting(_ listing: WorktreeListing, for dir: URL) {
+            listings[dir.standardizedFileURL] = listing
+        }
+
         static func resetForTesting() {
             cache = [:]
             listings = [:]
+            listingProbes = [:]
         }
     #endif
 }

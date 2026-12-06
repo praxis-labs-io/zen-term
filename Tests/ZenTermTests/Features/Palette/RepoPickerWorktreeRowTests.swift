@@ -162,7 +162,7 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
     func test_aListingSeenBefore_showsItsWorktreesBeforeTheNextProbeAnswers() {
         let repo = path("alpha")
-        GitRepoStatus.rememberWorktrees(listing(repo, "one", "two"), for: repo)
+        GitRepoStatus.setWorktreesForTesting(listing(repo, "one", "two"), for: repo)
 
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
 

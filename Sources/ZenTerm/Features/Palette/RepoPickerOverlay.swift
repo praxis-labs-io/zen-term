@@ -441,7 +441,6 @@ final class RepoPickerOverlay: PaletteOverlay {
             listings[workspace] = WorktreeListing(
                 commonDir: listing.commonDir,
                 worktrees: listing.worktrees.filter { $0.path.standardizedFileURL != target })
-            listings[workspace].map { GitRepoStatus.rememberWorktrees($0, for: workspace) }
         }
         worktreeOwners = Self.owners(among: entries, listings: listings)
         refreshRemovalState()
