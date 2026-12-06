@@ -1,6 +1,7 @@
 import CoreGraphics
 import TerminalKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ZenTerm
 

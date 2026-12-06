@@ -1,7 +1,7 @@
 import XCTest
 
 extension XCTestCase {
-    func waitUntil(
+    public func waitUntil(
         _ condition: @autoclosure () -> Bool, _ description: String, timeout: TimeInterval = 2,
         file: StaticString = #filePath, line: UInt = #line
     ) {

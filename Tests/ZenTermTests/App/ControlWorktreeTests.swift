@@ -4,6 +4,7 @@ import ControlProtocol
 import ServerTestSupport
 import TerminalKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ZenTerm
 

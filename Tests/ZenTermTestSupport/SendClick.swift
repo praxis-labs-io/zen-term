@@ -3,7 +3,7 @@ import XCTest
 
 // A row chooses on the release, and only when the release lands inside it. `point` is in window coordinates.
 @MainActor
-func sendClick(to view: NSView, at point: NSPoint? = nil, flags: NSEvent.ModifierFlags = []) throws {
+public func sendClick(to view: NSView, at point: NSPoint? = nil, flags: NSEvent.ModifierFlags = []) throws {
     let location = point ?? view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
     for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
         let event = try XCTUnwrap(

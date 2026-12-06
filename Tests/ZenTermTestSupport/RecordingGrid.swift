@@ -1,14 +1,14 @@
 import TerminalKit
 
 // `RecordingSurface`'s scrollback and rows as a grid, with a viewport and cursor a test can move and marks that follow dropped rows.
-final class RecordingGrid: TerminalGrid {
+public final class RecordingGrid: TerminalGrid {
     private unowned let surface: RecordingSurface
-    private(set) var liveMarks = 0
+    public private(set) var liveMarks = 0
 
-    var wrappingRows: Set<Int> = []
-    var widthBeforeResize: Int?
+    public var wrappingRows: Set<Int> = []
+    public var widthBeforeResize: Int?
 
-    init(surface: RecordingSurface) {
+    public init(surface: RecordingSurface) {
         self.surface = surface
     }
 
@@ -19,14 +19,14 @@ final class RecordingGrid: TerminalGrid {
     private var movedViewportTop: Int?
     private var placedCursor: TerminalGridPoint?
 
-    var rowCount: Int { lines.count }
+    public var rowCount: Int { lines.count }
 
-    var viewportTop: Int {
+    public var viewportTop: Int {
         get { movedViewportTop ?? surface.scrollback.count }
         set { movedViewportTop = newValue }
     }
 
-    var cursorPoint: TerminalGridPoint? {
+    public var cursorPoint: TerminalGridPoint? {
         get {
             if let placedCursor { return placedCursor }
             let written = lines.lastIndex { !$0.isEmpty }.map { $0 + 1 } ?? 0
@@ -35,17 +35,17 @@ final class RecordingGrid: TerminalGrid {
         set { placedCursor = newValue }
     }
 
-    var screenTop: Int { surface.scrollback.count }
+    public var screenTop: Int { surface.scrollback.count }
 
-    var showsAlternateScreen = false
+    public var showsAlternateScreen = false
 
-    var primaryCursor: TerminalGridPoint?
+    public var primaryCursor: TerminalGridPoint?
 
-    var droppedRows = 0
+    public var droppedRows = 0
 
-    private(set) var selectionBounds: ClosedRange<TerminalGridPoint>?
+    public private(set) var selectionBounds: ClosedRange<TerminalGridPoint>?
 
-    func row(_ index: Int) -> TerminalGridRow? {
+    public func row(_ index: Int) -> TerminalGridRow? {
         let lines = lines
         guard !surface.screenIsUnreadable, lines.indices.contains(index) else { return nil }
         var cells: [TerminalGridCell] = []
@@ -64,7 +64,7 @@ final class RecordingGrid: TerminalGrid {
             prompt: .none)
     }
 
-    func text(from start: TerminalGridPoint, to end: TerminalGridPoint) -> String? {
+    public func text(from start: TerminalGridPoint, to end: TerminalGridPoint) -> String? {
         let first = min(start, end)
         let last = max(start, end)
         var text = ""
@@ -81,7 +81,7 @@ final class RecordingGrid: TerminalGrid {
         return text
     }
 
-    func mark(_ point: TerminalGridPoint) -> TerminalGridMark? {
+    public func mark(_ point: TerminalGridPoint) -> TerminalGridMark? {
         guard lines.indices.contains(point.row), point.column < columns else { return nil }
         liveMarks += 1
         let droppedAtMark = droppedRows
@@ -92,7 +92,7 @@ final class RecordingGrid: TerminalGrid {
             }, release: { [weak self] in self?.liveMarks -= 1 })
     }
 
-    func markPrimaryCursor() -> TerminalGridMark? { primaryCursor.flatMap(mark) }
+    public func markPrimaryCursor() -> TerminalGridMark? { primaryCursor.flatMap(mark) }
 
-    func setSelection(_ range: ClosedRange<TerminalGridPoint>?) { selectionBounds = range }
+    public func setSelection(_ range: ClosedRange<TerminalGridPoint>?) { selectionBounds = range }
 }
