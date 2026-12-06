@@ -9,6 +9,7 @@ struct UnixSocketTimeoutTests {
         defer { close(pair[0]) }
         UnixSocket.setTimeout(SO_RCVTIMEO, to: timeout, on: pair[0])
         let peer = pair[1]
+        UnixSocket.disableSigpipe(on: peer)
         DispatchQueue.global().asyncAfter(deadline: .now() + 2) {
             _ = write(peer, "x", 1)
             close(peer)

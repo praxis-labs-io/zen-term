@@ -294,7 +294,7 @@ final class DrawerAttentionTests: WindowTestCase {
         XCTAssertEqual(toastViews(c).count, 1, "precondition: it was raised at all")
 
         let pastTheDuration = expectation(description: "main ran past where an armed countdown would fire")
-        DispatchQueue.main.asyncAfter(deadline: .now() + config.toastDuration) { pastTheDuration.fulfill() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2 * config.toastDuration) { pastTheDuration.fulfill() }
         wait(for: [pastTheDuration], timeout: 2)
         landings.land()
 

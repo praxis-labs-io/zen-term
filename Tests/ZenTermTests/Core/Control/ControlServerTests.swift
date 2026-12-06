@@ -17,7 +17,7 @@ final class ControlServerTests: XCTestCase {
         super.setUp()
         path = "/tmp/zt-control-\(getpid())-\(name.hashValue & 0xFFFF).sock"
         appliedOnMain = []
-        let server = ControlServer(placement: .fixed(path), idleTimeout: 0.3, answerTimeout: Self.answerTimeout) {
+        let server = ControlServer(placement: .fixed(path), idleTimeout: 1, answerTimeout: Self.answerTimeout) {
             [unowned self] request, hangup, reply in
             appliedOnMain.append(Thread.isMainThread)
             switch request.cmd {

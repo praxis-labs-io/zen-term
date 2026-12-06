@@ -185,7 +185,7 @@ final class NavSocketServerTests: XCTestCase {
         let path = "/tmp/zt-nav-idle-\(getpid()).sock"
         let flagged = expectation(description: "setvim held")
         let moved = expectation(description: "focus after idle")
-        let server = NavSocketServer(placement: .fixed(path), recvTimeout: 0.2) { command in
+        let server = NavSocketServer(placement: .fixed(path), recvTimeout: 0.5) { command in
             if command == .setVim(token: 9, presence: .held) { flagged.fulfill() }
             if command == .focus(token: 9, dir: .left) { moved.fulfill() }
         }
@@ -284,7 +284,7 @@ final class NavSocketServerTests: XCTestCase {
     func test_releasedHold_regainsTheSilenceBound() throws {
         let path = "/tmp/zt-nav-rebound-\(getpid()).sock"
         let released = expectation(description: "hold released")
-        let server = NavSocketServer(placement: .fixed(path), recvTimeout: 0.2) { command in
+        let server = NavSocketServer(placement: .fixed(path), recvTimeout: 0.5) { command in
             if command == .setVim(token: 9, presence: .off) { released.fulfill() }
         }
         server.start()

@@ -109,7 +109,7 @@ extension ShellSessionTests {
             if calls == 1 { done.fulfill() }
         }
         let pastTheTimeout = expectation(description: "main ran past the drain's timeout")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { pastTheTimeout.fulfill() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { pastTheTimeout.fulfill() }
         wait(for: [done, pastTheTimeout], timeout: 2.0)
         XCTAssertEqual(calls, 1, "drain must reply exactly once")
     }
