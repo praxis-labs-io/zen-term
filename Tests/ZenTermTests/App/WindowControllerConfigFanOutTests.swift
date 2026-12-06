@@ -161,7 +161,6 @@ final class WindowControllerConfigFanOutTests: WindowTestCase {
         }
         XCTAssertEqual(mountedToasts().count, 1, "expected the problem notice mounted")
 
-        Motion.isReduceMotionEnabled = { true }
         controller.dismissConfigDiagnosticsToast()
         let settled = expectation(description: "dismissal settled")
         OperationQueue.main.addOperation { settled.fulfill() }
@@ -196,7 +195,6 @@ final class WindowControllerConfigFanOutTests: WindowTestCase {
         secondController = second
         first.mountAndStart()
         second.mountAndStart()
-        Motion.isReduceMotionEnabled = { true }
 
         let windows = [first, second]
         XCTAssertTrue(
@@ -222,7 +220,6 @@ final class WindowControllerConfigFanOutTests: WindowTestCase {
         let first = makeWindow()
         controller = first
         first.mountAndStart()
-        Motion.isReduceMotionEnabled = { true }
 
         XCTAssertTrue(
             WindowController.deliverConfigDiagnosticsNotice(

@@ -11,7 +11,6 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
     override func setUp() {
         super.setUp()
-        Motion.isReduceMotionEnabled = { true }
         worktreeRoot = tempDirPath().standardizedFileURL
         repoRoot = tempDirPath().standardizedFileURL
         WorktreeStore.rootOverrideForTesting = worktreeRoot

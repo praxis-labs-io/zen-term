@@ -16,7 +16,6 @@ final class SSHHostChordTests: WindowTestCase {
         try super.setUpWithError()
         originalOverride = TerminalSurfaceFactory.makeOverride
         originalConfig = GeneralConfig.current
-        Motion.isReduceMotionEnabled = { true }
         SidebarController.resetLastChoiceForTesting()
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
         WindowController.isPresent = { _ in true }

@@ -16,7 +16,6 @@ final class FindFieldInteractionTests: WindowTestCase {
         originalOverride = TerminalSurfaceFactory.makeOverride
         originalConfig = GeneralConfig.current
         GeneralConfig.setCurrentForTesting(.builtIn)
-        Motion.isReduceMotionEnabled = { true }
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-find-\(UUID().uuidString)", isDirectory: true)

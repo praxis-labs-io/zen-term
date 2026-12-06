@@ -186,7 +186,6 @@ final class PaletteInteractionTests: WindowTestCase {
     }
 
     func test_commandPalette_thePointerMovesTheCursor_andTheArrowContinuesFromIt() throws {
-        Motion.isReduceMotionEnabled = { true }
         var ran: KeyInterceptor.ReservedChord?
         let overlay = makeCommandPalette(onRun: { ran = $0 })
         let window = mount(overlay)

@@ -8,7 +8,6 @@ final class SettingsFocusRowTests: WindowTestCase {
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        Motion.isReduceMotionEnabled = { true }
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 420, height: 120),
             styleMask: [.titled], backing: .buffered, defer: false)

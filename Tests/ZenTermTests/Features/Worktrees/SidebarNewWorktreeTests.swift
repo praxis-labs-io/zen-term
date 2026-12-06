@@ -18,7 +18,6 @@ final class SidebarNewWorktreeTests: WindowTestCase {
         try super.setUpWithError()
         originalOverride = TerminalSurfaceFactory.makeOverride
         originalConfig = GeneralConfig.current
-        Motion.isReduceMotionEnabled = { true }
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
         GeneralConfig.setCurrentForTesting(.builtIn)
         tempRoot = FileManager.default.temporaryDirectory

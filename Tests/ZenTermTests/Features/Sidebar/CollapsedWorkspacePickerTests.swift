@@ -17,7 +17,6 @@ final class CollapsedWorkspacePickerTests: WindowTestCase {
         try super.setUpWithError()
         originalConfig = GeneralConfig.current
         GeneralConfig.setCurrentForTesting(.builtIn)
-        Motion.isReduceMotionEnabled = { true }
         WindowController.isPresent = { _ in true }
         SidebarController.resetLastChoiceForTesting()
         originalOverride = TerminalSurfaceFactory.makeOverride
