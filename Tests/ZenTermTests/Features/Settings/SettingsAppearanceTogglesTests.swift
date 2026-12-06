@@ -52,6 +52,7 @@ final class SettingsAppearanceTogglesTests: WindowTestCase {
     }
 
     func test_reduceMotion_unset_followsTheSystem() throws {
+        XCTAssertTrue(Motion.isReduceMotionEnabled(), "premise: WindowTestCase pins the system reader on")
 
         XCTAssertTrue(try mountToggle("reduce-motion").isOn)
     }

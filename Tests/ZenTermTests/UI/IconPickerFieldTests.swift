@@ -4,7 +4,6 @@ import XCTest
 @testable import ZenTerm
 
 final class IconPickerFieldTests: WindowTestCase {
-
     func test_removingHostFromWindow_closesOpenGrid() {
         let field = IconPickerField(selected: "hammer")
         field.translatesAutoresizingMaskIntoConstraints = true
