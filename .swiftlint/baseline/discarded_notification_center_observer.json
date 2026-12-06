@@ -35,7 +35,7 @@
    "location": {
     "character": 9,
     "file": "Sources/ZenTerm/App/AppDelegate.swift",
-    "line": 183
+    "line": 185
    },
    "reason": "When registering for a notification using a block, the opaque observer that is returned should be stored so it can be removed later",
    "ruleDescription": "When registering for a notification using a block, the opaque observer that is returned should be stored so it can be removed later",

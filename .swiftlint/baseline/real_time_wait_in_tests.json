@@ -110,7 +110,7 @@
    "location": {
     "character": 17,
     "file": "Tests/TerminalKitTests/ShellSessionTests.swift",
-    "line": 48
+    "line": 50
    },
    "reason": "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam.",
    "ruleDescription": "",
@@ -125,7 +125,7 @@
    "location": {
     "character": 9,
     "file": "Tests/TerminalKitTests/ShellSessionTests.swift",
-    "line": 58
+    "line": 60
    },
    "reason": "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam.",
    "ruleDescription": "",
@@ -140,7 +140,7 @@
    "location": {
     "character": 9,
     "file": "Tests/TerminalKitTests/ShellSessionTests.swift",
-    "line": 75
+    "line": 77
    },
    "reason": "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam.",
    "ruleDescription": "",
@@ -155,7 +155,7 @@
    "location": {
     "character": 9,
     "file": "Tests/TerminalKitTests/ShellSessionTests.swift",
-    "line": 89
+    "line": 91
    },
    "reason": "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam.",
    "ruleDescription": "",
@@ -170,7 +170,7 @@
    "location": {
     "character": 9,
     "file": "Tests/TerminalKitTests/ShellSessionTests.swift",
-    "line": 110
+    "line": 112
    },
    "reason": "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam.",
    "ruleDescription": "",
@@ -185,7 +185,7 @@
    "location": {
     "character": 9,
     "file": "Tests/TerminalKitTests/SurfaceTeardownLeakTests.swift",
-    "line": 152
+    "line": 158
    },
    "reason": "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam.",
    "ruleDescription": "",

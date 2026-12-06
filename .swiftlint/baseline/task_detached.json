@@ -5,7 +5,7 @@
    "location": {
     "character": 29,
     "file": "Sources/ZenTerm/App/AppDelegate.swift",
-    "line": 433
+    "line": 435
    },
    "reason": "Task.detached drops priority and task-locals: mark the function @concurrent once the target is in Swift 6 mode.",
    "ruleDescription": "",
@@ -20,7 +20,7 @@
    "location": {
     "character": 33,
     "file": "Sources/ZenTerm/App/AppDelegate.swift",
-    "line": 500
+    "line": 502
    },
    "reason": "Task.detached drops priority and task-locals: mark the function @concurrent once the target is in Swift 6 mode.",
    "ruleDescription": "",
