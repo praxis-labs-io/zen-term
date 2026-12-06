@@ -3,7 +3,7 @@ import XCTest
 
 @testable import ZenTerm
 
-final class SettingsNavFooterTests: WindowTestCase {
+final class SettingsNavFooterTests: XCTestCase {
     private func width(_ text: String) -> CGFloat {
         (text as NSString).size(withAttributes: [.font: SettingsOverlay.versionFont]).width
     }

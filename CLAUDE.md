@@ -63,8 +63,11 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   also runs `bin/test-lint`, the baseline handling's test. A whole-tree run also
   fails a branch that makes a type listed in `bin/oversized-types.txt` longer than on its
   merge base with `origin/main`: move code out of the type first. It also fails a listed
-  type that has dropped to the file's threshold: delete its line. Xcode 27.0 is the
-  reference toolchain, the one CI selects.
+  type that has dropped to the file's threshold: delete its line. It also counts the
+  tests in files that build a window (`bin/check-window-tests`) and fails a branch with
+  more than its merge base: free a window test before adding one. `bin/check` and CI run
+  tests with `SWIFT_TESTING_XCTEST_INTEROP_MODE=complete`, so an XCTest assertion fails a
+  Swift Testing test. Xcode 27.0 is the reference toolchain, the one CI selects.
 - **Stop a dev build by its exact binary, never by a loose pattern.** Use
   `zt-drive.sh quit` (the `drive-dev-app` skill), or `pgrep -f '\.build/.*/ZenTerm$'`
   and check it matched one process. `Products/Debug/ZenTerm` also matches

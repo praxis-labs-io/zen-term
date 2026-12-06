@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Fails when the branch has more tests that build a window than its merge base with origin/main. bin/lint runs it.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+BASE_REF="${WINDOW_TEST_BASE_REF:-origin/main}"
+
+base=$(git merge-base HEAD "$BASE_REF" 2>/dev/null) || {
+    echo "✗ no merge base with $BASE_REF: fetch it (git fetch origin main), and in CI check out with fetch-depth: 0" >&2
+    exit 1
+}
+
+scratch=$(mktemp -d -t zen-window-tests)
+trap 'rm -rf "$scratch"' EXIT
+git archive "$base" Tests | tar -x -C "$scratch"
+
+python3 bin/lib/window_tests.py "$scratch/Tests" Tests "$BASE_REF"
