@@ -43,8 +43,9 @@ final class ModeChromeMotionTests: WindowTestCase {
     func test_dismissingTheFieldWhileItArrives_fadesItBackOut() throws {
         let field = try XCTUnwrap(chrome.setFindFieldShown(true))
         chrome.setFindFieldShown(false)
-        XCTAssertFalse(field.isHidden, "premise: the field is still fading out")
 
+        landings.landOldest()
+        XCTAssertFalse(field.isHidden, "the replaced arrival's completion must not cut the leaving fade short")
         landings.land()
 
         XCTAssertTrue(field.isHidden, "the field hides once it has faded out")
