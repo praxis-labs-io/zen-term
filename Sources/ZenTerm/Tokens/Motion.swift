@@ -36,7 +36,7 @@ enum Motion {
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 
-    // Every completion passes through here, so a test can hold it and land it without waiting on Core Animation.
+    // Every completion that waits on Core Animation passes through here, so a test can hold it and land it.
     static var landing: (@escaping () -> Void) -> () -> Void = { $0 }
 
     static func springScaleFade(_ view: NSView, appearing: Bool, completion: (() -> Void)? = nil) {

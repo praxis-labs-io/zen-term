@@ -236,10 +236,11 @@ movement (`slideFade`, `handOff`). A caller whose remaining work sits
 after the call sees completion work run first.
 A call that may or may not animate should report which, and let the caller sequence it.
 
-**Every animation completion goes through `Motion.landing`.** Wrap the block before handing it to
-`CATransaction.setCompletionBlock` or `runAnimationGroup`'s `completionHandler`. A window test holds
-what passes through it, so a completion set directly fires on Core Animation's clock and the test
-waits on real time again.
+**Every completion that waits on Core Animation goes through `Motion.landing`.** Wrap the block before
+handing it to `CATransaction.setCompletionBlock` or `runAnimationGroup`'s `completionHandler`. A window
+test holds what passes through it until `landings.land()`, so a completion set directly fires on Core
+Animation's clock and the test waits on real time again. A completion a call runs inline, as under
+Reduce Motion, never passes through it.
 
 ## Config read once, then frozen
 
