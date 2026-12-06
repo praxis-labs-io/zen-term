@@ -9,6 +9,11 @@ final class WorkspaceController {
     // `id` is minted per window, so two windows' workspaces can share one; the layout document needs a unique name.
     let key: UUID
     let isConfigured: Bool
+    // Fixed, so a relaunch and every window find the one workspace that collects terminals nothing else places.
+    static let recoveredKey = UUID(
+        uuid: (0x5A, 0x45, 0x4E, 0x00, 0x52, 0x45, 0x43, 0x4F, 0x80, 0x56, 0x45, 0x52, 0x45, 0x44, 0x00, 0x01))
+    static let recoveredName = "Recovered"
+    var isRecovered: Bool { key == Self.recoveredKey }
     // Nil for a session: an unconfigured workspace nobody named reads as its active tab's folder, as the tab does.
     private let chosenName: String?
     var givenName: String {

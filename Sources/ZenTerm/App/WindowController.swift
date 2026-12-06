@@ -967,6 +967,8 @@ final class WindowController: NSObject {
 
     // Restored pane tokens to the running terminals those panes reattach to, each taken by the pane's first start.
     private var reattachments: [Int: String] = [:]
+    // Adopted terminals a pane has yet to reach: one that ended meanwhile closes its pane, where a restored pane starts fresh.
+    private var adoptions: Set<String> = []
 
     private func makeController(
         cwd: URL?, key: UUID = UUID(), in workspace: WorkspaceController, command: PaneProgram? = nil,
@@ -1004,7 +1006,9 @@ final class WindowController: NSObject {
             var labels = labels
             labels[ServerLabel.pane] = token
             if let address = kept ?? token.flatMap(Int.init).flatMap({ self?.reattachments.removeValue(forKey: $0) }) {
-                terminalServer.reattach(surface, to: address, config, labels: labels)
+                let isAdoption = self?.adoptions.remove(address) != nil
+                terminalServer.reattach(
+                    surface, to: address, config, labels: labels, startingFreshWhenGone: !isAdoption)
             } else {
                 terminalServer.start(surface, config, labels: labels)
             }
@@ -3251,7 +3255,38 @@ final class WindowController: NSObject {
         return terminal
     }
 
-    enum OrphanPlacement { case itsTab, itsWorkspace, activeWorkspace }
+    enum OrphanPlacement { case itsTab, itsWorkspace, activeWorkspace, recoveredWorkspace }
+
+    func awaitsReattach(to address: String) -> Bool { reattachments.values.contains(address) }
+
+    var holdsRecoveredWorkspace: Bool { workspaces.contains(where: \.isRecovered) }
+
+    var configuredFolders: [(UUID, URL)] {
+        workspaces.filter { $0.host == nil && $0.isConfigured }.map { ($0.key, $0.folder) }
+    }
+
+    private func tabWorkspace(
+        for orphan: LayoutRestore.Orphan, _ placement: OrphanPlacement, taking tab: TabID
+    ) -> WorkspaceController? {
+        let local = workspaces.filter { $0.host == nil }
+        let found: WorkspaceController?
+        switch placement {
+        case .itsTab: found = nil
+        case .itsWorkspace: found = orphan.workspace.flatMap { key in local.first { $0.key == key } }
+        case .activeWorkspace: found = local.first { $0 === activeWorkspace } ?? local.first
+        case .recoveredWorkspace: found = local.first(where: \.isRecovered)
+        }
+        if let found {
+            found.append(tab)
+            return found
+        }
+        guard placement == .recoveredWorkspace else { return nil }
+        let recovered = WorkspaceController(
+            id: mintWorkspaceID(), isConfigured: false, name: WorkspaceController.recoveredName,
+            folder: ShellLaunch.defaultCWD, firstTab: tab, key: WorkspaceController.recoveredKey)
+        workspaces.append(recovered)
+        return recovered
+    }
 
     func adoptScratch(_ address: String, forTab key: UUID) -> Bool {
         guard let id = allTabIDs.first(where: { controller($0)?.key == key }), let workspace = workspace(of: id)
@@ -3264,24 +3299,23 @@ final class WindowController: NSObject {
         return true
     }
 
+    private func adopting(_ terminal: LayoutDocument.Terminal) -> LayoutDocument.Terminal {
+        if let address = terminal.terminal { adoptions.insert(address) }
+        return reattaching(terminal)
+    }
+
     func adopt(_ orphan: LayoutRestore.Orphan, into placement: OrphanPlacement) -> Bool {
         switch placement {
         case .itsTab:
             guard let key = orphan.tab, let c = allTabControllers.first(where: { $0.key == key }) else { return false }
-            let terminal = reattaching(orphan.terminal)
+            let terminal = adopting(orphan.terminal)
             _ = c.openFloatPane(
                 running: nil, cwd: terminal.cwd.map { URL(fileURLWithPath: $0) }, in: floatArea.frame.size,
                 restoring: terminal.pane)
-        case .itsWorkspace, .activeWorkspace:
-            let local = workspaces.filter { $0.host == nil }
-            let workspace =
-                placement == .itsWorkspace
-                ? orphan.workspace.flatMap { key in local.first { $0.key == key } }
-                : local.first { $0 === activeWorkspace } ?? local.first
-            guard let workspace else { return false }
-            let terminal = reattaching(orphan.terminal)
+        case .itsWorkspace, .activeWorkspace, .recoveredWorkspace:
             let id = mintTabID()
-            workspace.append(id)
+            guard let workspace = tabWorkspace(for: orphan, placement, taking: id) else { return false }
+            let terminal = adopting(orphan.terminal)
             let c = makeController(
                 cwd: terminal.cwd.map { URL(fileURLWithPath: $0) }, key: orphan.tab ?? UUID(), in: workspace,
                 restoring: .leaf(terminal), mainPane: nil)

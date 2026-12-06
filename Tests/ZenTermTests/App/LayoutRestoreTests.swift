@@ -433,7 +433,7 @@ final class LayoutRestoreTests: WindowTestCase {
         XCTAssertEqual(restore.orphans, [])
     }
 
-    func test_aRunningPaneTerminalNoPaneNames_isAnOrphan_aScratchWithNoTabIsStray_andAnyOtherIsLeftAlone() throws {
+    func test_aRunningTerminalNoPaneNames_isAnOrphan_withOrWithoutAPaneLabel_andAScratchWithNoTabIsStray() throws {
         let app = try folder("app")
         let saved = workspace(app, tabs: [tab(leaf(app))])
         let tabKey = UUID()
@@ -458,9 +458,34 @@ final class LayoutRestoreTests: WindowTestCase {
                     terminal: Doc.Terminal(cwd: app.path, terminal: "t9", pane: 12), workspace: saved.key, tab: tabKey),
                 LayoutRestore.Orphan(
                     terminal: Doc.Terminal(cwd: "/", terminal: "t10", pane: 13), workspace: nil, tab: nil),
+                LayoutRestore.Orphan(
+                    terminal: Doc.Terminal(cwd: "/", terminal: "t12", pane: nil), workspace: nil, tab: nil),
             ])
         XCTAssertEqual(restore.scratchByTab, [:])
         XCTAssertEqual(restore.strayScratch, ["t11"])
+    }
+
+    func test_anUnlabeledTerminalTakesTheDeepestConfiguredWorkspaceHoldingItsFolder_throughASymlink() throws {
+        let outer = try folder("outer")
+        let inner = try folder("outer/inner")
+        let source = try folder("outer/inner/src")
+        let elsewhere = try folder("elsewhere")
+        let link = root.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: inner)
+        let (outerKey, linkedKey) = (UUID(), UUID())
+        let live = [
+            LiveTerminal(address: "t1", cwd: source.resolvingSymlinksInPath().path, labels: [:]),
+            LiveTerminal(address: "t2", cwd: outer.path, labels: [:]),
+            LiveTerminal(address: "t3", cwd: elsewhere.path, labels: [:]),
+            LiveTerminal(address: "t4", cwd: source.path, labels: [ServerLabel.pane: "9"]),
+        ]
+
+        let orphans = LayoutRestore.orphans(among: live, configuredFolders: [outerKey: outer, linkedKey: link])
+
+        XCTAssertEqual(orphans.map(\.terminal.terminal), ["t1", "t2", "t3", "t4"])
+        XCTAssertEqual(
+            orphans.map(\.workspace), [linkedKey, outerKey, nil, nil],
+            "the deepest folder, the only folder, no folder, and a pane's terminal keeps the existing rules")
     }
 
     func test_aScratchTerminalIsKeptForItsTab_andASecondOneForThatTabIsStray() throws {

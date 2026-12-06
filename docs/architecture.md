@@ -1379,10 +1379,24 @@ terminals, never the protocol.
   fails leaves the program running, and a pane closed before its reattach lands ends it.
   `NavRegistry.mintToken(restoring:)` keeps a restored token and mints above it, and gives a
   fresh one when a live pane already holds it.
-- **A live pane terminal no pane names is adopted.** One with a `zen.pane` token no live pane
-  holds opens as a float pane in the tab its `zen.tab` label names, else as a new tab in its
-  `zen.workspace`, else as a new tab in the first window's active workspace. Any other
-  terminal is left alone.
+- **A live terminal no pane shows is adopted, whenever it appears.** The launch places the
+  ones its listing finds. After that `TerminalServer.onTerminalsAppeared` runs when the
+  server's events report a terminal started, restarted or relabeled, and when a connection
+  starts, and `AppDelegate` lists the terminals again: the events say when to look and the
+  list says what runs. The listing leaves out terminals on another machine, and it waits
+  while another instance of the flavor runs, whose panes share the session. A terminal is
+  skipped while a pane shows it or waits to reattach to it, while a live pane holds its
+  `zen.pane` token, and while it is withheld (`TerminalServer.isWithheld`): the app asked it
+  to end and has no answer yet, since a closed pane's terminal stays listed until its program
+  exits, or it refused a pane's attach. Each one opens as a float pane in the tab its
+  `zen.tab` label names, else as a new tab in its `zen.workspace`. Failing both, one with a
+  `zen.pane` token opens as a new tab in the first window's active workspace. One with no
+  token and no `zen.workspace` takes the configured workspace whose folder holds its working
+  folder, the deepest one in any window, compared with symlinks resolved off the main
+  thread. Failing that it opens in Recovered: one unconfigured workspace in the home folder,
+  found in any window and across relaunches by its fixed key
+  (`WorkspaceController.recoveredKey`). Nothing placed is selected. An adopted terminal that
+  ended before its pane attached closes the pane, where a restored pane starts a fresh shell.
 - **A live Scratch terminal reattaches as its tab's hidden Scratch.** The window holding the
   tab its `zen.tab` label names attaches it at the Scratch card's size, so it counts as a
   running float in that tab like any hidden Scratch, and the next toggle shows it. One with no

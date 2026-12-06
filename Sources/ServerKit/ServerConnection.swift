@@ -167,14 +167,16 @@ public final class ServerConnection: @unchecked Sendable {
     }
 
     /// Hands `onChange` every terminal's foreground as the server reports it, nil once a terminal has none, in order
-    /// on a queue of its own. Each connection, the first included, starts with every live terminal's.
+    /// on a queue of its own. Each connection, the first included, starts with every live terminal's. `onAppearance`
+    /// runs on that queue when a terminal starts, restarts or changes labels, and once as each connection starts.
     public func watchForegrounds(
-        _ onChange: @escaping @Sendable (_ address: String, _ foreground: TerminalForeground?) -> Void
+        _ onChange: @escaping @Sendable (_ address: String, _ foreground: TerminalForeground?) -> Void,
+        onAppearance: @escaping @Sendable () -> Void = {}
     ) {
         let (link, replaced): (ServerLink?, UInt32?) = lock.withLock {
             guard !isClosed else { return (nil, nil) }
             defer {
-                foregroundWatch = ForegroundWatch(onChange: onChange)
+                foregroundWatch = ForegroundWatch(onChange: onChange, onAppearance: onAppearance)
                 watchedLink = nil
                 watchChannel = nil
             }
