@@ -9,7 +9,6 @@ final class RepoPickerWorktreeChurnTests: WindowTestCase {
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        Motion.isReduceMotionEnabled = { true }
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-wt-churn-\(UUID().uuidString)", isDirectory: true)
             .resolvingSymlinksInPath()

@@ -15,7 +15,6 @@ final class KeepAwakeWindowTests: WindowTestCase {
         try super.setUpWithError()
         originalConfig = GeneralConfig.current
         GeneralConfig.setCurrentForTesting(GeneralConfig.builtIn)
-        Motion.isReduceMotionEnabled = { true }
         SidebarController.resetLastChoiceForTesting()
         originalOverride = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }

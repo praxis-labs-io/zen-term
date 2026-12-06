@@ -9,7 +9,6 @@ final class PaneHeaderTests: WindowTestCase {
 
     override func setUp() {
         super.setUp()
-        Motion.isReduceMotionEnabled = { true }
         chosen = []
     }
 

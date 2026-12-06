@@ -319,7 +319,8 @@ final class RepoPickerPresentationTests: WindowTestCase {
 
         try XCTUnwrap(button(in: card, title: "Remove")).onTap()
         c.worktreeRemovalsChanged(.removed(alpha.appendingPathComponent("feature/one", isDirectory: true)))
-        waitUntil(card.superview == nil, "the confirm to finish leaving")
+        landings.land()
+        XCTAssertNil(card.superview, "the confirm has finished leaving")
 
         let editor = c.window.firstResponder as? NSTextView
         let query = descendants(of: picker).compactMap { $0 as? NSTextField }

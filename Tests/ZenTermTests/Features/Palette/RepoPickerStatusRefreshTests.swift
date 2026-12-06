@@ -14,7 +14,6 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        Motion.isReduceMotionEnabled = { true }
         GitRepoStatus.resetForTesting()
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-status-refresh-\(UUID().uuidString)", isDirectory: true)

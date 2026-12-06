@@ -18,7 +18,6 @@ final class KeepAwakeMenuTests: WindowTestCase {
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        Motion.isReduceMotionEnabled = { true }
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 500, height: 600), styleMask: [.borderless], backing: .buffered,
             defer: false)

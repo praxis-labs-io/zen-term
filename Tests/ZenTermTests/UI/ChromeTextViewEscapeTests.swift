@@ -28,11 +28,6 @@ final class ChromeTextViewEscapeTests: WindowTestCase {
 
     private var window: FullScreenStandInWindow?
 
-    override func setUp() {
-        super.setUp()
-        Motion.isReduceMotionEnabled = { true }
-    }
-
     override func tearDown() {
         window = nil
         super.tearDown()

@@ -76,15 +76,9 @@ final class SidebarRevealTests: WindowTestCase {
 
     private func click(_ row: NavRow) throws { try sendClick(to: row) }
 
-    private static let landingTimeout: TimeInterval = 10
-
-    private func awaitTheColumnUndressed(_ sidebar: SidebarController) {
-        waitUntil(!sidebar.column.isFloating, "the column to shed the card", timeout: Self.landingTimeout)
-    }
-
-    private func outlastTheFade() {
-        let done = expectation(description: "the fade finishes")
-        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.pageSlideDuration + 0.15) { done.fulfill() }
+    private func outlastTheExitGrace() {
+        let done = expectation(description: "the exit grace passes")
+        DispatchQueue.main.asyncAfter(deadline: .now() + SidebarEdgeReveal.exitGrace + 0.15) { done.fulfill() }
         wait(for: [done], timeout: 2)
     }
 
@@ -97,7 +91,8 @@ final class SidebarRevealTests: WindowTestCase {
         XCTAssertTrue(sidebar.isRevealed, "premise: there is a card to put away")
 
         sidebar.hideReveal()
-        awaitTheColumnUndressed(sidebar)
+        landings.land()
+        XCTAssertFalse(sidebar.column.isFloating, "the column sheds the card once the fade lands")
 
         XCTAssertFalse(sidebar.isDocked)
         XCTAssertFalse(sidebar.isRevealed)
@@ -133,7 +128,7 @@ final class SidebarRevealTests: WindowTestCase {
         XCTAssertTrue(controller.window.firstResponder === sidebar.view.rowsForTesting.first)
         sidebar.edgeReveal.pointerIsInside = { false }
         sidebar.edgeReveal.recheck()
-        outlastTheFade()
+        outlastTheExitGrace()
         XCTAssertTrue(sidebar.isRevealed, "a card the keyboard opened is not the pointer's to dismiss")
     }
 
@@ -160,7 +155,8 @@ final class SidebarRevealTests: WindowTestCase {
         sidebar.reveal()
 
         XCTAssertFalse(sidebar.isRevealed, "the slide owns the column until it lands")
-        waitUntil(sidebar.view.isHidden, "the collapse to land", timeout: Self.landingTimeout)
+        landings.land()
+        XCTAssertTrue(sidebar.view.isHidden, "the collapse lands")
         XCTAssertFalse(sidebar.column.isFloating, "so the slide's completion never strips a card's chrome")
     }
 
@@ -274,14 +270,14 @@ final class SidebarRevealTests: WindowTestCase {
         controller.handle(.closeTab)
         XCTAssertTrue(controller.isConfirmOpen, "premise: the confirm pins the card")
         sidebar.edgeReveal.recheck()
-        outlastTheFade()
+        outlastTheExitGrace()
         XCTAssertTrue(sidebar.isRevealed, "the pin holds it while the pointer is away")
 
         let content = try XCTUnwrap(controller.window.contentView)
         let cancel = try XCTUnwrap(
             descendants(of: content).compactMap { $0 as? AppButton }.first { $0.title == "Cancel" })
         cancel.performClick(nil)
-        waitUntil(!sidebar.isRevealed, "the queued exit", timeout: Self.landingTimeout)
+        waitUntil(!sidebar.isRevealed, "the queued exit", timeout: 10)
 
         XCTAssertFalse(sidebar.isRevealed, "and clearing the pin lets the exit it swallowed finish")
     }
@@ -574,7 +570,7 @@ final class SidebarRevealTests: WindowTestCase {
         XCTAssertFalse(sidebar.hasFocus, "a peek is a look, so the pane keeps typing")
         XCTAssertTrue(controller.window.firstResponder === responderBefore)
         sidebar.edgeReveal.recheck()
-        outlastTheFade()
+        outlastTheExitGrace()
         XCTAssertTrue(sidebar.isRevealed, "the pointer never opened it, so its absence does not put it away")
 
         try pressPeekSidebar(in: controller)

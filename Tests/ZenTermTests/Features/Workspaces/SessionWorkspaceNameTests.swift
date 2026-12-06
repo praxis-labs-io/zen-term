@@ -16,7 +16,6 @@ final class SessionWorkspaceNameTests: WindowTestCase {
         try super.setUpWithError()
         originalOverride = TerminalSurfaceFactory.makeOverride
         originalConfig = GeneralConfig.current
-        Motion.isReduceMotionEnabled = { true }
         TerminalSurfaceFactory.makeOverride = { [unowned self] in
             let surface = RecordingSurface()
             spawned.append(surface)

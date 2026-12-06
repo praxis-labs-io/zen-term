@@ -15,7 +15,6 @@ final class ToastInsetLiveApplyTests: WindowTestCase {
         originalConfig = GeneralConfig.current
         originalOverride = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
-        Motion.isReduceMotionEnabled = { true }
     }
 
     override func tearDownWithError() throws {

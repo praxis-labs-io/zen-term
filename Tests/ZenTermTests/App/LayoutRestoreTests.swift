@@ -21,7 +21,6 @@ final class LayoutRestoreTests: WindowTestCase {
             self?.spawned.append(surface)
             return surface
         }
-        Motion.isReduceMotionEnabled = { true }
         suiteName = "zenterm-layout-restore-\(UUID().uuidString)"
         defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         root = try makeTempDir()

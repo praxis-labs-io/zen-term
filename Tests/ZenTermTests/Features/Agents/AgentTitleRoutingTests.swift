@@ -19,7 +19,6 @@ final class AgentTitleRoutingTests: WindowTestCase {
         WindowController.isPresent = { _ in true }
         originalConfig = GeneralConfig.current
         originalOverride = TerminalSurfaceFactory.makeOverride
-        Motion.isReduceMotionEnabled = { true }
         TerminalSurfaceFactory.makeOverride = { [weak self] in
             let surface = RecordingSurface()
             self?.spawned.append(surface)
