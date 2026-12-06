@@ -464,8 +464,8 @@ final class HostConnectLoginTests: WindowTestCase {
         XCTAssertNil(c.connectViewForTesting, "the terminal is the mounted canvas and takes the keys")
         XCTAssertEqual(screen.emblemForTesting.glyphForTesting, .check, "Connect still says connected as it fades")
 
-        let detached = expectation(for: NSPredicate { _, _ in screen.superview == nil }, evaluatedWith: nil)
-        wait(for: [detached], timeout: 2)
+        landings.land()
+        XCTAssertNil(screen.superview, "Connect detaches once its fade lands")
         XCTAssertNil(screen.emblemForTesting.glyphForTesting, "a later disconnect comes back to Ready")
     }
 
@@ -497,12 +497,12 @@ final class HostConnectLoginTests: WindowTestCase {
         Motion.isReduceMotionEnabled = { false }
         let (c, _) = try loggingIn()
         let emblem = try XCTUnwrap(c.connectViewForTesting).emblemForTesting
-        let before = emblem.segmentsPlayedForTesting
-
         emblem.reapplyTheme()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        let replaced = emblem.segmentsPlayedForTesting
 
-        XCTAssertLessThanOrEqual(emblem.segmentsPlayedForTesting - before, 1, "a replaced segment must not chain again")
+        landings.land()
+
+        XCTAssertEqual(emblem.segmentsPlayedForTesting - replaced, 1, "a replaced segment must not chain again")
     }
 
     func test_leavingForAnotherHost_beforeTheAnswerShows_stillClearsConnecting() throws {

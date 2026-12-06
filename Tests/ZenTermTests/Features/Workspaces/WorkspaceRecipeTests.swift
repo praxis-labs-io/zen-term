@@ -11,7 +11,6 @@ final class WorkspaceRecipeTests: WindowTestCase {
 
     override func setUp() {
         super.setUp()
-        Motion.isReduceMotionEnabled = { false }
         originalOverride = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
     }

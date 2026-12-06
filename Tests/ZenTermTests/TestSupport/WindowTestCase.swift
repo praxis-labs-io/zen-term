@@ -6,12 +6,16 @@ import XCTest
 class WindowTestCase: XCTestCase {
     /// Captured at init, before any setup hook can pin it.
     private let originalReduceMotion = Motion.isReduceMotionEnabled
+    private let originalLanding = Motion.landing
+    let landings = MotionLandings()
     private let originalConnectAfter = MainActor.assumeIsolated { HostConnectView.after }
     private let originalConnectNow = MainActor.assumeIsolated { HostConnectView.now }
 
     // Fixtures open worktrees at never-created folders the removal check reads as deleted, and Settings writes agent folders.
     override func setUpWithError() throws {
         try super.setUpWithError()
+        Motion.isReduceMotionEnabled = { true }
+        Motion.landing = landings.hold
         WorktreeStore.isRemovedOverrideForTesting = { _ in false }
         PointerRest.resetForTesting()
         MainActor.assumeIsolated { HostConnectView.after = { _, work in work() } }
@@ -28,6 +32,7 @@ class WindowTestCase: XCTestCase {
         try super.tearDownWithError()
         Self.closeAllWindows()
         Motion.isReduceMotionEnabled = originalReduceMotion
+        Motion.landing = originalLanding
         MainActor.assumeIsolated {
             HostConnectView.after = originalConnectAfter
             HostConnectView.now = originalConnectNow

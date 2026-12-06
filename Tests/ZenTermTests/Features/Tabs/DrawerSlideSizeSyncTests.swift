@@ -43,6 +43,7 @@ final class DrawerSlideSizeSyncTests: WindowTestCase {
         controller.handle(.toggleBottomDrawer)
 
         XCTAssertEqual(pane.sizeSyncHolds, 1, "the pane's grid is held while the drawer slides")
-        waitUntil(pane.sizeSyncHolds == 0, "the hold to release once the slide lands, so the grid reflows once")
+        landings.land()
+        XCTAssertEqual(pane.sizeSyncHolds, 0, "the hold releases once the slide lands, so the grid reflows once")
     }
 }

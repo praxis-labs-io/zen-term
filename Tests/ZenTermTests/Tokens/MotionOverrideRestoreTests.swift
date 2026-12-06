@@ -24,4 +24,35 @@ final class MotionOverrideRestoreTests: XCTestCase {
             inheritedReads, before + 1,
             "a window case's pin outlived it, so the next suite reads a closure it never set")
     }
+
+    func test_setUpPinsReduceMotionOn_andTeardownGivesBackTheCasesOwnReader() throws {
+        let original = Motion.isReduceMotionEnabled
+        defer { Motion.isReduceMotionEnabled = original }
+        Motion.isReduceMotionEnabled = { false }
+        let windowCase = WindowTestCase()
+
+        try windowCase.setUpWithError()
+        let pinned = Motion.isReduceMotionEnabled()
+        try windowCase.tearDownWithError()
+
+        XCTAssertTrue(pinned, "a window suite that never pins it would run real Core Animation")
+        XCTAssertFalse(Motion.isReduceMotionEnabled())
+    }
+
+    func test_setUpHoldsEachLanding_untilTheCaseLandsIt_andTeardownLetsThemRunAgain() throws {
+        let windowCase = WindowTestCase()
+        var held = 0
+        var live = 0
+
+        try windowCase.setUpWithError()
+        Motion.landing { held += 1 }()
+        let heldBeforeLanding = held
+        windowCase.landings.land()
+        try windowCase.tearDownWithError()
+        Motion.landing { live += 1 }()
+
+        XCTAssertEqual(heldBeforeLanding, 0, "a window test's motion waits for it to land")
+        XCTAssertEqual(held, 1)
+        XCTAssertEqual(live, 1, "a landing hold outlived its case")
+    }
 }
