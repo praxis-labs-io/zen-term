@@ -17,20 +17,27 @@ threshold=$(awk '$1 == "threshold" { print $2 }' "$LIST")
     exit 1
 }
 
+extension_pattern() { echo "^[a-z ]*extension $1([^A-Za-z0-9_]|\$)"; }
+
 branch_lines() {
-    local dir=$1 name=$2 total=0 file
-    for file in "$dir/$name.swift" "$dir/$name"+*.swift; do
-        [[ -f "$file" ]] && total=$((total + $(wc -l <"$file")))
-    done
+    local path=$1 name=$2 total file
+    total=$(wc -l <"$path")
+    while IFS= read -r file; do
+        [[ "$file" == "$path" ]] || total=$((total + $(wc -l <"$file")))
+    done < <(grep -rlE "$(extension_pattern "$name")" --include='*.swift' Sources || true)
     echo "$total"
 }
 
 base_lines() {
-    local dir=$1 name=$2 total=0 file
+    local path=$1 name=$2 total=0 file
+    git cat-file -e "$base:$path" 2>/dev/null || {
+        echo 0
+        return
+    }
+    total=$(git show "$base:$path" | wc -l)
     while IFS= read -r file; do
-        [[ "$file" == "$dir/$name.swift" || "$file" == "$dir/$name"+*.swift ]] || continue
-        total=$((total + $(git show "$base:$file" | wc -l)))
-    done < <(git ls-tree --name-only "$base" "$dir/")
+        [[ "$file" == "$path" ]] || total=$((total + $(git show "$base:$file" | wc -l)))
+    done < <(git grep -lE "$(extension_pattern "$name")" "$base" -- 'Sources/*.swift' | sed "s/^$base://" || true)
     echo "$total"
 }
 
@@ -43,15 +50,14 @@ while read -r first rest; do
         status=1
         continue
     }
-    dir=$(dirname "$path")
     name=$(basename "$path" .swift)
-    now=$(branch_lines "$dir" "$name")
-    before=$(base_lines "$dir" "$name")
+    now=$(branch_lines "$path" "$name")
+    before=$(base_lines "$path" "$name")
     if ((now <= threshold)); then
         echo "✗ $name is down to $now lines, at or under $threshold: delete its line from $LIST" >&2
         status=1
     elif ((before > 0 && now > before)); then
-        echo "✗ $name grew from $before lines on $BASE_REF to $now. Move code out of $name first, then make the change." >&2
+        echo "✗ $name grew from $before lines on its merge base with $BASE_REF to $now. Move code out of $name first, then make the change." >&2
         status=1
     fi
 done <"$LIST"
