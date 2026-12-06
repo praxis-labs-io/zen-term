@@ -426,7 +426,7 @@ public final class TerminalServer {
                 }
                 guard links[link.key] === link, let surface = link.surface else {
                     settle(link, .failed, detail: "its pane closed before \(terminal.address) attached")
-                    end(terminal.address)
+                    if !link.isDetached { end(terminal.address) }
                     return nil
                 }
                 link.dropUnsentInput()
