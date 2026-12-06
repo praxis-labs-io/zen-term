@@ -6,6 +6,8 @@ public final class RecordingGrid: TerminalGrid {
     public private(set) var liveMarks = 0
 
     public var wrappingRows: Set<Int> = []
+    public var prompts: [Int: TerminalGridRow.Prompt] = [:]
+    public var onSetSelection: (() -> Void)?
     public var widthBeforeResize: Int?
 
     public init(surface: RecordingSurface) {
@@ -61,7 +63,7 @@ public final class RecordingGrid: TerminalGrid {
             repeating: TerminalGridCell(text: "", width: 1, kind: .output), count: max(columns - cells.count, 0))
         return TerminalGridRow(
             cells: cells, wraps: wrappingRows.contains(index), continues: wrappingRows.contains(index - 1),
-            prompt: .none)
+            prompt: prompts[index] ?? .none)
     }
 
     public func text(from start: TerminalGridPoint, to end: TerminalGridPoint) -> String? {
@@ -94,5 +96,8 @@ public final class RecordingGrid: TerminalGrid {
 
     public func markPrimaryCursor() -> TerminalGridMark? { primaryCursor.flatMap(mark) }
 
-    public func setSelection(_ range: ClosedRange<TerminalGridPoint>?) { selectionBounds = range }
+    public func setSelection(_ range: ClosedRange<TerminalGridPoint>?) {
+        selectionBounds = range
+        onSetSelection?()
+    }
 }
