@@ -264,6 +264,7 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
             $0.background = theme.background.hex
             $0.foreground = theme.foreground.hex
             $0.cursor = theme.cursor.hex
+            $0.palette = theme.ansi.map(\.hex)
         }
     }
 

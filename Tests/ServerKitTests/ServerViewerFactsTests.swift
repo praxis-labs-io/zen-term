@@ -8,12 +8,13 @@ import XCTest
 // reattached pane is shown.
 final class ServerViewerFactsTests: ServedSurfaceTestCase {
     @MainActor
-    func test_aDetachedTerminalAnswersOSC11AndDSR996FromTheLastThemeSent() async throws {
+    func test_aDetachedTerminalAnswersOSC11OSC4AndDSR996FromTheLastThemeSent() async throws {
         let dark = Self.theme(background: TerminalColor(red: 0x10, green: 0x20, blue: 0x30))
-        let light = Self.theme(background: TerminalColor(red: 0xf0, green: 0xf0, blue: 0xe0))
+        var light = Self.theme(background: TerminalColor(red: 0xf0, green: 0xf0, blue: 0xe0))
+        light.ansi[1] = TerminalColor(red: 0xa1, green: 0xb2, blue: 0xc3)
         let (surface, grid) = try await served(
             "printf 'READY\\n'; while [ ! -e go ]; do sleep 0.1; done; stty raw -echo min 0 time 20; "
-                + "printf '\\033]11;?\\033\\\\\\033[?996n'; head -c 200 > out.tmp; mv out.tmp out; exec sleep 100",
+                + "printf '\\033]11;?\\033\\\\\\033]4;1;?\\033\\\\\\033[?996n'; head -c 200 > out.tmp; mv out.tmp out; exec sleep 100",
             theme: dark)
         let ready = await awaitLine(grid) { $0 == "READY" }
         XCTAssertNotNil(ready, "\(screen(grid))")
@@ -29,6 +30,7 @@ final class ServerViewerFactsTests: ServedSurfaceTestCase {
         XCTAssertTrue(arrived, "the program never finished reading its answers")
         let answers = String(decoding: (try? Data(contentsOf: out)) ?? Data(), as: UTF8.self)
         XCTAssertTrue(answers.contains("\u{1b}]11;rgb:f0f0/f0f0/e0e0"), answers.debugDescription)
+        XCTAssertTrue(answers.contains("\u{1b}]4;1;rgb:a1a1/b2b2/c3c3"), answers.debugDescription)
         XCTAssertTrue(
             answers.contains("\u{1b}[?997;2n"), "a light background answers light: \(answers.debugDescription)")
     }
