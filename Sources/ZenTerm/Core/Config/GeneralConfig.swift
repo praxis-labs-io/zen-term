@@ -59,7 +59,7 @@ struct GeneralConfig: Equatable {
     var tabInheritCWD: Bool
 
     // Read once at launch: switching it while panes run would split them between two backends.
-    var sessionPersistence = false
+    var sessionPersistence = true
 
     var ai: String?
     var agents: [String] = []

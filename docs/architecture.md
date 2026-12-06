@@ -143,7 +143,11 @@ together never interleave. Export Diagnostics (`DiagnosticsBundleBuilder`) and R
 Issue (`ReportIssueOverlay`) share `SystemReport`, and never carry the environment or
 config. The bundle adds the app's server session's `core.log`, `holder.log` and a
 `terminals.json` cut to the record fields `DiagnosticsBundleBuilder` lists, so no command
-line, folder, environment or typed input leaves the machine.
+line, folder, environment or typed input leaves the machine. With the server in use it also
+adds `status.txt`, `ServerEndpoint.statusReport`: the core's version, pid and executable path,
+whether that is the bundled server, the live terminal count, each holder, and
+`TerminalServer.directStartsReport`, the count of panes run directly because their server
+terminal did not start.
 
 ## The backend
 
@@ -966,6 +970,10 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
 - **The config-problems notice is replaced all-or-nothing** in
   `WindowController.deliverConfigDiagnosticsNotice`, and retracted by `ConfigApplier`
   only when problems clear.
+- **Launch announces config notices once a window exists.** With the server, the launch windows
+  open after the layout load, so `AppDelegate.launchWindowsOpened` announces them then. A fresh
+  window the late layout closes takes its notices with it, and
+  `ConfigApplier.resurfaceConfigNotices` shows them again in the window that replaces it.
 - **No file watcher.** Hand edits apply on ⌘⇧,.
 - **Settings > Remote Hosts lists only the `ssh-host` lines.** `~/.ssh/config` is read by the probe and
   never written. A row shows its host's address from `SSHHostStatusCenter`, so Settings never runs
@@ -1285,8 +1293,23 @@ terminals, never the protocol.
   bundle, so it is only for a terminal on this Mac. `ShellIntegrationParityTests` holds it to
   what a real surface's shell receives.
 - **`TerminalServer` (TerminalKit) is the app's one connection.** `AppDelegate` makes it at
-  launch only when `session-persistence` is on, and never re-reads the key: off, no server
-  object exists and every surface starts as before.
+  launch unless `session-persistence` is off, and never re-reads the key: off, no server
+  object exists and every surface starts directly. The key has no Settings row. Nothing registers a login item: the first `hc` call of a launch starts the session's
+  server when none runs.
+- **A launch restarts a server that is not the bundled one.** `ServerConnection.connect`
+  first runs `hc server status` and compares the running core with `ServerEndpoint.executable`:
+  its version against `hc --version`, and its executable path, which `proc_pidpath` gives for
+  the core's pid, against the bundled file. The server reports no build id, and two app
+  releases can bundle one server version, so the path is what tells an updated app's server
+  from the one still running out of the replaced bundle. On a difference it runs
+  `hc server restart`, which starts a core from the bundled executable while each holder
+  keeps its programs running. A hello refused with `unsupported_generation` restarts the same
+  way and connects again, but only before the connection's first link: later, another app's
+  launch moved the server, and restarting back would end that app's panes. One connection
+  restarts at most once, so a core whose path cannot
+  be read costs one restart per launch. A file renamed over the running executable's own path
+  reads as unchanged. Two app copies at different paths that share a session restart its core
+  on each one's launch. A reconnect never restarts.
 - **Local panes start through it, SSH host panes and tool floats never do.**
   `WindowController.surfaceStart` hands shells, workspace programs, drawers, pane floats and
   Scratch to `TerminalServer.start` with `ServerLabel`s: `zen.workspace` and `zen.tab` hold the
@@ -1342,7 +1365,7 @@ terminals, never the protocol.
   writes over the last version it saw; when another writer moved the document on, it
   rereads the version and writes again. A document of another schema, or a damaged one,
   reads as nil and logs why. With `session-persistence` off nothing reads or writes it.
-- **Launch restores the layout before it records one.** With `session-persistence` on,
+- **Launch restores the layout before it records one.** Unless `session-persistence` is off,
   a second instance of the flavor, which holds no flavor socket path, opens one fresh window
   and never reads or writes the document. Otherwise `AppDelegate` opens no window until `TerminalServer.loadDocument` answers, and makes the
   `LayoutRecorder` only after the restore, so its first write never replaces a layout it has

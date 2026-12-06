@@ -172,10 +172,10 @@ final class GeneralConfigParserTests: XCTestCase {
         XCTAssertFalse(parse("font-size = 14\n").fontThicken)
     }
 
-    func test_sessionPersistence_parsesAndDefaultsOff() {
+    func test_sessionPersistence_parsesAndDefaultsOn() {
         XCTAssertTrue(parse("session-persistence = true\n").sessionPersistence)
         XCTAssertFalse(parse("session-persistence = false\n").sessionPersistence)
-        XCTAssertFalse(parse("").sessionPersistence)
+        XCTAssertTrue(parse("").sessionPersistence)
     }
 
     func test_tabInheritCWD_parsesAndDefaultsOff() {

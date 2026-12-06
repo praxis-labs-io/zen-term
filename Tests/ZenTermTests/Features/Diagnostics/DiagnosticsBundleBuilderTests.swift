@@ -96,6 +96,17 @@ final class DiagnosticsBundleBuilderTests: XCTestCase {
         XCTAssertEqual(record["reason"] as? String, "holder_lost")
     }
 
+    func test_stage_writesTheServerStatusBesideTheServerLogs() throws {
+        let staging = dir.appendingPathComponent("staged", isDirectory: true)
+
+        try DiagnosticsBundleBuilder(report: report, logFiles: [], serverStatus: "- Server: running")
+            .stage(into: staging)
+
+        XCTAssertEqual(
+            try String(contentsOf: staging.appendingPathComponent("zen-server/status.txt"), encoding: .utf8),
+            "- Server: running")
+    }
+
     func test_stage_addsNoServerFolderForASessionThatNeverRan() throws {
         let staging = dir.appendingPathComponent("staged", isDirectory: true)
 

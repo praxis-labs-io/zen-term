@@ -48,6 +48,16 @@ final class TerminalServerLinkStateTests: XCTestCase {
         XCTAssertTrue(surface.isStarted)
     }
 
+    func test_aPaneRunDirectly_isCountedForDiagnosticsWithItsReason() {
+        XCTAssertEqual(server.directStartsReport, "- Panes run directly since launch: 0")
+
+        server.start(surface, TerminalSurfaceConfig(command: "/bin/sh"), labels: [:])
+
+        run(until: { !recorder.states.isEmpty }, within: 10)
+        let report = server.directStartsReport
+        XCTAssertTrue(report.hasPrefix("- Panes run directly since launch: 1 (last: zen-server did not start:"), report)
+    }
+
     // Longer than every attach retry delay summed, the budget a failure other than a lost link gets.
     func test_aRestoredPaneWhoseServerIsDown_reconnectsThenWaits_andNeverEnds() {
         server.inputCutoff = 0.3

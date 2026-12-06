@@ -17,6 +17,13 @@ public final class TerminalServer {
     private var lastReconnect: Date?
     private var relaunching = 0
     private var relaunched: [RelaunchOutcome: Int] = [:]
+    private var directStarts = 0
+    private var lastDirectStartReason: String?
+
+    /// The diagnostics line counting panes this app ran directly because their server terminal did not start.
+    public var directStartsReport: String {
+        "- Panes run directly since launch: \(directStarts)" + (lastDirectStartReason.map { " (last: \($0))" } ?? "")
+    }
 
     /// The label naming the pane a terminal belongs to, which log lines name it by.
     public static let paneLabel = "zen.pane"
@@ -70,7 +77,9 @@ public final class TerminalServer {
                     terminal.address, size: (terminal.columns, terminal.rows), in: link, config: config,
                     isReattach: false, fresh: nil)
             } catch {
-                Log.warning(
+                directStarts += 1
+                lastDirectStartReason = error.localizedDescription
+                Log.error(
                     "\(pane): server terminal did not start, running the pane directly: \(error)", category: .surface)
                 settle(link, .direct, detail: "the server terminal did not start")
                 forget(link)
@@ -227,6 +236,14 @@ public final class TerminalServer {
     /// Blocks the calling thread. Throws when `hc server stop` fails.
     public nonisolated static func stop(executable: URL, session: String?, environment: [String: String]) throws {
         try ServerEndpoint(executable: executable, session: session, environment: environment).stop()
+    }
+
+    /// What a diagnostics export says about `session`'s server, as `ServerEndpoint.statusReport` gives it.
+    /// Blocks the calling thread.
+    public nonisolated static func statusReport(executable: URL, session: String?, environment: [String: String])
+        -> String
+    {
+        ServerEndpoint(executable: executable, session: session, environment: environment).statusReport()
     }
 
     static func request(for config: TerminalSurfaceConfig, labels: [String: String], inherited: [String: String])

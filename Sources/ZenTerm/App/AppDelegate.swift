@@ -357,7 +357,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Log.info(
                     "layout document still loading after \(budget) s, opening a fresh window", category: .workspace)
                 self.openFreshLaunchWindow()
-                self.reportBackendShadow()
+                self.launchWindowsOpened()
             }
         }
         let views = layoutViews.windows
@@ -382,7 +382,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.place(restore)
                     if !restore.windows.isEmpty { self.closeFreshLaunchWindowIfUntouched() }
                 }
-                if inTime { self.reportBackendShadow() }
+                if inTime { self.launchWindowsOpened() }
                 guard case .failed = outcome, !retryDelays.isEmpty else { break }
                 let delay = retryDelays[min(attempt, retryDelays.count - 1)]
                 attempt += 1
@@ -390,6 +390,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             self?.startRecordingLayout()
         }
+    }
+
+    // The launch's own announcement finds no window to show in, since these open after the load.
+    private func launchWindowsOpened() {
+        configApplier.surfaceConfigNotices()
+        reportBackendShadow()
     }
 
     private func openFreshLaunchWindow() {
@@ -405,6 +411,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         else { return }
         Log.info("closing the untouched fresh window the late layout replaces", category: .workspace)
         fresh.window.close()
+        configApplier.resurfaceConfigNotices()
     }
 
     private static func layoutRestore(

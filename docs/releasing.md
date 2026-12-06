@@ -44,6 +44,24 @@ notarization covers the server. zen-server's `scripts/zenterm-server` compiles i
 ZenTerm's Developer ID team, which the server checks an installed bundle against, and an
 empty releases URL, so the bundled server refuses `update`.
 
+**An update leaves the old server running, and the next launch replaces it.** The core runs the
+LoginItems executable directly, so after Sparkle swaps the bundle the old core runs on from the
+removed file. The new app's first connect restarts it onto the bundled server, and each holder
+keeps its programs through that (`docs/architecture.md`). A program started before the update
+stays under the old holder, so its permission prompts still come from the old binary's path.
+
+**Gate for a release that changes the protocol generation.** `ServerConnection.generation` and
+the pinned zen-server's `GENERATION` move together. The old core refuses the new app's hello, and
+the restart is the only way past that, so check it before `bin/release`, on packaged builds kept
+apart from the installed app:
+
+1. Launch the last release's build and leave a program running in a pane.
+2. Quit it, replace it with the new build and launch.
+3. The pane shows the same program, still running, and the log holds
+   `restarted onto the bundled server`. Its reason is the version or the executable, since that
+   check runs before the hello. The generation refusal is the reason only when both match.
+4. No pane fell back to running directly: the log holds no `running the pane directly`.
+
 ## The app declares microphone access
 
 `bin/package-app` signs the outer app with the `com.apple.security.device.audio-input`
