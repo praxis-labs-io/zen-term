@@ -55,4 +55,19 @@ final class MotionOverrideRestoreTests: XCTestCase {
         XCTAssertEqual(held, 1)
         XCTAssertEqual(live, 1, "a landing hold outlived its case")
     }
+
+    func test_teardownLetsGoOfLandingsTheCaseNeverLanded() throws {
+        let windowCase = WindowTestCase()
+        weak var captured: NSObject?
+
+        try windowCase.setUpWithError()
+        autoreleasepool {
+            let owner = NSObject()
+            captured = owner
+            _ = Motion.landing { _ = owner }
+        }
+        try windowCase.tearDownWithError()
+
+        XCTAssertNil(captured, "an unlanded completion kept what it captured alive for the rest of the run")
+    }
 }

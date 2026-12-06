@@ -8,6 +8,10 @@ final class MotionLandings {
         return {}
     }
 
+    func discard() {
+        held = []
+    }
+
     func land() {
         let landing = held
         held = []

@@ -31,6 +31,7 @@ class WindowTestCase: XCTestCase {
     override func tearDownWithError() throws {
         try super.tearDownWithError()
         Self.closeAllWindows()
+        landings.discard()
         Motion.isReduceMotionEnabled = originalReduceMotion
         Motion.landing = originalLanding
         MainActor.assumeIsolated {
