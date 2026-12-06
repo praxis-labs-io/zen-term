@@ -4,7 +4,7 @@ import PackageDescription
 // Tools 6.2 is only for `.treatWarning`; no target compiles in Swift 6 language mode yet.
 let swift5 = SwiftSetting.swiftLanguageMode(.v5)
 
-// Swift 5 mode only warns on an isolation violation inside a closure. Swift 6 language mode makes it an error.
+// Does not escalate a call from inside a closure; only Swift 6 language mode makes that an error.
 let mainThreadEnforced: [SwiftSetting] = [
     swift5,
     .treatWarning("ActorIsolatedCall", as: .error),

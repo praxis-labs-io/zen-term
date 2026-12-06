@@ -63,7 +63,7 @@ to `^A/^E`, `⌥←/→` to word moves, `⌘⌫`, `⇧` arrow/Home/End/Page sele
 ```
 GhosttyKit (binaryTarget: Frameworks/GhosttyKit.xcframework)
      ↑
-TerminalKit          the ONLY target that may import GhosttyKit
+TerminalKit          the only source target that imports GhosttyKit
      ↑
   PaneKit            imports no AppKit; TerminalKit for the seam types
      ↑

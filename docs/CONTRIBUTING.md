@@ -81,7 +81,7 @@ Sources/
 
 Three rules the codebase will not bend on. Each has a failure behind it.
 
-**The seam.** `TerminalKit` is the only target allowed to `import GhosttyKit`.
+**The seam.** `TerminalKit` is the only source target that imports `GhosttyKit`, and its tests also do.
 `ZenTerm` must not import it. `TerminalKit` uses `internal import GhosttyKit`, so no public
 `TerminalKit` API can expose a ghostty type. The package graph does not stop another target
 from importing it. Anything only one terminal backend can
