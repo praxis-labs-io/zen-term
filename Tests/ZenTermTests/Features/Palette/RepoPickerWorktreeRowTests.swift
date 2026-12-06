@@ -160,6 +160,17 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         XCTAssertEqual(target.repo, repo)
     }
 
+    func test_aListingSeenBefore_showsItsWorktreesBeforeTheNextProbeAnswers() {
+        let repo = path("alpha")
+        GitRepoStatus.rememberWorktrees(listing(repo, "one", "two"), for: repo)
+
+        let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
+
+        XCTAssertEqual(
+            shape(of: overlay).filter { $0.hasPrefix("worktree:") }, ["worktree:one", "worktree:two"],
+            "a reopened picker must not wait on git to list what it already knows")
+    }
+
     func test_onAWorktreeRow_theBranchIsCutFromTheWorktreeAndCarryComesFromTheParent() throws {
         let repo = path("alpha")
         let parent = workspace("alpha", path: repo)

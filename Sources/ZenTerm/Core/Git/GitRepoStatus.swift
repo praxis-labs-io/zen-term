@@ -9,6 +9,7 @@ enum GitRepoStatus {
     }
 
     private static var cache: [URL: Status] = [:]
+    private static var listings: [URL: WorktreeListing] = [:]
 
     /// Per caller, because two windows' pickers share the queue and a global cancel drops the other's answers.
     final class RefreshToken {
@@ -28,6 +29,12 @@ enum GitRepoStatus {
     static func churn(_ dir: URL) -> GitChurn? { cache[dir.standardizedFileURL]?.churn }
 
     static func repoRoot(_ dir: URL) -> URL? { cache[dir.standardizedFileURL]?.repoRoot }
+
+    static func worktrees(_ dir: URL) -> WorktreeListing? { listings[dir.standardizedFileURL] }
+
+    static func rememberWorktrees(_ listing: WorktreeListing, for dir: URL) {
+        listings[dir.standardizedFileURL] = listing
+    }
 
     static func refresh(_ dirs: [URL], completion: @escaping () -> Void) {
         for dir in dirs.map(\.standardizedFileURL) {
@@ -88,8 +95,10 @@ enum GitRepoStatus {
                 let commonDir = WorktreeStore.commonDir(of: dir)
                 let worktrees = (try? WorktreeStore.list(in: dir, pruning: false)) ?? []
                 DispatchQueue.main.async {
+                    let listing = WorktreeListing(commonDir: commonDir, worktrees: worktrees)
+                    listings[dir] = listing
                     guard !token.isCancelled else { return }
-                    completion(dir, WorktreeListing(commonDir: commonDir, worktrees: worktrees))
+                    completion(dir, listing)
                 }
             }
             token.operations.append(probe)
@@ -137,6 +146,9 @@ enum GitRepoStatus {
     }
 
     #if DEBUG
-        static func resetForTesting() { cache = [:] }
+        static func resetForTesting() {
+            cache = [:]
+            listings = [:]
+        }
     #endif
 }
