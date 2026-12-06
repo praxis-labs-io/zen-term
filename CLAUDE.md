@@ -52,7 +52,7 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
 - `bin/run` (build and launch, filters linker noise) / `swift build` / `swift test`
 - `bin/check` is **the full local gate** (mirrors CI): `bin/lint`, then build and
   test. `bin/lint` is the only place the lint commands live: `swift format lint
-  --strict` and `swiftlint --strict` (the version `mise.toml` pins) over `Sources`
+  --strict` and `swiftlint --strict` (the version `mise.lint.toml` pins) over `Sources`
   and `Tests`, or the files named. `bin/lint --fix` auto-applies fixes. The
   pre-commit hook in `.githooks` runs it on staged Swift files. Xcode 27.0 is the
   reference toolchain, the one CI selects.

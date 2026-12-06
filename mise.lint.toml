@@ -1,0 +1,4 @@
+# The SwiftLint bin/lint runs, locally and in CI. bin/lint loads it with MISE_ENV=lint; it stays out of
+# mise.toml because that file is a ZenTerm Server build input.
+[tools]
+swiftlint = "0.65.1"

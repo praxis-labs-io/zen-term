@@ -54,7 +54,7 @@ Instruments; everything else is the terminal.
 | `bin/package-app` | a "ZenTerm Dev.app" in `~/Applications`, signed with your Apple Development identity or ad hoc |
 
 Green means lint, build and test. Lint fails CI on its own. `bin/lint` runs the
-SwiftLint version `mise.toml` pins, and installs it on first use.
+SwiftLint version `mise.lint.toml` pins, and installs it on first use.
 
 `bin/run` and `bin/check` point git at `.githooks`, unless you set
 `core.hooksPath` yourself. Its pre-commit hook runs `bin/lint` on the staged Swift

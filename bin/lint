@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The one place the lint commands live: swift-format, and the SwiftLint mise.toml pins. bin/check, the
+# The one place the lint commands live: swift-format, and the SwiftLint mise.lint.toml pins. bin/check, the
 # pre-commit hook and CI run it. With no files it lints Sources and Tests; --fix applies fixes instead.
 # Usage: bin/lint [--fix] [file.swift ...]
 set -euo pipefail
@@ -23,8 +23,9 @@ command -v mise >/dev/null 2>&1 || {
     exit 1
 }
 
-# A fresh worktree's mise.toml is untrusted until someone runs mise trust on it; this script trusts only its own.
-export MISE_TRUSTED_CONFIG_PATHS="$ROOT/mise.toml"
+# A fresh worktree's mise configs are untrusted until someone runs mise trust on them; this script trusts only its own.
+export MISE_ENV=lint
+export MISE_TRUSTED_CONFIG_PATHS="$ROOT/mise.toml:$ROOT/mise.lint.toml"
 
 # Names the tool so mise installs SwiftLint alone, not the Rust and Zig the server build needs.
 swiftlint() { mise exec swiftlint -- swiftlint "$@"; }
