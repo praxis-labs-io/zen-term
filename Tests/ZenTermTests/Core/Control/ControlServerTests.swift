@@ -1,5 +1,6 @@
 import ControlProtocol
 import XCTest
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
@@ -16,7 +17,7 @@ final class ControlServerTests: XCTestCase {
         super.setUp()
         path = "/tmp/zt-control-\(getpid())-\(name.hashValue & 0xFFFF).sock"
         appliedOnMain = []
-        let server = ControlServer(placement: .fixed(path), idleTimeout: 1, answerTimeout: Self.answerTimeout) {
+        let server = ControlServer(placement: .fixed(path), idleTimeout: 0.3, answerTimeout: Self.answerTimeout) {
             [unowned self] request, hangup, reply in
             appliedOnMain.append(Thread.isMainThread)
             switch request.cmd {
@@ -119,25 +120,34 @@ final class ControlServerTests: XCTestCase {
     func test_aClientThatStopsReadingIsDroppedMidReply() throws {
         let fd = try UnixSocket.connect(to: path)
         defer { close(fd) }
-        let done = expectation(description: "the stalled client drains what it was sent")
+        _ = UnixSocket.writeAll(Data((#"{"v":1,"id":1,"cmd":"pane.read"}"# + "\n").utf8), to: fd)
+
+        waitUntil(Self.peerHasClosed(fd), "the server to give up on the stalled write", timeout: 5)
+
+        var timeout = timeval(tv_sec: 3, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         var received = 0
         var last = 0
-        DispatchQueue.global().async {
-            defer { done.fulfill() }
-            _ = UnixSocket.writeAll(Data((#"{"v":1,"id":1,"cmd":"pane.read"}"# + "\n").utf8), to: fd)
-            Thread.sleep(forTimeInterval: 2.5)
-            var timeout = timeval(tv_sec: 3, tv_usec: 0)
-            setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-            var chunk = [UInt8](repeating: 0, count: 65536)
-            repeat {
-                last = read(fd, &chunk, chunk.count)
-                if last > 0 { received += last }
-            } while last > 0
-        }
-        wait(for: [done], timeout: 10)
+        var chunk = [UInt8](repeating: 0, count: 65536)
+        repeat {
+            last = read(fd, &chunk, chunk.count)
+            if last > 0 { received += last }
+        } while last > 0
         XCTAssertEqual(last, 0, "the server closes the connection rather than blocking on the write")
         XCTAssertGreaterThan(received, 0, "the reply started before the client stalled")
         XCTAssertLessThan(received, Self.hugeReply.utf8.count, "the reply was cut off, not finished")
+    }
+
+    private static func peerHasClosed(_ fd: Int32) -> Bool {
+        let queue = kqueue()
+        guard queue >= 0 else { return false }
+        defer { close(queue) }
+        var change = kevent(
+            ident: UInt(fd), filter: Int16(EVFILT_WRITE), flags: UInt16(EV_ADD), fflags: 0, data: 0, udata: nil)
+        var event = kevent()
+        var now = timespec(tv_sec: 0, tv_nsec: 0)
+        guard kevent(queue, &change, 1, &event, 1, &now) == 1 else { return false }
+        return event.flags & UInt16(EV_EOF) != 0
     }
 
     func test_aWaitIsAnsweredPastTheFixedDeadline_sinceItsOwnTimeoutSetsIt() throws {
@@ -150,7 +160,7 @@ final class ControlServerTests: XCTestCase {
         self.hungUp = hungUp
         let fd = try UnixSocket.connect(to: path)
         _ = UnixSocket.writeAll(Data((#"{"v":1,"id":1,"cmd":"pane.wait","args":{"pane":3}}"# + "\n").utf8), to: fd)
-        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        waitUntil(!appliedOnMain.isEmpty, "the held wait to reach the responder")
         close(fd)
         wait(for: [hungUp], timeout: 3)
     }

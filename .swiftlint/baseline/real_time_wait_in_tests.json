@@ -8,6 +8,5 @@
 {"file":"Tests/TerminalKitTests/ShellSessionTests.swift","text":"        Thread.sleep(forTimeInterval: 0.3)","character":9},
 {"file":"Tests/TerminalKitTests/ShellSessionTests.swift","text":"        Thread.sleep(forTimeInterval: 1.0)","character":9},
 {"file":"Tests/TerminalKitTests/ShellSessionTests.swift","text":"        Thread.sleep(forTimeInterval: 1.0)","character":9},
-{"file":"Tests/TerminalKitTests/SurfaceTeardownLeakTests.swift","text":"        Thread.sleep(forTimeInterval: 0.06)","character":9},
-{"file":"Tests/ZenTermTests/Core/Control/ControlServerTests.swift","text":"            Thread.sleep(forTimeInterval: 2.5)","character":13}
+{"file":"Tests/TerminalKitTests/SurfaceTeardownLeakTests.swift","text":"        Thread.sleep(forTimeInterval: 0.06)","character":9}
 ]

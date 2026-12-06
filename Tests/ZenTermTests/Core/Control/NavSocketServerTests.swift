@@ -185,7 +185,7 @@ final class NavSocketServerTests: XCTestCase {
         let path = "/tmp/zt-nav-idle-\(getpid()).sock"
         let flagged = expectation(description: "setvim held")
         let moved = expectation(description: "focus after idle")
-        let server = NavSocketServer(placement: .fixed(path), recvTimeout: 1) { command in
+        let server = NavSocketServer(placement: .fixed(path), recvTimeout: 0.2) { command in
             if command == .setVim(token: 9, presence: .held) { flagged.fulfill() }
             if command == .focus(token: 9, dir: .left) { moved.fulfill() }
         }
@@ -197,9 +197,12 @@ final class NavSocketServerTests: XCTestCase {
         writeLine(#"{"cmd":"setvim","pane":9,"vim":true,"hold":true}"#, to: fd)
         wait(for: [flagged], timeout: 3)
 
-        let idled = expectation(description: "idled past the bound")
-        DispatchQueue.global().asyncAfter(deadline: .now() + 1.6) { idled.fulfill() }
-        wait(for: [idled], timeout: 5)
+        let unheld = try connectClient(to: path)
+        defer { close(unheld) }
+        var timeout = timeval(tv_sec: 3, tv_usec: 0)
+        setsockopt(unheld, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+        var byte: UInt8 = 0
+        XCTAssertEqual(read(unheld, &byte, 1), 0, "a connection opened after the hold outlived the bound")
 
         writeLine(#"{"cmd":"focus","dir":"left","pane":9}"#, to: fd)
         wait(for: [moved], timeout: 3)
@@ -209,26 +212,25 @@ final class NavSocketServerTests: XCTestCase {
         let path = "/tmp/zt-nav-once-\(getpid()).sock"
         var clears = 0
         let cleared = expectation(description: "explicit clear")
+        let sentinelCleared = expectation(description: "the hold still open clears on close, after any second clear")
         let server = NavSocketServer(placement: .fixed(path)) { command in
             if command == .setVim(token: 9, presence: .off) {
                 clears += 1
                 if clears == 1 { cleared.fulfill() }
             }
+            if command == .setVim(token: 10, presence: .off) { sentinelCleared.fulfill() }
         }
         server.start()
         defer { server.stop() }
 
         let fd = try connectClient(to: path)
         writeLine(#"{"cmd":"setvim","pane":9,"vim":true,"hold":true}"#, to: fd)
+        writeLine(#"{"cmd":"setvim","pane":10,"vim":true,"hold":true}"#, to: fd)
         writeLine(#"{"cmd":"setvim","pane":9,"vim":false}"#, to: fd)
         wait(for: [cleared], timeout: 3)
         close(fd)
 
-        let settled = expectation(description: "close settled")
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) {
-            DispatchQueue.main.async { settled.fulfill() }
-        }
-        wait(for: [settled], timeout: 3)
+        wait(for: [sentinelCleared], timeout: 3)
         XCTAssertEqual(clears, 1)
     }
 
@@ -282,7 +284,7 @@ final class NavSocketServerTests: XCTestCase {
     func test_releasedHold_regainsTheSilenceBound() throws {
         let path = "/tmp/zt-nav-rebound-\(getpid()).sock"
         let released = expectation(description: "hold released")
-        let server = NavSocketServer(placement: .fixed(path), recvTimeout: 1) { command in
+        let server = NavSocketServer(placement: .fixed(path), recvTimeout: 0.2) { command in
             if command == .setVim(token: 9, presence: .off) { released.fulfill() }
         }
         server.start()
