@@ -51,7 +51,8 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   `mise`. The same three scripts refuse a missing server or one built from other inputs.
 - `bin/run` (build and launch, filters linker noise) / `swift build` / `swift test`
 - `bin/check` is **the full local gate** (mirrors CI): `bin/lint`, then build and
-  test. `bin/lint` is the only place the lint commands live: `swift format lint
+  test. CI runs its tests through `bin/ci-test`, which also samples and stops a test
+  that prints nothing for 3 minutes. `bin/lint` is the only place the lint commands live: `swift format lint
   --strict` and `swiftlint --strict` (the version `mise.lint.toml` pins) over `Sources`
   and `Tests`, or the files named. `bin/lint --fix` auto-applies fixes. The
   pre-commit hook in `.githooks` runs it on staged Swift files. Every SwiftLint rule is an
@@ -88,6 +89,11 @@ screen goes in the runbook.
   is not optional. Every other case, such as which tab opens, where a pane lands or
   what a command does, tests the logic below the control directly. Reaching logic
   through a window because it is the easy path is the bug this rule exists to stop.
+- **Older window tests break that rule, and they move when something warrants it.**
+  A change to code they cover moves their logic below the window in the same PR,
+  keeping the one wiring test. A window test that fails CI gets its whole suite moved
+  in a PR of its own, taken from Linear's "On demand: window tests" milestone. Never
+  file a ticket for the flake, and never move a suite nothing warrants.
 - **The event has to be real too.** AppKit puts `.function` and `.numericPad` on
   every arrow `keyDown`, so a synthesized `modifierFlags: .option` is a keystroke
   macOS never sends. Match modifiers against the reservable set (`[.command,
@@ -116,7 +122,8 @@ view-level test covers that.
 - `Sources/ZenTerm/` is the chrome. It depends on no backend (`TerminalKit`, `PaneKit`,
   `TabKit`, `AppLog`, Sparkle) and must never `import GhosttyKit`. `TerminalKit` imports it with `internal import`, so no
   public `TerminalKit` API can expose a ghostty type. The package graph does not stop another
-  target from importing it; the `ghostty_below_seam` lint rule does.
+  target from importing it; the `ghostty_below_seam` lint rule does. `ghostty_names_above_seam`
+  keeps libghostty's `GHOSTTY_` and `ghostty_` names out of the chrome too.
 - Anything only one backend can do stays **below** the seam. The protocol grows only
   to hold what the chrome needs from _any_ terminal.
 

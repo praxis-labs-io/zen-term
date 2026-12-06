@@ -23,7 +23,7 @@ enum BackendShadow {
         return .freed(freedChords(assembled: assembled, probe: probe))
     }
 
-    /// `ghostty_surface_new` fails on a locked screen and leaves a surface that ignores every chord.
+    // The backend cannot create a surface on a locked screen, and the one it leaves ignores every chord.
     @MainActor
     private static func answers(_ probe: @MainActor (TerminalKey) -> ChordDisposition) -> Bool {
         return probe(canary) != .ignores

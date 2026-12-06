@@ -7,7 +7,7 @@ import XCTest
 @MainActor
 final class ControlInterruptSignalTests: WindowTestCase {
     private var window: NSWindow!
-    private var surface: GhosttySurface?
+    private var surface: TerminalSurface?
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -27,7 +27,7 @@ final class ControlInterruptSignalTests: WindowTestCase {
         try super.tearDownWithError()
     }
 
-    private func screen(of surface: GhosttySurface, until done: ([String]) -> Bool) -> [String] {
+    private func screen(of surface: TerminalSurface, until done: ([String]) -> Bool) -> [String] {
         let deadline = Date().addingTimeInterval(10)
         var lines: [String] = []
         while Date() < deadline {
@@ -39,7 +39,7 @@ final class ControlInterruptSignalTests: WindowTestCase {
     }
 
     func test_theForegroundGroupOfARealTerminalReceivesSIGINTAndKeepsRunning() throws {
-        let surface = GhosttySurface()
+        let surface = TerminalSurfaceFactory.make()
         self.surface = surface
         let script = "trap 'echo INTERRUPTED' INT; echo READY; while :; do sleep 0.2; echo TICK; done"
         surface.start(TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", script]))

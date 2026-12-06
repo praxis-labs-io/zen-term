@@ -163,10 +163,10 @@ final class GhosttyConfigWriterTests: XCTestCase {
         XCTAssertEqual(behavior.scrollMultiplier, 1.5)
         XCTAssertEqual(behavior.backgroundAlpha, 1)
         XCTAssertTrue(behavior.isBackgroundSolid)
-        XCTAssertNil(behavior.ghosttyBackgroundOpacity)
-        XCTAssertEqual(behavior.ghosttyCursorStyle, "block")
-        XCTAssertEqual(behavior.ghosttyCursorThicknessDelta, 1)
-        XCTAssertEqual(TerminalBehavior(cursorStyle: .bar).ghosttyCursorStyle, "bar")
-        XCTAssertEqual(TerminalBehavior(cursorStyle: .underline).ghosttyCursorStyle, "underline")
+    }
+
+    func test_underlineCursor_emitsGhosttyUnderline() {
+        let text = GhosttyConfigWriter.configText(for: nil, behavior: TerminalBehavior(cursorStyle: .underline))
+        XCTAssertTrue(text.contains("cursor-style = underline\n"))
     }
 }

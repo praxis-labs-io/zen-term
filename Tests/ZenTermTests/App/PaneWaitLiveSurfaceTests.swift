@@ -1,9 +1,9 @@
 import AppKit
 import ControlProtocol
-import TerminalKit
 import XCTest
 import ZenTermTestSupport
 
+@testable import TerminalKit
 @testable import ZenTerm
 
 final class PaneWaitLiveSurfaceTests: WindowTestCase {
