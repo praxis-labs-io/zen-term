@@ -218,6 +218,16 @@ public final class TerminalServer {
         links = [:]
     }
 
+    /// Stops the streams of `surfaces` and leaves their terminals running. A surface terminated after this never ends
+    /// its terminal. Every other surface, and every later start or reattach, works as before.
+    public func detach(_ surfaces: [TerminalSurface]) {
+        for surface in surfaces {
+            guard let link = links.removeValue(forKey: ObjectIdentifier(surface)) else { continue }
+            link.isDetached = true
+            link.end()?.detach()
+        }
+    }
+
     /// Detaches every surface and closes the connection for good: it never reconnects, so a stopped server stays
     /// stopped. Every later call throws.
     public func close() {
@@ -276,7 +286,8 @@ public final class TerminalServer {
         guard links[link.key] === link, let surface = link.surface, !surface.isTerminated else {
             settle(link, .failed, detail: "its pane closed before \(address) attached")
             forget(link)
-            return end(address)
+            if !link.isDetached { end(address) }
+            return
         }
         link.address = address
         onAddressesChanged?()
@@ -502,7 +513,7 @@ public final class TerminalServer {
         let attachment = link.end()
         attachment?.detach()
         forget(link)
-        if !isDetaching, let address = link.address { end(address) }
+        if !isDetaching, !link.isDetached, let address = link.address { end(address) }
     }
 
     func ended(_ link: ServerTerminalLink, _ ending: TerminalEnding) {

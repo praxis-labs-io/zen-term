@@ -27,6 +27,8 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     private var cutoffRun = 0
 
     @MainActor var address: String?
+    // A detached link's surface closing leaves its terminal running.
+    @MainActor var isDetached = false
     let pane: String
     @MainActor var awaitsRelaunchOutcome: Bool
 
