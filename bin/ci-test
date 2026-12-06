@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# CI's swift test: prints each test's line as it ends, and samples then stops a test process that goes silent.
+# CI's test run: prints each test's line as it ends, and samples then stops a test process that goes silent.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+source bin/lib/unfinished-cases.sh
 stall="${CI_TEST_STALL_SECONDS:-180}"
-out="${CI_TEST_STALL_DIR:-$ROOT/.build/test-stall}"
-rm -rf "$out"
+out="${CI_TEST_LOG_DIR:-$ROOT/.build/test-log}"
 mkdir -p "$out"
+rm -f "$out"/swift-test.log "$out"/*.sample.txt
 log="$out/swift-test.log"
 
 descendants() {
@@ -16,8 +18,9 @@ descendants() {
   done
 }
 
-cd "$ROOT"
-NSUnbufferedIO=YES swift test "$@" >"$log" 2>&1 &
+swift build --build-tests || exit 1
+
+NSUnbufferedIO=YES swift test --skip-build "$@" >"$log" 2>&1 &
 tests=$!
 tail -n +1 -f "$log" &
 printer=$!
@@ -39,14 +42,19 @@ done
 
 if ((stalled)); then
   sleep 1
-  echo "::error::No test output for ${stall} seconds. The last test that started is the one that hung."
+  echo "::error::No test output for ${stall} seconds, so the tests were sampled and stopped."
+  report_unfinished_cases "$log" "the stalled run had cases running"
   family=$(descendants "$tests")
   for pid in $family; do
-    ps -o command= -p "$pid" | grep -q xctest || continue
-    sample "$pid" 10 -file "$out/xctest-$pid.sample.txt" >/dev/null 2>&1
-    echo "Deepest main-thread frames of xctest $pid, full sample in the test-stall artifact:"
-    awk '/^Call graph:/ { graph = 1; next } graph && /^$/ { exit } graph' "$out/xctest-$pid.sample.txt" |
+    command=$(ps -o command= -p "$pid")
+    [[ "$command" == *xctest* || "$command" == *swiftpm-testing-helper* ]] || continue
+    sample "$pid" 10 -file "$out/$pid.sample.txt" >/dev/null 2>&1
+    echo "Sampled $pid: $command"
+    echo "Its main thread's last call path, full sample in the test-log artifact:"
+    awk '/^Call graph:/ { graph = 1; next } graph && /^$/ { exit } graph' "$out/$pid.sample.txt" |
       awk '/^    [0-9]+ Thread_/ { thread++ } thread == 1' | tail -30 | sed -E 's/^[ +!:|]+//'
+    echo "Where its threads spent their samples:"
+    awk '/^Sort by top of stack/ { top = 1; next } top && /^$/ { exit } top' "$out/$pid.sample.txt" | head -15
   done
   for pid in $family $tests; do kill -9 "$pid" 2>/dev/null; done
 fi

@@ -58,16 +58,19 @@ jobs:
 
       # The suite took 12m23s on main before the server budgets joined it, which add about a minute.
       # bin/ci-test stops a test that prints nothing for 3 minutes, well inside this limit, after sampling its stack.
+      # Its log lives outside .build, which Save SwiftPM caches.
       - name: Test
         timeout-minutes: 20
+        env:
+          CI_TEST_LOG_DIR: ${{ runner.temp }}/test-log
         run: bin/ci-test
 
-      - name: Upload a stalled test's samples
+      - name: Upload the test log and any stall samples
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: test-stall
-          path: .build/test-stall
+          name: test-log
+          path: ${{ runner.temp }}/test-log
           if-no-files-found: ignore
 
       - name: Save SwiftPM
