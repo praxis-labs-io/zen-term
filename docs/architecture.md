@@ -1273,6 +1273,12 @@ terminals, never the protocol.
   connection, since the worktree's `hc` is gone too, and the build then removes the state
   folder. Its quit confirm counts server panes as work, as a build with no server does. The
   installed app and a build whose worktree exists leave their session running on quit.
+- **Every launch ends the sessions of builds whose worktree another tool removed.** A build
+  with a session writes its binary's path to `zenterm-build` in that session's state folder.
+  At launch, off main, any instance stops each `build-*` session whose recorded binary and
+  worktree are both gone and no running process holds, through its own `zenterm-server`, and
+  removes the state folder. A session with no record, or a record whose path does not hash to
+  the session's name, is left alone.
 - **A terminal is kept unless its program's end closes its pane.** `TerminalServer.request`
   runs each terminal with `keep`, except one whose config clears `restartsWhenLost`, which
   `ShellLaunch.program` does for a `zen pane run` job that closes on exit, so a signal that

@@ -56,22 +56,73 @@ enum WorktreeServerSessions {
         let environment = environment
         let running = runningExecutables()
         for build in builds(in: worktree) where !running.contains(build.path) {
-            for log in LogFileSink.standard(flavor: flavor(of: build)).fileURLs {
-                try? FileManager.default.removeItem(at: log)
-            }
-            guard let session = session(of: build) else { continue }
             let executable = ServerIdentity.executable(bundleURL: build.deletingLastPathComponent(), executable: build)
-            guard FileManager.default.isExecutableFile(atPath: executable.path) else { continue }
-            do {
-                try TerminalServer.stop(executable: executable, session: session, environment: environment)
-                try? FileManager.default.removeItem(
-                    at: ServerIdentity.stateFolder(of: session, environment: environment))
-            } catch {
-                Log.error(
-                    "could not stop server session \(session): \(error.localizedDescription)", category: .server)
-            }
+            end(build, stoppingWith: executable, environment: environment)
         }
     }
+
+    // The launch sweep runs off main, since `hc server stop` blocks.
+    static func sweepAtLaunch(recording session: String?) {
+        let build = ServerIdentity.build
+        let bundleURL = Bundle.main.bundleURL
+        let environment = environment
+        DispatchQueue.global(qos: .utility).async {
+            let executable = ServerIdentity.executable(bundleURL: bundleURL, executable: build)
+            if let session, session.hasPrefix(SocketFlavor.buildPrefix) {
+                record(build, session: session, environment: environment)
+            }
+            endOrphaned(stoppingWith: executable, environment: environment, running: runningExecutables())
+        }
+    }
+
+    // zen-server records nothing of the build a session serves, so the build names itself beside the session's state.
+    static func record(_ build: URL, session: String, environment: [String: String]) {
+        let state = ServerIdentity.stateFolder(of: session, environment: environment)
+        try? FileManager.default.createDirectory(
+            at: state, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try? Data(build.resolvingSymlinksInPath().path.utf8).write(
+            to: state.appendingPathComponent(buildRecordName), options: .atomic)
+    }
+
+    // A worktree another tool removed leaves its build's session running, with no binary left to stop it.
+    static func endOrphaned(stoppingWith executable: URL, environment: [String: String], running: Set<String>) {
+        guard FileManager.default.isExecutableFile(atPath: executable.path) else { return }
+        let sessions = ServerIdentity.stateFolder(of: SocketFlavor.buildPrefix, environment: environment)
+            .deletingLastPathComponent()
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: sessions.path)) ?? []
+        for name in names.sorted() where name.hasPrefix(SocketFlavor.buildPrefix) {
+            let record = sessions.appendingPathComponent(name).appendingPathComponent(buildRecordName)
+            guard let path = try? String(contentsOf: record, encoding: .utf8) else { continue }
+            let build = URL(fileURLWithPath: path)
+            guard flavor(of: build) == name, !running.contains(build.path), isGone(build) else { continue }
+            Log.info("ending server session \(name), whose build is gone", category: .server)
+            end(build, stoppingWith: executable, environment: environment)
+        }
+    }
+
+    private static func end(_ build: URL, stoppingWith executable: URL, environment: [String: String]) {
+        for log in LogFileSink.standard(flavor: flavor(of: build)).fileURLs {
+            try? FileManager.default.removeItem(at: log)
+        }
+        guard let session = session(of: build), FileManager.default.isExecutableFile(atPath: executable.path) else {
+            return
+        }
+        do {
+            try TerminalServer.stop(executable: executable, session: session, environment: environment)
+            try? FileManager.default.removeItem(at: ServerIdentity.stateFolder(of: session, environment: environment))
+        } catch {
+            Log.error("could not stop server session \(session): \(error.localizedDescription)", category: .server)
+        }
+    }
+
+    // A clean leaves the worktree, and the next build of it reattaches to the session, so only a gone worktree counts.
+    private static func isGone(_ build: URL) -> Bool {
+        guard !FileManager.default.fileExists(atPath: build.path) else { return false }
+        return worktreeIsGone(build: build, bundleURL: build.deletingLastPathComponent())
+            || ServerIdentity.worktree(bundleURL: build.deletingLastPathComponent(), executable: build) == nil
+    }
+
+    static let buildRecordName = "zenterm-build"
 
     // Removal leaves a running build's session to it, so a build whose worktree is gone ends that session itself.
     @MainActor
