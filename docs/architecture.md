@@ -673,7 +673,9 @@ New modal surfaces compose the existing primitives.
   (the empty state's words for the current query, the init's text by default). Rows are
   `SelectableRowView`, headers `PaletteSectionHeader`. The shell owns width, max height, row
   height, position, the search field, the bar and the empty state, and no panel overrides them, so
-  every panel opens at the same spot and size.
+  every panel opens at the same spot and size. A panel opened over another one takes its place in
+  one frame (`presentModal`, `takePlace(of:)`): neither card animates, and the keyboard never
+  returns to the pane between them.
   A row's qualifier (the picker's Current, Open or Other window, an agent's name) goes right after
   its title in `ListRow.Content.titleSuffix`; the trailing column holds only branch, category and
   shortcut.

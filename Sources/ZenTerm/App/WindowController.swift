@@ -1829,9 +1829,11 @@ final class WindowController: NSObject {
         workspaces.first { $0.host == host }?.connection?.state
     }
 
+    // A palette opened over another palette takes its place in one frame: the two share a shell, so a fade reads as a flicker.
     private func presentModal(_ overlay: ModalOverlay, kind: ModalKind, answering tab: TabID? = nil) {
-        if let activeWorkspace, activeWorkspace.activeController == nil { return }
-        captureFocusReturn()
+        if let activeWorkspace, activeWorkspace.activeController == nil { return closeModal() }
+        let replaced = overlay is PaletteOverlay ? modal?.overlay as? PaletteOverlay : nil
+        if replaced == nil { captureFocusReturn() }
         endModes()
         floats.cancelPendingOpen()
         pendingModal = nil
@@ -1841,7 +1843,11 @@ final class WindowController: NSObject {
         sidebar.setHoverCovered(true)
         window.hoverCover = overlay
         overlay.focusInitialResponder()
-        overlay.animateIn()
+        if let replaced, let palette = overlay as? PaletteOverlay {
+            palette.takePlace(of: replaced)
+        } else {
+            overlay.animateIn()
+        }
         renderDock()
     }
 
@@ -3419,7 +3425,7 @@ final class WindowController: NSObject {
                 guard !modal.kind.isForm else { return }
                 guard activeWorkspace != nil || chord.worksWithoutTab || togglesRunningFloat(chord) else { return }
                 closingModalKind = modal.kind
-                closeModal()
+                if !(modal.overlay is PaletteOverlay && chord.opensPalette) { closeModal() }
             default:
                 return
             }

@@ -115,6 +115,28 @@ final class ModalChordTests: WindowTestCase {
         XCTAssertEqual(fired, [], "and fill screen must not run behind it")
     }
 
+    private func palettes(in c: WindowController) -> [PaletteOverlay] {
+        func descendants(of view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + descendants(of: $0) } }
+        return descendants(of: c.window.contentView!).compactMap { $0 as? PaletteOverlay }
+    }
+
+    func test_aPaletteChordOverAnotherPalette_swapsTheCardsWithoutAnimating() throws {
+        Motion.isReduceMotionEnabled = { false }
+        let c = makeWindow()
+        c.handle(.toggleCommandPalette)
+        let palette = try XCTUnwrap(palettes(in: c).first as? CommandPaletteOverlay)
+
+        c.handle(.toggleAgentPicker)
+
+        let shown = palettes(in: c)
+        XCTAssertEqual(shown.count, 1, "the palette must leave in the same frame the picker arrives")
+        let picker = try XCTUnwrap(shown.first as? AgentPickerOverlay)
+        XCTAssertNil(palette.superview)
+        XCTAssertNil(picker.card.layer?.animation(forKey: "motion.opacity"), "the picker must not fade in")
+        let editor = try XCTUnwrap(c.window.firstResponder as? NSView)
+        XCTAssertTrue(editor.isDescendant(of: picker), "the keyboard goes straight to the picker")
+    }
+
     func test_thePaletteChordOverAForm_leavesTheFormUp() throws {
         let c = makeWindow()
         let form = ChordClaimingOverlay()
