@@ -1469,7 +1469,9 @@ terminals, never the protocol.
 - **Interactive git probes go through `GitRepoStatus`.** It resolves and caches the
   enclosing repo, reads the branch off that root (`GitRepo.currentBranch`), and runs churn
   (`git --no-optional-locks status --porcelain=v2 --branch`, repo-wide) on `churnQueue`
-  (width four) with per-caller cancel tokens. No probe fetches.
+  (width four) with per-caller cancel tokens. No probe fetches. It also remembers each
+  workspace's last worktree listing, read once at launch and again on every picker open, so
+  the workspace picker opens with its worktrees and re-lays-out only when a listing changed.
 - **A float open is cancellable during its repo-root probe** (`cancelPendingOpen()`).
 - **Palette rows are reused**, so they never carry an index; order is the stack's arranged
   subviews.

@@ -101,6 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         MotionConfig.apply(GeneralConfig.current.reduceMotion)
         hostProbe.start(hosts: GeneralConfig.current.sshHostAliases)
+        ConfigLoader.loadWorkspaces { GitRepoStatus.refreshWorktrees($0.map(\.path)) { _, _ in } }
         SSHSocketSweep.start()
 
         if GeneralConfig.current.debug { Log.isVerbose = true }
