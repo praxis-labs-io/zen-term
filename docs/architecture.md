@@ -505,6 +505,7 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   lists under the agent above that helper. A helper whose agent is gone lists top-level as an agent. A family sorts by its most
   urgent member. The agent picker (⌘⇧O) shows these same items, re-read on every render while it is open, grouped
   under each family head's place in sidebar order; ↵ is the row's jump, except it never hides a shown float.
+  A query selects the first row that matches it, never a row kept only because it sits above a match.
 - **Only an agent's OSC 777 can ask.** A notification from a surface that is not in the
   roster, and whose title names no known or listed agent, lands like a finished
   command: `completed`, no banner, no row, and never over a tab that is already waiting.

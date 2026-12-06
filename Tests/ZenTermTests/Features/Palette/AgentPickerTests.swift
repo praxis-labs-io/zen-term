@@ -329,6 +329,32 @@ final class AgentPickerTests: WindowTestCase {
         XCTAssertEqual(picker.rowsForTesting[picker.selected], "Fix the login bug", "a query can land on it")
     }
 
+    func test_aQuery_selectsTheFirstRowThatMatchesIt_notAnAncestorKeptAboveIt() throws {
+        let place = SidebarAgentItem.Place(name: "Zen Term", order: 0)
+        let family: [(String, SidebarAgentItem.Role, Int)] = [
+            ("Session persistence project ticket sequencing", .agent, 0),
+            ("ZEN-1081 server restart after binary replace", .helper, 1),
+            ("gate", .process, 2),
+            ("gate rerun", .process, 2),
+        ]
+        let items = family.enumerated().map { index, row in
+            SidebarAgentItem(
+                id: SurfaceID(raw: index + 1), state: .working, summary: row.0, detail: "", message: nil,
+                role: row.1, level: row.2, place: place)
+        }
+        let picker = AgentPickerOverlay(items: items, onFocus: { _ in }, onDismiss: {})
+        XCTAssertEqual(picker.rowsForTesting[picker.selected], family[0].0, "no query starts on the first agent")
+
+        try type("gate", into: picker)
+
+        XCTAssertEqual(
+            picker.rowsForTesting,
+            [
+                "# Zen Term", family[0].0, "  " + family[1].0, "    gate", "    gate rerun",
+            ], "precondition: the ancestors stay")
+        XCTAssertEqual(picker.rowsForTesting[picker.selected], "    gate")
+    }
+
     func test_anAgentsName_showsWithItsTitle_notInTheTrailingColumn() throws {
         var item = SidebarAgentItem(
             id: SurfaceID(raw: 1), state: .working, summary: "Fix the login bug", detail: "zen-term", message: nil)
