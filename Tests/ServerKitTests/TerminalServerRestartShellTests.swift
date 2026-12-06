@@ -1,6 +1,5 @@
 import ServerTestSupport
 import XCTest
-import os
 
 @testable import ServerKit
 @testable import TerminalKit
@@ -64,10 +63,8 @@ final class TerminalServerRestartShellTests: ServerTestCase {
 
         try await loseProgram(of: terminal.address)
         await eventually("a new shell") { self.pid(of: terminal.address).map { $0 != old } == true }
-        let output = OutputLog()
-        let attachment = try await connection.attach(terminal.address, columns: 80, rows: 24) { event in
-            if case .output(let bytes) = event { output.append(bytes) }
-        }
+        let output = StreamLog()
+        let attachment = try await connection.attach(terminal.address, columns: 80, rows: 24, onEvent: output.record)
         defer { attachment.detach() }
         attachment.write(Data("cd sub\r".utf8))
 
@@ -75,12 +72,4 @@ final class TerminalServerRestartShellTests: ServerTestCase {
             output.text.contains("\u{1b}]133;A") && output.text.contains("/sub\u{07}")
         }
     }
-}
-
-private final class OutputLog: Sendable {
-    private let bytes = OSAllocatedUnfairLock(initialState: Data())
-
-    func append(_ data: Data) { bytes.withLock { $0.append(data) } }
-
-    var text: String { bytes.withLock { String(decoding: $0, as: UTF8.self) } }
 }

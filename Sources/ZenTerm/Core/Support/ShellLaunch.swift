@@ -30,7 +30,7 @@ enum ShellLaunch {
     // A server terminal needs an argv, so a config left to libghostty's login shell names the user's shell.
     static func resolvingShell(_ config: TerminalSurfaceConfig) -> TerminalSurfaceConfig {
         guard config.command == nil else { return config }
-        let argv = shellArgv
+        let argv = config.restartShell ?? shellArgv
         var resolved = config
         resolved.command = argv[0]
         resolved.args = Array(argv.dropFirst())
@@ -41,8 +41,10 @@ enum ShellLaunch {
         _ command: String, cwd: URL?, env: [String: String] = [:], exitClosesPane: Bool = false,
         marksExit: Bool = false
     ) -> TerminalSurfaceConfig {
-        let sh = userShell
-        let tail = exitClosesPane ? "" : "\(ShellIntegrationLaunch.rearmScript(for: sh))exec \(sh) -l -i"
+        let argv = shellArgv
+        let sh = argv[0]
+        let exec = argv.map { shellWord($0, for: sh) }.joined(separator: " ")
+        let tail = exitClosesPane ? "" : "\(ShellIntegrationLaunch.rearmScript(for: sh))exec \(exec)"
         let title = titling(command, for: sh)
         let script: String
         if !(exitClosesPane || marksExit || isAgent(command)) {
@@ -61,7 +63,7 @@ enum ShellLaunch {
             theme: Theme.current.terminal,
             behavior: GeneralConfig.current.terminalBehavior,
             restartsWhenLost: !exitClosesPane,
-            restartShell: shellArgv
+            restartShell: exitClosesPane ? nil : argv
         )
     }
 
@@ -92,6 +94,12 @@ enum ShellLaunch {
             fitted.append(character)
         }
         return fitted + ellipsis
+    }
+
+    private static func shellWord(_ word: String, for shell: String) -> String {
+        let plain =
+            !word.isEmpty && word.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_./=:,+@%".contains($0)) }
+        return plain ? word : singleQuoted(word, for: shell)
     }
 
     // fish reads `\\` and `\'` as escapes inside single quotes, where a POSIX shell takes every byte literally.

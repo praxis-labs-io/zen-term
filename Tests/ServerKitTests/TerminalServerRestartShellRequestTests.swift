@@ -26,6 +26,14 @@ struct TerminalServerRestartShellRequestTests {
         #expect(request.restartShell == bash)
     }
 
+    @Test func aTerminalThatIsNotKeptSendsNoRestartShell() throws {
+        let config = TerminalSurfaceConfig(
+            command: bash[0], args: Array(bash.dropFirst()), restartsWhenLost: false, restartShell: bash)
+        let request = try #require(TerminalServer.request(for: config, labels: [:], inherited: inherited))
+
+        #expect(request.restartShell == nil)
+    }
+
     @Test func aConfigWithNoRestartShellLeavesItToTheServer() throws {
         let config = TerminalSurfaceConfig(command: "/bin/sleep", args: ["9"])
         let request = try #require(TerminalServer.request(for: config, labels: [:], inherited: inherited))

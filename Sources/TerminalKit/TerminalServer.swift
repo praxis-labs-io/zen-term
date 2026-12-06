@@ -256,7 +256,8 @@ public final class TerminalServer {
         let environment = inherited.merging(launch.environment) { $1 }.merging(config.environment) { $1 }
         return TerminalRunRequest(
             argv: launch.argv, cwd: config.workingDirectory?.path, environment: environment, labels: labels,
-            keep: config.restartsWhenLost, restartShell: config.restartShell.map { $0 == argv ? launch.argv : $0 })
+            keep: config.restartsWhenLost,
+            restartShell: config.restartsWhenLost ? config.restartShell.map { $0 == argv ? launch.argv : $0 } : nil)
     }
 
     // A kept run the server gave up waiting on still starts once its holder answers, and no pane would show it.
