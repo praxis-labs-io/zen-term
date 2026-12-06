@@ -207,10 +207,10 @@ custom_rules:
   hand_built_key_event:
     name: "Hand-built key event"
     included: "Tests/.*\\.swift"
-    excluded: "Tests/ZenTermTests/TestSupport/SendKey\\.swift"
+    excluded: "Tests/ZenTermTests/TestSupport/TypedKey\\.swift"
     regex: "\\bNSEvent\\.keyEvent\\("
     match_kinds: [identifier]
-    message: "Build key events with TypedKey (SendKey.swift): a hand-built one lacks the flags AppKit sets, so it is a keystroke macOS never sends."
+    message: "Build key events with TypedKey (TypedKey.swift): a hand-built one lacks the flags AppKit sets, so it is a keystroke macOS never sends."
     severity: error
   real_time_wait_in_tests:
     name: "Real-time wait in a test"
