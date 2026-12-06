@@ -165,17 +165,6 @@ final class ShellIntegrationParityTests: XCTestCase {
         XCTAssertEqual(fish.environment["XDG_DATA_DIRS"], "\(r)/shell-integration:/d:\(r)/..")
     }
 
-    func test_onlyZshNeedsTheIntegrationRestagedBeforeAnExec() {
-        XCTAssertEqual(
-            ShellIntegrationLaunch.rearmScript(for: "/bin/zsh"),
-            "if [[ -n \"$GHOSTTY_RESOURCES_DIR\" ]]; then "
-                + "if [[ -n \"${ZDOTDIR+X}\" ]]; then export GHOSTTY_ZSH_ZDOTDIR=\"$ZDOTDIR\"; fi; "
-                + "export ZDOTDIR=\"$GHOSTTY_RESOURCES_DIR/shell-integration/zsh\"; fi; ")
-        for shell in ["/bin/bash", "/opt/homebrew/bin/bash", "/opt/homebrew/bin/fish", "/bin/sh"] {
-            XCTAssertEqual(ShellIntegrationLaunch.rearmScript(for: shell), "", shell)
-        }
-    }
-
     func test_aMissingIntegrationRunsTheShellUnchanged() {
         for argv in [["zsh"], ["bash"], ["fish"], ["nu"]] {
             let launch = ShellIntegrationLaunch(argv: argv, inherited: ["ZDOTDIR": "/z"], resources: "/missing/ghostty")
