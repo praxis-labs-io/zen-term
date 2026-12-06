@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Reads and rewrites the per-rule SwiftLint baselines in .swiftlint/baseline for bin/lint. It only ever removes or re-paths entries.
+# Expands the per-rule baselines in .swiftlint/baseline into SwiftLint's format for bin/lint, and prunes or re-paths their entries. It never adds one.
 import glob
 import json
 import os
@@ -12,40 +12,24 @@ def rule_path(rule):
     return os.path.join(BASELINES, rule + ".json")
 
 
+def rule_paths():
+    for path in sorted(glob.glob(rule_path("*"))):
+        yield os.path.basename(path)[: -len(".json")], path
+
+
 def load(path):
     with open(path, encoding="utf-8") as handle:
         return json.load(handle)
-
-
-def location(entry):
-    return entry["violation"]["location"]
-
-
-def position(entry):
-    where = location(entry)
-    return (where["file"], where["line"], where.get("character", 0))
 
 
 def save(path, entries):
     if not entries:
         os.remove(path)
         return
-    entries.sort(key=position)
+    entries.sort(key=lambda entry: (entry["file"], entry["text"], entry.get("character", 0)))
+    lines = [json.dumps(entry, ensure_ascii=False, separators=(",", ":")) for entry in entries]
     with open(path, "w", encoding="utf-8") as handle:
-        json.dump(entries, handle, indent=1, sort_keys=True, ensure_ascii=False)
-        handle.write("\n")
-
-
-def committed():
-    entries = []
-    for path in sorted(glob.glob(rule_path("*"))):
-        rule = os.path.basename(path)[: -len(".json")]
-        for entry in load(path):
-            found = entry["violation"]["ruleIdentifier"]
-            if found != rule:
-                sys.exit(f"✗ {path} holds a {found} entry: a baseline file holds its own rule only")
-            entries.append(entry)
-    return entries
+        handle.write("[\n" + ",\n".join(lines) + "\n]\n")
 
 
 def relative(path, root):
@@ -56,42 +40,69 @@ def covers(target, file):
     return target == "." or file == target or file.startswith(target + "/")
 
 
-def merge(out, root, targets):
+def identity(violation):
+    where = violation["violation"]["location"]
+    return (violation["violation"]["ruleIdentifier"], where["file"], violation["text"], where.get("character"))
+
+
+# SwiftLint also matches on a rule's name and reason, so those come from the run's own violations; line holds the entry's position.
+def expand(current_path, out, root, targets):
     targets = [relative(target, root) for target in targets]
-    entries = [entry for entry in committed() if any(covers(target, location(entry)["file"]) for target in targets)]
+    exact, by_rule = {}, {}
+    for violation in load(current_path):
+        exact[identity(violation)] = violation["violation"]
+        by_rule.setdefault(violation["violation"]["ruleIdentifier"], violation["violation"])
+    unmatched = {"ruleName": "", "reason": "", "ruleDescription": "", "severity": "error"}
+    expanded = []
+    for rule, path in rule_paths():
+        for position, entry in enumerate(load(path), start=1):
+            if not any(covers(target, entry["file"]) for target in targets):
+                continue
+            character = entry.get("character")
+            found = exact.get((rule, entry["file"], entry["text"], character)) or by_rule.get(rule) or unmatched
+            violation = dict(found, ruleIdentifier=rule, location={"file": entry["file"], "line": position})
+            if character is not None:
+                violation["location"]["character"] = character
+            expanded.append({"text": entry["text"], "violation": violation})
     with open(out, "w", encoding="utf-8") as handle:
-        json.dump(entries, handle)
+        json.dump(expanded, handle)
 
 
-def stale_entries(report, root):
+def stale_positions(stale_path):
+    stale = {}
+    for violation in load(stale_path):
+        stale.setdefault(violation["rule_id"], set()).add(violation["line"])
+    return stale
+
+
+def report(new_path, stale_path, root):
+    failed = False
     prefix = root.rstrip("/") + "/"
-    for violation in load(report):
-        file = violation["file"]
-        if file.startswith(prefix):
-            file = file[len(prefix) :]
-        yield violation["rule_id"], (file, violation["line"], violation.get("character") or 0)
+    for violation in load(new_path):
+        file = violation["file"][len(prefix) :] if violation["file"].startswith(prefix) else violation["file"]
+        place = ":".join(str(part) for part in (file, violation["line"], violation.get("character")) if part is not None)
+        print(f"{place}: error: {violation['reason']} ({violation['rule_id']})", file=sys.stderr)
+        failed = True
+    stale = stale_positions(stale_path)
+    for rule, positions in sorted(stale.items()):
+        entries = load(rule_path(rule))
+        for position in sorted(positions):
+            entry = entries[position - 1]
+            print(f"{entry['file']}: fixed, but still in {rule_path(rule)}: {entry['text']}", file=sys.stderr)
+    if stale:
+        print(f"✗ stale baseline entries: run `bin/lint --prune {' '.join(sorted(stale))}`", file=sys.stderr)
+        failed = True
+    sys.exit(1 if failed else 0)
 
 
-def stale(report, root):
-    rules = set()
-    for rule, (file, line, _) in stale_entries(report, root):
-        print(f"{file}:{line}: fixed, but still in {rule_path(rule)}", file=sys.stderr)
-        rules.add(rule)
-    if rules:
-        print(f"✗ stale baseline entries: run `bin/lint --prune {' '.join(sorted(rules))}`", file=sys.stderr)
-        sys.exit(1)
-
-
-def prune(report, root, rules):
-    gone = {}
-    for rule, where in stale_entries(report, root):
-        gone.setdefault(rule, set()).add(where)
+def prune(stale_path, rules):
+    stale = stale_positions(stale_path)
     for rule in rules:
         path = rule_path(rule)
         if not os.path.exists(path):
             sys.exit(f"✗ no baseline for {rule}: {path} does not exist")
         entries = load(path)
-        kept = [entry for entry in entries if position(entry) not in gone.get(rule, set())]
+        kept = [entry for position, entry in enumerate(entries, start=1) if position not in stale.get(rule, set())]
         save(path, kept)
         state = "deleted, the rule holds with no exceptions" if not kept else f"{len(kept)} left"
         print(f"✓ {rule}: pruned {len(entries) - len(kept)} ({state})")
@@ -101,13 +112,12 @@ def move(root, old, new):
     old, new = relative(old, root), relative(new, root)
     os.chdir(root)
     moved = 0
-    for path in sorted(glob.glob(rule_path("*"))):
+    for _, path in rule_paths():
         entries = load(path)
         changed = 0
         for entry in entries:
-            file = location(entry)["file"]
-            if covers(old, file):
-                location(entry)["file"] = new + file[len(old) :]
+            if covers(old, entry["file"]):
+                entry["file"] = new + entry["file"][len(old) :]
                 changed += 1
         if changed:
             save(path, entries)
@@ -117,12 +127,12 @@ def move(root, old, new):
 
 def main():
     command, arguments = sys.argv[1], sys.argv[2:]
-    if command == "merge":
-        merge(arguments[0], arguments[1], arguments[2:])
-    elif command == "stale":
-        stale(*arguments)
+    if command == "expand":
+        expand(arguments[0], arguments[1], arguments[2], arguments[3:])
+    elif command == "report":
+        report(*arguments)
     elif command == "prune":
-        prune(arguments[0], arguments[1], arguments[2:])
+        prune(arguments[0], arguments[1:])
     elif command == "move":
         move(*arguments)
     else:

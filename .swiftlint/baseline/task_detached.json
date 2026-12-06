@@ -1,62 +1,6 @@
 [
- {
-  "text": "        let restore = await Task.detached { () -> LayoutRestore in",
-  "violation": {
-   "location": {
-    "character": 29,
-    "file": "Sources/ZenTerm/App/AppDelegate.swift",
-    "line": 435
-   },
-   "reason": "Task.detached drops priority and task-locals: mark the function @concurrent once the target is in Swift 6 mode.",
-   "ruleDescription": "",
-   "ruleIdentifier": "task_detached",
-   "ruleName": "Task.detached",
-   "severity": "error"
-  }
- },
- {
-  "text": "                orphans = await Task.detached {",
-  "violation": {
-   "location": {
-    "character": 33,
-    "file": "Sources/ZenTerm/App/AppDelegate.swift",
-    "line": 502
-   },
-   "reason": "Task.detached drops priority and task-locals: mark the function @concurrent once the target is in Swift 6 mode.",
-   "ruleDescription": "",
-   "ruleIdentifier": "task_detached",
-   "ruleName": "Task.detached",
-   "severity": "error"
-  }
- },
- {
-  "text": "                let json = try await Task.detached { try document.encoded() }.value",
-  "violation": {
-   "location": {
-    "character": 38,
-    "file": "Sources/ZenTerm/Core/Server/LayoutRecorder.swift",
-    "line": 57
-   },
-   "reason": "Task.detached drops priority and task-locals: mark the function @concurrent once the target is in Swift 6 mode.",
-   "ruleDescription": "",
-   "ruleIdentifier": "task_detached",
-   "ruleName": "Task.detached",
-   "severity": "error"
-  }
- },
- {
-  "text": "        await Task.detached { try? FileManager.default.removeItem(at: state) }.value",
-  "violation": {
-   "location": {
-    "character": 15,
-    "file": "Sources/ZenTerm/Core/Server/WorktreeServerSessions.swift",
-    "line": 89
-   },
-   "reason": "Task.detached drops priority and task-locals: mark the function @concurrent once the target is in Swift 6 mode.",
-   "ruleDescription": "",
-   "ruleIdentifier": "task_detached",
-   "ruleName": "Task.detached",
-   "severity": "error"
-  }
- }
+{"file":"Sources/ZenTerm/App/AppDelegate.swift","text":"                orphans = await Task.detached {","character":33},
+{"file":"Sources/ZenTerm/App/AppDelegate.swift","text":"        let restore = await Task.detached { () -> LayoutRestore in","character":29},
+{"file":"Sources/ZenTerm/Core/Server/LayoutRecorder.swift","text":"                let json = try await Task.detached { try document.encoded() }.value","character":38},
+{"file":"Sources/ZenTerm/Core/Server/WorktreeServerSessions.swift","text":"        await Task.detached { try? FileManager.default.removeItem(at: state) }.value","character":15}
 ]

@@ -71,23 +71,23 @@ fi
 scratch=$(mktemp -d -t zen-lint)
 trap 'rm -rf "$scratch"' EXIT
 
-# Prints the violations no baseline holds, and leaves the baseline entries the tree no longer violates in stale.json.
-lint_against_baseline() {
-    local status=0
-    baseline merge "$scratch/committed.json" "$ROOT" "${targets[@]}"
-    swiftlint lint --strict --quiet --force-exclude \
-        --baseline "$scratch/committed.json" --write-baseline "$scratch/current.json" "${targets[@]}" || status=1
-    swiftlint baseline compare "$scratch/current.json" --other-baseline "$scratch/committed.json" \
-        --reporter json --output "$scratch/stale.json" || {
-        echo "✗ swiftlint could not compare the baselines" >&2
+# Leaves the violations no baseline holds in new.json, and the baseline entries the tree no longer violates in stale.json.
+compare_with_baseline() {
+    swiftlint lint --quiet --force-exclude --write-baseline "$scratch/current.json" "${targets[@]}" >/dev/null || true
+    [[ -f "$scratch/current.json" ]] || {
+        echo "✗ swiftlint did not run: rerun it with: mise exec swiftlint -- swiftlint lint" >&2
         exit 1
     }
-    return "$status"
+    baseline expand "$scratch/current.json" "$scratch/committed.json" "$ROOT" "${targets[@]}"
+    swiftlint baseline compare "$scratch/committed.json" --other-baseline "$scratch/current.json" \
+        --reporter json --output "$scratch/new.json"
+    swiftlint baseline compare "$scratch/current.json" --other-baseline "$scratch/committed.json" \
+        --reporter json --output "$scratch/stale.json"
 }
 
 if [[ $mode == prune ]]; then
-    lint_against_baseline >/dev/null || true
-    baseline prune "$scratch/stale.json" "$ROOT" "${rules[@]}"
+    compare_with_baseline
+    baseline prune "$scratch/stale.json" "${rules[@]}"
     exit 0
 fi
 
@@ -111,8 +111,8 @@ status=0
 echo "▸ swift format lint"
 swift format lint --strict --parallel --recursive "${targets[@]}" || status=1
 echo "▸ swiftlint"
-lint_against_baseline || status=1
-baseline stale "$scratch/stale.json" "$ROOT" || status=1
+compare_with_baseline
+baseline report "$scratch/new.json" "$scratch/stale.json" "$ROOT" || status=1
 if $whole_tree; then
     echo "▸ docs copy"
     lint_docs_copy || status=1
