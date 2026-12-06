@@ -253,8 +253,14 @@ final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
             return
         }
         switch KeyboardFocus.key(for: event) {
-        case .escape: endCapture(); renderChord(); return
-        case .delete: endCapture(); clearChord(); return
+        case .escape:
+            endCapture()
+            renderChord()
+            return
+        case .delete:
+            endCapture()
+            clearChord()
+            return
         default: break
         }
         guard let chord = Chord(event: event) else { return }

@@ -85,7 +85,10 @@ enum ModalEscape {
 
 final class BackdropView: NSView {
     private let onClick: () -> Void
-    init(onClick: @escaping () -> Void) { self.onClick = onClick; super.init(frame: .zero) }
+    init(onClick: @escaping () -> Void) {
+        self.onClick = onClick
+        super.init(frame: .zero)
+    }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
     override func mouseDown(with event: NSEvent) { onClick() }
 

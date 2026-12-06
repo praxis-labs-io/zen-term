@@ -196,7 +196,10 @@ enum ToolFloatParser {
                 inQuotes.toggle()
                 current.append(character)
             } else if character.isWhitespace, !inQuotes {
-                if !current.isEmpty { tokens.append(current); current = "" }
+                if !current.isEmpty {
+                    tokens.append(current)
+                    current = ""
+                }
             } else {
                 current.append(character)
             }

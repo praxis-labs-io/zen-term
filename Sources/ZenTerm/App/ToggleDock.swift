@@ -114,8 +114,9 @@ final class ToggleDock: NSView, ThemeReapplying {
         for spec in toolFloats {
             let btn = IconButton(
                 symbol: spec.icon, pointSize: ChromeMetrics.Icon.sm, accessibilityLabel: spec.title,
-                shortcut: { CommandCatalog.spec(for: .toggleToolFloat(spec.id)).shortcut }
-            ) { [weak self] in self?.onToolFloat(spec) }
+                shortcut: { CommandCatalog.spec(for: .toggleToolFloat(spec.id)).shortcut },
+                onClick: { [weak self] in self?.onToolFloat(spec) }
+            )
             btn.isHidden = !spec.showsInToolbar
             toolFloatBtns[spec.id] = btn
             stack.addArrangedSubview(btn)

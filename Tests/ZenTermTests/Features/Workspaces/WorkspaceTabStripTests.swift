@@ -20,13 +20,16 @@ final class WorkspaceTabStripTests: WindowTestCase {
             editing: Workspace(title: "W", path: URL(fileURLWithPath: "/tmp"), tabs: tabs, focus: focus, env: [:]))
         let strip = WorkspaceTabStrip()
         strip.onSelect = { [unowned self] in
-            form.select($0); rerender()
+            form.select($0)
+            rerender()
         }
         strip.onAdd = { [unowned self] in
-            form.addTab(); rerender()
+            form.addTab()
+            rerender()
         }
         strip.onRemove = { [unowned self] in
-            _ = form.removeTab(at: $0); rerender()
+            _ = form.removeTab(at: $0)
+            rerender()
         }
         strip.onRename = { [unowned self] index, name in
             renames.append((index, name))
@@ -34,7 +37,8 @@ final class WorkspaceTabStripTests: WindowTestCase {
             rerender()
         }
         strip.onMove = { [unowned self] from, to in
-            form.moveTab(at: from, to: to); rerender()
+            form.moveTab(at: from, to: to)
+            rerender()
         }
         let win = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 600, height: 80), styleMask: [.borderless], backing: .buffered,

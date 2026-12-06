@@ -18,9 +18,9 @@ public indirect enum PaneNode: Sendable {
     case split(id: SplitID, axis: SplitAxis, ratio: Double, a: PaneNode, b: PaneNode)
 }
 
-public extension PaneNode {
+extension PaneNode {
     /// Leaf ids in a-before-b order.
-    var leafIDs: [PaneID] {
+    public var leafIDs: [PaneID] {
         switch self {
         case .leaf(let id): return [id]
         case .split(_, _, _, let a, let b): return a.leafIDs + b.leafIDs
@@ -28,14 +28,14 @@ public extension PaneNode {
     }
 
     /// The leaf reached by always descending into `a`.
-    var firstLeaf: PaneID {
+    public var firstLeaf: PaneID {
         switch self {
         case .leaf(let id): return id
         case .split(_, _, _, let a, _): return a.firstLeaf
         }
     }
 
-    func contains(_ id: PaneID) -> Bool {
+    public func contains(_ id: PaneID) -> Bool {
         switch self {
         case .leaf(let leafID):
             return leafID == id

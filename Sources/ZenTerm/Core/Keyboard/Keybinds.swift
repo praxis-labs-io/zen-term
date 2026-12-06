@@ -600,8 +600,8 @@ enum KeymapAssembler {
     }
 }
 
-private extension String {
-    func dropPrefixIfPresent(_ prefix: String) -> String? {
+extension String {
+    fileprivate func dropPrefixIfPresent(_ prefix: String) -> String? {
         hasPrefix(prefix) ? String(dropFirst(prefix.count)) : nil
     }
 }
