@@ -1,7 +1,7 @@
 import AppKit
-import TerminalKit
 import XCTest
 
+@testable import TerminalKit
 @testable import ZenTerm
 
 @MainActor
