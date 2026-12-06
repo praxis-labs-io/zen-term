@@ -44,7 +44,7 @@ final class GhosttyModifierFanOutTests: XCTestCase {
         focused.terminate()
         unfocused.terminate()
         window.close()
-        extraWindows.forEach { $0.close() }
+        for extraWindow in extraWindows { extraWindow.close() }
         extraWindows = []
         window = nil
         content = nil

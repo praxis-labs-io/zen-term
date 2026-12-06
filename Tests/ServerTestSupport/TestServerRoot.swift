@@ -124,7 +124,7 @@ public final class TestServerRoot {
     /// connection to it first, or that one starts it again.
     @MainActor
     public func end() {
-        servers.forEach { $0.close() }
+        for server in servers { server.close() }
         servers = []
         if Self.stopSessions(at: url, executable: endpoint.executable) {
             try? FileManager.default.removeItem(at: url)

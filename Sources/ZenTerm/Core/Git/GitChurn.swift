@@ -61,6 +61,6 @@ struct GitChurn: Equatable {
         let code = Array(fields[1])
         let categories = GitStatusCategory.categories(
             index: code[0], worktree: code[1], isRename: line.hasPrefix("2 "))
-        categories.forEach { add($0) }
+        for category in categories { add(category) }
     }
 }

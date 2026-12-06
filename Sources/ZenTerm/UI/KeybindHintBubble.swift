@@ -143,7 +143,7 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
 
     func setPreview(_ glyph: String) {
         previewGlyph = glyph
-        previewHost.subviews.forEach { $0.removeFromSuperview() }
+        for subview in previewHost.subviews { subview.removeFromSuperview() }
         let content: NSView
         if glyph.isEmpty {
             let label = NSTextField(labelWithString: "Press keys…")

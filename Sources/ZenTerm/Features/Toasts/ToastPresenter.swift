@@ -175,7 +175,7 @@ final class ToastPresenter {
 
     func dismissAll() {
         dispatchPrecondition(condition: .onQueue(.main))
-        dismissible.forEach { $0.onClose?() }
+        for toast in dismissible { toast.onClose?() }
     }
 
     func dismiss(_ toast: ToastView) {

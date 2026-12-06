@@ -73,7 +73,7 @@ final class ShellSessionLedger {
         defer { lock.unlock() }
         let all = Array(known)
         known.removeAll()
-        watches.values.forEach { $0.cancel() }
+        for watch in watches.values { watch.cancel() }
         watches.removeAll()
         return all
     }

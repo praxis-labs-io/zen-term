@@ -75,7 +75,7 @@ final class GhosttyApp {
     }
 
     deinit {
-        focusObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        for focusObserver in focusObservers { NotificationCenter.default.removeObserver(focusObserver) }
         clearSurfaceConfigCache()
     }
 
@@ -180,7 +180,7 @@ final class GhosttyApp {
     }
 
     private func clearSurfaceConfigCache() {
-        surfaceConfigCache.values.forEach { ghostty_config_free($0) }
+        for config in surfaceConfigCache.values { ghostty_config_free(config) }
         surfaceConfigCache.removeAll()
     }
 

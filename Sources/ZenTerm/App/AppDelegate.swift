@@ -63,7 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     replacingAcross: self.windows)
             },
             retractDiagnostics: { [weak self] in
-                self?.windows.forEach { $0.dismissConfigDiagnosticsToast() }
+                for window in self?.windows ?? [] { window.dismissConfigDiagnosticsToast() }
             },
             announceConflicts: { [weak self] conflicts in
                 guard let self else { return false }
@@ -71,7 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     conflicts, to: self.keyController(), replacingAcross: self.windows)
             },
             retractConflicts: { [weak self] in
-                self?.windows.forEach { $0.dismissConflictToasts() }
+                for window in self?.windows ?? [] { window.dismissConflictToasts() }
             },
             applyAutoCheckSetting: { [weak self] in self?.updateController?.applyAutoCheckSetting() },
             publishTheme: { ThemePublisher.publish() }))
@@ -164,7 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return controller.passesThrough(chord, as: action, firstResponder: firstResponder)
         }
         keys.onModifierChange = { [weak self] event in
-            self?.windows.forEach { $0.modifiersDidChange(event) }
+            for window in self?.windows ?? [] { window.modifiersDidChange(event) }
         }
         keys.setKeymap(GeneralConfig.current.keymap)
         keys.start()
@@ -177,7 +177,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.windows.forEach { $0.clearActiveTabNotification() } }
+            MainActor.assumeIsolated {
+                for window in self?.windows ?? [] { window.clearActiveTabNotification() }
+            }
         }
 
         NotificationCenter.default.addObserver(
@@ -560,7 +562,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.windows.filter { $0 !== wc }.flatMap { $0.runningWorkspaces() } ?? []
         }
         wc.onOpenWorkspacesChanged = { [weak self, weak wc] in
-            self?.windows.filter { $0 !== wc }.forEach { $0.refreshOpenPicker() }
+            for window in self?.windows.filter({ $0 !== wc }) ?? [] { window.refreshOpenPicker() }
         }
         wc.revealWorkspaceElsewhere = { [weak self, weak wc] window, id in
             guard

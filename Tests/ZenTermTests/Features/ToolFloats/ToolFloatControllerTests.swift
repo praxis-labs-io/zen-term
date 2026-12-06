@@ -17,7 +17,7 @@ final class ToolFloatControllerTests: WindowTestCase {
     }
 
     override func tearDownWithError() throws {
-        floatControllers.forEach { $0.shutdown() }
+        for floatController in floatControllers { floatController.shutdown() }
         floatControllers = []
         windows = []
         try? FileManager.default.removeItem(at: root)

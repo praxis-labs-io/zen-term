@@ -111,7 +111,7 @@ final class TabBarView: NSView, ThemeReapplying {
             next.append(chip)
             if item.isActive { activeChip = chip }
         }
-        reusable.values.forEach { $0.removeFromSuperview() }
+        for view in reusable.values { view.removeFromSuperview() }
         chips = next
         layoutChips()
 
@@ -183,7 +183,7 @@ final class TabBarView: NSView, ThemeReapplying {
     // Per-chip tracking areas miss `mouseExited` when chips scroll under a stationary cursor.
     private func refreshHover() {
         guard let window, window.isKeyWindow else {
-            chips.forEach { $0.setHovered(isPinnedHover($0.id)) }
+            for chip in chips { chip.setHovered(isPinnedHover(chip.id)) }
             return
         }
         let mouse = window.mouseLocationOutsideOfEventStream

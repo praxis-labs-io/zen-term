@@ -128,9 +128,9 @@ final class RowFillSlide {
         let riders = tracks.values.filter {
             $0 !== track && $0.arriving === next && $0.uncommittedStart != nil && !isRider($0)
         }
-        riders.forEach { $0.arriving = nil }
+        for rider in riders { rider.arriving = nil }
         let targetColor = Self.fill(of: mark).cgColor
-        riders.forEach { ride($0, to: next) }
+        for rider in riders { ride(rider, to: next) }
         let departed = track.departedRow
         track.arriving = next
         track.departedThisTurn = nil

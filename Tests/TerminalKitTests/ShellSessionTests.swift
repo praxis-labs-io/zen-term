@@ -7,7 +7,9 @@ final class ShellSessionTests: XCTestCase {
     private var scratch: URL?
 
     override func tearDown() {
-        if let leader = leaderPID { ShellSession.members(of: leader).forEach { kill($0, SIGKILL) } }
+        if let leader = leaderPID {
+            for pid in ShellSession.members(of: leader) { kill(pid, SIGKILL) }
+        }
         fixture?.terminate()
         if let scratch { try? FileManager.default.removeItem(at: scratch) }
         super.tearDown()

@@ -35,7 +35,7 @@ final class KeybindChip: ControlView, ThemeReapplying {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     func render(shortcut: String) {
-        host.subviews.forEach { $0.removeFromSuperview() }
+        for subview in host.subviews { subview.removeFromSuperview() }
         let content: NSView =
             shortcut.isEmpty ? placeholder("Not set") : KeycapView(shortcut: shortcut, style: .plain)
         content.translatesAutoresizingMaskIntoConstraints = false

@@ -89,7 +89,7 @@ final class ServerShellIntegrationTests: ServerTestCase {
 
     @MainActor
     private func detachAll() {
-        attachments.forEach { $0.detach() }
+        for attachment in attachments { attachment.detach() }
         attachments = []
         for surface in surfaces {
             surface.view.removeFromSuperview()

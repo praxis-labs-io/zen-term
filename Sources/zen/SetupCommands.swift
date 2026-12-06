@@ -23,7 +23,7 @@ struct SetupCommands: ParsableCommand {
         func run() throws {
             let lines = try changes(
                 environment: ProcessInfo.processInfo.environment, files: ClaudeSetupFiles.bundled())
-            lines.forEach { print($0) }
+            for line in lines { print(line) }
         }
 
         func changes(environment: [String: String], files: ClaudeSetupFiles?) throws(ZenFailure) -> [String] {
@@ -62,7 +62,7 @@ struct SetupCommands: ParsableCommand {
         func run() throws {
             let lines = try changes(
                 environment: ProcessInfo.processInfo.environment, files: PiSetupFiles.bundled())
-            lines.forEach { print($0) }
+            for line in lines { print(line) }
         }
 
         func changes(environment: [String: String], files: PiSetupFiles?) throws(ZenFailure) -> [String] {

@@ -39,7 +39,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
 
     override func tearDownWithError() throws {
         for c in controllers + delegates.flatMap(\.windowsForTesting) {
-            c.paneWaits.pending.forEach { $0.cancel() }
+            for wait in c.paneWaits.pending { wait.cancel() }
             c.windowWillClose(Notification(name: NSWindow.willCloseNotification))
         }
         controllers = []

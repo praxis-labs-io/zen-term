@@ -8,7 +8,7 @@ final class SpinnerTests: WindowTestCase {
     private var spinners: [Spinner] = []
 
     override func tearDown() {
-        spinners.forEach { $0.isSpinning = false }
+        for spinner in spinners { spinner.isSpinning = false }
         super.tearDown()
     }
 

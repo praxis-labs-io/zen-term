@@ -30,7 +30,7 @@ final class ScrollModeGridTests: WindowTestCase {
         }
         controller = nil
         interceptor = nil
-        surfaces.forEach { $0.terminate() }
+        for surface in surfaces { surface.terminate() }
         surfaces = []
         board.releaseGlobally()
         TerminalSurfaceFactory.makeOverride = originalOverride

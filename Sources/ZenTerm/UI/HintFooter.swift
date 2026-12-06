@@ -73,8 +73,8 @@ final class HintFooter: NSView, ThemeReapplying {
     func setHints(_ hints: [Hint]) {
         guard hints != self.hints else { return }
         self.hints = hints
-        pairs.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        hints.forEach { pairs.addArrangedSubview(Item($0)) }
+        for arrangedSubview in pairs.arrangedSubviews { arrangedSubview.removeFromSuperview() }
+        for hint in hints { pairs.addArrangedSubview(Item(hint)) }
     }
 
     var hintsWidth: CGFloat { pairs.fittingSize.width.rounded(.up) }
@@ -82,6 +82,6 @@ final class HintFooter: NSView, ThemeReapplying {
     func reapplyTheme() {
         let chrome = Theme.current.chrome
         hairline.layer?.backgroundColor = chrome.fill(alpha: ChromeTheme.hairline).cgColor
-        pairs.arrangedSubviews.forEach { ($0 as? Item)?.reapplyTheme() }
+        for arrangedSubview in pairs.arrangedSubviews { (arrangedSubview as? Item)?.reapplyTheme() }
     }
 }

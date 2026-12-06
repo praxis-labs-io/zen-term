@@ -39,7 +39,7 @@ final class ProgramJobs {
     func track(_ job: Process) { jobs.append(job) }
 
     func stopAll() {
-        jobs.forEach { $0.terminate() }
+        for job in jobs { job.terminate() }
         jobs = []
     }
 }

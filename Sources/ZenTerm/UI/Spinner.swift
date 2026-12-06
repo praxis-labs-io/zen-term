@@ -80,7 +80,9 @@ final class Spinner: NSView, ThemeReapplying {
 
     func reapplyTheme() {
         let color = Theme.current.chrome[keyPath: role].nsColor.cgColor
-        withoutImplicitMotion { dots.forEach { $0.backgroundColor = color } }
+        withoutImplicitMotion {
+            for dot in dots { dot.backgroundColor = color }
+        }
         if !stillDot.isHidden { stillDot.state = stillDotState }
     }
 
@@ -97,7 +99,9 @@ final class Spinner: NSView, ThemeReapplying {
         let showsStillDot = isSpinning && Motion.isReduceMotionEnabled()
         stillDot.state = showsStillDot ? stillDotState : nil
         stillDot.isHidden = !showsStillDot
-        withoutImplicitMotion { dots.forEach { $0.isHidden = showsStillDot } }
+        withoutImplicitMotion {
+            for dot in dots { dot.isHidden = showsStillDot }
+        }
         if isSpinning, !showsStillDot, window != nil {
             Self.spinning.add(self)
         } else {
