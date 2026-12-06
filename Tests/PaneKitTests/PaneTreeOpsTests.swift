@@ -30,8 +30,11 @@ final class PaneTreeOpsTests: XCTestCase {
         guard case .split(let id, let axis, let ratio, let a, let b) = out.root else {
             return XCTFail("expected split")
         }
-        XCTAssertEqual(id, SplitID(1)); XCTAssertEqual(axis, .vertical); XCTAssertEqual(ratio, 0.5)
-        XCTAssertEqual(a.firstLeaf, PaneID(1)); XCTAssertEqual(b.firstLeaf, PaneID(2))
+        XCTAssertEqual(id, SplitID(1))
+        XCTAssertEqual(axis, .vertical)
+        XCTAssertEqual(ratio, 0.5)
+        XCTAssertEqual(a.firstLeaf, PaneID(1))
+        XCTAssertEqual(b.firstLeaf, PaneID(2))
     }
 
     func test_splitting_absentLeaf_returnsUnchanged() {

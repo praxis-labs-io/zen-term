@@ -102,7 +102,9 @@ enum WorktreeCarry {
                     carried.append(name)
                 }
                 continue
-            case .none: skip(name, .unreadable); continue
+            case .none:
+                skip(name, .unreadable)
+                continue
             case .some(false): break
             }
             guard !entryExists(at: to) else {

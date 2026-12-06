@@ -205,8 +205,14 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     private func floatCWD(_ spec: ToolFloat) -> URL? { spec.dir ?? sessionCWD() }
 
     func toggle(_ spec: ToolFloat) {
-        if pendingOpen?.id == spec.id { cancelPendingOpen(); return }
-        if activeID == spec.id { close(); return }
+        if pendingOpen?.id == spec.id {
+            cancelPendingOpen()
+            return
+        }
+        if activeID == spec.id {
+            close()
+            return
+        }
         let covering = coversPanes
         pendingOpen = nil
         toggleGeneration += 1

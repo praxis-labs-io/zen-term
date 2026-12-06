@@ -25,7 +25,10 @@ final class FakeSSHWatchers {
         SSHConnection.Watchers(
             resolveLaunch: { [self] _, found in
                 launchResolves += 1
-                guard !holdsLaunch else { return launchFound = found }
+                guard !holdsLaunch else {
+                    launchFound = found
+                    return
+                }
                 found(launchForm)
             },
             awaitSocket: { [self] _, ready, appeared, unwatchable in
@@ -37,7 +40,10 @@ final class FakeSSHWatchers {
             },
             resolveMaster: { [self] _, _, found in
                 resolves += 1
-                guard let answer = answerBeforeLogin else { return self.found = found }
+                guard let answer = answerBeforeLogin else {
+                    self.found = found
+                    return
+                }
                 answerBeforeLogin = nil
                 found(answer)
             },

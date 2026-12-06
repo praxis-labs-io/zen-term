@@ -419,9 +419,11 @@ extension PaletteOverlay: NSTextFieldDelegate {
     func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
         switch sel {
         case #selector(NSResponder.moveUp(_:)):
-            moveSelection(-1); return true
+            moveSelection(-1)
+            return true
         case #selector(NSResponder.moveDown(_:)):
-            moveSelection(1); return true
+            moveSelection(1)
+            return true
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertLineBreak(_:)):
             guard laidOutRows.indices.contains(selected), isSelectable(at: selected) else { return true }
             activate(index: selected, modifiers: NSApp.currentEvent?.modifierFlags ?? [])

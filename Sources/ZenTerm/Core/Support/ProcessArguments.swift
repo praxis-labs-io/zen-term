@@ -51,7 +51,11 @@ enum ProcessArguments {
     }
 
     private enum Invocation: Equatable {
-        case notAnInterpreter, script(String), inlineCode, interactive, unknown
+        case notAnInterpreter
+        case script(String)
+        case inlineCode
+        case interactive
+        case unknown
     }
 
     private nonisolated static func invocation(of arguments: [String]) -> Invocation {
@@ -64,8 +68,14 @@ enum ProcessArguments {
         var namesModule = false
         for argument in arguments.dropFirst() {
             if namesModule { return programName(from: argument).map(Invocation.script) ?? .unknown }
-            if skipsValue { skipsValue = false; continue }
-            if argument == "-m", interpreter == "python" { namesModule = true; continue }
+            if skipsValue {
+                skipsValue = false
+                continue
+            }
+            if argument == "-m", interpreter == "python" {
+                namesModule = true
+                continue
+            }
             if argument == "--" { continue }
             if argument.hasPrefix("--") {
                 let flag = String(argument.prefix { $0 != "=" })

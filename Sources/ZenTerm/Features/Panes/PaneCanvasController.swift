@@ -198,8 +198,14 @@ final class PaneCanvasController: NSObject {
         }
     }
 
-    private func mintPaneID() -> PaneID { defer { nextID += 1 }; return PaneID(nextID) }
-    private func mintSplitID() -> SplitID { defer { nextID += 1 }; return SplitID(nextID) }
+    private func mintPaneID() -> PaneID {
+        defer { nextID += 1 }
+        return PaneID(nextID)
+    }
+    private func mintSplitID() -> SplitID {
+        defer { nextID += 1 }
+        return SplitID(nextID)
+    }
 
     /// Only the focused pane may hand off, so a stale or background `focus` is dropped.
     private func registerNavToken(for id: PaneID) -> Int {
@@ -487,7 +493,10 @@ final class PaneCanvasController: NSObject {
 
     func split(_ axis: SplitAxis) {
         guard hostByLeaf[tree.focusedLeaf] != nil else { return }
-        guard split(tree.focusedLeaf, axis: axis, command: nil, focusing: true) != nil else { NSSound.beep(); return }
+        guard split(tree.focusedLeaf, axis: axis, command: nil, focusing: true) != nil else {
+            NSSound.beep()
+            return
+        }
     }
 
     func split(token: Int, axis: SplitAxis, command: PaneProgram?, cwd: URL?) -> Int? {
@@ -553,9 +562,15 @@ final class PaneCanvasController: NSObject {
         let positive = (direction == .right || direction == .down)
         guard let split = tree.edgeSplitID(for: tree.focusedLeaf, axis: axis, positive: positive),
             let current = tree.ratio(of: split)
-        else { NSSound.beep(); return }
+        else {
+            NSSound.beep()
+            return
+        }
         let step = positive ? Self.resizeStep : -Self.resizeStep
-        guard applyRatio(current + step, to: split, axis: axis) else { NSSound.beep(); return }
+        guard applyRatio(current + step, to: split, axis: axis) else {
+            NSSound.beep()
+            return
+        }
     }
 
     @discardableResult

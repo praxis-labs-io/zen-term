@@ -29,8 +29,9 @@ final class RegionCommandField: ControlView, NSTextFieldDelegate, ThemeReapplyin
     private lazy var cornerButton = IconButton(
         symbol: "viewfinder", size: NSSize(width: Self.cornerSize, height: Self.cornerSize),
         pointSize: ChromeMetrics.Icon.sm,
-        accessibilityLabel: "Open with focus here", shortcut: { WorkspaceFormOverlay.launchFocusChord.displayGlyph }
-    ) { [weak self] in self?.onOpenFocusedHere?() }
+        accessibilityLabel: "Open with focus here", shortcut: { WorkspaceFormOverlay.launchFocusChord.displayGlyph },
+        onClick: { [weak self] in self?.onOpenFocusedHere?() }
+    )
     private(set) var opensFocused = false
     private(set) var isEditing = false
 

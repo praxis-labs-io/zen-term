@@ -1,7 +1,7 @@
 import Foundation
 
-public extension PaneTree {
-    func splitting(_ leaf: PaneID, axis: SplitAxis, newLeaf: PaneID, newSplit: SplitID) -> PaneTree {
+extension PaneTree {
+    public func splitting(_ leaf: PaneID, axis: SplitAxis, newLeaf: PaneID, newSplit: SplitID) -> PaneTree {
         guard let newRoot = PaneNode.splitting(node: root, at: leaf, axis: axis, newLeaf: newLeaf, newSplit: newSplit)
         else {
             return self
@@ -10,7 +10,7 @@ public extension PaneTree {
     }
 
     /// Returns nil when `leaf` is the only leaf. Focus moves to the promoted sibling when it closes the focused leaf.
-    func closing(_ leaf: PaneID) -> PaneTree? {
+    public func closing(_ leaf: PaneID) -> PaneTree? {
         guard root.contains(leaf) else { return self }
         guard let result = PaneNode.close(node: root, leaf: leaf) else {
             return nil
@@ -24,19 +24,19 @@ public extension PaneTree {
         return PaneTree(root: result.node, focusedLeaf: newFocus)
     }
 
-    func settingRatio(_ split: SplitID, to ratio: Double) -> PaneTree {
+    public func settingRatio(_ split: SplitID, to ratio: Double) -> PaneTree {
         PaneTree(root: PaneNode.setRatio(node: root, split: split, ratio: ratio), focusedLeaf: focusedLeaf)
     }
 
     /// The divider a resize of `leaf` moves: the grow side first (`positive` is right or down), else the
     /// opposite side. Nil when `leaf` has no ancestor split on `axis`.
-    func edgeSplitID(for leaf: PaneID, axis: SplitAxis, positive: Bool) -> SplitID? {
+    public func edgeSplitID(for leaf: PaneID, axis: SplitAxis, positive: Bool) -> SplitID? {
         guard root.contains(leaf) else { return nil }
         return root.nearestSplit(to: leaf, axis: axis, onSideA: positive)
             ?? root.nearestSplit(to: leaf, axis: axis, onSideA: !positive)
     }
 
-    func ratio(of split: SplitID) -> Double? { root.ratio(of: split) }
+    public func ratio(of split: SplitID) -> Double? { root.ratio(of: split) }
 }
 
 extension PaneNode {
@@ -58,7 +58,10 @@ extension PaneNode {
         }
     }
 
-    struct CloseResult { var node: PaneNode; var promotedFocus: PaneID? }
+    struct CloseResult {
+        var node: PaneNode
+        var promotedFocus: PaneID?
+    }
 
     static func close(node: PaneNode, leaf: PaneID) -> CloseResult? {
         switch node {
