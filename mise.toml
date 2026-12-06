@@ -1,4 +1,6 @@
 # The toolchain bin/build-zenterm-server builds ZenTerm Server with; zen-server's CI pins the same Rust.
+# SwiftLint is the version bin/lint runs, locally and in CI.
 [tools]
 rust = "1.95.0"
+swiftlint = "0.65.1"
 zig = "0.17.0"

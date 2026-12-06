@@ -50,9 +50,12 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   or the script changes. Needs
   `mise`. The same three scripts refuse a missing server or one built from other inputs.
 - `bin/run` (build and launch, filters linker noise) / `swift build` / `swift test`
-- `bin/check` is **the full local gate** (mirrors CI): build, test,
-  `swift format lint --strict`, `swiftlint --strict`. `bin/check --fix`
-  auto-applies formatter and linter fixes. Requires `swiftlint`.
+- `bin/check` is **the full local gate** (mirrors CI): `bin/lint`, then build and
+  test. `bin/lint` is the only place the lint commands live: `swift format lint
+  --strict` and `swiftlint --strict` (the version `mise.toml` pins) over `Sources`
+  and `Tests`, or the files named. `bin/lint --fix` auto-applies fixes. The
+  pre-commit hook in `.githooks` runs it on staged Swift files. Xcode 27.0 is the
+  reference toolchain, the one CI selects.
 - **Stop a dev build by its exact binary, never by a loose pattern.** Use
   `zt-drive.sh quit` (the `drive-dev-app` skill), or `pgrep -f '\.build/.*/ZenTerm$'`
   and check it matched one process. `Products/Debug/ZenTerm` also matches

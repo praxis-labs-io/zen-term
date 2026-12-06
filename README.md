@@ -177,7 +177,7 @@ editing either one gives you the same result.
 git clone https://github.com/praxis-labs-io/zen-term.git && cd zen-term
 bin/build-ghosttykit   # inits the vendor/ghostty submodule, fetches Zig,
                        # builds GhosttyKit.xcframework + runtime resources
-brew install mise swiftlint
+brew install mise
 bin/build-zenterm-server # builds ZenTerm Server.app from the vendor/zen-server submodule
 bin/run
 ```

@@ -289,7 +289,7 @@ Ask before adding a role, a token, a tier or a primitive. A new role is derived 
 
 ## Enforcement
 
-`bin/check` runs `swiftlint --strict`, which fails on:
+`bin/lint` runs `swiftlint --strict`, which fails on:
 
 | Rule | Rejects |
 |---|---|
