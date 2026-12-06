@@ -14,6 +14,8 @@ public struct TerminalSurfaceConfig {
     public var backingScale: CGFloat?
     /// False for a program whose end closes its pane, so a terminal server never starts a shell in its place.
     public var restartsWhenLost: Bool
+    /// The shell argv a terminal server brings the terminal back in after losing its program. Nil: the server's own.
+    public var restartShell: [String]?
 
     public init(
         command: String? = nil,
@@ -25,7 +27,8 @@ public struct TerminalSurfaceConfig {
         behavior: TerminalBehavior? = nil,
         tracksBusy: Bool = true,
         backingScale: CGFloat? = nil,
-        restartsWhenLost: Bool = true
+        restartsWhenLost: Bool = true,
+        restartShell: [String]? = nil
     ) {
         self.command = command
         self.args = args
@@ -37,6 +40,7 @@ public struct TerminalSurfaceConfig {
         self.tracksBusy = tracksBusy
         self.backingScale = backingScale
         self.restartsWhenLost = restartsWhenLost
+        self.restartShell = restartShell
     }
 }
 

@@ -27,27 +27,6 @@ final class TerminalServerKeepTests: ServedSurfaceTestCase {
         read -r line
         """#
 
-    private func setShell(_ shell: String) throws {
-        let folder = root.url.appendingPathComponent("c/zenterm-server")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Data("shell = \(shell)\n".utf8).write(to: folder.appendingPathComponent("config.toml"))
-    }
-
-    private func loseProgram(of address: String) async throws {
-        kill(try await root.holderPID(), SIGKILL)
-        await eventually("\(address) to lose its program") {
-            (try? self.terminalsFile().contains("holder_lost")) == true
-        }
-    }
-
-    private func terminalsFile() throws -> String {
-        let sessions = root.url.appendingPathComponent("s/zenterm-server")
-        let session = try XCTUnwrap(try FileManager.default.contentsOfDirectory(atPath: sessions.path).first)
-        return try String(
-            contentsOf: sessions.appendingPathComponent(session).appendingPathComponent("terminals.json"),
-            encoding: .utf8)
-    }
-
     @MainActor
     private func pane(_ command: String, _ args: [String], in folder: URL, environment: [String: String] = [:])
         async throws -> (GhosttySurface, TerminalGrid, String)

@@ -1278,7 +1278,9 @@ terminals, never the protocol.
   `ShellLaunch.program` does for a `zen pane run` job that closes on exit, so a signal that
   ends the job ends its pane. The server recovers a kept terminal it loses to a reboot, its holder, a server stop or a signal, in place and
   at the same address: with the resume command the program reported over OSC 7577, else the
-  server's own shell, `$SHELL -l` and never the config's `shell`, in the terminal's last folder. No other program reruns. The server
+  run request's `restart_shell` in the terminal's last folder. That is `ShellLaunch.shellArgv`,
+  the config's `shell` and `shell-args` when the pane opened, and a shell pane gets its own
+  integrated launch because only its saved environment carries that shell's integration. No other program reruns. The server
   recovers at its own start, with the environment the run request carried, so a shell
   recovered after the app bundle moved keeps integration paths into the old bundle. A program
   that exits with a code, or is killed, ends for good. A run the server gives up waiting on can
