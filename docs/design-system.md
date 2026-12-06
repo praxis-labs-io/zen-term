@@ -169,6 +169,10 @@ needs fixing, not a new step.
 | `Border.width` | Every border, edge and focus ring |
 | `Border.paneFocus` | A focused pane |
 | `Icon.xs`, `.sm`, `.md`, `.xl` | SF Symbol point sizes |
+| `Icon.slot` | The box an icon sits in beside a label |
+| `ControlWidth.number`, `.text`, `.list` | A Settings or form control's width: a number field, a text field, a dropdown or list |
+| `Modal.compact`, `.standard`, `.wide` | A modal's width. `Modal.settingsHeight` is the Settings card's height |
+| `HostConnect.content`, `.message`, `.answer` | The SSH Connect screen's content column, its wrapped messages and its answer field |
 
 `panelGap`, `windowGutter` and `footerGap` are window layout, set from config,
 not design tokens.
@@ -194,8 +198,9 @@ tool float's terminal host keeps the terminal background.
 | `.float` | Toasts, cards, the floating sidebar, tool floats |
 | `.modal` | Modals. `CardChrome`'s default |
 
-A drawn shadow (one outside a see-through card) reads `FloatShadow.color(_:)` and the
-tier's `contextBlur` and `offset`.
+A drawn shadow (one outside a see-through card) is an `OutsideShadowView(tier:)`, which reads
+the tier's `color`, `contextBlur` and `offset`. The room around the card it paints into is
+the tier's `reach`.
 
 While a tool float or float pane is up, each pane under it fades toward its own background
 through `PaneVeilView`, at `ChromeTheme.paneVeil` as a layer opacity. The gaps between panes
@@ -221,6 +226,7 @@ Animation goes through `Motion`. Its helpers check Reduce Motion themselves, exc
 | `crossfade` | A process chip swapping its mark when its program changes, find or scroll mode takes its header, or its link state changes; with `whenReduced`, a dissolve that stands in for movement |
 | `HostConnect` | The SSH host Connect screen's choreography: the emblem's rain and answer, the words after it, and the hand-off to the terminal |
 | `ease` | A hover fill or color change |
+| `loop` | A back-and-forth that repeats until cancelled, like the update progress bar's sweep |
 | `stretch` | The selection pill sliding between tabs |
 | `slideFill` | A row list's current, focus or cursor fill sliding straight to the next row (`RowFillSlide`) |
 | `slideSwap` | Switching workspaces |
@@ -230,7 +236,9 @@ Animation goes through `Motion`. Its helpers check Reduce Motion themselves, exc
 | `zoomPop` | Focus Mode |
 | `morph` | A folded toast growing out of its plate or sinking back into it |
 
-Debounces, polls and timeouts are not motion; they stay with their owner.
+A curve and a duration come from `Motion`: `easeOutTiming`, `landingTiming`, `loopDuration` and the
+durations above. A site that stops or checks an animation goes through `Motion.cancel(_:keyPath:)` and
+`Motion.isRunning(on:keyPath:)`, never a key string. Debounces, polls and timeouts are not motion; they stay with their owner.
 
 ## Components
 
@@ -278,7 +286,7 @@ A mark on a rounded chip is an `IconBadge`: tinted by one role, or a process chi
 [Process chips](#process-chips)).
 
 A modal's title row is `ModalHeader` and its button row is `ModalActionBar`. A form's title leads with its palette group's chip at `.small` (Workspace, Worktree, Host, Tool, App), and a `FormCard` footer sits `FormCard.footerInset` from its rule and the card's edge. A keyboard-only card uses
-`HintFooter` in its place: right aligned, each hint its Title Case label then its key. The shortcut recorder's hints sit left (`side: .leading`), and its input row runs their exact length. The shared hairline rule is `Divider`, and the shared muted "nothing here"
+`HintFooter` in its place: right aligned, each hint its Title Case label then its key. The shortcut recorder's hints sit left (`side: .leading`), and its input row runs their exact length. The shared hairline rule is `Divider`, whose `strength` picks `ChromeTheme.hairline` or the toolbar's `divider`, and the shared muted "nothing here"
 line is `EmptyStateLabel`.
 
 ## Extending the system

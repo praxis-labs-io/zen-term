@@ -152,7 +152,7 @@ final class ToggleSwitch: ControlView, ThemeReapplying {
     private func placeKnob(animated: Bool) {
         let target = knobCenter
         guard animated else {
-            knob.removeAnimation(forKey: "motion.position")
+            Motion.cancel(knob, keyPath: "position")
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             knob.position = target

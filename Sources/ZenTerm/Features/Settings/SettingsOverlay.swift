@@ -4,7 +4,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     private let sections: [SettingsSection]
     private let capturer: KeybindCapturing?
 
-    private static let cardSize = NSSize(width: 640, height: 440)
+    private static let cardSize = NSSize(width: ChromeMetrics.Modal.wide, height: ChromeMetrics.Modal.settingsHeight)
 
     private let navStack = NSStackView()
     private let navScroll = FadingScrollView()

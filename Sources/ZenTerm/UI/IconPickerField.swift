@@ -83,7 +83,7 @@ final class IconPickerField: NSView, ThemeReapplying {
             heightAnchor.constraint(equalToConstant: ChromeMetrics.Height.control),
             glyph.leadingAnchor.constraint(equalTo: leadingAnchor, constant: ChromeMetrics.Spacing.controlInset),
             glyph.centerYAnchor.constraint(equalTo: centerYAnchor),
-            glyph.widthAnchor.constraint(equalToConstant: 18),
+            glyph.widthAnchor.constraint(equalToConstant: ChromeMetrics.Icon.slot),
             nameLabel.leadingAnchor.constraint(equalTo: glyph.trailingAnchor, constant: ChromeMetrics.Spacing.s8),
             nameLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
             chevron.leadingAnchor.constraint(

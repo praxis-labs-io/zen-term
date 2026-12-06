@@ -1,7 +1,6 @@
 import AppKit
 
 final class NewWorktreeOverlay: ModalShell, ModalOverlay {
-    static let width: CGFloat = 460
 
     private struct Inputs: Equatable {
         let branch: String
@@ -46,7 +45,7 @@ final class NewWorktreeOverlay: ModalShell, ModalOverlay {
         self.options = options
         self.onSubmit = onSubmit
         self.onEditWorkspace = onEditWorkspace
-        super.init(width: Self.width, onCancel: onCancel, onDismiss: onDismiss)
+        super.init(width: ChromeMetrics.Modal.standard, onCancel: onCancel, onDismiss: onDismiss)
         card.heightAnchor.constraint(lessThanOrEqualToConstant: FormCard.maxHeight).isActive = true
         embed(buildContent())
         baseChanged(baseSegment.selectedIndex)
@@ -115,14 +114,14 @@ final class NewWorktreeOverlay: ModalShell, ModalOverlay {
         branchCaption.lineBreakMode = .byWordWrapping
         branchCaption.maximumNumberOfLines = 0
         branchCaption.isHidden = true
-        let branchStack = Self.vStack([branchGroup, branchCaption], spacing: ChromeMetrics.Spacing.s6)
+        let branchStack = FormCard.verticalStack([branchGroup, branchCaption], spacing: ChromeMetrics.Spacing.s6)
 
         baseSegment.onChange = { [weak self] index in self?.baseChanged(index) }
         wireSegment(baseSegment)
         baseCaption.font = ChromeType.font(.caption)
         baseCaption.textColor = Theme.current.chrome.ink(.muted)
         let baseRow = NSStackView.huggingRow(baseSegment)
-        let baseGroup = Self.vStack(
+        let baseGroup = FormCard.verticalStack(
             [SectionCaption("Base"), baseRow, baseCaption], spacing: ChromeMetrics.Spacing.s6)
         self.baseGroup = baseGroup
 
@@ -139,7 +138,7 @@ final class NewWorktreeOverlay: ModalShell, ModalOverlay {
         carryLink.onArrowDown = { [weak self] in self?.moveVertical(1) }
         carryLink.onTab = { [weak self] in self?.moveTab(1) }
         carryLink.onBacktab = { [weak self] in self?.moveTab(-1) }
-        let carryGroup = Self.vStack(
+        let carryGroup = FormCard.verticalStack(
             [SectionCaption("Copy into this worktree"), carryLabel, Self.leadingWrap(carryLink)],
             spacing: ChromeMetrics.Spacing.s6)
 
@@ -360,16 +359,6 @@ final class NewWorktreeOverlay: ModalShell, ModalOverlay {
         let stack = NSStackView(views: [view])
         stack.orientation = .horizontal
         stack.alignment = .centerY
-        return stack
-    }
-
-    private static func vStack(_ views: [NSView], spacing: CGFloat) -> NSStackView {
-        let stack = NSStackView(views: views)
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = spacing
-        stack.setHuggingPriority(.defaultLow, for: .horizontal)
-        for view in views { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
         return stack
     }
 }

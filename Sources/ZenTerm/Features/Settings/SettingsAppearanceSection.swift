@@ -25,29 +25,29 @@ final class SettingsAppearanceSection: SettingsFormSection {
         addGroup("Layout") {
             self.addNumericRow(
                 key: "backdrop-alpha", caption: "Backdrop alpha", blurb: "Tint strength over the window blur",
-                range: 0...1, read: { $0.backdropAlpha }, width: 64)
+                range: 0...1, read: { $0.backdropAlpha }, width: ChromeMetrics.ControlWidth.number)
             self.addNumericRow(
                 key: "window-gutter", caption: "Window gutter", blurb: "Space at the window top and sides",
-                range: 0...64, read: { $0.windowGutter }, width: 64)
+                range: 0...64, read: { $0.windowGutter }, width: ChromeMetrics.ControlWidth.number)
             self.addNumericRow(
                 key: "pane-gap", caption: "Pane gap", blurb: nil,
-                range: 0...64, read: { $0.panelGap }, width: 64)
+                range: 0...64, read: { $0.panelGap }, width: ChromeMetrics.ControlWidth.number)
             self.addNumericRow(
                 key: "bottom-drawer-fraction", caption: "Default bottom drawer height",
                 blurb: "Applies to new tabs", range: 0.1...0.9, read: { $0.bottomDrawerFraction },
-                width: 64)
+                width: ChromeMetrics.ControlWidth.number)
             self.addNumericRow(
                 key: "right-drawer-fraction", caption: "Default right drawer width",
                 blurb: "Applies to new tabs", range: 0.1...0.9, read: { $0.rightDrawerFraction },
-                width: 64)
+                width: ChromeMetrics.ControlWidth.number)
             self.addNumericRow(
                 key: "drawer-resize-step", caption: "Drawer resize step",
                 blurb: "How far each pane resize shortcut moves a drawer", range: 4...400,
                 read: { $0.drawerResizeStep },
-                width: 64)
+                width: ChromeMetrics.ControlWidth.number)
             self.addNumericRow(
                 key: "max-drawer-fraction", caption: "Max drawer width/height",
-                blurb: nil, range: 0.3...0.95, read: { $0.maxDrawerFraction }, width: 64)
+                blurb: nil, range: 0.3...0.95, read: { $0.maxDrawerFraction }, width: ChromeMetrics.ControlWidth.number)
         }
         addGroup("Motion") {
             self.addToggleRow(
@@ -80,7 +80,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
         addCustomRow(
             key: "hide-toolbar-buttons", caption: "Toolbar buttons",
             description: "Shortcuts still work when hidden",
-            control: list, focusStop: list, width: 220,
+            control: list, focusStop: list, width: ChromeMetrics.ControlWidth.list,
             refresh: { [weak self] in
                 self?.toolbarList?.setItems(Self.toolbarItems(), title: Self.toolbarSummary())
             })
@@ -108,7 +108,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
 
         addCustomRow(
             key: "theme", caption: "Theme", description: nil,
-            control: dropdown, focusStop: dropdown, width: 220,
+            control: dropdown, focusStop: dropdown, width: ChromeMetrics.ControlWidth.list,
             refresh: { [weak self] in self?.refreshThemeRow() })
     }
 
@@ -147,7 +147,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
         addCustomRow(
             key: "accent-color", caption: "Accent color",
             description: nil,
-            control: dropdown, focusStop: dropdown, width: 220,
+            control: dropdown, focusStop: dropdown, width: ChromeMetrics.ControlWidth.list,
             refresh: { [weak self] in self?.refreshAccentRow() })
     }
 

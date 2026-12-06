@@ -48,6 +48,9 @@ enum FloatShadow {
             }
         }
 
+        // A blur radius describes the falloff, not the full extent of the painted shadow.
+        var reach: CGFloat { 3 * blur }
+
         /// `CGContext` blur renders at half the `NSShadow` scale.
         var contextBlur: CGFloat { blur * 2 }
     }

@@ -13,17 +13,18 @@ final class SettingsTerminalSection: SettingsFormSection {
         addGroup("Font") {
             self.addTextRow(
                 key: "font-family", caption: "Font family", blurb: nil,
-                placeholder: GeneralConfig.builtIn.fontName, read: { $0.fontName }, width: 200)
+                placeholder: GeneralConfig.builtIn.fontName, read: { $0.fontName },
+                width: ChromeMetrics.ControlWidth.text)
             self.addNumericRow(
                 key: "font-size", caption: "Font size", blurb: nil,
-                range: SessionFontSize.range, read: { $0.fontSize }, width: 64)
+                range: SessionFontSize.range, read: { $0.fontSize }, width: ChromeMetrics.ControlWidth.number)
             self.addToggleRow(key: "font-thicken", caption: "Thicken", blurb: nil, read: { $0.fontThicken })
         }
         addGroup("Background") {
             self.addNumericRow(
                 key: "background-alpha", caption: "Background alpha",
                 blurb: nil, range: 0...1,
-                read: { CGFloat($0.backgroundAlpha) }, width: 64)
+                read: { CGFloat($0.backgroundAlpha) }, width: ChromeMetrics.ControlWidth.number)
         }
         addGroup("Cursor") {
             self.addSegmentedRow(
@@ -33,7 +34,8 @@ final class SettingsTerminalSection: SettingsFormSection {
             self.addToggleRow(key: "cursor-style-blink", caption: "Blink", blurb: nil, read: { $0.cursorBlink })
             self.addNumericRow(
                 key: "cursor-thickness", caption: "Thickness", blurb: "Pixels",
-                range: 1...12, read: { CGFloat($0.cursorThickness) }, width: 64, integer: true)
+                range: 1...12, read: { CGFloat($0.cursorThickness) }, width: ChromeMetrics.ControlWidth.number,
+                integer: true)
             self.addShaderRow()
         }
         addGroup("Input") {
@@ -41,15 +43,16 @@ final class SettingsTerminalSection: SettingsFormSection {
                 key: "macos-option-as-alt", caption: "Option as Alt", blurb: nil, read: { $0.optionAsAlt })
             self.addNumericRow(
                 key: "scroll-multiplier", caption: "Scroll speed", blurb: nil,
-                range: 0.1...10, read: { CGFloat($0.scrollMultiplier) }, width: 64)
+                range: 0.1...10, read: { CGFloat($0.scrollMultiplier) }, width: ChromeMetrics.ControlWidth.number)
         }
         addGroup("Shell") {
             self.addTextRow(
                 key: "shell", caption: "Shell", blurb: "Applies to new tabs", placeholder: "login shell",
-                read: { $0.shell ?? "" }, width: 200)
+                read: { $0.shell ?? "" }, width: ChromeMetrics.ControlWidth.text)
             self.addTextRow(
                 key: "shell-args", caption: "Shell args", blurb: "Applies to new tabs",
-                placeholder: "optional", read: { LayoutFormat.joinArgs($0.shellArgs) }, width: 200)
+                placeholder: "optional", read: { LayoutFormat.joinArgs($0.shellArgs) },
+                width: ChromeMetrics.ControlWidth.text)
             self.addSegmentedRow(
                 key: "tab-inherit-cwd", caption: "Start directory",
                 blurb: "Applies to new tabs and windows",
@@ -73,7 +76,7 @@ final class SettingsTerminalSection: SettingsFormSection {
 
         addCustomRow(
             key: "cursor-shader", caption: "Cursor shader", description: "GPU intensive",
-            control: dropdown, focusStop: dropdown, width: 220,
+            control: dropdown, focusStop: dropdown, width: ChromeMetrics.ControlWidth.list,
             refresh: { [weak self] in self?.refreshShaderRow() })
     }
 

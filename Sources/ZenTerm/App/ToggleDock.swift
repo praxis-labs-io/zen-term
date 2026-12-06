@@ -1,7 +1,7 @@
 import AppKit
 import TabKit
 
-final class ToggleDock: NSView, ThemeReapplying {
+final class ToggleDock: NSView {
     private let bottomBtn: IconButton
     private let rightBtn: IconButton
     private let scratchBtn: IconButton
@@ -14,7 +14,6 @@ final class ToggleDock: NSView, ThemeReapplying {
     /// Built and hidden, not skipped: the dot is a hidden live float's only handle.
     private var toolbarHiddenFloatIDs: Set<String> = []
     private var dividers: [NSView] = []
-    private var dividerLines: [NSView] = []
     private let stack = NSStackView()
     private let onToolFloat: (ToolFloat) -> Void
 
@@ -46,8 +45,7 @@ final class ToggleDock: NSView, ThemeReapplying {
         fixedButtons = [
             .newTab: newTab, .bottomDrawer: bottomBtn, .rightDrawer: rightBtn, .scratch: scratchBtn,
         ]
-        dividerLines = ToolbarButton.groups.map { _ in Self.dividerLine() }
-        dividers = dividerLines.map(Self.padded)
+        dividers = ToolbarButton.groups.map { _ in Self.padded(Self.dividerLine()) }
 
         stack.orientation = .horizontal
         stack.alignment = .centerY
@@ -220,19 +218,10 @@ final class ToggleDock: NSView, ThemeReapplying {
         }
     }
 
-    func reapplyTheme() {
-        let dividerColor = Theme.current.chrome.fill(alpha: ChromeTheme.divider).cgColor
-        for line in dividerLines { line.layer?.backgroundColor = dividerColor }
-    }
-
     private static func dividerLine() -> NSView {
-        let v = NSView()
-        v.wantsLayer = true
-        v.layer?.backgroundColor = Theme.current.chrome.fill(alpha: ChromeTheme.divider).cgColor
-        v.translatesAutoresizingMaskIntoConstraints = false
-        v.widthAnchor.constraint(equalToConstant: ChromeMetrics.Border.width).isActive = true
-        v.heightAnchor.constraint(equalToConstant: ChromeMetrics.Spacing.s12).isActive = true
-        return v
+        let line = Divider(.vertical, strength: .divider)
+        line.heightAnchor.constraint(equalToConstant: ChromeMetrics.Spacing.s12).isActive = true
+        return line
     }
 
     // Padding lives inside the divider because a hidden neighbor drops the stack's custom spacing.

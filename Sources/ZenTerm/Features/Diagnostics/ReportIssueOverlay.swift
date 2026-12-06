@@ -1,7 +1,6 @@
 import AppKit
 
 final class ReportIssueOverlay: ModalShell, ModalOverlay {
-    static let width: CGFloat = 460
 
     private struct Inputs: Equatable {
         let title, whatHappened: String
@@ -34,7 +33,7 @@ final class ReportIssueOverlay: ModalShell, ModalOverlay {
         self.report = report
         self.onOpenURL = onOpenURL
         self.onExportDiagnostics = onExportDiagnostics
-        super.init(width: Self.width, onCancel: onCancel)
+        super.init(width: ChromeMetrics.Modal.standard, onCancel: onCancel)
         embed(buildContent())
         openingInputs = inputs
     }
@@ -79,7 +78,7 @@ final class ReportIssueOverlay: ModalShell, ModalOverlay {
         envText.stringValue = report.plainText
         envNote.font = ChromeType.font(.caption)
         envNote.textColor = Theme.current.chrome.ink(.muted)
-        let envGroup = Self.vStack([envCaption, envText, envNote], spacing: ChromeMetrics.Spacing.s6)
+        let envGroup = FormCard.verticalStack([envCaption, envText, envNote], spacing: ChromeMetrics.Spacing.s6)
 
         let footer = buildFooter()
 
@@ -191,15 +190,5 @@ final class ReportIssueOverlay: ModalShell, ModalOverlay {
     private func refreshValidity() {
         errorLabel.clear()
         validate(submitting: false)
-    }
-
-    private static func vStack(_ views: [NSView], spacing: CGFloat) -> NSStackView {
-        let stack = NSStackView(views: views)
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = spacing
-        stack.setHuggingPriority(.defaultLow, for: .horizontal)
-        for view in views { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
-        return stack
     }
 }

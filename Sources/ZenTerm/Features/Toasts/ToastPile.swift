@@ -269,7 +269,7 @@ final class ToastPile: NSView {
             let previous = restingPoses[id] ?? CATransform3DIdentity
             restingPoses[id] = target
             guard animated, card !== arriving, let layer = card.layer, !CATransform3DEqualToTransform(previous, target),
-                layer.animation(forKey: "motion.slide") == nil
+                !Motion.isRunning(on: layer, keyPath: "transform.translation")
             else { continue }
             Motion.morph(layer, from: previous, to: target)
         }
