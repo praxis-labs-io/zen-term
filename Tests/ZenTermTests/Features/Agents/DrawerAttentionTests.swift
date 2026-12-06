@@ -266,11 +266,12 @@ final class DrawerAttentionTests: WindowTestCase {
         let drawer = try closedRightDrawer(c)
         c.newTabForTesting()
         drainMainQueue()
+        WindowController.isPresent = { _ in false }
         notify(drawer)
         XCTAssertNotNil(c.waitingToastForTesting(tabIndex: 0), "precondition: the drawer's ask raised its card")
-        let deadline = Date().addingTimeInterval(0.6)
-        while Date() < deadline { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.02)) }
-        XCTAssertNil(c.waitingToastForTesting(tabIndex: 0), "precondition: and it cleared itself")
+        WindowController.isPresent = { _ in true }
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        waitUntil(c.waitingToastForTesting(tabIndex: 0) == nil, "precondition: and it cleared itself")
 
         pane.delegate?.surface(pane, progressDidChange: TerminalProgress(state: .indeterminate, fraction: nil))
         drainMainQueue()
@@ -292,10 +293,10 @@ final class DrawerAttentionTests: WindowTestCase {
         drainMainQueue()
         XCTAssertEqual(toastViews(c).count, 1, "precondition: it was raised at all")
 
-        let pastTheDuration = Date().addingTimeInterval(0.4)
-        while Date() < pastTheDuration {
-            RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01))
-        }
+        let pastTheDuration = expectation(description: "main ran past where an armed countdown would fire")
+        DispatchQueue.main.asyncAfter(deadline: .now() + config.toastDuration) { pastTheDuration.fulfill() }
+        wait(for: [pastTheDuration], timeout: 2)
+        landings.land()
 
         XCTAssertEqual(
             toastViews(c).count, 1, "auto means five seconds of your attention, not five of nobody's")
