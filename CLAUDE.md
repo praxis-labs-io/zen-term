@@ -5,9 +5,9 @@ libghostty (the sole backend, embedded as `GhosttyKit`).
 
 ## The docs
 
-**Everything in `docs/` describes what is true today.** If a change makes a doc
-wrong, the change fixes it. Docs never describe cancelled features, speculative work,
-or how something used to be.
+**Everything in `docs/` describes what is true today**, except the plans in
+`docs/specs/`. If a change makes a doc wrong, the change fixes it. Docs never describe
+cancelled features, speculative work, or how something used to be.
 
 | File                              | Holds                                                              |
 | --------------------------------- | ------------------------------------------------------------------ |
@@ -22,6 +22,7 @@ or how something used to be.
 | `docs/config/*`                   | the reference config files users open                              |
 | `docs/release-notes/*`            | one curated file per version                                       |
 | `docs/CONTRIBUTING.md`            | what an outside contributor reads: setup, the gate, the boundaries |
+| `docs/specs/*`                    | one plan per epic in flight                                        |
 
 **Internal docs accumulate stale detail, so they hold only what is load-bearing now.**
 No history, rejected designs, measurements, ticket ids, UI copy reasoning, or anything
@@ -31,11 +32,13 @@ line that stopped being true, or that now lives in `docs/config` or this file. C
 Never delete a true, load-bearing line to buy room for another one. User-facing guides
 live on the website, not in `docs/`.
 
-A spec or plan is **scratch**, not a doc. It lives in `docs/` while an epic is in
-flight, to work out implementation details and to write the tickets from, and it is
-spent once the tickets and the code exist. When the epic ships: fold anything
-architectural into `docs/architecture.md`, then delete it. It is never committed.
-The epic's record is **Linear** and git, so `docs/` does not re-copy that history.
+**An epic's plan lives in `docs/specs/<epic>.md`, committed, while the epic is in
+flight.** It holds the decisions, the model, the protocol and the tickets with their
+done-when lines, and the tickets are written from it. A ticket's pull request updates
+the plan when the code departs from it. When the epic ships: fold anything
+architectural into `docs/architecture.md`, then delete the plan. The spec never goes
+in Linear. **Linear holds the work to be done**: each ticket names its change and its
+done-when lines, and points to the plan for the why.
 
 ## Build / run / test
 
