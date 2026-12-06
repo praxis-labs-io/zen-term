@@ -430,8 +430,9 @@ final class ToastPile: NSView {
 
         func reapplyTheme() {
             CardChrome.reapplyTheme(to: self, tier: .float)
-            veil.layer?.backgroundColor =
-                Theme.current.chrome.background.nsColor(alpha: recession).cgColor
+            let background = Theme.current.chrome.background.nsColor
+            // swiftlint:disable:next raw_alpha - the recession is a motion value, not a theme ink
+            veil.layer?.backgroundColor = background.withAlphaComponent(recession).cgColor
         }
     }
 }
