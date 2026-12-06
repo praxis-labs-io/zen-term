@@ -42,8 +42,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var freshLaunchFrame = NSRect.zero
     private var isQuitting = false
     private var isRestoringLayout = false
-    // The last window's layout write, which a reopen waits for before it reads the layout back.
-    private var lastWindowLayoutWrite: Task<Void, Never>?
+    // Finished on the last window's close: quit and a reopen wait for its write.
+    private var lastWindowRecorder: LayoutRecorder?
     private var menuBar: MenuBarPresence?
     private var updateController: UpdateController?
     #if DEBUG
@@ -540,6 +540,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startRecordingLayout() {
         isRestoringLayout = false
         guard let terminalServer, layoutRecorder == nil else { return }
+        lastWindowRecorder = nil
         layoutRecorder = makeLayoutRecorder(terminalServer)
         layoutRecorder?.layoutChanged()
         placeAppearedTerminals()
@@ -724,7 +725,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // The layout is captured while the window still holds its panes, and the panes detach before the teardown.
     private func keepWork(ofClosing wc: WindowController) {
         guard let server = serverKeepingWork(closing: wc) else { return }
-        lastWindowLayoutWrite = layoutRecorder?.record()
+        layoutRecorder?.finish(within: Self.quitLayoutBudget) {}
+        lastWindowRecorder = layoutRecorder
         layoutRecorder = nil
         server.detach(wc.allTerminalSurfaces)
     }
@@ -737,8 +739,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let server = terminalServer, ownsServerTerminals, layoutRecorder == nil else {
             return newWindow(initialCWD: nil, atLaunch: true)
         }
-        let written = lastWindowLayoutWrite
-        lastWindowLayoutWrite = nil
+        let written = lastWindowRecorder?.pendingWrite
         restoreLayout(
             load: {
                 await written?.value
@@ -777,7 +778,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // The teardown empties every window, so the last capture has to come before it.
     private func finishLayout() -> DispatchGroup {
         let written = DispatchGroup()
-        guard let layoutRecorder else { return written }
+        guard let layoutRecorder = layoutRecorder ?? lastWindowRecorder else { return written }
         written.enter()
         layoutRecorder.finish(within: Self.quitLayoutBudget) { written.leave() }
         return written
