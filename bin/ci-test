@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# CI's swift test: prints each test's line as it ends, and samples then stops a test process that goes silent.
+set -uo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+stall="${CI_TEST_STALL_SECONDS:-180}"
+out="${CI_TEST_STALL_DIR:-$ROOT/.build/test-stall}"
+rm -rf "$out"
+mkdir -p "$out"
+log="$out/swift-test.log"
+
+descendants() {
+  local child
+  for child in $(pgrep -P "$1"); do
+    echo "$child"
+    descendants "$child"
+  done
+}
+
+cd "$ROOT"
+NSUnbufferedIO=YES swift test "$@" >"$log" 2>&1 &
+tests=$!
+tail -n +1 -f "$log" &
+printer=$!
+
+stalled=0
+last_size=-1
+last_change=$SECONDS
+while kill -0 "$tests" 2>/dev/null; do
+  size=$(stat -f %z "$log")
+  if [ "$size" != "$last_size" ]; then
+    last_size=$size
+    last_change=$SECONDS
+  elif ((SECONDS - last_change >= stall)); then
+    stalled=1
+    break
+  fi
+  sleep 5
+done
+
+if ((stalled)); then
+  sleep 1
+  echo "::error::No test output for ${stall} seconds. The last test that started is the one that hung."
+  family=$(descendants "$tests")
+  for pid in $family; do
+    ps -o command= -p "$pid" | grep -q xctest || continue
+    sample "$pid" 10 -file "$out/xctest-$pid.sample.txt" >/dev/null 2>&1
+    echo "Deepest main-thread frames of xctest $pid, full sample in the test-stall artifact:"
+    awk '/^Call graph:/ { graph = 1; next } graph && /^$/ { exit } graph' "$out/xctest-$pid.sample.txt" |
+      awk '/^    [0-9]+ Thread_/ { thread++ } thread == 1' | tail -30 | sed -E 's/^[ +!:|]+//'
+  done
+  for pid in $family $tests; do kill -9 "$pid" 2>/dev/null; done
+fi
+
+wait "$tests"
+status=$?
+sleep 1
+kill "$printer" 2>/dev/null
+((stalled)) && exit 1
+exit "$status"

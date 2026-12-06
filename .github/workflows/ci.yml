@@ -57,9 +57,18 @@ jobs:
         run: swift build
 
       # The suite took 12m23s on main before the server budgets joined it, which add about a minute.
+      # bin/ci-test stops a test that prints nothing for 3 minutes, well inside this limit, after sampling its stack.
       - name: Test
         timeout-minutes: 20
-        run: swift test
+        run: bin/ci-test
+
+      - name: Upload a stalled test's samples
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-stall
+          path: .build/test-stall
+          if-no-files-found: ignore
 
       - name: Save SwiftPM
         if: github.event_name == 'push' && steps.spm.outputs.cache-hit != 'true'
