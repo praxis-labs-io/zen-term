@@ -7,7 +7,13 @@ import sys
 
 KILL_COMMANDS = {"pkill", "killall", "kill"}
 PATTERN_COMMANDS = {"pkill", "killall", "pgrep", "pidof"}
-WRAPPERS = {"env", "command", "builtin", "exec", "nohup", "time", "sudo", "xargs"}
+WRAPPER_VALUE_OPTIONS = {
+    "env": {"-u", "-C", "-S", "-P"},
+    "sudo": {"-u", "-g", "-C", "-h", "-p", "-r", "-t", "-U", "-D", "-R"},
+    "xargs": {"-I", "-n", "-P", "-L", "-s", "-d", "-E", "-a"},
+    "command": set(), "builtin": set(), "exec": set(), "nohup": set(), "time": set(),
+}
+CONTROL_KEYWORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "}", "fi", "done", "esac"}
 SHELLS = {"bash", "sh", "zsh"}
 ANCHORED_BINARY = re.compile(r"[^|]*\.build/[^|]*/ZenTerm\$")
 LOOSE_PATTERN = re.compile(r"zenterm|zen-term|xctest|products/debug", re.IGNORECASE)
@@ -32,16 +38,54 @@ COMMIT_REFUSAL = (
 )
 
 
+def quote_state_after(text, state):
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if state != "'" and char == "\\":
+            index += 1
+        elif state is None and char in "'\"":
+            state = char
+        elif state == char:
+            state = None
+        index += 1
+    return state
+
+
 def strip_heredoc_bodies(command):
-    kept, delimiters = [], []
+    kept, delimiters, state = [], [], None
     for line in command.split("\n"):
         if delimiters:
             if line.strip() == delimiters[0]:
                 delimiters.pop(0)
             continue
         kept.append(line)
-        delimiters.extend(re.findall(r"(?<!<)<<-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?", line))
+        position = 0
+        for opener in re.finditer(r"(?<!<)<<-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?", line):
+            if quote_state_after(line[position : opener.start()], state) is None:
+                delimiters.append(opener.group(1))
+            state = quote_state_after(line[position : opener.start()], state)
+            position = opener.start()
+        state = quote_state_after(line[position:], state)
     return "\n".join(kept)
+
+
+def without_single_quoted_text(command):
+    kept, state, index = [], None, 0
+    while index < len(command):
+        char = command[index]
+        if state == "'":
+            state = None if char == "'" else state
+        elif char == "\\" and command[index + 1 : index + 2] in {"$", "`", '"', "'", "\\"}:
+            index += 1
+        elif char == "'" and state is None:
+            state = "'"
+        else:
+            if char == '"':
+                state = None if state == '"' else '"'
+            kept.append(char)
+        index += 1
+    return "".join(kept)
 
 
 def split_commands(command):
@@ -68,12 +112,13 @@ def strip_prefixes(tokens):
     index = 0
     while index < len(tokens):
         token = tokens[index]
-        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", token):
+        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", token) or token in CONTROL_KEYWORDS:
             index += 1
-        elif token in WRAPPERS:
+        elif token in WRAPPER_VALUE_OPTIONS:
+            valued = WRAPPER_VALUE_OPTIONS[token]
             index += 1
             while index < len(tokens) and tokens[index].startswith("-"):
-                index += 1
+                index += 2 if tokens[index] in valued else 1
         else:
             break
     return tokens[index:]
@@ -110,10 +155,11 @@ def skips_commit_hooks(tokens):
             if len(token) > 4 and "--no-verify".startswith(token):
                 return True
         elif token.startswith("-") and len(token) > 1:
-            for letter in token[1:]:
+            for position, letter in enumerate(token[1:], start=1):
                 if letter == "n":
                     return True
                 if letter in COMMIT_SHORT_OPTIONS_WITH_VALUE:
+                    index += position == len(token) - 1
                     break
     return False
 
@@ -124,6 +170,9 @@ def substitutions(token):
 
 def collect_segments(command, depth=0):
     collected = []
+    if depth < 3:
+        for inner in substitutions(without_single_quoted_text(command)):
+            collected.extend(collect_segments(inner, depth + 1))
     for raw in split_commands(command):
         tokens = strip_prefixes(raw)
         if not tokens:
@@ -131,9 +180,6 @@ def collect_segments(command, depth=0):
         collected.append(tokens)
         if depth >= 3:
             continue
-        for token in raw:
-            for inner in substitutions(token):
-                collected.extend(collect_segments(inner, depth + 1))
         name = tokens[0].rsplit("/", 1)[-1]
         if name in SHELLS:
             for position, token in enumerate(tokens[1:-1], start=1):

@@ -51,7 +51,9 @@ final class RefuseLooseBashHookTests: XCTestCase {
                 "kill `pgrep ZenTerm`", "bash -c 'pkill -f ZenTerm'", #"kill "$(pgrep -f ZenTerm)""#,
                 "pgrep -f ZenTerm | xargs -r kill", "sudo -n pkill -f ZenTerm", #"bash -lc "pkill -f ZenTerm""#,
                 #"eval "pkill -f ZenTerm""#, #"pkill -f 'ZenTerm|\.build/.*/ZenTerm$'"#, "pkill -f Products/Debug",
-                "pkill -f xctest",
+                "pkill -f xctest", "echo 'see <<notes'\npkill -f ZenTerm", "env -u UNUSED pkill -f ZenTerm",
+                "sudo -u root pkill -f ZenTerm", "pgrep -f ZenTerm | xargs -I {} kill {}",
+                "if true; then pkill -f ZenTerm; fi",
             ],
             naming: ["zt-drive.sh quit", #"pgrep -f '\.build/.*/ZenTerm$'"#])
     }
@@ -61,7 +63,7 @@ final class RefuseLooseBashHookTests: XCTestCase {
             [
                 "git commit --no-verify -m x", "git commit -n -m x", "git commit -anm x", "git -C /tmp/w commit -n",
                 "git commit -m x --no-ver", "git status && git commit -n", "bash -c 'git commit -n'",
-                "git -c core.hooksPath=/dev/null commit -m x",
+                "git -c core.hooksPath=/dev/null commit -m x", "if git commit -n -m x; then true; fi",
             ],
             naming: ["bin/lint"])
     }
@@ -78,7 +80,8 @@ final class RefuseLooseBashHookTests: XCTestCase {
         try assertPasses([
             "git commit -m 'Add x'", "git commit -am 'fix -n thing'", "git commit -m 'use --no-verify'",
             "git commit -m n", "git log -n 3", "git commit --amend --no-edit",
-            "git log --grep commit -n 3", "git -c user.name=x commit -m y",
+            "git log --grep commit -n 3", "git -c user.name=x commit -m y", "git commit -am '-n'",
+            "git commit -m 'Document $(git commit -n)'", "kill 1234; pgrep -f '\\.build/.*/ZenTerm$'",
             "cat <<'EOF' > f\ngit commit -n\npkill ZenTerm\nEOF",
             "git commit -m \"$(cat <<'EOF'\nmessage with -n\nEOF\n)\"",
         ])
