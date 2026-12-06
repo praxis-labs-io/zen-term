@@ -190,7 +190,7 @@ final class WindowControllerToastSeamTests: WindowTestCase {
         let second = try XCTUnwrap(controller.waitingToastForTesting(tabIndex: 0))
         XCTAssertFalse(first === second, "the second notification replaces the card")
 
-        settle(0.6)
+        landings.land()
 
         XCTAssertTrue(
             controller.waitingToastForTesting(tabIndex: 0) === second,

@@ -17,7 +17,6 @@ final class RepoPickerHostRowTests: WindowTestCase {
         try super.setUpWithError()
         originalOverride = TerminalSurfaceFactory.makeOverride
         originalConfig = GeneralConfig.current
-        Motion.isReduceMotionEnabled = { true }
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
         var config = GeneralConfig.builtIn
         config.sshHosts = [SSHHostEntry(alias: devbox.alias, name: "Dev Box"), SSHHostEntry(alias: build.alias)]

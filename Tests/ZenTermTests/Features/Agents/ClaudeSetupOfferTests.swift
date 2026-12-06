@@ -25,7 +25,6 @@ final class ClaudeSetupOfferTests: WindowTestCase {
     override func setUpWithError() throws {
         try super.setUpWithError()
         WindowController.isPresent = { _ in true }
-        Motion.isReduceMotionEnabled = { true }
         originalOverride = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
         originalConfig = GeneralConfig.current

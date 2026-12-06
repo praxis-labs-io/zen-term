@@ -145,13 +145,14 @@ final class HostWindow: NSWindow {
         windowButtons.forEach { $0.alphaValue = opacity }
         layoutWindowButtons(keepingTitlebarHeight: true)
         CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.windowButtonMove == move else { return }
-                if !shown { self.setWindowButtonsHidden(true) }
-                self.layoutWindowButtons()
-            }
-        }
+        CATransaction.setCompletionBlock(
+            Motion.landing { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.windowButtonMove == move else { return }
+                    if !shown { self.setWindowButtonsHidden(true) }
+                    self.layoutWindowButtons()
+                }
+            })
         for (button, start) in zip(windowButtons, before) {
             slide(button, from: start, fade: shown == wasShown ? nil : shown)
         }
