@@ -1029,4 +1029,35 @@ final class ServerTerminalWindowTests: WindowTestCase {
         XCTAssertEqual(copies(of: "zen-screen", in: surface), 1, surface.text(lastLines: 60) ?? "")
         XCTAssertEqual(copies(of: "zen-restart-1", in: surface), 1, surface.text(lastLines: 60) ?? "")
     }
+
+    func test_closingTheLastWindowWithAProgramRunning_asksNothing_andReopeningReattachesItsTerminal() async throws {
+        let delegate = try launch(server)
+        await eventually("the launch window") { !delegate.windowsForTesting.isEmpty }
+        await eventually("the layout recording") { delegate.isRecordingLayoutForTesting }
+        let c = try XCTUnwrap(delegate.windowsForTesting.first)
+        let surface = try XCTUnwrap(c.anyTerminalSurface)
+        await eventually("the shell's foreground") {
+            surface.foregroundProcessGroupID.map { ForegroundGroup.isShell($0) } ?? false
+        }
+        surface.paste("sleep 300")
+        surface.submit()
+        await eventually("sleep in the foreground") { surface.isBusy }
+        await awaitAddresses(c)
+        let started = try await liveTerminals(of: c).map(\.address)
+        let keys = workspaceKeys(c)
+
+        c.window.performClose(nil)
+
+        XCTAssertFalse(c.isConfirmOpen, "closing the last window asked about a program it keeps running")
+        XCTAssertTrue(delegate.windowsForTesting.isEmpty, "the last window stayed open")
+        XCTAssertFalse(delegate.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false))
+        await eventually("the reopened window") { !delegate.windowsForTesting.isEmpty }
+        let reopened = try XCTUnwrap(delegate.windowsForTesting.first)
+        XCTAssertEqual(workspaceKeys(reopened), keys, "the reopened window lost the last window's workspace")
+        await eventually("the pane to reattach to its terminal") {
+            reopened.anyTerminalSurface.flatMap { self.server.address(of: $0) } == started.first
+        }
+        let shown = try await liveTerminals(of: reopened).map(\.address)
+        XCTAssertEqual(shown, started, "the close ended the terminal, so the reopen started a fresh one")
+    }
 }

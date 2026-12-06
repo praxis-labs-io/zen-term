@@ -81,6 +81,20 @@ enum CloseWarning {
                 + "Your other panes keep running in ZenTerm Server."),
         confirmLabel: "Quit", start: .onConfirm)
 
+    static let closeKeepingServerPanes = ConfirmPrompt(
+        title: "Close Window",
+        body: .message(
+            "Closing this window will stop everything running in SSH host panes and tool floats. "
+                + "Your other panes keep running in ZenTerm Server."),
+        confirmLabel: "Close", start: .onConfirm)
+
+    static func drawerName(_ edge: DrawerEdge) -> String {
+        switch edge {
+        case .bottom: return "the bottom drawer"
+        case .right: return "the right drawer"
+        }
+    }
+
     static func message(closing subject: Subject, naming names: [String], closingOtherWindows others: Int = 0)
         -> String
     {

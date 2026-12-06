@@ -28,7 +28,7 @@ extension ControlResponder {
             return .success(
                 CallerContext(window: found.window, workspace: workspace, tab: found.tab, pane: found.pane))
         }
-        guard let window = keyWindow() else { return .failure(ControlError(.notFound, "No ZenTerm window is open.")) }
+        guard let window = keyWindow() else { return .failure(.noWindow) }
         guard let workspace = window.activeWorkspaceID else {
             return .failure(ControlError(.notFound, "The front window is not showing a workspace."))
         }
