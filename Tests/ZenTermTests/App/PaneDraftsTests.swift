@@ -1,26 +1,18 @@
 import XCTest
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
 final class PaneDraftsTests: XCTestCase {
     private let drafts = PaneDrafts()
     private let surface = SurfaceID(raw: 1)
-    private var now = Date(timeIntervalSince1970: 1_000_000)
-    private var due: [(at: Date, work: () -> Void)] = []
+    private let clock = ManualClock()
     private var delivered: [(name: String, overDraft: Bool)] = []
     private var dropped: [String] = []
 
     override func setUp() {
         super.setUp()
-        drafts.now = { [unowned self] in now }
-        drafts.after = { [unowned self] delay, work in due.append((now.addingTimeInterval(delay), work)) }
-    }
-
-    private func advance(_ seconds: TimeInterval) {
-        now = now.addingTimeInterval(seconds)
-        while let next = due.firstIndex(where: { $0.at <= now }) {
-            due.remove(at: next).work()
-        }
+        drafts.clock = clock
     }
 
     private func message(
@@ -38,11 +30,11 @@ final class PaneDraftsTests: XCTestCase {
         drafts.queue(surface, message("submits", isBlocked: { blocked }))
         drafts.queue(surface, message("only pastes", setsDraftAside: { false }))
 
-        advance(PaneDrafts.draftWait)
+        clock.advance(by: PaneDrafts.draftWait)
         for _ in 0...Int(PaneDrafts.longestBlockedHold) {
-            if dropped.isEmpty { advance(PaneDrafts.blockedRecheck) } else { blocked = false }
+            if dropped.isEmpty { clock.advance(by: PaneDrafts.blockedRecheck) } else { blocked = false }
         }
-        advance(3600)
+        clock.advance(by: 3600)
 
         XCTAssertEqual(dropped, ["submits"])
         XCTAssertTrue(delivered.isEmpty, "\(delivered)")
@@ -54,7 +46,7 @@ final class PaneDraftsTests: XCTestCase {
         drafts.queue(surface, message("go", setsDraftAside: { canSetAside }))
         canSetAside = true
 
-        advance(PaneDrafts.draftWait)
+        clock.advance(by: PaneDrafts.draftWait)
 
         XCTAssertEqual(delivered.map(\.name), ["go"])
         XCTAssertEqual(delivered.map(\.overDraft), [true])

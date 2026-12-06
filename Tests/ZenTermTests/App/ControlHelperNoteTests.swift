@@ -15,24 +15,7 @@ final class ControlHelperNoteTests: WindowTestCase {
     private let waits = PaneWaits()
     private let exits = LaunchedPaneExits()
     private let drafts = PaneDrafts()
-    private let clock = Clock()
     private let originalPresence = WindowController.isPresent
-
-    private final class Clock {
-        var now = Date(timeIntervalSince1970: 1_000_000)
-        private var due: [(at: Date, work: () -> Void)] = []
-
-        func after(_ delay: TimeInterval, _ work: @escaping () -> Void) {
-            due.append((now.addingTimeInterval(delay), work))
-        }
-
-        func advance(_ seconds: TimeInterval) {
-            now = now.addingTimeInterval(seconds)
-            while let next = due.firstIndex(where: { $0.at <= now }) {
-                due.remove(at: next).work()
-            }
-        }
-    }
 
     private final class Answer {
         var reply: ControlReply?
@@ -49,8 +32,8 @@ final class ControlHelperNoteTests: WindowTestCase {
             return surface
         }
         GeneralConfig.setCurrentForTesting(.builtIn)
-        drafts.now = { [clock] in clock.now }
-        drafts.after = { [clock] in clock.after($0, $1) }
+        waits.clock = clock
+        drafts.clock = clock
     }
 
     override func tearDownWithError() throws {
@@ -96,6 +79,10 @@ final class ControlHelperNoteTests: WindowTestCase {
     private func report(_ state: TerminalProgramStatus.State, from surface: RecordingSurface) {
         surface.delegate?.surface(
             surface, programStatusDidChange: TerminalProgramStatus(state: state, app: "claude-code"))
+        drainMainQueue()
+    }
+
+    private func drainMainQueue() {
         let drained = expectation(description: "main queue")
         DispatchQueue.main.async { drained.fulfill() }
         wait(for: [drained], timeout: 2)
@@ -130,10 +117,6 @@ final class ControlHelperNoteTests: WindowTestCase {
                 caller: ControlCaller(pane: try token(of: caller)))
         ) { answer.reply = $0 }
         return answer
-    }
-
-    private func settle(_ seconds: TimeInterval) {
-        RunLoop.current.run(until: Date().addingTimeInterval(seconds))
     }
 
     private func waitForClose(of helper: RecordingSurface, in c: WindowController) throws {
@@ -216,7 +199,7 @@ final class ControlHelperNoteTests: WindowTestCase {
 
     private func sendDraft(in c: WindowController) throws {
         try sendKeys([.returnKey], to: c)
-        clock.advance(0)
+        clock.advance(by: 0)
     }
 
     func test_aHelperThatStopsTellsItsParent() throws {
@@ -285,7 +268,7 @@ final class ControlHelperNoteTests: WindowTestCase {
         try type(into: parent, in: c)
 
         report(.done, from: helper)
-        clock.advance(PaneDrafts.draftWait - 1)
+        clock.advance(by: PaneDrafts.draftWait - 1)
         XCTAssertEqual(parent.inputs, [], "the person has an unsent draft in the parent")
         try sendDraft(in: c)
 
@@ -302,7 +285,7 @@ final class ControlHelperNoteTests: WindowTestCase {
         try type(into: parent, in: c)
 
         report(.done, from: helper)
-        clock.advance(PaneDrafts.draftWait)
+        clock.advance(by: PaneDrafts.draftWait)
 
         let stash = try XCTUnwrap(TerminalKey(chord: Chord(control: true, key: "s")))
         let read = "review stopped (done): read it with zen pane read --pane \(try token(of: helper))"
@@ -351,7 +334,7 @@ final class ControlHelperNoteTests: WindowTestCase {
         let exit = try wait(parent, on: helper)
 
         helper.delegate?.surface(helper, commandDidFinish: TerminalCommandResult(exitCode: 1, duration: 1))
-        settle(0.3)
+        clock.advance(by: PaneWait.checkInterval)
         XCTAssertNil(exit.reply, "the exit mark alone does not answer a pane that closes on exit")
         helper.delegate?.surfaceDidExit(helper, code: 0)
         waitUntil(exit.reply != nil, "the wait to answer as the pane closes")
@@ -371,7 +354,7 @@ final class ControlHelperNoteTests: WindowTestCase {
         let any = try waitOnChildren(of: parent, .any)
 
         helper.delegate?.surface(helper, commandDidFinish: TerminalCommandResult(exitCode: 1, duration: 1))
-        settle(0.3)
+        clock.advance(by: PaneWait.checkInterval)
         XCTAssertNil(any.reply, "the exit mark alone does not answer a pane that closes on exit")
         helper.delegate?.surfaceDidExit(helper, code: 0)
         waitUntil(any.reply != nil, "the wait to answer as the pane closes")
@@ -442,11 +425,11 @@ final class ControlHelperNoteTests: WindowTestCase {
         report(.blocked(.permission), from: parent)
 
         report(.done, from: helper)
-        clock.advance(PaneDrafts.blockedRecheck * 5)
+        clock.advance(by: PaneDrafts.blockedRecheck * 5)
         XCTAssertEqual(parent.inputs, [], "the note answered the parent's permission prompt")
 
         report(.working, from: parent)
-        clock.advance(PaneDrafts.blockedRecheck)
+        clock.advance(by: PaneDrafts.blockedRecheck)
 
         let read = "review stopped (done): read it with zen pane read --pane \(try token(of: helper))"
         XCTAssertEqual(parent.inputs, try note(read, from: helper))
@@ -461,9 +444,9 @@ final class ControlHelperNoteTests: WindowTestCase {
         report(.blocked(.permission), from: parent)
         report(.done, from: helper)
 
-        for _ in 0..<Int(PaneDrafts.longestBlockedHold) { clock.advance(PaneDrafts.blockedRecheck) }
+        for _ in 0..<Int(PaneDrafts.longestBlockedHold) { clock.advance(by: PaneDrafts.blockedRecheck) }
         report(.idle, from: parent)
-        clock.advance(PaneDrafts.blockedRecheck)
+        clock.advance(by: PaneDrafts.blockedRecheck)
 
         XCTAssertEqual(parent.inputs, [])
     }
@@ -479,11 +462,11 @@ final class ControlHelperNoteTests: WindowTestCase {
 
         try sendKeys([.controlU], to: c)
         report(.blocked(.question), from: parent)
-        clock.advance(PaneDrafts.quiet)
+        clock.advance(by: PaneDrafts.quiet)
         XCTAssertEqual(parent.inputs, [])
 
         report(.idle, from: parent)
-        clock.advance(PaneDrafts.blockedRecheck)
+        clock.advance(by: PaneDrafts.blockedRecheck)
 
         let read = "review stopped (done): read it with zen pane read --pane \(try token(of: helper))"
         XCTAssertEqual(parent.inputs, try note(read, from: helper))
@@ -710,7 +693,7 @@ final class ControlHelperNoteTests: WindowTestCase {
 
         try close(helper, by: parent)
         report(.working, from: parent)
-        clock.advance(PaneDrafts.blockedRecheck)
+        clock.advance(by: PaneDrafts.blockedRecheck)
 
         XCTAssertEqual(parent.inputs, [])
     }
@@ -801,11 +784,11 @@ final class ControlHelperNoteTests: WindowTestCase {
         let reply = try sending("2 bugs", from: helper, to: parent)
         guard case .success(let payload) = reply else { return XCTFail("\(reply as Any)") }
         XCTAssertEqual((payload as? PaneSendResult)?.queued, true)
-        for _ in 0...Int(PaneDrafts.longestBlockedHold) { clock.advance(PaneDrafts.blockedRecheck) }
+        for _ in 0...Int(PaneDrafts.longestBlockedHold) { clock.advance(by: PaneDrafts.blockedRecheck) }
         XCTAssertEqual(parent.inputs, [], "the report answered the parent's permission prompt")
 
         report(.working, from: parent)
-        clock.advance(PaneDrafts.blockedRecheck)
+        clock.advance(by: PaneDrafts.blockedRecheck)
         XCTAssertEqual(parent.inputs, try note("2 bugs", from: helper))
     }
 
@@ -820,7 +803,7 @@ final class ControlHelperNoteTests: WindowTestCase {
         _ = try sending("2 bugs", from: helper, to: parent)
         report(.done, from: helper)
         report(.working, from: parent)
-        clock.advance(PaneDrafts.blockedRecheck * 5)
+        clock.advance(by: PaneDrafts.blockedRecheck * 5)
 
         XCTAssertEqual(parent.inputs, try note("2 bugs", from: helper))
     }
@@ -983,7 +966,7 @@ final class ControlHelperNoteTests: WindowTestCase {
         report(.working, from: helper)
 
         report(.working, from: parent)
-        clock.advance(PaneDrafts.blockedRecheck)
+        clock.advance(by: PaneDrafts.blockedRecheck)
 
         let token = try token(of: helper)
         XCTAssertEqual(

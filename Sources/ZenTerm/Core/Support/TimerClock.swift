@@ -1,6 +1,6 @@
 import Foundation
 
-final class TimerClock: KeepAwakeClock {
+final class TimerClock: MainClock {
     var now: Date { Date() }
 
     // Common modes, so a timer due while a menu or a drag tracks still fires.

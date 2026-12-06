@@ -5,7 +5,7 @@ import XCTest
 
 @MainActor
 final class HostConnectTimingTests: WindowTestCase {
-    private var clock: CFTimeInterval = 100
+    private var mediaTime: CFTimeInterval = 100
     private var scheduled: [(delay: TimeInterval, work: () -> Void)] = []
     private var handOffs = 0
     private var answersShown: [HostConnectView.Outcome] = []
@@ -13,7 +13,7 @@ final class HostConnectTimingTests: WindowTestCase {
     override func setUpWithError() throws {
         try super.setUpWithError()
         Motion.isReduceMotionEnabled = { false }
-        HostConnectView.now = { [unowned self] in self.clock }
+        HostConnectView.now = { [unowned self] in self.mediaTime }
         HostConnectView.after = { [unowned self] delay, work in self.scheduled.append((delay, work)) }
     }
 
@@ -30,14 +30,14 @@ final class HostConnectTimingTests: WindowTestCase {
     private func runNext() throws -> TimeInterval {
         let next = try XCTUnwrap(scheduled.first, "nothing was scheduled")
         scheduled.removeFirst()
-        clock += next.delay
+        mediaTime += next.delay
         next.work()
         return next.delay
     }
 
     func test_aConnectedAnswer_handsOffOnceTheGlyphHasSettled() throws {
         let view = connecting()
-        clock += 1
+        mediaTime += 1
 
         view.setLogin(nil)
         view.setOutcome(.connected)

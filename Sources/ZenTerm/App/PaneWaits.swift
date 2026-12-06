@@ -6,13 +6,14 @@ final class PaneWaits {
     private(set) var pending: [PaneWait] = []
     private(set) var childrenWaits: [ChildrenWait] = []
     var onPendingChanged: (() -> Void)?
+    var clock: MainClock = TimerClock()
 
     var waitedSurfaces: Set<SurfaceID> { Set(pending.map(\.watched.surfaceID)) }
 
     func hold(_ wait: PaneWait, timeout: TimeInterval, hangup: ControlHangup) {
         track(wait)
         hangup.onHangup { [weak wait] in wait?.cancel() }
-        wait.start(timeout: timeout)
+        wait.start(timeout: timeout, clock: clock)
     }
 
     func hold(_ wait: ChildrenWait, timeout: TimeInterval, hangup: ControlHangup) {
@@ -20,7 +21,7 @@ final class PaneWaits {
         wait.onAnswered = { [weak self, weak wait] in self?.childrenWaits.removeAll { $0 === wait } }
         hangup.onHangup { [weak wait] in wait?.cancel() }
         wait.probes.forEach(track)
-        wait.start(timeout: timeout)
+        wait.start(timeout: timeout, clock: clock)
     }
 
     func agentStopped(_ surface: SurfaceID) {

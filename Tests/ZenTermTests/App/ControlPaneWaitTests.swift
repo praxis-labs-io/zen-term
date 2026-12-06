@@ -27,6 +27,7 @@ final class ControlPaneWaitTests: WindowTestCase {
             return surface
         }
         GeneralConfig.setCurrentForTesting(.builtIn)
+        waits.clock = clock
     }
 
     override func tearDownWithError() throws {
@@ -100,13 +101,13 @@ final class ControlPaneWaitTests: WindowTestCase {
     private func report(_ state: TerminalProgramStatus.State, from surface: RecordingSurface) {
         surface.delegate?.surface(
             surface, programStatusDidChange: TerminalProgramStatus(state: state, app: "claude-code"))
+        drainMainQueue()
+    }
+
+    private func drainMainQueue() {
         let drained = expectation(description: "main queue")
         DispatchQueue.main.async { drained.fulfill() }
         wait(for: [drained], timeout: 2)
-    }
-
-    private func settle(_ seconds: TimeInterval) {
-        RunLoop.current.run(until: Date().addingTimeInterval(seconds))
     }
 
     func test_aTimeoutPastTheLongestWaitsTheLongest_andTheAnswerSaysItWasCapped() throws {
@@ -123,7 +124,9 @@ final class ControlPaneWaitTests: WindowTestCase {
         let got = try result(answer)
         XCTAssertEqual(got.reason, .stopped)
         XCTAssertEqual(got.timeoutCapped, longest)
-        XCTAssertNil(try result(wait(on: try token(of: agent), timeout: 1), within: 3).timeoutCapped)
+        let short = wait(on: try token(of: agent), timeout: 1)
+        clock.advance(by: 1)
+        XCTAssertNil(try result(short).timeoutCapped)
     }
 
     func test_aWorkingAgentThatFinishesAnswersStopped_withItsPaneAsPaneGetReportsIt() throws {
@@ -131,7 +134,7 @@ final class ControlPaneWaitTests: WindowTestCase {
         let agent = try XCTUnwrap(spawned.first)
         report(.working, from: agent)
         let answer = wait(on: try token(of: agent))
-        settle(0.3)
+        clock.advance(by: PaneWait.checkInterval)
         XCTAssertNil(answer.reply, "a working agent holds the wait")
 
         report(.done, from: agent)
@@ -150,7 +153,7 @@ final class ControlPaneWaitTests: WindowTestCase {
         let answer = wait(on: try token(of: agent))
 
         report(.done, from: agent)
-        settle(0.3)
+        clock.advance(by: PaneWait.checkInterval)
         XCTAssertNil(answer.reply)
 
         report(.working, from: agent)
@@ -161,12 +164,13 @@ final class ControlPaneWaitTests: WindowTestCase {
     func test_aWaitThatHearsNothingAnswersTimeout() throws {
         makeWindow()
         let pane = try XCTUnwrap(spawned.first)
-        let started = Date()
+        let answer = wait(on: try token(of: pane), timeout: 1)
 
-        let got = try result(wait(on: try token(of: pane), timeout: 1), within: 3)
+        clock.advance(by: 0.9)
+        XCTAssertNil(answer.reply, "the wait holds until its timeout")
+        clock.advance(by: 0.1)
 
-        XCTAssertEqual(got.reason, .timeout)
-        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(started), 1)
+        XCTAssertEqual(try result(answer).reason, .timeout)
     }
 
     func test_aFinishedCommandAnswersExited_withItsExitCodeAndLastLines() throws {
@@ -212,7 +216,7 @@ final class ControlPaneWaitTests: WindowTestCase {
         send(.paneSend, ControlArgs(pane: .token(try token(of: caller)), text: "from a shell"))
         let toCaller = ControlArgs(pane: .token(try token(of: caller)), text: "lint: clean")
         send(.paneSend, toCaller, from: try token(of: other))
-        settle(0.3)
+        clock.advance(by: PaneWait.checkInterval)
         XCTAssertNil(answer.reply, "only the pane waited on speaks for it")
         XCTAssertTrue(caller.inputs.contains(.paste("from a shell")), "the text still reaches the caller")
 
@@ -230,10 +234,11 @@ final class ControlPaneWaitTests: WindowTestCase {
         pane.rows = ["server ready (old)", "$ npm run dev"]
         let answer = wait(on: try token(of: pane), output: "ready")
         pane.rows = ["server ready (old)", "$ npm run dev", "compiling"]
-        settle(0.6)
+        clock.advance(by: PaneWait.checkInterval * 2)
         XCTAssertNil(answer.reply)
 
         pane.rows = ["server ready (old)", "$ npm run dev", "compiling", "server ready"]
+        clock.advance(by: PaneWait.checkInterval)
 
         XCTAssertEqual(try result(answer).reason, .output)
     }
@@ -245,7 +250,7 @@ final class ControlPaneWaitTests: WindowTestCase {
         let answer = wait(on: try token(of: agent), output: "ready")
 
         report(.done, from: agent)
-        settle(0.3)
+        clock.advance(by: PaneWait.checkInterval)
 
         XCTAssertNil(answer.reply)
     }
@@ -265,9 +270,10 @@ final class ControlPaneWaitTests: WindowTestCase {
         let answer = wait(on: try token(of: pane))
 
         pane.foregroundProcessGroupID = job.processIdentifier
-        settle(0.6)
+        clock.advance(by: PaneWait.checkInterval * 2)
         XCTAssertNil(answer.reply, "a job starting is not an exit")
         pane.foregroundProcessGroupID = shell
+        clock.advance(by: PaneWait.checkInterval * 2)
 
         let got = try result(answer)
         XCTAssertEqual(got.reason, .exited)
@@ -306,7 +312,7 @@ final class ControlPaneWaitTests: WindowTestCase {
 
         hangup.hangUp()
         pane.delegate?.surface(pane, commandDidFinish: TerminalCommandResult(exitCode: 0, duration: 1))
-        settle(0.3)
+        clock.advance(by: PaneWait.checkInterval)
 
         XCTAssertTrue(waits.pending.isEmpty)
         XCTAssertNil(answer.reply)

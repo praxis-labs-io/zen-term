@@ -5,6 +5,18 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 final class TooltipPresenterTests: WindowTestCase {
+    private let originalClock = TooltipPresenter.shared.clock
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        TooltipPresenter.shared.clock = clock
+    }
+
+    override func tearDownWithError() throws {
+        TooltipPresenter.shared.clock = originalClock
+        try super.tearDownWithError()
+    }
+
     func test_presentingATooltip_conflictsWithNoConstraint() {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
@@ -14,7 +26,8 @@ final class TooltipPresenterTests: WindowTestCase {
 
         let conflicts = constraintConflicts {
             TooltipPresenter.shared.scheduleShow(for: source, label: "New tab", shortcut: "⌘T")
-            waitUntil(TooltipPresenter.shared.tooltipForTesting != nil, "the tooltip")
+            clock.advance(by: Motion.hoverIntent)
+            XCTAssertNotNil(TooltipPresenter.shared.tooltipForTesting, "the tooltip shows after the hover delay")
         }
         TooltipPresenter.shared.dismiss()
 
@@ -30,7 +43,8 @@ final class TooltipPresenterTests: WindowTestCase {
 
         TooltipPresenter.shared.scheduleShow(for: source, label: "Keep Awake", shortcut: nil)
         TooltipPresenter.shared.relabel(for: source, label: "Keep Awake: This Mac", shortcut: nil, style: .line)
-        waitUntil(TooltipPresenter.shared.tooltipForTesting != nil, "the tooltip")
+        clock.advance(by: Motion.hoverIntent)
+        XCTAssertNotNil(TooltipPresenter.shared.tooltipForTesting, "the tooltip shows after the hover delay")
 
         XCTAssertEqual(TooltipPresenter.shared.tooltipForTesting?.labelForTesting, "Keep Awake: This Mac")
         TooltipPresenter.shared.dismiss()

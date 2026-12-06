@@ -84,6 +84,7 @@ final class SSHHostProbeTests: XCTestCase {
     private var configDir: URL!
     private let center = SSHHostStatusCenter()
     private var probe: SSHHostProbe!
+    private let clock = ManualClock()
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -97,7 +98,7 @@ final class SSHHostProbeTests: XCTestCase {
         let answers = self.answers
         SSHHostProbe.resolveOverrideForTesting = { answers.resolve($0) }
         SSHHostProbe.bannerOverrideForTesting = { host, _ in answers.banner(host) }
-        probe = SSHHostProbe(center: center)
+        probe = SSHHostProbe(center: center, clock: clock)
     }
 
     override func tearDown() {
@@ -153,6 +154,7 @@ final class SSHHostProbeTests: XCTestCase {
         waitUntil(answers.resolveCount("devbox") == 1, "the first round to start")
         probe.networkChanged(isUp: true)
         gate.signal()
+        clock.advance(by: SSHHostProbe.networkSettle)
 
         waitUntil(answers.askCount("devbox") >= 2, "the host to be asked again")
         RunLoop.current.run(until: Date().addingTimeInterval(0.1))
@@ -217,7 +219,8 @@ final class SSHHostProbeTests: XCTestCase {
 
         probe.firstPathReported(isUp: true)
 
-        RunLoop.current.run(until: Date().addingTimeInterval(1.3))
+        clock.advance(by: SSHHostProbe.networkSettle)
+        SSHHostProbe.waitUntilIdleForTesting()
         XCTAssertEqual(answers.askCount("devbox"), 1)
     }
 
@@ -270,6 +273,7 @@ final class SSHHostProbeTests: XCTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(0.1))
 
         probe.networkChanged(isUp: true)
+        clock.advance(by: SSHHostProbe.networkSettle)
 
         waitUntil(answers.askCount("devbox") == 2, "the settled round")
         XCTAssertEqual(answers.resolveCount("devbox"), 2)
@@ -334,8 +338,10 @@ final class SSHHostProbeTests: XCTestCase {
 
         probe.systemDidWake()
 
-        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        clock.advance(by: SSHHostProbe.networkSettle / 2)
+        SSHHostProbe.waitUntilIdleForTesting()
         XCTAssertEqual(answers.askCount("devbox"), 1, "nothing is asked while the interface comes back")
+        clock.advance(by: SSHHostProbe.networkSettle / 2)
         waitUntil(answers.askCount("devbox") == 2, "the settled round")
     }
 

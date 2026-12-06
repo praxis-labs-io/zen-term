@@ -63,10 +63,11 @@ final class ToastPresenterTests: WindowTestCase {
 
     func test_show_mountsToastThenAutoDismisses() {
         let host = makeHost()
-        let presenter = ToastPresenter(host: host, topInset: 12, trailingInset: 12, dismissAfter: 0.05)
+        let presenter = ToastPresenter(host: host, topInset: 12, trailingInset: 12, dismissAfter: 5, clock: clock)
         presenter.show(content())
         XCTAssertEqual(arrangedToasts(in: host).count, 1, "the toast mounts immediately")
 
+        clock.advance(by: 5)
         waitUntil(arrangedToasts(in: host).isEmpty, "the toast to auto-dismiss and be removed")
     }
 
@@ -74,22 +75,20 @@ final class ToastPresenterTests: WindowTestCase {
         let host = makeHost()
         var isPresent = false
         let presenter = ToastPresenter(
-            host: host, topInset: 12, trailingInset: 12, dismissAfter: 0.05,
-            isPresent: { isPresent })
+            host: host, topInset: 12, trailingInset: 12, dismissAfter: 5,
+            isPresent: { isPresent }, clock: clock)
 
         presenter.show(content())
         XCTAssertEqual(arrangedToasts(in: host).count, 1, "precondition: it was raised at all")
 
-        let pastTheDuration = Date().addingTimeInterval(0.4)
-        while Date() < pastTheDuration {
-            RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01))
-        }
+        clock.advance(by: 10)
         XCTAssertEqual(
             arrangedToasts(in: host).count, 1, "well past its duration, and nobody has been there yet")
 
         isPresent = true
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
 
+        clock.advance(by: 5)
         waitUntil(arrangedToasts(in: host).isEmpty, "the countdown to start once you arrive")
     }
 
@@ -97,8 +96,8 @@ final class ToastPresenterTests: WindowTestCase {
         let host = makeHost()
         var isPresent = true
         let presenter = ToastPresenter(
-            host: host, topInset: 12, trailingInset: 12, dismissAfter: 0.05,
-            isPresent: { isPresent })
+            host: host, topInset: 12, trailingInset: 12, dismissAfter: 5,
+            isPresent: { isPresent }, clock: clock)
 
         presenter.show(content())
         XCTAssertEqual(arrangedToasts(in: host).count, 1, "precondition: it was raised, and counting")
@@ -106,16 +105,14 @@ final class ToastPresenterTests: WindowTestCase {
         isPresent = false
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: nil)
 
-        let pastTheDuration = Date().addingTimeInterval(0.4)
-        while Date() < pastTheDuration {
-            RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01))
-        }
+        clock.advance(by: 10)
         XCTAssertEqual(
             arrangedToasts(in: host).count, 1, "you walked away, so it stopped counting where it was")
 
         isPresent = true
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
 
+        clock.advance(by: 5)
         waitUntil(arrangedToasts(in: host).isEmpty, "the countdown to resume once you are back")
     }
 
@@ -133,14 +130,15 @@ final class ToastPresenterTests: WindowTestCase {
 
     func test_aToastWithActions_outlivesTheCountdown() {
         let host = makeHost()
-        let presenter = ToastPresenter(host: host, topInset: 12, trailingInset: 12, dismissAfter: 0.05)
+        let presenter = ToastPresenter(host: host, topInset: 12, trailingInset: 12, dismissAfter: 5, clock: clock)
         presenter.show(ToastContent(variant: .info, title: "Plain", message: nil))
         presenter.showSticky(
             ToastContent(variant: .warning, title: "Terminal Didn't Start", message: "Why."),
             actions: [ToastAction(title: "Retry", kind: .primary) {}])
 
+        clock.advance(by: 5)
         waitUntil(arrangedToasts(in: host).count == 1, "the plain toast to run out its countdown")
-        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        clock.advance(by: 10)
 
         XCTAssertEqual(
             arrangedToasts(in: host).map(\.titleForTesting), ["Terminal Didn't Start"],

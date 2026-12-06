@@ -240,9 +240,7 @@ final class AgentTitleRoutingTests: WindowTestCase {
         WindowController.isPresent = { _ in false }
         push(AgentTitleFixtures.codexWorking[0], from: surface)
         push(AgentTitleFixtures.codexIdle, from: surface)
-        let settled = expectation(description: "hold elapsed")
-        DispatchQueue.main.asyncAfter(deadline: .now() + AgentStateTracker.idleHold + 0.2) { settled.fulfill() }
-        wait(for: [settled], timeout: 2)
+        clock.advance(by: AgentStateTracker.idleHold)
         XCTAssertEqual(c.agentWaitForTesting(id), .turnEnd, "precondition: its turn ended while you were away")
 
         WindowController.isPresent = { _ in true }
@@ -327,9 +325,7 @@ final class AgentTitleRoutingTests: WindowTestCase {
 
         push(AgentTitleFixtures.codexIdle, from: surface)
         XCTAssertEqual(c.agentStateForTesting(id), .working, "precondition: one quiet title is held")
-        let settled = expectation(description: "hold elapsed")
-        DispatchQueue.main.asyncAfter(deadline: .now() + AgentStateTracker.idleHold + 0.2) { settled.fulfill() }
-        wait(for: [settled], timeout: 2)
+        clock.advance(by: AgentStateTracker.idleHold)
 
         XCTAssertNotEqual(c.agentStateForTesting(id), .working, "codex sends nothing after its idle title")
     }

@@ -169,7 +169,7 @@ final class AgentBannerClearingTests: WindowTestCase {
     func test_underAuto_aDrawersBanner_outlivesItsTimedOutCard_untilTheDrawerOpens() throws {
         var config = GeneralConfig.builtIn
         config.attentionToast = .auto
-        config.toastDuration = 0.05
+        config.toastDuration = 5
         GeneralConfig.setCurrentForTesting(config)
         let c = makeWindow()
         let drawer = try closedRightDrawer(c)
@@ -178,9 +178,8 @@ final class AgentBannerClearingTests: WindowTestCase {
         let tab = try XCTUnwrap(c.tabOrderForTesting.first)
         ask(drawer)
         XCTAssertNotNil(c.waitingToastForTesting(tab: tab), "precondition: the ask raised its card")
-        let deadline = Date().addingTimeInterval(0.6)
-        while Date() < deadline { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.02)) }
-        XCTAssertNil(c.waitingToastForTesting(tab: tab), "precondition: and it cleared itself")
+        clock.advance(by: config.toastDuration)
+        waitUntil(c.waitingToastForTesting(tab: tab) == nil, "precondition: the card to clear itself")
 
         c.selectTab(tab)
         drainMainQueue()

@@ -35,7 +35,7 @@ final class PaneWait {
     private var output: OutputWatch?
     private var ranJob = false
     private var backAtShell = false
-    private var ticker: Timer?
+    private var stopTimers: [MainClock.Cancel] = []
     var onAnswered: (() -> Void)?
 
     init?(
@@ -59,14 +59,10 @@ final class PaneWait {
     var isWatching: Bool { reply != nil }
 
     // A wait without a timeout answers only on the pane's news, for a wait that holds the deadline itself.
-    func start(timeout: TimeInterval?) {
-        let ticker = Timer(timeInterval: Self.checkInterval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.check() }
-        }
-        RunLoop.main.add(ticker, forMode: .common)
-        self.ticker = ticker
+    func start(timeout: TimeInterval?, clock: MainClock) {
+        stopTimers.append(clock.repeating(every: Self.checkInterval) { [weak self] in self?.check() })
         guard let timeout else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in self?.answer(.timeout) }
+        stopTimers.append(clock.schedule(after: timeout) { [weak self] in self?.answer(.timeout) })
     }
 
     // A pane with `output` waits for that text, and one with a task queued for it waits for that task's turn.
@@ -126,8 +122,8 @@ final class PaneWait {
     private func finish() {
         guard reply != nil else { return }
         reply = nil
-        ticker?.invalidate()
-        ticker = nil
+        for stop in stopTimers { stop() }
+        stopTimers = []
         output = nil
         onAnswered?()
     }

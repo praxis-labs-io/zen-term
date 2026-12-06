@@ -28,6 +28,7 @@ final class ControlPaneRunTests: WindowTestCase {
             return surface
         }
         GeneralConfig.setCurrentForTesting(.builtIn)
+        waits.clock = clock
     }
 
     override func tearDownWithError() throws {
@@ -1281,10 +1282,11 @@ final class ControlPaneRunTests: WindowTestCase {
             .paneRun, ControlArgs(cmd: "npm run dev", name: "dev", output: "ready on", wait: true), from: caller)
         let server = try XCTUnwrap(spawned.last)
         server.rows = ["> dev", "compiling"]
-        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        clock.advance(by: PaneWait.checkInterval)
         XCTAssertNil(reply())
 
         server.rows = ["> dev", "compiling", "ready on http://localhost:3000"]
+        clock.advance(by: PaneWait.checkInterval)
 
         waitUntil(reply() != nil, "the run to answer")
         let got = try XCTUnwrap(try XCTUnwrap(reply()).get() as? WaitResult)
@@ -1301,6 +1303,7 @@ final class ControlPaneRunTests: WindowTestCase {
         XCTAssertEqual(spawned.count, 2, "the run opened its pane")
 
         check.rows = ["$ bin/check", "passed"]
+        clock.advance(by: PaneWait.checkInterval)
 
         waitUntil(reply() != nil, "the run to answer")
         let got = try XCTUnwrap(try XCTUnwrap(reply()).get() as? WaitResult)
@@ -1337,7 +1340,8 @@ final class ControlPaneRunTests: WindowTestCase {
             to: ControlRequest(id: 2, cmd: .paneWait, args: ControlArgs(pane: .name("review"), timeout: 1)),
             hangup: ControlHangup()
         ) { reply = $0 }
-        waitUntil(reply != nil, "the wait to answer", timeout: 3)
+        clock.advance(by: 1)
+        waitUntil(reply != nil, "the wait to answer")
         let waited = try XCTUnwrap(try XCTUnwrap(reply).get() as? WaitResult)
         XCTAssertEqual(waited.reason, .timeout)
         XCTAssertEqual(waited.pane?.token, helper)

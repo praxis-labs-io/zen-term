@@ -33,7 +33,7 @@ final class SSHHostProbe {
     nonisolated private static let maxGreetingLine = 255
     nonisolated private static let maxGreetingLines = 8
     // Path updates arrive in bursts while an interface comes up, and a wake lands before the interface is back.
-    private static let networkSettle: TimeInterval = 1
+    static let networkSettle: TimeInterval = 1
     nonisolated private static let banner = Data("SSH-".utf8)
 
     nonisolated private static let queue: OperationQueue = {
@@ -58,10 +58,12 @@ final class SSHHostProbe {
     private var timer: Timer?
     private var pathMonitor: NWPathMonitor?
     private var lastPath: NWPath?
-    private var pendingSettle: DispatchWorkItem?
+    private var cancelSettle: MainClock.Cancel?
+    private let clock: MainClock
 
-    init(center: SSHHostStatusCenter) {
+    init(center: SSHHostStatusCenter, clock: MainClock = TimerClock()) {
         self.center = center
+        self.clock = clock
     }
 
     func start(hosts: [String]) {
@@ -95,7 +97,7 @@ final class SSHHostProbe {
         generation += 1
         isNetworkUp = isUp
         resolutions = [:]
-        pendingSettle?.cancel()
+        cancelSettle?()
         guard isUp else {
             for host in hosts where !proxied.contains(host) {
                 center.setReachable(false, host: SSHHostID(alias: host))
@@ -108,10 +110,8 @@ final class SSHHostProbe {
     func systemDidWake() { probeOnceSettled() }
 
     private func probeOnceSettled() {
-        pendingSettle?.cancel()
-        let settle = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.probeAll() } }
-        pendingSettle = settle
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.networkSettle, execute: settle)
+        cancelSettle?()
+        cancelSettle = clock.schedule(after: Self.networkSettle) { [weak self] in self?.probeAll() }
     }
 
     private func appDidBecomeActive() {
@@ -140,7 +140,7 @@ final class SSHHostProbe {
         pathMonitor?.cancel()
         pathMonitor = nil
         lastPath = nil
-        pendingSettle?.cancel()
+        cancelSettle?()
         isNetworkUp = true
         guard watches, isStarted else { return }
         let monitor = NWPathMonitor()
