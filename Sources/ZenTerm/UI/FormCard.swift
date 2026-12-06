@@ -5,6 +5,16 @@ enum FormCard {
     // The action bar sits as close to its rule as the hint footer's keys do, not a full modal inset away.
     static let footerInset = ChromeMetrics.Spacing.s10
 
+    static func verticalStack(_ views: [NSView], spacing: CGFloat) -> NSStackView {
+        let stack = NSStackView(views: views)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = spacing
+        stack.setHuggingPriority(.defaultLow, for: .horizontal)
+        for view in views { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
+        return stack
+    }
+
     /// The body's fit constraint stays `.defaultLow`; higher, it squashed captions to zero at the cap.
     static func content(rows: [NSView], footer: NSView, spacing: CGFloat) -> NSStackView {
         let body = NSStackView(views: rows)

@@ -315,7 +315,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Motion.fadeDuration
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            context.timingFunction = Motion.easeOutTiming
             listHeight.animator().constant = height
         }
     }

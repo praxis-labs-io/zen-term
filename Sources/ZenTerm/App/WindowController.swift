@@ -48,8 +48,8 @@ final class WindowController: NSObject {
         return presenter
     }
 
-    private static var toastTopInset: CGFloat { ChromeMetrics.windowGutter + 12 }
-    private static var toastTrailingInset: CGFloat { ChromeMetrics.windowGutter + 12 }
+    private static var toastTopInset: CGFloat { ChromeMetrics.windowGutter + ChromeMetrics.Spacing.s12 }
+    private static var toastTrailingInset: CGFloat { ChromeMetrics.windowGutter + ChromeMetrics.Spacing.s12 }
 
     func showToast(_ content: ToastContent) { toasts.show(content) }
 
@@ -246,7 +246,7 @@ final class WindowController: NSObject {
     private var activeCanvasSlides = 0
     private let horizontalSlideFade = EdgeFade(axis: .horizontal)
     private let verticalSlideFade = EdgeFade(axis: .vertical)
-    static let slideFadeDepth: CGFloat = 8
+    static let slideFadeDepth = ChromeMetrics.Spacing.s8
 
     private enum SSHHostFormOrigin { case settings, connectScreen }
 

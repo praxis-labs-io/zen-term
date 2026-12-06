@@ -30,7 +30,7 @@ final class HintFooter: NSView, ThemeReapplying {
         func reapplyTheme() { label.textColor = Theme.current.chrome.ink(.muted) }
     }
 
-    private let hairline = NSView()
+    private let hairline = Divider()
     private let pairs = NSStackView()
     private(set) var hints: [Hint] = []
 
@@ -40,9 +40,6 @@ final class HintFooter: NSView, ThemeReapplying {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
 
-        hairline.wantsLayer = true
-        hairline.layer?.backgroundColor = Theme.current.chrome.fill(alpha: ChromeTheme.hairline).cgColor
-        hairline.translatesAutoresizingMaskIntoConstraints = false
         addSubview(hairline)
 
         pairs.orientation = .horizontal
@@ -56,7 +53,6 @@ final class HintFooter: NSView, ThemeReapplying {
             hairline.topAnchor.constraint(equalTo: topAnchor),
             hairline.leadingAnchor.constraint(equalTo: leadingAnchor),
             hairline.trailingAnchor.constraint(equalTo: trailingAnchor),
-            hairline.heightAnchor.constraint(equalToConstant: ChromeMetrics.Border.width),
             heightAnchor.constraint(equalToConstant: Self.height),
             side == .trailing
                 ? pairs.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset)
@@ -80,8 +76,6 @@ final class HintFooter: NSView, ThemeReapplying {
     var hintsWidth: CGFloat { pairs.fittingSize.width.rounded(.up) }
 
     func reapplyTheme() {
-        let chrome = Theme.current.chrome
-        hairline.layer?.backgroundColor = chrome.fill(alpha: ChromeTheme.hairline).cgColor
         for arrangedSubview in pairs.arrangedSubviews { (arrangedSubview as? Item)?.reapplyTheme() }
     }
 }
