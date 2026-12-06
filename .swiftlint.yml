@@ -164,7 +164,7 @@ custom_rules:
     name: "Literal timing function"
     included: "Sources/ZenTerm/.*\\.swift"
     excluded: "Sources/ZenTerm/Tokens/.*"
-    regex: "\\bCAMediaTimingFunction\\((?:name|controlPoints):"
+    regex: "\\bCAMediaTimingFunction\\(\\s*(?:name|controlPoints):"
     match_kinds: [identifier]
     message: "Take the curve from Motion (easeOutTiming, landingTiming): one retune moves every animation, and Motion's helpers apply it."
     severity: error
@@ -172,7 +172,7 @@ custom_rules:
     name: "Literal width"
     included: "Sources/ZenTerm/.*\\.swift"
     excluded: "Sources/ZenTerm/(Tokens/ChromeMetrics|Gallery/.*)\\.swift"
-    regex: "\\bwidthAnchor\\.constraint\\(equalToConstant:\\s*-?(?:[1-9][0-9]*(?:\\.[0-9]+)?|0\\.[0-9]+)(?![\\w.])"
+    regex: "\\bwidthAnchor\\.constraint\\(\\s*equalToConstant:\\s*-?(?:[1-9][0-9]*(?:\\.[0-9]+)?|0\\.[0-9]+)(?![\\w.])"
     message: "Take control, modal and icon widths from ChromeMetrics.ControlWidth, .Modal and .Icon: a literal width drifts from its siblings."
     severity: error
   em_dash_in_string:
