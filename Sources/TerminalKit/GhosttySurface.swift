@@ -2,7 +2,7 @@ import AppKit
 import AppLog
 internal import GhosttyKit
 
-public final class GhosttySurface: NSObject, TerminalSurface {
+final class GhosttySurface: NSObject, TerminalSurface {
     private let hostView = GhosttyHostView()
     var surfacePtr: ghostty_surface_t?
     private var lastTitle = ""
@@ -19,8 +19,8 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     private var reportedForegroundGroup: pid_t?
     private var reportedPasswordInput = false
 
-    public private(set) var backgroundOverride: TerminalColor?
-    public internal(set) var linkState = TerminalLinkState.connected
+    private(set) var backgroundOverride: TerminalColor?
+    var linkState = TerminalLinkState.connected
 
     // Every per-surface config push carries it, or libghostty resets an unadjusted surface to the config's size.
     private var lastFontSize: CGFloat?
@@ -44,22 +44,22 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     // Clears the bundled shaders' 0.35s and 0.15s cursor-tail decay with margin.
     private static let shaderSettleDuration: TimeInterval = 0.5
 
-    public weak var delegate: TerminalSurfaceDelegate?
+    weak var delegate: TerminalSurfaceDelegate?
 
-    public var view: NSView { hostView }
-    public var title: String { lastTitle }
-    public var isFocused: Bool { hostView.window?.firstResponder === hostView }
-    public var currentDirectory: URL? { lastCwd }
-    public var isStarted: Bool { surfacePtr != nil }
+    var view: NSView { hostView }
+    var title: String { lastTitle }
+    var isFocused: Bool { hostView.window?.firstResponder === hostView }
+    var currentDirectory: URL? { lastCwd }
+    var isStarted: Bool { surfacePtr != nil }
 
-    public var hasTakenInput: Bool { tookInput || externalIO?.hasWritten == true }
+    var hasTakenInput: Bool { tookInput || externalIO?.hasWritten == true }
 
     // Set on main as input is sent: a surface with its own pty has no write callback, and a served one's comes later.
     var tookInput = false
 
     private var ghosttyGrid: GhosttyGrid?
 
-    public var grid: TerminalGrid? {
+    var grid: TerminalGrid? {
         guard surfacePtr != nil else { return nil }
         return liveGrid
     }
@@ -78,28 +78,26 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     }
 
     // Reads OSC 133 prompt marks: a shell without integration reads busy, a background job does not.
-    public var isBusy: Bool {
+    var isBusy: Bool {
         guard tracksBusy, let surfacePtr else { return false }
         return ghostty_surface_needs_confirm_quit(surfacePtr)
     }
 
     // libghostty answers 0 when the pty cannot say.
-    public var foregroundProcessGroupID: pid_t? {
+    var foregroundProcessGroupID: pid_t? {
         guard let surfacePtr else { return nil }
         if externalIO != nil { return reportedForegroundGroup }
         let group = ghostty_surface_foreground_pid(surfacePtr)
         return group > 0 && group <= UInt64(pid_t.max) ? pid_t(group) : nil
     }
 
-    public override init() {
+    override init() {
         super.init()
         hostView.owner = self
         observeAppActive()
     }
 
-    /// Starts on the external backend: no command runs, output arrives through the returned feed.
-    /// A positive `scrollbackLimitBytes` replaces the app config's scrollback limit for this surface; nil keeps it.
-    public func startExternal(
+    func startExternal(
         _ config: TerminalSurfaceConfig, host: ExternalTerminalIO, scrollbackLimitBytes: Int? = nil
     ) -> GhosttyExternalIO {
         precondition(!isStarted, "startExternal on a surface that already started")
@@ -109,7 +107,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
         return io
     }
 
-    public func start(_ config: TerminalSurfaceConfig) {
+    func start(_ config: TerminalSurfaceConfig) {
         begin(config, external: nil, scrollbackLimitBytes: nil)
     }
 
@@ -234,7 +232,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     }
 
     // Keeps `backgroundOverride`: libghostty leaves a program's OSC 11 color in place across a config change.
-    public func applyAppearance(theme: TerminalTheme, behavior: TerminalBehavior) {
+    func applyAppearance(theme: TerminalTheme, behavior: TerminalBehavior) {
         lastTheme = theme
         externalIO?.themed(theme)
         lastBehavior = behavior
@@ -283,7 +281,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     }
 
     // A binding action marks the surface `font_size_adjusted`, so later theme sizes no longer land on it.
-    public func setFontSize(_ points: CGFloat) {
+    func setFontSize(_ points: CGFloat) {
         lastFontSize = points
         performBindingAction("set_font_size:\(points)")
     }
@@ -298,16 +296,16 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     }
 
     // No escaping needed: libghostty splits the action on the first colon only.
-    public func search(_ needle: String) {
+    func search(_ needle: String) {
         performBindingAction("search:\(needle)", logsFailure: false)
     }
 
-    public func stepSearch(_ step: TerminalSearchStep) {
+    func stepSearch(_ step: TerminalSearchStep) {
         let direction = step == .next ? "next" : "previous"
         performBindingAction("navigate_search:\(direction)", logsFailure: false)
     }
 
-    public func endSearch() {
+    func endSearch() {
         performBindingAction("end_search", logsFailure: false)
     }
 
@@ -321,13 +319,13 @@ public final class GhosttySurface: NSObject, TerminalSurface {
         layer.contentsGravity = isSolid ? .topLeft : .resize
     }
 
-    public func focus() { hostView.window?.makeFirstResponder(hostView) }
+    func focus() { hostView.window?.makeFirstResponder(hostView) }
 
-    public func setFocused(_ focused: Bool) {
+    func setFocused(_ focused: Bool) {
         handleFocusChange(focused)
     }
 
-    public func modifiersDidChange(_ event: NSEvent) {
+    func modifiersDidChange(_ event: NSEvent) {
         let isPress = GhosttyHostView.modifierTransition(for: event) == GHOSTTY_ACTION_PRESS
         guard !isPress || hostView.window?.isKeyWindow == true else { return }
         hostView.flagsChanged(with: event)
@@ -417,7 +415,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     }
 
     // Records sessions before the free, which closes the pty; the reap after it catches what SIGHUP missed.
-    public func terminate() {
+    func terminate() {
         isTerminated = true
         defer { externalIO?.end() }
         SecureInput.shared.removeScoped(secureInputID)
@@ -454,7 +452,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     }
 
     // `PERFORMABLE` is a set lookup that never checks whether the action would act, hence `.mayClaim`.
-    public func disposition(of key: TerminalKey) -> ChordDisposition {
+    func disposition(of key: TerminalKey) -> ChordDisposition {
         guard let surfacePtr else { return .ignores }
         var flags = ghostty_binding_flags_e(0)
         var event = Self.ghosttyKey(key)
@@ -479,18 +477,18 @@ public final class GhosttySurface: NSObject, TerminalSurface {
         return event
     }
 
-    public func paste(_ text: String) {
+    func paste(_ text: String) {
         guard let surfacePtr else { return }
         let byteCount = UInt(text.utf8.count)
         text.withCString { GhosttyInput.text(surfacePtr, $0, byteCount) }
     }
 
-    public func submit() {
+    func submit() {
         performBindingAction("text:\\r")
     }
 
     // A control-held key carries its bare letter as text, as `ghosttyCharacters` does for a typed one.
-    public func press(_ key: TerminalKey) {
+    func press(_ key: TerminalKey) {
         guard let surfacePtr else { return }
         var event = Self.ghosttyKey(key)
         event.mods = NSEvent.ghosttySidedMods(key.modifiers)
@@ -514,7 +512,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
         return String(Character(scalar))
     }
 
-    public func copySelection() -> String? {
+    func copySelection() -> String? {
         guard let surfacePtr, ghostty_surface_has_selection(surfacePtr) else { return nil }
         var text = ghostty_text_s()
         guard ghostty_surface_read_selection(surfacePtr, &text) else { return nil }
@@ -523,7 +521,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
         return String(cString: ptr)
     }
 
-    public var cellMetrics: TerminalCellMetrics? {
+    var cellMetrics: TerminalCellMetrics? {
         guard let surfacePtr else { return nil }
         let size = ghostty_surface_size(surfacePtr)
         guard size.cell_height_px > 0, size.cell_width_px > 0 else { return nil }
@@ -537,7 +535,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     }
 
     // One row per call: libghostty unwraps soft wraps, so a multi-row read loses row alignment.
-    public func text(viewportRow row: Int) -> String? {
+    func text(viewportRow row: Int) -> String? {
         guard let metrics = cellMetrics, row >= 0, row < metrics.rows else { return nil }
         return text(
             in: TerminalViewportRange(
@@ -546,11 +544,11 @@ public final class GhosttySurface: NSObject, TerminalSurface {
             metrics: metrics)
     }
 
-    public func text(lastLines count: Int) -> String? {
+    func text(lastLines count: Int) -> String? {
         grid?.text(lastLines: count)
     }
 
-    public var activeScreenText: String? {
+    var activeScreenText: String? {
         guard let surfacePtr else { return nil }
         let screen = ghostty_selection_s(
             top_left: ghostty_point_s(tag: GHOSTTY_POINT_ACTIVE, coord: GHOSTTY_POINT_COORD_TOP_LEFT, x: 0, y: 0),
@@ -594,7 +592,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
         return point
     }
 
-    public func scroll(_ command: TerminalScroll) {
+    func scroll(_ command: TerminalScroll) {
         switch command {
         case .lines(let n): performBindingAction("scroll_page_lines:\(n)")
         case .row(let n): performBindingAction("scroll_to_row:\(max(n, 0))")
@@ -607,15 +605,15 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     }
 
     // libghostty reports false on the alternate screen, which is not a rejection.
-    public func clearScreen() {
+    func clearScreen() {
         performBindingAction("clear_screen", logsFailure: false)
     }
 
-    public func selectAll() {
+    func selectAll() {
         performBindingAction("select_all")
     }
 
-    public func writeScreenToFile(_ disposition: ScreenFileDisposition) {
+    func writeScreenToFile(_ disposition: ScreenFileDisposition) {
         switch disposition {
         case .paste: performBindingAction("write_screen_file:paste")
         case .copy: performBindingAction("write_screen_file:copy")
@@ -623,7 +621,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
         }
     }
 
-    public func setSizeSyncSuspended(_ suspended: Bool) {
+    func setSizeSyncSuspended(_ suspended: Bool) {
         hostView.setSizeSyncSuspended(suspended)
     }
 

@@ -39,22 +39,4 @@ public struct TerminalBehavior: Equatable, Sendable {
     public var isBackgroundSolid: Bool { backgroundAlpha >= 1 }
 
     public static let `default` = TerminalBehavior()
-
-    public var ghosttyCursorStyle: String {
-        switch cursorStyle {
-        case .block: return "block"
-        case .bar: return "bar"
-        case .underline: return "underline"
-        }
-    }
-
-    /// ghostty's `adjust-cursor-thickness` over its 1px base, or nil when none is needed.
-    public var ghosttyCursorThicknessDelta: Int? {
-        cursorThickness > 1 ? cursorThickness - 1 : nil
-    }
-
-    /// ghostty's `background-opacity`, or nil at full opacity.
-    public var ghosttyBackgroundOpacity: Double? {
-        isBackgroundSolid ? nil : backgroundAlpha
-    }
 }

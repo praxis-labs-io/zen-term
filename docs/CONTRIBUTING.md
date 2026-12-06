@@ -103,7 +103,8 @@ Three rules the codebase will not bend on. Each has a failure behind it.
 **The seam.** `TerminalKit` is the only source target that imports `GhosttyKit`, and its tests also do.
 `ZenTerm` must not import it. `TerminalKit` uses `internal import GhosttyKit`, so no public
 `TerminalKit` API can expose a ghostty type. The package graph does not stop another target
-from importing it; the `ghostty_below_seam` lint rule does. Anything only one terminal backend can
+from importing it; the `ghostty_below_seam` lint rule does. `ghostty_names_above_seam` keeps
+libghostty's `GHOSTTY_` and `ghostty_` names out of the chrome too. Anything only one terminal backend can
 do stays below the seam. The protocol grows to hold what the chrome needs from
 *any* terminal, not what libghostty happens to offer.
 

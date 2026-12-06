@@ -17,6 +17,14 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
         self.init(argv: argv, inherited: inherited, resources: TerminalKitResources.ghosttyResourcesPath)
     }
 
+    /// Shell text that restages the integration for `shell` before a `-c` command `exec`s it, or empty when it needs none.
+    public static func rearmScript(for shell: String) -> String {
+        guard detect(shell) == .zsh else { return "" }
+        return "if [[ -n \"$GHOSTTY_RESOURCES_DIR\" ]]; then "
+            + "if [[ -n \"${ZDOTDIR+X}\" ]]; then export GHOSTTY_ZSH_ZDOTDIR=\"$ZDOTDIR\"; fi; "
+            + "export ZDOTDIR=\"$GHOSTTY_RESOURCES_DIR/shell-integration/zsh\"; fi; "
+    }
+
     // libghostty's value for the config writer's `shell-integration-features = no-cursor`.
     static let features = "path,title"
 

@@ -36,6 +36,12 @@ custom_rules:
     match_kinds: [keyword, identifier]
     message: "Only TerminalKit imports GhosttyKit: the package graph does not stop another target, so this rule does."
     severity: error
+  ghostty_names_above_seam:
+    name: "libghostty name above the seam"
+    included: "Sources/ZenTerm/.*\\.swift"
+    regex: "\\b(GHOSTTY_|ghostty_)"
+    message: "libghostty's variables, paths and C calls stay in TerminalKit: put this behind a TerminalKit function."
+    severity: error
   leaf_imports:
     name: "UI import in a leaf target"
     included: "Sources/(PaneKit|TabKit|AppLog|ControlProtocol|ServerKit|AgentSetup|zen)/.*\\.swift"
