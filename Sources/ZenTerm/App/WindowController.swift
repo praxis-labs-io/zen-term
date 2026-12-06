@@ -3926,7 +3926,8 @@ final class WindowController: NSObject {
 
     private func closeWindowPrompt() -> ConfirmPrompt? {
         if let server = serverKeepingWorkOnClose?() {
-            return quitWouldStopWork(outside: server) ? CloseWarning.closeKeepingServerPanes : nil
+            return allTerminalSurfaces.contains { !server.serves($0) && $0.isBusy }
+                ? CloseWarning.closeKeepingServerPanes : nil
         }
         let children = childStakes(closing: Set(allTabIDs))
         guard windowIsRunning || children.isRunning || !children.otherWindows.isEmpty else { return nil }

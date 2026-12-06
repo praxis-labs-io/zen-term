@@ -4,8 +4,7 @@ import XCTest
 @testable import ServerKit
 @testable import TerminalKit
 
-// Detaching a surface leaves its terminal running when the surface closes, and a closed surface beside it still ends
-// its own: that one is the sentinel that the detached close had its chance to end the terminal.
+// A closed surface that was not detached ends its terminal: the sentinel that the detached close had its chance.
 final class TerminalServerDetachTests: ServerTestCase {
     private var server: TerminalServer?
     private var surfaces: [GhosttySurface] = []

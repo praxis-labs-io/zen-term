@@ -623,11 +623,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.keepAwake.activityChanged()
             if self.windows.isEmpty, !self.isQuitting { self.menuBar?.windowsChanged(anyOpen: false) }
         }
+        let endsWindowless = menuBar?.isShown == true
         windows.append(wc)
         menuBar?.windowsChanged(anyOpen: true)
         if let restoring { wc.restore(restoring.workspaces, active: restoring.activeWorkspace) }
         wc.mountAndStart()
         wc.window.makeKeyAndOrderFront(nil)
+        if endsWindowless { configApplier.resurfaceConfigNotices() }
     }
 
     /// No `windows.first` fallback: the Edit items stay enabled, so ⌘V would paste into a minimised shell.
@@ -709,11 +711,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    // The server keeps the last window's served panes running, as quit does, once the layout is being recorded.
+    // Without a recorded layout a reopen could not bring the panes back, so the close ends them as before.
     private func serverKeepingWork(closing wc: WindowController) -> TerminalServer? {
         guard windows.count == 1, windows.first === wc, !isQuitting, ownsServerTerminals, layoutRecorder != nil
         else { return nil }
-        return terminalServer
+        return WorktreeServerSessions.serverKeptByQuit(
+            terminalServer, build: ServerIdentity.build, bundleURL: Bundle.main.bundleURL,
+            session: ServerIdentity.session(flavor: SocketFlavor.current),
+            isOnlyInstance: flavorInstances?.isOnlyInstance ?? false)
     }
 
     // The layout is captured while the window still holds its panes, and the panes detach before the teardown.
@@ -724,10 +729,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         server.detach(wc.allTerminalSurfaces)
     }
 
-    // Opens the layout the last window closed with, as a relaunch does, or a fresh window without a server.
+    // A restore still retrying a failed load opens its windows only if they arrive within the budget.
     private func reopenWindows() {
         NSApp.activate(ignoringOtherApps: true)
-        guard windows.isEmpty, !isRestoringLayout else { return }
+        guard windows.isEmpty, !isAwaitingLayout else { return }
+        guard !isRestoringLayout else { return openFreshLaunchWindow() }
         guard let server = terminalServer, ownsServerTerminals, layoutRecorder == nil else {
             return newWindow(initialCWD: nil, atLaunch: true)
         }
