@@ -84,17 +84,23 @@ public final class RecordingGrid: TerminalGrid {
     }
 
     public func mark(_ point: TerminalGridPoint) -> TerminalGridMark? {
+        mark(point, onAlternate: showsAlternateScreen)
+    }
+
+    // A mark on the screen not showing reads as aside, as libghostty's does.
+    private func mark(_ point: TerminalGridPoint, onAlternate: Bool) -> TerminalGridMark? {
         guard lines.indices.contains(point.row), point.column < columns else { return nil }
         liveMarks += 1
         let droppedAtMark = droppedRows
         return TerminalGridMark(
             read: { [weak self] in
+                if let self, self.showsAlternateScreen != onAlternate { return .aside }
                 let dropped = (self?.droppedRows ?? droppedAtMark) - droppedAtMark
                 return .at(TerminalGridPoint(row: point.row - dropped, column: point.column))
             }, release: { [weak self] in self?.liveMarks -= 1 })
     }
 
-    public func markPrimaryCursor() -> TerminalGridMark? { primaryCursor.flatMap(mark) }
+    public func markPrimaryCursor() -> TerminalGridMark? { primaryCursor.flatMap { mark($0, onAlternate: false) } }
 
     public func setSelection(_ range: ClosedRange<TerminalGridPoint>?) {
         selectionBounds = range
