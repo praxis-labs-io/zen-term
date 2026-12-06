@@ -398,7 +398,7 @@ enum WorktreeStore {
         return !prunable.isEmpty && prunable.allSatisfy(isOnAPresentVolume)
     }
 
-    private static func isOnAPresentVolume(_ path: URL) -> Bool {
+    static func isOnAPresentVolume(_ path: URL) -> Bool {
         let parts = path.standardizedFileURL.pathComponents
         guard parts.count > 2, parts[1] == "Volumes" else { return true }
         return FileManager.default.fileExists(atPath: "/Volumes/\(parts[2])")
