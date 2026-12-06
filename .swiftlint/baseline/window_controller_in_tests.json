@@ -1,0 +1,1727 @@
+[
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/BackgroundTabTests.swift",
+    "line": 40
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/CloseCommandTests.swift",
+    "line": 43
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/CloseConfirmCardTests.swift",
+    "line": 36
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/ControlActionTests.swift",
+    "line": 38
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/ControlAwakeTests.swift",
+    "line": 54
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/ControlChildrenWaitTests.swift",
+    "line": 48
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/ControlHelperNoteTests.swift",
+    "line": 72
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/ControlListingTests.swift",
+    "line": 45
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/ControlPaneRunTests.swift",
+    "line": 46
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/ControlPaneSendTests.swift",
+    "line": 71
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/ControlPaneTests.swift",
+    "line": 45
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/ControlPaneWaitTests.swift",
+    "line": 48
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/ControlSSHHostTests.swift",
+    "line": 55
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/ControlWorkspaceTabTests.swift",
+    "line": 48
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/ControlWorktreeTests.swift",
+    "line": 62
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/EditMenuRoutingTests.swift",
+    "line": 40
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/FloatPaneTests.swift",
+    "line": 44
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/FocusedCWDTests.swift",
+    "line": 41
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: cwd)",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/LayoutCaptureTests.swift",
+    "line": 31
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/LayoutRestoreTests.swift",
+    "line": 277
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/ModalSubmitKeyWindowTests.swift",
+    "line": 30
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/ModalZOrderTests.swift",
+    "line": 30
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/NewTabCWDTests.swift",
+    "line": 41
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/PaneWaitLiveSurfaceTests.swift",
+    "line": 48
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/QuitTeardownTests.swift",
+    "line": 29
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/App/ScrollAndFindChordTests.swift",
+    "line": 37
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/ServerTerminalWindowTests.swift",
+    "line": 76
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/App/SurfaceFailureToastTests.swift",
+    "line": 39
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/TabProcessChipTests.swift",
+    "line": 41
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/App/TabReorderAndRenameTests.swift",
+    "line": 38
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/App/WindowControllerAppGlobalDispatchTests.swift",
+    "line": 26
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/App/WindowControllerConfigFanOutTests.swift",
+    "line": 58
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/App/WindowControllerConfigFanOutTests.swift",
+    "line": 81
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/App/WindowControllerConfigFanOutTests.swift",
+    "line": 107
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/App/WindowControllerConfigFanOutTests.swift",
+    "line": 132
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/App/WindowControllerConfigFanOutTests.swift",
+    "line": 151
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        WindowController(contentRect: NSRect(x: 0, y: 0, width: 800, height: 500), initialCWD: nil)",
+  "violation": {
+   "location": {
+    "character": 9,
+    "file": "Tests/ZenTermTests/App/WindowControllerConfigFanOutTests.swift",
+    "line": 176
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/App/WindowControllerConfigFanOutTests.swift",
+    "line": 245
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/App/WindowControllerConfigFanOutTests.swift",
+    "line": 277
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/App/WindowControllerConfigFanOutTests.swift",
+    "line": 304
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/App/WindowControllerModifierFanOutTests.swift",
+    "line": 38
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/WindowControllerTabsAtPathTests.swift",
+    "line": 37
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/App/WindowControllerThemeTreeTests.swift",
+    "line": 78
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/App/WindowControllerToastSeamTests.swift",
+    "line": 84
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/WindowControllerToolFloatTests.swift",
+    "line": 51
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/WindowControllerWorkspaceTests.swift",
+    "line": 37
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 560), initialCWD: nil)",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/WindowFrameMemoryTests.swift",
+    "line": 31
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/WindowKeyFocusTests.swift",
+    "line": 33
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/App/WindowPresentationTests.swift",
+    "line": 30
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/App/WindowPresentationTests.swift",
+    "line": 42
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/WindowSelectionTests.swift",
+    "line": 48
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/App/WindowSelectionTests.swift",
+    "line": 135
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/App/WorkspaceRenameTests.swift",
+    "line": 39
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/Core/Config/ConfigFanOutDifferentialTests.swift",
+    "line": 190
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/Core/Config/FontSizePropagationTests.swift",
+    "line": 55
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Core/Keyboard/ModalChordTests.swift",
+    "line": 48
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Agents/AgentBannerClearingTests.swift",
+    "line": 52
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Agents/AgentFocusTests.swift",
+    "line": 42
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Agents/AgentNotificationTests.swift",
+    "line": 40
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Agents/AgentProgramStatusTests.swift",
+    "line": 42
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Agents/AgentTitleRoutingTests.swift",
+    "line": 40
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/Features/Agents/AgentWorkingStateTests.swift",
+    "line": 11
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Agents/AttentionCenterWindowTests.swift",
+    "line": 37
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Agents/ClaudeSetupOfferTests.swift",
+    "line": 52
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Agents/DrawerAttentionTests.swift",
+    "line": 41
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Agents/FloatAttentionTests.swift",
+    "line": 55
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Agents/HostAgentTests.swift",
+    "line": 59
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/Features/Agents/PiSetupOfferTests.swift",
+    "line": 51
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        controller = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)",
+  "violation": {
+   "location": {
+    "character": 22,
+    "file": "Tests/ZenTermTests/Features/KeepAwake/KeepAwakeWindowTests.swift",
+    "line": 25
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Palette/AgentPickerTests.swift",
+    "line": 57
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "            let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 21,
+    "file": "Tests/ZenTermTests/Features/Palette/RepoPickerAcrossWindowsTests.swift",
+    "line": 56
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Palette/RepoPickerHostRowTests.swift",
+    "line": 45
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Palette/RepoPickerPresentationTests.swift",
+    "line": 44
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/Features/Panes/PaneCycleTests.swift",
+    "line": 59
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 700), initialCWD: root)",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Panes/PaneHeaderInteractionTests.swift",
+    "line": 39
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/SSH/HostConnectEditHostTests.swift",
+    "line": 40
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/SSH/HostConnectInteractionTests.swift",
+    "line": 64
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/SSH/HostConnectLoginTests.swift",
+    "line": 56
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/SSH/SSHHostChordTests.swift",
+    "line": 50
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/SSH/SSHHostNameTests.swift",
+    "line": 67
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/SSH/SSHHostRemovalTests.swift",
+    "line": 45
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/Features/Settings/KeybindCaptureFlowTests.swift",
+    "line": 216
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Settings/SettingsFormBackdropWindowTests.swift",
+    "line": 37
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Settings/SettingsSSHHostsSectionTests.swift",
+    "line": 287
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Sidebar/AgentNestingTests.swift",
+    "line": 54
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Sidebar/CollapsedWorkspacePickerTests.swift",
+    "line": 51
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "            let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)",
+  "violation": {
+   "location": {
+    "character": 21,
+    "file": "Tests/ZenTermTests/Features/Sidebar/CollapsedWorkspacePickerTests.swift",
+    "line": 238
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Sidebar/SidebarAgentsTests.swift",
+    "line": 56
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/Features/Sidebar/SidebarInteractionTests.swift",
+    "line": 55
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/Features/Sidebar/SidebarRevealTests.swift",
+    "line": 50
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/Features/Sidebar/SidebarRevealTests.swift",
+    "line": 148
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/Features/Sidebar/SidebarRevealTests.swift",
+    "line": 362
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Sidebar/SidebarSSHHostsTests.swift",
+    "line": 52
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Sidebar/SidebarWorktreeRowTests.swift",
+    "line": 55
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/Features/Tabs/DrawerSlideSizeSyncTests.swift",
+    "line": 32
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Tabs/FocusModeChordTests.swift",
+    "line": 39
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/Features/TerminalModes/FindFieldInteractionTests.swift",
+    "line": 44
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/Features/TerminalModes/ScreenAndPromptChordTests.swift",
+    "line": 37
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/TerminalModes/ScrollModeGridTests.swift",
+    "line": 59
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/Features/TerminalModes/ScrollModeLifecycleTests.swift",
+    "line": 54
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/Features/TerminalModes/ScrollModeMotionAndYankTests.swift",
+    "line": 46
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/Features/TerminalModes/SearchLifecycleTests.swift",
+    "line": 52
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/Features/Toasts/ToastInsetLiveApplyTests.swift",
+    "line": 52
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/Features/Toasts/ToastKeyboardTests.swift",
+    "line": 30
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/ToolFloats/FloatModeInteractionTests.swift",
+    "line": 41
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/ToolFloats/ScratchFloatInteractionTests.swift",
+    "line": 42
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/Features/Updates/CollapsedUpdateButtonTests.swift",
+    "line": 35
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let wc = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)",
+  "violation": {
+   "location": {
+    "character": 18,
+    "file": "Tests/ZenTermTests/Features/Updates/UpdateCardInteractionTests.swift",
+    "line": 39
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let wc = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)",
+  "violation": {
+   "location": {
+    "character": 18,
+    "file": "Tests/ZenTermTests/Features/Updates/UpdateNotesInteractionTests.swift",
+    "line": 39
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let wc = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)",
+  "violation": {
+   "location": {
+    "character": 18,
+    "file": "Tests/ZenTermTests/Features/Updates/UpdateSimulatorTests.swift",
+    "line": 36
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Workspaces/NewWorkspaceTests.swift",
+    "line": 44
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: home)",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Workspaces/SessionWorkspaceNameTests.swift",
+    "line": 41
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Workspaces/WorkspaceFormWindowTests.swift",
+    "line": 37
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let controller = WindowController(",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Tests/ZenTermTests/Features/Workspaces/WorkspaceRecipeTests.swift",
+    "line": 44
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let c = WindowController(",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/ZenTermTests/Features/Worktrees/SidebarNewWorktreeTests.swift",
+    "line": 47
+   },
+   "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
+   "ruleDescription": "",
+   "ruleIdentifier": "window_controller_in_tests",
+   "ruleName": "WindowController in a test",
+   "severity": "error"
+  }
+ }
+]

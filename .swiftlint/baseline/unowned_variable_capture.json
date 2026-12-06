@@ -1,0 +1,77 @@
+[
+ {
+  "text": "        host: self, hoverChanged: { [unowned self] in restyle() }, focusChanged: { [unowned self] in restyle() })",
+  "violation": {
+   "location": {
+    "character": 38,
+    "file": "Sources/ZenTerm/UI/AppButton.swift",
+    "line": 37
+   },
+   "reason": "Prefer capturing references as weak to avoid potential crashes",
+   "ruleDescription": "Prefer capturing references as weak to avoid potential crashes",
+   "ruleIdentifier": "unowned_variable_capture",
+   "ruleName": "Unowned Variable Capture",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        host: self, hoverChanged: { [unowned self] in restyle() }, focusChanged: { [unowned self] in restyle() })",
+  "violation": {
+   "location": {
+    "character": 85,
+    "file": "Sources/ZenTerm/UI/AppButton.swift",
+    "line": 37
+   },
+   "reason": "Prefer capturing references as weak to avoid potential crashes",
+   "ruleDescription": "Prefer capturing references as weak to avoid potential crashes",
+   "ruleIdentifier": "unowned_variable_capture",
+   "ruleName": "Unowned Variable Capture",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        host: self, hoverChanged: { [unowned self] in needsDisplay = true }, focusChanged: {})",
+  "violation": {
+   "location": {
+    "character": 38,
+    "file": "Sources/ZenTerm/UI/ChromeScroller.swift",
+    "line": 11
+   },
+   "reason": "Prefer capturing references as weak to avoid potential crashes",
+   "ruleDescription": "Prefer capturing references as weak to avoid potential crashes",
+   "ruleIdentifier": "unowned_variable_capture",
+   "ruleName": "Unowned Variable Capture",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        hoverChanged: { [unowned self] in hoverDidChange() },",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Sources/ZenTerm/UI/ControlView.swift",
+    "line": 7
+   },
+   "reason": "Prefer capturing references as weak to avoid potential crashes",
+   "ruleDescription": "Prefer capturing references as weak to avoid potential crashes",
+   "ruleIdentifier": "unowned_variable_capture",
+   "ruleName": "Unowned Variable Capture",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        focusChanged: { [unowned self] in focusDidChange() })",
+  "violation": {
+   "location": {
+    "character": 26,
+    "file": "Sources/ZenTerm/UI/ControlView.swift",
+    "line": 8
+   },
+   "reason": "Prefer capturing references as weak to avoid potential crashes",
+   "ruleDescription": "Prefer capturing references as weak to avoid potential crashes",
+   "ruleIdentifier": "unowned_variable_capture",
+   "ruleName": "Unowned Variable Capture",
+   "severity": "error"
+  }
+ }
+]

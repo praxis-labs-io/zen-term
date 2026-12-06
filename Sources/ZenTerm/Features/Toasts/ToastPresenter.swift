@@ -108,8 +108,9 @@ final class ToastPresenter {
     }
 
     private func startCountdownsNowSomeoneIsHere() {
-        guard !countdownsHeld, waitingForYou.count > 0 else { return }
+        guard !countdownsHeld else { return }
         let held = waitingForYou.allObjects
+        guard !held.isEmpty else { return }
         waitingForYou.removeAllObjects()
         held.forEach(armAutoDismiss)
     }

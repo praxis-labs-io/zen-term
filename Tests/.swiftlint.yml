@@ -1,0 +1,5 @@
+# Tests unwrap and capture freely: a nil there fails the test, and no ticket burns these sites down.
+disabled_rules:
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - unowned_variable_capture

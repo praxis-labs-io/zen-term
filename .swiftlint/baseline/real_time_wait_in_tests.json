@@ -1,0 +1,242 @@
+[
+ {
+  "text": "            if left > 0 { usleep(useconds_t(left * 1_000_000)) }",
+  "violation": {
+   "location": {
+    "character": 27,
+    "file": "Tests/ServerKitTests/ServerTerminalBudgetTests.swift",
+    "line": 324
+   },
+   "reason": "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam.",
+   "ruleDescription": "",
+   "ruleIdentifier": "real_time_wait_in_tests",
+   "ruleName": "Real-time wait in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "            Thread.sleep(forTimeInterval: 0.3)",
+  "violation": {
+   "location": {
+    "character": 13,
+    "file": "Tests/TerminalKitTests/GhosttyStaleExitTests.swift",
+    "line": 56
+   },
+   "reason": "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam.",
+   "ruleDescription": "",
+   "ruleIdentifier": "real_time_wait_in_tests",
+   "ruleName": "Real-time wait in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "            Thread.sleep(forTimeInterval: 0.02)",
+  "violation": {
+   "location": {
+    "character": 13,
+    "file": "Tests/TerminalKitTests/OrphanWatcherTests.swift",
+    "line": 31
+   },
+   "reason": "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam.",
+   "ruleDescription": "",
+   "ruleIdentifier": "real_time_wait_in_tests",
+   "ruleName": "Real-time wait in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "            if parsed == nil { Thread.sleep(forTimeInterval: 0.02) }",
+  "violation": {
+   "location": {
+    "character": 32,
+    "file": "Tests/TerminalKitTests/OrphanWatcherTests.swift",
+    "line": 70
+   },
+   "reason": "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam.",
+   "ruleDescription": "",
+   "ruleIdentifier": "real_time_wait_in_tests",
+   "ruleName": "Real-time wait in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        Thread.sleep(forTimeInterval: 2.0)",
+  "violation": {
+   "location": {
+    "character": 9,
+    "file": "Tests/TerminalKitTests/OrphanWatcherTests.swift",
+    "line": 86
+   },
+   "reason": "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam.",
+   "ruleDescription": "",
+   "ruleIdentifier": "real_time_wait_in_tests",
+   "ruleName": "Real-time wait in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        while isAlive(session.leader) { Thread.sleep(forTimeInterval: 0.01) }",
+  "violation": {
+   "location": {
+    "character": 41,
+    "file": "Tests/TerminalKitTests/OrphanWatcherTests.swift",
+    "line": 125
+   },
+   "reason": "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam.",
+   "ruleDescription": "",
+   "ruleIdentifier": "real_time_wait_in_tests",
+   "ruleName": "Real-time wait in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        Thread.sleep(forTimeInterval: 2.0)",
+  "violation": {
+   "location": {
+    "character": 9,
+    "file": "Tests/TerminalKitTests/OrphanWatcherTests.swift",
+    "line": 170
+   },
+   "reason": "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam.",
+   "ruleDescription": "",
+   "ruleIdentifier": "real_time_wait_in_tests",
+   "ruleName": "Real-time wait in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "                Thread.sleep(forTimeInterval: 0.05)",
+  "violation": {
+   "location": {
+    "character": 17,
+    "file": "Tests/TerminalKitTests/ShellSessionTests.swift",
+    "line": 48
+   },
+   "reason": "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam.",
+   "ruleDescription": "",
+   "ruleIdentifier": "real_time_wait_in_tests",
+   "ruleName": "Real-time wait in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        Thread.sleep(forTimeInterval: 1.0)",
+  "violation": {
+   "location": {
+    "character": 9,
+    "file": "Tests/TerminalKitTests/ShellSessionTests.swift",
+    "line": 58
+   },
+   "reason": "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam.",
+   "ruleDescription": "",
+   "ruleIdentifier": "real_time_wait_in_tests",
+   "ruleName": "Real-time wait in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        Thread.sleep(forTimeInterval: 0.3)",
+  "violation": {
+   "location": {
+    "character": 9,
+    "file": "Tests/TerminalKitTests/ShellSessionTests.swift",
+    "line": 75
+   },
+   "reason": "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam.",
+   "ruleDescription": "",
+   "ruleIdentifier": "real_time_wait_in_tests",
+   "ruleName": "Real-time wait in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        Thread.sleep(forTimeInterval: 1.0)",
+  "violation": {
+   "location": {
+    "character": 9,
+    "file": "Tests/TerminalKitTests/ShellSessionTests.swift",
+    "line": 89
+   },
+   "reason": "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam.",
+   "ruleDescription": "",
+   "ruleIdentifier": "real_time_wait_in_tests",
+   "ruleName": "Real-time wait in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        Thread.sleep(forTimeInterval: 0.5)",
+  "violation": {
+   "location": {
+    "character": 9,
+    "file": "Tests/TerminalKitTests/ShellSessionTests.swift",
+    "line": 110
+   },
+   "reason": "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam.",
+   "ruleDescription": "",
+   "ruleIdentifier": "real_time_wait_in_tests",
+   "ruleName": "Real-time wait in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        Thread.sleep(forTimeInterval: 0.06)",
+  "violation": {
+   "location": {
+    "character": 9,
+    "file": "Tests/TerminalKitTests/SurfaceTeardownLeakTests.swift",
+    "line": 152
+   },
+   "reason": "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam.",
+   "ruleDescription": "",
+   "ruleIdentifier": "real_time_wait_in_tests",
+   "ruleName": "Real-time wait in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "            Thread.sleep(forTimeInterval: 2.5)",
+  "violation": {
+   "location": {
+    "character": 13,
+    "file": "Tests/ZenTermTests/Core/Control/ControlServerTests.swift",
+    "line": 128
+   },
+   "reason": "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam.",
+   "ruleDescription": "",
+   "ruleIdentifier": "real_time_wait_in_tests",
+   "ruleName": "Real-time wait in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "    func sleep(for seconds: TimeInterval) {",
+  "violation": {
+   "location": {
+    "character": 10,
+    "file": "Tests/ZenTermTests/Features/KeepAwake/KeepAwakeFakes.swift",
+    "line": 45
+   },
+   "reason": "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam.",
+   "ruleDescription": "",
+   "ruleIdentifier": "real_time_wait_in_tests",
+   "ruleName": "Real-time wait in a test",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "            Thread.sleep(forTimeInterval: 3)",
+  "violation": {
+   "location": {
+    "character": 13,
+    "file": "Tests/zenTests/ControlClientTests.swift",
+    "line": 96
+   },
+   "reason": "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam.",
+   "ruleDescription": "",
+   "ruleIdentifier": "real_time_wait_in_tests",
+   "ruleName": "Real-time wait in a test",
+   "severity": "error"
+  }
+ }
+]

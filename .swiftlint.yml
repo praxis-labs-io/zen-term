@@ -1,79 +1,339 @@
-# swift-format owns formatting; SwiftLint owns semantics + naming only.
-# `only_rules` keeps the two tools from fighting over whitespace/layout.
+# swift-format owns layout and local syntax. SwiftLint owns naming, bans and every repo-specific rule.
+# only_rules keeps SwiftLint's default layout rules from fighting swift-format. Every rule is an error.
 only_rules:
-  - todo                              # ban TODO/FIXME markers (CLAUDE.md)
-  - force_cast                        # ban `as!` (currently zero — a ratchet)
-  - force_try                         # ban `try!` (currently zero — a ratchet)
-  - type_name                         # PascalCase types
-  - identifier_name                   # lowerCamelCase identifiers
+  - todo
+  - force_cast
+  - force_try
+  - type_name
+  - identifier_name
   - implicit_optional_initialization
   - unused_optional_binding
-  - custom_rules                      # required in only_rules for the block below to run
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - file_name
+  - empty_count
+  - discarded_notification_center_observer
+  - unowned_variable_capture
+  - fatal_error_message
+  - discouraged_assert
+  - notification_center_detachment
+  - overridden_super_call
+  - lower_acl_than_parent
+  - redundant_sendable
+  - legacy_random
+  - unused_closure_parameter
+  - first_where
+  - contains_over_first_not_nil
+  - toggle_bool
+  - custom_rules
 
-# HACK/XXX/TEMP/REMOVEME aren't covered by the built-in `todo` rule.
 custom_rules:
+  ghostty_below_seam:
+    name: "GhosttyKit above the seam"
+    included: "(Sources|Tests)/.*\\.swift"
+    excluded: "(Sources/TerminalKit|Tests/TerminalKitTests)/.*"
+    regex: "\\bimport\\s+GhosttyKit\\b"
+    match_kinds: [keyword, identifier]
+    message: "Only TerminalKit imports GhosttyKit: the package graph does not stop another target, so this rule does."
+    severity: error
+  leaf_imports:
+    name: "UI import in a leaf target"
+    included: "Sources/(PaneKit|TabKit|AppLog|ControlProtocol|ServerKit|AgentSetup|zen)/.*\\.swift"
+    regex: "\\bimport\\s+(AppKit|Cocoa|SwiftUI|Carbon|ZenTerm)\\b"
+    match_kinds: [keyword, identifier]
+    message: "This target stays below the UI so the zen CLI and the other leaves build without AppKit or the app."
+    severity: error
+  bundle_module:
+    name: "Bundle.module in shippable code"
+    included: "Sources/.*\\.swift"
+    regex: "\\bBundle\\.module\\b"
+    match_kinds: [identifier]
+    message: "Bundle.module crashes in a packaged app, off the build machine: use Bundle.zenResourceBundle(named:fallback:)."
+    severity: error
+  process_outside_subprocess:
+    name: "Process outside Subprocess"
+    included: "Sources/(ZenTerm|TerminalKit|AgentSetup|zen)/.*\\.swift"
+    excluded: "Sources/ZenTerm/Core/Support/Subprocess\\.swift"
+    regex: "\\bProcess\\(\\)"
+    match_kinds: [identifier]
+    message: "Run it through Subprocess, the one Process site, which drains both pipes and takes a timeout."
+    severity: error
+  print_outside_cli:
+    name: "print outside the zen CLI"
+    included: "Sources/.*\\.swift"
+    excluded: "Sources/zen/.*"
+    regex: "(?<![\\w.])(print|debugPrint|NSLog)\\("
+    match_kinds: [identifier]
+    message: "Log through AppLog: print reaches no log file in the packaged app."
+    severity: error
+  set_env:
+    name: "Environment mutation"
+    included: "(Sources|Tests)/.*\\.swift"
+    regex: "\\b(setenv|unsetenv|putenv)\\("
+    match_kinds: [identifier]
+    message: "libghostty keeps the launch environment list, and a later change crashes the next ghostty_surface_new: pass a child its environment in its launch config."
+    severity: error
+  device_independent_mask:
+    name: "Device-independent modifier mask"
+    included: "(Sources|Tests)/.*\\.swift"
+    regex: "\\.deviceIndependentFlagsMask\\b"
+    match_kinds: [identifier]
+    message: "Match modifiers against the reservable set: this mask keeps .function and .numericPad, which every arrow key carries."
+    severity: error
+  ns_text_view_init:
+    name: "Bare NSTextView"
+    included: "Sources/ZenTerm/.*\\.swift"
+    regex: "\\bNSTextView\\(\\)"
+    match_kinds: [identifier]
+    message: "Use ChromeTextView: NSTextView() is TextKit 2, which paints the system gray over the selection once it loses focus."
+    severity: error
+  hand_built_shadow:
+    name: "Hand-built shadow"
+    included: "Sources/ZenTerm/.*\\.swift"
+    excluded: "Sources/ZenTerm/Tokens/FloatShadow\\.swift"
+    regex: "\\bNSShadow\\(\\)|\\.shadowOpacity\\s*="
+    match_kinds: [identifier]
+    message: "Apply a shadow tier with FloatShadow.apply(_:to:): its strength is solved per theme, and AppKit resyncs a layer shadowOpacity set by hand."
+    severity: error
+  task_detached:
+    name: "Task.detached"
+    included: "Sources/.*\\.swift"
+    regex: "\\bTask\\.detached\\b"
+    match_kinds: [identifier]
+    message: "Task.detached drops priority and task-locals: mark the function @concurrent once the target is in Swift 6 mode."
+    severity: error
+  unchecked_sendable:
+    name: "@unchecked Sendable"
+    included: "(Sources|Tests)/.*\\.swift"
+    regex: "@unchecked\\s+Sendable"
+    match_kinds: [attribute.builtin, typeidentifier, identifier, keyword]
+    message: "The compiler stops checking this type: guard its state with OSAllocatedUnfairLock or an actor so Sendable is checked."
+    severity: error
+  nonisolated_unsafe:
+    name: "nonisolated(unsafe)"
+    included: "(Sources|Tests)/.*\\.swift"
+    regex: "nonisolated\\(unsafe\\)"
+    match_kinds: [attribute.builtin, keyword, identifier]
+    message: "The compiler stops checking this variable for data races: isolate it to an actor or put it behind a lock."
+    severity: error
+  dispatch_semaphore:
+    name: "DispatchSemaphore"
+    included: "Sources/.*\\.swift"
+    regex: "\\bDispatchSemaphore\\("
+    match_kinds: [identifier]
+    message: "A semaphore wait blocks its thread, and on a cooperative-pool thread it can deadlock: use a continuation."
+    severity: error
+  wait_until_exit:
+    name: "waitUntilExit"
+    included: "Sources/.*\\.swift"
+    regex: "\\.waitUntilExit\\(\\)"
+    match_kinds: [identifier]
+    message: "waitUntilExit blocks its thread and spins the run loop on main: use Subprocess or a termination handler."
+    severity: error
+  dispatch_main_sync:
+    name: "DispatchQueue.main.sync"
+    included: "Sources/.*\\.swift"
+    regex: "\\bDispatchQueue\\.main\\.sync\\b"
+    match_kinds: [identifier]
+    message: "main.sync deadlocks when called on main and stalls the caller otherwise: hop with async."
+    severity: error
+  hardcoded_color:
+    name: "Hardcoded color"
+    included: "Sources/ZenTerm/.*\\.swift"
+    excluded: "Sources/ZenTerm/(Tokens|Core/Theming|Gallery)/.*"
+    regex: "NSColor\\((white|red|srgbRed|calibratedRed|calibratedWhite|deviceRed|deviceWhite|hue|displayP3Red|genericGamma22White):|\\bNSColor\\.(white|black|red|green|blue|yellow|orange|gray|darkGray|lightGray|system\\w+|\\w*[lL]abelColor|controlAccentColor|\\w+TextColor|windowBackgroundColor|controlColor|separatorColor|underPageBackgroundColor)\\b|[cC]olor\\w*\\s*[:=]\\s*\\.(white|black)\\b|(?<![\\w.])\\.(labelColor|secondaryLabelColor|tertiaryLabelColor|placeholderTextColor|controlAccentColor|systemRed|systemBlue|systemGray)\\b(?!\\()"
+    match_kinds: [identifier, keyword]
+    message: "Resolve colors from Theme.current: a literal ignores a bring-your-own theme and washes out on a light one."
+    severity: error
+  raw_alpha:
+    name: "Raw alpha"
+    included: "Sources/ZenTerm/.*\\.swift"
+    excluded: "Sources/ZenTerm/(Tokens|Core/Theming)/.*"
+    regex: "\\.withAlphaComponent\\("
+    match_kinds: [identifier]
+    message: "Take ink and fills from the theme's roles: a raw alpha is tuned for one background and fails on another theme."
+    severity: error
+  literal_duration:
+    name: "Literal duration"
+    included: "Sources/ZenTerm/.*\\.swift"
+    excluded: "Sources/ZenTerm/(Tokens|Gallery)/.*"
+    regex: "\\b(duration|withDuration)\\s*[:=]\\s*[0-9.]+"
+    message: "Take durations from Motion, whose helpers check Reduce Motion."
+    severity: error
+  em_dash_in_string:
+    name: "Em dash in a string"
+    included: "(Sources|Tests)/.*\\.swift"
+    regex: "—"
+    match_kinds: [string]
+    message: "No em dashes in any string, logs included: use a colon, a comma or a period."
+    severity: error
+  hype_words:
+    name: "Hype word in a string"
+    included: "Sources/.*\\.swift"
+    regex: "(?i)\\b(seamless(ly)?|powerful|beautiful|just works)\\b"
+    match_kinds: [string]
+    message: "Say what it does: copy carries no hype words."
+    severity: error
+  are_you_sure:
+    name: "Are you sure"
+    included: "Sources/.*\\.swift"
+    regex: "(?i)\\bare you sure\\b"
+    match_kinds: [string]
+    message: "A confirmation states the consequence and never asks whether the person is sure."
+    severity: error
+  shortcut_in_copy:
+    name: "Hardcoded shortcut in copy"
+    included: "Sources/ZenTerm/.*\\.swift"
+    excluded: "Sources/ZenTerm/Gallery/.*"
+    regex: "[⌘⇧⌥⌃]+[^\\s⌘⇧⌥⌃\")]"
+    match_kinds: [string]
+    message: "Read the shortcut from the keymap (CommandCatalog.spec(for:).shortcut): a literal is wrong after a rebind."
+    severity: error
+  window_controller_in_tests:
+    name: "WindowController in a test"
+    included: "Tests/.*\\.swift"
+    regex: "\\bWindowController\\("
+    match_kinds: [identifier]
+    message: "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget."
+    severity: error
+  # A file that must show a bare window goes in an excluded: here, for a nil-target action, sendEvent, text entry or a live libghostty surface.
+  shown_window_in_tests:
+    name: "Shown window in a test"
+    included: "Tests/.*\\.swift"
+    regex: "\\b(makeKeyAndOrderFront|orderFront|orderFrontRegardless)\\("
+    match_kinds: [identifier]
+    message: "A test window stays off screen: showing one steals focus from the person at the machine and from other suites."
+    severity: error
+  hand_built_key_event:
+    name: "Hand-built key event"
+    included: "Tests/.*\\.swift"
+    regex: "\\bNSEvent\\.keyEvent\\("
+    match_kinds: [identifier]
+    message: "Build key events with the shared helper: a hand-built one lacks the flags AppKit sets, so it is a keystroke macOS never sends."
+    severity: error
+  real_time_wait_in_tests:
+    name: "Real-time wait in a test"
+    included: "Tests/.*\\.swift"
+    regex: "\\bThread\\.sleep\\(|\\busleep\\(|(?<![\\w.])sleep\\("
+    match_kinds: [identifier]
+    message: "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam."
+    severity: error
+  open_panel_in_tests:
+    name: "Open panel in a test"
+    included: "Tests/.*\\.swift"
+    regex: "\\bNS(Open|Save)Panel\\(\\)"
+    match_kinds: [identifier]
+    message: "A real panel waits on a person and touches real OS state: inject the picker."
+    severity: error
   banned_markers:
     name: "Banned marker"
     regex: "\\b(HACK|XXX|TEMP|REMOVEME)\\b"
-    message: "Remove the marker and fix it now, or file a Linear ticket (CLAUDE.md)."
-    severity: warning
+    message: "Fix it in this change: a marker is debt nobody is assigned."
+    severity: error
   unmarked_terminal_input:
     name: "Unmarked terminal input"
     included: "Sources/.*\\.swift"
     excluded: "Sources/TerminalKit/GhosttyInput\\.swift"
     regex: "ghostty_surface_(key|text|mouse_button|binding_action|complete_clipboard_request)\\("
     message: "Send input through GhosttyInput, so the surface knows it took some."
-    severity: warning
+    severity: error
   unfaded_scroll_view:
     name: "Unfaded scroll view"
     included: "Sources/ZenTerm/.*\\.swift"
     regex: "\\bNSScrollView\\("
     message: "Build scroll areas with FadingScrollView so content fades at the edges it continues past."
-    severity: warning
+    severity: error
   untokened_font:
     name: "Untokened font"
     included: "Sources/ZenTerm/.*\\.swift"
     excluded: "Sources/ZenTerm/Tokens/ChromeType\\.swift"
     regex: "(s|S)ystemFont\\(ofSize:"
     message: "Take fonts from ChromeType roles."
-    severity: warning
+    severity: error
   untokened_icon_size:
     name: "Untokened icon size"
     included: "Sources/ZenTerm/.*\\.swift"
     excluded: "Sources/ZenTerm/Tokens/ChromeMetrics\\.swift"
     regex: "(p|P)ointSize: (CGFloat = )?[0-9]|GlyphSize: CGFloat = [0-9]"
     message: "Take symbol point sizes from ChromeMetrics.Icon."
-    severity: warning
+    severity: error
   untokened_radius:
     name: "Untokened radius"
     included: "Sources/ZenTerm/.*\\.swift"
     excluded: "Sources/ZenTerm/(Tokens/ChromeMetrics|Core/Config/GeneralConfig)\\.swift"
     regex: "\\b(?:cornerRadius|xRadius|yRadius|borderWidth|lineWidth)\\s*[:=]\\s*-?(?:[1-9][0-9]*(?:\\.[0-9]+)?|0\\.[0-9]+)(?![\\w.])|\\b\\w*(?:[Rr]adius|[Ss]troke|[Bb]orderWidth|[Ll]ineWidth)\\s*:\\s*CGFloat\\s*=\\s*-?(?:[1-9][0-9]*(?:\\.[0-9]+)?|0\\.[0-9]+)(?![\\w.])|\\b(?:width|height)Anchor\\.constraint\\(equalToConstant:\\s*1\\)"
     message: "Take corner radii and border widths from ChromeMetrics.Radius and ChromeMetrics.Border."
-    severity: warning
+    severity: error
   untokened_spacing:
     name: "Untokened spacing"
     included: "Sources/ZenTerm/.*\\.swift"
     excluded: "Sources/ZenTerm/(Tokens/ChromeMetrics|Core/Config/GeneralConfig)\\.swift"
     regex: "(?:\\.spacing\\s*=\\s*|\\bspacing:\\s*|setCustomSpacing\\(\\s*|\\bconstant:\\s*|insetBy\\(dx:\\s*|insetBy\\(dx:[^,)]*,\\s*dy:\\s*|NSEdgeInsets\\([^)]*?\\b(?:top|left|bottom|right):\\s*|heightAnchor\\.constraint\\((?:\\w+:\\s*)?equalToConstant:\\s*(?!1\\))|\\b(?!max|min)[a-z]\\w*(?:Height|Spacing|Gap|Inset|Padding):\\s*)-?(?:[1-9][0-9]*(?:\\.[0-9]+)?|0\\.[0-9]+)(?![\\w.])"
     message: "Take spacing, insets and heights from ChromeMetrics.Spacing and ChromeMetrics.Height."
-    severity: warning
+    severity: error
   untokened_spacing_constant:
     name: "Untokened spacing constant"
     included: "Sources/ZenTerm/.*\\.swift"
     excluded: "Sources/ZenTerm/(Tokens/ChromeMetrics|Core/Config/GeneralConfig)\\.swift"
     regex: "\\b(?:let|var)\\s+(?!max|min)(?:\\w*(?:[Ii]nset|[Gg]ap|[Ss]pacing|[Pp]adding|[Mm]argin|[Hh]eight|[Ii]ndent)|top|bottom|leading|trailing|[a-z]\\w*To[A-Z]\\w*)\\s*:\\s*CGFloat\\s*=\\s*-?(?:[1-9][0-9]*(?:\\.[0-9]+)?|0\\.[0-9]+)(?![\\w.])|\\b(?!max|min)[a-z]\\w*(?:Height|Spacing|Gap|Inset|Padding)\\s*:\\s*CGFloat\\s*=\\s*-?(?:[1-9][0-9]*(?:\\.[0-9]+)?|0\\.[0-9]+)(?![\\w.])"
     message: "Take spacing, insets and heights from ChromeMetrics.Spacing and ChromeMetrics.Height."
-    severity: warning
+    severity: error
 
+todo:
+  severity: error
+implicit_optional_initialization:
+  severity: error
+unused_optional_binding:
+  severity: error
+force_unwrapping:
+  severity: error
+implicitly_unwrapped_optional:
+  severity: error
+file_name:
+  severity: error
+empty_count:
+  severity: error
+discarded_notification_center_observer:
+  severity: error
+unowned_variable_capture:
+  severity: error
+fatal_error_message:
+  severity: error
+discouraged_assert:
+  severity: error
+notification_center_detachment:
+  severity: error
+overridden_super_call:
+  severity: error
+lower_acl_than_parent:
+  severity: error
+redundant_sendable:
+  severity: error
+legacy_random:
+  severity: error
+unused_closure_parameter:
+  severity: error
+first_where:
+  severity: error
+contains_over_first_not_nil:
+  severity: error
+toggle_bool:
+  severity: error
+type_name:
+  min_length:
+    warning: 3
+    error: 3
+  max_length:
+    warning: 40
+    error: 40
+# The pane tree uses deliberate short names (a, b, id, dx, dy, v).
 identifier_name:
-  # The pane tree uses deliberate short names (a, b, id, dx, dy, v, …).
   min_length:
     warning: 1
-    error: 0
+    error: 1
   max_length:
     warning: 50
-    error: 60
+    error: 50
 
 excluded:
   - .build

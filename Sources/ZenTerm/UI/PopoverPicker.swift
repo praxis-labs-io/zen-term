@@ -53,6 +53,7 @@ class PopoverPicker: ControlView {
     }
 
     func fieldCommandForTesting(_ selector: Selector) -> Bool {
+        // swiftlint:disable:next ns_text_view_init - a placeholder argument the delegate method ignores, never shown
         control(queryField, textView: NSTextView(), doCommandBy: selector)
     }
 

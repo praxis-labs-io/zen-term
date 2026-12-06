@@ -9,6 +9,7 @@ final class FindField: NSView, ThemeReapplying {
     private weak var observedEditorClip: NSClipView?
     // The header's own control size and ink, and close reads as find's, not the pane's.
     private lazy var olderButton = button("chevron.up", "Older match", "↩") { [weak self] in self?.onStep?(.next) }
+    // swiftlint:disable:next shortcut_in_copy - the field handles Shift-Return itself, and no keymap entry rebinds it
     private lazy var newerButton = button("chevron.down", "Newer match", "⇧↩") { [weak self] in
         self?.onStep?(.previous)
     }

@@ -1,0 +1,62 @@
+[
+ {
+  "text": "        let answered = DispatchSemaphore(value: 0)",
+  "violation": {
+   "location": {
+    "character": 24,
+    "file": "Sources/ZenTerm/Core/Control/ControlServer.swift",
+    "line": 111
+   },
+   "reason": "A semaphore wait blocks its thread, and on a cooperative-pool thread it can deadlock: use a continuation.",
+   "ruleDescription": "",
+   "ruleIdentifier": "dispatch_semaphore",
+   "ruleName": "DispatchSemaphore",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let exited = DispatchSemaphore(value: 0)",
+  "violation": {
+   "location": {
+    "character": 22,
+    "file": "Sources/ZenTerm/Core/Support/Subprocess.swift",
+    "line": 28
+   },
+   "reason": "A semaphore wait blocks its thread, and on a cooperative-pool thread it can deadlock: use a continuation.",
+   "ruleDescription": "",
+   "ruleIdentifier": "dispatch_semaphore",
+   "ruleName": "DispatchSemaphore",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let connected = DispatchSemaphore(value: 0)",
+  "violation": {
+   "location": {
+    "character": 25,
+    "file": "Sources/ZenTerm/Features/SSH/SSHHostProbe.swift",
+    "line": 327
+   },
+   "reason": "A semaphore wait blocks its thread, and on a cooperative-pool thread it can deadlock: use a continuation.",
+   "ruleDescription": "",
+   "ruleIdentifier": "dispatch_semaphore",
+   "ruleName": "DispatchSemaphore",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let answered = DispatchSemaphore(value: 0)",
+  "violation": {
+   "location": {
+    "character": 24,
+    "file": "Sources/ZenTerm/Features/SSH/SSHHostProbe.swift",
+    "line": 328
+   },
+   "reason": "A semaphore wait blocks its thread, and on a cooperative-pool thread it can deadlock: use a continuation.",
+   "ruleDescription": "",
+   "ruleIdentifier": "dispatch_semaphore",
+   "ruleName": "DispatchSemaphore",
+   "severity": "error"
+  }
+ }
+]
