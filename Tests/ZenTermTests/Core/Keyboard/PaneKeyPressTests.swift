@@ -1,14 +1,14 @@
 import AppKit
 import ControlProtocol
+import TerminalKit
 import XCTest
 
-@testable import TerminalKit
 @testable import ZenTerm
 
 @MainActor
 final class PaneKeyPressTests: WindowTestCase {
     private var window: NSWindow!
-    private var surface: GhosttySurface?
+    private var surface: TerminalSurface?
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -30,8 +30,8 @@ final class PaneKeyPressTests: WindowTestCase {
         try super.tearDownWithError()
     }
 
-    private func byteEcho() throws -> GhosttySurface {
-        let surface = GhosttySurface()
+    private func byteEcho() throws -> TerminalSurface {
+        let surface = TerminalSurfaceFactory.make()
         self.surface = surface
         let script = "stty raw -echo; echo READY; while :; do dd bs=1 count=1 2>/dev/null | od -An -tx1; done"
         surface.start(TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", script]))
@@ -42,7 +42,7 @@ final class PaneKeyPressTests: WindowTestCase {
         return surface
     }
 
-    private func screen(of surface: GhosttySurface, until done: ([String]) -> Bool) -> [String] {
+    private func screen(of surface: TerminalSurface, until done: ([String]) -> Bool) -> [String] {
         let deadline = Date().addingTimeInterval(10)
         var lines: [String] = []
         while Date() < deadline {

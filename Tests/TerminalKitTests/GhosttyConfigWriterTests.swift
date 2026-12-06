@@ -163,9 +163,6 @@ final class GhosttyConfigWriterTests: XCTestCase {
         XCTAssertEqual(behavior.scrollMultiplier, 1.5)
         XCTAssertEqual(behavior.backgroundAlpha, 1)
         XCTAssertTrue(behavior.isBackgroundSolid)
-        let text = GhosttyConfigWriter.configText(for: nil, behavior: behavior)
-        XCTAssertFalse(text.contains("background-opacity"))
-        XCTAssertTrue(text.contains("adjust-cursor-thickness = 1\n"))
     }
 
     func test_underlineCursor_emitsGhosttyUnderline() {

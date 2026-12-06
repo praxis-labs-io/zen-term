@@ -39,7 +39,6 @@ custom_rules:
   ghostty_names_above_seam:
     name: "libghostty name above the seam"
     included: "Sources/ZenTerm/.*\\.swift"
-    excluded: "Sources/ZenTerm/Core/Theming/GhosttyThemeParser\\.swift"
     regex: "\\b(GHOSTTY_|ghostty_)"
     message: "libghostty's variables, paths and C calls stay in TerminalKit: put this behind a TerminalKit function."
     severity: error
