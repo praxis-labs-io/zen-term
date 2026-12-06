@@ -63,7 +63,8 @@ files under `Sources` and `Tests`.
 Stop a `bin/run` build by its exact binary: `pgrep -f '\.build/.*/ZenTerm$'`, and
 check it matched one process before you kill it. A looser pattern like
 `Products/Debug/ZenTerm` also matches `ZenTermTests.xctest`, so it kills any test
-run in progress, in any worktree.
+run in progress, in any worktree. An agent's Bash call that does this, or runs
+`git commit --no-verify`, is refused by `.claude/hooks/refuse-loose-bash.py`.
 
 Releases are cut by maintainers. `bin/release` needs signing, notarization, and
 update-signing credentials, so it stops at its preflight anywhere else.

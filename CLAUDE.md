@@ -62,8 +62,9 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
 - **Stop a dev build by its exact binary, never by a loose pattern.** Use
   `zt-drive.sh quit` (the `drive-dev-app` skill), or `pgrep -f '\.build/.*/ZenTerm$'`
   and check it matched one process. `Products/Debug/ZenTerm` also matches
-  `ZenTermTests.xctest`, so a `kill`/`pkill` on it silently kills a test run in
-  progress in any worktree.
+  `ZenTermTests.xctest`, so a loose `kill` silently kills a test run in progress in any
+  worktree. `.claude/hooks/refuse-loose-bash.py` refuses that kill, and `git commit
+  --no-verify`, in an agent's Bash call.
 
 ### What to test, and what to show
 
