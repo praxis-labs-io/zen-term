@@ -1,0 +1,13 @@
+# Types whose source is over 600 lines. bin/lint fails a branch that makes one longer than on its
+# merge base with origin/main, and fails when a listed type has dropped to 600 lines or fewer: delete its line then.
+# One line per type: the path of its main file. Its TypeName+*.swift files beside it count too.
+threshold 600
+Sources/ZenTerm/App/WindowController.swift
+Sources/ZenTerm/App/ControlResponder.swift
+Sources/ZenTerm/Features/Palette/RepoPickerOverlay.swift
+Sources/ZenTerm/Features/Sidebar/SidebarController.swift
+Sources/ZenTerm/Features/Sidebar/SidebarView.swift
+Sources/ZenTerm/Features/ToolFloats/ToolFloatController.swift
+Sources/ZenTerm/Features/TerminalModes/ScrollModeController.swift
+Sources/TerminalKit/GhosttySurface.swift
+Sources/TerminalKit/GhosttyHostView.swift

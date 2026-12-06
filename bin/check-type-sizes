@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Fails when a type listed in bin/oversized-types.txt has more lines than on its merge base with origin/main. bin/lint runs it.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+LIST=bin/oversized-types.txt
+BASE_REF="${TYPE_SIZE_BASE_REF:-origin/main}"
+
+base=$(git merge-base HEAD "$BASE_REF" 2>/dev/null) || {
+    echo "✗ no merge base with $BASE_REF: fetch it (git fetch origin main), and in CI check out with fetch-depth: 0" >&2
+    exit 1
+}
+
+threshold=$(awk '$1 == "threshold" { print $2 }' "$LIST")
+[[ -n "$threshold" ]] || {
+    echo "✗ $LIST has no threshold line" >&2
+    exit 1
+}
+
+branch_lines() {
+    local dir=$1 name=$2 total=0 file
+    for file in "$dir/$name.swift" "$dir/$name"+*.swift; do
+        [[ -f "$file" ]] && total=$((total + $(wc -l <"$file")))
+    done
+    echo "$total"
+}
+
+base_lines() {
+    local dir=$1 name=$2 total=0 file
+    while IFS= read -r file; do
+        [[ "$file" == "$dir/$name.swift" || "$file" == "$dir/$name"+*.swift ]] || continue
+        total=$((total + $(git show "$base:$file" | wc -l)))
+    done < <(git ls-tree --name-only "$base" "$dir/")
+    echo "$total"
+}
+
+status=0
+while read -r first rest; do
+    [[ -z "$first" || "$first" == \#* || "$first" == threshold ]] && continue
+    path=$first
+    [[ -f "$path" ]] || {
+        echo "✗ $path is listed in $LIST but does not exist: update the list" >&2
+        status=1
+        continue
+    }
+    dir=$(dirname "$path")
+    name=$(basename "$path" .swift)
+    now=$(branch_lines "$dir" "$name")
+    before=$(base_lines "$dir" "$name")
+    if ((now <= threshold)); then
+        echo "✗ $name is down to $now lines, at or under $threshold: delete its line from $LIST" >&2
+        status=1
+    elif ((before > 0 && now > before)); then
+        echo "✗ $name grew from $before lines on $BASE_REF to $now. Move code out of $name first, then make the change." >&2
+        status=1
+    fi
+done <"$LIST"
+exit "$status"

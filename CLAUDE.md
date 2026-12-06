@@ -54,7 +54,9 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   test. `bin/lint` is the only place the lint commands live: `swift format lint
   --strict` and `swiftlint --strict` (the version `mise.lint.toml` pins) over `Sources`
   and `Tests`, or the files named. `bin/lint --fix` auto-applies fixes. The
-  pre-commit hook in `.githooks` runs it on staged Swift files. Xcode 27.0 is the
+  pre-commit hook in `.githooks` runs it on staged Swift files. A whole-tree run also
+  fails a branch that makes a type listed in `bin/oversized-types.txt` longer than on its
+  merge base with `origin/main`: move code out of the type first. Xcode 27.0 is the
   reference toolchain, the one CI selects.
 - **Stop a dev build by its exact binary, never by a loose pattern.** Use
   `zt-drive.sh quit` (the `drive-dev-app` skill), or `pgrep -f '\.build/.*/ZenTerm$'`
