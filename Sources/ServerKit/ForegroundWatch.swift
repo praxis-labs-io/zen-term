@@ -1,17 +1,20 @@
+import AppLog
 import Foundation
 
-// Reads one `events.subscribe` stream down to each terminal's foreground, and hands every change on in order.
+// Reads one `events.subscribe` stream down to each terminal's foreground and to when a terminal may have appeared.
 final class ForegroundWatch: @unchecked Sendable {
     typealias Change = @Sendable (_ address: String, _ foreground: TerminalForeground?) -> Void
 
     private let onChange: Change
+    private let onAppearance: @Sendable () -> Void
     private let deliveries = DispatchQueue(label: "zenterm.server.foreground")
     private var partialLine = Data()
     private var snapshotSeq: UInt64 = 0
     private var reported: Set<String> = []
 
-    init(onChange: @escaping Change) {
+    init(onChange: @escaping Change, onAppearance: @escaping @Sendable () -> Void = {}) {
         self.onChange = onChange
+        self.onAppearance = onAppearance
     }
 
     func subscribed(_ reply: Data) {
@@ -54,6 +57,7 @@ final class ForegroundWatch: @unchecked Sendable {
             change(address, TerminalForeground(json: record["foreground"]))
         }
         for gone in reported.subtracting(listed) { change(gone, nil) }
+        onAppearance()
     }
 
     private func change(_ address: String, _ foreground: TerminalForeground?) {
@@ -67,9 +71,19 @@ final class ForegroundWatch: @unchecked Sendable {
         else { return }
         switch params["type"] as? String {
         case "foreground": change(address, TerminalForeground(json: params["data"]))
-        case "created", "restarted":
+        case "created":
             change(address, TerminalForeground(json: (params["data"] as? [String: Any])?["foreground"]))
-        case "lost", "finished", "removed": change(address, nil)
+            onAppearance()
+        case "labels": onAppearance()
+        case "restarted":
+            Log.info("server terminal \(address) restarted in place", category: .server)
+            change(address, TerminalForeground(json: (params["data"] as? [String: Any])?["foreground"]))
+            onAppearance()
+        case "lost":
+            let reason = (params["data"] as? [String: Any])?["reason"] as? String ?? "unknown"
+            Log.info("server terminal \(address) lost its program (\(reason)), kept for a restart", category: .server)
+            change(address, nil)
+        case "finished", "removed": change(address, nil)
         default: break
         }
     }

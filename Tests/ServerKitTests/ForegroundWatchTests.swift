@@ -36,4 +36,27 @@ final class ForegroundWatchTests: XCTestCase {
 
         XCTAssertEqual(changes.all, ["t1=11p", "t2=23", "t2=nil", "t1=nil"])
     }
+
+    func test_aStartedRestartedOrRelabeledTerminal_andEachSnapshot_reportAnAppearance() {
+        let appearances = Changes()
+        let watch = ForegroundWatch(onChange: { _, _ in }, onAppearance: { appearances.append("appeared") })
+        func event(_ seq: Int, _ type: String) -> Data {
+            line(#"{"method":"event","params":{"seq":\#(seq),"type":"\#(type)","terminal":"t1","data":{}}}"#)
+        }
+
+        watch.subscribed(Data(#"{"seq":1,"terminals":[]}"#.utf8))
+        drain(watch)
+        XCTAssertEqual(appearances.all.count, 1, "a connection's first snapshot")
+        watch.receive(event(2, "created")) {}
+        watch.receive(event(3, "foreground")) {}
+        watch.receive(event(4, "labels")) {}
+        watch.receive(event(5, "finished")) {}
+        watch.receive(event(6, "removed")) {}
+        watch.receive(event(7, "restarted")) {}
+        drain(watch)
+        XCTAssertEqual(appearances.all.count, 4, "created, labels and restarted, and no other event")
+        watch.receive(line(#"{"method":"missed","params":{"seq":9,"terminals":[]}}"#)) {}
+        drain(watch)
+        XCTAssertEqual(appearances.all.count, 5, "a snapshot after missed events")
+    }
 }

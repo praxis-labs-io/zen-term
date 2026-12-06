@@ -175,9 +175,13 @@
 # launch. Closing a pane, tab or workspace still ends its programs. SSH host
 # panes and tool floats run directly either way, so quit asks only when one of
 # them is open. On also reopens your windows, workspaces, tabs, panes, drawers
-# and float panes at launch. A pane whose program still runs shows it again,
-# and any other pane starts a new shell in its last folder. SSH host workspaces
-# do not reopen. Off = every pane runs directly, and quit ends its programs.
+# and float panes at launch. A pane whose program still runs shows it again.
+# After the Mac restarts, a pane starts your login shell in its last folder,
+# whatever `shell` is set to, and an agent that reported how to resume
+# continues its conversation. A pane whose program exited while ZenTerm was
+# closed stays closed when ZenTerm reopens within a day, except a workspace
+# tab's main pane, which runs its command again. SSH host workspaces do not
+# reopen. Off = every pane runs directly, and quit ends its programs.
 # Takes effect at the next launch.
 # session-persistence = true          # true | false
 

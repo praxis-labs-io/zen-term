@@ -70,6 +70,45 @@ public final class TestServerRoot {
         }
     }
 
+    /// What `hc` prints for `arguments` with `--json`. Blocks the calling thread while `hc` answers.
+    public func hcJSON(_ arguments: [String]) throws -> [String: Any] {
+        let process = hcProcess(arguments + ["--json"])
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return object
+    }
+
+    /// The pid of the holder the session's programs run under.
+    public func holderPID() async throws -> pid_t {
+        let process = hcProcess(["server", "status", "--json"])
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        let data: Data = try await withCheckedThrowingContinuation { answered in
+            process.terminationHandler = { _ in
+                answered.resume(returning: output.fileHandleForReading.readDataToEndOfFile())
+            }
+            do {
+                try process.run()
+            } catch {
+                process.terminationHandler = nil
+                answered.resume(throwing: error)
+            }
+        }
+        let status = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        guard let pid = (status?["holder"] as? [String: Any])?["pid"] as? NSNumber else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return pid.int32Value
+    }
+
     /// An `hc` process with `arguments` on this root's session, not yet run.
     public func hcProcess(_ arguments: [String]) -> Process {
         let process = Process()

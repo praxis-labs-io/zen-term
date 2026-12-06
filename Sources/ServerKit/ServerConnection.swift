@@ -186,10 +186,14 @@ public final class ServerConnection: @unchecked Sendable {
         try await call("terminal.run", request.params, as: ServerTerminal.self)
     }
 
-    /// Live terminals carrying every one of `labels`.
-    public func terminals(labels: [String: String] = [:]) async throws -> [ServerTerminal] {
+    /// Live terminals carrying every one of `labels`, and with `includingFinished` the finished ones the server
+    /// still holds a record of.
+    public func terminals(labels: [String: String] = [:], includingFinished: Bool = false) async throws
+        -> [ServerTerminal]
+    {
         struct Listing: Decodable { let terminals: [ServerTerminal] }
-        return try await call("terminal.list", ["labels": labels], as: Listing.self).terminals
+        let params: [String: Any] = ["labels": labels, "all": includingFinished]
+        return try await call("terminal.list", params, as: Listing.self).terminals
     }
 
     public func terminal(_ address: String) async throws -> ServerTerminal {
@@ -239,14 +243,16 @@ public final class ServerConnection: @unchecked Sendable {
     }
 
     /// Hands `onChange` every terminal's foreground as the server reports it, nil once a terminal has none, in order
-    /// on a queue of its own. Each connection, the first included, starts with every live terminal's.
+    /// on a queue of its own. Each connection, the first included, starts with every live terminal's. `onAppearance`
+    /// runs on that queue when a terminal starts, restarts or changes labels, and once as each connection starts.
     public func watchForegrounds(
-        _ onChange: @escaping @Sendable (_ address: String, _ foreground: TerminalForeground?) -> Void
+        _ onChange: @escaping @Sendable (_ address: String, _ foreground: TerminalForeground?) -> Void,
+        onAppearance: @escaping @Sendable () -> Void = {}
     ) {
         let (link, replaced): (ServerLink?, UInt32?) = lock.withLock {
             guard !isClosed else { return (nil, nil) }
             defer {
-                foregroundWatch = ForegroundWatch(onChange: onChange)
+                foregroundWatch = ForegroundWatch(onChange: onChange, onAppearance: onAppearance)
                 watchedLink = nil
                 watchChannel = nil
             }

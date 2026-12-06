@@ -36,7 +36,7 @@ final class ServerTerminalReportTests: ServedSurfaceTestCase {
     @MainActor
     func test_aProgramASignalEnds_neverReportsExitZero() async throws {
         let spy = ExitSpy()
-        let (surface, grid) = try await served(Self.prompt, delegate: spy)
+        let (surface, grid) = try await served(Self.prompt, delegate: spy, restartsWhenLost: false)
         let ready = await awaitLine(grid) { $0 == "READY" }
         XCTAssertNotNil(ready, "\(screen(grid))")
 

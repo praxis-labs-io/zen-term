@@ -20,6 +20,9 @@ public struct ServerTerminal: Decodable, Equatable, Sendable {
 
     public var isLive: Bool { state == "live" }
 
+    /// Whether the program exited or was killed. False while it runs, and for one the server lost and never kept.
+    public var endedForGood: Bool { !isLive && (reason == "exited" || reason == "killed") }
+
     /// How the program ended, with `reason` when the record names none. Nil while it runs.
     public func ending(or reason: String) -> TerminalEnding? {
         isLive ? nil : TerminalEnding(reason: self.reason ?? reason, exitCode: exitCode, signal: signal)
