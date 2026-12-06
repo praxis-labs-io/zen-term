@@ -221,8 +221,7 @@ mkdir -p "$STAGE/Contents/Library/LoginItems"
 ditto "$SERVER_APP" "$STAGE/Contents/Library/LoginItems/ZenTerm Server.app"
 BUNDLED_SERVER="$STAGE/Contents/Library/LoginItems/ZenTerm Server.app"
 
-# zen-server is a modified herdr-core under Apache 2.0, which asks for its license, its NOTICE and the
-# notices of what it links to travel with it. The executable prints the last with --licenses; these are readable.
+# zen-server is a modified herdr-core, and Apache 2.0 asks for its license and notices to ship with it.
 SERVER_SRC="vendor/zen-server"
 mkdir -p "$BUNDLED_SERVER/Contents/Resources"
 for notice in LICENSE NOTICE crates/herdr-core/THIRD-PARTY-NOTICES; do
