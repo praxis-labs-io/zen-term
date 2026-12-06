@@ -44,4 +44,8 @@ echo "▸ swift format lint"
 swift format lint --strict --parallel --recursive "${targets[@]}" || status=1
 echo "▸ swiftlint"
 swiftlint lint --strict --quiet --force-exclude "${targets[@]}" || status=1
+if ((!$#)); then
+    echo "▸ oversized types"
+    bin/check-type-sizes || status=1
+fi
 exit "$status"
