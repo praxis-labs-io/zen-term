@@ -16,7 +16,6 @@ final class ControlActionTests: WindowTestCase {
         WindowController.isPresent = { _ in true }
         originalOverride = TerminalSurfaceFactory.makeOverride
         originalConfig = GeneralConfig.current
-        Motion.isReduceMotionEnabled = { true }
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
         GeneralConfig.setCurrentForTesting(.builtIn)
         SidebarController.resetLastChoiceForTesting()

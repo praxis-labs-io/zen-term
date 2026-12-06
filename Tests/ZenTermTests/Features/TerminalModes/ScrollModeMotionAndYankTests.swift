@@ -23,7 +23,6 @@ final class ScrollModeMotionAndYankTests: WindowTestCase {
         originalOverride = TerminalSurfaceFactory.makeOverride
         originalConfig = GeneralConfig.current
         GeneralConfig.setCurrentForTesting(GeneralConfig.builtIn)
-        Motion.isReduceMotionEnabled = { true }
         TerminalSurfaceFactory.makeOverride = { [weak self] in
             let surface = RecordingSurface()
             self?.spawned.append(surface)

@@ -18,7 +18,6 @@ final class HostAgentTests: WindowTestCase {
         try super.setUpWithError()
         originalOverride = TerminalSurfaceFactory.makeOverride
         originalConfig = GeneralConfig.current
-        Motion.isReduceMotionEnabled = { true }
         SidebarController.resetLastChoiceForTesting()
         TerminalSurfaceFactory.makeOverride = { [weak self] in
             let surface = RecordingSurface()

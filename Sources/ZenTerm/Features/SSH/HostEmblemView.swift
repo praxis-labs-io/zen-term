@@ -163,7 +163,7 @@ final class HostEmblemView: NSView, ThemeReapplying {
         let begin = layer?.convertTime(start, from: nil) ?? start
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        CATransaction.setCompletionBlock(next)
+        CATransaction.setCompletionBlock(next.map(Motion.landing))
         for (index, light) in lights.enumerated() {
             let samples = times.map { run.motion.cell(index, at: $0 - run.startedAt) }
             let colors = samples.map { Self.color(of: $0, in: palette) }

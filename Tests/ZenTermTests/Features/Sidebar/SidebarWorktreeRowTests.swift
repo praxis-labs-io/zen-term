@@ -20,7 +20,6 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         try super.setUpWithError()
         originalOverride = TerminalSurfaceFactory.makeOverride
         originalConfig = GeneralConfig.current
-        Motion.isReduceMotionEnabled = { true }
         TerminalSurfaceFactory.makeOverride = { [weak self] in
             let surface = RecordingSurface()
             self?.spawned.append(surface)

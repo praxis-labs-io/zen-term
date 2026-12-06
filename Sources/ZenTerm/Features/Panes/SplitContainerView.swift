@@ -105,14 +105,16 @@ final class SplitContainerView: NSView {
         slideAnim.duration = duration
         slideAnim.timingFunction = timing
 
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = duration
-            ctx.timingFunction = timing
-            firstExtent.animator().constant = finalFirst
-            second.layer?.add(slideAnim, forKey: "split.slide")
-        } completionHandler: { [weak self] in
-            self?.settleSplitIn()
-        }
+        NSAnimationContext.runAnimationGroup(
+            { ctx in
+                ctx.duration = duration
+                ctx.timingFunction = timing
+                firstExtent.animator().constant = finalFirst
+                second.layer?.add(slideAnim, forKey: "split.slide")
+            },
+            completionHandler: Motion.landing { [weak self] in
+                self?.settleSplitIn()
+            })
     }
 
     // A rebuild can free this view before its animation completion runs, which would strand its grids frozen.

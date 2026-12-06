@@ -20,7 +20,6 @@ final class HostConnectEditHostTests: WindowTestCase {
         AppConfig.reload()
         originalSurface = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
-        Motion.isReduceMotionEnabled = { true }
         WindowController.isPresent = { _ in true }
     }
 

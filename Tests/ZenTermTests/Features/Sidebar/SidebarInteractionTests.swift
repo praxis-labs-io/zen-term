@@ -727,7 +727,8 @@ final class SidebarInteractionTests: WindowTestCase {
         controller.window.makeKeyAndOrderFront(nil)
         let sidebar = controller.sidebarForTesting
         try click(sidebar.liveToggleForTesting)
-        waitUntil(sidebar.view.isHidden, "the collapse to land before the pointer reaches the edge")
+        landings.land()
+        XCTAssertTrue(sidebar.view.isHidden, "the collapse lands before the pointer reaches the edge")
         sidebar.reveal()
         try click(sidebar.liveToggleForTesting)
         XCTAssertTrue(sidebar.column.isFloating, "premise: the card is still dressed while it slides home")
@@ -1127,7 +1128,8 @@ final class SidebarInteractionTests: WindowTestCase {
         controller.handle(.toggleSidebar)
 
         XCTAssertEqual(floatSurface.sizeSyncHolds, 1, "the float's edge moves with the canvas, so its grid is held")
-        waitUntil(floatSurface.sizeSyncHolds == 0, "the float's hold to release once the slide lands")
+        landings.land()
+        XCTAssertEqual(floatSurface.sizeSyncHolds, 0, "the float's hold releases once the slide lands")
     }
 
     func test_slide_holdsThePaneGridUntilItLands() throws {
@@ -1138,8 +1140,9 @@ final class SidebarInteractionTests: WindowTestCase {
         controller.handle(.toggleSidebar)
 
         XCTAssertEqual(paneSurface.sizeSyncHolds, 1, "the pane's grid is held while the sidebar slides")
-        waitUntil(paneSurface.sizeSyncHolds == 0, "the hold to release once the slide lands")
-        waitUntil(controller.sidebarForTesting.view.isHidden, "the collapsed sidebar to leave once it lands")
+        landings.land()
+        XCTAssertEqual(paneSurface.sizeSyncHolds, 0, "the hold releases once the slide lands")
+        XCTAssertTrue(controller.sidebarForTesting.view.isHidden, "the collapsed sidebar leaves once it lands")
     }
 
     func test_clickingARow_switchesToItsWorkspace_andFocusesItsPane() throws {

@@ -145,7 +145,6 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
     }
 
     func test_keymapChange_recolorsNothing() throws {
-        Motion.isReduceMotionEnabled = { true }
         let controller = makeController()
         let root = controller.window.contentView!
         controller.handle(.toggleBottomDrawer)
@@ -175,7 +174,6 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
     }
 
     func test_terminalBehaviorChange_recolorsNothing() throws {
-        Motion.isReduceMotionEnabled = { true }
         let controller = makeController()
         let root = controller.window.contentView!
         controller.handle(.toggleToolFloat(ToolFloat.scratch.id))
@@ -203,7 +201,6 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
     }
 
     func test_floatsChange_recolorsNothing() throws {
-        Motion.isReduceMotionEnabled = { true }
         let controller = makeController()
         let root = controller.window.contentView!
         controller.handle(.toggleCommandPalette)
@@ -236,7 +233,6 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
     }
 
     func test_themeChange_reachesAnInactiveTabsHostBeforeYouSwitchBack() throws {
-        Motion.isReduceMotionEnabled = { true }
         let controller = makeController()
         let host = try XCTUnwrap(
             descendants(of: controller.window.contentView!).compactMap { $0 as? PanelHostView }.first)
@@ -319,7 +315,6 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
     }
 
     func test_themeChange_reachesAnUpdateProgressBarThatWasOutOfTheCardWhenItFired() throws {
-        Motion.isReduceMotionEnabled = { true }
         let controller = makeController()
         let appUpdate = AppUpdate()
         controller.updateFlow = UpdateFlow(appUpdate: appUpdate)

@@ -16,7 +16,6 @@ final class NewWorkspaceTests: WindowTestCase {
         try super.setUpWithError()
         originalOverride = TerminalSurfaceFactory.makeOverride
         originalConfig = GeneralConfig.current
-        Motion.isReduceMotionEnabled = { true }
         spawned = []
         TerminalSurfaceFactory.makeOverride = { [unowned self] in
             let surface = RecordingSurface()

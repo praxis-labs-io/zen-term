@@ -24,7 +24,6 @@ final class UpdateCardInteractionTests: WindowTestCase {
         super.setUp()
         originalOverride = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
-        Motion.isReduceMotionEnabled = { true }
         appUpdate = AppUpdate()
         flow = UpdateFlow(appUpdate: appUpdate)
     }

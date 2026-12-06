@@ -8,11 +8,6 @@ final class RenameOverlayTests: WindowTestCase {
     private var submitted: [String] = []
     private var cancelCount = 0
 
-    override func setUp() {
-        super.setUp()
-        Motion.isReduceMotionEnabled = { true }
-    }
-
     override func tearDown() {
         window = nil
         submitted = []
