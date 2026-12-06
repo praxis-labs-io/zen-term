@@ -38,7 +38,7 @@ final class PaneWaits {
 
     func sent(to surface: SurfaceID, from sender: Int?) {
         for wait in pending.filter({ $0.caller == surface }) { wait.messageArrived(from: sender) }
-        for childrenWait in childrenWaits.filter { $0.caller == surface } { childrenWait.messageArrived(from: sender) }
+        for childrenWait in childrenWaits.filter({ $0.caller == surface }) { childrenWait.messageArrived(from: sender) }
     }
 
     private func track(_ wait: PaneWait) {

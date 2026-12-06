@@ -41,7 +41,7 @@ final class ChildrenWait {
     }
 
     func start(timeout: TimeInterval) {
-        for watche in watches { watche.probe.start(timeout: nil) }
+        for watch in watches { watch.probe.start(timeout: nil) }
         DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in self?.answer(.timeout) }
         guard mode == .all else { return }
         let ticker = Timer(timeInterval: PaneWait.checkInterval, repeats: true) { [weak self] _ in
@@ -101,7 +101,7 @@ final class ChildrenWait {
         reply = nil
         ticker?.invalidate()
         ticker = nil
-        for watche in watches { watche.probe.cancel() }
+        for watch in watches { watch.probe.cancel() }
         onAnswered?()
     }
 }

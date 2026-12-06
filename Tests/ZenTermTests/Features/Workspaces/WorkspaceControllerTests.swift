@@ -8,7 +8,7 @@ final class WorkspaceControllerTests: WindowTestCase {
     private var built: [TabController] = []
 
     override func tearDown() {
-        for workspace in built { workspace.shutdown() }
+        for controller in built { controller.shutdown() }
         built = []
         super.tearDown()
     }

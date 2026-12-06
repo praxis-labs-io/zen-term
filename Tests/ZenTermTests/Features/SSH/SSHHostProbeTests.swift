@@ -27,7 +27,7 @@ final class SSHHostProbeTests: XCTestCase {
         }
 
         func releaseHeldResolves() {
-            for gate in lock.withLock { gates } { gate.signal() }
+            for gate in lock.withLock({ gates }) { gate.signal() }
         }
 
         func queue(_ answers: [Answer], for host: String) {

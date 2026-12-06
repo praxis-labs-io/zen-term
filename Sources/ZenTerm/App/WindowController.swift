@@ -2331,7 +2331,7 @@ final class WindowController: NSObject {
         replacingAcross windows: [WindowController]
     ) -> Bool {
         guard let keyWindow else { return false }
-        for window in windows.filter { $0 !== keyWindow } { window.dismissConflictToasts() }
+        for window in windows.filter({ $0 !== keyWindow }) { window.dismissConflictToasts() }
         keyWindow.showConflictToasts(conflicts)
         return true
     }

@@ -326,7 +326,7 @@ final class SettingsKeybindsSection: SettingsSection {
             return false
         }
         AppConfig.reload()
-        for row in rows.filter { $0.messageKind == .failure } { row.showMessage(nil) }
+        for row in rows.filter({ $0.messageKind == .failure }) { row.showMessage(nil) }
         desired = KeymapOverrides(config: .current)
         refreshRows()
         return true

@@ -66,6 +66,6 @@ final class FakeSSHWatchers {
     func runDelayed() {
         let due = delayed
         delayed = []
-        for timer in due { timer() }
+        for fire in due { fire() }
     }
 }

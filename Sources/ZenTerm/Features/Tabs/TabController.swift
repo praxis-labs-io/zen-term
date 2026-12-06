@@ -1108,7 +1108,7 @@ final class TabController: NSObject {
     private func beginDrawerSlide() {
         activeDrawerSlides += 1
         if activeDrawerSlides == 1 {
-            for allSurface in allSurfaces { allSurface.setSizeSyncSuspended(true) }
+            for surface in allSurfaces { surface.setSizeSyncSuspended(true) }
         }
         SlideClip.apply(to: content)
     }
@@ -1117,7 +1117,7 @@ final class TabController: NSObject {
         activeDrawerSlides = max(0, activeDrawerSlides - 1)
         if activeDrawerSlides == 0 {
             SlideClip.remove(from: content)
-            for allSurface in allSurfaces { allSurface.setSizeSyncSuspended(false) }
+            for surface in allSurfaces { surface.setSizeSyncSuspended(false) }
         }
     }
 
