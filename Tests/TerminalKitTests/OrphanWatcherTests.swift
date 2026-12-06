@@ -1,4 +1,5 @@
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -24,14 +25,7 @@ final class OrphanWatcherTests: XCTestCase {
 
     private func isAlive(_ pid: pid_t) -> Bool { kill(pid, 0) == 0 || errno == EPERM }
 
-    private func waitForDeath(of pid: pid_t, timeout: TimeInterval = 8.0) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if !isAlive(pid) { return true }
-            Thread.sleep(forTimeInterval: 0.02)
-        }
-        return !isAlive(pid)
-    }
+    private static let sweepTimeout: TimeInterval = 8
 
     private func startSession(childSleep: Int, childIgnoresTerm: Bool = false) throws -> Session {
         let dir = FileManager.default.temporaryDirectory
@@ -61,14 +55,13 @@ final class OrphanWatcherTests: XCTestCase {
         fixtures.append(p)
 
         var parsed: Session?
-        let deadline = Date().addingTimeInterval(5)
-        while Date() < deadline, parsed == nil {
-            if let text = try? String(contentsOf: pidFile, encoding: .utf8) {
+        waitUntil(
+            {
+                let text = (try? String(contentsOf: pidFile, encoding: .utf8)) ?? ""
                 let parts = text.split(separator: " ").compactMap { pid_t($0) }
                 if parts.count == 2 { parsed = Session(leader: parts[0], child: parts[1]) }
-            }
-            if parsed == nil { Thread.sleep(forTimeInterval: 0.02) }
-        }
+                return parsed != nil
+            }(), "the fixture to report its pids", timeout: 5)
         let session = try XCTUnwrap(parsed, "fixture never reported its pids")
         started.append(session)
         XCTAssertEqual(getsid(session.leader), session.leader, "fixture does not lead a session")
@@ -88,9 +81,9 @@ final class OrphanWatcherTests: XCTestCase {
             isAlive(session.child), "child died before the leader did, so this proves nothing")
         kill(session.leader, SIGKILL)
 
-        XCTAssertTrue(
-            waitForDeath(of: session.child),
-            "the leader exited after the sweep gave up, so the session was never swept")
+        waitUntil(
+            !isAlive(session.child), "the session to be swept once its leader exits after the sweep gave up",
+            timeout: Self.sweepTimeout)
     }
 
     func test_quitDrainWaitsForTheLedgerAndThenForTheSweep() throws {
@@ -122,7 +115,7 @@ final class OrphanWatcherTests: XCTestCase {
         ShellSessionLedger.shared.record([session.leader])
 
         kill(session.leader, SIGKILL)
-        while isAlive(session.leader) { Thread.sleep(forTimeInterval: 0.01) }
+        waitUntil(!isAlive(session.leader), "the leader to die")
 
         let start = Date()
         ShellSessionReaper.shared.reapOrphans()
@@ -135,7 +128,7 @@ final class OrphanWatcherTests: XCTestCase {
             elapsed, 0.1,
             "drain reported done in \(String(format: "%.3f", elapsed))s, before the graced sweep "
                 + "could have run")
-        XCTAssertTrue(waitForDeath(of: session.child), "the session was never swept")
+        waitUntil(!isAlive(session.child), "the session to be swept", timeout: Self.sweepTimeout)
     }
 
     func test_quitSweepsAStragglerWhoseLeaderNeverExits() throws {
@@ -150,9 +143,9 @@ final class OrphanWatcherTests: XCTestCase {
 
         XCTAssertLessThan(
             Date().timeIntervalSince(start), 5.0, "quit drain ran far past its budget")
-        XCTAssertTrue(
-            waitForDeath(of: session.child),
-            "the leader never exited, so quit waited and then left the session running")
+        waitUntil(
+            !isAlive(session.child), "the session to be swept after quit's drain, with its leader gone",
+            timeout: Self.sweepTimeout)
     }
 
     func test_eachSessionIsSweptWhenItsOwnLeaderExits() throws {
@@ -165,15 +158,15 @@ final class OrphanWatcherTests: XCTestCase {
 
         kill(first.leader, SIGKILL)
         ShellSessionReaper.shared.reapOrphans()
-        XCTAssertTrue(waitForDeath(of: first.child), "the first session was never swept")
+        waitUntil(!isAlive(first.child), "the first session to be swept", timeout: Self.sweepTimeout)
 
         Thread.sleep(forTimeInterval: 2.0)
         XCTAssertTrue(
             isAlive(second.child), "second child died on its own, so this proves nothing")
         kill(second.leader, SIGKILL)
 
-        XCTAssertTrue(
-            waitForDeath(of: second.child),
-            "nothing was left watching the second leader, so its session ran on")
+        waitUntil(
+            !isAlive(second.child), "the second session to be swept by what still watches its leader",
+            timeout: Self.sweepTimeout)
     }
 }

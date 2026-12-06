@@ -54,6 +54,7 @@ final class GhosttyStaleExitTests: XCTestCase {
             let exitedRecorder = Recorder()
             let exited = try start("/usr/bin/true", [], recorder: exitedRecorder)
             let freedAddress = exited.surfacePtr
+            // swiftlint:disable:next real_time_wait_in_tests - blocks main so the exit queues before the free
             Thread.sleep(forTimeInterval: 0.3)
             close(exited)
 

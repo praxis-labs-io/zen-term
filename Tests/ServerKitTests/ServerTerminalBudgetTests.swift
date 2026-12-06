@@ -312,16 +312,13 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
         return row.cells.map(\.text).joined().trimmingCharacters(in: .whitespaces)
     }
 
-    // Yields to the main actor between checks: reattach and stream endings run there.
+    // Frees the main actor, where reattach and stream endings run; zero tolerance keeps echo timing exact.
     @MainActor
     private func poll(every interval: TimeInterval, timeout: TimeInterval, _ done: () -> Bool) async -> Double? {
         let deadline = ProcessInfo.processInfo.systemUptime + timeout
         while ProcessInfo.processInfo.systemUptime < deadline {
             if done() { return ProcessInfo.processInfo.systemUptime }
-            let wake = ProcessInfo.processInfo.systemUptime + interval
-            await Task.yield()
-            let left = wake - ProcessInfo.processInfo.systemUptime
-            if left > 0 { usleep(useconds_t(left * 1_000_000)) }
+            try? await Task.sleep(for: .seconds(interval), tolerance: .zero)
         }
         return done() ? ProcessInfo.processInfo.systemUptime : nil
     }
