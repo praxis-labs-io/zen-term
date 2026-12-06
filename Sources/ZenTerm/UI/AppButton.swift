@@ -34,7 +34,7 @@ final class AppButton: NSButton, HoverSuppressing {
     private let arrow: Arrow?
     private var labelText: String
     private lazy var controlState = ControlState(
-        host: self, hoverChanged: { [unowned self] in restyle() }, focusChanged: { [unowned self] in restyle() })
+        host: self, hoverChanged: { [weak self] in self?.restyle() }, focusChanged: { [weak self] in self?.restyle() })
 
     override var isEnabled: Bool {
         didSet { restyle() }

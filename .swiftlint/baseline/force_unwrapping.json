@@ -1,8 +1,0 @@
-[
-{"file":"Sources/TerminalKit/GhosttySurface.swift","text":"                let values = keys.map { environment[$0]! }","character":56},
-{"file":"Sources/ZenTerm/App/WindowController.swift","text":"        let content = window.contentView!","character":41},
-{"file":"Sources/ZenTerm/Features/TerminalModes/ScrollKeymap.swift","text":"    private static let downArrow = String(UnicodeScalar(NSDownArrowFunctionKey)!)","character":80},
-{"file":"Sources/ZenTerm/Features/TerminalModes/ScrollKeymap.swift","text":"    private static let leftArrow = String(UnicodeScalar(NSLeftArrowFunctionKey)!)","character":80},
-{"file":"Sources/ZenTerm/Features/TerminalModes/ScrollKeymap.swift","text":"    private static let rightArrow = String(UnicodeScalar(NSRightArrowFunctionKey)!)","character":82},
-{"file":"Sources/ZenTerm/Features/TerminalModes/ScrollKeymap.swift","text":"    private static let upArrow = String(UnicodeScalar(NSUpArrowFunctionKey)!)","character":76}
-]

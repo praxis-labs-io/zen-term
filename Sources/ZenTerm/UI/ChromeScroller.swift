@@ -8,7 +8,7 @@ final class ChromeScroller: NSScroller, ThemeReapplying, HoverSuppressing {
     }
 
     private lazy var controlState = ControlState(
-        host: self, hoverChanged: { [unowned self] in needsDisplay = true }, focusChanged: {})
+        host: self, hoverChanged: { [weak self] in self?.needsDisplay = true }, focusChanged: {})
     private var isDragging = false {
         didSet { needsDisplay = true }
     }

@@ -39,6 +39,7 @@ final class OutsideShadowView: NSView {
         context.addPath(path)
         context.clip(using: .evenOdd)
         context.setShadow(offset: offset, blur: blur, color: color.cgColor)
+        // swiftlint:disable:next raw_alpha - the card is clipped out, so only the fill's full opacity sets the shadow strength
         context.setFillColor(color.withAlphaComponent(1).cgColor)
         context.addPath(path)
         context.fillPath()

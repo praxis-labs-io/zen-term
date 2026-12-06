@@ -108,6 +108,7 @@ final class ControlServer {
             }
         }
         let answer = Answer()
+        // swiftlint:disable:next dispatch_semaphore - runs on the control socket's own connection queue, not the cooperative pool
         let answered = DispatchSemaphore(value: 0)
         let hangup = ControlHangup()
         DispatchQueue.main.async { [respond] in

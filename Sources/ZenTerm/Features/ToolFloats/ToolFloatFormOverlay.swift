@@ -18,7 +18,15 @@ final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
         title: editingFloat == nil ? "New Tool Float" : "Edit Tool Float", chip: .tool)
 
     private let titleField = FieldBox(placeholder: "Open GitDash")
-    private var iconPicker: IconPickerField!
+    private lazy var iconPicker: IconPickerField = {
+        let picker = IconPickerField(selected: editingFloat?.icon ?? IconCatalog.defaultSymbol)
+        picker.onChange = { [weak self] _ in self?.refreshValidity() }
+        picker.onArrowUp = { [weak self] in self?.moveVertical(-1) }
+        picker.onArrowDown = { [weak self] in self?.moveVertical(1) }
+        picker.onTab = { [weak self] in self?.moveTab(1) }
+        picker.onBacktab = { [weak self] in self?.moveTab(-1) }
+        return picker
+    }()
     private let chordChip = KeybindChip()
     private let commandField = FieldBox(placeholder: "npm run dev")
     private let widthField = FieldBox(placeholder: "0.85")
@@ -100,14 +108,7 @@ final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
         let titleGroup = LabeledField(caption: SectionCaption("Title", required: true), control: titleField)
         self.titleGroup = titleGroup
 
-        let picker = IconPickerField(selected: editingFloat?.icon ?? IconCatalog.defaultSymbol)
-        picker.onChange = { [weak self] _ in self?.refreshValidity() }
-        picker.onArrowUp = { [weak self] in self?.moveVertical(-1) }
-        picker.onArrowDown = { [weak self] in self?.moveVertical(1) }
-        picker.onTab = { [weak self] in self?.moveTab(1) }
-        picker.onBacktab = { [weak self] in self?.moveTab(-1) }
-        iconPicker = picker
-        let iconGroup = LabeledField(caption: SectionCaption("Icon"), control: picker)
+        let iconGroup = LabeledField(caption: SectionCaption("Icon"), control: iconPicker)
         self.iconGroup = iconGroup
 
         chordChip.onActivate = { [weak self] in self?.beginCapture() }

@@ -661,7 +661,7 @@ New modal surfaces compose the existing primitives.
 - **Primitives:** `AppButton` (variants `primary`, `secondary`, `muted`, `destructive`,
   `link`, `quietLink` for a dismissing link beside another; text or a symbol, never a keycap),
   `SegmentedControl`, `FieldBox` + `LabeledField`, `ModalHeader` and `ModalActionBar` for a modal's
-  title row and button row, `ModalCard.swift`
+  title row and button row, `CardChrome.swift`
   for card chrome and scrolling, `ModalShell` for a centred card over a backdrop, or one pinned where it would center at full height (Esc goes
   back one step, a click outside closes the stack; a form whose inputs differ from its opening
   snapshot asks first, and its Cancel button never asks), `FormCard` for forms (body scrolls, footer pinned,

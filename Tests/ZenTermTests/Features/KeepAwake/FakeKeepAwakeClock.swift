@@ -2,28 +2,6 @@ import Foundation
 
 @testable import ZenTerm
 
-final class FakePowerAssertions: PowerAssertions {
-    var held: Bool?
-    var releases = 0
-
-    func hold(keepingDisplayOn: Bool) { held = keepingDisplayOn }
-
-    func release() {
-        held = nil
-        releases += 1
-    }
-}
-
-final class FakeBatterySource: BatterySource {
-    var reading: BatteryReading?
-    var onChange: (() -> Void)?
-
-    func report(_ reading: BatteryReading?) {
-        self.reading = reading
-        onChange?()
-    }
-}
-
 final class FakeKeepAwakeClock: KeepAwakeClock {
     private struct Pending {
         let id: Int

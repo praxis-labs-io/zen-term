@@ -1,9 +1,0 @@
-[
-{"file":"Sources/ZenTerm/App/WindowController.swift","text":"                        Theme.current.chrome.background.nsColor.withAlphaComponent(Self.backdropTintAlpha)","character":64},
-{"file":"Sources/ZenTerm/App/WindowController.swift","text":"            Theme.current.chrome.background.nsColor.withAlphaComponent(Self.backdropTintAlpha).cgColor","character":52},
-{"file":"Sources/ZenTerm/Features/Panes/PanelHostView.swift","text":"        let translucent = background.withAlphaComponent(alpha)","character":37},
-{"file":"Sources/ZenTerm/Features/Sidebar/SidebarColumn.swift","text":"        CardChrome.fill(.float).withAlphaComponent(0).cgColor","character":32},
-{"file":"Sources/ZenTerm/Features/Toasts/ToastPile.swift","text":"                Theme.current.chrome.background.nsColor.withAlphaComponent(recession).cgColor","character":56},
-{"file":"Sources/ZenTerm/Features/ToolFloats/SurfaceFloatOverlay.swift","text":"        ring.color = background.withAlphaComponent(alpha)","character":32},
-{"file":"Sources/ZenTerm/UI/OutsideShadowView.swift","text":"        context.setFillColor(color.withAlphaComponent(1).cgColor)","character":35}
-]

@@ -123,12 +123,11 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
 
     private func applyBackground() {
         let background = (backgroundOverride ?? Theme.current.chrome.background).nsColor
-        let alpha = CGFloat(GeneralConfig.current.backgroundAlpha)
         let isSolid = GeneralConfig.current.terminalBehavior.isBackgroundSolid
         card.layer?.backgroundColor = isSolid ? background.cgColor : nil
         ring.isHidden = isSolid
         blur.isHidden = isSolid
-        ring.color = background.withAlphaComponent(alpha)
+        ring.color = Theme.current.chrome.translucentBackground(over: backgroundOverride)
         chrome.linkVeilColor = background
     }
 
