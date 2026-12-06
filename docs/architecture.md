@@ -481,8 +481,9 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   else, for Claude and Codex until they exit, the task in their pane title (`AgentRules.taskTitle`:
   Claude's without its status glyph, Codex's between its prompt and its folder; any other pane
   title is the shell's), else its name. Never its message, which stays in the tooltip and follows
-  the title in the accessibility label, and never a state word. Its second line is its place, after
-  the agent's name only when its chip is the robot, which cannot say which agent it is. It leads
+  the title in the accessibility label, and never a state word. It is one line: the agent's name
+  follows the title only when its chip is the robot, which cannot say which agent it is, and its
+  place is its group's label and its accessibility value. It leads
   with its agent's process chip (`ProcessIcon.forAgent`: the robot for an agent with no mark or no
   name), so rows align.
   Its state reaches VoiceOver through the accessibility value.
@@ -503,8 +504,10 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   a process run from a plain shell, or one with no agent left anywhere above it, has no row.
   Ownership passes through any open pane, so a process under a helper whose agent left still
   lists under the agent above that helper. A helper whose agent is gone lists top-level as an agent. A family sorts by its most
-  urgent member. The agent picker (⌘⇧O) shows these same items, re-read on every render while it is open, grouped
-  under each family head's place in sidebar order; ↵ is the row's jump, except it never hides a shown float.
+  urgent member. The sidebar and the agent picker (⌘⇧O) group these same families under each family
+  head's place in sidebar order (`AgentFamilies.grouped`), so a group never moves when a state
+  changes; the sidebar drops the label while every family shares one place. The picker re-reads the
+  items on every render while it is open; ↵ is the row's jump, except it never hides a shown float.
 - **Only an agent's OSC 777 can ask.** A notification from a surface that is not in the
   roster, and whose title names no known or listed agent, lands like a finished
   command: `completed`, no banner, no row, and never over a tab that is already waiting.
@@ -518,12 +521,13 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   banners over a turn end still unseen, and changes nothing once the turn was seen. It asks
   only from a Claude that reports no progress, since Claude clears its progress at launch
   and none means progress is off. Every other agent notification asks.
-- **A tab shows what its agents' rows show, except idle.** An Agents row shows every agent
-  state, an idle `StateDot` included, and a tab reads the same items, after them, so the two
-  change together: a blocked or done `StateDot` or a `working` `Spinner` in its close slot,
-  and nothing when idle. A tab with several agents shows blocked over done over working; a
-  tab with no agent shows nothing.
-  The workspace, worktree and host rows show no agent state. The store latches an unseen ask
+- **A tab and a workspace row show what their agents' rows show, except idle.** An Agents row
+  shows every agent state, an idle `StateDot` included, and a tab and a workspace or worktree
+  row read the same items, after them, so all three change together: a blocked or done
+  `StateDot` or a `working` `Spinner` (a tab in its close slot, a row in its trailing slot,
+  which New Worktree takes on hover), and nothing when idle. Several agents show blocked over
+  done over working (`AttentionTone(loudestOf:)`); none shows nothing. A host row shows no
+  agent state. The store latches an unseen ask
   on its surface for the count other windows read, so an ask answered while unseen counts
   until you look, and a closed pane's ask folds into its tab's residual. A finished command latches `completed`
   for its card and draws no dot. A toolbar button's dot says only that its drawer or float

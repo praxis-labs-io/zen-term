@@ -10,6 +10,12 @@ enum AttentionTone {
         }
     }
 
+    // Several agents under one tab or sidebar row show one state: blocked over done over working, idle as none.
+    init?(loudestOf tones: Set<AttentionTone>) {
+        guard let loudest = [AttentionTone.blocked, .done, .working].first(where: tones.contains) else { return nil }
+        self = loudest
+    }
+
     var isWaiting: Bool { self == .blocked || self == .done }
 
     var dot: StateDot.State? {

@@ -84,7 +84,7 @@ final class AgentPickerOverlay: PaletteOverlay {
 
     override func applyFilter(query: String) {
         let q = query.trimmingCharacters(in: .whitespaces)
-        let families = Self.families(of: items).compactMap { family -> [SidebarAgentItem]? in
+        let families = AgentFamilies.families(of: items).compactMap { family -> [SidebarAgentItem]? in
             guard !q.isEmpty else { return family }
             let kept = Self.matchesWithAncestors(q, in: family)
             return kept.count > 1 || Self.matches(q, family[0]) ? kept : nil
@@ -116,31 +116,9 @@ final class AgentPickerOverlay: PaletteOverlay {
         return family.indices.filter(kept.contains).map { family[$0] }
     }
 
-    private static func families(of items: [SidebarAgentItem]) -> [[SidebarAgentItem]] {
-        var families: [[SidebarAgentItem]] = []
-        for item in items {
-            if item.role == .agent || families.isEmpty {
-                families.append([item])
-            } else {
-                families[families.count - 1].append(item)
-            }
-        }
-        return families
-    }
-
     private static func grouped(_ families: [[SidebarAgentItem]]) -> [Row] {
-        var places: [SidebarAgentItem.Place] = []
-        var members: [SidebarAgentItem.Place: [SidebarAgentItem]] = [:]
-        for family in families {
-            let place = family[0].place
-            if members[place] == nil { places.append(place) }
-            members[place, default: []] += family
-        }
-        let ordered = places.enumerated().sorted { a, b in
-            a.element.order != b.element.order ? a.element.order < b.element.order : a.offset < b.offset
-        }
-        return ordered.flatMap { place in
-            [Row.header(place.element)] + (members[place.element] ?? []).map(Row.agent)
+        AgentFamilies.grouped(families).flatMap { group in
+            [Row.header(group.place)] + group.items.map(Row.agent)
         }
     }
 

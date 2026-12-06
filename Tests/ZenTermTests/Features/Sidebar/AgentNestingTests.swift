@@ -196,7 +196,7 @@ final class AgentNestingTests: WindowTestCase {
             "a program whose arguments cannot be read reads as the shell")
     }
 
-    func test_theDetailLine_namesTheWorkspace_andOnlyAnUnmarkedAgentAddsItsName() throws {
+    func test_anAgentRow_isOneLine_andOnlyAnUnmarkedAgentAddsItsName() throws {
         let c = makeWindow()
         let root = try rootAgent(c)
         let unmarked = try run("aider", from: nil, in: c)
@@ -210,22 +210,17 @@ final class AgentNestingTests: WindowTestCase {
             }
             return labels(row).map(\.stringValue)
         }
-        let workspace = try XCTUnwrap(c.workspaceNamesForTesting.first)
         let title = try row(of: root, in: c).summaryTextForTesting
         XCTAssertEqual(
-            lines(of: try row(of: root, in: c)).filter { $0 != title }, [workspace],
-            "a marked agent's chip already names it, so its detail is the workspace alone")
+            lines(of: try row(of: root, in: c)), [title], "a marked agent's chip names it, and its group the place")
         XCTAssertEqual(
-            try row(of: unmarked, in: c).summaryTextForTesting, "aider", "precondition: an untitled agent is its name")
-        XCTAssertEqual(
-            lines(of: try row(of: unmarked, in: c)), ["aider", workspace],
-            "a title that is already the name is not said again under it")
+            lines(of: try row(of: unmarked, in: c)), ["aider"], "a title that is already the name is not said twice")
 
         unmarked.surface.delegate?.surface(
             unmarked.surface,
             programStatusDidChange: TerminalProgramStatus(state: .working, app: "aider", title: "Fix login"))
         drainMainQueue()
-        XCTAssertTrue(lines(of: try row(of: unmarked, in: c)).contains("aider · \(workspace)"))
+        XCTAssertEqual(lines(of: try row(of: unmarked, in: c)), ["Fix login", "aider"])
     }
 
     func test_aRowSpeaksTheProgramItsChipShows_unlessTheTitleAlreadyIsIt() throws {

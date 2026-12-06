@@ -34,4 +34,29 @@ final class AgentFamiliesTests: XCTestCase {
         XCTAssertEqual(items.map(\.level), [0, 1, 2, 1])
         XCTAssertEqual(items.map(\.startedBy), [nil, nil, "2", nil])
     }
+
+    private func item(_ raw: Int, _ place: String, order: Int, role: SidebarAgentItem.Role = .agent) -> SidebarAgentItem
+    {
+        var item = SidebarAgentItem(id: SurfaceID(raw: raw), state: .idle, summary: "\(raw)", detail: "", message: nil)
+        item.place = SidebarAgentItem.Place(name: place, order: order)
+        item.role = role
+        return item
+    }
+
+    func test_groups_keepTheSidebarsOrder_whateverFamilyLeadsTheList() {
+        let urgentInBeta = item(1, "Beta", order: 2)
+        let alpha = item(2, "Alpha", order: 1)
+        let laterBeta = item(3, "Beta", order: 2)
+
+        let groups = AgentFamilies.grouped([[urgentInBeta], [alpha], [laterBeta]])
+
+        XCTAssertEqual(groups.map(\.place.name), ["Alpha", "Beta"])
+        XCTAssertEqual(groups.map { $0.items.map(\.id.raw) }, [[2], [1, 3]])
+    }
+
+    func test_families_splitAtEachTopLevelAgent_keepingTheirNestedRows() {
+        let items = [item(1, "A", order: 1), item(2, "A", order: 1, role: .helper), item(3, "A", order: 1)]
+
+        XCTAssertEqual(AgentFamilies.families(of: items).map { $0.map(\.id.raw) }, [[1, 2], [3]])
+    }
 }

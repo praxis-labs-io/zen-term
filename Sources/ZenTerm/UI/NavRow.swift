@@ -25,6 +25,7 @@ final class NavRow: ListRow {
     }
     private var titleInk: ChromeTheme.InkLevel?
     private(set) var hoverAccessory: NSView?
+    private(set) var restingAccessory: NSView?
 
     override var isCurrent: Bool {
         didSet { if isCurrent != oldValue { refreshContent() } }
@@ -66,15 +67,27 @@ final class NavRow: ListRow {
         refreshContent()
     }
 
+    // Shown whenever the hover accessory is not, so the two share the row's trailing slot.
+    func setRestingAccessory(_ accessory: NSView?) {
+        guard accessory !== restingAccessory else { return }
+        restingAccessory = accessory
+        refreshContent()
+    }
+
     private var showsHoverAccessory: Bool { showsHover && hoverAccessory != nil }
 
     private func refreshContent() {
         var shown: [NSView] = []
-        if showsHoverAccessory, let hoverAccessory { shown.append(hoverAccessory) }
+        if showsHoverAccessory, let hoverAccessory {
+            shown.append(hoverAccessory)
+        } else if let restingAccessory {
+            shown.append(restingAccessory)
+        }
         var next = variant.content(title: content.title, ink: titleInkLevel)
         next.note = showsHoverAccessory ? nil : detail
         render(next, accessories: shown)
-        setAccessibilityValue(detail?.isEmpty == false ? detail : spokenStatus)
+        let spoken = [detail?.isEmpty == false ? detail : nil, spokenStatus].compactMap { $0 }
+        setAccessibilityValue(spoken.isEmpty ? nil : spoken.joined(separator: ", "))
     }
 
     private var titleInkLevel: ChromeTheme.InkLevel {
@@ -98,7 +111,9 @@ final class NavRow: ListRow {
     var detailForTesting: String { detail ?? "" }
 
     override func reapplyTheme() {
-        if let hoverAccessory, hoverAccessory.superview == nil { hoverAccessory.reapplyThemeTree() }
+        for accessory in [hoverAccessory, restingAccessory].compactMap({ $0 }) where accessory.superview == nil {
+            accessory.reapplyThemeTree()
+        }
         super.reapplyTheme()
     }
 

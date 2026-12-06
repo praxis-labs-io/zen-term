@@ -7,7 +7,7 @@ final class AgentStateGlyph: NSView {
     let dot = StateDot()
     private let spinner = Spinner()
 
-    // The marks sit on their row's title line, so the row pins them rather than this slot.
+    // A row may pin the marks to its title line; until one does they center in this slot.
     var marks: [NSView] { [dot, spinner] }
 
     init() {
@@ -18,6 +18,9 @@ final class AgentStateGlyph: NSView {
             mark.translatesAutoresizingMaskIntoConstraints = false
             addSubview(mark)
             mark.centerXAnchor.constraint(equalTo: centerXAnchor).isActive = true
+            let middle = mark.centerYAnchor.constraint(equalTo: centerYAnchor)
+            middle.priority = .defaultHigh
+            middle.isActive = true
         }
         NSLayoutConstraint.activate([
             widthAnchor.constraint(equalToConstant: Self.size.width),
