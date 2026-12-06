@@ -1,6 +1,6 @@
 import AppKit
 import AppLog
-import GhosttyKit
+internal import GhosttyKit
 
 // One `ghostty_app_t` per process. C callbacks use `shared`, since `userdata` would need `self` before init.
 final class GhosttyApp {

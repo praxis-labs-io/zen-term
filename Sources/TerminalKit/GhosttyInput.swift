@@ -1,4 +1,4 @@
-import GhosttyKit
+internal import GhosttyKit
 
 // The libghostty calls that can write a person's input to a surface's program. Each marks the surface first.
 enum GhosttyInput {

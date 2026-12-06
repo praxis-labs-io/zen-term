@@ -101,8 +101,9 @@ view-level test covers that.
 - `Sources/TerminalKit/` owns the seam (`TerminalSurface` protocol + types) and the
   libghostty backend. It is the **only** target that depends on `GhosttyKit`.
 - `Sources/ZenTerm/` is the chrome. It depends on no backend (`TerminalKit`, `PaneKit`,
-  `TabKit`, `AppLog`, Sparkle) and must never `import GhosttyKit`. This is enforced at the module level
-  in `Package.swift`: the app target has no backend dependency to import.
+  `TabKit`, `AppLog`, Sparkle) and must never `import GhosttyKit`. `TerminalKit` imports it with `internal import`, so no
+  public `TerminalKit` API can expose a ghostty type. The package graph does not stop another
+  target from importing it.
 - Anything only one backend can do stays **below** the seam. The protocol grows only
   to hold what the chrome needs from _any_ terminal.
 

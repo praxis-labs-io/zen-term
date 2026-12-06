@@ -287,10 +287,9 @@ It is reachable from config: parsing the general config assembles the keymap, wh
 `swift test` does not catch it, because TIS answers off-main in xctest. Check such changes in the
 running app, and do not trust the last log line or an empty `DiagnosticReports` as evidence.
 
-**The compiler enforces most of it, and two pieces are load-bearing.** `@MainActor` on
-`loadGeneralConfig` / `loadAppTheme` / `AppConfig.reload`, and
-`.treatWarning("ActorIsolatedCall", as: .error)` on every target, since in Swift 5 mode a
-violation inside a closure is otherwise only a warning. Every target pins `.swiftLanguageMode(.v5)`.
+**`@MainActor` on `loadGeneralConfig` / `loadAppTheme` / `AppConfig.reload` is load-bearing.**
+Every target pins `.swiftLanguageMode(.v5)`, where a call from inside a closure only warns.
+Swift 6 language mode makes it an error.
 
 **A `DispatchWorkItem` erases isolation, so the TIS sites guard at runtime.**
 `KeyboardLayout.glyphsByKeyCode` and `TerminalKit.KeyboardLayout.id` call
@@ -299,8 +298,8 @@ violation inside a closure is otherwise only a warning. Every target pins `.swif
 **Isolation is erased across a function value.** Annotate the parameter
 (`canType: @MainActor (Chord) -> Bool`) and the entry point, not only the leaf.
 
-**A property read cannot be escalated to an error.** Reading a `@MainActor` property from a closure is
-an ungrouped diagnostic that `treatWarning` cannot reach. Annotate the function that must be on main.
+**A closure's isolation violation only warns.** A `@MainActor` call or property read from a closure
+builds in Swift 5 mode. Annotate the function that must be on main.
 
 **At a callback boundary, `MainActor.assumeIsolated` beats a hop.** `addObserver(queue: .main)` blocks
 and main-runloop timers always land on main; a `DispatchQueue.main.async` hop changes timing.

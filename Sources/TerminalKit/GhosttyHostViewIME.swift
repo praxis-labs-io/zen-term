@@ -1,5 +1,5 @@
 import AppKit
-import GhosttyKit
+internal import GhosttyKit
 
 extension GhosttyHostView: NSTextInputClient {
     func hasMarkedText() -> Bool { markedText.length > 0 }

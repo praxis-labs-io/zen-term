@@ -1,4 +1,4 @@
-import GhosttyKit
+internal import GhosttyKit
 
 // Reads go through the owning surface's pointer, so every one fails closed once it is freed.
 final class GhosttyGrid: TerminalGrid {

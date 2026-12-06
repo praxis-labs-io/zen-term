@@ -1,4 +1,4 @@
-import GhosttyKit
+internal import GhosttyKit
 
 /// The variables naming this terminal and its color depth, as its own child processes see them.
 public enum TerminalIdentity {
