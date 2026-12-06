@@ -125,7 +125,7 @@
    "location": {
     "character": 17,
     "file": "Tests/ZenTermTests/App/ControlPaneRunTests.swift",
-    "line": 46
+    "line": 47
    },
    "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
    "ruleDescription": "",
@@ -965,7 +965,7 @@
    "location": {
     "character": 17,
     "file": "Tests/ZenTermTests/Features/Agents/DrawerAttentionTests.swift",
-    "line": 41
+    "line": 40
    },
    "reason": "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget.",
    "ruleDescription": "",

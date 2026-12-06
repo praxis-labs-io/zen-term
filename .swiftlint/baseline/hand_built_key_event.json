@@ -995,7 +995,7 @@
    "location": {
     "character": 9,
     "file": "Tests/ZenTermTests/Features/Settings/SettingsSSHHostsSectionTests.swift",
-    "line": 542
+    "line": 543
    },
    "reason": "Build key events with TypedKey (SendKey.swift): a hand-built one lacks the flags AppKit sets, so it is a keystroke macOS never sends.",
    "ruleDescription": "",

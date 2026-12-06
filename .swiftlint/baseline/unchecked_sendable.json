@@ -270,10 +270,10 @@
   }
  },
  {
-  "text": "    private final class Replies: @unchecked Sendable {",
+  "text": "    private nonisolated final class Replies: @unchecked Sendable {",
   "violation": {
    "location": {
-    "character": 34,
+    "character": 46,
     "file": "Tests/ZenTermTests/Features/Updates/AppUpdateTests.swift",
     "line": 8
    },
@@ -285,10 +285,10 @@
   }
  },
  {
-  "text": "    private final class Replies: @unchecked Sendable {",
+  "text": "    private nonisolated final class Replies: @unchecked Sendable {",
   "violation": {
    "location": {
-    "character": 34,
+    "character": 46,
     "file": "Tests/ZenTermTests/Features/Updates/UpdateCardInteractionTests.swift",
     "line": 10
    },
@@ -300,10 +300,10 @@
   }
  },
  {
-  "text": "    private final class Replies: @unchecked Sendable {",
+  "text": "    private nonisolated final class Replies: @unchecked Sendable {",
   "violation": {
    "location": {
-    "character": 34,
+    "character": 46,
     "file": "Tests/ZenTermTests/Features/Updates/UpdateFlowTests.swift",
     "line": 8
    },
@@ -315,10 +315,10 @@
   }
  },
  {
-  "text": "    private final class Replies: @unchecked Sendable {",
+  "text": "    private nonisolated final class Replies: @unchecked Sendable {",
   "violation": {
    "location": {
-    "character": 34,
+    "character": 46,
     "file": "Tests/ZenTermTests/Features/Updates/UpdateNotesInteractionTests.swift",
     "line": 10
    },

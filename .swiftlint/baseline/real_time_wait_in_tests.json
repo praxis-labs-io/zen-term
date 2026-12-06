@@ -20,7 +20,7 @@
    "location": {
     "character": 13,
     "file": "Tests/TerminalKitTests/GhosttyStaleExitTests.swift",
-    "line": 56
+    "line": 57
    },
    "reason": "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam.",
    "ruleDescription": "",
