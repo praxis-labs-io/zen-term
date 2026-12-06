@@ -56,6 +56,32 @@ final class ServerSkewRestartTests: ServerTestCase {
         XCTAssertEqual(kill(pid_t(program), 0), 0, "the program did not outlive the restarts")
         XCTAssertEqual(third.live, 1, "the restarted core lost the terminal")
     }
+
+    func test_anInstallThatReplacesTheServerAtItsPath_restartsTheCore_andAProgramOutlivesIt() async throws {
+        let request = TerminalRunRequest(argv: ["/bin/sh", "-c", "exec sleep 300"], cwd: nil, environment: [:])
+        let terminal = try await connection.run(request)
+        let program = try XCTUnwrap(terminal.pid)
+        connection.close()
+        let installed = try copyOfTheServer()
+        let before = try await launch(from: installed)
+        let staged = try copyOfTheServer().executable
+        try FileManager.default.removeItem(at: installed.executable)
+        try FileManager.default.moveItem(at: staged, to: installed.executable)
+        let stale = RunningExecutable(of: before.pid)
+        XCTAssertEqual(
+            stale.path.flatMap(FileIdentity.init(path:)), FileIdentity(path: installed.executable.path),
+            "macOS no longer reports the installed path for the core")
+        XCTAssertNotEqual(stale.file, FileIdentity(path: installed.executable.path))
+
+        let after = try await launch(from: installed)
+
+        XCTAssertNotEqual(after.pid, before.pid, "a core running the replaced file was left running")
+        XCTAssertTrue(try coreRuns(after, from: installed), "the restart did not start the installed server")
+        let relaunched = try await launch(from: installed)
+        XCTAssertEqual(relaunched.pid, after.pid, "a core running the installed file restarted")
+        XCTAssertEqual(kill(pid_t(program), 0), 0, "the program did not outlive the restart")
+        XCTAssertEqual(after.live, 1, "the restarted core lost the terminal")
+    }
 }
 
 // An `hc` stand-in that records each restart, so a test counts them without a server.
@@ -99,9 +125,24 @@ final class ServerRestartLimitTests: XCTestCase {
         #"echo '{"jsonrpc":"2.0","id":0,"result":{"generation":1,"framed":true}}'; sleep 0.3"#
     private static let hello = #"echo '{"jsonrpc":"2.0","id":0,"result":{"generation":1,"framed":true}}'; exec cat"#
 
+    private static func running(_ endpoint: ServerEndpoint) -> RunningExecutable {
+        RunningExecutable(path: endpoint.executable.path, file: FileIdentity(path: endpoint.executable.path))
+    }
+
+    func test_aCoreRunningAFileSinceReplacedAtTheBundledPath_isRestarted() async throws {
+        let endpoint = try fakeServer(connect: "exit 1")
+        let replaced = RunningExecutable(path: endpoint.executable.path, file: FileIdentity(device: 1, inode: 1))
+        let connection = ServerConnection(endpoint: endpoint, generation: 1, executableOf: { _ in replaced })
+        defer { connection.close() }
+
+        try? await connection.connect()
+
+        XCTAssertEqual(restartCount, 1)
+    }
+
     func test_aCoreWhoseExecutableCannotBeRead_isRestartedOncePerLaunch() async throws {
         let endpoint = try fakeServer(connect: "exit 1")
-        let connection = ServerConnection(endpoint: endpoint, generation: 1, executableOf: { _ in nil })
+        let connection = ServerConnection(endpoint: endpoint, generation: 1, executableOf: { _ in RunningExecutable(path: nil, file: nil) })
         defer { connection.close() }
 
         for _ in 0..<3 { try? await connection.connect() }
@@ -111,7 +152,7 @@ final class ServerRestartLimitTests: XCTestCase {
 
     func test_aCoreRunningTheBundledExecutable_isNotRestarted() async throws {
         let endpoint = try fakeServer(connect: "exit 1")
-        let bundled = endpoint.executable.path
+        let bundled = Self.running(endpoint)
         let connection = ServerConnection(endpoint: endpoint, generation: 1, executableOf: { _ in bundled })
         defer { connection.close() }
 
@@ -123,7 +164,7 @@ final class ServerRestartLimitTests: XCTestCase {
     func test_aCoreOfAnotherGeneration_isRestarted_andTheConnectThenSucceeds() async throws {
         let endpoint = try fakeServer(
             connect: "if [ -f \"\(restarts.path)\" ]; then \(Self.hello); else \(Self.refusal); fi")
-        let bundled = endpoint.executable.path
+        let bundled = Self.running(endpoint)
         let connection = ServerConnection(endpoint: endpoint, generation: 1, executableOf: { _ in bundled })
         defer { connection.close() }
 
@@ -135,7 +176,7 @@ final class ServerRestartLimitTests: XCTestCase {
     func test_twoConnectsRefusedForTheirGenerationAtOnce_bothSucceedAfterOneRestart() async throws {
         let endpoint = try fakeServer(
             connect: "if [ -f \"\(restarts.path)\" ]; then \(Self.hello); else \(Self.refusal); fi")
-        let bundled = endpoint.executable.path
+        let bundled = Self.running(endpoint)
         let connection = ServerConnection(endpoint: endpoint, generation: 1, executableOf: { _ in bundled })
         defer { connection.close() }
 
@@ -150,7 +191,7 @@ final class ServerRestartLimitTests: XCTestCase {
         let linked = folder.appendingPathComponent("linked").path
         let firstLink = "touch \"\(linked)\"; \(Self.helloThenDrop)"
         let endpoint = try fakeServer(connect: "if [ -f \"\(linked)\" ]; then \(Self.refusal); else \(firstLink); fi")
-        let bundled = endpoint.executable.path
+        let bundled = Self.running(endpoint)
         let connection = ServerConnection(
             endpoint: endpoint, generation: 1, reconnectDelays: [0.05], executableOf: { _ in bundled })
         defer { connection.close() }
@@ -173,7 +214,7 @@ final class ServerRestartLimitTests: XCTestCase {
 
     func test_aCoreStillOfAnotherGenerationAfterItsRestart_failsWithoutRestartingAgain() async throws {
         let endpoint = try fakeServer(connect: Self.refusal)
-        let bundled = endpoint.executable.path
+        let bundled = Self.running(endpoint)
         let connection = ServerConnection(endpoint: endpoint, generation: 1, executableOf: { _ in bundled })
         defer { connection.close() }
 
