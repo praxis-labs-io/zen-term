@@ -96,7 +96,7 @@ final class ControlClientTests: XCTestCase {
             defer { released.fulfill() }
             let conn = accept(fd, nil, nil)
             guard conn >= 0 else { return }
-            clientGaveUp.wait()
+            _ = clientGaveUp.wait(timeout: .now() + 3)
             close(conn)
         }
 
