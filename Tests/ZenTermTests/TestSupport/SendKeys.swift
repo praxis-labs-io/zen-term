@@ -3,7 +3,6 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-// Keys go through `KeyInterceptor` and then the window, the path they take before the responder chain.
 @MainActor
 func sendKeys(_ keys: [TypedKey], to controller: WindowController) throws {
     let interceptor = KeyInterceptor()

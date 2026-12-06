@@ -6,10 +6,12 @@ public func waitUntil(
     _ condition: () -> Bool
 ) async {
     let deadline = ContinuousClock.now + timeout
-    while !condition(), ContinuousClock.now < deadline {
-        try? await Task.sleep(for: .milliseconds(10))
+    var holds = condition()
+    while !holds, ContinuousClock.now < deadline {
+        do { try await Task.sleep(for: .milliseconds(10)) } catch { break }
+        holds = condition()
     }
-    if !condition() {
+    if !holds {
         Issue.record("timed out waiting for \(description)", sourceLocation: sourceLocation)
     }
 }
