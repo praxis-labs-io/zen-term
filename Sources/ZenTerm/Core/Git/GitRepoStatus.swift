@@ -40,8 +40,8 @@ enum GitRepoStatus {
             listings[dir] = WorktreeListing(
                 commonDir: listing.commonDir,
                 worktrees: listing.worktrees.filter { $0.path.standardizedFileURL != target })
-            listingProbes[dir, default: 0] += 1
         }
+        for dir in Set(listings.keys).union(listingProbes.keys) { listingProbes[dir, default: 0] += 1 }
     }
 
     static func refresh(_ dirs: [URL], completion: @escaping () -> Void) {
