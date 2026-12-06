@@ -88,6 +88,7 @@ struct ScrollModeControllerTests {
     @Test func aSelectionFollowsItsTextThroughARewrap_andYanksIt() throws {
         let board = NSPasteboard(name: NSPasteboard.Name("zenterm-scroll-mode-controller-\(UUID().uuidString)"))
         defer { board.releaseGlobally() }
+        defer { mode.end() }
         mode.yankPasteboard = board
         enter(["xxxx", "keep this text", "END"], on: TerminalGridPoint(row: 1, column: 0))
         try press("v")
