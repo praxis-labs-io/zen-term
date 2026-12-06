@@ -83,7 +83,7 @@ custom_rules:
   ns_text_view_init:
     name: "Bare NSTextView"
     included: "Sources/ZenTerm/.*\\.swift"
-    regex: "\\bNSTextView\\(\\)"
+    regex: "\\bNSTextView\\("
     match_kinds: [identifier]
     message: "Use ChromeTextView: NSTextView() is TextKit 2, which paints the system gray over the selection once it loses focus."
     severity: error
@@ -207,9 +207,10 @@ custom_rules:
   hand_built_key_event:
     name: "Hand-built key event"
     included: "Tests/.*\\.swift"
+    excluded: "Tests/ZenTermTests/TestSupport/SendKey\\.swift"
     regex: "\\bNSEvent\\.keyEvent\\("
     match_kinds: [identifier]
-    message: "Build key events with the shared helper: a hand-built one lacks the flags AppKit sets, so it is a keystroke macOS never sends."
+    message: "Build key events with TypedKey (SendKey.swift): a hand-built one lacks the flags AppKit sets, so it is a keystroke macOS never sends."
     severity: error
   real_time_wait_in_tests:
     name: "Real-time wait in a test"

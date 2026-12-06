@@ -165,7 +165,10 @@ README, and release notes (curated for the person downloading, not a git log).
 
 **`docs/design-system.md` is the chrome's design system:** color roles, ink, fills,
 accent, state, type, space and shape, elevation, motion. Read it before any UI change.
-`bin/lint` rejects a hardcoded color, a raw alpha, and a literal font, size, radius, shadow or duration.
+Two rules never bend: the chrome never hardcodes a color (everything resolves from
+`Theme.current`, or it ignores a bring-your-own theme and washes out on a light one), and
+never a literal font, size, radius, shadow or duration (each comes from a token).
+`bin/lint` rejects the spellings of both that a regex can see.
 
 ## Designs
 

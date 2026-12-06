@@ -46,7 +46,7 @@ Instruments; everything else is the terminal.
 
 | Command | Does |
 | --- | --- |
-| `bin/check` | `bin/lint`, then build and test |
+| `bin/check` | `bin/lint` and `bin/test-lint`, then build and test |
 | `bin/lint` | `swift format lint --strict` and `swiftlint --strict` over `Sources` and `Tests`, or over the files you name. Without files it also fails a branch that makes a type in `bin/oversized-types.txt` longer than on its merge base with `origin/main`: move code out of the type first. It also fails a listed type that has dropped to the file's threshold: delete its line. It also greps `docs/` and `README.md` for the copy rules |
 | `bin/lint --fix` | applies the formatter and linter fixes, then tells you to re-run |
 | `bin/lint --prune <rule>` | drops the entries you fixed from that rule's baseline |

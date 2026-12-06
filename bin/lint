@@ -78,7 +78,10 @@ lint_against_baseline() {
     swiftlint lint --strict --quiet --force-exclude \
         --baseline "$scratch/committed.json" --write-baseline "$scratch/current.json" "${targets[@]}" || status=1
     swiftlint baseline compare "$scratch/current.json" --other-baseline "$scratch/committed.json" \
-        --reporter json --output "$scratch/stale.json"
+        --reporter json --output "$scratch/stale.json" || {
+        echo "✗ swiftlint could not compare the baselines" >&2
+        exit 1
+    }
     return "$status"
 }
 

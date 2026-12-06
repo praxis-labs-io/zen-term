@@ -323,6 +323,9 @@ The rules are in `CLAUDE.md`. These are the AppKit mechanics behind them.
 and focus it needs, and never relies on what an earlier test left. It must pass alone and in any
 order.
 
+**A new window test never waits on real time.** It lands motion with `landings.land()`, and drives an
+injected clock or `after:` seam for a delay.
+
 **Synthetic mouse events are not hit-tested in an off-screen window.** Drive the control's
 `mouseDown` / `mouseUp` with real `NSEvent`s and leave click routing to the runbook.
 
