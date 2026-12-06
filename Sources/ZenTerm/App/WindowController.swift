@@ -383,8 +383,12 @@ final class WindowController: NSObject {
         guard let picker = modal?.overlay as? RepoPickerOverlay else { return }
         switch change {
         case .began: picker.refreshRemovalState()
-        case .removed(let path): picker.dropWorktree(at: path, open: runningWorkspaces()); picker.relistWorktrees()
-        case .failed: picker.refreshRemovalState(); picker.relistWorktrees()
+        case .removed(let path):
+            picker.dropWorktree(at: path, open: runningWorkspaces())
+            picker.relistWorktrees()
+        case .failed:
+            picker.refreshRemovalState()
+            picker.relistWorktrees()
         }
     }
 
@@ -870,7 +874,10 @@ final class WindowController: NSObject {
             for id in workspace.tabIDs {
                 guard let c = workspace.controller(id) else { continue }
                 let t = c.title
-                if workspace.title(id) != t { workspace.setTitle(t, for: id); changed = true }
+                if workspace.title(id) != t {
+                    workspace.setTitle(t, for: id)
+                    changed = true
+                }
             }
         }
         if activeTabIDs.contains(where: { processIcon(of: $0) != tabProcesses[$0] ?? nil }) { changed = true }
@@ -1033,7 +1040,10 @@ final class WindowController: NSObject {
         return labels
     }
 
-    private func mintTabID() -> TabID { defer { nextTabID += 1 }; return TabID(nextTabID) }
+    private func mintTabID() -> TabID {
+        defer { nextTabID += 1 }
+        return TabID(nextTabID)
+    }
 
     private func mintWorkspaceID() -> WorkspaceID {
         defer { nextWorkspaceID += 1 }
@@ -1480,7 +1490,10 @@ final class WindowController: NSObject {
 
     func activate(_ host: SSHHostID) {
         if revealOpenHost(host) { return }
-        guard host != selection.host else { restoreFocusToActive(); return }
+        guard host != selection.host else {
+            restoreFocusToActive()
+            return
+        }
         Log.info("ssh host selected", category: .workspace)
         closeModal()
         closeFloatForTabChange()
@@ -1528,7 +1541,10 @@ final class WindowController: NSObject {
         sidebar.hideReveal()
         switch row {
         case .workspace(let id):
-            guard id != activeWorkspace?.id else { restoreFocusToActive(); return }
+            guard id != activeWorkspace?.id else {
+                restoreFocusToActive()
+                return
+            }
             activate(id)
         case .ghost(let path):
             guard let parent = ghostParent(at: path) else { return }
@@ -1577,7 +1593,10 @@ final class WindowController: NSObject {
     private func openRenameTab(_ id: TabID) {
         guard let controller = controller(id) else { return }
         cancelConfirm()
-        if modal?.kind == .renameTab { closeModal(); return }
+        if modal?.kind == .renameTab {
+            closeModal()
+            return
+        }
         if modal != nil { closeModal() }
         let overlay = RenameOverlay(
             title: "Rename Tab", current: controller.title, placeholder: controller.liveTitle,
@@ -1678,8 +1697,14 @@ final class WindowController: NSObject {
         guard let place = order.navigableWorkspaces.firstIndex(of: workspace.id) else { return }
         workspaces.removeAll { $0 === workspace }
         worktreeRemovedToasts[workspace.id].map(toasts.dismiss)
-        guard !workspaces.isEmpty else { window.close(); return }
-        guard workspace === activeWorkspace else { renderAttention(); return }
+        guard !workspaces.isEmpty else {
+            window.close()
+            return
+        }
+        guard workspace === activeWorkspace else {
+            renderAttention()
+            return
+        }
         land(at: place)
     }
 
@@ -1723,7 +1748,10 @@ final class WindowController: NSObject {
         workspace.shutdown()
         workspaces.removeAll { $0 === workspace }
         SSHHostStatusCenter.shared.setConnecting(false, host: host)
-        guard workspace === activeWorkspace else { renderAttention(); return }
+        guard workspace === activeWorkspace else {
+            renderAttention()
+            return
+        }
         selection = .host(host)
         mount(.instant)
         renderAttention()
@@ -1872,7 +1900,10 @@ final class WindowController: NSObject {
 
     // Built after the off-main read rather than presented empty, which would flash as it resized.
     private func toggleRepoPicker() {
-        if modal?.kind == .repoPicker || pendingModal == .repoPicker { closeModal(); return }
+        if modal?.kind == .repoPicker || pendingModal == .repoPicker {
+            closeModal()
+            return
+        }
         pendingModal = .repoPicker
         ConfigLoader.loadWorkspaces { [weak self] workspaces in
             guard let self, self.pendingModal == .repoPicker else { return }
@@ -1910,7 +1941,10 @@ final class WindowController: NSObject {
     }
 
     private func toggleCommandPalette() {
-        if modal?.kind == .commandPalette { closeModal(); return }
+        if modal?.kind == .commandPalette {
+            closeModal()
+            return
+        }
         let palette = CommandPaletteOverlay(
             commands: { [weak self] in
                 CommandCatalog.commands(
@@ -1926,7 +1960,10 @@ final class WindowController: NSObject {
     }
 
     private func toggleAgentPicker() {
-        if modal?.kind == .agentPicker { closeModal(); return }
+        if modal?.kind == .agentPicker {
+            closeModal()
+            return
+        }
         let picker = AgentPickerOverlay(
             items: agentItems(), onScreen: shownSurface,
             onFocus: { [weak self] surface in
@@ -2116,7 +2153,10 @@ final class WindowController: NSObject {
     // Checks the confirm itself because the Help menu bypasses `handle`'s `isConfirmOpen` gate.
     func openReportIssue() {
         if isConfirmOpen { return }
-        if modal?.kind == .reportIssue { closeModal(); return }
+        if modal?.kind == .reportIssue {
+            closeModal()
+            return
+        }
         if modal != nil { closeModal() }
         let overlay = ReportIssueOverlay(
             report: .current(),
@@ -2183,7 +2223,10 @@ final class WindowController: NSObject {
     private func openSettings(
         landing: SettingsLanding = .top, focusingSSHHost focus: SettingsSSHHostsSection.Focus? = nil
     ) {
-        if modal?.kind == .settings { closeModal(); return }
+        if modal?.kind == .settings {
+            closeModal()
+            return
+        }
         let toolsSection = SettingsToolsSection()
         toolsSection.onEditFloat = { [weak self] float in self?.openToolFloatForm(editing: float) }
         toolsSection.onReorder = { [weak self] floats in self?.reorderToolFloats(floats) }
@@ -3708,7 +3751,10 @@ final class WindowController: NSObject {
             return confirmAbandoningLogin(of: workspace, closing: active.isDrawerFocused ? .drawer : .pane)
         }
         if active.isDrawerFocused {
-            guard active.focusedDrawerIsBusy else { active.closeFocusedDrawer(); return }
+            guard active.focusedDrawerIsBusy else {
+                active.closeFocusedDrawer()
+                return
+            }
             presentConfirm(CloseWarning.prompt(closing: .drawer, naming: [])) { [weak self] in
                 self?.activeController?.closeFocusedDrawer()
             }

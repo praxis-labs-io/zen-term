@@ -200,7 +200,10 @@ final class SettingsKeybindsSection: SettingsSection {
         }
         let isRecordable = event.keyCode == 51 && !KeyboardFocus.isUnmodified(event)
         switch KeyboardFocus.key(for: event) {
-        case .escape: endCapture(row); refreshRows(); return
+        case .escape:
+            endCapture(row)
+            refreshRows()
+            return
         case .delete where !isRecordable:
             endCapture(row)
             remove(row)
@@ -360,7 +363,10 @@ final class SettingsKeybindsSection: SettingsSection {
     }
 
     private func cancelCapture() {
-        guard let row = capturingRow else { hideHint(); return }
+        guard let row = capturingRow else {
+            hideHint()
+            return
+        }
         endCapture(row)
         refreshRows()
     }

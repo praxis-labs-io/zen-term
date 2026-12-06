@@ -42,7 +42,10 @@ enum Motion {
     static func springScaleFade(_ view: NSView, appearing: Bool, completion: (() -> Void)? = nil) {
         view.wantsLayer = true
         view.layoutSubtreeIfNeeded()
-        guard let layer = view.layer else { completion?(); return }
+        guard let layer = view.layer else {
+            completion?()
+            return
+        }
 
         let shownTransform = CATransform3DIdentity
         let hiddenTransform = centeredScale(entranceScale, in: layer.bounds)

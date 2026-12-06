@@ -432,7 +432,10 @@ final class TabController: NSObject {
             recipe: recipeTab.map { LayoutDocument.Recipe(tab: $0, mainPane: paneCanvas.mainPaneIndex) })
     }
     func split(_ axis: SplitAxis) {
-        if isZoomed { toastZoomBlocked("split"); return }
+        if isZoomed {
+            toastZoomBlocked("split")
+            return
+        }
         paneCanvas.split(axis)
     }
     func split(pane token: Int, axis: SplitAxis, command: PaneProgram?, cwd: URL?) -> PaneSplitResult {
@@ -787,10 +790,16 @@ final class TabController: NSObject {
 
     func toggleZoom() {
         guard !isToolFloatOpen() else { return }
-        if isZoomed { exitZoom(); return }
+        if isZoomed {
+            exitZoom()
+            return
+        }
         switch focusedPanel {
         case .pane:
-            guard paneCanvas.canEnterFocusMode else { toastFocusModeUnavailable(); return }
+            guard paneCanvas.canEnterFocusMode else {
+                toastFocusModeUnavailable()
+                return
+            }
             zoomedPanel = .pane
             relayoutPanels()
             view.layoutSubtreeIfNeeded()
@@ -840,7 +849,10 @@ final class TabController: NSObject {
     }
 
     @discardableResult func exitZoomIfNeeded(animated: Bool = true) -> Bool {
-        if isZoomed { exitZoom(animated: animated); return true }
+        if isZoomed {
+            exitZoom(animated: animated)
+            return true
+        }
         return false
     }
 
@@ -901,10 +913,18 @@ final class TabController: NSObject {
         let action: KeyInterceptor.ReservedChord
         let word: String
         switch direction {
-        case .left: action = .navLeft; word = "left"
-        case .right: action = .navRight; word = "right"
-        case .up: action = .navUp; word = "up"
-        case .down: action = .navDown; word = "down"
+        case .left:
+            action = .navLeft
+            word = "left"
+        case .right:
+            action = .navRight
+            word = "right"
+        case .up:
+            action = .navUp
+            word = "up"
+        case .down:
+            action = .navDown
+            word = "down"
         }
         return ToastContent(
             variant: .info,
@@ -950,7 +970,10 @@ final class TabController: NSObject {
     }
 
     func cyclePane(_ delta: Int) {
-        if isZoomed { toastZoomBlocked("cycle"); return }
+        if isZoomed {
+            toastZoomBlocked("cycle")
+            return
+        }
         var order = paneCanvas.orderedLeafIDs
         if isBottomOpen { order.append(Self.bottomDrawerID) }
         if isRightOpen { order.append(Self.rightDrawerID) }
@@ -1000,7 +1023,10 @@ final class TabController: NSObject {
     }
 
     func resize(_ direction: Direction) {
-        if isZoomed { toastZoomBlocked("resize"); return }
+        if isZoomed {
+            toastZoomBlocked("resize")
+            return
+        }
         switch focusedPanel {
         case .pane:
             paneCanvas.resize(direction)
@@ -1010,7 +1036,9 @@ final class TabController: NSObject {
             case .up: bottomDrawerRatio = nudgedDrawerRatio(bottomDrawerRatio, by: Self.drawerResizeStep, along: axis)
             case .down:
                 bottomDrawerRatio = nudgedDrawerRatio(bottomDrawerRatio, by: -Self.drawerResizeStep, along: axis)
-            case .left, .right: NSSound.beep(); return
+            case .left, .right:
+                NSSound.beep()
+                return
             }
             relayoutPanels()
         case .rightDrawer:
@@ -1018,7 +1046,9 @@ final class TabController: NSObject {
             switch direction {
             case .left: rightDrawerRatio = nudgedDrawerRatio(rightDrawerRatio, by: Self.drawerResizeStep, along: axis)
             case .right: rightDrawerRatio = nudgedDrawerRatio(rightDrawerRatio, by: -Self.drawerResizeStep, along: axis)
-            case .up, .down: NSSound.beep(); return
+            case .up, .down:
+                NSSound.beep()
+                return
             }
             relayoutPanels()
         }
@@ -1095,17 +1125,17 @@ final class TabController: NSObject {
     ) {
         Motion.drawerSlide(
             panel: panel, opening: opening, parkOffset: parkOffset, animate: animate, in: content,
-            beforeSlide: { [weak self] in self?.beginDrawerSlide() }
-        ) { [weak self] in
-            guard let self else { return }
-            let isLastSlide = self.activeDrawerSlides <= 1
-            if isCurrent() {
-                if !opening { self.setAttached(panel, false) }
-                panel.layer?.transform = CATransform3DIdentity
-                if isLastSlide { self.relayoutPanels() }
-            }
-            self.endDrawerSlide()
-        }
+            beforeSlide: { [weak self] in self?.beginDrawerSlide() },
+            completion: { [weak self] in
+                guard let self else { return }
+                let isLastSlide = self.activeDrawerSlides <= 1
+                if isCurrent() {
+                    if !opening { self.setAttached(panel, false) }
+                    panel.layer?.transform = CATransform3DIdentity
+                    if isLastSlide { self.relayoutPanels() }
+                }
+                self.endDrawerSlide()
+            })
     }
 
     private func animateBottomDrawer(opening: Bool) {

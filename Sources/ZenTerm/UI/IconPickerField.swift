@@ -118,7 +118,10 @@ final class IconPickerField: NSView, ThemeReapplying {
     }
 
     override var acceptsFirstResponder: Bool { true }
-    override func becomeFirstResponder() -> Bool { isFocusedStop = true; return true }
+    override func becomeFirstResponder() -> Bool {
+        isFocusedStop = true
+        return true
+    }
     override func resignFirstResponder() -> Bool {
         isFocusedStop = false
         closePopover()

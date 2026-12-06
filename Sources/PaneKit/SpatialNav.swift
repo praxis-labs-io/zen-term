@@ -28,10 +28,18 @@ public func nearestLeaf(from: PaneID, frames: [PaneID: CGRect], direction: Direc
         let primary: CGFloat
         let perp: CGFloat
         switch direction {
-        case .left: primary = -dx; perp = abs(dy)
-        case .right: primary = dx; perp = abs(dy)
-        case .up: primary = -dy; perp = abs(dx)
-        case .down: primary = dy; perp = abs(dx)
+        case .left:
+            primary = -dx
+            perp = abs(dy)
+        case .right:
+            primary = dx
+            perp = abs(dy)
+        case .up:
+            primary = -dy
+            perp = abs(dx)
+        case .down:
+            primary = dy
+            perp = abs(dx)
         }
         let score = primary + perp * 2
         if let current = best {

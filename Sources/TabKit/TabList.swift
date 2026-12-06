@@ -37,7 +37,10 @@ public struct TabList {
     public mutating func close(_ id: TabID) -> Bool {
         guard let idx = order.firstIndex(of: id) else { return true }
         order.remove(at: idx)
-        if order.isEmpty { activeIndex = 0; return false }
+        if order.isEmpty {
+            activeIndex = 0
+            return false
+        }
         if idx < activeIndex {
             activeIndex -= 1
         } else if idx == activeIndex {
