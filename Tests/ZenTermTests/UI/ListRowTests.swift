@@ -67,7 +67,7 @@ final class ListRowTests: WindowTestCase {
         field.setBranches(["feature/zen-454", "feature/zen-481"], notes: [:])
         field.box.setText("zen")
         field.box.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field.field))
-        field.box.control(field.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
+        _ = field.box.control(field.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
 
         let shown = rows(in: window.contentView)
         XCTAssertEqual(shown.map(\.title), ["feature/zen-454", "feature/zen-481"])
@@ -90,7 +90,7 @@ final class ListRowTests: WindowTestCase {
         field.box.setText("zen")
         field.box.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field.field))
         func arrow(_ selector: Selector) {
-            field.box.control(field.field, textView: NSTextView(), doCommandBy: selector)
+            _ = field.box.control(field.field, textView: NSTextView(), doCommandBy: selector)
         }
 
         arrow(#selector(NSResponder.moveUp(_:)))

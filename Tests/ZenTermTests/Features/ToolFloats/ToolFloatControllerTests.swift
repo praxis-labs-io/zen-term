@@ -114,7 +114,7 @@ final class ToolFloatControllerTests: WindowTestCase {
 
     func test_ephemeralFloat_terminatesOnDismiss() throws {
         let dir = try makeDir("plain", git: false)
-        let (floats, spawned, setCWD) = makeFloats(cwd: dir)
+        let (floats, spawned, _) = makeFloats(cwd: dir)
         let float = spec("yazi", persist: .ephemeral)
 
         floats.toggle(float)
@@ -130,7 +130,7 @@ final class ToolFloatControllerTests: WindowTestCase {
 
     func test_dirFloat_survivesDismiss_andReusesSurfaceOnReopen() throws {
         let repo = try makeDir("repo", git: true)
-        let (floats, spawned, setCWD) = makeFloats(cwd: repo)
+        let (floats, spawned, _) = makeFloats(cwd: repo)
         let float = spec("lazygit", persist: .directory)
 
         floats.toggle(float)
@@ -201,7 +201,7 @@ final class ToolFloatControllerTests: WindowTestCase {
 
     func test_persistentFloat_terminatedOnShutdown() throws {
         let dir = try makeDir("plain", git: false)
-        let (floats, spawned, setCWD) = makeFloats(cwd: dir)
+        let (floats, spawned, _) = makeFloats(cwd: dir)
 
         floats.toggle(spec("btop", persist: .directory))
         let surface = floatSurfaces(spawned(), command: "btop")[0]
@@ -214,7 +214,7 @@ final class ToolFloatControllerTests: WindowTestCase {
 
     func test_persistentFloat_processExit_clearsRegistry_soNextOpenSpawnsFresh() throws {
         let dir = try makeDir("plain", git: false)
-        let (floats, spawned, setCWD) = makeFloats(cwd: dir)
+        let (floats, spawned, _) = makeFloats(cwd: dir)
         let float = spec("lazygit", persist: .directory)
 
         floats.toggle(float)
@@ -229,7 +229,7 @@ final class ToolFloatControllerTests: WindowTestCase {
 
     func test_hiddenPersistentFloat_processExit_clearsRegistry() throws {
         let dir = try makeDir("plain", git: false)
-        let (floats, spawned, setCWD) = makeFloats(cwd: dir)
+        let (floats, spawned, _) = makeFloats(cwd: dir)
         let float = spec("lazygit", persist: .directory)
 
         floats.toggle(float)
@@ -244,7 +244,7 @@ final class ToolFloatControllerTests: WindowTestCase {
     func test_persistentFloat_reopenBeforeDismissAnimationCompletes_rehostsView_dropsOldCard() throws {
         Motion.isReduceMotionEnabled = { false }
         let dir = try makeDir("plain", git: false)
-        let (floats, spawned, setCWD) = makeFloats(cwd: dir)
+        let (floats, spawned, _) = makeFloats(cwd: dir)
         let float = spec("btop", persist: .directory)
 
         floats.toggle(float)
@@ -264,7 +264,7 @@ final class ToolFloatControllerTests: WindowTestCase {
     func test_persistentFloat_dismissUnderReduceMotion_doesNotStrandTheOverlay() throws {
         Motion.isReduceMotionEnabled = { true }
         let dir = try makeDir("plain", git: false)
-        let (floats, spawned, setCWD) = makeFloats(cwd: dir)
+        let (floats, spawned, _) = makeFloats(cwd: dir)
         let float = spec("btop", persist: .directory)
 
         weak var weakOverlay: SurfaceFloatOverlay?
@@ -289,7 +289,7 @@ final class ToolFloatControllerTests: WindowTestCase {
     func test_dirField_pinsTheSpawnDirectory_ignoringTheFocusedCWD() throws {
         let paneDir = try makeDir("pane", git: false)
         let pinned = try makeDir("notes", git: false)
-        let (floats, spawned, setCWD) = makeFloats(cwd: paneDir)
+        let (floats, spawned, _) = makeFloats(cwd: paneDir)
 
         floats.toggle(spec("notes", persist: .ephemeral, dir: pinned))
 
@@ -322,7 +322,7 @@ final class ToolFloatControllerTests: WindowTestCase {
     func test_gitGuard_opensWhenPinnedDirIsARepo_evenIfPaneCWDIsNot() throws {
         let paneDir = try makeDir("plain", git: false)
         let repoDir = try makeDir("repo", git: true)
-        let (floats, spawned, setCWD) = makeFloats(cwd: paneDir)
+        let (floats, spawned, _) = makeFloats(cwd: paneDir)
         let float = spec("gitdash", persist: .ephemeral, git: true, dir: repoDir)
 
         floats.toggle(float)
@@ -335,7 +335,7 @@ final class ToolFloatControllerTests: WindowTestCase {
     func test_gitGuard_blocksWhenPinnedDirIsNotARepo_evenIfPaneCWDIs() throws {
         let repoDir = try makeDir("repo", git: true)
         let plainDir = try makeDir("plain", git: false)
-        let (floats, spawned, setCWD) = makeFloats(cwd: repoDir)
+        let (floats, spawned, _) = makeFloats(cwd: repoDir)
         let float = spec("gitdash", persist: .ephemeral, git: true, dir: plainDir)
 
         floats.toggle(float)
@@ -469,7 +469,7 @@ final class ToolFloatControllerTests: WindowTestCase {
 
     func test_pruneToolFloats_terminatesADeletedHiddenFloat_andKeepsSurvivors() throws {
         let dir = try makeDir("plain", git: false)
-        let (floats, spawned, setCWD) = makeFloats(cwd: dir)
+        let (floats, spawned, _) = makeFloats(cwd: dir)
         let doomed = spec("dev", persist: .directory)
         let kept = spec("mon", persist: .directory)
 
@@ -490,7 +490,7 @@ final class ToolFloatControllerTests: WindowTestCase {
 
     func test_pruneToolFloats_closesAndTerminatesTheShownFloat_whenItWasDeleted() throws {
         let dir = try makeDir("plain", git: false)
-        let (floats, spawned, setCWD) = makeFloats(cwd: dir)
+        let (floats, spawned, _) = makeFloats(cwd: dir)
         let float = spec("dev", persist: .directory)
 
         floats.toggle(float)
@@ -504,7 +504,7 @@ final class ToolFloatControllerTests: WindowTestCase {
 
     func test_editedCommand_respawnsInsteadOfReusingTheOldProcess() throws {
         let dir = try makeDir("plain", git: false)
-        let (floats, spawned, setCWD) = makeFloats(cwd: dir)
+        let (floats, spawned, _) = makeFloats(cwd: dir)
 
         floats.toggle(spec("mon", persist: .directory, command: "btop"))
         let old = floatSurfaces(spawned(), command: "btop")[0]
@@ -520,7 +520,7 @@ final class ToolFloatControllerTests: WindowTestCase {
 
     func test_fastFloatSwitchXYX_snapsTheDisplacedCard_beforeRehostingItsView() throws {
         let dir = try makeDir("plain", git: false)
-        let (floats, spawned, setCWD) = makeFloats(cwd: dir)
+        let (floats, spawned, _) = makeFloats(cwd: dir)
         let xSpec = spec("xtool", persist: .directory)
         let ySpec = spec("ytool", persist: .directory)
 
@@ -544,7 +544,7 @@ final class ToolFloatControllerTests: WindowTestCase {
 
     func test_hasBusyToolFloat_seesAHiddenBusyFloat() throws {
         let dir = try makeDir("plain", git: false)
-        let (floats, spawned, setCWD) = makeFloats(cwd: dir)
+        let (floats, spawned, _) = makeFloats(cwd: dir)
 
         floats.toggle(spec("dev", persist: .directory))
         let surface = floatSurfaces(spawned(), command: "dev")[0]
@@ -561,7 +561,7 @@ final class ToolFloatControllerTests: WindowTestCase {
     func test_gitGuardToast_namesThePinnedDir_notTheFocusedPane() throws {
         let repo = try makeDir("repo", git: true)
         let notes = try makeDir("notes", git: false)
-        let (floats, spawned, setCWD) = makeFloats(cwd: repo)
+        let (floats, spawned, _) = makeFloats(cwd: repo)
         var toasts: [ToastContent] = []
         floats.onRequestToast = { toasts.append($0) }
 

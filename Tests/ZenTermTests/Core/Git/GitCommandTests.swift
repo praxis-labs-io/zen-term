@@ -80,10 +80,10 @@ final class GitCommandTests: XCTestCase {
 
     func test_run_doesNotDeadlockOnACommandThatFloodsStderr() throws {
         let repo = try XCTUnwrap(dir)
-        try GitCommand.run(["init", "--initial-branch=main"], in: repo).get()
-        try GitCommand.run(["config", "user.email", "test@example.com"], in: repo).get()
-        try GitCommand.run(["config", "user.name", "Test"], in: repo).get()
-        try GitCommand.run(["config", "core.autocrlf", "true"], in: repo).get()
+        _ = try GitCommand.run(["init", "--initial-branch=main"], in: repo).get()
+        _ = try GitCommand.run(["config", "user.email", "test@example.com"], in: repo).get()
+        _ = try GitCommand.run(["config", "user.name", "Test"], in: repo).get()
+        _ = try GitCommand.run(["config", "core.autocrlf", "true"], in: repo).get()
         for index in 0..<1500 {
             try "line one\nline two\nline three\n".write(
                 to: repo.appendingPathComponent("f\(index).txt"), atomically: true, encoding: .utf8)
