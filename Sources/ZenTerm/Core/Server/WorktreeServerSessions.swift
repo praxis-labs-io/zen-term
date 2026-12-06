@@ -1,4 +1,5 @@
 import AppLog
+import ControlProtocol
 import Darwin
 import Foundation
 import TerminalKit
@@ -71,7 +72,7 @@ enum WorktreeServerSessions {
             if let session, session.hasPrefix(SocketFlavor.buildPrefix) {
                 record(build, session: session, environment: environment)
             }
-            endOrphaned(stoppingWith: executable, environment: environment, running: runningExecutables())
+            endOrphaned(stoppingWith: executable, environment: environment, instances: ControlEndpoint.directory)
         }
     }
 
@@ -85,7 +86,7 @@ enum WorktreeServerSessions {
     }
 
     // A worktree another tool removed leaves its build's session running, with no binary left to stop it.
-    static func endOrphaned(stoppingWith executable: URL, environment: [String: String], running: Set<String>) {
+    static func endOrphaned(stoppingWith executable: URL, environment: [String: String], instances: URL) {
         guard FileManager.default.isExecutableFile(atPath: executable.path) else { return }
         let sessions = ServerIdentity.stateFolder(of: SocketFlavor.buildPrefix, environment: environment)
             .deletingLastPathComponent()
@@ -94,7 +95,9 @@ enum WorktreeServerSessions {
             let record = sessions.appendingPathComponent(name).appendingPathComponent(buildRecordName)
             guard let path = try? String(contentsOf: record, encoding: .utf8) else { continue }
             let build = URL(fileURLWithPath: path)
-            guard flavor(of: build) == name, !running.contains(build.path), isGone(build) else { continue }
+            guard flavor(of: build) == name, isGone(build),
+                !FlavorInstances.isHeld(path: FlavorInstances.lockPath(of: name, in: instances))
+            else { continue }
             Log.info("ending server session \(name), whose build is gone", category: .server)
             end(build, stoppingWith: executable, environment: environment)
         }
@@ -117,9 +120,11 @@ enum WorktreeServerSessions {
 
     // A clean leaves the worktree, and the next build of it reattaches to the session, so only a gone worktree counts.
     private static func isGone(_ build: URL) -> Bool {
-        guard !FileManager.default.fileExists(atPath: build.path) else { return false }
-        return worktreeIsGone(build: build, bundleURL: build.deletingLastPathComponent())
-            || ServerIdentity.worktree(bundleURL: build.deletingLastPathComponent(), executable: build) == nil
+        let root =
+            ServerIdentity.worktree(bundleURL: build.deletingLastPathComponent(), executable: build)
+            ?? build.deletingLastPathComponent()
+        return WorktreeStore.isOnAPresentVolume(root) && !FileManager.default.fileExists(atPath: build.path)
+            && !FileManager.default.fileExists(atPath: root.path)
     }
 
     static let buildRecordName = "zenterm-build"

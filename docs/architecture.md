@@ -1276,8 +1276,9 @@ terminals, never the protocol.
 - **Every launch ends the sessions of builds whose worktree another tool removed.** A build
   with a session writes its binary's path to `zenterm-build` in that session's state folder.
   At launch, off main, any instance stops each `build-*` session whose recorded binary and
-  worktree are both gone and no running process holds, through its own `zenterm-server`, and
-  removes the state folder. A session with no record, or a record whose path does not hash to
+  worktree are both gone, through its own `zenterm-server`, and removes the state folder. A
+  worktree on an absent `/Volumes` disk is not gone, and a session whose `FlavorInstances`
+  lock a running build holds is skipped, since `proc_pidpath` loses a deleted binary. A session with no record, or a record whose path does not hash to
   the session's name, is left alone.
 - **A terminal is kept unless its program's end closes its pane.** `TerminalServer.request`
   runs each terminal with `keep`, except one whose config clears `restartsWhenLost`, which

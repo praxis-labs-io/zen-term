@@ -60,7 +60,11 @@ final class LaunchSweepTests {
         let running = root.scratch.appendingPathComponent("running/.build/arm64-apple-macosx/debug/ZenTerm")
         let unrecorded = root.scratch.appendingPathComponent("unrecorded/.build/arm64-apple-macosx/debug/ZenTerm")
         let gone = root.scratch.appendingPathComponent("gone/.build/arm64-apple-macosx/debug/ZenTerm")
-        for build in [built, running, gone] {
+        let unmounted = URL(fileURLWithPath: "/Volumes/zenterm-absent-\(UUID().uuidString)/wt/.build/debug/ZenTerm")
+        let loose = root.scratch.appendingPathComponent("loose/ZenTerm")
+        try FileManager.default.createDirectory(
+            at: loose.deletingLastPathComponent(), withIntermediateDirectories: true)
+        for build in [built, running, gone, unmounted, loose] {
             WorktreeServerSessions.record(
                 build, session: WorktreeServerSessions.flavor(of: build), environment: environment)
         }
@@ -72,11 +76,19 @@ final class LaunchSweepTests {
         }
         try FileManager.default.createDirectory(at: unrecordedState, withIntermediateDirectories: true)
 
-        await sweep(running: [running.resolvingSymlinksInPath().path])
+        let instances = root.scratch.appendingPathComponent("instances")
+        try FileManager.default.createDirectory(at: instances, withIntermediateDirectories: true)
+        let held = FlavorInstances(
+            path: FlavorInstances.lockPath(of: WorktreeServerSessions.flavor(of: running), in: instances))
+        try #require(held != nil)
+
+        await sweep(instances: instances)
+        withExtendedLifetime(held) {}
 
         let left = [
             "default", "dev-app", mislabeled, WorktreeServerSessions.flavor(of: built),
             WorktreeServerSessions.flavor(of: running), unrecordedState.lastPathComponent,
+            WorktreeServerSessions.flavor(of: unmounted), WorktreeServerSessions.flavor(of: loose),
         ]
         for session in left {
             #expect(FileManager.default.fileExists(atPath: state(of: session).path), "the sweep removed \(session)")
@@ -90,11 +102,12 @@ final class LaunchSweepTests {
         ServerIdentity.stateFolder(of: session, environment: environment)
     }
 
-    private func sweep(running: Set<String> = []) async {
+    private func sweep(instances: URL? = nil) async {
         let environment = environment
+        let instances = instances ?? root.scratch.appendingPathComponent("instances")
         await Task.detached {
             WorktreeServerSessions.endOrphaned(
-                stoppingWith: TestServerRoot.executable, environment: environment, running: running)
+                stoppingWith: TestServerRoot.executable, environment: environment, instances: instances)
         }.value
     }
 
