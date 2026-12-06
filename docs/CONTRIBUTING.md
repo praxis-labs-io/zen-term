@@ -42,7 +42,9 @@ Instruments; everything else is the terminal.
 
 ## The gate
 
-`bin/check` is the whole thing, and it runs the same steps CI does.
+`bin/check` is the whole thing, and it runs the same steps CI does. CI runs its tests
+through `bin/ci-test`, which also samples and stops a test that prints nothing for 3
+minutes.
 
 | Command | Does |
 | --- | --- |
