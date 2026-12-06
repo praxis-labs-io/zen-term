@@ -1,0 +1,212 @@
+[
+ {
+  "text": "",
+  "violation": {
+   "location": {
+    "file": "Sources/PaneKit/PaneTreeOps.swift",
+    "line": 1
+   },
+   "reason": "File name should match a type or extension declared in the file (if any)",
+   "ruleDescription": "File name should match a type or extension declared in the file (if any)",
+   "ruleIdentifier": "file_name",
+   "ruleName": "File Name",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "",
+  "violation": {
+   "location": {
+    "file": "Sources/PaneKit/SpatialNav.swift",
+    "line": 1
+   },
+   "reason": "File name should match a type or extension declared in the file (if any)",
+   "ruleDescription": "File name should match a type or extension declared in the file (if any)",
+   "ruleIdentifier": "file_name",
+   "ruleName": "File Name",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "",
+  "violation": {
+   "location": {
+    "file": "Sources/TerminalKit/GhosttyHostViewAccessibility.swift",
+    "line": 1
+   },
+   "reason": "File name should match a type or extension declared in the file (if any)",
+   "ruleDescription": "File name should match a type or extension declared in the file (if any)",
+   "ruleIdentifier": "file_name",
+   "ruleName": "File Name",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "",
+  "violation": {
+   "location": {
+    "file": "Sources/TerminalKit/GhosttyHostViewIME.swift",
+    "line": 1
+   },
+   "reason": "File name should match a type or extension declared in the file (if any)",
+   "ruleDescription": "File name should match a type or extension declared in the file (if any)",
+   "ruleIdentifier": "file_name",
+   "ruleName": "File Name",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "",
+  "violation": {
+   "location": {
+    "file": "Sources/ZenTerm/Core/Keyboard/Keybinds.swift",
+    "line": 1
+   },
+   "reason": "File name should match a type or extension declared in the file (if any)",
+   "ruleDescription": "File name should match a type or extension declared in the file (if any)",
+   "ruleIdentifier": "file_name",
+   "ruleName": "File Name",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "",
+  "violation": {
+   "location": {
+    "file": "Sources/ZenTerm/Features/Worktrees/WorktreeRemovalRollup+ListRow.swift",
+    "line": 1
+   },
+   "reason": "File name should match a type or extension declared in the file (if any)",
+   "ruleDescription": "File name should match a type or extension declared in the file (if any)",
+   "ruleIdentifier": "file_name",
+   "ruleName": "File Name",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "",
+  "violation": {
+   "location": {
+    "file": "Sources/ZenTerm/UI/ModalCard.swift",
+    "line": 1
+   },
+   "reason": "File name should match a type or extension declared in the file (if any)",
+   "ruleDescription": "File name should match a type or extension declared in the file (if any)",
+   "ruleIdentifier": "file_name",
+   "ruleName": "File Name",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "",
+  "violation": {
+   "location": {
+    "file": "Tests/TerminalKitTests/SettledColumns.swift",
+    "line": 1
+   },
+   "reason": "File name should match a type or extension declared in the file (if any)",
+   "ruleDescription": "File name should match a type or extension declared in the file (if any)",
+   "ruleIdentifier": "file_name",
+   "ruleName": "File Name",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "",
+  "violation": {
+   "location": {
+    "file": "Tests/ZenTermTests/Features/KeepAwake/KeepAwakeFakes.swift",
+    "line": 1
+   },
+   "reason": "File name should match a type or extension declared in the file (if any)",
+   "ruleDescription": "File name should match a type or extension declared in the file (if any)",
+   "ruleIdentifier": "file_name",
+   "ruleName": "File Name",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "",
+  "violation": {
+   "location": {
+    "file": "Tests/ZenTermTests/TestSupport/ConstraintConflictProbe.swift",
+    "line": 1
+   },
+   "reason": "File name should match a type or extension declared in the file (if any)",
+   "ruleDescription": "File name should match a type or extension declared in the file (if any)",
+   "ruleIdentifier": "file_name",
+   "ruleName": "File Name",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "",
+  "violation": {
+   "location": {
+    "file": "Tests/ZenTermTests/TestSupport/SendKey.swift",
+    "line": 1
+   },
+   "reason": "File name should match a type or extension declared in the file (if any)",
+   "ruleDescription": "File name should match a type or extension declared in the file (if any)",
+   "ruleIdentifier": "file_name",
+   "ruleName": "File Name",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "",
+  "violation": {
+   "location": {
+    "file": "Tests/ZenTermTests/TestSupport/SettledColumns.swift",
+    "line": 1
+   },
+   "reason": "File name should match a type or extension declared in the file (if any)",
+   "ruleDescription": "File name should match a type or extension declared in the file (if any)",
+   "ruleIdentifier": "file_name",
+   "ruleName": "File Name",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "",
+  "violation": {
+   "location": {
+    "file": "Tests/ZenTermTests/TestSupport/TempDir.swift",
+    "line": 1
+   },
+   "reason": "File name should match a type or extension declared in the file (if any)",
+   "ruleDescription": "File name should match a type or extension declared in the file (if any)",
+   "ruleIdentifier": "file_name",
+   "ruleName": "File Name",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "",
+  "violation": {
+   "location": {
+    "file": "Tests/ZenTermTests/TestSupport/WaitUntil.swift",
+    "line": 1
+   },
+   "reason": "File name should match a type or extension declared in the file (if any)",
+   "ruleDescription": "File name should match a type or extension declared in the file (if any)",
+   "ruleIdentifier": "file_name",
+   "ruleName": "File Name",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "",
+  "violation": {
+   "location": {
+    "file": "Tests/zenTests/ZenParsingExitCode.swift",
+    "line": 1
+   },
+   "reason": "File name should match a type or extension declared in the file (if any)",
+   "ruleDescription": "File name should match a type or extension declared in the file (if any)",
+   "ruleIdentifier": "file_name",
+   "ruleName": "File Name",
+   "severity": "error"
+  }
+ }
+]

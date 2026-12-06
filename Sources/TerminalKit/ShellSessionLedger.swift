@@ -15,10 +15,10 @@ final class ShellSessionLedger {
 
     private init() {}
 
-    var count: Int {
+    var isEmpty: Bool {
         lock.lock()
         defer { lock.unlock() }
-        return known.count
+        return known.isEmpty
     }
 
     func record(_ sessions: Set<pid_t>) {

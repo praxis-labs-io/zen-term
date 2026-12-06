@@ -1,0 +1,92 @@
+[
+ {
+  "text": "                let values = keys.map { environment[$0]! }",
+  "violation": {
+   "location": {
+    "character": 56,
+    "file": "Sources/TerminalKit/GhosttySurface.swift",
+    "line": 214
+   },
+   "reason": "Force unwrapping should be avoided",
+   "ruleDescription": "Force unwrapping should be avoided",
+   "ruleIdentifier": "force_unwrapping",
+   "ruleName": "Force Unwrapping",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        let content = window.contentView!",
+  "violation": {
+   "location": {
+    "character": 41,
+    "file": "Sources/ZenTerm/App/WindowController.swift",
+    "line": 696
+   },
+   "reason": "Force unwrapping should be avoided",
+   "ruleDescription": "Force unwrapping should be avoided",
+   "ruleIdentifier": "force_unwrapping",
+   "ruleName": "Force Unwrapping",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "    private static let upArrow = String(UnicodeScalar(NSUpArrowFunctionKey)!)",
+  "violation": {
+   "location": {
+    "character": 76,
+    "file": "Sources/ZenTerm/Features/TerminalModes/ScrollKeymap.swift",
+    "line": 147
+   },
+   "reason": "Force unwrapping should be avoided",
+   "ruleDescription": "Force unwrapping should be avoided",
+   "ruleIdentifier": "force_unwrapping",
+   "ruleName": "Force Unwrapping",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "    private static let downArrow = String(UnicodeScalar(NSDownArrowFunctionKey)!)",
+  "violation": {
+   "location": {
+    "character": 80,
+    "file": "Sources/ZenTerm/Features/TerminalModes/ScrollKeymap.swift",
+    "line": 148
+   },
+   "reason": "Force unwrapping should be avoided",
+   "ruleDescription": "Force unwrapping should be avoided",
+   "ruleIdentifier": "force_unwrapping",
+   "ruleName": "Force Unwrapping",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "    private static let leftArrow = String(UnicodeScalar(NSLeftArrowFunctionKey)!)",
+  "violation": {
+   "location": {
+    "character": 80,
+    "file": "Sources/ZenTerm/Features/TerminalModes/ScrollKeymap.swift",
+    "line": 149
+   },
+   "reason": "Force unwrapping should be avoided",
+   "ruleDescription": "Force unwrapping should be avoided",
+   "ruleIdentifier": "force_unwrapping",
+   "ruleName": "Force Unwrapping",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "    private static let rightArrow = String(UnicodeScalar(NSRightArrowFunctionKey)!)",
+  "violation": {
+   "location": {
+    "character": 82,
+    "file": "Sources/ZenTerm/Features/TerminalModes/ScrollKeymap.swift",
+    "line": 150
+   },
+   "reason": "Force unwrapping should be avoided",
+   "ruleDescription": "Force unwrapping should be avoided",
+   "ruleIdentifier": "force_unwrapping",
+   "ruleName": "Force Unwrapping",
+   "severity": "error"
+  }
+ }
+]

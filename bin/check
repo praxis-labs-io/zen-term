@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The full local gate, the same steps as CI: lint, then build and test. Run before shipping.
+# The full local gate, the same steps as CI: lint and its own test, then build and test. Run before shipping.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -20,6 +20,7 @@ mkdir -p .build 2>/dev/null && touch .build/.metadata_never_index 2>/dev/null ||
 [[ -n "$(git config --get core.hooksPath 2>/dev/null)" ]] || git config core.hooksPath .githooks 2>/dev/null || true
 
 bin/lint
+bin/test-lint
 
 # Harmless linker noise from libghostty-internal.a — filtered out so real output stands out.
 # `-Xlinker -w` doesn't suppress these on the current linker.

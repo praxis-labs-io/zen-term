@@ -125,6 +125,7 @@ public struct ServerEndpoint: Sendable, Equatable {
         DispatchQueue.global().async(group: reading) { detail = failed.fileHandleForReading.readDataToEndOfFile() }
         let output = printed.fileHandleForReading.readDataToEndOfFile()
         reading.wait()
+        // swiftlint:disable:next wait_until_exit - blocks by contract: both pipes are at EOF, and callers run off main
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
             let text = String(decoding: detail, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)

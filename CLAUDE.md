@@ -54,7 +54,13 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   test. `bin/lint` is the only place the lint commands live: `swift format lint
   --strict` and `swiftlint --strict` (the version `mise.lint.toml` pins) over `Sources`
   and `Tests`, or the files named. `bin/lint --fix` auto-applies fixes. The
-  pre-commit hook in `.githooks` runs it on staged Swift files. A whole-tree run also
+  pre-commit hook in `.githooks` runs it on staged Swift files. Every SwiftLint rule is an
+  error, and its message says why. `.swiftlint/baseline/<rule>.json` holds the violations
+  older than its rule, and nothing adds an entry: fix a new violation, or disable it at its
+  line with a one-line why. An entry the tree no longer violates fails too
+  (`bin/lint --prune <rule>`), and `bin/lint --move <old> <new>` keeps a moved file's
+  entries. A whole-tree run greps `docs/` and `README.md` for the copy rules. `bin/check`
+  also runs `bin/test-lint`, the baseline handling's test. A whole-tree run also
   fails a branch that makes a type listed in `bin/oversized-types.txt` longer than on its
   merge base with `origin/main`: move code out of the type first. It also fails a listed
   type that has dropped to the file's threshold: delete its line. Xcode 27.0 is the
@@ -81,7 +87,7 @@ screen goes in the runbook.
 - **The event has to be real too.** AppKit puts `.function` and `.numericPad` on
   every arrow `keyDown`, so a synthesized `modifierFlags: .option` is a keystroke
   macOS never sends. Match modifiers against the reservable set (`[.command,
-.shift, .option, .control]`), never `.deviceIndependentFlagsMask`.
+.shift, .option, .control]`).
 - **Prove a new test can fail.** Reinstate the bug and watch it go red. A test
   written against working code can assert the wrong thing and pass for the wrong
   reason.
@@ -106,21 +112,20 @@ view-level test covers that.
 - `Sources/ZenTerm/` is the chrome. It depends on no backend (`TerminalKit`, `PaneKit`,
   `TabKit`, `AppLog`, Sparkle) and must never `import GhosttyKit`. `TerminalKit` imports it with `internal import`, so no
   public `TerminalKit` API can expose a ghostty type. The package graph does not stop another
-  target from importing it.
+  target from importing it; the `ghostty_below_seam` lint rule does.
 - Anything only one backend can do stays **below** the seam. The protocol grows only
   to hold what the chrome needs from _any_ terminal.
 
 ## Swift conventions
 
-- PascalCase types; one primary type per file; filename matches the type.
+- One primary type per file.
 - Public API in `TerminalKit` is `public`. Prefer `struct` / `final class` / `type`.
-- No force-unwrap except documented AppKit (`contentView!`).
-- **Never block the main thread.** No synchronous subprocess (`waitUntilExit`),
-  filesystem walk, or blocking I/O on the main queue. The chrome _is_ the product,
+- **Never block the main thread.** No synchronous subprocess, filesystem walk, or
+  blocking I/O on the main queue. The chrome _is_ the product,
   and a stalled main thread is a beachball. Work off-main, hop back to main
   for the UI update.
-- No `TODO`/`FIXME`/`HACK` markers. Fix what you find as part of the current
-  change. If the fix is large, flag it and ask before expanding scope.
+- Fix what you find as part of the current change. If the fix is large, flag it and
+  ask before expanding scope.
 - **Comments follow the global comment rules exactly.** Only three kinds:
   - a one-line file purpose, only when the file name doesn't already say it;
   - contract docs, only on names visible outside their module: `public` API in
@@ -141,13 +146,12 @@ view-level test covers that.
 (toasts, empty states, button labels, Settings captions, errors), `docs/config/*`, the
 README, and release notes (curated for the person downloading, not a git log).
 
-- **No em-dashes. Anywhere**, including inside quotes. The test is a grep, not a
-  judgment call. Titles take a colon.
-- **No hype words, no adverbs.** The app's copy currently contains zero instances
-  of "seamless", "powerful", "beautiful", or "just works". Keep it that way.
+- **`bin/lint` rejects an em dash, a hype word and "Are you sure?"** in a Swift string, `docs/`
+  and the README, and a modifier glyph before a key in a chrome string. Titles take a colon.
+- **No adverbs.**
 - **One word per concept** (pane not split, workspace not project/repo, shortcut not
   keybind, copy not carry).
-- Confirmations state the consequence and never ask "Are you sure?".
+- Confirmations state the consequence.
 - **Casing follows the macOS split.** Title Case: buttons, window, modal and toast
   titles, section headings, menu, dropdown and segment items, palette commands, hint
   labels. Sentence case: messages, field captions, tooltips, placeholders, empty states.
@@ -164,6 +168,7 @@ accent, state, type, space and shape, elevation, motion. Read it before any UI c
 Two rules never bend: the chrome never hardcodes a color (everything resolves from
 `Theme.current`, or it ignores a bring-your-own theme and washes out on a light one), and
 never a literal font, size, radius, shadow or duration (each comes from a token).
+`bin/lint` rejects the spellings of both that a regex can see.
 
 ## Designs
 

@@ -81,7 +81,7 @@ struct Chord: Hashable {
     }
 
     init?(event: NSEvent) {
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let flags = event.modifierFlags
         let key: String
         if let special = Chord.glyphForSpecialKey(event.keyCode) {
             key = special

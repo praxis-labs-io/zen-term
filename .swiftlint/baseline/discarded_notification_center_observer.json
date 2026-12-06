@@ -1,0 +1,62 @@
+[
+ {
+  "text": "        NSWorkspace.shared.notificationCenter.addObserver(",
+  "violation": {
+   "location": {
+    "character": 9,
+    "file": "Sources/ZenTerm/App/AppDelegate.swift",
+    "line": 117
+   },
+   "reason": "When registering for a notification using a block, the opaque observer that is returned should be stored so it can be removed later",
+   "ruleDescription": "When registering for a notification using a block, the opaque observer that is returned should be stored so it can be removed later",
+   "ruleIdentifier": "discarded_notification_center_observer",
+   "ruleName": "Discarded Notification Center Observer",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        NotificationCenter.default.addObserver(",
+  "violation": {
+   "location": {
+    "character": 9,
+    "file": "Sources/ZenTerm/App/AppDelegate.swift",
+    "line": 177
+   },
+   "reason": "When registering for a notification using a block, the opaque observer that is returned should be stored so it can be removed later",
+   "ruleDescription": "When registering for a notification using a block, the opaque observer that is returned should be stored so it can be removed later",
+   "ruleIdentifier": "discarded_notification_center_observer",
+   "ruleName": "Discarded Notification Center Observer",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        NotificationCenter.default.addObserver(",
+  "violation": {
+   "location": {
+    "character": 9,
+    "file": "Sources/ZenTerm/App/AppDelegate.swift",
+    "line": 183
+   },
+   "reason": "When registering for a notification using a block, the opaque observer that is returned should be stored so it can be removed later",
+   "ruleDescription": "When registering for a notification using a block, the opaque observer that is returned should be stored so it can be removed later",
+   "ruleIdentifier": "discarded_notification_center_observer",
+   "ruleName": "Discarded Notification Center Observer",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "        _ = notifications.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in",
+  "violation": {
+   "location": {
+    "character": 13,
+    "file": "Sources/ZenTerm/Features/SSH/SSHHostProbe.swift",
+    "line": 125
+   },
+   "reason": "When registering for a notification using a block, the opaque observer that is returned should be stored so it can be removed later",
+   "ruleDescription": "When registering for a notification using a block, the opaque observer that is returned should be stored so it can be removed later",
+   "ruleIdentifier": "discarded_notification_center_observer",
+   "ruleName": "Discarded Notification Center Observer",
+   "severity": "error"
+  }
+ }
+]

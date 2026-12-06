@@ -1,0 +1,32 @@
+[
+ {
+  "text": "    private var listHeight: NSLayoutConstraint!",
+  "violation": {
+   "location": {
+    "character": 29,
+    "file": "Sources/ZenTerm/Features/Palette/PaletteOverlay.swift",
+    "line": 91
+   },
+   "reason": "Implicitly unwrapped optionals should be avoided when possible",
+   "ruleDescription": "Implicitly unwrapped optionals should be avoided when possible",
+   "ruleIdentifier": "implicitly_unwrapped_optional",
+   "ruleName": "Implicitly Unwrapped Optional",
+   "severity": "error"
+  }
+ },
+ {
+  "text": "    private var iconPicker: IconPickerField!",
+  "violation": {
+   "location": {
+    "character": 29,
+    "file": "Sources/ZenTerm/Features/ToolFloats/ToolFloatFormOverlay.swift",
+    "line": 22
+   },
+   "reason": "Implicitly unwrapped optionals should be avoided when possible",
+   "ruleDescription": "Implicitly unwrapped optionals should be avoided when possible",
+   "ruleIdentifier": "implicitly_unwrapped_optional",
+   "ruleName": "Implicitly Unwrapped Optional",
+   "severity": "error"
+  }
+ }
+]

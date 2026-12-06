@@ -65,6 +65,7 @@ class SelectableRowView: ListRow, PaletteRowView {
 
 class PaletteOverlay: ModalShell, ModalOverlay {
     static let width: CGFloat = 560
+    // swiftlint:disable:next shortcut_in_copy - a stub no palette shows yet, naming a key the keymap does not hold
     static let actionsHint = HintFooter.Hint(keys: "⌘K", label: "Actions")
     private static let returnKey = "⏎"
     private static let searchInset = ChromeMetrics.Spacing.s12

@@ -192,6 +192,7 @@ final class GhosttyApp {
                     + "terminfo degraded. Re-run bin/build-ghosttykit.", category: .surface)
             return
         }
+        // swiftlint:disable:next set_env - runs before ghostty_init, when libghostty takes its copy of the environment
         setenv("GHOSTTY_RESOURCES_DIR", dir, 1)
     }
 

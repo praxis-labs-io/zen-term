@@ -12,6 +12,7 @@ enum ChipSheen {
             case .chip: [(1, 0.15), (1, 0), (0, 0), (0, 0.15)]
             case .tile: [(1, 0.14), (1, 0.05), (1, 0), (0, 0), (0, 0.05), (0, 0.14)]
             }
+        // swiftlint:disable:next hardcoded_color - the sheen is light and shade over a brand fill, the same on every theme
         return alphas.map { NSColor(white: $0.white, alpha: $0.alpha).cgColor }
     }
 

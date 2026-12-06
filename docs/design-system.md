@@ -289,14 +289,4 @@ Ask before adding a role, a token, a tier or a primitive. A new role is derived 
 
 ## Enforcement
 
-`bin/lint` runs `swiftlint --strict`, which fails on:
-
-| Rule | Rejects |
-|---|---|
-| `untokened_font` | `systemFont(ofSize:)` outside `ChromeType` |
-| `untokened_icon_size` | A literal symbol point size |
-| `untokened_radius` | A literal radius, border width or line width |
-| `untokened_spacing`, `untokened_spacing_constant` | A literal spacing, inset, padding, gap or height |
-| `unfaded_scroll_view` | `NSScrollView(`: scroll areas use `FadingScrollView` |
-
-Color, shadow and motion have no lint; review holds them.
+`.swiftlint.yml` holds the rules `bin/lint` enforces. Each message says why.
