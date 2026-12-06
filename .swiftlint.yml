@@ -215,7 +215,7 @@ custom_rules:
   real_time_wait_in_tests:
     name: "Real-time wait in a test"
     included: "Tests/.*\\.swift"
-    regex: "\\bThread\\.sleep\\(|\\busleep\\(|(?<![\\w.])sleep\\("
+    regex: "\\bThread\\.sleep\\(|\\busleep\\(|(?<![\\w.])(?<!func )sleep\\("
     match_kinds: [identifier]
     message: "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam."
     severity: error

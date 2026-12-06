@@ -53,7 +53,7 @@ def relative(path, root):
 
 
 def covers(target, file):
-    return file == target or file.startswith(target + "/")
+    return target == "." or file == target or file.startswith(target + "/")
 
 
 def merge(out, root, targets):

@@ -42,6 +42,7 @@ entry_count() { [[ "$(grep -o '"ruleIdentifier"' "$entries" | wc -l | tr -d ' ')
 echo "▸ bin/lint baseline"
 check "the baseline holds both existing violations" entry_count 2
 check "a baselined violation passes" lint_passes
+check "a baselined violation passes when the target is the repo root" bin/lint .
 
 printf 'let fog = color.withAlphaComponent(0.1)\n' >>"$old"
 check "a new violation fails" lint_fails_with "(raw_alpha)"
