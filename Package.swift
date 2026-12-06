@@ -4,7 +4,7 @@ import PackageDescription
 // Tools 6.2 is only for `.treatAllWarnings`; no target compiles in Swift 6 language mode yet.
 let swift5 = SwiftSetting.swiftLanguageMode(.v5)
 
-// Does not escalate a call from inside a closure; only Swift 6 language mode makes that an error.
+// An isolation violation inside a Sendable closure stays a warning here; only Swift 6 language mode makes it an error.
 let warningsAsErrors: [SwiftSetting] = [
     swift5,
     .treatAllWarnings(as: .error),
