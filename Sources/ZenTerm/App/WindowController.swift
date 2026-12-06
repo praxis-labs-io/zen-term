@@ -624,8 +624,7 @@ final class WindowController: NSObject {
 
                 if change.contains(.theme) || change.contains(.chromeLayout) {
                     self.tint.layer?.backgroundColor =
-                        Theme.current.chrome.background.nsColor.withAlphaComponent(Self.backdropTintAlpha)
-                        .cgColor
+                        Theme.current.chrome.background.nsColor(alpha: Self.backdropTintAlpha).cgColor
                 }
                 if change.contains(.chromeLayout) {
                     self.window.reapplyWindowChrome()
@@ -693,7 +692,7 @@ final class WindowController: NSObject {
     }
 
     private func layoutContainer() {
-        let content = window.contentView!
+        guard let content = window.contentView else { return }
 
         let backdrop = NSVisualEffectView(frame: content.bounds)
         backdrop.material = .hudWindow
@@ -705,7 +704,7 @@ final class WindowController: NSObject {
         tint.frame = content.bounds
         tint.wantsLayer = true
         tint.layer?.backgroundColor =
-            Theme.current.chrome.background.nsColor.withAlphaComponent(Self.backdropTintAlpha).cgColor
+            Theme.current.chrome.background.nsColor(alpha: Self.backdropTintAlpha).cgColor
         tint.autoresizingMask = [.width, .height]
         content.addSubview(tint)
 

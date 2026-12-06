@@ -431,7 +431,7 @@ final class ToastPile: NSView {
         func reapplyTheme() {
             CardChrome.reapplyTheme(to: self, tier: .float)
             veil.layer?.backgroundColor =
-                Theme.current.chrome.background.nsColor.withAlphaComponent(recession).cgColor
+                Theme.current.chrome.background.nsColor(alpha: recession).cgColor
         }
     }
 }

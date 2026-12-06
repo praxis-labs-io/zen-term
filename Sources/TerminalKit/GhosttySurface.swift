@@ -211,7 +211,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
             return withOptionalCString(command) { cmd in
                 config.command = cmd
                 let keys = Array(environment.keys)
-                let values = keys.map { environment[$0]! }
+                let values = Array(environment.values)
                 return keys.withCStrings { keyPtrs in
                     values.withCStrings { valuePtrs in
                         var envVars = (0..<keys.count).map {

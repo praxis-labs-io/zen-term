@@ -144,8 +144,8 @@ enum ScrollKeymap {
 
     private static let escapeKeyCode: UInt16 = 53
     /// Arrow keys arrive as private-use scalars in `charactersIgnoringModifiers`.
-    private static let upArrow = String(UnicodeScalar(NSUpArrowFunctionKey)!)
-    private static let downArrow = String(UnicodeScalar(NSDownArrowFunctionKey)!)
-    private static let leftArrow = String(UnicodeScalar(NSLeftArrowFunctionKey)!)
-    private static let rightArrow = String(UnicodeScalar(NSRightArrowFunctionKey)!)
+    private static let upArrow = "\u{F700}"
+    private static let downArrow = "\u{F701}"
+    private static let leftArrow = "\u{F702}"
+    private static let rightArrow = "\u{F703}"
 }

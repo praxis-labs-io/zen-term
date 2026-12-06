@@ -210,7 +210,7 @@ class TabChip: ControlView, ThemeReapplying {
         let width = labelFrame.width
         let clearAt = min(max(closeSlot.minX - labelFrame.minX, 0), width)
         let opaqueAt = min(max(clearAt - Self.fadeRamp, width / 2), clearAt)
-        let opaque = Theme.current.chrome.foreground.nsColor.withAlphaComponent(1).cgColor
+        let opaque = Theme.current.chrome.foreground.nsColor.cgColor
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         fadeMask.frame = labelContainer.bounds

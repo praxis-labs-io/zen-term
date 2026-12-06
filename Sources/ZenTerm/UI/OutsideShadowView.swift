@@ -23,7 +23,7 @@ final class OutsideShadowView: NSView {
         context.addPath(path)
         context.clip(using: .evenOdd)
         context.setShadow(offset: offset, blur: blur, color: color.cgColor)
-        context.setFillColor(color.withAlphaComponent(1).cgColor)
+        context.setFillColor(gray: 0, alpha: 1)
         context.addPath(path)
         context.fillPath()
         context.restoreGState()

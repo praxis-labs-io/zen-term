@@ -88,7 +88,11 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     private let defaultEmptyText: String
     private let footer: HintFooter
     private let listVerticalInset: CGFloat = ChromeMetrics.Spacing.s8
-    private var listHeight: NSLayoutConstraint!
+    private lazy var listHeight: NSLayoutConstraint = {
+        let height = scrollView.heightAnchor.constraint(equalToConstant: Self.maxListHeight)
+        height.priority = Self.listHeightPriority
+        return height
+    }()
     private struct LaidOutRow {
         let id: AnyHashable?
         let view: PaletteRowView
@@ -147,9 +151,6 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         stack.spacing = 0
         stack.alignment = .leading
         embed(stack)
-
-        listHeight = scrollView.heightAnchor.constraint(equalToConstant: Self.maxListHeight)
-        listHeight.priority = Self.listHeightPriority
 
         NSLayoutConstraint.activate([
             searchRow.widthAnchor.constraint(equalTo: stack.widthAnchor),

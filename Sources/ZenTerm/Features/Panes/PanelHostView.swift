@@ -181,10 +181,11 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
 
     /// Translucent, the clip stops filling, or it repaints the terminal background behind a see-through surface.
     private func applyBackground() {
-        let background = (backgroundOverride ?? Theme.current.chrome.background).nsColor
+        let source = backgroundOverride ?? Theme.current.chrome.background
+        let background = source.nsColor
         let alpha = CGFloat(GeneralConfig.current.backgroundAlpha)
         let isSolid = GeneralConfig.current.terminalBehavior.isBackgroundSolid
-        let translucent = background.withAlphaComponent(alpha)
+        let translucent = source.nsColor(alpha: alpha)
         clip.layer?.backgroundColor = isSolid ? background.cgColor : (fillsContent ? translucent.cgColor : nil)
         ring.isHidden = isSolid || fillsContent
         ring.color = translucent
