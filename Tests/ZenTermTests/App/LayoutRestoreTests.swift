@@ -333,7 +333,6 @@ final class LayoutRestoreTests: WindowTestCase {
         XCTAssertFalse(fresh.window.isVisible, "the untouched fresh window stayed on screen")
     }
 
-    // One diagnostics toast and one conflict toast.
     private func seedALaunchDiagnosticAndAConflict() throws {
         ConfigLoader.defaultRootOverrideForTesting = root
         addTeardownBlock { await MainActor.run { ConfigReset.toBuiltIn() } }

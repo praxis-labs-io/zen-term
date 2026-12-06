@@ -62,8 +62,8 @@ public final class ServerConnection: @unchecked Sendable {
     /// or speaks another generation; does nothing while connected. Throws `unsupportedGeneration` for a server it
     /// still cannot speak to, and `launchFailed` when `hc connect` ends or gives no hello in `ServerLink.helloTimeout`.
     public func connect() async throws {
-        let (connected, failure) = lock.withLock { (link != nil, failure) }
-        if let failure { throw failure }
+        let (connected, stored) = lock.withLock { (link != nil, failure) }
+        if let stored { throw stored }
         if connected { return }
         await onOpens { self.restartIfSkewed() }
         do {
@@ -71,8 +71,8 @@ public final class ServerConnection: @unchecked Sendable {
         } catch let error as ServerError {
             guard case .unsupportedGeneration = error else { throw error }
             let restarted = await onOpens { self.restartForGeneration(because: error.localizedDescription) }
-            guard restarted else { throw error }
             if lock.withLock({ link != nil }) { return }
+            guard restarted else { throw error }
             _ = try install(try await openLink())
         }
     }
