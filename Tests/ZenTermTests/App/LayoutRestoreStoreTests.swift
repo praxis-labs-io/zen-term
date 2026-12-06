@@ -1,0 +1,49 @@
+import Foundation
+import TerminalKit
+import Testing
+
+@testable import ZenTerm
+
+struct LayoutRestoreStoreTests {
+    private typealias Doc = LayoutDocument
+
+    private func at(_ address: String) -> Doc.Terminal { Doc.Terminal(cwd: "/", terminal: address, pane: 4) }
+
+    private func document(core: String?) -> Doc {
+        let tab = Doc.Tab(
+            key: UUID(), name: nil,
+            panes: .split(axis: .vertical, ratio: 0.5, a: .leaf(at("t1")), b: .leaf(at("t2"))),
+            drawers: Doc.Drawers(bottom: at("t3"), right: nil), floats: [])
+        let workspace = Doc.Workspace(
+            key: UUID(), folder: "/", host: nil, configured: false, name: nil, pinnedName: nil, worktree: nil,
+            tabs: [tab])
+        return Doc(workspaces: [workspace], core: core)
+    }
+
+    private func running(_ address: String) -> [LiveTerminal] {
+        [LiveTerminal(address: address, cwd: "/", labels: [:])]
+    }
+
+    @Test func aLayoutFromAnotherStoreStartsEveryPaneFresh() throws {
+        let restore = LayoutRestore(
+            document: document(core: "old"), live: running("t1"), endedForGood: ["t2"], core: "new", views: [],
+            configs: [], repoRoot: { _ in nil })
+
+        let tab = try #require(restore.windows.first?.workspaces.first?.layout.tabs.first)
+        guard case .split(_, _, .leaf(let a), .leaf(let b)) = tab.panes else {
+            Issue.record("a pane closed: \(tab.panes)")
+            return
+        }
+        #expect([a, b, tab.drawers.bottom].map { $0?.terminal } == [nil, nil, nil])
+        #expect([a, b].map(\.pane) == [nil, nil], "a fresh pane took the other store's token")
+        #expect(restore.orphans.map(\.terminal.terminal) == ["t1"], "the new store's terminal is not that pane's")
+    }
+
+    @Test func onlyTheSameStoresUnlistedAddressesAreChecked() {
+        let listed = RelaunchTerminals(live: running("t1"), endedForGood: ["t2"], core: "same")
+
+        #expect(LayoutRestore.unlisted(in: document(core: "same"), listed) == ["t3"])
+        #expect(LayoutRestore.unlisted(in: document(core: nil), listed) == ["t3"])
+        #expect(LayoutRestore.unlisted(in: document(core: "old"), listed).isEmpty)
+    }
+}

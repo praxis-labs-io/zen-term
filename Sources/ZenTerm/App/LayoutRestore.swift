@@ -35,11 +35,20 @@ struct LayoutRestore {
     let closedWithTab: [String]
 
     // Walks folders for repo roots, so it runs off main.
+    // `core` is the id of the server store `live` and `endedForGood` came from.
     init(
-        document: LayoutDocument, live: [LiveTerminal], endedForGood: Set<String> = [],
+        document: LayoutDocument, live: [LiveTerminal], endedForGood: Set<String> = [], core: String? = nil,
         views: [LayoutViewMemory.Window], configs: [Workspace],
         repoRoot: (URL) -> URL? = { GitRepo.repoRoot(for: $0) }
     ) {
+        var document = document
+        var endedForGood = endedForGood
+        if Self.isFromAnotherStore(document, core) {
+            Log.info(
+                "layout document names another server store's terminals, every pane starts fresh", category: .workspace)
+            document = Self.forgettingTerminals(document)
+            endedForGood = []
+        }
         let hosted = document.workspaces.filter { $0.host != nil }.count
         if hosted > 0 { Log.info("layout restore skips \(hosted) SSH host workspaces", category: .workspace) }
         let liveByAddress = Dictionary(live.map { ($0.address, $0) }) { first, _ in first }
@@ -93,6 +102,35 @@ struct LayoutRestore {
         self.strayScratch = strayScratch
         let folders = local.filter(\.configured).map { ($0.key, URL(fileURLWithPath: $0.folder)) }
         orphans = Self.orphans(among: unnamed, configuredFolders: Dictionary(folders) { first, _ in first })
+    }
+
+    // The recorded addresses the listing does not account for: ones the server may have dropped after they ended.
+    static func unlisted(in document: LayoutDocument, _ listed: RelaunchTerminals) -> Set<String> {
+        guard !isFromAnotherStore(document, listed.core) else { return [] }
+        let recorded = document.workspaces.filter { $0.host == nil }.flatMap { $0.tabs.flatMap(\.terminals) }
+        return Set(recorded.compactMap(\.terminal)).subtracting(listed.live.map(\.address)).subtracting(
+            listed.endedForGood)
+    }
+
+    // A store made anew, such as one copied to another Mac, numbers its terminals from the start again.
+    private static func isFromAnotherStore(_ document: LayoutDocument, _ core: String?) -> Bool {
+        guard let recorded = document.core, let core else { return false }
+        return recorded != core
+    }
+
+    private static func forgettingTerminals(_ document: LayoutDocument) -> LayoutDocument {
+        let workspaces = document.workspaces.map { workspace in
+            var workspace = workspace
+            workspace.tabs = workspace.tabs.map { tab in
+                tab.mapTerminals { terminal in
+                    var terminal = terminal
+                    terminal.terminal = nil
+                    return terminal
+                }
+            }
+            return workspace
+        }
+        return LayoutDocument(workspaces: workspaces, core: document.core)
     }
 
     // Scratch belongs to its tab, so it is never an orphan. Resolves symlinks, so it runs off main.
