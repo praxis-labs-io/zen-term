@@ -2,11 +2,27 @@ import AppKit
 
 // A layer shadow fills `shadowPath` under the card, which washes a see-through card, so the card is clipped out at draw time.
 final class OutsideShadowView: NSView {
-    var color: NSColor = .clear { didSet { needsDisplay = true } }
+    private let tier: FloatShadow.Tier
+    private(set) var color: NSColor
     var outset: CGFloat = 0 { didSet { needsDisplay = true } }
     var cornerRadius: CGFloat = 0 { didSet { needsDisplay = true } }
-    var blur: CGFloat = 8 { didSet { needsDisplay = true } }
-    var offset: NSSize = .zero { didSet { needsDisplay = true } }
+    private let blur: CGFloat
+    private let offset: NSSize
+
+    init(tier: FloatShadow.Tier) {
+        self.tier = tier
+        color = FloatShadow.color(tier)
+        blur = tier.contextBlur
+        offset = tier.offset
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func reapplyTheme() {
+        color = FloatShadow.color(tier)
+        needsDisplay = true
+    }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 

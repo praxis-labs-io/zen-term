@@ -3,7 +3,6 @@ import AppKit
 final class WorkspaceFormOverlay: ModalShell, ModalOverlay {
     // Taller than `FormCard.maxHeight` so the tab drawing and a few env rows fit before the body scrolls.
     static let maxHeight: CGFloat = 580
-    static let width: CGFloat = 640
     private static let nameWidth: CGFloat = 210
     private static let namePlaceholder = "Named after the folder"
     static let launchFocusChord = Chord(command: true, key: "l")
@@ -63,7 +62,7 @@ final class WorkspaceFormOverlay: ModalShell, ModalOverlay {
         self.onSubmit = onSubmit
         self.onDelete = onDelete
         self.form = WorkspaceForm(editing: editing)
-        super.init(width: Self.width, onCancel: onCancel, onDismiss: onDismiss)
+        super.init(width: ChromeMetrics.Modal.wide, onCancel: onCancel, onDismiss: onDismiss)
         card.heightAnchor.constraint(lessThanOrEqualToConstant: Self.maxHeight).isActive = true
         embed(buildContent())
         prefill()
@@ -143,9 +142,9 @@ final class WorkspaceFormOverlay: ModalShell, ModalOverlay {
         envStack.alignment = .leading
         envStack.spacing = ChromeMetrics.Spacing.s6
         addVarButton.onTap = { [weak self] in self?.addEnvRow() }
-        let envControls = Self.vStack(
+        let envControls = FormCard.verticalStack(
             [envStack, Self.leadingWrap(addVarButton), envError], spacing: ChromeMetrics.Spacing.s8)
-        let envGroup = Self.vStack(
+        let envGroup = FormCard.verticalStack(
             [SectionCaption("Environment"), envControls], spacing: ChromeMetrics.Spacing.s6)
 
         carryPicker.onChanged = { [weak self] in self?.refreshValidity() }
@@ -154,7 +153,7 @@ final class WorkspaceFormOverlay: ModalShell, ModalOverlay {
         carryPicker.onTab = { [weak self] in self?.moveTab(1) }
         carryPicker.onBacktab = { [weak self] in self?.moveTab(-1) }
         carryPicker.onFocusLost = { [weak self] in self?.focus(self?.addVarButton) }
-        let carryGroup = Self.vStack(
+        let carryGroup = FormCard.verticalStack(
             [SectionCaption("Copy into new worktrees"), carryPicker], spacing: ChromeMetrics.Spacing.s6)
 
         return FormCard.content(
@@ -227,7 +226,7 @@ final class WorkspaceFormOverlay: ModalShell, ModalOverlay {
         drawing.onTab = { [weak self] in self?.moveTab(1) }
         drawing.onBacktab = { [weak self] in self?.moveTab(-1) }
 
-        let stack = Self.vStack([drawing, tabStrip], spacing: ChromeMetrics.Spacing.s10)
+        let stack = FormCard.verticalStack([drawing, tabStrip], spacing: ChromeMetrics.Spacing.s10)
         let group = LabeledField(caption: SectionCaption("Tabs"), control: stack)
         tabsGroup = group
         return group
@@ -622,16 +621,6 @@ final class WorkspaceFormOverlay: ModalShell, ModalOverlay {
     private func refreshValidity() {
         errorLabel.clear()
         validate(submitting: false)
-    }
-
-    private static func vStack(_ views: [NSView], spacing: CGFloat) -> NSStackView {
-        let stack = NSStackView(views: views)
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = spacing
-        stack.setHuggingPriority(.defaultLow, for: .horizontal)
-        for view in views { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
-        return stack
     }
 
     private static func leadingWrap(_ view: NSView) -> NSView {

@@ -1,7 +1,6 @@
 import AppKit
 
 final class RenameOverlay: ModalShell, ModalOverlay {
-    static let width: CGFloat = 380
 
     private let onSubmit: (String) -> Void
 
@@ -16,7 +15,7 @@ final class RenameOverlay: ModalShell, ModalOverlay {
         self.onSubmit = onSubmit
         header = ModalHeader(title: title)
         nameField = FieldBox(placeholder: placeholder)
-        super.init(width: Self.width, onCancel: onCancel)
+        super.init(width: ChromeMetrics.Modal.compact, onCancel: onCancel)
         nameField.setText(current)
         embed(buildContent())
     }

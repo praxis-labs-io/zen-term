@@ -19,6 +19,8 @@ enum Motion {
 
     static let pageSlideDuration: CFTimeInterval = 0.28
     static let landingTiming = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
+    static let easeOutTiming = CAMediaTimingFunction(name: .easeOut)
+    static let loopDuration: CFTimeInterval = 0.9
     static let fadeDuration: CFTimeInterval = 0.18
     static let entranceFadeDuration: CFTimeInterval = 0.11
     static let hoverIntent: TimeInterval = 0.45
@@ -59,7 +61,7 @@ enum Motion {
             return
         }
 
-        let interrupting = layer.animation(forKey: "motion.transform") != nil
+        let interrupting = layer.animation(forKey: key("transform")) != nil
         let fromTransform: CATransform3D
         let fromOpacity: Float
         if interrupting, let p = layer.presentation() {
@@ -80,11 +82,11 @@ enum Motion {
         fade.fromValue = fromOpacity
         fade.toValue = targetOpacity
         fade.duration = entranceFadeDuration
-        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        fade.timingFunction = easeOutTiming
 
         run(completion: completion) {
-            layer.add(spring, forKey: "motion.transform")
-            layer.add(fade, forKey: "motion.opacity")
+            layer.add(spring, forKey: key("transform"))
+            layer.add(fade, forKey: key("opacity"))
         }
     }
 
@@ -107,7 +109,7 @@ enum Motion {
         fade.fromValue = 0
         fade.toValue = 1
         fade.duration = entranceFadeDuration
-        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        fade.timingFunction = easeOutTiming
 
         run(completion: nil) {
             layer.add(scale, forKey: "zoom.transform")
@@ -146,8 +148,8 @@ enum Motion {
         slideOut.timingFunction = landingTiming
 
         run(completion: completion) {
-            inLayer.add(slideIn, forKey: "motion.slide")
-            outLayer?.add(slideOut, forKey: "motion.slide")
+            inLayer.add(slideIn, forKey: key("transform.translation"))
+            outLayer?.add(slideOut, forKey: key("transform.translation"))
         }
     }
 
@@ -163,7 +165,7 @@ enum Motion {
         fadeIn.fromValue = 0
         fadeIn.toValue = 1
         fadeIn.duration = reduced ? Timing.reducedTerminalFade : Timing.terminalFadeIn
-        fadeIn.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        fadeIn.timingFunction = easeOutTiming
         let pop = Spring.make(keyPath: "transform")
         pop.fromValue = NSValue(caTransform3D: centeredScale(entranceScale, in: inLayer.bounds))
         pop.toValue = NSValue(caTransform3D: CATransform3DIdentity)
@@ -186,14 +188,14 @@ enum Motion {
         shrink.toValue = shrunk.map { NSValue(caTransform3D: $0) }
         for leaving in [fadeOut, shrink] {
             leaving.duration = Timing.handOffFadeOut
-            leaving.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            leaving.timingFunction = easeOutTiming
         }
 
         run(completion: completion) {
-            inLayer.add(fadeIn, forKey: "motion.opacity")
-            if !reduced { inLayer.add(pop, forKey: "motion.transform") }
-            outLayer?.add(fadeOut, forKey: "motion.opacity")
-            outLayer?.add(shrink, forKey: "motion.transform")
+            inLayer.add(fadeIn, forKey: key("opacity"))
+            if !reduced { inLayer.add(pop, forKey: key("transform")) }
+            outLayer?.add(fadeOut, forKey: key("opacity"))
+            outLayer?.add(shrink, forKey: key("transform"))
         }
     }
 
@@ -241,7 +243,7 @@ enum Motion {
         }
         let targetOpacity: Float = appearing ? 1 : 0
         let parked = NSSize(width: offset.dx, height: offset.dy)
-        let interrupted = layer.animation(forKey: "motion.opacity") != nil ? layer.presentation() : nil
+        let interrupted = layer.animation(forKey: key("opacity")) != nil ? layer.presentation() : nil
         layer.transform = CATransform3DIdentity
         layer.opacity = targetOpacity
 
@@ -249,10 +251,10 @@ enum Motion {
         fade.fromValue = interrupted?.opacity ?? (appearing ? 0 : 1)
         fade.toValue = targetOpacity
         fade.duration = duration
-        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        fade.timingFunction = easeOutTiming
 
         guard !isReduceMotionEnabled() else {
-            run(completion: completion) { layer.add(fade, forKey: "motion.opacity") }
+            run(completion: completion) { layer.add(fade, forKey: key("opacity")) }
             return
         }
 
@@ -264,8 +266,8 @@ enum Motion {
         slide.timingFunction = landingTiming
 
         run(completion: completion) {
-            layer.add(slide, forKey: "motion.slide")
-            layer.add(fade, forKey: "motion.opacity")
+            layer.add(slide, forKey: key("transform.translation"))
+            layer.add(fade, forKey: key("opacity"))
         }
     }
 
@@ -283,16 +285,16 @@ enum Motion {
             completion?()
             return
         }
-        let interrupted = layer.animation(forKey: "motion.opacity") != nil ? layer.presentation() : nil
+        let interrupted = layer.animation(forKey: key("opacity")) != nil ? layer.presentation() : nil
         let from = interrupted?.opacity ?? layer.opacity
         layer.opacity = opacity
         let anim = CABasicAnimation(keyPath: "opacity")
         anim.fromValue = from
         anim.toValue = opacity
         anim.duration = duration
-        anim.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        anim.timingFunction = easeOutTiming
         run(completion: completion) {
-            layer.add(anim, forKey: "motion.opacity")
+            layer.add(anim, forKey: key("opacity"))
         }
     }
 
@@ -330,10 +332,10 @@ enum Motion {
         anim.fromValue = from
         anim.toValue = value
         anim.duration = duration
-        anim.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        anim.timingFunction = easeOutTiming
 
         run(completion: completion) {
-            layer.add(anim, forKey: "motion.\(keyPath)")
+            layer.add(anim, forKey: key(keyPath))
         }
     }
 
@@ -365,7 +367,7 @@ enum Motion {
         for anim in [left, width] {
             anim.keyTimes = [0, 0.5, 1]
             anim.duration = pageSlideDuration
-            anim.timingFunctions = [CAMediaTimingFunction(name: .easeOut), landingTiming]
+            anim.timingFunctions = [easeOutTiming, landingTiming]
         }
         layer.add(left, forKey: "stretch.left")
         layer.add(width, forKey: "stretch.width")
@@ -435,6 +437,29 @@ enum Motion {
         t = CATransform3DScale(t, scale, scale, 1)
         return CATransform3DTranslate(t, -cx, -cy, 0)
     }
+
+    // Loops a back-and-forth until cancelled; it does nothing under Reduce Motion.
+    static func loop(_ layer: CALayer, keyPath: String, from start: CGFloat, to end: CGFloat) {
+        guard !isReduceMotionEnabled(), !isRunning(on: layer, keyPath: keyPath) else { return }
+        let sweep = CABasicAnimation(keyPath: keyPath)
+        sweep.fromValue = start
+        sweep.toValue = end
+        sweep.duration = loopDuration
+        sweep.autoreverses = true
+        sweep.repeatCount = .infinity
+        sweep.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        layer.add(sweep, forKey: key(keyPath))
+    }
+
+    static func cancel(_ layer: CALayer, keyPath: String) {
+        layer.removeAnimation(forKey: key(keyPath))
+    }
+
+    static func isRunning(on layer: CALayer, keyPath: String) -> Bool {
+        layer.animation(forKey: key(keyPath)) != nil
+    }
+
+    private static func key(_ keyPath: String) -> String { "motion.\(keyPath)" }
 
     private static func run(completion: (() -> Void)?, _ add: () -> Void) {
         CATransaction.begin()

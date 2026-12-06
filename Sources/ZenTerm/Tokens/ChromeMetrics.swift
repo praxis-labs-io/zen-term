@@ -32,10 +32,30 @@ enum ChromeMetrics {
     }
 
     enum Icon {
+        static let slot: CGFloat = 18
         static let xs: CGFloat = 10
         static let sm: CGFloat = 12
         static let md: CGFloat = 14
         static let xl: CGFloat = 24
+    }
+
+    enum ControlWidth {
+        static let number: CGFloat = 64
+        static let text: CGFloat = 200
+        static let list: CGFloat = 220
+    }
+
+    enum Modal {
+        static let compact: CGFloat = 380
+        static let standard: CGFloat = 460
+        static let wide: CGFloat = 640
+        static let settingsHeight: CGFloat = 440
+    }
+
+    enum HostConnect {
+        static let content: CGFloat = 420
+        static let message: CGFloat = 360
+        static let answer: CGFloat = 260
     }
 
     enum Radius {

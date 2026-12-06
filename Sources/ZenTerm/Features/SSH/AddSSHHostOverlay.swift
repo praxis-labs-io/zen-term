@@ -1,7 +1,6 @@
 import AppKit
 
 final class AddSSHHostOverlay: ModalShell, ModalOverlay {
-    static let width: CGFloat = 380
 
     enum Mode {
         case add(taken: Set<String>)
@@ -47,7 +46,7 @@ final class AddSSHHostOverlay: ModalShell, ModalOverlay {
         self.mode = mode
         self.removal = removal
         self.onSubmit = onSubmit
-        super.init(width: Self.width, onCancel: onCancel, onDismiss: onDismiss)
+        super.init(width: ChromeMetrics.Modal.compact, onCancel: onCancel, onDismiss: onDismiss)
         embed(buildContent())
         openingInputs = inputs
     }

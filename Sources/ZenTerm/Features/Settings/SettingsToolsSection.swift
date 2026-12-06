@@ -9,7 +9,6 @@ final class SettingsToolsSection: SettingsSection {
     private var rows: [ToolFloatRow] = []
     private var addButton: AppButton?
     private weak var reorderHint: NSTextField?
-    private weak var droppedFloatNotice: NSTextField?
     private var rowsStack: NSStackView?
     private var fillSlide: RowFillSlide?
     private var configObserver: NSObjectProtocol?
@@ -55,7 +54,6 @@ final class SettingsToolsSection: SettingsSection {
 
     func reapplyTheme() {
         reorderHint?.textColor = Theme.current.chrome.ink(.faint)
-        droppedFloatNotice?.textColor = Theme.current.chrome.warning.nsColor
     }
 
     private func droppedFloatMessages() -> [String] {
@@ -96,10 +94,8 @@ final class SettingsToolsSection: SettingsSection {
 
         let dropped = droppedFloatMessages()
         if !dropped.isEmpty {
-            let notice = NSTextField(wrappingLabelWithString: dropped.joined(separator: "\n"))
-            notice.font = ChromeType.font(.caption, weight: .medium)
-            notice.textColor = Theme.current.chrome.warning.nsColor
-            droppedFloatNotice = notice
+            let notice = FormErrorLabel()
+            notice.show(dropped.joined(separator: "\n"), tone: .warning)
             stack.addArrangedSubview(notice)
             SettingsDetail.pinToListContent(notice, in: stack)
             stack.setCustomSpacing(ChromeMetrics.Spacing.s10, after: notice)
