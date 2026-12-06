@@ -8,7 +8,22 @@ BUILDS_WINDOW = re.compile(
     r"\b(NSWindow|NSPanel|HostWindow|WindowController)\(|\bwithBareWindow\b|\bclass \w+: *(NSWindow|NSPanel)\b"
 )
 CLASS = re.compile(r"\bclass (\w+): *(\w+)")
-TEST = re.compile(r"^\s*(?:@MainActor )?func test\w*\(|@Test\b", re.M)
+ATTRIBUTE = re.compile(r"@Test\b")
+FUNCTION = re.compile(r"\bfunc (\w+)")
+
+
+def test_count(text):
+    count, attributed = 0, False
+    for line in text.splitlines():
+        if ATTRIBUTE.search(line):
+            count += 1
+            attributed = True
+        function = FUNCTION.search(line)
+        if function:
+            if not attributed and function.group(1).startswith("test"):
+                count += 1
+            attributed = False
+    return count
 
 
 def window_tests(tests_dir):
@@ -29,7 +44,7 @@ def window_tests(tests_dir):
                 declared = {child for child, _ in classes}
                 grew = grew or not declared <= window_classes
                 window_classes |= declared
-    counts = {name: len(TEST.findall(sources[name])) for name in window_files}
+    counts = {name: test_count(sources[name]) for name in window_files}
     return {name: count for name, count in counts.items() if count}
 
 
