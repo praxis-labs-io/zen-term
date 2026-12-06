@@ -136,18 +136,9 @@ view-level test covers that.
   blocking I/O on the main queue. The chrome _is_ the product,
   and a stalled main thread is a beachball. Work off-main, hop back to main
   for the UI update.
-- Fix what you find as part of the current change. If the fix is large, flag it and
-  ask before expanding scope.
-- **Comments follow the global comment rules exactly.** Only three kinds:
-  - a one-line file purpose, only when the file name doesn't already say it;
-  - contract docs, only on names visible outside their module: `public` API in
-    `TerminalKit`, `ServerKit`, `PaneKit`, `TabKit` and `AppLog`, never `ZenTerm` (an app target) and
-    never tests. One sentence by default, 3 lines at most, none when the signature
-    already says it, and never how it works, why it exists, or its history;
-  - a one-line why on a declaration, only when the reason can't be read from the code.
-
-  Nothing inside a function or method body. If code needs more than these allow, fix
-  the naming or structure instead.
+- **Comments follow the global comment rules.** Contract docs go only on `public` API
+  in `TerminalKit`, `ServerKit`, `PaneKit`, `TabKit` and `AppLog`, never in `ZenTerm`
+  (an app target) and never in tests.
 
 - **Read `docs/swift-conventions.md` before touching window sizing, event routing,
   layers, config live-apply, or interaction tests.** Add to it when a new trap bites.
@@ -185,7 +176,7 @@ never a literal font, size, radius, shadow or duration (each comes from a token)
 ## Designs
 
 **Every ZenTerm design lives on one canvas: [ZenTerm Designs](https://claude.ai/artifact/GJiTtwXDjTu1qw9cWFoTo5).**
-When `/design` runs, it works on that canvas, never a separate artifact. It has one page
+New designs go on that canvas, never a separate artifact. It has one page
 per feature: new artboards go on the feature's page, in a titled section, and a new
 feature gets a new page. Pages are ephemeral, so none is named here. Read
 `project/canvas.json` first and keep what is already there.
@@ -204,8 +195,7 @@ In Progress, In Review, Done.
 
 - **Address statuses and projects by name, never a UUID.** `save_issue` takes
   `state: "In Review"` and `project: "Polish & Bugs"` directly. Hardcoded ids are
-  banned: the 2026-07-19 workspace move invalidated every one, and names survive the
-  next move too.
+  banned: a workspace move invalidates them, and names survive it.
 - **A project name that "matches more than one project" needs its id for that one
   call.** The four durable project names exist on every team in the workspace (ZEN,
   ZNN, ZNR, ZNO, ZNL), and `save_issue` does not scope the project lookup by the
