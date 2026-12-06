@@ -35,14 +35,13 @@ struct LayoutRestore {
     let closedWithTab: [String]
 
     // Walks folders for repo roots, so it runs off main.
-    // `core` is the id of the server store `live` and `endedForGood` came from.
     init(
-        document: LayoutDocument, live: [LiveTerminal], endedForGood: Set<String> = [], core: String? = nil,
-        views: [LayoutViewMemory.Window], configs: [Workspace],
+        document: LayoutDocument, live: [LiveTerminal], endedForGood: Set<String> = [], removed: Set<String> = [],
+        core: String? = nil, views: [LayoutViewMemory.Window], configs: [Workspace],
         repoRoot: (URL) -> URL? = { GitRepo.repoRoot(for: $0) }
     ) {
         var document = document
-        var endedForGood = endedForGood
+        var endedForGood = endedForGood.union(removed)
         if Self.isFromAnotherStore(document, core) {
             Log.info(
                 "layout document names another server store's terminals, every pane starts fresh", category: .workspace)
@@ -104,8 +103,7 @@ struct LayoutRestore {
         orphans = Self.orphans(among: unnamed, configuredFolders: Dictionary(folders) { first, _ in first })
     }
 
-    // The recorded addresses the listing does not account for: ones the server may have dropped after they ended.
-    static func unlisted(in document: LayoutDocument, _ listed: RelaunchTerminals) -> Set<String> {
+    static func addressesMissing(from listed: RelaunchTerminals, in document: LayoutDocument) -> Set<String> {
         guard !isFromAnotherStore(document, listed.core) else { return [] }
         let recorded = document.workspaces.filter { $0.host == nil }.flatMap { $0.tabs.flatMap(\.terminals) }
         return Set(recorded.compactMap(\.terminal)).subtracting(listed.live.map(\.address)).subtracting(

@@ -166,15 +166,26 @@ public final class TerminalServer {
     /// Which of `addresses` the server ran and has since dropped, so their programs ended. One it cannot check is left
     /// out.
     public func removedTerminals(among addresses: Set<String>) async -> Set<String> {
-        var removed: Set<String> = []
-        for address in addresses {
-            do {
-                _ = try await connection.terminal(address)
-            } catch ServerError.refused(kind: "not_found", _, removed: true) {
-                removed.insert(address)
-            } catch {}
+        let connection = connection
+        return await withTaskGroup(of: String?.self) { group in
+            for address in addresses {
+                group.addTask {
+                    do {
+                        _ = try await connection.terminal(address)
+                    } catch ServerError.refused(kind: "not_found", _, removed: true) {
+                        return address
+                    } catch {
+                        Log.warning(
+                            "server terminal \(address) not checked for removal, its pane starts fresh: \(error)",
+                            category: .surface)
+                    }
+                    return nil
+                }
+            }
+            return await group.reduce(into: []) { removed, address in
+                if let address { removed.insert(address) }
+            }
         }
-        return removed
     }
 
     /// The id of the server's state store, once connected.

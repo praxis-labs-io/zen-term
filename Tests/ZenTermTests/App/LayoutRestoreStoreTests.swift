@@ -42,8 +42,17 @@ struct LayoutRestoreStoreTests {
     @Test func onlyTheSameStoresUnlistedAddressesAreChecked() {
         let listed = RelaunchTerminals(live: running("t1"), endedForGood: ["t2"], core: "same")
 
-        #expect(LayoutRestore.unlisted(in: document(core: "same"), listed) == ["t3"])
-        #expect(LayoutRestore.unlisted(in: document(core: nil), listed) == ["t3"])
-        #expect(LayoutRestore.unlisted(in: document(core: "old"), listed).isEmpty)
+        #expect(LayoutRestore.addressesMissing(from: listed, in: document(core: "same")) == ["t3"])
+        #expect(LayoutRestore.addressesMissing(from: listed, in: document(core: nil)) == ["t3"])
+        #expect(LayoutRestore.addressesMissing(from: listed, in: document(core: "old")).isEmpty)
+    }
+
+    @Test func aPaneWhoseTerminalTheServerRemovedCloses() throws {
+        let restore = LayoutRestore(
+            document: document(core: "same"), live: running("t1"), removed: ["t2"], core: "same", views: [],
+            configs: [], repoRoot: { _ in nil })
+
+        let tab = try #require(restore.windows.first?.workspaces.first?.layout.tabs.first)
+        #expect(tab.panes == .leaf(at("t1")))
     }
 }
