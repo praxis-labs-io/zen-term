@@ -66,10 +66,8 @@ final class ShellLaunchTests: XCTestCase {
             config.args,
             [
                 "-l", "-i", "-c",
-                "printf '\\033]2;%s\\007' 'nvim .'; nvim .; if [[ -n \"$GHOSTTY_RESOURCES_DIR\" ]]; then "
-                    + "if [[ -n \"${ZDOTDIR+X}\" ]]; then export GHOSTTY_ZSH_ZDOTDIR=\"$ZDOTDIR\"; fi; "
-                    + "export ZDOTDIR=\"$GHOSTTY_RESOURCES_DIR/shell-integration/zsh\"; fi; "
-                    + "exec /bin/zsh -l -i",
+                "printf '\\033]2;%s\\007' 'nvim .'; nvim .; "
+                    + "\(ShellIntegrationLaunch.rearmScript(for: "/bin/zsh"))exec /bin/zsh -l -i",
             ])
         XCTAssertEqual(config.workingDirectory, URL(fileURLWithPath: "/work"))
     }

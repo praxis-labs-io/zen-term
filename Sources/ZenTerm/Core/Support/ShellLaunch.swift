@@ -41,7 +41,7 @@ enum ShellLaunch {
         marksExit: Bool = false
     ) -> TerminalSurfaceConfig {
         let sh = userShell
-        let tail = exitClosesPane ? "" : "\(zshIntegrationRearm(for: sh))exec \(sh) -l -i"
+        let tail = exitClosesPane ? "" : "\(ShellIntegrationLaunch.rearmScript(for: sh))exec \(sh) -l -i"
         let title = titling(command, for: sh)
         let script: String
         if !(exitClosesPane || marksExit || isAgent(command)) {
@@ -126,13 +126,5 @@ enum ShellLaunch {
         case "dash": return ""
         default: return nil
         }
-    }
-
-    /// libghostty's `.zshenv` restores `ZDOTDIR`, so the `exec`'d zsh needs the redirect restaged.
-    private static func zshIntegrationRearm(for shell: String) -> String {
-        guard URL(fileURLWithPath: shell).lastPathComponent == "zsh" else { return "" }
-        return "if [[ -n \"$GHOSTTY_RESOURCES_DIR\" ]]; then "
-            + "if [[ -n \"${ZDOTDIR+X}\" ]]; then export GHOSTTY_ZSH_ZDOTDIR=\"$ZDOTDIR\"; fi; "
-            + "export ZDOTDIR=\"$GHOSTTY_RESOURCES_DIR/shell-integration/zsh\"; fi; "
     }
 }

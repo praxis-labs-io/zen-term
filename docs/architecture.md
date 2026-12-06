@@ -79,7 +79,10 @@ TerminalKit          the only source target that imports GhosttyKit
 
 `TerminalKit` uses `internal import GhosttyKit`, so no public `TerminalKit` API can expose a
 ghostty type. The package graph does not stop another target from importing `GhosttyKit`; the
-`ghostty_below_seam` lint rule does.
+`ghostty_below_seam` lint rule does. `ghostty_names_above_seam` keeps libghostty's `GHOSTTY_`
+variables and `ghostty_` calls out of `Sources/ZenTerm`, except `GhosttyThemeParser`, which reads
+the theme files users edit. `GhosttySurface` is internal: `TerminalSurfaceFactory.make()` is the
+only way in.
 `TerminalSurfaceFactory.make()` is the one place the chrome asks for a terminal, and `SeamTests` proves the protocol is implementable with
 no backend (`SpySurface`).
 
