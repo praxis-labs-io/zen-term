@@ -81,7 +81,7 @@ final class SettingsSSHHostsSection: SettingsSection {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 if self.addresses() != self.shownAddresses { return self.populate() }
-                self.hostRows.forEach { $0.setStatus(self.status(of: $0.host)) }
+                for hostRow in self.hostRows { hostRow.setStatus(self.status(of: hostRow.host)) }
             }
         }
     }
@@ -114,7 +114,7 @@ final class SettingsSSHHostsSection: SettingsSection {
     private func populate(focusing target: Stop? = nil) {
         guard let stack = rowsStack, let addButton else { return }
         let restore = target ?? focusedStop()
-        stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        for arrangedSubview in stack.arrangedSubviews { arrangedSubview.removeFromSuperview() }
         hostRows = []
 
         addCaption("Remote Hosts", to: stack)

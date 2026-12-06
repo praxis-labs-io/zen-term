@@ -115,7 +115,7 @@ final class SurfaceTeardownLeakTests: XCTestCase {
         teardownAndDrain(surface)
 
         let leaked = survivors(of: spawned)
-        leaked.forEach { kill($0, SIGKILL) }
+        for pid in leaked { kill(pid, SIGKILL) }
         XCTAssertTrue(
             leaked.isEmpty, "\(marker) survived teardown: \(leaked)", file: file, line: line)
     }
@@ -129,18 +129,24 @@ final class SurfaceTeardownLeakTests: XCTestCase {
 
         let first = startSurface(script: "/bin/sleep 945 & /bin/sleep 999", in: window)
         let second = startSurface(script: "/bin/sleep 946 & /bin/sleep 999", in: window)
-        defer { [first, second].forEach { $0.terminate() } }
+        defer {
+            for job in [first, second] { job.terminate() }
+        }
         try skipUnlessStarted("both surfaces", first, second)
 
         let firstWorker = waitForPids(matching: "^/bin/sleep 945$")
-        defer { firstWorker.forEach { kill($0, SIGKILL) } }
+        defer {
+            for pid in firstWorker { kill(pid, SIGKILL) }
+        }
         guard !firstWorker.isEmpty else {
             XCTFail(
                 "first marker never spawned within \(Self.markerTimeout)s: \(startDiagnosis())")
             return
         }
         let secondWorker = waitForPids(matching: "^/bin/sleep 946$")
-        defer { secondWorker.forEach { kill($0, SIGKILL) } }
+        defer {
+            for pid in secondWorker { kill(pid, SIGKILL) }
+        }
         guard !secondWorker.isEmpty else {
             XCTFail(
                 "second marker never spawned within \(Self.markerTimeout)s: \(startDiagnosis())")
@@ -187,18 +193,24 @@ final class SurfaceTeardownLeakTests: XCTestCase {
 
         let staying = startSurface(script: "/bin/sleep 943 & /bin/sleep 999", in: window)
         let closing = startSurface(script: "/bin/sleep 944 & /bin/sleep 999", in: window)
-        defer { [staying, closing].forEach { $0.terminate() } }
+        defer {
+            for job in [staying, closing] { job.terminate() }
+        }
         try skipUnlessStarted("the sibling and closing surfaces", staying, closing)
 
         let stayingWorker = waitForPids(matching: "^/bin/sleep 943$")
-        defer { stayingWorker.forEach { kill($0, SIGKILL) } }
+        defer {
+            for pid in stayingWorker { kill(pid, SIGKILL) }
+        }
         guard !stayingWorker.isEmpty else {
             XCTFail(
                 "sibling marker never spawned within \(Self.markerTimeout)s: \(startDiagnosis())")
             return
         }
         let closingWorker = waitForPids(matching: "^/bin/sleep 944$")
-        defer { closingWorker.forEach { kill($0, SIGKILL) } }
+        defer {
+            for pid in closingWorker { kill(pid, SIGKILL) }
+        }
         guard !closingWorker.isEmpty else {
             XCTFail("marker never spawned within \(Self.markerTimeout)s: \(startDiagnosis())")
             return

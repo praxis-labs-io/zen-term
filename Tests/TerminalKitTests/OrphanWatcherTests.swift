@@ -17,8 +17,8 @@ final class OrphanWatcherTests: XCTestCase {
             kill(session.child, SIGKILL)
             kill(session.leader, SIGKILL)
         }
-        fixtures.forEach { $0.terminate() }
-        scratch.forEach { try? FileManager.default.removeItem(at: $0) }
+        for fixture in fixtures { fixture.terminate() }
+        for url in scratch { try? FileManager.default.removeItem(at: url) }
         super.tearDown()
     }
 

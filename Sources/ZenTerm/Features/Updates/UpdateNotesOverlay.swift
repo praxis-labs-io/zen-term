@@ -101,7 +101,7 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
 
     private func render() {
         let chrome = Theme.current.chrome
-        body.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        for arrangedSubview in body.arrangedSubviews { arrangedSubview.removeFromSuperview() }
         addFullWidth(header)
         let release = state.release
         titleLabel.stringValue = state.title

@@ -52,7 +52,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         super.reapplyTheme()
         brandMark.contentTintColor = Theme.current.chrome.ink(.muted)
         versionLabel.textColor = Theme.current.chrome.ink(.muted)
-        sections.forEach { $0.reapplyTheme() }
+        for section in sections { section.reapplyTheme() }
     }
 
     // The clip view goes in before `drawsBackground = false`, which only applies to the current clip view.
@@ -195,7 +195,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         if sections.indices.contains(selectedIndex) { sections[selectedIndex].sectionWillHide() }
         selectedIndex = index
         for (rowIndex, row) in navRows.enumerated() { row.isCurrent = rowIndex == index }
-        detailContainer.subviews.forEach { $0.removeFromSuperview() }
+        for subview in detailContainer.subviews { subview.removeFromSuperview() }
         let detail = sections[index].makeDetailView()
         detail.translatesAutoresizingMaskIntoConstraints = false
         detailContainer.addSubview(detail)

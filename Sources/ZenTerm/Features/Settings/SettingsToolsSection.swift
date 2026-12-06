@@ -19,7 +19,9 @@ final class SettingsToolsSection: SettingsSection {
             forName: .configDidChange, object: nil, queue: .main
         ) { [weak self] note in
             guard ConfigChange.from(note).contains(.keymap) else { return }
-            MainActor.assumeIsolated { self?.rows.forEach { $0.reapplyKeymap() } }
+            MainActor.assumeIsolated {
+                for row in self?.rows ?? [] { row.reapplyKeymap() }
+            }
         }
     }
 
@@ -81,7 +83,7 @@ final class SettingsToolsSection: SettingsSection {
 
     private func populateRows() {
         guard let stack = rowsStack, let addButton else { return }
-        stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        for arrangedSubview in stack.arrangedSubviews { arrangedSubview.removeFromSuperview() }
         rows = []
 
         let caption = SectionCaption("Tool Floats")

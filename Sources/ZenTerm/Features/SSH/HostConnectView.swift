@@ -113,7 +113,7 @@ final class HostConnectView: NSView, ThemeReapplying {
         statusLine.alignment = .centerY
         statusLine.spacing = ChromeMetrics.Spacing.s8
         statusLine.detachesHiddenViews = true
-        [onlineDot, statusWord].forEach { statusLine.addView($0, in: .center) }
+        for part in [onlineDot, statusWord] { statusLine.addView(part, in: .center) }
         configureLoginViews()
 
         [

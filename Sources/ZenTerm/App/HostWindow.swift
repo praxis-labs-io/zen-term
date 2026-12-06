@@ -35,14 +35,18 @@ final class HostWindow: NSWindow {
     var hoverCover: NSView? {
         didSet {
             guard hoverCover !== oldValue else { return }
-            contentView?.descendants(ofType: (any HoverSuppressing).self).forEach { $0.hoverCoverDidChange() }
+            for host in contentView?.descendants(ofType: (any HoverSuppressing).self) ?? [] {
+                host.hoverCoverDidChange()
+            }
         }
     }
 
     var floatCoversPanes = false {
         didSet {
             guard floatCoversPanes != oldValue else { return }
-            contentView?.descendants(ofType: PanelHostView.self).forEach { $0.floatCoverDidChange(floatCoversPanes) }
+            for host in contentView?.descendants(ofType: PanelHostView.self) ?? [] {
+                host.floatCoverDidChange(floatCoversPanes)
+            }
         }
     }
 
@@ -137,12 +141,12 @@ final class HostWindow: NSWindow {
         let opacity: CGFloat = shown ? 1 : 0
         if shown { setWindowButtonsHidden(false) }
         guard animated, !Motion.isReduceMotionEnabled() else {
-            windowButtons.forEach { $0.alphaValue = opacity }
+            for windowButton in windowButtons { windowButton.alphaValue = opacity }
             if !shown { setWindowButtonsHidden(true) }
             layoutWindowButtons()
             return
         }
-        windowButtons.forEach { $0.alphaValue = opacity }
+        for windowButton in windowButtons { windowButton.alphaValue = opacity }
         layoutWindowButtons(keepingTitlebarHeight: true)
         CATransaction.begin()
         CATransaction.setCompletionBlock(
@@ -198,7 +202,7 @@ final class HostWindow: NSWindow {
     private var windowButtons: [NSButton] { Self.windowButtonTypes.compactMap { standardWindowButton($0) } }
 
     private func setWindowButtonsHidden(_ hidden: Bool) {
-        windowButtons.forEach { $0.isHidden = hidden }
+        for windowButton in windowButtons { windowButton.isHidden = hidden }
         if windowButtonPlacement != nil { layoutWindowButtons() }
     }
 

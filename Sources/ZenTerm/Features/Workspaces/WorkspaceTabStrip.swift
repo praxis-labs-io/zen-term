@@ -115,14 +115,16 @@ final class WorkspaceTabStrip: NSView, ThemeReapplying {
 
     func beginRenamingSelected() { selectedChip?.beginRename() }
 
-    func commitRename() { chips.forEach { $0.commitRename() } }
+    func commitRename() {
+        for chip in chips { chip.commitRename() }
+    }
 
     @discardableResult
     func cancelRename() -> Bool { chips.contains { $0.cancelRename() } }
 
     func reapplyTheme() {
         pill.backgroundColor = Theme.current.chrome.fill(.active).cgColor
-        hintLabels.forEach { $0.textColor = Theme.current.chrome.ink(.muted) }
+        for hintLabel in hintLabels { hintLabel.textColor = Theme.current.chrome.ink(.muted) }
     }
 
     override func layout() {
@@ -163,7 +165,10 @@ final class WorkspaceTabStrip: NSView, ThemeReapplying {
 
     // Per-chip tracking areas miss `mouseExited` when chips move or scroll under a stationary pointer.
     private func refreshHover() {
-        guard let window, window.isKeyWindow else { return chips.forEach { $0.setHovered(false) } }
+        guard let window, window.isKeyWindow else {
+            for chip in chips { chip.setHovered(false) }
+            return
+        }
         let pointer = window.mouseLocationOutsideOfEventStream
         let visible = scrollView.contentView.documentVisibleRect
         for chip in chips {

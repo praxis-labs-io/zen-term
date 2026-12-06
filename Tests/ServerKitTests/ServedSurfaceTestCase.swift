@@ -22,7 +22,7 @@ class ServedSurfaceTestCase: ServerTestCase {
         await MainActor.run {
             server?.detachAll()
             server = nil
-            attachments.forEach { $0.detach() }
+            for attachment in attachments { attachment.detach() }
             attachments = []
             for surface in surfaces {
                 surface.view.removeFromSuperview()

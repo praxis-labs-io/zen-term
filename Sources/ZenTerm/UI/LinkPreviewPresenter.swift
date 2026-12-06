@@ -49,7 +49,7 @@ final class LinkPreviewPresenter {
         preview = nil
         if let ownerWatch { NSEvent.removeMonitor(ownerWatch) }
         ownerWatch = nil
-        dismissObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        for dismissObserver in dismissObservers { NotificationCenter.default.removeObserver(dismissObserver) }
         dismissObservers = []
     }
 

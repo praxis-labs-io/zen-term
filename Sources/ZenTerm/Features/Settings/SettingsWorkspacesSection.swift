@@ -62,7 +62,7 @@ final class SettingsWorkspacesSection: SettingsSection {
         let focusedStop = stack.window?.firstResponder as? NSView
         let hadFocus = focusedStop.map { stop in detailStops().contains { $0 === stop } } ?? false
         let wasAddButton = focusedStop === addButton
-        stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        for arrangedSubview in stack.arrangedSubviews { arrangedSubview.removeFromSuperview() }
         rows = []
 
         let caption = SectionCaption("Workspaces")
@@ -93,7 +93,7 @@ final class SettingsWorkspacesSection: SettingsSection {
                 fillSlide?.adopt(row)
             }
             GitRepoStatus.refresh(workspaces.map(\.path)) { [weak self] in
-                self?.rows.forEach { $0.applyGitStatus() }
+                for row in self?.rows ?? [] { row.applyGitStatus() }
             }
         }
         stack.setCustomSpacing(ChromeMetrics.Spacing.s10, after: header)

@@ -368,7 +368,7 @@ public final class GhosttySurface: NSObject, TerminalSurface {
     }
 
     private func removeAppActiveObservers() {
-        appActiveObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        for appActiveObserver in appActiveObservers { NotificationCenter.default.removeObserver(appActiveObserver) }
         appActiveObservers = []
     }
 

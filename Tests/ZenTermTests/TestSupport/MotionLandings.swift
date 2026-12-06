@@ -20,6 +20,6 @@ final class MotionLandings {
     func land() {
         let landing = held
         held = []
-        landing.forEach { $0() }
+        for landing in landing { landing() }
     }
 }

@@ -15,7 +15,7 @@ final class SocketDiscoveryTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
-        listeners.forEach { close($0) }
+        for listener in listeners { close(listener) }
         listeners = []
         try? FileManager.default.removeItem(at: directory)
         try super.tearDownWithError()

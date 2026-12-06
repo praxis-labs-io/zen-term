@@ -59,8 +59,8 @@ final class KeycapView: NSView, ThemeReapplying {
 
     func reapplyTheme() {
         layer?.backgroundColor = Self.background(style)?.cgColor
-        tokenStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        Self.tokens(for: shortcut, ink: Self.ink).forEach { tokenStack.addArrangedSubview($0) }
+        for arrangedSubview in tokenStack.arrangedSubviews { arrangedSubview.removeFromSuperview() }
+        for token in Self.tokens(for: shortcut, ink: Self.ink) { tokenStack.addArrangedSubview(token) }
         invalidateIntrinsicContentSize()
     }
 

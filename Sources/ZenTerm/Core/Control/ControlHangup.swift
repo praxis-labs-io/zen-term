@@ -13,6 +13,6 @@ final class ControlHangup {
         hasHungUp = true
         let pending = handlers
         handlers = []
-        pending.forEach { $0() }
+        for pending in pending { pending() }
     }
 }

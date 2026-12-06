@@ -15,7 +15,7 @@ final class TestServerRootSweepTests: XCTestCase {
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
         var roots: [TestServerRoot] = []
         defer {
-            roots.forEach { $0.end() }
+            for root in roots { root.end() }
             try? FileManager.default.removeItem(at: parent)
         }
         let abandoned = try TestServerRoot(in: parent, owner: try deadPID())

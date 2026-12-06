@@ -178,7 +178,7 @@ final class WindowController: NSObject {
             self?.attention.register(surface, tab: tab)
         }
         controller.onSurfaceExited = { [weak self] surface in
-            self?.workspaces.forEach { $0.connection?.surfaceExited(surface) }
+            for workspace in self?.workspaces ?? [] { workspace.connection?.surfaceExited(surface) }
         }
         controller.onSurfaceReleased = { [weak self] surface in
             self?.workspace(holding: surface)?.connection?.release([surface])
@@ -1675,9 +1675,9 @@ final class WindowController: NSObject {
             tabController?.view.removeFromSuperview()
             mountedCanvas = nil
         }
-        tabController?.surfaceIDs.forEach {
-            agents.drop($0)
-            agentStates.drop($0)
+        for surfaceID in tabController?.surfaceIDs ?? [] {
+            agents.drop(surfaceID)
+            agentStates.drop(surfaceID)
         }
         tabController?.shutdown()
         floats.shutdownScope(id)
@@ -2322,7 +2322,7 @@ final class WindowController: NSObject {
     }
 
     func dismissConflictToasts() {
-        conflictToasts.compactMap(\.toast.value).forEach { toasts.dismiss($0) }
+        for toast in conflictToasts.compactMap(\.toast.value) { toasts.dismiss(toast) }
         conflictToasts = []
     }
 
@@ -2331,7 +2331,7 @@ final class WindowController: NSObject {
         replacingAcross windows: [WindowController]
     ) -> Bool {
         guard let keyWindow else { return false }
-        windows.filter { $0 !== keyWindow }.forEach { $0.dismissConflictToasts() }
+        for window in windows.filter { $0 !== keyWindow } { window.dismissConflictToasts() }
         keyWindow.showConflictToasts(conflicts)
         return true
     }
@@ -2342,7 +2342,7 @@ final class WindowController: NSObject {
         to keyWindow: WindowController?, replacingAcross windows: [WindowController]
     ) -> Bool {
         guard let keyWindow else { return false }
-        windows.forEach { $0.dismissConfigDiagnosticsToast() }
+        for window in windows { window.dismissConfigDiagnosticsToast() }
         keyWindow.showConfigDiagnosticsToast(content, landingScope: landingScope)
         return true
     }
@@ -2895,7 +2895,7 @@ final class WindowController: NSObject {
             surfaceID,
             send: { [weak self, weak surface] in
                 if let surface { self?.taskMarks.mark(surfaceID, at: surface) }
-                pastes().forEach { surface?.paste($0) }
+                for paste in pastes() { surface?.paste(paste) }
                 surface?.submit()
                 self?.taskPickups.submitted(to: surfaceID)
             },
@@ -4022,7 +4022,7 @@ final class WindowController: NSObject {
             self?.recordExit(exit, in: id)
             self?.helperExited(exit)
         }
-        c.onPaneTokensReleased = { [weak self] tokens in self?.familyWindows.forEach { $0.closeChildren(of: tokens) } }
+        c.onPaneTokensReleased = { [weak self] in for peer in self?.familyWindows ?? [] { peer.closeChildren(of: $0) } }
         c.running = { [weak self] id, surface in self?.running(id, surface) ?? PaneIdentity.running(in: surface) }
         c.onHeaderControl = { [weak self, weak c] chord in
             guard let self, c === self.activeController else { return }
@@ -4060,26 +4060,26 @@ final class WindowController: NSObject {
         }
         c.onSurfaceShown = { [weak self] surface in self?.surfaceShown(surface) }
         c.onSurfacesRegistered = { [weak self] ids in
-            ids.forEach { self?.attention.register($0, tab: id) }
+            for pane in ids { self?.attention.register(pane, tab: id) }
             self?.onLayoutChanged?()
         }
         c.onSurfaceExited = { [weak self] surface in self?.workspace(of: id)?.connection?.surfaceExited(surface) }
         c.onSurfacesReleased = { [weak self] ids in
             self?.onLayoutChanged?()
-            ids.forEach { self?.floats.hidePane($0) }
+            for pane in ids { self?.floats.hidePane(pane) }
             self?.paneWaits.panesClosed(ids)
             self?.paneDrafts.panesClosed(ids)
             self?.keepAwake?.panesClosed(ids)
             self?.workspace(of: id)?.connection?.release(ids)
-            ids.forEach {
-                self?.firstTasks.release($0)
-                self?.taskPickups.release($0)
-                self?.taskMarks.release($0)
-                self?.attention.release($0)
-                self?.agents.drop($0)
-                self?.agentStates.drop($0)
-                self?.helpersReported.remove($0)
-                self?.blocksParentsAnswered.remove($0)
+            for pane in ids {
+                self?.firstTasks.release(pane)
+                self?.taskPickups.release(pane)
+                self?.taskMarks.release(pane)
+                self?.attention.release(pane)
+                self?.agents.drop(pane)
+                self?.agentStates.drop(pane)
+                self?.helpersReported.remove(pane)
+                self?.blocksParentsAnswered.remove(pane)
             }
             self?.renderAgents()
         }

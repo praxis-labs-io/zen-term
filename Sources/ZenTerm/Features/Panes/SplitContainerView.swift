@@ -54,7 +54,7 @@ final class SplitContainerView: NSView {
             suspendGrids?(false)
             suspendGrids = nil
         }
-        splitInExtents.forEach { $0.isActive = false }
+        for splitInExtent in splitInExtents { splitInExtent.isActive = false }
         splitInExtents = []
         secondChild?.layer?.removeAnimation(forKey: "split.slide")
         secondChild?.layer?.transform = CATransform3DIdentity

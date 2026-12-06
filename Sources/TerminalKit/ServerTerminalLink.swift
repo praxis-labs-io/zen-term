@@ -110,7 +110,7 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
             defer { sizeWaiters = [] }
             return sizeWaiters
         }
-        waiters.forEach { $0.resume() }
+        for waiter in waiters { waiter.resume() }
     }
 
     var display: ViewerDisplay? { lock.withLock { lastDisplay == ViewerDisplay() ? nil : lastDisplay } }

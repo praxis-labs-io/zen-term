@@ -81,7 +81,7 @@ final class RepoPickerAcrossWindowsTests: WindowTestCase {
                 return true
             }
             window.onOpenWorkspacesChanged = { [weak window] in
-                others().filter { $0 !== window }.forEach { $0.refreshOpenPicker() }
+                for other in others().filter { $0 !== window } { other.refreshOpenPicker() }
             }
             window.revealWorkspaceInAnotherWindow = { [weak window] path in
                 guard let other = AppDelegate.window(holding: path, among: others(), asking: window)

@@ -23,9 +23,9 @@ enum PointerRest {
 
     private static func restDidChange() {
         MainActor.assumeIsolated {
-            NSApp?.windows.compactMap(\.contentView)
+            let hosts = NSApp?.windows.compactMap(\.contentView)
                 .flatMap { $0.descendants(ofType: (any HoverSuppressing).self) }
-                .forEach { $0.pointerRestDidChange() }
+            for host in hosts ?? [] { host.pointerRestDidChange() }
         }
     }
 
