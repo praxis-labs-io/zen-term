@@ -2878,6 +2878,12 @@ Parses the arguments of `zen`, the command-line tool that ships at `Contents/Mac
     otherwise be required by Sections 4(a), 4(b) and 4(d) of the License.
 ```
 
+### ZenTerm Server (zen-server, a modified herdr-core)
+
+**Apache-2.0**
+
+ZenTerm Server, at `Contents/Library/LoginItems/ZenTerm Server.app`, runs the programs in your panes. It is built from zen-server, Praxis Labs' modified version of [herdr-core](https://github.com/herdrdev/herdr-core). It links its own copy of libghostty-vt and the Rust crates it depends on. Its license, its NOTICE and the notices for everything it links ship beside it, in that bundle's `Contents/Resources` as `LICENSE`, `NOTICE` and `THIRD-PARTY-NOTICES`. `zenterm-server --licenses` prints the last of these.
+
 ## Fonts
 
 ### JetBrains Mono
