@@ -1303,7 +1303,8 @@ terminals, never the protocol.
   region (`proc_pidinfo`), because `proc_pidpath` names whatever file is at the path now. The
   server reports no build id, and two app releases can bundle one server version, so the file
   is what tells an updated app's server from the one still running the replaced binary, at
-  another path or the same one. On a difference it runs
+  another path or the same one. A file rewritten in place keeps its inode and reads as
+  unchanged. On a difference it runs
   `hc server restart`, which starts a core from the bundled executable while each holder
   keeps its programs running. A hello refused with `unsupported_generation` restarts the same
   way and connects again, but only before the connection's first link: later, another app's

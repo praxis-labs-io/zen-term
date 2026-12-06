@@ -76,8 +76,9 @@ public struct ServerEndpoint: Sendable, Equatable {
         } catch {
             return "- Server: not reachable: \(error.localizedDescription)"
         }
-        let comparison = Result { try skew(of: status, executableOf: executableOf) }
-        return status.report(comparison: comparison, executable: executableOf(status.pid).path)
+        let running = executableOf(status.pid)
+        let comparison = Result { try skew(of: status, executableOf: { _ in running }) }
+        return status.report(comparison: comparison, executable: running.path)
     }
 
     private static func decodeStatus(_ printed: Data, command: String) throws -> ServerStatus {

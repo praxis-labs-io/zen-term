@@ -4,8 +4,8 @@ import Foundation
 /// Why a session's running core is not the server this endpoint's executable would start.
 public enum ServerSkew: Equatable, Sendable {
     case version(running: String, bundled: String)
-    /// `running` is the path macOS reports for the core's executable: nil when it was deleted or cannot be read,
-    /// and `bundled` when an install replaced the file there.
+    /// `running` is the path macOS reports for the core's executable: nil when the executable was deleted or cannot
+    /// be read, and `bundled` when an install replaced the file there.
     case executable(running: String?, bundled: String)
 
     static func between(
@@ -16,7 +16,10 @@ public enum ServerSkew: Equatable, Sendable {
             return .version(running: status.version, bundled: bundledVersion)
         }
         let running = executableOf(status.pid)
-        guard let file = running.file, file == FileIdentity(path: bundledExecutable.path) else {
+        guard let file = running.file else {
+            return .executable(running: nil, bundled: realPath(bundledExecutable.path))
+        }
+        guard file == FileIdentity(path: bundledExecutable.path) else {
             return .executable(running: running.path, bundled: realPath(bundledExecutable.path))
         }
         return nil

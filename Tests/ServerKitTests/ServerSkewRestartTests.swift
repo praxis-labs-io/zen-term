@@ -64,6 +64,8 @@ final class ServerSkewRestartTests: ServerTestCase {
         connection.close()
         let installed = try copyOfTheServer()
         let before = try await launch(from: installed)
+        let started = try XCTUnwrap(RunningExecutable(of: before.pid).file)
+        XCTAssertEqual(started, FileIdentity(path: installed.executable.path))
         let staged = try copyOfTheServer().executable
         try FileManager.default.removeItem(at: installed.executable)
         try FileManager.default.moveItem(at: staged, to: installed.executable)
@@ -71,7 +73,10 @@ final class ServerSkewRestartTests: ServerTestCase {
         XCTAssertEqual(
             stale.path.flatMap(FileIdentity.init(path:)), FileIdentity(path: installed.executable.path),
             "macOS no longer reports the installed path for the core")
+        XCTAssertEqual(stale.file, started, "the core's file is not the one it started from")
         XCTAssertNotEqual(stale.file, FileIdentity(path: installed.executable.path))
+        let report = installed.statusReport()
+        XCTAssertTrue(report.contains("(the file an install replaced there, not the bundled server)"), report)
 
         let after = try await launch(from: installed)
 
@@ -142,7 +147,8 @@ final class ServerRestartLimitTests: XCTestCase {
 
     func test_aCoreWhoseExecutableCannotBeRead_isRestartedOncePerLaunch() async throws {
         let endpoint = try fakeServer(connect: "exit 1")
-        let connection = ServerConnection(endpoint: endpoint, generation: 1, executableOf: { _ in RunningExecutable(path: nil, file: nil) })
+        let unreadable = RunningExecutable(path: nil, file: nil)
+        let connection = ServerConnection(endpoint: endpoint, generation: 1, executableOf: { _ in unreadable })
         defer { connection.close() }
 
         for _ in 0..<3 { try? await connection.connect() }
