@@ -51,7 +51,8 @@ final class GhosttyStaleExitTests: XCTestCase {
     func test_aFreedSurfacesQueuedExitNeverReachesANewSurfaceAtItsAddress() throws {
         var checked = false
         for _ in 0..<40 where !checked {
-            let exited = try start("/usr/bin/true", [], recorder: Recorder())
+            let exitedRecorder = Recorder()
+            let exited = try start("/usr/bin/true", [], recorder: exitedRecorder)
             let freedAddress = exited.surfacePtr
             Thread.sleep(forTimeInterval: 0.3)
             close(exited)
