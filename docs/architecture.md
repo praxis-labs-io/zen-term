@@ -1345,10 +1345,11 @@ terminals, never the protocol.
   teardown detaches instead, and quit asks only while a surface the server does not serve
   is open. A server shell is not the app's child, so `ShellSessionLedger` never records it.
 - **A pane tells its terminal how it looks.** `ServerTerminalLink` sends the theme's
-  background, foreground and cursor and the cell size as `FACTS` on attach and on each change,
-  focus as `FOCUS`, and query replies as `AUTOMATIC_INPUT`, so the server answers the
-  program's color, color-scheme and pixel-size queries while no pane is attached. The server
-  takes no palette: OSC 4 answers come from its defaults while detached. A reply made while
+  background, foreground, cursor and 16 ANSI colors and the cell size as `FACTS` on attach and
+  on each change, focus as `FOCUS`, and query replies as `AUTOMATIC_INPUT`, so the server
+  answers the program's color, palette, color-scheme and pixel-size queries while no pane is
+  attached. Palette indices past 15 are libghostty's built-in colors on both sides, since the
+  app never sets `palette-generate`. A reply made while
   the stream is down is dropped. The server repaints a reattached pane with the program's last
   OSC 7501 report.
 - **A server terminal reports what a pty would.** `ServerConnection.watchForegrounds` subscribes
