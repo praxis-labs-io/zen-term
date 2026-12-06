@@ -283,7 +283,6 @@ final class SettingsSSHHostsSectionTests: WindowTestCase {
     ) throws {
         let originalSurface = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
-        Motion.isReduceMotionEnabled = { true }
         try seed(config: config)
         let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)
         defer {

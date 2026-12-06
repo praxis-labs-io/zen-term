@@ -5,11 +5,6 @@ import XCTest
 @testable import ZenTerm
 
 final class DropdownTests: WindowTestCase {
-    override func setUpWithError() throws {
-        try super.setUpWithError()
-        Motion.isReduceMotionEnabled = { true }
-    }
-
     func test_selectedIndex_reflectsInitAndSetItems() {
         let items = [
             DropdownItem(title: "A", group: nil, note: nil, isSelected: true),

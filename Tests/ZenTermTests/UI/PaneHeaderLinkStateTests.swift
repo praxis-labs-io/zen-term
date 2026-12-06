@@ -11,7 +11,6 @@ final class PaneHeaderLinkStateTests: WindowTestCase {
         super.setUp()
         originalConfig = GeneralConfig.current
         GeneralConfig.setCurrentForTesting(.builtIn)
-        Motion.isReduceMotionEnabled = { true }
     }
 
     override func tearDown() {

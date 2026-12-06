@@ -43,11 +43,12 @@ final class ModeChromeMotionTests: WindowTestCase {
     func test_dismissingTheFieldWhileItArrives_fadesItBackOut() throws {
         let field = try XCTUnwrap(chrome.setFindFieldShown(true))
         chrome.setFindFieldShown(false)
-        let soon = Date().addingTimeInterval(Motion.fadeDuration / 4)
-        while Date() < soon { RunLoop.main.run(mode: .default, before: soon) }
 
+        landings.landOldest()
         XCTAssertFalse(field.isHidden, "the replaced arrival's completion must not cut the leaving fade short")
-        waitUntil(field.isHidden, "the field to hide once it has faded out")
+        landings.land()
+
+        XCTAssertTrue(field.isHidden, "the field hides once it has faded out")
     }
 
     func test_aLeavingField_takesNoClicks() throws {
@@ -67,8 +68,7 @@ final class ModeChromeMotionTests: WindowTestCase {
         chrome.setFindFieldShown(false)
 
         chrome.setFindFieldShown(true)
-        let deadline = Date().addingTimeInterval(Motion.fadeDuration * 2)
-        while Date() < deadline { RunLoop.main.run(mode: .default, before: deadline) }
+        landings.land()
 
         XCTAssertFalse(field.isHidden, "the leaving fade's completion must not hide a field that came back")
     }

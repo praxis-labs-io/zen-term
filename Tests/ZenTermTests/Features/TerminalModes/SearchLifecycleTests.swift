@@ -26,7 +26,6 @@ final class SearchLifecycleTests: WindowTestCase {
         var config = GeneralConfig.builtIn
         config.floats = [Self.spec("btop")]
         GeneralConfig.setCurrentForTesting(config)
-        Motion.isReduceMotionEnabled = { true }
         TerminalSurfaceFactory.makeOverride = { [weak self] in
             let surface = RecordingSurface()
             self?.spawned.append(surface)

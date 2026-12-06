@@ -13,7 +13,6 @@ final class SplitDividerDragTests: WindowTestCase {
     override func setUp() {
         super.setUp()
         originalConfig = GeneralConfig.current
-        Motion.isReduceMotionEnabled = { true }
         controller = PaneCanvasController(makeSurface: { RecordingSurface() })
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),

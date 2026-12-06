@@ -16,7 +16,6 @@ final class WindowControllerWorkspaceTests: WindowTestCase {
         try super.setUpWithError()
         originalOverride = TerminalSurfaceFactory.makeOverride
         originalConfig = GeneralConfig.current
-        Motion.isReduceMotionEnabled = { true }
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
         GeneralConfig.setCurrentForTesting(.builtInWithStickyCards)
         root = URL(fileURLWithPath: NSTemporaryDirectory())

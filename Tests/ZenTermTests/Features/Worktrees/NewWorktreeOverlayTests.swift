@@ -13,11 +13,6 @@ final class NewWorktreeOverlayTests: WindowTestCase {
 
     private var window: NSWindow?
 
-    override func setUp() {
-        super.setUp()
-        Motion.isReduceMotionEnabled = { true }
-    }
-
     override func tearDown() {
         window = nil
         super.tearDown()

@@ -236,6 +236,12 @@ movement (`slideFade`, `handOff`). A caller whose remaining work sits
 after the call sees completion work run first.
 A call that may or may not animate should report which, and let the caller sequence it.
 
+**Every completion that waits on Core Animation goes through `Motion.landing`.** Wrap the block before
+handing it to `CATransaction.setCompletionBlock` or `runAnimationGroup`'s `completionHandler`. A window
+test holds what passes through it until `landings.land()`, so a completion set directly fires on Core
+Animation's clock and the test waits on real time again. A completion a call runs inline, as under
+Reduce Motion, never passes through it.
+
 ## Config read once, then frozen
 
 **A config value read at construction and stored never re-applies on `.configDidChange`.** The
@@ -322,7 +328,8 @@ The rules are in `CLAUDE.md`. These are the AppKit mechanics behind them.
 and focus it needs, and never relies on what an earlier test left. It must pass alone and in any
 order.
 
-**A new window test never waits on real time.** It drives an injected clock or `after:` seam.
+**A new window test never waits on real time.** It lands motion with `landings.land()`, and drives an
+injected clock or `after:` seam for a delay.
 
 **Synthetic mouse events are not hit-tested in an off-screen window.** Drive the control's
 `mouseDown` / `mouseUp` with real `NSEvent`s and leave click routing to the runbook.
@@ -399,8 +406,10 @@ roots of dead owners, so a cancelled run is cleaned up by the next one. A server
 process's environment, so a suite that runs zsh points `ZDOTDIR` at a folder of its own, or
 the shell reads the developer's `.zshrc`.
 
-**`WindowTestCase` also owns the Reduce Motion override.** It captures `Motion.isReduceMotionEnabled`
-in a property initializer and restores it after the sweep, so suites pin and restore nothing.
+**`WindowTestCase` also owns motion.** It pins Reduce Motion on and points `Motion.landing` at its
+`landings` in setup, and restores both after the sweep. A suite that turns motion on sets
+`Motion.isReduceMotionEnabled = { false }` and lands each completion with `landings.land()`, which
+runs only the completions held at the call.
 `MotionOverrideRestoreTests` and `WindowSweepTests` drive the hooks directly, because a hook that stops
 firing fails nothing.
 

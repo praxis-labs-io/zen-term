@@ -18,7 +18,6 @@ final class WorkspaceRenameTests: WindowTestCase {
         originalOverride = TerminalSurfaceFactory.makeOverride
         originalConfig = GeneralConfig.current
         GeneralConfig.setCurrentForTesting(GeneralConfig.builtIn)
-        Motion.isReduceMotionEnabled = { true }
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-wsrename-\(UUID().uuidString)", isDirectory: true)

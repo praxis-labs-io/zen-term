@@ -16,7 +16,6 @@ final class PaneCycleTests: WindowTestCase {
         originalOverride = TerminalSurfaceFactory.makeOverride
         originalConfig = GeneralConfig.current
         GeneralConfig.setCurrentForTesting(GeneralConfig.builtIn)
-        Motion.isReduceMotionEnabled = { true }
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-pane-cycle-\(UUID().uuidString)", isDirectory: true)
