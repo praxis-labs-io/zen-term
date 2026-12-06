@@ -90,10 +90,13 @@ final class ControlClientTests: XCTestCase {
 
     func test_noAnswerWithinTheTimeoutIsAnAppErrorNotAMissingInstance() {
         let fd = listener
+        let clientGaveUp = DispatchSemaphore(value: 0)
+        let released = expectation(description: "the silent server lets go")
         DispatchQueue.global().async {
+            defer { released.fulfill() }
             let conn = accept(fd, nil, nil)
             guard conn >= 0 else { return }
-            Thread.sleep(forTimeInterval: 3)
+            clientGaveUp.wait()
             close(conn)
         }
 
@@ -101,6 +104,8 @@ final class ControlClientTests: XCTestCase {
         XCTAssertThrowsError(try client.send(.list, expecting: ListResult.self)) {
             XCTAssertEqual($0 as? ZenFailure, .app("ZenTerm didn't answer within 1 seconds."))
         }
+        clientGaveUp.signal()
+        wait(for: [released], timeout: 2)
     }
 
     func test_aWaitOnAProgramThatFailedPrintsItsAnswerAndExits4() {
