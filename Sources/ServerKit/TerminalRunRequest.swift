@@ -13,10 +13,13 @@ public struct TerminalRunRequest: Sendable, Equatable {
     /// The grid the program starts with, before any viewer attaches.
     public var columns: Int?
     public var rows: Int?
+    /// Whether the server recovers the terminal in place when it loses the program to anything but its own exit or
+    /// a kill: with the resume command the program reported over OSC 7577, else a shell in its last folder.
+    public var keep: Bool
 
     public init(
         argv: [String], cwd: String? = nil, environment: [String: String] = [:], labels: [String: String] = [:],
-        name: String? = nil, columns: Int? = nil, rows: Int? = nil
+        name: String? = nil, columns: Int? = nil, rows: Int? = nil, keep: Bool = false
     ) {
         self.argv = argv
         self.cwd = cwd
@@ -25,10 +28,11 @@ public struct TerminalRunRequest: Sendable, Equatable {
         self.name = name
         self.columns = columns
         self.rows = rows
+        self.keep = keep
     }
 
     var params: [String: Any] {
-        var params: [String: Any] = ["argv": argv, "env": environment, "labels": labels]
+        var params: [String: Any] = ["argv": argv, "env": environment, "labels": labels, "keep": keep]
         params["cwd"] = cwd
         params["name"] = name
         if let columns, let rows { params["size"] = ["cols": columns, "rows": rows] }

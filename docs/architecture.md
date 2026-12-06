@@ -1264,10 +1264,21 @@ terminals, never the protocol.
   connection, since the worktree's `hc` is gone too, and the build then removes the state
   folder. Its quit confirm counts server panes as work, as a build with no server does. The
   installed app and a build whose worktree exists leave their session running on quit.
+- **A terminal is kept unless its program's end closes its pane.** `TerminalServer.request`
+  runs each terminal with `keep`, except one whose config clears `restartsWhenLost`, which
+  `ShellLaunch.program` does for a `zen pane run` job that closes on exit, so a signal that
+  ends the job ends its pane. The server recovers a kept terminal it loses to a reboot, its holder, a server stop or a signal, in place and
+  at the same address: with the resume command the program reported over OSC 7577, else the
+  server's own shell, `$SHELL -l` and never the config's `shell`, in the terminal's last folder. No other program reruns. The server
+  recovers at its own start, with the environment the run request carried, so a shell
+  recovered after the app bundle moved keeps integration paths into the old bundle. A program
+  that exits with a code, or is killed, ends for good. A run the server gives up waiting on can
+  still start, so a pane that fell back to running directly ends any terminal carrying its labels.
 - **A kept terminal's attachment outlives a loss.** When the server closes a stream and the
   terminal's record is still live, the attachment waits instead of ending, and reattaches to
   the restarted program. Input written for the lost program is dropped, never replayed into
-  its replacement.
+  its replacement. An attach the server refuses as `unavailable`, which is how a kept terminal
+  answers until its new program runs, is waited out like a lost link.
 - **zen-server injects no shell integration.** `ShellIntegrationLaunch` (TerminalKit) builds
   the argv and environment libghostty gives a shell it starts: terminfo, `GHOSTTY_*`, and per
   shell `ZDOTDIR`, bash's `--posix` and `ENV`, or `XDG_DATA_DIRS`. Its paths point into the app
@@ -1347,17 +1358,24 @@ terminals, never the protocol.
   workspaces by key, sidebar, active workspace and tab, and per tab the focused pane and
   open drawers by position. A workspace no window claims joins the last window. A tab's
   `recipe` names the configured tab it was built from and the pane its main command runs in,
-  and only that command reruns, there, in a pane whose terminal is gone. SSH host workspaces
-  are skipped.
+  and only that command reruns, there, in a pane whose terminal is gone for good. SSH host
+  workspaces are skipped.
 - **A restored pane reattaches to its terminal.** The restore lists the server's live
   terminals beside the document load. A pane whose address is still live keeps it, takes the
   token its `zen.pane` label holds, and `TerminalServer.reattach` shows that terminal with
   10,000 lines of scrollback. The link holds the address from the first call, so the
-  recorder's first write keeps it. A pane whose terminal the server reports gone gets a fresh
+  recorder's first write keeps it. A pane whose program exited or was killed
+  (`ServerTerminal.endedForGood`) closes, as it does in a running app: `LayoutRestore` drops
+  it, a tab closes with its last pane and its drawer and float pane terminals are ended, the
+  view state follows the panes left, and a restore that leaves no pane opens one fresh window.
+  A recipe's main pane stays and reruns its command. The server drops an ended record after a
+  day, and that pane then starts fresh. A pane whose terminal the server lost
+  without keeping it, or holds no record of, gets a fresh
   token, no name or parent, and a shell in its saved folder; an unanswered check attaches anyway.
-  A reattach whose attach the server refuses as finished or unknown runs the pane's command in
-  a new terminal on the same surface, drops input typed for the old one, and ends the pane
-  when that run is refused. A reattach that
+  A reattach whose attach the server refuses as finished or unknown follows the same rule: an
+  exited or killed program shows what it left and ends the pane, and any other runs the pane's
+  command in a new terminal on the same surface, drops input typed for the old one, and ends the
+  pane when that run is refused. A reattach that
   fails leaves the program running, and a pane closed before its reattach lands ends it.
   `NavRegistry.mintToken(restoring:)` keeps a restored token and mints above it, and gives a
   fresh one when a live pane already holds it.

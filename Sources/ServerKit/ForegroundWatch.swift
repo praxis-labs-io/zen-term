@@ -1,3 +1,4 @@
+import AppLog
 import Foundation
 
 // Reads one `events.subscribe` stream down to each terminal's foreground and to when a terminal may have appeared.
@@ -70,11 +71,19 @@ final class ForegroundWatch: @unchecked Sendable {
         else { return }
         switch params["type"] as? String {
         case "foreground": change(address, TerminalForeground(json: params["data"]))
-        case "created", "restarted":
+        case "created":
             change(address, TerminalForeground(json: (params["data"] as? [String: Any])?["foreground"]))
             onAppearance()
         case "labels": onAppearance()
-        case "lost", "finished", "removed": change(address, nil)
+        case "restarted":
+            Log.info("server terminal \(address) restarted in place", category: .server)
+            change(address, TerminalForeground(json: (params["data"] as? [String: Any])?["foreground"]))
+            onAppearance()
+        case "lost":
+            let reason = (params["data"] as? [String: Any])?["reason"] as? String ?? "unknown"
+            Log.info("server terminal \(address) lost its program (\(reason)), kept for a restart", category: .server)
+            change(address, nil)
+        case "finished", "removed": change(address, nil)
         default: break
         }
     }

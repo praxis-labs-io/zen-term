@@ -58,7 +58,8 @@ enum ShellLaunch {
             environment: env,
             fontSize: SessionFontSize.points,
             theme: Theme.current.terminal,
-            behavior: GeneralConfig.current.terminalBehavior
+            behavior: GeneralConfig.current.terminalBehavior,
+            restartsWhenLost: !exitClosesPane
         )
     }
 

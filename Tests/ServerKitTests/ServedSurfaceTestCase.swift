@@ -55,16 +55,18 @@ class ServedSurfaceTestCase: ServerTestCase {
     }
 
     @MainActor
-    final func served(_ script: String, theme: TerminalTheme? = nil, delegate: TerminalSurfaceDelegate? = nil)
-        async throws -> (GhosttySurface, TerminalGrid)
-    {
+    final func served(
+        _ script: String, theme: TerminalTheme? = nil, delegate: TerminalSurfaceDelegate? = nil,
+        restartsWhenLost: Bool = true
+    ) async throws -> (GhosttySurface, TerminalGrid) {
         let server = root.terminalServer()
         self.server = server
         let surface = mountedSurface(delegate: delegate)
         server.start(
             surface,
             TerminalSurfaceConfig(
-                command: "/bin/sh", args: ["-c", script], workingDirectory: root.scratch, theme: theme),
+                command: "/bin/sh", args: ["-c", script], workingDirectory: root.scratch, theme: theme,
+                restartsWhenLost: restartsWhenLost),
             labels: ["owner": tag])
         let started = await waitFor { surface.surfacePtr != nil }
         try XCTSkipIf(!started, "the surface never started")

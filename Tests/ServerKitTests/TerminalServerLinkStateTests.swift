@@ -83,7 +83,7 @@ final class TerminalServerLinkStateTests: XCTestCase {
         let summaryAfterPane7 = { () -> Bool in
             let text = logged()
             guard let pane7 = text.range(of: "relaunch: pane 7 failed: its pane closed") else { return false }
-            let summary = "relaunch: 0 reattached, 0 started fresh, 0 ran directly, 1 failed"
+            let summary = "relaunch: 0 reattached, 0 started fresh, 0 ran directly, 0 closed, 1 failed"
             return text[pane7.upperBound...].contains(summary)
         }
         run(until: summaryAfterPane7, within: 10)
