@@ -3,6 +3,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+if (($#)); then
+    echo "✗ bin/check takes no arguments: bin/lint --fix applies the lint fixes" >&2
+    exit 2
+fi
+
 # Spotlight indexes every object file a build writes, which costs more CPU than the build does and
 # lands after it, so it reads as the machine bogging down for no reason. This marker tells Spotlight
 # to skip the directory. Written here and in bin/run because `.build` is gitignored and disposable;
@@ -10,8 +15,9 @@ cd "$(dirname "$0")/.."
 # than a guarantee. `|| true` so a read-only checkout can never fail a run over a cache hint.
 mkdir -p .build 2>/dev/null && touch .build/.metadata_never_index 2>/dev/null || true
 
-# Points git at the checked-in hooks. Written here and in bin/run so a clone gets them without a setup step.
-[[ "$(git config --get core.hooksPath 2>/dev/null)" == .githooks ]] || git config core.hooksPath .githooks 2>/dev/null || true
+# Points git at the checked-in hooks, unless the developer set a hooks path of their own. Written here and in
+# bin/run so a clone gets them without a setup step.
+[[ -n "$(git config --get core.hooksPath 2>/dev/null)" ]] || git config core.hooksPath .githooks 2>/dev/null || true
 
 bin/lint
 

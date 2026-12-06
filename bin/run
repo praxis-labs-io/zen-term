@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 mkdir -p .build 2>/dev/null && touch .build/.metadata_never_index 2>/dev/null || true
 
 # Point git at the checked-in hooks; see the same line in bin/check for why.
-[[ "$(git config --get core.hooksPath 2>/dev/null)" == .githooks ]] || git config core.hooksPath .githooks 2>/dev/null || true
+[[ -n "$(git config --get core.hooksPath 2>/dev/null)" ]] || git config core.hooksPath .githooks 2>/dev/null || true
 
 bin/build-stamp verify
 

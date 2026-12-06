@@ -4,7 +4,19 @@
 # Usage: bin/lint [--fix] [file.swift ...]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+fix=false
+if [[ "${1:-}" == "--fix" ]]; then
+    fix=true
+    shift
+fi
+targets=()
+for path in "$@"; do
+    [[ "$path" == /* ]] || path="$PWD/$path"
+    targets+=("$path")
+done
 cd "$ROOT"
+((${#targets[@]})) || targets=(Sources Tests)
 
 command -v mise >/dev/null 2>&1 || {
     echo "✗ mise not found: install it with: brew install mise" >&2
@@ -16,17 +28,6 @@ export MISE_TRUSTED_CONFIG_PATHS="$ROOT/mise.toml"
 
 # Names the tool so mise installs SwiftLint alone, not the Rust and Zig the server build needs.
 swiftlint() { mise exec swiftlint -- swiftlint "$@"; }
-
-fix=false
-if [[ "${1:-}" == "--fix" ]]; then
-    fix=true
-    shift
-fi
-if (($#)); then
-    targets=("$@")
-else
-    targets=(Sources Tests)
-fi
 
 if $fix; then
     echo "▸ swift format (in place)"
