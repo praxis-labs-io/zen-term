@@ -82,8 +82,10 @@ final class TerminalServerKeepTests: ServedSurfaceTestCase {
             answered = await waitFor(0.5) { self.screen(grid).contains { $0.contains("-42") && $0.contains("IN-") } }
         }
 
-        let line = screen(grid).last { $0.contains("IN-") && $0.contains("-42") }
-        XCTAssertEqual(line, "IN-\(folder.path)-42", screen(grid).joined(separator: "\n"))
+        let line = try XCTUnwrap(
+            screen(grid).last { $0.hasPrefix("IN-") && $0.hasSuffix("-42") }, screen(grid).joined(separator: "\n"))
+        let shellFolder = URL(fileURLWithPath: String(line.dropFirst("IN-".count).dropLast("-42".count)))
+        XCTAssertEqual(shellFolder.resolvingSymlinksInPath().path, folder.resolvingSymlinksInPath().path, line)
         XCTAssertFalse(recorder.exited, "the pane ended with its lost program")
         XCTAssertEqual(server?.address(of: surface), address)
         XCTAssertEqual(try String(contentsOf: runs, encoding: .utf8), "run\n", "the plain program ran again")
