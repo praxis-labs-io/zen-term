@@ -4,19 +4,35 @@ import XCTest
 @testable import ZenTerm
 
 enum GitFixture {
-    @discardableResult
-    static func makeRepoWithOrigin(under root: URL) throws -> URL {
-        let origin = root.appendingPathComponent("origin.git", isDirectory: true)
-        let work = try makeRepo(at: root.appendingPathComponent("work", isDirectory: true))
-        try FileManager.default.createDirectory(at: origin, withIntermediateDirectories: true)
-        try run(["init", "--bare", "--initial-branch=main"], in: origin)
-        try run(["remote", "add", "origin", origin.path], in: work)
-        try run(["push", "-u", "origin", "main"], in: work)
-        return work
+    private struct Templates {
+        let plain: URL
+        let withOrigin: URL
     }
 
-    @discardableResult
-    static func makeRepo(at work: URL) throws -> URL {
+    private static let templates: Templates = {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("zen-git-fixture-\(UUID().uuidString)", isDirectory: true)
+        atexit { try? FileManager.default.removeItem(at: GitFixture.templateRoot) }
+        do {
+            let plain = root.appendingPathComponent("plain", isDirectory: true)
+            try buildRepo(at: plain)
+            let withOrigin = root.appendingPathComponent("with-origin", isDirectory: true)
+            let work = withOrigin.appendingPathComponent("work", isDirectory: true)
+            let origin = withOrigin.appendingPathComponent("origin.git", isDirectory: true)
+            try buildRepo(at: work)
+            try FileManager.default.createDirectory(at: origin, withIntermediateDirectories: true)
+            try run(["init", "--bare", "--initial-branch=main"], in: origin)
+            try run(["remote", "add", "origin", origin.path], in: work)
+            try run(["push", "-u", "origin", "main"], in: work)
+            return Templates(plain: plain, withOrigin: withOrigin)
+        } catch {
+            fatalError("git fixture template failed: \(error)")
+        }
+    }()
+
+    private static let templateRoot = templates.plain.deletingLastPathComponent()
+
+    private static func buildRepo(at work: URL) throws {
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         try run(["init", "--initial-branch=main"], in: work)
         try run(["config", "user.email", "test@example.com"], in: work)
@@ -25,6 +41,28 @@ enum GitFixture {
         try write(".build/\n.env\n", to: work.appendingPathComponent(".gitignore"))
         try run(["add", "."], in: work)
         try run(["commit", "-m", "first"], in: work)
+    }
+
+    private static func copyContents(of template: URL, into dir: URL) throws {
+        let fileManager = FileManager.default
+        try fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
+        for item in try fileManager.contentsOfDirectory(at: template, includingPropertiesForKeys: nil) {
+            try fileManager.copyItem(at: item, to: dir.appendingPathComponent(item.lastPathComponent))
+        }
+    }
+
+    @discardableResult
+    static func makeRepoWithOrigin(under root: URL) throws -> URL {
+        try copyContents(of: templates.withOrigin, into: root)
+        let work = root.appendingPathComponent("work", isDirectory: true)
+        let origin = root.appendingPathComponent("origin.git", isDirectory: true)
+        try run(["remote", "set-url", "origin", origin.path], in: work)
+        return work
+    }
+
+    @discardableResult
+    static func makeRepo(at work: URL) throws -> URL {
+        try copyContents(of: templates.plain, into: work)
         return work
     }
 
