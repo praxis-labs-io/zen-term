@@ -103,9 +103,15 @@ let package = Package(
             ],
             swiftSettings: warningsAsErrors
         ),
+        .target(
+            name: "ZenTermTestSupport",
+            dependencies: ["TerminalKit"],
+            path: "Tests/ZenTermTestSupport",
+            swiftSettings: warningsAsErrors
+        ),
         .testTarget(
             name: "TerminalKitTests",
-            dependencies: ["TerminalKit"],
+            dependencies: ["TerminalKit", "ZenTermTestSupport"],
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
@@ -151,7 +157,10 @@ let package = Package(
         ),
         .testTarget(
             name: "ZenTermTests",
-            dependencies: ["ZenTerm", "TabKit", "ControlProtocol", "AgentSetup", "ServerKit", "ServerTestSupport"],
+            dependencies: [
+                "ZenTerm", "TabKit", "ControlProtocol", "AgentSetup", "ServerKit", "ServerTestSupport",
+                "ZenTermTestSupport",
+            ],
             swiftSettings: warningsAsErrors + [.defaultIsolation(MainActor.self)]
         ),
     ]

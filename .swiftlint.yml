@@ -228,7 +228,7 @@ custom_rules:
   hand_built_key_event:
     name: "Hand-built key event"
     included: "Tests/.*\\.swift"
-    excluded: "Tests/ZenTermTests/TestSupport/TypedKey\\.swift"
+    excluded: "Tests/ZenTermTestSupport/TypedKey\\.swift"
     regex: "\\bNSEvent\\.keyEvent\\("
     match_kinds: [identifier]
     message: "Build key events with TypedKey (TypedKey.swift): a hand-built one lacks the flags AppKit sets, so it is a keystroke macOS never sends."

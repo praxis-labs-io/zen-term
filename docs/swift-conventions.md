@@ -352,6 +352,20 @@ before anything turns the run loop, usually by building the view without mountin
 **`RunLoop.run(mode:before:)` returns at once when nothing is attached.** Loop to a deadline, like
 `waitUntil`.
 
+**A new test is Swift Testing, and it waits with the async `waitUntil`.** A run-loop spin inside a
+Swift Testing test runs no `DispatchQueue.main.async` work, so the XCTest `waitUntil` never sees its
+condition hold there. `bin/check` and CI set `SWIFT_TESTING_XCTEST_INTEROP_MODE=complete`, so an XCTest
+assertion in a Swift Testing test fails it. A bare `swift test` leaves the mode off, and that assertion
+records a warning and passes.
+
+**Fixtures every test target can use live in `ZenTermTestSupport`.** It depends on `TerminalKit` alone
+and has no `@testable import`: `swift build -c release` compiles every non-test target, and a module
+built for release refuses one. A fixture that reads an internal name stays in its test target.
+
+**A test that needs a window and no `WindowController` takes one from `withBareWindow`.** It closes the
+window when its scope ends. `bin/lint` counts the tests in files that build a window and fails a branch
+with more than its merge base with `origin/main`, so free a window test before adding one.
+
 **Drain on the queue the observer runs on.** A `queue: .main` observer is an `OperationQueue.main`
 operation; enqueue the fulfill there.
 

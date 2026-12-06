@@ -21,6 +21,8 @@ concurrency:
 # The Xcode docs/CONTRIBUTING.md names, so CI compiles and formats with the toolchain local builds use.
 env:
   DEVELOPER_DIR: /Applications/Xcode_27.0.app
+  # Without it an XCTest assertion inside a Swift Testing test records a warning and the test passes.
+  SWIFT_TESTING_XCTEST_INTEROP_MODE: complete
 
 jobs:
   build-test:

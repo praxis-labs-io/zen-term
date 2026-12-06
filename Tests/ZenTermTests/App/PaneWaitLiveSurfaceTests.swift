@@ -1,6 +1,7 @@
 import AppKit
 import ControlProtocol
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 @testable import ZenTerm

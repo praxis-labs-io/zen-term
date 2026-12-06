@@ -1,14 +1,16 @@
 import XCTest
 
 extension XCTestCase {
-    func waitUntil(
+    public func waitUntil(
         _ condition: @autoclosure () -> Bool, _ description: String, timeout: TimeInterval = 2,
         file: StaticString = #filePath, line: UInt = #line
     ) {
         let deadline = Date().addingTimeInterval(timeout)
-        while !condition(), Date() < deadline {
+        var holds = condition()
+        while !holds, Date() < deadline {
             RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01))
+            holds = condition()
         }
-        XCTAssertTrue(condition(), "timed out waiting for \(description)", file: file, line: line)
+        XCTAssertTrue(holds, "timed out waiting for \(description)", file: file, line: line)
     }
 }

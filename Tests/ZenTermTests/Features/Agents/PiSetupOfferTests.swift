@@ -1,6 +1,7 @@
 import AppKit
 import TerminalKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import AgentSetup
 @testable import ZenTerm

@@ -1,4 +1,5 @@
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -7,12 +8,9 @@ extension XCTestCase {
     func settledColumns(_ surface: GhosttySurface, _ grid: TerminalGrid, timeout: TimeInterval = 20) throws -> Int {
         let host = try XCTUnwrap(surface.view as? GhosttyHostView)
         let width = { grid.row(grid.viewportTop)?.cells.count }
-        let settled = { host.lastPushedFrameForTesting == host.bounds.size && width() == surface.cellMetrics?.columns }
-        let deadline = Date().addingTimeInterval(timeout)
-        while !settled(), Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        }
-        XCTAssertTrue(settled(), "the grid never took the view's width")
+        waitUntil(
+            host.lastPushedFrameForTesting == host.bounds.size && width() == surface.cellMetrics?.columns,
+            "the grid to take the view's width", timeout: timeout)
         return try XCTUnwrap(width())
     }
 }

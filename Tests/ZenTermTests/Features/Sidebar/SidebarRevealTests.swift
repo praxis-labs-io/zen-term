@@ -2,6 +2,7 @@ import AppKit
 import PaneKit
 import TerminalKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
