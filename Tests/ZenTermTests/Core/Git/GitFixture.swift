@@ -9,11 +9,13 @@ enum GitFixture {
         let withOrigin: URL
     }
 
-    private static let templates: Templates = {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("zen-git-fixture-\(UUID().uuidString)", isDirectory: true)
+    private static let builtTemplates: Result<Templates, Error> = {
+        let root = templateRoot
         atexit { try? FileManager.default.removeItem(at: GitFixture.templateRoot) }
-        do {
+        let savedBound = GitCommand.Bound.secondsOverrideForTesting
+        GitCommand.Bound.secondsOverrideForTesting = nil
+        defer { GitCommand.Bound.secondsOverrideForTesting = savedBound }
+        return Result {
             let plain = root.appendingPathComponent("plain", isDirectory: true)
             try buildRepo(at: plain)
             let withOrigin = root.appendingPathComponent("with-origin", isDirectory: true)
@@ -25,12 +27,13 @@ enum GitFixture {
             try run(["remote", "add", "origin", origin.path], in: work)
             try run(["push", "-u", "origin", "main"], in: work)
             return Templates(plain: plain, withOrigin: withOrigin)
-        } catch {
-            fatalError("git fixture template failed: \(error)")
         }
     }()
 
-    private static let templateRoot = templates.plain.deletingLastPathComponent()
+    private static let templateRoot = FileManager.default.temporaryDirectory
+        .appendingPathComponent("zen-git-fixture-\(UUID().uuidString)", isDirectory: true)
+
+    private static func templates() throws -> Templates { try builtTemplates.get() }
 
     private static func buildRepo(at work: URL) throws {
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
@@ -53,7 +56,7 @@ enum GitFixture {
 
     @discardableResult
     static func makeRepoWithOrigin(under root: URL) throws -> URL {
-        try copyContents(of: templates.withOrigin, into: root)
+        try copyContents(of: templates().withOrigin, into: root)
         let work = root.appendingPathComponent("work", isDirectory: true)
         let origin = root.appendingPathComponent("origin.git", isDirectory: true)
         try run(["remote", "set-url", "origin", origin.path], in: work)
@@ -62,7 +65,7 @@ enum GitFixture {
 
     @discardableResult
     static func makeRepo(at work: URL) throws -> URL {
-        try copyContents(of: templates.plain, into: work)
+        try copyContents(of: templates().plain, into: work)
         return work
     }
 
