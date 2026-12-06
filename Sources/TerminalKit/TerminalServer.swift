@@ -26,7 +26,7 @@ public final class TerminalServer {
     }
 
     /// The label naming the pane a terminal belongs to, which log lines name it by.
-    public static let paneLabel = "zen.pane"
+    public nonisolated static let paneLabel = "zen.pane"
 
     /// Runs when a surface's terminal address appears or goes away.
     public var onAddressesChanged: (() -> Void)?

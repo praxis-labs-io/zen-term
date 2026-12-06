@@ -36,7 +36,7 @@ final class SSHHostProbe {
     private static let networkSettle: TimeInterval = 1
     nonisolated private static let banner = Data("SSH-".utf8)
 
-    private static let queue: OperationQueue = {
+    nonisolated private static let queue: OperationQueue = {
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 4
         queue.qualityOfService = .utility
