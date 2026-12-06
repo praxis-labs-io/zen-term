@@ -34,7 +34,7 @@ final class TerminalServerKeepTests: ServedSurfaceTestCase {
     }
 
     private func loseProgram(of address: String) async throws {
-        kill(try root.holderPID(), SIGKILL)
+        kill(try await root.holderPID(), SIGKILL)
         await eventually("\(address) to lose its program") {
             (try? self.terminalsFile().contains("holder_lost")) == true
         }

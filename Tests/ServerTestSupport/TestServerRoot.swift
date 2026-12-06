@@ -86,8 +86,24 @@ public final class TestServerRoot {
     }
 
     /// The pid of the holder the session's programs run under.
-    public func holderPID() throws -> pid_t {
-        guard let pid = (try hcJSON(["server", "status"])["holder"] as? [String: Any])?["pid"] as? NSNumber else {
+    public func holderPID() async throws -> pid_t {
+        let process = hcProcess(["server", "status", "--json"])
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        let data: Data = try await withCheckedThrowingContinuation { answered in
+            process.terminationHandler = { _ in
+                answered.resume(returning: output.fileHandleForReading.readDataToEndOfFile())
+            }
+            do {
+                try process.run()
+            } catch {
+                process.terminationHandler = nil
+                answered.resume(throwing: error)
+            }
+        }
+        let status = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        guard let pid = (status?["holder"] as? [String: Any])?["pid"] as? NSNumber else {
             throw CocoaError(.fileReadCorruptFile)
         }
         return pid.int32Value

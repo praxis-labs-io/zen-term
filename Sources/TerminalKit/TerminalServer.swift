@@ -55,9 +55,11 @@ public final class TerminalServer {
             inputCutoff: inputCutoff)
         links[ObjectIdentifier(surface)] = link
         Task {
+            var sentRun = false
             do {
                 try await connection.connect()
                 watchForegrounds()
+                sentRun = true
                 let terminal = try await connection.run(request)
                 launched(
                     terminal.address, size: (terminal.columns, terminal.rows), in: link, config: config,
@@ -67,9 +69,9 @@ public final class TerminalServer {
                     "\(pane): server terminal did not start, running the pane directly: \(error)", category: .surface)
                 settle(link, .direct, detail: "the server terminal did not start")
                 forget(link)
-                await endStrandedRun(of: request)
                 ghostty.start(config)
                 if ghostty.isStarted { report(.direct, to: ghostty) }
+                if sentRun { await endStrandedRun(of: request) }
             }
         }
     }

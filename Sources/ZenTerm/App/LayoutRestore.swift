@@ -100,7 +100,6 @@ struct LayoutRestore {
         }
     }
 
-    // A workspace without the panes whose program ended for good, and which of its tabs and panes are left.
     private struct Survivors {
         var workspace: LayoutDocument.Workspace
         var tabs: [Int] = []

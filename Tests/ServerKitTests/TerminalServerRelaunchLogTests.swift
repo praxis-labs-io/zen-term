@@ -46,7 +46,7 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceTestCase {
     func test_aRelaunchReattachesARunningTerminal_closesAnExitedOne_andStartsALostOrUnknownOneFresh() async throws {
         let lost = try await connection.run(
             TerminalRunRequest(argv: ["/bin/sleep", "300"], cwd: root.scratch.path, labels: ["owner": tag]))
-        kill(try root.holderPID(), SIGKILL)
+        kill(try await root.holderPID(), SIGKILL)
         let lostRecord = try await ended(lost.address)
         XCTAssertEqual(lostRecord.reason, "holder_lost")
         let live = try await connection.run(
@@ -92,7 +92,7 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceTestCase {
     func test_aRestoredPaneWhoseTerminalWasLost_startsFreshOnceAnUnreachableServerAnswers() async throws {
         let lost = try await connection.run(
             TerminalRunRequest(argv: ["/bin/sleep", "300"], cwd: root.scratch.path, labels: ["owner": tag]))
-        kill(try root.holderPID(), SIGKILL)
+        kill(try await root.holderPID(), SIGKILL)
         let record = try await ended(lost.address)
         XCTAssertEqual(record.reason, "holder_lost")
 
