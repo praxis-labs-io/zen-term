@@ -505,6 +505,7 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   lists under the agent above that helper. A helper whose agent is gone lists top-level as an agent. A family sorts by its most
   urgent member. The agent picker (⌘⇧O) shows these same items, re-read on every render while it is open, grouped
   under each family head's place in sidebar order; ↵ is the row's jump, except it never hides a shown float.
+  A query selects the first row that matches it, never a row kept only because it sits above a match.
 - **Only an agent's OSC 777 can ask.** A notification from a surface that is not in the
   roster, and whose title names no known or listed agent, lands like a finished
   command: `completed`, no banner, no row, and never over a tab that is already waiting.
@@ -673,7 +674,9 @@ New modal surfaces compose the existing primitives.
   (the empty state's words for the current query, the init's text by default). Rows are
   `SelectableRowView`, headers `PaletteSectionHeader`. The shell owns width, max height, row
   height, position, the search field, the bar and the empty state, and no panel overrides them, so
-  every panel opens at the same spot and size.
+  every panel opens at the same spot and size. A panel opened over another one takes its place in
+  one frame (`presentModal`, `takePlace(of:)`). Neither card animates, and the keyboard never
+  returns to the pane between them.
   A row's qualifier (the picker's Current, Open or Other window, an agent's name) goes right after
   its title in `ListRow.Content.titleSuffix`; the trailing column holds only branch, category and
   shortcut.
@@ -1468,7 +1471,9 @@ terminals, never the protocol.
 - **Interactive git probes go through `GitRepoStatus`.** It resolves and caches the
   enclosing repo, reads the branch off that root (`GitRepo.currentBranch`), and runs churn
   (`git --no-optional-locks status --porcelain=v2 --branch`, repo-wide) on `churnQueue`
-  (width four) with per-caller cancel tokens. No probe fetches.
+  (width four) with per-caller cancel tokens. No probe fetches. It also remembers each
+  workspace's last worktree listing, read once at launch and again on every picker open, so
+  the workspace picker opens with its worktrees and re-lays-out only when a listing changed.
 - **A float open is cancellable during its repo-root probe** (`cancelPendingOpen()`).
 - **Palette rows are reused**, so they never carry an index; order is the stack's arranged
   subviews.

@@ -9,6 +9,9 @@ enum GitRepoStatus {
     }
 
     private static var cache: [URL: Status] = [:]
+    private static var listings: [URL: WorktreeListing] = [:]
+    // Probes run four at a time, so an older one can answer after the probe or removal that superseded it.
+    private static var listingProbes: [URL: Int] = [:]
 
     /// Per caller, because two windows' pickers share the queue and a global cancel drops the other's answers.
     final class RefreshToken {
@@ -28,6 +31,18 @@ enum GitRepoStatus {
     static func churn(_ dir: URL) -> GitChurn? { cache[dir.standardizedFileURL]?.churn }
 
     static func repoRoot(_ dir: URL) -> URL? { cache[dir.standardizedFileURL]?.repoRoot }
+
+    static func worktrees(_ dir: URL) -> WorktreeListing? { listings[dir.standardizedFileURL] }
+
+    static func forgetWorktree(at path: URL) {
+        let target = path.standardizedFileURL
+        for (dir, listing) in listings {
+            listings[dir] = WorktreeListing(
+                commonDir: listing.commonDir,
+                worktrees: listing.worktrees.filter { $0.path.standardizedFileURL != target })
+        }
+        for dir in Set(listings.keys).union(listingProbes.keys) { listingProbes[dir, default: 0] += 1 }
+    }
 
     static func refresh(_ dirs: [URL], completion: @escaping () -> Void) {
         for dir in dirs.map(\.standardizedFileURL) {
@@ -84,12 +99,16 @@ enum GitRepoStatus {
     ) -> RefreshToken {
         let token = RefreshToken()
         for dir in dirs.map(\.standardizedFileURL) {
+            listingProbes[dir, default: 0] += 1
+            let asked = listingProbes[dir]
             let probe = BlockOperation {
                 let commonDir = WorktreeStore.commonDir(of: dir)
                 let worktrees = (try? WorktreeStore.list(in: dir, pruning: false)) ?? []
                 DispatchQueue.main.async {
+                    let listing = WorktreeListing(commonDir: commonDir, worktrees: worktrees)
+                    if listingProbes[dir] == asked { listings[dir] = listing }
                     guard !token.isCancelled else { return }
-                    completion(dir, WorktreeListing(commonDir: commonDir, worktrees: worktrees))
+                    completion(dir, listing)
                 }
             }
             token.operations.append(probe)
@@ -137,6 +156,14 @@ enum GitRepoStatus {
     }
 
     #if DEBUG
-        static func resetForTesting() { cache = [:] }
+        static func setWorktreesForTesting(_ listing: WorktreeListing, for dir: URL) {
+            listings[dir.standardizedFileURL] = listing
+        }
+
+        static func resetForTesting() {
+            cache = [:]
+            listings = [:]
+            listingProbes = [:]
+        }
     #endif
 }

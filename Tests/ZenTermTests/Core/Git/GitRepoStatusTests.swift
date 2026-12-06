@@ -109,6 +109,47 @@ final class GitRepoStatusTests: XCTestCase {
         XCTAssertNil(listing?.commonDir)
     }
 
+    func test_aRemovedWorktree_staysForgottenWhenAProbeThatListedItAnswersLate() throws {
+        let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("work", isDirectory: true))
+        let tree = root.appendingPathComponent("wt")
+        try GitFixture.run(["worktree", "add", "-b", "probe", tree.path], in: repo)
+        let before = try WorktreeStore.list(in: repo, pruning: false)
+        GitRepoStatus.setWorktreesForTesting(
+            WorktreeListing(commonDir: WorktreeStore.commonDir(of: repo), worktrees: before), for: repo)
+
+        var late: WorktreeListing?
+        let landed = expectation(description: "the older probe lands")
+        GitRepoStatus.refreshWorktrees([repo]) { _, listing in
+            late = listing
+            landed.fulfill()
+        }
+        GitRepoStatus.forgetWorktree(at: tree)
+        XCTAssertEqual(GitRepoStatus.worktrees(repo)?.worktrees, [])
+        wait(for: [landed], timeout: 20)
+
+        XCTAssertEqual(late?.worktrees.compactMap(\.branch), ["probe"], "premise: the probe still lists it")
+        XCTAssertEqual(GitRepoStatus.worktrees(repo)?.worktrees, [], "a removed worktree must not come back")
+    }
+
+    func test_aRemovedWorktree_isNotWrittenBackByAFirstProbeStillRunning() throws {
+        let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("work", isDirectory: true))
+        let tree = root.appendingPathComponent("wt")
+        try GitFixture.run(["worktree", "add", "-b", "probe", tree.path], in: repo)
+        XCTAssertNil(GitRepoStatus.worktrees(repo), "premise: nothing is remembered for this folder yet")
+
+        var late: WorktreeListing?
+        let landed = expectation(description: "the first probe lands")
+        GitRepoStatus.refreshWorktrees([repo]) { _, listing in
+            late = listing
+            landed.fulfill()
+        }
+        GitRepoStatus.forgetWorktree(at: tree)
+        wait(for: [landed], timeout: 20)
+
+        XCTAssertEqual(late?.worktrees.compactMap(\.branch), ["probe"], "premise: the probe still lists it")
+        XCTAssertNil(GitRepoStatus.worktrees(repo), "a probe that began before the removal must not remember it")
+    }
+
     func test_refreshWorktrees_aSecondCallerDoesNotCancelTheFirstsProbes() throws {
         let dirs = try (1...6).map { try makeDir("first-\($0)", git: false) }
         let other = try makeDir("second", git: false)

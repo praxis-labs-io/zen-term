@@ -87,6 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Log.fileSink = .standard(flavor: SocketFlavor.current)
 
         worktreeRemovals.onChanged = { [weak self] change in
+            if case .removed(let path) = change { GitRepoStatus.forgetWorktree(at: path) }
             for window in self?.windows ?? [] { window.worktreeRemovalsChanged(change) }
         }
 
@@ -101,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         MotionConfig.apply(GeneralConfig.current.reduceMotion)
         hostProbe.start(hosts: GeneralConfig.current.sshHostAliases)
+        ConfigLoader.loadWorkspaces { GitRepoStatus.refreshWorktrees($0.map(\.path)) { _, _ in } }
         SSHSocketSweep.start()
 
         if GeneralConfig.current.debug { Log.isVerbose = true }

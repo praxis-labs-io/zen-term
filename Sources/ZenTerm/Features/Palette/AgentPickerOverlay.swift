@@ -69,8 +69,14 @@ final class AgentPickerOverlay: PaletteOverlay {
 
     override func defaultSelectionIndex() -> Int {
         let selectable = rows.indices.filter { isSelectable(at: $0) }
-        guard currentQuery.trimmingCharacters(in: .whitespaces).isEmpty else { return selectable.first ?? 0 }
+        let query = currentQuery.trimmingCharacters(in: .whitespaces)
+        guard query.isEmpty else { return selectable.first { matches(query, at: $0) } ?? selectable.first ?? 0 }
         return selectable.first { !isOnScreen(at: $0) } ?? selectable.first ?? 0
+    }
+
+    private func matches(_ query: String, at index: Int) -> Bool {
+        guard case .agent(let item) = rows[index] else { return false }
+        return Self.matches(query, item)
     }
 
     private func isOnScreen(at index: Int) -> Bool {

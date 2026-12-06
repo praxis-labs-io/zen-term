@@ -384,6 +384,16 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
     override func animateIn() {
         super.animateIn()
+        revealSelectionOnPresent()
+    }
+
+    func takePlace(of previous: PaletteOverlay) {
+        superview?.layoutSubtreeIfNeeded()
+        previous.removeFromSuperview()
+        revealSelectionOnPresent()
+    }
+
+    private func revealSelectionOnPresent() {
         guard revealsOnPresent else { return }
         revealsOnPresent = false
         scrollSelectedToVisible()

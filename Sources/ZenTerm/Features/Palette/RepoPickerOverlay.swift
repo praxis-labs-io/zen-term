@@ -71,6 +71,8 @@ final class RepoPickerOverlay: PaletteOverlay {
         self.removals = removals
         self.configuredPaths = Set(entries.map { $0.path.standardizedFileURL })
         self.churnProbed = []
+        for path in configuredPaths { listings[path] = GitRepoStatus.worktrees(path) }
+        self.worktreeOwners = Self.owners(among: entries, listings: listings)
         self.rows = Self.list(
             Self.groups(
                 open: open, elsewhere: elsewhere, entries: entries, hosts: hosts, listings: [:], configured: [],
@@ -89,10 +91,11 @@ final class RepoPickerOverlay: PaletteOverlay {
             onDismiss: onDismiss)
 
         let probes = configuredPaths.union((open + elsewhere).map { $0.folder.standardizedFileURL })
-        churnProbed = probes
+        churnProbed = probes.union(listings.values.flatMap { $0.worktrees.map(\.path.standardizedFileURL) })
         GitRepoStatus.refresh(Array(probes)) { [weak self] in self?.rebuild() }
-        refreshChurn(Array(probes))
+        refreshChurn(Array(churnProbed))
         relistWorktrees()
+        rebuild(animated: false)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }

@@ -111,6 +111,13 @@ extension KeyInterceptor.ReservedChord {
         }
     }
 
+    var opensPalette: Bool {
+        switch self {
+        case .toggleRepoPicker, .toggleCommandPalette, .toggleAgentPicker: return true
+        default: return false
+        }
+    }
+
     var worksWithoutTab: Bool {
         switch self {
         case .toggleRepoPicker, .toggleCommandPalette, .openSettings,
