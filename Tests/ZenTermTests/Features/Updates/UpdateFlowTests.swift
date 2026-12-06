@@ -5,7 +5,7 @@ import XCTest
 
 @MainActor
 final class UpdateFlowTests: XCTestCase {
-    private final class Replies: @unchecked Sendable {
+    private nonisolated final class Replies: @unchecked Sendable {
         var choices: [SPUUserUpdateChoice] = []
         var reply: AppUpdate.Reply { { [self] in choices.append($0) } }
     }

@@ -302,7 +302,7 @@ final class WorkspaceFormOverlayTests: WindowTestCase {
             tabs: [Workspace.Tab(name: "a"), Workspace.Tab(name: "b"), Workspace.Tab(name: "c")], env: [:])
         let (overlay, sink) = mount(editing: ws)
         let strip = overlay.tabStripForTesting
-        overlay.handle(.selectTab(2))
+        _ = overlay.handle(.selectTab(2))
         strip.beginRenamingSelected()
         try XCTUnwrap(editor).string = "renamed"
 
@@ -317,7 +317,7 @@ final class WorkspaceFormOverlayTests: WindowTestCase {
             title: "ZenTerm", path: try makeRealDir(),
             tabs: [Workspace.Tab(name: "a"), Workspace.Tab(name: "b"), Workspace.Tab(name: "c")], env: [:])
         let (overlay, sink) = mount(editing: ws)
-        overlay.handle(.selectTab(2))
+        _ = overlay.handle(.selectTab(2))
         overlay.tabStripForTesting.beginRenamingSelected()
         try XCTUnwrap(editor).string = "renamed"
 

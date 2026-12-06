@@ -206,7 +206,7 @@ final class ScrollModeGridTests: WindowTestCase {
 
     func test_bracesStopAtMarkedPromptsRatherThanBlankLines() throws {
         let prompt = { (command: String) in "\\033]133;A\\007$ \\033]133;B\\007\(command)\\n\\033]133;C\\007" }
-        let (c, _, grid) = try pane(
+        let (_, _, grid) = try pane(
             running: "printf '\(prompt("first"))out1\\n\\nout1b\\n\(prompt("second"))out2\\n'", until: "out2")
         try enterOn(grid, line: "out2")
 
