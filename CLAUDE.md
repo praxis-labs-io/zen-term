@@ -86,6 +86,11 @@ screen goes in the runbook.
   is not optional. Every other case, such as which tab opens, where a pane lands or
   what a command does, tests the logic below the control directly. Reaching logic
   through a window because it is the easy path is the bug this rule exists to stop.
+- **Older window tests break that rule, and they move when something warrants it.**
+  A change to code they cover moves their logic below the window in the same PR,
+  keeping the one wiring test. A window test that fails CI gets its whole suite moved
+  in a PR of its own, taken from Linear's "On demand: window tests" milestone. Never
+  file a ticket for the flake, and never move a suite nothing warrants.
 - **The event has to be real too.** AppKit puts `.function` and `.numericPad` on
   every arrow `keyDown`, so a synthesized `modifierFlags: .option` is a keystroke
   macOS never sends. Match modifiers against the reservable set (`[.command,
