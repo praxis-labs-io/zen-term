@@ -29,8 +29,8 @@ final class ControlChildrenWaitTests: WindowTestCase {
     }
 
     override func tearDownWithError() throws {
-        waits.childrenWaits.forEach { $0.cancel() }
-        waits.pending.forEach { $0.cancel() }
+        for childrenWait in waits.childrenWaits { childrenWait.cancel() }
+        for wait in waits.pending { wait.cancel() }
         for c in controllers {
             c.windowWillClose(Notification(name: NSWindow.willCloseNotification))
             AttentionCenter.shared.forget(windowID: c.windowID)

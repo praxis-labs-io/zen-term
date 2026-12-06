@@ -29,7 +29,7 @@ final class ControlPaneSendTests: WindowTestCase {
             now = now.addingTimeInterval(seconds)
             let ready = due.filter { $0.at <= now }
             due.removeAll { $0.at <= now }
-            ready.forEach { $0.work() }
+            for job in ready { job.work() }
         }
     }
 
@@ -53,7 +53,7 @@ final class ControlPaneSendTests: WindowTestCase {
     }
 
     override func tearDownWithError() throws {
-        waits.pending.forEach { $0.cancel() }
+        for wait in waits.pending { wait.cancel() }
         for c in controllers {
             c.windowWillClose(Notification(name: NSWindow.willCloseNotification))
             AttentionCenter.shared.forget(windowID: c.windowID)

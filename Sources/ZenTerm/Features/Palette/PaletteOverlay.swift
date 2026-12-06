@@ -196,7 +196,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
 
     func reapplyKeymap() {
-        laidOutRows.forEach { $0.view.removeFromSuperview() }
+        for laidOutRow in laidOutRows { laidOutRow.view.removeFromSuperview() }
         laidOutRows = []
         applyFilter(query: searchField.stringValue)
         reloadRows()

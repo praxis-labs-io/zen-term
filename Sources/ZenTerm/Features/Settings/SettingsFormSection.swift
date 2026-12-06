@@ -290,7 +290,7 @@ class SettingsFormSection: SettingsSection {
         do {
             try write()
         } catch {
-            refreshers.forEach { $0() }
+            for refresher in refreshers { refresher() }
             (reportKey.flatMap(rowFor) ?? rows.first)?.showMessage(
                 "Couldn't write config: \(error.localizedDescription)")
             return false
@@ -302,7 +302,7 @@ class SettingsFormSection: SettingsSection {
 
     /// Skips a row showing a `.failure`: an unrelated write does not resolve what the user just did.
     private func refreshRows() {
-        refreshers.forEach { $0() }
+        for refresher in refreshers { refresher() }
         let diagnostics = GeneralConfig.current.configDiagnostics
         for key in scalarKeys {
             guard let row = rowFor(key), row.messageKind != .failure else { continue }

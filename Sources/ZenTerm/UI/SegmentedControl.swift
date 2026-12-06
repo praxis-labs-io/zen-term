@@ -14,7 +14,7 @@ final class SegmentedControl: ControlView, ThemeReapplying {
     var isEnabled = true {
         didSet {
             guard isEnabled != oldValue else { return }
-            segments.forEach { $0.isEnabled = isEnabled }
+            for segment in segments { segment.isEnabled = isEnabled }
             if !isEnabled, hasKeyboardFocus { window?.makeFirstResponder(nil) }
             restyle()
         }
@@ -67,8 +67,8 @@ final class SegmentedControl: ControlView, ThemeReapplying {
         if let last = segments.last {
             if fillsWidth {
                 last.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.inset).isActive = true
-                segments.dropFirst().forEach {
-                    $0.widthAnchor.constraint(equalTo: segments[0].widthAnchor).isActive = true
+                for segment in segments.dropFirst() {
+                    segment.widthAnchor.constraint(equalTo: segments[0].widthAnchor).isActive = true
                 }
                 setContentHuggingPriority(.defaultLow, for: .horizontal)
             } else {
@@ -105,7 +105,7 @@ final class SegmentedControl: ControlView, ThemeReapplying {
 
     func reapplyTheme() {
         restyle()
-        segments.forEach { $0.restyle() }
+        for segment in segments { segment.restyle() }
     }
 
     override var acceptsFirstResponder: Bool { isEnabled }

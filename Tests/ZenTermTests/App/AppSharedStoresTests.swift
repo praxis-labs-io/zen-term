@@ -27,7 +27,9 @@ final class AppSharedStoresTests: WindowTestCase {
         let windows = delegate.windowsForTesting
         XCTAssertEqual(windows.count, 2)
         let responder = delegate.controlResponderForTesting()
-        defer { windows.forEach { $0.windowWillClose(Notification(name: NSWindow.willCloseNotification)) } }
+        defer {
+            for window in windows { window.windowWillClose(Notification(name: NSWindow.willCloseNotification)) }
+        }
 
         for window in windows {
             XCTAssertTrue(window.launchedPaneExits === responder.launchedPaneExits, "exits kept apart")

@@ -68,7 +68,7 @@ final class TooltipPresenter {
     private func removeDismissTriggers() {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
-        dismissObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        for dismissObserver in dismissObservers { NotificationCenter.default.removeObserver(dismissObserver) }
         dismissObservers = []
     }
 

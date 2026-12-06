@@ -116,7 +116,7 @@ final class HostEmblemView: NSView, ThemeReapplying {
         layer?.backgroundColor = chrome.background.nsColor.cgColor
         layer?.borderColor = chrome.fill(alpha: ChromeTheme.border).cgColor
         let off = chrome.fill(.active).cgColor
-        cells.forEach { $0.backgroundColor = off }
+        for cell in cells { cell.backgroundColor = off }
         if let run {
             runs += 1
             let now = CACurrentMediaTime()

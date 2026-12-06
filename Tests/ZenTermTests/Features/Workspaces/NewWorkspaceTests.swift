@@ -104,7 +104,7 @@ final class NewWorkspaceTests: WindowTestCase {
     func test_cmdCtrlT_staysAtHome_evenWhereANewTabWouldInheritTheFolder() throws {
         inheritingCWD()
         let c = makeWindow()
-        spawned.forEach { $0.currentDirectory = root }
+        for surface in spawned { surface.currentDirectory = root }
 
         try pressCmdCtrlT(in: c)
 
@@ -145,9 +145,9 @@ final class NewWorkspaceTests: WindowTestCase {
         inheritingCWD()
         try seedWorkspaces("[Alpha]\npath = \(root.path)\n")
         let c = makeWindow()
-        spawned.forEach { $0.currentDirectory = root }
+        for surface in spawned { surface.currentDirectory = root }
         try pressCmdCtrlT(in: c)
-        spawned.forEach { $0.currentDirectory = root }
+        for surface in spawned { surface.currentDirectory = root }
         try pressCmdCtrlT(in: c)
         let rootName = try XCTUnwrap(PathDisplay.folderName(root))
         XCTAssertEqual(c.workspaceNamesForTesting, [rootName, rootName, PathDisplay.homeName])

@@ -130,7 +130,7 @@ final class KeepAwake {
     func panesClosed(_ surfaces: [SurfaceID]) {
         let ending = Set(surfaces)
         guard paneHolds.contains(where: { ending.contains($0.surface) }) else { return }
-        ending.forEach { cancelPaneTimers.removeValue(forKey: $0)?() }
+        for pane in ending { cancelPaneTimers.removeValue(forKey: pane)?() }
         paneHolds.removeAll { ending.contains($0.surface) }
         applyPower()
         announce()
@@ -258,7 +258,7 @@ final class KeepAwake {
 
     private func endEverything() {
         cancelTimers()
-        cancelPaneTimers.values.forEach { $0() }
+        for cancel in cancelPaneTimers.values { cancel() }
         cancelPaneTimers = [:]
         hold = nil
         paneHolds = []

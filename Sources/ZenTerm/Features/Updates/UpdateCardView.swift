@@ -108,7 +108,7 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
     }
 
     private func render() {
-        column.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        for arrangedSubview in column.arrangedSubviews { arrangedSubview.removeFromSuperview() }
         progressBar.removeFromSuperview()
         let chrome = Theme.current.chrome
         titleLabel.textColor = chrome.ink(.normal)

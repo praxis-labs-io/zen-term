@@ -30,13 +30,13 @@ final class PaneWaitLiveSurfaceTests: WindowTestCase {
     }
 
     override func tearDownWithError() throws {
-        waits.pending.forEach { $0.cancel() }
+        for wait in waits.pending { wait.cancel() }
         if let controller {
             controller.windowWillClose(Notification(name: NSWindow.willCloseNotification))
             AttentionCenter.shared.forget(windowID: controller.windowID)
         }
         controller = nil
-        surfaces.forEach { $0.terminate() }
+        for surface in surfaces { surface.terminate() }
         surfaces = []
         TerminalSurfaceFactory.makeOverride = originalOverride
         GeneralConfig.setCurrentForTesting(originalConfig)

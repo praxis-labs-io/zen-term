@@ -23,20 +23,22 @@ final class PaneWaits {
         wait.start(timeout: timeout)
     }
 
-    func agentStopped(_ surface: SurfaceID) { waits(on: surface).forEach { $0.agentStopped() } }
+    func agentStopped(_ surface: SurfaceID) {
+        for wait in waits(on: surface) { wait.agentStopped() }
+    }
 
     func commandFinished(_ surface: SurfaceID, exitCode: Int?) {
-        waits(on: surface).forEach { $0.commandFinished(exitCode: exitCode) }
+        for wait in waits(on: surface) { wait.commandFinished(exitCode: exitCode) }
     }
 
     func panesClosed(_ surfaces: [SurfaceID]) {
         let closed = Set(surfaces)
-        pending.filter { closed.contains($0.watched.surfaceID) }.forEach { $0.closed() }
+        for wait in pending.filter({ closed.contains($0.watched.surfaceID) }) { wait.closed() }
     }
 
     func sent(to surface: SurfaceID, from sender: Int?) {
-        pending.filter { $0.caller == surface }.forEach { $0.messageArrived(from: sender) }
-        childrenWaits.filter { $0.caller == surface }.forEach { $0.messageArrived(from: sender) }
+        for wait in pending.filter({ $0.caller == surface }) { wait.messageArrived(from: sender) }
+        for childrenWait in childrenWaits.filter({ $0.caller == surface }) { childrenWait.messageArrived(from: sender) }
     }
 
     private func track(_ wait: PaneWait) {

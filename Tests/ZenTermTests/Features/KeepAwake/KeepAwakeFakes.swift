@@ -51,6 +51,6 @@ final class FakeKeepAwakeClock: KeepAwakeClock {
         now = now.addingTimeInterval(seconds)
         let due = pending.filter { $0.due <= now }
         pending.removeAll { $0.due <= now }
-        due.forEach { $0.fire() }
+        for timer in due { timer.fire() }
     }
 }

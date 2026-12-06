@@ -301,7 +301,7 @@ final class PaneCanvasController: NSObject {
             root.topAnchor.constraint(equalTo: canvasView.topAnchor),
             root.bottomAnchor.constraint(equalTo: canvasView.bottomAnchor),
         ])
-        dissolvingHosts.forEach { canvasView.addSubview($0) }
+        for dissolvingHost in dissolvingHosts { canvasView.addSubview(dissolvingHost) }
         updateFocusBorder()
     }
 
@@ -527,7 +527,7 @@ final class PaneCanvasController: NSObject {
             split.animateSplitIn(
                 duration: Motion.pageSlideDuration, timing: Motion.landingTiming,
                 suspendGrids: { [weak self] suspended in
-                    self?.allSurfaces.forEach { $0.setSizeSyncSuspended(suspended) }
+                    for surface in self?.allSurfaces ?? [] { surface.setSizeSyncSuspended(suspended) }
                 })
         }
         return newLeaf
@@ -658,7 +658,7 @@ final class PaneCanvasController: NSObject {
         for token in releasedTokens { NavRegistry.shared.unregister(token: token) }
         tokenByLeaf.removeAll()
         if !releasedTokens.isEmpty { onPaneTokensReleased?(releasedTokens) }
-        canvasView.subviews.forEach { $0.removeFromSuperview() }
+        for subview in canvasView.subviews { subview.removeFromSuperview() }
         hostByLeaf.removeAll()
     }
 }

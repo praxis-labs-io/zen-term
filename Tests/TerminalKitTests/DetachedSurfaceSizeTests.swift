@@ -27,7 +27,7 @@ final class DetachedSurfaceSizeTests: XCTestCase {
             surface.terminate()
         }
         surfaces = []
-        outputs.forEach { try? FileManager.default.removeItem(at: $0) }
+        for output in outputs { try? FileManager.default.removeItem(at: output) }
         window.close()
         window = nil
         super.tearDown()

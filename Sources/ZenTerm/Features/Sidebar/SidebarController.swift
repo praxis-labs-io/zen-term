@@ -232,9 +232,9 @@ final class SidebarController {
             panel: view, opening: isDocked,
             parkOffset: wasRevealed ? .zero : CGVector(dx: -SidebarView.width, dy: 0),
             animate: animate, in: root,
-            beforeSlide: { surfaces.forEach { $0.setSizeSyncSuspended(true) } },
+            beforeSlide: { for surface in surfaces { surface.setSizeSyncSuspended(true) } },
             completion: { [weak self] in
-                surfaces.forEach { $0.setSizeSyncSuspended(false) }
+                for surface in surfaces { surface.setSizeSyncSuspended(false) }
                 guard let self, self.slideID == id else { return }
                 self.isSliding = false
                 self.view.layer?.transform = CATransform3DIdentity

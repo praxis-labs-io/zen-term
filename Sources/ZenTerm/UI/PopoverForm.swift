@@ -183,7 +183,7 @@ final class PopoverForm: NSView, ThemeReapplying {
     }
 
     private func rebuildRows(count: Int) {
-        rowViews.forEach { $0.removeFromSuperview() }
+        for rowView in rowViews { rowView.removeFromSuperview() }
         rowViews = (0..<count).map { index in
             let row = ListRow(ListRow.Content(title: "")) { [weak self] in self?.choose(index) }
             row.onPointerEnter = { [weak self] in self?.highlightPointed(index) }

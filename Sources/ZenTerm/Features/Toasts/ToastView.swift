@@ -262,7 +262,7 @@ final class ToastView: ShadowCardView, ThemeReapplying {
     }
 
     func refreshShortcuts() {
-        shortcutSlots.forEach { $0.refresh() }
+        for shortcutSlot in shortcutSlots { shortcutSlot.refresh() }
     }
 
     func animateOut(completion: @escaping () -> Void) {

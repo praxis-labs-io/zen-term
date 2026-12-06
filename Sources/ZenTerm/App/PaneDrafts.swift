@@ -83,7 +83,7 @@ final class PaneDrafts {
             drafts[surface] = nil
             blockedSince[surface] = nil
             restoredAt[surface] = nil
-            queues.removeValue(forKey: surface)?.forEach { $0.drop("its pane closed") }
+            for draft in queues.removeValue(forKey: surface) ?? [] { draft.drop("its pane closed") }
         }
     }
 

@@ -29,7 +29,9 @@ final class SecureInput {
         ]
     }
 
-    deinit { observers.forEach { NotificationCenter.default.removeObserver($0) } }
+    deinit {
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+    }
 
     func setScoped(_ id: ObjectIdentifier, focused: Bool) {
         scoped[id] = focused

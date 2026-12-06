@@ -79,7 +79,7 @@ final class ListPopover {
 
     deinit {
         if let resizeObserver { NotificationCenter.default.removeObserver(resizeObserver) }
-        dismissObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        for dismissObserver in dismissObservers { NotificationCenter.default.removeObserver(dismissObserver) }
         if let monitor { NSEvent.removeMonitor(monitor) }
     }
 
@@ -193,7 +193,7 @@ final class ListPopover {
     private func stopDismissing() {
         if let resizeObserver { NotificationCenter.default.removeObserver(resizeObserver) }
         resizeObserver = nil
-        dismissObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        for dismissObserver in dismissObservers { NotificationCenter.default.removeObserver(dismissObserver) }
         dismissObservers = []
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil

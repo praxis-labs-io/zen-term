@@ -68,7 +68,7 @@ final class WindowControllerTabsAtPathTests: WindowTestCase {
         let c = makeWindow()
         let wanted = try folder("feature-x")
         c.openWorkspaceForTesting(workspace("x", at: wanted))
-        spawned.forEach { $0.currentDirectory = URL(fileURLWithPath: "/somewhere/else") }
+        for surface in spawned { surface.currentDirectory = URL(fileURLWithPath: "/somewhere/else") }
 
         XCTAssertEqual(c.tabCount(atPath: wanted), 1)
     }
