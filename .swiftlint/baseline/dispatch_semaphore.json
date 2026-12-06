@@ -1,0 +1,6 @@
+[
+{"file":"Sources/ZenTerm/Core/Control/ControlServer.swift","text":"        let answered = DispatchSemaphore(value: 0)","character":24},
+{"file":"Sources/ZenTerm/Core/Support/Subprocess.swift","text":"        let exited = DispatchSemaphore(value: 0)","character":22},
+{"file":"Sources/ZenTerm/Features/SSH/SSHHostProbe.swift","text":"        let answered = DispatchSemaphore(value: 0)","character":24},
+{"file":"Sources/ZenTerm/Features/SSH/SSHHostProbe.swift","text":"        let connected = DispatchSemaphore(value: 0)","character":25}
+]

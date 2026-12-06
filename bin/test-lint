@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Tests bin/lint's baseline handling against a fixture repo: new, stale, pruned and moved entries. bin/check and CI run it.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+# Under the checkout, not /tmp: SwiftLint matches no baseline entry in a tree under /private.
+fixture="$ROOT/.build/lint-test"
+rm -rf "$fixture"
+mkdir -p "$fixture/bin/lib" "$fixture/Sources/ZenTerm" "$fixture/.swiftlint/baseline"
+trap 'rm -rf "$fixture"' EXIT
+cp "$ROOT/bin/lint" "$fixture/bin/"
+cp "$ROOT/bin/lib/lint_baseline.py" "$fixture/bin/lib/"
+cp "$ROOT/.swiftlint.yml" "$ROOT/.swift-format" "$ROOT/mise.toml" "$ROOT/mise.lint.toml" "$fixture/"
+cd "$fixture"
+git init -q
+
+old=Sources/ZenTerm/Old.swift
+new=Sources/ZenTerm/New.swift
+entries=.swiftlint/baseline/raw_alpha.json
+printf 'import AppKit\n\nlet veil = color.withAlphaComponent(0.5)\nlet haze = color.withAlphaComponent(0.2)\n' >"$old"
+git add -A
+
+cat >"$entries" <<'JSON'
+[
+{"file":"Sources/ZenTerm/Old.swift","text":"let haze = color.withAlphaComponent(0.2)","character":17},
+{"file":"Sources/ZenTerm/Old.swift","text":"let veil = color.withAlphaComponent(0.5)","character":17}
+]
+JSON
+
+failures=0
+check() {
+    local name=$1
+    shift
+    if "$@" >"$fixture/output" 2>&1; then
+        echo "  ✓ $name"
+    else
+        echo "  ✗ $name" >&2
+        sed 's/^/      /' "$fixture/output" >&2
+        failures=$((failures + 1))
+    fi
+}
+lint_passes() { bin/lint Sources; }
+lint_fails_with() { ! bin/lint Sources >"$fixture/lint-output" 2>&1 && grep -qF -- "$1" "$fixture/lint-output"; }
+entry_count() { [[ "$(grep -c '"file"' "$entries")" == "$1" ]]; }
+
+echo "▸ bin/lint baseline"
+check "a baselined violation passes" lint_passes
+check "a baselined violation passes when the target is the repo root" bin/lint .
+
+printf 'let fog = color.withAlphaComponent(0.1)\n' >>"$old"
+check "a new violation fails" lint_fails_with "(raw_alpha)"
+bin/lint --prune raw_alpha >/dev/null
+check "--prune adds no entry for a new violation" entry_count 2
+sed -i '' '$d' "$old"
+
+git mv "$old" "$new"
+check "a moved file's violations report as new" lint_fails_with "New.swift:3:"
+bin/lint --move "$old" "$new" >/dev/null
+check "after --move, the moved file reports nothing new" lint_passes
+
+sed -i '' '/veil/d' "$new"
+check "a fixed violation's entry is stale" lint_fails_with 'run `bin/lint --prune raw_alpha`'
+bin/lint --prune raw_alpha >/dev/null
+check "--prune removes the stale entry only" entry_count 1
+check "--prune leaves one line per entry" test "$(wc -l <"$entries" | tr -d ' ')" == 3
+check "after --prune, lint passes" lint_passes
+
+sed -i '' '/haze/d' "$new"
+bin/lint --prune raw_alpha >/dev/null
+check "--prune deletes a baseline it empties" test ! -e "$entries"
+
+((failures == 0)) || exit 1

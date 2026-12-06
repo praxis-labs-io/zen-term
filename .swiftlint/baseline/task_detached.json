@@ -1,0 +1,6 @@
+[
+{"file":"Sources/ZenTerm/App/AppDelegate.swift","text":"                orphans = await Task.detached {","character":33},
+{"file":"Sources/ZenTerm/App/AppDelegate.swift","text":"        let restore = await Task.detached { () -> LayoutRestore in","character":29},
+{"file":"Sources/ZenTerm/Core/Server/LayoutRecorder.swift","text":"                let json = try await Task.detached { try document.encoded() }.value","character":38},
+{"file":"Sources/ZenTerm/Core/Server/WorktreeServerSessions.swift","text":"        await Task.detached { try? FileManager.default.removeItem(at: state) }.value","character":15}
+]

@@ -1,0 +1,6 @@
+[
+{"file":"Sources/ZenTerm/App/AppDelegate.swift","text":"        NSWorkspace.shared.notificationCenter.addObserver(","character":9},
+{"file":"Sources/ZenTerm/App/AppDelegate.swift","text":"        NotificationCenter.default.addObserver(","character":9},
+{"file":"Sources/ZenTerm/App/AppDelegate.swift","text":"        NotificationCenter.default.addObserver(","character":9},
+{"file":"Sources/ZenTerm/Features/SSH/SSHHostProbe.swift","text":"        _ = notifications.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in","character":13}
+]

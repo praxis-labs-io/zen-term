@@ -1,22 +1,51 @@
 #!/usr/bin/env bash
-# The one place the lint commands live: swift-format, and the SwiftLint mise.lint.toml pins. bin/check, the
-# pre-commit hook and CI run it. With no files it lints Sources and Tests; --fix applies fixes instead.
+# The one place the lint commands live: swift-format, the SwiftLint mise.lint.toml pins, and the copy rules for docs.
+# bin/check, the pre-commit hook and CI run it. With no files it lints Sources and Tests.
 # Usage: bin/lint [--fix] [file.swift ...]
+#        bin/lint --prune <rule> ...        drop the fixed entries from .swiftlint/baseline/<rule>.json
+#        bin/lint --move <old path> <new path>   keep a moved file's or folder's baseline entries
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
-fix=false
-if [[ "${1:-}" == "--fix" ]]; then
-    fix=true
+mode=lint
+case "${1:-}" in
+--fix | --prune | --move)
+    mode=${1#--}
     shift
+    ;;
+esac
+
+baseline() { python3 "$ROOT/bin/lib/lint_baseline.py" "$@"; }
+
+if [[ $mode == move ]]; then
+    (($# == 2)) || {
+        echo "✗ usage: bin/lint --move <old path> <new path>" >&2
+        exit 2
+    }
+    baseline move "$ROOT" "$1" "$2"
+    exit 0
 fi
+
+rules=()
 targets=()
-for path in "$@"; do
-    [[ "$path" == /* ]] || path="$PWD/$path"
-    targets+=("$path")
-done
+if [[ $mode == prune ]]; then
+    (($#)) || {
+        echo "✗ usage: bin/lint --prune <rule> ..." >&2
+        exit 2
+    }
+    rules=("$@")
+else
+    for path in "$@"; do
+        [[ "$path" == /* ]] || path="$PWD/$path"
+        targets+=("$path")
+    done
+fi
+whole_tree=false
+((${#targets[@]})) || {
+    whole_tree=true
+    targets=(Sources Tests)
+}
 cd "$ROOT"
-((${#targets[@]})) || targets=(Sources Tests)
 
 command -v mise >/dev/null 2>&1 || {
     echo "✗ mise not found: install it with: brew install mise" >&2
@@ -30,7 +59,7 @@ export MISE_TRUSTED_CONFIG_PATHS="$ROOT/mise.toml:$ROOT/mise.lint.toml"
 # Names the tool so mise installs SwiftLint alone, not the Rust and Zig the server build needs.
 swiftlint() { mise exec swiftlint -- swiftlint "$@"; }
 
-if $fix; then
+if [[ $mode == fix ]]; then
     echo "▸ swift format (in place)"
     swift format --in-place --parallel --recursive "${targets[@]}"
     echo "▸ swiftlint --fix"
@@ -39,12 +68,54 @@ if $fix; then
     exit 0
 fi
 
+scratch=$(mktemp -d -t zen-lint)
+trap 'rm -rf "$scratch"' EXIT
+
+# Leaves the violations no baseline holds in new.json, and the baseline entries the tree no longer violates in stale.json.
+compare_with_baseline() {
+    swiftlint lint --quiet --force-exclude --write-baseline "$scratch/current.json" "${targets[@]}" >/dev/null || true
+    [[ -f "$scratch/current.json" ]] || {
+        echo "✗ swiftlint did not run: rerun it with: mise exec swiftlint -- swiftlint lint" >&2
+        exit 1
+    }
+    baseline expand "$scratch/current.json" "$scratch/committed.json" "$ROOT" "${targets[@]}"
+    swiftlint baseline compare "$scratch/committed.json" --other-baseline "$scratch/current.json" \
+        --reporter json --output "$scratch/new.json"
+    swiftlint baseline compare "$scratch/current.json" --other-baseline "$scratch/committed.json" \
+        --reporter json --output "$scratch/stale.json"
+}
+
+if [[ $mode == prune ]]; then
+    compare_with_baseline
+    baseline prune "$scratch/stale.json" "${rules[@]}"
+    exit 0
+fi
+
+# CLAUDE.md's copy rules, for the prose SwiftLint does not read. Each pattern names the rule it enforces.
+lint_docs_copy() {
+    local failed=0 rule pattern
+    while IFS='|' read -r rule pattern; do
+        if grep -rnIiE "$pattern" docs README.md; then
+            echo "✗ $rule" >&2
+            failed=1
+        fi
+    done <<'RULES'
+no em dashes: use a colon, a comma or a period|—
+no hype words: say what it does|\b(seamless(ly)?|powerful|beautiful|just works)\b
+a confirmation states the consequence and never asks "Are you sure?"|are you sure
+RULES
+    return "$failed"
+}
+
 status=0
 echo "▸ swift format lint"
 swift format lint --strict --parallel --recursive "${targets[@]}" || status=1
 echo "▸ swiftlint"
-swiftlint lint --strict --quiet --force-exclude "${targets[@]}" || status=1
-if ((!$#)); then
+compare_with_baseline
+baseline report "$scratch/new.json" "$scratch/stale.json" "$ROOT" || status=1
+if $whole_tree; then
+    echo "▸ docs copy"
+    lint_docs_copy || status=1
     echo "▸ oversized types"
     bin/check-type-sizes || status=1
 fi

@@ -1,0 +1,17 @@
+[
+{"file":"Sources/PaneKit/PaneTreeOps.swift","text":""},
+{"file":"Sources/PaneKit/SpatialNav.swift","text":""},
+{"file":"Sources/TerminalKit/GhosttyHostViewAccessibility.swift","text":""},
+{"file":"Sources/TerminalKit/GhosttyHostViewIME.swift","text":""},
+{"file":"Sources/ZenTerm/Core/Keyboard/Keybinds.swift","text":""},
+{"file":"Sources/ZenTerm/Features/Worktrees/WorktreeRemovalRollup+ListRow.swift","text":""},
+{"file":"Sources/ZenTerm/UI/ModalCard.swift","text":""},
+{"file":"Tests/TerminalKitTests/SettledColumns.swift","text":""},
+{"file":"Tests/ZenTermTests/Features/KeepAwake/KeepAwakeFakes.swift","text":""},
+{"file":"Tests/ZenTermTests/TestSupport/ConstraintConflictProbe.swift","text":""},
+{"file":"Tests/ZenTermTests/TestSupport/SendKey.swift","text":""},
+{"file":"Tests/ZenTermTests/TestSupport/SettledColumns.swift","text":""},
+{"file":"Tests/ZenTermTests/TestSupport/TempDir.swift","text":""},
+{"file":"Tests/ZenTermTests/TestSupport/WaitUntil.swift","text":""},
+{"file":"Tests/zenTests/ZenParsingExitCode.swift","text":""}
+]

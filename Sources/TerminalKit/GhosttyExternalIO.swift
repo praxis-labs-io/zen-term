@@ -22,7 +22,7 @@ public final class GhosttyExternalIO: @unchecked Sendable {
         defer { lock.unlock() }
         guard let surfacePtr else { return }
         bytes.withUnsafeBytes { buf in
-            guard let base = buf.baseAddress, buf.count > 0 else { return }
+            guard let base = buf.baseAddress, !buf.isEmpty else { return }
             ghostty_surface_external_output(surfacePtr, base.assumingMemoryBound(to: UInt8.self), buf.count)
         }
     }

@@ -1,0 +1,4 @@
+[
+{"file":"Sources/ZenTerm/Features/Palette/PaletteOverlay.swift","text":"    private var listHeight: NSLayoutConstraint!","character":29},
+{"file":"Sources/ZenTerm/Features/ToolFloats/ToolFloatFormOverlay.swift","text":"    private var iconPicker: IconPickerField!","character":29}
+]

@@ -88,3 +88,6 @@ jobs:
 
       - name: Lint
         run: bin/lint
+
+      - name: Test bin/lint
+        run: bin/test-lint

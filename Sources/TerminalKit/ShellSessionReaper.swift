@@ -103,7 +103,7 @@ public final class ShellSessionReaper {
         pending.enter()
         DispatchQueue.global(qos: .userInitiated).async {
             defer { self.pending.leave() }
-            while ShellSessionLedger.shared.count > 0, Date() < waitDeadline {
+            while !ShellSessionLedger.shared.isEmpty, Date() < waitDeadline {
                 Thread.sleep(forTimeInterval: Self.quitPoll)
             }
             let stragglers = ShellSessionLedger.shared.takeAll()

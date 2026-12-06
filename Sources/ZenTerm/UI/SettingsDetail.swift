@@ -40,6 +40,7 @@ enum SettingsDetail {
     }
 
     static func reorderHint() -> NSTextField {
+        // swiftlint:disable:next shortcut_in_copy - Settings matches these keys itself, and no keymap entry rebinds them
         let hint = NSTextField(labelWithString: "⌥↑ ⌥↓ to reorder")
         hint.font = ChromeType.font(.caption, weight: .medium)
         hint.textColor = Theme.current.chrome.ink(.faint)

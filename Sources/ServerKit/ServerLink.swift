@@ -123,6 +123,7 @@ final class ServerLink: @unchecked Sendable {
 
     private func launchFailure() -> ServerError {
         if process.isRunning { process.terminate() }
+        // swiftlint:disable:next wait_until_exit - the process was just terminated, and open runs on the opens queue
         process.waitUntilExit()
         let (detail, expired) = lock.withLock { (String(decoding: stderrTail, as: UTF8.self), timedOut) }
         if expired { return .launchFailed(detail: "no hello within \(Int(Self.helloTimeout)) seconds") }

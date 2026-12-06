@@ -1,0 +1,7 @@
+[
+{"file":"Sources/ZenTerm/UI/AppButton.swift","text":"        host: self, hoverChanged: { [unowned self] in restyle() }, focusChanged: { [unowned self] in restyle() })","character":38},
+{"file":"Sources/ZenTerm/UI/AppButton.swift","text":"        host: self, hoverChanged: { [unowned self] in restyle() }, focusChanged: { [unowned self] in restyle() })","character":85},
+{"file":"Sources/ZenTerm/UI/ChromeScroller.swift","text":"        host: self, hoverChanged: { [unowned self] in needsDisplay = true }, focusChanged: {})","character":38},
+{"file":"Sources/ZenTerm/UI/ControlView.swift","text":"        focusChanged: { [unowned self] in focusDidChange() })","character":26},
+{"file":"Sources/ZenTerm/UI/ControlView.swift","text":"        hoverChanged: { [unowned self] in hoverDidChange() },","character":26}
+]
