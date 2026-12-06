@@ -1,5 +1,5 @@
 import Foundation
-import GhosttyKit
+internal import GhosttyKit
 
 /// Feeds program output into a surface started on the external backend, from any thread.
 public final class GhosttyExternalIO: @unchecked Sendable {

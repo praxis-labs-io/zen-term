@@ -77,9 +77,9 @@ TerminalKit          the ONLY target that may import GhosttyKit
   zen                the control CLI: ControlProtocol + AgentSetup + swift-argument-parser, nothing else
 ```
 
-The package graph enforces the seam: `ZenTerm` has no `GhosttyKit` dependency, so an
-import there is a compile error. `TerminalSurfaceFactory.make()` is the one place the
-chrome asks for a terminal, and `SeamTests` proves the protocol is implementable with
+`TerminalKit` uses `internal import GhosttyKit`, so no public `TerminalKit` API can expose a
+ghostty type. The package graph does not stop another target from importing `GhosttyKit`.
+`TerminalSurfaceFactory.make()` is the one place the chrome asks for a terminal, and `SeamTests` proves the protocol is implementable with
 no backend (`SpySurface`).
 
 **GhosttyKit and its resources are gitignored and built per machine**

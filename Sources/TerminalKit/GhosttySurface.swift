@@ -1,6 +1,6 @@
 import AppKit
 import AppLog
-import GhosttyKit
+internal import GhosttyKit
 
 public final class GhosttySurface: NSObject, TerminalSurface {
     private let hostView = GhosttyHostView()

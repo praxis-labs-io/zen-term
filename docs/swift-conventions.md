@@ -289,8 +289,8 @@ running app, and do not trust the last log line or an empty `DiagnosticReports` 
 
 **The compiler enforces most of it, and two pieces are load-bearing.** `@MainActor` on
 `loadGeneralConfig` / `loadAppTheme` / `AppConfig.reload`, and
-`.treatWarning("ActorIsolatedCall", as: .error)` on every target, since in Swift 5 mode a
-violation inside a closure is otherwise only a warning. Every target pins `.swiftLanguageMode(.v5)`.
+Swift 5 mode, which every target pins with `.swiftLanguageMode(.v5)`, only warns on a violation
+inside a closure. Swift 6 language mode makes it an error.
 
 **A `DispatchWorkItem` erases isolation, so the TIS sites guard at runtime.**
 `KeyboardLayout.glyphsByKeyCode` and `TerminalKit.KeyboardLayout.id` call
