@@ -88,9 +88,9 @@ tracking the window edge therefore never arms for a pointer that came in from ou
 is exactly how a person reaches an edge. Arm on `mouseMoved` as well as on enter.
 
 **Synthesized `NSEvent`s must match what AppKit delivers.** Every arrow `keyDown` carries `.function`
-and `.numericPad`, so compare against `flags.intersection([.command, .shift, .option, .control])`,
-never `.deviceIndependentFlagsMask`. A synthesized `modifierFlags: .option` arrow is a keystroke macOS
-never sends, and tests built on it pass while the feature is dead.
+and `.numericPad`, so compare against `flags.intersection([.command, .shift, .option, .control])`.
+A synthesized `modifierFlags: .option` arrow is a keystroke macOS never sends, and tests built on it
+pass while the feature is dead.
 
 **Keypad Enter is not CR and not a bare key.** It carries `.numericPad` and `.function` and types
 ETX. Match keyCode 76 beside Return's 36, as `KeyboardFocus` and `SearchController` do.
@@ -187,7 +187,7 @@ padding a view.
 an error and falls to `.notAnAttribute`, which hugs each child to its content and pushes it to the
 trailing edge. To fill the cross axis, pin the child's `widthAnchor` (or `heightAnchor`) to the stack's.
 
-**A chrome text view is a `ChromeTextView`, never `NSTextView()`.** `NSTextView()` and the window's
+**`ChromeTextView` is TextKit 1 on purpose.** `NSTextView()` and the window's
 default field editor are TextKit 2, which ignores `selectedTextAttributes` once the view loses focus or
 its window stops being key and paints the system's appearance-driven gray, with no API to change it.
 `ChromeTextView` is TextKit 1, whose layout manager swaps that fill in `fillBackgroundRectArray`, and
@@ -280,11 +280,6 @@ group across any claim-then-enter gap.
 `DispatchSource.makeProcessSource(identifier:eventMask: .exit)` names the moment. Arming against an
 exited, unreaped child still fires. Treat a fire as a prompt to re-check.
 
-**Never `setenv` or `unsetenv` in the app or test process.** libghostty keeps its own copy of the
-process environment list from launch. `unsetenv` shifts the list under it, and the next
-`ghostty_surface_new` reads a null entry and crashes. Give a child process its environment through its
-launch config instead.
-
 ## Carbon and the main thread
 
 **Every TIS call is main-thread-only, and violating it exits with code 6, no crash report, no stderr.**
@@ -327,9 +322,6 @@ The rules are in `CLAUDE.md`. These are the AppKit mechanics behind them.
 **A window test owns its state.** It sets the pointer (`PointerRest.pointerLocation`), key window
 and focus it needs, and never relies on what an earlier test left. It must pass alone and in any
 order.
-
-**A new window test never waits on real time.** It lands motion with `landings.land()`, and drives an
-injected clock or `after:` seam for a delay.
 
 **Synthetic mouse events are not hit-tested in an off-screen window.** Drive the control's
 `mouseDown` / `mouseUp` with real `NSEvent`s and leave click routing to the runbook.

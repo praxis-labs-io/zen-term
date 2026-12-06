@@ -78,7 +78,8 @@ TerminalKit          the only source target that imports GhosttyKit
 ```
 
 `TerminalKit` uses `internal import GhosttyKit`, so no public `TerminalKit` API can expose a
-ghostty type. The package graph does not stop another target from importing `GhosttyKit`.
+ghostty type. The package graph does not stop another target from importing `GhosttyKit`; the
+`ghostty_below_seam` lint rule does.
 `TerminalSurfaceFactory.make()` is the one place the chrome asks for a terminal, and `SeamTests` proves the protocol is implementable with
 no backend (`SpySurface`).
 
@@ -131,10 +132,6 @@ no in-band focus report. `GhosttySurface.startExternal` starts a surface on it.
 `ghostty-reflow-prompt-start.patch` keeps a wrapped prompt's start mark on its first row
 through a reflow: a wrap continuation joined onto that row leaves its mark alone, and a row
 split off mid-line is a prompt continuation, never a second start.
-
-**Never call `Bundle.module` in shippable code.** In a real `.app` it checks the
-bundle root and a build-machine path, then `fatalError`s, so it works on the build
-machine and crashes for everyone else. Use `Bundle.zenResourceBundle(named:fallback:)`.
 
 **Logging.** `Log` tees to `os.Logger` and `~/Library/Logs/ZenTerm/zen-term.log`
 (off-main; `debug` lines only with `debug = true` or `ZENTERM_LOG_VERBOSE=1`). Each build

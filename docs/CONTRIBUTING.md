@@ -47,14 +47,25 @@ Instruments; everything else is the terminal.
 | Command | Does |
 | --- | --- |
 | `bin/check` | `bin/lint`, then build and test |
-| `bin/lint` | `swift format lint --strict` and `swiftlint --strict` over `Sources` and `Tests`, or over the files you name. Without files it also fails a branch that makes a type in `bin/oversized-types.txt` longer than on its merge base with `origin/main`: move code out of the type first. It also fails a listed type that has dropped to the file's threshold: delete its line |
+| `bin/lint` | `swift format lint --strict` and `swiftlint --strict` over `Sources` and `Tests`, or over the files you name. Without files it also fails a branch that makes a type in `bin/oversized-types.txt` longer than on its merge base with `origin/main`: move code out of the type first. It also fails a listed type that has dropped to the file's threshold: delete its line. It also greps `docs/` and `README.md` for the copy rules |
 | `bin/lint --fix` | applies the formatter and linter fixes, then tells you to re-run |
+| `bin/lint --prune <rule>` | drops the entries you fixed from that rule's baseline |
+| `bin/lint --move <old> <new>` | keeps a moved file's or folder's baseline entries |
+| `bin/test-lint` | tests `bin/lint`'s baseline handling. `bin/check` and CI run it |
 | `bin/run` | build and launch |
 | `swift test` | tests alone |
 | `bin/package-app` | a "ZenTerm Dev.app" in `~/Applications`, signed with your Apple Development identity or ad hoc |
 
 Green means lint, build and test. Lint fails CI on its own. `bin/lint` runs the
 SwiftLint version `mise.lint.toml` pins, and installs it on first use.
+
+Every SwiftLint rule is an error, and its message says why. The violations older than a
+rule sit in `.swiftlint/baseline/<rule>.json`, one file per rule. A new violation fails:
+fix it, or disable it at its line with a one-line why
+(`// swiftlint:disable:next <rule> - <why>`). Nothing adds a baseline entry. Editing a
+baselined line reports it again, so touching it means fixing it. Fixing one leaves its
+entry stale, which also fails until you run `bin/lint --prune <rule>`. After moving or
+renaming a file, run `bin/lint --move <old path> <new path>`.
 
 `bin/run` and `bin/check` point git at `.githooks`, unless you set
 `core.hooksPath` yourself. Its pre-commit hook runs `bin/lint` on the staged Swift
@@ -91,17 +102,17 @@ Three rules the codebase will not bend on. Each has a failure behind it.
 **The seam.** `TerminalKit` is the only source target that imports `GhosttyKit`, and its tests also do.
 `ZenTerm` must not import it. `TerminalKit` uses `internal import GhosttyKit`, so no public
 `TerminalKit` API can expose a ghostty type. The package graph does not stop another target
-from importing it. Anything only one terminal backend can
+from importing it; the `ghostty_below_seam` lint rule does. Anything only one terminal backend can
 do stays below the seam. The protocol grows to hold what the chrome needs from
 *any* terminal, not what libghostty happens to offer.
 
 **The design system.** The chrome never hardcodes a color: everything resolves from
 `Theme.current`, or it ignores a bring-your-own theme and washes out on a light one.
-Fonts, sizes, radii, shadows and durations come from named tokens, never a literal, and
-`swiftlint` rejects most literals. `docs/design-system.md` has the roles, the tokens and
+Fonts, sizes, radii, shadows and durations come from named tokens. `bin/lint` rejects a
+hardcoded color and most literals. `docs/design-system.md` has the roles, the tokens and
 the rules for using them.
 
-**Never block the main thread.** No `waitUntilExit`, no filesystem walk, no
+**Never block the main thread.** No synchronous subprocess, no filesystem walk, no
 blocking I/O on the main queue. The chrome is the product and a stalled main
 thread is a beachball. Work off-main, hop back to main for the UI update.
 
@@ -125,7 +136,7 @@ through a window because it is the easy path is the bug this rule exists to stop
 **The event has to be real too.** AppKit puts `.function` and `.numericPad` on
 every arrow `keyDown`, so a synthesized `modifierFlags: .option` is a keystroke
 macOS never sends. Match modifiers against `[.command, .shift, .option,
-.control]`, never `.deviceIndependentFlagsMask`.
+.control]`.
 
 **Prove a new test can fail.** Reinstate the bug and watch it go red. A test
 written against working code can assert the wrong thing and pass for the wrong
@@ -138,9 +149,8 @@ tooltip's text that names a shortcut read from the keymap is tested too, because
 hardcoded shortcut only shows after a rebind. Read the text directly, never by
 hovering.
 
-Tests must not touch real OS state: snapshot and restore `NSPasteboard.general`,
-pin `GeneralConfig.setCurrentForTesting(.builtIn)`, and never present a real
-`NSOpenPanel`.
+Tests must not touch real OS state: snapshot and restore `NSPasteboard.general`, and
+pin `GeneralConfig.setCurrentForTesting(.builtIn)`.
 
 ## Issues and pull requests
 
@@ -165,7 +175,7 @@ For a pull request:
   default, 3 lines at most), and a one-line why on a declaration when the code can't
   show the reason. None inside a function body, and none in `ZenTerm` or tests beyond
   the file purpose and the why.
-- No `TODO` / `FIXME` / `HACK` markers. Fix it, or say in the pull request what
+- `bin/lint` rejects a `TODO`-style marker. Fix it, or say in the pull request what
   you left and why.
 
 ## Copy
@@ -173,11 +183,11 @@ For a pull request:
 Any word a person outside the project reads follows these rules: in-app strings, the
 config reference, the README, release notes.
 
-The rules that get broken most: no em-dashes anywhere, no hype words, no adverbs. A
-confirmation states the consequence and never asks "Are you sure?". Buttons, titles,
-headings, menu items and palette commands take Title Case; messages, field captions,
-tooltips and placeholders take sentence case. Copy never hardcodes a rebindable
-shortcut: read it from the keymap.
+`bin/lint` rejects an em dash, a hype word and a confirmation that asks whether the person
+is sure, in a Swift string and in `docs/` and the README. The rules it cannot check: no
+adverbs. A confirmation states the consequence. Buttons, titles, headings, menu items and
+palette commands take Title Case; messages, field captions, tooltips and placeholders take
+sentence case. Copy never hardcodes a rebindable shortcut: read it from the keymap.
 
 ## Docs describe today
 
