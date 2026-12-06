@@ -88,7 +88,6 @@
 {"file":"Tests/ZenTermTests/Features/Sidebar/SidebarWorktreeRowTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/ZenTermTests/Features/TerminalModes/FindFieldInteractionTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/ZenTermTests/Features/TerminalModes/ScreenAndPromptChordTests.swift","text":"            NSEvent.keyEvent(","character":13},
-{"file":"Tests/ZenTermTests/Features/TerminalModes/ScrollModeGridTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/ZenTermTests/Features/TerminalModes/ScrollModeKeyTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/ZenTermTests/Features/TerminalModes/ScrollModeLifecycleTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/ZenTermTests/Features/TerminalModes/ScrollModeMotionAndYankTests.swift","text":"            NSEvent.keyEvent(","character":13},
