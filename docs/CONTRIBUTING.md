@@ -6,7 +6,7 @@
 git clone https://github.com/praxis-labs-io/zen-term.git && cd zen-term
 xcodebuild -downloadComponent MetalToolchain
 bin/build-ghosttykit
-brew install mise swiftlint
+brew install mise
 bin/build-zenterm-server
 bin/run
 ```
@@ -33,25 +33,32 @@ pin, `mise.toml`, a patch, `bin/lib/ghostty-patches.sh`, or the script. A fresh 
 
 You need Xcode 26 or later. The manifest declares `swift-tools-version: 6.2`, so
 an older toolchain refuses to resolve it, and the Metal compiler is not in the
-Command Line Tools alone.
+Command Line Tools alone. CI builds, tests and lints with Xcode 27.0, and that is
+the toolchain whose results count: `swift format` ships with it, so another
+version can format the same file differently.
 
 There is no Xcode project. Open `Package.swift` if you want a debugger or
 Instruments; everything else is the terminal.
 
 ## The gate
 
-`bin/check` is the whole thing, and it runs the same four steps CI does.
+`bin/check` is the whole thing, and it runs the same steps CI does.
 
 | Command | Does |
 | --- | --- |
-| `bin/check` | build, test, `swift format lint --strict`, `swiftlint --strict` |
-| `bin/check --fix` | applies the formatter and linter fixes, then tells you to re-run |
+| `bin/check` | `bin/lint`, then build and test |
+| `bin/lint` | `swift format lint --strict` and `swiftlint --strict` over `Sources` and `Tests`, or over the files you name |
+| `bin/lint --fix` | applies the formatter and linter fixes, then tells you to re-run |
 | `bin/run` | build and launch |
 | `swift test` | tests alone |
 | `bin/package-app` | a "ZenTerm Dev.app" in `~/Applications`, signed with your Apple Development identity or ad hoc |
 
-Green means all four, not build and test. Format-lint and swiftlint fail CI on
-their own.
+Green means lint, build and test. Lint fails CI on its own. `bin/lint` runs the
+SwiftLint version `mise.lint.toml` pins, and installs it on first use.
+
+`bin/run` and `bin/check` point git at `.githooks`, unless you set
+`core.hooksPath` yourself. Its pre-commit hook runs `bin/lint` on the staged Swift
+files under `Sources` and `Tests`.
 
 Stop a `bin/run` build by its exact binary: `pgrep -f '\.build/.*/ZenTerm$'`, and
 check it matched one process before you kill it. A looser pattern like
