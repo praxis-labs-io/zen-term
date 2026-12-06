@@ -27,12 +27,12 @@ final class LaunchSweepTests {
         let worktree = root.scratch.appendingPathComponent("wt")
         try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
         try Data(".build/\nServer/\n".utf8).write(to: repo.appendingPathComponent(".gitignore"))
-        try git(["init", "-q", "-b", "main"], in: repo)
-        try git(["add", ".gitignore"], in: repo)
-        try git(
+        try await git(["init", "-q", "-b", "main"], in: repo)
+        try await git(["add", ".gitignore"], in: repo)
+        try await git(
             ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "init"],
             in: repo)
-        try git(["worktree", "add", "-q", "-b", "wt", worktree.path], in: repo)
+        try await git(["worktree", "add", "-q", "-b", "wt", worktree.path], in: repo)
         let build = try makeBuild(in: worktree)
         let binary = worktree.appendingPathComponent("Server/zenterm-server")
         try FileManager.default.createDirectory(
@@ -46,7 +46,7 @@ final class LaunchSweepTests {
         server.close()
         try #require(!root.serverProcesses().isEmpty, "the build's session never started")
 
-        try git(["worktree", "remove", worktree.path], in: repo)
+        try await git(["worktree", "remove", worktree.path], in: repo)
         await sweep()
 
         await waitUntil("the session to stop", timeout: .seconds(10)) { root.serverProcesses().isEmpty }
@@ -119,15 +119,22 @@ final class LaunchSweepTests {
         return build
     }
 
-    private func git(_ arguments: [String], in directory: URL) throws {
+    private func git(_ arguments: [String], in directory: URL) async throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
         process.arguments = ["-c", "core.hooksPath=/dev/null"] + arguments
         process.currentDirectoryURL = directory
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
-        try process.run()
-        process.waitUntilExit()
-        try #require(process.terminationStatus == 0, "git \(arguments.joined(separator: " ")) failed")
+        let status: Int32 = try await withCheckedThrowingContinuation { exited in
+            process.terminationHandler = { exited.resume(returning: $0.terminationStatus) }
+            do {
+                try process.run()
+            } catch {
+                process.terminationHandler = nil
+                exited.resume(throwing: error)
+            }
+        }
+        try #require(status == 0, "git \(arguments.joined(separator: " ")) failed")
     }
 }
