@@ -81,10 +81,9 @@ public final class TerminalServer {
         }
     }
 
-    /// Shows the running terminal at `address` in `surface`, with its screen and scrollback. One whose program
-    /// exited or was killed shows what it left and ends the surface. One the server lost or holds no record of is
-    /// replaced by `config` in a new terminal labeled `labels`, and the surface ends when that run is refused. With
-    /// `startingFreshWhenGone` false nothing replaces it and the surface reports it exited.
+    /// Shows the terminal at `address` in `surface`. One whose program exited or was killed shows what it left and
+    /// ends the surface. One the server lost or has no record of is replaced by `config` in a new terminal labeled
+    /// `labels`, ending the surface when that run is refused, or with `startingFreshWhenGone` false just ends it.
     public func reattach(
         _ surface: TerminalSurface, to address: String, _ config: TerminalSurfaceConfig, labels: [String: String],
         startingFreshWhenGone: Bool = true

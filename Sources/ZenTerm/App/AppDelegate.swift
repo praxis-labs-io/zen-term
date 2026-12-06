@@ -471,10 +471,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return orphan.terminal.pane.map { !NavRegistry.shared.isLive(token: $0) } ?? true
     }
 
-    // The server's events say when to look and its list says what runs. Another instance's panes run in this session too.
+    // Another instance's panes run in this session too, so nothing is placed while one runs.
+    private var placesAppearedTerminals: Bool { !isQuitting && flavorInstances?.isOnlyInstance ?? true }
+
+    // The server's events say when to look and its list says what runs, so a missed or repeated event costs nothing.
     private func placeAppearedTerminals() {
-        guard let server = terminalServer, ownsServerTerminals, layoutRecorder != nil, !isQuitting,
-            flavorInstances?.isOnlyInstance ?? true
+        guard let server = terminalServer, ownsServerTerminals, layoutRecorder != nil, placesAppearedTerminals
         else { return }
         guard !isListingTerminals else {
             listsTerminalsAgain = true
@@ -494,7 +496,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             guard let self else { return }
             self.isListingTerminals = false
-            if !self.isQuitting { self.placeOrphans(orphans) }
+            if self.placesAppearedTerminals { self.placeOrphans(orphans) }
             guard self.listsTerminalsAgain else { return }
             self.listsTerminalsAgain = false
             self.placeAppearedTerminals()
