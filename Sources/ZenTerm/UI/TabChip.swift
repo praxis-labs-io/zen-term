@@ -35,7 +35,7 @@ class TabChip: ControlView, ThemeReapplying {
     private let dot = StateDot()
     private let spinner = Spinner()
     private let processBadge = IconBadge(process: .shell, size: TabChip.processSize)
-    private let fadeMask = CAGradientLayer()
+    private let labelFade = EdgeFade(axis: .horizontal)
     let closeButton: IconButton
 
     var onCloseButton: (() -> Void)?
@@ -82,9 +82,6 @@ class TabChip: ControlView, ThemeReapplying {
         closeButton.firesOnRelease = true
         closeButton.isHidden = true
         closeButton.onClick = { [weak self] in self?.onCloseButton?() }
-
-        fadeMask.startPoint = CGPoint(x: 0, y: 0.5)
-        fadeMask.endPoint = CGPoint(x: 1, y: 0.5)
 
         for view in [processBadge, labelContainer, dot, spinner, closeButton] {
             addSubview(view)
@@ -210,13 +207,9 @@ class TabChip: ControlView, ThemeReapplying {
         let width = labelFrame.width
         let clearAt = min(max(closeSlot.minX - labelFrame.minX, 0), width)
         let opaqueAt = min(max(clearAt - Self.fadeRamp, width / 2), clearAt)
-        let opaque = Theme.current.chrome.foreground.nsColor.withAlphaComponent(1).cgColor
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        fadeMask.frame = labelContainer.bounds
-        fadeMask.colors = [opaque, opaque, NSColor.clear.cgColor, NSColor.clear.cgColor]
-        fadeMask.locations = [0, opaqueAt / width, clearAt / width, 1].map { NSNumber(value: Double($0)) }
-        labelContainer.layer?.mask = fadeMask
-        CATransaction.commit()
+        labelFade.update(
+            frame: CGRect(x: 0, y: 0, width: clearAt, height: labelContainer.bounds.height), start: 0,
+            end: clearAt - opaqueAt)
+        labelContainer.layer?.mask = labelFade.layer
     }
 }

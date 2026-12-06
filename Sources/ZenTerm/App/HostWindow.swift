@@ -181,7 +181,7 @@ final class HostWindow: NSWindow {
         fade.duration = Motion.fadeDuration
         fade.beginTime = CACurrentMediaTime() + (fadingIn ? fadeInDelay : 0)
         fade.fillMode = .backwards
-        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        fade.timingFunction = Motion.easeOutTiming
         layer.add(fade, forKey: Self.fadeKey)
     }
 

@@ -19,13 +19,9 @@ final class HostConnectView: NSView, ThemeReapplying {
     private static let nameToAddress = ChromeMetrics.Spacing.s6
     private static let addressToStatus = ChromeMetrics.Spacing.s12
     private static let statusToButton = ChromeMetrics.Spacing.s24
-    private static let contentMaxWidth: CGFloat = 420
     private static let promptToAnswer = ChromeMetrics.Spacing.s8
     private static let answerToRetry = ChromeMetrics.Spacing.s6
     private static let textToText = ChromeMetrics.Spacing.s6
-    private static let answerWidth: CGFloat = 260
-    // Balanced messages read best well inside the 420 column.
-    private static let messageMaxWidth: CGFloat = 360
     private static let retryMessage = "That didn't work. Try again."
 
     // A short window drops the emblem first, so the action never leaves the screen.
@@ -55,15 +51,15 @@ final class HostConnectView: NSView, ThemeReapplying {
     private let nameLine = NSTextField(labelWithString: "")
     private let addressLine = NSTextField(labelWithString: "")
     private let onlineDot = StateDot(.online)
-    private let statusWord = BalancedLabel(font: ChromeType.font(.small), wrapWidth: HostConnectView.messageMaxWidth)
+    private let statusWord = BalancedLabel(font: ChromeType.font(.small), wrapWidth: ChromeMetrics.HostConnect.message)
     private let statusLine = NSStackView()
     private let connectButton: AppButton
     private let connectAnywayButton: AppButton
     private let retryButton: AppButton
     private let fingerprintLine = BalancedLabel(
-        font: ChromeType.font(.small, face: .mono), wrapWidth: HostConnectView.messageMaxWidth)
+        font: ChromeType.font(.small, face: .mono), wrapWidth: ChromeMetrics.HostConnect.message)
     private let detailLine = BalancedLabel(
-        font: ChromeType.font(.small, face: .mono), wrapWidth: HostConnectView.messageMaxWidth)
+        font: ChromeType.font(.small, face: .mono), wrapWidth: ChromeMetrics.HostConnect.message)
     private let answerField = FieldBox(placeholder: "", hidesText: true)
     private let retryLine = FormErrorLabel()
     private let answerBox = NSStackView()
@@ -153,11 +149,11 @@ final class HostConnectView: NSView, ThemeReapplying {
             stack.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -Self.edgeSpacing),
             stack.leadingAnchor.constraint(greaterThanOrEqualTo: content.leadingAnchor, constant: Self.edgeSpacing),
             stack.trailingAnchor.constraint(lessThanOrEqualTo: content.trailingAnchor, constant: -Self.edgeSpacing),
-            stack.widthAnchor.constraint(lessThanOrEqualToConstant: Self.contentMaxWidth),
+            stack.widthAnchor.constraint(lessThanOrEqualToConstant: ChromeMetrics.HostConnect.content),
             nameLine.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor),
             addressLine.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor),
             statusLine.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor),
-            answerField.widthAnchor.constraint(equalToConstant: Self.answerWidth),
+            answerField.widthAnchor.constraint(equalToConstant: ChromeMetrics.HostConnect.answer),
         ])
         setDestination(destination)
         applyStatus()
@@ -280,14 +276,14 @@ final class HostConnectView: NSView, ThemeReapplying {
     }
 
     @objc private func contentFrameChanged() {
-        let wrapWidth = min(Self.messageMaxWidth, content.bounds.width - 2 * Self.edgeSpacing)
+        let wrapWidth = min(ChromeMetrics.HostConnect.message, content.bounds.width - 2 * Self.edgeSpacing)
         for label in [statusWord, fingerprintLine, detailLine] { label.wrapWidth = max(wrapWidth, 0) }
-        retryLine.preferredMaxLayoutWidth = min(Self.answerWidth, max(wrapWidth, 0))
+        retryLine.preferredMaxLayoutWidth = min(ChromeMetrics.HostConnect.answer, max(wrapWidth, 0))
     }
 
     private func configureLoginViews() {
         retryLine.alignment = .center
-        retryLine.preferredMaxLayoutWidth = Self.answerWidth
+        retryLine.preferredMaxLayoutWidth = ChromeMetrics.HostConnect.answer
         answerField.onEnter = { [weak self] in self?.submitAnswer() }
         answerField.onEscape = { [weak self] in self?.onCancel() }
         answerBox.orientation = .vertical

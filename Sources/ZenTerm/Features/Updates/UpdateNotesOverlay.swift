@@ -6,7 +6,6 @@ import TerminalKit
 final class UpdateNotesOverlay: ModalShell, ModalOverlay {
     typealias State = UpdateCardView.State
 
-    static let width: CGFloat = 400
     private static let sectionGap = ChromeMetrics.Spacing.s16
 
     private let flow: UpdateFlow
@@ -34,7 +33,7 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
         self.openLink = openLink
         self.onClose = onClose
         closeButton = IconButton(symbol: "xmark", accessibilityLabel: "Close", restInk: .muted, onClick: onClose)
-        super.init(width: Self.width, dimsWindow: true, onCancel: onClose)
+        super.init(width: ChromeMetrics.Modal.compact, dimsWindow: true, onCancel: onClose)
         embed(buildContent())
         render()
     }

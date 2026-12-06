@@ -5,7 +5,6 @@ final class UpdateProgressBar: NSView, ThemeReapplying {
     private let fill = CALayer()
     private static let thickness: CGFloat = 4
     private static let sweepFraction: CGFloat = 0.3
-    private static let sweepDuration: CFTimeInterval = 0.9
 
     var fraction: Double? {
         didSet {
@@ -45,7 +44,7 @@ final class UpdateProgressBar: NSView, ThemeReapplying {
     private func apply() {
         guard bounds.width > 0 else { return }
         if let fraction {
-            fill.removeAnimation(forKey: "sweep")
+            Motion.cancel(fill, keyPath: "position.x")
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             fill.frame = CGRect(
@@ -62,14 +61,6 @@ final class UpdateProgressBar: NSView, ThemeReapplying {
         CATransaction.setDisableActions(true)
         fill.frame = CGRect(x: 0, y: 0, width: segment, height: bounds.height)
         CATransaction.commit()
-        guard fill.animation(forKey: "sweep") == nil, !Motion.isReduceMotionEnabled() else { return }
-        let sweep = CABasicAnimation(keyPath: "position.x")
-        sweep.fromValue = segment / 2
-        sweep.toValue = bounds.width - segment / 2
-        sweep.duration = Self.sweepDuration
-        sweep.autoreverses = true
-        sweep.repeatCount = .infinity
-        sweep.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        fill.add(sweep, forKey: "sweep")
+        Motion.loop(fill, keyPath: "position.x", from: segment / 2, to: bounds.width - segment / 2)
     }
 }

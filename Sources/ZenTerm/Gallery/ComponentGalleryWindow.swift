@@ -91,10 +91,7 @@
             root.layer?.backgroundColor = chrome.background.nsColor.cgColor
 
             let pinned = makePinnedPane()
-            let divider = NSView()
-            divider.wantsLayer = true
-            divider.layer?.backgroundColor = chrome.fill(alpha: ChromeTheme.hairline).cgColor
-            divider.translatesAutoresizingMaskIntoConstraints = false
+            let divider = Divider()
             let body = makeBody()
 
             for view in [body, divider, pinned] { root.addSubview(view) }
@@ -105,7 +102,6 @@
                 pinned.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -Self.inset),
                 divider.leadingAnchor.constraint(equalTo: root.leadingAnchor),
                 divider.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-                divider.heightAnchor.constraint(equalToConstant: ChromeMetrics.Border.width),
                 body.topAnchor.constraint(equalTo: divider.bottomAnchor),
                 body.leadingAnchor.constraint(equalTo: root.leadingAnchor),
                 body.trailingAnchor.constraint(equalTo: root.trailingAnchor),

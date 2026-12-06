@@ -110,7 +110,7 @@ final class ControlState {
 
     func snapFill(_ color: NSColor) {
         guard let layer = host.layer else { return }
-        layer.removeAnimation(forKey: "motion.backgroundColor")
+        Motion.cancel(layer, keyPath: "backgroundColor")
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.backgroundColor = color.cgColor

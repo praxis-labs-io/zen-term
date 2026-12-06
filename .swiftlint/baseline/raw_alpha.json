@@ -5,6 +5,5 @@
 {"file":"Sources/ZenTerm/Features/Sidebar/SidebarColumn.swift","text":"        CardChrome.fill(.float).withAlphaComponent(0).cgColor","character":32},
 {"file":"Sources/ZenTerm/Features/Toasts/ToastPile.swift","text":"                Theme.current.chrome.background.nsColor.withAlphaComponent(recession).cgColor","character":56},
 {"file":"Sources/ZenTerm/Features/ToolFloats/SurfaceFloatOverlay.swift","text":"        ring.color = background.withAlphaComponent(alpha)","character":32},
-{"file":"Sources/ZenTerm/UI/OutsideShadowView.swift","text":"        context.setFillColor(color.withAlphaComponent(1).cgColor)","character":35},
-{"file":"Sources/ZenTerm/UI/TabChip.swift","text":"        let opaque = Theme.current.chrome.foreground.nsColor.withAlphaComponent(1).cgColor","character":61}
+{"file":"Sources/ZenTerm/UI/OutsideShadowView.swift","text":"        context.setFillColor(color.withAlphaComponent(1).cgColor)","character":35}
 ]

@@ -8,7 +8,7 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
     /// Not `CardView`, so the hosted terminal receives `mouseDown`.
     private let card = ShadowCardView()
     private let ring = RingFillView()
-    private let elevation = OutsideShadowView()
+    private let elevation = OutsideShadowView(tier: .float)
     private let blur = NSVisualEffectView()
     private var dismiss = DismissGate()
     let header: PaneHeader?
@@ -28,9 +28,6 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
     var paintedBackgroundForTesting: (fill: CGColor?, ring: NSColor) {
         (card.layer?.backgroundColor, ring.color)
     }
-
-    /// Clears the float tier's blur and offset.
-    private static let shadowOutset: CGFloat = 40
 
     init(
         content: NSView,
@@ -58,11 +55,8 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
         card.translatesAutoresizingMaskIntoConstraints = false
         addSubview(card)
 
-        elevation.color = FloatShadow.color(.float)
-        elevation.outset = Self.shadowOutset
+        elevation.outset = FloatShadow.Tier.float.reach
         elevation.cornerRadius = cornerRadius
-        elevation.blur = FloatShadow.Tier.float.contextBlur
-        elevation.offset = FloatShadow.Tier.float.offset
         elevation.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(elevation)
 
@@ -99,10 +93,10 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
             card.centerXAnchor.constraint(equalTo: centerXAnchor),
             card.centerYAnchor.constraint(equalTo: centerYAnchor),
             w, h,
-            elevation.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: -Self.shadowOutset),
-            elevation.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: Self.shadowOutset),
-            elevation.topAnchor.constraint(equalTo: card.topAnchor, constant: -Self.shadowOutset),
-            elevation.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: Self.shadowOutset),
+            elevation.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: -FloatShadow.Tier.float.reach),
+            elevation.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: FloatShadow.Tier.float.reach),
+            elevation.topAnchor.constraint(equalTo: card.topAnchor, constant: -FloatShadow.Tier.float.reach),
+            elevation.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: FloatShadow.Tier.float.reach),
             blur.leadingAnchor.constraint(equalTo: card.leadingAnchor),
             blur.trailingAnchor.constraint(equalTo: card.trailingAnchor),
             blur.topAnchor.constraint(equalTo: card.topAnchor),
@@ -144,7 +138,7 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
 
     func reapplyTheme() {
         CardChrome.reapplyEdge(to: card)
-        elevation.color = FloatShadow.color(.float)
+        elevation.reapplyTheme()
         applyBackground()
     }
 

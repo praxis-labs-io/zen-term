@@ -1,7 +1,6 @@
 import AppKit
 
 final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
-    static let width: CGFloat = 460
 
     private struct Inputs: Equatable {
         let title, icon, command, dir, width, height: String
@@ -61,7 +60,7 @@ final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
         self.capturer = capturer
         self.onDelete = onDelete
         self.onSubmit = onSubmit
-        super.init(width: Self.width, onCancel: onCancel, onDismiss: onDismiss)
+        super.init(width: ChromeMetrics.Modal.standard, onCancel: onCancel, onDismiss: onDismiss)
         card.heightAnchor.constraint(lessThanOrEqualToConstant: FormCard.maxHeight).isActive = true
         embed(buildContent())
         prefill()
@@ -152,22 +151,22 @@ final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
         let sizeSpacer = NSView()
         sizeSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let sizeRow = Self.hStack([widthField, times, heightField, sizeSpacer], spacing: ChromeMetrics.Spacing.s8)
-        widthField.widthAnchor.constraint(equalToConstant: 72).isActive = true
+        widthField.widthAnchor.constraint(equalToConstant: ChromeMetrics.ControlWidth.number).isActive = true
         heightField.widthAnchor.constraint(equalTo: widthField.widthAnchor).isActive = true
         let sizeGroup = LabeledField(
             caption: SectionCaption("Size (fraction of tile)"), control: sizeRow)
         self.sizeGroup = sizeGroup
 
         wireSegment(gitSegment)
-        let gitGroup = Self.vStack(
+        let gitGroup = FormCard.verticalStack(
             [SectionCaption("Open in"), NSStackView.huggingRow(gitSegment)], spacing: ChromeMetrics.Spacing.s6)
 
         wireSegment(persistSegment)
-        let persistGroup = Self.vStack(
+        let persistGroup = FormCard.verticalStack(
             [SectionCaption("Keep running"), NSStackView.huggingRow(persistSegment)], spacing: ChromeMetrics.Spacing.s6)
 
         wireSegment(toolbarSegment)
-        let toolbarGroup = Self.vStack(
+        let toolbarGroup = FormCard.verticalStack(
             [SectionCaption("Toolbar button"), NSStackView.huggingRow(toolbarSegment)],
             spacing: ChromeMetrics.Spacing.s6)
 
@@ -515,16 +514,6 @@ final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
         stack.orientation = .horizontal
         stack.alignment = .centerY
         stack.spacing = spacing
-        return stack
-    }
-
-    private static func vStack(_ views: [NSView], spacing: CGFloat) -> NSStackView {
-        let stack = NSStackView(views: views)
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = spacing
-        stack.setHuggingPriority(.defaultLow, for: .horizontal)
-        for view in views { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
         return stack
     }
 }

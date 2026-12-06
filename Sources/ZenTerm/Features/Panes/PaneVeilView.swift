@@ -27,7 +27,7 @@ final class PaneVeilView: NSView {
         isRaised = raised
         let opacity = raised ? Float(ChromeTheme.paneVeil) : 0
         guard animated else {
-            layer?.removeAnimation(forKey: "motion.opacity")
+            if let layer { Motion.cancel(layer, keyPath: "opacity") }
             layer?.opacity = opacity
             return
         }
