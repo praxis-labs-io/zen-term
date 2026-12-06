@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# The one place the lint commands live: swift-format, and the SwiftLint mise.lint.toml pins. bin/check, the
+# pre-commit hook and CI run it. With no files it lints Sources and Tests; --fix applies fixes instead.
+# Usage: bin/lint [--fix] [file.swift ...]
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+fix=false
+if [[ "${1:-}" == "--fix" ]]; then
+    fix=true
+    shift
+fi
+targets=()
+for path in "$@"; do
+    [[ "$path" == /* ]] || path="$PWD/$path"
+    targets+=("$path")
+done
+cd "$ROOT"
+((${#targets[@]})) || targets=(Sources Tests)
+
+command -v mise >/dev/null 2>&1 || {
+    echo "✗ mise not found: install it with: brew install mise" >&2
+    exit 1
+}
+
+# A fresh worktree's mise configs are untrusted until someone runs mise trust on them; this script trusts only its own.
+export MISE_ENV=lint
+export MISE_TRUSTED_CONFIG_PATHS="$ROOT/mise.toml:$ROOT/mise.lint.toml"
+
+# Names the tool so mise installs SwiftLint alone, not the Rust and Zig the server build needs.
+swiftlint() { mise exec swiftlint -- swiftlint "$@"; }
+
+if $fix; then
+    echo "▸ swift format (in place)"
+    swift format --in-place --parallel --recursive "${targets[@]}"
+    echo "▸ swiftlint --fix"
+    swiftlint lint --fix --quiet --force-exclude "${targets[@]}"
+    echo "✓ fixes applied: run bin/lint to see what is left"
+    exit 0
+fi
+
+status=0
+echo "▸ swift format lint"
+swift format lint --strict --parallel --recursive "${targets[@]}" || status=1
+echo "▸ swiftlint"
+swiftlint lint --strict --quiet --force-exclude "${targets[@]}" || status=1
+exit "$status"

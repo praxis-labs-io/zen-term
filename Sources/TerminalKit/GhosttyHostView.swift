@@ -1,5 +1,5 @@
 import AppKit
-import GhosttyKit
+internal import GhosttyKit
 
 // Never sets `wantsLayer`: libghostty attaches its own Metal layer, making this view layer-hosting.
 final class GhosttyHostView: NSView {

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Lints the staged Swift files under Sources and Tests, as they stand in the working tree.
+set -euo pipefail
+
+files=()
+while IFS= read -r -d '' file; do
+    files+=("$file")
+done < <(git diff --cached --name-only --diff-filter=ACMR -z -- 'Sources/*.swift' 'Tests/*.swift')
+
+((${#files[@]})) || exit 0
+exec bin/lint "${files[@]}"

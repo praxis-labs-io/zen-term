@@ -1,5 +1,5 @@
 import AppKit
-import GhosttyKit
+internal import GhosttyKit
 
 // Reads the screen synchronously on main: libghostty calls must run there, and it is a cached memory copy.
 extension GhosttyHostView {

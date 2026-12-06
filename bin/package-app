@@ -221,6 +221,18 @@ mkdir -p "$STAGE/Contents/Library/LoginItems"
 ditto "$SERVER_APP" "$STAGE/Contents/Library/LoginItems/ZenTerm Server.app"
 BUNDLED_SERVER="$STAGE/Contents/Library/LoginItems/ZenTerm Server.app"
 
+# zen-server is a modified herdr-core, and Apache 2.0 asks for its license and notices to ship with it.
+SERVER_SRC="vendor/zen-server"
+mkdir -p "$BUNDLED_SERVER/Contents/Resources"
+for notice in LICENSE NOTICE crates/herdr-core/THIRD-PARTY-NOTICES; do
+    [[ -f "$SERVER_SRC/$notice" ]] || {
+        echo "✗ $SERVER_SRC/$notice is missing" >&2
+        echo "  it is a license obligation for ZenTerm Server: run git submodule update --init vendor/zen-server" >&2
+        exit 1
+    }
+    cp "$SERVER_SRC/$notice" "$BUNDLED_SERVER/Contents/Resources/$(basename "$notice")"
+done
+
 # Dev omits every Sparkle key: with no feed the updater never checks, which is
 # correct. A dev build is replaced by re-running this script, not by an update.
 # The framework is still embedded and signed below; only the feed config differs.

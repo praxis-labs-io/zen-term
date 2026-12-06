@@ -7,6 +7,9 @@ cd "$(dirname "$0")/.."
 # Keep Spotlight out of the build tree; see the same line in bin/check for why.
 mkdir -p .build 2>/dev/null && touch .build/.metadata_never_index 2>/dev/null || true
 
+# Point git at the checked-in hooks; see the same line in bin/check for why.
+[[ -n "$(git config --get core.hooksPath 2>/dev/null)" ]] || git config core.hooksPath .githooks 2>/dev/null || true
+
 bin/build-stamp verify
 
 # Filter the harmless linker noise so real app logs stand out: libghostty-internal.a has a couple of

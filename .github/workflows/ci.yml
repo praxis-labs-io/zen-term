@@ -18,14 +18,16 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# The Xcode docs/CONTRIBUTING.md names, so CI compiles and formats with the toolchain local builds use.
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.0.app
+
 jobs:
   build-test:
     name: Build & Test
     # Skip draft PRs; run on pushes to main and once a PR is ready for review.
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    # macos-26 ships Xcode 26 / Swift 6.2 — matches the toolchain the code is
-    # formatted and developed against, so swift-format can't drift vs local.
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       # No submodule content here on purpose: only the cache-miss paths need the ghostty
       # and zen-server sources, and each build script inits its submodule itself. This
@@ -48,8 +50,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .build
-          key: spm-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
-          restore-keys: spm-${{ runner.os }}-
+          key: spm-${{ runner.os }}-${{ env.DEVELOPER_DIR }}-${{ hashFiles('Package.resolved') }}
+          restore-keys: spm-${{ runner.os }}-${{ env.DEVELOPER_DIR }}-
 
       - name: Build
         run: swift build
@@ -69,20 +71,17 @@ jobs:
   lint:
     name: Lint
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
 
       - name: Toolchain
         run: swift --version
 
-      # Source-only — no build needed, so this runs fast and in parallel.
-      - name: swift-format
-        run: swift format lint --strict --recursive Sources Tests
+      - name: Install mise
+        uses: jdx/mise-action@v5
+        with:
+          install: false
 
-      # SwiftLint isn't preinstalled on the macos-26 image (unlike older ones).
-      - name: Install SwiftLint
-        run: brew install swiftlint
-
-      - name: SwiftLint
-        run: swiftlint lint --strict --quiet Sources Tests
+      - name: Lint
+        run: bin/lint
