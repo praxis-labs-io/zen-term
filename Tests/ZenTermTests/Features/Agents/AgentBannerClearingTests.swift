@@ -98,11 +98,11 @@ final class AgentBannerClearingTests: WindowTestCase {
     }
 
     private func bannerPosted(_ c: WindowController, tab: TabID) -> Bool {
-        requests.contains(.notify(windowID: c.windowID, tabID: tab))
+        requests.contains(.notify(.tab(windowID: c.windowID, tabID: tab)))
     }
 
     private func bannerCleared(_ c: WindowController, tab: TabID) -> Bool {
-        requests.contains(.clear(windowID: c.windowID, tabID: tab))
+        requests.contains(.clear(.tab(windowID: c.windowID, tabID: tab)))
     }
 
     func test_visitingABackgroundTab_clearsItsBanner() throws {

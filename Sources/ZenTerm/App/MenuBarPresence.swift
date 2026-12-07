@@ -5,6 +5,7 @@ import AppKit
 final class MenuBarPresence: NSObject {
     private var item: NSStatusItem?
     private let openWindow: () -> Void
+    private var isAgentWaiting = false
 
     init(openWindow: @escaping () -> Void) {
         self.openWindow = openWindow
@@ -16,10 +17,18 @@ final class MenuBarPresence: NSObject {
         if anyOpen { hide() } else { show() }
     }
 
+    func agentsChanged(anyWaiting: Bool) {
+        guard anyWaiting != isAgentWaiting else { return }
+        isAgentWaiting = anyWaiting
+        item?.button?.image = glyph()
+    }
+
+    func glyph() -> NSImage? { isAgentWaiting ? Self.waitingGlyph() : Self.restingGlyph() }
+
     private func show() {
         guard item == nil else { return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = Self.restingGlyph()
+        item.button?.image = glyph()
         item.menu = menu()
         self.item = item
         NSApp.setActivationPolicy(.accessory)
@@ -48,8 +57,38 @@ final class MenuBarPresence: NSObject {
         return image
     }
 
+    // The mark with a dot in its top-left corner, its strokes cleared in a ring around the dot so the two read apart.
+    static func waitingGlyph() -> NSImage? {
+        guard let resting = restingGlyph() else { return nil }
+        let image = NSImage(size: resting.size, flipped: true) { rect in
+            resting.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            let unit = rect.width / markGrid
+            func circle(radius: CGFloat) -> NSBezierPath {
+                let center = NSPoint(x: waitingDot.x * unit, y: waitingDot.y * unit)
+                return NSBezierPath(
+                    ovalIn: NSRect(
+                        x: center.x - radius * unit, y: center.y - radius * unit, width: 2 * radius * unit,
+                        height: 2 * radius * unit))
+            }
+            NSGraphicsContext.current?.compositingOperation = .clear
+            circle(radius: waitingClearance).fill()
+            NSGraphicsContext.current?.compositingOperation = .sourceOver
+            circle(radius: waitingDotRadius).fill()
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "ZenTerm, an agent is waiting"
+        return image
+    }
+
     // The height Apple's guidelines give a menu bar glyph.
     private static let glyphSide: CGFloat = 18
+    // In the mark's own 24-unit grid.
+    private nonisolated static let markGrid: CGFloat = 24
+    private nonisolated static let waitingDot = NSPoint(x: 3.2, y: 2.2)
+    // swiftlint:disable:next untokened_radius - a point in the mark's own grid, not a chrome corner
+    private nonisolated static let waitingDotRadius: CGFloat = 2.25
+    private nonisolated static let waitingClearance: CGFloat = 3.75
 
     func menu() -> NSMenu {
         let menu = NSMenu()

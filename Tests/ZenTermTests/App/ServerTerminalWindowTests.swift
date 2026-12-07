@@ -46,6 +46,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         if !viewsSuite.isEmpty { UserDefaults().removePersistentDomain(forName: viewsSuite) }
         TerminalSurfaceFactory.makeOverride = originalOverride
         if let originalConfig { GeneralConfig.setCurrentForTesting(originalConfig) }
+        AgentNotifier.shared.onActivate = nil
         probe?.close()
         root?.end()
         try super.tearDownWithError()
@@ -652,5 +653,25 @@ final class ServerTerminalWindowTests: WindowTestCase {
         }
         let shown = try await liveTerminals(of: reopened).map(\.address)
         XCTAssertEqual(shown, started, "the close ended the terminal, so the reopen started a fresh one")
+    }
+
+    func test_clickingAWindowlessAgentsBanner_reopensOnItsPane() async throws {
+        let delegate = try launch(server)
+        await eventually("the launch window") { !delegate.windowsForTesting.isEmpty }
+        await eventually("the layout recording") { delegate.isRecordingLayoutForTesting }
+        let c = try XCTUnwrap(delegate.windowsForTesting.first)
+        let agent = try XCTUnwrap(c.anyTerminalSurface)
+        c.newTabForTesting()
+        await awaitAddresses(c)
+        let address = try XCTUnwrap(server.address(of: agent))
+
+        c.window.performClose(nil)
+        XCTAssertTrue(delegate.windowsForTesting.isEmpty, "precondition: no window is open")
+        AgentNotifier.shared.onActivate?(.terminal(address))
+
+        await eventually("the reopened window to focus the agent's pane") {
+            guard let reopened = delegate.windowsForTesting.first else { return false }
+            return reopened.anyTerminalSurface.flatMap { self.server.address(of: $0) } == address
+        }
     }
 }

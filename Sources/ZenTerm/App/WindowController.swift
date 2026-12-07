@@ -3736,7 +3736,7 @@ final class WindowController: NSObject, KeyTarget {
 
     func clearActiveTabNotification() {
         guard let id = activeWorkspace?.activeID else { return }
-        AgentNotifier.shared.clear(windowID: windowID, tabID: id)
+        AgentNotifier.shared.clear(.tab(windowID: windowID, tabID: id))
     }
 
     private func requestClosePane() {
@@ -4202,7 +4202,7 @@ final class WindowController: NSObject, KeyTarget {
                 appActive: NSApp.isActive, enabled: GeneralConfig.current.agentNotifications)
         else { return }
         AgentNotifier.shared.notify(
-            windowID: windowID, tabID: id, title: address.title() + (address.titleTail ?? ""), body: message)
+            .tab(windowID: windowID, tabID: id), title: address.title() + (address.titleTail ?? ""), body: message)
     }
 
     private func isFloatShown(_ spec: ToolFloat, _ surface: SurfaceID?) -> Bool {
@@ -4271,8 +4271,6 @@ final class WindowController: NSObject, KeyTarget {
         guard let surface = noticeSurfaces[tab] ?? nil, attention.agentWait(of: surface) == .ask else { return false }
         return attentionCards[tab] != nil || GeneralConfig.current.attentionToast == .off
     }
-
-    private static let blockedMessage = "Waiting for your approval."
 
     static let turnEndMessage = "Finished its turn."
 
@@ -4488,21 +4486,12 @@ final class WindowController: NSObject, KeyTarget {
         attention.ask(surface, seen: seen)
         let status = agentStates.status(of: surface)
         let message =
-            status?.message ?? status.flatMap(Self.askMessage)
-            ?? AgentRules.codexAsk(fromTitle: agentStates.title(of: surface)) ?? Self.blockedMessage
+            status?.message ?? status.flatMap(AgentAsk.words)
+            ?? AgentRules.codexAsk(fromTitle: agentStates.title(of: surface)) ?? AgentAsk.blockedWords
         let address = cardAddress(of: surface, in: tab)
         pushBanner(for: tab, address: address, message: message)
         guard !seen else { return }
         presentAttentionCard(.waiting, for: tab, address: address, message: message, surface: surface)
-    }
-
-    private static func askMessage(_ status: TerminalProgramStatus) -> String? {
-        switch status.state {
-        case .failed: return "Stopped with an error."
-        case .blocked(.question): return "Waiting for your answer."
-        case .blocked(.auth): return "Waiting for you to sign in."
-        case .blocked, .idle, .working, .done: return nil
-        }
     }
 
     // A window float belongs to no tab, so it asks from whichever tab is showing it.
@@ -5095,6 +5084,16 @@ final class WindowController: NSObject, KeyTarget {
         jumpToAgent(surface)
     }
 
+    func reveal(surfaceWhere matches: (TerminalSurface) -> Bool) -> Bool {
+        if let place = pane(where: { matches($0.surface) }) {
+            focus(place.pane.surfaceID, in: place.tab)
+            return true
+        }
+        let float = floats.allSurfaces.first(where: matches).flatMap { floats.idBySurface[ObjectIdentifier($0)] }
+        float.map(jumpToAgent)
+        return float != nil
+    }
+
     private func jumpToAgent(_ surface: SurfaceID) {
         if let float = floats.float(of: surface) {
             float.tab.map { reveal($0) }
@@ -5384,7 +5383,7 @@ final class WindowController: NSObject, KeyTarget {
         noticeSurfaces[id] = nil
         cardTitles[id] = nil
         if let toast = attentionCards.removeValue(forKey: id) { toasts.dismiss(toast) }
-        AgentNotifier.shared.clear(windowID: windowID, tabID: id)
+        AgentNotifier.shared.clear(.tab(windowID: windowID, tabID: id))
     }
 
     private func renderAttention() {
