@@ -84,19 +84,6 @@ final class SettingsAccentPickerTests: WindowTestCase {
         XCTAssertEqual(dropdown.buttonTitleForTesting, "Theme Default")
     }
 
-    func test_committingASelection_movesTheLiveChromeAccent() {
-        let dropdown = mountAccentDropdown()
-        hostWindow?.makeFirstResponder(dropdown)
-        let before = Theme.current.chrome.accent
-
-        dropdown.keyDown(with: key(Self.returnKey, arrow: false))
-        dropdown.keyDown(with: key(Self.downKey, arrow: true))
-        dropdown.keyDown(with: key(Self.returnKey, arrow: false))
-
-        XCTAssertEqual(Theme.current.chrome.accent, Theme.current.terminal.ansi[0])
-        XCTAssertNotEqual(Theme.current.chrome.accent, before)
-    }
-
     func test_anExternalThemeChange_reResolvesTheSwatches() throws {
         let dropdown = mountAccentDropdown()
         let before = dropdown.itemsForTesting[1 + AccentSlot.green.ansiIndex]

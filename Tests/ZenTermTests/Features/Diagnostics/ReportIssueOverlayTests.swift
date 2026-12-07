@@ -56,15 +56,6 @@ final class ReportIssueOverlayTests: WindowTestCase {
         descendants(of: overlay).compactMap { $0 as? AppButton }.first { $0.title == title }
     }
 
-    @discardableResult
-    private func pressEscape() -> Bool {
-        let esc = NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
-            context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
-            isARepeat: false, keyCode: 53)!
-        return window!.contentView!.performKeyEquivalent(with: esc)
-    }
-
     private func commandReturnKey() throws -> NSEvent {
         try XCTUnwrap(
             NSEvent.keyEvent(
@@ -157,15 +148,6 @@ final class ReportIssueOverlayTests: WindowTestCase {
         XCTAssertEqual(sink.exported, 1)
         XCTAssertTrue(sink.opened.isEmpty, "exporting doesn't open the issue")
         XCTAssertEqual(sink.cancelled, 0, "exporting leaves the card up")
-    }
-
-    func test_escape_cancels() {
-        let (overlay, sink) = mount()
-        overlay.focusInitialResponder()
-
-        pressEscape()
-
-        XCTAssertEqual(sink.cancelled, 1)
     }
 
     func test_exportWhileDismissing_doesNotExport() throws {

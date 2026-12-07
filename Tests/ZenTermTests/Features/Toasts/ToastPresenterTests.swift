@@ -59,6 +59,9 @@ final class ToastPresenterTests: WindowTestCase {
             "a non-modal sticky toast must not take Return from the terminal")
         XCTAssertFalse(
             toast.performKeyEquivalent(with: keyEvent(53, "\u{1b}")), "nor Esc, which vim wants")
+        XCTAssertFalse(toast.performKeyEquivalent(with: keyEvent(51, "\u{7f}")), "nor Delete")
+        XCTAssertFalse(toast.performKeyEquivalent(with: keyEvent(49, " ")), "nor Space")
+        XCTAssertFalse(toast.acceptsFirstResponder, "and it never takes focus from the terminal")
     }
 
     func test_show_mountsToastThenAutoDismisses() {

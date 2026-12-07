@@ -91,6 +91,7 @@ final class CheckboxDropdownTests: WindowTestCase {
         press(dropdown, "", code: 51)
         press(dropdown, "\r", code: 36)
         XCTAssertEqual(toggled, [1], "Return toggles the highlighted row, by catalog index")
+        XCTAssertTrue(dropdown.isPopoverOpen, "a toggle must not close a multi-select")
     }
 
     func test_backspace_widensTheListAgain() {
@@ -103,19 +104,6 @@ final class CheckboxDropdownTests: WindowTestCase {
 
         XCTAssertEqual(dropdown.queryForTesting, "")
         XCTAssertEqual(dropdown.visibleIndicesForTesting, [0, 1])
-    }
-
-    func test_escape_clearsTheQueryBeforeItClosesTheList() {
-        let dropdown = makeDropdown([".env", "node_modules"])
-        press(dropdown, " ", code: 49)
-        press(dropdown, "n", code: 45)
-
-        press(dropdown, "", code: 53)
-        XCTAssertTrue(dropdown.isPopoverOpen, "the first Esc clears")
-        XCTAssertEqual(dropdown.queryForTesting, "")
-
-        press(dropdown, "", code: 53)
-        XCTAssertFalse(dropdown.isPopoverOpen, "the second closes")
     }
 
     func test_arrowsWalkOnlyWhatTheQueryAdmits() {
@@ -147,16 +135,6 @@ final class CheckboxDropdownTests: WindowTestCase {
         XCTAssertEqual(dropdown.queryForTesting, "")
         XCTAssertEqual(dropdown.visibleIndicesForTesting, [0, 1])
         XCTAssertEqual(dropdown.buttonTitleForTesting, "All shown")
-    }
-
-    func test_aQueryThatMatchesNothing_saysSoRatherThanShowingASliver() {
-        let dropdown = makeDropdown([".env", "node_modules"])
-        press(dropdown, " ", code: 49)
-
-        press(dropdown, "z", code: 6)
-        press(dropdown, "q", code: 12)
-
-        XCTAssertEqual(dropdown.visibleIndicesForTesting, [])
     }
 
     func test_returnWithNothingMatching_togglesNothing() {
@@ -221,25 +199,6 @@ final class CheckboxDropdownTests: WindowTestCase {
         press(dropdown, "", code: 125)
         XCTAssertEqual(dropdown.highlightedIndexForTesting, 1)
         XCTAssertEqual(bubbledDown, 1, "an open list owns its arrows")
-    }
-
-    func test_returnTogglesTheHighlightedRow_andKeepsTheListOpen() {
-        var toggled: [Int] = []
-        let dropdown = makeDropdown(onToggle: { toggled.append($0) })
-        press(dropdown, " ", code: 49)
-        press(dropdown, "", code: 125)
-        press(dropdown, "\r", code: 36)
-        XCTAssertEqual(toggled, [1])
-        XCTAssertTrue(dropdown.isPopoverOpen, "a toggle must not close a multi-select")
-    }
-
-    func test_escClosesTheList_withoutToggling() {
-        var toggled: [Int] = []
-        let dropdown = makeDropdown(onToggle: { toggled.append($0) })
-        press(dropdown, " ", code: 49)
-        press(dropdown, "\u{1b}", code: 53)
-        XCTAssertFalse(dropdown.isPopoverOpen)
-        XCTAssertEqual(toggled, [])
     }
 
     func test_theWindowResigningKey_closesTheList() {

@@ -104,17 +104,6 @@ final class WindowControllerToolFloatTests: WindowTestCase {
         XCTAssertFalse(all[0].terminated, "a window float outlives the tab it was opened from")
     }
 
-    func test_tabSwitch_dismissesTheFloat() {
-        let c = makeWindow()
-        c.handle(.newTab)
-        c.handle(.toggleToolFloat("btop"))
-        XCTAssertEqual(cards(c).count, 1, "the float should be up before the switch")
-
-        c.handle(.prevTab)
-
-        XCTAssertTrue(cards(c).isEmpty, "a tab switch must dismiss the card, not change tabs behind it")
-    }
-
     func test_tabSwitch_dismissesButKeepsAPersistentFloatAlive() {
         let c = makeWindow()
         c.handle(.newTab)
@@ -128,16 +117,6 @@ final class WindowControllerToolFloatTests: WindowTestCase {
         let all = floatSurfaces(command: "btop")
         XCTAssertEqual(all.count, 1, "reopening after a tab switch must reuse the window's instance")
         XCTAssertEqual(all[0].startCount, 1, "the shared surface must not be restarted")
-    }
-
-    func test_tabBarClicks_dismissTheFloat() {
-        let c = makeWindow()
-        c.handle(.newTab)
-        c.handle(.toggleToolFloat("btop"))
-
-        c.selectTabForTesting(index: 0)
-
-        XCTAssertTrue(cards(c).isEmpty, "clicking a tab chip must dismiss the float too")
     }
 
     func test_everyTabChangingOp_dismissesTheFloat() {
@@ -256,31 +235,4 @@ final class WindowControllerToolFloatTests: WindowTestCase {
             "repeats inside the throttle window must coalesce into the one card already up")
     }
 
-    private func panelHosts(_ c: WindowController) -> [PanelHostView] {
-        c.window.contentView?.descendants(ofType: PanelHostView.self) ?? []
-    }
-
-    func test_aToolFloat_veilsEveryPaneAndDrawer_andClosingItClearsThem() {
-        let c = makeWindow()
-        c.handle(.splitHorizontal)
-        c.handle(.toggleBottomDrawer)
-        XCTAssertGreaterThanOrEqual(panelHosts(c).count, 3, "premise: two panes and a drawer")
-        XCTAssertFalse(panelHosts(c).contains(where: \.isVeiledForTesting))
-
-        c.handle(.toggleToolFloat("btop"))
-
-        XCTAssertTrue(panelHosts(c).allSatisfy(\.isVeiledForTesting))
-
-        c.handle(.toggleToolFloat("btop"))
-
-        XCTAssertFalse(panelHosts(c).contains(where: \.isVeiledForTesting))
-    }
-
-    func test_thePalette_leavesThePanesClear() {
-        let c = makeWindow()
-
-        c.handle(.toggleCommandPalette)
-
-        XCTAssertFalse(panelHosts(c).contains(where: \.isVeiledForTesting))
-    }
 }

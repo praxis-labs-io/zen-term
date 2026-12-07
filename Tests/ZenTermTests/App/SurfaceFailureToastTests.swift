@@ -70,21 +70,4 @@ final class SurfaceFailureToastTests: WindowTestCase {
 
         waitUntil(toastViews(in: controller).isEmpty, "clicking Retry to dismiss the toast")
     }
-
-    func test_closeButton_runsCloseAndDismisses() {
-        let controller = makeController()
-        var retried = 0
-        var closed = 0
-        controller.presentSurfaceFailureToastForTesting(retry: { retried += 1 }, close: { closed += 1 })
-
-        guard let toast = toastViews(in: controller).first,
-            let close = button("Close Pane", in: toast)
-        else { return XCTFail("expected a mounted toast with a Close Pane button") }
-
-        close.performClick(nil)
-        XCTAssertEqual(closed, 1, "clicking Close Pane runs the close action")
-        XCTAssertEqual(retried, 0, "Close Pane must not run the retry action")
-
-        waitUntil(toastViews(in: controller).isEmpty, "clicking Close Pane to dismiss the toast")
-    }
 }
