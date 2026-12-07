@@ -16,6 +16,25 @@ Done when the sidebar on this Mac matches the sidebar on the MacBook Air, and on
 - **The Linux server is in scope,** as the last tickets. The client stays on the Mac.
 - **Today's SSH host workspaces are deleted.** Machines replace them.
 - **Out of scope:** Tailscale, a Linux client and Windows.
+- **Sidebar order follows herdr.** This Mac's group comes first, then the other machines in the order they were added. Inside a group, the order is that machine's document order, so it matches on every Mac.
+- **Every Mac adds every other.** Each direction is its own Add Machine, over SSH, with Remote Login and a key on each Mac. A dialed server never views its dialer back.
+- **`zen` moves to the server in one release.** The skill and hooks are rewritten in the same release. The release notes list each changed output field. There is no fallback to the app.
+- **`session-persistence` is removed.** The server is always on. A config that sets it to `false` gets one notice on upgrade.
+- **An offline machine's workspaces can't be closed.** A close shows a toast naming the machine. Removing the machine clears them.
+- **An offline machine's workspaces survive a relaunch,** from a per-Mac copy of its last-read document.
+- **A new workspace on another machine starts in its home folder.** The picker also lists that machine's configured workspaces. There is no remote folder browser in this stage.
+- **`ssh-host` lines are not migrated.** One toast offers Add Machine, and the card lists those hosts first.
+- **The Claude Code draft set-aside is dropped.** The server holds a send until the draft is sent or cleared.
+- **Technical calls, taken as recommended:**
+  - The Linux servers ship inside the app.
+  - `zen` ships for Linux.
+  - Verbs that create a pane write labels, and the adopting app writes the layout.
+  - ZenTerm never replaces another Mac's own server.
+  - The `shell` key applies to this Mac only.
+  - The SSH host emblem becomes the machine emblem.
+  - `ssh.askpass` stays, for machine logins.
+  - Git on this Mac runs directly, behind the same `MachineCommand`.
+  - A workspace made on another Mac opens in the window holding that machine's workspaces.
 
 <!-- Each section below is owned by one investigator. Edit only your own section, between its heading and the next. -->
 
@@ -624,43 +643,9 @@ Stage 3 splits into two milestones. **3a, Machines** covers every Mac. **3b, Lin
 
 ### Totals
 
-32 tickets: 12 S, 16 M and 4 L. 3a has 29 and 3b has 3. The Claude Code draft set-aside adds one M in zen-server only if Drew keeps it (zen question 3).
+32 tickets: 12 S, 16 M and 4 L. 3a has 29 and 3b has 3. 
 
 ### Settled between sections
 
 - `ssh.askpass` stays, for machine logins. The zen section's table deleted it, but Add Machine answers SSH's questions through it.
 - Server ticket 2 replaces the layout section's "close relayed streams on line loss". The server already resumes the same stream on reconnect, and closing it would throw that away.
-
-## Open questions for Drew
-
-_Each investigator adds its questions here, with a recommendation, under its own name._
-
-### zen
-
-1. **Does `zen` run on Linux machines, or do agents there use `zenterm-server`'s own verbs?** Recommend shipping `zen` for Linux. Agents on every machine then use one CLI, one skill and one envelope. The cost is a Swift static Linux build that is untested. The fallback is an `hc` alias on Linux and a second skill.
-2. **Do the verbs that create a pane write labels, or the layout document?** Recommend labels, as herdr does. zen sets `zen.workspace`, `zen.tab` and `zen.place`, and the app that adopts the terminal writes the document. The app stays the one writer of pane trees, and zen needs no copy of the split logic. The cost: with no app attached, the pane shows only when an app next attaches, though the program runs and zen drives it. Renames are the only document writes zen makes.
-3. **Keep the Claude Code draft set-aside?** Today a send into Claude Code lands after 60 seconds of no keys, by setting the person's draft aside with Ctrl-S. The server holds a send until the draft is sent or cleared, up to its `draft_wait`. Recommend dropping the set-aside and taking the server's hold. It is one agent's key binding, and porting it into zen-server is a fork change that upstream will not carry.
-4. **One release, or the server path first with a fallback to the app?** Recommend one release. Two parent trees cannot coexist: a child the app started would not answer the server's `wait --children`.
-5. **Does `session-persistence = false` survive this stage?** With it off, panes have no server terminal, and zen would have nothing to talk to. Recommend removing the key, since machines need the server.
-
-### Machine facts, Add Machine, and removing SSH hosts
-
-- **Migrate `ssh-host` lines to machines, or tell once?** Recommend telling once: one toast with Add Machine, and those hosts listed first in the card. Adding a machine installs and starts a server on that host, which an `ssh-host` line never did, and the line may name a bastion or a production box.
-- **Who updates the server on a Mac that runs ZenTerm?** Recommend that ZenTerm never replaces another Mac's own server. That Mac's Update reads "Update ZenTerm on <machine>", and its app updates itself through Sparkle. The alternative, copying this Mac's server over it, fights launchd and the other app's version.
-- **Does the `shell` config key apply to other machines?** Recommend this Mac only. Other machines run their own login shell, since a macOS shell path rarely exists on Linux.
-- **Keep the SSH host emblem as a machine's emblem?** Recommend yes. It is drawn from an id, it already has its motion tokens, and the sidebar's machine headers need an identity mark.
-- **`ssh.askpass` stays for machine logins,** against the zen section's table, which deletes it. Recommend keeping it: the Add Machine card answers ssh's questions through it, where herdr-app sends people to a terminal.
-- **Git for this Mac: through the server or directly?** Recommend directly, behind the same `MachineCommand` as another machine's. Measured: 6 ms directly, 80 ms through `machine.exec`, and the server caps execs at 16. The alternative is one transport and a slower sidebar.
-
-### Layout and sidebar
-
-1. **Which machine's group comes first in the sidebar?** Recommend this Mac first, then the others in the order they were added, as herdr does. Inside a group the order is shared, so it matches on every Mac. The cost: the Air's sidebar leads with the Air, so the two Macs' group order differs. The alternative, one order everywhere, needs a shared order document and a rule for whose name for a machine sorts it.
-2. **Can you close an offline machine's workspace or tab?** Recommend no. The close shows a toast naming the machine. Closing needs that machine's document and would end its terminals, and neither is reachable. Hiding it on this Mac alone would bring it back on reconnect, which reads as a bug. Removing the machine is how you clear it for good.
-3. **Do an offline machine's workspaces survive a relaunch of this Mac?** Recommend yes, from a per-Mac copy of its last-read document. Drew's rule says they stay in the sidebar. herdr keeps them only in memory, so after a relaunch they are gone until the machine answers.
-4. **Pick a folder on another machine, or start in its home?** Recommend its home folder in this stage, as herdr does, plus that machine's configured workspaces in the picker. A remote folder browser needs a directory listing the server does not have.
-5. **Where does a workspace another Mac made open on this Mac?** Recommend the window holding that machine's other workspaces, else the key window, else a new window.
-
-### Server
-
-1. **How does a second Mac see the first?** Recommend that every Mac's server adds every other Mac, which works today: the spike added two servers both ways with no echo. It needs Remote Login and keys on every Mac, and Add Machine on each. The alternative is a new server feature that lets a dialed server view its dialer back over the same line, so only one side needs SSH. That is an L fork change upstream does not have, and it gives a dialed machine a view the person never granted on that machine.
-2. **Ship the Linux servers inside ZenTerm.app, or fetch them?** Recommend inside the app: 16 MB more on a 44 MB app, about 6.6 MB in the download, and Add Machine works offline at the exact pinned build. The alternative is a zen-term GitHub release asset per version, fetched at install, which keeps the app small but needs network and a checksum list.
