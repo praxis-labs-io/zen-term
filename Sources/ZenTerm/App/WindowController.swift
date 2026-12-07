@@ -2820,7 +2820,7 @@ final class WindowController: NSObject {
 
     private func pane(surface: SurfaceID) -> PaneHandle? { pane { $0.surfaceID == surface }?.pane }
 
-    func pane(where matches: (PaneHandle) -> Bool) -> (tab: TabID, pane: PaneHandle)? {
+    private func pane(where matches: (PaneHandle) -> Bool) -> (tab: TabID, pane: PaneHandle)? {
         for workspace in workspaces {
             for id in workspace.tabIDs {
                 if let pane = workspace.controller(id)?.paneHandles.first(where: matches) { return (id, pane) }
@@ -5084,6 +5084,19 @@ final class WindowController: NSObject {
     private func toggleAgentRow(_ surface: SurfaceID) {
         if floats.shownPaneSurface == surface { return floats.hidePane(surface) }
         jumpToAgent(surface)
+    }
+
+    func reveal(surfaceWhere matches: (TerminalSurface) -> Bool) -> Bool {
+        if let place = pane(where: { matches($0.surface) }) {
+            focus(place.pane.surfaceID, in: place.tab)
+        } else if let float = floats.allSurfaces.first(where: matches),
+            let id = floats.idBySurface[ObjectIdentifier(float)]
+        {
+            jumpToAgent(id)
+        } else {
+            return false
+        }
+        return true
     }
 
     private func jumpToAgent(_ surface: SurfaceID) {

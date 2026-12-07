@@ -53,7 +53,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     var onFocusChanged: (() -> Void)?
 
     // Keyed by the surface object: `surfaceForFloat` reuses a live surface, and a rebuilt registry key can disagree.
-    private var idBySurface: [ObjectIdentifier: SurfaceID] = [:]
+    private(set) var idBySurface: [ObjectIdentifier: SurfaceID] = [:]
 
     var onSurfaceEvent: ((TerminalSurface, SurfaceEvent) -> Void)?
 

@@ -312,14 +312,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func landWindowlessFocus() {
         guard let server = terminalServer else { return }
         windowlessAsks.land(at: Date()) { address in
-            for wc in windows {
-                guard let place = wc.pane(where: { server.address(of: $0.surface) == address }) else { continue }
-                NSApp.activate(ignoringOtherApps: true)
-                wc.window.makeKeyAndOrderFront(nil)
-                wc.focus(place.pane.surfaceID, in: place.tab)
-                return true
+            guard let wc = windows.first(where: { $0.reveal(surfaceWhere: { server.address(of: $0) == address }) })
+            else {
+                return false
             }
-            return false
+            NSApp.activate(ignoringOtherApps: true)
+            wc.window.makeKeyAndOrderFront(nil)
+            return true
         }
     }
 
