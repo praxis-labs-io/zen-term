@@ -75,6 +75,28 @@ final class ScrollModeLifecycleTests: WindowTestCase {
         XCTAssertTrue(host.isInstalled, "without the handler installed no bare key ever reaches the mode")
     }
 
+    func test_theTypedChordEntersTheMode_andABareKeyThenMovesItsCursor() throws {
+        let controller = makeWindow()
+        let surface = try XCTUnwrap(spawned.first)
+        surface.rows[11] = "❯ ab"
+        let keys = KeyInterceptor()
+        keys.setKeymap(GeneralConfig.current.keymap)
+        keys.onReservedChord = { [unowned controller] in controller.handle($0) }
+        keys.onKeyToFocus = { [unowned controller] in controller.keyReachedFocus($0) }
+        controller.keyModeHost = keys
+        func type(_ key: TypedKey) throws {
+            if let routed = keys.route(try key.event(in: controller.window)) { controller.window.sendEvent(routed) }
+        }
+
+        try type(.chord("s", [.command, .shift], keyCode: 1))
+        XCTAssertTrue(controller.scrollMode.isActive, "⇧⌘S never reached the mode")
+        controller.scrollMode.land(on: TerminalGridPoint(row: 11, column: 0))
+        try type(.character("l"))
+
+        XCTAssertEqual(controller.scrollMode.cursor, TerminalGridPoint(row: 11, column: 1))
+        XCTAssertEqual(surface.inputs, [], "the l reached the shell")
+    }
+
     func test_theChordAgainLeavesIt() throws {
         let controller = makeWindow()
         let host = ModeHostSpy()

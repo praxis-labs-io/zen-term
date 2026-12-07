@@ -6,6 +6,8 @@ public final class RecordingGrid: TerminalGrid {
     public private(set) var liveMarks = 0
 
     public var wrappingRows: Set<Int> = []
+    public var prompts: [Int: TerminalGridRow.Prompt] = [:]
+    public var onSetSelection: (() -> Void)?
     public var widthBeforeResize: Int?
 
     public init(surface: RecordingSurface) {
@@ -61,7 +63,7 @@ public final class RecordingGrid: TerminalGrid {
             repeating: TerminalGridCell(text: "", width: 1, kind: .output), count: max(columns - cells.count, 0))
         return TerminalGridRow(
             cells: cells, wraps: wrappingRows.contains(index), continues: wrappingRows.contains(index - 1),
-            prompt: .none)
+            prompt: prompts[index] ?? .none)
     }
 
     public func text(from start: TerminalGridPoint, to end: TerminalGridPoint) -> String? {
@@ -82,17 +84,26 @@ public final class RecordingGrid: TerminalGrid {
     }
 
     public func mark(_ point: TerminalGridPoint) -> TerminalGridMark? {
+        mark(point, onAlternate: showsAlternateScreen)
+    }
+
+    // A mark on the screen not showing reads as aside, as libghostty's does.
+    private func mark(_ point: TerminalGridPoint, onAlternate: Bool) -> TerminalGridMark? {
         guard lines.indices.contains(point.row), point.column < columns else { return nil }
         liveMarks += 1
         let droppedAtMark = droppedRows
         return TerminalGridMark(
             read: { [weak self] in
+                if let self, self.showsAlternateScreen != onAlternate { return .aside }
                 let dropped = (self?.droppedRows ?? droppedAtMark) - droppedAtMark
                 return .at(TerminalGridPoint(row: point.row - dropped, column: point.column))
             }, release: { [weak self] in self?.liveMarks -= 1 })
     }
 
-    public func markPrimaryCursor() -> TerminalGridMark? { primaryCursor.flatMap(mark) }
+    public func markPrimaryCursor() -> TerminalGridMark? { primaryCursor.flatMap { mark($0, onAlternate: false) } }
 
-    public func setSelection(_ range: ClosedRange<TerminalGridPoint>?) { selectionBounds = range }
+    public func setSelection(_ range: ClosedRange<TerminalGridPoint>?) {
+        selectionBounds = range
+        onSetSelection?()
+    }
 }
