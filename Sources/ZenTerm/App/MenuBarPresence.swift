@@ -4,11 +4,16 @@ import AppKit
 @MainActor
 final class MenuBarPresence: NSObject {
     private var item: NSStatusItem?
-    private let openWindow: () -> Void
     private var isAgentWaiting = false
+    private let load: () async -> MenuBarContents?
+    private var isReading = false
+    private var readsAgain = false
+    private(set) lazy var menu = MenuBarMenu(choose: choose, refresh: { [weak self] in self?.refresh() })
+    private let choose: (MenuBarTarget) -> Void
 
-    init(openWindow: @escaping () -> Void) {
-        self.openWindow = openWindow
+    init(load: @escaping () async -> MenuBarContents?, choose: @escaping (MenuBarTarget) -> Void) {
+        self.load = load
+        self.choose = choose
     }
 
     var isShown: Bool { item != nil }
@@ -29,9 +34,30 @@ final class MenuBarPresence: NSObject {
         guard item == nil else { return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = glyph()
-        item.menu = menu()
+        item.menu = menu.menu
         self.item = item
         NSApp.setActivationPolicy(.accessory)
+        refresh()
+    }
+
+    // One read at a time: a change during a read asks for one more after it, never one per change.
+    func refresh() {
+        guard isShown else { return }
+        guard !isReading else {
+            readsAgain = true
+            return
+        }
+        isReading = true
+        Task { [weak self, load] in
+            let contents = await load()
+            guard let self else { return }
+            self.isReading = false
+            if let contents, self.isShown { self.menu.show(contents) }
+            if self.readsAgain {
+                self.readsAgain = false
+                self.refresh()
+            }
+        }
     }
 
     private func hide() {
@@ -89,20 +115,4 @@ final class MenuBarPresence: NSObject {
     // swiftlint:disable:next untokened_radius - a point in the mark's own grid, not a chrome corner
     private nonisolated static let waitingDotRadius: CGFloat = 2.25
     private nonisolated static let waitingClearance: CGFloat = 3.75
-
-    func menu() -> NSMenu {
-        let menu = NSMenu()
-        let open = menu.addItem(withTitle: "Open ZenTerm", action: #selector(open(_:)), keyEquivalent: "")
-        open.target = self
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit ZenTerm", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        menu.addItem(
-            withTitle: "Quit and End Programs", action: #selector(AppDelegate.quitAndEndPrograms(_:)), keyEquivalent: ""
-        )
-        return menu
-    }
-
-    @objc private func open(_ sender: Any?) {
-        openWindow()
-    }
 }

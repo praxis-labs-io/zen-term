@@ -46,23 +46,6 @@ struct WindowlessAppTests {
         #expect(ran.isEmpty)
     }
 
-    @Test func theMenuBarMenuOpensAWindowAndQuits() {
-        _ = NSApplication.shared
-        var opened = 0
-        let presence = MenuBarPresence { opened += 1 }
-        let menu = presence.menu()
-        #expect(menu.items.map(\.title) == ["Open ZenTerm", "", "Quit ZenTerm", "Quit and End Programs"])
-
-        menu.performActionForItem(at: 0)
-
-        #expect(opened == 1)
-        #expect(menu.items[2].action == #selector(NSApplication.terminate(_:)))
-        #expect(menu.items[2].keyEquivalent == "q")
-        #expect(menu.items[3].action == #selector(AppDelegate.quitAndEndPrograms(_:)))
-        #expect(menu.items[3].target == nil, "the item reaches the app delegate through the responder chain")
-        withExtendedLifetime(presence) {}
-    }
-
     @Test func quitAndEndProgramsInBothMenusReachesTheAppDelegate() throws {
         let app = NSApplication.shared
         let delegate = AppDelegate()
@@ -74,10 +57,10 @@ struct WindowlessAppTests {
         }
         app.delegate = delegate
         MainMenu.install()
-        let presence = MenuBarPresence {}
+        let presence = MenuBarPresence(load: { nil }, choose: { _ in })
         let appMenuItem = try #require(
             app.mainMenu?.items.first?.submenu?.items.first { $0.title == "Quit and End Programs" })
-        let menuBarItem = try #require(presence.menu().items.first { $0.title == "Quit and End Programs" })
+        let menuBarItem = try #require(presence.menu.menu.items.first { $0.title == "Quit and End Programs" })
 
         for item in [appMenuItem, menuBarItem] {
             let action = try #require(item.action)
@@ -93,7 +76,7 @@ struct WindowlessAppTests {
     }
 
     @Test func theMenuBarGlyphMarksAWaitingAgent_andRestsOnceNoneWaits() throws {
-        let presence = MenuBarPresence {}
+        let presence = MenuBarPresence(load: { nil }, choose: { _ in })
         let resting = try #require(presence.glyph())
 
         presence.agentsChanged(anyWaiting: true)

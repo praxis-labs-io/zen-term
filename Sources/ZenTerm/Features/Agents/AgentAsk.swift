@@ -1,10 +1,14 @@
 import TerminalKit
 
-// What an agent's ask says to the person when the agent's own report carries no message.
+// What an asking agent waits for, in the words its card, banner, notification and menu bar row show.
 enum AgentAsk {
-    static let blockedWords = "Waiting for your approval."
+    static func message(_ status: TerminalProgramStatus?, title: String = "") -> String {
+        status?.message ?? status.flatMap(reason) ?? AgentRules.codexAsk(fromTitle: title) ?? fallback
+    }
 
-    static func words(_ status: TerminalProgramStatus) -> String? {
+    private static let fallback = "Waiting for your approval."
+
+    private static func reason(_ status: TerminalProgramStatus) -> String? {
         switch status.state {
         case .failed: return "Stopped with an error."
         case .blocked(.question): return "Waiting for your answer."

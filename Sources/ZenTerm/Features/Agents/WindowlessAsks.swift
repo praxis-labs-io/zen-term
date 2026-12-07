@@ -40,7 +40,7 @@ final class WindowlessAsks {
         Banner(
             address: address,
             title: status.title ?? status.app.map { AgentRules.key(for: $0) ?? $0 } ?? AgentRoster.unnamed,
-            body: status.message ?? AgentAsk.words(status) ?? AgentAsk.blockedWords)
+            body: AgentAsk.message(status))
     }
 
     func focus(_ address: String, at now: Date) {

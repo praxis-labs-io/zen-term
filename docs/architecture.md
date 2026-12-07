@@ -1366,12 +1366,22 @@ terminals, never the protocol.
   its next start. The next launch closes the killed panes, except a workspace tab's main pane,
   which reruns its command.
 - **The app outlives its last window.** With no window open, `MenuBarPresence` shows a status
-  item with Open ZenTerm, Quit ZenTerm and Quit and End Programs and sets the activation policy to `.accessory`, so the
-  Dock icon goes; a window opening removes the item and sets `.regular`. The control and nav
-  sockets keep answering, so `zen` and agent hooks reach the app. The status item, a relaunch
+  item and sets the activation policy to `.accessory`, so the Dock icon goes; a window opening
+  removes the item and sets `.regular`. The control and nav sockets keep answering, so `zen` and
+  agent hooks reach the app. The status item, a relaunch
   from Finder, a notification and the `new_window` action reopen the last layout through the
   launch's restore path, after the last window's layout write lands, and record again once it
   finishes. Without a server, or in a second instance of the flavor, they open one fresh window.
+- **The status item's menu reads the server, never a window.** Every per-window agent store
+  goes with the last window, so `MenuBarContents` joins the server's live terminals, by their
+  `zen.workspace`, `zen.tab` and `zen.pane` labels, with the workspaces the last window held as
+  it closed, which name them, and reads each agent's state from `ServerAgents`. Only an agent that
+  reports OSC 7501 has a state there. A turn that ended after the last window closed went unseen,
+  so an idle agent whose turn counter rose since then reads Done. `MenuBarMenu`
+  reads again when it opens and on each status change, and rebuilds while closed; while open it updates each agent row in place and
+  disables one whose terminal ended, so no row moves under the pointer. An agent row lands on its
+  pane by terminal address, as its notification does. A workspace row reopens the layout, then
+  activates the workspace holding its `zen.pane` token.
 - **A pane tells its terminal how it looks.** `ServerTerminalLink` sends the theme's
   background, foreground, cursor and 16 ANSI colors and the cell size as `FACTS` on attach and
   on each change, focus as `FOCUS`, and query replies as `AUTOMATIC_INPUT`, so the server

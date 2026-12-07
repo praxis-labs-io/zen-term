@@ -4485,9 +4485,7 @@ final class WindowController: NSObject, KeyTarget {
         let seen = isSeen(surface, in: tab)
         attention.ask(surface, seen: seen)
         let status = agentStates.status(of: surface)
-        let message =
-            status?.message ?? status.flatMap(AgentAsk.words)
-            ?? AgentRules.codexAsk(fromTitle: agentStates.title(of: surface)) ?? AgentAsk.blockedWords
+        let message = AgentAsk.message(status, title: agentStates.title(of: surface))
         let address = cardAddress(of: surface, in: tab)
         pushBanner(for: tab, address: address, message: message)
         guard !seen else { return }

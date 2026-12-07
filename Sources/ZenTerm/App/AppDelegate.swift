@@ -33,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             terminalServer?.onProgramStatusesChanged = { [weak self] in
                 guard let self, let server = self.terminalServer else { return }
                 self.serverAgents.update(server.programStatuses)
+                self.menuBar?.refresh()
             }
         }
     }
@@ -56,9 +57,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // Quit and End Programs confirms in a window, so with none open it asks in the first one that opens.
     private var asksToEndProgramsOnOpen = false
     private var isRestoringLayout = false
+    // A menu bar choice waits for the first window a reopen shows: the restored layout, or the fresh one a failed load opens.
+    private var pendingReveal: (() -> Void)?
     // Finished on the last window's close: quit and a reopen wait for its write.
     private var lastWindowRecorder: LayoutRecorder?
     private var menuBar: MenuBarPresence?
+    // The last window's workspaces as it closed, which name the menu bar's rows while no window is open.
+    private var windowlessLayout: [LayoutDocument.Workspace] = []
+    private var menuBarAgentAges = MenuBarAgentAges()
     private var updateController: UpdateController?
     #if DEBUG
         private var updateSimulator: UpdateSimulator?
@@ -171,7 +177,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NavRegistry.shared.recordsIssuedTokens = socket.holdsFlavorPath || control.holdsFlavorPath
         ownsServerTerminals = socket.holdsFlavorPath || control.holdsFlavorPath
 
-        menuBar = MenuBarPresence { [weak self] in self?.reopenWindows() }
+        menuBar = MenuBarPresence(
+            load: { [weak self] in await self?.menuBarContents() },
+            choose: { [weak self] target in self?.choose(target) })
         openLaunchWindows()
         configApplier.surfaceConfigNotices()
         ThemePublisher.publish()
@@ -419,9 +427,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func restoreLayout(
         load: @escaping () async throws -> Data?, terminals: @escaping () async throws -> RelaunchTerminals,
         removed: @escaping @Sendable (Set<String>) async -> Set<String>,
-        budget: TimeInterval, retryDelays: [TimeInterval] = AppDelegate.layoutLoadRetryDelays
+        budget: TimeInterval, retryDelays: [TimeInterval] = AppDelegate.layoutLoadRetryDelays,
+        then restored: @escaping () -> Void = {}
     ) {
         let started = Date()
+        pendingReveal = restored
         isAwaitingLayout = true
         isRestoringLayout = true
         DispatchQueue.main.asyncAfter(deadline: .now() + budget) { [weak self] in
@@ -431,6 +441,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Log.info(
                     "layout document still loading after \(budget) s, opening a fresh window", category: .workspace)
                 self.openFreshLaunchWindow()
+                self.revealOnce()
                 self.launchWindowsOpened()
             }
         }
@@ -451,12 +462,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                 } else if inTime {
                     self.openFreshLaunchWindow()
+                    self.revealOnce()
                 }
                 if case .loaded(let restore) = outcome {
                     self.place(restore)
                     if !restore.windows.isEmpty { self.closeFreshLaunchWindowIfUntouched() }
                 }
                 if inTime { self.launchWindowsOpened() }
+                if case .loaded = outcome { self.revealOnce() }
                 guard case .failed = outcome, !retryDelays.isEmpty else { break }
                 let delay = retryDelays[min(attempt, retryDelays.count - 1)]
                 attempt += 1
@@ -465,6 +478,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.startRecordingLayout()
             self?.asksToEndProgramsOnOpen = false
         }
+    }
+
+    private func revealOnce() {
+        let reveal = pendingReveal
+        pendingReveal = nil
+        reveal?()
     }
 
     // The launch's own announcement finds no window to show in, since these open after the load.
@@ -800,16 +819,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         layoutRecorder?.finish(within: Self.quitLayoutBudget) {}
         lastWindowRecorder = layoutRecorder
         layoutRecorder = nil
+        windowlessLayout = wc.layout(address: { server.address(of: $0) })
+        menuBarAgentAges.lastWindowClosed(serverAgents.records)
         server.detach(wc.allTerminalSurfaces)
     }
 
+    // Nil when the server cannot answer, so the menu keeps what it last showed.
+    private func menuBarContents() async -> MenuBarContents? {
+        guard let server = terminalServer, ownsServerTerminals else { return .nothingRunning }
+        guard let live = try? await server.liveTerminals() else { return nil }
+        let reports = menuBarAgentAges.reports(serverAgents.records, now: Date())
+        return MenuBarContents(layout: windowlessLayout, live: live, reports: reports)
+    }
+
+    // An agent row lands as its notification does, once the reopened pane reattaches to the agent's terminal.
+    private func choose(_ target: MenuBarTarget) {
+        guard case .agent(let address) = target else { return reopenWindows { [weak self] in self?.reveal(target) } }
+        activate(.terminal(address))
+    }
+
+    private func reveal(_ target: MenuBarTarget) {
+        switch target {
+        case .layout: return
+        case .settings: keyController()?.handle(.openSettings)
+        case .workspace(let token):
+            guard let (wc, place) = window(holdingPane: token), let id = wc.workspaceID(of: place.tab) else { return }
+            wc.activateWorkspace(id)
+            Self.bringForward(wc)
+        case .agent: return
+        }
+    }
+
+    private func window(holdingPane token: Int) -> (WindowController, (tab: TabID, pane: PaneHandle))? {
+        windows.lazy.compactMap { wc in wc.pane(token: token).map { (wc, $0) } }.first
+    }
+
     // A restore still retrying a failed load opens its windows only if they arrive within the budget.
-    private func reopenWindows() {
+    private func reopenWindows(then reopened: @escaping () -> Void = {}) {
         NSApp.activate(ignoringOtherApps: true)
-        guard windows.isEmpty, !isAwaitingLayout else { return }
-        guard !isRestoringLayout else { return openFreshLaunchWindow() }
+        guard !isAwaitingLayout else { return }
+        guard windows.isEmpty else { return reopened() }
+        guard !isRestoringLayout else {
+            openFreshLaunchWindow()
+            return reopened()
+        }
         guard let server = terminalServer, ownsServerTerminals, layoutRecorder == nil else {
-            return newWindow(initialCWD: nil, atLaunch: true)
+            newWindow(initialCWD: nil, atLaunch: true)
+            return reopened()
         }
         let written = lastWindowRecorder?.pendingWrite
         restoreLayout(
@@ -819,7 +875,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             terminals: { try await server.relaunchTerminals() },
             removed: { await server.removedTerminals(among: $0) },
-            budget: Self.layoutLoadBudget)
+            budget: Self.layoutLoadBudget, then: reopened)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -960,11 +1016,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         func restoreLayoutForTesting(
             load: @escaping () async throws -> Data?, live: @escaping () async throws -> [LiveTerminal] = { [] },
-            budget: TimeInterval, retryDelays: [TimeInterval] = []
+            budget: TimeInterval, retryDelays: [TimeInterval] = [], then restored: @escaping () -> Void = {}
         ) {
             restoreLayout(
                 load: load, terminals: { RelaunchTerminals(live: try await live()) }, removed: { _ in [] },
-                budget: budget, retryDelays: retryDelays)
+                budget: budget, retryDelays: retryDelays, then: restored)
         }
 
         var isRecordingLayoutForTesting: Bool { layoutRecorder != nil }
