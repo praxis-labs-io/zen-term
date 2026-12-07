@@ -13,9 +13,7 @@ final class GhosttyProgramExitMarkTests: XCTestCase {
         }
     }
 
-    private func runWrapper(_ script: String, waiting timeout: TimeInterval = 30) throws
-        -> [TerminalCommandResult]
-    {
+    private func runWrapper(_ script: String) throws -> [TerminalCommandResult] {
         _ = NSApplication.shared
         let window = NSWindow(
             contentRect: NSRect(x: 100, y: 100, width: 800, height: 600),
@@ -36,7 +34,7 @@ final class GhosttyProgramExitMarkTests: XCTestCase {
         }
         try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed")
 
-        let deadline = Date().addingTimeInterval(timeout)
+        let deadline = Date().addingTimeInterval(30)
         while Date() < deadline, recorder.results.isEmpty {
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         }
@@ -51,9 +49,11 @@ final class GhosttyProgramExitMarkTests: XCTestCase {
     }
 
     func test_aFinishMarkWithoutAStartMark_reportsNothing() throws {
-        // A mark that works arrives in well under a second, so a short settle is enough to prove silence.
-        let results = try runWrapper("printf '\\033]133;D;%d\\007' 3; sleep 100", waiting: 3)
+        let results = try runWrapper(
+            "printf '\\033]133;D;%d\\007' 3; printf '\\033]133;C\\007'; (exit 5); "
+                + "printf '\\033]133;D;%d\\007' $?; sleep 100")
 
-        XCTAssertTrue(results.isEmpty, "libghostty drops a stop with no start, so the C mark is required")
+        XCTAssertEqual(
+            results.map(\.exitCode), [5], "libghostty drops a stop with no start, so the C mark is required")
     }
 }

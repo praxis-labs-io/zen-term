@@ -1,4 +1,5 @@
 import AppLog
+import ControlProtocol
 import Foundation
 
 /// A `setvim` hold clears when its connection closes, since the kernel closes the fd however nvim dies.
@@ -18,14 +19,14 @@ final class NavSocketServer {
     }
 
     private let apply: (NavCommand) -> Void
-    private let recvTimeout: time_t
+    private let recvTimeout: TimeInterval
     /// Its own queue: a held connection parks a thread for the life of an nvim.
     private let connections = DispatchQueue(
         label: "com.zenterm.nav-connections", qos: .utility, attributes: .concurrent)
     private var listener: SocketListener?
 
     init(
-        placement: SocketListener.Placement = .standard, recvTimeout: time_t = 2,
+        placement: SocketListener.Placement = .standard, recvTimeout: TimeInterval = 2,
         apply: @escaping (NavCommand) -> Void
     ) {
         self.recvTimeout = recvTimeout
@@ -52,9 +53,8 @@ final class NavSocketServer {
         }
     }
 
-    private static func setRecvTimeout(_ seconds: time_t, on fd: Int32) {
-        var timeout = timeval(tv_sec: seconds, tv_usec: 0)
-        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+    private static func setRecvTimeout(_ seconds: TimeInterval, on fd: Int32) {
+        UnixSocket.setTimeout(SO_RCVTIMEO, to: seconds, on: fd)
     }
 
     private func readConnection(_ fd: Int32) {
