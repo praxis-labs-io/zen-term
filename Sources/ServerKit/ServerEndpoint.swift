@@ -128,9 +128,15 @@ public struct ServerEndpoint: Sendable, Equatable {
         ]
         guard finished.wait(timeout: .now() + timeout) == .success else {
             for read in reads { read.close(flags: .stop) }
-            if process.isRunning { process.terminate() }
-            throw ServerError.commandFailed(
-                command: command, detail: "it did not finish within \(Int(timeout)) seconds")
+            let exited = !process.isRunning
+            if !exited { process.terminate() }
+            let said = String(decoding: collected.withLock { $0.detail }, as: UTF8.self)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let reason =
+                exited
+                ? "hc \(command) exited, but a process it started kept its output open"
+                : "hc \(command) did not finish within \(Int(timeout)) seconds"
+            throw ServerError.commandFailed(command: command, detail: said.isEmpty ? reason : "\(reason): \(said)")
         }
         let (output, detail) = collected.withLock { $0 }
         guard process.terminationStatus == 0 else {
@@ -149,6 +155,7 @@ public struct ServerEndpoint: Sendable, Equatable {
         let channel = DispatchIO(
             type: .stream, fileDescriptor: pipe.fileHandleForReading.fileDescriptor, queue: .global(),
             cleanupHandler: { _ in _ = pipe })
+        channel.setLimit(lowWater: 1)
         channel.read(offset: 0, length: Int.max, queue: .global()) { done, data, _ in
             if let data, !data.isEmpty { append(Data(data)) }
             if done { finished.leave() }

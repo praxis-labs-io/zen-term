@@ -23,6 +23,20 @@ struct ServerEndpointDeadlineTests {
         #expect(ContinuousClock.now - started < .seconds(ServerEndpoint.queryTimeout + 2))
     }
 
+    @Test func aTimeoutAfterHCExited_saysAChildKeptItsOutputOpen_andCarriesWhatHCPrinted() throws {
+        let (endpoint, cleanUp) = try fakeHC("echo 'core busy' >&2\nsleep 3 >/dev/null &")
+        defer { cleanUp() }
+
+        let error = #expect(throws: ServerError.self) { try endpoint.run(["server", "stop"], within: 0.5) }
+
+        guard case .commandFailed(_, let detail) = error else {
+            Issue.record("\(String(describing: error))")
+            return
+        }
+        #expect(detail.contains("kept its output open"), "\(detail)")
+        #expect(detail.contains("core busy"), "\(detail)")
+    }
+
     @Test func aCommandThatClosesItsOutputAndKeepsRunning_failsAtItsDeadline() throws {
         let (endpoint, cleanUp) = try fakeHC("exec >&- 2>&-\nsleep 5")
         defer { cleanUp() }
