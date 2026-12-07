@@ -4,7 +4,6 @@
     import Sparkle
 
     // Plays Sparkle's part against the real update driver in a build without a feed, so a dev build can show every state.
-    @MainActor
     final class UpdateSimulator {
         enum Scenario: Int, CaseIterable {
             case offered, offeredCritical, offeredNoBullets, downloading, downloadingNoRelease, ready, readyQuitRefused

@@ -1,6 +1,6 @@
 import Foundation
 
-struct ConfigChange: OptionSet {
+nonisolated struct ConfigChange: OptionSet {
     let rawValue: Int
 
     static let theme = ConfigChange(rawValue: 1 << 0)
@@ -37,6 +37,7 @@ struct ConfigChange: OptionSet {
 
     static let userInfoKey = "ZenTerm.configChange"
 
+    @MainActor
     static func between(
         old: GeneralConfig, new: GeneralConfig, oldTheme: AppTheme, newTheme: AppTheme
     ) -> ConfigChange {

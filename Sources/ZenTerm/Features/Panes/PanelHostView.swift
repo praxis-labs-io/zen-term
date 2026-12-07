@@ -47,7 +47,7 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
 
     private let padding: CGFloat = ChromeMetrics.Spacing.s10
 
-    @MainActor static var cornerRadius: CGFloat {
+    static var cornerRadius: CGFloat {
         max(minCornerRadius, WindowCorner.radius - ChromeMetrics.windowGutter)
     }
 

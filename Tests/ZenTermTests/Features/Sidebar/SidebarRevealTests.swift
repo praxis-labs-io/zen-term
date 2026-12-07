@@ -13,8 +13,7 @@ final class SidebarRevealTests: WindowTestCase {
     private var originalConfig: GeneralConfig!
 
     private static let gutter: CGFloat = 20
-    private var originalHold: TimeInterval = 0
-    private var originalGrace: TimeInterval = 0
+    private static let quickReveal = SidebarEdgeReveal.Timing(holdDelay: 0.02, exitGrace: 0.02)
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -26,10 +25,6 @@ final class SidebarRevealTests: WindowTestCase {
         SidebarController.resetLastChoiceForTesting()
         originalOverride = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
-        originalHold = SidebarEdgeReveal.holdDelay
-        originalGrace = SidebarEdgeReveal.exitGrace
-        SidebarEdgeReveal.holdDelay = 0.02
-        SidebarEdgeReveal.exitGrace = 0.02
     }
 
     override func tearDownWithError() throws {
@@ -40,14 +35,13 @@ final class SidebarRevealTests: WindowTestCase {
         TerminalSurfaceFactory.makeOverride = originalOverride
         SidebarController.resetLastChoiceForTesting()
         GeneralConfig.setCurrentForTesting(originalConfig)
-        SidebarEdgeReveal.holdDelay = originalHold
-        SidebarEdgeReveal.exitGrace = originalGrace
         try super.tearDownWithError()
     }
 
     private func makeCollapsedController() throws -> WindowController {
         let controller = WindowController(
-            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)
+            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil,
+            sidebarRevealTiming: Self.quickReveal)
         controllers.append(controller)
         controller.mountAndStart()
         try click(controller.sidebarForTesting.liveToggleForTesting)
@@ -77,7 +71,7 @@ final class SidebarRevealTests: WindowTestCase {
 
     private func outlastTheExitGrace() {
         let done = expectation(description: "the exit grace passes")
-        DispatchQueue.main.asyncAfter(deadline: .now() + SidebarEdgeReveal.exitGrace + 0.15) { done.fulfill() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.quickReveal.exitGrace + 0.15) { done.fulfill() }
         wait(for: [done], timeout: 2)
     }
 
@@ -145,7 +139,8 @@ final class SidebarRevealTests: WindowTestCase {
     func test_aHoldThatFiresMidCollapse_isRefused_soTheSlideKeepsTheColumn() throws {
         Motion.isReduceMotionEnabled = { false }
         let controller = WindowController(
-            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)
+            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil,
+            sidebarRevealTiming: Self.quickReveal)
         controllers.append(controller)
         controller.mountAndStart()
         let sidebar = controller.sidebarForTesting
@@ -359,7 +354,8 @@ final class SidebarRevealTests: WindowTestCase {
 
     func test_docked_theEdgeNeverArms() throws {
         let controller = WindowController(
-            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)
+            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil,
+            sidebarRevealTiming: Self.quickReveal)
         controllers.append(controller)
         controller.mountAndStart()
         let sidebar = controller.sidebarForTesting

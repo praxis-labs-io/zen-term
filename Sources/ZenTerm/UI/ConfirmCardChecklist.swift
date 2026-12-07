@@ -37,7 +37,7 @@ final class ConfirmCardChecklist: NSView {
     static let listIndent = iconSize.width + ChromeMetrics.Spacing.s8
 
     init(items: [Item]) {
-        let itemViews = items.map(ItemView.init)
+        let itemViews = items.map { ItemView($0) }
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
 

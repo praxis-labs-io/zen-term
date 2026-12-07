@@ -149,7 +149,7 @@ class SettingsFormSection: SettingsSection {
 
     func addToggleRow(
         key: String, caption: String, blurb: String?, read: @escaping (GeneralConfig) -> Bool,
-        token: @escaping (Bool) -> String = LayoutFormat.boolToken
+        token: @escaping (Bool) -> String = { LayoutFormat.boolToken($0) }
     ) {
         scalarKeys.append(key)
         let toggle = ToggleSwitch(isOn: read(GeneralConfig.current)) { [weak self] on in

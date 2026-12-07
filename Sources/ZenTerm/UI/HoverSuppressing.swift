@@ -1,7 +1,6 @@
 import AppKit
 
 // Cards and menus are sibling views, not windows, so the views they cover keep getting their tracking area's events.
-@MainActor
 protocol HoverSuppressing: NSView {
     var isHoverSuppressed: Bool { get }
     func setHoverSuppressed(_ suppressed: Bool)

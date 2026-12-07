@@ -6,7 +6,7 @@ final class DirectoryPickerField: NSView {
     var onPicked: ((URL) -> Void)?
 
     var presentPanel: (_ host: NSWindow?, _ start: URL, _ completion: @escaping (URL?) -> Void) -> Void =
-        DirectoryPickerField.nativePanel
+        { DirectoryPickerField.nativePanel(host: $0, start: $1, completion: $2) }
 
     init(placeholder: String) {
         field = FieldBox(placeholder: placeholder)

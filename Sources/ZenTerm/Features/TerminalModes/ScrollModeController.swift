@@ -2,7 +2,6 @@ import AppKit
 import AppLog
 import TerminalKit
 
-@MainActor
 final class ScrollModeController {
     private(set) var isActive = false
 

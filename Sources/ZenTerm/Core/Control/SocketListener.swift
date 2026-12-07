@@ -289,5 +289,5 @@ final class SocketListener {
         return "errno \(code): \(String(cString: message))"
     }
 
-    deinit { stop() }
+    isolated deinit { stop() }
 }

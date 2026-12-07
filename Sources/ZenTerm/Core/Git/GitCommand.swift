@@ -1,7 +1,7 @@
 import Foundation
 
 // Blocking by design: callers own the hop off the main thread.
-enum GitCommand {
+nonisolated enum GitCommand {
     struct Failure: Error, LocalizedError, Equatable {
         let status: Int32
         let stderr: String

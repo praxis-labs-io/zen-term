@@ -1,4 +1,3 @@
-@MainActor
 enum WindowSelection {
     case workspace(WorkspaceController)
     case host(SSHHostID)

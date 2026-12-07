@@ -47,7 +47,7 @@ enum CommandCatalog {
             let float = ToolFloatCatalog.byID(id)
             return .init(
                 title: float?.title ?? id, shortcut: glyph, category: .tools, chord: chord,
-                ownIcon: float.flatMap(ProcessIcon.toolFloat))
+                ownIcon: float.flatMap { ProcessIcon.toolFloat($0) })
         case .toggleRepoPicker: return workspace("Open Workspace Picker", glyph, chord)
         case .newWorkspace: return workspace("New Workspace", glyph, chord)
         case .openSettings: return app("Settings…", glyph, chord)

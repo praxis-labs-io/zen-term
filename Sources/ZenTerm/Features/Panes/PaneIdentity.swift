@@ -23,7 +23,7 @@ enum PaneIdentity {
         let raw = title ?? ""
         if isPath(raw, in: directory) { return folderName(ofPath: raw) }
         let shown = withoutStatus(raw)
-        return shown.isEmpty ? directory.flatMap(PathDisplay.folderName) ?? "shell" : shown
+        return shown.isEmpty ? directory.flatMap { PathDisplay.folderName($0) } ?? "shell" : shown
     }
 
     private static func programName(in surface: TerminalSurface) -> String {

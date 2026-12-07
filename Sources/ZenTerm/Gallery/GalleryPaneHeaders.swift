@@ -2,7 +2,6 @@
     import AppKit
     import TerminalKit
 
-    @MainActor
     enum GalleryPaneHeaders {
         private nonisolated static let paneControls: [PaneHeader.Control] = [
             .splitHorizontal, .splitVertical, .focusMode, .close,

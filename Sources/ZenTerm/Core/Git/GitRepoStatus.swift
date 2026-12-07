@@ -154,7 +154,7 @@ enum GitRepoStatus {
         }
     }
 
-    static func repoRoot(for cwd: URL?, completion: @escaping (URL?) -> Void) {
+    nonisolated static func repoRoot(for cwd: URL?, completion: @escaping (URL?) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
             let root = GitRepo.repoRoot(for: cwd)
             DispatchQueue.main.async { completion(root) }

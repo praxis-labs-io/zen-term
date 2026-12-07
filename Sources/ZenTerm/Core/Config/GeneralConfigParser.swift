@@ -4,7 +4,6 @@ import Foundation
 import TerminalKit
 
 enum GeneralConfigParser {
-    @MainActor
     static func parse(_ text: String, fallback: GeneralConfig) -> GeneralConfig {
         var config = fallback
         var floats: [ToolFloat] = []

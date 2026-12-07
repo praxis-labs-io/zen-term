@@ -1,9 +1,7 @@
 import AppKit
 
 /// Owners close it from `viewDidMoveToWindow`: the card lives on the content view and outlives a torn-out ancestor.
-@MainActor
 final class ListPopover {
-    @MainActor
     struct Row {
         let view: NSView
         let height: CGFloat
@@ -77,7 +75,7 @@ final class ListPopover {
         self.fitsRowsUpTo = fitsRowsUpTo
     }
 
-    deinit {
+    isolated deinit {
         if let resizeObserver { NotificationCenter.default.removeObserver(resizeObserver) }
         for dismissObserver in dismissObservers { NotificationCenter.default.removeObserver(dismissObserver) }
         if let monitor { NSEvent.removeMonitor(monitor) }

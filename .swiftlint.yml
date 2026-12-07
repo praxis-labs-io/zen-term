@@ -106,7 +106,7 @@ custom_rules:
     included: "Sources/.*\\.swift"
     regex: "\\bTask\\.detached\\b"
     match_kinds: [identifier]
-    message: "Task.detached drops priority and task-locals: mark the function @concurrent once the target is in Swift 6 mode."
+    message: "Task.detached drops priority and task-locals: mark the function @concurrent."
     severity: error
   unchecked_sendable:
     name: "@unchecked Sendable"

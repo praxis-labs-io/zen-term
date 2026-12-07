@@ -1,6 +1,6 @@
 import TerminalKit
 
-enum GitStatusCategory: CaseIterable {
+nonisolated enum GitStatusCategory: CaseIterable {
     case staged
     case modified
     case untracked

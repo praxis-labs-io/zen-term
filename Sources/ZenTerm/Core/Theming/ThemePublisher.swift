@@ -26,7 +26,6 @@ enum ThemePublisher {
 
     private static let queue = DispatchQueue(label: "com.zenterm.theme-publisher")
 
-    @MainActor
     static func publish(
         theme: AppTheme = Theme.current, general: GeneralConfig = .current,
         configRoot: URL = ConfigLoader.defaultRoot, to url: URL = stateURL
@@ -56,7 +55,7 @@ enum ThemePublisher {
     static func resolvingColorscheme(_ payload: Payload, configRoot: URL, themeName: String?) -> Payload {
         var payload = payload
         payload.nvimColorscheme = ConfigLoader.activeThemeURL(configRoot: configRoot, themeName: themeName)
-            .flatMap(nvimColorscheme(inThemeAt:))
+            .flatMap { nvimColorscheme(inThemeAt: $0) }
         return payload
     }
 

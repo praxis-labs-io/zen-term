@@ -18,7 +18,7 @@ final class IOKitBatterySource: BatterySource {
         source = created
     }
 
-    deinit {
+    isolated deinit {
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
     }
 

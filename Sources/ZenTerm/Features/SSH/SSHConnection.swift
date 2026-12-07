@@ -346,7 +346,7 @@ final class SSHConnection {
 }
 
 extension SSHConnection.Watchers {
-    private static let checkTimeout: TimeInterval = 5
+    private nonisolated static let checkTimeout: TimeInterval = 5
 
     nonisolated static func master(of host: SSHHostID, at path: URL) -> pid_t? {
         guard FileManager.default.fileExists(atPath: path.path) else { return nil }

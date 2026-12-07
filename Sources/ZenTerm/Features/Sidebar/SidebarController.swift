@@ -36,8 +36,8 @@ final class SidebarController {
     static let minimumDockableWidth = HostWindow.minimumContentSize.width + SidebarView.width
 
     let column: SidebarColumn
-    let lead: CollapsedSidebarLead
-    let edgeReveal = SidebarEdgeReveal()
+    let lead = CollapsedSidebarLead()
+    let edgeReveal: SidebarEdgeReveal
     private let collapsedToggle: IconButton
     private let updateButton = IconButton(
         symbol: "origami", size: SidebarFooter.buttonSize, accessibilityLabel: "", onClick: {})
@@ -82,15 +82,15 @@ final class SidebarController {
         onPalette: @escaping () -> Void, onSettings: @escaping () -> Void, onToggle: @escaping () -> Void,
         onActivate: @escaping (SidebarRowID) -> Void, onNewWorktree: @escaping (SidebarRowID) -> Void,
         onRenameWorkspace: @escaping (WorkspaceID) -> Void, onCloseWorkspace: @escaping (WorkspaceID) -> Void,
-        onAdd: @escaping () -> Void, docked: Bool? = nil
+        onAdd: @escaping () -> Void, docked: Bool? = nil, revealTiming: SidebarEdgeReveal.Timing = .init()
     ) {
         isDocked = docked ?? Self.lastChoiceIsDocked
+        edgeReveal = SidebarEdgeReveal(timing: revealTiming)
         column = SidebarColumn(
             onPalette: onPalette, onSettings: onSettings, onToggle: onToggle, onActivate: onActivate,
             onNewWorktree: onNewWorktree, onRenameWorkspace: onRenameWorkspace, onCloseWorkspace: onCloseWorkspace,
             onAdd: onAdd)
         collapsedToggle = SidebarFooter.button("sidebar.left", "Toggle sidebar", .toggleSidebar, onToggle)
-        lead = CollapsedSidebarLead()
         lead.onActivate = onActivate
         updateButton.isHidden = true
         updateButton.onClick = { [weak self] in self?.onOpenUpdate() }

@@ -2,7 +2,6 @@ import AppKit
 import AppLog
 import Sparkle
 
-@MainActor
 final class UpdateController {
     /// Only a packaged build carries `SUFeedURL`, so the updater stays inert in a `swift run` build.
     static var isSupported: Bool {

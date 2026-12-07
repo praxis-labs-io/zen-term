@@ -5,7 +5,6 @@ extension Notification.Name {
 }
 
 enum AppConfig {
-    @MainActor
     static func loadAtLaunch() {
         GeneralConfig.reloadCurrent()
         Theme.reloadCurrent()
@@ -13,7 +12,6 @@ enum AppConfig {
     }
 
     /// Re-seeds the session font size before broadcasting, because observers run in registration order.
-    @MainActor
     static func reload(force: Bool = false) {
         let oldConfig = GeneralConfig.current
         let oldTheme = Theme.current

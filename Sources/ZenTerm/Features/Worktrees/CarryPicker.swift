@@ -108,12 +108,12 @@ final class CarryPicker: NSView, ThemeReapplying {
             resting = carried
             fileCounts = [:]
             directories = []
-            whenListIdle { self.show(.message("Choose a folder first.")) }
+            whenListIdle { [weak self] in self?.show(.message("Choose a folder first.")) }
             onChanged?()
             return
         }
         isLoading = true
-        whenListIdle { self.show(.message("Reading what git ignores…")) }
+        whenListIdle { [weak self] in self?.show(.message("Reading what git ignores…")) }
         let probe = probe
         let chosen = Set(carried)
         let work = DispatchWorkItem { [weak self] in
@@ -141,7 +141,7 @@ final class CarryPicker: NSView, ThemeReapplying {
     }
 
     private func apply(_ ignored: IgnoredCatalog?) {
-        whenListIdle { self.applyNow(ignored) }
+        whenListIdle { [weak self] in self?.applyNow(ignored) }
     }
 
     private func applyNow(_ ignored: IgnoredCatalog?) {

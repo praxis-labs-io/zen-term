@@ -19,7 +19,6 @@ enum MenuShortcuts {
     }
 
     // `NSApp` is nil in a test process that never made an application, and unwrapping it crashes the suite.
-    @MainActor
     private static var mainMenu: NSMenu? {
         guard let app = NSApp else { return nil }
         return app.mainMenu

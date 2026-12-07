@@ -1,7 +1,6 @@
 import AppKit
 
 // The hover, keyboard focus, eased fill and focus ring every chrome control shares, for `ControlView` and `AppButton`.
-@MainActor
 final class ControlState {
     private unowned let host: NSView
     private let hoverChanged: () -> Void

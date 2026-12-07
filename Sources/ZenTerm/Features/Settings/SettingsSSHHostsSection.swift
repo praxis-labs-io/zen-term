@@ -27,7 +27,7 @@ final class SettingsSSHHostsSection: SettingsSection {
     private var rowsStack: NSStackView?
     private var fillSlide: RowFillSlide?
 
-    deinit {
+    isolated deinit {
         statusObserver.map(NotificationCenter.default.removeObserver)
         configObserver.map(NotificationCenter.default.removeObserver)
     }

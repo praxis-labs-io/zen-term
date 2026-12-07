@@ -141,7 +141,7 @@ final class BackendShadowTests: XCTestCase {
 
         guard
             case .freed(let freed) = BackendShadow.check(
-                assembled: keymapRebindingNavUp(), probe: surface.disposition)
+                assembled: keymapRebindingNavUp(), probe: { surface.disposition(of: $0) })
         else { return XCTFail("the running backend answered nothing") }
 
         XCTAssertEqual(

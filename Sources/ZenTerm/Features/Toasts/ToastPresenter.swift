@@ -62,7 +62,7 @@ final class ToastPresenter {
         }
     }
 
-    deinit {
+    isolated deinit {
         presenceObservers.forEach(NotificationCenter.default.removeObserver)
     }
 
@@ -74,10 +74,7 @@ final class ToastPresenter {
     func reapplyDuration(_ seconds: TimeInterval) { dismissAfter = seconds }
 
     func show(_ content: ToastContent) {
-        guard Thread.isMainThread else {
-            DispatchQueue.main.async { [weak self] in self?.show(content) }
-            return
-        }
+        dispatchPrecondition(condition: .onQueue(.main))
         let toast = ToastView(content: content)
         toast.onClose = { [weak self, weak toast] in
             guard let toast else { return }

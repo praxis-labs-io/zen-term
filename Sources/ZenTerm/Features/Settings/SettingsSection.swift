@@ -1,6 +1,5 @@
 import AppKit
 
-@MainActor
 protocol SettingsSection: AnyObject {
     var navTitle: String { get }
     var onExitToNav: (() -> Void)? { get set }

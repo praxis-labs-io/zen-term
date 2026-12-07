@@ -141,7 +141,7 @@ final class PaneCanvasController: NSObject {
             if ProcessArguments.isInteractiveShell(arguments) { return nil }
             if let name = ProcessArguments.commandName(from: arguments) { return name }
         }
-        return ForegroundGroup.system.command(group).flatMap(jobName(fromCommand:))
+        return ForegroundGroup.system.command(group).flatMap { jobName(fromCommand: $0) }
     }
 
     static func jobName(fromCommand command: String) -> String? {

@@ -1,7 +1,6 @@
 import AppKit
 
 // The key window's controller as AppDelegate's key routing sees it, so a test can stand in for it without a window.
-@MainActor
 protocol KeyTarget: AnyObject {
     var isModalOverlayOpen: Bool { get }
     var isConfirmOpen: Bool { get }

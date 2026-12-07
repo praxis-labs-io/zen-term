@@ -20,7 +20,7 @@ enum NavCommand: Equatable {
 
         switch wire.cmd {
         case "focus":
-            guard let dir = wire.dir.flatMap(Self.direction(from:)) else { return nil }
+            guard let dir = wire.dir.flatMap({ Self.direction(from: $0) }) else { return nil }
             return .focus(token: wire.pane, dir: dir)
         case "setvim":
             return .setVim(token: wire.pane, presence: Self.presence(from: wire))

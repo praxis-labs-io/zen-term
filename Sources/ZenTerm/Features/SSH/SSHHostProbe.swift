@@ -3,7 +3,6 @@ import AppLog
 import Network
 
 // Keeps each SSH host's reachability current by connecting to its ssh port and reading the banner, never logging in.
-@MainActor
 final class SSHHostProbe {
     enum Answer: String {
         case reachable = "reachable"

@@ -2,7 +2,6 @@ import AppLog
 import Foundation
 
 // Writes the layout to zen-server a moment after it settles, one write at a time, and once more on quit.
-@MainActor
 final class LayoutRecorder {
     nonisolated static let settleDelay: TimeInterval = 1
     // A stream of changes that never settles still gets written this often.
@@ -54,7 +53,7 @@ final class LayoutRecorder {
         let task = Task { [weak self, save] in
             await previous?.value
             do {
-                let json = try await Task.detached { try document.encoded() }.value
+                let json = try await Self.encoded(document)
                 try await save(json)
             } catch {
                 Log.warning("layout document not written: \(error)", category: .workspace)
@@ -63,6 +62,11 @@ final class LayoutRecorder {
         }
         writing = task
         return task
+    }
+
+    @concurrent
+    private static func encoded(_ document: LayoutDocument) async throws -> Data {
+        try document.encoded()
     }
 
     var pendingWrite: Task<Void, Never>? { writing }

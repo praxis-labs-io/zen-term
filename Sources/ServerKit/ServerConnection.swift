@@ -218,6 +218,7 @@ public final class ServerConnection: @unchecked Sendable {
         try await call("terminal.kill", ["terminal": address], as: ServerTerminal.self)
     }
 
+    @concurrent
     public func document(named name: String) async throws -> ServerDocument {
         let data = try await call("doc.get", ["name": name])
         guard let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -230,6 +231,7 @@ public final class ServerConnection: @unchecked Sendable {
 
     /// Writes `json` (nil deletes it) if the document is still at `version`, and returns the new version.
     /// A stale version throws `refused` with kind `conflict`.
+    @concurrent
     public func setDocument(named name: String, json: Data?, version: UInt64) async throws -> UInt64 {
         struct Written: Decodable { let version: UInt64 }
         let value = try json.map { try JSONSerialization.jsonObject(with: $0, options: .fragmentsAllowed) } ?? NSNull()
@@ -366,6 +368,7 @@ public final class ServerConnection: @unchecked Sendable {
         if !bound { send(ServerFrame(channel: channel, kind: .close)) }
     }
 
+    @concurrent
     private func call<Result: Decodable>(_ method: String, _ params: [String: Any], as type: Result.Type)
         async throws -> Result
     {
@@ -377,6 +380,7 @@ public final class ServerConnection: @unchecked Sendable {
         }
     }
 
+    @concurrent
     private func call(
         _ method: String, _ params: [String: Any], on expected: ServerLink? = nil,
         onResult: ((Data) -> Void)? = nil

@@ -11,7 +11,7 @@ enum SSHLaunch {
         case plain
     }
 
-    static let executable = "/usr/bin/ssh"
+    nonisolated static let executable = "/usr/bin/ssh"
 
     // ssh binds `<path>.<16 chars>` first, and a path past this fails only after the login succeeds.
     static let controlPathBudget = 86
@@ -67,7 +67,7 @@ enum SSHLaunch {
         "'" + text.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
     }
 
-    static func checkArguments(host: SSHHostID, controlPath: URL) -> [String] {
+    nonisolated static func checkArguments(host: SSHHostID, controlPath: URL) -> [String] {
         [
             "-F", "/dev/null",
             "-o", "BatchMode=yes",
@@ -77,12 +77,12 @@ enum SSHLaunch {
         ]
     }
 
-    static func masterPID(in output: String) -> pid_t? {
+    nonisolated static func masterPID(in output: String) -> pid_t? {
         guard let start = output.range(of: "pid=")?.upperBound else { return nil }
         return pid_t(output[start...].prefix(while: \.isNumber))
     }
 
-    private static func controlPathOption(_ controlPath: URL) -> String {
+    private nonisolated static func controlPathOption(_ controlPath: URL) -> String {
         "ControlPath=\"\(controlPath.path.replacingOccurrences(of: "%", with: "%%"))\""
     }
 

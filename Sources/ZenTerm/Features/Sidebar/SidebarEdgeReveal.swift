@@ -1,10 +1,13 @@
 import AppKit
 
 // Watches the window's left edge, so resting there floats the collapsed sidebar and leaving puts it away.
-@MainActor
 final class SidebarEdgeReveal {
-    static var holdDelay: TimeInterval = 0.28
-    static var exitGrace: TimeInterval = 0.12
+    struct Timing {
+        var holdDelay: TimeInterval = 0.28
+        var exitGrace: TimeInterval = 0.12
+    }
+
+    private let timing: Timing
     // A pointer aimed at the window edge comes to rest about 5pt in, so a thinner band never gets held.
     private static let restingWidth: CGFloat = 8
     // The pointer crosses the gutter on its way to the card, and an exit there would put it away mid-journey.
@@ -25,7 +28,8 @@ final class SidebarEdgeReveal {
     var cardFrameInWindow: () -> NSRect? = { nil }
     var clickOutsideBelongsToTheCard: () -> Bool = { false }
 
-    init() {
+    init(timing: Timing = Timing()) {
+        self.timing = timing
         strip.onEnter = { [weak self] in self?.pointerEntered() }
         strip.onMove = { [weak self] in self?.pointerMoved() }
         strip.onExit = { [weak self] offTheEdge in self?.pointerLeft(offTheEdge: offTheEdge) }
@@ -100,7 +104,7 @@ final class SidebarEdgeReveal {
             self.onReveal()
         }
         hold = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.holdDelay, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + timing.holdDelay, execute: work)
     }
 
     // Overshooting the window's own edge is reaching for the card, not leaving it: the hold and the card both stand.
@@ -130,7 +134,7 @@ final class SidebarEdgeReveal {
             self.onHide()
         }
         grace = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.exitGrace, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + timing.exitGrace, execute: work)
     }
 
     private func addClickMonitor() {

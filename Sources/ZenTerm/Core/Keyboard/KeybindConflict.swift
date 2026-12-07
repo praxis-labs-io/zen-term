@@ -46,7 +46,6 @@ struct KeybindConflict: Equatable {
     var message: String { "\(chord.displayGlyph) goes to \(winner.actionToken)." }
 }
 
-@MainActor
 enum KeybindConflictResolver {
     @discardableResult
     static func accept(_ conflict: KeybindConflict) -> Bool {

@@ -50,7 +50,7 @@ enum ProcessArguments {
         return invocation(of: arguments) == .interactive
     }
 
-    private enum Invocation: Equatable {
+    private nonisolated enum Invocation: Equatable {
         case notAnInterpreter
         case script(String)
         case inlineCode

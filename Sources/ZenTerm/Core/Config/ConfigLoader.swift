@@ -23,7 +23,6 @@ enum ConfigLoader {
         return base.appendingPathComponent("zen-term", isDirectory: true)
     }
 
-    @MainActor
     static func loadAppTheme(configRoot: URL = defaultRoot, general: GeneralConfig = .current) -> AppTheme {
         let builtIn = Theme.zenInk
 
@@ -70,8 +69,7 @@ enum ConfigLoader {
         return ThemeCatalog.bundledURL(for: name)
     }
 
-    /// `@MainActor` because keymap assembly calls TIS, which kills the process off-main with no crash report.
-    @MainActor
+    // Never `nonisolated`: keymap assembly calls TIS, which kills the process off-main with no crash report.
     static func loadGeneralConfig(configRoot: URL = defaultRoot) -> GeneralConfig {
         let configURL = configRoot.appendingPathComponent("config")
         guard FileManager.default.fileExists(atPath: configURL.path) else {
@@ -115,7 +113,7 @@ enum ConfigLoader {
     private static let validationQueue = DispatchQueue(
         label: "com.zenterm.config-validate", qos: .utility)
 
-    static func loadWorkspacesBlocking(configRoot: URL = defaultRoot) -> [Workspace] {
+    nonisolated static func loadWorkspacesBlocking(configRoot: URL) -> [Workspace] {
         let url = configRoot.appendingPathComponent("workspaces")
         guard FileManager.default.fileExists(atPath: url.path) else { return [] }
         do {

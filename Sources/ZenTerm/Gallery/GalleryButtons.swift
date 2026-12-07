@@ -111,7 +111,7 @@
                 rows: [
                     GallerySection.Row(
                         label: "Blocked, done, idle, live, online, warning, working",
-                        samples: StateDot.State.allCases.map(StateDot.init))
+                        samples: StateDot.State.allCases.map { StateDot($0) })
                 ])
         }
 

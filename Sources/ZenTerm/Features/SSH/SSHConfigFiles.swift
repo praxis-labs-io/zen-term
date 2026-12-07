@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-enum SSHConfigFiles {
+nonisolated enum SSHConfigFiles {
     #if DEBUG
         static var userConfigOverrideForTesting: URL?
     #endif

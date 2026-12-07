@@ -2,7 +2,7 @@ import AppLog
 import Foundation
 
 // Best-effort: unknown keys are ignored, bad entries logged and skipped, and nothing throws.
-enum WorkspacesParser {
+nonisolated enum WorkspacesParser {
     static func parse(_ text: String) -> [Workspace] {
         var workspaces: [Workspace] = []
         var current: Section?

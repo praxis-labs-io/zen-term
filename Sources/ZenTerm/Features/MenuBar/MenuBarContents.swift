@@ -76,7 +76,7 @@ struct MenuBarContents: Equatable {
             guard let terminals = byWorkspace[workspace.key.uuidString], !terminals.isEmpty else { return nil }
             return Workspace(
                 title: Self.title(of: workspace), tabs: Set(terminals.compactMap { $0.labels[ServerLabel.tab] }).count,
-                pane: terminals.lazy.compactMap(Self.pane).first)
+                pane: terminals.lazy.compactMap { Self.pane($0) }.first)
         }
         agents = reports.compactMap { report -> (Agent, Date)? in
             guard let terminal = liveByAddress[report.address] else { return nil }

@@ -1,7 +1,7 @@
 import Foundation
 
 // Comment and quote rules shared by every `key = value` config parser and the writer.
-enum ConfigText {
+nonisolated enum ConfigText {
     static func commentStart(in line: String) -> String.Index? {
         var inQuotes = false
         var previousWasSpace = true

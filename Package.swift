@@ -4,11 +4,25 @@ import PackageDescription
 // Tools 6.2 is only for `.treatAllWarnings`; no target compiles in Swift 6 language mode yet.
 let swift5 = SwiftSetting.swiftLanguageMode(.v5)
 
-// An isolation violation inside a Sendable closure stays a warning here; only Swift 6 language mode makes it an error.
-let warningsAsErrors: [SwiftSetting] = [
-    swift5,
-    .treatAllWarnings(as: .error),
+// Swift 6 language mode turns these on and rejects the flag, so they stay off a target in that mode.
+let swift6ModeDefaults: [SwiftSetting] = [
+    .enableUpcomingFeature("DisableOutwardActorInference"),
+    .enableUpcomingFeature("GlobalActorIsolatedTypesUsability"),
+    .enableUpcomingFeature("InferSendableFromCaptures"),
+    .enableUpcomingFeature("IsolatedDefaultValues"),
 ]
+
+let approachableConcurrency: [SwiftSetting] = [
+    .enableUpcomingFeature("InferIsolatedConformances"),
+    .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+]
+
+// An isolation violation inside a Sendable closure stays a warning here; only Swift 6 language mode makes it an error.
+let warningsAsErrors: [SwiftSetting] =
+    [
+        swift5,
+        .treatAllWarnings(as: .error),
+    ] + swift6ModeDefaults + approachableConcurrency
 
 let package = Package(
     name: "ZenTerm",
@@ -90,7 +104,7 @@ let package = Package(
                 .copy("Themes"),
                 .copy("Shaders"),
             ],
-            swiftSettings: warningsAsErrors,
+            swiftSettings: warningsAsErrors + [.defaultIsolation(MainActor.self)],
             linkerSettings: [
                 .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])
             ]

@@ -5,7 +5,7 @@ import Foundation
 import TerminalKit
 
 // The zen-server sessions a worktree's own builds start, ended when its folder and server binary go.
-enum WorktreeServerSessions {
+nonisolated enum WorktreeServerSessions {
     #if DEBUG
         nonisolated(unsafe) static var environmentOverrideForTesting: [String: String]?
     #endif
@@ -142,7 +142,12 @@ enum WorktreeServerSessions {
                 "could not stop server session \(session): \(error.localizedDescription)", category: .server)
         }
         let state = ServerIdentity.stateFolder(of: session, environment: environment)
-        await Task.detached { try? FileManager.default.removeItem(at: state) }.value
+        await removeState(at: state)
+    }
+
+    @concurrent
+    private static func removeState(at folder: URL) async {
+        try? FileManager.default.removeItem(at: folder)
     }
 
     // The last instance of a build whose worktree is gone ends its session at quit, so no server keeps its panes.

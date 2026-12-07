@@ -495,7 +495,8 @@ final class WindowController: NSObject, KeyTarget {
 
     init(
         contentRect: NSRect, initialCWD: URL?, firstTaskWindow: TimeInterval = FirstTaskDelivery.readinessWindow,
-        terminalServer: TerminalServer? = nil, sidebarDocked: Bool? = nil
+        terminalServer: TerminalServer? = nil, sidebarDocked: Bool? = nil,
+        sidebarRevealTiming: SidebarEdgeReveal.Timing = .init()
     ) {
         firstTasks = FirstTaskDelivery(readinessWindow: firstTaskWindow)
         self.terminalServer = terminalServer
@@ -539,7 +540,7 @@ final class WindowController: NSObject, KeyTarget {
             onPalette: { onPalette() }, onSettings: { onSettings() }, onToggle: { onToggleSidebar() },
             onActivate: { onActivateRow($0) }, onNewWorktree: { onNewWorktree($0) },
             onRenameWorkspace: { onRenameWorkspace($0) }, onCloseWorkspace: { onCloseWorkspace($0) },
-            onAdd: { onNewWorkspace() }, docked: sidebarDocked)
+            onAdd: { onNewWorkspace() }, docked: sidebarDocked, revealTiming: sidebarRevealTiming)
         super.init()
         nextTabID = 2
 
@@ -972,7 +973,7 @@ final class WindowController: NSObject, KeyTarget {
 
     private var lastBusyDots = (false, false, false)
 
-    deinit {
+    isolated deinit {
         stopTitlePoll?()
         stopLoginOutputTicker?()
         if let updateFlowObserver { NotificationCenter.default.removeObserver(updateFlowObserver) }
@@ -2960,7 +2961,6 @@ final class WindowController: NSObject, KeyTarget {
         var key: FamilyTab { FamilyTab(window: ObjectIdentifier(window), tab: tab) }
     }
 
-    @MainActor
     private struct ChildStakes {
         let running: [FamilyPane]
         let floats: [(window: WindowController, title: String)]
