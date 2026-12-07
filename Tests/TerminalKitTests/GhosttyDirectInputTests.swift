@@ -1,6 +1,7 @@
 import AppKit
 import GhosttyKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -25,6 +26,7 @@ final class GhosttyDirectInputTests: XCTestCase {
         surface = nil
         window.close()
         window = nil
+        MainActor.assumeIsolated { resetCurrentEvent() }
         try super.tearDownWithError()
     }
 

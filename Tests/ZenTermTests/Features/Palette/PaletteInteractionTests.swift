@@ -7,14 +7,8 @@ import ZenTermTestSupport
 final class PaletteInteractionTests: WindowTestCase {
     private var window: NSWindow?
 
-    override func setUp() {
-        super.setUp()
-        GitRepoStatus.resetForTesting()
-    }
-
     override func tearDown() {
         window = nil
-        GitRepoStatus.resetForTesting()
         super.tearDown()
     }
 

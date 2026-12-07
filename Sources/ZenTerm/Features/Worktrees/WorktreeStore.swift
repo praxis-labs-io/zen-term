@@ -360,9 +360,6 @@ enum WorktreeStore {
     }
 
     static func isRemoved(at root: URL) -> Bool {
-        #if DEBUG
-            if let isRemovedOverrideForTesting { return isRemovedOverrideForTesting(root) }
-        #endif
         return isOnAPresentVolume(root)
             && !FileManager.default.fileExists(atPath: root.appendingPathComponent(".git").path)
     }

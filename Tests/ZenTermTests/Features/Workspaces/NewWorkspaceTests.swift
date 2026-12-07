@@ -249,7 +249,7 @@ final class NewWorkspaceTests: WindowTestCase {
     }
 
     func test_arrowingToNewWorkspacePastAMatch_stillNamesItTheQuery() throws {
-        try seedWorkspaces("[Alpha]\npath = ~/Dev/alpha\n")
+        try seedWorkspaces("[Alpha]\npath = \(root.appendingPathComponent("alpha").path)\n")
         let c = makeWindow()
         let picker = try openPicker(in: c)
         try type("Al", into: picker, in: c)

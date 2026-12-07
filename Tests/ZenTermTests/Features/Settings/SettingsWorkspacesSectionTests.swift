@@ -19,13 +19,11 @@ final class SettingsWorkspacesSectionTests: WindowTestCase {
             .appendingPathComponent("zenterm-workspaces-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
         ConfigLoader.defaultRootOverrideForTesting = tempRoot
-        GitRepoStatus.resetForTesting()
     }
 
     override func tearDownWithError() throws {
         window = nil
         section = nil
-        GitRepoStatus.resetForTesting()
         ConfigLoader.defaultRootOverrideForTesting = nil
         try? FileManager.default.removeItem(at: tempRoot)
         try super.tearDownWithError()
@@ -68,14 +66,16 @@ final class SettingsWorkspacesSectionTests: WindowTestCase {
         descendants(of: view).compactMap { $0 as? WorkspaceRow }
     }
 
-    private let twoWorkspaces = """
+    private var twoWorkspaces: String {
+        """
         [Alpha]
-        path = ~/Dev/alpha
+        path = \(tempRoot.appendingPathComponent("alpha").path)
 
         [Beta]
-        path = ~/Dev/beta
+        path = \(tempRoot.appendingPathComponent("beta").path)
         main = nvim
         """
+    }
 
     func test_rendersRowPerConfiguredWorkspace() throws {
         try seed(twoWorkspaces)
@@ -315,7 +315,7 @@ final class SettingsWorkspacesSectionTests: WindowTestCase {
         let section = SettingsWorkspacesSection()
         wireReorder(section)
         let detail = mount(section)
-        try seed("[Alpha]\npath = ~/Dev/alpha\n")
+        try seed("[Alpha]\npath = \(tempRoot.appendingPathComponent("alpha").path)\n")
 
         rows(in: detail).first?.keyDown(with: optionDown)
         settleReorder()
@@ -345,7 +345,7 @@ final class SettingsWorkspacesSectionTests: WindowTestCase {
         try seed(twoWorkspaces)
         XCTAssertNotNil(hint(in: mount(SettingsWorkspacesSection())), "two workspaces can be reordered")
 
-        try seed("[Solo]\npath = ~/Dev/solo\n")
+        try seed("[Solo]\npath = \(tempRoot.appendingPathComponent("solo").path)\n")
         XCTAssertNil(hint(in: mount(SettingsWorkspacesSection())), "one workspace cannot")
     }
 }

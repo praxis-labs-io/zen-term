@@ -13,12 +13,10 @@ final class RepoPickerWorktreeChurnTests: WindowTestCase {
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-wt-churn-\(UUID().uuidString)", isDirectory: true)
             .resolvingSymlinksInPath()
-        GitRepoStatus.resetForTesting()
     }
 
     override func tearDownWithError() throws {
         window = nil
-        GitRepoStatus.resetForTesting()
         try? FileManager.default.removeItem(at: root)
         try super.tearDownWithError()
     }

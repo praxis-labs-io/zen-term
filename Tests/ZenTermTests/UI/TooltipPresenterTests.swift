@@ -5,18 +5,6 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 final class TooltipPresenterTests: WindowTestCase {
-    private let originalClock = TooltipPresenter.shared.clock
-
-    override func setUpWithError() throws {
-        try super.setUpWithError()
-        TooltipPresenter.shared.clock = clock
-    }
-
-    override func tearDownWithError() throws {
-        TooltipPresenter.shared.clock = originalClock
-        try super.tearDownWithError()
-    }
-
     func test_presentingATooltip_conflictsWithNoConstraint() {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
