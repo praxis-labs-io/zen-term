@@ -669,7 +669,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return true
         }
         wc.appWindows = { [weak self] in self?.windows ?? [] }
-        wc.onLayoutChanged = { [weak self] in self?.layoutRecorder?.layoutChanged() }
+        wc.onLayoutChanged = { [weak self] in
+            self?.layoutRecorder?.layoutChanged()
+            self?.menuBar?.refresh()
+        }
         wc.isWorkspaceOpenInAnotherWindow = { [weak self, weak wc] path in
             self?.otherWindow(holding: path, asking: wc) != nil
         }
