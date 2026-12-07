@@ -375,8 +375,9 @@ with more than its merge base with `origin/main`, so free a window test before a
 
 **Test windows never animate ordering in or out.** A titled window's order animation holds a GCD worker
 until the display draws, so with the display asleep a run exhausts the worker pool and every queue stalls.
-`TestProcessDefaults` turns `NSAutomaticWindowAnimationsEnabled` off in every process that links
-`ZenTermTestSupport`.
+`TestProcessDefaults` turns `NSAutomaticWindowAnimationsEnabled` off at load in each test bundle that links
+`ZenTermTestSupport`: `ZenTermTests`, `TerminalKitTests` and `ServerKitTests`. A new target that shows a
+window depends on `ZenTermTestSupport`.
 
 **A weak reference to an AppKit view clears when the autorelease pool drains.** Wrap open and close in
 `autoreleasepool` when testing for a leak.
