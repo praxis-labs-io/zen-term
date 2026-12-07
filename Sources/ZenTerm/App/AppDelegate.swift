@@ -717,9 +717,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    // Without a recorded layout a reopen could not bring the panes back, so the close ends them as before.
     private func serverKeepingWork(closing wc: WindowController) -> TerminalServer? {
-        guard windows.count == 1, windows.first === wc, !isQuitting, ownsServerTerminals, layoutRecorder != nil
+        guard
+            LastWindowClose.keepsWork(
+                closing: wc, open: windows, isQuitting: isQuitting, ownsServerTerminals: ownsServerTerminals,
+                isRecordingLayout: layoutRecorder != nil)
         else { return nil }
         return WorktreeServerSessions.serverKeptByQuit(
             terminalServer, build: ServerIdentity.build, bundleURL: Bundle.main.bundleURL,
