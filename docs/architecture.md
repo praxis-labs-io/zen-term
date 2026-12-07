@@ -1206,7 +1206,7 @@ own leaves the pane holds, and its toast says panes still hold the Mac. It posts
 collapsed sidebar toggle's dot. It ticks only while a timed or grace hold shows a countdown, once a
 minute or once a second as the text needs. On wake it re-checks its
 deadlines against the wall clock, since a run-loop timer pauses while the Mac sleeps. The IOKit power assertion, the battery reading and the timers sit behind
-`PowerAssertions`, `BatterySource` and `KeepAwakeClock`, so the state machine is tested against
+`PowerAssertions`, `BatterySource` and `MainClock`, so the state machine is tested against
 fakes. The battery is read on IOKit's change notification, never polled.
 
 "Until Agents Finish" counts the working agents in every window (`AttentionStore.working`)

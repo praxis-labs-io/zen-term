@@ -201,7 +201,7 @@ final class SidebarWorktreeRowTests: WindowTestCase {
 
     func test_theRemovedToast_waitsForYouToActOnIt() throws {
         var config = GeneralConfig.current
-        config.toastDuration = 0.05
+        config.toastDuration = 5
         GeneralConfig.setCurrentForTesting(config)
         let originalPresence = WindowController.isPresent
         WindowController.isPresent = { _ in true }
@@ -213,10 +213,7 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         c.checkForRemovedWorktreesForTesting()
         waitUntil(toastTexts(in: c).contains("Worktree Removed"), "the toast to arrive")
 
-        let pastTheDuration = Date().addingTimeInterval(0.4)
-        while Date() < pastTheDuration {
-            RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01))
-        }
+        clock.advance(by: 10)
 
         XCTAssertTrue(toastTexts(in: c).contains("Worktree Removed"), "it offers an action, so it stays until answered")
     }

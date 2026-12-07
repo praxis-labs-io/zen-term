@@ -16,10 +16,10 @@ final class AgentStateTracker {
     }
 
     private var entries: [SurfaceID: Entry] = [:]
-    private let now: () -> Date
+    private let clock: MainClock
 
-    init(now: @escaping () -> Date = Date.init) {
-        self.now = now
+    init(clock: MainClock) {
+        self.clock = clock
     }
 
     // Kept for every pane, since a reattached agent repaints its title before anything names it an agent.
@@ -54,9 +54,9 @@ final class AgentStateTracker {
         }
 
         if entry.published == .working, next == .idle, outcome == .fallback {
-            let started = entry.pendingIdleSince ?? now()
+            let started = entry.pendingIdleSince ?? clock.now
             entry.pendingIdleSince = started
-            guard now().timeIntervalSince(started) >= Self.idleHold else { return nil }
+            guard clock.now.timeIntervalSince(started) >= Self.idleHold else { return nil }
         }
 
         entry.pendingIdleSince = nil
@@ -75,6 +75,14 @@ final class AgentStateTracker {
 
     func isHoldingIdle(_ id: SurfaceID) -> Bool {
         entries[id]?.pendingIdleSince != nil
+    }
+
+    // An agent that stopped goes quiet, so no later signal arrives to end the hold.
+    func onIdleHoldEnd(of id: SurfaceID, _ recheck: @escaping () -> Void) {
+        guard isHoldingIdle(id) else { return }
+        _ = clock.schedule(after: Self.idleHold) { [weak self] in
+            if self?.isHoldingIdle(id) == true { recheck() }
+        }
     }
 
     func drop(_ id: SurfaceID) {

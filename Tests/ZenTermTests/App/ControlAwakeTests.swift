@@ -13,7 +13,7 @@ final class ControlAwakeTests: WindowTestCase {
     private var spawned: [RecordingSurface] = []
     private var power: FakePowerAssertions!
     private var battery: FakeBatterySource!
-    private var clock: FakeKeepAwakeClock!
+    private var awakeClock: ManualClock!
     private var keepAwake: KeepAwake!
     private let originalPresence = WindowController.isPresent
 
@@ -30,9 +30,9 @@ final class ControlAwakeTests: WindowTestCase {
         GeneralConfig.setCurrentForTesting(.builtIn)
         power = FakePowerAssertions()
         battery = FakeBatterySource()
-        clock = FakeKeepAwakeClock()
+        awakeClock = ManualClock()
         keepAwake = KeepAwake(
-            power: power, battery: battery, clock: clock,
+            power: power, battery: battery, clock: awakeClock,
             settings: { KeepAwake.Settings(keepsDisplayOn: true, batteryStop: 10, grace: 60) }, activeCount: { 0 })
     }
 
@@ -148,10 +148,10 @@ final class ControlAwakeTests: WindowTestCase {
 
         let held = try awake(.awakeOn, ControlArgs(duration: 90), from: panes.first)
         XCTAssertEqual(held.pane?.remaining, 90)
-        clock.advance(by: 30)
+        awakeClock.advance(by: 30)
         XCTAssertEqual(try awake(.awakeStatus, from: panes.first).pane?.remaining, 60)
 
-        clock.advance(by: 60)
+        awakeClock.advance(by: 60)
 
         XCTAssertFalse(try awake(.awakeStatus, from: panes.first).on)
         XCTAssertNil(power.held)

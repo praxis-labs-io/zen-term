@@ -13,15 +13,23 @@ final class ToastPresenter {
     // Defaults to yes, so a caller that cannot tell whether you are here keeps today's behavior.
     private let isPresent: () -> Bool
     private let waitingForYou = NSHashTable<ToastView>.weakObjects()
-    private let countdowns = NSMapTable<ToastView, DispatchWorkItem>.weakToStrongObjects()
+    private let countdowns = NSMapTable<ToastView, Countdown>.weakToStrongObjects()
+    private let clock: MainClock
     private var presenceObservers: [NSObjectProtocol] = []
+
+    private final class Countdown {
+        let cancel: MainClock.Cancel
+
+        init(cancel: @escaping MainClock.Cancel) { self.cancel = cancel }
+    }
 
     init(
         host: NSView, below: NSView? = nil, floor: NSLayoutYAxisAnchor? = nil, topInset: CGFloat,
         trailingInset: CGFloat, dismissAfter: TimeInterval = Motion.Linger.toast,
-        isPresent: @escaping () -> Bool = { true }
+        isPresent: @escaping () -> Bool = { true }, clock: MainClock = TimerClock()
     ) {
         self.dismissAfter = dismissAfter
+        self.clock = clock
         self.isPresent = isPresent
         host.addSubview(viewport, positioned: below == nil ? .above : .below, relativeTo: below)
         let document = viewport.mount(pile)
@@ -97,13 +105,12 @@ final class ToastPresenter {
     // duration of your attention rather than whatever was left of it.
     private func armAutoDismiss(_ toast: ToastView) {
         guard !countdownsHeld else { return waitingForYou.add(toast) }
-        let countdown = DispatchWorkItem { [weak self, weak toast] in
+        let cancel = clock.schedule(after: dismissAfter) { [weak self, weak toast] in
             guard let self, let toast else { return }
             self.countdowns.removeObject(forKey: toast)
             self.dismiss(toast)
         }
-        countdowns.setObject(countdown, forKey: toast)
-        DispatchQueue.main.asyncAfter(deadline: .now() + dismissAfter, execute: countdown)
+        countdowns.setObject(Countdown(cancel: cancel), forKey: toast)
     }
 
     private func startCountdownsNowSomeoneIsHere() {

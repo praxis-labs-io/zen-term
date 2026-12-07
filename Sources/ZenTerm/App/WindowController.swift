@@ -20,7 +20,7 @@ final class WindowController: NSObject {
     private var cardTitles: [TabID: () -> String] = [:]
     private let attention = AttentionStore()
     private let agents = AgentRoster()
-    private let agentStates = AgentStateTracker()
+    private let agentStates = AgentStateTracker(clock: WindowController.clock)
     private let firstTasks: FirstTaskDelivery
     private let terminalServer: TerminalServer?
     private let taskPickups = TaskPickups()
@@ -43,7 +43,7 @@ final class WindowController: NSObject {
             host: container, below: modal?.overlay ?? confirmCard, floor: floatArea.bottomAnchor,
             topInset: Self.toastTopInset,
             trailingInset: Self.toastTrailingInset, dismissAfter: GeneralConfig.current.toastDuration,
-            isPresent: { [weak self] in self.map { Self.isPresent($0.window) } ?? true })
+            isPresent: { [weak self] in self.map { Self.isPresent($0.window) } ?? true }, clock: Self.clock)
         builtToasts = presenter
         return presenter
     }
@@ -398,7 +398,7 @@ final class WindowController: NSObject {
     var isConfirmOpen: Bool { confirmCard != nil }
 
     // Polled because shells report cwd without OSC 7, so a `cd` sends no event.
-    private var titlePoll: Timer?
+    private var stopTitlePoll: MainClock.Cancel?
 
     private var configObserver: NSObjectProtocol?
     private var hostStatusObserver: NSObjectProtocol?
@@ -849,8 +849,8 @@ final class WindowController: NSObject {
         activeController?.start()
         renderTabBar()
         window.contentView?.layoutSubtreeIfNeeded()
-        titlePoll = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshTitlesFromCWD() }
+        stopTitlePoll = Self.clock.repeating(every: Self.titlePollInterval) { [weak self] in
+            self?.refreshTitlesFromCWD()
         }
     }
 
@@ -973,7 +973,7 @@ final class WindowController: NSObject {
     private var lastBusyDots = (false, false, false)
 
     deinit {
-        titlePoll?.invalidate()
+        stopTitlePoll?()
         loginOutputTicker?.invalidate()
         if let updateFlowObserver { NotificationCenter.default.removeObserver(updateFlowObserver) }
     }
@@ -4452,7 +4452,9 @@ final class WindowController: NSObject {
         let wasHolding = agentStates.isHoldingIdle(surface)
         let wasBlocked = agentStates.state(of: surface) == .blocked
         guard let next = agentStates.publish(surface, outcome) else {
-            if !wasHolding, agentStates.isHoldingIdle(surface) { settleIdleHold(surface) }
+            if !wasHolding {
+                agentStates.onIdleHoldEnd(of: surface) { [weak self] in self?.deriveAgentState(surface) }
+            }
             return false
         }
         Log.info("agent \(agent.name ?? AgentRoster.unnamed): \(outcome.label)", category: .workspace)
@@ -4461,14 +4463,6 @@ final class WindowController: NSObject {
         }
         applyDerived(next, to: surface)
         return true
-    }
-
-    // An agent that stopped goes quiet, so no later signal arrives to end the hold.
-    private func settleIdleHold(_ surface: SurfaceID) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + AgentStateTracker.idleHold) { [weak self] in
-            guard let self, self.agentStates.isHoldingIdle(surface) else { return }
-            self.deriveAgentState(surface)
-        }
     }
 
     private func applyDerived(_ state: AgentSignalState, to surface: SurfaceID) {
@@ -4626,6 +4620,8 @@ final class WindowController: NSObject {
 
     // Presence, not just focus: an agent that speaks while you are in another app has not been seen.
     static var isPresent: (NSWindow) -> Bool = { NSApp.isActive && $0.isKeyWindow }
+    static var clock: MainClock = TimerClock()
+    static let titlePollInterval: TimeInterval = 1.5
 
     private var presentFocusedSurface: SurfaceID? {
         Self.isPresent(window) ? focusedSurface : nil
@@ -5520,8 +5516,8 @@ final class WindowController: NSObject {
         cancelConfirm()
         keybindCapturer?.endCapture()
         endModes()
-        titlePoll?.invalidate()
-        titlePoll = nil
+        stopTitlePoll?()
+        stopTitlePoll = nil
         if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
         configObserver = nil
         if let hostStatusObserver { NotificationCenter.default.removeObserver(hostStatusObserver) }

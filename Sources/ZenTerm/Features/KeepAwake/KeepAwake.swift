@@ -50,17 +50,17 @@ final class KeepAwake {
 
     private let power: PowerAssertions
     private let batterySource: BatterySource
-    private let clock: KeepAwakeClock
+    private let clock: MainClock
     private let settings: () -> Settings
     private let count: () -> Int
     private var seenDisplaySetting: Bool
     private var lastCount = 0
-    private var cancelTimer: KeepAwakeClock.Cancel?
-    private var cancelGrace: KeepAwakeClock.Cancel?
-    private var cancelPaneTimers: [SurfaceID: KeepAwakeClock.Cancel] = [:]
+    private var cancelTimer: MainClock.Cancel?
+    private var cancelGrace: MainClock.Cancel?
+    private var cancelPaneTimers: [SurfaceID: MainClock.Cancel] = [:]
 
     init(
-        power: PowerAssertions, battery: BatterySource, clock: KeepAwakeClock,
+        power: PowerAssertions, battery: BatterySource, clock: MainClock,
         settings: @escaping () -> Settings, activeCount: @escaping () -> Int
     ) {
         self.power = power

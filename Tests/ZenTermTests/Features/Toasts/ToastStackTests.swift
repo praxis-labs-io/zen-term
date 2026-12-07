@@ -37,7 +37,8 @@ final class ToastStackTests: WindowTestCase {
     }
 
     private func presenter(dismissAfter: TimeInterval = 60) -> ToastPresenter {
-        ToastPresenter(host: window.contentView!, topInset: 12, trailingInset: 12, dismissAfter: dismissAfter)
+        ToastPresenter(
+            host: window.contentView!, topInset: 12, trailingInset: 12, dismissAfter: dismissAfter, clock: clock)
     }
 
     private func notice(_ title: String) -> ToastContent {
@@ -74,13 +75,8 @@ final class ToastStackTests: WindowTestCase {
         click(at: view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil))
     }
 
-    private func letTimePass(_ seconds: TimeInterval) {
-        let until = Date().addingTimeInterval(seconds)
-        while Date() < until { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
-    }
-
     func test_clickingTheFoldedStack_unfoldsItAndHoldsTheCountdowns() throws {
-        let presenter = presenter(dismissAfter: 0.1)
+        let presenter = presenter(dismissAfter: 5)
         showThree(on: presenter)
         let pile = presenter.pileForTesting
 
@@ -89,7 +85,7 @@ final class ToastStackTests: WindowTestCase {
         XCTAssertTrue(pile.isUnfolded, "a click on the front card unfolds the stack")
         XCTAssertNotNil(toast(titled: "Third"), "the click unfolded rather than dismissing the front toast")
         presenter.show(notice("Fourth"))
-        letTimePass(0.4)
+        clock.advance(by: 10)
         XCTAssertEqual(
             descendants(of: pile).compactMap { $0 as? ToastView }.count, 4,
             "well past the duration, nothing expires while the stack is open")
@@ -138,7 +134,7 @@ final class ToastStackTests: WindowTestCase {
     }
 
     func test_aClickOutside_foldsTheStackAndResumesTheCountdowns() throws {
-        let presenter = presenter(dismissAfter: 0.1)
+        let presenter = presenter(dismissAfter: 5)
         showThree(on: presenter)
         let pile = presenter.pileForTesting
         click(try XCTUnwrap(toast(titled: "Third")))
@@ -147,6 +143,7 @@ final class ToastStackTests: WindowTestCase {
         click(at: NSPoint(x: 20, y: 20))
 
         XCTAssertFalse(pile.isUnfolded, "a click elsewhere in the window folds the stack")
+        clock.advance(by: 5)
         waitUntil(
             descendants(of: pile).compactMap { $0 as? ToastView }.isEmpty, "the countdowns to run again once folded")
     }

@@ -1063,10 +1063,11 @@ final class SidebarInteractionTests: WindowTestCase {
             "the first branch read to land")
 
         try GitFixture.write("ref: refs/heads/other\n", to: repo.appendingPathComponent(".git/HEAD"))
+        clock.advance(by: WindowController.titlePollInterval)
 
         waitUntil(
             controller.sidebarForTesting.view.rowsForTesting.last?.detailForTesting == "other",
-            "the title poll to pick up the switch", timeout: 5)
+            "the title poll's branch read to land")
     }
 
     func test_branchRefresh_rendersNothingWhenNoBranchMoved() throws {

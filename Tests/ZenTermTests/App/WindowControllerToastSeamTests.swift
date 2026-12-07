@@ -146,6 +146,7 @@ final class WindowControllerToastSeamTests: WindowTestCase {
         drainMainQueue()
         XCTAssertEqual(toastViews(in: controller).count, 1, "it still appears")
 
+        clock.advance(by: GeneralConfig.current.toastDuration)
         waitUntil(toastViews(in: controller).isEmpty, "the card to clear itself", timeout: 5)
 
         XCTAssertEqual(
@@ -161,6 +162,7 @@ final class WindowControllerToastSeamTests: WindowTestCase {
         drainMainQueue()
         XCTAssertNotNil(controller.waitingToastForTesting(tabIndex: 0), "the handle is taken first")
 
+        clock.advance(by: GeneralConfig.current.toastDuration)
         waitUntil(
             controller.waitingToastForTesting(tabIndex: 0) == nil,
             "the handle to go with the card, rather than point at a view that left the stack", timeout: 5)
@@ -198,6 +200,7 @@ final class WindowControllerToastSeamTests: WindowTestCase {
         controller.showToast(ToastContent(variant: .info, title: "Later", message: "armed after the card"))
         let later = try XCTUnwrap(toastViews(in: controller).first { $0 !== waiting })
 
+        clock.advance(by: GeneralConfig.current.toastDuration)
         waitUntil(later.isDismissing, "a notice armed after the card to time out", timeout: 5)
 
         XCTAssertFalse(waiting.isDismissing, "no timer was armed")

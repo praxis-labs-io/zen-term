@@ -20,7 +20,7 @@ final class ChildrenWait {
     private var watches: [Watch] = []
     private var news: [Int: PaneWait.Answer] = [:]
     private var reply: ((ControlReply) -> Void)?
-    private var ticker: Timer?
+    private var stopTimers: [MainClock.Cancel] = []
     var onAnswered: (() -> Void)?
 
     var probes: [PaneWait] { watches.map(\.probe) }
@@ -40,15 +40,12 @@ final class ChildrenWait {
         }
     }
 
-    func start(timeout: TimeInterval) {
-        for watch in watches { watch.probe.start(timeout: nil) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in self?.answer(.timeout) }
+    func start(timeout: TimeInterval, clock: MainClock) {
+        for watch in watches { watch.probe.start(timeout: nil, clock: clock) }
+        stopTimers.append(clock.schedule(after: timeout) { [weak self] in self?.answer(.timeout) })
         guard mode == .all else { return }
-        let ticker = Timer(timeInterval: PaneWait.checkInterval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.answerOnceNoneWorks() }
-        }
-        RunLoop.main.add(ticker, forMode: .common)
-        self.ticker = ticker
+        stopTimers.append(
+            clock.repeating(every: PaneWait.checkInterval) { [weak self] in self?.answerOnceNoneWorks() })
         answerOnceNoneWorks()
     }
 
@@ -99,8 +96,8 @@ final class ChildrenWait {
     private func finish() {
         guard reply != nil else { return }
         reply = nil
-        ticker?.invalidate()
-        ticker = nil
+        for stop in stopTimers { stop() }
+        stopTimers = []
         for watch in watches { watch.probe.cancel() }
         onAnswered?()
     }
