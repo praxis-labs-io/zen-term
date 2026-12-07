@@ -345,6 +345,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         restoreLayout(
             load: { try await server.loadDocument(named: LayoutDocument.name) },
             terminals: { try await server.relaunchTerminals() },
+            removed: { await server.removedTerminals(among: $0) },
             budget: Self.layoutLoadBudget)
     }
 
@@ -355,6 +356,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func restoreLayout(
         load: @escaping () async throws -> Data?, terminals: @escaping () async throws -> RelaunchTerminals,
+        removed: @escaping @Sendable (Set<String>) async -> Set<String>,
         budget: TimeInterval, retryDelays: [TimeInterval] = AppDelegate.layoutLoadRetryDelays
     ) {
         let started = Date()
@@ -374,7 +376,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             var attempt = 0
             while true {
                 let outcome = await Self.layoutRestore(
-                    load: load, terminals: terminals, views: views)
+                    load: load, terminals: terminals, removed: removed, views: views)
                 let elapsed = Int(Date().timeIntervalSince(started) * 1000)
                 Log.info("layout document load took \(elapsed) ms", category: .workspace)
                 guard let self, !self.isQuitting else { return }
@@ -425,7 +427,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private static func layoutRestore(
         load: @escaping () async throws -> Data?, terminals: @escaping () async throws -> RelaunchTerminals,
-        views: [LayoutViewMemory.Window]
+        removed: @escaping @Sendable (Set<String>) async -> Set<String>, views: [LayoutViewMemory.Window]
     ) async -> LayoutLoad {
         let data: Data?
         let listed: RelaunchTerminals
@@ -446,9 +448,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if data == nil { Log.info("no layout document to restore", category: .workspace) }
                 document = LayoutDocument(workspaces: [])
             }
+            let gone = await removed(LayoutRestore.addressesMissing(from: listed, in: document))
             return LayoutRestore(
-                document: document, live: listed.live, endedForGood: listed.endedForGood, views: views,
-                configs: ConfigLoader.loadWorkspacesBlocking())
+                document: document, live: listed.live, endedForGood: listed.endedForGood, removed: gone,
+                core: listed.core, views: views, configs: ConfigLoader.loadWorkspacesBlocking())
         }.value
         return .loaded(restore)
     }
@@ -713,7 +716,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self else { return LayoutDocument(workspaces: []) }
                 self.layoutViews.remember(self.windows.map { $0.layoutView() })
                 return LayoutDocument(
-                    workspaces: self.windows.flatMap { $0.layout(address: { server?.address(of: $0) }) })
+                    workspaces: self.windows.flatMap { $0.layout(address: { server?.address(of: $0) }) },
+                    core: server?.coreID)
             },
             save: { [weak server] json in try await server?.saveDocument(named: LayoutDocument.name, json: json) })
     }
@@ -805,8 +809,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             budget: TimeInterval, retryDelays: [TimeInterval] = []
         ) {
             restoreLayout(
-                load: load, terminals: { RelaunchTerminals(live: try await live()) }, budget: budget,
-                retryDelays: retryDelays)
+                load: load, terminals: { RelaunchTerminals(live: try await live()) }, removed: { _ in [] },
+                budget: budget, retryDelays: retryDelays)
         }
 
         var isRecordingLayoutForTesting: Bool { layoutRecorder != nil }

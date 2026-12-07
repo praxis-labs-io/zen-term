@@ -12,8 +12,9 @@ public enum ServerError: Error, Equatable, Sendable {
     case closed
     /// The request is over the protocol's 16 MiB frame limit.
     case oversized(bytes: Int)
-    /// The server refused the call. `kind` is its stable error kind, such as `not_found` or `conflict`.
-    case refused(kind: String, message: String)
+    /// The server refused the call. `kind` is its stable error kind, such as `not_found` or `conflict`. `removed` marks a
+    /// `not_found` terminal the server ran and then dropped, so its program ended.
+    case refused(kind: String, message: String, removed: Bool = false)
     /// The server answered with something this client cannot read.
     case malformedReply(String)
     /// `hc server stop` failed; `detail` is what it printed.
@@ -35,7 +36,7 @@ extension ServerError: LocalizedError {
             "The connection to zen-server is closed."
         case .oversized(let bytes):
             "The request is \(bytes) bytes, over zen-server's 16 MiB limit."
-        case .refused(let kind, let message):
+        case .refused(let kind, let message, _):
             "zen-server refused the call (\(kind)): \(message)"
         case .malformedReply(let detail):
             "zen-server sent a reply this app cannot read: \(detail)"

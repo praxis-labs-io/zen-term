@@ -38,7 +38,7 @@ final class TerminalServerDocumentTests: ServerTestCase {
         do {
             _ = try await connection.setDocument(named: "layout", json: ours, version: first)
             XCTFail("the server took a write at a stale version")
-        } catch ServerError.refused(let kind, _) {
+        } catch ServerError.refused(let kind, _, _) {
             XCTAssertEqual(kind, "conflict")
         }
         try await server.saveDocument(named: "layout", json: ours)

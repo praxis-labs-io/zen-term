@@ -112,7 +112,7 @@ public final class TerminalServer {
                 watchForegrounds()
                 recorded = try await connection.terminal(address)
                 attaches = recorded?.isLive == true || recorded?.endedForGood == true
-            } catch ServerError.refused(kind: "not_found", _) {
+            } catch ServerError.refused(kind: "not_found", _, _) {
                 attaches = false
             } catch {
                 Log.warning("server terminal \(address) not checked, attaching anyway: \(error)", category: .surface)
@@ -160,7 +160,37 @@ public final class TerminalServer {
         let listed = try await connection.terminals(includingFinished: true)
         return RelaunchTerminals(
             live: Self.liveHere(listed),
-            endedForGood: Set(listed.filter(\.endedForGood).map(\.address)))
+            endedForGood: Set(listed.filter(\.endedForGood).map(\.address)), core: connection.coreID)
+    }
+
+    /// Which of `addresses` the server ran and has since dropped, so their programs ended. One it cannot check is left
+    /// out.
+    public func removedTerminals(among addresses: Set<String>) async -> Set<String> {
+        let connection = connection
+        return await withTaskGroup(of: String?.self) { group in
+            for address in addresses {
+                group.addTask {
+                    do {
+                        _ = try await connection.terminal(address)
+                    } catch ServerError.refused(kind: "not_found", _, removed: true) {
+                        return address
+                    } catch {
+                        Log.warning(
+                            "server terminal \(address) not checked for removal, its pane starts fresh: \(error)",
+                            category: .surface)
+                    }
+                    return nil
+                }
+            }
+            return await group.reduce(into: []) { removed, address in
+                if let address { removed.insert(address) }
+            }
+        }
+    }
+
+    /// The id of the server's state store, once connected.
+    public var coreID: String? {
+        connection.coreID
     }
 
     /// Whether a surface shows, or is starting to show, the terminal at `address`.
@@ -204,7 +234,7 @@ public final class TerminalServer {
         }
         do {
             documentVersions[name] = try await connection.setDocument(named: name, json: json, version: known)
-        } catch ServerError.refused(kind: "conflict", _) {
+        } catch ServerError.refused(kind: "conflict", _, _) {
             Log.info("document \(name) moved past version \(known), writing it again", category: .surface)
             let current = try await connection.document(named: name).version
             documentVersions[name] = try await connection.setDocument(named: name, json: json, version: current)
@@ -353,7 +383,7 @@ public final class TerminalServer {
                     attachment.detach()
                     try? await Task.sleep(nanoseconds: UInt64(Self.resizeSettle * 1_000_000_000))
                 }
-            } catch ServerError.refused(let kind, _)
+            } catch ServerError.refused(let kind, _, _)
                 where isReattach && link.awaitsRelaunchOutcome && fresh != nil && Self.goneKinds.contains(kind)
             {
                 if kind == "finished" {
@@ -372,7 +402,7 @@ public final class TerminalServer {
                 recorded = (terminal.columns, terminal.rows)
                 isReattach = false
                 delays = Self.attachRetryDelays[...]
-            } catch ServerError.refused(kind: "finished", _) {
+            } catch ServerError.refused(kind: "finished", _, _) {
                 settle(link, isReattach ? .closed : .failed, detail: "\(address) ended before it attached")
                 return await finishedBeforeAttach(address, in: link)
             } catch let error as ServerError where Self.isWaitedOut(error) {
@@ -428,7 +458,7 @@ public final class TerminalServer {
                 return terminal
             } catch let error as ServerError where Self.isLinkDown(error) {
                 await waitOutLinkDown(link, attempt: &linkDownAttempt)
-            } catch ServerError.refused(kind: "unavailable", _) where !delays.isEmpty {
+            } catch ServerError.refused(kind: "unavailable", _, _) where !delays.isEmpty {
                 let delay = delays.removeFirst()
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             } catch {
@@ -478,7 +508,7 @@ public final class TerminalServer {
 
     // A lost link, and a kept terminal the server is still starting a program in.
     private static func isWaitedOut(_ error: ServerError) -> Bool {
-        if case .refused(kind: "unavailable", _) = error { return true }
+        if case .refused(kind: "unavailable", _, _) = error { return true }
         return isLinkDown(error)
     }
 

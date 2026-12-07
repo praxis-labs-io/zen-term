@@ -137,7 +137,7 @@ final class ServerLink: @unchecked Sendable {
         }
         if let error = reply["error"] as? [String: Any] {
             let refusal = ServerConnection.refusal(error)
-            guard case .refused("unsupported_generation", _) = refusal else { throw refusal }
+            guard case .refused("unsupported_generation", _, _) = refusal else { throw refusal }
             let hint = (error["data"] as? [String: Any])?["hint"] as? String ?? ""
             let server = hint.split(separator: " ").last.flatMap { UInt32($0) }
             throw ServerError.unsupportedGeneration(app: generation, server: server)
