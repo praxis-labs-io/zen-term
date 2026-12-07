@@ -362,8 +362,8 @@ condition hold there. `bin/check` and CI set `SWIFT_TESTING_XCTEST_INTEROP_MODE=
 assertion in a Swift Testing test fails it. A bare `swift test` leaves the mode off, and that assertion
 records a warning and passes.
 
-**Fixtures every test target can use live in `ZenTermTestSupport`.** It depends on `TerminalKit` alone
-and has no `@testable import`: `swift build -c release` compiles every non-test target, and a module
+**Fixtures every test target can use live in `ZenTermTestSupport`.** It depends on `TerminalKit` and
+`TestProcessDefaults` only, and has no `@testable import`: `swift build -c release` compiles every non-test target, and a module
 built for release refuses one. A fixture that reads an internal name stays in its test target.
 
 **A test that needs a window and no `WindowController` takes one from `withBareWindow`.** It closes the
