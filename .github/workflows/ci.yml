@@ -111,3 +111,6 @@ jobs:
 
       - name: Test bin/lint
         run: bin/test-lint
+
+      - name: Test bin/check-warnings
+        run: bin/test-check-warnings

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CI's test run: prints each test's line as it ends, and samples then stops a test process that goes silent.
+# CI's test run: fails on a compiler warning, prints each test's line as it ends, and samples then stops a test process that goes silent.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -25,6 +25,7 @@ within() {
 }
 
 swift build --build-tests || exit 1
+bin/check-warnings || exit 1
 
 NSUnbufferedIO=YES swift test --skip-build "$@" >"$log" 2>&1 &
 tests=$!

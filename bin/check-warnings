@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+# Fails on any compiler warning from Sources or Tests. Run after `swift build --build-tests`.
+# It reads the diagnostics file the compiler leaves per source, because an incremental build reprints nothing.
+import ctypes
+import json
+import os
+import subprocess
+import sys
+
+ROOT = os.path.realpath(os.path.join(os.path.dirname(__file__), ".."))
+OWN = tuple(os.path.join(ROOT, folder) + os.sep for folder in ("Sources", "Tests"))
+SWIFT = (".swift",)
+CLANG = (".c", ".m", ".mm", ".cpp")
+WARNING = 2
+
+
+class CXString(ctypes.Structure):
+    _fields_ = [("data", ctypes.c_void_p), ("flags", ctypes.c_uint)]
+
+
+class CXSourceLocation(ctypes.Structure):
+    _fields_ = [("data", ctypes.c_void_p * 2), ("offset", ctypes.c_uint)]
+
+
+def load_libclang():
+    swiftc = subprocess.check_output(["xcrun", "--find", "swiftc"], text=True).strip()
+    lib = ctypes.CDLL(os.path.join(os.path.dirname(swiftc), "..", "lib", "libclang.dylib"))
+    signatures = {
+        "clang_loadDiagnostics": (ctypes.c_void_p, [ctypes.c_char_p, ctypes.c_void_p, ctypes.c_void_p]),
+        "clang_disposeDiagnosticSet": (None, [ctypes.c_void_p]),
+        "clang_getNumDiagnosticsInSet": (ctypes.c_uint, [ctypes.c_void_p]),
+        "clang_getDiagnosticInSet": (ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_uint]),
+        "clang_getChildDiagnostics": (ctypes.c_void_p, [ctypes.c_void_p]),
+        "clang_getDiagnosticSeverity": (ctypes.c_int, [ctypes.c_void_p]),
+        "clang_getDiagnosticSpelling": (CXString, [ctypes.c_void_p]),
+        "clang_getDiagnosticLocation": (CXSourceLocation, [ctypes.c_void_p]),
+        "clang_getExpansionLocation": (None, [CXSourceLocation] + [ctypes.c_void_p] * 4),
+        "clang_getFileName": (CXString, [ctypes.c_void_p]),
+        "clang_getCString": (ctypes.c_char_p, [CXString]),
+        "clang_disposeString": (None, [CXString]),
+    }
+    for name, (result, arguments) in signatures.items():
+        function = getattr(lib, name)
+        function.restype, function.argtypes = result, arguments
+    return lib
+
+
+def text(lib, string):
+    value = (lib.clang_getCString(string) or b"").decode(errors="replace")
+    lib.clang_disposeString(string)
+    return value
+
+
+def location(lib, diagnostic):
+    file, line, column = ctypes.c_void_p(), ctypes.c_uint(), ctypes.c_uint()
+    lib.clang_getExpansionLocation(
+        lib.clang_getDiagnosticLocation(diagnostic), ctypes.byref(file), ctypes.byref(line), ctypes.byref(column), None
+    )
+    path = text(lib, lib.clang_getFileName(file)) if file else ""
+    return path, line.value, column.value
+
+
+def diagnostics_in(lib, group):
+    for index in range(lib.clang_getNumDiagnosticsInSet(group)):
+        yield lib.clang_getDiagnosticInSet(group, index)
+
+
+def locations(lib, diagnostic):
+    yield location(lib, diagnostic)
+    for note in diagnostics_in(lib, lib.clang_getChildDiagnostics(diagnostic)):
+        yield from locations(lib, note)
+
+
+def is_own(path):
+    return os.path.realpath(path).startswith(OWN) and os.path.exists(path)
+
+
+def warnings(lib, diagnostics_file, owner):
+    """A warning inside a macro expansion has no file of its own, so it takes the line of the note that expanded it."""
+    error, message = ctypes.c_int(), CXString()
+    group = lib.clang_loadDiagnostics(diagnostics_file.encode(), ctypes.byref(error), ctypes.byref(message))
+    if not group:
+        sys.exit(f"✗ cannot read {diagnostics_file}: delete .build and build again")
+    for diagnostic in diagnostics_in(lib, group):
+        if lib.clang_getDiagnosticSeverity(diagnostic) != WARNING:
+            continue
+        found = list(locations(lib, diagnostic))
+        place = next((place for place in found if is_own(place[0])), None)
+        if place is None and owner and "@__swiftmacro" in found[0][0]:
+            place = (owner, 1, 1)
+        if place:
+            path, line, column = place
+            spelling = text(lib, lib.clang_getDiagnosticSpelling(diagnostic))
+            yield f"{os.path.relpath(os.path.realpath(path), ROOT)}:{line}:{column}: warning: {spelling}"
+    lib.clang_disposeDiagnosticSet(group)
+
+
+def build_outputs():
+    """Every diagnostics file of the debug build, paired with its source when the compiler names one."""
+    intermediates = os.path.join(ROOT, ".build", "out", "Intermediates.noindex")
+    for folder, _, names in os.walk(intermediates):
+        if f"{os.sep}Debug{os.sep}" not in folder or f"{os.sep}Objects-normal{os.sep}" not in folder:
+            continue
+        maps = [name for name in names if name.endswith("-OutputFileMap.json")]
+        for name in maps:
+            with open(os.path.join(folder, name)) as file:
+                for source, outputs in json.load(file).items():
+                    if not source:
+                        yield outputs.get("emit-module-diagnostics"), None
+                    elif is_own(source):
+                        yield outputs.get("diagnostics"), os.path.realpath(source)
+        if maps:
+            continue
+        for name in names:
+            if name.endswith(".dia"):
+                yield os.path.join(folder, name), None
+
+
+def sources():
+    for top in OWN:
+        for folder, _, names in os.walk(top):
+            for name in names:
+                if name.endswith(SWIFT + CLANG):
+                    yield os.path.join(folder, name)
+
+
+def main():
+    lib = load_libclang()
+    found, compiled, clang_stems = set(), set(), set()
+    for diagnostics_file, owner in build_outputs():
+        if not diagnostics_file or not os.path.exists(diagnostics_file):
+            continue
+        if owner:
+            compiled.add(owner)
+        else:
+            clang_stems.add(os.path.splitext(os.path.basename(diagnostics_file))[0])
+        found.update(warnings(lib, diagnostics_file, owner))
+
+    unread = [
+        source
+        for source in sources()
+        if (source.endswith(SWIFT) and source not in compiled)
+        or (source.endswith(CLANG) and os.path.splitext(os.path.basename(source))[0] not in clang_stems)
+    ]
+    for line in sorted(found):
+        print(line, file=sys.stderr)
+    if found:
+        print(f"✗ {len(found)} compiler warning(s): the gate allows none", file=sys.stderr)
+    for source in sorted(unread):
+        print(f"✗ no diagnostics for {os.path.relpath(source, ROOT)}", file=sys.stderr)
+    if unread:
+        print("✗ run `swift build --build-tests` first. A file no target compiles fails here too.", file=sys.stderr)
+    if found or unread:
+        sys.exit(1)
+    print(f"✓ no compiler warnings in {len(compiled)} Swift files")
+
+
+main()
