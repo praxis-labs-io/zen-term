@@ -64,7 +64,8 @@ final class TerminalServerRestartShellTests: ServerTestCase {
         try await loseProgram(of: terminal.address)
         await eventually("a new shell") { self.pid(of: terminal.address).map { $0 != old } == true }
         let output = StreamLog()
-        let attachment = try await connection.attach(terminal.address, columns: 80, rows: 24, onEvent: output.record)
+        let attachment = try await connection.attach(
+            terminal.address, columns: 80, rows: 24, onEvent: { output.record($0) })
         defer { attachment.detach() }
         attachment.write(Data("cd sub\r".utf8))
 
