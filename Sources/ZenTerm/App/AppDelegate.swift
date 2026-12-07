@@ -751,6 +751,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return try await server.loadDocument(named: LayoutDocument.name)
             },
             terminals: { try await server.relaunchTerminals() },
+            removed: { await server.removedTerminals(among: $0) },
             budget: Self.layoutLoadBudget)
     }
 
