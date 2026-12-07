@@ -289,7 +289,7 @@ It is reachable from config: parsing the general config assembles the keymap, wh
 running app, and do not trust the last log line or an empty `DiagnosticReports` as evidence.
 
 **`@MainActor` on `loadGeneralConfig` / `loadAppTheme` / `AppConfig.reload` is load-bearing.**
-Every target pins `.swiftLanguageMode(.v5)`, where a call from inside a closure only warns.
+The app target builds with `.swiftLanguageMode(.v5)`, where a call from inside a closure only warns.
 Swift 6 language mode makes it an error.
 
 **A `DispatchWorkItem` erases isolation, so the TIS sites guard at runtime.**

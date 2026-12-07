@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import os
 
 /// The `os.Logger` category and the `[name]` tag in the file line.
@@ -24,10 +25,16 @@ public struct LogCategory: Hashable, Sendable {
 /// Writes each line to `os.Logger` (subsystem `com.drucial.ZenTerm`) and to `fileSink`.
 public enum Log {
     /// Seeded from `ZENTERM_LOG_VERBOSE=1`; the app overrides it from config at launch.
-    public static var isVerbose: Bool = ProcessInfo.processInfo.environment["ZENTERM_LOG_VERBOSE"] == "1"
+    public static var isVerbose: Bool {
+        get { state.withLock { $0.isVerbose } }
+        set { state.withLock { $0.isVerbose = newValue } }
+    }
 
     /// Nil disables file logging. The app installs `LogFileSink.standard(flavor:)` at launch.
-    public static var fileSink: LogFileSink?
+    public static var fileSink: LogFileSink? {
+        get { state.withLock { $0.fileSink } }
+        set { state.withLock { $0.fileSink = newValue } }
+    }
 
     /// Builds and writes `message` only when `isVerbose` is on.
     public static func debug(_ message: @autoclosure () -> String, category: LogCategory) {
@@ -54,15 +61,21 @@ public enum Log {
     }
 
     private static let subsystem = "com.drucial.ZenTerm"
-    private static let loggersLock = NSLock()
-    private static var loggers: [String: Logger] = [:]
+
+    private struct State {
+        var isVerbose = ProcessInfo.processInfo.environment["ZENTERM_LOG_VERBOSE"] == "1"
+        var fileSink: LogFileSink?
+        var loggers: [String: Logger] = [:]
+    }
+
+    private static let state = Mutex(State())
 
     private static func logger(for category: LogCategory) -> Logger {
-        loggersLock.lock()
-        defer { loggersLock.unlock() }
-        if let existing = loggers[category.name] { return existing }
-        let logger = Logger(subsystem: subsystem, category: category.name)
-        loggers[category.name] = logger
-        return logger
+        state.withLock { state in
+            if let existing = state.loggers[category.name] { return existing }
+            let logger = Logger(subsystem: subsystem, category: category.name)
+            state.loggers[category.name] = logger
+            return logger
+        }
     }
 }
