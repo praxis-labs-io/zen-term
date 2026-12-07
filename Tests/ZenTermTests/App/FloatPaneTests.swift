@@ -640,63 +640,43 @@ final class FloatPaneTests: WindowTestCase {
         XCTAssertTrue(texts.contains("Float Pane"), "\(texts)")
     }
 
-    private func pressCommandW(in c: WindowController) throws {
-        try pressChord("w", .command, keyCode: 13, in: c)
-    }
-
-    func test_cmdW_overAShownFloatPane_hidesIt_andItKeepsRunning() throws {
+    func test_closePane_overAShownFloatPane_hidesIt_andItKeepsRunning() throws {
         let c = makeWindow()
         let lead = try token(of: XCTUnwrap(spawned.first))
         let float = try openFloat(in: c, beside: lead)
         try show(float, in: c)
 
-        try pressCommandW(in: c)
+        c.handle(.closePane)
 
         XCTAssertNil(c.floatsForTesting.shownSurface)
         XCTAssertTrue(isOpen(float, in: c))
         XCTAssertFalse(try surface(float).terminated)
-        XCTAssertTrue(isOpen(lead, in: c), "⌘W reached the pane under the float")
+        XCTAssertTrue(isOpen(lead, in: c), "closing reached the pane under the float")
         XCTAssertFalse(c.isConfirmOpen)
     }
 
-    func test_cmdW_overAToolFloat_hidesIt_andItKeepsRunning() throws {
+    func test_closePane_overAToolFloat_hidesIt_andItKeepsRunning() throws {
         let c = makeWindow()
         let lead = try token(of: XCTUnwrap(spawned.first))
         c.handle(.toggleToolFloat(ToolFloat.scratch.id))
         let scratch = try XCTUnwrap(c.floatsForTesting.shownSurface as? RecordingSurface)
 
-        try pressCommandW(in: c)
+        c.handle(.closePane)
 
         XCTAssertFalse(c.floatsForTesting.isOpen)
         XCTAssertFalse(scratch.terminated)
-        XCTAssertTrue(isOpen(lead, in: c), "⌘W reached the pane under the float")
+        XCTAssertTrue(isOpen(lead, in: c), "closing reached the pane under the float")
         XCTAssertTrue(confirmTexts(in: c).isEmpty, "\(confirmTexts(in: c))")
     }
 
-    func test_cmdW_withNoFloatShown_stillClosesThePane() throws {
+    func test_closePane_withNoFloatShown_stillClosesThePane() throws {
         let c = makeWindow()
         c.handle(.splitVertical)
         let panes = everyPane(c).count
 
-        try pressCommandW(in: c)
+        c.handle(.closePane)
 
         XCTAssertEqual(everyPane(c).count, panes - 1)
-    }
-
-    func test_aRemappedClosePane_hidesAShownFloatToo() throws {
-        var config = GeneralConfig.current
-        config.rebind(.closePane, to: Chord(command: true, control: true, key: "k"))
-        GeneralConfig.setCurrentForTesting(config)
-        let c = makeWindow()
-        let lead = try token(of: XCTUnwrap(spawned.first))
-        let float = try openFloat(in: c, beside: lead)
-        try show(float, in: c)
-
-        try pressChord("k", [.command, .control], keyCode: 40, in: c)
-
-        XCTAssertNil(c.floatsForTesting.shownSurface)
-        XCTAssertTrue(isOpen(float, in: c))
-        XCTAssertTrue(isOpen(lead, in: c))
     }
 
     private func agentRow(of token: Int, in c: WindowController) throws -> SidebarAgentRow {

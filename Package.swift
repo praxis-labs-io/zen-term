@@ -127,7 +127,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ServerKitTests",
-            dependencies: ["ServerKit", "TerminalKit", "ServerTestSupport"],
+            dependencies: ["ServerKit", "TerminalKit", "ServerTestSupport", "ZenTermTestSupport"],
             swiftSettings: warningsAsErrors
         ),
         .testTarget(

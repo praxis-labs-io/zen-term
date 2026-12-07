@@ -85,6 +85,13 @@ public struct TerminalProgramStatus: Equatable {
         self.message = message
         self.title = title
     }
+
+    // The program's text is untrusted, and neither libghostty nor zen-server strips control characters from it.
+    static func displayable(_ text: String) -> String? {
+        let printable = text.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }
+        let kept = String(String.UnicodeScalarView(printable)).trimmingCharacters(in: .whitespaces)
+        return kept.isEmpty ? nil : kept
+    }
 }
 
 /// A foreground command's result from shell integration. `exitCode` is nil when the shell reported

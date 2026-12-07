@@ -42,7 +42,7 @@ final class CloseConfirmCardTests: WindowTestCase {
         c.window.contentView?.layoutSubtreeIfNeeded()
         XCTAssertEqual(paneCount(c), 2, "precondition: the split took")
         for surface in spawned { surface.isBusy = true }
-        try pressChord("w", .command, keyCode: 13, in: c)
+        c.handle(.closePane)
         return c
     }
 

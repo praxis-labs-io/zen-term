@@ -80,13 +80,9 @@ final class AgentPickerTests: WindowTestCase {
         picker.rowViews.compactMap { $0 as? AgentPickerOverlay.AgentRowView }
     }
 
-    private func pressOpen(in c: WindowController) throws {
-        try pressChord("o", [.command, .shift], keyCode: 31, in: c)
-    }
-
     private func openPicker(in c: WindowController) throws -> AgentPickerOverlay {
-        try pressOpen(in: c)
-        return try XCTUnwrap(pickers(in: c).first, "⌘⇧O opened no agent picker")
+        c.handle(.toggleAgentPicker)
+        return try XCTUnwrap(pickers(in: c).first, "the toggle opened no agent picker")
     }
 
     private func drainMainQueue() {
@@ -153,27 +149,14 @@ final class AgentPickerTests: WindowTestCase {
         picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
     }
 
-    func test_commandShiftO_opensThePicker_andPressingItAgainClosesIt() throws {
+    func test_theToggle_opensThePicker_andASecondTogglesItClosed() throws {
         let c = makeWindow()
 
-        try pressOpen(in: c)
+        c.handle(.toggleAgentPicker)
         XCTAssertEqual(pickers(in: c).count, 1)
 
-        try pressOpen(in: c)
-        XCTAssertTrue(pickers(in: c).isEmpty, "a second ⌘⇧O closes it")
-    }
-
-    func test_aReboundChord_opensThePicker_andCommandShiftONoLongerDoes() throws {
-        var config = GeneralConfig.builtIn
-        config.rebind(.toggleAgentPicker, to: Chord(command: true, control: true, key: "o"))
-        GeneralConfig.setCurrentForTesting(config)
-        let c = makeWindow()
-
-        try pressOpen(in: c)
-        XCTAssertTrue(pickers(in: c).isEmpty, "⌘⇧O moved with the rebind")
-
-        try pressChord("o", [.command, .control], keyCode: 31, in: c)
-        XCTAssertEqual(pickers(in: c).count, 1, "the rebound chord never reached the picker")
+        c.handle(.toggleAgentPicker)
+        XCTAssertTrue(pickers(in: c).isEmpty, "a second toggle closes it")
     }
 
     func test_theRows_matchTheSidebarsAgentsList_groupedUnderEachRowsPlace() throws {

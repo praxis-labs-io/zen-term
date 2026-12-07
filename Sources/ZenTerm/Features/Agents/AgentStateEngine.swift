@@ -23,7 +23,7 @@ enum AgentStateEngine {
     }
 
     // `done` is a finished turn, and an agent that failed has stopped and needs you as much as one asking.
-    private static func state(of reported: TerminalProgramStatus.State) -> AgentSignalState {
+    static func state(of reported: TerminalProgramStatus.State) -> AgentSignalState {
         switch reported {
         case .idle, .done: return .idle
         case .working: return .working
