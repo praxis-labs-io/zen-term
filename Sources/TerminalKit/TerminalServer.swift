@@ -10,7 +10,7 @@ public final class TerminalServer {
     private var isDetaching = false
     private var documentVersions: [String: UInt64] = [:]
     private var foregrounds: [String: TerminalForeground] = [:]
-    private var watchesForegrounds = false
+    private var watchesTerminals = false
     private var withheld: Set<String> = []
     // Two minutes of typing into a pane that cannot answer is still one intent; past that it would land as a surprise.
     var inputCutoff: TimeInterval = 120
@@ -30,6 +30,13 @@ public final class TerminalServer {
 
     /// Runs when a surface's terminal address appears or goes away.
     public var onAddressesChanged: (() -> Void)?
+
+    /// Every terminal's program status by address, whether or not a surface shows it. Filled once the connection
+    /// starts watching, at the first terminal started, reattached or listed.
+    public private(set) var programStatuses: [String: TerminalStatusRecord] = [:]
+
+    /// Runs when `programStatuses` changes.
+    public var onProgramStatusesChanged: (() -> Void)?
 
     /// Runs when the server may run a terminal no surface shows: one started, restarted or changed labels, or the
     /// connection started.
@@ -70,7 +77,7 @@ public final class TerminalServer {
             var sentRun = false
             do {
                 try await connection.connect()
-                watchForegrounds()
+                watchTerminals()
                 sentRun = true
                 let terminal = try await connection.run(request)
                 launched(
@@ -109,7 +116,7 @@ public final class TerminalServer {
             var recorded: ServerTerminal?
             do {
                 try await connection.connect()
-                watchForegrounds()
+                watchTerminals()
                 recorded = try await connection.terminal(address)
                 attaches = recorded?.isLive == true || recorded?.endedForGood == true
             } catch ServerError.refused(kind: "not_found", _, _) {
@@ -143,7 +150,7 @@ public final class TerminalServer {
     /// The live terminals this app's session runs on this machine, with their labels and folders.
     public func liveTerminals() async throws -> [LiveTerminal] {
         try await connection.connect()
-        watchForegrounds()
+        watchTerminals()
         return Self.liveHere(try await connection.terminals())
     }
 
@@ -560,16 +567,29 @@ public final class TerminalServer {
         surface.delegate?.surfaceDidExit(surface, code: ending.exitCode)
     }
 
-    private func watchForegrounds() {
-        guard !watchesForegrounds else { return }
-        watchesForegrounds = true
-        connection.watchForegrounds(
-            { [weak self] address, foreground in
-                DispatchQueue.main.async { MainActor.assumeIsolated { self?.foregroundChanged(address, foreground) } }
-            },
-            onAppearance: { [weak self] in
-                DispatchQueue.main.async { MainActor.assumeIsolated { self?.onTerminalsAppeared?() } }
-            })
+    private func watchTerminals() {
+        guard !watchesTerminals else { return }
+        watchesTerminals = true
+        connection.watchTerminals(
+            ServerConnection.TerminalWatchHandlers(
+                onForeground: { [weak self] address, foreground in
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated { self?.foregroundChanged(address, foreground) }
+                    }
+                },
+                onStatus: { [weak self] address, status in
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self?.statusChanged(address, status) } }
+                },
+                onAppearance: { [weak self] in
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self?.onTerminalsAppeared?() } }
+                }))
+    }
+
+    private func statusChanged(_ address: String, _ status: ServerProgramStatus?) {
+        let record = status.map(TerminalStatusRecord.init)
+        guard programStatuses[address] != record else { return }
+        programStatuses[address] = record
+        onProgramStatusesChanged?()
     }
 
     private func foregroundChanged(_ address: String, _ foreground: TerminalForeground?) {

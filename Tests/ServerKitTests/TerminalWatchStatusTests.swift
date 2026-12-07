@@ -1,0 +1,74 @@
+import Foundation
+import Testing
+import os
+
+@testable import ServerKit
+
+struct TerminalWatchStatusTests {
+    private final class Statuses: Sendable {
+        private let seen = OSAllocatedUnfairLock<[String]>(initialState: [])
+        func append(_ address: String, _ status: ServerProgramStatus?) {
+            let word = status.map { "\($0.report?.state ?? "none")/\($0.turn)" } ?? "nil"
+            seen.withLock { $0.append("\(address)=\(word)") }
+        }
+        var all: [String] { seen.withLock { $0 } }
+    }
+
+    private func line(_ json: String) -> Data { Data((json + "\n").utf8) }
+
+    private func event(_ seq: Int, _ type: String, _ terminal: String, _ data: String) -> Data {
+        let params = #""seq":\#(seq),"type":"\#(type)","terminal":"\#(terminal)","data":\#(data)"#
+        return line(#"{"method":"event","params":{\#(params)}}"#)
+    }
+
+    private func drain(_ watch: TerminalWatch) async {
+        await withCheckedContinuation { done in watch.receive(Data()) { done.resume() } }
+    }
+
+    @Test func aSnapshotDeliversEachReportedTerminalsStatusAndTurn_andSkipsOneThatNeverReported() async {
+        let statuses = Statuses()
+        let watch = TerminalWatch(.init(onStatus: statuses.append))
+        watch.subscribed(
+            Data(
+                #"""
+                {"seq":3,"terminals":[
+                {"address":"t1","turn":2,"status":{"state":"blocked","kind":"permission","app":"claude-code","msg":"Allow?"}},
+                {"address":"t2","turn":0,"status":null},
+                {"address":"t3","turn":1,"status":null}]}
+                """#.utf8))
+        await drain(watch)
+
+        #expect(statuses.all == ["t1=blocked/2", "t3=none/1"])
+    }
+
+    @Test func statusAndTurnEventsUpdateTheRecord_andAStaleEventIsDropped() async {
+        let statuses = Statuses()
+        let watch = TerminalWatch(.init(onStatus: statuses.append))
+        watch.subscribed(Data(#"{"seq":4,"terminals":[{"address":"t1","turn":0,"status":{"state":"working"}}]}"#.utf8))
+        watch.receive(event(4, "status", "t1", #"{"status":{"state":"idle"}}"#)) {}
+        watch.receive(event(5, "status", "t1", #"{"status":{"state":"done"}}"#)) {}
+        watch.receive(event(6, "turn", "t1", #"{"turn":1,"state":"done"}"#)) {}
+        watch.receive(event(7, "status", "t1", #"{"status":{"state":"done"}}"#)) {}
+        await drain(watch)
+
+        #expect(statuses.all == ["t1=working/0", "t1=done/0", "t1=done/1"])
+    }
+
+    @Test func aFinishedRemovedOrLostTerminal_andOneASnapshotNoLongerLists_clearsItsStatus() async {
+        let statuses = Statuses()
+        let watch = TerminalWatch(.init(onStatus: statuses.append))
+        let blocked = #"{"status":{"state":"blocked"}}"#
+        watch.subscribed(Data(#"{"seq":0,"terminals":[]}"#.utf8))
+        watch.receive(event(1, "status", "t1", blocked) + event(2, "finished", "t1", "{}")) {}
+        watch.receive(event(3, "status", "t2", blocked) + event(4, "removed", "t2", "{}")) {}
+        watch.receive(event(5, "status", "t3", blocked) + event(6, "lost", "t3", #"{"reason":"holder_lost"}"#)) {}
+        watch.receive(event(7, "status", "t4", blocked)) {}
+        watch.receive(line(#"{"method":"missed","params":{"seq":9,"terminals":[]}}"#)) {}
+        await drain(watch)
+
+        #expect(
+            statuses.all == [
+                "t1=blocked/0", "t1=nil", "t2=blocked/0", "t2=nil", "t3=blocked/0", "t3=nil", "t4=blocked/0", "t4=nil",
+            ])
+    }
+}

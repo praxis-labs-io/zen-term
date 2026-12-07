@@ -24,7 +24,7 @@ public final class ServerConnection: @unchecked Sendable {
     private var attachments: [ObjectIdentifier: ServerAttachment] = [:]
     private var channels: [UInt32: ServerAttachment] = [:]
     private var restarting: Set<ObjectIdentifier> = []
-    private var foregroundWatch: ForegroundWatch?
+    private var terminalWatch: TerminalWatch?
     private var watchedLink: ServerLink?
     private var watchChannel: UInt32?
     // zen-server opens an event channel before its subscribe reply, so its first frames can arrive ahead of the reply.
@@ -149,7 +149,7 @@ public final class ServerConnection: @unchecked Sendable {
             pending = [:]
             attachments = [:]
             channels = [:]
-            foregroundWatch = nil
+            terminalWatch = nil
             watchedLink = nil
             watchChannel = nil
             earlyWatchFrames = nil
@@ -249,17 +249,33 @@ public final class ServerConnection: @unchecked Sendable {
         return attachment
     }
 
-    /// Hands `onChange` every terminal's foreground as the server reports it, nil once a terminal has none, in order
-    /// on a queue of its own. Each connection, the first included, starts with every live terminal's. `onAppearance`
-    /// runs on that queue when a terminal starts, restarts or changes labels, and once as each connection starts.
-    public func watchForegrounds(
-        _ onChange: @escaping @Sendable (_ address: String, _ foreground: TerminalForeground?) -> Void,
-        onAppearance: @escaping @Sendable () -> Void = {}
-    ) {
+    /// What `watchTerminals` hands each change to, in order on a queue of its own.
+    public struct TerminalWatchHandlers: Sendable {
+        /// A terminal's foreground as the server reports it, nil once it has none.
+        public var onForeground: @Sendable (_ address: String, _ foreground: TerminalForeground?) -> Void
+        /// A terminal's program status, nil once it is gone, lost its program, or never reported or ended a turn.
+        public var onStatus: @Sendable (_ address: String, _ status: ServerProgramStatus?) -> Void
+        /// A terminal started, restarted or changed labels, or a connection started.
+        public var onAppearance: @Sendable () -> Void
+
+        public init(
+            onForeground: @escaping @Sendable (String, TerminalForeground?) -> Void = { _, _ in },
+            onStatus: @escaping @Sendable (String, ServerProgramStatus?) -> Void = { _, _ in },
+            onAppearance: @escaping @Sendable () -> Void = {}
+        ) {
+            self.onForeground = onForeground
+            self.onStatus = onStatus
+            self.onAppearance = onAppearance
+        }
+    }
+
+    /// Hands `handlers` every terminal's foreground and program status as the server reports them. Each connection,
+    /// the first included, starts with every live terminal's, and clears any terminal it no longer lists.
+    public func watchTerminals(_ handlers: TerminalWatchHandlers) {
         let (link, replaced): (ServerLink?, UInt32?) = lock.withLock {
             guard !isClosed else { return (nil, nil) }
             defer {
-                foregroundWatch = ForegroundWatch(onChange: onChange, onAppearance: onAppearance)
+                terminalWatch = TerminalWatch(handlers)
                 watchedLink = nil
                 watchChannel = nil
             }
@@ -466,11 +482,11 @@ public final class ServerConnection: @unchecked Sendable {
     }
 
     private func watch(on link: ServerLink) async {
-        let watch: ForegroundWatch? = lock.withLock {
-            guard let foregroundWatch, watchedLink !== link, self.link === link else { return nil }
+        let watch: TerminalWatch? = lock.withLock {
+            guard let terminalWatch, watchedLink !== link, self.link === link else { return nil }
             watchedLink = link
             earlyWatchFrames = []
-            return foregroundWatch
+            return terminalWatch
         }
         guard let watch else { return }
         do {
@@ -486,15 +502,15 @@ public final class ServerConnection: @unchecked Sendable {
                 earlyWatchFrames = nil
                 if watchedLink === link { watchedLink = nil }
             }
-            Log.warning("foreground watch did not start: \(error)", category: .server)
+            Log.warning("terminal watch did not start: \(error)", category: .server)
         }
     }
 
     // Runs on the link's reader thread, so no frame is received between taking the early frames and replaying them.
-    private func subscribed(_ watch: ForegroundWatch, on link: ServerLink, channel: UInt32, reply: Data) {
+    private func subscribed(_ watch: TerminalWatch, on link: ServerLink, channel: UInt32, reply: Data) {
         let early: [ServerFrame]? = lock.withLock {
             defer { earlyWatchFrames = nil }
-            guard foregroundWatch === watch, self.link === link else { return nil }
+            guard terminalWatch === watch, self.link === link else { return nil }
             watchChannel = channel
             return (earlyWatchFrames ?? []).filter { $0.channel == channel }
         }
@@ -517,7 +533,7 @@ public final class ServerConnection: @unchecked Sendable {
         Task { [weak self] in await self?.watch(on: link) }
     }
 
-    private func deliver(_ frame: ServerFrame, to watch: ForegroundWatch, on link: ServerLink) {
+    private func deliver(_ frame: ServerFrame, to watch: TerminalWatch, on link: ServerLink) {
         guard frame.kind == ServerFrame.Kind.data.rawValue else { return }
         let credit = ServerFrame.credit(frame.channel, bytes: frame.payload.count)
         watch.receive(frame.payload) { link.send(credit) }
@@ -529,13 +545,13 @@ public final class ServerConnection: @unchecked Sendable {
             return
         }
         let isClose = frame.kind == ServerFrame.Kind.close.rawValue
-        let (attachment, watch, closesWatch): (ServerAttachment?, ForegroundWatch?, Bool) = lock.withLock {
+        let (attachment, watch, closesWatch): (ServerAttachment?, TerminalWatch?, Bool) = lock.withLock {
             guard frame.channel == watchChannel else {
                 let attachment = channels[frame.channel]
                 if attachment == nil { earlyWatchFrames?.append(frame) }
                 return (attachment, nil, false)
             }
-            return (nil, foregroundWatch, isClose)
+            return (nil, terminalWatch, isClose)
         }
         attachment?.receive(frame, on: link)
         if closesWatch { return watchChannelClosed(on: link) }

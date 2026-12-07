@@ -1373,11 +1373,17 @@ terminals, never the protocol.
   app never sets `palette-generate`. A reply made while
   the stream is down is dropped. The server repaints a reattached pane with the program's last
   OSC 7501 report.
-- **A server terminal reports what a pty would.** `ServerConnection.watchForegrounds` subscribes
+- **A server terminal reports what a pty would.** `ServerConnection.watchTerminals` subscribes
   to the server's events on each connection, and `TerminalServer` hands each surface its
   terminal's foreground: its pid answers `foregroundProcessGroupID`, so every reader stays
   backend-blind, and `password_input` turns secure input on and off. Both lag the server's
   half-second poll. The stream's ending carries the exit code to `surfaceDidExit`.
+- **An agent with no pane is read from the server.** The same subscription carries each
+  terminal's OSC 7501 report and finished-turn count, which zen-server keeps with no viewer.
+  `TerminalServer.programStatuses` holds them by address, and the app-level `ServerAgents` is
+  their one reader, so they outlast the last window's close. Only a program that reports 7501
+  is there: Codex and the screen-reading fallbacks need a pane. `ServerAgents.waiting` reads
+  a report as the sidebar does, so `error` waits as `blocked` does.
 - **The layout lives in the server's `zenterm` document.** `LayoutDocument` holds every
   window's workspaces in order, each with its tabs by key, pane tree, drawers and pane floats,
   and each pane's folder, terminal address, token, and the name, parent and outlive-parent
