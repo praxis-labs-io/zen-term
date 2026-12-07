@@ -69,4 +69,22 @@ sed -i '' '/haze/d' "$new"
 bin/lint --prune raw_alpha >/dev/null
 check "--prune deletes a baseline it empties" test ! -e "$entries"
 
+rm -f "$new"
+repeat=Sources/ZenTerm/Repeat.swift
+line='let veil = color.withAlphaComponent(0.5)'
+printf 'import AppKit\n\n%s\n%s\n%s\n' "$line" "$line" "$line" >"$repeat"
+for _ in 1 2 3; do printf '{"file":"%s","text":"%s","character":17}\n' "$repeat" "$line"; done |
+    python3 -c 'import sys; print("[\n" + ",\n".join(l.strip() for l in sys.stdin) + "\n]")' >"$entries"
+check "three identical baselined violations pass" lint_passes
+
+printf '%s\n' "$line" >>"$repeat"
+check "a fourth identical violation reports exactly one new" test "$(bin/lint Sources 2>&1 | grep -c '(raw_alpha)')" == 1
+sed -i '' '$d' "$repeat"
+
+sed -i '' '$d' "$repeat"
+check "one fixed identical violation reports exactly one stale entry" test "$(bin/lint Sources 2>&1 | grep -c 'fixed, but still in')" == 1
+bin/lint --prune raw_alpha >/dev/null
+check "--prune removes one of three identical entries" entry_count 2
+check "after pruning one identical entry, lint passes" lint_passes
+
 ((failures == 0)) || exit 1

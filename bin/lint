@@ -78,11 +78,7 @@ compare_with_baseline() {
         echo "✗ swiftlint did not run: rerun it with: mise exec swiftlint -- swiftlint lint" >&2
         exit 1
     }
-    baseline expand "$scratch/current.json" "$scratch/committed.json" "$ROOT" "${targets[@]}"
-    swiftlint baseline compare "$scratch/committed.json" --other-baseline "$scratch/current.json" \
-        --reporter json --output "$scratch/new.json"
-    swiftlint baseline compare "$scratch/current.json" --other-baseline "$scratch/committed.json" \
-        --reporter json --output "$scratch/stale.json"
+    baseline compare "$scratch/current.json" "$scratch/new.json" "$scratch/stale.json" "$ROOT" "${targets[@]}"
 }
 
 if [[ $mode == prune ]]; then
