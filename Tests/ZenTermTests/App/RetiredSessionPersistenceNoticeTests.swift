@@ -7,22 +7,91 @@ import Testing
 final class RetiredSessionPersistenceNoticeTests {
     private let suite = "RetiredSessionPersistenceNoticeTests-\(UUID().uuidString)"
     private let defaults: UserDefaults
-    private let notice: RetiredSessionPersistenceNotice
+    private var shown: [ToastContent] = []
+    private var windowTakesIt = true
 
     init() throws {
         defaults = try #require(UserDefaults(suiteName: suite))
-        notice = RetiredSessionPersistenceNotice(defaults: defaults)
     }
 
     deinit {
         defaults.removePersistentDomain(forName: suite)
     }
 
-    @Test func aConfigThatTurnsItOffGetsTheNotice() {
-        let toast = notice.pending(configText: "font-size = 14\nsession-persistence = false   # old\n")
+    private func makeNotice() -> RetiredSessionPersistenceNotice {
+        RetiredSessionPersistenceNotice(defaults: defaults) { [unowned self] toast in
+            guard self.windowTakesIt else { return false }
+            self.shown.append(toast)
+            return true
+        }
+    }
 
-        #expect(toast == RetiredSessionPersistenceNotice.toast)
-        #expect(toast?.message?.contains("ZenTerm Server") == true)
+    @Test func aConfigThatTurnsItOffGetsTheNoticeOnceTheLaunchWindowsOpen() {
+        let notice = makeNotice()
+        notice.configRead("font-size = 14\nsession-persistence = false   # old\n")
+        #expect(shown.isEmpty)
+
+        notice.launchWindowsOpened()
+
+        #expect(shown == [RetiredSessionPersistenceNotice.toast])
+        #expect(shown.first?.message?.contains("ZenTerm Server") == true)
+    }
+
+    @Test func aConfigReadAfterTheWindowsOpenShowsAtOnce() {
+        let notice = makeNotice()
+        notice.launchWindowsOpened()
+
+        notice.configRead("session-persistence = false\n")
+
+        #expect(shown == [RetiredSessionPersistenceNotice.toast])
+    }
+
+    @Test func theNoticeShowsOnceAcrossLaunches() {
+        let first = makeNotice()
+        first.configRead("session-persistence = false\n")
+        first.launchWindowsOpened()
+
+        let next = makeNotice()
+        next.configRead("session-persistence = false\n")
+        next.launchWindowsOpened()
+
+        #expect(shown.count == 1)
+    }
+
+    @Test func aLaunchWithNoWindowToTakeItKeepsItForTheNextLaunch() {
+        windowTakesIt = false
+        let first = makeNotice()
+        first.configRead("session-persistence = false\n")
+        first.launchWindowsOpened()
+        windowTakesIt = true
+
+        let next = makeNotice()
+        next.configRead("session-persistence = false\n")
+        next.launchWindowsOpened()
+
+        #expect(shown == [RetiredSessionPersistenceNotice.toast])
+    }
+
+    @Test func itShowsAgainWhenTheWindowHoldingItCloses() {
+        let notice = makeNotice()
+        notice.configRead("session-persistence = false\n")
+        notice.launchWindowsOpened()
+
+        notice.windowHoldingItClosed()
+
+        #expect(shown.count == 2)
+    }
+
+    @Test func aConfigThatLeavesItOnOrCommentedOutGetsNone() {
+        let notice = makeNotice()
+        notice.launchWindowsOpened()
+
+        notice.configRead("session-persistence = true\n")
+        notice.configRead("# session-persistence = false\n")
+        notice.configRead("session-persistence = false\nsession-persistence = true\n")
+        notice.configRead("")
+
+        #expect(shown.isEmpty)
     }
 
     @Test func eachMessageLineFitsTheToastWithoutWrapping() throws {
@@ -31,20 +100,5 @@ final class RetiredSessionPersistenceNoticeTests {
             let width = (String(line) as NSString).size(withAttributes: [.font: ToastView.messageFont]).width
             #expect(width <= ToastView.messageMaxWidth, "wraps at \(Int(width))pt: \(line)")
         }
-    }
-
-    @Test func theNoticeShowsOnce() {
-        notice.shown()
-
-        #expect(notice.pending(configText: "session-persistence = false\n") == nil)
-        #expect(
-            RetiredSessionPersistenceNotice(defaults: defaults).pending(configText: "session-persistence = false\n")
-                == nil)
-    }
-
-    @Test func aConfigThatLeavesItOnOrCommentedOutGetsNone() {
-        #expect(notice.pending(configText: "session-persistence = true\n") == nil)
-        #expect(notice.pending(configText: "# session-persistence = false\n") == nil)
-        #expect(notice.pending(configText: "") == nil)
     }
 }

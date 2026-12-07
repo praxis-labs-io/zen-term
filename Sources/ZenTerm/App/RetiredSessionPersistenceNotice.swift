@@ -9,40 +9,54 @@ final class RetiredSessionPersistenceNotice {
         message: "The session-persistence setting is gone.\nPrograms keep running in ZenTerm Server.")
 
     private let defaults: UserDefaults
+    private let show: (ToastContent) -> Bool
+    private var toast: ToastContent?
+    private var launchWindowsOpen = false
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, show: @escaping (ToastContent) -> Bool) {
         self.defaults = defaults
+        self.show = show
     }
 
-    func surface(configURL: URL, show: @escaping @MainActor @Sendable (ToastContent) -> Bool) {
+    func readConfig(at url: URL) {
         guard !defaults.bool(forKey: Self.shownKey) else { return }
         DispatchQueue.global(qos: .utility).async {
-            let text = (try? ConfigFileIO.readExistingOrEmpty(configURL)) ?? ""
+            let text = (try? ConfigFileIO.readExistingOrEmpty(url)) ?? ""
             DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let toast = self.pending(configText: text), show(toast) else { return }
-                    self.shown()
-                }
+                MainActor.assumeIsolated { self.configRead(text) }
             }
         }
     }
 
-    func pending(configText: String) -> ToastContent? {
-        guard !defaults.bool(forKey: Self.shownKey), Self.turnsOff(configText) else { return nil }
-        return Self.toast
+    func configRead(_ text: String) {
+        guard !defaults.bool(forKey: Self.shownKey), Self.turnsOff(text) else { return }
+        toast = Self.toast
+        if launchWindowsOpen { surface() }
     }
 
-    func shown() {
+    func launchWindowsOpened() {
+        launchWindowsOpen = true
+        surface()
+    }
+
+    func windowHoldingItClosed() {
+        surface()
+    }
+
+    private func surface() {
+        guard let toast, show(toast) else { return }
         defaults.set(true, forKey: Self.shownKey)
     }
 
     private static func turnsOff(_ configText: String) -> Bool {
-        configText.split(whereSeparator: \.isNewline).contains { rawLine in
+        var value: String?
+        for rawLine in configText.split(whereSeparator: \.isNewline) {
             let line = ConfigText.stripComment(String(rawLine))
-            guard let equals = line.firstIndex(of: "=") else { return false }
-            let key = line[..<equals].trimmingCharacters(in: .whitespaces)
-            let value = line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces)
-            return key == "session-persistence" && value.lowercased() == "false"
+            guard let equals = line.firstIndex(of: "="),
+                line[..<equals].trimmingCharacters(in: .whitespaces) == "session-persistence"
+            else { continue }
+            value = line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces).lowercased()
         }
+        return value == "false"
     }
 }
