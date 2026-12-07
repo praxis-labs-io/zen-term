@@ -60,7 +60,7 @@ final class MenuBarMenu: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         let quit = menu.addItem(
             withTitle: "Quit ZenTerm", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
-        if contents?.isRunning == true { Self.setDetail(Self.quitSubtitle, of: quit) }
+        if contents?.isRunning == true { quit.subtitle = Self.quitSubtitle }
         self.quit = quit
         menu.addItem(
             withTitle: "Quit and End Programs", action: #selector(AppDelegate.quitAndEndPrograms(_:)), keyEquivalent: ""
@@ -109,7 +109,7 @@ final class MenuBarMenu: NSObject, NSMenuDelegate {
                 item.isEnabled = false
             }
         }
-        if let quit { Self.setDetail(contents.isRunning ? Self.quitSubtitle : nil, of: quit) }
+        quit?.subtitle = contents.isRunning ? Self.quitSubtitle : nil
     }
 
     @discardableResult
@@ -125,15 +125,7 @@ final class MenuBarMenu: NSObject, NSMenuDelegate {
         item.image = StateDot.image(agent.group.dot)
         item.isEnabled = true
         (item.representedObject as? Choice)?.agent = agent.address
-        setDetail(agent.detail, of: item)
-    }
-
-    private static func setDetail(_ detail: String?, of item: NSMenuItem) {
-        if #available(macOS 14.4, *) {
-            item.subtitle = detail
-        } else {
-            item.toolTip = detail
-        }
+        item.subtitle = agent.detail
     }
 
     @objc private func chose(_ sender: NSMenuItem) {

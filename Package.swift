@@ -12,7 +12,7 @@ let warningsAsErrors: [SwiftSetting] = [
 
 let package = Package(
     name: "ZenTerm",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v15)],
     dependencies: [
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.9.0"),
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0"),

@@ -292,7 +292,7 @@ cat > "$APPCAST" <<XML
       <pubDate>$PUBDATE</pubDate>
       <sparkle:version>$BUILD</sparkle:version>
       <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
       <sparkle:releaseNotesLink>https://github.com/$RELEASES_REPO/releases/tag/$TAG</sparkle:releaseNotesLink>
       <description><![CDATA[
 $CARD_NOTES
