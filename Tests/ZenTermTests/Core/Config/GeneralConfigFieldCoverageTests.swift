@@ -5,8 +5,8 @@ import Testing
 
 struct GeneralConfigFieldCoverageTests {
     private enum Disposition {
-        case liveApplied
-        case liveViaTheme
+        case live(ConfigChange)
+        case themeInput
         case readAtUse
         case relaunchOnly
     }
@@ -14,38 +14,38 @@ struct GeneralConfigFieldCoverageTests {
     private typealias Entry = (Disposition, (inout GeneralConfig) -> Void)
 
     private static let fields: [String: Entry] = [
-        "cursorStyle": (.liveApplied, { $0.cursorStyle = $0.cursorStyle == .block ? .bar : .block }),
-        "cursorBlink": (.liveApplied, { $0.cursorBlink.toggle() }),
-        "cursorThickness": (.liveApplied, { $0.cursorThickness += 1 }),
-        "optionAsAlt": (.liveApplied, { $0.optionAsAlt.toggle() }),
-        "fontThicken": (.liveApplied, { $0.fontThicken.toggle() }),
-        "scrollMultiplier": (.liveApplied, { $0.scrollMultiplier += 1 }),
-        "cursorShader": (.liveApplied, { $0.cursorShader = "shader" }),
-        "backgroundAlpha": (.liveApplied, { $0.backgroundAlpha -= 0.1 }),
-        "windowChrome": (.liveApplied, { $0.windowChrome.toggle() }),
-        "backdropAlpha": (.liveApplied, { $0.backdropAlpha -= 0.1 }),
-        "windowGutter": (.liveApplied, { $0.windowGutter += 1 }),
-        "panelGap": (.liveApplied, { $0.panelGap += 1 }),
-        "hiddenToolbarButtons": (.liveApplied, { $0.hiddenToolbarButtons = [ToolbarButton.allCases[0]] }),
-        "paneHeaders": (.liveApplied, { $0.paneHeaders.toggle() }),
-        "reduceMotion": (.liveApplied, { $0.reduceMotion = .on }),
-        "toastDuration": (.liveApplied, { $0.toastDuration += 1 }),
-        "automaticUpdateChecks": (.liveApplied, { $0.automaticUpdateChecks.toggle() }),
-        "keepAwakeDisplay": (.liveApplied, { $0.keepAwakeDisplay.toggle() }),
-        "keepAwakeBatteryStop": (.liveApplied, { $0.keepAwakeBatteryStop = 20 }),
-        "keepAwakeGrace": (.liveApplied, { $0.keepAwakeGrace += 1 }),
-        "sshHosts": (.liveApplied, { $0.sshHosts = [SSHHostEntry(alias: "host")] }),
-        "floats": (.liveApplied, { $0.floats = [.scratch] }),
-        "keymap": (.liveApplied, { $0.keymap = [:] }),
-        "unboundActions": (.liveApplied, { $0.unboundActions = [.splitHorizontal] }),
+        "cursorStyle": (.live(.terminalBehavior), { $0.cursorStyle = $0.cursorStyle == .block ? .bar : .block }),
+        "cursorBlink": (.live(.terminalBehavior), { $0.cursorBlink.toggle() }),
+        "cursorThickness": (.live(.terminalBehavior), { $0.cursorThickness += 1 }),
+        "optionAsAlt": (.live(.terminalBehavior), { $0.optionAsAlt.toggle() }),
+        "fontThicken": (.live(.terminalBehavior), { $0.fontThicken.toggle() }),
+        "scrollMultiplier": (.live(.terminalBehavior), { $0.scrollMultiplier += 1 }),
+        "cursorShader": (.live(.terminalBehavior), { $0.cursorShader = "shader" }),
+        "backgroundAlpha": (.live(.terminalBehavior), { $0.backgroundAlpha -= 0.1 }),
+        "windowChrome": (.live(.chromeLayout), { $0.windowChrome.toggle() }),
+        "backdropAlpha": (.live(.chromeLayout), { $0.backdropAlpha -= 0.1 }),
+        "windowGutter": (.live(.chromeLayout), { $0.windowGutter += 1 }),
+        "panelGap": (.live(.chromeLayout), { $0.panelGap += 1 }),
+        "hiddenToolbarButtons": (.live(.toolbarButtons), { $0.hiddenToolbarButtons = [ToolbarButton.allCases[0]] }),
+        "paneHeaders": (.live(.chromeLayout), { $0.paneHeaders.toggle() }),
+        "reduceMotion": (.live(.motion), { $0.reduceMotion = .on }),
+        "toastDuration": (.live(.toasts), { $0.toastDuration += 1 }),
+        "automaticUpdateChecks": (.live(.updates), { $0.automaticUpdateChecks.toggle() }),
+        "keepAwakeDisplay": (.live(.keepAwake), { $0.keepAwakeDisplay.toggle() }),
+        "keepAwakeBatteryStop": (.live(.keepAwake), { $0.keepAwakeBatteryStop = 20 }),
+        "keepAwakeGrace": (.live(.keepAwake), { $0.keepAwakeGrace += 1 }),
+        "sshHosts": (.live(.sshHosts), { $0.sshHosts = [SSHHostEntry(alias: "host")] }),
+        "floats": (.live(.floats), { $0.floats = [.scratch] }),
+        "keymap": (.live(.keymap), { $0.keymap = [:] }),
+        "unboundActions": (.live(.keymap), { $0.unboundActions = [.splitHorizontal] }),
         "configDiagnostics": (
-            .liveApplied,
+            .live(.diagnostics),
             { $0.configDiagnostics = [ConfigDiagnostic(scope: .keybindLine, problem: .unparseableLine("x"))] }
         ),
-        "themeName": (.liveViaTheme, { $0.themeName = "other" }),
-        "accentColor": (.liveViaTheme, { $0.accentColor = AccentSlot.allCases[0] }),
-        "fontName": (.liveViaTheme, { $0.fontName += "x" }),
-        "fontSize": (.liveViaTheme, { $0.fontSize += 1 }),
+        "themeName": (.themeInput, { $0.themeName = "other" }),
+        "accentColor": (.themeInput, { $0.accentColor = AccentSlot.allCases[0] }),
+        "fontName": (.live(.theme), { $0.fontName += "x" }),
+        "fontSize": (.live(.theme), { $0.fontSize += 1 }),
         "bottomDrawerFraction": (.readAtUse, { $0.bottomDrawerFraction += 0.1 }),
         "rightDrawerFraction": (.readAtUse, { $0.rightDrawerFraction += 0.1 }),
         "drawerResizeStep": (.readAtUse, { $0.drawerResizeStep += 1 }),
@@ -86,9 +86,8 @@ struct GeneralConfigFieldCoverageTests {
             let change = ConfigChange.between(
                 old: old, new: new, oldTheme: Self.theme(old), newTheme: Self.theme(new))
             switch disposition {
-            case .liveApplied: #expect(change != [], "\(name) is not compared in ConfigChange")
-            case .liveViaTheme: break
-            case .readAtUse, .relaunchOnly: #expect(change == [], "\(name) is compared in ConfigChange")
+            case .live(let expected): #expect(change == expected, "\(name) does not yield \(expected)")
+            case .themeInput, .readAtUse, .relaunchOnly: #expect(change == [], "\(name) is compared in ConfigChange")
             }
         }
     }
