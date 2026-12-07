@@ -2754,10 +2754,10 @@ final class WindowController: NSObject, KeyTarget {
             let tone = AttentionTone(
                 wait: attention.agentWait(of: pane.surfaceID), working: attention.isWorking(pane.surfaceID))
             return Self.agentListing(
-                name: agent.name, state: Self.agentState(tone), report: agentStates.status(of: pane.surfaceID))
+                name: agent.name, state: ListResult.agentState(tone), report: agentStates.status(of: pane.surfaceID))
         }
         return ListResult.Pane(
-            token: pane.token, drawer: pane.drawer.map(Self.drawer), float: pane.location == .float ? true : nil,
+            token: pane.token, drawer: pane.drawer.map(ListResult.drawer), float: pane.location == .float ? true : nil,
             title: pane.surface.title,
             cwd: pane.cwd?.path, busy: pane.surface.isBusy,
             process: onHost ? nil : Self.processListing(of: pane.surface), agent: agent, name: pane.record.name,
@@ -2777,43 +2777,10 @@ final class WindowController: NSObject, KeyTarget {
     {
         guard let report else { return ListResult.Agent(name: name, state: state) }
         var kind: ListResult.AgentNeed?
-        if case .blocked(let need) = report.state { kind = need.map(Self.agentNeed) }
+        if case .blocked(let need) = report.state { kind = need.map(ListResult.agentNeed) }
         return ListResult.Agent(
-            name: name, state: state, status: agentStatus(report.state), kind: kind, msg: report.message,
+            name: name, state: state, status: ListResult.agentStatus(report.state), kind: kind, msg: report.message,
             title: report.title)
-    }
-
-    private static func agentStatus(_ state: TerminalProgramStatus.State) -> ListResult.AgentStatus {
-        switch state {
-        case .idle: return .idle
-        case .working: return .working
-        case .done: return .done
-        case .blocked: return .blocked
-        case .failed: return .error
-        }
-    }
-
-    private static func agentNeed(_ need: TerminalProgramStatus.Need) -> ListResult.AgentNeed {
-        switch need {
-        case .permission: return .permission
-        case .question: return .question
-        case .auth: return .auth
-        }
-    }
-
-    private static func agentState(_ tone: AttentionTone) -> ListResult.AgentState {
-        switch tone {
-        case .blocked, .done: return .waiting
-        case .working: return .working
-        case .idle: return .idle
-        }
-    }
-
-    private static func drawer(_ edge: DrawerEdge) -> ListResult.Drawer {
-        switch edge {
-        case .bottom: return .bottom
-        case .right: return .right
-        }
     }
 
     func pane(token: Int) -> (tab: TabID, pane: PaneHandle)? { pane { $0.token == token } }
@@ -4412,11 +4379,11 @@ final class WindowController: NSObject, KeyTarget {
     {
         if case .blocked(let need) = status?.state {
             if case .blocked = previous?.state { return nil }
-            return .blocked(need.map(agentNeed))
+            return .blocked(need.map(ListResult.agentNeed))
         }
         if case .blocked = previous?.state, status?.state == .working { return .resumed }
         guard previous?.state == .working, status?.state != .working else { return nil }
-        return .stopped(status.map { agentStatus($0.state) })
+        return .stopped(status.map { ListResult.agentStatus($0.state) })
     }
 
     // Read before the change reaches `paneWaits`, which drops the waits it answers.
