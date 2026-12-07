@@ -9,7 +9,7 @@ final class KeepAwakeMenuTests: WindowTestCase {
     private var footer: SidebarFooter!
     private var power: FakePowerAssertions!
     private var battery: FakeBatterySource!
-    private var clock: FakeKeepAwakeClock!
+    private var awakeClock: ManualClock!
     private var keepAwake: KeepAwake!
     private var menu: KeepAwakeMenu!
     private var settings = KeepAwake.Settings(keepsDisplayOn: false, batteryStop: 10, grace: 60)
@@ -31,16 +31,16 @@ final class KeepAwakeMenuTests: WindowTestCase {
         ])
         power = FakePowerAssertions()
         battery = FakeBatterySource()
-        clock = FakeKeepAwakeClock()
+        awakeClock = ManualClock()
         settings = KeepAwake.Settings(keepsDisplayOn: false, batteryStop: 10, grace: 60)
         working = 0
         refusals = []
         activity = nil
         keepAwake = KeepAwake(
-            power: power, battery: battery, clock: clock, settings: { [unowned self] in self.settings },
+            power: power, battery: battery, clock: awakeClock, settings: { [unowned self] in self.settings },
             activeCount: { [unowned self] in self.working })
         menu = KeepAwakeMenu(
-            keepAwake: keepAwake, indicator: footer.keepAwakeIndicator, clock: clock,
+            keepAwake: keepAwake, indicator: footer.keepAwakeIndicator, clock: awakeClock,
             onRefused: { [unowned self] in self.refusals.append($0) },
             onActivityChanged: { [unowned self] in self.activity = $0 })
         content.layoutSubtreeIfNeeded()
@@ -226,7 +226,7 @@ final class KeepAwakeMenuTests: WindowTestCase {
         working = 0
         keepAwake.activityChanged()
         XCTAssertEqual(indicator.detailTextForTesting, "ending in 60s")
-        clock.advance(by: 15)
+        awakeClock.advance(by: 15)
         XCTAssertEqual(indicator.detailTextForTesting, "ending in 45s", "the grace did not count down")
     }
 
@@ -234,14 +234,14 @@ final class KeepAwakeMenuTests: WindowTestCase {
         keepAwake.start(.duration(30 * 60))
         XCTAssertEqual(indicator.detailTextForTesting, "30m")
 
-        clock.advance(by: 60)
+        awakeClock.advance(by: 60)
         XCTAssertEqual(indicator.detailTextForTesting, "29m")
 
-        clock.advance(by: 27 * 60)
+        awakeClock.advance(by: 27 * 60)
         XCTAssertEqual(indicator.detailTextForTesting, "2m")
-        clock.advance(by: 60)
+        awakeClock.advance(by: 60)
         XCTAssertEqual(indicator.detailTextForTesting, "1m", "the last minute skipped 1m")
-        clock.advance(by: 1)
+        awakeClock.advance(by: 1)
         XCTAssertEqual(indicator.detailTextForTesting, "59s")
     }
 

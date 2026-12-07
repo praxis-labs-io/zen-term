@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
@@ -8,6 +9,8 @@ class WindowTestCase: XCTestCase {
     private let originalReduceMotion = Motion.isReduceMotionEnabled
     private let originalLanding = Motion.landing
     let landings = MotionLandings()
+    let clock = ManualClock()
+    private let originalClock = MainActor.assumeIsolated { WindowController.clock }
     private let originalConnectAfter = MainActor.assumeIsolated { HostConnectView.after }
     private let originalConnectNow = MainActor.assumeIsolated { HostConnectView.now }
 
@@ -16,6 +19,7 @@ class WindowTestCase: XCTestCase {
         try super.setUpWithError()
         Motion.isReduceMotionEnabled = { true }
         Motion.landing = landings.hold
+        MainActor.assumeIsolated { WindowController.clock = clock }
         WorktreeStore.isRemovedOverrideForTesting = { _ in false }
         PointerRest.resetForTesting()
         MainActor.assumeIsolated { HostConnectView.after = { _, work in work() } }
@@ -35,6 +39,7 @@ class WindowTestCase: XCTestCase {
         Motion.isReduceMotionEnabled = originalReduceMotion
         Motion.landing = originalLanding
         MainActor.assumeIsolated {
+            WindowController.clock = originalClock
             HostConnectView.after = originalConnectAfter
             HostConnectView.now = originalConnectNow
         }

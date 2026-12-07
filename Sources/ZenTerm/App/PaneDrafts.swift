@@ -25,10 +25,7 @@ final class PaneDrafts {
     static let blockedRecheck: TimeInterval = 1
     static let longestBlockedHold: TimeInterval = 600
 
-    var now: () -> Date = Date.init
-    var after: (TimeInterval, @escaping () -> Void) -> Void = { delay, work in
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
-    }
+    var clock: MainClock = TimerClock()
     private var lastKeys: [SurfaceID: Date] = [:]
     private var drafts: [SurfaceID: Draft] = [:]
     private var queues: [SurfaceID: [Message]] = [:]
@@ -38,7 +35,7 @@ final class PaneDrafts {
 
     func typed(_ edit: DraftEdit, into surface: SurfaceID) {
         guard edit != .submit else { return submit(surface) }
-        lastKeys[surface] = now()
+        lastKeys[surface] = clock.now
         switch edit {
         case .add(let text):
             drafts[surface] = Draft(
@@ -65,7 +62,7 @@ final class PaneDrafts {
     }
 
     func isHolding(_ surface: SurfaceID) -> Bool {
-        queues[surface] != nil || drafts[surface] != nil || now() < quietAt(surface)
+        queues[surface] != nil || drafts[surface] != nil || clock.now < quietAt(surface)
     }
 
     func hasQueuedTask(for surface: SurfaceID) -> Bool {
@@ -90,13 +87,13 @@ final class PaneDrafts {
     // Claude Code reads a backslash before Return as a newline, so that Return sends nothing.
     private func submit(_ surface: SurfaceID) {
         guard drafts[surface]?.endsInBackslash != true else {
-            lastKeys[surface] = now()
+            lastKeys[surface] = clock.now
             drafts[surface]?.endsInBackslash = false
             return
         }
         lastKeys[surface] = nil
         drafts[surface] = nil
-        after(0) { [weak self] in self?.drain(surface) }
+        _ = clock.schedule(after: 0) { [weak self] in self?.drain(surface) }
     }
 
     private func endDraft(_ surface: SurfaceID) {
@@ -125,11 +122,11 @@ final class PaneDrafts {
         guard let first = queues[surface]?.first else { return }
         guard let releaseAt = releaseAt(surface, for: first) else {
             blockedSince[surface] = nil
-            let recheckIn = draftWaitEnds(surface).timeIntervalSince(now())
+            let recheckIn = draftWaitEnds(surface).timeIntervalSince(clock.now)
             if recheckIn > 0 { schedule(surface, in: recheckIn) }
             return
         }
-        let waitFor = releaseAt.timeIntervalSince(now())
+        let waitFor = releaseAt.timeIntervalSince(clock.now)
         guard waitFor <= 0 else {
             blockedSince[surface] = nil
             return schedule(surface, in: waitFor)
@@ -141,12 +138,12 @@ final class PaneDrafts {
                 queues[surface]?.removeFirst()
                 head.deliver(overDraft)
                 guard overDraft else { continue }
-                restoredAt[surface] = now().addingTimeInterval(Self.draftRestorePause)
+                restoredAt[surface] = clock.now.addingTimeInterval(Self.draftRestorePause)
                 return queues[surface]?.isEmpty == false ? drain(surface) : endQueue(surface)
             }
-            let since = blockedSince[surface] ?? now()
+            let since = blockedSince[surface] ?? clock.now
             blockedSince[surface] = since
-            guard !head.waitsOutAnyBlock, now() >= since.addingTimeInterval(Self.longestBlockedHold) else {
+            guard !head.waitsOutAnyBlock, clock.now >= since.addingTimeInterval(Self.longestBlockedHold) else {
                 return schedule(surface, in: Self.blockedRecheck)
             }
             queues[surface]?.removeFirst()
@@ -163,10 +160,10 @@ final class PaneDrafts {
 
     // Only the earliest pending drain runs, so a sooner release is never stuck behind a later one.
     private func schedule(_ surface: SurfaceID, in delay: TimeInterval) {
-        let due = now().addingTimeInterval(delay)
+        let due = clock.now.addingTimeInterval(delay)
         if let pending = scheduled[surface], pending <= due { return }
         scheduled[surface] = due
-        after(delay) { [weak self] in
+        _ = clock.schedule(after: delay) { [weak self] in
             guard let self, self.scheduled[surface] == due else { return }
             self.scheduled[surface] = nil
             self.drain(surface)

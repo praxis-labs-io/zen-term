@@ -318,7 +318,7 @@ final class AgentProgramStatusTests: WindowTestCase {
 
         surface.delegate?.surface(surface, programStatusDidChange: nil)
         drainMainQueue()
-        RunLoop.current.run(until: Date().addingTimeInterval(AgentStateTracker.idleHold + 0.3))
+        clock.advance(by: AgentStateTracker.idleHold)
 
         XCTAssertEqual(c.agentStateForTesting(id), .idle, "with no report, the fallback reads its cleared progress")
     }

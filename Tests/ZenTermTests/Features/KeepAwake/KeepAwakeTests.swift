@@ -1,11 +1,12 @@
 import XCTest
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
 final class KeepAwakeTests: XCTestCase {
     private var power: FakePowerAssertions!
     private var battery: FakeBatterySource!
-    private var clock: FakeKeepAwakeClock!
+    private var clock: ManualClock!
     private var settings = KeepAwake.Settings(keepsDisplayOn: false, batteryStop: 10, grace: 60)
     private var working = 0
     private var releases: [KeepAwake.Release] = []
@@ -15,7 +16,7 @@ final class KeepAwakeTests: XCTestCase {
         super.setUp()
         power = FakePowerAssertions()
         battery = FakeBatterySource()
-        clock = FakeKeepAwakeClock()
+        clock = ManualClock()
         settings = KeepAwake.Settings(keepsDisplayOn: false, batteryStop: 10, grace: 60)
         working = 0
         releases = []

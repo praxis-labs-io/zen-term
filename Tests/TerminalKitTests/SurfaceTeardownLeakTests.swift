@@ -155,6 +155,7 @@ final class SurfaceTeardownLeakTests: XCTestCase {
 
         first.view.removeFromSuperview()
         first.terminate()
+        // swiftlint:disable:next real_time_wait_in_tests - staggers past the reaper's 0.02 s coalesce window
         Thread.sleep(forTimeInterval: 0.06)
         second.view.removeFromSuperview()
         second.terminate()
