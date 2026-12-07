@@ -321,7 +321,7 @@ final class ControlPaneSendTests: WindowTestCase {
         report(.idle, from: agent)
         try focus(agent, in: c)
         agent.isBusy = true
-        try pressChord("w", .command, keyCode: 13, in: c)
+        c.handle(.closePane)
         XCTAssertTrue(c.isConfirmOpen, "precondition: closing a busy pane asks first")
         XCTAssertFalse(c.window.firstResponder === agent.view, "precondition: the card holds the keys")
 

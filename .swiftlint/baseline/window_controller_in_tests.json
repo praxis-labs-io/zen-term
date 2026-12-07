@@ -90,7 +90,7 @@
 {"file":"Tests/ZenTermTests/Features/Sidebar/SidebarSSHHostsTests.swift","text":"        let c = WindowController(","character":17},
 {"file":"Tests/ZenTermTests/Features/Sidebar/SidebarWorktreeRowTests.swift","text":"        let c = WindowController(","character":17},
 {"file":"Tests/ZenTermTests/Features/Tabs/DrawerSlideSizeSyncTests.swift","text":"        let controller = WindowController(","character":26},
-{"file":"Tests/ZenTermTests/Features/Tabs/FocusModeChordTests.swift","text":"        let c = WindowController(","character":17},
+{"file":"Tests/ZenTermTests/Features/Tabs/FocusModeActionTests.swift","text":"        let c = WindowController(","character":17},
 {"file":"Tests/ZenTermTests/Features/TerminalModes/FindFieldInteractionTests.swift","text":"        let controller = WindowController(","character":26},
 {"file":"Tests/ZenTermTests/Features/TerminalModes/ScreenAndPromptChordTests.swift","text":"        let controller = WindowController(","character":26},
 {"file":"Tests/ZenTermTests/Features/TerminalModes/ScrollModeLifecycleTests.swift","text":"        let controller = WindowController(","character":26},
