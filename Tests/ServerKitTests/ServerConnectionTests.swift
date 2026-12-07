@@ -145,7 +145,7 @@ final class ServerConnectionTests: ServerTestCase {
         do {
             _ = try await connection.setDocument(named: "zenterm-layout", json: layout, version: 0)
             XCTFail("a stale version wrote")
-        } catch ServerError.refused(let kind, _) {
+        } catch ServerError.refused(let kind, _, _) {
             XCTAssertEqual(kind, "conflict")
         }
     }

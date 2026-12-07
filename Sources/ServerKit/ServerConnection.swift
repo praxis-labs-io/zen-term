@@ -39,6 +39,7 @@ public final class ServerConnection: @unchecked Sendable {
     private var hasRestarted = false
     private var hasRestartedCore = false
     private var hasConnected = false
+    private var core: String?
 
     public convenience init(endpoint: ServerEndpoint) {
         self.init(endpoint: endpoint, generation: Self.generation)
@@ -56,6 +57,12 @@ public final class ServerConnection: @unchecked Sendable {
 
     deinit {
         close()
+    }
+
+    /// The id of the server's state store from its last hello: new when the store is wiped or turns up on another
+    /// machine. Nil before the first connect.
+    public var coreID: String? {
+        lock.withLock { core }
     }
 
     /// Says hello, starting the session's server if none runs and restarting one that is not `endpoint.executable`'s
@@ -304,8 +311,10 @@ public final class ServerConnection: @unchecked Sendable {
     }
 
     static func refusal(_ error: [String: Any]) -> ServerError {
-        let kind = (error["data"] as? [String: Any])?["kind"] as? String ?? "unknown"
-        return .refused(kind: kind, message: error["message"] as? String ?? "")
+        let data = error["data"] as? [String: Any]
+        return .refused(
+            kind: data?["kind"] as? String ?? "unknown", message: error["message"] as? String ?? "",
+            removed: data?["removed"] as? Bool ?? false)
     }
 
     private func openChannel(
@@ -385,7 +394,7 @@ public final class ServerConnection: @unchecked Sendable {
         }
     }
 
-    private func openLink() async throws -> (link: ServerLink, reached: String) {
+    private func openLink() async throws -> Opened {
         let link = ServerLink(endpoint: endpoint)
         let generation = generation
         let started = lock.withLock {
@@ -396,16 +405,20 @@ public final class ServerConnection: @unchecked Sendable {
         guard started else { throw ServerError.closed }
         let began = Date()
         let session = endpoint.session ?? "default"
-        let reached: String
+        let reached: (line: String, core: String?)
         do {
-            reached = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, Error>) in
+            reached = try await withCheckedThrowingContinuation {
+                (continuation: CheckedContinuation<(line: String, core: String?), Error>) in
                 opens.async {
                     do {
                         let hello = try link.open(generation: generation)
                         let version = hello["version"] as? String ?? "unknown"
                         let elapsed = Int(Date().timeIntervalSince(began) * 1000)
                         continuation.resume(
-                            returning: "server session \(session) reached, version \(version), in \(elapsed) ms")
+                            returning: (
+                                "server session \(session) reached, version \(version), in \(elapsed) ms",
+                                (hello["core"] as? [String: Any])?["id"] as? String
+                            ))
                     } catch {
                         continuation.resume(throwing: error)
                     }
@@ -420,15 +433,22 @@ public final class ServerConnection: @unchecked Sendable {
             throw closed ? ServerError.closed : error
         }
         lock.withLock { openings[ObjectIdentifier(link)] = nil }
-        return (link, reached)
+        return Opened(link: link, reached: reached.line, core: reached.core)
     }
 
-    private func install(_ opened: (link: ServerLink, reached: String)) throws -> ServerLink {
+    private struct Opened {
+        let link: ServerLink
+        let reached: String
+        let core: String?
+    }
+
+    private func install(_ opened: Opened) throws -> ServerLink {
         let link = opened.link
         let current: ServerLink? = try lock.withLock {
             guard !isClosed else { throw ServerError.closed }
             if let existing = self.link { return existing }
             self.link = link
+            core = opened.core
             hasConnected = true
             return nil
         }
@@ -615,9 +635,9 @@ public final class ServerConnection: @unchecked Sendable {
             guard lock.withLock({ self.link === link }) else { return }
             do {
                 try await openChannel(for: attachment, history: 0, announce: true, on: link)
-            } catch ServerError.refused("unavailable", _) {
+            } catch ServerError.refused("unavailable", _, _) {
                 Task { [weak self] in await self?.awaitRestart(attachment) }
-            } catch ServerError.refused(let kind, _) {
+            } catch ServerError.refused(let kind, _, _) {
                 await endRefused(attachment, kind)
             } catch {}
         }
@@ -632,8 +652,8 @@ public final class ServerConnection: @unchecked Sendable {
             do {
                 try await openChannel(for: attachment, history: 0, announce: true)
                 return
-            } catch ServerError.refused("unavailable", _) {
-            } catch ServerError.refused(let kind, _) {
+            } catch ServerError.refused("unavailable", _, _) {
+            } catch ServerError.refused(let kind, _, _) {
                 await endRefused(attachment, kind)
                 return
             } catch {}
