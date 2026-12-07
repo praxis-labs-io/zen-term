@@ -411,6 +411,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             }
             self?.startRecordingLayout()
+            self?.asksToEndProgramsOnOpen = false
         }
     }
 
@@ -821,14 +822,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // A served program outlives the teardown's detach, so each one is ended through the server before the reply.
     private func quitEndingPrograms(keptBy server: TerminalServer?) -> NSApplication.TerminateReply {
-        let shown = windows.flatMap(\.allTerminalSurfaces).compactMap { server?.address(of: $0) }
-        let endsEveryTerminal = ownsServerTerminals && flavorInstances?.isOnlyInstance ?? true
         tearDownAllWindows {
             Task {
-                if let server {
-                    let live = endsEveryTerminal ? try? await server.liveTerminals().map(\.address) : nil
-                    await server.end(live ?? shown, within: Self.endProgramsBudget)
-                }
+                await server?.endEveryTerminal(within: Self.endProgramsBudget)
                 self.worktreeRemovals.whenIdle { self.replyToQuit(mayEndSession: server == nil) }
             }
         }

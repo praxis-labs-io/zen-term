@@ -7,7 +7,7 @@ import Testing
 
 @MainActor
 @Suite(.enabled(if: FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path)))
-struct TerminalServerEndAddressesTests {
+struct TerminalServerEndEveryTerminalTests {
     @Test func endingAfterDetachAllEndsKeptTerminalsForGood() async throws {
         let root = try TestServerRoot()
         defer { root.end() }
@@ -20,7 +20,7 @@ struct TerminalServerEndAddressesTests {
         let server = root.terminalServer()
         server.detachAll()
 
-        await server.end([kept.address, plain.address], within: 10)
+        await server.endEveryTerminal(within: 10)
 
         let listed = try await server.relaunchTerminals()
         #expect(listed.live.isEmpty, "still running: \(listed.live.map(\.address))")
@@ -38,7 +38,7 @@ struct TerminalServerEndAddressesTests {
         defer { server.close() }
         let started = ContinuousClock.now
 
-        await server.end(["t1"], within: 0.5)
+        await server.endEveryTerminal(within: 0.5)
 
         #expect(ContinuousClock.now - started < .seconds(5))
     }

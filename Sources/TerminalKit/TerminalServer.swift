@@ -624,9 +624,9 @@ public final class TerminalServer {
         }
     }
 
-    /// Ends the programs of the terminals at `addresses` for good, kept ones included, also after `detachAll`. Returns
-    /// once the server answered for each, or after `timeout`, when some may still run.
-    public func end(_ addresses: [String], within timeout: TimeInterval) async {
+    /// Ends the program of every live terminal of this session on this machine for good, kept ones included, also
+    /// after `detachAll`. Returns once the server answered for each, or after `timeout`, when some may still run.
+    public func endEveryTerminal(within timeout: TimeInterval) async {
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             var isDone = false
             func finish() {
@@ -635,9 +635,10 @@ public final class TerminalServer {
                 done.resume()
             }
             Task {
-                _ = try? await connection.connect()
-                await withTaskGroup(of: Void.self) { group in
-                    for address in addresses { group.addTask { _ = await self.kill(address) } }
+                if let live = try? await liveTerminals() {
+                    await withTaskGroup(of: Void.self) { group in
+                        for terminal in live { group.addTask { _ = await self.kill(terminal.address) } }
+                    }
                 }
                 finish()
             }

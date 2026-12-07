@@ -4,15 +4,18 @@ import Testing
 @testable import ZenTerm
 
 @MainActor
-struct LastWindowNoticeTests {
+final class LastWindowNoticeTests {
+    private let suite = "LastWindowNoticeTests-\(UUID().uuidString)"
     private let defaults: UserDefaults
     private let notice: LastWindowNotice
 
     init() throws {
-        let suite = "LastWindowNoticeTests-\(UUID().uuidString)"
         defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
         notice = LastWindowNotice(defaults: defaults)
+    }
+
+    deinit {
+        defaults.removePersistentDomain(forName: suite)
     }
 
     private func message(_ prompt: ConfirmPrompt?) -> String? {

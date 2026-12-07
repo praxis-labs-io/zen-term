@@ -1361,10 +1361,10 @@ terminals, never the protocol.
   terminals. A server shell is not the app's child, so `ShellSessionLedger` never records it.
 - **Quit and End Programs kills every terminal, then quits.** It confirms in a window, opening
   the last layout first when none is open. Quit then detaches as usual and ends each live terminal
-  of the session through `TerminalServer.end(_:within:)`, or only the ones its windows show while
-  another instance of the flavor runs. It kills rather than stopping the server, because a kept
-  terminal the server stops restarts at its next start. The next launch closes the killed panes,
-  except a workspace tab's main pane, which reruns its command.
+  of the session through `TerminalServer.endEveryTerminal(within:)`, another instance's included.
+  It kills rather than stopping the server, because a kept terminal the server stops restarts at
+  its next start. The next launch closes the killed panes, except a workspace tab's main pane,
+  which reruns its command.
 - **The app outlives its last window.** With no window open, `MenuBarPresence` shows a status
   item with Open ZenTerm, Quit ZenTerm and Quit and End Programs and sets the activation policy to `.accessory`, so the
   Dock icon goes; a window opening removes the item and sets `.regular`. The control and nav
