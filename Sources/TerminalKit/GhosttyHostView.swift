@@ -607,7 +607,6 @@ final class GhosttyHostView: NSView {
         NSCursor.setHiddenUntilMouseMoves(!visible)
     }
 
-    // macOS 14 floor rules out `NSView.pointerStyle`; shapes with no classic cursor fall back to `.arrow`.
     static func nsCursor(for shape: ghostty_action_mouse_shape_e) -> NSCursor {
         switch shape {
         case GHOSTTY_MOUSE_SHAPE_TEXT: return .iBeam

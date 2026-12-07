@@ -15,7 +15,7 @@ Download `ZenTerm-<version>-arm64.dmg` from the
 **ZenTerm** onto **Applications**. The app is signed and notarized, so macOS opens
 it without an "unidentified developer" warning.
 
-Apple Silicon, macOS 14 or later. There is no Intel build.
+Apple Silicon, macOS 15 or later. There is no Intel build.
 
 ZenTerm expects [JetBrains Mono Nerd Font](https://www.nerdfonts.com/font-downloads),
 which macOS does not ship:

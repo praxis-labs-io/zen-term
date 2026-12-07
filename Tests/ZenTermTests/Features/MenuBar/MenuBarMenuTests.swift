@@ -25,8 +25,8 @@ struct MenuBarMenuTests {
         #expect(menu.menu.items[5].submenu?.items.map { $0.badge?.stringValue } == ["2 tabs", "1 tab"])
         #expect(menu.menu.items.allSatisfy { $0.keyEquivalent.isEmpty })
         #expect(quit(in: menu)?.action == #selector(NSApplication.terminate(_:)))
-        #expect(detail(of: menu.menu.items[1]) == "Zen Term · Waiting for your approval.")
-        #expect(detail(of: quit(in: menu)) == MenuBarMenu.quitSubtitle)
+        #expect(menu.menu.items[1].subtitle == "Zen Term · Waiting for your approval.")
+        #expect(quit(in: menu)?.subtitle == MenuBarMenu.quitSubtitle)
     }
 
     @Test func withNoAgentTheMenuStartsAtWorkspaces() {
@@ -46,7 +46,7 @@ struct MenuBarMenuTests {
                 "Quit and End Programs",
             ])
         #expect(menu.menu.items[0].isEnabled == false)
-        #expect(detail(of: quit(in: menu)) == nil)
+        #expect(quit(in: menu)?.subtitle == nil)
     }
 
     @Test func beforeTheFirstReadTheMenuClaimsNothing() {
@@ -91,7 +91,7 @@ struct MenuBarMenuTests {
         #expect(menu.menu.items.map(\.title).prefix(3) == ["Working", "claude", "claude"])
         #expect(menu.menu.items[1].isEnabled == false)
         #expect(menu.menu.items[2].isEnabled)
-        #expect(detail(of: menu.menu.items[2]) == "Zen Term · Waiting for your answer.")
+        #expect(menu.menu.items[2].subtitle == "Zen Term · Waiting for your answer.")
 
         let chosen = menu.menu.items[2]
         menu.menuDidClose(menu.menu)
@@ -107,7 +107,7 @@ struct MenuBarMenuTests {
 
         menu.show(.nothingRunning)
 
-        #expect(detail(of: quit(in: menu)) == nil)
+        #expect(quit(in: menu)?.subtitle == nil)
     }
 
     private func running(reports: [MenuBarContents.Report]) -> MenuBarContents {
@@ -122,11 +122,6 @@ struct MenuBarMenuTests {
 
     private func quit(in menu: MenuBarMenu) -> NSMenuItem? {
         menu.menu.item(withTitle: "Quit ZenTerm")
-    }
-
-    private func detail(of item: NSMenuItem?) -> String? {
-        if #available(macOS 14.4, *) { return item?.subtitle }
-        return item?.toolTip
     }
 
     private func workspace(_ key: UUID, named name: String) -> LayoutDocument.Workspace {
