@@ -50,6 +50,7 @@ if ((stalled)); then
     [[ "$command" == *xctest* || "$command" == *swiftpm-testing-helper* ]] || continue
     sample "$pid" 10 -file "$out/$pid.sample.txt" >/dev/null 2>&1
     echo "Sampled $pid: $command"
+    echo "It holds $(swift bin/lib/server-windows.swift "$pid" 2>&1)"
     echo "Its main thread's last call path, full sample in the test-log artifact:"
     awk '/^Call graph:/ { graph = 1; next } graph && /^$/ { exit } graph' "$out/$pid.sample.txt" |
       awk '/^    [0-9]+ Thread_/ { thread++ } thread == 1' | tail -30 | sed -E 's/^[ +!:|]+//'
