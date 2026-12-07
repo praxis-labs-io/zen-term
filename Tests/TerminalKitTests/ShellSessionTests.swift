@@ -101,12 +101,13 @@ extension ShellSessionTests {
     func test_drainRunsItsCompletionExactlyOnceWhenNothingIsPending() {
         var calls = 0
         let done = expectation(description: "drained")
-        ShellSessionReaper.shared.drain(timeout: 0.2) {
+        ShellSessionReaper.shared.drain(timeout: 0.05) {
             calls += 1
             if calls == 1 { done.fulfill() }
         }
-        wait(for: [done], timeout: 2.0)
-        Thread.sleep(forTimeInterval: 0.5)
+        let pastTheTimeout = expectation(description: "main ran past the drain's timeout")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { pastTheTimeout.fulfill() }
+        wait(for: [done, pastTheTimeout], timeout: 2.0)
         XCTAssertEqual(calls, 1, "drain must reply exactly once")
     }
 }

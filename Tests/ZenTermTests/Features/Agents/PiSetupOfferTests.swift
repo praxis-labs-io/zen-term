@@ -76,6 +76,12 @@ final class PiSetupOfferTests: WindowTestCase {
         }
     }
 
+    private func waitForTheSetupCheck() {
+        var checked = false
+        DispatchQueue.main.async { PiCodeSetup.refresh { _ in checked = true } }
+        waitUntil(checked, "a setup check queued after the one Pi starting asked for")
+    }
+
     private func descendants(of view: NSView) -> [NSView] {
         view.subviews + view.subviews.flatMap { descendants(of: $0) }
     }
@@ -116,7 +122,7 @@ final class PiSetupOfferTests: WindowTestCase {
         let surface = try surface(in: controller)
 
         surface.delegate?.surface(surface, didPostNotification: TerminalNotification(title: "Copilot", body: "Done"))
-        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        waitForTheSetupCheck()
 
         XCTAssertNil(toast(titled: Self.offerTitle, in: controller))
     }
@@ -125,7 +131,7 @@ final class PiSetupOfferTests: WindowTestCase {
         let controller = makeWindow(offer: PiSetupOffer(defaults: defaults))
 
         try start("claude", in: controller)
-        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        waitForTheSetupCheck()
 
         XCTAssertNil(toast(titled: Self.offerTitle, in: controller))
     }

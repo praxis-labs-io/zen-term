@@ -49,6 +49,14 @@ public enum UnixSocket {
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
     }
 
+    /// Sets `option`, `SO_RCVTIMEO` or `SO_SNDTIMEO`, on `fd` to `seconds`, kept to the microsecond. Zero means none.
+    public static func setTimeout(_ option: Int32, to seconds: TimeInterval, on fd: Int32) {
+        let whole = seconds.rounded(.down)
+        var timeout = timeval(
+            tv_sec: time_t(whole), tv_usec: suseconds_t(((seconds - whole) * 1_000_000).rounded(.down)))
+        setsockopt(fd, SOL_SOCKET, option, &timeout, socklen_t(MemoryLayout<timeval>.size))
+    }
+
     /// Writes all of `data`. False when the peer is gone or the write fails.
     public static func writeAll(_ data: Data, to fd: Int32) -> Bool {
         data.withUnsafeBytes { buffer in
