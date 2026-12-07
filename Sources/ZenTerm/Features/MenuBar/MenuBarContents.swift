@@ -24,13 +24,15 @@ struct MenuBarContents: Equatable {
             }
         }
 
-        // An agent that failed has stopped and needs you as much as one asking, as the sidebar reads it.
-        init?(_ state: TerminalProgramStatus.State) {
-            switch state {
+        // An agent that failed has stopped and needs you as much as one asking, as the sidebar reads it. A turn that
+        // ended since the last window closed went unseen, which is what the sidebar's Done means.
+        init?(_ record: TerminalStatusRecord, turnAtClose: UInt64?) {
+            switch record.status?.state {
             case .blocked, .failed: self = .waiting
             case .working: self = .working
             case .done: self = .done
-            case .idle: return nil
+            case .idle where record.turn > (turnAtClose ?? 0): self = .done
+            case .idle, nil: return nil
             }
         }
     }
@@ -38,6 +40,7 @@ struct MenuBarContents: Equatable {
     struct Report: Equatable {
         let address: String
         let status: TerminalProgramStatus
+        let group: Group
         let since: Date
     }
 
@@ -78,9 +81,8 @@ struct MenuBarContents: Equatable {
                 pane: terminals.lazy.compactMap(Self.pane).first)
         }
         agents = reports.compactMap { report -> (Agent, Date)? in
-            guard let terminal = liveByAddress[report.address], let group = Group(report.status.state) else {
-                return nil
-            }
+            guard let terminal = liveByAddress[report.address] else { return nil }
+            let group = report.group
             let place =
                 terminal.labels[ServerLabel.workspace].flatMap { titles[$0] }
                 ?? PathDisplay.folderName(URL(fileURLWithPath: terminal.cwd)) ?? terminal.cwd

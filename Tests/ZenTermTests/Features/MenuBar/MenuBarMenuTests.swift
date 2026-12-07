@@ -54,6 +54,7 @@ struct MenuBarMenuTests {
     }
 
     @Test func choosingEachRowReachesItsTarget() throws {
+        _ = NSApplication.shared
         var chosen: [MenuBarTarget] = []
         let menu = MenuBarMenu(choose: { chosen.append($0) }, refresh: {})
         menu.show(running(reports: [report("t2", .working)]))
@@ -124,8 +125,9 @@ struct MenuBarMenuTests {
     private func report(_ address: String, _ state: TerminalProgramStatus.State, at second: TimeInterval = 1)
         -> MenuBarContents.Report
     {
-        MenuBarContents.Report(
-            address: address, status: TerminalProgramStatus(state: state, app: "claude"),
-            since: Date(timeIntervalSince1970: second))
+        let status = TerminalProgramStatus(state: state, app: "claude")
+        let group = MenuBarContents.Group(TerminalStatusRecord(status: status, turn: 0), turnAtClose: nil)
+        return MenuBarContents.Report(
+            address: address, status: status, group: group ?? .working, since: Date(timeIntervalSince1970: second))
     }
 }

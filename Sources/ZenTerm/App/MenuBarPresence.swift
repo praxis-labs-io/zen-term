@@ -32,6 +32,7 @@ final class MenuBarPresence: NSObject {
 
     // Reads answer out of order, so only the latest one reaches the menu.
     func refresh() {
+        guard isShown else { return }
         reads += 1
         let read = reads
         Task { [weak self, load] in

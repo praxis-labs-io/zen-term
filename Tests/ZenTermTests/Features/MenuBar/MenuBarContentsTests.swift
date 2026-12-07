@@ -21,11 +21,11 @@ struct MenuBarContentsTests {
         #expect(contents.agents.map(\.group) == [.waiting, .waiting, .working, .working, .done])
     }
 
-    @Test func anIdleAgentAndOneWhoseTerminalEndedAreLeftOut() {
+    @Test func anAgentWhoseTerminalEndedIsLeftOut() {
         let contents = MenuBarContents(
             layout: [workspace(zenTerm, named: "Zen Term")],
             live: [terminal("t1", in: zenTerm, tab: "a", pane: 1)],
-            reports: [report("t1", .idle, at: 1), report("t9", .working, at: 2)])
+            reports: [report("t9", .working, at: 2)])
 
         #expect(contents.agents.isEmpty)
     }
@@ -55,7 +55,7 @@ struct MenuBarContentsTests {
             reports: [
                 MenuBarContents.Report(
                     address: "t1", status: TerminalProgramStatus(state: .working, app: "claude-code"),
-                    since: Date(timeIntervalSince1970: 1))
+                    group: .working, since: Date(timeIntervalSince1970: 1))
             ])
 
         #expect(contents.agents.first?.name == "claude")
@@ -112,10 +112,12 @@ struct MenuBarContentsTests {
             labels: [ServerLabel.workspace: workspace.uuidString, ServerLabel.tab: tab, ServerLabel.pane: "\(pane)"])
     }
 
-    private func report(_ address: String, _ state: TerminalProgramStatus.State, at second: TimeInterval)
+    private func report(_ address: String, _ state: TerminalProgramStatus.State, at second: TimeInterval = 1)
         -> MenuBarContents.Report
     {
-        MenuBarContents.Report(
-            address: address, status: TerminalProgramStatus(state: state), since: Date(timeIntervalSince1970: second))
+        let status = TerminalProgramStatus(state: state, app: nil)
+        let group = MenuBarContents.Group(TerminalStatusRecord(status: status, turn: 0), turnAtClose: nil)
+        return MenuBarContents.Report(
+            address: address, status: status, group: group ?? .working, since: Date(timeIntervalSince1970: second))
     }
 }

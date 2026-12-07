@@ -1368,8 +1368,10 @@ terminals, never the protocol.
 - **The status item's menu reads the server, never a window.** Every per-window agent store
   goes with the last window, so `MenuBarContents` joins the server's live terminals, by their
   `zen.workspace`, `zen.tab` and `zen.pane` labels, with the workspaces the last window held as
-  it closed, which name them. Only an agent that reports OSC 7501 has a state there. `MenuBarMenu`
-  reads again each time it opens and rebuilds; while open it updates each agent row in place and
+  it closed, which name them, and reads each agent's state from `ServerAgents`. Only an agent that
+  reports OSC 7501 has a state there. A turn that ended after the last window closed went unseen,
+  so an idle agent whose turn counter rose since then reads Done. `MenuBarMenu`
+  reads again when it opens and on each status change, and rebuilds while closed; while open it updates each agent row in place and
   disables one whose terminal ended, so no row moves under the pointer. A row reopens the layout,
   then focuses its pane or activates its workspace by that token.
 - **A pane tells its terminal how it looks.** `ServerTerminalLink` sends the theme's

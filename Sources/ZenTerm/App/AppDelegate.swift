@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             terminalServer?.onProgramStatusesChanged = { [weak self] in
                 guard let self, let server = self.terminalServer else { return }
                 self.serverAgents.update(server.programStatuses)
+                self.menuBar?.refresh()
             }
         }
     }
@@ -52,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuBar: MenuBarPresence?
     // The last window's workspaces as it closed, which name the menu bar's rows while no window is open.
     private var windowlessLayout: [LayoutDocument.Workspace] = []
+    private var menuBarAgentAges = MenuBarAgentAges()
     private var updateController: UpdateController?
     #if DEBUG
         private var updateSimulator: UpdateSimulator?
@@ -747,6 +749,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         lastWindowRecorder = layoutRecorder
         layoutRecorder = nil
         windowlessLayout = wc.layout(address: { server.address(of: $0) })
+        menuBarAgentAges.lastWindowClosed(serverAgents.records)
         server.detach(wc.allTerminalSurfaces)
     }
 
@@ -754,7 +757,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func menuBarContents() async -> MenuBarContents? {
         guard let server = terminalServer, ownsServerTerminals else { return .nothingRunning }
         guard let live = try? await server.liveTerminals() else { return nil }
-        return MenuBarContents(layout: windowlessLayout, live: live, reports: [])
+        let reports = menuBarAgentAges.reports(serverAgents.records, now: Date())
+        return MenuBarContents(layout: windowlessLayout, live: live, reports: reports)
     }
 
     private func reveal(_ target: MenuBarTarget) {
