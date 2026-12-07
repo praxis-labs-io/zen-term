@@ -318,7 +318,7 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
         let deadline = ProcessInfo.processInfo.systemUptime + timeout
         while ProcessInfo.processInfo.systemUptime < deadline {
             if done() { return ProcessInfo.processInfo.systemUptime }
-            try? await Task.sleep(for: .seconds(interval), tolerance: .zero)
+            do { try await Task.sleep(for: .seconds(interval), tolerance: .zero) } catch { break }
         }
         return done() ? ProcessInfo.processInfo.systemUptime : nil
     }
