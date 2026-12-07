@@ -172,7 +172,8 @@
 
 # Keep programs running when ZenTerm quits or crashes. On = shells, workspace
 # programs, drawers and Scratch run in ZenTerm Server, which ZenTerm starts at
-# launch. Closing a pane, tab or workspace still ends its programs. SSH host
+# launch. Closing a pane, tab or workspace still ends its programs, and Quit
+# and End Programs in the ZenTerm menu ends them all. SSH host
 # panes and tool floats run directly either way, so quit asks only when one of
 # them is open. On also reopens your windows, workspaces, tabs, panes, drawers
 # and float panes at launch. A pane whose program still runs shows it again.

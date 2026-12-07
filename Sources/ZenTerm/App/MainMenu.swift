@@ -28,6 +28,10 @@ enum MainMenu {
             withTitle: "Quit ZenTerm",
             action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: "q")
+        appMenu.addItem(
+            withTitle: "Quit and End Programs",
+            action: #selector(AppDelegate.quitAndEndPrograms(_:)),
+            keyEquivalent: "")
 
         let editItem = NSMenuItem()
         main.addItem(editItem)

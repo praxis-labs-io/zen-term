@@ -647,6 +647,31 @@ public final class TerminalServer {
         }
     }
 
+    /// Ends the program of every live terminal of this session on this machine for good, kept ones included, also
+    /// after `detachAll`. Returns once the server answered for each, or after `timeout`, when some may still run.
+    public func endEveryTerminal(within timeout: TimeInterval) async {
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            var isDone = false
+            func finish() {
+                guard !isDone else { return }
+                isDone = true
+                done.resume()
+            }
+            Task {
+                if let live = try? await liveTerminals() {
+                    await withTaskGroup(of: Void.self) { group in
+                        for terminal in live { group.addTask { _ = await self.kill(terminal.address) } }
+                    }
+                }
+                finish()
+            }
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                finish()
+            }
+        }
+    }
+
     // False when the server never answered, so the program may still run.
     private func kill(_ address: String) async -> Bool {
         var delays = Self.killRetryDelays[...]

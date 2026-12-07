@@ -51,13 +51,38 @@ struct WindowlessAppTests {
         var opened = 0
         let presence = MenuBarPresence { opened += 1 }
         let menu = presence.menu()
-        #expect(menu.items.map(\.title) == ["Open ZenTerm", "", "Quit ZenTerm"])
+        #expect(menu.items.map(\.title) == ["Open ZenTerm", "", "Quit ZenTerm", "Quit and End Programs"])
 
         menu.performActionForItem(at: 0)
 
         #expect(opened == 1)
         #expect(menu.items[2].action == #selector(NSApplication.terminate(_:)))
         #expect(menu.items[2].keyEquivalent == "q")
+        #expect(menu.items[3].action == #selector(AppDelegate.quitAndEndPrograms(_:)))
+        #expect(menu.items[3].target == nil, "the item reaches the app delegate through the responder chain")
+        withExtendedLifetime(presence) {}
+    }
+
+    @Test func quitAndEndProgramsInBothMenusReachesTheAppDelegate() throws {
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        let savedDelegate = app.delegate
+        let savedMenu = app.mainMenu
+        defer {
+            app.delegate = savedDelegate
+            app.mainMenu = savedMenu
+        }
+        app.delegate = delegate
+        MainMenu.install()
+        let presence = MenuBarPresence {}
+        let appMenuItem = try #require(
+            app.mainMenu?.items.first?.submenu?.items.first { $0.title == "Quit and End Programs" })
+        let menuBarItem = try #require(presence.menu().items.first { $0.title == "Quit and End Programs" })
+
+        for item in [appMenuItem, menuBarItem] {
+            let action = try #require(item.action)
+            #expect(app.target(forAction: action, to: item.target, from: item) as AnyObject? === delegate)
+        }
         withExtendedLifetime(presence) {}
     }
 
