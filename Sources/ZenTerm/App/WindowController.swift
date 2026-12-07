@@ -4033,6 +4033,7 @@ final class WindowController: NSObject, KeyTarget {
         c.onFocusChanged = { [weak self, weak c] in
             guard let self, c === self.activeController else { return }
             self.cancelConfirm(navigating: true)
+            self.confirmCard?.focusInitialResponder()
             self.endModes()
             self.answerFocusedAgent()
             self.syncWindowFocus()
@@ -5106,6 +5107,8 @@ final class WindowController: NSObject, KeyTarget {
     func focus(_ surface: SurfaceID, in tab: TabID) {
         reveal(tab)
         if let c = controller(tab), c.isFloatPane(surface), let view = c.surface(surface) {
+            cancelConfirm(navigating: true)
+            guard confirmCard == nil else { return }
             return floats.showPane(view, id: surface, tab: tab)
         }
         if floats.isOpen { closeFloatForTabChange() }

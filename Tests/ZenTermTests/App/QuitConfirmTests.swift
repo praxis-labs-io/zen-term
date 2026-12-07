@@ -145,19 +145,27 @@ final class QuitConfirmTests: WindowTestCase {
             control.respond(to: ControlRequest(id: 1, cmd: cmd, args: args, caller: nil)) { reply = $0 }
             return try XCTUnwrap(reply, "\(cmd.rawValue) never answered").get()
         }
+        func confirmHoldsKeyboard() -> Bool {
+            guard let responder = c.window.firstResponder as? NSView else { return false }
+            return sequence(first: responder, next: \.superview).contains { $0 is ConfirmCard }
+        }
         let firstAddress = ControlAddress.tab(window: c.windowID, tab: first.raw)
 
         let opened = try XCTUnwrap(try send(.tabNew, ControlArgs(focus: true)) as? TabResult)
         _ = try send(.tabSelect, ControlArgs(tab: firstAddress))
         _ = try send(.tabSelect, ControlArgs(tab: opened.tab))
         _ = try send(.tabClose, ControlArgs(tab: opened.tab, force: true))
+        let lead = try XCTUnwrap(busy.lastConfig?.environment["ZEN_PANE"].flatMap(Int.init))
+        _ = try send(.paneSplit, ControlArgs(pane: .token(lead), dir: .right))
+        _ = try send(.paneFocus, ControlArgs(pane: .token(lead)))
+        let float = try XCTUnwrap(c.openFloatPane(in: first, running: nil, cwd: nil))
+        _ = try send(.paneFocus, ControlArgs(pane: .token(float)))
+        XCTAssertTrue(confirmHoldsKeyboard(), "a pane or float an agent focuses opens behind the confirm")
         _ = try send(.workspaceNew, ControlArgs(focus: true))
 
         XCTAssertTrue(c.isConfirmOpen, "nobody answered the quit confirm")
         XCTAssertTrue(texts(in: c).contains("Quit ZenTerm"))
-        XCTAssertFalse(
-            spawned.contains { c.window.firstResponder === $0.view },
-            "the confirm keeps the keyboard, so Esc answers it")
+        XCTAssertTrue(confirmHoldsKeyboard(), "the confirm keeps the keyboard, so Esc answers it")
         XCTAssertFalse(busy.terminated, "nothing quit yet")
         try press(button: "Quit", in: c)
         XCTAssertTrue(spawned.allSatisfy { $0.terminated }, "Quit still tears every shell down")
