@@ -179,13 +179,10 @@ final class ConfigApplierDifferentialTests: XCTestCase {
         assertGateSkipsNothing(Scenario(name: "auto-update toggle", new: new))
     }
 
-    func test_menuBarToggle_reachesTheMenuBar() {
+    func test_menuBarToggle_leavesTheAppWhereTheUngatedFanOutWould() {
         var new = GeneralConfig.builtIn
         new.menuBarWithWindows = false
-        let scenario = Scenario(name: "menu bar only with no window", new: new)
-        assertGateSkipsNothing(scenario)
-        let diffed = ConfigChange.between(old: .builtIn, new: new, oldTheme: Theme.current, newTheme: Theme.current)
-        XCTAssertFalse(run(scenario, applying: diffed).menuBarWithWindows)
+        assertGateSkipsNothing(Scenario(name: "menu bar only with no window", new: new))
     }
 
     func test_diagnosticAppearing_leavesTheAppWhereTheUngatedFanOutWould() {

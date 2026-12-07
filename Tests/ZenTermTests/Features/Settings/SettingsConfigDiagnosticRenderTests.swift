@@ -114,7 +114,7 @@ final class SettingsConfigDiagnosticRenderTests: WindowTestCase {
 
     func test_landing_mapsEachScopeToItsSection() {
         func landing(_ scope: ConfigDiagnostic.Scope) -> String? {
-            WindowController.settingsLandingNavTitleForTesting(for: scope)
+            SettingsLanding(scope).navTitle
         }
         XCTAssertEqual(landing(.setting(key: "font-size")), "Terminal")
         XCTAssertEqual(landing(.setting(key: "cursor-style")), "Terminal")
@@ -122,6 +122,7 @@ final class SettingsConfigDiagnosticRenderTests: WindowTestCase {
         XCTAssertEqual(landing(.setting(key: "reduce-motion")), "Appearance")
         XCTAssertEqual(landing(.setting(key: "backdrop-alpha")), "Appearance")
         XCTAssertEqual(landing(.setting(key: "agent-notifications")), "General")
+        XCTAssertEqual(landing(.setting(key: "menu-bar-with-windows")), "General")
         XCTAssertEqual(landing(.setting(key: "ssh-host")), "Remote Hosts")
         XCTAssertEqual(landing(.keybind(.splitVertical)), "Shortcuts")
         XCTAssertEqual(landing(.keybindLine), "Shortcuts")
