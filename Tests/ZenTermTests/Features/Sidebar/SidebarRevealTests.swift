@@ -99,6 +99,11 @@ final class SidebarRevealTests: WindowTestCase {
         XCTAssertFalse(sidebar.isRevealed)
     }
 
+    func test_theWindowsToggle_takesAClickAtItsCenter_throughTheWorkspaceName() throws {
+        let controller = try makeCollapsedController()
+        XCTAssertTrue(try takesAClickAtItsCenter(controller.sidebarForTesting.windowToggleForTesting))
+    }
+
     func test_pickingAWorkspaceFromTheCard_switchesToIt_andPutsTheCardAway() throws {
         let controller = try makeCollapsedController()
         let sidebar = controller.sidebarForTesting

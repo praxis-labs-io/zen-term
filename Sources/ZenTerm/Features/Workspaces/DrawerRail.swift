@@ -13,7 +13,6 @@ final class DrawerRail: ControlView, ThemeReapplying {
     private let tooltip: TooltipHost
 
     var tooltipLabelForTesting: String { tooltip.label }
-    var borderStrokeForTesting: CGColor? { border.strokeColor }
 
     init(region: Workspace.Region) {
         self.region = region

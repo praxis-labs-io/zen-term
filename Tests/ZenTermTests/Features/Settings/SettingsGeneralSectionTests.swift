@@ -125,6 +125,13 @@ final class SettingsGeneralSectionTests: WindowTestCase {
         XCTAssertTrue(configText().contains("agent-notifications = false"), "got: \(configText())")
         XCTAssertTrue(configText().contains("keep-awake-display = true"), "got: \(configText())")
         XCTAssertTrue(configText().contains("automatic-update-checks = false"), "got: \(configText())")
+        XCTAssertFalse(GeneralConfig.current.agentNotifications)
+        XCTAssertTrue(GeneralConfig.current.keepAwakeDisplay)
+        XCTAssertFalse(GeneralConfig.current.automaticUpdateChecks)
+
+        flip(toggle(.updates))
+
+        XCTAssertTrue(configText().contains("automatic-update-checks = true"), "got: \(configText())")
     }
 
     func test_batteryStop_offersFourStops_andWritesEach() {

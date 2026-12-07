@@ -456,6 +456,16 @@ final class ToolFloatFormOverlayTests: WindowTestCase {
         return label
     }
 
+    func test_commandReturn_underTheDeleteCard_doesNotSave() throws {
+        let (overlay, _, sink) = mount(editing: existingFloat(title: "dev"), withDelete: true)
+        try XCTUnwrap(button(in: overlay, title: "Delete")).onTap()
+
+        _ = overlay.performKeyEquivalent(with: try commandReturnKey())
+
+        XCTAssertEqual(sink.submitted, [])
+        XCTAssertEqual(sink.deleted, 0)
+    }
+
     func test_aFailedSave_showsAMessageInTheForm_keepsItOpen_andClearsOnEdit() throws {
         let message = "Couldn't save dev to ZenTerm's config: the file is on a volume that is read-only right now"
         let (overlay, capturer, sink) = mount()
