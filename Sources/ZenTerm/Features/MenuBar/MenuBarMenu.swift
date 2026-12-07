@@ -34,10 +34,14 @@ final class MenuBarMenu: NSObject, NSMenuDelegate {
         refresh()
     }
 
+    // AppKit sends the chosen row's action after this returns, so the rows it holds stay until then.
     func menuDidClose(_ menu: NSMenu) {
         guard menu === self.menu else { return }
         isOpen = false
-        rebuild()
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.isOpen else { return }
+            self.rebuild()
+        }
     }
 
     private func rebuild() {

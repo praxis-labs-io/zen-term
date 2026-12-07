@@ -5,7 +5,8 @@ import AppKit
 final class MenuBarPresence: NSObject {
     private var item: NSStatusItem?
     private let load: () async -> MenuBarContents?
-    private var reads = 0
+    private var isReading = false
+    private var readsAgain = false
     private(set) lazy var menu = MenuBarMenu(choose: choose, refresh: { [weak self] in self?.refresh() })
     private let choose: (MenuBarTarget) -> Void
 
@@ -30,15 +31,23 @@ final class MenuBarPresence: NSObject {
         refresh()
     }
 
-    // Reads answer out of order, so only the latest one reaches the menu.
+    // One read at a time: a change during a read asks for one more after it, never one per change.
     func refresh() {
         guard isShown else { return }
-        reads += 1
-        let read = reads
+        guard !isReading else {
+            readsAgain = true
+            return
+        }
+        isReading = true
         Task { [weak self, load] in
             let contents = await load()
-            guard let self, let contents, read == self.reads, self.isShown else { return }
-            self.menu.show(contents)
+            guard let self else { return }
+            self.isReading = false
+            if let contents, self.isShown { self.menu.show(contents) }
+            if self.readsAgain {
+                self.readsAgain = false
+                self.refresh()
+            }
         }
     }
 

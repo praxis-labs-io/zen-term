@@ -24,8 +24,7 @@ struct MenuBarContents: Equatable {
             }
         }
 
-        // An agent that failed has stopped and needs you as much as one asking, as the sidebar reads it. A turn that
-        // ended since the last window closed went unseen, which is what the sidebar's Done means.
+        // As the sidebar reads them: a failed agent waits like an asking one, and a turn no one saw end is Done.
         init?(_ record: TerminalStatusRecord, turnAtClose: UInt64?) {
             switch record.status?.state {
             case .blocked, .failed: self = .waiting

@@ -414,7 +414,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     if !restore.windows.isEmpty { self.closeFreshLaunchWindowIfUntouched() }
                 }
                 if inTime { self.launchWindowsOpened() }
-                if attempt == 0 { restored() }
+                if case .loaded = outcome { restored() }
                 guard case .failed = outcome, !retryDelays.isEmpty else { break }
                 let delay = retryDelays[min(attempt, retryDelays.count - 1)]
                 attempt += 1

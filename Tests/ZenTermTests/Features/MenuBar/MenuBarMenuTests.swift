@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import TerminalKit
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
@@ -78,7 +79,7 @@ struct MenuBarMenuTests {
         #expect(refreshed == 1)
     }
 
-    @Test func whileOpenAnAgentRowUpdatesWhereItStandsAndAnEndedOneDisables() {
+    @Test func whileOpenAnAgentRowUpdatesWhereItStandsAndAnEndedOneDisables() async {
         let menu = MenuBarMenu(choose: { _ in }, refresh: {})
         menu.show(running(reports: [report("t1", .working, at: 1), report("t2", .working, at: 2)]))
         menu.menuWillOpen(menu.menu)
@@ -90,9 +91,11 @@ struct MenuBarMenuTests {
         #expect(menu.menu.items[2].isEnabled)
         #expect(detail(of: menu.menu.items[2]) == "Zen Term · Waiting for your answer.")
 
+        let chosen = menu.menu.items[2]
         menu.menuDidClose(menu.menu)
 
-        #expect(menu.menu.items.map(\.title).prefix(2) == ["Waiting", "claude"])
+        #expect(menu.menu.items[2] === chosen, "the chosen row left the menu before AppKit sent its action")
+        await waitUntil("the closed menu rebuilds") { menu.menu.items.first?.title == "Waiting" }
     }
 
     private func running(reports: [MenuBarContents.Report]) -> MenuBarContents {
