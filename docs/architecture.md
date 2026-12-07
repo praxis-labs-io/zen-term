@@ -1363,7 +1363,8 @@ terminals, never the protocol.
   the last layout first when none is open. Quit then detaches as usual and ends each live terminal
   of the session through `TerminalServer.end(_:within:)`, or only the ones its windows show while
   another instance of the flavor runs. It kills rather than stopping the server, because a kept
-  terminal the server stops restarts at its next start. The next launch closes the killed panes.
+  terminal the server stops restarts at its next start. The next launch closes the killed panes,
+  except a workspace tab's main pane, which reruns its command.
 - **The app outlives its last window.** With no window open, `MenuBarPresence` shows a status
   item with Open ZenTerm, Quit ZenTerm and Quit and End Programs and sets the activation policy to `.accessory`, so the
   Dock icon goes; a window opening removes the item and sets `.regular`. The control and nav

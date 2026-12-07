@@ -83,7 +83,7 @@ enum CloseWarning {
         title: "Quit and End Programs",
         body: .message(
             "Quitting will end every program ZenTerm runs, in open windows and in the background. "
-                + "The next launch starts fresh shells."),
+                + "The next launch opens a new window. Workspace tabs reopen and run their commands again."),
         confirmLabel: "Quit and End Programs")
 
     static func closeKeepingServerPanes(pointsToMenuBar: Bool) -> ConfirmPrompt {
