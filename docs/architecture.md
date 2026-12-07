@@ -1372,8 +1372,9 @@ terminals, never the protocol.
   reports OSC 7501 has a state there. A turn that ended after the last window closed went unseen,
   so an idle agent whose turn counter rose since then reads Done. `MenuBarMenu`
   reads again when it opens and on each status change, and rebuilds while closed; while open it updates each agent row in place and
-  disables one whose terminal ended, so no row moves under the pointer. A row reopens the layout,
-  then focuses its pane or activates its workspace by that token.
+  disables one whose terminal ended, so no row moves under the pointer. An agent row lands on its
+  pane by terminal address, as its notification does. A workspace row reopens the layout, then
+  activates the workspace holding its `zen.pane` token.
 - **A pane tells its terminal how it looks.** `ServerTerminalLink` sends the theme's
   background, foreground, cursor and 16 ANSI colors and the cell size as `FACTS` on attach and
   on each change, focus as `FOCUS`, and query replies as `AUTOMATIC_INPUT`, so the server
@@ -1393,6 +1394,13 @@ terminals, never the protocol.
   their one reader, so they outlast the last window's close. Only a program that reports 7501
   is there: Codex and the screen-reading fallbacks need a pane. `ServerAgents.waiting` reads
   a report as the sidebar does, so `error` waits as `blocked` does.
+- **A windowless agent that waits marks the status item and banners.** While any agent in
+  `ServerAgents.waiting` waits, `MenuBarPresence` draws its template mark with a dot cut into
+  the top-left corner, and the resting mark once none waits. `WindowlessAsks` banners an agent
+  that starts waiting while no window is open, keyed by its terminal address, and clears the
+  banner when the agent stops waiting. A wait that began with a window open had that window's
+  banner, so closing the window posts nothing. A click reopens the last layout and focuses the
+  pane whose surface the server binds to that address, once the reattach lands.
 - **The layout lives in the server's `zenterm` document.** `LayoutDocument` holds every
   window's workspaces in order, each with its tabs by key, pane tree, drawers and pane floats,
   and each pane's folder, terminal address, token, and the name, parent and outlive-parent

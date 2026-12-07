@@ -3736,7 +3736,7 @@ final class WindowController: NSObject, KeyTarget {
 
     func clearActiveTabNotification() {
         guard let id = activeWorkspace?.activeID else { return }
-        AgentNotifier.shared.clear(windowID: windowID, tabID: id)
+        AgentNotifier.shared.clear(.tab(windowID: windowID, tabID: id))
     }
 
     func presentQuitConfirm(_ prompt: ConfirmPrompt, onQuit: @escaping () -> Void, onCancel: @escaping () -> Void) {
@@ -4204,7 +4204,7 @@ final class WindowController: NSObject, KeyTarget {
                 appActive: NSApp.isActive, enabled: GeneralConfig.current.agentNotifications)
         else { return }
         AgentNotifier.shared.notify(
-            windowID: windowID, tabID: id, title: address.title() + (address.titleTail ?? ""), body: message)
+            .tab(windowID: windowID, tabID: id), title: address.title() + (address.titleTail ?? ""), body: message)
     }
 
     private func isFloatShown(_ spec: ToolFloat, _ surface: SurfaceID?) -> Bool {
@@ -5084,6 +5084,16 @@ final class WindowController: NSObject, KeyTarget {
         jumpToAgent(surface)
     }
 
+    func reveal(surfaceWhere matches: (TerminalSurface) -> Bool) -> Bool {
+        if let place = pane(where: { matches($0.surface) }) {
+            focus(place.pane.surfaceID, in: place.tab)
+            return true
+        }
+        let float = floats.allSurfaces.first(where: matches).flatMap { floats.idBySurface[ObjectIdentifier($0)] }
+        float.map(jumpToAgent)
+        return float != nil
+    }
+
     private func jumpToAgent(_ surface: SurfaceID) {
         if let float = floats.float(of: surface) {
             float.tab.map { reveal($0) }
@@ -5373,7 +5383,7 @@ final class WindowController: NSObject, KeyTarget {
         noticeSurfaces[id] = nil
         cardTitles[id] = nil
         if let toast = attentionCards.removeValue(forKey: id) { toasts.dismiss(toast) }
-        AgentNotifier.shared.clear(windowID: windowID, tabID: id)
+        AgentNotifier.shared.clear(.tab(windowID: windowID, tabID: id))
     }
 
     private func renderAttention() {

@@ -10,6 +10,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let paneWaits = PaneWaits()
     private let paneDrafts = PaneDrafts()
     private let serverAgents = ServerAgents()
+    private let windowlessAsks = WindowlessAsks(
+        post: { AgentNotifier.shared.notify(.terminal($0.address), title: $0.title, body: $0.body) },
+        clear: { AgentNotifier.shared.clear(.terminal($0)) })
     private let windowFrames: WindowFrameMemory
     private let layoutViews: LayoutViewMemory
     private let launchedPaneExits = LaunchedPaneExits()
@@ -22,7 +25,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var quitConfirmPending = false
     var terminalServer: TerminalServer? {
         didSet {
-            terminalServer?.onAddressesChanged = { [weak self] in self?.layoutRecorder?.layoutChanged() }
+            terminalServer?.onAddressesChanged = { [weak self] in
+                self?.layoutRecorder?.layoutChanged()
+                self?.landWindowlessFocus()
+            }
             terminalServer?.onTerminalsAppeared = { [weak self] in self?.placeAppearedTerminals() }
             terminalServer?.onProgramStatusesChanged = { [weak self] in
                 guard let self, let server = self.terminalServer else { return }
@@ -96,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.windowFrames = windowFrames
         self.layoutViews = layoutViews
         super.init()
+        AgentNotifier.shared.onActivate = { [weak self] target in self?.activate(target) }
     }
 
     /// The menu goes up before the config load, which reads `NSApp.mainMenu` for the chords it protects.
@@ -169,7 +176,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         menuBar = MenuBarPresence(
             load: { [weak self] in await self?.menuBarContents() },
-            choose: { [weak self] target in self?.reopenWindows { self?.reveal(target) } })
+            choose: { [weak self] target in self?.choose(target) })
         openLaunchWindows()
         configApplier.surfaceConfigNotices()
         ThemePublisher.publish()
@@ -178,9 +185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keys.start()
 
         AgentNotifier.shared.installDelegate()
-        AgentNotifier.shared.onActivate = { [weak self] windowID, tabID in
-            self?.activateTab(windowID: windowID, tabID: tabID)
-        }
+        serverAgents.onChange = { [weak self] in self?.serverAgentsChanged() }
 
         // swiftlint:disable:next discarded_notification_center_observer - lives as long as the app
         NotificationCenter.default.addObserver(
@@ -300,12 +305,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         target?.showFontSize(SessionFontSize.display)
     }
 
-    private func activateTab(windowID: Int, tabID: TabID) {
-        if windows.isEmpty { return reopenWindows() }
-        guard let wc = windows.first(where: { $0.windowID == windowID }) else { return }
-        NSApp.activate(ignoringOtherApps: true)
-        wc.window.makeKeyAndOrderFront(nil)
-        wc.selectTab(tabID)
+    private func activate(_ target: AgentNotifier.Target) {
+        switch target {
+        case .tab(let windowID, let tabID):
+            if windows.isEmpty { return reopenWindows() }
+            guard let wc = windows.first(where: { $0.windowID == windowID }) else { return }
+            NSApp.activate(ignoringOtherApps: true)
+            wc.window.makeKeyAndOrderFront(nil)
+            wc.selectTab(tabID)
+        case .terminal(let address):
+            windowlessAsks.focus(address, at: Date())
+            if windows.isEmpty { return reopenWindows() }
+            NSApp.activate(ignoringOtherApps: true)
+            landWindowlessFocus()
+            windowlessAsks.dropFocus()
+        }
+    }
+
+    private func landWindowlessFocus() {
+        guard let server = terminalServer else { return }
+        windowlessAsks.land(at: Date()) { address in
+            guard let wc = windows.first(where: { $0.reveal(surfaceWhere: { server.address(of: $0) == address }) })
+            else {
+                return false
+            }
+            NSApp.activate(ignoringOtherApps: true)
+            wc.window.makeKeyAndOrderFront(nil)
+            return true
+        }
+    }
+
+    private func serverAgentsChanged() {
+        menuBar?.agentsChanged(anyWaiting: !serverAgents.waiting.isEmpty)
+        windowlessAsks.agentsChanged(
+            serverAgents, windowless: windows.isEmpty,
+            pushes: AgentNotifier.shouldPushNotification(
+                appActive: NSApp.isActive, enabled: GeneralConfig.current.agentNotifications))
     }
 
     static func window(
@@ -663,7 +698,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.windows.removeAll { $0 === wc }
             self.layoutRecorder?.layoutChanged()
             self.keepAwake.activityChanged()
-            if self.windows.isEmpty, !self.isQuitting { self.menuBar?.windowsChanged(anyOpen: false) }
+            if self.windows.isEmpty, !self.isQuitting {
+                self.menuBar?.windowsChanged(anyOpen: false)
+                self.windowlessAsks.dropFocus()
+            }
         }
         let endsWindowless = menuBar?.isShown == true
         windows.append(wc)
@@ -784,6 +822,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return MenuBarContents(layout: windowlessLayout, live: live, reports: reports)
     }
 
+    // An agent row lands as its notification does, once the reopened pane reattaches to the agent's terminal.
+    private func choose(_ target: MenuBarTarget) {
+        guard case .agent(let address) = target else { return reopenWindows { [weak self] in self?.reveal(target) } }
+        activate(.terminal(address))
+    }
+
     private func reveal(_ target: MenuBarTarget) {
         switch target {
         case .layout: return
@@ -792,10 +836,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let (wc, place) = window(holdingPane: token), let id = wc.workspaceID(of: place.tab) else { return }
             wc.activateWorkspace(id)
             Self.bringForward(wc)
-        case .pane(let token):
-            guard let (wc, place) = window(holdingPane: token) else { return }
-            wc.focus(place.pane.surfaceID, in: place.tab)
-            Self.bringForward(wc)
+        case .agent: return
         }
     }
 

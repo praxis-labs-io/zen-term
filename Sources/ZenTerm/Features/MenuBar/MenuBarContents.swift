@@ -48,7 +48,6 @@ struct MenuBarContents: Equatable {
         let name: String
         let group: Group
         let detail: String
-        let pane: Int?
     }
 
     struct Workspace: Equatable {
@@ -89,8 +88,7 @@ struct MenuBarContents: Equatable {
                 address: report.address,
                 name: report.status.app.map { AgentRules.key(for: $0) ?? $0 }
                     ?? AgentRoster.unnamed,
-                group: group, detail: group == .waiting ? "\(place) · \(AgentAsk.message(report.status))" : place,
-                pane: Self.pane(terminal))
+                group: group, detail: group == .waiting ? "\(place) · \(AgentAsk.message(report.status))" : place)
             return (agent, report.since)
         }
         .sorted { lhs, rhs in

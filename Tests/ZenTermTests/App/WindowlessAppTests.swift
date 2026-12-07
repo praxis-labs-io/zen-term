@@ -52,6 +52,21 @@ struct WindowlessAppTests {
         #expect(glyph.cgImage(forProposedRect: nil, context: nil, hints: nil) != nil)
     }
 
+    @Test func theMenuBarGlyphMarksAWaitingAgent_andRestsOnceNoneWaits() throws {
+        let presence = MenuBarPresence(load: { nil }, choose: { _ in })
+        let resting = try #require(presence.glyph())
+
+        presence.agentsChanged(anyWaiting: true)
+        let waiting = try #require(presence.glyph())
+        presence.agentsChanged(anyWaiting: false)
+
+        #expect(waiting.isTemplate)
+        #expect(waiting.accessibilityDescription == "ZenTerm, an agent is waiting")
+        #expect(waiting.cgImage(forProposedRect: nil, context: nil, hints: nil) != nil)
+        #expect(resting.accessibilityDescription == "ZenTerm")
+        #expect(presence.glyph()?.accessibilityDescription == "ZenTerm")
+    }
+
     private func respond(
         _ cmd: ControlCommand, _ args: ControlArgs = ControlArgs(),
         runAction: @escaping (KeyInterceptor.ReservedChord) -> Void = { _ in }

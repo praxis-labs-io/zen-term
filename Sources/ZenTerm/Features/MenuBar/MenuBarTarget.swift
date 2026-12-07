@@ -3,5 +3,5 @@ enum MenuBarTarget: Equatable {
     case layout
     case settings
     case workspace(pane: Int)
-    case pane(Int)
+    case agent(address: String)
 }

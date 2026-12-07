@@ -68,7 +68,7 @@ final class MenuBarMenu: NSObject, NSMenuDelegate {
             guard !rows.isEmpty else { continue }
             menu.addItem(.sectionHeader(title: group.heading))
             for agent in rows {
-                let item = addRow(agent.name, agent.pane.map(MenuBarTarget.pane) ?? .layout)
+                let item = addRow(agent.name, .agent(address: agent.address))
                 Self.dress(item, as: agent)
             }
         }

@@ -2,11 +2,16 @@ import AppKit
 import TabKit
 import UserNotifications
 
-/// Keyed by `(windowID, tabID)` because a `TabID` is unique only within its window.
+// A tab's banner is keyed by window too, since a `TabID` is unique only within its window.
 final class AgentNotifier: NSObject {
     static let shared = AgentNotifier()
 
-    var onActivate: ((Int, TabID) -> Void)?
+    enum Target: Equatable {
+        case tab(windowID: Int, tabID: TabID)
+        case terminal(String)
+    }
+
+    var onActivate: ((Target) -> Void)?
 
     /// A `.app` check, not a bundle id: `UNUserNotificationCenter.current()` throws in the xctest host.
     private let isBundled = Bundle.main.bundleURL.pathExtension == "app"
@@ -15,8 +20,8 @@ final class AgentNotifier: NSObject {
 
     #if DEBUG
         enum Request: Equatable {
-            case notify(windowID: Int, tabID: TabID)
-            case clear(windowID: Int, tabID: TabID)
+            case notify(Target)
+            case clear(Target)
         }
 
         var recordForTesting: ((Request) -> Void)?
@@ -33,36 +38,33 @@ final class AgentNotifier: NSObject {
         UNUserNotificationCenter.current().delegate = self
     }
 
-    func notify(windowID: Int, tabID: TabID, title: String, body: String) {
+    func notify(_ target: Target, title: String, body: String) {
         #if DEBUG
-            recordForTesting?(.notify(windowID: windowID, tabID: tabID))
+            recordForTesting?(.notify(target))
         #endif
         guard isBundled else { return }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
-        content.userInfo = ["windowID": windowID, "tabID": tabID.raw]
-        let request = UNNotificationRequest(
-            identifier: identifier(windowID: windowID, tabID: tabID), content: content, trigger: nil)
+        content.userInfo = target.userInfo
+        let request = UNNotificationRequest(identifier: target.identifier, content: content, trigger: nil)
         withAuthorization { granted in
             guard granted, !NSApp.isActive else { return }
             UNUserNotificationCenter.current().add(request)
         }
     }
 
-    func clear(windowID: Int, tabID: TabID) {
+    func clear(_ target: Target) {
         #if DEBUG
-            recordForTesting?(.clear(windowID: windowID, tabID: tabID))
+            recordForTesting?(.clear(target))
         #endif
         guard isBundled else { return }
-        let id = [identifier(windowID: windowID, tabID: tabID)]
+        let id = [target.identifier]
         let center = UNUserNotificationCenter.current()
         center.removeDeliveredNotifications(withIdentifiers: id)
         center.removePendingNotificationRequests(withIdentifiers: id)
     }
-
-    private func identifier(windowID: Int, tabID: TabID) -> String { "\(windowID).\(tabID.raw)" }
 
     private func withAuthorization(_ completion: @escaping (Bool) -> Void) {
         if isAuthorized {
@@ -96,12 +98,37 @@ extension AgentNotifier: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        let info = response.notification.request.content.userInfo
         if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-            let windowID = info["windowID"] as? Int, let raw = info["tabID"] as? Int
+            let target = Target(userInfo: response.notification.request.content.userInfo)
         {
-            DispatchQueue.main.async { [weak self] in self?.onActivate?(windowID, TabID(raw)) }
+            DispatchQueue.main.async { [weak self] in self?.onActivate?(target) }
         }
         completionHandler()
+    }
+}
+
+extension AgentNotifier.Target {
+    init?(userInfo: [AnyHashable: Any]) {
+        if let address = userInfo["terminal"] as? String {
+            self = .terminal(address)
+        } else if let windowID = userInfo["windowID"] as? Int, let raw = userInfo["tabID"] as? Int {
+            self = .tab(windowID: windowID, tabID: TabID(raw))
+        } else {
+            return nil
+        }
+    }
+
+    var userInfo: [AnyHashable: Any] {
+        switch self {
+        case .tab(let windowID, let tabID): return ["windowID": windowID, "tabID": tabID.raw]
+        case .terminal(let address): return ["terminal": address]
+        }
+    }
+
+    var identifier: String {
+        switch self {
+        case .tab(let windowID, let tabID): return "\(windowID).\(tabID.raw)"
+        case .terminal(let address): return "terminal.\(address)"
+        }
     }
 }

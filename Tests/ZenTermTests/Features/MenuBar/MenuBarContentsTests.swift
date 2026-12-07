@@ -59,7 +59,6 @@ struct MenuBarContentsTests {
             ])
 
         #expect(contents.agents.first?.name == "claude")
-        #expect(contents.agents.first?.pane == 7)
     }
 
     @Test func workspacesListOnlyThoseStillRunningInLayoutOrderWithTheirTabCount() {

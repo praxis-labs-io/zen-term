@@ -67,7 +67,7 @@ struct MenuBarMenuTests {
         try menu.menu.performActionForItem(at: #require(items.firstIndex { $0.title == "Open ZenTerm" }))
         try menu.menu.performActionForItem(at: #require(items.firstIndex { $0.title == "Settings…" }))
 
-        #expect(chosen == [.pane(2), .workspace(pane: 4), .layout, .settings])
+        #expect(chosen == [.agent(address: "t2"), .workspace(pane: 4), .layout, .settings])
     }
 
     @Test func openingTheMenuAsksForAFreshRead() {
