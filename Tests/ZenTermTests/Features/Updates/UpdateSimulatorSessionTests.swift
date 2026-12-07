@@ -138,4 +138,24 @@ final class UpdateSimulatorSessionTests: XCTestCase {
         }
         XCTAssertTrue(AppDelegate.instancesRespond(to: #selector(AppDelegate.simulateUpdate(_:))))
     }
+
+    func test_relaunchOnAQuitRefusal_keepsTheCard_andRelaunchAgainInstalls() {
+        simulator.run(.readyQuitRefused)
+        simulator.flow.install()
+        spin(0.05)
+        XCTAssertTrue(isReady, "the refused quit leaves Relaunch on the card")
+
+        simulator.flow.install()
+        waitUntil(status == nil, "the retried quit to install")
+    }
+
+    func test_laterOnAQuitRefusal_hidesTheCard() {
+        simulator.run(.readyQuitRefused)
+        simulator.flow.install()
+        spin(0.05)
+
+        simulator.flow.later()
+
+        XCTAssertNil(status)
+    }
 }

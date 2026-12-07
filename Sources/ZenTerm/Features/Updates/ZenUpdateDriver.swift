@@ -112,6 +112,8 @@ final class ZenUpdateDriver: NSObject, SPUUserDriver {
         retryTerminatingApplication: @escaping () -> Void
     ) {
         Log.info("update installing (app terminated: \(applicationTerminated))", category: .update)
+        guard !applicationTerminated else { return }
+        appUpdate?.installing(retryQuit: retryTerminatingApplication)
     }
 
     func showUpdateInstalledAndRelaunched(_ relaunched: Bool, acknowledgement: @escaping () -> Void) {

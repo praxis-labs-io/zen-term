@@ -168,6 +168,61 @@ final class AppUpdateTests: XCTestCase {
         XCTAssertNil(appUpdate.status)
     }
 
+    private func relaunchRefused(retries: @escaping () -> Void) -> Replies {
+        let replies = Replies()
+        driver.found(release, stage: .downloaded, reply: replies.reply)
+        appUpdate.answer(.install)
+        driver.showInstallingUpdate(withApplicationTerminated: false, retryTerminatingApplication: retries)
+        return replies
+    }
+
+    func test_relaunchAfterARefusedQuit_asksToQuitAgain_everyTime() {
+        var retries = 0
+        let replies = relaunchRefused { retries += 1 }
+
+        appUpdate.answer(.install)
+        appUpdate.answer(.install)
+
+        XCTAssertEqual(retries, 2)
+        XCTAssertEqual(replies.choices, [.install], "the spent reply is never reused")
+        XCTAssertEqual(appUpdate.status, .ready(release), "the card keeps offering Relaunch")
+    }
+
+    func test_laterAfterARefusedQuit_hidesTheCard_andLeavesTheInstallToTheNextQuit() {
+        var retries = 0
+        let replies = relaunchRefused { retries += 1 }
+
+        appUpdate.answer(.dismiss)
+
+        XCTAssertNil(appUpdate.status)
+        XCTAssertTrue(appUpdate.isInFlight, "Sparkle still waits to install at the next quit")
+        XCTAssertEqual(replies.choices, [.install])
+        appUpdate.answer(.install)
+        XCTAssertEqual(retries, 0, "nothing quits ZenTerm once the card is hidden")
+    }
+
+    func test_aTerminatedApp_isNeverAskedToQuitAgain() {
+        var retries = 0
+        driver.found(release, stage: .downloaded, reply: { _ in })
+        appUpdate.answer(.install)
+        driver.showInstallingUpdate(withApplicationTerminated: true) { retries += 1 }
+
+        appUpdate.answer(.install)
+
+        XCTAssertEqual(retries, 0)
+    }
+
+    func test_theSessionEnding_dropsTheQuitRetry() {
+        var retries = 0
+        _ = relaunchRefused { retries += 1 }
+
+        driver.dismissUpdateInstallation()
+        appUpdate.answer(.install)
+
+        XCTAssertEqual(retries, 0)
+        XCTAssertNil(appUpdate.status)
+    }
+
     func test_everyChange_isAnnounced() {
         let announced = expectation(forNotification: .appUpdateDidChange, object: appUpdate)
         driver.found(release, stage: .notDownloaded, reply: { _ in })

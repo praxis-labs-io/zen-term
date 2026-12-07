@@ -39,6 +39,8 @@ final class AppUpdate {
 
     private var reply: Reply?
     private var release: Release?
+    // Unlike a reply, Sparkle's quit retry may be called any number of times.
+    private var retryQuit: (() -> Void)?
 
     func found(_ release: Release, stage: SPUUserUpdateStage, reply: @escaping Reply) {
         self.release = release
@@ -56,6 +58,11 @@ final class AppUpdate {
         let release =
             release ?? Release(version: AppVersion.current, notes: [], notesURL: nil, isCritical: false)
         set(.ready(release), inFlight: true)
+    }
+
+    func installing(retryQuit: @escaping () -> Void) {
+        reply = nil
+        self.retryQuit = retryQuit
     }
 
     func notFound(userInitiated: Bool) {
@@ -85,17 +92,24 @@ final class AppUpdate {
     }
 
     func answer(_ choice: SPUUserUpdateChoice) {
-        guard let reply else {
+        if let reply {
+            self.reply = nil
+            Log.info("update choice forwarded to Sparkle: \(Self.label(choice))", category: .update)
+            if choice == .dismiss { set(nil, inFlight: isInFlight) }
+            reply(choice)
+        } else if let retryQuit, choice == .install {
+            Log.info("update relaunch retried: Sparkle asks ZenTerm to quit again", category: .update)
+            retryQuit()
+        } else if retryQuit != nil, choice == .dismiss {
+            Log.info("update put off: it installs at the next quit", category: .update)
+            set(nil, inFlight: isInFlight)
+        } else {
             Log.info("update choice ignored, no live reply: \(Self.label(choice))", category: .update)
-            return
         }
-        self.reply = nil
-        Log.info("update choice forwarded to Sparkle: \(Self.label(choice))", category: .update)
-        if choice == .dismiss { set(nil, inFlight: isInFlight) }
-        reply(choice)
     }
 
     private func set(_ status: Status?, inFlight: Bool) {
+        retryQuit = nil
         if status == nil { release = nil }
         self.status = status
         isInFlight = inFlight
