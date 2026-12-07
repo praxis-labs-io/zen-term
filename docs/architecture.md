@@ -1384,6 +1384,13 @@ terminals, never the protocol.
   their one reader, so they outlast the last window's close. Only a program that reports 7501
   is there: Codex and the screen-reading fallbacks need a pane. `ServerAgents.waiting` reads
   a report as the sidebar does, so `error` waits as `blocked` does.
+- **A windowless agent that waits marks the status item and banners.** While any agent in
+  `ServerAgents.waiting` waits, `MenuBarPresence` draws its template mark with a dot cut into
+  the top-left corner, and the resting mark once none waits. `WindowlessAsks` banners an agent
+  that starts waiting while no window is open, keyed by its terminal address, and clears the
+  banner when the agent stops waiting. A wait that began with a window open had that window's
+  banner, so closing the window posts nothing. A click reopens the last layout and focuses the
+  pane whose surface the server binds to that address, once the reattach lands.
 - **The layout lives in the server's `zenterm` document.** `LayoutDocument` holds every
   window's workspaces in order, each with its tabs by key, pane tree, drawers and pane floats,
   and each pane's folder, terminal address, token, and the name, parent and outlive-parent

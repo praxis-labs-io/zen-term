@@ -2820,7 +2820,7 @@ final class WindowController: NSObject {
 
     private func pane(surface: SurfaceID) -> PaneHandle? { pane { $0.surfaceID == surface }?.pane }
 
-    private func pane(where matches: (PaneHandle) -> Bool) -> (tab: TabID, pane: PaneHandle)? {
+    func pane(where matches: (PaneHandle) -> Bool) -> (tab: TabID, pane: PaneHandle)? {
         for workspace in workspaces {
             for id in workspace.tabIDs {
                 if let pane = workspace.controller(id)?.paneHandles.first(where: matches) { return (id, pane) }
@@ -4274,8 +4274,6 @@ final class WindowController: NSObject {
         return attentionCards[tab] != nil || GeneralConfig.current.attentionToast == .off
     }
 
-    private static let blockedMessage = "Waiting for your approval."
-
     static let turnEndMessage = "Finished its turn."
 
     private func commandFinished(surface: SurfaceID?, id: TabID, result: TerminalCommandResult) {
@@ -4490,21 +4488,12 @@ final class WindowController: NSObject {
         attention.ask(surface, seen: seen)
         let status = agentStates.status(of: surface)
         let message =
-            status?.message ?? status.flatMap(Self.askMessage)
-            ?? AgentRules.codexAsk(fromTitle: agentStates.title(of: surface)) ?? Self.blockedMessage
+            status?.message ?? status.flatMap(AgentAsk.words)
+            ?? AgentRules.codexAsk(fromTitle: agentStates.title(of: surface)) ?? AgentAsk.blockedWords
         let address = cardAddress(of: surface, in: tab)
         pushBanner(for: tab, address: address, message: message)
         guard !seen else { return }
         presentAttentionCard(.waiting, for: tab, address: address, message: message, surface: surface)
-    }
-
-    private static func askMessage(_ status: TerminalProgramStatus) -> String? {
-        switch status.state {
-        case .failed: return "Stopped with an error."
-        case .blocked(.question): return "Waiting for your answer."
-        case .blocked(.auth): return "Waiting for you to sign in."
-        case .blocked, .idle, .working, .done: return nil
-        }
     }
 
     // A window float belongs to no tab, so it asks from whichever tab is showing it.
