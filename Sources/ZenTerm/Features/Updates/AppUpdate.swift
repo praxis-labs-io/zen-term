@@ -39,8 +39,8 @@ final class AppUpdate {
 
     private var reply: Reply?
     private var release: Release?
-    // Unlike a reply, Sparkle's quit retry may be called any number of times.
-    private var retryQuit: (() -> Void)?
+    // Unlike a reply, Sparkle's quit retry may be called any number of times, and it outlives Later.
+    private var quitRetry: (release: Release, retry: () -> Void)?
 
     func found(_ release: Release, stage: SPUUserUpdateStage, reply: @escaping Reply) {
         self.release = release
@@ -62,7 +62,15 @@ final class AppUpdate {
 
     func installing(retryQuit: @escaping () -> Void) {
         reply = nil
-        self.retryQuit = retryQuit
+        guard let release = status?.release else { return }
+        quitRetry = (release, retryQuit)
+    }
+
+    func inFocus() {
+        guard let quitRetry, status == nil else { return }
+        Log.info("update offered again: Relaunch asks ZenTerm to quit", category: .update)
+        release = quitRetry.release
+        set(.ready(quitRetry.release), inFlight: true, keepingQuitRetry: true)
     }
 
     func notFound(userInitiated: Bool) {
@@ -97,19 +105,19 @@ final class AppUpdate {
             Log.info("update choice forwarded to Sparkle: \(Self.label(choice))", category: .update)
             if choice == .dismiss { set(nil, inFlight: isInFlight) }
             reply(choice)
-        } else if let retryQuit, choice == .install {
+        } else if let quitRetry, choice == .install {
             Log.info("update relaunch retried: Sparkle asks ZenTerm to quit again", category: .update)
-            retryQuit()
-        } else if retryQuit != nil, choice == .dismiss {
+            quitRetry.retry()
+        } else if quitRetry != nil, choice == .dismiss {
             Log.info("update put off: it installs at the next quit", category: .update)
-            set(nil, inFlight: isInFlight)
+            set(nil, inFlight: isInFlight, keepingQuitRetry: true)
         } else {
             Log.info("update choice ignored, no live reply: \(Self.label(choice))", category: .update)
         }
     }
 
-    private func set(_ status: Status?, inFlight: Bool) {
-        retryQuit = nil
+    private func set(_ status: Status?, inFlight: Bool, keepingQuitRetry: Bool = false) {
+        if !keepingQuitRetry { quitRetry = nil }
         if status == nil { release = nil }
         self.status = status
         isInFlight = inFlight

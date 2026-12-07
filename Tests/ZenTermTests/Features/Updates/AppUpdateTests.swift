@@ -197,8 +197,27 @@ final class AppUpdateTests: XCTestCase {
         XCTAssertNil(appUpdate.status)
         XCTAssertTrue(appUpdate.isInFlight, "Sparkle still waits to install at the next quit")
         XCTAssertEqual(replies.choices, [.install])
+    }
+
+    func test_aCheckAfterLaterOnARefusedQuit_bringsTheCardBack_andRelaunchAsksToQuitAgain() {
+        var retries = 0
+        _ = relaunchRefused { retries += 1 }
+        appUpdate.answer(.dismiss)
+
+        driver.showUpdateInFocus()
+
+        XCTAssertEqual(appUpdate.status, .ready(release))
         appUpdate.answer(.install)
-        XCTAssertEqual(retries, 0, "nothing quits ZenTerm once the card is hidden")
+        XCTAssertEqual(retries, 1)
+    }
+
+    func test_aCheckWithNoQuitPending_changesNothing() {
+        driver.found(release, stage: .downloaded, reply: { _ in })
+        appUpdate.answer(.dismiss)
+
+        driver.showUpdateInFocus()
+
+        XCTAssertNil(appUpdate.status)
     }
 
     func test_aTerminatedApp_isNeverAskedToQuitAgain() {

@@ -1226,7 +1226,8 @@ it. Later clears the status as it forwards, so the offer leaves until Sparkle pr
 its next check or the user runs Check for Updates. Once Relaunch has spent the reply, Sparkle sends
 the quit through `showInstallingUpdate`, and `AppUpdate` holds its retry. If the quit is refused, the
 card stays: Relaunch calls the retry, which sends the quit again, and Later hides the card and leaves
-the install to the next quit. Any other choice with no live reply is ignored. When a session ends,
+the install to the next quit. The retry outlives Later, and Check for Updates in that session reaches
+`showUpdateInFocus`, which brings the ready card back. Any other choice with no live reply is ignored. When a session ends,
 only up to date and couldn't check stay.
 
 `UpdateFlow` is what the card and the notes page read and answer through. Every window renders it: an `UpdateCardView` above its sidebar footer while there is an offer

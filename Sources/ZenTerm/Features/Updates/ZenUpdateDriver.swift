@@ -122,7 +122,10 @@ final class ZenUpdateDriver: NSObject, SPUUserDriver {
         acknowledgement()
     }
 
-    func showUpdateInFocus() {}
+    func showUpdateInFocus() {
+        Log.info("update session brought to focus", category: .update)
+        appUpdate?.inFocus()
+    }
 
     func dismissUpdateInstallation() {
         Log.info("update installation dismissed", category: .update)
