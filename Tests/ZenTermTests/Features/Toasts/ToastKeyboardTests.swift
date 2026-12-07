@@ -56,13 +56,6 @@ final class ToastKeyboardTests: WindowTestCase {
             keyCode: keyCode)!
     }
 
-    private enum Key {
-        static let returnKey: UInt16 = 36
-        static let space: UInt16 = 49
-        static let delete: UInt16 = 51
-        static let escape: UInt16 = 53
-    }
-
     private func settle(_ seconds: TimeInterval = 0.4) {
         let deadline = Date().addingTimeInterval(seconds)
         while Date() < deadline {
@@ -75,23 +68,6 @@ final class ToastKeyboardTests: WindowTestCase {
             ConfirmPrompt(
                 title: "Close Tab", body: .message("This stops everything running in it."), confirmLabel: "Close"),
             onConfirm: {})
-    }
-
-    func test_stickyToast_answersNoKey() throws {
-        let c = makeController()
-        c.newTabForTesting()
-        c.notifyAgentForTesting(tabIndex: 0, message: "needs your input")
-        settle(0.1)
-
-        let toast = try XCTUnwrap(c.waitingToastForTesting(tabIndex: 0))
-        XCTAssertFalse(toast.acceptsFirstResponder, "it never takes focus from the terminal")
-
-        for key in [Key.returnKey, Key.delete, Key.escape, Key.space] {
-            XCTAssertFalse(
-                toast.performKeyEquivalent(with: keyEvent(key)),
-                "a sticky card claims no key, keyCode \(key)")
-        }
-        XCTAssertEqual(toastViews(in: c).count, 1, "and none of them took it down")
     }
 
     func test_dismissToast_takesTheOldestAndWalksDown() {

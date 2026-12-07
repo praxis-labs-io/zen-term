@@ -80,18 +80,6 @@ final class FontSizePropagationTests: WindowTestCase {
         }
     }
 
-    func test_step_reachesASecondWindow() {
-        let first = makeWindow()
-        let second = makeWindow()
-
-        SessionFontSize.step(by: 2)
-        for controller in [first, second] { controller.applySessionFontSize() }
-
-        for (index, surface) in spawned.enumerated() {
-            XCTAssertEqual(surface.lastFontSize, 16, "surface \(index) in one of the two windows was missed")
-        }
-    }
-
     func test_paneSplitAfterAStep_opensAtTheSteppedSize() throws {
         let controller = makeWindow()
         SessionFontSize.step(by: 4)

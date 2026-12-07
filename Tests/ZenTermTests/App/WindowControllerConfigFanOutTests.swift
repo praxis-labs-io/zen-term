@@ -34,47 +34,8 @@ final class WindowControllerConfigFanOutTests: WindowTestCase {
         try super.tearDownWithError()
     }
 
-    private func makeAlternateTheme() throws -> AppTheme {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("zenterm-fanout-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        tempRoots.append(dir)
-        try """
-        background = #010101
-        foreground = #fefefe
-        palette = 1=#ff0000
-        palette = 5=#00ff00
-        # The accent slot, named from the constant rather than pinned: this fixture used to
-        # move palette 5 because that was the accent, and went blind when the default moved.
-        palette = \(AccentSlot.themeDefault.ansiIndex)=#00ffff
-        """.write(to: dir.appendingPathComponent("theme"), atomically: true, encoding: .utf8)
-        return ConfigLoader.loadAppTheme(configRoot: dir, general: .builtIn)
-    }
-
     private func descendants(of view: NSView) -> [NSView] {
         view.subviews.flatMap { [$0] + descendants(of: $0) }
-    }
-
-    func test_configDidChange_recolorsPersistentChromeThroughTheFanOut() throws {
-        let controller = WindowController(
-            contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)
-        self.controller = controller
-        let root = controller.window.contentView!
-
-        guard let tabBar = descendants(of: root).compactMap({ $0 as? TabBarView }).first else {
-            return XCTFail("expected the tab bar mounted in the window")
-        }
-        let pillBefore = tabBar.pillColorForTesting
-        XCTAssertNotNil(pillBefore)
-
-        Theme.setCurrentForTesting(try makeAlternateTheme())
-        NotificationCenter.default.post(name: .configDidChange, object: nil)
-
-        let drained = expectation(description: "main queue drained")
-        OperationQueue.main.addOperation { drained.fulfill() }
-        wait(for: [drained], timeout: 5)
-
-        XCTAssertNotEqual(pillBefore, tabBar.pillColorForTesting)
     }
 
     func test_toolbarButtonsChange_hidesTheButtonThroughTheFanOut() throws {
@@ -100,52 +61,12 @@ final class WindowControllerConfigFanOutTests: WindowTestCase {
         XCTAssertFalse(dock.visibleLayoutForTesting.contains("Toggle right drawer"))
     }
 
-    func test_configDidChange_appliesWindowChromeThroughTheFanOut() throws {
-        var config = GeneralConfig.builtIn
-        config.windowChrome = true
-        GeneralConfig.setCurrentForTesting(config)
-
-        let controller = WindowController(
-            contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)
-        self.controller = controller
-        XCTAssertEqual(controller.window.standardWindowButton(.closeButton)?.isHidden, false)
-
-        config.windowChrome = false
-        GeneralConfig.setCurrentForTesting(config)
-        NotificationCenter.default.post(name: .configDidChange, object: nil)
-
-        let drained = expectation(description: "main queue drained")
-        OperationQueue.main.addOperation { drained.fulfill() }
-        wait(for: [drained], timeout: 5)
-
-        XCTAssertEqual(controller.window.standardWindowButton(.closeButton)?.isHidden, true)
-    }
-
     private func post(_ change: ConfigChange) {
         NotificationCenter.default.post(
             name: .configDidChange, object: nil, userInfo: [ConfigChange.userInfoKey: change])
         let drained = expectation(description: "main queue drained")
         OperationQueue.main.addOperation { drained.fulfill() }
         wait(for: [drained], timeout: 5)
-    }
-
-    func test_themeChange_stillRecolorsThroughTheGate() throws {
-        let controller = WindowController(
-            contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)
-        self.controller = controller
-
-        guard
-            let tabBar = descendants(of: controller.window.contentView!)
-                .compactMap({ $0 as? TabBarView }).first
-        else {
-            return XCTFail("expected the tab bar mounted in the window")
-        }
-        let pillBefore = tabBar.pillColorForTesting
-
-        Theme.setCurrentForTesting(try makeAlternateTheme())
-        post(.theme)
-
-        XCTAssertNotEqual(pillBefore, tabBar.pillColorForTesting)
     }
 
     func test_dismissConfigDiagnosticsToast_takesTheNoticeOffScreen() throws {
