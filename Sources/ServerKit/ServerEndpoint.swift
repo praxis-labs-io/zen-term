@@ -112,6 +112,9 @@ public struct ServerEndpoint: Sendable, Equatable {
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = printed
         process.standardError = failed
+        let finished = DispatchGroup()
+        finished.enter()
+        process.terminationHandler = { _ in finished.leave() }
         do {
             try process.run()
         } catch {
@@ -119,20 +122,17 @@ public struct ServerEndpoint: Sendable, Equatable {
         }
         onLaunch?(process)
         let collected = OSAllocatedUnfairLock(initialState: (output: Data(), detail: Data()))
-        let reading = DispatchGroup()
         let reads = [
-            Self.read(printed, in: reading) { chunk in collected.withLock { $0.output.append(chunk) } },
-            Self.read(failed, in: reading) { chunk in collected.withLock { $0.detail.append(chunk) } },
+            Self.read(printed, in: finished) { chunk in collected.withLock { $0.output.append(chunk) } },
+            Self.read(failed, in: finished) { chunk in collected.withLock { $0.detail.append(chunk) } },
         ]
-        guard reading.wait(timeout: .now() + timeout) == .success else {
+        guard finished.wait(timeout: .now() + timeout) == .success else {
             for read in reads { read.close(flags: .stop) }
             if process.isRunning { process.terminate() }
             throw ServerError.commandFailed(
                 command: command, detail: "it did not finish within \(Int(timeout)) seconds")
         }
         let (output, detail) = collected.withLock { $0 }
-        // swiftlint:disable:next wait_until_exit - blocks by contract: both pipes are at EOF, and callers run off main
-        process.waitUntilExit()
         guard process.terminationStatus == 0 else {
             let text = String(decoding: detail, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             let exited = "hc \(command) exited with \(process.terminationStatus)"
@@ -143,15 +143,15 @@ public struct ServerEndpoint: Sendable, Equatable {
 
     // Reads without holding a worker, so a read stopped at the deadline leaves none blocked on the pipe.
     private static func read(
-        _ pipe: Pipe, in reading: DispatchGroup, _ append: @escaping @Sendable (Data) -> Void
+        _ pipe: Pipe, in finished: DispatchGroup, _ append: @escaping @Sendable (Data) -> Void
     ) -> DispatchIO {
-        reading.enter()
+        finished.enter()
         let channel = DispatchIO(
             type: .stream, fileDescriptor: pipe.fileHandleForReading.fileDescriptor, queue: .global(),
             cleanupHandler: { _ in _ = pipe })
         channel.read(offset: 0, length: Int.max, queue: .global()) { done, data, _ in
             if let data, !data.isEmpty { append(Data(data)) }
-            if done { reading.leave() }
+            if done { finished.leave() }
         }
         return channel
     }

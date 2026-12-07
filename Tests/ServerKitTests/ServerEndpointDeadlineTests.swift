@@ -23,6 +23,16 @@ struct ServerEndpointDeadlineTests {
         #expect(ContinuousClock.now - started < .seconds(ServerEndpoint.queryTimeout + 2))
     }
 
+    @Test func aCommandThatClosesItsOutputAndKeepsRunning_failsAtItsDeadline() throws {
+        let (endpoint, cleanUp) = try fakeHC("exec >&- 2>&-\nsleep 5")
+        defer { cleanUp() }
+        let started = ContinuousClock.now
+
+        #expect(throws: ServerError.self) { try endpoint.run(["--version"], within: 0.5) }
+
+        #expect(ContinuousClock.now - started < .seconds(2))
+    }
+
     @Test func timedOutCommands_leaveNoWorkerBlockedOnTheirPipes() async throws {
         let (endpoint, cleanUp) = try fakeHC("sleep 10 >/dev/null &\necho hc 1.0.0")
         defer { cleanUp() }
