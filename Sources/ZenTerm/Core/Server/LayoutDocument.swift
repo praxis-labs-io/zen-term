@@ -115,10 +115,13 @@ struct LayoutDocument: Codable, Equatable, Sendable {
 
     let schema: Int
     let workspaces: [Workspace]
+    // The server store's id its terminal addresses belong to. A store made anew starts its addresses over.
+    let core: String?
 
-    init(workspaces: [Workspace]) {
+    init(workspaces: [Workspace], core: String? = nil) {
         schema = Self.currentSchema
         self.workspaces = workspaces
+        self.core = core
     }
 
     func encoded() throws -> Data {

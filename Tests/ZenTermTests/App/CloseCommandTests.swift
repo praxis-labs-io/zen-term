@@ -683,4 +683,25 @@ final class CloseCommandTests: WindowTestCase {
         XCTAssertNil(keys.route(event), "⌘⌃W is claimed, not passed to the pane")
         XCTAssertEqual(c.workspaceIDsForTesting.count, 1)
     }
+
+    func test_closingTheWindowEndsEveryTabsShells() throws {
+        let c = onScreen()
+        let first = try activePane(c)
+        spareTab(c)
+        let second = try activePane(c)
+
+        c.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+
+        XCTAssertTrue(first.terminated)
+        XCTAssertTrue(second.terminated)
+    }
+
+    func test_withNoServerKeptByQuit_aBusyPaneIsWorkAQuitWouldStop_andAnIdleOneIsNot() throws {
+        let c = onScreen()
+        XCTAssertFalse(c.quitWouldStopWork(outside: nil))
+
+        try activePane(c).isBusy = true
+
+        XCTAssertTrue(c.quitWouldStopWork(outside: nil))
+    }
 }
