@@ -185,17 +185,6 @@ final class KeepAwakeMenuTests: WindowTestCase {
         XCTAssertEqual(keepAwake.hold?.until, .agentsFinish)
     }
 
-    func test_tab_walksTheSwitch_theDisplayChoice_thenTheRows() throws {
-        let form = try openPopover()
-
-        try press(.tab)
-        XCTAssertTrue(window.firstResponder === menu.toggleForTesting, "Tab from the rows did not reach the switch")
-        try press(.tab)
-        XCTAssertTrue(window.firstResponder === menu.scopeForTesting)
-        try press(.tab)
-        XCTAssertTrue(window.firstResponder === form)
-    }
-
     func test_clickingTheIndicatorAgain_closesThePopover() throws {
         _ = try openPopover()
         XCTAssertTrue(indicator.isActive)

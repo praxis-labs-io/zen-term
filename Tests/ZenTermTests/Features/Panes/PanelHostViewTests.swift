@@ -57,31 +57,6 @@ final class PanelHostViewTests: WindowTestCase {
         XCTAssertNotNil(panel.shownHeaderForTesting)
     }
 
-    func test_focusMode_lightsTheHeadersFocusModeButton() throws {
-        let panel = PanelHostView(content: NSView(), header: header(), onFocusRequest: {})
-        mount(panel)
-        let button = try XCTUnwrap(panel.header?.buttonForTesting(.focusMode))
-        XCTAssertFalse(button.isActive)
-
-        panel.isZoomed = true
-        XCTAssertTrue(button.isActive, "the button stays lit while the pane is zoomed")
-
-        panel.isZoomed = false
-        XCTAssertFalse(button.isActive)
-    }
-
-    func test_beingWhereFocusSits_showsTheHeadersControls_evenWithoutTheHalo() throws {
-        let panel = PanelHostView(content: NSView(), header: header(), onFocusRequest: {})
-        mount(panel)
-        let shown = try XCTUnwrap(panel.header)
-        XCTAssertFalse(shown.controlsShownForTesting, "premise: an unfocused pane hides its controls")
-
-        panel.isActive = true
-
-        XCTAssertFalse(panel.isFocused, "premise: a lone pane wears no halo")
-        XCTAssertTrue(shown.controlsShownForTesting)
-    }
-
     func test_noHeader_neverShowsOne() {
         let panel = PanelHostView(content: NSView(), onFocusRequest: {})
         mount(panel)

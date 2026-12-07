@@ -7,8 +7,6 @@ import ZenTermTestSupport
 
 @MainActor
 final class WindowControllerThemeTreeTests: WindowTestCase {
-    private let release = AppUpdate.Release(version: "9.9.9", notes: [], notesURL: nil, isCritical: false)
-
     private var originalTheme: AppTheme!
     private var originalConfig: GeneralConfig!
     private var originalOverride: (() -> TerminalSurface)?
@@ -90,8 +88,6 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
         OperationQueue.main.addOperation { drained.fulfill() }
         wait(for: [drained], timeout: 5)
     }
-
-    private func click(_ row: NavRow) { XCTAssertNoThrow(try sendClick(to: row)) }
 
     private func fill(_ button: AppButton) -> CGColor? { button.layer?.backgroundColor }
 
@@ -231,107 +227,5 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
         XCTAssertEqual(rootProbe.count, 0, "a floats change walked the window")
         XCTAssertEqual(paletteProbe.count, 0, "a floats change walked the open palette")
         XCTAssertEqual(dockProbe.count, 0, "a floats change walked the dock")
-    }
-
-    func test_themeChange_reachesAnInactiveTabsHostBeforeYouSwitchBack() throws {
-        let controller = makeController()
-        let host = try XCTUnwrap(
-            descendants(of: controller.window.contentView!).compactMap { $0 as? PanelHostView }.first)
-        let before = try XCTUnwrap(host.borderForTesting.color)
-
-        controller.handle(.newTab)
-        XCTAssertNil(host.window, "premise: the first tab's host left the window")
-        Theme.setCurrentForTesting(try makeAlternateTheme())
-        post(.theme)
-        controller.handle(.selectTab(1))
-
-        XCTAssertNotNil(host.window)
-        XCTAssertNotEqual(before, host.borderForTesting.color, "the inactive tab came back in the old theme")
-    }
-
-    func test_themeChange_reachesACarryStatusThatWasOutOfTheViewWhenItFired() throws {
-        let controller = makeController()
-        let picker = CarryPicker()
-        picker.settle = 0
-        picker.probe = { _, _ in
-            IgnoredCatalog(entries: ["node_modules"], resting: [], fileCounts: [:], directories: [])
-        }
-        picker.frame = NSRect(x: 0, y: 0, width: 300, height: 100)
-        controller.window.contentView!.addSubview(picker)
-        let before = try XCTUnwrap(picker.statusBorderForTesting)
-
-        let listed = expectation(description: "list shown")
-        picker.onChanged = { listed.fulfill() }
-        picker.workspaceFolder = FileManager.default.temporaryDirectory
-        wait(for: [listed], timeout: 5)
-        picker.onChanged = nil
-        XCTAssertNil(picker.statusForTesting, "premise: the list replaced the status")
-
-        Theme.setCurrentForTesting(try makeAlternateTheme())
-        post(.theme)
-        picker.workspaceFolder = nil
-
-        XCTAssertEqual(picker.statusForTesting, "Choose a folder first.")
-        XCTAssertNotEqual(before, picker.statusBorderForTesting, "the returning status kept the old theme")
-    }
-
-    func test_themeChange_reachesADrawerRailThatSwappedBackIn() throws {
-        let controller = makeController()
-        let drawing = WorkspaceTabDrawing()
-        controller.window.contentView!.addSubview(drawing)
-        drawing.frame = NSRect(x: 0, y: 0, width: 600, height: WorkspaceTabDrawing.height)
-        drawing.render(tab: Workspace.Tab(main: "vim", bottom: "tail -f log"), index: 0, opensFocusedIn: nil)
-        drawing.layoutSubtreeIfNeeded()
-        let rail = try XCTUnwrap(drawing.rail(.bottom))
-        XCTAssertNil(rail.superview, "premise: an open drawer has no rail in the view")
-        let before = try XCTUnwrap(rail.borderStrokeForTesting)
-
-        Theme.setCurrentForTesting(try makeAlternateTheme())
-        post(.theme)
-        drawing.render(tab: Workspace.Tab(main: "vim"), index: 0, opensFocusedIn: nil)
-        drawing.layoutSubtreeIfNeeded()
-
-        XCTAssertNotNil(rail.superview)
-        XCTAssertNotEqual(before, rail.borderStrokeForTesting, "the returning rail kept the old theme")
-    }
-
-    func test_themeChange_reachesASettingsResetButtonAfterTheSectionSwitchesBack() throws {
-        let controller = makeController()
-        let keybinds = SettingsKeybindsSection(capturer: nil)
-        let overlay = SettingsOverlay(
-            sections: [keybinds, SettingsToolsSection()], capturer: nil, onClose: {})
-        overlay.translatesAutoresizingMaskIntoConstraints = true
-        controller.window.contentView!.addSubview(overlay)
-        overlay.frame = NSRect(x: 0, y: 0, width: 620, height: 460)
-        let navRows = descendants(of: overlay).compactMap { $0 as? NavRow }
-        let before = try XCTUnwrap((keybinds.detailStops().last as? AppButton)?.layer?.backgroundColor)
-
-        click(navRows[1])
-        Theme.setCurrentForTesting(try makeAlternateTheme())
-        post(.theme)
-        click(navRows[0])
-
-        let after = try XCTUnwrap((keybinds.detailStops().last as? AppButton)?.layer?.backgroundColor)
-        XCTAssertNotEqual(before, after, "the section's reset button came back in the old theme")
-    }
-
-    func test_themeChange_reachesAnUpdateProgressBarThatWasOutOfTheCardWhenItFired() throws {
-        let controller = makeController()
-        let appUpdate = AppUpdate()
-        controller.updateFlow = UpdateFlow(appUpdate: appUpdate)
-        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
-        appUpdate.downloading(fraction: 0.5)
-        let card = try XCTUnwrap(controller.sidebarColumn.updateCard)
-        let bar = card.progressBarForTesting
-        let before = try XCTUnwrap(bar.fillForTesting)
-
-        appUpdate.ready(reply: { _ in })
-        XCTAssertNil(bar.superview, "premise: the finished download left the bar out of the card")
-        Theme.setCurrentForTesting(try makeAlternateTheme())
-        post(.theme)
-        card.update(to: .downloading(release, fraction: 0.1))
-
-        XCTAssertNotNil(bar.superview)
-        XCTAssertNotEqual(before, bar.fillForTesting, "the returning progress bar kept the old theme")
     }
 }

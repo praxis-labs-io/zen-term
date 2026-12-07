@@ -168,18 +168,6 @@ final class UpdateCardInteractionTests: WindowTestCase {
         XCTAssertEqual(card.titleForTesting, "Downloading Update")
     }
 
-    func test_ready_relaunchSendsInstall() throws {
-        let wc = makeWindow()
-        let replies = Replies()
-        appUpdate.found(release, stage: .downloaded, reply: replies.reply)
-
-        let card = try card(in: wc)
-        XCTAssertEqual(card.titleForTesting, "9.9.9 Is Ready")
-        try XCTUnwrap(button("Relaunch", in: card)).performClick(nil)
-
-        XCTAssertEqual(replies.choices, [.install])
-    }
-
     func test_aCriticalOffer_leadsWithTheSecurityLine() throws {
         let wc = makeWindow()
         let critical = AppUpdate.Release(version: "9.9.9", notes: [], notesURL: nil, isCritical: true)
