@@ -1,0 +1,121 @@
+import Foundation
+import TerminalKit
+import Testing
+
+@testable import ZenTerm
+
+struct MenuBarContentsTests {
+    private let zenTerm = UUID()
+    private let craftwork = UUID()
+
+    @Test func agentsGroupWaitingThenWorkingThenDoneEachOldestFirst() {
+        let contents = MenuBarContents(
+            layout: [workspace(zenTerm, named: "Zen Term")],
+            live: (1...5).map { terminal("t\($0)", in: zenTerm, tab: "a", pane: $0) },
+            reports: [
+                report("t1", .done, at: 1), report("t2", .working, at: 4), report("t3", .blocked(nil), at: 5),
+                report("t4", .working, at: 2), report("t5", .failed, at: 3),
+            ])
+
+        #expect(contents.agents.map(\.address) == ["t5", "t3", "t4", "t2", "t1"])
+        #expect(contents.agents.map(\.group) == [.waiting, .waiting, .working, .working, .done])
+    }
+
+    @Test func anIdleAgentAndOneWhoseTerminalEndedAreLeftOut() {
+        let contents = MenuBarContents(
+            layout: [workspace(zenTerm, named: "Zen Term")],
+            live: [terminal("t1", in: zenTerm, tab: "a", pane: 1)],
+            reports: [report("t1", .idle, at: 1), report("t9", .working, at: 2)])
+
+        #expect(contents.agents.isEmpty)
+    }
+
+    @Test func aWaitingRowAddsTheReasonTheSidebarShows() {
+        let contents = MenuBarContents(
+            layout: [workspace(zenTerm, named: "Zen Term")],
+            live: [
+                terminal("t1", in: zenTerm, tab: "a", pane: 1), terminal("t2", in: zenTerm, tab: "a", pane: 2),
+                terminal("t3", in: zenTerm, tab: "a", pane: 3),
+            ],
+            reports: [
+                report("t1", .blocked(.permission), at: 1), report("t2", .blocked(.question), at: 2),
+                report("t3", .working, at: 3),
+            ])
+
+        #expect(
+            contents.agents.map(\.detail) == [
+                "Zen Term · Waiting for your approval.", "Zen Term · Waiting for your answer.", "Zen Term",
+            ])
+    }
+
+    @Test func anAgentIsNamedByItsReportedApp() {
+        let contents = MenuBarContents(
+            layout: [workspace(zenTerm, named: "Zen Term")],
+            live: [terminal("t1", in: zenTerm, tab: "a", pane: 7)],
+            reports: [
+                MenuBarContents.Report(
+                    address: "t1", status: TerminalProgramStatus(state: .working, app: "claude-code"),
+                    since: Date(timeIntervalSince1970: 1))
+            ])
+
+        #expect(contents.agents.first?.name == "claude")
+        #expect(contents.agents.first?.pane == 7)
+    }
+
+    @Test func workspacesListOnlyThoseStillRunningInLayoutOrderWithTheirTabCount() {
+        let contents = MenuBarContents(
+            layout: [
+                workspace(zenTerm, named: "Zen Term"), workspace(UUID(), named: "Gone"),
+                workspace(craftwork, named: "Craftwork"),
+            ],
+            live: [
+                terminal("t1", in: craftwork, tab: "x", pane: 4),
+                terminal("t2", in: zenTerm, tab: "a", pane: 1), terminal("t3", in: zenTerm, tab: "a", pane: 2),
+                terminal("t4", in: zenTerm, tab: "b", pane: 3),
+            ],
+            reports: [])
+
+        #expect(
+            contents.workspaces == [
+                MenuBarContents.Workspace(title: "Zen Term", tabs: 2, pane: 1),
+                MenuBarContents.Workspace(title: "Craftwork", tabs: 1, pane: 4),
+            ])
+        #expect(contents.isRunning)
+    }
+
+    @Test func anUnnamedWorkspaceReadsAsItsFolder() {
+        let unnamed = LayoutDocument.Workspace(
+            key: zenTerm, folder: "/Users/someone/Dev/cohaus", host: nil, configured: false, name: nil,
+            pinnedName: nil, worktree: nil, tabs: [])
+        let contents = MenuBarContents(
+            layout: [unnamed], live: [terminal("t1", in: zenTerm, tab: "a", pane: 1)], reports: [])
+
+        #expect(contents.workspaces.map(\.title) == ["cohaus"])
+    }
+
+    @Test func noLiveTerminalIsNothingRunning() {
+        let contents = MenuBarContents(layout: [workspace(zenTerm, named: "Zen Term")], live: [], reports: [])
+
+        #expect(!contents.isRunning)
+        #expect(contents.workspaces.isEmpty)
+    }
+
+    private func workspace(_ key: UUID, named name: String) -> LayoutDocument.Workspace {
+        LayoutDocument.Workspace(
+            key: key, folder: "/tmp", host: nil, configured: true, name: name, pinnedName: nil, worktree: nil,
+            tabs: [])
+    }
+
+    private func terminal(_ address: String, in workspace: UUID, tab: String, pane: Int) -> LiveTerminal {
+        LiveTerminal(
+            address: address, cwd: "/tmp",
+            labels: [ServerLabel.workspace: workspace.uuidString, ServerLabel.tab: tab, ServerLabel.pane: "\(pane)"])
+    }
+
+    private func report(_ address: String, _ state: TerminalProgramStatus.State, at second: TimeInterval)
+        -> MenuBarContents.Report
+    {
+        MenuBarContents.Report(
+            address: address, status: TerminalProgramStatus(state: state), since: Date(timeIntervalSince1970: second))
+    }
+}

@@ -46,6 +46,17 @@ final class StateDot: NSView, ThemeReapplying {
         layer?.backgroundColor = state.map(Self.color)?.cgColor
     }
 
+    // A native menu row draws no layer, so it takes the dot as an image that resolves the theme each time it draws.
+    static func image(_ state: State) -> NSImage {
+        let image = NSImage(size: NSSize(width: diameter, height: diameter), flipped: false) { rect in
+            color(state).setFill()
+            NSBezierPath(ovalIn: rect).fill()
+            return true
+        }
+        image.accessibilityDescription = state.accessibilityValue
+        return image
+    }
+
     private static func color(_ state: State) -> NSColor {
         let chrome = Theme.current.chrome
         switch state {

@@ -4,10 +4,14 @@ import AppKit
 @MainActor
 final class MenuBarPresence: NSObject {
     private var item: NSStatusItem?
-    private let openWindow: () -> Void
+    private let load: () async -> MenuBarContents?
+    private var reads = 0
+    private(set) lazy var menu = MenuBarMenu(choose: choose, refresh: { [weak self] in self?.refresh() })
+    private let choose: (MenuBarTarget) -> Void
 
-    init(openWindow: @escaping () -> Void) {
-        self.openWindow = openWindow
+    init(load: @escaping () async -> MenuBarContents?, choose: @escaping (MenuBarTarget) -> Void) {
+        self.load = load
+        self.choose = choose
     }
 
     var isShown: Bool { item != nil }
@@ -20,9 +24,21 @@ final class MenuBarPresence: NSObject {
         guard item == nil else { return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = Self.restingGlyph()
-        item.menu = menu()
+        item.menu = menu.menu
         self.item = item
         NSApp.setActivationPolicy(.accessory)
+        refresh()
+    }
+
+    // Reads answer out of order, so only the latest one reaches the menu.
+    func refresh() {
+        reads += 1
+        let read = reads
+        Task { [weak self, load] in
+            let contents = await load()
+            guard let self, let contents, read == self.reads, self.isShown else { return }
+            self.menu.show(contents)
+        }
     }
 
     private func hide() {
@@ -50,17 +66,4 @@ final class MenuBarPresence: NSObject {
 
     // The height Apple's guidelines give a menu bar glyph.
     private static let glyphSide: CGFloat = 18
-
-    func menu() -> NSMenu {
-        let menu = NSMenu()
-        let open = menu.addItem(withTitle: "Open ZenTerm", action: #selector(open(_:)), keyEquivalent: "")
-        open.target = self
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit ZenTerm", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        return menu
-    }
-
-    @objc private func open(_ sender: Any?) {
-        openWindow()
-    }
 }

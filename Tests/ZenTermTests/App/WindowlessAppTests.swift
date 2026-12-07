@@ -46,21 +46,6 @@ struct WindowlessAppTests {
         #expect(ran.isEmpty)
     }
 
-    @Test func theMenuBarMenuOpensAWindowAndQuits() {
-        _ = NSApplication.shared
-        var opened = 0
-        let presence = MenuBarPresence { opened += 1 }
-        let menu = presence.menu()
-        #expect(menu.items.map(\.title) == ["Open ZenTerm", "", "Quit ZenTerm"])
-
-        menu.performActionForItem(at: 0)
-
-        #expect(opened == 1)
-        #expect(menu.items[2].action == #selector(NSApplication.terminate(_:)))
-        #expect(menu.items[2].keyEquivalent == "q")
-        withExtendedLifetime(presence) {}
-    }
-
     @Test func theMenuBarGlyphIsTheAppIconsMarkAsATemplate() throws {
         let glyph = try #require(MenuBarPresence.restingGlyph(), "the bundled origami mark did not load at 1.5 units")
         #expect(glyph.isTemplate)

@@ -1,0 +1,131 @@
+import AppKit
+import Foundation
+import TerminalKit
+import Testing
+
+@testable import ZenTerm
+
+@MainActor
+struct MenuBarMenuTests {
+    private let zenTerm = UUID()
+    private let craftwork = UUID()
+
+    @Test func theMenuListsAgentsByGroupThenWorkspacesThenTheAppItems() {
+        let menu = MenuBarMenu(choose: { _ in }, refresh: {})
+        menu.show(running(reports: [report("t1", .blocked(nil)), report("t2", .working)]))
+
+        #expect(
+            menu.menu.items.map(\.title) == [
+                "Waiting", "claude", "Working", "claude", "", "Workspaces", "", "Open ZenTerm", "Settings…", "",
+                "Quit ZenTerm",
+            ])
+        #expect(menu.menu.items[0].isSectionHeader)
+        #expect(menu.menu.items[5].submenu?.items.map(\.title) == ["Zen Term", "Craftwork"])
+        #expect(menu.menu.items[5].submenu?.items.map { $0.badge?.stringValue } == ["2 tabs", "1 tab"])
+        #expect(menu.menu.items.allSatisfy { $0.keyEquivalent.isEmpty })
+        #expect(menu.menu.items.last?.action == #selector(NSApplication.terminate(_:)))
+        #expect(detail(of: menu.menu.items[1]) == "Zen Term · Waiting for your approval.")
+        #expect(detail(of: menu.menu.items.last) == MenuBarMenu.quitSubtitle)
+    }
+
+    @Test func withNoAgentTheMenuStartsAtWorkspaces() {
+        let menu = MenuBarMenu(choose: { _ in }, refresh: {})
+        menu.show(running(reports: []))
+
+        #expect(menu.menu.items.first?.title == "Workspaces")
+    }
+
+    @Test func withNothingRunningOneDisabledRowSaysSoAndQuitLosesItsSubtitle() {
+        let menu = MenuBarMenu(choose: { _ in }, refresh: {})
+        menu.show(.nothingRunning)
+
+        #expect(
+            menu.menu.items.map(\.title) == [
+                "No programs running", "", "Open ZenTerm", "Settings…", "", "Quit ZenTerm",
+            ])
+        #expect(menu.menu.items[0].isEnabled == false)
+        #expect(detail(of: menu.menu.items.last) == nil)
+    }
+
+    @Test func beforeTheFirstReadTheMenuClaimsNothing() {
+        let menu = MenuBarMenu(choose: { _ in }, refresh: {})
+
+        #expect(menu.menu.items.map(\.title) == ["Open ZenTerm", "Settings…", "", "Quit ZenTerm"])
+    }
+
+    @Test func choosingEachRowReachesItsTarget() throws {
+        var chosen: [MenuBarTarget] = []
+        let menu = MenuBarMenu(choose: { chosen.append($0) }, refresh: {})
+        menu.show(running(reports: [report("t2", .working)]))
+        let items = menu.menu.items
+        let workspaces = try #require(items.first { $0.title == "Workspaces" }?.submenu)
+
+        menu.menu.performActionForItem(at: 1)
+        workspaces.performActionForItem(at: 1)
+        try menu.menu.performActionForItem(at: #require(items.firstIndex { $0.title == "Open ZenTerm" }))
+        try menu.menu.performActionForItem(at: #require(items.firstIndex { $0.title == "Settings…" }))
+
+        #expect(chosen == [.pane(2), .workspace(pane: 4), .layout, .settings])
+    }
+
+    @Test func openingTheMenuAsksForAFreshRead() {
+        var refreshed = 0
+        let menu = MenuBarMenu(choose: { _ in }, refresh: { refreshed += 1 })
+
+        menu.menuWillOpen(menu.menu)
+
+        #expect(refreshed == 1)
+    }
+
+    @Test func whileOpenAnAgentRowUpdatesWhereItStandsAndAnEndedOneDisables() {
+        let menu = MenuBarMenu(choose: { _ in }, refresh: {})
+        menu.show(running(reports: [report("t1", .working, at: 1), report("t2", .working, at: 2)]))
+        menu.menuWillOpen(menu.menu)
+
+        menu.show(running(reports: [report("t2", .blocked(.question), at: 3)]))
+
+        #expect(menu.menu.items.map(\.title).prefix(3) == ["Working", "claude", "claude"])
+        #expect(menu.menu.items[1].isEnabled == false)
+        #expect(menu.menu.items[2].isEnabled)
+        #expect(detail(of: menu.menu.items[2]) == "Zen Term · Waiting for your answer.")
+
+        menu.menuDidClose(menu.menu)
+
+        #expect(menu.menu.items.map(\.title).prefix(2) == ["Waiting", "claude"])
+    }
+
+    private func running(reports: [MenuBarContents.Report]) -> MenuBarContents {
+        MenuBarContents(
+            layout: [workspace(zenTerm, named: "Zen Term"), workspace(craftwork, named: "Craftwork")],
+            live: [
+                terminal("t1", in: zenTerm, tab: "a", pane: 1), terminal("t2", in: zenTerm, tab: "b", pane: 2),
+                terminal("t3", in: craftwork, tab: "x", pane: 4),
+            ],
+            reports: reports)
+    }
+
+    private func detail(of item: NSMenuItem?) -> String? {
+        if #available(macOS 14.4, *) { return item?.subtitle }
+        return item?.toolTip
+    }
+
+    private func workspace(_ key: UUID, named name: String) -> LayoutDocument.Workspace {
+        LayoutDocument.Workspace(
+            key: key, folder: "/tmp", host: nil, configured: true, name: name, pinnedName: nil, worktree: nil,
+            tabs: [])
+    }
+
+    private func terminal(_ address: String, in workspace: UUID, tab: String, pane: Int) -> LiveTerminal {
+        LiveTerminal(
+            address: address, cwd: "/tmp",
+            labels: [ServerLabel.workspace: workspace.uuidString, ServerLabel.tab: tab, ServerLabel.pane: "\(pane)"])
+    }
+
+    private func report(_ address: String, _ state: TerminalProgramStatus.State, at second: TimeInterval = 1)
+        -> MenuBarContents.Report
+    {
+        MenuBarContents.Report(
+            address: address, status: TerminalProgramStatus(state: state, app: "claude"),
+            since: Date(timeIntervalSince1970: second))
+    }
+}

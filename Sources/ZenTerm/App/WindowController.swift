@@ -4274,8 +4274,6 @@ final class WindowController: NSObject {
         return attentionCards[tab] != nil || GeneralConfig.current.attentionToast == .off
     }
 
-    private static let blockedMessage = "Waiting for your approval."
-
     static let turnEndMessage = "Finished its turn."
 
     private func commandFinished(surface: SurfaceID?, id: TabID, result: TerminalCommandResult) {
@@ -4489,22 +4487,11 @@ final class WindowController: NSObject {
         let seen = isSeen(surface, in: tab)
         attention.ask(surface, seen: seen)
         let status = agentStates.status(of: surface)
-        let message =
-            status?.message ?? status.flatMap(Self.askMessage)
-            ?? AgentRules.codexAsk(fromTitle: agentStates.title(of: surface)) ?? Self.blockedMessage
+        let message = AgentAsk.message(status, title: agentStates.title(of: surface))
         let address = cardAddress(of: surface, in: tab)
         pushBanner(for: tab, address: address, message: message)
         guard !seen else { return }
         presentAttentionCard(.waiting, for: tab, address: address, message: message, surface: surface)
-    }
-
-    private static func askMessage(_ status: TerminalProgramStatus) -> String? {
-        switch status.state {
-        case .failed: return "Stopped with an error."
-        case .blocked(.question): return "Waiting for your answer."
-        case .blocked(.auth): return "Waiting for you to sign in."
-        case .blocked, .idle, .working, .done: return nil
-        }
     }
 
     // A window float belongs to no tab, so it asks from whichever tab is showing it.
