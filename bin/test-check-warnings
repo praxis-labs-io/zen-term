@@ -90,6 +90,15 @@ check "a deleted file's old diagnostics are ignored" bin/check-warnings
 
 printf 'func unbuilt() {}\n' >Sources/Lib/Unbuilt.swift
 check "a source the build never compiled fails" check_fails_with "no diagnostics for Sources/Lib/Unbuilt.swift"
+rm Sources/Lib/Unbuilt.swift
+
+mkdir Tests/Orphan
+cp Sources/CLib/CLib.c Tests/Orphan/CLib.c
+check "an uncompiled C file fails when another has its name" check_fails_with "no diagnostics for Tests/Orphan/CLib.c"
+rm -r Tests/Orphan
+
+rm -rf .build/out
+check "a build folder it cannot read says so" check_fails_with "no .build/out/Intermediates.noindex"
 
 ((failures == 0)) || {
     echo "✗ $failures bin/check-warnings case(s) failed" >&2
