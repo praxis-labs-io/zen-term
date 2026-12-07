@@ -16,10 +16,13 @@ public struct TerminalRunRequest: Sendable, Equatable {
     /// Whether the server recovers the terminal in place when it loses the program to anything but its own exit or
     /// a kill: with the resume command the program reported over OSC 7577, else a shell in its last folder.
     public var keep: Bool
+    /// With `keep`, the shell argv the server brings the terminal back in when its program reported no resume
+    /// command. Nil: the server's configured shell.
+    public var restartShell: [String]?
 
     public init(
         argv: [String], cwd: String? = nil, environment: [String: String] = [:], labels: [String: String] = [:],
-        name: String? = nil, columns: Int? = nil, rows: Int? = nil, keep: Bool = false
+        name: String? = nil, columns: Int? = nil, rows: Int? = nil, keep: Bool = false, restartShell: [String]? = nil
     ) {
         self.argv = argv
         self.cwd = cwd
@@ -29,12 +32,14 @@ public struct TerminalRunRequest: Sendable, Equatable {
         self.columns = columns
         self.rows = rows
         self.keep = keep
+        self.restartShell = restartShell
     }
 
     var params: [String: Any] {
         var params: [String: Any] = ["argv": argv, "env": environment, "labels": labels, "keep": keep]
         params["cwd"] = cwd
         params["name"] = name
+        params["restart_shell"] = restartShell
         if let columns, let rows { params["size"] = ["cols": columns, "rows": rows] }
         return params
     }
