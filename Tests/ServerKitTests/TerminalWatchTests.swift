@@ -2,7 +2,7 @@ import XCTest
 
 @testable import ServerKit
 
-final class ForegroundWatchTests: XCTestCase {
+final class TerminalWatchTests: XCTestCase {
     private final class Changes: @unchecked Sendable {
         private let lock = NSLock()
         private var seen: [String] = []
@@ -12,7 +12,7 @@ final class ForegroundWatchTests: XCTestCase {
 
     private func line(_ json: String) -> Data { Data((json + "\n").utf8) }
 
-    private func drain(_ watch: ForegroundWatch) {
+    private func drain(_ watch: TerminalWatch) {
         let done = expectation(description: "delivered")
         watch.receive(Data()) { done.fulfill() }
         wait(for: [done], timeout: 5)
@@ -20,9 +20,10 @@ final class ForegroundWatchTests: XCTestCase {
 
     func test_aSnapshotClearsATerminalItNoLongerLists_andEventsAtOrBelowItsSeqAreDropped() {
         let changes = Changes()
-        let watch = ForegroundWatch { address, foreground in
-            changes.append("\(address)=\(foreground.map { "\($0.pid)\($0.passwordInput ? "p" : "")" } ?? "nil")")
-        }
+        let watch = TerminalWatch(
+            .init(onForeground: { address, foreground in
+                changes.append("\(address)=\(foreground.map { "\($0.pid)\($0.passwordInput ? "p" : "")" } ?? "nil")")
+            }))
         watch.subscribed(
             Data(#"{"seq":5,"terminals":[{"address":"t1","foreground":{"pid":11,"password_input":true}}]}"#.utf8))
         watch.receive(
@@ -39,7 +40,7 @@ final class ForegroundWatchTests: XCTestCase {
 
     func test_aStartedRestartedOrRelabeledTerminal_andEachSnapshot_reportAnAppearance() {
         let appearances = Changes()
-        let watch = ForegroundWatch(onChange: { _, _ in }, onAppearance: { appearances.append("appeared") })
+        let watch = TerminalWatch(.init(onAppearance: { appearances.append("appeared") }))
         func event(_ seq: Int, _ type: String) -> Data {
             line(#"{"method":"event","params":{"seq":\#(seq),"type":"\#(type)","terminal":"t1","data":{}}}"#)
         }

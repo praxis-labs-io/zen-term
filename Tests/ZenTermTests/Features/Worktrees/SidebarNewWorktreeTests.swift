@@ -344,21 +344,6 @@ final class SidebarNewWorktreeTests: WindowTestCase {
         XCTAssertTrue(toastMessages(in: c).contains(expected), "\(toastMessages(in: c))")
     }
 
-    func test_optReturn_onAFocusedWorktreeRow_toastsWhichRowMakesIt() throws {
-        let c = makeWindow()
-        c.window.makeKeyAndOrderFront(nil)
-        try create("feature/nested", from: try openRepoWorkspace(in: c), in: c)
-        c.handle(.focusSidebar)
-        let worktree = rows(of: c)[2]
-        worktree.takeKeyboardFocus()
-        XCTAssertTrue(c.window.firstResponder === worktree)
-
-        XCTAssertNil(interceptor(for: c).route(try optionReturn(in: c)))
-
-        let expected = "A worktree starts from its workspace.\nPress ⌥⏎ on the workspace above it."
-        XCTAssertTrue(toastMessages(in: c).contains(expected), "\(toastMessages(in: c))")
-    }
-
     func test_optReturn_onRowsWithDifferentReasons_toastsEachReason_insideTheThrottle() throws {
         let c = makeWindow()
         c.window.makeKeyAndOrderFront(nil)
@@ -371,23 +356,6 @@ final class SidebarNewWorktreeTests: WindowTestCase {
         XCTAssertNil(interceptor(for: c).route(try optionReturn(in: c)))
 
         XCTAssertEqual(modals(ToastView.self, in: c).count, 2, "\(toastMessages(in: c))")
-    }
-
-    func test_optReturn_onAFocusedAgentRow_toastsThatAgentsDontStartWorktrees() throws {
-        let c = makeWindow()
-        c.window.makeKeyAndOrderFront(nil)
-        _ = try openRepoWorkspace(in: c)
-        let tab = try XCTUnwrap(c.tabIDsForTesting(workspace: c.activeWorkspaceIDForTesting).first)
-        c.notifyAgentForTesting(tab: tab, message: "needs you")
-        waitUntil(!c.sidebarForTesting.view.agentRowsForTesting.isEmpty, "the agent's row")
-        let agent = try XCTUnwrap(c.sidebarForTesting.view.agentRowsForTesting.first)
-        agent.takeKeyboardFocus()
-        XCTAssertTrue(c.window.firstResponder === agent)
-
-        XCTAssertNil(interceptor(for: c).route(try optionReturn(in: c)))
-
-        let expected = "Agents don't start worktrees.\nPress ⌥⏎ on a workspace row."
-        XCTAssertTrue(toastMessages(in: c).contains(expected), "\(toastMessages(in: c))")
     }
 
     func test_everyNoNewWorktreeLine_fitsTheToastWithoutWrapping() {

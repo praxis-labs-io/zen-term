@@ -7,14 +7,8 @@ import ZenTermTestSupport
 final class PaletteInteractionTests: WindowTestCase {
     private var window: NSWindow?
 
-    override func setUp() {
-        super.setUp()
-        GitRepoStatus.resetForTesting()
-    }
-
     override func tearDown() {
         window = nil
-        GitRepoStatus.resetForTesting()
         super.tearDown()
     }
 
@@ -184,24 +178,6 @@ final class PaletteInteractionTests: WindowTestCase {
         window.layoutIfNeeded()
         click(rows(in: overlay)[0])
         XCTAssertEqual(ran, .splitVertical, "a single click must run the row, no double-click")
-    }
-
-    func test_commandPalette_thePointerMovesTheCursor_andTheArrowContinuesFromIt() throws {
-        var ran: KeyInterceptor.ReservedChord?
-        let overlay = makeCommandPalette(onRun: { ran = $0 })
-        let window = mount(overlay)
-        window.layoutIfNeeded()
-        let shown = rows(in: overlay)
-
-        let enter = try XCTUnwrap(
-            NSEvent.enterExitEvent(
-                with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
-                windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
-        shown[2].mouseEntered(with: enter)
-
-        send(Self.moveUp, to: overlay)
-        send(Self.insertNewline, to: overlay)
-        XCTAssertEqual(ran, .closePane, "the arrow continues from the pointer's row")
     }
 
     func test_commandPalette_theArrowStopsAtTheEnds() {

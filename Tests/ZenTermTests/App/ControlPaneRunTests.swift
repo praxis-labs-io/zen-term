@@ -176,7 +176,7 @@ final class ControlPaneRunTests: WindowTestCase {
         let caller = try token(of: XCTUnwrap(spawned.last))
         WorktreeStore.isRemovedOverrideForTesting = { _ in true }
         c.checkForRemovedWorktreesForTesting()
-        waitUntil(c.runningWorkspaces().contains { $0.removedWorktreeName != nil }, "the worktree to read removed")
+        XCTAssertTrue(c.runningWorkspaces().contains { $0.removedWorktreeName != nil }, "the worktree to read removed")
 
         let opened = try XCTUnwrap(
             try run(ControlArgs(cmd: "htop"), from: caller, in: tree.path).get() as? PaneRunResult)
@@ -200,12 +200,14 @@ final class ControlPaneRunTests: WindowTestCase {
                 worktree: Worktree(path: tree, branch: "one", head: "0000000", isLocked: false)))
         let agent = try XCTUnwrap(spawned.last)
         report(.working, from: agent)
+        let caller = try token(of: agent)
+        waitUntil(c.hasAgent(atOrAbove: caller), "the caller to run an agent")
         WorktreeStore.isRemovedOverrideForTesting = { _ in true }
         c.checkForRemovedWorktreesForTesting()
-        waitUntil(c.runningWorkspaces().contains { $0.removedWorktreeName != nil }, "the worktree to read removed")
+        XCTAssertTrue(c.runningWorkspaces().contains { $0.removedWorktreeName != nil }, "the worktree to read removed")
 
         let opened = try XCTUnwrap(
-            try run(ControlArgs(cmd: "htop"), from: try token(of: agent), in: tree.path).get() as? PaneRunResult)
+            try run(ControlArgs(cmd: "htop"), from: caller, in: tree.path).get() as? PaneRunResult)
 
         XCTAssertEqual(try listed(opened.pane, in: c).float, true, "precondition: an agent's run is a float")
         XCTAssertEqual(try startFolder(of: opened.pane), parent.path)

@@ -117,18 +117,21 @@ final class SettingsGeneralSectionTests: WindowTestCase {
         XCTAssertEqual(AgentRoster.agentName(launching: "gemini", listed: GeneralConfig.current.listedAgents), "gemini")
     }
 
-    func test_notifications_switchingOff_writesFalse() {
+    func test_eachSwitch_writesItsOwnKey() {
         flip(toggle(.notifications))
-
-        XCTAssertTrue(
-            configText().contains("agent-notifications = false"), "got: \(configText())")
-    }
-
-    func test_keepAwakeDisplay_switchedOn_writesTrue() {
         flip(toggle(.keepAwakeDisplay))
+        flip(toggle(.updates))
 
+        XCTAssertTrue(configText().contains("agent-notifications = false"), "got: \(configText())")
         XCTAssertTrue(configText().contains("keep-awake-display = true"), "got: \(configText())")
+        XCTAssertTrue(configText().contains("automatic-update-checks = false"), "got: \(configText())")
+        XCTAssertFalse(GeneralConfig.current.agentNotifications)
         XCTAssertTrue(GeneralConfig.current.keepAwakeDisplay)
+        XCTAssertFalse(GeneralConfig.current.automaticUpdateChecks)
+
+        flip(toggle(.updates))
+
+        XCTAssertTrue(configText().contains("automatic-update-checks = true"), "got: \(configText())")
     }
 
     func test_batteryStop_offersFourStops_andWritesEach() {
@@ -177,18 +180,6 @@ final class SettingsGeneralSectionTests: WindowTestCase {
             XCTAssertTrue(configText().contains("\(key) = \(value)"), "got: \(configText())", file: file, line: line)
             XCTAssertFalse(configText().contains(other), "got: \(configText())", file: file, line: line)
         }
-    }
-
-    func test_updates_switchingOff_thenOn_writesFalseThenTrue() {
-        let updates = toggle(.updates)
-
-        flip(updates)
-        XCTAssertTrue(
-            configText().contains("automatic-update-checks = false"), "got: \(configText())")
-
-        flip(updates)
-        XCTAssertTrue(
-            configText().contains("automatic-update-checks = true"), "got: \(configText())")
     }
 
     private var claudeRoot: URL { tempRoot.appendingPathComponent("claude") }

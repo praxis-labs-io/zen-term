@@ -68,13 +68,17 @@ final class RepoPickerPresentationTests: WindowTestCase {
         waitUntil(landed, "every enqueued workspaces load to land")
     }
 
-    private let twoWorkspaces = """
+    private var alpha: URL { tempRoot.appendingPathComponent("alpha", isDirectory: true) }
+
+    private var twoWorkspaces: String {
+        """
         [Alpha]
-        path = ~/Dev/alpha
+        path = \(alpha.path)
 
         [Beta]
-        path = ~/Dev/beta
+        path = \(tempRoot.appendingPathComponent("beta").path)
         """
+    }
 
     private func createCards(in c: WindowController) -> [NewWorktreeOverlay] {
         descendants(of: c.window.contentView!).compactMap { $0 as? NewWorktreeOverlay }
@@ -154,8 +158,6 @@ final class RepoPickerPresentationTests: WindowTestCase {
         c.handle(.toggleRepoPicker)
         waitUntil(!pickers(in: c).isEmpty, "the picker to be presented")
         let picker = try XCTUnwrap(pickers(in: c).first)
-        let alpha = URL(
-            fileURLWithPath: NSString("~/Dev/alpha").expandingTildeInPath, isDirectory: true)
         giveWorktrees(picker, under: alpha, "feature/one")
         selectRow("feature/one", in: picker)
 
@@ -172,8 +174,6 @@ final class RepoPickerPresentationTests: WindowTestCase {
         c.handle(.toggleRepoPicker)
         waitUntil(!pickers(in: c).isEmpty, "the picker to be presented")
         let picker = try XCTUnwrap(pickers(in: c).first)
-        let alpha = URL(
-            fileURLWithPath: NSString("~/Dev/alpha").expandingTildeInPath, isDirectory: true)
         giveWorktrees(picker, under: alpha, "feature/one")
         selectRow("feature/one", in: picker)
         c.handle(.removeWorktree)
@@ -238,8 +238,6 @@ final class RepoPickerPresentationTests: WindowTestCase {
         c.handle(.toggleRepoPicker)
         waitUntil(!pickers(in: c).isEmpty, "the picker to be presented")
         let picker = try XCTUnwrap(pickers(in: c).first)
-        let alpha = URL(
-            fileURLWithPath: NSString("~/Dev/alpha").expandingTildeInPath, isDirectory: true)
         giveWorktrees(picker, under: alpha, "feature/one")
         selectRow("feature/one", in: picker)
         c.handle(.removeWorktree)
@@ -258,8 +256,6 @@ final class RepoPickerPresentationTests: WindowTestCase {
         waitUntil(!pickers(in: c).isEmpty, "the picker to be presented")
         let picker = try XCTUnwrap(pickers(in: c).first)
         waitForPendingLoads()
-        let alpha = URL(
-            fileURLWithPath: NSString("~/Dev/alpha").expandingTildeInPath, isDirectory: true)
         giveWorktrees(picker, under: alpha, "feature/one")
         selectRow("feature/one", in: picker)
         c.handle(.removeWorktree)
@@ -283,8 +279,6 @@ final class RepoPickerPresentationTests: WindowTestCase {
         waitUntil(!pickers(in: c).isEmpty, "the picker to be presented")
         let picker = try XCTUnwrap(pickers(in: c).first)
         waitForPendingLoads()
-        let alpha = URL(
-            fileURLWithPath: NSString("~/Dev/alpha").expandingTildeInPath, isDirectory: true)
         giveWorktrees(picker, under: alpha, "feature/one")
         selectRow("feature/one", in: picker)
         c.handle(.removeWorktree)
@@ -310,8 +304,6 @@ final class RepoPickerPresentationTests: WindowTestCase {
         waitUntil(!pickers(in: c).isEmpty, "the picker to be presented")
         let picker = try XCTUnwrap(pickers(in: c).first)
         waitForPendingLoads()
-        let alpha = URL(
-            fileURLWithPath: NSString("~/Dev/alpha").expandingTildeInPath, isDirectory: true)
         giveWorktrees(picker, under: alpha, "feature/one")
         selectRow("feature/one", in: picker)
         c.handle(.removeWorktree)
@@ -333,9 +325,7 @@ final class RepoPickerPresentationTests: WindowTestCase {
     func test_theTabClosingOnARemoval_leavesThePickerUp() throws {
         try seedWorkspaces(twoWorkspaces)
         let c = makeWindow()
-        let removed = URL(
-            fileURLWithPath: NSString("~/Dev/alpha/feature/one").expandingTildeInPath,
-            isDirectory: true)
+        let removed = alpha.appendingPathComponent("feature/one", isDirectory: true)
         c.openWorkspaceForTesting(
             Workspace(
                 title: "feature/one", path: removed, tabs: [], env: [:]))
@@ -574,7 +564,6 @@ final class RepoPickerPresentationTests: WindowTestCase {
     func test_returnOnAnOpenWorktree_switchesToIt_ratherThanOpeningItAgain() throws {
         try seedWorkspaces(twoWorkspaces)
         let c = makeWindow()
-        let alpha = URL(fileURLWithPath: NSString("~/Dev/alpha").expandingTildeInPath, isDirectory: true)
         var picker = try openPicker(in: c)
         giveWorktrees(picker, under: alpha, "feature/one")
         selectRow("feature/one", in: picker)
@@ -595,7 +584,6 @@ final class RepoPickerPresentationTests: WindowTestCase {
     func test_returnOnTheClosedParentOfAnOpenWorktree_opensTheParent() throws {
         try seedWorkspaces(twoWorkspaces)
         let c = makeWindow()
-        let alpha = URL(fileURLWithPath: NSString("~/Dev/alpha").expandingTildeInPath, isDirectory: true)
         var picker = try openPicker(in: c)
         giveWorktrees(picker, under: alpha, "feature/one")
         selectRow("feature/one", in: picker)

@@ -13,6 +13,8 @@ final class SSHConnectionTests: XCTestCase {
     private var loginFailures = 0
     private var failureReasons: [String?] = []
 
+    private let originalConfig = GeneralConfig.current
+
     override func setUp() {
         super.setUp()
         GeneralConfig.setCurrentForTesting(.builtIn)
@@ -24,6 +26,11 @@ final class SSHConnectionTests: XCTestCase {
             self?.loginFailures += 1
             self?.failureReasons.append(reason)
         }
+    }
+
+    override func tearDown() {
+        GeneralConfig.setCurrentForTesting(originalConfig)
+        super.tearDown()
     }
 
     private func surface(_ raw: Int) -> (RecordingSurface, SurfaceID) { (RecordingSurface(), SurfaceID(raw: raw)) }
@@ -545,6 +552,8 @@ final class SSHConnectionAskpassTests: XCTestCase {
     private var connection: SSHConnection!
     private var questions: [SSHLoginQuestion?] = []
 
+    private let originalConfig = GeneralConfig.current
+
     override func setUp() {
         super.setUp()
         GeneralConfig.setCurrentForTesting(.builtIn)
@@ -553,6 +562,11 @@ final class SSHConnectionAskpassTests: XCTestCase {
             host: host, controlPath: URL(fileURLWithPath: "/tmp/zt/1-ab"), watchers: fake.watchers,
             askpassProgram: zen)
         connection.onQuestionChange = { [weak self] in self?.questions.append($0) }
+    }
+
+    override func tearDown() {
+        GeneralConfig.setCurrentForTesting(originalConfig)
+        super.tearDown()
     }
 
     private func loggingIn() -> RecordingSurface {

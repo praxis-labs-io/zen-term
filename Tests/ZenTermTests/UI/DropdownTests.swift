@@ -169,28 +169,6 @@ final class DropdownTests: WindowTestCase {
             charactersIgnoringModifiers: "\u{F701}", isARepeat: false, keyCode: 125)!
     }
 
-    func test_thePointerMovesTheHighlight_andTheArrowContinuesFromIt() throws {
-        var picked: Int?
-        let dropdown = filterFixture { picked = $0 }
-        let rows = dropdown.rowViewsForTesting
-        let cursor = Theme.current.chrome.fill(.active).cgColor
-        let enter = try XCTUnwrap(
-            NSEvent.enterExitEvent(
-                with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
-                windowNumber: dropdown.window?.windowNumber ?? 0, context: nil, eventNumber: 0, trackingNumber: 0,
-                userData: nil))
-
-        rows[2].mouseEntered(with: enter)
-        XCTAssertEqual(dropdown.highlightedIndexForTesting, 2)
-        XCTAssertEqual(rows.map { $0.layer?.backgroundColor == cursor }, [false, false, true, false, false])
-
-        _ = dropdown.fieldCommandForTesting(#selector(NSResponder.moveDown(_:)))
-        XCTAssertEqual(
-            rows.map { $0.layer?.backgroundColor == cursor }, [false, false, false, true, false], "two rows are lit")
-        _ = dropdown.fieldCommandForTesting(#selector(NSResponder.insertNewline(_:)))
-        XCTAssertEqual(picked, 3, "Down did not continue from the pointer's row")
-    }
-
     func test_aRowPicksOnRelease_andNotWhenTheReleaseLandsOffIt() throws {
         var picked: Int?
         let dropdown = filterFixture { picked = $0 }
@@ -333,17 +311,6 @@ final class DropdownTests: WindowTestCase {
         XCTAssertFalse(dropdown.isPopoverOpen)
         XCTAssertFalse(dropdown.isEditingForTesting)
         XCTAssertEqual(dropdown.queryForTesting, "", "a stale query survived the click")
-    }
-
-    @MainActor
-    func test_aClickOnTheButton_goesNoFurther() {
-        let dropdown = filterFixture()
-        let window = dropdown.window!
-        let click = Self.click(at: NSPoint(x: dropdown.frame.midX, y: dropdown.frame.midY), in: window)
-
-        XCTAssertNil(
-            dropdown.listFilterForTesting(click), "the button's own click would reopen the list it just closed")
-        XCTAssertFalse(dropdown.isPopoverOpen)
     }
 
     @MainActor

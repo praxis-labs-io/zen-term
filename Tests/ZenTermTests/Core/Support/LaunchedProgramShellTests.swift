@@ -20,7 +20,6 @@ final class LaunchedProgramShellTests: XCTestCase {
     }
 
     private var originalConfig: GeneralConfig!
-    private var window: NSWindow!
     private var surfaces: [GhosttySurface] = []
     private var scratch: URL!
 
@@ -28,23 +27,13 @@ final class LaunchedProgramShellTests: XCTestCase {
         try super.setUpWithError()
         originalConfig = GeneralConfig.current
         _ = NSApplication.shared
-        window = NSWindow(
-            contentRect: NSRect(x: 100, y: 100, width: 800, height: 600),
-            styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.orderFront(nil)
         scratch = FileManager.default.temporaryDirectory.appendingPathComponent("zen-launch-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
     }
 
     override func tearDownWithError() throws {
-        for surface in surfaces {
-            surface.view.removeFromSuperview()
-            surface.terminate()
-        }
+        for surface in surfaces { surface.terminate() }
         surfaces = []
-        window.close()
-        window = nil
         try? FileManager.default.removeItem(at: scratch)
         GeneralConfig.setCurrentForTesting(originalConfig)
         try super.tearDownWithError()
@@ -61,7 +50,6 @@ final class LaunchedProgramShellTests: XCTestCase {
         surfaces.append(surface)
         surface.delegate = recorder
         surface.view.frame = NSRect(x: 0, y: 0, width: 780, height: 560)
-        window.contentView?.addSubview(surface.view)
         surface.start(
             ShellLaunch.program(
                 command, cwd: scratch, env: env, exitClosesPane: exitClosesPane, marksExit: !exitClosesPane))
@@ -133,7 +121,7 @@ final class LaunchedProgramShellTests: XCTestCase {
     // dash shows its traps only to itself, not to a `$(trap)`, so it gets no exit hook that could replace one.
     func test_dashReportsAnExitCodeOnlyWhenItsCommandEndsOnItsOwn() throws {
         XCTAssertEqual(try events(running: "false", in: "/bin/dash").sorted(), ["exited", "finished 1"])
-        XCTAssertEqual(try events(running: "exit 6", in: "/bin/dash").sorted(), ["exited"])
+        XCTAssertEqual(try exitMarks(running: "exit 6", in: "/bin/dash"), [])
     }
 
     // An interactive shell needs a terminal, and the surface drops a repeated mark, so this reads the shell's own output.

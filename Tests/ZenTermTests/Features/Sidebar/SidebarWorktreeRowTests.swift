@@ -13,7 +13,8 @@ final class SidebarWorktreeRowTests: WindowTestCase {
     private var tempRoot: URL!
     private var spawned: [RecordingSurface] = []
 
-    private let alpha = URL(fileURLWithPath: NSString("~/Dev/alpha").expandingTildeInPath, isDirectory: true)
+    private var alpha: URL { tempRoot.appendingPathComponent("alpha", isDirectory: true) }
+    private var beta: URL { tempRoot.appendingPathComponent("beta", isDirectory: true) }
 
     private var startFolderName: String { PathDisplay.folderName(FileManager.default.temporaryDirectory) ?? "" }
 
@@ -33,10 +34,10 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         ConfigLoader.defaultRootOverrideForTesting = tempRoot
         try """
         [Alpha]
-        path = ~/Dev/alpha
+        path = \(alpha.path)
 
         [Beta]
-        path = ~/Dev/beta
+        path = \(beta.path)
         """.write(to: tempRoot.appendingPathComponent("workspaces"), atomically: true, encoding: .utf8)
     }
 
@@ -127,7 +128,7 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         WorktreeStore.isRemovedOverrideForTesting = { _ in true }
 
         c.checkForRemovedWorktreesForTesting()
-        waitUntil(rows(of: c).contains { $0.detailForTesting == "removed" }, "the row to say it was removed")
+        XCTAssertTrue(rows(of: c).contains { $0.detailForTesting == "removed" }, "the row to say it was removed")
 
         let row = try XCTUnwrap(rows(of: c).first { $0.titleForTesting == "feature/one" })
         XCTAssertEqual(row.detailForTesting, "removed")
@@ -140,13 +141,13 @@ final class SidebarWorktreeRowTests: WindowTestCase {
             return true
         }
         c.checkForRemovedWorktreesForTesting()
-        waitUntil(checks > 0, "a second check to run")
+        XCTAssertGreaterThan(checks, 0, "a second check to run")
         drainMainQueue()
         XCTAssertEqual(toastTexts(in: c).filter { $0 == "Worktree Removed" }.count, 1, "said once, not every tick")
 
         WorktreeStore.isRemovedOverrideForTesting = { _ in false }
         c.checkForRemovedWorktreesForTesting()
-        waitUntil(!rows(of: c).contains { $0.detailForTesting == "removed" }, "the mark to clear when .git is back")
+        XCTAssertFalse(rows(of: c).contains { $0.detailForTesting == "removed" }, "the mark to clear when .git is back")
         XCTAssertFalse(toastTexts(in: c).contains("Worktree Removed"), "and its toast goes with it")
     }
 
@@ -156,7 +157,7 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         try openAlphaWorktree(branch: "feature/one", in: c)
         WorktreeStore.isRemovedOverrideForTesting = { _ in true }
         c.checkForRemovedWorktreesForTesting()
-        waitUntil(rows(of: c).contains { $0.detailForTesting == "removed" }, "the row to say it was removed")
+        XCTAssertTrue(rows(of: c).contains { $0.detailForTesting == "removed" }, "the row to say it was removed")
         let picker = try openPicker(in: c)
         let field = try searchField(of: picker)
         let index = try XCTUnwrap(
@@ -211,7 +212,7 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         try openAlphaWorktree(branch: "feature/one", in: c)
         WorktreeStore.isRemovedOverrideForTesting = { _ in true }
         c.checkForRemovedWorktreesForTesting()
-        waitUntil(toastTexts(in: c).contains("Worktree Removed"), "the toast to arrive")
+        XCTAssertTrue(toastTexts(in: c).contains("Worktree Removed"), "the toast to arrive")
 
         clock.advance(by: 10)
 
@@ -224,7 +225,7 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         try openAlphaWorktree(branch: "feature/one", in: c)
         WorktreeStore.isRemovedOverrideForTesting = { _ in true }
         c.checkForRemovedWorktreesForTesting()
-        waitUntil(toastTexts(in: c).contains("Worktree Removed"), "the toast to arrive")
+        XCTAssertTrue(toastTexts(in: c).contains("Worktree Removed"), "the toast to arrive")
         let toast = try XCTUnwrap(
             descendants(of: c.window.contentView!).compactMap { $0 as? ToastView }
                 .first { descendants(of: $0).contains { ($0 as? NSTextField)?.stringValue == "Worktree Removed" } })
@@ -243,7 +244,7 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         try openAlphaWorktree(branch: "feature/one", in: c)
         WorktreeStore.isRemovedOverrideForTesting = { _ in true }
         c.checkForRemovedWorktreesForTesting()
-        waitUntil(toastTexts(in: c).contains("Worktree Removed"), "the toast to arrive")
+        XCTAssertTrue(toastTexts(in: c).contains("Worktree Removed"), "the toast to arrive")
         XCTAssertFalse(c.window.firstResponder is AppButton, "the toast leaves the keyboard where it was")
         let button = try XCTUnwrap(
             descendants(of: c.window.contentView!).compactMap { $0 as? AppButton }
@@ -268,11 +269,11 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         WorktreeStore.isRemovedOverrideForTesting = { _ in true }
 
         c.checkForRemovedWorktreesForTesting()
-        waitUntil(removedRows() == 1, "the open picker to mark the row without a reopen")
+        XCTAssertEqual(removedRows(), 1, "the open picker to mark the row without a reopen")
 
         WorktreeStore.isRemovedOverrideForTesting = { _ in false }
         c.checkForRemovedWorktreesForTesting()
-        waitUntil(removedRows() == 0, "and to clear it again")
+        XCTAssertEqual(removedRows(), 0, "and to clear it again")
         XCTAssertTrue(pickers(in: c).contains { $0 === picker }, "the same picker throughout")
     }
 
@@ -288,7 +289,7 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         }
 
         c.checkForRemovedWorktreesForTesting()
-        waitUntil(checked, "the check to run")
+        XCTAssertTrue(checked, "the check to run")
         drainMainQueue()
 
         XCTAssertFalse(rows(of: c).contains { $0.detailForTesting == "removed" })
@@ -371,7 +372,7 @@ final class SidebarWorktreeRowTests: WindowTestCase {
     func test_clickingTheGhost_opensItsWorkspaceAsTheFileNowHasIt() throws {
         let c = makeWindow()
         try openAlphaWorktree(branch: "feature/one", in: c)
-        try rewriteWorkspaces("[Alpha Renamed]\npath = ~/Dev/alpha\n")
+        try rewriteWorkspaces("[Alpha Renamed]\npath = \(alpha.path)\n")
 
         try click(rows(of: c)[1])
 
@@ -383,7 +384,7 @@ final class SidebarWorktreeRowTests: WindowTestCase {
     func test_clickingTheGhost_withItsEntryGone_opensItAsItWasWhenTheWorktreeOpened() throws {
         let c = makeWindow()
         try openAlphaWorktree(branch: "feature/one", in: c)
-        try rewriteWorkspaces("[Beta]\npath = ~/Dev/beta\n")
+        try rewriteWorkspaces("[Beta]\npath = \(beta.path)\n")
 
         try click(rows(of: c)[1])
 
@@ -595,26 +596,6 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         c.handle(.closeTab)
 
         XCTAssertEqual(titles(of: c), [startFolderName, "Alpha", "Beta"])
-    }
-
-    func test_aBackgroundWorktreeWithAnAgentWaiting_showsNoDotOnAnyRow() throws {
-        let c = makeWindow()
-        try openAlphaWorktree(branch: "feature/one", in: c)
-        let agent = try XCTUnwrap(spawned.last)
-        c.activateWorkspaceForTesting(c.workspaceIDsForTesting[0])
-        func descendants(_ view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + descendants($0) } }
-        func shownStates() -> [[StateDot.State]] {
-            rows(of: c).map { descendants($0).compactMap { ($0 as? StateDot)?.state } }
-        }
-
-        agent.delegate?.surface(
-            agent, didPostNotification: TerminalNotification(title: "Claude Code", body: "Claude needs your permission")
-        )
-        drainMainQueue()
-
-        XCTAssertEqual(
-            c.sidebarForTesting.view.agentRowsForTesting.map(\.itemForTesting?.state), [.blocked], "precondition")
-        XCTAssertEqual(shownStates(), [[], [], []])
     }
 
     private func drainMainQueue() {

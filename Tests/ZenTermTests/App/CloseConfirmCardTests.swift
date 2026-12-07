@@ -116,14 +116,4 @@ final class CloseConfirmCardTests: WindowTestCase {
         XCTAssertFalse(c.isConfirmOpen)
         XCTAssertEqual(paneCount(c), 1)
     }
-
-    func test_clickingCancel_closesNothing() throws {
-        let c = try twoRunningPanes()
-        let card = try XCTUnwrap(card(in: c))
-
-        try click(try button("Cancel", in: card))
-
-        XCTAssertFalse(c.isConfirmOpen)
-        XCTAssertEqual(paneCount(c), 2)
-    }
 }

@@ -24,7 +24,6 @@ final class SidebarRevealTests: WindowTestCase {
         GeneralConfig.setCurrentForTesting(config)
         Motion.isReduceMotionEnabled = { true }
         SidebarController.resetLastChoiceForTesting()
-        GitRepoStatus.resetForTesting()
         originalOverride = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
         originalHold = SidebarEdgeReveal.holdDelay
@@ -40,7 +39,6 @@ final class SidebarRevealTests: WindowTestCase {
         controllers = []
         TerminalSurfaceFactory.makeOverride = originalOverride
         SidebarController.resetLastChoiceForTesting()
-        GitRepoStatus.resetForTesting()
         GeneralConfig.setCurrentForTesting(originalConfig)
         SidebarEdgeReveal.holdDelay = originalHold
         SidebarEdgeReveal.exitGrace = originalGrace

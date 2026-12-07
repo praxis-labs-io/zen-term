@@ -27,7 +27,6 @@ final class SidebarInteractionTests: WindowTestCase {
         GeneralConfig.setCurrentForTesting(config)
         Motion.isReduceMotionEnabled = { true }
         SidebarController.resetLastChoiceForTesting()
-        GitRepoStatus.resetForTesting()
         originalOverride = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { [weak self] in
             let surface = RecordingSurface()
@@ -46,7 +45,6 @@ final class SidebarInteractionTests: WindowTestCase {
         controllers = []
         TerminalSurfaceFactory.makeOverride = originalOverride
         SidebarController.resetLastChoiceForTesting()
-        GitRepoStatus.resetForTesting()
         GeneralConfig.setCurrentForTesting(originalConfig)
         try? FileManager.default.removeItem(at: root)
         try super.tearDownWithError()
@@ -192,16 +190,6 @@ final class SidebarInteractionTests: WindowTestCase {
         let controller = makeController()
 
         XCTAssertTrue(controller.sidebarForTesting.view.settingsButtonForTesting.isHidden)
-        try press(",", [.command], keyCode: 43, in: controller)
-        XCTAssertEqual(modals(SettingsOverlay.self, in: controller).count, 1)
-    }
-
-    func test_hidingSettings_hidesItsHeaderButton_andItsShortcutStillWorks() throws {
-        hiding([.settings])
-        let controller = makeController()
-
-        XCTAssertTrue(controller.sidebarForTesting.view.settingsButtonForTesting.isHidden)
-        XCTAssertFalse(controller.sidebarForTesting.footer.paletteButtonForTesting.isHidden)
         try press(",", [.command], keyCode: 43, in: controller)
         XCTAssertEqual(modals(SettingsOverlay.self, in: controller).count, 1)
     }

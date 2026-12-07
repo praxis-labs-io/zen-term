@@ -26,7 +26,7 @@ final class RepoPickerHostRowTests: WindowTestCase {
             .appendingPathComponent("zenterm-picker-hosts-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         ConfigLoader.defaultRootOverrideForTesting = root
-        try "[Alpha]\npath = ~/Dev/alpha\n".write(
+        try "[Alpha]\npath = \(root.appendingPathComponent("alpha").path)\n".write(
             to: root.appendingPathComponent("workspaces"), atomically: true, encoding: .utf8)
     }
 
@@ -137,7 +137,7 @@ final class RepoPickerHostRowTests: WindowTestCase {
     }
 
     func test_anExactHostAlias_outranksALooserWorkspaceMatch() throws {
-        try "[Builder]\npath = ~/Dev/builder\n".write(
+        try "[Builder]\npath = \(root.appendingPathComponent("builder").path)\n".write(
             to: root.appendingPathComponent("workspaces"), atomically: true, encoding: .utf8)
         let c = makeWindow()
         let picker = try openPicker(in: c)

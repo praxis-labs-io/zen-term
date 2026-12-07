@@ -35,7 +35,6 @@ final class CarryPicker: NSView, ThemeReapplying {
     var summaryForTesting: String { summary() }
     var detailForTesting: String { detail.stringValue }
     var dropdownForTesting: CheckboxDropdown? { dropdown }
-    var statusBorderForTesting: CGColor? { status.layer?.borderColor }
 
     private let slot = NSStackView()
     private let detail = NSTextField(labelWithString: "")

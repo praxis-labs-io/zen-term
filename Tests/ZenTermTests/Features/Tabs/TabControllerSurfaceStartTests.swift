@@ -10,6 +10,7 @@ final class TabControllerSurfaceStartTests: WindowTestCase {
     private var window: NSWindow?
     private var spawned: [RecordingSurface] = []
     private var starts: [(surface: TerminalSurface, id: SurfaceID)] = []
+    private let originalConfig = GeneralConfig.current
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -22,6 +23,7 @@ final class TabControllerSurfaceStartTests: WindowTestCase {
         window = nil
         spawned = []
         starts = []
+        GeneralConfig.setCurrentForTesting(originalConfig)
         try super.tearDownWithError()
     }
 

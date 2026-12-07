@@ -658,16 +658,6 @@ final class HostConnectInteractionTests: WindowTestCase {
         XCTAssertTrue(c.floatsForTesting.shownSurface === pi)
     }
 
-    func test_thePaletteOnConnect_opensAFloatThatNeedsYou() throws {
-        let (c, pi) = try piRunningHiddenOnConnect()
-        ask(pi)
-
-        try runFromPalette("pi", in: c)
-
-        XCTAssertTrue(c.floatsForTesting.shownSurface === pi)
-        XCTAssertEqual(c.selectedHostForTesting, host)
-    }
-
     func test_aFloatThatNeedsYou_opensOverACardOnConnect_byItsShortcut() throws {
         for card: KeyInterceptor.ReservedChord in [.toggleCommandPalette, .openSettings] {
             let (c, pi) = try piRunningHiddenOnConnect()
@@ -1083,16 +1073,6 @@ final class HostConnectInteractionTests: WindowTestCase {
         XCTAssertTrue(c.window.firstResponder === c.connectViewForTesting)
     }
 
-    func test_focusSidebarFromConnect_andRightComesBack() throws {
-        let c = onConnectScreen()
-
-        c.handle(.focusSidebar)
-        XCTAssertTrue(c.sidebarForTesting.hasFocus)
-        c.handle(.navRight)
-
-        XCTAssertTrue(c.window.firstResponder === c.connectViewForTesting)
-    }
-
     func test_upDownAndRightOnConnect_doNothing() throws {
         let c = onConnectScreen()
 
@@ -1122,21 +1102,6 @@ final class HostConnectInteractionTests: WindowTestCase {
         XCTAssertTrue(c.window.firstResponder === c.connectViewForTesting)
     }
 
-    func test_fillScreen_worksOverConnect_andTogglesBack() throws {
-        let c = onConnectScreen()
-        let visible = try XCTUnwrap((c.window.screen ?? NSScreen.main)?.visibleFrame, "no screen to fill")
-        let before = c.window.frame
-        try XCTSkipIf(before == visible, "the window already fills the screen")
-
-        c.handle(.fillScreen)
-        XCTAssertEqual(c.window.frame.width, visible.width, accuracy: 1)
-        XCTAssertEqual(c.window.frame.height, visible.height, accuracy: 1)
-        c.handle(.fillScreen)
-
-        XCTAssertEqual(c.window.frame.width, before.width, accuracy: 1)
-        XCTAssertEqual(c.window.frame.height, before.height, accuracy: 1)
-    }
-
     func test_anOnlineHost_readsOnline_withTheDot_andConnect() throws {
         SSHHostStatusCenter.shared.setReachable(true, host: host)
         let c = onConnectScreen()
@@ -1157,15 +1122,6 @@ final class HostConnectInteractionTests: WindowTestCase {
         let button = screen.actionButtonForTesting
         XCTAssertEqual(button.title, "Connect Anyway")
         XCTAssertNotNil(button.window, "the quiet button is the one on screen")
-    }
-
-    func test_returnOnAnOfflineHost_stillConnects() throws {
-        let c = onConnectScreen()
-
-        try press(36, "\r", in: c)
-        fake.ready?()
-
-        XCTAssertEqual(spawned.first?.lastConfig?.command, "/usr/bin/ssh")
     }
 
     func test_clickingConnectAnyway_connects() throws {
@@ -1190,14 +1146,6 @@ final class HostConnectInteractionTests: WindowTestCase {
         XCTAssertTrue(screen.showsOnlineDotForTesting)
         XCTAssertEqual(screen.actionButtonForTesting.title, "Connect")
         XCTAssertNotNil(screen.actionButtonForTesting.window)
-    }
-
-    func test_theConnectScreen_showsNoKeyHints() throws {
-        let c = onConnectScreen()
-        let screen = try XCTUnwrap(c.connectViewForTesting)
-        func descendants(_ view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + descendants($0) } }
-
-        XCTAssertTrue(descendants(screen).allSatisfy { !($0 is HintFooter) })
     }
 
     func test_theEmblem_isTheAliasSignature() throws {

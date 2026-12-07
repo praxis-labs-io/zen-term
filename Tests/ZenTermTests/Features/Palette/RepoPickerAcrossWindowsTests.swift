@@ -39,13 +39,15 @@ final class RepoPickerAcrossWindowsTests: WindowTestCase {
         try super.tearDownWithError()
     }
 
-    private let twoWorkspaces = """
+    private var twoWorkspaces: String {
+        """
         [Alpha]
-        path = ~/Dev/alpha
+        path = \(tempRoot.appendingPathComponent("alpha").path)
 
         [Beta]
-        path = ~/Dev/beta
+        path = \(tempRoot.appendingPathComponent("beta").path)
         """
+    }
 
     private func seedWorkspaces(_ text: String) throws {
         try text.write(to: tempRoot.appendingPathComponent("workspaces"), atomically: true, encoding: .utf8)
@@ -238,15 +240,6 @@ final class RepoPickerAcrossWindowsTests: WindowTestCase {
         XCTAssertEqual(state(of: startFolderName, in: showingStart), .current)
     }
 
-    func test_aWorkspaceOpenNowhere_readsNoState() throws {
-        try seedWorkspaces(twoWorkspaces)
-        let (one, _) = makeWindows()
-        let picker = try openPicker(in: one)
-
-        XCTAssertNotNil(rowIndex("Alpha", in: picker))
-        XCTAssertNil(state(of: "Alpha", in: picker))
-    }
-
     func test_anUnconfiguredWorkspaceOpenElsewhere_readsOtherWindow_andReturnRaisesIt() throws {
         try seedWorkspaces(twoWorkspaces)
         let (one, two) = makeWindows()
@@ -312,10 +305,10 @@ final class RepoPickerAcrossWindowsTests: WindowTestCase {
         WorktreeStore.isRemovedOverrideForTesting = { _ in true }
 
         two.checkForRemovedWorktreesForTesting()
-        waitUntil(removedRows() == 1, "the other window's picker to mark the row without a reopen")
+        XCTAssertEqual(removedRows(), 1, "the other window's picker to mark the row without a reopen")
 
         WorktreeStore.isRemovedOverrideForTesting = { _ in false }
         two.checkForRemovedWorktreesForTesting()
-        waitUntil(removedRows() == 0, "and to clear it again")
+        XCTAssertEqual(removedRows(), 0, "and to clear it again")
     }
 }

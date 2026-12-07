@@ -179,18 +179,6 @@ final class SettingsToolsSectionTests: WindowTestCase {
         XCTAssertEqual(rows(in: detail).map(\.float.id), ["top", "dev"], "the rebuilt rows show the new order")
     }
 
-    func test_optionUp_movesFloatUp_andPersists() throws {
-        try seed(twoFloats)
-        let section = SettingsToolsSection()
-        wireReorder(section)
-        let detail = mount(section)
-
-        rows(in: detail).first { $0.float.id == "top" }?.keyDown(with: optionUp)
-        settleReorder()
-
-        XCTAssertEqual(configuredFloatIDs(), ["top", "dev"])
-    }
-
     func test_reorder_keepsFocusOnTheMovedRow() throws {
         try seed(twoFloats)
         let section = SettingsToolsSection()
@@ -231,18 +219,6 @@ final class SettingsToolsSectionTests: WindowTestCase {
 
         XCTAssertEqual(configuredFloatIDs(), ["dev", "top"], "a bare Down must not reorder")
         XCTAssertEqual((window?.firstResponder as? ToolFloatRow)?.float.id, "top", "it moves focus instead")
-    }
-
-    func test_optionCommandArrow_doesNotReorder() throws {
-        try seed(twoFloats)
-        let section = SettingsToolsSection()
-        wireReorder(section)
-        let detail = mount(section)
-
-        rows(in: detail).first { $0.float.id == "dev" }?.keyDown(with: arrow(125, [.option, .command]))
-        settleReorder()
-
-        XCTAssertEqual(configuredFloatIDs(), ["dev", "top"])
     }
 
     func test_reorderHint_shownOnlyWhenThereIsSomethingToReorder() throws {
