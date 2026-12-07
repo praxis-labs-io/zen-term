@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Where zen-server lives: the `hc` executable, the session to reach, and environment the server starts with.
 public struct ServerEndpoint: Sendable, Equatable {
@@ -95,7 +96,7 @@ public struct ServerEndpoint: Sendable, Equatable {
     // `hc` waits on a core that accepts and never answers for as long as it is let, and every pane waits behind it.
     static let queryTimeout: TimeInterval = 5
 
-    private func run(
+    func run(
         _ arguments: [String], within timeout: TimeInterval = ServerEndpoint.commandTimeout,
         onLaunch: ((Process) -> Void)? = nil
     ) throws -> Data {
@@ -117,16 +118,19 @@ public struct ServerEndpoint: Sendable, Equatable {
             throw ServerError.commandFailed(command: command, detail: error.localizedDescription)
         }
         onLaunch?(process)
-        var output = Data()
-        var detail = Data()
+        let collected = OSAllocatedUnfairLock(initialState: (output: Data(), detail: Data()))
         let reading = DispatchGroup()
-        DispatchQueue.global().async(group: reading) { output = printed.fileHandleForReading.readDataToEndOfFile() }
-        DispatchQueue.global().async(group: reading) { detail = failed.fileHandleForReading.readDataToEndOfFile() }
+        let reads = [
+            Self.read(printed, in: reading) { chunk in collected.withLock { $0.output.append(chunk) } },
+            Self.read(failed, in: reading) { chunk in collected.withLock { $0.detail.append(chunk) } },
+        ]
         guard reading.wait(timeout: .now() + timeout) == .success else {
+            for read in reads { read.close(flags: .stop) }
             if process.isRunning { process.terminate() }
             throw ServerError.commandFailed(
                 command: command, detail: "it did not finish within \(Int(timeout)) seconds")
         }
+        let (output, detail) = collected.withLock { $0 }
         // swiftlint:disable:next wait_until_exit - blocks by contract: both pipes are at EOF, and callers run off main
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
@@ -135,5 +139,20 @@ public struct ServerEndpoint: Sendable, Equatable {
             throw ServerError.commandFailed(command: command, detail: text.isEmpty ? exited : text)
         }
         return output
+    }
+
+    // Reads without holding a worker, so a read stopped at the deadline leaves none blocked on the pipe.
+    private static func read(
+        _ pipe: Pipe, in reading: DispatchGroup, _ append: @escaping @Sendable (Data) -> Void
+    ) -> DispatchIO {
+        reading.enter()
+        let channel = DispatchIO(
+            type: .stream, fileDescriptor: pipe.fileHandleForReading.fileDescriptor, queue: .global(),
+            cleanupHandler: { _ in _ = pipe })
+        channel.read(offset: 0, length: Int.max, queue: .global()) { done, data, _ in
+            if let data, !data.isEmpty { append(Data(data)) }
+            if done { reading.leave() }
+        }
+        return channel
     }
 }
