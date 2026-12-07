@@ -76,17 +76,35 @@ enum CloseWarning {
     // Only SSH host panes and tool floats run outside ZenTerm Server, so they are all a persistent quit stops.
     static let quitKeepingServerPanes = ConfirmPrompt(
         title: "Quit ZenTerm",
-        body: .message(
-            "Quitting will stop everything running in SSH host panes and tool floats. "
-                + "Your other panes keep running in ZenTerm Server."),
+        body: .message(stopsOutsideServer("Quitting") + " " + keepsRunning),
         confirmLabel: "Quit", start: .onConfirm)
 
-    static let closeKeepingServerPanes = ConfirmPrompt(
-        title: "Close Window",
+    static let quitEndingPrograms = ConfirmPrompt(
+        title: "Quit and End Programs",
         body: .message(
-            "Closing this window will stop everything running in SSH host panes and tool floats. "
-                + "Your other panes keep running in ZenTerm Server."),
+            "Quitting will end every program ZenTerm runs, in open windows and in the background. "
+                + "The next launch opens a new window. Workspace tabs reopen and run their commands again."),
+        confirmLabel: "Quit and End Programs")
+
+    static func closeKeepingServerPanes(pointsToMenuBar: Bool) -> ConfirmPrompt {
+        let message = stopsOutsideServer("Closing this window") + " " + keepsRunning
+        return ConfirmPrompt(
+            title: "Close Window", body: .message(pointsToMenuBar ? message + " " + findThem : message),
+            confirmLabel: "Close", start: .onConfirm)
+    }
+
+    static let firstCloseKeepingPrograms = ConfirmPrompt(
+        title: "Close Window",
+        body: .message("Your programs keep running in ZenTerm Server after this window closes. " + findThem),
         confirmLabel: "Close", start: .onConfirm)
+
+    private static let findThem = "Open ZenTerm from the menu bar to get back to them."
+
+    private static func stopsOutsideServer(_ action: String) -> String {
+        action + " will stop everything running in SSH host panes and tool floats."
+    }
+
+    private static let keepsRunning = "Your other programs keep running in ZenTerm Server."
 
     static func drawerName(_ edge: DrawerEdge) -> String {
         switch edge {

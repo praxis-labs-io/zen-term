@@ -50,6 +50,21 @@ final class MainMenuTests: XCTestCase {
             #selector(AppDelegate.exportDiagnostics(_:)))
     }
 
+    func test_appMenu_carriesQuitAndEndProgramsUnderQuit() throws {
+        let app = NSApplication.shared
+        let saved = app.mainMenu
+        defer { app.mainMenu = saved }
+
+        MainMenu.install()
+
+        let items = try XCTUnwrap(app.mainMenu?.items.first?.submenu?.items)
+        let quit = try XCTUnwrap(items.firstIndex { $0.title == "Quit ZenTerm" })
+        XCTAssertEqual(items.last?.title, "Quit and End Programs")
+        XCTAssertEqual(items.firstIndex { $0.title == "Quit and End Programs" }, quit + 1)
+        XCTAssertEqual(items.last?.action, #selector(AppDelegate.quitAndEndPrograms(_:)))
+        XCTAssertEqual(items.last?.keyEquivalent, "", "a rebindable shortcut never lands on the item")
+    }
+
     func test_debugMenu_opensTheComponentGallery() {
         let app = NSApplication.shared
         let saved = app.mainMenu

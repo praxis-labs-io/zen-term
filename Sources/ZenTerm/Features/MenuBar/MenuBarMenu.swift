@@ -9,6 +9,7 @@ final class MenuBarMenu: NSObject, NSMenuDelegate {
     // Nil until the first read answers, so the menu never claims nothing runs before it knows.
     private var contents: MenuBarContents?
     private var isOpen = false
+    private var quit: NSMenuItem?
 
     static let quitSubtitle = "Programs keep running in ZenTerm Server."
 
@@ -60,6 +61,10 @@ final class MenuBarMenu: NSObject, NSMenuDelegate {
         let quit = menu.addItem(
             withTitle: "Quit ZenTerm", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         if contents?.isRunning == true { Self.setDetail(Self.quitSubtitle, of: quit) }
+        self.quit = quit
+        menu.addItem(
+            withTitle: "Quit and End Programs", action: #selector(AppDelegate.quitAndEndPrograms(_:)), keyEquivalent: ""
+        )
     }
 
     private func addAgentRows(_ contents: MenuBarContents) {
@@ -104,7 +109,7 @@ final class MenuBarMenu: NSObject, NSMenuDelegate {
                 item.isEnabled = false
             }
         }
-        if let quit = menu.items.last { Self.setDetail(contents.isRunning ? Self.quitSubtitle : nil, of: quit) }
+        if let quit { Self.setDetail(contents.isRunning ? Self.quitSubtitle : nil, of: quit) }
     }
 
     @discardableResult

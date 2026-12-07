@@ -46,6 +46,29 @@ struct WindowlessAppTests {
         #expect(ran.isEmpty)
     }
 
+    @Test func quitAndEndProgramsInBothMenusReachesTheAppDelegate() throws {
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        let savedDelegate = app.delegate
+        let savedMenu = app.mainMenu
+        defer {
+            app.delegate = savedDelegate
+            app.mainMenu = savedMenu
+        }
+        app.delegate = delegate
+        MainMenu.install()
+        let presence = MenuBarPresence(load: { nil }, choose: { _ in })
+        let appMenuItem = try #require(
+            app.mainMenu?.items.first?.submenu?.items.first { $0.title == "Quit and End Programs" })
+        let menuBarItem = try #require(presence.menu.menu.items.first { $0.title == "Quit and End Programs" })
+
+        for item in [appMenuItem, menuBarItem] {
+            let action = try #require(item.action)
+            #expect(app.target(forAction: action, to: item.target, from: item) as AnyObject? === delegate)
+        }
+        withExtendedLifetime(presence) {}
+    }
+
     @Test func theMenuBarGlyphIsTheAppIconsMarkAsATemplate() throws {
         let glyph = try #require(MenuBarPresence.restingGlyph(), "the bundled origami mark did not load at 1.5 units")
         #expect(glyph.isTemplate)

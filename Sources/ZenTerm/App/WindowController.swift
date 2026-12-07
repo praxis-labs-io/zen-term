@@ -3739,10 +3739,6 @@ final class WindowController: NSObject, KeyTarget {
         AgentNotifier.shared.clear(.tab(windowID: windowID, tabID: id))
     }
 
-    func presentQuitConfirm(_ prompt: ConfirmPrompt, onQuit: @escaping () -> Void, onCancel: @escaping () -> Void) {
-        presentConfirm(prompt, onConfirm: onQuit, onCancel: onCancel)
-    }
-
     private func requestClosePane() {
         guard let active = activeController else { return }
 
@@ -3926,8 +3922,10 @@ final class WindowController: NSObject, KeyTarget {
 
     private func closeWindowPrompt() -> ConfirmPrompt? {
         if let server = serverKeepingWorkOnClose?() {
-            return allTerminalSurfaces.contains { !server.serves($0) && $0.isBusy }
-                ? CloseWarning.closeKeepingServerPanes : nil
+            let busy = allTerminalSurfaces.filter(\.isBusy)
+            return LastWindowNotice.shared.closePrompt(
+                stopsOutsideServer: busy.contains { !server.serves($0) },
+                keepsPrograms: busy.contains(where: server.serves))
         }
         let children = childStakes(closing: Set(allTabIDs))
         guard windowIsRunning || children.isRunning || !children.otherWindows.isEmpty else { return nil }

@@ -18,15 +18,15 @@ struct MenuBarMenuTests {
         #expect(
             menu.menu.items.map(\.title) == [
                 "Waiting", "claude", "Working", "claude", "", "Workspaces", "", "Open ZenTerm", "Settings…", "",
-                "Quit ZenTerm",
+                "Quit ZenTerm", "Quit and End Programs",
             ])
         #expect(menu.menu.items[0].isSectionHeader)
         #expect(menu.menu.items[5].submenu?.items.map(\.title) == ["Zen Term", "Craftwork"])
         #expect(menu.menu.items[5].submenu?.items.map { $0.badge?.stringValue } == ["2 tabs", "1 tab"])
         #expect(menu.menu.items.allSatisfy { $0.keyEquivalent.isEmpty })
-        #expect(menu.menu.items.last?.action == #selector(NSApplication.terminate(_:)))
+        #expect(quit(in: menu)?.action == #selector(NSApplication.terminate(_:)))
         #expect(detail(of: menu.menu.items[1]) == "Zen Term · Waiting for your approval.")
-        #expect(detail(of: menu.menu.items.last) == MenuBarMenu.quitSubtitle)
+        #expect(detail(of: quit(in: menu)) == MenuBarMenu.quitSubtitle)
     }
 
     @Test func withNoAgentTheMenuStartsAtWorkspaces() {
@@ -43,15 +43,17 @@ struct MenuBarMenuTests {
         #expect(
             menu.menu.items.map(\.title) == [
                 "No programs running", "", "Open ZenTerm", "Settings…", "", "Quit ZenTerm",
+                "Quit and End Programs",
             ])
         #expect(menu.menu.items[0].isEnabled == false)
-        #expect(detail(of: menu.menu.items.last) == nil)
+        #expect(detail(of: quit(in: menu)) == nil)
     }
 
     @Test func beforeTheFirstReadTheMenuClaimsNothing() {
         let menu = MenuBarMenu(choose: { _ in }, refresh: {})
 
-        #expect(menu.menu.items.map(\.title) == ["Open ZenTerm", "Settings…", "", "Quit ZenTerm"])
+        #expect(
+            menu.menu.items.map(\.title) == ["Open ZenTerm", "Settings…", "", "Quit ZenTerm", "Quit and End Programs"])
     }
 
     @Test func choosingEachRowReachesItsTarget() throws {
@@ -98,6 +100,16 @@ struct MenuBarMenuTests {
         await waitUntil("the closed menu rebuilds") { menu.menu.items.first?.title == "Waiting" }
     }
 
+    @Test func whileOpenQuitDropsItsSubtitleOnceNothingRuns() {
+        let menu = MenuBarMenu(choose: { _ in }, refresh: {})
+        menu.show(running(reports: [report("t1", .working)]))
+        menu.menuWillOpen(menu.menu)
+
+        menu.show(.nothingRunning)
+
+        #expect(detail(of: quit(in: menu)) == nil)
+    }
+
     private func running(reports: [MenuBarContents.Report]) -> MenuBarContents {
         MenuBarContents(
             layout: [workspace(zenTerm, named: "Zen Term"), workspace(craftwork, named: "Craftwork")],
@@ -106,6 +118,10 @@ struct MenuBarMenuTests {
                 terminal("t3", in: craftwork, tab: "x", pane: 4),
             ],
             reports: reports)
+    }
+
+    private func quit(in menu: MenuBarMenu) -> NSMenuItem? {
+        menu.menu.item(withTitle: "Quit ZenTerm")
     }
 
     private func detail(of item: NSMenuItem?) -> String? {
