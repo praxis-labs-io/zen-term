@@ -33,6 +33,12 @@ final class OrphanWatcherTests: XCTestCase {
         return !isAlive(pid)
     }
 
+    private func drainSweeps() {
+        let drained = expectation(description: "every scheduled sweep finished")
+        ShellSessionReaper.shared.drain(timeout: 5.0) { drained.fulfill() }
+        wait(for: [drained], timeout: 8.0)
+    }
+
     private func startSession(childSleep: Int, childIgnoresTerm: Bool = false) throws -> Session {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("zen269-watch-\(UUID().uuidString)")
@@ -82,8 +88,8 @@ final class OrphanWatcherTests: XCTestCase {
         ShellSessionLedger.shared.record([session.leader])
 
         ShellSessionReaper.shared.reapOrphans()
+        drainSweeps()
 
-        Thread.sleep(forTimeInterval: 2.0)
         XCTAssertTrue(
             isAlive(session.child), "child died before the leader did, so this proves nothing")
         kill(session.leader, SIGKILL)
@@ -166,8 +172,8 @@ final class OrphanWatcherTests: XCTestCase {
         kill(first.leader, SIGKILL)
         ShellSessionReaper.shared.reapOrphans()
         XCTAssertTrue(waitForDeath(of: first.child), "the first session was never swept")
+        drainSweeps()
 
-        Thread.sleep(forTimeInterval: 2.0)
         XCTAssertTrue(
             isAlive(second.child), "second child died on its own, so this proves nothing")
         kill(second.leader, SIGKILL)

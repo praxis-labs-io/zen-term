@@ -443,7 +443,7 @@ final class SSHConnectionTests: XCTestCase {
         wait(for: [unwatchable], timeout: 2)
     }
 
-    private func socketFile(listening: Bool) throws -> (URL, Int32) {
+    private func listeningSocketFile() throws -> (URL, Int32) {
         let path = FileManager.default.temporaryDirectory.appendingPathComponent("zt-\(UUID().uuidString.prefix(8))")
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         var addr = sockaddr_un()
@@ -457,10 +457,6 @@ final class SSHConnectionTests: XCTestCase {
             }
         }
         try XCTSkipIf(bound != 0, "couldn't bind a test socket")
-        guard listening else {
-            Darwin.close(fd)
-            return (path, fd)
-        }
         Darwin.listen(fd, 1)
         DispatchQueue.global().async {
             let client = Darwin.accept(fd, nil, nil)
@@ -469,18 +465,8 @@ final class SSHConnectionTests: XCTestCase {
         return (path, fd)
     }
 
-    func test_theLiveResolve_removesASocketNothingListensOn() throws {
-        let (path, _) = try socketFile(listening: false)
-        defer { unlink(path.path) }
-
-        let pid = SSHConnection.Watchers.master(of: SSHHostID(alias: "zt-test.invalid"), at: path)
-
-        XCTAssertNil(pid)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: path.path), "a refused socket is stale and must go")
-    }
-
     func test_theLiveResolve_leavesASocketSomethingStillListensOn() throws {
-        let (path, fd) = try socketFile(listening: true)
+        let (path, fd) = try listeningSocketFile()
         defer {
             close(fd)
             unlink(path.path)

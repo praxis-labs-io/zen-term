@@ -8,7 +8,9 @@ public enum TypedKey {
         optionBackspace
     case chord(String, NSEvent.ModifierFlags, keyCode: UInt16)
 
-    public func event(in window: NSWindow) throws -> NSEvent {
+    public func event(in window: NSWindow) throws -> NSEvent { try event(windowNumber: window.windowNumber) }
+
+    public func event(windowNumber: Int = 0) throws -> NSEvent {
         let (characters, bare, flags, keyCode): (String, String, NSEvent.ModifierFlags, UInt16) =
             switch self {
             case .character(let typed): (typed, typed, [], 12)
@@ -29,7 +31,7 @@ public enum TypedKey {
         return try XCTUnwrap(
             NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
-                windowNumber: window.windowNumber, context: nil, characters: characters,
+                windowNumber: windowNumber, context: nil, characters: characters,
                 charactersIgnoringModifiers: bare, isARepeat: false, keyCode: keyCode))
     }
 }
