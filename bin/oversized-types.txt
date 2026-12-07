@@ -4,7 +4,6 @@
 threshold 600
 Sources/ZenTerm/App/WindowController.swift
 Sources/ZenTerm/App/ControlResponder.swift
-Sources/ZenTerm/Features/Palette/RepoPickerOverlay.swift
 Sources/ZenTerm/Features/Sidebar/SidebarController.swift
 Sources/ZenTerm/Features/Sidebar/SidebarView.swift
 Sources/ZenTerm/Features/ToolFloats/ToolFloatController.swift

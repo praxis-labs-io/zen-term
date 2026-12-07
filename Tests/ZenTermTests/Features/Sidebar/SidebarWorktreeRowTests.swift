@@ -87,7 +87,7 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         let field = try searchField(of: picker)
         guard
             let index = picker.rowViews.firstIndex(where: { view in
-                guard let row = view as? RepoPickerOverlay.RowView else { return false }
+                guard let row = view as? WorkspacePickerRowView else { return false }
                 if let running = row.running { return running.id != nil && running.name == name }
                 if let worktree = row.worktree { return (worktree.branch ?? worktree.head) == name }
                 return row.label == name
@@ -161,7 +161,7 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         let picker = try openPicker(in: c)
         let field = try searchField(of: picker)
         let index = try XCTUnwrap(
-            picker.rowViews.firstIndex { ($0 as? RepoPickerOverlay.RowView)?.running?.removedWorktreeName != nil })
+            picker.rowViews.firstIndex { ($0 as? WorkspacePickerRowView)?.running?.removedWorktreeName != nil })
         for _ in 0..<picker.rowViews.count where picker.selected != index {
             _ = picker.control(field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
         }
@@ -187,7 +187,7 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         let picker = try openPicker(in: c)
         let field = try searchField(of: picker)
         let index = try XCTUnwrap(
-            picker.rowViews.firstIndex { ($0 as? RepoPickerOverlay.RowView)?.running?.removedWorktreeName != nil })
+            picker.rowViews.firstIndex { ($0 as? WorkspacePickerRowView)?.running?.removedWorktreeName != nil })
         for _ in 0..<picker.rowViews.count where picker.selected != index {
             _ = picker.control(field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
         }
@@ -263,7 +263,7 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         try openAlphaWorktree(branch: "feature/one", in: c)
         let picker = try openPicker(in: c)
         func removedRows() -> Int {
-            picker.rowViews.filter { ($0 as? RepoPickerOverlay.RowView)?.running?.removedWorktreeName != nil }.count
+            picker.rowViews.filter { ($0 as? WorkspacePickerRowView)?.running?.removedWorktreeName != nil }.count
         }
         XCTAssertEqual(removedRows(), 0)
         WorktreeStore.isRemovedOverrideForTesting = { _ in true }
@@ -663,7 +663,7 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         c.handle(.toggleSidebar)
         let picker = try openPicker(in: c)
         XCTAssertTrue(
-            picker.rowViews.compactMap { $0 as? RepoPickerOverlay.RowView }
+            picker.rowViews.compactMap { $0 as? WorkspacePickerRowView }
                 .contains { $0.running?.isWorktree == true && $0.label == "spike" },
             "the Open row names it too")
     }

@@ -111,7 +111,7 @@ final class RepoPickerPresentationTests: WindowTestCase {
 
     private func rowIndex(_ name: String, in picker: RepoPickerOverlay) -> Int? {
         picker.rowViews.firstIndex { view in
-            guard let row = view as? RepoPickerOverlay.RowView else { return false }
+            guard let row = view as? WorkspacePickerRowView else { return false }
             if let running = row.running { return running.id != nil && running.name == name }
             if let worktree = row.worktree { return (worktree.branch ?? worktree.head) == name }
             return row.label == name
@@ -292,7 +292,7 @@ final class RepoPickerPresentationTests: WindowTestCase {
         XCTAssertEqual(
             c.tabOrderForTesting.count, 1, "the tabs go when the folder does, not when it is asked")
         XCTAssertTrue(
-            picker.rowViews.contains { $0 is RepoPickerOverlay.RemovingRowView },
+            picker.rowViews.contains { $0 is WorkspacePickerRemovingRowView },
             "the row says what is happening to it")
     }
 
@@ -339,7 +339,7 @@ final class RepoPickerPresentationTests: WindowTestCase {
         XCTAssertEqual(c.tabCount(atPath: removed), 0, "the tab goes with the folder")
         XCTAssertTrue(pickers(in: c).contains { $0 === picker }, "the picker does not")
         XCTAssertFalse(
-            picker.rowViews.contains { ($0 as? RepoPickerOverlay.RowView)?.running?.folder == removed },
+            picker.rowViews.contains { ($0 as? WorkspacePickerRowView)?.running?.folder == removed },
             "and its Open row goes with the workspace")
     }
 
