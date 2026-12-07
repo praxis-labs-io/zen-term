@@ -294,7 +294,11 @@ final class LayoutRestoreTests: WindowTestCase {
         defer { c.windowWillClose(Notification(name: NSWindow.willCloseNotification)) }
         spawned = []
 
-        c.restore([LayoutRestore.RestoredWorkspace(layout: layout, config: config, origin: nil, view: nil)], active: 0)
+        c.restore(
+            [
+                LayoutRestore.RestoredWorkspace(
+                    layout: layout, config: config, origin: nil, view: nil, focusedPanes: [:])
+            ], active: 0)
         c.mountAndStart()
 
         let commands = spawned.map { surface in

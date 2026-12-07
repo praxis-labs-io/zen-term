@@ -218,6 +218,31 @@ final class LayoutRestorePlanTests: XCTestCase {
         XCTAssertEqual(tab.recipe, Doc.Recipe(tab: 0, mainPane: 0))
     }
 
+    func test_aFocusedRecipeMainPaneWhoseProgramEndedForGood_keepsTheFocus() throws {
+        let app = try folder("app")
+        var recipe = tab(.split(axis: .vertical, ratio: 0.5, a: .leaf(at("t1")), b: .leaf(at("t2"))))
+        recipe.recipe = Doc.Recipe(tab: 0, mainPane: 1)
+        let saved = workspace(app, tabs: [recipe])
+        let views = [
+            LayoutViewMemory.Window(
+                frame: nil, sidebarDocked: true, activeWorkspace: saved.key,
+                workspaces: [
+                    LayoutViewMemory.Workspace(
+                        key: saved.key, activeTab: recipe.key,
+                        tabs: [
+                            LayoutViewMemory.Tab(
+                                key: recipe.key, focusedPane: "t2", bottomDrawerOpen: false, rightDrawerOpen: false)
+                        ])
+                ])
+        ]
+
+        let restore = LayoutRestore(
+            document: Doc(workspaces: [saved]), live: running("t1"), endedForGood: ["t2"], views: views, configs: [])
+
+        let restored = try XCTUnwrap(restore.windows.first?.workspaces.first)
+        XCTAssertEqual(restored.layout.tabs.map(restored.focusedPane(of:)), [1], "focus left the pane that reruns")
+    }
+
     func test_aLayoutWhoseEveryPaneEndedForGoodRestoresNoWindow() throws {
         let saved = workspace(try folder("app"), tabs: [tab(.leaf(at("t1"))), tab(.leaf(at("t2")))])
 

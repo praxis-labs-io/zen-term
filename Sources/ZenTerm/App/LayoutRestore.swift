@@ -16,6 +16,8 @@ struct LayoutRestore {
         let config: Workspace?
         let origin: WorktreeOrigin?
         let view: LayoutViewMemory.Workspace?
+        // By tab key, the focused pane's position in the tree a restore builds.
+        let focusedPanes: [UUID: Int]
 
         var folder: URL { URL(fileURLWithPath: layout.folder) }
 
@@ -23,10 +25,7 @@ struct LayoutRestore {
 
         func view(of tab: LayoutDocument.Tab) -> LayoutViewMemory.Tab? { view?.tabs.first { $0.key == tab.key } }
 
-        func focusedPane(of tab: LayoutDocument.Tab) -> Int {
-            let address = view(of: tab)?.focusedPane
-            return address.flatMap { address in tab.panes.terminals.firstIndex { $0.terminal == address } } ?? 0
-        }
+        func focusedPane(of tab: LayoutDocument.Tab) -> Int { focusedPanes[tab.key] ?? 0 }
     }
 
     // A running terminal no pane shows. `workspace` is its label's, or for one with no label the workspace its folder is in.
@@ -69,8 +68,10 @@ struct LayoutRestore {
         let byKey = Dictionary(uniqueKeysWithValues: local.map { ($0.key, $0) })
         func restored(_ layout: LayoutDocument.Workspace, _ view: LayoutViewMemory.Workspace?) -> RestoredWorkspace {
             let (config, origin) = Self.config(of: layout, configs: configs, repoRoot: repoRoot)
-            let view = view.flatMap { view in survivorsByKey[layout.key].map { $0.view(of: view) } }
-            return RestoredWorkspace(layout: layout, config: config, origin: origin, view: view)
+            let survivors = survivorsByKey[layout.key]
+            return RestoredWorkspace(
+                layout: layout, config: config, origin: origin, view: view.flatMap { survivors?.view(of: $0) },
+                focusedPanes: view.flatMap { survivors?.focusedPanes(in: $0) } ?? [:])
         }
         var placed = Set<UUID>()
         var windows: [Window] = []
@@ -160,29 +161,34 @@ struct LayoutRestore {
         let saved: [LayoutDocument.Tab]
         var closedPanes = 0
         var closedWithTab: [String] = []
+        // By tab key, the saved tree positions of the panes the restore keeps.
+        var panesLeft: [UUID: [Int]] = [:]
 
         init(workspace: LayoutDocument.Workspace) {
             self.workspace = workspace
             saved = workspace.tabs
         }
 
-        // A tab or pane that closed hands the view to the one after it, as closing it in a running app does.
+        // A tab that closed hands the view to the one after it, as closing it in a running app does.
         func view(of view: LayoutViewMemory.Workspace) -> LayoutViewMemory.Workspace {
-            let savedByKey = Dictionary(saved.map { ($0.key, $0) }) { first, _ in first }
-            let tabs = workspace.tabs.compactMap { tab in
-                view.tabs.first { $0.key == tab.key }.map { tabView in
-                    let before = savedByKey[tab.key].map { $0.panes.terminals.compactMap(\.terminal) } ?? []
-                    let left = Set(tab.panes.terminals.compactMap(\.terminal))
-                    return LayoutViewMemory.Tab(
-                        key: tabView.key,
-                        focusedPane: tabView.focusedPane.flatMap { Self.following($0, in: before, left: left) },
-                        bottomDrawerOpen: tabView.bottomDrawerOpen, rightDrawerOpen: tabView.rightDrawerOpen)
-                }
-            }
             let activeTab = view.activeTab.flatMap {
                 Self.following($0, in: saved.map(\.key), left: Set(workspace.tabs.map(\.key)))
             }
-            return LayoutViewMemory.Workspace(key: view.key, activeTab: activeTab, tabs: tabs)
+            return LayoutViewMemory.Workspace(key: view.key, activeTab: activeTab, tabs: view.tabs)
+        }
+
+        // By position, since a recipe's main pane that stays to rerun its command has no address left to match.
+        func focusedPanes(in view: LayoutViewMemory.Workspace) -> [UUID: Int] {
+            let savedByKey = Dictionary(saved.map { ($0.key, $0) }) { first, _ in first }
+            var focused: [UUID: Int] = [:]
+            for tab in workspace.tabs {
+                guard let address = view.tabs.first(where: { $0.key == tab.key })?.focusedPane,
+                    let index = savedByKey[tab.key]?.panes.terminals.firstIndex(where: { $0.terminal == address }),
+                    let left = panesLeft[tab.key]
+                else { continue }
+                focused[tab.key] = left.firstIndex { $0 >= index } ?? max(left.count - 1, 0)
+            }
+            return focused
         }
 
         private static func following<Item: Hashable>(_ item: Item, in order: [Item], left: Set<Item>) -> Item? {
@@ -236,6 +242,7 @@ struct LayoutRestore {
                 LayoutDocument.Recipe(tab: recipe.tab, mainPane: recipe.mainPane.flatMap(left.firstIndex(of:)))
             }
             survivors.workspace.tabs.append(tab)
+            survivors.panesLeft[tab.key] = left
         }
         return survivors
     }
