@@ -1,0 +1,221 @@
+import Foundation
+
+extension KeyInterceptor.ReservedChord {
+    // ReservedChord cannot be CaseIterable (payloads), so Family lists the cases and says where each appears.
+    enum Family: CaseIterable {
+        case splitVertical, splitHorizontal, navLeft, navRight, navUp, navDown, prevPane, nextPane, closePane, closeTab,
+            closeWindow, newTab, newWindow, selectTab, prevTab, nextTab, moveTabLeft, moveTabRight, renameTab,
+            resizeLeft, resizeRight, resizeUp, resizeDown, toggleBottomDrawer, toggleRightDrawer, toggleZoom,
+            fillScreen, toggleSidebar, focusSidebar, peekSidebar, toggleToolFloat, toggleRepoPicker, newWorkspace,
+            createWorktree, removeWorktree, toggleCommandPalette, openSettings, reloadConfig, checkForUpdates,
+            reportIssue, newTool, increaseFontSize, decreaseFontSize, resetFontSize, toggleScrollMode, toggleSearch,
+            scrollToTop, scrollToBottom, scrollPageUp, scrollPageDown, findNext, findPrevious, searchSelection,
+            clearScreen, scrollToSelection, writeScreenFile, copyScreenFilePath, openScreenFile, selectAll,
+            pasteSelection, jumpToPreviousPrompt, jumpToNextPrompt, dismissToast, dismissAllToasts, selectWorkspace,
+            prevWorkspace, nextWorkspace, closeWorkspace, renameWorkspace, nextWaitingAgent, toggleAgentPicker,
+            keepAwake, turnOffKeepAwake, keepAwakeUntilAgentsFinish, keepAwakeForOneHour, keepAwakeWithDisplay
+
+        struct Surfaces: OptionSet {
+            let rawValue: Int
+            static let settings = Surfaces(rawValue: 1)
+            static let palette = Surfaces(rawValue: 2)
+            static let zen = Surfaces(rawValue: 4)
+            static let everywhere: Surfaces = [.settings, .palette, .zen]
+        }
+
+        var surfaces: Surfaces {
+            switch self {
+            case .splitVertical, .splitHorizontal, .navLeft, .navRight, .navUp, .navDown, .prevPane, .nextPane,
+                .closePane, .closeTab, .closeWindow, .newTab, .selectTab, .prevTab, .nextTab, .moveTabLeft,
+                .moveTabRight, .renameTab, .resizeLeft, .resizeRight, .resizeUp, .resizeDown,
+                .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .fillScreen, .toggleSidebar,
+                .focusSidebar, .peekSidebar, .toggleToolFloat, .toggleRepoPicker, .newWorkspace, .openSettings,
+                .newTool, .toggleScrollMode, .toggleSearch, .scrollToTop, .scrollToBottom, .scrollPageUp,
+                .scrollPageDown, .searchSelection, .clearScreen, .scrollToSelection, .writeScreenFile,
+                .copyScreenFilePath, .openScreenFile, .pasteSelection, .jumpToPreviousPrompt,
+                .jumpToNextPrompt, .dismissToast, .dismissAllToasts, .selectWorkspace, .prevWorkspace,
+                .nextWorkspace, .closeWorkspace, .renameWorkspace, .nextWaitingAgent, .toggleAgentPicker,
+                .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour,
+                .keepAwakeWithDisplay:
+                return .everywhere
+            case .newWindow, .createWorktree, .removeWorktree, .toggleCommandPalette, .findNext, .findPrevious:
+                return [.settings, .zen]
+            case .reloadConfig, .checkForUpdates, .reportIssue, .increaseFontSize, .decreaseFontSize,
+                .resetFontSize:
+                return [.palette, .zen]
+            case .selectAll:
+                return .zen
+            }
+        }
+
+        var chords: [KeyInterceptor.ReservedChord] {
+            switch self {
+            case .selectTab: return (1...9).map { .selectTab($0) }
+            case .selectWorkspace: return (1...9).map { .selectWorkspace($0) }
+            case .toggleToolFloat: return ToolFloatCatalog.all.map { .toggleToolFloat($0.id) }
+            case .splitVertical: return [.splitVertical]
+            case .splitHorizontal: return [.splitHorizontal]
+            case .navLeft: return [.navLeft]
+            case .navRight: return [.navRight]
+            case .navUp: return [.navUp]
+            case .navDown: return [.navDown]
+            case .prevPane: return [.prevPane]
+            case .nextPane: return [.nextPane]
+            case .closePane: return [.closePane]
+            case .closeTab: return [.closeTab]
+            case .closeWindow: return [.closeWindow]
+            case .newTab: return [.newTab]
+            case .newWindow: return [.newWindow]
+            case .prevTab: return [.prevTab]
+            case .nextTab: return [.nextTab]
+            case .moveTabLeft: return [.moveTabLeft]
+            case .moveTabRight: return [.moveTabRight]
+            case .renameTab: return [.renameTab]
+            case .resizeLeft: return [.resizeLeft]
+            case .resizeRight: return [.resizeRight]
+            case .resizeUp: return [.resizeUp]
+            case .resizeDown: return [.resizeDown]
+            case .toggleBottomDrawer: return [.toggleBottomDrawer]
+            case .toggleRightDrawer: return [.toggleRightDrawer]
+            case .toggleZoom: return [.toggleZoom]
+            case .fillScreen: return [.fillScreen]
+            case .toggleSidebar: return [.toggleSidebar]
+            case .focusSidebar: return [.focusSidebar]
+            case .peekSidebar: return [.peekSidebar]
+            case .toggleRepoPicker: return [.toggleRepoPicker]
+            case .newWorkspace: return [.newWorkspace]
+            case .createWorktree: return [.createWorktree]
+            case .removeWorktree: return [.removeWorktree]
+            case .toggleCommandPalette: return [.toggleCommandPalette]
+            case .openSettings: return [.openSettings]
+            case .reloadConfig: return [.reloadConfig]
+            case .checkForUpdates: return [.checkForUpdates]
+            case .reportIssue: return [.reportIssue]
+            case .newTool: return [.newTool]
+            case .increaseFontSize: return [.increaseFontSize]
+            case .decreaseFontSize: return [.decreaseFontSize]
+            case .resetFontSize: return [.resetFontSize]
+            case .toggleScrollMode: return [.toggleScrollMode]
+            case .toggleSearch: return [.toggleSearch]
+            case .scrollToTop: return [.scrollToTop]
+            case .scrollToBottom: return [.scrollToBottom]
+            case .scrollPageUp: return [.scrollPageUp]
+            case .scrollPageDown: return [.scrollPageDown]
+            case .findNext: return [.findNext]
+            case .findPrevious: return [.findPrevious]
+            case .searchSelection: return [.searchSelection]
+            case .clearScreen: return [.clearScreen]
+            case .scrollToSelection: return [.scrollToSelection]
+            case .writeScreenFile: return [.writeScreenFile]
+            case .copyScreenFilePath: return [.copyScreenFilePath]
+            case .openScreenFile: return [.openScreenFile]
+            case .selectAll: return [.selectAll]
+            case .pasteSelection: return [.pasteSelection]
+            case .jumpToPreviousPrompt: return [.jumpToPreviousPrompt]
+            case .jumpToNextPrompt: return [.jumpToNextPrompt]
+            case .dismissToast: return [.dismissToast]
+            case .dismissAllToasts: return [.dismissAllToasts]
+            case .prevWorkspace: return [.prevWorkspace]
+            case .nextWorkspace: return [.nextWorkspace]
+            case .closeWorkspace: return [.closeWorkspace]
+            case .renameWorkspace: return [.renameWorkspace]
+            case .nextWaitingAgent: return [.nextWaitingAgent]
+            case .toggleAgentPicker: return [.toggleAgentPicker]
+            case .keepAwake: return [.keepAwake]
+            case .turnOffKeepAwake: return [.turnOffKeepAwake]
+            case .keepAwakeUntilAgentsFinish: return [.keepAwakeUntilAgentsFinish]
+            case .keepAwakeForOneHour: return [.keepAwakeForOneHour]
+            case .keepAwakeWithDisplay: return [.keepAwakeWithDisplay]
+            }
+        }
+    }
+
+    var family: Family {
+        switch self {
+        case .splitVertical: return .splitVertical
+        case .splitHorizontal: return .splitHorizontal
+        case .navLeft: return .navLeft
+        case .navRight: return .navRight
+        case .navUp: return .navUp
+        case .navDown: return .navDown
+        case .prevPane: return .prevPane
+        case .nextPane: return .nextPane
+        case .closePane: return .closePane
+        case .closeTab: return .closeTab
+        case .closeWindow: return .closeWindow
+        case .newTab: return .newTab
+        case .newWindow: return .newWindow
+        case .selectTab: return .selectTab
+        case .prevTab: return .prevTab
+        case .nextTab: return .nextTab
+        case .moveTabLeft: return .moveTabLeft
+        case .moveTabRight: return .moveTabRight
+        case .renameTab: return .renameTab
+        case .resizeLeft: return .resizeLeft
+        case .resizeRight: return .resizeRight
+        case .resizeUp: return .resizeUp
+        case .resizeDown: return .resizeDown
+        case .toggleBottomDrawer: return .toggleBottomDrawer
+        case .toggleRightDrawer: return .toggleRightDrawer
+        case .toggleZoom: return .toggleZoom
+        case .fillScreen: return .fillScreen
+        case .toggleSidebar: return .toggleSidebar
+        case .focusSidebar: return .focusSidebar
+        case .peekSidebar: return .peekSidebar
+        case .toggleToolFloat: return .toggleToolFloat
+        case .toggleRepoPicker: return .toggleRepoPicker
+        case .newWorkspace: return .newWorkspace
+        case .createWorktree: return .createWorktree
+        case .removeWorktree: return .removeWorktree
+        case .toggleCommandPalette: return .toggleCommandPalette
+        case .openSettings: return .openSettings
+        case .reloadConfig: return .reloadConfig
+        case .checkForUpdates: return .checkForUpdates
+        case .reportIssue: return .reportIssue
+        case .newTool: return .newTool
+        case .increaseFontSize: return .increaseFontSize
+        case .decreaseFontSize: return .decreaseFontSize
+        case .resetFontSize: return .resetFontSize
+        case .toggleScrollMode: return .toggleScrollMode
+        case .toggleSearch: return .toggleSearch
+        case .scrollToTop: return .scrollToTop
+        case .scrollToBottom: return .scrollToBottom
+        case .scrollPageUp: return .scrollPageUp
+        case .scrollPageDown: return .scrollPageDown
+        case .findNext: return .findNext
+        case .findPrevious: return .findPrevious
+        case .searchSelection: return .searchSelection
+        case .clearScreen: return .clearScreen
+        case .scrollToSelection: return .scrollToSelection
+        case .writeScreenFile: return .writeScreenFile
+        case .copyScreenFilePath: return .copyScreenFilePath
+        case .openScreenFile: return .openScreenFile
+        case .selectAll: return .selectAll
+        case .pasteSelection: return .pasteSelection
+        case .jumpToPreviousPrompt: return .jumpToPreviousPrompt
+        case .jumpToNextPrompt: return .jumpToNextPrompt
+        case .dismissToast: return .dismissToast
+        case .dismissAllToasts: return .dismissAllToasts
+        case .selectWorkspace: return .selectWorkspace
+        case .prevWorkspace: return .prevWorkspace
+        case .nextWorkspace: return .nextWorkspace
+        case .closeWorkspace: return .closeWorkspace
+        case .renameWorkspace: return .renameWorkspace
+        case .nextWaitingAgent: return .nextWaitingAgent
+        case .toggleAgentPicker: return .toggleAgentPicker
+        case .keepAwake: return .keepAwake
+        case .turnOffKeepAwake: return .turnOffKeepAwake
+        case .keepAwakeUntilAgentsFinish: return .keepAwakeUntilAgentsFinish
+        case .keepAwakeForOneHour: return .keepAwakeForOneHour
+        case .keepAwakeWithDisplay: return .keepAwakeWithDisplay
+        }
+    }
+
+    var surfaces: Family.Surfaces {
+        var surfaces = family.surfaces
+        if case .toggleToolFloat(let id) = self, !ToolFloat.isBuiltIn(id) { surfaces.remove(.settings) }
+        return surfaces
+    }
+
+    static var everyAction: [KeyInterceptor.ReservedChord] { Family.allCases.flatMap(\.chords) }
+}

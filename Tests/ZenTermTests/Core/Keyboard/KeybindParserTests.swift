@@ -8,26 +8,10 @@ final class KeybindParserTests: XCTestCase {
         KeyInterceptor.ReservedChord(token: name)
     }
 
-    func test_actionToken_roundTripsEveryCase() {
-        let cases: [KeyInterceptor.ReservedChord] = [
-            .splitVertical, .splitHorizontal, .navLeft, .navRight, .navUp, .navDown,
-            .closePane, .closeTab, .closeWindow, .newTab, .newWindow, .prevTab, .nextTab,
-            .resizeLeft, .resizeRight, .resizeUp, .resizeDown,
-            .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .fillScreen, .toggleSidebar, .peekSidebar,
-            .toggleRepoPicker, .createWorktree, .toggleCommandPalette, .openSettings,
-            .reloadConfig, .checkForUpdates,
-            .reportIssue, .toggleScrollMode, .toggleSearch,
-            .scrollToTop, .scrollToBottom, .scrollPageUp, .scrollPageDown,
-            .findNext, .findPrevious, .searchSelection,
-            .clearScreen, .selectAll, .scrollToSelection, .writeScreenFile,
-            .jumpToPreviousPrompt, .jumpToNextPrompt, .pasteSelection,
-            .increaseFontSize, .decreaseFontSize, .resetFontSize,
-            .selectTab(1), .selectTab(9), .toggleToolFloat("gitdash"),
-            .selectWorkspace(1), .selectWorkspace(9), .prevWorkspace, .nextWorkspace, .closeWorkspace,
-            .renameWorkspace, .newWorkspace,
-        ]
-        for chord in cases {
-            XCTAssertEqual(action(from: chord.actionToken), chord)
+    func test_actionToken_roundTripsEveryAction() {
+        let extra: [KeyInterceptor.ReservedChord] = [.toggleToolFloat("gitdash")]
+        for chord in KeyInterceptor.ReservedChord.everyAction + extra {
+            XCTAssertEqual(action(from: chord.actionToken), chord, chord.actionToken)
         }
     }
 

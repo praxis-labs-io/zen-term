@@ -192,30 +192,20 @@ final class CommandCatalogTests: XCTestCase {
         }
     }
 
-    func test_everyEditableAction_isReachableFromThePalette() {
-        let excluded: Set<String> = [
-            "new_window",
-            "toggle_command_palette",
-            "search_next", "search_previous",
-            "create_worktree",
-            "remove_worktree",
-        ]
+    func test_thePaletteListsExactlyTheActionsThatSayTheyAreInIt() {
         let listed = Set(
             [true, false].flatMap {
                 CommandCatalog.commands(tabCount: 9, workspaceCount: 9, keepAwakeIsOn: $0, agentsWorking: true)
             }
-            .map(\.chord.actionToken))
-
-        let missing =
-            SettingsKeybindGroupsTests.everyAction
-            .filter(\.isEditableInSettings)
-            .map(\.actionToken)
-            .filter { !excluded.contains($0) && !listed.contains($0) }
-            .sorted()
+            .map(\.chord))
+        let claimed = Set(KeyInterceptor.ReservedChord.everyAction.filter { $0.surfaces.contains(.palette) })
 
         XCTAssertEqual(
-            missing, [],
-            "these have a palette title but no palette entry, so nothing on screen can run them")
+            claimed.subtracting(listed).map(\.actionToken).sorted(), [],
+            "these say they are in the palette and commands(tabCount:) has no entry, so nothing on screen runs them")
+        XCTAssertEqual(
+            listed.subtracting(claimed).map(\.actionToken).sorted(), [],
+            "these have a palette entry and their family says they are not in the palette")
     }
 
     func test_selectWorkspace_expandsPerOpenWorkspace_cappedAtNine() {
