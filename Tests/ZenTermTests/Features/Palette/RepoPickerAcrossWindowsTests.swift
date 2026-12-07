@@ -314,10 +314,10 @@ final class RepoPickerAcrossWindowsTests: WindowTestCase {
         WorktreeStore.isRemovedOverrideForTesting = { _ in true }
 
         two.checkForRemovedWorktreesForTesting()
-        XCTAssertTrue(removedRows() == 1, "the other window's picker to mark the row without a reopen")
+        XCTAssertEqual(removedRows(), 1, "the other window's picker to mark the row without a reopen")
 
         WorktreeStore.isRemovedOverrideForTesting = { _ in false }
         two.checkForRemovedWorktreesForTesting()
-        XCTAssertTrue(removedRows() == 0, "and to clear it again")
+        XCTAssertEqual(removedRows(), 0, "and to clear it again")
     }
 }

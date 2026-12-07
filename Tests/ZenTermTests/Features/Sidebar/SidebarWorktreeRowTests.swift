@@ -141,13 +141,13 @@ final class SidebarWorktreeRowTests: WindowTestCase {
             return true
         }
         c.checkForRemovedWorktreesForTesting()
-        XCTAssertTrue(checks > 0, "a second check to run")
+        XCTAssertGreaterThan(checks, 0, "a second check to run")
         drainMainQueue()
         XCTAssertEqual(toastTexts(in: c).filter { $0 == "Worktree Removed" }.count, 1, "said once, not every tick")
 
         WorktreeStore.isRemovedOverrideForTesting = { _ in false }
         c.checkForRemovedWorktreesForTesting()
-        XCTAssertTrue(!rows(of: c).contains { $0.detailForTesting == "removed" }, "the mark to clear when .git is back")
+        XCTAssertFalse(rows(of: c).contains { $0.detailForTesting == "removed" }, "the mark to clear when .git is back")
         XCTAssertFalse(toastTexts(in: c).contains("Worktree Removed"), "and its toast goes with it")
     }
 
@@ -269,11 +269,11 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         WorktreeStore.isRemovedOverrideForTesting = { _ in true }
 
         c.checkForRemovedWorktreesForTesting()
-        XCTAssertTrue(removedRows() == 1, "the open picker to mark the row without a reopen")
+        XCTAssertEqual(removedRows(), 1, "the open picker to mark the row without a reopen")
 
         WorktreeStore.isRemovedOverrideForTesting = { _ in false }
         c.checkForRemovedWorktreesForTesting()
-        XCTAssertTrue(removedRows() == 0, "and to clear it again")
+        XCTAssertEqual(removedRows(), 0, "and to clear it again")
         XCTAssertTrue(pickers(in: c).contains { $0 === picker }, "the same picker throughout")
     }
 

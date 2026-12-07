@@ -341,8 +341,10 @@ only when the view is in a window, is not already first responder, and the call 
 report unconditionally invents a push production never makes; recording nothing hides the one it does.
 
 **A synthesized `keyDown` commits text from the keyCode and layout, not `characters`, and only when
-`NSApp.currentEvent` is set.** `currentEvent` cannot be cleared and leaks between cases, so a key test
-must hold on either branch: use a key that types nothing (Escape, or an arrow with its real flags).
+`NSApp.currentEvent` is set.** `currentEvent` stays the last dequeued event until the next one, so it
+leaks between cases. `WindowTestCase` replaces it with a neutral event in teardown (`resetCurrentEvent()`);
+any other test that dequeues an event calls it too. A key test still must hold with or without a current
+event: use a key that types nothing (Escape, or an arrow with its real flags).
 Code reading `currentEvent` for modifiers needs the event pinned first (`sendReturn` in
 `PaletteInteractionTests`).
 
