@@ -212,7 +212,7 @@ final class CollapsedSidebarLead: PopoverPicker {
     override func noMatchesText() -> String { "No open workspace matches" }
 
     private static func content(of item: Item) -> ListRow.Content {
-        let current = item.isCurrent ? RepoPickerOverlay.State.current.rawValue : nil
+        let current = item.isCurrent ? WorkspacePickerList.State.current.rawValue : nil
         switch item {
         case .row(let row):
             var ink = ChromeTheme.InkLevel.normal
@@ -228,7 +228,7 @@ final class CollapsedSidebarLead: PopoverPicker {
     }
 
     private static func spokenValue(of item: Item) -> String? {
-        let current = item.isCurrent ? RepoPickerOverlay.State.current.rawValue : nil
+        let current = item.isCurrent ? WorkspacePickerList.State.current.rawValue : nil
         guard case .host(let host) = item else { return current }
         return [host.status.word, current].compactMap { $0 }.joined(separator: ", ")
     }
