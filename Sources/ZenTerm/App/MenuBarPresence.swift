@@ -1,6 +1,6 @@
 import AppKit
 
-// While no window is open, ZenTerm leaves the Dock and shows a menu bar item; a window brings the Dock icon back.
+// The menu bar item shows with no window open, and with one open unless the setting is off. The Dock icon follows windows.
 @MainActor
 final class MenuBarPresence: NSObject {
     private var item: NSStatusItem?
@@ -10,16 +10,30 @@ final class MenuBarPresence: NSObject {
     private var readsAgain = false
     private(set) lazy var menu = MenuBarMenu(choose: choose, refresh: { [weak self] in self?.refresh() })
     private let choose: (MenuBarTarget) -> Void
+    private let showDock: @MainActor (Bool) -> Void
+    private(set) var isWindowless = false
+    var showsWithWindows: Bool {
+        didSet { placeItem() }
+    }
 
-    init(load: @escaping () async -> MenuBarContents?, choose: @escaping (MenuBarTarget) -> Void) {
+    init(
+        showsWithWindows: Bool, load: @escaping () async -> MenuBarContents?,
+        choose: @escaping (MenuBarTarget) -> Void,
+        showDock: @escaping @MainActor (Bool) -> Void = MenuBarPresence.showDock
+    ) {
+        self.showsWithWindows = showsWithWindows
         self.load = load
         self.choose = choose
+        self.showDock = showDock
     }
 
     var isShown: Bool { item != nil }
 
     func windowsChanged(anyOpen: Bool) {
-        if anyOpen { hide() } else { show() }
+        let wasWindowless = isWindowless
+        isWindowless = !anyOpen
+        placeItem()
+        if isWindowless != wasWindowless { showDock(anyOpen) }
     }
 
     func agentsChanged(anyWaiting: Bool) {
@@ -30,13 +44,16 @@ final class MenuBarPresence: NSObject {
 
     func glyph() -> NSImage? { isAgentWaiting ? Self.waitingGlyph() : Self.restingGlyph() }
 
-    private func show() {
+    private func placeItem() {
+        if isWindowless || showsWithWindows { showItem() } else { hideItem() }
+    }
+
+    private func showItem() {
         guard item == nil else { return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = glyph()
         item.menu = menu.menu
         self.item = item
-        NSApp.setActivationPolicy(.accessory)
         refresh()
     }
 
@@ -60,12 +77,15 @@ final class MenuBarPresence: NSObject {
         }
     }
 
-    private func hide() {
+    private func hideItem() {
         guard let item else { return }
         NSStatusBar.system.removeStatusItem(item)
         self.item = nil
-        NSApp.setActivationPolicy(.regular)
-        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    static func showDock(_ shown: Bool) {
+        NSApp.setActivationPolicy(shown ? .regular : .accessory)
+        if shown { NSApp.activate(ignoringOtherApps: true) }
     }
 
     // The menu bar strokes the app icon's mark at 1.5 of its 24 units, where the bundled mark uses 2.

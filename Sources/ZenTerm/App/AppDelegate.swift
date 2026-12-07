@@ -99,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 for window in self?.windows ?? [] { window.dismissConflictToasts() }
             },
             applyAutoCheckSetting: { [weak self] in self?.updateController?.applyAutoCheckSetting() },
+            applyMenuBarSetting: { [weak self] in self?.menuBar?.showsWithWindows = $0 },
             publishTheme: { ThemePublisher.publish() }))
 
     init(windowFrames: WindowFrameMemory = WindowFrameMemory(), layoutViews: LayoutViewMemory = LayoutViewMemory()) {
@@ -178,6 +179,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ownsServerTerminals = socket.holdsFlavorPath || control.holdsFlavorPath
 
         menuBar = MenuBarPresence(
+            showsWithWindows: GeneralConfig.current.menuBarWithWindows,
             load: { [weak self] in await self?.menuBarContents() },
             choose: { [weak self] target in self?.choose(target) })
         openLaunchWindows()
@@ -707,7 +709,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.windowlessAsks.dropFocus()
             }
         }
-        let endsWindowless = menuBar?.isShown == true
+        let endsWindowless = menuBar?.isWindowless == true
         windows.append(wc)
         menuBar?.windowsChanged(anyOpen: true)
         if let restoring { wc.restore(restoring.workspaces, active: restoring.activeWorkspace) }
@@ -828,8 +830,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func menuBarContents() async -> MenuBarContents? {
         guard let server = terminalServer, ownsServerTerminals else { return .nothingRunning }
         guard let live = try? await server.liveTerminals() else { return nil }
-        let reports = menuBarAgentAges.reports(serverAgents.records, now: Date())
-        return MenuBarContents(layout: windowlessLayout, live: live, reports: reports)
+        let reports = menuBarAgentAges.reports(serverAgents.records, now: Date(), windowOpen: !windows.isEmpty)
+        let layout =
+            windows.isEmpty ? windowlessLayout : windows.flatMap { $0.layout(address: { server.address(of: $0) }) }
+        return MenuBarContents(layout: layout, live: live, reports: reports)
     }
 
     // An agent row lands as its notification does, once the reopened pane reattaches to the agent's terminal.
@@ -840,7 +844,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func reveal(_ target: MenuBarTarget) {
         switch target {
-        case .layout: return
+        case .layout: (keyController() ?? windows.first).map(Self.bringForward)
         case .settings: keyController()?.handle(.openSettings)
         case .workspace(let token):
             guard let (wc, place) = window(holdingPane: token), let id = wc.workspaceID(of: place.tab) else { return }

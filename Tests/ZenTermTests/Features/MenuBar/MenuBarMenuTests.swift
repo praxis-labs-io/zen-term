@@ -145,7 +145,7 @@ struct MenuBarMenuTests {
         -> MenuBarContents.Report
     {
         let status = TerminalProgramStatus(state: state, app: "claude")
-        let group = MenuBarContents.Group(TerminalStatusRecord(status: status, turn: 0), turnAtClose: nil)
+        let group = MenuBarContents.Group(TerminalStatusRecord(status: status, turn: 0), turnSeen: nil)
         return MenuBarContents.Report(
             address: address, status: status, group: group ?? .working, since: Date(timeIntervalSince1970: second))
     }

@@ -12,6 +12,7 @@ final class ConfigApplier {
         var announceConflicts: @MainActor ([KeybindConflict]) -> Bool
         var retractConflicts: @MainActor () -> Void
         var applyAutoCheckSetting: @MainActor () -> Void
+        var applyMenuBarSetting: @MainActor (Bool) -> Void
         var publishTheme: @MainActor () -> Void
     }
 
@@ -35,6 +36,7 @@ final class ConfigApplier {
         if change.contains(.motion) { sinks.applyMotion(GeneralConfig.current.reduceMotion) }
         surfaceConfigNotices()
         if change.contains(.updates) { sinks.applyAutoCheckSetting() }
+        if change.contains(.menuBar) { sinks.applyMenuBarSetting(GeneralConfig.current.menuBarWithWindows) }
         if change.contains(.theme) { sinks.publishTheme() }
     }
 
