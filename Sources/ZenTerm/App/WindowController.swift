@@ -2168,56 +2168,6 @@ final class WindowController: NSObject, KeyTarget {
         presentModal(overlay, kind: .reportIssue)
     }
 
-    private enum SettingsLanding { case top, tools, workspaces, terminal, appearance, general, shortcuts, sshHosts }
-
-    private static func landing(for scope: ConfigDiagnostic.Scope) -> SettingsLanding {
-        switch scope {
-        case .keybind, .keybindLine: return .shortcuts
-        case .toolFloat, .toolFloatField: return .tools
-        case .setting(let key): return landing(forSettingKey: key)
-        }
-    }
-
-    // Mirrors the keys each `SettingsFormSection` registers in `populate()`.
-    private static func landing(forSettingKey key: String) -> SettingsLanding {
-        switch key {
-        case "font-family", "font-size", "font-thicken", "cursor-style", "cursor-style-blink",
-            "cursor-thickness", "cursor-shader", "background-alpha", "macos-option-as-alt",
-            "scroll-multiplier", "shell", "shell-args", "tab-inherit-cwd":
-            return .terminal
-        case "theme", "accent-color", "window-chrome", "backdrop-alpha", "window-gutter", "pane-gap",
-            "bottom-drawer-fraction", "right-drawer-fraction", "drawer-resize-step", "max-drawer-fraction",
-            "reduce-motion", "hide-toolbar-buttons":
-            return .appearance
-        case "agents", "agent-notifications", "attention-toast", "completion-toast", "toast-duration",
-            "keep-awake-display", "keep-awake-battery-stop", "keep-awake-grace", "automatic-update-checks":
-            return .general
-        case "ssh-host":
-            return .sshHosts
-        default:
-            return .top
-        }
-    }
-
-    private static func navTitle(for landing: SettingsLanding) -> String? {
-        switch landing {
-        case .top: return nil
-        case .tools: return "Tools"
-        case .workspaces: return "Workspaces"
-        case .terminal: return "Terminal"
-        case .appearance: return "Appearance"
-        case .general: return "General"
-        case .shortcuts: return "Shortcuts"
-        case .sshHosts: return "Remote Hosts"
-        }
-    }
-
-    #if DEBUG
-        static func settingsLandingNavTitleForTesting(for scope: ConfigDiagnostic.Scope) -> String? {
-            navTitle(for: landing(for: scope))
-        }
-    #endif
-
     private func openSettings(
         landing: SettingsLanding = .top, focusingSSHHost focus: SettingsSSHHostsSection.Focus? = nil
     ) {
@@ -2253,7 +2203,7 @@ final class WindowController: NSObject, KeyTarget {
         let overlay = SettingsOverlay(
             sections: sections,
             capturer: keybindCapturer,
-            initialSection: Self.navTitle(for: landing).flatMap { title in
+            initialSection: landing.navTitle.flatMap { title in
                 sections.firstIndex { $0.navTitle == title }
             } ?? 0,
             onClose: { [weak self] in self?.closeModal() }
@@ -2265,7 +2215,7 @@ final class WindowController: NSObject, KeyTarget {
     // Always opens, never toggles: someone acting on the toast wants the section.
     func openSettings(for scope: ConfigDiagnostic.Scope) {
         if modal != nil { closeModal() }
-        openSettings(landing: Self.landing(for: scope))
+        openSettings(landing: SettingsLanding(scope))
     }
 
     func showConfigDiagnosticsToast(_ content: ToastContent, landingScope: ConfigDiagnostic.Scope) {
