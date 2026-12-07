@@ -145,10 +145,12 @@ final class QuitConfirmTests: WindowTestCase {
             control.respond(to: ControlRequest(id: 1, cmd: cmd, args: args, caller: nil)) { reply = $0 }
             return try XCTUnwrap(reply, "\(cmd.rawValue) never answered").get()
         }
+        c.window.firstResponder?.keyDown(with: try TypedKey.tab.event(in: c.window))
         func confirmHoldsKeyboard() -> Bool {
-            guard let responder = c.window.firstResponder as? NSView else { return false }
-            return sequence(first: responder, next: \.superview).contains { $0 is ConfirmCard }
+            guard let button = c.window.firstResponder as? AppButton, button.title == "Cancel" else { return false }
+            return sequence(first: button, next: \.superview).contains { $0 is ConfirmCard }
         }
+        XCTAssertTrue(confirmHoldsKeyboard(), "precondition: Tab moves from Quit to Cancel")
         let firstAddress = ControlAddress.tab(window: c.windowID, tab: first.raw)
 
         let opened = try XCTUnwrap(try send(.tabNew, ControlArgs(focus: true)) as? TabResult)
@@ -165,7 +167,7 @@ final class QuitConfirmTests: WindowTestCase {
 
         XCTAssertTrue(c.isConfirmOpen, "nobody answered the quit confirm")
         XCTAssertTrue(texts(in: c).contains("Quit ZenTerm"))
-        XCTAssertTrue(confirmHoldsKeyboard(), "the confirm keeps the keyboard, so Esc answers it")
+        XCTAssertTrue(confirmHoldsKeyboard(), "Cancel keeps the keyboard, so Return still cancels")
         XCTAssertFalse(busy.terminated, "nothing quit yet")
         try press(button: "Quit", in: c)
         XCTAssertTrue(spawned.allSatisfy { $0.terminated }, "Quit still tears every shell down")

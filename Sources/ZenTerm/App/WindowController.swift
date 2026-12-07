@@ -4000,7 +4000,7 @@ final class WindowController: NSObject, KeyTarget {
         c.onFocusChanged = { [weak self, weak c] in
             guard let self, c === self.activeController else { return }
             self.cancelConfirm(navigating: true)
-            self.confirmCard?.focusInitialResponder()
+            self.confirmCard?.reclaimKeyboard()
             self.endModes()
             self.answerFocusedAgent()
             self.syncWindowFocus()

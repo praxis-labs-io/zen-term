@@ -5,6 +5,7 @@ final class ConfirmCard: ModalShell, ModalOverlay {
 
     private let onConfirm: () -> Void
     private let start: ConfirmPrompt.Start
+    private weak var keyboardHolder: NSView?
 
     private let header: ModalHeader
     private let messageLabel = NSTextField(labelWithString: "")
@@ -46,6 +47,17 @@ final class ConfirmCard: ModalShell, ModalOverlay {
         case .onConfirm: focus(confirmButton)
         case .unfocused: window?.makeFirstResponder(self)
         }
+    }
+
+    // Back to the button the person last moved to, so a focus change they did not make never turns Cancel into Quit.
+    func reclaimKeyboard() {
+        guard let keyboardHolder else { return focusInitialResponder() }
+        focus(keyboardHolder)
+    }
+
+    override func focus(_ view: NSView?) {
+        keyboardHolder = view ?? keyboardHolder
+        super.focus(view)
     }
 
     override var acceptsFirstResponder: Bool { start == .unfocused }
