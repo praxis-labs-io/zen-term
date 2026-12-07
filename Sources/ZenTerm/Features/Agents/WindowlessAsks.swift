@@ -1,3 +1,4 @@
+import Foundation
 import TerminalKit
 
 // Banners an agent that starts waiting while no window is open, and lands a click on its pane once a window shows it.
@@ -13,6 +14,9 @@ final class WindowlessAsks {
     private let clear: (String) -> Void
     private var waiting: Set<String> = []
     private(set) var pendingFocus: String?
+    private var focusAsked = Date.distantPast
+    // Past this a reopen has restored, so a later landing would pull the person from what they turned to.
+    static let focusExpiry: TimeInterval = 30
 
     init(post: @escaping (Banner) -> Void, clear: @escaping (String) -> Void) {
         self.post = post
@@ -39,17 +43,23 @@ final class WindowlessAsks {
             body: status.message ?? AgentAsk.words(status) ?? AgentAsk.blockedWords)
     }
 
-    func focus(_ address: String) {
+    func focus(_ address: String, at now: Date) {
         pendingFocus = address
+        focusAsked = now
     }
 
-    // `show` focuses the terminal's pane if a window shows it yet, and says whether it did.
-    func land(_ show: (String) -> Bool) {
-        guard let address = pendingFocus, show(address) else { return }
+    func land(at now: Date, _ focusesPane: (String) -> Bool) {
+        guard let address = pendingFocus else { return }
+        guard now.timeIntervalSince(focusAsked) < Self.focusExpiry else {
+            pendingFocus = nil
+            return
+        }
+        guard focusesPane(address) else { return }
         pendingFocus = nil
+        clear(address)
     }
 
-    func windowsClosed() {
+    func dropFocus() {
         pendingFocus = nil
     }
 }

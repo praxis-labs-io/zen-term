@@ -1,3 +1,4 @@
+import Foundation
 import TerminalKit
 import Testing
 
@@ -66,25 +67,43 @@ struct WindowlessAsksTests {
                 == .init(address: "t2", title: "agent", body: "Waiting for your approval."))
     }
 
-    @Test func aClickLandsOnceAWindowShowsTheAgentsPane_andClosingTheWindowsDropsIt() {
-        let asks = asks(Sent())
+    @Test func aClickLandsOnceAWindowShowsTheAgentsPane_clearingItsBanner_andDroppingItDropsTheClick() {
+        let sent = Sent()
+        let asks = asks(sent)
+        let clicked = Date()
         var shown: [String] = []
 
-        asks.focus("t1")
-        asks.land { _ in false }
+        asks.focus("t1", at: clicked)
+        asks.land(at: clicked) { _ in false }
         #expect(asks.pendingFocus == "t1")
-        asks.land {
+        asks.land(at: clicked) {
             shown.append($0)
             return true
         }
-        asks.land {
+        asks.land(at: clicked) {
             shown.append($0)
             return true
         }
         #expect(shown == ["t1"])
+        #expect(sent.cleared == ["t1"])
 
-        asks.focus("t2")
-        asks.windowsClosed()
+        asks.focus("t2", at: clicked)
+        asks.dropFocus()
+        #expect(asks.pendingFocus == nil)
+    }
+
+    @Test func aClickThatHasNotLandedBeforeItExpiresNeverLands() {
+        let asks = asks(Sent())
+        let clicked = Date()
+        var shown: [String] = []
+
+        asks.focus("t1", at: clicked)
+        asks.land(at: clicked.addingTimeInterval(WindowlessAsks.focusExpiry)) {
+            shown.append($0)
+            return true
+        }
+
+        #expect(shown.isEmpty)
         #expect(asks.pendingFocus == nil)
     }
 }

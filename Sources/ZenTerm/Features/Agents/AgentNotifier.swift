@@ -2,8 +2,7 @@ import AppKit
 import TabKit
 import UserNotifications
 
-/// Keyed by `(windowID, tabID)` because a `TabID` is unique only within its window. An agent that asks while no window
-/// is open is keyed by its server terminal's address instead, which outlasts every window.
+// A tab's banner is keyed by window too, since a `TabID` is unique only within its window.
 final class AgentNotifier: NSObject {
     static let shared = AgentNotifier()
 
@@ -37,14 +36,6 @@ final class AgentNotifier: NSObject {
     func installDelegate() {
         guard isBundled else { return }
         UNUserNotificationCenter.current().delegate = self
-    }
-
-    func notify(windowID: Int, tabID: TabID, title: String, body: String) {
-        notify(.tab(windowID: windowID, tabID: tabID), title: title, body: body)
-    }
-
-    func clear(windowID: Int, tabID: TabID) {
-        clear(.tab(windowID: windowID, tabID: tabID))
     }
 
     func notify(_ target: Target, title: String, body: String) {

@@ -301,14 +301,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             wc.window.makeKeyAndOrderFront(nil)
             wc.selectTab(tabID)
         case .terminal(let address):
-            windowlessAsks.focus(address)
-            if windows.isEmpty { reopenWindows() } else { landWindowlessFocus() }
+            windowlessAsks.focus(address, at: Date())
+            if windows.isEmpty { return reopenWindows() }
+            NSApp.activate(ignoringOtherApps: true)
+            landWindowlessFocus()
+            windowlessAsks.dropFocus()
         }
     }
 
     private func landWindowlessFocus() {
         guard let server = terminalServer else { return }
-        windowlessAsks.land { address in
+        windowlessAsks.land(at: Date()) { address in
             for wc in windows {
                 guard let place = wc.pane(where: { server.address(of: $0.surface) == address }) else { continue }
                 NSApp.activate(ignoringOtherApps: true)
@@ -667,7 +670,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.keepAwake.activityChanged()
             if self.windows.isEmpty, !self.isQuitting {
                 self.menuBar?.windowsChanged(anyOpen: false)
-                self.windowlessAsks.windowsClosed()
+                self.windowlessAsks.dropFocus()
             }
         }
         let endsWindowless = menuBar?.isShown == true
