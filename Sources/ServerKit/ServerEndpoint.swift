@@ -95,7 +95,7 @@ public struct ServerEndpoint: Sendable, Equatable {
     // `hc` waits on a core that accepts and never answers for as long as it is let, and every pane waits behind it.
     static let queryTimeout: TimeInterval = 5
 
-    private func run(
+    func run(
         _ arguments: [String], within timeout: TimeInterval = ServerEndpoint.commandTimeout,
         onLaunch: ((Process) -> Void)? = nil
     ) throws -> Data {
@@ -111,27 +111,66 @@ public struct ServerEndpoint: Sendable, Equatable {
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = printed
         process.standardError = failed
+        let exited = DispatchGroup()
+        exited.enter()
+        process.terminationHandler = { _ in exited.leave() }
         do {
             try process.run()
         } catch {
             throw ServerError.commandFailed(command: command, detail: error.localizedDescription)
         }
         onLaunch?(process)
-        let deadline = DispatchWorkItem { if process.isRunning { process.terminate() } }
-        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: deadline)
-        defer { deadline.cancel() }
-        var detail = Data()
-        let reading = DispatchGroup()
-        DispatchQueue.global().async(group: reading) { detail = failed.fileHandleForReading.readDataToEndOfFile() }
-        let output = printed.fileHandleForReading.readDataToEndOfFile()
-        reading.wait()
-        // swiftlint:disable:next wait_until_exit - blocks by contract: both pipes are at EOF, and callers run off main
-        process.waitUntilExit()
+        let deadline = DispatchTime.now() + timeout
+        let (output, detail, reachedEnd) = Self.drain(printed, failed, until: deadline)
+        guard reachedEnd, exited.wait(timeout: deadline) == .success else {
+            let hasExited = !process.isRunning
+            if !hasExited { process.terminate() }
+            let said = String(decoding: detail, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            let reason =
+                hasExited
+                ? "hc \(command) exited, but a process it started kept its output open"
+                : "hc \(command) did not finish within \(Int(timeout)) seconds"
+            throw ServerError.commandFailed(command: command, detail: said.isEmpty ? reason : "\(reason): \(said)")
+        }
         guard process.terminationStatus == 0 else {
             let text = String(decoding: detail, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             let exited = "hc \(command) exited with \(process.terminationStatus)"
             throw ServerError.commandFailed(command: command, detail: text.isEmpty ? exited : text)
         }
         return output
+    }
+
+    // The calling thread reads both pipes, so no worker blocks on them and output written before the deadline is kept.
+    private static func drain(
+        _ printed: Pipe, _ failed: Pipe, until deadline: DispatchTime
+    ) -> (output: Data, detail: Data, reachedEnd: Bool) {
+        var pipes = [printed, failed].map {
+            pollfd(fd: $0.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
+        }
+        var read = [Data(), Data()]
+        var buffer = [UInt8](repeating: 0, count: 65_536)
+        var isPastDeadline = false
+        while pipes.contains(where: { $0.fd >= 0 }) {
+            let ready = poll(&pipes, nfds_t(pipes.count), isPastDeadline ? 0 : milliseconds(until: deadline))
+            if ready < 0, errno == EINTR { continue }
+            if ready < 0 { break }
+            for index in pipes.indices where pipes[index].fd >= 0 && pipes[index].revents != 0 {
+                let count = Darwin.read(pipes[index].fd, &buffer, buffer.count)
+                if count > 0 {
+                    read[index].append(contentsOf: buffer[0..<count])
+                } else if count == 0 || errno != EINTR {
+                    pipes[index].fd = -1
+                }
+            }
+            if isPastDeadline { break }
+            if ready == 0 { isPastDeadline = true }
+        }
+        return (read[0], read[1], pipes.allSatisfy { $0.fd < 0 })
+    }
+
+    private static func milliseconds(until deadline: DispatchTime) -> Int32 {
+        let now = DispatchTime.now().uptimeNanoseconds
+        guard deadline.uptimeNanoseconds > now else { return 0 }
+        return Int32(min((deadline.uptimeNanoseconds - now + 999_999) / 1_000_000, UInt64(Int32.max)))
     }
 }

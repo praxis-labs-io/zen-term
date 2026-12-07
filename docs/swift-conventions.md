@@ -362,16 +362,22 @@ condition hold there. `bin/check` and CI set `SWIFT_TESTING_XCTEST_INTEROP_MODE=
 assertion in a Swift Testing test fails it. A bare `swift test` leaves the mode off, and that assertion
 records a warning and passes.
 
-**Fixtures every test target can use live in `ZenTermTestSupport`.** It depends on `TerminalKit` alone
-and has no `@testable import`: `swift build -c release` compiles every non-test target, and a module
+**Fixtures every test target can use live in `ZenTermTestSupport`.** It depends on `TerminalKit` and
+`TestProcessDefaults` only, and has no `@testable import`: `swift build -c release` compiles every non-test target, and a module
 built for release refuses one. A fixture that reads an internal name stays in its test target.
 
 **A test that needs a window and no `WindowController` takes one from `withBareWindow`.** It closes the
 window when its scope ends. `bin/lint` counts the tests in files that build a window and fails a branch
 with more than its merge base with `origin/main`, so free a window test before adding one.
 
-**Drain on the queue the observer runs on.** A `queue: .main` observer is an `OperationQueue.main`
-operation; enqueue the fulfill there.
+**Drain with `drainMainQueue()`.** It fulfills from `OperationQueue.main`, so it also waits out a
+`queue: .main` observer, which is an `OperationQueue.main` operation.
+
+**Test windows never animate ordering in or out.** A titled window's order animation holds a GCD worker
+until the display draws, so with the display asleep a run exhausts the worker pool and every queue stalls.
+`TestProcessDefaults` turns `NSAutomaticWindowAnimationsEnabled` off at load in each test bundle that links
+`ZenTermTestSupport`: `ZenTermTests`, `TerminalKitTests` and `ServerKitTests`. A new target that shows a
+window depends on `ZenTermTestSupport`.
 
 **A weak reference to an AppKit view clears when the autorelease pool drains.** Wrap open and close in
 `autoreleasepool` when testing for a leak.

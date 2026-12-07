@@ -257,9 +257,7 @@ final class ScratchFloatInteractionTests: WindowTestCase {
         NotificationCenter.default.post(
             name: .configDidChange, object: nil,
             userInfo: [ConfigChange.userInfoKey: ConfigChange.toolbarButtons])
-        let drained = expectation(description: "main queue drained")
-        OperationQueue.main.addOperation { drained.fulfill() }
-        wait(for: [drained], timeout: 5)
+        drainMainQueue()
 
         XCTAssertTrue(
             dock.visibleLayoutForTesting.contains("Scratch"),

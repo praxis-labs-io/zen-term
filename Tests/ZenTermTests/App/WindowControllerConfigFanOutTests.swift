@@ -54,9 +54,7 @@ final class WindowControllerConfigFanOutTests: WindowTestCase {
         NotificationCenter.default.post(
             name: .configDidChange, object: nil,
             userInfo: [ConfigChange.userInfoKey: ConfigChange.toolbarButtons])
-        let drained = expectation(description: "main queue drained")
-        OperationQueue.main.addOperation { drained.fulfill() }
-        wait(for: [drained], timeout: 5)
+        drainMainQueue()
 
         XCTAssertFalse(dock.visibleLayoutForTesting.contains("Toggle right drawer"))
     }
@@ -64,9 +62,7 @@ final class WindowControllerConfigFanOutTests: WindowTestCase {
     private func post(_ change: ConfigChange) {
         NotificationCenter.default.post(
             name: .configDidChange, object: nil, userInfo: [ConfigChange.userInfoKey: change])
-        let drained = expectation(description: "main queue drained")
-        OperationQueue.main.addOperation { drained.fulfill() }
-        wait(for: [drained], timeout: 5)
+        drainMainQueue()
     }
 
     func test_dismissConfigDiagnosticsToast_takesTheNoticeOffScreen() throws {
@@ -84,9 +80,7 @@ final class WindowControllerConfigFanOutTests: WindowTestCase {
         XCTAssertEqual(mountedToasts().count, 1, "expected the problem notice mounted")
 
         controller.dismissConfigDiagnosticsToast()
-        let settled = expectation(description: "dismissal settled")
-        OperationQueue.main.addOperation { settled.fulfill() }
-        wait(for: [settled], timeout: 5)
+        drainMainQueue()
         XCTAssertTrue(mountedToasts().isEmpty, "the notice is still on screen after being retracted")
 
         controller.dismissConfigDiagnosticsToast()
@@ -104,12 +98,6 @@ final class WindowControllerConfigFanOutTests: WindowTestCase {
             .flatMap { descendants(of: $0).compactMap { ($0 as? NSTextField)?.stringValue } }
     }
 
-    private func settle() {
-        let settled = expectation(description: "settled")
-        OperationQueue.main.addOperation { settled.fulfill() }
-        wait(for: [settled], timeout: 5)
-    }
-
     func test_deliveringToAnotherWindow_sweepsTheNoticeOutOfTheFirst() throws {
         let first = makeWindow()
         controller = first
@@ -123,14 +111,14 @@ final class WindowControllerConfigFanOutTests: WindowTestCase {
             WindowController.deliverConfigDiagnosticsNotice(
                 ToastContent(variant: .warning, title: "1 problem in your config", message: "a"),
                 landingScope: .keybindLine, to: first, replacingAcross: windows))
-        settle()
+        drainMainQueue()
         XCTAssertTrue(noticeTitles(in: first).contains("1 problem in your config"))
 
         XCTAssertTrue(
             WindowController.deliverConfigDiagnosticsNotice(
                 ToastContent(variant: .warning, title: "2 Problems in Your Config", message: "b"),
                 landingScope: .keybindLine, to: second, replacingAcross: windows))
-        settle()
+        drainMainQueue()
 
         XCTAssertTrue(noticeTitles(in: second).contains("2 Problems in Your Config"))
         XCTAssertFalse(
@@ -147,13 +135,13 @@ final class WindowControllerConfigFanOutTests: WindowTestCase {
             WindowController.deliverConfigDiagnosticsNotice(
                 ToastContent(variant: .warning, title: "1 problem in your config", message: "a"),
                 landingScope: .keybindLine, to: first, replacingAcross: [first]))
-        settle()
+        drainMainQueue()
 
         XCTAssertFalse(
             WindowController.deliverConfigDiagnosticsNotice(
                 ToastContent(variant: .warning, title: "2 Problems in Your Config", message: "b"),
                 landingScope: .keybindLine, to: nil, replacingAcross: [first]))
-        settle()
+        drainMainQueue()
 
         XCTAssertTrue(
             noticeTitles(in: first).contains("1 problem in your config"),

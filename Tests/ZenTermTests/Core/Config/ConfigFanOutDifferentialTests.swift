@@ -171,12 +171,6 @@ final class ConfigFanOutDifferentialTests: WindowTestCase {
         var surfaces: [RecordingSurface] = []
     }
 
-    private func drainMainQueue() {
-        let drained = expectation(description: "main queue drained")
-        OperationQueue.main.addOperation { drained.fulfill() }
-        wait(for: [drained], timeout: 5)
-    }
-
     private func run(_ resolved: Resolved, applying change: ConfigChange) -> ChromeFingerprint {
         GeneralConfig.setCurrentForTesting(resolved.old)
         Theme.setCurrentForTesting(resolved.oldTheme)

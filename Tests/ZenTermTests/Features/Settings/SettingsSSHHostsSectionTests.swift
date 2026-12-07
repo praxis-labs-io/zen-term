@@ -112,12 +112,6 @@ final class SettingsSSHHostsSectionTests: WindowTestCase {
         control.keyDown(with: event)
     }
 
-    private func settle() {
-        let done = expectation(description: "deferred work ran")
-        DispatchQueue.main.async { done.fulfill() }
-        wait(for: [done], timeout: 2)
-    }
-
     func test_listsOnlyAddedHosts_evenWhenTheSSHConfigListsOthers() throws {
         try seed(ssh: "Host devbox\nHost prod\n", config: "ssh-host = deploy@10.0.0.5\n")
 
@@ -344,7 +338,7 @@ final class SettingsSSHHostsSectionTests: WindowTestCase {
             XCTAssertTrue(configText().contains("ssh-host = deploy@10.0.0.5"), "got: \(configText())")
             waitUntil(
                 captions(in: content) == ["deploy@10.0.0.5"], "Settings to reopen listing the new host")
-            settle()
+            drainMainQueue()
             XCTAssertIdentical(c.window.firstResponder, rows(in: content)[0], "focus lands on the host just added")
             waitUntil(
                 c.sidebarForTesting.view.hostRowsForTesting.map(\.titleForTesting) == ["deploy@10.0.0.5"],
@@ -440,7 +434,7 @@ final class SettingsSSHHostsSectionTests: WindowTestCase {
                 XCTAssertEqual(configText(), line)
                 waitUntil(form(in: content) == nil && !captions(in: content).isEmpty, "Settings to come back")
                 XCTAssertEqual(captions(in: content), [typed.isEmpty ? "devbox" : typed])
-                settle()
+                drainMainQueue()
                 XCTAssertIdentical(c.window.firstResponder, rows(in: content).first, "focus is back on the host")
             }
         }
@@ -489,7 +483,7 @@ final class SettingsSSHHostsSectionTests: WindowTestCase {
             remove.onTap()
             try confirmRemove(in: overlay)
             waitUntil(form(in: content) == nil && rows(in: content).count == 2, "Settings to come back")
-            settle()
+            drainMainQueue()
 
             XCTAssertEqual(GeneralConfig.current.sshHostAliases, ["alpha", "gamma"])
             XCTAssertFalse(configText().contains("beta"))

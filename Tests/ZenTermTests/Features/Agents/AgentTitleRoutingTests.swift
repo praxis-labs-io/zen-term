@@ -44,12 +44,6 @@ final class AgentTitleRoutingTests: WindowTestCase {
         return c
     }
 
-    private func drainMainQueue() {
-        let expectation = expectation(description: "main queue")
-        DispatchQueue.main.async { expectation.fulfill() }
-        wait(for: [expectation], timeout: 2)
-    }
-
     private func push(_ title: String, from surface: RecordingSurface) {
         surface.delegate?.surface(surface, titleDidChange: title)
         drainMainQueue()

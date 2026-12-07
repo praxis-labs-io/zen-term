@@ -55,12 +55,6 @@ final class QuitConfirmTests: WindowTestCase {
         drainMainQueue()
     }
 
-    private func drainMainQueue() {
-        let drained = expectation(description: "main queue drained")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
-    }
-
     func test_quitWithOnlyIdleShells_closesEveryWindowWithoutAsking() throws {
         let (delegate, windows) = try twoWindows()
         XCTAssertFalse(spawned.isEmpty, "no surface was created")

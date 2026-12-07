@@ -62,9 +62,12 @@ final class TerminalServerEndTests: ServedSurfaceTestCase {
         let surface = reattached(to: running)
         let shown = await waitFor { surface.isStarted }
         XCTAssertTrue(shown, "the surface never showed the terminal")
+        let link = StreamLog()
+        let watch = try await connection.attach(running.address, columns: 80, rows: 24) { link.record($0) }
+        defer { watch.detach() }
         let root = root!
         let restart = Task { try await root.hc(["server", "restart"]) }
-        let dropped = await linkDrops(running.address)
+        let dropped = await waitFor(30) { link.events.contains(.detached) }
         XCTAssertTrue(dropped, "the server link never dropped")
 
         surface.terminate()
@@ -73,18 +76,5 @@ final class TerminalServerEndTests: ServedSurfaceTestCase {
         XCTAssertEqual(status, 0)
         let gone = await ended(running.address, timeout: 30)
         XCTAssertTrue(gone, "the closed surface's terminal outlived the link's return")
-    }
-
-    private func linkDrops(_ address: String) async -> Bool {
-        let deadline = Date().addingTimeInterval(30)
-        while Date() < deadline {
-            do {
-                _ = try await connection.terminal(address)
-            } catch ServerError.disconnected {
-                return true
-            } catch {}
-            try? await Task.sleep(nanoseconds: 100_000_000)
-        }
-        return false
     }
 }

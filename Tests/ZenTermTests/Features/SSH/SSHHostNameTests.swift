@@ -59,9 +59,7 @@ final class SSHHostNameTests: WindowTestCase {
         self.name(host, name)
         NotificationCenter.default.post(
             name: .configDidChange, object: nil, userInfo: [ConfigChange.userInfoKey: ConfigChange.sshHosts])
-        let drained = expectation(description: "main queue")
-        OperationQueue.main.addOperation { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
+        drainMainQueue()
     }
 
     private func onConnectScreen() -> WindowController {

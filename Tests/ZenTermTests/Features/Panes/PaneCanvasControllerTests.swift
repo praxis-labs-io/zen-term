@@ -201,12 +201,6 @@ final class PaneCanvasControllerTests: WindowTestCase {
         return win
     }
 
-    private func drainMainQueue() {
-        let drained = expectation(description: "main queue drained")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
-    }
-
     func test_surfaceFailsToStart_firesHook_andRetryReplaysLaunch() {
         let surface = RecordingSurface()
         surface.failOnStart = true

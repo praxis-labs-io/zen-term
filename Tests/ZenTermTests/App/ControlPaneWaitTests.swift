@@ -104,12 +104,6 @@ final class ControlPaneWaitTests: WindowTestCase {
         drainMainQueue()
     }
 
-    private func drainMainQueue() {
-        let drained = expectation(description: "main queue")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
-    }
-
     func test_aTimeoutPastTheLongestWaitsTheLongest_andTheAnswerSaysItWasCapped() throws {
         makeWindow()
         let agent = try XCTUnwrap(spawned.first)

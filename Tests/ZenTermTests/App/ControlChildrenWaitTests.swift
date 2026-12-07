@@ -102,12 +102,6 @@ final class ControlChildrenWaitTests: WindowTestCase {
         drainMainQueue()
     }
 
-    private func drainMainQueue() {
-        let drained = expectation(description: "main queue")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
-    }
-
     private func news(_ got: WaitResult) -> [Int: WaitReason?] {
         Dictionary(uniqueKeysWithValues: (got.children ?? []).map { ($0.pane.token, $0.reason) })
     }

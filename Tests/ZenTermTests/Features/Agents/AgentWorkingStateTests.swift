@@ -1,6 +1,7 @@
 import AppKit
 import TerminalKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
@@ -13,12 +14,6 @@ final class AgentWorkingStateTests: WindowTestCase {
         self.controller = controller
         controller.mountAndStart()
         return controller
-    }
-
-    private func drainMainQueue() {
-        let expectation = expectation(description: "main queue")
-        DispatchQueue.main.async { expectation.fulfill() }
-        wait(for: [expectation], timeout: 2)
     }
 
     func test_anIndeterminateReport_readsWorking() {

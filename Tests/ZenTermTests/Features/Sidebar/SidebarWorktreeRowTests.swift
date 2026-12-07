@@ -598,12 +598,6 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         XCTAssertEqual(titles(of: c), [startFolderName, "Alpha", "Beta"])
     }
 
-    private func drainMainQueue() {
-        let drained = expectation(description: "main queue")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
-    }
-
     private func openAlphaBetaThenAlphasWorktree(in c: WindowController) throws {
         try openWorkspace(named: "Alpha", in: c)
         try openWorkspace(named: "Beta", in: c)

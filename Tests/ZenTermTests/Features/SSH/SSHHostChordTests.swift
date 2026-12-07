@@ -209,9 +209,7 @@ final class SSHHostChordTests: WindowTestCase {
         GeneralConfig.setCurrentForTesting(config)
         NotificationCenter.default.post(
             name: .configDidChange, object: nil, userInfo: [ConfigChange.userInfoKey: ConfigChange.sshHosts])
-        let drained = expectation(description: "main queue")
-        OperationQueue.main.addOperation { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
+        drainMainQueue()
     }
 
     func test_removingTheSelectedHost_landsOnTheFirstWorkspace_notAHostThatIsNotConnected() throws {

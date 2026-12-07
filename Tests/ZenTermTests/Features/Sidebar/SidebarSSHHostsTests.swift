@@ -59,12 +59,6 @@ final class SidebarSSHHostsTests: WindowTestCase {
         return c
     }
 
-    private func drainMainQueue() {
-        let drained = expectation(description: "main queue")
-        OperationQueue.main.addOperation { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
-    }
-
     private func hostRows(_ c: WindowController) -> [NavRow] {
         c.sidebarForTesting.view.hostRowsForTesting
     }

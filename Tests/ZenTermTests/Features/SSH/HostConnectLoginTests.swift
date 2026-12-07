@@ -341,10 +341,7 @@ final class HostConnectLoginTests: WindowTestCase {
             "Warning: Permanently added 'devbox' (ED25519) to the list of known hosts.",
         ]
 
-        let deadline = Date().addingTimeInterval(2)
-        while c.connectViewForTesting?.detailForTesting != expected, Date() < deadline {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        }
+        clock.advance(by: PaneWait.checkInterval)
 
         XCTAssertEqual(c.connectViewForTesting?.detailForTesting, expected, "the screen follows the login's terminal")
     }
@@ -380,9 +377,7 @@ final class HostConnectLoginTests: WindowTestCase {
         let (c, _) = try loggingIn()
 
         fake.unwatchable?()
-        let drained = expectation(description: "main queue drained")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
+        drainMainQueue()
 
         let view = try XCTUnwrap(c.connectViewForTesting)
         XCTAssertNil(view.cancelButtonForTesting)
@@ -392,12 +387,6 @@ final class HostConnectLoginTests: WindowTestCase {
         XCTAssertEqual(view.emblemForTesting.glyphForTesting, .cross)
         XCTAssertEqual(view.actionButtonForTesting.title, "Retry")
         XCTAssertFalse(showsToast("Couldn't Connect to", in: c))
-    }
-
-    private func drainMainQueue() {
-        let drained = expectation(description: "main queue drained")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
     }
 
     func test_aLoginThatExits_saysWhyPlainly_withSSHsLineBeneath() throws {

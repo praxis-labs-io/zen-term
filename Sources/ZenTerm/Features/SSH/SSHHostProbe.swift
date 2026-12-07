@@ -21,8 +21,13 @@ final class SSHHostProbe {
         nonisolated(unsafe) static var resolveOverrideForTesting: ((String) -> SSHHostResolver.Resolution?)?
         nonisolated(unsafe) static var bannerOverrideForTesting: ((String, UInt16) -> Bool)?
 
-        // Off-main work reads the overrides above, so a test waits here before it changes them.
-        nonisolated static func waitUntilIdleForTesting() { queue.waitUntilAllOperationsAreFinished() }
+        // Off-main work reads the overrides above, so a test waits here before it changes them, failing on stuck work.
+        nonisolated static func waitUntilIdleForTesting(timeout: TimeInterval = 10) -> Bool {
+            let idle = DispatchGroup()
+            idle.enter()
+            queue.addBarrierBlock { idle.leave() }
+            return idle.wait(timeout: .now() + timeout) == .success
+        }
     #endif
 
     private static let roundInterval: TimeInterval = 60

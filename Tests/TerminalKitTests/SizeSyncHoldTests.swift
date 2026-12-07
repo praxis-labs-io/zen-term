@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -39,12 +40,6 @@ final class SizePushCoalescingTests: XCTestCase {
     // Windowless because hosting this view in a real window wants a Metal layer and crashes.
     private func hostedView() -> GhosttyHostView { GhosttyHostView() }
 
-    private func settleRunloop() {
-        let turned = expectation(description: "the queued push ran")
-        DispatchQueue.main.async { turned.fulfill() }
-        wait(for: [turned], timeout: 1)
-    }
-
     func test_aBurstOfFramesInOnePassLandsAsOneGrid() {
         let view = hostedView()
 
@@ -54,7 +49,7 @@ final class SizePushCoalescingTests: XCTestCase {
 
         XCTAssertEqual(view.sizePushesForTesting, 0, "nothing goes down from inside the pass")
 
-        settleRunloop()
+        drainMainQueue()
 
         XCTAssertEqual(view.sizePushesForTesting, 1, "fifteen frames, one grid")
         XCTAssertEqual(
@@ -66,9 +61,9 @@ final class SizePushCoalescingTests: XCTestCase {
         let view = hostedView()
 
         view.setFrameSize(NSSize(width: 800, height: 400))
-        settleRunloop()
+        drainMainQueue()
         view.setFrameSize(NSSize(width: 600, height: 400))
-        settleRunloop()
+        drainMainQueue()
 
         XCTAssertEqual(view.sizePushesForTesting, 2)
     }
@@ -81,7 +76,7 @@ final class SizePushCoalescingTests: XCTestCase {
 
         XCTAssertEqual(view.sizePushesForTesting, 1, "the final geometry landed before the freeze")
 
-        settleRunloop()
+        drainMainQueue()
 
         XCTAssertEqual(view.sizePushesForTesting, 1, "and the turn does not push it a second time")
     }
@@ -91,7 +86,7 @@ final class SizePushCoalescingTests: XCTestCase {
         view.setSizeSyncSuspended(true)
 
         view.setFrameSize(NSSize(width: 400, height: 400))
-        settleRunloop()
+        drainMainQueue()
 
         XCTAssertEqual(view.sizePushesForTesting, 0, "the grid is frozen for the animation's length")
     }

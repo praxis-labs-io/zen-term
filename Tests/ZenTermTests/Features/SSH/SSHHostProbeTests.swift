@@ -104,7 +104,7 @@ final class SSHHostProbeTests: XCTestCase {
     override func tearDown() {
         probe = nil
         answers.releaseHeldResolves()
-        SSHHostProbe.waitUntilIdleForTesting()
+        XCTAssertTrue(SSHHostProbe.waitUntilIdleForTesting(), "the probe's off-main work must finish")
         SSHConfigFiles.userConfigOverrideForTesting = nil
         try? FileManager.default.removeItem(at: configDir)
         SSHHostProbe.resolveOverrideForTesting = nil
@@ -220,7 +220,7 @@ final class SSHHostProbeTests: XCTestCase {
         probe.firstPathReported(isUp: true)
 
         clock.advance(by: SSHHostProbe.networkSettle)
-        SSHHostProbe.waitUntilIdleForTesting()
+        XCTAssertTrue(SSHHostProbe.waitUntilIdleForTesting(), "the probe's off-main work must finish")
         XCTAssertEqual(answers.askCount("devbox"), 1)
     }
 
@@ -339,10 +339,20 @@ final class SSHHostProbeTests: XCTestCase {
         probe.systemDidWake()
 
         clock.advance(by: SSHHostProbe.networkSettle / 2)
-        SSHHostProbe.waitUntilIdleForTesting()
+        XCTAssertTrue(SSHHostProbe.waitUntilIdleForTesting(), "the probe's off-main work must finish")
         XCTAssertEqual(answers.askCount("devbox"), 1, "nothing is asked while the interface comes back")
         clock.advance(by: SSHHostProbe.networkSettle / 2)
         waitUntil(answers.askCount("devbox") == 2, "the settled round")
+    }
+
+    func test_waitingForTheProbeToIdle_givesUpOnStuckWork_insteadOfHanging() {
+        let gate = answers.holdNextResolve(of: "devbox")
+        probe.setHosts(["devbox"])
+        waitUntil(answers.resolveCount("devbox") == 1, "the resolution to start")
+
+        XCTAssertFalse(SSHHostProbe.waitUntilIdleForTesting(timeout: 0.1))
+        gate.signal()
+        XCTAssertTrue(SSHHostProbe.waitUntilIdleForTesting())
     }
 
     func test_aJumpHostResolvedAfterTheNetworkDrops_stillReadsOnline() {
@@ -355,7 +365,8 @@ final class SSHHostProbeTests: XCTestCase {
         gate.signal()
 
         waitUntil(answers.resolveCount("inner") == 2, "the host to be resolved again")
-        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertTrue(SSHHostProbe.waitUntilIdleForTesting(), "the probe's off-main work must finish")
+        drainMainQueue()
         XCTAssertEqual(status("inner"), .online)
     }
 

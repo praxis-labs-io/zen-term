@@ -84,9 +84,7 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
     private func post(_ change: ConfigChange?) {
         let info = change.map { [ConfigChange.userInfoKey: $0] }
         NotificationCenter.default.post(name: .configDidChange, object: nil, userInfo: info)
-        let drained = expectation(description: "main queue drained")
-        OperationQueue.main.addOperation { drained.fulfill() }
-        wait(for: [drained], timeout: 5)
+        drainMainQueue()
     }
 
     private func fill(_ button: AppButton) -> CGColor? { button.layer?.backgroundColor }

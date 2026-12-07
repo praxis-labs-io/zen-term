@@ -48,12 +48,6 @@ final class AgentFocusTests: WindowTestCase {
         return c
     }
 
-    private func drainMainQueue() {
-        let expectation = expectation(description: "main queue")
-        DispatchQueue.main.async { expectation.fulfill() }
-        wait(for: [expectation], timeout: 2)
-    }
-
     private func finishATurn(on surface: RecordingSurface) {
         surface.delegate?.surface(surface, progressDidChange: TerminalProgress(state: .indeterminate, fraction: nil))
         drainMainQueue()

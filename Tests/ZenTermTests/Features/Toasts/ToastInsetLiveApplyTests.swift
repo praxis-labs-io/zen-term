@@ -39,12 +39,6 @@ final class ToastInsetLiveApplyTests: WindowTestCase {
         return toast.convert(toast.bounds, to: root).origin
     }
 
-    private func drainMainQueue() {
-        let drained = expectation(description: "main queue drained")
-        OperationQueue.main.addOperation { drained.fulfill() }
-        wait(for: [drained], timeout: 5)
-    }
-
     func test_gutterChange_doesNotBuildTheToastStackInAWindowThatNeverShowedOne() throws {
         var config = GeneralConfig.builtIn
         config.windowGutter = 8

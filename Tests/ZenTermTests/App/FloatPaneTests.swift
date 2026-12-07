@@ -125,12 +125,6 @@ final class FloatPaneTests: WindowTestCase {
         everyPane(c).first { $0.token == token }?.float == true
     }
 
-    private func drainMainQueue() {
-        let expectation = expectation(description: "main queue")
-        DispatchQueue.main.async { expectation.fulfill() }
-        wait(for: [expectation], timeout: 2)
-    }
-
     func test_aFloatPaneHasItsOwnTokenAndControlSocket_andListsAsAFloat() throws {
         let c = makeWindow()
         let lead = try token(of: XCTUnwrap(spawned.first))

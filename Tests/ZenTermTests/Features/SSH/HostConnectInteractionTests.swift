@@ -194,12 +194,6 @@ final class HostConnectInteractionTests: WindowTestCase {
         c.dockForTesting.visibleLayoutForTesting.contains(label)
     }
 
-    private func drainMainQueue() {
-        let drained = expectation(description: "main queue drained")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
-    }
-
     func test_aHostThatIsNotConnected_showsConnect_focused_withNoTabs() throws {
         let c = onConnectScreen()
 

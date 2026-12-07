@@ -16,12 +16,6 @@ final class TabControllerSurfaceFailureTests: WindowTestCase {
         super.tearDown()
     }
 
-    private func drainMainQueue() {
-        let drained = expectation(description: "main queue drained")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
-    }
-
     func test_commandCompletionRelaysFromDrawerToWindowOwner() throws {
         var spawned: [RecordingSurface] = []
         let controller = TabController(
