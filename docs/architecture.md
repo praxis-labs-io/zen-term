@@ -1347,12 +1347,24 @@ terminals, never the protocol.
   `connected` once it binds again, and `GhosttySurface.linkState` holds the latest. While waiting it
   drops new keystrokes; what it held before is still sent. Pane, drawer and float pane headers show
   every state but `connected`.
-- **Close ends a terminal, quit detaches it.** A terminated surface tells its
-  `ServerTerminalLink` through `ExternalTerminalIO.surfaceTerminated`, which kills the
+- **Close ends a terminal; quit and closing the last window detach it.** A terminated surface
+  tells its `ServerTerminalLink` through `ExternalTerminalIO.surfaceTerminated`, which kills the
   terminal, retrying across a dropped link for longer than the reconnect backoff. Quit calls
   `TerminalServer.detachAll` before the window teardown, so the same
   teardown detaches instead, and quit asks only while a surface the server does not serve
-  is open. A server shell is not the app's child, so `ShellSessionLedger` never records it.
+  is open. Closing the last window does the same for that window once the layout is being
+  recorded: `AppDelegate` writes the layout with the window still in it, stops recording, and
+  calls `TerminalServer.detach` on the window's surfaces before its teardown. A detached link
+  never ends its terminal, even from an attach still in flight. That close asks only while a
+  surface the server does not serve is open. Closing any other window ends its terminals. A
+  server shell is not the app's child, so `ShellSessionLedger` never records it.
+- **The app outlives its last window.** With no window open, `MenuBarPresence` shows a status
+  item with Open ZenTerm and Quit ZenTerm and sets the activation policy to `.accessory`, so the
+  Dock icon goes; a window opening removes the item and sets `.regular`. The control and nav
+  sockets keep answering, so `zen` and agent hooks reach the app. The status item, a relaunch
+  from Finder, a notification and the `new_window` action reopen the last layout through the
+  launch's restore path, after the last window's layout write lands, and record again once it
+  finishes. Without a server, or in a second instance of the flavor, they open one fresh window.
 - **A pane tells its terminal how it looks.** `ServerTerminalLink` sends the theme's
   background, foreground, cursor and 16 ANSI colors and the cell size as `FACTS` on attach and
   on each change, focus as `FOCUS`, and query replies as `AUTOMATIC_INPUT`, so the server
