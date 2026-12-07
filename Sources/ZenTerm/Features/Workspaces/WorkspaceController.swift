@@ -93,6 +93,9 @@ final class WorkspaceController {
         return survived
     }
 
+    // An SSH host workspace's folder is on the host, so a relaunch would read it as a local one.
+    var isRecordedInLayout: Bool { !tabIDs.isEmpty && host == nil }
+
     func layout(address: (TerminalSurface) -> String?) -> LayoutDocument.Workspace {
         LayoutDocument.Workspace(
             key: key, folder: folder.standardizedFileURL.path, configured: isConfigured,

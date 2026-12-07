@@ -313,12 +313,7 @@ final class WindowController: NSObject, KeyTarget {
     var onLayoutChanged: (() -> Void)?
 
     func layout(address: (TerminalSurface) -> String?) -> [LayoutDocument.Workspace] {
-        recordedWorkspaces.map { $0.layout(address: address) }
-    }
-
-    // An SSH host workspace's folder is on the host, so a relaunch would read it as a local one.
-    private var recordedWorkspaces: [WorkspaceController] {
-        workspaces.filter { !$0.tabIDs.isEmpty && $0.host == nil }
+        workspaces.filter(\.isRecordedInLayout).map { $0.layout(address: address) }
     }
 
     var revealWorkspaceElsewhere: ((Int, WorkspaceID) -> Bool)?
@@ -3344,7 +3339,7 @@ final class WindowController: NSObject, KeyTarget {
     func layoutView(address: (TerminalSurface) -> String?) -> LayoutViewMemory.Window {
         LayoutViewMemory.Window(
             frame: preFillFrame ?? window.frame, sidebarDocked: sidebar.isDocked, activeWorkspace: activeWorkspace?.key,
-            workspaces: recordedWorkspaces.map { workspace in
+            workspaces: workspaces.filter(\.isRecordedInLayout).map { workspace in
                 LayoutViewMemory.Workspace(
                     key: workspace.key, activeTab: workspace.activeID.flatMap { workspace.controller($0)?.key },
                     tabs: workspace.tabIDs.compactMap { workspace.controller($0)?.layoutView(address: address) })
