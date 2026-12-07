@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Expands the per-rule baselines in .swiftlint/baseline into SwiftLint's format for bin/lint, and prunes or re-paths their entries. It never adds one.
+# Compares a SwiftLint run with the per-rule baselines in .swiftlint/baseline for bin/lint, and prunes or re-paths their entries. It never adds one.
 import glob
 import json
 import os
@@ -40,32 +40,36 @@ def covers(target, file):
     return target == "." or file == target or file.startswith(target + "/")
 
 
-def identity(violation):
-    where = violation["violation"]["location"]
-    return (violation["violation"]["ruleIdentifier"], where["file"], violation["text"], where.get("character"))
+def key(rule, file, text, character):
+    return (rule, file, text, character)
 
 
-# SwiftLint also matches on a rule's name and reason, so those come from the run's own violations; line holds the entry's position.
-def expand(current_path, out, root, targets):
+# Pairs entries with violations by count per key, so a repeated violation matches one entry at a time.
+def compare(current_path, new_path, stale_path, root, targets):
     targets = [relative(target, root) for target in targets]
-    exact, by_rule = {}, {}
-    for violation in load(current_path):
-        exact[identity(violation)] = violation["violation"]
-        by_rule.setdefault(violation["violation"]["ruleIdentifier"], violation["violation"])
-    unmatched = {"ruleName": "", "reason": "", "ruleDescription": "", "severity": "error"}
-    expanded = []
+    prefix = root.rstrip("/") + "/"
+    violations = {}
+    for item in load(current_path):
+        violation = item["violation"]
+        where = violation["location"]
+        file = where["file"][len(prefix) :] if where["file"].startswith(prefix) else where["file"]
+        found = {"file": file, "line": where.get("line"), "character": where.get("character"), "reason": violation["reason"], "rule_id": violation["ruleIdentifier"]}
+        violations.setdefault(key(found["rule_id"], file, item["text"], found["character"]), []).append(found)
+    unmatched = []
     for rule, path in rule_paths():
         for position, entry in enumerate(load(path), start=1):
             if not any(covers(target, entry["file"]) for target in targets):
                 continue
-            character = entry.get("character")
-            found = exact.get((rule, entry["file"], entry["text"], character)) or by_rule.get(rule) or unmatched
-            violation = dict(found, ruleIdentifier=rule, location={"file": entry["file"], "line": position})
-            if character is not None:
-                violation["location"]["character"] = character
-            expanded.append({"text": entry["text"], "violation": violation})
-    with open(out, "w", encoding="utf-8") as handle:
-        json.dump(expanded, handle)
+            remaining = violations.get(key(rule, entry["file"], entry["text"], entry.get("character")))
+            if remaining:
+                remaining.pop(0)
+            else:
+                unmatched.append({"rule_id": rule, "line": position})
+    new = [found for group in violations.values() for found in group]
+    new.sort(key=lambda found: (found["file"], found["line"] or 0, found["character"] or 0))
+    for path, items in ((new_path, new), (stale_path, unmatched)):
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(items, handle)
 
 
 def stale_positions(stale_path):
@@ -75,12 +79,10 @@ def stale_positions(stale_path):
     return stale
 
 
-def report(new_path, stale_path, root):
+def report(new_path, stale_path):
     failed = False
-    prefix = root.rstrip("/") + "/"
     for violation in load(new_path):
-        file = violation["file"][len(prefix) :] if violation["file"].startswith(prefix) else violation["file"]
-        place = ":".join(str(part) for part in (file, violation["line"], violation.get("character")) if part is not None)
+        place = ":".join(str(part) for part in (violation["file"], violation["line"], violation.get("character")) if part is not None)
         print(f"{place}: error: {violation['reason']} ({violation['rule_id']})", file=sys.stderr)
         failed = True
     stale = stale_positions(stale_path)
@@ -127,8 +129,8 @@ def move(root, old, new):
 
 def main():
     command, arguments = sys.argv[1], sys.argv[2:]
-    if command == "expand":
-        expand(arguments[0], arguments[1], arguments[2], arguments[3:])
+    if command == "compare":
+        compare(arguments[0], arguments[1], arguments[2], arguments[3], arguments[4:])
     elif command == "report":
         report(*arguments)
     elif command == "prune":
