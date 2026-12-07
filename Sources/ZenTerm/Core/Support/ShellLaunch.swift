@@ -13,26 +13,27 @@ enum ShellLaunch {
         GeneralConfig.current.tabInheritCWD ? focused : nil
     }
 
+    static var shellArgv: [String] {
+        guard let custom = GeneralConfig.current.shell else { return [userShell, "-l", "-i"] }
+        return [custom] + (GeneralConfig.current.shellArgs.isEmpty ? ["-l", "-i"] : GeneralConfig.current.shellArgs)
+    }
+
     static func shell(cwd: URL?, env: [String: String] = [:]) -> TerminalSurfaceConfig {
-        let behavior = GeneralConfig.current.terminalBehavior
-        if let custom = GeneralConfig.current.shell {
-            let args = GeneralConfig.current.shellArgs.isEmpty ? ["-l", "-i"] : GeneralConfig.current.shellArgs
-            return TerminalSurfaceConfig(
-                command: custom, args: args, workingDirectory: cwd ?? defaultCWD,
-                environment: env, fontSize: SessionFontSize.points,
-                theme: Theme.current.terminal, behavior: behavior)
-        }
+        let argv = shellArgv
+        let custom = GeneralConfig.current.shell != nil
         return TerminalSurfaceConfig(
-            workingDirectory: cwd ?? defaultCWD, environment: env,
-            fontSize: SessionFontSize.points, theme: Theme.current.terminal, behavior: behavior)
+            command: custom ? argv[0] : nil, args: custom ? Array(argv.dropFirst()) : [],
+            workingDirectory: cwd ?? defaultCWD, environment: env, fontSize: SessionFontSize.points,
+            theme: Theme.current.terminal, behavior: GeneralConfig.current.terminalBehavior, restartShell: argv)
     }
 
     // A server terminal needs an argv, so a config left to libghostty's login shell names the user's shell.
     static func resolvingShell(_ config: TerminalSurfaceConfig) -> TerminalSurfaceConfig {
         guard config.command == nil else { return config }
+        let argv = config.restartShell ?? shellArgv
         var resolved = config
-        resolved.command = userShell
-        resolved.args = ["-l", "-i"]
+        resolved.command = argv[0]
+        resolved.args = Array(argv.dropFirst())
         return resolved
     }
 
@@ -40,8 +41,10 @@ enum ShellLaunch {
         _ command: String, cwd: URL?, env: [String: String] = [:], exitClosesPane: Bool = false,
         marksExit: Bool = false
     ) -> TerminalSurfaceConfig {
-        let sh = userShell
-        let tail = exitClosesPane ? "" : "\(ShellIntegrationLaunch.rearmScript(for: sh))exec \(sh) -l -i"
+        let argv = shellArgv
+        let sh = argv[0]
+        let exec = argv.map { shellWord($0, for: sh) }.joined(separator: " ")
+        let tail = exitClosesPane ? "" : "\(ShellIntegrationLaunch.rearmScript(for: sh))exec \(exec)"
         let title = titling(command, for: sh)
         let script: String
         if !(exitClosesPane || marksExit || isAgent(command)) {
@@ -59,7 +62,8 @@ enum ShellLaunch {
             fontSize: SessionFontSize.points,
             theme: Theme.current.terminal,
             behavior: GeneralConfig.current.terminalBehavior,
-            restartsWhenLost: !exitClosesPane
+            restartsWhenLost: !exitClosesPane,
+            restartShell: exitClosesPane ? nil : argv
         )
     }
 
@@ -90,6 +94,12 @@ enum ShellLaunch {
             fitted.append(character)
         }
         return fitted + ellipsis
+    }
+
+    private static func shellWord(_ word: String, for shell: String) -> String {
+        let plain =
+            !word.isEmpty && word.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_./=:,+@%".contains($0)) }
+        return plain ? word : singleQuoted(word, for: shell)
     }
 
     // fish reads `\\` and `\'` as escapes inside single quotes, where a POSIX shell takes every byte literally.

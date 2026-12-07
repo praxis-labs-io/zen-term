@@ -286,15 +286,18 @@ public final class TerminalServer {
         ServerEndpoint(executable: executable, session: session, environment: environment).statusReport()
     }
 
+    // Only a pane that runs its own restart shell saves that shell's integration variables for the restart.
     static func request(for config: TerminalSurfaceConfig, labels: [String: String], inherited: [String: String])
         -> TerminalRunRequest?
     {
         guard let command = config.command else { return nil }
-        let launch = ShellIntegrationLaunch(argv: [command] + config.args, inherited: inherited)
+        let argv = [command] + config.args
+        let launch = ShellIntegrationLaunch(argv: argv, inherited: inherited)
         let environment = inherited.merging(launch.environment) { $1 }.merging(config.environment) { $1 }
         return TerminalRunRequest(
             argv: launch.argv, cwd: config.workingDirectory?.path, environment: environment, labels: labels,
-            keep: config.restartsWhenLost)
+            keep: config.restartsWhenLost,
+            restartShell: config.restartsWhenLost ? config.restartShell.map { $0 == argv ? launch.argv : $0 } : nil)
     }
 
     // A kept run the server gave up waiting on still starts once its holder answers, and no pane would show it.

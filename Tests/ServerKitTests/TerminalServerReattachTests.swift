@@ -189,7 +189,13 @@ final class TerminalServerReattachTests: ServedSurfaceTestCase {
         surface.submit()
         let next = await atPrompt(surface, prompts: 2)
         XCTAssertTrue(next, "the prompt after the long line never showed")
-        XCTAssertTrue(lines(surface).contains(long), "the long line was split before the relaunch")
+        let screen = lines(surface)
+        let rows = rowTexts(surface)
+        let prompts = promptRows(surface)
+        XCTAssertTrue(
+            screen.contains(long),
+            "the long line was split before the relaunch, \(prompts) prompt rows at "
+                + "\(String(describing: surface.cellMetrics?.columns)) columns: \(screen), rows: \(rows)")
 
         let shown = try await relaunched(surface, at: address, config)
 
