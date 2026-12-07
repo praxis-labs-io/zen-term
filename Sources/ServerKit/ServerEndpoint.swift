@@ -1,5 +1,4 @@
 import Foundation
-import os
 
 /// Where zen-server lives: the `hc` executable, the session to reach, and environment the server starts with.
 public struct ServerEndpoint: Sendable, Equatable {
@@ -112,33 +111,27 @@ public struct ServerEndpoint: Sendable, Equatable {
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = printed
         process.standardError = failed
-        let finished = DispatchGroup()
-        finished.enter()
-        process.terminationHandler = { _ in finished.leave() }
+        let exited = DispatchGroup()
+        exited.enter()
+        process.terminationHandler = { _ in exited.leave() }
         do {
             try process.run()
         } catch {
             throw ServerError.commandFailed(command: command, detail: error.localizedDescription)
         }
         onLaunch?(process)
-        let collected = OSAllocatedUnfairLock(initialState: (output: Data(), detail: Data()))
-        let reads = [
-            Self.read(printed, in: finished) { chunk in collected.withLock { $0.output.append(chunk) } },
-            Self.read(failed, in: finished) { chunk in collected.withLock { $0.detail.append(chunk) } },
-        ]
-        guard finished.wait(timeout: .now() + timeout) == .success else {
-            for read in reads { read.close(flags: .stop) }
-            let exited = !process.isRunning
-            if !exited { process.terminate() }
-            let said = String(decoding: collected.withLock { $0.detail }, as: UTF8.self)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+        let deadline = DispatchTime.now() + timeout
+        let (output, detail, reachedEnd) = Self.drain(printed, failed, until: deadline)
+        guard reachedEnd, exited.wait(timeout: deadline) == .success else {
+            let hasExited = !process.isRunning
+            if !hasExited { process.terminate() }
+            let said = String(decoding: detail, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             let reason =
-                exited
+                hasExited
                 ? "hc \(command) exited, but a process it started kept its output open"
                 : "hc \(command) did not finish within \(Int(timeout)) seconds"
             throw ServerError.commandFailed(command: command, detail: said.isEmpty ? reason : "\(reason): \(said)")
         }
-        let (output, detail) = collected.withLock { $0 }
         guard process.terminationStatus == 0 else {
             let text = String(decoding: detail, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             let exited = "hc \(command) exited with \(process.terminationStatus)"
@@ -147,19 +140,37 @@ public struct ServerEndpoint: Sendable, Equatable {
         return output
     }
 
-    // Reads without holding a worker, so a read stopped at the deadline leaves none blocked on the pipe.
-    private static func read(
-        _ pipe: Pipe, in finished: DispatchGroup, _ append: @escaping @Sendable (Data) -> Void
-    ) -> DispatchIO {
-        finished.enter()
-        let channel = DispatchIO(
-            type: .stream, fileDescriptor: pipe.fileHandleForReading.fileDescriptor, queue: .global(),
-            cleanupHandler: { _ in _ = pipe })
-        channel.setLimit(lowWater: 1)
-        channel.read(offset: 0, length: Int.max, queue: .global()) { done, data, _ in
-            if let data, !data.isEmpty { append(Data(data)) }
-            if done { finished.leave() }
+    // The calling thread reads both pipes, so no worker blocks on them and output written before the deadline is kept.
+    private static func drain(
+        _ printed: Pipe, _ failed: Pipe, until deadline: DispatchTime
+    ) -> (output: Data, detail: Data, reachedEnd: Bool) {
+        var pipes = [printed, failed].map {
+            pollfd(fd: $0.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
         }
-        return channel
+        var read = [Data(), Data()]
+        var buffer = [UInt8](repeating: 0, count: 65_536)
+        var isPastDeadline = false
+        while pipes.contains(where: { $0.fd >= 0 }) {
+            let ready = poll(&pipes, nfds_t(pipes.count), isPastDeadline ? 0 : milliseconds(until: deadline))
+            if ready < 0, errno == EINTR { continue }
+            if ready < 0 { break }
+            for index in pipes.indices where pipes[index].fd >= 0 && pipes[index].revents != 0 {
+                let count = Darwin.read(pipes[index].fd, &buffer, buffer.count)
+                if count > 0 {
+                    read[index].append(contentsOf: buffer[0..<count])
+                } else if count == 0 || errno != EINTR {
+                    pipes[index].fd = -1
+                }
+            }
+            if isPastDeadline { break }
+            if ready == 0 { isPastDeadline = true }
+        }
+        return (read[0], read[1], pipes.allSatisfy { $0.fd < 0 })
+    }
+
+    private static func milliseconds(until deadline: DispatchTime) -> Int32 {
+        let now = DispatchTime.now().uptimeNanoseconds
+        guard deadline.uptimeNanoseconds > now else { return 0 }
+        return Int32(min((deadline.uptimeNanoseconds - now + 999_999) / 1_000_000, UInt64(Int32.max)))
     }
 }
