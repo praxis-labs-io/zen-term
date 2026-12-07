@@ -258,7 +258,7 @@ final class DrawerAttentionTests: WindowTestCase {
     func test_underAuto_aTurnEndAfterAnAsksCardTimedOut_raisesItsOwnCard() throws {
         var config = GeneralConfig.current
         config.attentionToast = .auto
-        config.toastDuration = 0.05
+        config.toastDuration = 5
         GeneralConfig.setCurrentForTesting(config)
         let c = makeWindow()
         let pane = try XCTUnwrap(spawned.first)
@@ -271,6 +271,7 @@ final class DrawerAttentionTests: WindowTestCase {
         XCTAssertNotNil(c.waitingToastForTesting(tabIndex: 0), "precondition: the drawer's ask raised its card")
         WindowController.isPresent = { _ in true }
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        clock.advance(by: config.toastDuration)
         waitUntil(c.waitingToastForTesting(tabIndex: 0) == nil, "precondition: and it cleared itself")
 
         pane.delegate?.surface(pane, progressDidChange: TerminalProgress(state: .indeterminate, fraction: nil))
@@ -284,7 +285,7 @@ final class DrawerAttentionTests: WindowTestCase {
     func test_aWaitingToastInAWindowYouAreNotIn_waitsForYouToArrive() throws {
         var config = GeneralConfig.current
         config.attentionToast = .auto
-        config.toastDuration = 0.05
+        config.toastDuration = 5
         GeneralConfig.setCurrentForTesting(config)
         let c = makeWindow()
         WindowController.isPresent = { _ in false }
@@ -293,9 +294,7 @@ final class DrawerAttentionTests: WindowTestCase {
         drainMainQueue()
         XCTAssertEqual(toastViews(c).count, 1, "precondition: it was raised at all")
 
-        let pastTheDuration = expectation(description: "main ran past where an armed countdown would fire")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2 * config.toastDuration) { pastTheDuration.fulfill() }
-        wait(for: [pastTheDuration], timeout: 2)
+        clock.advance(by: 2 * config.toastDuration)
         landings.land()
 
         XCTAssertEqual(
@@ -303,6 +302,7 @@ final class DrawerAttentionTests: WindowTestCase {
 
         WindowController.isPresent = { _ in true }
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        clock.advance(by: config.toastDuration)
 
         waitUntil(
             toastViews(c).isEmpty,
