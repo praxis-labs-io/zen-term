@@ -1,7 +1,7 @@
 import Foundation
 
 /// Appends lines to a file that rotates to `fileName.1`, `.2`, … past `maxBytes`, keeping `maxFiles` files.
-public final class LogFileSink {
+public final class LogFileSink: Sendable {
     private let directory: URL
     private let fileName: String
     private let maxBytes: Int
@@ -29,7 +29,7 @@ public final class LogFileSink {
     }
 
     /// Formats and appends `line` plus a newline on a background queue. Returns immediately.
-    public func writeLine(_ line: @autoclosure @escaping () -> String) {
+    public func writeLine(_ line: @autoclosure @escaping @Sendable () -> String) {
         queue.async { [weak self] in self?.append(Data((line() + "\n").utf8)) }
     }
 

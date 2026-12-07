@@ -27,6 +27,17 @@ final class LogTests: XCTestCase {
         return (try? String(contentsOf: dir.appendingPathComponent("zen-term.log"), encoding: .utf8)) ?? ""
     }
 
+    func testSharedStateSurvivesReadsAndWritesFromManyThreads() {
+        let directory: URL = dir
+        DispatchQueue.concurrentPerform(iterations: 100_000) { iteration in
+            Log.fileSink = LogFileSink(directory: directory, fileName: "zen-term.log", maxBytes: 1, maxFiles: 1)
+            _ = Log.fileSink
+            Log.isVerbose = iteration.isMultiple(of: 2)
+            _ = Log.isVerbose
+        }
+        XCTAssertNotNil(Log.fileSink)
+    }
+
     func testWarningIsWrittenToFile() {
         Log.warning("bind failed", category: .nav)
         XCTAssertTrue(logContents().contains("WARN  [nav]  bind failed"))
