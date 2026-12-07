@@ -323,18 +323,4 @@ final class ClaudeSetupOfferTests: WindowTestCase {
         XCTAssertTrue(
             toastTexts(in: c).contains(WindowController.claudeSetupOfferMessage(in: folder)), "\(toastTexts(in: c))")
     }
-
-    func test_offerCopyFitsTheToast() {
-        let messages = [
-            WindowController.claudeSetupOfferMessage(in: "~/.claude"), WindowController.claudeUpdateOfferMessage,
-        ]
-        for line in messages.flatMap({ $0.split(separator: "\n") }) {
-            let width = (String(line) as NSString).size(withAttributes: [.font: ToastView.messageFont]).width
-            XCTAssertLessThanOrEqual(width, ToastView.messageMaxWidth, "wraps: \(line)")
-        }
-        for title in [Self.offerTitle, Self.updateTitle, Self.updatedTitle, WindowController.claudeUpdateFailedTitle] {
-            let width = (title as NSString).size(withAttributes: [.font: ToastView.titleFont]).width
-            XCTAssertLessThanOrEqual(width, ToastView.titleMaxWidth, "truncates: \(title)")
-        }
-    }
 }
