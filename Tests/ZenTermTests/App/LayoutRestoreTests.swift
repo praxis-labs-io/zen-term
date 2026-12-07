@@ -247,6 +247,7 @@ final class LayoutRestoreTests: WindowTestCase {
         d.terminalServer = unstartedServer()
         let (answered, answer) = AsyncStream<Void>.makeStream()
         var attempts = 0
+        var revealed = 0
 
         d.restoreLayoutForTesting(
             load: {
@@ -254,9 +255,10 @@ final class LayoutRestoreTests: WindowTestCase {
                 if attempts == 1 { throw CocoaError(.fileReadNoPermission) }
                 for await _ in answered { break }
                 return data
-            }, budget: 10, retryDelays: [0.05])
+            }, budget: 10, retryDelays: [0.05], then: { revealed += 1 })
         await eventually("the fresh window") { d.windowsForTesting.count == 1 }
         let fresh = try XCTUnwrap(d.windowsForTesting.first)
+        XCTAssertEqual(revealed, 1, "a menu bar choice skipped the fresh window a failed load opened")
         answer.yield()
 
         await eventually("the restored window alone") {
@@ -264,6 +266,7 @@ final class LayoutRestoreTests: WindowTestCase {
         }
         XCTAssertEqual(d.windowsForTesting.map(captured), [[notes]])
         await eventually("the recorder") { d.isRecordingLayoutForTesting }
+        XCTAssertEqual(revealed, 1, "the restore that answered later ran the menu bar choice again")
     }
 
     func test_aConfiguredTabRerunsItsOwnMainCommandInItsOwnPane() async throws {

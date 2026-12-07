@@ -48,6 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var freshLaunchFrame = NSRect.zero
     private var isQuitting = false
     private var isRestoringLayout = false
+    // A menu bar choice waits for the first window a reopen shows: the restored layout, or the fresh one a failed load opens.
+    private var pendingReveal: (() -> Void)?
     // Finished on the last window's close: quit and a reopen wait for its write.
     private var lastWindowRecorder: LayoutRecorder?
     private var menuBar: MenuBarPresence?
@@ -379,6 +381,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         then restored: @escaping () -> Void = {}
     ) {
         let started = Date()
+        pendingReveal = restored
         isAwaitingLayout = true
         isRestoringLayout = true
         DispatchQueue.main.asyncAfter(deadline: .now() + budget) { [weak self] in
@@ -388,6 +391,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Log.info(
                     "layout document still loading after \(budget) s, opening a fresh window", category: .workspace)
                 self.openFreshLaunchWindow()
+                self.revealOnce()
                 self.launchWindowsOpened()
             }
         }
@@ -408,13 +412,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                 } else if inTime {
                     self.openFreshLaunchWindow()
+                    self.revealOnce()
                 }
                 if case .loaded(let restore) = outcome {
                     self.place(restore)
                     if !restore.windows.isEmpty { self.closeFreshLaunchWindowIfUntouched() }
                 }
                 if inTime { self.launchWindowsOpened() }
-                if case .loaded = outcome { restored() }
+                if case .loaded = outcome { self.revealOnce() }
                 guard case .failed = outcome, !retryDelays.isEmpty else { break }
                 let delay = retryDelays[min(attempt, retryDelays.count - 1)]
                 attempt += 1
@@ -422,6 +427,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             self?.startRecordingLayout()
         }
+    }
+
+    private func revealOnce() {
+        let reveal = pendingReveal
+        pendingReveal = nil
+        reveal?()
     }
 
     // The launch's own announcement finds no window to show in, since these open after the load.
@@ -915,11 +926,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         func restoreLayoutForTesting(
             load: @escaping () async throws -> Data?, live: @escaping () async throws -> [LiveTerminal] = { [] },
-            budget: TimeInterval, retryDelays: [TimeInterval] = []
+            budget: TimeInterval, retryDelays: [TimeInterval] = [], then restored: @escaping () -> Void = {}
         ) {
             restoreLayout(
                 load: load, terminals: { RelaunchTerminals(live: try await live()) }, removed: { _ in [] },
-                budget: budget, retryDelays: retryDelays)
+                budget: budget, retryDelays: retryDelays, then: restored)
         }
 
         var isRecordingLayoutForTesting: Bool { layoutRecorder != nil }
