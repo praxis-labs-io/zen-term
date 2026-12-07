@@ -220,9 +220,10 @@ The live path closes things through the same code a local close uses, so the vie
 ### The sidebar
 
 - **Group by machine.** This Mac's workspaces come first, then each other machine in the order it was added. The group's order is its document's order, so it matches on every Mac. A folder and its worktrees stay together inside the group, as `WorkspaceOrder` groups them today.
-- **A machine header shows once a second machine exists:** its name, its state when not connected, a + that makes a workspace there, and a fold chevron. Folding is per Mac.
+- **One Workspaces section per machine, once a second machine exists.** Each is today's Workspaces section: its caption names the machine, with the + that makes a workspace there and a fold chevron, the one new part. Its state shows when not connected. Folding is per Mac and remembered per machine. With one machine the sidebar is today's.
+- **The Agents section stays as it is.** The canvas's options for agents by machine are not in this stage.
 - **Numbering runs across groups,** in sidebar order, as it does today.
-- The SSH host section and `WorkspaceOrder.hosts` go with the SSH host removal.
+- The Remote Hosts section and `WorkspaceOrder.hosts` go with the sidebar grouping, before the SSH host removal.
 
 ### An offline machine
 
@@ -602,8 +603,8 @@ Stage 3 splits into two milestones. **3a, Machines** covers every Mac. **3b, Lin
 | 12 | Merge on conflict: reread, merge by workspace and tab, retry | M | 11 |
 | 13 | One document per machine, with a per-Mac copy | M | 12 |
 | 14 | Apply another writer's change live, keeping existing surfaces | L | 13 |
-| 15 | Keep an offline machine's workspaces in place, dimmed, with panes that never close on a lost line | M | 13, 2 |
-| 16 | Group the sidebar by machine | M | 13 |
+| 15 | Keep an offline machine's workspaces in place, dimmed, with panes that never close on a lost line | M | 13, 2, 16 |
+| 16 | Group the sidebar by machine, one Workspaces section each, and remove the Remote Hosts section | M | 13 |
 | 17 | New Workspace on a machine | M | 16 |
 
 **Facts from the right machine (zen-term).** These run in parallel with layout sync.
@@ -632,7 +633,7 @@ Stage 3 splits into two milestones. **3a, Machines** covers every Mac. **3b, Lin
 | 26 | `zen` talks to its machine's server | L | 7, 8, 9, 33 |
 | 27 | Adopt terminals on every machine, with placement, name and parent from the server | M | 14, 26 |
 | 28 | `--machine` and `zen machine ls` | S | 26 |
-| 29 | `zen context`, and the hooks and skill rewritten | M | 26 |
+| 29 | `zen context`, and the hooks and skill rewritten | M | 26, 28 |
 
 ### 3b: Linux server
 
