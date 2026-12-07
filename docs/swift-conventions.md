@@ -342,7 +342,7 @@ order.
 
 **A new window test never waits on real time.** It lands motion with `landings.land()`, and drives a
 delay through `MainClock`: `WindowTestCase` hands every window its `ManualClock`, so the title poll, the
-idle hold and toast countdowns move only when the test calls `clock.advance(by:)`. `HostConnectView`
+idle hold, the sidebar's edge hold and toast countdowns move only when the test calls `clock.advance(by:)`. `HostConnectView`
 keeps its own `after:` seam.
 
 **Synthetic mouse events are not hit-tested in an off-screen window.** Drive the control's

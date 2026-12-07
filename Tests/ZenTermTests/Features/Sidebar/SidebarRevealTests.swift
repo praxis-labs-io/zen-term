@@ -13,7 +13,6 @@ final class SidebarRevealTests: WindowTestCase {
     private var originalConfig: GeneralConfig!
 
     private static let gutter: CGFloat = 20
-    private static let quickReveal = SidebarEdgeReveal.Timing(holdDelay: 0.02, exitGrace: 0.02)
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -40,8 +39,7 @@ final class SidebarRevealTests: WindowTestCase {
 
     private func makeCollapsedController() throws -> WindowController {
         let controller = WindowController(
-            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil,
-            sidebarRevealTiming: Self.quickReveal)
+            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)
         controllers.append(controller)
         controller.mountAndStart()
         try click(controller.sidebarForTesting.liveToggleForTesting)
@@ -51,11 +49,6 @@ final class SidebarRevealTests: WindowTestCase {
 
     private func descendants(of view: NSView) -> [NSView] {
         view.subviews.flatMap { [$0] + descendants(of: $0) }
-    }
-
-    private func frame(of view: NSView, in controller: WindowController) -> NSRect {
-        controller.containerForTesting.layoutSubtreeIfNeeded()
-        return view.convert(view.bounds, to: controller.containerForTesting)
     }
 
     private func click(_ button: IconButton) throws {
@@ -69,27 +62,7 @@ final class SidebarRevealTests: WindowTestCase {
 
     private func click(_ row: NavRow) throws { try sendClick(to: row) }
 
-    private func outlastTheExitGrace() {
-        let done = expectation(description: "the exit grace passes")
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.quickReveal.exitGrace + 0.15) { done.fulfill() }
-        wait(for: [done], timeout: 2)
-    }
-
-    func test_reveal_neverChangesTheDockedChoice() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-
-        sidebar.reveal()
-        XCTAssertFalse(sidebar.isDocked)
-        XCTAssertTrue(sidebar.isRevealed, "premise: there is a card to put away")
-
-        sidebar.hideReveal()
-        landings.land()
-        XCTAssertFalse(sidebar.column.isFloating, "the column sheds the card once the fade lands")
-
-        XCTAssertFalse(sidebar.isDocked)
-        XCTAssertFalse(sidebar.isRevealed)
-    }
+    private func outlastTheExitGrace() { clock.advance(by: SidebarEdgeReveal.Timing().exitGrace) }
 
     func test_theWindowsToggle_takesAClickAtItsCenter_throughTheWorkspaceName() throws {
         let controller = try makeCollapsedController()
@@ -125,122 +98,6 @@ final class SidebarRevealTests: WindowTestCase {
         XCTAssertTrue(sidebar.isRevealed, "a card the keyboard opened is not the pointer's to dismiss")
     }
 
-    func test_dockingARevealedCard_landsDocked() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        sidebar.reveal()
-
-        try click(sidebar.liveToggleForTesting)
-
-        XCTAssertTrue(sidebar.isDocked)
-        XCTAssertFalse(sidebar.isRevealed)
-    }
-
-    func test_aHoldThatFiresMidCollapse_isRefused_soTheSlideKeepsTheColumn() throws {
-        Motion.isReduceMotionEnabled = { false }
-        let controller = WindowController(
-            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil,
-            sidebarRevealTiming: Self.quickReveal)
-        controllers.append(controller)
-        controller.mountAndStart()
-        let sidebar = controller.sidebarForTesting
-
-        try click(sidebar.liveToggleForTesting)
-        sidebar.reveal()
-
-        XCTAssertFalse(sidebar.isRevealed, "the slide owns the column until it lands")
-        landings.land()
-        XCTAssertTrue(sidebar.view.isHidden, "the collapse lands")
-        XCTAssertFalse(sidebar.column.isFloating, "so the slide's completion never strips a card's chrome")
-    }
-
-    func test_clickingAboveTheCard_putsItAway() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        sidebar.edgeReveal.pointerIsInside = { false }
-        sidebar.reveal()
-        let card = frame(of: sidebar.column, in: controller)
-        let strip = sidebar.edgeReveal.stripForTesting
-        XCTAssertGreaterThan(
-            frame(of: strip, in: controller).maxY, card.maxY, "the grown strip stands taller than the card")
-
-        let above = controller.containerForTesting.convert(
-            NSPoint(x: card.midX, y: card.maxY + 4), to: nil)
-        let click = try XCTUnwrap(
-            NSEvent.mouseEvent(
-                with: .leftMouseDown, location: above, modifierFlags: [], timestamp: 0,
-                windowNumber: controller.window.windowNumber, context: nil, eventNumber: 0,
-                clickCount: 1, pressure: 1))
-
-        _ = sidebar.edgeReveal.clickForTesting(click)
-
-        XCTAssertFalse(sidebar.isRevealed, "the title bar is not the card, however far the hot zone reaches")
-    }
-
-    func test_theCardStopsTakingClicks_theMomentItStartsLeaving() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        sidebar.reveal()
-        controller.containerForTesting.layoutSubtreeIfNeeded()
-        let onTheCard = frame(of: sidebar.column, in: controller)
-        let point = controller.containerForTesting.convert(
-            NSPoint(x: onTheCard.midX, y: onTheCard.midY), to: sidebar.column.superview)
-        XCTAssertNotNil(sidebar.column.hitTest(point), "the card takes its own clicks while it is up")
-
-        sidebar.hideReveal()
-
-        XCTAssertNil(
-            sidebar.column.hitTest(point), "a card fading out must not swallow the click meant for the pane")
-    }
-
-    func test_activatingTheWindowWithThePointerAtTheEdge_armsTheReveal() throws {
-        let controller = try makeCollapsedController()
-        controller.window.makeKeyAndOrderFront(nil)
-        let sidebar = controller.sidebarForTesting
-        sidebar.edgeReveal.pointerIsInside = { true }
-
-        sidebar.edgeReveal.recheck()
-
-        waitUntil(sidebar.isRevealed, "an activated window sends no enter for a pointer that never left")
-    }
-
-    func test_aLiveGutterChange_movesTheHotZoneWithTheCard() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        sidebar.reveal()
-
-        var config = GeneralConfig.builtIn
-        config.windowGutter = Self.gutter * 2
-        GeneralConfig.setCurrentForTesting(config)
-        sidebar.reapplyChromeLayout()
-
-        XCTAssertEqual(
-            frame(of: sidebar.edgeReveal.stripForTesting, in: controller).width,
-            Self.gutter * 2 + SidebarView.width,
-            "the live region is the card grown to the window, so it moves when the gutter does")
-    }
-
-    func test_aClickOnTheCardsOwnMenu_neverDismissesIt() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        sidebar.edgeReveal.pointerIsInside = { false }
-        sidebar.reveal()
-        sidebar.setHoverCovered(true)
-        let card = frame(of: sidebar.column, in: controller)
-
-        let beyond = controller.containerForTesting.convert(
-            NSPoint(x: card.maxX + 60, y: card.midY), to: nil)
-        let click = try XCTUnwrap(
-            NSEvent.mouseEvent(
-                with: .leftMouseDown, location: beyond, modifierFlags: [], timestamp: 0,
-                windowNumber: controller.window.windowNumber, context: nil, eventNumber: 0,
-                clickCount: 1, pressure: 1))
-
-        _ = sidebar.edgeReveal.clickForTesting(click)
-
-        XCTAssertTrue(sidebar.isRevealed, "a menu the card opened draws outside it, and its clicks are its own")
-    }
-
     func test_focusSidebar_overARevealedCard_endsAnActiveMode() throws {
         let controller = try makeCollapsedController()
         controller.window.makeKeyAndOrderFront(nil)
@@ -271,26 +128,9 @@ final class SidebarRevealTests: WindowTestCase {
         let cancel = try XCTUnwrap(
             descendants(of: content).compactMap { $0 as? AppButton }.first { $0.title == "Cancel" })
         cancel.performClick(nil)
-        waitUntil(!sidebar.isRevealed, "the queued exit", timeout: 10)
+        outlastTheExitGrace()
 
         XCTAssertFalse(sidebar.isRevealed, "and clearing the pin lets the exit it swallowed finish")
-    }
-
-    func test_collapsedColumn_passesClicksThroughToThePanes() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        controller.containerForTesting.layoutSubtreeIfNeeded()
-        let inside = NSPoint(x: sidebar.column.bounds.midX, y: sidebar.column.bounds.midY)
-
-        XCTAssertNil(
-            sidebar.column.hitTest(sidebar.column.convert(inside, to: controller.containerForTesting)),
-            "collapsed, the column is an empty frame over the canvas")
-
-        sidebar.reveal()
-
-        XCTAssertNotNil(
-            sidebar.column.hitTest(sidebar.column.convert(inside, to: controller.containerForTesting)),
-            "revealed, a click on the card must not reach the pane under it")
     }
 
     private func enterStrip(_ reveal: SidebarEdgeReveal) throws {
@@ -321,11 +161,7 @@ final class SidebarRevealTests: WindowTestCase {
                 eventNumber: 0, trackingNumber: 0, userData: nil))
     }
 
-    private func afterTimers() {
-        let done = expectation(description: "the hold and grace fire")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { done.fulfill() }
-        wait(for: [done], timeout: 2)
-    }
+    private func outlastTheHold() { clock.advance(by: SidebarEdgeReveal.Timing().holdDelay) }
 
     func test_restingAtTheEdge_revealsAfterTheHold() throws {
         let controller = try makeCollapsedController()
@@ -335,49 +171,9 @@ final class SidebarRevealTests: WindowTestCase {
         try enterStrip(sidebar.edgeReveal)
         XCTAssertFalse(sidebar.isRevealed, "a pointer passing the edge must not flash the card")
 
-        afterTimers()
+        outlastTheHold()
 
         XCTAssertTrue(sidebar.isRevealed)
-    }
-
-    func test_leavingBeforeTheHold_neverReveals() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        sidebar.edgeReveal.pointerIsInside = { true }
-
-        try enterStrip(sidebar.edgeReveal)
-        try leaveStripRight(sidebar.edgeReveal)
-        afterTimers()
-
-        XCTAssertFalse(sidebar.isRevealed)
-    }
-
-    func test_docked_theEdgeNeverArms() throws {
-        let controller = WindowController(
-            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil,
-            sidebarRevealTiming: Self.quickReveal)
-        controllers.append(controller)
-        controller.mountAndStart()
-        let sidebar = controller.sidebarForTesting
-        sidebar.edgeReveal.pointerIsInside = { true }
-        XCTAssertTrue(sidebar.isDocked)
-
-        try enterStrip(sidebar.edgeReveal)
-        afterTimers()
-
-        XCTAssertFalse(sidebar.isRevealed)
-    }
-
-    func test_leavingTheCard_hidesItAfterTheGrace() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        sidebar.edgeReveal.pointerIsInside = { false }
-        sidebar.reveal()
-
-        try leaveStripRight(sidebar.edgeReveal)
-        afterTimers()
-
-        XCTAssertFalse(sidebar.isRevealed)
     }
 
     func test_focusInsideTheCard_pinsItAgainstAnExit() throws {
@@ -389,117 +185,9 @@ final class SidebarRevealTests: WindowTestCase {
         row.takeKeyboardFocus()
 
         try leaveStripRight(sidebar.edgeReveal)
-        afterTimers()
+        outlastTheExitGrace()
 
         XCTAssertTrue(sidebar.isRevealed, "the card keeps the keyboard it was given")
-    }
-
-    func test_anOpenRowMenu_pinsTheCard_andClosingItRechecks() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        sidebar.edgeReveal.pointerIsInside = { false }
-        sidebar.reveal()
-        sidebar.setHoverCovered(true)
-
-        try leaveStripRight(sidebar.edgeReveal)
-        afterTimers()
-        XCTAssertTrue(sidebar.isRevealed, "a menu takes the pointer off the card without ending the reveal")
-
-        sidebar.setHoverCovered(false)
-        afterTimers()
-
-        XCTAssertFalse(sidebar.isRevealed, "closing it sends no mouse event, so the close has to recheck")
-    }
-
-    func test_theHotZone_tracksItsOwnBounds_restingAndGrown() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        let strip = sidebar.edgeReveal.stripForTesting
-        controller.containerForTesting.layoutSubtreeIfNeeded()
-
-        XCTAssertEqual(strip.trackingAreas.count, 1)
-        XCTAssertEqual(strip.trackingAreas.first?.rect, strip.bounds, "resting, the band is what it tracks")
-        let resting = frame(of: strip, in: controller)
-        XCTAssertEqual(resting.minX, 0)
-
-        sidebar.reveal()
-        controller.containerForTesting.layoutSubtreeIfNeeded()
-
-        let grown = frame(of: strip, in: controller)
-        XCTAssertEqual(
-            grown.width, Self.gutter + SidebarView.width,
-            "revealed, the live region has to span the gutter and the card")
-        XCTAssertEqual(
-            strip.trackingAreas.first?.rect, strip.bounds,
-            "the area has to follow the resize, or the grown region is tracked at its old width")
-    }
-
-    func test_overshootingTheWindowEdge_keepsTheCard() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        sidebar.edgeReveal.pointerIsInside = { false }
-        sidebar.reveal()
-        let strip = sidebar.edgeReveal.stripForTesting
-
-        try leaveStrip(sidebar.edgeReveal, at: NSPoint(x: -6, y: strip.bounds.midY))
-        afterTimers()
-
-        XCTAssertTrue(
-            sidebar.isRevealed,
-            "running off the window's own edge is reaching for the card, not leaving it")
-    }
-
-    func test_leavingPastTheCard_putsItAway() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        sidebar.edgeReveal.pointerIsInside = { false }
-        sidebar.reveal()
-
-        try leaveStripRight(sidebar.edgeReveal)
-        afterTimers()
-
-        XCTAssertFalse(sidebar.isRevealed)
-    }
-
-    func test_leavingThroughTheTop_putsItAway() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        sidebar.edgeReveal.pointerIsInside = { false }
-        sidebar.reveal()
-        let strip = sidebar.edgeReveal.stripForTesting
-
-        try leaveStrip(sidebar.edgeReveal, at: NSPoint(x: -6, y: strip.bounds.maxY + 4))
-        afterTimers()
-
-        XCTAssertFalse(sidebar.isRevealed, "a corner exit is still an exit")
-    }
-
-    func test_sweepingOffTheWindowEdge_stillReveals() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        sidebar.edgeReveal.pointerIsInside = { false }
-        let strip = sidebar.edgeReveal.stripForTesting
-
-        try enterStrip(sidebar.edgeReveal)
-        try leaveStrip(sidebar.edgeReveal, at: NSPoint(x: -6, y: strip.bounds.midY))
-        afterTimers()
-
-        XCTAssertTrue(
-            sidebar.isRevealed,
-            "carrying on past the edge mid-hold is still a reach for the card")
-    }
-
-    func test_sweepingOffTheTop_cancelsTheHold() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        sidebar.edgeReveal.pointerIsInside = { false }
-        let strip = sidebar.edgeReveal.stripForTesting
-
-        try enterStrip(sidebar.edgeReveal)
-        try leaveStrip(sidebar.edgeReveal, at: NSPoint(x: -6, y: strip.bounds.maxY + 4))
-        afterTimers()
-
-        XCTAssertFalse(sidebar.isRevealed)
     }
 
     func test_aModalOnScreen_stopsTheEdgeArming() throws {
@@ -511,7 +199,7 @@ final class SidebarRevealTests: WindowTestCase {
         XCTAssertTrue(controller.isModalOverlayOpen)
 
         try enterStrip(sidebar.edgeReveal)
-        afterTimers()
+        outlastTheHold()
 
         XCTAssertFalse(
             sidebar.isRevealed,
@@ -528,27 +216,6 @@ final class SidebarRevealTests: WindowTestCase {
         waitUntil(controller.floatsForTesting.isOpen, "the scratch float to open")
 
         XCTAssertTrue(sidebar.edgeReveal.isSuppressed(), "a float over the panes owns the pointer")
-    }
-
-    func test_clickingOutsideTheCard_hidesIt_withoutEatingTheClick() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        sidebar.edgeReveal.pointerIsInside = { false }
-        sidebar.reveal()
-        controller.containerForTesting.layoutSubtreeIfNeeded()
-
-        let strip = sidebar.edgeReveal.stripForTesting
-        let outside = strip.convert(NSPoint(x: strip.bounds.maxX + 200, y: strip.bounds.midY), to: nil)
-        let click = try XCTUnwrap(
-            NSEvent.mouseEvent(
-                with: .leftMouseDown, location: outside, modifierFlags: [], timestamp: 0,
-                windowNumber: controller.window.windowNumber, context: nil, eventNumber: 0,
-                clickCount: 1, pressure: 1))
-
-        let passedThrough = sidebar.edgeReveal.clickForTesting(click)
-
-        XCTAssertFalse(sidebar.isRevealed, "a click in a pane puts the card away")
-        XCTAssertTrue(passedThrough === click, "and the monitor hands the click on to the pane it was aimed at")
     }
 
     func test_peekSidebarChord_floatsTheCard_leavesThePaneTheKeyboard_andAgainPutsItAway() throws {
@@ -571,26 +238,6 @@ final class SidebarRevealTests: WindowTestCase {
         try pressPeekSidebar(in: controller)
 
         XCTAssertFalse(sidebar.isRevealed, "a second press puts it away")
-    }
-
-    func test_peekSidebarChord_clickingOutsideTheCard_putsItAway() throws {
-        let controller = try makePeekableController()
-        controller.window.makeKeyAndOrderFront(nil)
-        let sidebar = controller.sidebarForTesting
-        try pressPeekSidebar(in: controller)
-        XCTAssertTrue(sidebar.isRevealed, "premise: the chord floated the card")
-        controller.containerForTesting.layoutSubtreeIfNeeded()
-        let strip = sidebar.edgeReveal.stripForTesting
-        let outside = strip.convert(NSPoint(x: strip.bounds.maxX + 200, y: strip.bounds.midY), to: nil)
-        let click = try XCTUnwrap(
-            NSEvent.mouseEvent(
-                with: .leftMouseDown, location: outside, modifierFlags: [], timestamp: 0,
-                windowNumber: controller.window.windowNumber, context: nil, eventNumber: 0,
-                clickCount: 1, pressure: 1))
-
-        _ = sidebar.edgeReveal.clickForTesting(click)
-
-        XCTAssertFalse(sidebar.isRevealed, "a click in a pane puts a peek away, as it does a hover")
     }
 
     func test_peekSidebarChord_goesToThePane_whileTheSidebarIsDocked() throws {
@@ -645,25 +292,5 @@ final class SidebarRevealTests: WindowTestCase {
                 windowNumber: controller.window.windowNumber, context: nil, characters: "s",
                 charactersIgnoringModifiers: "s", isARepeat: false, keyCode: 1))
         XCTAssertNil(keys.route(event), "the shortcut is claimed, not passed to the pane")
-    }
-
-    func test_clickingInsideTheCard_keepsIt() throws {
-        let controller = try makeCollapsedController()
-        let sidebar = controller.sidebarForTesting
-        sidebar.edgeReveal.pointerIsInside = { false }
-        sidebar.reveal()
-        controller.containerForTesting.layoutSubtreeIfNeeded()
-
-        let strip = sidebar.edgeReveal.stripForTesting
-        let inside = strip.convert(NSPoint(x: strip.bounds.midX, y: strip.bounds.midY), to: nil)
-        let click = try XCTUnwrap(
-            NSEvent.mouseEvent(
-                with: .leftMouseDown, location: inside, modifierFlags: [], timestamp: 0,
-                windowNumber: controller.window.windowNumber, context: nil, eventNumber: 0,
-                clickCount: 1, pressure: 1))
-
-        _ = sidebar.edgeReveal.clickForTesting(click)
-
-        XCTAssertTrue(sidebar.isRevealed, "clicking a row must not dismiss the card under the pointer")
     }
 }

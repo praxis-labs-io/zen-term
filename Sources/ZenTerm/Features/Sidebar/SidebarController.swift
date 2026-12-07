@@ -82,10 +82,10 @@ final class SidebarController {
         onPalette: @escaping () -> Void, onSettings: @escaping () -> Void, onToggle: @escaping () -> Void,
         onActivate: @escaping (SidebarRowID) -> Void, onNewWorktree: @escaping (SidebarRowID) -> Void,
         onRenameWorkspace: @escaping (WorkspaceID) -> Void, onCloseWorkspace: @escaping (WorkspaceID) -> Void,
-        onAdd: @escaping () -> Void, docked: Bool? = nil, revealTiming: SidebarEdgeReveal.Timing = .init()
+        onAdd: @escaping () -> Void, docked: Bool? = nil, revealClock: MainClock
     ) {
         isDocked = docked ?? Self.lastChoiceIsDocked
-        edgeReveal = SidebarEdgeReveal(timing: revealTiming)
+        edgeReveal = SidebarEdgeReveal(clock: revealClock)
         column = SidebarColumn(
             onPalette: onPalette, onSettings: onSettings, onToggle: onToggle, onActivate: onActivate,
             onNewWorktree: onNewWorktree, onRenameWorkspace: onRenameWorkspace, onCloseWorkspace: onCloseWorkspace,

@@ -108,8 +108,6 @@
 {"file":"Tests/ZenTermTests/Features/Sidebar/SidebarRevealTests.swift","text":"        controller.window.makeKeyAndOrderFront(nil)","character":27},
 {"file":"Tests/ZenTermTests/Features/Sidebar/SidebarRevealTests.swift","text":"        controller.window.makeKeyAndOrderFront(nil)","character":27},
 {"file":"Tests/ZenTermTests/Features/Sidebar/SidebarRevealTests.swift","text":"        controller.window.makeKeyAndOrderFront(nil)","character":27},
-{"file":"Tests/ZenTermTests/Features/Sidebar/SidebarRevealTests.swift","text":"        controller.window.makeKeyAndOrderFront(nil)","character":27},
-{"file":"Tests/ZenTermTests/Features/Sidebar/SidebarRevealTests.swift","text":"        controller.window.makeKeyAndOrderFront(nil)","character":27},
 {"file":"Tests/ZenTermTests/Features/Sidebar/SidebarSSHHostsTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
 {"file":"Tests/ZenTermTests/Features/Tabs/TabBarViewTests.swift","text":"        window.makeKeyAndOrderFront(nil)","character":16},
 {"file":"Tests/ZenTermTests/Features/Toasts/ToastStackTests.swift","text":"        window.orderFront(nil)","character":16},

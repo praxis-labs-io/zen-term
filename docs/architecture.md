@@ -584,7 +584,7 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
 - **Collapsed, the sidebar still reveals from the window's leading edge.**
   `SidebarEdgeReveal` watches an 8pt strip there, measured from where a hand aiming at the
   edge comes to rest, and floats `SidebarColumn` as a card over the panes after a hold.
-  Leaving puts it away after a grace; both are static and test-overridable. Nothing resizes,
+  Leaving puts it away after a grace; both delays run on the window's `MainClock`. Nothing resizes,
   and `isDocked` never moves, so the reveal is not a dock. Exit direction decides: running
   off the window's own edge is reaching for the card and keeps it, while leaving past it or
   through the top or bottom hides it. It is pinned by focus in the card, an open row menu or
