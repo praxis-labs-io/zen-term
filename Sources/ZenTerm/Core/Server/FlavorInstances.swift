@@ -9,7 +9,19 @@ final class FlavorInstances {
     static func forCurrentFlavor() -> FlavorInstances? {
         let directory = ControlEndpoint.directory
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        return FlavorInstances(path: directory.appendingPathComponent("instances.\(SocketFlavor.current).lock").path)
+        return FlavorInstances(path: lockPath(of: SocketFlavor.current, in: directory))
+    }
+
+    static func lockPath(of flavor: String, in directory: URL) -> String {
+        directory.appendingPathComponent("instances.\(flavor).lock").path
+    }
+
+    // A running instance holds its lock even after its binary is deleted, which hides it from `proc_pidpath`.
+    static func isHeld(path: String) -> Bool {
+        let fd = open(path, O_RDWR | O_CLOEXEC)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        return flock(fd, LOCK_EX | LOCK_NB) != 0
     }
 
     init?(path: String) {

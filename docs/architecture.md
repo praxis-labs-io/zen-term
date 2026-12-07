@@ -1273,6 +1273,13 @@ terminals, never the protocol.
   connection, since the worktree's `hc` is gone too, and the build then removes the state
   folder. Its quit confirm counts server panes as work, as a build with no server does. The
   installed app and a build whose worktree exists leave their session running on quit.
+- **Every launch ends the sessions of builds whose worktree another tool removed.** A build
+  with a session writes its binary's path to `zenterm-build` in that session's state folder.
+  At launch, off main, any instance stops each `build-*` session whose recorded binary and
+  worktree are both gone, through its own `zenterm-server`, and removes the state folder. A
+  worktree on an absent `/Volumes` disk is not gone, and a session whose `FlavorInstances`
+  lock a running build holds is skipped, since `proc_pidpath` loses a deleted binary. A session with no record, or a record whose path does not hash to
+  the session's name, is left alone.
 - **A terminal is kept unless its program's end closes its pane.** `TerminalServer.request`
   runs each terminal with `keep`, except one whose config clears `restartsWhenLost`, which
   `ShellLaunch.program` does for a `zen pane run` job that closes on exit, so a signal that
@@ -1357,10 +1364,11 @@ terminals, never the protocol.
   launch's restore path, after the last window's layout write lands, and record again once it
   finishes. Without a server, or in a second instance of the flavor, they open one fresh window.
 - **A pane tells its terminal how it looks.** `ServerTerminalLink` sends the theme's
-  background, foreground and cursor and the cell size as `FACTS` on attach and on each change,
-  focus as `FOCUS`, and query replies as `AUTOMATIC_INPUT`, so the server answers the
-  program's color, color-scheme and pixel-size queries while no pane is attached. The server
-  takes no palette: OSC 4 answers come from its defaults while detached. A reply made while
+  background, foreground, cursor and 16 ANSI colors and the cell size as `FACTS` on attach and
+  on each change, focus as `FOCUS`, and query replies as `AUTOMATIC_INPUT`, so the server
+  answers the program's color, palette, color-scheme and pixel-size queries while no pane is
+  attached. Palette indices past 15 are libghostty's built-in colors on both sides, since the
+  app never sets `palette-generate`. A reply made while
   the stream is down is dropped. The server repaints a reattached pane with the program's last
   OSC 7501 report.
 - **A server terminal reports what a pty would.** `ServerConnection.watchForegrounds` subscribes

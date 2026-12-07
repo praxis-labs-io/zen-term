@@ -24,8 +24,7 @@ struct ControlClient {
             throw .noInstance("Couldn't connect to ZenTerm at \(path).")
         }
         defer { close(fd) }
-        var timeout = timeval(tv_sec: replyTimeout, tv_usec: 0)
-        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+        UnixSocket.setTimeout(SO_RCVTIMEO, to: TimeInterval(replyTimeout), on: fd)
 
         let request = ControlRequest(id: 1, cmd: cmd, args: args, caller: caller)
         guard let line = try? ControlWire.line(request), UnixSocket.writeAll(line, to: fd) else {
