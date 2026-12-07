@@ -29,7 +29,7 @@ final class PickerChordGuardTests: XCTestCase {
     }
 
     func test_everyOtherAction_isNeverPassedThrough() {
-        for action in SettingsKeybindGroupsTests.everyAction where !Self.pickerOnly.contains(action) {
+        for action in KeyInterceptor.ReservedChord.everyAction where !Self.pickerOnly.contains(action) {
             for pickerIsOpen in [true, false] {
                 XCTAssertFalse(
                     PickerChordGuard.shouldPassThrough(

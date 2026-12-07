@@ -208,6 +208,43 @@ final class ShellLaunchTests: XCTestCase {
         XCTAssertEqual(config.workingDirectory, home)
     }
 
+    func test_restartShell_isTheLoginShellWhenNoneIsConfigured() {
+        withConfig(shell: nil)
+        let argv = [ShellLaunch.userShell, "-l", "-i"]
+        XCTAssertEqual(ShellLaunch.shell(cwd: nil).restartShell, argv)
+        XCTAssertEqual(ShellLaunch.resolvingShell(ShellLaunch.shell(cwd: nil)).restartShell, argv)
+        XCTAssertEqual(ShellLaunch.program("nvim .", cwd: nil).restartShell, argv)
+    }
+
+    func test_restartShell_isTheConfiguredShellWithItsArguments() {
+        withConfig(shell: "/usr/local/bin/fish", shellArgs: ["--private"])
+        let argv = ["/usr/local/bin/fish", "--private"]
+        let shell = ShellLaunch.shell(cwd: nil)
+        XCTAssertEqual(shell.restartShell, argv)
+        XCTAssertEqual(shell.command, argv[0], "a shell pane runs its own restart shell")
+        XCTAssertEqual(shell.args, Array(argv.dropFirst()))
+        XCTAssertEqual(ShellLaunch.program("nvim .", cwd: nil).restartShell, argv)
+    }
+
+    func test_aProgramPaneFallsBackToTheConfiguredShellWithItsArguments() {
+        withConfig(shell: "/usr/local/bin/fish", shellArgs: ["--private", "-C", "set x 'a b'"])
+        let script = ShellLaunch.program("nvim .", cwd: nil).args.last ?? ""
+        XCTAssertTrue(script.hasSuffix(#"exec /usr/local/bin/fish --private -C 'set x \'a b\''"#), script)
+    }
+
+    func test_aProgramWhoseEndClosesItsPane_hasNoRestartShell() {
+        withConfig(shell: nil)
+        XCTAssertNil(ShellLaunch.program("make", cwd: nil, exitClosesPane: true).restartShell)
+    }
+
+    func test_resolvingShell_runsTheRestartShellTheConfigWasBuiltWith() {
+        withConfig(shell: nil)
+        let built = ShellLaunch.shell(cwd: nil)
+        withConfig(shell: "/usr/local/bin/fish")
+        let resolved = ShellLaunch.resolvingShell(built)
+        XCTAssertEqual([resolved.command ?? ""] + resolved.args, built.restartShell)
+    }
+
     func test_userShell_prefersConfiguredShell() {
         withConfig(shell: "/usr/local/bin/fish")
         XCTAssertEqual(ShellLaunch.userShell, "/usr/local/bin/fish")

@@ -274,7 +274,7 @@ struct ControlResponder {
         guard let name = request.args.name else {
             return .failure(ControlError(.badRequest, "action needs the name of a keymap action."))
         }
-        let actions = KeyInterceptor.ReservedChord.everyAction
+        let actions = KeyInterceptor.ReservedChord.everyAction.filter { $0.surfaces.contains(.zen) }
         guard let action = KeyInterceptor.ReservedChord(token: name), actions.contains(action) else {
             let names = actions.map(\.actionToken).joined(separator: ", ")
             return .failure(ControlError(.notFound, "There is no action named \(name). The actions are \(names)."))

@@ -58,6 +58,12 @@ jobs:
       - name: Build
         run: swift build
 
+      # The bash shell integration test needs bash 4 or newer, and macOS ships bash 3.2.
+      - name: Install bash
+        run: |
+          brew install bash
+          "$(brew --prefix)/bin/bash" --version | head -1
+
       # The suite took 12m23s on main before the server budgets joined it, which add about a minute.
       # bin/ci-test stops a test that prints nothing for 3 minutes, well inside this limit, after sampling its stack.
       # Its log lives outside .build, which Save SwiftPM caches.
