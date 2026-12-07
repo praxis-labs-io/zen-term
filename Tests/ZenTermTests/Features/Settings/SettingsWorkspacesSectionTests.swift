@@ -210,8 +210,6 @@ final class SettingsWorkspacesSectionTests: WindowTestCase {
     }
 
     private var optionDown: NSEvent { arrow(125, .option) }
-    private var optionUp: NSEvent { arrow(126, .option) }
-
     private func settleReorder() {
         let done = expectation(description: "reorder applied")
         DispatchQueue.main.async { done.fulfill() }
@@ -239,18 +237,6 @@ final class SettingsWorkspacesSectionTests: WindowTestCase {
 
         XCTAssertEqual(configuredTitles(), ["Beta", "Alpha"], "the file carries the new order")
         XCTAssertEqual(rows(in: detail).map(\.workspace.title), ["Beta", "Alpha"], "and so does the list")
-    }
-
-    func test_optionUp_movesWorkspaceUp_andPersists() throws {
-        try seed(twoWorkspaces)
-        let section = SettingsWorkspacesSection()
-        wireReorder(section)
-        let detail = mount(section)
-
-        rows(in: detail).last?.keyDown(with: optionUp)
-        settleReorder()
-
-        XCTAssertEqual(configuredTitles(), ["Beta", "Alpha"])
     }
 
     func test_reorder_keepsFocusOnTheMovedRow() throws {

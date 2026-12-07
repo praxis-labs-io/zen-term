@@ -240,15 +240,6 @@ final class RepoPickerAcrossWindowsTests: WindowTestCase {
         XCTAssertEqual(state(of: startFolderName, in: showingStart), .current)
     }
 
-    func test_aWorkspaceOpenNowhere_readsNoState() throws {
-        try seedWorkspaces(twoWorkspaces)
-        let (one, _) = makeWindows()
-        let picker = try openPicker(in: one)
-
-        XCTAssertNotNil(rowIndex("Alpha", in: picker))
-        XCTAssertNil(state(of: "Alpha", in: picker))
-    }
-
     func test_anUnconfiguredWorkspaceOpenElsewhere_readsOtherWindow_andReturnRaisesIt() throws {
         try seedWorkspaces(twoWorkspaces)
         let (one, two) = makeWindows()

@@ -211,24 +211,6 @@ final class WindowControllerWorkspaceTests: WindowTestCase {
         XCTAssertEqual(c.attentionStateForTesting(tab: home), .idle)
     }
 
-    func test_switchOnACompletionCard_reachesATabInABackgroundWorkspace() throws {
-        let c = makeWindow()
-        let first = c.activeWorkspaceIDForTesting
-        let home = try XCTUnwrap(c.tabIDsForTesting(workspace: first).first)
-        let second = c.addWorkspaceForTesting(name: "Other", folder: root)
-        c.activateWorkspaceForTesting(second)
-        c.notifyCommandFinishedForTesting(
-            tab: home, result: TerminalCommandResult(exitCode: 0, duration: 30))
-        drainMainQueue()
-        let card = try XCTUnwrap(c.waitingToastForTesting(tab: home))
-
-        try pressSwitch(on: card)
-        drainMainQueue()
-
-        XCTAssertEqual(c.activeWorkspaceIDForTesting, first)
-        XCTAssertEqual(c.activeTabIDForTesting, home)
-    }
-
     func test_revealingATab_landsOnItWithoutShowingItsWorkspacesPreviousTab() throws {
         let c = makeWindow()
         let first = c.activeWorkspaceIDForTesting

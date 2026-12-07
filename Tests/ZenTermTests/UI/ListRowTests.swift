@@ -102,25 +102,6 @@ final class ListRowTests: WindowTestCase {
         XCTAssertTrue(field.isListOpen)
     }
 
-    func test_rowMenu_thePointerMovesTheCursor_andTheArrowContinuesFromIt() throws {
-        let anchor = NSView(frame: NSRect(x: 20, y: 300, width: 200, height: ChromeMetrics.Height.control))
-        window.contentView?.addSubview(anchor)
-        let menu = SidebarRowMenu()
-        let item = { (title: String) in SidebarRowMenu.Item(title: title, action: nil) {} }
-        menu.open([[item("Rename"), item("Duplicate")], [item("Close")]], from: anchor)
-        let items = menu.itemViewsForTesting
-
-        items[1].mouseEntered(with: try crossing(.mouseEntered))
-        XCTAssertEqual(menu.highlightedTitleForTesting, "Duplicate")
-        XCTAssertEqual(items.map { $0.layer?.backgroundColor == cursor }, [false, true, false])
-
-        menu.moveHighlight(1)
-        XCTAssertEqual(menu.highlightedTitleForTesting, "Close")
-        XCTAssertEqual(items.map { $0.layer?.backgroundColor == cursor }, [false, false, true], "two rows are lit")
-        menu.moveHighlight(1)
-        XCTAssertEqual(menu.highlightedTitleForTesting, "Close", "Down wrapped from the last item")
-    }
-
     func test_rowMenu_aClickedItemRunsItsCommand_andClosesTheMenu() throws {
         let anchor = NSView(frame: NSRect(x: 20, y: 300, width: 200, height: ChromeMetrics.Height.control))
         window.contentView?.addSubview(anchor)

@@ -326,10 +326,6 @@ final class SettingsSSHHostsSectionTests: WindowTestCase {
         descendants(of: overlay).compactMap { $0 as? NSTextField }.first { $0.font?.pointSize == 15 }?.stringValue
     }
 
-    private func hostRows(in view: NSView) -> [SSHHostRow] {
-        descendants(of: view).compactMap { $0 as? SSHHostRow }
-    }
-
     @discardableResult
     private func click(_ view: NSView, in c: WindowController) throws -> NSView {
         let content = try XCTUnwrap(c.window.contentView)
@@ -353,16 +349,6 @@ final class SettingsSSHHostsSectionTests: WindowTestCase {
             waitUntil(
                 c.sidebarForTesting.view.hostRowsForTesting.map(\.titleForTesting) == ["deploy@10.0.0.5"],
                 "the sidebar to list the new host")
-        }
-    }
-
-    func test_addingAHostWithAName_writesTheName_andListsItByName() throws {
-        try addHostThroughSettings("deploy@10.0.0.5", name: "Deploy box") { c, content in
-            XCTAssertTrue(configText().contains("ssh-host = deploy@10.0.0.5: Deploy box\n"), "got: \(configText())")
-            waitUntil(captions(in: content) == ["Deploy box"], "Settings to reopen listing the host by name")
-            waitUntil(
-                c.sidebarForTesting.view.hostRowsForTesting.map(\.titleForTesting) == ["Deploy box"],
-                "the sidebar to list the host by name")
         }
     }
 

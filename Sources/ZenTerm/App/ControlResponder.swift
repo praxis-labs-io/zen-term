@@ -98,9 +98,7 @@ struct ControlResponder {
             return .failure(
                 ControlError(.refused, "\(address) is not connected. Add --focus to show its Connect screen."))
         }
-        guard let window = callerWindow(request) else {
-            return .failure(ControlError(.notFound, "No ZenTerm window is open."))
-        }
+        guard let window = callerWindow(request) else { return .failure(.noWindow) }
         window.activate(SSHHostID(alias: alias))
         raise(window)
         return .success(WorkspaceResult(window: ControlAddress.window(window.windowID), workspace: nil, connect: alias))
@@ -279,7 +277,7 @@ struct ControlResponder {
             let names = actions.map(\.actionToken).joined(separator: ", ")
             return .failure(ControlError(.notFound, "There is no action named \(name). The actions are \(names)."))
         }
-        guard keyWindow() != nil else { return .failure(ControlError(.notFound, "No ZenTerm window is open.")) }
+        guard keyWindow() != nil || action == .newWindow else { return .failure(.noWindow) }
         runAction(action)
         return .success(NoPayload())
     }

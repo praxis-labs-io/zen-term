@@ -41,6 +41,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private weak var freshLaunchWindow: WindowController?
     private var freshLaunchFrame = NSRect.zero
     private var isQuitting = false
+    private var isRestoringLayout = false
+    // Finished on the last window's close: quit and a reopen wait for its write.
+    private var lastWindowRecorder: LayoutRecorder?
+    private var menuBar: MenuBarPresence?
     private var updateController: UpdateController?
     #if DEBUG
         private var updateSimulator: UpdateSimulator?
@@ -151,6 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NavRegistry.shared.recordsIssuedTokens = socket.holdsFlavorPath || control.holdsFlavorPath
         ownsServerTerminals = socket.holdsFlavorPath || control.holdsFlavorPath
 
+        menuBar = MenuBarPresence { [weak self] in self?.reopenWindows() }
         openLaunchWindows()
         configApplier.surfaceConfigNotices()
         ThemePublisher.publish()
@@ -208,6 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func route(_ chord: KeyInterceptor.ReservedChord, in target: WindowController?) {
         target?.markUsed()
+        if case .newWindow = chord, windows.isEmpty { return reopenWindows() }
         if case .newWindow = chord {
             if let target, target.isModalOverlayOpen || target.isConfirmOpen { return }
             newWindow(
@@ -277,6 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func activateTab(windowID: Int, tabID: TabID) {
+        if windows.isEmpty { return reopenWindows() }
         guard let wc = windows.first(where: { $0.windowID == windowID }) else { return }
         NSApp.activate(ignoringOtherApps: true)
         wc.window.makeKeyAndOrderFront(nil)
@@ -361,6 +368,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ) {
         let started = Date()
         isAwaitingLayout = true
+        isRestoringLayout = true
         DispatchQueue.main.asyncAfter(deadline: .now() + budget) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.isAwaitingLayout, !self.isQuitting else { return }
@@ -535,7 +543,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func startRecordingLayout() {
+        isRestoringLayout = false
         guard let terminalServer, layoutRecorder == nil else { return }
+        lastWindowRecorder = nil
         layoutRecorder = makeLayoutRecorder(terminalServer)
         layoutRecorder?.layoutChanged()
         placeAppearedTerminals()
@@ -610,16 +620,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 wc.window.center()
             }
         }
+        wc.serverKeepingWorkOnClose = { [weak self, weak wc] in wc.flatMap { self?.serverKeepingWork(closing: $0) } }
+        wc.onWillTearDown = { [weak self, weak wc] in wc.map { self?.keepWork(ofClosing: $0) } }
         wc.onClosed = { [weak self, weak wc] in
             guard let self, let wc else { return }
             self.windows.removeAll { $0 === wc }
             self.layoutRecorder?.layoutChanged()
             self.keepAwake.activityChanged()
+            if self.windows.isEmpty, !self.isQuitting { self.menuBar?.windowsChanged(anyOpen: false) }
         }
+        let endsWindowless = menuBar?.isShown == true
         windows.append(wc)
+        menuBar?.windowsChanged(anyOpen: true)
         if let restoring { wc.restore(restoring.workspaces, active: restoring.activeWorkspace) }
         wc.mountAndStart()
         wc.window.makeKeyAndOrderFront(nil)
+        if endsWindowless { configApplier.resurfaceConfigNotices() }
     }
 
     /// No `windows.first` fallback: the Edit items stay enabled, so ⌘V would paste into a minimised shell.
@@ -693,7 +709,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keyController()?.openReportIssue()
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard windows.isEmpty else { return true }
+        reopenWindows()
+        return false
+    }
+
+    private func serverKeepingWork(closing wc: WindowController) -> TerminalServer? {
+        guard
+            LastWindowClose.keepsWork(
+                closing: wc, open: windows, isQuitting: isQuitting, ownsServerTerminals: ownsServerTerminals,
+                isRecordingLayout: layoutRecorder != nil)
+        else { return nil }
+        return WorktreeServerSessions.serverKeptByQuit(
+            terminalServer, build: ServerIdentity.build, bundleURL: Bundle.main.bundleURL,
+            session: ServerIdentity.session(flavor: SocketFlavor.current),
+            isOnlyInstance: flavorInstances?.isOnlyInstance ?? false)
+    }
+
+    // The layout is captured while the window still holds its panes, and the panes detach before the teardown.
+    private func keepWork(ofClosing wc: WindowController) {
+        guard let server = serverKeepingWork(closing: wc) else { return }
+        layoutRecorder?.finish(within: Self.quitLayoutBudget) {}
+        lastWindowRecorder = layoutRecorder
+        layoutRecorder = nil
+        server.detach(wc.allTerminalSurfaces)
+    }
+
+    // A restore still retrying a failed load opens its windows only if they arrive within the budget.
+    private func reopenWindows() {
+        NSApp.activate(ignoringOtherApps: true)
+        guard windows.isEmpty, !isAwaitingLayout else { return }
+        guard !isRestoringLayout else { return openFreshLaunchWindow() }
+        guard let server = terminalServer, ownsServerTerminals, layoutRecorder == nil else {
+            return newWindow(initialCWD: nil, atLaunch: true)
+        }
+        let written = lastWindowRecorder?.pendingWrite
+        restoreLayout(
+            load: {
+                await written?.value
+                return try await server.loadDocument(named: LayoutDocument.name)
+            },
+            terminals: { try await server.relaunchTerminals() },
+            removed: { await server.removedTerminals(among: $0) },
+            budget: Self.layoutLoadBudget)
+    }
 
     func applicationWillTerminate(_ notification: Notification) {
         keepAwake.turnOff()
@@ -725,7 +787,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // The teardown empties every window, so the last capture has to come before it.
     private func finishLayout() -> DispatchGroup {
         let written = DispatchGroup()
-        guard let layoutRecorder else { return written }
+        guard let layoutRecorder = layoutRecorder ?? lastWindowRecorder else { return written }
         written.enter()
         layoutRecorder.finish(within: Self.quitLayoutBudget) { written.leave() }
         return written

@@ -65,6 +65,8 @@ final class LayoutRecorder {
         return task
     }
 
+    var pendingWrite: Task<Void, Never>? { writing }
+
     func finish(within timeout: TimeInterval, then completion: @escaping () -> Void) {
         let write = isFinished ? writing : record()
         isFinished = true

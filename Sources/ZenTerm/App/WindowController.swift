@@ -90,7 +90,7 @@ final class WindowController: NSObject {
         for surface in allTerminalSurfaces { surface.setFontSize(SessionFontSize.points) }
     }
 
-    private var allTerminalSurfaces: [TerminalSurface] {
+    var allTerminalSurfaces: [TerminalSurface] {
         workspaces.flatMap(\.allSurfaces) + floats.allSurfaces
     }
 
@@ -407,6 +407,8 @@ final class WindowController: NSObject {
     /// Raises the window holding the agent that has waited longest and lands on it. False when it has gone.
 
     var onClosed: (() -> Void)?
+    var onWillTearDown: (() -> Void)?
+    var serverKeepingWorkOnClose: (() -> TerminalServer?)?
 
     private var didTearDown = false
 
@@ -3918,16 +3920,20 @@ final class WindowController: NSObject {
     }
 
     private func requestCloseWindow() {
-        let children = childStakes(closing: Set(allTabIDs))
-        guard windowIsRunning || children.isRunning || !children.otherWindows.isEmpty else {
-            window.close()
-            return
+        guard let prompt = closeWindowPrompt() else { return window.close() }
+        presentConfirm(prompt) { [weak self] in self?.window.close() }
+    }
+
+    private func closeWindowPrompt() -> ConfirmPrompt? {
+        if let server = serverKeepingWorkOnClose?() {
+            return allTerminalSurfaces.contains { !server.serves($0) && $0.isBusy }
+                ? CloseWarning.closeKeepingServerPanes : nil
         }
-        presentConfirm(
-            CloseWarning.prompt(
-                closing: .window, naming: runningNamesInWindow() + children.names(outside: self),
-                closingOtherWindows: children.otherWindows.count)
-        ) { [weak self] in self?.window.close() }
+        let children = childStakes(closing: Set(allTabIDs))
+        guard windowIsRunning || children.isRunning || !children.otherWindows.isEmpty else { return nil }
+        return CloseWarning.prompt(
+            closing: .window, naming: runningNamesInWindow() + children.names(outside: self),
+            closingOtherWindows: children.otherWindows.count)
     }
 
     var windowIsRunning: Bool {
@@ -3951,7 +3957,7 @@ final class WindowController: NSObject {
     }
 
     private func hiddenRunningNames(inTab id: TabID) -> [String] {
-        let drawers = (controller(id)?.hiddenRunningDrawers ?? []).map(Self.drawerName)
+        let drawers = (controller(id)?.hiddenRunningDrawers ?? []).map(CloseWarning.drawerName)
         let floatPanes = (controller(id)?.paneHandles ?? []).filter {
             $0.location == .float && $0.surface.isBusy && $0.surfaceID != floats.shownPaneSurface
         }
@@ -3959,7 +3965,7 @@ final class WindowController: NSObject {
     }
 
     private static func paneName(_ pane: PaneHandle) -> String {
-        pane.drawer.map(drawerName) ?? pane.record.name
+        pane.drawer.map(CloseWarning.drawerName) ?? pane.record.name
             ?? (pane.surface.title.isEmpty ? "pane \(pane.token)" : pane.surface.title)
     }
 
@@ -3977,13 +3983,6 @@ final class WindowController: NSObject {
 
     private func runningTabNames(in workspace: WorkspaceController) -> [String] {
         workspace.tabIDs.filter(isRunning(tab:)).map(title(of:))
-    }
-
-    private static func drawerName(_ edge: DrawerEdge) -> String {
-        switch edge {
-        case .bottom: return "the bottom drawer"
-        case .right: return "the right drawer"
-        }
     }
 
     @objc func copy(_ sender: Any?) {
@@ -5511,6 +5510,7 @@ final class WindowController: NSObject {
     private func tearDown() {
         guard !didTearDown else { return }
         didTearDown = true
+        onWillTearDown?()
         AttentionCenter.shared.forget(windowID: windowID)
         pendingModal = nil
         cancelConfirm()
@@ -5535,8 +5535,7 @@ final class WindowController: NSObject {
 
 extension WindowController: NSWindowDelegate {
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        let children = childStakes(closing: Set(allTabIDs))
-        guard windowIsRunning || children.isRunning || !children.otherWindows.isEmpty else { return true }
+        guard closeWindowPrompt() != nil else { return true }
         requestCloseWindow()
         return false
     }

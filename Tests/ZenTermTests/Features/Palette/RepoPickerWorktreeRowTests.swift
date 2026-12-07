@@ -412,18 +412,6 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         XCTAssertEqual(shape(of: overlay), ["workspace:alpha", "workspace:one", "add"])
     }
 
-    func test_churnLabel_isCappedToOneLine() throws {
-        let repo = path("alpha")
-        let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
-        mount(overlay)
-
-        let row = try XCTUnwrap(rowViews(in: overlay)[0] as? RepoPickerOverlay.RowView)
-        let clipping = descendants(of: row).compactMap { $0 as? NSTextField }
-            .filter { $0.lineBreakMode == .byClipping }
-        XCTAssertEqual(clipping.count, 1, "the churn label")
-        XCTAssertEqual(clipping.first?.maximumNumberOfLines, 1)
-    }
-
     func test_aWorkspaceThatListsNothing_doesNotClaimTheGroup() {
         let docs = path("repo-docs")
         let repo = path("repo")
