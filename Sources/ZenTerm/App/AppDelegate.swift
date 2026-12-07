@@ -423,7 +423,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private enum LayoutLoad {
         case failed
-        case loaded(LayoutRestore)
+        case loaded(LayoutRestore, storedSchema: Int?)
     }
 
     private func restoreLayout(
@@ -447,9 +447,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.launchWindowsOpened()
             }
         }
-        let views = layoutViews.windows
+        let views = layoutViews.saved
         Task { [weak self] in
             var attempt = 0
+            var storedSchema: Int?
             while true {
                 let outcome = await Self.layoutRestore(
                     load: load, terminals: terminals, removed: removed, views: views)
@@ -458,7 +459,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self, !self.isQuitting else { return }
                 let inTime = self.isAwaitingLayout
                 self.isAwaitingLayout = false
-                if case .loaded(let restore) = outcome, !restore.windows.isEmpty {
+                if case .loaded(_, let schema) = outcome { storedSchema = schema }
+                if case .loaded(let restore, _) = outcome, !restore.windows.isEmpty {
                     for window in restore.windows {
                         self.newWindow(initialCWD: nil, atLaunch: inTime, restoring: window)
                     }
@@ -466,7 +468,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.openFreshLaunchWindow()
                     self.revealOnce()
                 }
-                if case .loaded(let restore) = outcome {
+                if case .loaded(let restore, _) = outcome {
                     self.place(restore)
                     if !restore.windows.isEmpty { self.closeFreshLaunchWindowIfUntouched() }
                 }
@@ -477,7 +479,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 attempt += 1
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             }
-            self?.startRecordingLayout()
+            self?.startRecordingLayout(storedSchema: storedSchema)
             self?.asksToEndProgramsOnOpen = false
         }
     }
@@ -512,7 +514,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private static func layoutRestore(
         load: @escaping () async throws -> Data?, terminals: @escaping () async throws -> RelaunchTerminals,
-        removed: @escaping @Sendable (Set<String>) async -> Set<String>, views: [LayoutViewMemory.Window]
+        removed: @escaping @Sendable (Set<String>) async -> Set<String>, views: LayoutViewMemory.Saved
     ) async -> LayoutLoad {
         let data: Data?
         let listed: RelaunchTerminals
@@ -524,21 +526,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Log.warning("layout document not loaded, trying again: \(error)", category: .workspace)
             return .failed
         }
-        let restore = await Task.detached { () -> LayoutRestore in
-            let document: LayoutDocument
-            if let data, let read = LayoutDocument.read(data) {
+        // swiftlint:disable:next task_detached - this target is not in Swift 6 mode, so the function can't be @concurrent
+        let (restore, storedSchema) = await Task.detached { () -> (LayoutRestore, Int?) in
+            var document = LayoutDocument(workspaces: [])
+            var storedSchema: Int?
+            switch data.map(LayoutDocument.read) {
+            case .document(let read)?:
                 document = read
+                storedSchema = read.schema
                 if read.workspaces.isEmpty { Log.info("layout document holds no workspaces", category: .workspace) }
-            } else {
-                if data == nil { Log.info("no layout document to restore", category: .workspace) }
-                document = LayoutDocument(workspaces: [])
+            case .newer(let schema)?: storedSchema = schema
+            case .unreadable?: break
+            case nil: Log.info("no layout document to restore", category: .workspace)
             }
             let gone = await removed(LayoutRestore.addressesMissing(from: listed, in: document))
-            return LayoutRestore(
+            let restore = LayoutRestore(
                 document: document, live: listed.live, endedForGood: listed.endedForGood, removed: gone,
-                core: listed.core, views: views, configs: ConfigLoader.loadWorkspacesBlocking())
+                core: listed.core, views: views.windows(in: document), configs: ConfigLoader.loadWorkspacesBlocking())
+            return (restore, storedSchema)
         }.value
-        return .loaded(restore)
+        return .loaded(restore, storedSchema: storedSchema)
     }
 
     // A pane opened while the load ran late holds its token already, and the listing finds its terminal too.
@@ -619,11 +626,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func startRecordingLayout() {
+    private func startRecordingLayout(storedSchema: Int?) {
         isRestoringLayout = false
         guard let terminalServer, layoutRecorder == nil else { return }
         lastWindowRecorder = nil
-        layoutRecorder = makeLayoutRecorder(terminalServer)
+        layoutRecorder = makeLayoutRecorder(terminalServer, storedSchema: storedSchema)
         layoutRecorder?.layoutChanged()
         placeAppearedTerminals()
     }
@@ -900,11 +907,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         drainSessionSweeps { written.notify(queue: .main, execute: completion) }
     }
 
-    private func makeLayoutRecorder(_ server: TerminalServer) -> LayoutRecorder {
+    private func makeLayoutRecorder(_ server: TerminalServer, storedSchema: Int?) -> LayoutRecorder {
         LayoutRecorder(
+            storedSchema: storedSchema,
             capture: { [weak self, weak server] in
                 guard let self else { return LayoutDocument(workspaces: []) }
-                self.layoutViews.remember(self.windows.map { $0.layoutView() })
+                self.layoutViews.remember(self.windows.map { $0.layoutView(address: { server?.address(of: $0) }) })
                 return LayoutDocument(
                     workspaces: self.windows.flatMap { $0.layout(address: { server?.address(of: $0) }) },
                     core: server?.coreID)

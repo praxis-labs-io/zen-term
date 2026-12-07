@@ -18,6 +18,15 @@ struct LayoutRestore {
         let view: LayoutViewMemory.Workspace?
 
         var folder: URL { URL(fileURLWithPath: layout.folder) }
+
+        var activeTab: Int { view?.activeTab.flatMap { key in layout.tabs.firstIndex { $0.key == key } } ?? 0 }
+
+        func view(of tab: LayoutDocument.Tab) -> LayoutViewMemory.Tab? { view?.tabs.first { $0.key == tab.key } }
+
+        func focusedPane(of tab: LayoutDocument.Tab) -> Int {
+            let address = view(of: tab)?.focusedPane
+            return address.flatMap { address in tab.panes.terminals.firstIndex { $0.terminal == address } } ?? 0
+        }
     }
 
     // A running terminal no pane shows. `workspace` is its label's, or for one with no label the workspace its folder is in.
@@ -48,21 +57,17 @@ struct LayoutRestore {
             document = Self.forgettingTerminals(document)
             endedForGood = []
         }
-        let hosted = document.workspaces.filter { $0.host != nil }.count
-        if hosted > 0 { Log.info("layout restore skips \(hosted) SSH host workspaces", category: .workspace) }
         let liveByAddress = Dictionary(live.map { ($0.address, $0) }) { first, _ in first }
-        let open = document.workspaces.filter { $0.host == nil }.map { Self.closingEnded($0, endedForGood) }
+        let open = document.workspaces.map { Self.closingEnded($0, endedForGood) }
         let closed = open.reduce(0) { $0 + $1.closedPanes }
         if closed > 0 {
             Log.info("layout restore closes \(closed) panes whose program exited or was killed", category: .workspace)
         }
         closedWithTab = open.flatMap(\.closedWithTab).filter { liveByAddress[$0] != nil }
-        let survivorsByKey = Dictionary(uniqueKeysWithValues: open.map { ($0.workspace.key, $0) })
         let local = open.map(\.workspace).filter { !$0.tabs.isEmpty }.map { Self.reattaching($0, to: liveByAddress) }
         let byKey = Dictionary(uniqueKeysWithValues: local.map { ($0.key, $0) })
         func restored(_ layout: LayoutDocument.Workspace, _ view: LayoutViewMemory.Workspace?) -> RestoredWorkspace {
             let (config, origin) = Self.config(of: layout, configs: configs, repoRoot: repoRoot)
-            let view = view.flatMap { view in survivorsByKey[layout.key].map { $0.view(of: view) } }
             return RestoredWorkspace(layout: layout, config: config, origin: origin, view: view)
         }
         var placed = Set<UUID>()
@@ -105,7 +110,7 @@ struct LayoutRestore {
 
     static func addressesMissing(from listed: RelaunchTerminals, in document: LayoutDocument) -> Set<String> {
         guard !isFromAnotherStore(document, listed.core) else { return [] }
-        let recorded = document.workspaces.filter { $0.host == nil }.flatMap { $0.tabs.flatMap(\.terminals) }
+        let recorded = document.workspaces.flatMap { $0.tabs.flatMap(\.terminals) }
         return Set(recorded.compactMap(\.terminal)).subtracting(listed.live.map(\.address)).subtracting(
             listed.endedForGood)
     }
@@ -150,28 +155,8 @@ struct LayoutRestore {
 
     private struct Survivors {
         var workspace: LayoutDocument.Workspace
-        var tabs: [Int] = []
-        var panesByTab: [[Int]] = []
         var closedPanes = 0
         var closedWithTab: [String] = []
-
-        // The view state pairs tabs and panes by position, so it follows the ones that closed.
-        func view(of view: LayoutViewMemory.Workspace) -> LayoutViewMemory.Workspace {
-            guard closedPanes > 0 else { return view }
-            let left = zip(tabs, panesByTab).filter { $0.0 < view.tabs.count }
-            return LayoutViewMemory.Workspace(
-                key: view.key, activeTab: Self.position(of: view.activeTab, in: tabs),
-                tabs: left.map { tab, panes in
-                    let was = view.tabs[tab]
-                    return LayoutViewMemory.Tab(
-                        focusedPane: Self.position(of: was.focusedPane, in: panes),
-                        bottomDrawerOpen: was.bottomDrawerOpen, rightDrawerOpen: was.rightDrawerOpen)
-                })
-        }
-
-        private static func position(of index: Int, in left: [Int]) -> Int {
-            left.firstIndex { $0 >= index } ?? max(left.count - 1, 0)
-        }
     }
 
     // A running app closes a pane when its program exits, so a relaunch does too.
@@ -179,7 +164,7 @@ struct LayoutRestore {
         func isEnded(_ terminal: LayoutDocument.Terminal) -> Bool { terminal.terminal.map(ended.contains) ?? false }
         var survivors = Survivors(workspace: workspace)
         survivors.workspace.tabs = []
-        for (index, tab) in workspace.tabs.enumerated() {
+        for tab in workspace.tabs {
             let main = tab.recipe?.mainPane
             var next = 0
             var left: [Int] = []
@@ -217,8 +202,6 @@ struct LayoutRestore {
                 LayoutDocument.Recipe(tab: recipe.tab, mainPane: recipe.mainPane.flatMap(left.firstIndex(of:)))
             }
             survivors.workspace.tabs.append(tab)
-            survivors.tabs.append(index)
-            survivors.panesByTab.append(left)
         }
         return survivors
     }
@@ -239,7 +222,7 @@ struct LayoutRestore {
                 terminal.record = nil
                 return terminal
             }
-            terminal.pane = token(of: running) ?? terminal.pane
+            terminal.pane = token(of: running)
             return terminal
         }
         var workspace = workspace

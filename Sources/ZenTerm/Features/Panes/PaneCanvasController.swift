@@ -466,7 +466,7 @@ final class PaneCanvasController: NSObject {
 
     var focusedLeafID: PaneID { tree.focusedLeaf }
 
-    var focusedPaneIndex: Int { tree.leafIDs.firstIndex(of: tree.focusedLeaf) ?? 0 }
+    var focusedSurface: TerminalSurface? { registry.surface(for: tree.focusedLeaf) }
 
     var mainPaneIndex: Int? { mainLeaf.flatMap { tree.leafIDs.firstIndex(of: $0) } }
 
@@ -481,7 +481,7 @@ final class PaneCanvasController: NSObject {
             return .leaf(
                 LayoutDocument.Terminal(
                     cwd: (surface?.currentDirectory ?? cwdByLeaf[id])?.path, terminal: surface.flatMap(address),
-                    pane: tokenByLeaf[id], record: recordByLeaf[id]))
+                    record: recordByLeaf[id]))
         case .split(_, let axis, let ratio, let a, let b):
             return .split(
                 axis: axis == .vertical ? .vertical : .horizontal, ratio: ratio,

@@ -230,9 +230,12 @@ final class ServerTerminalWindowTests: WindowTestCase {
         XCTAssertEqual(workspace.key, saved.workspaces.first?.key)
         XCTAssertEqual(workspace.tabs.count, 2)
         guard case .split = workspace.tabs[0].panes else { return XCTFail("the split did not come back") }
-        let view = try XCTUnwrap(restored.layoutView().workspaces.first)
-        XCTAssertEqual(view.activeTab, 1, "the active tab did not come back")
-        XCTAssertEqual(view.tabs.first?.focusedPane, 1, "the split's focused pane did not come back")
+        let view = try XCTUnwrap(restored.layoutView(address: { relaunched.address(of: $0) }).workspaces.first)
+        XCTAssertEqual(view.activeTab, saved.workspaces.first?.tabs[1].key, "the active tab did not come back")
+        guard case .split(_, _, _, .leaf(let focused))? = saved.workspaces.first?.tabs[0].panes else {
+            return XCTFail("the saved split has no second pane")
+        }
+        XCTAssertEqual(view.tabs.first?.focusedPane, focused.terminal, "the split's focused pane did not come back")
         await eventually("the restored panes' terminals") {
             try await liveTerminals(of: restored).count == 3
         }

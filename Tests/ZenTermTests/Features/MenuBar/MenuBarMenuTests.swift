@@ -131,7 +131,7 @@ struct MenuBarMenuTests {
 
     private func workspace(_ key: UUID, named name: String) -> LayoutDocument.Workspace {
         LayoutDocument.Workspace(
-            key: key, folder: "/tmp", host: nil, configured: true, name: name, pinnedName: nil, worktree: nil,
+            key: key, folder: "/tmp", configured: true, name: name, pinnedName: nil, worktree: nil,
             tabs: [])
     }
 

@@ -95,7 +95,7 @@ final class WorkspaceController {
 
     func layout(address: (TerminalSurface) -> String?) -> LayoutDocument.Workspace {
         LayoutDocument.Workspace(
-            key: key, folder: folder.standardizedFileURL.path, host: host?.alias, configured: isConfigured,
+            key: key, folder: folder.standardizedFileURL.path, configured: isConfigured,
             name: chosenName, pinnedName: pinnedName,
             worktree: origin.map {
                 LayoutDocument.Worktree(

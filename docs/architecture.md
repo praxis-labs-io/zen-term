@@ -1420,16 +1420,20 @@ terminals, never the protocol.
   pane whose surface the server binds to that address, once the reattach lands.
 - **The layout lives in the server's `zenterm` document.** `LayoutDocument` holds every
   window's workspaces in order, each with its tabs by key, pane tree, drawers and pane floats,
-  and each pane's folder, terminal address, token, and the name, parent and outlive-parent
-  flag `zen` gave it. It holds no view state: which window shows what,
+  and each pane's folder, terminal address, and the name, parent and outlive-parent
+  flag `zen` gave it. A pane's token is never stored: its terminal's `zen.pane` label holds it.
+  It holds no SSH host workspace, and no view state: which window shows what,
   focus, the sidebar and drawer open state stay on this Mac. `LayoutRecorder` captures it on
   main, skips a layout equal to the last one written, and writes it off main one write at a
   time, a second after changes settle or five seconds into changes that never do. A terminal
   address that arrives after its pane counts as a change. Quit captures before the window teardown, ignores
   later changes, and waits at most a second for that write. `TerminalServer.saveDocument`
   writes over the last version it saw; when another writer moved the document on, it
-  rereads the version and writes again. A document of another schema, or a damaged one,
-  reads as nil and logs why. With `session-persistence` off nothing reads or writes it.
+  rereads the version and writes again. Any field change bumps `LayoutDocument.currentSchema`,
+  since apps of several versions write the same document. A schema 1 document migrates on
+  read: its SSH host workspaces drop and a tab with no key gets one. A document of a newer
+  schema is never written, so the recorder skips every write that launch. An older or
+  missing schema, or a damaged document, reads as unreadable and logs why. With `session-persistence` off nothing reads or writes it.
 - **Launch restores the layout before it records one.** Unless `session-persistence` is off,
   a second instance of the flavor, which holds no flavor socket path, opens one fresh window
   and never reads or writes the document. Otherwise `AppDelegate` opens no window until `TerminalServer.loadDocument` answers, and makes the
@@ -1443,11 +1447,11 @@ terminals, never the protocol.
   one fresh window. A load that fails is retried, and nothing is recorded until one answers.
   `LayoutRestore` pairs the document with `LayoutViewMemory`, the view
   state the recorder's capture writes to this Mac's defaults: each window's frame,
-  workspaces by key, sidebar, active workspace and tab, and per tab the focused pane and
-  open drawers by position. A workspace no window claims joins the last window. A tab's
+  workspaces by key, sidebar, active workspace, the active tab and each tab by tab key, and per
+  tab the focused pane by terminal address and the open drawers. Schema 1 view state paired tabs
+  and panes by position, so it converts against the document the same launch reads. A workspace no window claims joins the last window. A tab's
   `recipe` names the configured tab it was built from and the pane its main command runs in,
-  and only that command reruns, there, in a pane whose terminal is gone for good. SSH host
-  workspaces are skipped.
+  and only that command reruns, there, in a pane whose terminal is gone for good.
 - **A restored pane reattaches to its terminal.** The restore lists the server's live
   terminals beside the document load. A pane whose address is still live keeps it, takes the
   token its `zen.pane` label holds, and `TerminalServer.reattach` shows that terminal with

@@ -163,7 +163,8 @@ Schema 2 replaces schema 1 in one change:
 
 - `Workspace.host` goes, with the SSH host workspaces.
 - `Tab.key` becomes required. Every tab already has one (`TabController.key`).
-- `Terminal.pane` and `Terminal.record` go. The pane's token lives in its `zen.pane` label, and its name and parent come from the terminal record, per the zen section.
+- `Terminal.pane` goes. The pane's token lives in its `zen.pane` label.
+- `Terminal.record` stays in schema 2. The app reads a pane's name and parent from the document until the zen ticket that reads them from the terminal record (ZEN-1121), which drops `record` and bumps the schema to 3.
 - `core` stays, per document. It is that machine's core id.
 - `LayoutViewMemory` keys tabs by tab key, and the focused pane by terminal address, instead of by position. Another Mac can insert or remove a tab, so positions stop meaning anything.
 - **Migration.** A schema 1 document is read once, its SSH host workspaces dropped, and written back as schema 2. Schema 1 view memory is converted by position on that same launch.
