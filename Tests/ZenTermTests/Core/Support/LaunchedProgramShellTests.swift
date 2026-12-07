@@ -78,7 +78,7 @@ final class LaunchedProgramShellTests: XCTestCase {
             + "exec 3>'\(fifo)'; "
         let recorder = try launch(sentinel + command, in: shell).recorder
         run { recorder.events.contains("exited") && recorder.titles.contains("shell-exited") }
-        XCTAssertTrue(recorder.titles.contains("shell-exited"), "\(recorder.titles)")
+        XCTAssertTrue(recorder.titles.contains("shell-exited"), "\(recorder.titles), \(recorder.events)")
         return recorder.events
     }
 
