@@ -14,6 +14,8 @@ public final class ManualClock {
 
     public init() {}
 
+    public var hasPendingWork: Bool { !pending.isEmpty }
+
     /// Returns the cancel for the scheduled `fire`.
     public func schedule(after seconds: TimeInterval, _ fire: @escaping () -> Void) -> () -> Void {
         nextID += 1

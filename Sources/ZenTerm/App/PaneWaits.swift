@@ -12,16 +12,16 @@ final class PaneWaits {
 
     func hold(_ wait: PaneWait, timeout: TimeInterval, hangup: ControlHangup) {
         track(wait)
-        hangup.onHangup { [weak wait] in wait?.cancel() }
         wait.start(timeout: timeout, clock: clock)
+        hangup.onHangup { [weak wait] in wait?.cancel() }
     }
 
     func hold(_ wait: ChildrenWait, timeout: TimeInterval, hangup: ControlHangup) {
         childrenWaits.append(wait)
         wait.onAnswered = { [weak self, weak wait] in self?.childrenWaits.removeAll { $0 === wait } }
-        hangup.onHangup { [weak wait] in wait?.cancel() }
         wait.probes.forEach(track)
         wait.start(timeout: timeout, clock: clock)
+        hangup.onHangup { [weak wait] in wait?.cancel() }
     }
 
     func agentStopped(_ surface: SurfaceID) {
