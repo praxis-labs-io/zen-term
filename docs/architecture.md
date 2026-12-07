@@ -1415,7 +1415,12 @@ terminals, never the protocol.
   it, a tab closes with its last pane and its drawer and float pane terminals are ended, the
   view state follows the panes left, and a restore that leaves no pane opens one fresh window.
   A recipe's main pane stays and reruns its command. The server drops an ended record after a
-  day, and that pane then starts fresh. A pane whose terminal the server lost
+  day, but never reuses an address, so it answers `not_found` with `removed` for one it ran and
+  dropped: `TerminalServer.removedTerminals` checks each recorded address the listing leaves out,
+  and those panes close the same way. The document records the server store's `core.id`
+  (`TerminalServer.coreID`). A store made anew, such as one copied to another Mac, numbers its
+  terminals from the start again, so under another `core.id` every pane starts fresh and nothing
+  closes. A pane whose terminal the server lost
   without keeping it, or holds no record of, gets a fresh
   token, no name or parent, and a shell in its saved folder; an unanswered check attaches anyway.
   A reattach whose attach the server refuses as finished or unknown follows the same rule: an
