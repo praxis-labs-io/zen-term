@@ -240,7 +240,7 @@ final class WindowController: NSObject, KeyTarget {
     private let sidebar: SidebarController
     private var mountedCanvas: NSView?
     private var connectView: HostConnectView?
-    private var loginOutputTicker: Timer?
+    private var stopLoginOutputTicker: MainClock.Cancel?
     private var focusReturn: SidebarFocusStop?
     private var windowIsKey = true
     private var activeCanvasSlides = 0
@@ -974,7 +974,7 @@ final class WindowController: NSObject, KeyTarget {
 
     deinit {
         stopTitlePoll?()
-        loginOutputTicker?.invalidate()
+        stopLoginOutputTicker?()
         if let updateFlowObserver { NotificationCenter.default.removeObserver(updateFlowObserver) }
     }
 
@@ -1066,7 +1066,7 @@ final class WindowController: NSObject, KeyTarget {
 
     private func hostConnectView(for host: SSHHostID) -> HostConnectView {
         if let connectView, connectView.host == host {
-            if loginOutputTicker == nil { refreshConnectLogin() }
+            if stopLoginOutputTicker == nil { refreshConnectLogin() }
             return connectView
         }
         if let left = connectView?.host, !workspaces.contains(where: { $0.host == left && isBehindConnect($0) }) {
@@ -1107,24 +1107,20 @@ final class WindowController: NSObject, KeyTarget {
                     question: $0.question, output: $0.loginOutput(limit: HostConnectView.outputLinesRead))
             })
         guard connection != nil else {
-            loginOutputTicker?.invalidate()
-            loginOutputTicker = nil
+            stopLoginOutputTicker?()
+            stopLoginOutputTicker = nil
             return
         }
-        guard loginOutputTicker == nil else { return }
-        let ticker = Timer(timeInterval: PaneWait.checkInterval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                guard self.mountedCanvas === self.connectView else {
-                    self.loginOutputTicker?.invalidate()
-                    self.loginOutputTicker = nil
-                    return
-                }
-                self.refreshConnectLogin()
+        guard stopLoginOutputTicker == nil else { return }
+        stopLoginOutputTicker = Self.clock.repeating(every: PaneWait.checkInterval) { [weak self] in
+            guard let self else { return }
+            guard self.mountedCanvas === self.connectView else {
+                self.stopLoginOutputTicker?()
+                self.stopLoginOutputTicker = nil
+                return
             }
+            self.refreshConnectLogin()
         }
-        RunLoop.main.add(ticker, forMode: .common)
-        loginOutputTicker = ticker
     }
 
     private func cancelLogin(on host: SSHHostID) {

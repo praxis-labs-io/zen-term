@@ -341,10 +341,7 @@ final class HostConnectLoginTests: WindowTestCase {
             "Warning: Permanently added 'devbox' (ED25519) to the list of known hosts.",
         ]
 
-        let deadline = Date().addingTimeInterval(2)
-        while c.connectViewForTesting?.detailForTesting != expected, Date() < deadline {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        }
+        clock.advance(by: PaneWait.checkInterval)
 
         XCTAssertEqual(c.connectViewForTesting?.detailForTesting, expected, "the screen follows the login's terminal")
     }
