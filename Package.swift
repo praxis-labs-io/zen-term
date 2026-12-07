@@ -104,8 +104,13 @@ let package = Package(
             swiftSettings: warningsAsErrors
         ),
         .target(
+            name: "TestProcessDefaults",
+            path: "Tests/TestProcessDefaults",
+            publicHeadersPath: "."
+        ),
+        .target(
             name: "ZenTermTestSupport",
-            dependencies: ["TerminalKit"],
+            dependencies: ["TerminalKit", "TestProcessDefaults"],
             path: "Tests/ZenTermTestSupport",
             swiftSettings: warningsAsErrors
         ),

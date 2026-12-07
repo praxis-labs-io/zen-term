@@ -370,8 +370,13 @@ built for release refuses one. A fixture that reads an internal name stays in it
 window when its scope ends. `bin/lint` counts the tests in files that build a window and fails a branch
 with more than its merge base with `origin/main`, so free a window test before adding one.
 
-**Drain on the queue the observer runs on.** A `queue: .main` observer is an `OperationQueue.main`
-operation; enqueue the fulfill there.
+**Drain with `drainMainQueue()`.** It fulfills from `OperationQueue.main`, so it also waits out a
+`queue: .main` observer, which is an `OperationQueue.main` operation.
+
+**Test windows never animate ordering in or out.** A titled window's order animation holds a GCD worker
+until the display draws, so with the display asleep a run exhausts the worker pool and every queue stalls.
+`TestProcessDefaults` turns `NSAutomaticWindowAnimationsEnabled` off in every process that links
+`ZenTermTestSupport`.
 
 **A weak reference to an AppKit view clears when the autorelease pool drains.** Wrap open and close in
 `autoreleasepool` when testing for a leak.
