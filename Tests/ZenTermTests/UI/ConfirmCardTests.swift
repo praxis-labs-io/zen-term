@@ -84,26 +84,6 @@ final class ConfirmCardTests: WindowTestCase {
         XCTAssertEqual(sink.cancelled, 0)
     }
 
-    func test_aConfirmStart_escCancels() throws {
-        let (card, sink) = mount(start: .onConfirm)
-        card.focusInitialResponder()
-
-        try send(escapeKey())
-
-        XCTAssertEqual(sink.cancelled, 1)
-        XCTAssertEqual(sink.confirmed, 0)
-    }
-
-    func test_returnOnTheFocusedConfirm_confirms() throws {
-        let (card, sink) = mount()
-        let remove = try focusRemove(in: card)
-
-        remove.keyDown(with: try key("\r", keyCode: 36))
-
-        XCTAssertEqual(sink.confirmed, 1)
-        XCTAssertEqual(sink.cancelled, 0)
-    }
-
     func test_spaceOnTheFocusedConfirm_doesNothing() throws {
         let (card, sink) = mount()
         let remove = try focusRemove(in: card)

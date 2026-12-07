@@ -39,7 +39,6 @@ final class IconButton: ControlView, ThemeReapplying {
 
     var activity: Activity? { didSet { activityDot.state = activity?.dotState } }
 
-    var activityDotHiddenForTesting: Bool { activityDot.state == nil }
     var activityDotForTesting: StateDot { activityDot }
     private let activityDot = StateDot()
     private static let dotInset: CGFloat = StateDot.diameter / 2 + 2

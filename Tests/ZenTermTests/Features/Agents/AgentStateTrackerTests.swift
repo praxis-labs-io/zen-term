@@ -1,13 +1,14 @@
 import XCTest
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
 final class AgentStateTrackerTests: XCTestCase {
     private let id = SurfaceIDs.mint()
-    private var clock = Date(timeIntervalSince1970: 1_000)
+    private let clock = ManualClock()
 
     private func makeTracker() -> AgentStateTracker {
-        AgentStateTracker(now: { self.clock })
+        AgentStateTracker(clock: clock)
     }
 
     private func working(_ rule: String = "codex_title_working") -> AgentStateEngine.Outcome {
@@ -30,7 +31,7 @@ final class AgentStateTrackerTests: XCTestCase {
         XCTAssertNil(tracker.publish(id, .fallback), "one unmatched frame is not a finished turn")
         XCTAssertTrue(tracker.isHoldingIdle(id))
 
-        clock += 0.1
+        clock.advance(by: 0.1)
         XCTAssertNil(tracker.publish(id, working()), "the spinner came back, so nothing changed")
         XCTAssertFalse(tracker.isHoldingIdle(id))
     }
@@ -40,9 +41,30 @@ final class AgentStateTrackerTests: XCTestCase {
         _ = tracker.publish(id, working())
         XCTAssertNil(tracker.publish(id, .fallback))
 
-        clock += AgentStateTracker.idleHold
+        clock.advance(by: AgentStateTracker.idleHold)
         XCTAssertEqual(tracker.publish(id, .fallback), .idle)
         XCTAssertFalse(tracker.isHoldingIdle(id))
+    }
+
+    func test_aHeldTurnEnd_isRecheckedOnceTheHoldElapses_unlessTheSpinnerCameBack() {
+        let tracker = makeTracker()
+        _ = tracker.publish(id, working())
+        _ = tracker.publish(id, .fallback)
+        var rechecks = 0
+        tracker.onIdleHoldEnd(of: id) { rechecks += 1 }
+
+        clock.advance(by: AgentStateTracker.idleHold / 2)
+        XCTAssertEqual(rechecks, 0, "nothing is rechecked mid-hold")
+        clock.advance(by: AgentStateTracker.idleHold / 2)
+        XCTAssertEqual(rechecks, 1, "a quiet agent is rechecked as its hold ends")
+
+        let other = SurfaceIDs.mint()
+        _ = tracker.publish(other, working())
+        _ = tracker.publish(other, .fallback)
+        tracker.onIdleHoldEnd(of: other) { rechecks += 1 }
+        _ = tracker.publish(other, working())
+        clock.advance(by: AgentStateTracker.idleHold)
+        XCTAssertEqual(rechecks, 1, "a hold the spinner ended needs no recheck")
     }
 
     func test_aRuleThatSaysIdle_needsNoHold() {

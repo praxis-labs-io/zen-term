@@ -123,8 +123,6 @@
 {"file":"Tests/ZenTermTests/Features/Worktrees/SidebarNewWorktreeTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
 {"file":"Tests/ZenTermTests/Features/Worktrees/SidebarNewWorktreeTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
 {"file":"Tests/ZenTermTests/Features/Worktrees/SidebarNewWorktreeTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
-{"file":"Tests/ZenTermTests/Features/Worktrees/SidebarNewWorktreeTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
-{"file":"Tests/ZenTermTests/Features/Worktrees/SidebarNewWorktreeTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
 {"file":"Tests/ZenTermTests/UI/AppButtonTests.swift","text":"        window.orderFrontRegardless()","character":16},
 {"file":"Tests/ZenTermTests/UI/HiddenFieldBoxTests.swift","text":"        window.makeKeyAndOrderFront(nil)","character":16},
 {"file":"Tests/ZenTermTests/UI/NavRowTests.swift","text":"        window.makeKeyAndOrderFront(nil)","character":16},

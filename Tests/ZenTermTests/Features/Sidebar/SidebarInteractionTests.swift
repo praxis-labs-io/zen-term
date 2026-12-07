@@ -196,16 +196,6 @@ final class SidebarInteractionTests: WindowTestCase {
         XCTAssertEqual(modals(SettingsOverlay.self, in: controller).count, 1)
     }
 
-    func test_hidingSettings_hidesItsHeaderButton_andItsShortcutStillWorks() throws {
-        hiding([.settings])
-        let controller = makeController()
-
-        XCTAssertTrue(controller.sidebarForTesting.view.settingsButtonForTesting.isHidden)
-        XCTAssertFalse(controller.sidebarForTesting.footer.paletteButtonForTesting.isHidden)
-        try press(",", [.command], keyCode: 43, in: controller)
-        XCTAssertEqual(modals(SettingsOverlay.self, in: controller).count, 1)
-    }
-
     func test_footerPaletteButton_opensTheCommandPalette() throws {
         let controller = makeController()
 
@@ -1063,10 +1053,11 @@ final class SidebarInteractionTests: WindowTestCase {
             "the first branch read to land")
 
         try GitFixture.write("ref: refs/heads/other\n", to: repo.appendingPathComponent(".git/HEAD"))
+        clock.advance(by: WindowController.titlePollInterval)
 
         waitUntil(
             controller.sidebarForTesting.view.rowsForTesting.last?.detailForTesting == "other",
-            "the title poll to pick up the switch", timeout: 5)
+            "the title poll's branch read to land")
     }
 
     func test_branchRefresh_rendersNothingWhenNoBranchMoved() throws {

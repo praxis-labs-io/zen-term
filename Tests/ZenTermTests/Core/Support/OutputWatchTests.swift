@@ -183,11 +183,13 @@ struct OutputWatchTests {
                     exit: { nil }, awaitsQueuedTask: { false }),
                 caller: nil, output: "ready"
             ) { _ in answered = true })
-        wait.start(timeout: nil)
+        let clock = ManualClock()
+        wait.start(timeout: nil, clock: clock)
         #expect(pane.recordingGrid.liveMarks == 1, "the wait holds a mark while it watches")
 
         pane.rows = ["$ npm run dev", "server ready"]
-        await waitUntil("the wait to answer") { answered }
+        clock.advance(by: PaneWait.checkInterval)
+        #expect(answered, "the wait answers at its next check")
 
         #expect(pane.recordingGrid.liveMarks == 0)
         #expect(!wait.isWatching)

@@ -1,4 +1,5 @@
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -26,10 +27,13 @@ final class ShellSessionTests: XCTestCase {
         let pidFile = dir.appendingPathComponent("leader.pid")
         try """
         POSIX::setsid() or die "setsid failed: $!";
-        open(my $f, '>', $ARGV[0]) or die $!;
-        print $f $$;
-        close $f;
-        if (fork() == 0) { setpgrp(0, 0); exec('/bin/sleep', '931'); }
+        if (fork() == 0) {
+            setpgrp(0, 0);
+            open(my $f, '>', $ARGV[0]) or die $!;
+            print $f getppid();
+            close $f;
+            exec('/bin/sleep', '931');
+        }
         sleep 932;
         """.write(to: script, atomically: true, encoding: .utf8)
 
@@ -40,16 +44,12 @@ final class ShellSessionTests: XCTestCase {
         fixture = p
 
         var leader: pid_t?
-        let deadline = Date().addingTimeInterval(5)
-        while Date() < deadline, leader == nil {
-            if let text = try? String(contentsOf: pidFile, encoding: .utf8),
-                let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        waitUntil(
             {
-                leader = pid
-            } else {
-                Thread.sleep(forTimeInterval: 0.05)
-            }
-        }
+                let text = (try? String(contentsOf: pidFile, encoding: .utf8)) ?? ""
+                leader = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines))
+                return leader != nil
+            }(), "the fixture's child to report its leader from its own process group", timeout: 5)
         let resolved = try XCTUnwrap(leader, "fixture never reported a leader pid")
         leaderPID = resolved
         return resolved
@@ -57,7 +57,6 @@ final class ShellSessionTests: XCTestCase {
 
     func test_membersFindsProcessesOutsideTheLeadersProcessGroup() throws {
         let leader = try startSessionFixture()
-        Thread.sleep(forTimeInterval: 1.0)
 
         XCTAssertEqual(getsid(leader), leader, "fixture is not a session leader")
 
@@ -74,7 +73,6 @@ final class ShellSessionTests: XCTestCase {
         helper.arguments = ["30"]
         try helper.run()
         defer { helper.terminate() }
-        Thread.sleep(forTimeInterval: 0.3)
 
         XCTAssertNotEqual(
             getsid(helper.processIdentifier), helper.processIdentifier,
@@ -88,7 +86,6 @@ final class ShellSessionTests: XCTestCase {
 extension ShellSessionTests {
     func test_reapKillsTheWholeSession() throws {
         let leader = try startSessionFixture()
-        Thread.sleep(forTimeInterval: 1.0)
         XCTAssertGreaterThanOrEqual(ShellSession.members(of: leader).count, 2)
 
         let swept = expectation(description: "sweep finished")

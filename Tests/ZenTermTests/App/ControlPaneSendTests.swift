@@ -15,24 +15,8 @@ final class ControlPaneSendTests: WindowTestCase {
     private let waits = PaneWaits()
     private let exits = LaunchedPaneExits()
     private let drafts = PaneDrafts()
-    private let clock = Clock()
+    private let draftsClock = ManualClock()
     private let originalPresence = WindowController.isPresent
-
-    private final class Clock {
-        var now = Date(timeIntervalSince1970: 1_000_000)
-        private var due: [(at: Date, work: () -> Void)] = []
-
-        func after(_ delay: TimeInterval, _ work: @escaping () -> Void) {
-            due.append((now.addingTimeInterval(delay), work))
-        }
-
-        func advance(_ seconds: TimeInterval) {
-            now = now.addingTimeInterval(seconds)
-            let ready = due.filter { $0.at <= now }
-            due.removeAll { $0.at <= now }
-            for job in ready { job.work() }
-        }
-    }
 
     private final class Answer {
         var reply: ControlReply?
@@ -49,8 +33,8 @@ final class ControlPaneSendTests: WindowTestCase {
             return surface
         }
         GeneralConfig.setCurrentForTesting(.builtIn)
-        drafts.now = { [clock] in clock.now }
-        drafts.after = { [clock] in clock.after($0, $1) }
+        waits.clock = clock
+        drafts.clock = draftsClock
     }
 
     override func tearDownWithError() throws {
@@ -171,13 +155,13 @@ final class ControlPaneSendTests: WindowTestCase {
 
         let answer = send("review x.swift", to: try token(of: agent), enter: true)
         XCTAssertTrue(isQueued(answer), "\(answer.reply as Any)")
-        clock.advance(3600)
+        draftsClock.advance(by: 3600)
         drainMainQueue()
         XCTAssertEqual(agent.inputs, [], "the draft is unsent, however long it sits")
 
         try sendKeys([.returnKey], to: c)
         XCTAssertEqual(agent.inputs, [], "the person's Return reaches the pane before the message")
-        clock.advance(0)
+        draftsClock.advance(by: 0)
 
         XCTAssertEqual(agent.inputs, [.paste("review x.swift"), .submit])
     }
@@ -194,9 +178,9 @@ final class ControlPaneSendTests: WindowTestCase {
         try sendKeys(typing: "fix the", to: c)
 
         XCTAssertTrue(isQueued(send("review x.swift", to: try token(of: agent), enter: true)))
-        clock.advance(PaneDrafts.draftWait - 1)
+        draftsClock.advance(by: PaneDrafts.draftWait - 1)
         XCTAssertEqual(agent.inputs, [])
-        clock.advance(1)
+        draftsClock.advance(by: 1)
 
         XCTAssertEqual(agent.inputs, [try stash, .paste("review x.swift"), .submit])
     }
@@ -209,11 +193,11 @@ final class ControlPaneSendTests: WindowTestCase {
         try sendKeys(typing: "fix", to: c)
         XCTAssertTrue(isQueued(send("go", to: try token(of: agent), enter: true)))
 
-        clock.advance(PaneDrafts.draftWait - 1)
+        draftsClock.advance(by: PaneDrafts.draftWait - 1)
         try sendKeys(typing: " it", to: c)
-        clock.advance(PaneDrafts.draftWait - 1)
+        draftsClock.advance(by: PaneDrafts.draftWait - 1)
         XCTAssertEqual(agent.inputs, [], "the key started the minute over")
-        clock.advance(1)
+        draftsClock.advance(by: 1)
 
         XCTAssertEqual(agent.inputs, [try stash, .paste("go"), .submit])
     }
@@ -227,21 +211,21 @@ final class ControlPaneSendTests: WindowTestCase {
         XCTAssertTrue(isQueued(send("first", to: try token(of: agent), enter: true)))
         XCTAssertTrue(isQueued(send("second", to: try token(of: agent), enter: true)))
 
-        clock.advance(PaneDrafts.draftWait)
+        draftsClock.advance(by: PaneDrafts.draftWait)
         XCTAssertEqual(agent.inputs, [try stash, .paste("first"), .submit], "one at a time over a draft")
-        clock.advance(PaneDrafts.draftRestorePause)
+        draftsClock.advance(by: PaneDrafts.draftRestorePause)
         let both: [RecordingSurface.Input] = [
             try stash, .paste("first"), .submit, try stash, .paste("second"), .submit,
         ]
         XCTAssertEqual(agent.inputs, both)
 
         XCTAssertTrue(isQueued(send("third", to: try token(of: agent), enter: true)))
-        clock.advance(PaneDrafts.draftRestorePause)
+        draftsClock.advance(by: PaneDrafts.draftRestorePause)
         let all = both + [try stash, .paste("third"), .submit]
         XCTAssertEqual(agent.inputs, all, "the draft is back, so it is set aside again")
 
         try sendKeys([.returnKey], to: c)
-        clock.advance(0)
+        draftsClock.advance(by: 0)
         XCTAssertFalse(isQueued(send("fourth", to: try token(of: agent), enter: true)))
         XCTAssertEqual(agent.inputs, all + [.paste("fourth"), .submit], "the person's Return sent their draft")
     }
@@ -253,13 +237,13 @@ final class ControlPaneSendTests: WindowTestCase {
         try focus(agent, in: c)
         try sendKeys(typing: "mine", to: c)
         XCTAssertTrue(isQueued(send("first", to: try token(of: agent), enter: true)))
-        clock.advance(PaneDrafts.draftWait)
+        draftsClock.advance(by: PaneDrafts.draftWait)
         let first: [RecordingSurface.Input] = [try stash, .paste("first"), .submit]
         XCTAssertEqual(agent.inputs, first)
 
         XCTAssertTrue(isQueued(send("second", to: try token(of: agent), enter: true)))
         XCTAssertEqual(agent.inputs, first, "Claude Code is still putting the draft back")
-        clock.advance(PaneDrafts.draftRestorePause)
+        draftsClock.advance(by: PaneDrafts.draftRestorePause)
 
         XCTAssertEqual(agent.inputs, first + [try stash, .paste("second"), .submit])
     }
@@ -272,7 +256,7 @@ final class ControlPaneSendTests: WindowTestCase {
         try sendKeys(typing: "mine", to: c)
         XCTAssertTrue(isQueued(send("/clear", to: try token(of: agent), enter: true)))
 
-        clock.advance(3600)
+        draftsClock.advance(by: 3600)
 
         XCTAssertEqual(agent.inputs, [])
     }
@@ -286,7 +270,7 @@ final class ControlPaneSendTests: WindowTestCase {
         XCTAssertTrue(isQueued(send("go", to: try token(of: agent), enter: true)))
 
         try sendKeys([.controlS], to: c)
-        clock.advance(PaneDrafts.quiet)
+        draftsClock.advance(by: PaneDrafts.quiet)
 
         XCTAssertEqual(agent.inputs, [.paste("go"), .submit], "its submit brings the person's stash back")
     }
@@ -299,7 +283,7 @@ final class ControlPaneSendTests: WindowTestCase {
         try sendKeys([.controlS], to: c)
         XCTAssertTrue(isQueued(send("partial", to: try token(of: agent))))
 
-        clock.advance(3600)
+        draftsClock.advance(by: 3600)
 
         XCTAssertEqual(agent.inputs, [])
     }
@@ -313,7 +297,7 @@ final class ControlPaneSendTests: WindowTestCase {
         XCTAssertTrue(isQueued(send("go", to: try token(of: agent), enter: true)))
 
         try sendKeys([.controlS], to: c)
-        clock.advance(3600)
+        draftsClock.advance(by: 3600)
 
         XCTAssertEqual(agent.inputs, [])
     }
@@ -326,7 +310,7 @@ final class ControlPaneSendTests: WindowTestCase {
         try sendKeys(typing: "mine", to: c)
         XCTAssertTrue(isQueued(send("partial", to: try token(of: agent))))
 
-        clock.advance(3600)
+        draftsClock.advance(by: 3600)
 
         XCTAssertEqual(agent.inputs, [])
     }
@@ -359,7 +343,7 @@ final class ControlPaneSendTests: WindowTestCase {
         XCTAssertTrue(isQueued(send("second", to: try token(of: agent), enter: true)))
         try sendKeys([.returnKey], to: c)
         XCTAssertTrue(isQueued(send("third", to: try token(of: agent), enter: true)), "behind the one held")
-        clock.advance(0)
+        draftsClock.advance(by: 0)
         let fourth = send("fourth", to: try token(of: agent), enter: true)
 
         XCTAssertFalse(isQueued(fourth))
@@ -378,9 +362,9 @@ final class ControlPaneSendTests: WindowTestCase {
         XCTAssertTrue(isQueued(answer))
 
         try sendKeys([.controlU], to: c)
-        clock.advance(PaneDrafts.quiet - 0.5)
+        draftsClock.advance(by: PaneDrafts.quiet - 0.5)
         XCTAssertEqual(agent.inputs, [])
-        clock.advance(0.5)
+        draftsClock.advance(by: 0.5)
 
         XCTAssertEqual(agent.inputs, [.paste("go")])
     }
@@ -394,10 +378,10 @@ final class ControlPaneSendTests: WindowTestCase {
         XCTAssertTrue(isQueued(send("go", to: try token(of: agent))))
 
         try sendKeys([.backspace], to: c)
-        clock.advance(3600)
+        draftsClock.advance(by: 3600)
         XCTAssertEqual(agent.inputs, [], "one character is still unsent")
         try sendKeys([.backspace], to: c)
-        clock.advance(PaneDrafts.quiet)
+        draftsClock.advance(by: PaneDrafts.quiet)
 
         XCTAssertEqual(agent.inputs, [.paste("go")])
     }
@@ -413,10 +397,10 @@ final class ControlPaneSendTests: WindowTestCase {
             try sendKeys(start, to: c)
             XCTAssertTrue(isQueued(send("go", to: try token(of: agent))))
             try sendKeys(Array(repeating: .backspace, count: 20), to: c)
-            clock.advance(3600)
+            draftsClock.advance(by: 3600)
             XCTAssertEqual(agent.inputs, delivered, "\(start) left text ZenTerm could not count")
             try sendKeys([.controlU], to: c)
-            clock.advance(PaneDrafts.quiet)
+            draftsClock.advance(by: PaneDrafts.quiet)
             delivered.append(.paste("go"))
             XCTAssertEqual(agent.inputs, delivered)
         }
@@ -433,11 +417,11 @@ final class ControlPaneSendTests: WindowTestCase {
         agent.resizingView.markedText = "にほん"
         try sendKeys([.returnKey], to: c)
         agent.resizingView.markedText = ""
-        clock.advance(3600)
+        draftsClock.advance(by: 3600)
         XCTAssertEqual(agent.inputs, [], "the Return confirmed the composition")
 
         try sendKeys([.returnKey], to: c)
-        clock.advance(0)
+        draftsClock.advance(by: 0)
         XCTAssertEqual(agent.inputs, [.paste("go")])
     }
 
@@ -450,11 +434,11 @@ final class ControlPaneSendTests: WindowTestCase {
         XCTAssertTrue(isQueued(send("go", to: try token(of: agent))))
 
         try sendKeys([.returnKey], to: c)
-        clock.advance(3600)
+        draftsClock.advance(by: 3600)
         XCTAssertEqual(agent.inputs, [], "Claude Code took the backslash and Return as a newline")
 
         try sendKeys([.returnKey], to: c)
-        clock.advance(0)
+        draftsClock.advance(by: 0)
         XCTAssertEqual(agent.inputs, [.paste("go")])
     }
 
@@ -467,11 +451,11 @@ final class ControlPaneSendTests: WindowTestCase {
         XCTAssertTrue(isQueued(send("go", to: try token(of: agent))))
 
         try sendKeys([.arrowLeft, .backspace], to: c)
-        clock.advance(3600)
+        draftsClock.advance(by: 3600)
         XCTAssertEqual(agent.inputs, [], "the Backspace deleted nothing, so x is still unsent")
 
         try sendKeys([.returnKey], to: c)
-        clock.advance(0)
+        draftsClock.advance(by: 0)
         XCTAssertEqual(agent.inputs, [.paste("go")])
     }
 
@@ -484,11 +468,11 @@ final class ControlPaneSendTests: WindowTestCase {
         XCTAssertTrue(isQueued(send("go", to: try token(of: agent))))
 
         try sendKeys([.arrowLeft, .arrowRight, .returnKey], to: c)
-        clock.advance(3600)
+        draftsClock.advance(by: 3600)
         XCTAssertEqual(agent.inputs, [], "Claude Code took the backslash and Return as a newline")
 
         try sendKeys([.returnKey], to: c)
-        clock.advance(0)
+        draftsClock.advance(by: 0)
         XCTAssertEqual(agent.inputs, [.paste("go")])
     }
 
@@ -500,7 +484,7 @@ final class ControlPaneSendTests: WindowTestCase {
         try sendKeys([.arrowLeft], to: c)
         XCTAssertTrue(isQueued(send("go", to: try token(of: agent))), "the quiet pause still holds it")
 
-        clock.advance(PaneDrafts.quiet)
+        draftsClock.advance(by: PaneDrafts.quiet)
 
         XCTAssertEqual(agent.inputs, [.paste("go")])
     }
@@ -515,10 +499,10 @@ final class ControlPaneSendTests: WindowTestCase {
         for key: TypedKey in [.arrowUp, .arrowDown, .tab] {
             try sendKeys([key], to: c)
             XCTAssertTrue(isQueued(send("go", to: try token(of: agent))))
-            clock.advance(3600)
+            draftsClock.advance(by: 3600)
             XCTAssertEqual(agent.inputs, delivered, "\(key) left a draft")
             try sendKeys([.returnKey], to: c)
-            clock.advance(0)
+            draftsClock.advance(by: 0)
             delivered.append(.paste("go"))
             XCTAssertEqual(agent.inputs, delivered)
         }
@@ -533,7 +517,7 @@ final class ControlPaneSendTests: WindowTestCase {
         XCTAssertTrue(isQueued(send("go", to: try token(of: agent))))
 
         try sendKeys([.escape], to: c)
-        clock.advance(3600)
+        draftsClock.advance(by: 3600)
 
         XCTAssertEqual(agent.inputs, [])
     }
@@ -547,7 +531,7 @@ final class ControlPaneSendTests: WindowTestCase {
         report(.working, from: agent)
         let answer = send("go", to: try token(of: agent))
 
-        clock.advance(PaneDrafts.quiet)
+        draftsClock.advance(by: PaneDrafts.quiet)
 
         XCTAssertTrue(isQueued(answer))
         XCTAssertEqual(agent.inputs, [.paste("go")])
@@ -572,7 +556,7 @@ final class ControlPaneSendTests: WindowTestCase {
         paste("pasted draft", in: c)
 
         XCTAssertTrue(isQueued(send("go", to: try token(of: agent))))
-        clock.advance(3600)
+        draftsClock.advance(by: 3600)
         XCTAssertEqual(agent.inputs, [.paste("pasted draft")])
     }
 
@@ -585,7 +569,7 @@ final class ControlPaneSendTests: WindowTestCase {
         report(.working, from: agent)
         let answer = send("go", to: try token(of: agent))
 
-        clock.advance(PaneDrafts.quiet)
+        draftsClock.advance(by: PaneDrafts.quiet)
 
         XCTAssertTrue(isQueued(answer))
         XCTAssertEqual(agent.inputs, [.paste("the answer"), .paste("go")])
@@ -612,11 +596,11 @@ final class ControlPaneSendTests: WindowTestCase {
         try sendKeys([.controlU], to: c)
 
         report(.blocked(.question), from: agent)
-        clock.advance(PaneDrafts.quiet)
+        draftsClock.advance(by: PaneDrafts.quiet)
         XCTAssertEqual(agent.inputs, [], "a paste would answer the user's prompt")
 
         report(.working, from: agent)
-        clock.advance(PaneDrafts.blockedRecheck)
+        draftsClock.advance(by: PaneDrafts.blockedRecheck)
 
         XCTAssertEqual(agent.inputs, [.paste("go")])
     }
@@ -628,14 +612,14 @@ final class ControlPaneSendTests: WindowTestCase {
         try focus(agent, in: c)
         try sendKeys(typing: "x", to: c)
         XCTAssertTrue(isQueued(send("go", to: try token(of: agent))))
-        clock.advance(PaneDrafts.longestBlockedHold + 300)
+        draftsClock.advance(by: PaneDrafts.longestBlockedHold + 300)
 
         try sendKeys([.returnKey], to: c)
         report(.blocked(.permission), from: agent)
-        clock.advance(0)
-        clock.advance(PaneDrafts.blockedRecheck)
+        draftsClock.advance(by: 0)
+        draftsClock.advance(by: PaneDrafts.blockedRecheck)
         report(.working, from: agent)
-        clock.advance(PaneDrafts.blockedRecheck)
+        draftsClock.advance(by: PaneDrafts.blockedRecheck)
 
         XCTAssertEqual(agent.inputs, [.paste("go")])
     }
@@ -651,10 +635,10 @@ final class ControlPaneSendTests: WindowTestCase {
 
         try sendKeys([.returnKey], to: c)
         report(.blocked(.permission), from: agent)
-        clock.advance(0)
+        draftsClock.advance(by: 0)
         report(.working, from: agent)
         XCTAssertTrue(isQueued(send("c", to: try token(of: agent))), "behind the two still held")
-        clock.advance(PaneDrafts.blockedRecheck)
+        draftsClock.advance(by: PaneDrafts.blockedRecheck)
 
         XCTAssertEqual(agent.inputs, [.paste("a"), .paste("b"), .paste("c")])
     }
@@ -669,15 +653,15 @@ final class ControlPaneSendTests: WindowTestCase {
 
         try sendKeys([.returnKey], to: c)
         report(.blocked(.permission), from: agent)
-        clock.advance(0)
-        for _ in 0...Int(PaneDrafts.longestBlockedHold) { clock.advance(PaneDrafts.blockedRecheck) }
+        draftsClock.advance(by: 0)
+        for _ in 0...Int(PaneDrafts.longestBlockedHold) { draftsClock.advance(by: PaneDrafts.blockedRecheck) }
 
         guard case .failure(let error) = answer.reply else { return XCTFail("\(answer.reply as Any)") }
         XCTAssertEqual(error.code, .failed)
         XCTAssertTrue(error.message.contains("dropped"), error.message)
         XCTAssertEqual(waits.pending.count, 0, "the dropped send's wait is over")
         report(.working, from: agent)
-        clock.advance(PaneDrafts.blockedRecheck)
+        draftsClock.advance(by: PaneDrafts.blockedRecheck)
         XCTAssertEqual(agent.inputs, [])
     }
 
@@ -693,7 +677,7 @@ final class ControlPaneSendTests: WindowTestCase {
         XCTAssertNil(answer.reply, "the turn that ended is not the queued message's")
 
         try sendKeys([.returnKey], to: c)
-        clock.advance(0)
+        draftsClock.advance(by: 0)
         report(.working, from: agent)
         report(.done, from: agent)
         guard case .success(let payload) = answer.reply else { return XCTFail("\(answer.reply as Any)") }
@@ -710,7 +694,7 @@ final class ControlPaneSendTests: WindowTestCase {
         XCTAssertNil(answer.reply)
 
         try sendKeys([.returnKey], to: c)
-        clock.advance(0)
+        draftsClock.advance(by: 0)
         report(.working, from: agent)
         report(.done, from: agent)
 

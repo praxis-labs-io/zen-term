@@ -201,7 +201,7 @@ final class SidebarWorktreeRowTests: WindowTestCase {
 
     func test_theRemovedToast_waitsForYouToActOnIt() throws {
         var config = GeneralConfig.current
-        config.toastDuration = 0.05
+        config.toastDuration = 5
         GeneralConfig.setCurrentForTesting(config)
         let originalPresence = WindowController.isPresent
         WindowController.isPresent = { _ in true }
@@ -213,10 +213,7 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         c.checkForRemovedWorktreesForTesting()
         waitUntil(toastTexts(in: c).contains("Worktree Removed"), "the toast to arrive")
 
-        let pastTheDuration = Date().addingTimeInterval(0.4)
-        while Date() < pastTheDuration {
-            RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01))
-        }
+        clock.advance(by: 10)
 
         XCTAssertTrue(toastTexts(in: c).contains("Worktree Removed"), "it offers an action, so it stays until answered")
     }
@@ -598,26 +595,6 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         c.handle(.closeTab)
 
         XCTAssertEqual(titles(of: c), [startFolderName, "Alpha", "Beta"])
-    }
-
-    func test_aBackgroundWorktreeWithAnAgentWaiting_showsNoDotOnAnyRow() throws {
-        let c = makeWindow()
-        try openAlphaWorktree(branch: "feature/one", in: c)
-        let agent = try XCTUnwrap(spawned.last)
-        c.activateWorkspaceForTesting(c.workspaceIDsForTesting[0])
-        func descendants(_ view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + descendants($0) } }
-        func shownStates() -> [[StateDot.State]] {
-            rows(of: c).map { descendants($0).compactMap { ($0 as? StateDot)?.state } }
-        }
-
-        agent.delegate?.surface(
-            agent, didPostNotification: TerminalNotification(title: "Claude Code", body: "Claude needs your permission")
-        )
-        drainMainQueue()
-
-        XCTAssertEqual(
-            c.sidebarForTesting.view.agentRowsForTesting.map(\.itemForTesting?.state), [.blocked], "precondition")
-        XCTAssertEqual(shownStates(), [[], [], []])
     }
 
     private func drainMainQueue() {

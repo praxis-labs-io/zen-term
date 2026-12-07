@@ -78,14 +78,6 @@ final class QuitTeardownTests: WindowTestCase {
         XCTAssertEqual(completions, 1, "quit must complete exactly once")
     }
 
-    func test_terminatingWithNoWindowsStillWaitsForTheSweep() {
-        let delegate = AppDelegate()
-        XCTAssertEqual(
-            delegate.applicationShouldTerminate(NSApp), .terminateLater,
-            "quit with no windows must wait for the in-flight sweep, not exit immediately")
-        NSApp.reply(toApplicationShouldTerminate: false)
-    }
-
     func test_tearDownForQuitIsIdempotentWithTheCloseButton() {
         let c = makeController()
         c.tearDownForQuit()

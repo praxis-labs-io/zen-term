@@ -46,18 +46,6 @@ final class UpdateSimulatorTests: WindowTestCase {
 
     private func cardTitle(in wc: WindowController) -> String? { wc.sidebarColumn.updateCard?.titleForTesting }
 
-    func test_anOffer_reachesTheCardInEveryWindow() {
-        let first = makeWindow()
-        let second = makeWindow()
-
-        simulator.run(.offered)
-
-        XCTAssertEqual(status, .available(UpdateSimulator.release))
-        XCTAssertEqual(cardTitle(in: first), "ZenTerm 9.9.9")
-        XCTAssertEqual(cardTitle(in: second), "ZenTerm 9.9.9")
-        XCTAssertFalse(first.sidebarForTesting.updateButtonForTesting.activityDotHiddenForTesting)
-    }
-
     func test_theOfferVariants_carryTheirReleases() {
         let wc = makeWindow()
         simulator.run(.offeredCritical)

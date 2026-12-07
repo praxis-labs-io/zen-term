@@ -12,7 +12,7 @@ final class KeepAwakeMenu {
 
     private let keepAwake: KeepAwake
     private let indicator: KeepAwakeIndicator
-    private let clock: KeepAwakeClock
+    private let clock: MainClock
     private let onRefused: (KeepAwake.Refusal) -> Void
     private let onActivityChanged: (IconButton.Activity?) -> Void
     private lazy var popover: ListPopover = {
@@ -25,10 +25,10 @@ final class KeepAwakeMenu {
     private var scope: SegmentedControl?
     private var observer: NSObjectProtocol?
     var onOpenChanged: (Bool) -> Void = { _ in }
-    private var cancelTick: KeepAwakeClock.Cancel?
+    private var cancelTick: MainClock.Cancel?
 
     init(
-        keepAwake: KeepAwake, indicator: KeepAwakeIndicator, clock: KeepAwakeClock,
+        keepAwake: KeepAwake, indicator: KeepAwakeIndicator, clock: MainClock,
         onRefused: @escaping (KeepAwake.Refusal) -> Void,
         onActivityChanged: @escaping (IconButton.Activity?) -> Void
     ) {

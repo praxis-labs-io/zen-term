@@ -20,7 +20,7 @@ final class WindowController: NSObject {
     private var cardTitles: [TabID: () -> String] = [:]
     private let attention = AttentionStore()
     private let agents = AgentRoster()
-    private let agentStates = AgentStateTracker()
+    private let agentStates = AgentStateTracker(clock: WindowController.clock)
     private let firstTasks: FirstTaskDelivery
     private let terminalServer: TerminalServer?
     private let taskPickups = TaskPickups()
@@ -43,7 +43,7 @@ final class WindowController: NSObject {
             host: container, below: modal?.overlay ?? confirmCard, floor: floatArea.bottomAnchor,
             topInset: Self.toastTopInset,
             trailingInset: Self.toastTrailingInset, dismissAfter: GeneralConfig.current.toastDuration,
-            isPresent: { [weak self] in self.map { Self.isPresent($0.window) } ?? true })
+            isPresent: { [weak self] in self.map { Self.isPresent($0.window) } ?? true }, clock: Self.clock)
         builtToasts = presenter
         return presenter
     }
@@ -90,7 +90,7 @@ final class WindowController: NSObject {
         for surface in allTerminalSurfaces { surface.setFontSize(SessionFontSize.points) }
     }
 
-    private var allTerminalSurfaces: [TerminalSurface] {
+    var allTerminalSurfaces: [TerminalSurface] {
         workspaces.flatMap(\.allSurfaces) + floats.allSurfaces
     }
 
@@ -398,7 +398,7 @@ final class WindowController: NSObject {
     var isConfirmOpen: Bool { confirmCard != nil }
 
     // Polled because shells report cwd without OSC 7, so a `cd` sends no event.
-    private var titlePoll: Timer?
+    private var stopTitlePoll: MainClock.Cancel?
 
     private var configObserver: NSObjectProtocol?
     private var hostStatusObserver: NSObjectProtocol?
@@ -407,6 +407,8 @@ final class WindowController: NSObject {
     /// Raises the window holding the agent that has waited longest and lands on it. False when it has gone.
 
     var onClosed: (() -> Void)?
+    var onWillTearDown: (() -> Void)?
+    var serverKeepingWorkOnClose: (() -> TerminalServer?)?
 
     private var didTearDown = false
 
@@ -847,8 +849,8 @@ final class WindowController: NSObject {
         activeController?.start()
         renderTabBar()
         window.contentView?.layoutSubtreeIfNeeded()
-        titlePoll = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshTitlesFromCWD() }
+        stopTitlePoll = Self.clock.repeating(every: Self.titlePollInterval) { [weak self] in
+            self?.refreshTitlesFromCWD()
         }
     }
 
@@ -971,7 +973,7 @@ final class WindowController: NSObject {
     private var lastBusyDots = (false, false, false)
 
     deinit {
-        titlePoll?.invalidate()
+        stopTitlePoll?()
         loginOutputTicker?.invalidate()
         if let updateFlowObserver { NotificationCenter.default.removeObserver(updateFlowObserver) }
     }
@@ -3918,16 +3920,20 @@ final class WindowController: NSObject {
     }
 
     private func requestCloseWindow() {
-        let children = childStakes(closing: Set(allTabIDs))
-        guard windowIsRunning || children.isRunning || !children.otherWindows.isEmpty else {
-            window.close()
-            return
+        guard let prompt = closeWindowPrompt() else { return window.close() }
+        presentConfirm(prompt) { [weak self] in self?.window.close() }
+    }
+
+    private func closeWindowPrompt() -> ConfirmPrompt? {
+        if let server = serverKeepingWorkOnClose?() {
+            return allTerminalSurfaces.contains { !server.serves($0) && $0.isBusy }
+                ? CloseWarning.closeKeepingServerPanes : nil
         }
-        presentConfirm(
-            CloseWarning.prompt(
-                closing: .window, naming: runningNamesInWindow() + children.names(outside: self),
-                closingOtherWindows: children.otherWindows.count)
-        ) { [weak self] in self?.window.close() }
+        let children = childStakes(closing: Set(allTabIDs))
+        guard windowIsRunning || children.isRunning || !children.otherWindows.isEmpty else { return nil }
+        return CloseWarning.prompt(
+            closing: .window, naming: runningNamesInWindow() + children.names(outside: self),
+            closingOtherWindows: children.otherWindows.count)
     }
 
     var windowIsRunning: Bool {
@@ -3951,7 +3957,7 @@ final class WindowController: NSObject {
     }
 
     private func hiddenRunningNames(inTab id: TabID) -> [String] {
-        let drawers = (controller(id)?.hiddenRunningDrawers ?? []).map(Self.drawerName)
+        let drawers = (controller(id)?.hiddenRunningDrawers ?? []).map(CloseWarning.drawerName)
         let floatPanes = (controller(id)?.paneHandles ?? []).filter {
             $0.location == .float && $0.surface.isBusy && $0.surfaceID != floats.shownPaneSurface
         }
@@ -3959,7 +3965,7 @@ final class WindowController: NSObject {
     }
 
     private static func paneName(_ pane: PaneHandle) -> String {
-        pane.drawer.map(drawerName) ?? pane.record.name
+        pane.drawer.map(CloseWarning.drawerName) ?? pane.record.name
             ?? (pane.surface.title.isEmpty ? "pane \(pane.token)" : pane.surface.title)
     }
 
@@ -3977,13 +3983,6 @@ final class WindowController: NSObject {
 
     private func runningTabNames(in workspace: WorkspaceController) -> [String] {
         workspace.tabIDs.filter(isRunning(tab:)).map(title(of:))
-    }
-
-    private static func drawerName(_ edge: DrawerEdge) -> String {
-        switch edge {
-        case .bottom: return "the bottom drawer"
-        case .right: return "the right drawer"
-        }
     }
 
     @objc func copy(_ sender: Any?) {
@@ -4453,7 +4452,9 @@ final class WindowController: NSObject {
         let wasHolding = agentStates.isHoldingIdle(surface)
         let wasBlocked = agentStates.state(of: surface) == .blocked
         guard let next = agentStates.publish(surface, outcome) else {
-            if !wasHolding, agentStates.isHoldingIdle(surface) { settleIdleHold(surface) }
+            if !wasHolding {
+                agentStates.onIdleHoldEnd(of: surface) { [weak self] in self?.deriveAgentState(surface) }
+            }
             return false
         }
         Log.info("agent \(agent.name ?? AgentRoster.unnamed): \(outcome.label)", category: .workspace)
@@ -4462,14 +4463,6 @@ final class WindowController: NSObject {
         }
         applyDerived(next, to: surface)
         return true
-    }
-
-    // An agent that stopped goes quiet, so no later signal arrives to end the hold.
-    private func settleIdleHold(_ surface: SurfaceID) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + AgentStateTracker.idleHold) { [weak self] in
-            guard let self, self.agentStates.isHoldingIdle(surface) else { return }
-            self.deriveAgentState(surface)
-        }
     }
 
     private func applyDerived(_ state: AgentSignalState, to surface: SurfaceID) {
@@ -4627,6 +4620,8 @@ final class WindowController: NSObject {
 
     // Presence, not just focus: an agent that speaks while you are in another app has not been seen.
     static var isPresent: (NSWindow) -> Bool = { NSApp.isActive && $0.isKeyWindow }
+    static var clock: MainClock = TimerClock()
+    static let titlePollInterval: TimeInterval = 1.5
 
     private var presentFocusedSurface: SurfaceID? {
         Self.isPresent(window) ? focusedSurface : nil
@@ -5515,13 +5510,14 @@ final class WindowController: NSObject {
     private func tearDown() {
         guard !didTearDown else { return }
         didTearDown = true
+        onWillTearDown?()
         AttentionCenter.shared.forget(windowID: windowID)
         pendingModal = nil
         cancelConfirm()
         keybindCapturer?.endCapture()
         endModes()
-        titlePoll?.invalidate()
-        titlePoll = nil
+        stopTitlePoll?()
+        stopTitlePoll = nil
         if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
         configObserver = nil
         if let hostStatusObserver { NotificationCenter.default.removeObserver(hostStatusObserver) }
@@ -5539,8 +5535,7 @@ final class WindowController: NSObject {
 
 extension WindowController: NSWindowDelegate {
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        let children = childStakes(closing: Set(allTabIDs))
-        guard windowIsRunning || children.isRunning || !children.otherWindows.isEmpty else { return true }
+        guard closeWindowPrompt() != nil else { return true }
         requestCloseWindow()
         return false
     }

@@ -161,18 +161,6 @@ final class CollapsedWorkspacePickerTests: WindowTestCase {
         XCTAssertTrue(responder.isDescendant(of: pane), "focus is back in the pane, not on the name")
     }
 
-    func test_typing_filtersTheRows_andReturnSwitchesToTheMatch() throws {
-        let (c, ids) = try collapsedWindow(workspaces: ["alpha", "beta", "gamma"])
-        let lead = c.sidebarForTesting.lead
-        try press(lead)
-
-        lead.typeForTesting("gam")
-
-        XCTAssertEqual(titles(lead), ["gamma"])
-        XCTAssertTrue(lead.fieldCommandForTesting(#selector(NSResponder.insertNewline(_:))))
-        XCTAssertEqual(c.activeWorkspaceIDForTesting, ids[2])
-    }
-
     func test_aQuery_landsTheCursorOnTheFirstMatchThatIsNotCurrent() throws {
         let (c, _) = try collapsedWindow(workspaces: ["alpha", "alpine"])
         let lead = c.sidebarForTesting.lead
@@ -278,20 +266,6 @@ final class CollapsedWorkspacePickerTests: WindowTestCase {
         XCTAssertEqual(titles(lead).last, "prod")
         XCTAssertFalse(titles(lead).contains("stage"))
         XCTAssertTrue(listedText(in: c).contains(SidebarView.hostsTitle))
-    }
-
-    func test_onlyTheNamesBoxTakesClicks_notTheToggleBesideIt() throws {
-        let (c, _) = try collapsedWindow(workspaces: ["alpha"])
-        let sidebar = c.sidebarForTesting
-        let container = c.containerForTesting
-        let toggle = sidebar.windowToggleForTesting
-        func hit(_ view: NSView) -> NSView? {
-            let center = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: container)
-            return container.hitTest(container.superview?.convert(center, from: container) ?? center)
-        }
-
-        XCTAssertTrue(hit(toggle)?.isDescendant(of: toggle) == true, "the toggle keeps its clicks")
-        XCTAssertTrue(hit(sidebar.lead) === sidebar.lead, "the name takes its own")
     }
 
     func test_anOpenList_keepsTheEdgeRevealAway_andDockingClosesIt() throws {

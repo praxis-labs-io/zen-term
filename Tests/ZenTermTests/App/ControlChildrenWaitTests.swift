@@ -27,6 +27,7 @@ final class ControlChildrenWaitTests: WindowTestCase {
             return surface
         }
         GeneralConfig.setCurrentForTesting(.builtIn)
+        waits.clock = clock
     }
 
     override func tearDownWithError() throws {
@@ -98,13 +99,13 @@ final class ControlChildrenWaitTests: WindowTestCase {
 
     private func report(_ state: TerminalProgramStatus.State, from surface: RecordingSurface) {
         surface.delegate?.surface(surface, programStatusDidChange: TerminalProgramStatus(state: state, app: "claude"))
+        drainMainQueue()
+    }
+
+    private func drainMainQueue() {
         let drained = expectation(description: "main queue")
         DispatchQueue.main.async { drained.fulfill() }
         wait(for: [drained], timeout: 2)
-    }
-
-    private func settle(_ seconds: TimeInterval) {
-        RunLoop.current.run(until: Date().addingTimeInterval(seconds))
     }
 
     private func news(_ got: WaitResult) -> [Int: WaitReason?] {
@@ -119,7 +120,7 @@ final class ControlChildrenWaitTests: WindowTestCase {
         report(.working, from: first)
         report(.working, from: second)
         let answer = waitOnChildren(.any, from: caller)
-        settle(0.3)
+        clock.advance(by: PaneWait.checkInterval)
         XCTAssertNil(answer.reply, "two working children hold the wait")
 
         report(.done, from: second)
@@ -143,7 +144,7 @@ final class ControlChildrenWaitTests: WindowTestCase {
         let answer = waitOnChildren(.all, from: caller)
 
         report(.done, from: first)
-        settle(0.6)
+        clock.advance(by: PaneWait.checkInterval * 2)
         XCTAssertNil(answer.reply, "one child still works")
 
         report(.blocked(.permission), from: second)
@@ -173,12 +174,12 @@ final class ControlChildrenWaitTests: WindowTestCase {
         let replyCommand = "zen pane send --pane \(caller) --enter"
         XCTAssertEqual(child.pastes, ["<zen from=\"\(caller)\" reply=\"\(replyCommand)\">review x.swift</zen>"])
         let answer = waitOnChildren(.all, from: caller)
-        settle(0.6)
+        clock.advance(by: PaneWait.checkInterval * 2)
         XCTAssertNil(answer.reply, "an idle child with its task just sent answered as finished")
 
         report(.idle, from: child)
         report(.working, from: child)
-        settle(0.6)
+        clock.advance(by: PaneWait.checkInterval * 2)
         XCTAssertNil(answer.reply)
 
         report(.done, from: child)
@@ -199,12 +200,12 @@ final class ControlChildrenWaitTests: WindowTestCase {
         waitUntil(sent.reply != nil, "the send to answer")
         XCTAssertEqual(child.inputs.last, .submit)
         let answer = waitOnChildren(.all, from: caller)
-        settle(0.6)
+        clock.advance(by: PaneWait.checkInterval * 2)
         XCTAssertNil(answer.reply, "an idle child with a follow-up just sent answered as finished")
 
         report(.idle, from: child)
         report(.working, from: child)
-        settle(0.6)
+        clock.advance(by: PaneWait.checkInterval * 2)
         XCTAssertNil(answer.reply)
 
         report(.done, from: child)
@@ -242,7 +243,7 @@ final class ControlChildrenWaitTests: WindowTestCase {
         try sendFollowUp("now fix y.swift", to: child, from: caller)
 
         child.delegate?.surface(child, commandDidFinish: TerminalCommandResult(exitCode: 0, duration: 1))
-        settle(0.1)
+        drainMainQueue()
 
         let got = try result(waitOnChildren(.all, from: caller))
         XCTAssertEqual(got.reason, .stopped)
@@ -256,7 +257,7 @@ final class ControlChildrenWaitTests: WindowTestCase {
         try sendFollowUp("now fix y.swift", to: child, from: caller)
 
         child.delegate?.surface(child, programStatusDidChange: nil)
-        settle(0.1)
+        drainMainQueue()
 
         let got = try result(waitOnChildren(.all, from: caller))
         XCTAssertEqual(got.reason, .stopped)
@@ -298,7 +299,7 @@ final class ControlChildrenWaitTests: WindowTestCase {
         let answer = waitOnChildren(.all, from: caller)
 
         _ = request(.paneSend, ControlArgs(pane: .token(caller), text: "from a shell"), from: nil)
-        settle(0.3)
+        clock.advance(by: PaneWait.checkInterval)
         XCTAssertNil(answer.reply, "only a child speaks for a children wait")
 
         _ = request(.paneSend, ControlArgs(pane: .token(caller), text: "done: 2 bugs"), from: try token(of: child))
@@ -352,7 +353,7 @@ final class ControlChildrenWaitTests: WindowTestCase {
         child.scrollback = ["$ npm test", "FAIL x.test.ts"]
         child.delegate?.surface(child, commandDidFinish: TerminalCommandResult(exitCode: 3, duration: 1))
         child.delegate?.surfaceDidExit(child, code: 0)
-        settle(0.1)
+        drainMainQueue()
 
         let got = try result(request(.paneWait, ControlArgs(pane: .token(token)), from: caller))
 
@@ -376,7 +377,7 @@ final class ControlChildrenWaitTests: WindowTestCase {
             tokens.append(try token(of: child))
             child.delegate?.surface(child, commandDidFinish: TerminalCommandResult(exitCode: code, duration: 1))
             child.delegate?.surfaceDidExit(child, code: 0)
-            settle(0.1)
+            drainMainQueue()
         }
 
         let got = try result(request(.paneWait, ControlArgs(pane: .name("tests")), from: caller))

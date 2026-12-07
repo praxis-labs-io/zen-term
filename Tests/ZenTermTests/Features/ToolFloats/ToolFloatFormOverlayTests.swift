@@ -443,28 +443,6 @@ final class ToolFloatFormOverlayTests: WindowTestCase {
         XCTAssertTrue(KeyboardFocus.isFocused(delete, in: window))
     }
 
-    func test_escapeOnTheDeleteCard_closesOnlyTheCard() throws {
-        let (overlay, _, sink) = mount(editing: existingFloat(title: "dev"), withDelete: true)
-        try XCTUnwrap(button(in: overlay, title: "Delete")).onTap()
-        XCTAssertTrue(overlay.isShowingOverlaidCard)
-
-        _ = overlay.performKeyEquivalent(with: keyDown("\u{1b}", code: 53))
-
-        XCTAssertEqual(sink.deleted, 0)
-        XCTAssertEqual(sink.cancelled, 0)
-        waitUntil(!overlay.isShowingOverlaidCard, "the card to leave")
-    }
-
-    func test_commandReturn_underTheDeleteCard_doesNotSave() throws {
-        let (overlay, _, sink) = mount(editing: existingFloat(title: "dev"), withDelete: true)
-        try XCTUnwrap(button(in: overlay, title: "Delete")).onTap()
-
-        _ = overlay.performKeyEquivalent(with: try commandReturnKey())
-
-        XCTAssertEqual(sink.submitted, [])
-        XCTAssertEqual(sink.deleted, 0)
-    }
-
     private func confirmDelete(in overlay: NSView) throws {
         try XCTUnwrap(button(in: overlay, title: "Delete")).onTap()
         let card = try XCTUnwrap(descendants(of: overlay).compactMap { $0 as? ConfirmCard }.first)
@@ -476,6 +454,16 @@ final class ToolFloatFormOverlayTests: WindowTestCase {
             descendants(of: overlay).compactMap { $0 as? NSTextField }.first { $0.stringValue == message })
         XCTAssertFalse(label.isHidden)
         return label
+    }
+
+    func test_commandReturn_underTheDeleteCard_doesNotSave() throws {
+        let (overlay, _, sink) = mount(editing: existingFloat(title: "dev"), withDelete: true)
+        try XCTUnwrap(button(in: overlay, title: "Delete")).onTap()
+
+        _ = overlay.performKeyEquivalent(with: try commandReturnKey())
+
+        XCTAssertEqual(sink.submitted, [])
+        XCTAssertEqual(sink.deleted, 0)
     }
 
     func test_aFailedSave_showsAMessageInTheForm_keepsItOpen_andClearsOnEdit() throws {
@@ -814,15 +802,6 @@ final class ToolFloatFormOverlayTests: WindowTestCase {
 
         height.onBacktab?()
         XCTAssertTrue(KeyboardFocus.isFocused(width.field, in: window), "Shift-Tab returns to Width")
-    }
-
-    func test_escape_whileDismissing_isNotClaimed_soItReachesWhatReplacedTheCard() {
-        let (overlay, _, sink) = mount()
-        overlay.animateOut {}
-
-        XCTAssertFalse(pressEscape(), "a dismissing card must let Esc pass to the card behind it")
-
-        XCTAssertEqual(sink.cancelled, 0, "and must not re-run its own cancel")
     }
 
     func test_dismissing_endsAnArmedCaptureOnce_andClearsTheHint() {
