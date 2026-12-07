@@ -142,33 +142,7 @@ extension KeyInterceptor.ReservedChord {
         }
     }
 
-    var isEditableInSettings: Bool {
-        switch self {
-        case .increaseFontSize, .decreaseFontSize, .resetFontSize: return false
-        case .toggleToolFloat(let id): return ToolFloat.isBuiltIn(id)
-        case .reloadConfig: return false
-        case .checkForUpdates, .reportIssue: return false
-        case .selectAll: return false
-        case .splitVertical, .splitHorizontal, .closePane, .closeTab, .closeWindow, .toggleZoom,
-            .toggleScrollMode, .scrollToTop, .scrollToBottom, .scrollPageUp, .scrollPageDown,
-            .scrollToSelection, .jumpToPreviousPrompt, .jumpToNextPrompt,
-            .toggleSearch, .searchSelection, .findNext, .findPrevious,
-            .clearScreen, .pasteSelection, .writeScreenFile,
-            .copyScreenFilePath, .openScreenFile,
-            .navLeft, .navRight, .navUp, .navDown, .prevPane, .nextPane,
-            .resizeLeft, .resizeRight, .resizeUp, .resizeDown,
-            .newTab, .newWindow, .prevTab, .nextTab, .selectTab,
-            .moveTabLeft, .moveTabRight, .renameTab,
-            .fillScreen, .toggleSidebar, .focusSidebar, .peekSidebar, .toggleBottomDrawer, .toggleRightDrawer,
-            .toggleRepoPicker, .newWorkspace, .createWorktree, .removeWorktree, .toggleCommandPalette, .newTool,
-            .openSettings,
-            .dismissToast, .dismissAllToasts,
-            .selectWorkspace, .prevWorkspace, .nextWorkspace, .closeWorkspace, .renameWorkspace,
-            .nextWaitingAgent, .toggleAgentPicker, .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish,
-            .keepAwakeForOneHour, .keepAwakeWithDisplay:
-            return true
-        }
-    }
+    var isEditableInSettings: Bool { surfaces.contains(.settings) }
 
     init?(token: String) {
         switch token {
@@ -262,32 +236,6 @@ extension KeyInterceptor.ReservedChord {
                 return nil
             }
         }
-    }
-
-    static var everyAction: [KeyInterceptor.ReservedChord] {
-        let fixed: [KeyInterceptor.ReservedChord] = [
-            .splitHorizontal, .splitVertical, .closePane,
-            .navLeft, .navRight, .navUp, .navDown, .prevPane, .nextPane,
-            .resizeLeft, .resizeRight, .resizeUp, .resizeDown,
-            .newTab, .newWindow, .closeTab, .closeWindow, .prevTab, .nextTab,
-            .moveTabLeft, .moveTabRight, .renameTab,
-            .toggleSidebar, .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .fillScreen, .focusSidebar,
-            .peekSidebar,
-            .toggleScrollMode, .toggleSearch,
-            .scrollToTop, .scrollToBottom, .scrollPageUp, .scrollPageDown,
-            .jumpToPreviousPrompt, .jumpToNextPrompt, .scrollToSelection, .searchSelection, .findNext, .findPrevious,
-            .clearScreen, .pasteSelection, .dismissToast, .dismissAllToasts, .selectAll,
-            .writeScreenFile, .copyScreenFilePath, .openScreenFile,
-            .toggleRepoPicker, .toggleCommandPalette, .createWorktree, .removeWorktree,
-            .openSettings, .reloadConfig, .increaseFontSize, .decreaseFontSize, .resetFontSize,
-            .checkForUpdates, .reportIssue, .newTool,
-            .newWorkspace, .prevWorkspace, .nextWorkspace, .closeWorkspace, .renameWorkspace, .nextWaitingAgent,
-            .toggleAgentPicker, .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour,
-            .keepAwakeWithDisplay,
-        ]
-        let numbered: [KeyInterceptor.ReservedChord] =
-            (1...9).map { .selectTab($0) } + (1...9).map { .selectWorkspace($0) }
-        return fixed + numbered + ToolFloatCatalog.all.map { .toggleToolFloat($0.id) }
     }
 }
 

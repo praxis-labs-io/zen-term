@@ -7,33 +7,9 @@ final class SettingsKeybindGroupsTests: XCTestCase {
         Set(SettingsKeybindsSection.groups.flatMap(\.1).map(\.actionToken))
     }
 
-    static let everyAction: [KeyInterceptor.ReservedChord] =
-        [
-            .splitHorizontal, .splitVertical, .closePane, .closeTab, .closeWindow, .toggleZoom,
-            .toggleScrollMode, .scrollToTop, .scrollToBottom, .scrollPageUp, .scrollPageDown,
-            .jumpToPreviousPrompt, .jumpToNextPrompt, .scrollToSelection,
-            .toggleSearch, .searchSelection, .findNext, .findPrevious,
-            .clearScreen, .selectAll, .pasteSelection, .writeScreenFile,
-            .copyScreenFilePath, .openScreenFile,
-            .navLeft, .navDown, .navUp, .navRight,
-            .prevPane, .nextPane,
-            .resizeLeft, .resizeDown, .resizeUp, .resizeRight,
-            .newTab, .newWindow, .prevTab, .nextTab, .moveTabLeft, .moveTabRight, .renameTab,
-            .fillScreen, .toggleSidebar, .focusSidebar, .peekSidebar, .toggleBottomDrawer, .toggleRightDrawer,
-            .toggleRepoPicker, .newWorkspace, .createWorktree, .removeWorktree, .toggleCommandPalette,
-            .openSettings,
-            .increaseFontSize, .decreaseFontSize, .resetFontSize,
-            .reloadConfig, .checkForUpdates, .reportIssue, .newTool,
-            .dismissToast, .dismissAllToasts,
-            .toggleToolFloat(ToolFloat.scratch.id), .toggleToolFloat("btop"),
-            .prevWorkspace, .nextWorkspace, .renameWorkspace, .closeWorkspace,
-            .nextWaitingAgent, .toggleAgentPicker,
-            .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour, .keepAwakeWithDisplay,
-        ] + (1...9).map { .selectTab($0) } + (1...9).map { .selectWorkspace($0) }
-
     func test_everyEditableActionHasARow() {
         let editable = Set(
-            Self.everyAction.filter(\.isEditableInSettings).map(\.actionToken))
+            KeyInterceptor.ReservedChord.everyAction.filter(\.isEditableInSettings).map(\.actionToken))
 
         XCTAssertEqual(
             editable.subtracting(listed), [],
