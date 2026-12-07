@@ -15,14 +15,14 @@ final class ControlServer {
     private static let hangupCheck: TimeInterval = 0.5
 
     private let respond: ControlRespond
-    private let idleTimeout: time_t
+    private let idleTimeout: TimeInterval
     private let answerTimeout: TimeInterval
     private let connections = DispatchQueue(
         label: "com.zenterm.control-connections", qos: .userInitiated, attributes: .concurrent)
     private var listener: SocketListener?
 
     init(
-        placement: SocketListener.Placement = .standard, idleTimeout: time_t = 30,
+        placement: SocketListener.Placement = .standard, idleTimeout: TimeInterval = 30,
         answerTimeout: TimeInterval = ControlServer.answerTimeout,
         respond: @escaping ControlRespond
     ) {
@@ -41,9 +41,8 @@ final class ControlServer {
     func stop() { listener?.stop() }
 
     private func acceptOne(_ conn: Int32) {
-        var timeout = timeval(tv_sec: idleTimeout, tv_usec: 0)
-        setsockopt(conn, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-        setsockopt(conn, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+        UnixSocket.setTimeout(SO_RCVTIMEO, to: idleTimeout, on: conn)
+        UnixSocket.setTimeout(SO_SNDTIMEO, to: idleTimeout, on: conn)
         connections.async { [weak self] in
             guard let self else {
                 close(conn)

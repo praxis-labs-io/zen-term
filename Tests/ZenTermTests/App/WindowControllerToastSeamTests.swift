@@ -47,13 +47,6 @@ final class WindowControllerToastSeamTests: WindowTestCase {
         try String(contentsOf: tempRoot.appendingPathComponent("config"), encoding: .utf8)
     }
 
-    private func settle(_ seconds: TimeInterval) {
-        let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline {
-            RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.02))
-        }
-    }
-
     private func button(_ title: String, on toast: ToastView) throws -> AppButton {
         try XCTUnwrap(descendants(of: toast).compactMap { $0 as? AppButton }.first { $0.title == title })
     }
@@ -153,9 +146,8 @@ final class WindowControllerToastSeamTests: WindowTestCase {
         drainMainQueue()
         XCTAssertEqual(toastViews(in: controller).count, 1, "it still appears")
 
-        settle(1.5)
+        waitUntil(toastViews(in: controller).isEmpty, "the card to clear itself", timeout: 5)
 
-        XCTAssertTrue(toastViews(in: controller).isEmpty, "and then clears itself")
         XCTAssertEqual(
             controller.attentionStateForTesting(tabIndex: 0), .waiting,
             "but the tab keeps its number colored: the agent is still waiting")
@@ -169,11 +161,9 @@ final class WindowControllerToastSeamTests: WindowTestCase {
         drainMainQueue()
         XCTAssertNotNil(controller.waitingToastForTesting(tabIndex: 0), "the handle is taken first")
 
-        settle(1.5)
-
-        XCTAssertNil(
-            controller.waitingToastForTesting(tabIndex: 0),
-            "the handle goes with the card, rather than pointing at a view that left the stack")
+        waitUntil(
+            controller.waitingToastForTesting(tabIndex: 0) == nil,
+            "the handle to go with the card, rather than point at a view that left the stack", timeout: 5)
     }
 
     // Reduce Motion is pinned off: with it on, the outgoing card's `onDismissed` runs before the replacement lands and the check goes untested.
@@ -204,10 +194,14 @@ final class WindowControllerToastSeamTests: WindowTestCase {
         controller.newTabForTesting()
         controller.notifyAgentForTesting(tabIndex: 0, message: "needs your input")
         drainMainQueue()
+        let waiting = try XCTUnwrap(controller.waitingToastForTesting(tabIndex: 0))
+        controller.showToast(ToastContent(variant: .info, title: "Later", message: "armed after the card"))
+        let later = try XCTUnwrap(toastViews(in: controller).first { $0 !== waiting })
 
-        settle(1.5)
+        waitUntil(later.isDismissing, "a notice armed after the card to time out", timeout: 5)
 
-        XCTAssertEqual(toastViews(in: controller).count, 1, "no timer was armed")
+        XCTAssertFalse(waiting.isDismissing, "no timer was armed")
+        XCTAssertTrue(controller.waitingToastForTesting(tabIndex: 0) === waiting)
     }
 
     func test_waitingToast_byDefault_presentsNoNotice() throws {
@@ -448,7 +442,7 @@ final class WindowControllerToastSeamTests: WindowTestCase {
 
         try button("Accept", on: toastViews(in: controller)[0]).onTap()
 
-        settle(1.0)
+        landings.land()
         XCTAssertEqual(toastViews(in: controller).count, 1, "the card stays, so it can be retried")
     }
 

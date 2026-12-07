@@ -99,8 +99,10 @@ final class ClaudeSetupOfferTests: WindowTestCase {
         view.subviews + view.subviews.flatMap { descendants(of: $0) }
     }
 
-    private func settle() {
-        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+    private func waitForTheSetupCheck() {
+        var checked = false
+        DispatchQueue.main.async { ClaudeCodeSetup.refresh { _ in checked = true } }
+        waitUntil(checked, "a setup check queued after the one Claude starting asked for")
     }
 
     private func press(_ title: String, on toast: ToastView) throws {
@@ -131,7 +133,7 @@ final class ClaudeSetupOfferTests: WindowTestCase {
         let c = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
 
         try start("codex", in: c)
-        settle()
+        waitForTheSetupCheck()
 
         XCTAssertNil(offerToast(in: c))
     }
@@ -146,7 +148,7 @@ final class ClaudeSetupOfferTests: WindowTestCase {
 
         let second = makeWindow(offer: offer)
         try start("claude", in: second)
-        settle()
+        waitForTheSetupCheck()
 
         XCTAssertNil(offerToast(in: second))
     }
@@ -176,7 +178,7 @@ final class ClaudeSetupOfferTests: WindowTestCase {
 
         let later = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
         try start("claude", in: later)
-        settle()
+        waitForTheSetupCheck()
 
         XCTAssertNil(offerToast(in: later))
         XCTAssertTrue(defaults.bool(forKey: ClaudeSetupOffer.declinedKey))
@@ -187,7 +189,7 @@ final class ClaudeSetupOfferTests: WindowTestCase {
         let c = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
 
         try start("claude", in: c)
-        settle()
+        waitForTheSetupCheck()
 
         XCTAssertNil(offerToast(in: c))
     }
@@ -245,7 +247,7 @@ final class ClaudeSetupOfferTests: WindowTestCase {
         let c = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
 
         try start("claude", in: c)
-        settle()
+        waitForTheSetupCheck()
 
         XCTAssertNil(toast(titled: Self.updateTitle, in: c))
         XCTAssertEqual(try installedSkill(), edited)
@@ -272,7 +274,7 @@ final class ClaudeSetupOfferTests: WindowTestCase {
         let c = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
 
         try start("claude", in: c)
-        settle()
+        waitForTheSetupCheck()
 
         XCTAssertNil(toast(titled: Self.updateTitle, in: c))
         XCTAssertNil(toast(titled: Self.updatedTitle, in: c))
@@ -288,7 +290,7 @@ final class ClaudeSetupOfferTests: WindowTestCase {
 
         let later = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
         try start("claude", in: later)
-        settle()
+        waitForTheSetupCheck()
         XCTAssertNil(toast(titled: Self.updateTitle, in: later))
         XCTAssertEqual(try installedSkill(), edited)
 

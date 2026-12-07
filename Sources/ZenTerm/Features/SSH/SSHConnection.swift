@@ -349,11 +349,16 @@ extension SSHConnection.Watchers {
     private static let checkTimeout: TimeInterval = 5
 
     nonisolated static func master(of host: SSHHostID, at path: URL) -> pid_t? {
-        guard FileManager.default.fileExists(atPath: path.path),
-            case .success(let output) = Subprocess.run(
-                URL(fileURLWithPath: SSHLaunch.executable),
-                SSHLaunch.checkArguments(host: host, controlPath: path), timeout: checkTimeout)
-        else { return nil }
+        guard FileManager.default.fileExists(atPath: path.path) else { return nil }
+        let check = Subprocess.run(
+            URL(fileURLWithPath: SSHLaunch.executable), SSHLaunch.checkArguments(host: host, controlPath: path),
+            timeout: checkTimeout)
+        return master(at: path, checked: check)
+    }
+
+    // A check that failed or timed out says nothing about the socket, so only a refusal removes it.
+    nonisolated static func master(at path: URL, checked check: Result<Subprocess.Output, any Error>) -> pid_t? {
+        guard case .success(let output) = check else { return nil }
         if let pid = SSHLaunch.masterPID(in: output.stderr + "\n" + output.stdout) { return pid }
         guard output.stderr.contains("Connection refused") else { return nil }
         Log.info("ssh: removing a control socket no master answers on", category: .workspace)

@@ -3,15 +3,10 @@
 {"file":"Tests/TerminalKitTests/GhosttyStaleExitTests.swift","text":"            Thread.sleep(forTimeInterval: 0.3)","character":13},
 {"file":"Tests/TerminalKitTests/OrphanWatcherTests.swift","text":"            Thread.sleep(forTimeInterval: 0.02)","character":13},
 {"file":"Tests/TerminalKitTests/OrphanWatcherTests.swift","text":"            if parsed == nil { Thread.sleep(forTimeInterval: 0.02) }","character":32},
-{"file":"Tests/TerminalKitTests/OrphanWatcherTests.swift","text":"        Thread.sleep(forTimeInterval: 2.0)","character":9},
-{"file":"Tests/TerminalKitTests/OrphanWatcherTests.swift","text":"        Thread.sleep(forTimeInterval: 2.0)","character":9},
 {"file":"Tests/TerminalKitTests/OrphanWatcherTests.swift","text":"        while isAlive(session.leader) { Thread.sleep(forTimeInterval: 0.01) }","character":41},
 {"file":"Tests/TerminalKitTests/ShellSessionTests.swift","text":"                Thread.sleep(forTimeInterval: 0.05)","character":17},
 {"file":"Tests/TerminalKitTests/ShellSessionTests.swift","text":"        Thread.sleep(forTimeInterval: 0.3)","character":9},
-{"file":"Tests/TerminalKitTests/ShellSessionTests.swift","text":"        Thread.sleep(forTimeInterval: 0.5)","character":9},
 {"file":"Tests/TerminalKitTests/ShellSessionTests.swift","text":"        Thread.sleep(forTimeInterval: 1.0)","character":9},
 {"file":"Tests/TerminalKitTests/ShellSessionTests.swift","text":"        Thread.sleep(forTimeInterval: 1.0)","character":9},
-{"file":"Tests/TerminalKitTests/SurfaceTeardownLeakTests.swift","text":"        Thread.sleep(forTimeInterval: 0.06)","character":9},
-{"file":"Tests/ZenTermTests/Core/Control/ControlServerTests.swift","text":"            Thread.sleep(forTimeInterval: 2.5)","character":13},
-{"file":"Tests/zenTests/ControlClientTests.swift","text":"            Thread.sleep(forTimeInterval: 3)","character":13}
+{"file":"Tests/TerminalKitTests/SurfaceTeardownLeakTests.swift","text":"        Thread.sleep(forTimeInterval: 0.06)","character":9}
 ]
