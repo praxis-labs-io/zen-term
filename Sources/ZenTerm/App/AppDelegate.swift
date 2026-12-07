@@ -41,6 +41,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private weak var freshLaunchWindow: WindowController?
     private var freshLaunchFrame = NSRect.zero
     private var isQuitting = false
+    private var endsProgramsAtQuit = false
+    // Quit and End Programs confirms in a window, so with none open it asks in the first one that opens.
+    private var asksToEndProgramsOnOpen = false
     private var isRestoringLayout = false
     // Finished on the last window's close: quit and a reopen wait for its write.
     private var lastWindowRecorder: LayoutRecorder?
@@ -636,6 +639,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.mountAndStart()
         wc.window.makeKeyAndOrderFront(nil)
         if endsWindowless { configApplier.resurfaceConfigNotices() }
+        if asksToEndProgramsOnOpen {
+            asksToEndProgramsOnOpen = false
+            DispatchQueue.main.async { self.quitAndEndPrograms(nil) }
+        }
     }
 
     /// No `windows.first` fallback: the Edit items stay enabled, so ⌘V would paste into a minimised shell.
@@ -732,6 +739,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // The layout is captured while the window still holds its panes, and the panes detach before the teardown.
     private func keepWork(ofClosing wc: WindowController) {
         guard let server = serverKeepingWork(closing: wc) else { return }
+        LastWindowNotice.shared.closed(
+            keepingPrograms: wc.allTerminalSurfaces.contains { $0.isBusy && server.serves($0) })
         layoutRecorder?.finish(within: Self.quitLayoutBudget) {}
         lastWindowRecorder = layoutRecorder
         layoutRecorder = nil
@@ -798,11 +807,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             timeout: ShellSessionReaper.quitSweepBudget, completion: completion)
     }
 
+    @objc func quitAndEndPrograms(_ sender: Any?) {
+        guard let key = controlTarget() else {
+            asksToEndProgramsOnOpen = true
+            return reopenWindows()
+        }
+        key.window.makeKeyAndOrderFront(nil)
+        key.presentConfirm(CloseWarning.quitEndingPrograms) { [weak self] in
+            self?.endsProgramsAtQuit = true
+            NSApp.terminate(nil)
+        }
+    }
+
+    // A served program outlives the teardown's detach, so each one is ended through the server before the reply.
+    private func quitEndingPrograms(keptBy server: TerminalServer?) -> NSApplication.TerminateReply {
+        let shown = windows.flatMap(\.allTerminalSurfaces).compactMap { server?.address(of: $0) }
+        let endsEveryTerminal = ownsServerTerminals && flavorInstances?.isOnlyInstance ?? true
+        tearDownAllWindows {
+            Task {
+                if let server {
+                    let live = endsEveryTerminal ? try? await server.liveTerminals().map(\.address) : nil
+                    await server.end(live ?? shown, within: Self.endProgramsBudget)
+                }
+                self.worktreeRemovals.whenIdle { self.replyToQuit(mayEndSession: server == nil) }
+            }
+        }
+        return .terminateLater
+    }
+
+    // zen-server gives a killed program 6 seconds to end.
+    private static let endProgramsBudget: TimeInterval = 10
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let kept = WorktreeServerSessions.serverKeptByQuit(
             terminalServer, build: ServerIdentity.build, bundleURL: Bundle.main.bundleURL,
             session: ServerIdentity.session(flavor: SocketFlavor.current),
             isOnlyInstance: flavorInstances?.isOnlyInstance ?? false)
+        if endsProgramsAtQuit { return quitEndingPrograms(keptBy: kept) }
         guard let key = controlTarget() else {
             let written = finishLayout()
             worktreeRemovals.whenIdle {
@@ -827,9 +868,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 tabCount: tabCount, windowCount: windows.count, naming: windows.count == 1 ? quitNames(in: key) : [])
             : CloseWarning.quitKeepingServerPanes
         key.window.makeKeyAndOrderFront(nil)
-        key.presentQuitConfirm(
+        key.presentConfirm(
             prompt,
-            onQuit: { [weak self] in
+            onConfirm: { [weak self] in
                 guard let self else {
                     NSApp.reply(toApplicationShouldTerminate: true)
                     return

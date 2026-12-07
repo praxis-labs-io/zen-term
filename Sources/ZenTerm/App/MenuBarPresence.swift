@@ -57,6 +57,9 @@ final class MenuBarPresence: NSObject {
         open.target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit ZenTerm", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(
+            withTitle: "Quit and End Programs", action: #selector(AppDelegate.quitAndEndPrograms(_:)), keyEquivalent: ""
+        )
         return menu
     }
 

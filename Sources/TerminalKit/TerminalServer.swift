@@ -624,6 +624,30 @@ public final class TerminalServer {
         }
     }
 
+    /// Ends the programs of the terminals at `addresses` for good, kept ones included, also after `detachAll`. Returns
+    /// once the server answered for each, or after `timeout`, when some may still run.
+    public func end(_ addresses: [String], within timeout: TimeInterval) async {
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            var isDone = false
+            func finish() {
+                guard !isDone else { return }
+                isDone = true
+                done.resume()
+            }
+            Task {
+                _ = try? await connection.connect()
+                await withTaskGroup(of: Void.self) { group in
+                    for address in addresses { group.addTask { _ = await self.kill(address) } }
+                }
+                finish()
+            }
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                finish()
+            }
+        }
+    }
+
     // False when the server never answered, so the program may still run.
     private func kill(_ address: String) async -> Bool {
         var delays = Self.killRetryDelays[...]

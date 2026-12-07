@@ -1355,11 +1355,17 @@ terminals, never the protocol.
   is open. Closing the last window does the same for that window once the layout is being
   recorded: `AppDelegate` writes the layout with the window still in it, stops recording, and
   calls `TerminalServer.detach` on the window's surfaces before its teardown. A detached link
-  never ends its terminal, even from an attach still in flight. That close asks only while a
-  surface the server does not serve is open. Closing any other window ends its terminals. A
-  server shell is not the app's child, so `ShellSessionLedger` never records it.
+  never ends its terminal, even from an attach still in flight. That close asks while a
+  surface the server does not serve is open, and once ever (`LastWindowNotice`) when a served
+  program is busy, to say ZenTerm stays in the menu bar. Closing any other window ends its
+  terminals. A server shell is not the app's child, so `ShellSessionLedger` never records it.
+- **Quit and End Programs kills every terminal, then quits.** It confirms in a window, opening
+  the last layout first when none is open. Quit then detaches as usual and ends each live terminal
+  of the session through `TerminalServer.end(_:within:)`, or only the ones its windows show while
+  another instance of the flavor runs. It kills rather than stopping the server, because a kept
+  terminal the server stops restarts at its next start. The next launch closes the killed panes.
 - **The app outlives its last window.** With no window open, `MenuBarPresence` shows a status
-  item with Open ZenTerm and Quit ZenTerm and sets the activation policy to `.accessory`, so the
+  item with Open ZenTerm, Quit ZenTerm and Quit and End Programs and sets the activation policy to `.accessory`, so the
   Dock icon goes; a window opening removes the item and sets `.regular`. The control and nav
   sockets keep answering, so `zen` and agent hooks reach the app. The status item, a relaunch
   from Finder, a notification and the `new_window` action reopen the last layout through the
