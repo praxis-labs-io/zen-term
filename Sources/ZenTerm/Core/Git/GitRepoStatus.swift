@@ -118,7 +118,7 @@ enum GitRepoStatus {
     }
 
     /// `--no-optional-locks` so a probe never takes the index lock from the user's own git.
-    private static func churnNow(for dir: URL) -> GitChurn? {
+    nonisolated private static func churnNow(for dir: URL) -> GitChurn? {
         guard GitRepo.repoRoot(for: dir) != nil,
             case .success(let output) = GitCommand.run(
                 ["--no-optional-locks", "status", "--porcelain=v2", "--branch"], in: dir)

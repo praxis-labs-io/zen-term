@@ -17,7 +17,7 @@ enum WorktreeCreation {
         }
     }
 
-    private static func run(
+    nonisolated private static func run(
         _ request: NewWorktreeOverlay.Request, from target: RepoPickerOverlay.CreateTarget,
         onPhase: ((String) -> Void)?
     ) throws -> Created {

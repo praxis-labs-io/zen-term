@@ -1,14 +1,14 @@
 import Foundation
 import PaneKit
 
-enum VimPresence: Equatable {
+nonisolated enum VimPresence: Equatable {
     case off
     case latched
     case held
 }
 
 /// One line of the nvim plugin's protocol; the contract is `docs/nvim-navigator-protocol.md`.
-enum NavCommand: Equatable {
+nonisolated enum NavCommand: Equatable {
     case focus(token: Int, dir: Direction)
     case setVim(token: Int, presence: VimPresence)
 

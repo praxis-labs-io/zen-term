@@ -42,7 +42,7 @@ final class NavSocketServer {
 
     func stop() { listener?.stop() }
 
-    private func acceptOne(_ conn: Int32) {
+    nonisolated private func acceptOne(_ conn: Int32) {
         Self.setRecvTimeout(recvTimeout, on: conn)
         connections.async { [weak self] in
             guard let self else {
@@ -53,11 +53,11 @@ final class NavSocketServer {
         }
     }
 
-    private static func setRecvTimeout(_ seconds: TimeInterval, on fd: Int32) {
+    nonisolated private static func setRecvTimeout(_ seconds: TimeInterval, on fd: Int32) {
         UnixSocket.setTimeout(SO_RCVTIMEO, to: seconds, on: fd)
     }
 
-    private func readConnection(_ fd: Int32) {
+    nonisolated private func readConnection(_ fd: Int32) {
         var heldTokens: Set<Int> = []
         defer {
             close(fd)
@@ -92,7 +92,7 @@ final class NavSocketServer {
     }
 
     @discardableResult
-    private func dispatch(_ lineData: Data) -> NavCommand? {
+    nonisolated private func dispatch(_ lineData: Data) -> NavCommand? {
         guard let line = String(data: lineData, encoding: .utf8),
             let command = NavCommand.decode(line)
         else { return nil }

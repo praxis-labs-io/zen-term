@@ -1,6 +1,6 @@
 import Foundation
 
-struct SystemReport: Equatable {
+nonisolated struct SystemReport: Equatable {
     let appVersion: String
     let build: String?  // nil under `swift run`
     let osVersion: String

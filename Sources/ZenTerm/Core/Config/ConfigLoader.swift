@@ -1,5 +1,6 @@
 import AppLog
 import Foundation
+import Synchronization
 import TerminalKit
 
 enum ConfigLoader {
@@ -110,7 +111,7 @@ enum ConfigLoader {
     private static let loadQueue = DispatchQueue(label: "com.zenterm.config-load", qos: .userInitiated)
 
     /// Separate from the load queue so a hung mount's `stat` cannot block the next load.
-    private static let validationQueue = DispatchQueue(
+    nonisolated private static let validationQueue = DispatchQueue(
         label: "com.zenterm.config-validate", qos: .utility)
 
     nonisolated static func loadWorkspacesBlocking(configRoot: URL) -> [Workspace] {
@@ -126,11 +127,13 @@ enum ConfigLoader {
         }
     }
 
-    private static var warnedPaths: Set<String> = []
+    nonisolated private static let warnedPaths = Mutex<Set<String>>([])
 
-    private static func warnAboutMissingDirectories(_ workspaces: [Workspace]) {
+    nonisolated private static func warnAboutMissingDirectories(_ workspaces: [Workspace]) {
         for workspace in workspaces
-        where warnedPaths.insert(workspace.path.path).inserted && !PathDisplay.isDirectory(workspace.path) {
+        where warnedPaths.withLock({ $0.insert(workspace.path.path).inserted })
+            && !PathDisplay.isDirectory(workspace.path)
+        {
             Log.warning(
                 "ConfigLoader: workspace `\(workspace.title)` path \(workspace.path.path) isn't a directory",
                 category: .workspace)

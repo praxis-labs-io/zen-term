@@ -41,7 +41,7 @@ nonisolated enum SSHSocketSweep {
     }
 }
 
-extension SSHSocketSweep.Effects {
+nonisolated extension SSHSocketSweep.Effects {
     static let live = SSHSocketSweep.Effects(
         isZenTermRunning: { pid in
             SSHConnection.Watchers.executable(of: pid).map { URL(fileURLWithPath: $0).lastPathComponent } == "ZenTerm"

@@ -2100,12 +2100,12 @@ final class WindowController: NSObject, KeyTarget {
                 guard FileManager.default.fileExists(atPath: url.path) else { return nil }
                 return PathDisplay.isDirectory(url) ? entry + "/" : entry
             }
-            let prompt = WorktreeRemovalMessage.prompt(
-                for: worktree, state: WorktreeStore.state(worktree), carried: carried, closes: closes)
+            let state = WorktreeStore.state(worktree)
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.modal?.overlay === picker,
-                    !self.worktreeRemovals.isRemoving(worktree.path)
+                guard let self, self.modal?.overlay === picker, !self.worktreeRemovals.isRemoving(worktree.path)
                 else { return }
+                let prompt = WorktreeRemovalMessage.prompt(
+                    for: worktree, state: state, carried: carried, closes: closes)
                 self.confirmRemoveWorktree(picker, worktree, from: parent, prompt: prompt)
             }
         }
