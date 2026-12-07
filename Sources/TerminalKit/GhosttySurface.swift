@@ -829,13 +829,10 @@ final class GhosttySurface: NSObject, TerminalSurface {
         }
     }
 
-    // The program's text is untrusted, and libghostty does not strip control characters from it.
     private static func displayable(_ cString: UnsafePointer<CChar>?) -> String? {
         guard let cString else { return nil }
-        let text = String(decoding: Data(bytes: cString, count: strlen(cString)), as: UTF8.self)
-        let printable = text.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }
-        let kept = String(String.UnicodeScalarView(printable)).trimmingCharacters(in: .whitespaces)
-        return kept.isEmpty ? nil : kept
+        return TerminalProgramStatus.displayable(
+            String(decoding: Data(bytes: cString, count: strlen(cString)), as: UTF8.self))
     }
 
     private static func progress(_ report: ghostty_action_progress_report_s) -> TerminalProgress? {

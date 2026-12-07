@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let worktreeRemovals = WorktreeRemovalTracker()
     private let paneWaits = PaneWaits()
     private let paneDrafts = PaneDrafts()
+    private let serverAgents = ServerAgents()
     private let windowFrames: WindowFrameMemory
     private let layoutViews: LayoutViewMemory
     private let launchedPaneExits = LaunchedPaneExits()
@@ -23,6 +24,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         didSet {
             terminalServer?.onAddressesChanged = { [weak self] in self?.layoutRecorder?.layoutChanged() }
             terminalServer?.onTerminalsAppeared = { [weak self] in self?.placeAppearedTerminals() }
+            terminalServer?.onProgramStatusesChanged = { [weak self] in
+                guard let self, let server = self.terminalServer else { return }
+                self.serverAgents.update(server.programStatuses)
+            }
         }
     }
     private var flavorInstances: FlavorInstances?
