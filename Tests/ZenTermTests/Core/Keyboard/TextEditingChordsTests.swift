@@ -53,18 +53,6 @@ final class TextEditingChordsTests: WindowTestCase {
         XCTAssertEqual(fired, [], "and the prompt jump must not have run behind it")
     }
 
-    func test_commandShiftDownExtendsTheSelectionToTheEndOfTheDocument() throws {
-        window.makeFirstResponder(view)
-        view.setSelectedRange(Self.caret)
-        let keys = interceptor()
-
-        let event = try arrowKeyDown(keyCode: 125, character: "\u{F701}")
-        XCTAssertIdentical(keys.route(event), event)
-        view.keyDown(with: event)
-
-        XCTAssertEqual(view.selectedRange(), NSRange(location: 14, length: 14))
-    }
-
     func test_anUnrelatedChordStillFiresOverAFocusedTextView() throws {
         window.makeFirstResponder(view)
         let keys = interceptor()

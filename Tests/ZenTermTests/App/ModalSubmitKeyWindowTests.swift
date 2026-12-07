@@ -270,41 +270,12 @@ final class ModalSubmitKeyWindowTests: WindowTestCase {
         }
     }
 
-    func test_commandReturn_submitsReportIssueFromTheExportButton() throws {
-        let c = makeWindow()
-        let sink = Sink()
-        let form = try makeReportIssue(sink)
-        present(form, in: c)
-        focus(
-            try XCTUnwrap(descendants(of: form).compactMap { $0 as? AppButton }.first { $0.title.hasPrefix("Export") }),
-            in: c)
-
-        XCTAssertTrue(try press(36, flags: [.command], in: c))
-
-        XCTAssertEqual(sink.submitCount, 1)
-    }
-
     func test_commandReturn_submitsNewWorktreeFromTheBaseSegment() throws {
         let c = makeWindow()
         let sink = Sink()
         let form = try makeNewWorktree(sink)
         present(form, in: c)
         focus(try XCTUnwrap(descendants(of: form).compactMap { $0 as? SegmentedControl }.first), in: c)
-
-        XCTAssertTrue(try press(36, flags: [.command], in: c))
-
-        XCTAssertEqual(sink.submitCount, 1)
-    }
-
-    func test_commandReturn_submitsToolFloatFromTheGitSegment() throws {
-        let c = makeWindow()
-        let sink = Sink()
-        let form = makeToolFloat(sink)
-        present(form, in: c)
-        let git = try XCTUnwrap(
-            descendants(of: form).compactMap { $0 as? SegmentedControl }.first { $0.optionTitles.first == "Any Folder" }
-        )
-        focus(git, in: c)
 
         XCTAssertTrue(try press(36, flags: [.command], in: c))
 

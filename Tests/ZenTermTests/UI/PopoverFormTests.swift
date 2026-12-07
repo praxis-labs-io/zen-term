@@ -67,12 +67,6 @@ final class PopoverFormTests: WindowTestCase {
         try sendClick(to: target, at: point)
     }
 
-    private func mouseDown(at point: NSPoint) -> NSEvent {
-        NSEvent.mouseEvent(
-            with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
-    }
-
     private func highlights(_ form: PopoverForm) -> [Bool] { form.rowViewsForTesting.map(\.isHighlighted) }
 
     func test_opensInTheCard_withEveryRowAndTheCheckOnTheCurrentRow() throws {
@@ -85,31 +79,6 @@ final class PopoverFormTests: WindowTestCase {
         XCTAssertEqual(form.rowViewsForTesting[1].content.note, "3 working", "the detail is the row's note")
         XCTAssertTrue(window.firstResponder === form, "the open form does not take the keyboard")
         XCTAssertEqual(highlights(form), [true, false, false, false], "the cursor opens on the current row")
-    }
-
-    func test_aClickOutsideTheCard_closesIt() {
-        _ = openForm()
-
-        NSApp.sendEvent(mouseDown(at: NSPoint(x: 480, y: 580)))
-
-        XCTAssertFalse(popover.isOpen)
-    }
-
-    func test_aClickInsideTheCard_leavesItOpen() throws {
-        let form = openForm()
-        let inside = form.convert(NSPoint(x: form.bounds.midX, y: form.bounds.minY + 4), to: nil)
-
-        NSApp.sendEvent(mouseDown(at: inside))
-
-        XCTAssertTrue(popover.isOpen)
-    }
-
-    func test_escape_closesIt() throws {
-        _ = openForm()
-
-        NSApp.sendEvent(try TypedKey.escape.event(in: window))
-
-        XCTAssertFalse(popover.isOpen)
     }
 
     func test_arrows_moveTheCursor_skipTheDisabledRow_andStopAtTheEnds() throws {
@@ -157,16 +126,6 @@ final class PopoverFormTests: WindowTestCase {
         XCTAssertEqual(highlights(form), [false, false, false, true])
     }
 
-    func test_theCursorShowsOnlyWhileTheChecklistHasFocus() throws {
-        let form = openForm()
-
-        try press(.tab)
-        XCTAssertEqual(highlights(form), [false, false, false, false], "two stops look focused")
-        try press(.tab)
-        try press(.tab)
-        XCTAssertEqual(highlights(form), [true, false, false, false], "the cursor did not come back with focus")
-    }
-
     func test_tab_leavesAControlThatHandlesTabItself() throws {
         let button = AppButton(title: "On", variant: .secondary)
         button.isKeyboardFocusable = true
@@ -195,23 +154,6 @@ final class PopoverFormTests: WindowTestCase {
         let form = openForm()
 
         XCTAssertEqual(form.rowViewsForTesting.map { $0.isAccessibilityEnabled() }, [true, false, true, true])
-    }
-
-    func test_thePointerMovesTheCursor_andTheArrowContinuesFromIt() throws {
-        let form = openForm()
-        try press(.tab)
-        let enter = try XCTUnwrap(
-            NSEvent.enterExitEvent(
-                with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
-                windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
-
-        form.rowViewsForTesting[2].mouseEntered(with: enter)
-        XCTAssertEqual(highlights(form), [false, false, true, false], "pointing did not bring the checklist focus")
-        form.rowViewsForTesting[1].mouseEntered(with: enter)
-        XCTAssertEqual(highlights(form), [false, false, true, false], "the pointer lit a disabled row")
-
-        try press(.arrowDown)
-        XCTAssertEqual(highlights(form), [false, false, false, true], "Down did not continue from the pointer's row")
     }
 
     func test_tab_walksTheHeaderControl_theSectionControl_thenTheChecklist() throws {

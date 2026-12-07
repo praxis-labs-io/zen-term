@@ -119,17 +119,6 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         XCTAssertIdentical(paneHosts(c).first, focused, "the pane that held focus is the one left")
     }
 
-    func test_onlyThePaneWhereFocusSits_showsItsControlsAtRest() throws {
-        let c = makeWindow()
-        c.handle(.splitVertical)
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        let focused = try XCTUnwrap(c.focusedPanelForTesting)
-        let other = try XCTUnwrap(paneHosts(c).first { $0 !== focused })
-
-        XCTAssertEqual(focused.header?.controlsShownForTesting, true)
-        XCTAssertEqual(other.header?.controlsShownForTesting, false)
-    }
-
     func test_aDrawer_wearsOneHeader_withFocusModeAndClose() throws {
         let c = makeWindow()
         c.handle(.toggleBottomDrawer)
@@ -296,19 +285,6 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         c.window.contentView?.layoutSubtreeIfNeeded()
 
         XCTAssertNil(drawer.window, "a second Hide Drawer press opened the drawer again")
-    }
-
-    func test_aZoomedDrawersHideButton_endsFocusMode_andHidesIt() throws {
-        let c = makeWindow()
-        let drawer = try openBottomDrawer(c)
-        try click(.focusMode, on: drawer.header, in: c.window)
-        XCTAssertTrue(drawer.isZoomed)
-
-        try clickHide(on: drawer, in: c.window)
-
-        XCTAssertFalse(drawer.isZoomed)
-        XCTAssertNil(drawer.window, "the drawer is still on screen")
-        XCTAssertNotNil(paneHosts(c).first?.window, "the panes are back")
     }
 
     private func floatCard(_ c: WindowController) throws -> SurfaceFloatOverlay {

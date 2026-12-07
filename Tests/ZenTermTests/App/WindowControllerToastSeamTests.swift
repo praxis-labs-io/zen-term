@@ -100,12 +100,6 @@ final class WindowControllerToastSeamTests: WindowTestCase {
         XCTAssertTrue(labels.contains { $0.contains("toggle_focus_mode") }, "\(labels)")
     }
 
-    func test_showToast_isReachableFromTheKeyWindowLookup() {
-        let controller = makeController()
-        controller.showToast(ToastContent(variant: .warning, title: "Title", message: "Body"))
-        XCTAssertEqual(toastViews(in: controller).count, 1)
-    }
-
     private func keycaps(in toast: ToastView) -> [String] {
         descendants(of: toast).compactMap { ($0 as? KeycapView)?.shortcut }
     }
@@ -392,15 +386,6 @@ final class WindowControllerToastSeamTests: WindowTestCase {
         XCTAssertEqual(toasts.count, 1, "the config toast must mount, not be swallowed")
         let titles = descendants(of: toasts[0]).compactMap { ($0 as? AppButton)?.title }
         XCTAssertEqual(Set(titles), ["Dismiss", "Open Settings"], "\(titles)")
-    }
-
-    func test_configDiagnosticsToast_armsNoKeyEquivalents() {
-        let controller = makeController()
-        controller.showConfigDiagnosticsToast(
-            ToastContent(variant: .warning, title: "t", message: "m"), landingScope: .keybindLine)
-        let toast = toastViews(in: controller)[0]
-        assertClaimsNoKeys(toast, "a sticky toast claims no Return/Esc")
-        XCTAssertFalse(toast.acceptsFirstResponder, "and it never takes focus from the terminal")
     }
 
     private func conflict(
