@@ -5089,14 +5089,11 @@ final class WindowController: NSObject {
     func reveal(surfaceWhere matches: (TerminalSurface) -> Bool) -> Bool {
         if let place = pane(where: { matches($0.surface) }) {
             focus(place.pane.surfaceID, in: place.tab)
-        } else if let float = floats.allSurfaces.first(where: matches),
-            let id = floats.idBySurface[ObjectIdentifier(float)]
-        {
-            jumpToAgent(id)
-        } else {
-            return false
+            return true
         }
-        return true
+        let float = floats.allSurfaces.first(where: matches).flatMap { floats.idBySurface[ObjectIdentifier($0)] }
+        float.map(jumpToAgent)
+        return float != nil
     }
 
     private func jumpToAgent(_ surface: SurfaceID) {
