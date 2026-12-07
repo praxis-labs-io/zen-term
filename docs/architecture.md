@@ -1368,23 +1368,26 @@ terminals, never the protocol.
   It kills rather than stopping the server, because a kept terminal the server stops restarts at
   its next start. The next launch closes the killed panes, except a workspace tab's main pane,
   which reruns its command.
-- **The app outlives its last window.** With no window open, `MenuBarPresence` shows a status
-  item and sets the activation policy to `.accessory`, so the Dock icon goes; a window opening
-  removes the item and sets `.regular`. The control and nav sockets keep answering, so `zen` and
+- **The app outlives its last window.** `MenuBarPresence` shows a status item while no window
+  is open, and while one is unless `menu-bar-with-windows` is off. The last window closing sets
+  the activation policy to `.accessory`, so the Dock icon goes; a window opening sets `.regular`.
+  The item goes when the app quits. The control and nav sockets keep answering, so `zen` and
   agent hooks reach the app. The status item, a relaunch
   from Finder, a notification and the `new_window` action reopen the last layout through the
   launch's restore path, after the last window's layout write lands, and record again once it
   finishes. Without a server, or in a second instance of the flavor, they open one fresh window.
-- **The status item's menu reads the server, never a window.** Every per-window agent store
-  goes with the last window, so `MenuBarContents` joins the server's live terminals, by their
-  `zen.workspace`, `zen.tab` and `zen.pane` labels, with the workspaces the last window held as
-  it closed, which name them, and reads each agent's state from `ServerAgents`. Only an agent that
-  reports OSC 7501 has a state there. A turn that ended after the last window closed went unseen,
-  so an idle agent whose turn counter rose since then reads Done. `MenuBarMenu`
+- **The status item's menu reads the server, never a window's agent store.** Every per-window
+  agent store goes with the last window, so `MenuBarContents` joins the server's live terminals,
+  by their `zen.workspace`, `zen.tab` and `zen.pane` labels, with the open windows' workspaces,
+  or the workspaces the last window held as it closed, which name them, and reads each agent's
+  state from `ServerAgents`. Only an agent that reports OSC 7501 has a state there. A turn that
+  ended after the last window closed went unseen, so an idle agent whose turn counter rose since
+  then reads Done; one that ended with a window open showed there, so it does not. `MenuBarMenu`
   reads again when it opens and on each status change, and rebuilds while closed; while open it updates each agent row in place and
   disables one whose terminal ended, so no row moves under the pointer. An agent row lands on its
-  pane by terminal address, as its notification does. A workspace row reopens the layout, then
-  activates the workspace holding its `zen.pane` token.
+  pane by terminal address, as its notification does. A workspace row reopens the layout when no
+  window is open, then activates the workspace holding its `zen.pane` token. Open ZenTerm brings
+  the key or first window forward when one is open.
 - **A pane tells its terminal how it looks.** `ServerTerminalLink` sends the theme's
   background, foreground, cursor and 16 ANSI colors and the cell size as `FACTS` on attach and
   on each change, focus as `FOCUS`, and query replies as `AUTOMATIC_INPUT`, so the server
@@ -1404,8 +1407,8 @@ terminals, never the protocol.
   their one reader, so they outlast the last window's close. Only a program that reports 7501
   is there: Codex and the screen-reading fallbacks need a pane. `ServerAgents.waiting` reads
   a report as the sidebar does, so `error` waits as `blocked` does.
-- **A windowless agent that waits marks the status item and banners.** While any agent in
-  `ServerAgents.waiting` waits, `MenuBarPresence` draws its template mark with a dot cut into
+- **A waiting agent marks the status item, and a windowless one banners.** While any agent in
+  `ServerAgents.waiting` waits, with a window open or not, `MenuBarPresence` draws its template mark with a dot cut into
   the top-left corner, and the resting mark once none waits. `WindowlessAsks` banners an agent
   that starts waiting while no window is open, keyed by its terminal address, and clears the
   banner when the agent stops waiting. A wait that began with a window open had that window's

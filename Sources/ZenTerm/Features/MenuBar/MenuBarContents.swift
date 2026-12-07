@@ -1,7 +1,7 @@
 import Foundation
 import TerminalKit
 
-// What the menu bar menu lists while no window is open: agents by what they need, and the workspaces still running.
+// What the menu bar menu lists: agents by what they need, and the workspaces still running.
 struct MenuBarContents: Equatable {
     enum Group: CaseIterable {
         case waiting, working, done
@@ -25,12 +25,12 @@ struct MenuBarContents: Equatable {
         }
 
         // As the sidebar reads them: a failed agent waits like an asking one, and a turn no one saw end is Done.
-        init?(_ record: TerminalStatusRecord, turnAtClose: UInt64?) {
+        init?(_ record: TerminalStatusRecord, turnSeen: UInt64?) {
             switch record.status?.state {
             case .blocked, .failed: self = .waiting
             case .working: self = .working
             case .done: self = .done
-            case .idle where record.turn > (turnAtClose ?? 0): self = .done
+            case .idle where record.turn > (turnSeen ?? 0): self = .done
             case .idle, nil: return nil
             }
         }

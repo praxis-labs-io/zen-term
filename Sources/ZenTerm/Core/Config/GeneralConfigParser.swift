@@ -113,6 +113,8 @@ enum GeneralConfigParser {
                 }
             case "automatic-update-checks":
                 if let b = parseBool(value, key, &diagnostics) { config.automaticUpdateChecks = b }
+            case "menu-bar-with-windows":
+                if let b = parseBool(value, key, &diagnostics) { config.menuBarWithWindows = b }
             case "debug":
                 if let b = parseBool(value, key, &diagnostics) { config.debug = b }
             case "shell":

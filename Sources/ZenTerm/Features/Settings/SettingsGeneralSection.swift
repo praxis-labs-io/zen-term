@@ -60,6 +60,11 @@ final class SettingsGeneralSection: SettingsFormSection {
                 blurb: "Seconds", range: 0...600,
                 read: { CGFloat($0.keepAwakeGrace) }, integer: true)
         }
+        addGroup("Menu Bar") {
+            self.addToggleRow(
+                key: "menu-bar-with-windows", caption: "Show ZenTerm in the menu bar while a window is open",
+                blurb: "With no window open, it shows there either way", read: { $0.menuBarWithWindows })
+        }
         addGroup("Updates") {
             self.addToggleRow(
                 key: "automatic-update-checks", caption: "Check for updates in the background",

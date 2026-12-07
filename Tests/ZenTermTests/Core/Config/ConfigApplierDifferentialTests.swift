@@ -28,6 +28,7 @@ final class ConfigApplierDifferentialTests: XCTestCase {
         var shadowKeymap: [Chord: KeyInterceptor.ReservedChord]
         var motion: GeneralConfig.ReduceMotion
         var autoChecks: Bool
+        var menuBarWithWindows: Bool
         var announced: [ToastContent] = []
         var showing: ToastContent?
         var conflicts: [KeybindConflict] = []
@@ -40,6 +41,7 @@ final class ConfigApplierDifferentialTests: XCTestCase {
             shadowKeymap = old.keymap
             motion = old.reduceMotion
             autoChecks = old.automaticUpdateChecks
+            menuBarWithWindows = old.menuBarWithWindows
         }
 
         var sinks: ConfigApplier.Sinks {
@@ -62,6 +64,7 @@ final class ConfigApplierDifferentialTests: XCTestCase {
                 applyAutoCheckSetting: { [unowned self] in
                     self.autoChecks = GeneralConfig.current.automaticUpdateChecks
                 },
+                applyMenuBarSetting: { [unowned self] in self.menuBarWithWindows = $0 },
                 publishTheme: { [unowned self] in
                     self.published = ThemePublisher.payload(
                         for: Theme.current, themeName: GeneralConfig.current.themeName)
@@ -74,6 +77,7 @@ final class ConfigApplierDifferentialTests: XCTestCase {
         var shadowKeymap: [String]
         var motion: GeneralConfig.ReduceMotion
         var autoChecks: Bool
+        var menuBarWithWindows: Bool
         var announced: [ToastContent]
         var showing: ToastContent?
         var published: ThemePublisher.Payload
@@ -91,6 +95,9 @@ final class ConfigApplierDifferentialTests: XCTestCase {
             if motion != other.motion { diffs.append("motion (\(motion) vs \(other.motion))") }
             if autoChecks != other.autoChecks {
                 diffs.append("autoChecks (\(autoChecks) vs \(other.autoChecks))")
+            }
+            if menuBarWithWindows != other.menuBarWithWindows {
+                diffs.append("menuBarWithWindows (\(menuBarWithWindows) vs \(other.menuBarWithWindows))")
             }
             if announced != other.announced {
                 diffs.append(
@@ -113,7 +120,7 @@ final class ConfigApplierDifferentialTests: XCTestCase {
         AppFingerprint(
             keymap: doubles.keymap.map { "\($0.key.configToken) = \($0.value)" }.sorted(),
             shadowKeymap: doubles.shadowKeymap.map { "\($0.key.configToken) = \($0.value)" }.sorted(),
-            motion: doubles.motion, autoChecks: doubles.autoChecks,
+            motion: doubles.motion, autoChecks: doubles.autoChecks, menuBarWithWindows: doubles.menuBarWithWindows,
             announced: doubles.announced, showing: doubles.showing, published: doubles.published)
     }
 
@@ -170,6 +177,15 @@ final class ConfigApplierDifferentialTests: XCTestCase {
         var new = GeneralConfig.builtIn
         new.automaticUpdateChecks = !GeneralConfig.builtIn.automaticUpdateChecks
         assertGateSkipsNothing(Scenario(name: "auto-update toggle", new: new))
+    }
+
+    func test_menuBarToggle_reachesTheMenuBar() {
+        var new = GeneralConfig.builtIn
+        new.menuBarWithWindows = false
+        let scenario = Scenario(name: "menu bar only with no window", new: new)
+        assertGateSkipsNothing(scenario)
+        let diffed = ConfigChange.between(old: .builtIn, new: new, oldTheme: Theme.current, newTheme: Theme.current)
+        XCTAssertFalse(run(scenario, applying: diffed).menuBarWithWindows)
     }
 
     func test_diagnosticAppearing_leavesTheAppWhereTheUngatedFanOutWould() {
