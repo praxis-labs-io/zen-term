@@ -12,6 +12,7 @@ final class RetiredSessionPersistenceNotice {
     private let show: (ToastContent) -> Bool
     private var toast: ToastContent?
     private var launchWindowsOpen = false
+    private var shownThisLaunch = false
 
     init(defaults: UserDefaults = .standard, show: @escaping (ToastContent) -> Bool) {
         self.defaults = defaults
@@ -36,7 +37,7 @@ final class RetiredSessionPersistenceNotice {
 
     func launchWindowsOpened() {
         launchWindowsOpen = true
-        surface()
+        if !shownThisLaunch { surface() }
     }
 
     func windowHoldingItClosed() {
@@ -45,6 +46,7 @@ final class RetiredSessionPersistenceNotice {
 
     private func surface() {
         guard let toast, show(toast) else { return }
+        shownThisLaunch = true
         defaults.set(true, forKey: Self.shownKey)
     }
 
@@ -55,7 +57,8 @@ final class RetiredSessionPersistenceNotice {
             guard let equals = line.firstIndex(of: "="),
                 line[..<equals].trimmingCharacters(in: .whitespaces) == "session-persistence"
             else { continue }
-            value = line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces).lowercased()
+            let assigned = line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces).lowercased()
+            if assigned == "true" || assigned == "false" { value = assigned }
         }
         return value == "false"
     }

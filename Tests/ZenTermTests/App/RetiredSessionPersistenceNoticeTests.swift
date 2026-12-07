@@ -82,6 +82,25 @@ final class RetiredSessionPersistenceNoticeTests {
         #expect(shown.count == 2)
     }
 
+    @Test func reopeningTheWindowsLaterInTheLaunchDoesNotShowItAgain() {
+        let notice = makeNotice()
+        notice.configRead("session-persistence = false\n")
+        notice.launchWindowsOpened()
+
+        notice.launchWindowsOpened()
+
+        #expect(shown.count == 1)
+    }
+
+    @Test func anInvalidLaterAssignmentKeepsItOff() {
+        let notice = makeNotice()
+        notice.launchWindowsOpened()
+
+        notice.configRead("session-persistence = false\nsession-persistence = maybe\n")
+
+        #expect(shown == [RetiredSessionPersistenceNotice.toast])
+    }
+
     @Test func aConfigThatLeavesItOnOrCommentedOutGetsNone() {
         let notice = makeNotice()
         notice.launchWindowsOpened()
