@@ -60,9 +60,6 @@ struct GeneralConfig: Equatable {
     var shellArgs: [String]
     var tabInheritCWD: Bool
 
-    // Read once at launch: switching it while panes run would split them between two backends.
-    var sessionPersistence = true
-
     var ai: String?
     var agents: [String] = []
     var sshHosts: [SSHHostEntry] = []

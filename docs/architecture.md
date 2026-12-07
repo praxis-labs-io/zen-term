@@ -1278,7 +1278,7 @@ terminals, never the protocol.
   Each instance holds a shared `flock` on its flavor's `FlavorInstances` file, which tells quit
   whether it is the last. `ServerConnection.stopServer` sends `server.stop` over the open
   connection, since the worktree's `hc` is gone too, and the build then removes the state
-  folder. Its quit confirm counts server panes as work, as a build with no server does. The
+  folder. Its quit confirm counts server panes as work, since the quit ends them. The
   installed app and a build whose worktree exists leave their session running on quit.
 - **Every launch ends the sessions of builds whose worktree another tool removed.** A build
   with a session writes its binary's path to `zenterm-build` in that session's state folder.
@@ -1310,9 +1310,8 @@ terminals, never the protocol.
   bundle, so it is only for a terminal on this Mac. `ShellIntegrationParityTests` holds it to
   what a real surface's shell receives.
 - **`TerminalServer` (TerminalKit) is the app's one connection.** `AppDelegate` makes it at
-  launch unless `session-persistence` is off, and never re-reads the key: off, no server
-  object exists and every surface starts directly. The key has no Settings row. Nothing registers a login item: the first `hc` call of a launch starts the session's
-  server when none runs.
+  every launch. Nothing registers a login item: the first `hc` call of a launch starts the
+  session's server when none runs.
 - **A launch restarts a server that is not the bundled one.** `ServerConnection.connect`
   first runs `hc server status` and compares the running core with `ServerEndpoint.executable`:
   its version against `hc --version`, and the file it runs against the bundled file, by device
@@ -1429,9 +1428,8 @@ terminals, never the protocol.
   later changes, and waits at most a second for that write. `TerminalServer.saveDocument`
   writes over the last version it saw; when another writer moved the document on, it
   rereads the version and writes again. A document of another schema, or a damaged one,
-  reads as nil and logs why. With `session-persistence` off nothing reads or writes it.
-- **Launch restores the layout before it records one.** Unless `session-persistence` is off,
-  a second instance of the flavor, which holds no flavor socket path, opens one fresh window
+  reads as nil and logs why.
+- **Launch restores the layout before it records one.** A second instance of the flavor, which holds no flavor socket path, opens one fresh window
   and never reads or writes the document. Otherwise `AppDelegate` opens no window until `TerminalServer.loadDocument` answers, and makes the
   `LayoutRecorder` only after the restore, so its first write never replaces a layout it has
   not read. A load slower than `layoutLoadBudget` opens a fresh window. The late layout closes

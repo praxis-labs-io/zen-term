@@ -26,7 +26,7 @@ not running under ZenTerm).
 > path names the build, not the process, so a shell that outlives its instance
 > (a reattached tmux/screen session) reaches the relaunched app on the same
 > `$ZEN_SOCK`. Its old `$ZEN_PANE` names a pane there only when that pane
-> reattached to the shell (`session-persistence`). Otherwise hand-offs silently
+> reattached to the shell. Otherwise hand-offs silently
 > no-op until nvim is restarted in a fresh pane. ⌘⌥ arrow pane nav always works.
 
 ## Socket

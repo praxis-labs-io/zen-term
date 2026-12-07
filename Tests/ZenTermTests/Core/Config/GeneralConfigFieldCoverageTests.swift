@@ -60,7 +60,6 @@ struct GeneralConfigFieldCoverageTests {
         "ai": (.readAtUse, { $0.ai = "claude" }),
         "agents": (.readAtUse, { $0.agents = ["codex"] }),
         "debug": (.relaunchOnly, { $0.debug.toggle() }),
-        "sessionPersistence": (.relaunchOnly, { $0.sessionPersistence.toggle() }),
     ]
 
     private static let color = TerminalColor(red: 20, green: 30, blue: 40)

@@ -123,16 +123,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainMenu.install()
 
         AppConfig.loadAtLaunch()
-        if GeneralConfig.current.sessionPersistence {
-            terminalServer = ServerIdentity.current()
-            flavorInstances = FlavorInstances.forCurrentFlavor()
-        }
+        terminalServer = ServerIdentity.current()
+        flavorInstances = FlavorInstances.forCurrentFlavor()
         MotionConfig.apply(GeneralConfig.current.reduceMotion)
         hostProbe.start(hosts: GeneralConfig.current.sshHostAliases)
         ConfigLoader.loadWorkspaces { GitRepoStatus.refreshWorktrees($0.map(\.path)) { _, _ in } }
         SSHSocketSweep.start()
-        WorktreeServerSessions.sweepAtLaunch(
-            recording: terminalServer == nil ? nil : ServerIdentity.session(flavor: SocketFlavor.current))
+        WorktreeServerSessions.sweepAtLaunch(recording: ServerIdentity.session(flavor: SocketFlavor.current))
 
         if GeneralConfig.current.debug { Log.isVerbose = true }
         Log.info("ZenTerm launched v\(AppVersion.current)", category: .app)
@@ -184,6 +181,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             choose: { [weak self] target in self?.choose(target) })
         openLaunchWindows()
         configApplier.surfaceConfigNotices()
+        RetiredSessionPersistenceNotice().surface(
+            configURL: ConfigLoader.defaultRoot.appendingPathComponent("config")
+        ) { [weak self] toast in
+            guard let window = self?.keyController() else { return false }
+            window.showToast(toast)
+            return true
+        }
         ThemePublisher.publish()
 
         wireKeys()
