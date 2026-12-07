@@ -1,4 +1,5 @@
 import AppKit
+import ControlProtocol
 import TerminalKit
 import XCTest
 import ZenTermTestSupport
@@ -122,17 +123,47 @@ final class QuitConfirmTests: WindowTestCase {
             "a partial list would hide the other window's running pane")
     }
 
-    func test_quitCopy_countsTabsAndWindowsInEveryCombination() {
-        func message(_ tabs: Int, _ windows: Int) -> String? {
-            guard case .message(let text) = CloseWarning.quit(tabCount: tabs, windowCount: windows, naming: []).body
-            else { return nil }
-            return text
+    func test_tabsAndWorkspacesChangedThroughTheControlSocket_leaveTheQuitConfirmUp() throws {
+        let delegate = AppDelegate()
+        delegate.addWindowForTesting()
+        let c = try XCTUnwrap(delegate.windowsForTesting.first)
+        let first = try XCTUnwrap(c.activeTabIDForTesting)
+        let busy = try XCTUnwrap(c.focusedSurfaceForTesting as? RecordingSurface)
+        busy.isBusy = true
+        XCTAssertEqual(delegate.applicationShouldTerminate(NSApp), .terminateLater)
+        defer { NSApp.reply(toApplicationShouldTerminate: false) }
+        XCTAssertTrue(c.isConfirmOpen, "precondition: a busy pane asks first")
+        let control = delegate.controlResponderForTesting()
+        func send(_ cmd: ControlCommand, _ args: ControlArgs) throws -> Any {
+            var reply: ControlReply?
+            control.respond(to: ControlRequest(id: 1, cmd: cmd, args: args, caller: nil)) { reply = $0 }
+            return try XCTUnwrap(reply, "\(cmd.rawValue) never answered").get()
         }
-        XCTAssertEqual(message(1, 1), "Quitting will close your tab and stop everything running in it.")
-        XCTAssertEqual(message(3, 1), "Quitting will close all 3 tabs and stop everything running in them.")
-        XCTAssertEqual(message(0, 1), "Quitting will close the window and stop everything running in it.")
-        XCTAssertEqual(message(1, 2), "Quitting will close 1 tab in 2 windows and stop everything running in them.")
-        XCTAssertEqual(message(4, 2), "Quitting will close 4 tabs in 2 windows and stop everything running in them.")
-        XCTAssertEqual(message(0, 2), "Quitting will close 2 windows and stop everything running in them.")
+        c.window.firstResponder?.keyDown(with: try TypedKey.tab.event(in: c.window))
+        func confirmHoldsKeyboard() -> Bool {
+            guard let button = c.window.firstResponder as? AppButton, button.title == "Cancel" else { return false }
+            return sequence(first: button, next: \.superview).contains { $0 is ConfirmCard }
+        }
+        XCTAssertTrue(confirmHoldsKeyboard(), "precondition: Tab moves from Quit to Cancel")
+        let firstAddress = ControlAddress.tab(window: c.windowID, tab: first.raw)
+
+        let opened = try XCTUnwrap(try send(.tabNew, ControlArgs(focus: true)) as? TabResult)
+        _ = try send(.tabSelect, ControlArgs(tab: firstAddress))
+        _ = try send(.tabSelect, ControlArgs(tab: opened.tab))
+        _ = try send(.tabClose, ControlArgs(tab: opened.tab, force: true))
+        let lead = try XCTUnwrap(busy.lastConfig?.environment["ZEN_PANE"].flatMap(Int.init))
+        _ = try send(.paneSplit, ControlArgs(pane: .token(lead), dir: .right))
+        _ = try send(.paneFocus, ControlArgs(pane: .token(lead)))
+        let float = try XCTUnwrap(c.openFloatPane(in: first, running: nil, cwd: nil))
+        _ = try send(.paneFocus, ControlArgs(pane: .token(float)))
+        XCTAssertTrue(confirmHoldsKeyboard(), "a pane or float an agent focuses opens behind the confirm")
+        _ = try send(.workspaceNew, ControlArgs(focus: true))
+
+        XCTAssertTrue(c.isConfirmOpen, "nobody answered the quit confirm")
+        XCTAssertTrue(texts(in: c).contains("Quit ZenTerm"))
+        XCTAssertTrue(confirmHoldsKeyboard(), "Cancel keeps the keyboard, so Return still cancels")
+        XCTAssertFalse(busy.terminated, "nothing quit yet")
+        try press(button: "Quit", in: c)
+        XCTAssertTrue(spawned.allSatisfy { $0.terminated }, "Quit still tears every shell down")
     }
 }
