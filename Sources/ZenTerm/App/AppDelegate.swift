@@ -95,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.windowFrames = windowFrames
         self.layoutViews = layoutViews
         super.init()
+        AgentNotifier.shared.onActivate = { [weak self] target in self?.activate(target) }
     }
 
     /// The menu goes up before the config load, which reads `NSApp.mainMenu` for the chords it protects.
@@ -189,7 +190,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keys.start()
 
         AgentNotifier.shared.installDelegate()
-        AgentNotifier.shared.onActivate = { [weak self] target in self?.activate(target) }
         serverAgents.onChange = { [weak self] in self?.serverAgentsChanged() }
 
         // swiftlint:disable:next discarded_notification_center_observer - lives as long as the app
