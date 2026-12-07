@@ -22,7 +22,7 @@ final class IOKitPowerAssertions: PowerAssertions {
         Self.drop(&display)
     }
 
-    deinit { release() }
+    isolated deinit { release() }
 
     private static func create(_ type: String) -> IOPMAssertionID? {
         var id = IOPMAssertionID(0)

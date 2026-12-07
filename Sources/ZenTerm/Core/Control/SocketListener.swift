@@ -28,7 +28,7 @@ final class SocketListener {
     private static var claims: [String: String] = [:]
 
     // Probes a pid-named socket with a connect rather than a pid check, which pid recycling could fool.
-    static func sweepStaleSockets(prefix: String, in directory: String, keeping kept: Set<String> = []) {
+    nonisolated static func sweepStaleSockets(prefix: String, in directory: String, keeping kept: Set<String> = []) {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory) else { return }
         for name in names where name.hasPrefix(prefix) {
             let path = directory + "/" + name
@@ -48,18 +48,18 @@ final class SocketListener {
     }
 
     // Per process, beside the final path: two instances of one flavor never bind the same file.
-    static func bindingPath(prefix: String, beside path: String) -> String {
+    nonisolated static func bindingPath(prefix: String, beside path: String) -> String {
         URL(fileURLWithPath: path).deletingLastPathComponent()
             .appendingPathComponent("\(prefix)\(getpid())\(bindingSuffix)").path
     }
 
-    static func lockPath(for socketPath: String) -> String {
+    nonisolated static func lockPath(for socketPath: String) -> String {
         let suffix = ControlEndpoint.fileNameSuffix
         return (socketPath.hasSuffix(suffix) ? String(socketPath.dropLast(suffix.count)) : socketPath) + lockSuffix
     }
 
     // The flavor's owner holds this for its life and the kernel drops it on a crash, so whoever takes it owns the path.
-    private static func takeFlavorLock(at path: String) -> Int32? {
+    private nonisolated static func takeFlavorLock(at path: String) -> Int32? {
         let fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, socketMode)
         guard fd >= 0 else { return nil }
         var held = stat()
@@ -73,7 +73,7 @@ final class SocketListener {
         return fd
     }
 
-    private static func removeIfUnowned(lockPath: String) {
+    private nonisolated static func removeIfUnowned(lockPath: String) {
         guard let fd = takeFlavorLock(at: lockPath) else { return }
         let stem = String(lockPath.dropLast(lockSuffix.count))
         unlink(stem + ControlEndpoint.fileNameSuffix)
@@ -81,22 +81,22 @@ final class SocketListener {
         close(fd)
     }
 
-    private static func pid(in name: String, prefix: String, suffix: String) -> pid_t? {
+    private nonisolated static func pid(in name: String, prefix: String, suffix: String) -> pid_t? {
         pid_t(name.dropFirst(prefix.count).dropLast(suffix.count))
     }
 
     // A recycled pid only keeps a crashed instance's half-bound file around, never removes a live one's.
-    private static func isGone(_ pid: pid_t) -> Bool {
+    private nonisolated static func isGone(_ pid: pid_t) -> Bool {
         kill(pid, 0) != 0 && errno == ESRCH
     }
 
-    private static func removeIfDead(_ path: String) {
+    private nonisolated static func removeIfDead(_ path: String) {
         guard let probed = FileID(at: path), !hasListener(at: path), FileID(at: path) == probed else { return }
         unlink(path)
     }
 
     // Answers live when the probe cannot run, so the sweep never deletes a file it did not check.
-    private static func hasListener(at path: String) -> Bool {
+    private nonisolated static func hasListener(at path: String) -> Bool {
         do {
             close(try UnixSocket.connect(to: path))
             return true
@@ -107,7 +107,7 @@ final class SocketListener {
         }
     }
 
-    private struct FileID: Equatable {
+    private nonisolated struct FileID: Equatable {
         let device: dev_t
         let inode: ino_t
 
@@ -126,9 +126,9 @@ final class SocketListener {
     }
 
     // The final name only ever exists while something listens on it, so a sibling's sweep never sees it refuse.
-    private static let bindingSuffix = ".bind"
-    private static let lockSuffix = ".lock"
-    private static let socketMode: mode_t = 0o600
+    private nonisolated static let bindingSuffix = ".bind"
+    private nonisolated static let lockSuffix = ".lock"
+    private nonisolated static let socketMode: mode_t = 0o600
     private static let directoryMode = 0o700
 
     private let prefix: String
@@ -136,7 +136,7 @@ final class SocketListener {
     private let name: String
     private let category: LogCategory
     private let ownerUID: uid_t
-    private let accept: (Int32) -> Void
+    private nonisolated let accept: (Int32) -> Void
     private let queue: DispatchQueue
     private var acceptSource: DispatchSourceRead?
     private(set) var path: String?
@@ -268,7 +268,7 @@ final class SocketListener {
         acceptSource = source
     }
 
-    private func acceptOne(listenFD: Int32) {
+    private nonisolated func acceptOne(listenFD: Int32) {
         let conn = Darwin.accept(listenFD, nil, nil)
         guard conn >= 0 else { return }
         var uid: uid_t = 0
@@ -289,5 +289,5 @@ final class SocketListener {
         return "errno \(code): \(String(cString: message))"
     }
 
-    deinit { stop() }
+    isolated deinit { stop() }
 }

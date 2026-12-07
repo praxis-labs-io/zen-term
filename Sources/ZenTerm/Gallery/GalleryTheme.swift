@@ -2,7 +2,6 @@
     import Foundation
 
     // Never broadcasts: that would publish theme.json under the config's theme name with these colors.
-    @MainActor
     final class GalleryTheme {
         private(set) var isOverridden = false
 

@@ -1,10 +1,14 @@
 import AppKit
 
 // Watches the window's left edge, so resting there floats the collapsed sidebar and leaving puts it away.
-@MainActor
 final class SidebarEdgeReveal {
-    static var holdDelay: TimeInterval = 0.28
-    static var exitGrace: TimeInterval = 0.12
+    struct Timing {
+        var holdDelay: TimeInterval = 0.28
+        var exitGrace: TimeInterval = 0.12
+    }
+
+    private let timing: Timing
+    private let clock: MainClock
     // A pointer aimed at the window edge comes to rest about 5pt in, so a thinner band never gets held.
     private static let restingWidth: CGFloat = 8
     // The pointer crosses the gutter on its way to the card, and an exit there would put it away mid-journey.
@@ -12,8 +16,8 @@ final class SidebarEdgeReveal {
 
     private let strip = EdgeStrip()
     private var stripWidth: NSLayoutConstraint?
-    private var hold: DispatchWorkItem?
-    private var grace: DispatchWorkItem?
+    private var hold: MainClock.Cancel?
+    private var grace: MainClock.Cancel?
     private var clickMonitor: Any?
     private var isPastTheWindowEdge = false
     private(set) var isRevealed = false
@@ -25,7 +29,9 @@ final class SidebarEdgeReveal {
     var cardFrameInWindow: () -> NSRect? = { nil }
     var clickOutsideBelongsToTheCard: () -> Bool = { false }
 
-    init() {
+    init(timing: Timing = Timing(), clock: MainClock) {
+        self.timing = timing
+        self.clock = clock
         strip.onEnter = { [weak self] in self?.pointerEntered() }
         strip.onMove = { [weak self] in self?.pointerMoved() }
         strip.onExit = { [weak self] offTheEdge in self?.pointerLeft(offTheEdge: offTheEdge) }
@@ -80,7 +86,7 @@ final class SidebarEdgeReveal {
             return
         }
         guard !isPinned() else {
-            grace?.cancel()
+            grace?()
             grace = nil
             return
         }
@@ -89,18 +95,16 @@ final class SidebarEdgeReveal {
 
     private func pointerEntered() {
         isPastTheWindowEdge = false
-        grace?.cancel()
+        grace?()
         grace = nil
         guard !isRevealed, !isSuppressed() else { return }
-        hold?.cancel()
-        let work = DispatchWorkItem { [weak self] in
+        hold?()
+        hold = clock.schedule(after: timing.holdDelay) { [weak self] in
             guard let self else { return }
-            self.hold = nil
-            guard !self.isRevealed, !self.isSuppressed(), self.pointerIsWithinReach else { return }
-            self.onReveal()
+            hold = nil
+            guard !isRevealed, !isSuppressed(), pointerIsWithinReach else { return }
+            onReveal()
         }
-        hold = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.holdDelay, execute: work)
     }
 
     // Overshooting the window's own edge is reaching for the card, not leaving it: the hold and the card both stand.
@@ -113,7 +117,7 @@ final class SidebarEdgeReveal {
     private func pointerLeft(offTheEdge: Bool) {
         isPastTheWindowEdge = offTheEdge
         guard !offTheEdge else { return }
-        hold?.cancel()
+        hold?()
         hold = nil
         guard isRevealed else { return }
         scheduleHide()
@@ -124,13 +128,13 @@ final class SidebarEdgeReveal {
     }
 
     private func scheduleHide() {
-        grace?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            guard let self, self.isRevealed, !self.isPinned(), !self.pointerIsWithinReach else { return }
-            self.onHide()
+        grace?()
+        grace = clock.schedule(after: timing.exitGrace) { [weak self] in
+            guard let self else { return }
+            grace = nil
+            guard isRevealed, !isPinned(), !pointerIsWithinReach else { return }
+            onHide()
         }
-        grace = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.exitGrace, execute: work)
     }
 
     private func addClickMonitor() {
@@ -160,9 +164,9 @@ final class SidebarEdgeReveal {
     }
 
     private func cancelTimers() {
-        hold?.cancel()
+        hold?()
         hold = nil
-        grace?.cancel()
+        grace?()
         grace = nil
     }
 

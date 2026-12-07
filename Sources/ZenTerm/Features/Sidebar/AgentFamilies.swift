@@ -34,7 +34,7 @@ enum AgentFamilies {
             return [member] + (children[member.item.id] ?? []).flatMap { subtree($0, level: level + 1) }
         }
         let families = members.filter { $0.isAgent && starters[$0.item.id] == nil }.map { subtree($0, level: 0) }
-        return families.sorted(by: precedes).flatMap { $0.map(\.item) }
+        return families.sorted { precedes($0, $1) }.flatMap { $0.map(\.item) }
     }
 
     private static func startingAgents(of member: Member, in agents: [Int: Member], parents: [Int: Int]) -> [Member]? {

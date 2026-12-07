@@ -1,6 +1,6 @@
 import Foundation
 
-struct WorktreeOrigin: Equatable {
+nonisolated struct WorktreeOrigin: Equatable {
     static let removedDetail = "removed"
 
     let parent: Workspace

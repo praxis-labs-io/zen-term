@@ -340,7 +340,7 @@ final class KeymapAssemblyTests: XCTestCase {
 
     func test_sameBindOnALayoutThatCanTypeIt_isBoundWithNoComplaint() {
         let user = KeybindParser.parse("split_vertical=cmd+_")!
-        let azerty: (Chord) -> Bool = { _ in true }
+        let azerty: @MainActor (Chord) -> Bool = { _ in true }
         let assembled = KeymapAssembler.assemble(floats: [], keybinds: [user], canType: azerty)
 
         XCTAssertEqual(assembled.map[Chord(command: true, key: "_")], .splitVertical)

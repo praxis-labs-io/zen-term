@@ -1,6 +1,6 @@
 import Foundation
 
-struct GitChurn: Equatable {
+nonisolated struct GitChurn: Equatable {
     var ahead = 0
     var behind = 0
     var staged = 0

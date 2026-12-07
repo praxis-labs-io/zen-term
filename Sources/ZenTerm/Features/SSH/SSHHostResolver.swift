@@ -1,7 +1,7 @@
 import Foundation
 
 // Resolves what ssh would connect to for a host, by `ssh -G`, which reads config and never connects.
-enum SSHHostResolver {
+nonisolated enum SSHHostResolver {
     enum Endpoint: Equatable {
         case direct(hostname: String, port: UInt16)
         case proxied

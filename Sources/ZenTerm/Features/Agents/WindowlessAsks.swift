@@ -2,7 +2,6 @@ import Foundation
 import TerminalKit
 
 // Banners an agent that starts waiting while no window is open, and lands a click on its pane once a window shows it.
-@MainActor
 final class WindowlessAsks {
     struct Banner: Equatable {
         let address: String

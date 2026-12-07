@@ -1,7 +1,6 @@
 import Foundation
 
 // The sidebar's order: groups by seat, a workspace leading its worktrees, each group in open order, then SSH hosts.
-@MainActor
 struct WorkspaceOrder {
     enum Entry: Equatable {
         case workspace(WorkspaceID)

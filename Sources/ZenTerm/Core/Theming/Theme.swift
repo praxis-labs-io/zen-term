@@ -24,7 +24,6 @@ enum Theme {
 
     static private(set) var current: AppTheme = builtIn
 
-    @MainActor
     static func reloadCurrent() { current = ConfigLoader.loadAppTheme() }
 
     #if DEBUG

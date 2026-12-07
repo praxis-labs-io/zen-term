@@ -1,6 +1,5 @@
 import AppKit
 
-@MainActor
 final class KeybindHintHost {
     private(set) var bubble: KeybindHintBubble?
     private var backdrop: NSView?

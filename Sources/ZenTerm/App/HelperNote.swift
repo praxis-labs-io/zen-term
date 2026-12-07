@@ -22,7 +22,7 @@ struct HelperNote: Equatable {
     }
 
     var text: String {
-        let who = name.map(ZenEnvelope.escaped) ?? "pane \(helper)"
+        let who = name.map { ZenEnvelope.escaped($0) } ?? "pane \(helper)"
         switch change {
         case .stopped(let status):
             let word = status.map { " (\($0.rawValue))" } ?? ""

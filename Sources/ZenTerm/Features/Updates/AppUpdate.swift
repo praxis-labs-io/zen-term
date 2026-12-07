@@ -7,7 +7,6 @@ extension Notification.Name {
 }
 
 // The app's one update state, held apart from the card that shows it and from Sparkle's single-use reply.
-@MainActor
 final class AppUpdate {
     typealias Reply = @Sendable (SPUUserUpdateChoice) -> Void
 

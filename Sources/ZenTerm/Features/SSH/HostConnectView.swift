@@ -440,7 +440,7 @@ final class HostConnectView: NSView, ThemeReapplying {
     private func applyQuestion() {
         let fingerprint: String?
         if case .hostKey(_, let value?) = login?.question?.prompt { fingerprint = value } else { fingerprint = nil }
-        fingerprintLine.stringValue = fingerprint.map(SSHLoginPrompt.fingerprintLines) ?? ""
+        fingerprintLine.stringValue = fingerprint.map { SSHLoginPrompt.fingerprintLines($0) } ?? ""
         fingerprintLine.isHidden = fingerprint == nil
         answerBox.isHidden = secretHeadline == nil
         answerField.field.setAccessibilityLabel(secretHeadline)

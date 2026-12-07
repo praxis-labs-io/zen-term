@@ -2,7 +2,7 @@ import AppLog
 import Foundation
 
 // The open workspaces as zen-server's `zenterm` document holds them, in the shape of the tab list and pane tree.
-struct LayoutDocument: Codable, Equatable, Sendable {
+nonisolated struct LayoutDocument: Codable, Equatable, Sendable {
     static let name = "zenterm"
     static let currentSchema = 1
 
@@ -103,7 +103,7 @@ struct LayoutDocument: Codable, Equatable, Sendable {
         case vertical, horizontal
     }
 
-    indirect enum Pane: Equatable, Sendable {
+    nonisolated indirect enum Pane: Equatable, Sendable {
         case leaf(Terminal)
         case split(axis: Axis, ratio: Double, a: Pane, b: Pane)
     }
@@ -174,7 +174,7 @@ struct LayoutDocument: Codable, Equatable, Sendable {
     }
 }
 
-extension LayoutDocument.Pane: Codable {
+nonisolated extension LayoutDocument.Pane: Codable {
     private enum CodingKeys: String, CodingKey { case leaf, split }
 
     private struct Split: Codable {

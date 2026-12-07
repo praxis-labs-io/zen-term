@@ -111,7 +111,6 @@ struct GeneralConfig: Equatable {
     /// Starts at `builtIn` because a lazy loading default would run a main-thread-only call on any thread.
     static private(set) var current: GeneralConfig = .builtIn
 
-    @MainActor
     static func reloadCurrent() { current = ConfigLoader.loadGeneralConfig() }
 
     #if DEBUG
@@ -119,7 +118,7 @@ struct GeneralConfig: Equatable {
     #endif
 
     var listedAgents: [String] {
-        let legacy = ai.flatMap(AgentRoster.program(of:))?.lowercased()
+        let legacy = ai.flatMap { AgentRoster.program(of: $0) }?.lowercased()
         return legacy.map { agents.contains($0) ? agents : agents + [$0] } ?? agents
     }
 

@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-struct Worktree: Equatable {
+nonisolated struct Worktree: Equatable {
     let path: URL
     let branch: String?
     let head: String
@@ -10,12 +10,12 @@ struct Worktree: Equatable {
     var name: String { branch ?? String(head.prefix(7)) }
 }
 
-struct WorktreeListing: Equatable {
+nonisolated struct WorktreeListing: Equatable {
     let commonDir: URL?
     let worktrees: [Worktree]
 }
 
-struct WorktreeState: Equatable {
+nonisolated struct WorktreeState: Equatable {
     let files: [WorktreeFileChange]
     let lostCommits: Int
 
@@ -24,7 +24,7 @@ struct WorktreeState: Equatable {
 }
 
 /// Every call blocks on git, so callers run them off-main.
-enum WorktreeStore {
+nonisolated enum WorktreeStore {
     enum Base: Equatable {
         case defaultBranch
         case currentCheckout

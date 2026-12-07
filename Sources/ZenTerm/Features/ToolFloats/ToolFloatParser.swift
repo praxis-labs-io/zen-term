@@ -86,7 +86,7 @@ enum ToolFloatParser {
             title: title,
             icon: fields["icon"] ?? Self.defaultIcon,
             command: command,
-            dir: fields["dir"].flatMap(Self.resolveDir),
+            dir: fields["dir"].flatMap { Self.resolveDir($0) },
             widthFraction: fraction(fields["width"], field: "width:", id: id, label: title, &diagnostics),
             heightFraction: fraction(fields["height"], field: "height:", id: id, label: title, &diagnostics),
             requiresGitRepo: fields["git"]?.lowercased() == "true",

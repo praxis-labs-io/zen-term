@@ -1,14 +1,14 @@
 import Foundation
 import PaneKit
 
-enum VimPresence: Equatable {
+nonisolated enum VimPresence: Equatable {
     case off
     case latched
     case held
 }
 
 /// One line of the nvim plugin's protocol; the contract is `docs/nvim-navigator-protocol.md`.
-enum NavCommand: Equatable {
+nonisolated enum NavCommand: Equatable {
     case focus(token: Int, dir: Direction)
     case setVim(token: Int, presence: VimPresence)
 
@@ -20,7 +20,7 @@ enum NavCommand: Equatable {
 
         switch wire.cmd {
         case "focus":
-            guard let dir = wire.dir.flatMap(Self.direction(from:)) else { return nil }
+            guard let dir = wire.dir.flatMap({ Self.direction(from: $0) }) else { return nil }
             return .focus(token: wire.pane, dir: dir)
         case "setvim":
             return .setVim(token: wire.pane, presence: Self.presence(from: wire))

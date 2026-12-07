@@ -1,7 +1,6 @@
 import QuartzCore
 
 // An alpha-only gradient mask that fades content out toward the edges of one axis; theme-independent.
-@MainActor
 final class EdgeFade {
     enum Axis { case horizontal, vertical }
 

@@ -15,7 +15,7 @@ struct ControlResponder {
     var paneDrafts = PaneDrafts()
     var launchedPaneExits = LaunchedPaneExits()
     var keepAwake: KeepAwake?
-    var interruptGroup: (pid_t) -> Bool = ControlResponder.interrupt(group:)
+    var interruptGroup: (pid_t) -> Bool = { ControlResponder.interrupt(group: $0) }
 
     func respond(
         to request: ControlRequest, hangup: ControlHangup = ControlHangup(), reply: @escaping (ControlReply) -> Void

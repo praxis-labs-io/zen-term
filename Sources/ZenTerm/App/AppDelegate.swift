@@ -401,7 +401,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func reportBackendShadow() {
         guard let surface = windows.lazy.compactMap({ $0.anyTerminalSurface }).first else { return }
-        BackendShadow.report(assembled: GeneralConfig.current.keymap, probe: surface.disposition)
+        BackendShadow.report(assembled: GeneralConfig.current.keymap, probe: { surface.disposition(of: $0) })
     }
 
     // A second instance of the flavor shares its server session, and the first one shows those terminals and
@@ -524,21 +524,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Log.warning("layout document not loaded, trying again: \(error)", category: .workspace)
             return .failed
         }
-        let restore = await Task.detached { () -> LayoutRestore in
-            let document: LayoutDocument
-            if let data, let read = LayoutDocument.read(data) {
-                document = read
-                if read.workspaces.isEmpty { Log.info("layout document holds no workspaces", category: .workspace) }
-            } else {
-                if data == nil { Log.info("no layout document to restore", category: .workspace) }
-                document = LayoutDocument(workspaces: [])
-            }
-            let gone = await removed(LayoutRestore.addressesMissing(from: listed, in: document))
-            return LayoutRestore(
-                document: document, live: listed.live, endedForGood: listed.endedForGood, removed: gone,
-                core: listed.core, views: views, configs: ConfigLoader.loadWorkspacesBlocking())
-        }.value
-        return .loaded(restore)
+        return .loaded(
+            await restore(
+                from: data, listed: listed, removed: removed, views: views, configRoot: ConfigLoader.defaultRoot))
+    }
+
+    @concurrent
+    private static func restore(
+        from data: Data?, listed: RelaunchTerminals, removed: @escaping @Sendable (Set<String>) async -> Set<String>,
+        views: [LayoutViewMemory.Window], configRoot: URL
+    ) async -> LayoutRestore {
+        let document: LayoutDocument
+        if let data, let read = LayoutDocument.read(data) {
+            document = read
+            if read.workspaces.isEmpty { Log.info("layout document holds no workspaces", category: .workspace) }
+        } else {
+            if data == nil { Log.info("no layout document to restore", category: .workspace) }
+            document = LayoutDocument(workspaces: [])
+        }
+        let gone = await removed(LayoutRestore.addressesMissing(from: listed, in: document))
+        return LayoutRestore(
+            document: document, live: listed.live, endedForGood: listed.endedForGood, removed: gone,
+            core: listed.core, views: views, configs: ConfigLoader.loadWorkspacesBlocking(configRoot: configRoot))
+    }
+
+    @concurrent
+    private static func orphans(among live: [LiveTerminal], configuredFolders folders: [UUID: URL]) async
+        -> [LayoutRestore.Orphan]
+    {
+        LayoutRestore.orphans(among: live, configuredFolders: folders)
     }
 
     // A pane opened while the load ran late holds its token already, and the listing finds its terminal too.
@@ -592,9 +606,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             var orphans: [LayoutRestore.Orphan] = []
             do {
                 let live = try await server.liveTerminals()
-                orphans = await Task.detached {
-                    LayoutRestore.orphans(among: live, configuredFolders: folders)
-                }.value
+                orphans = await Self.orphans(among: live, configuredFolders: folders)
             } catch {
                 Log.warning("running terminals not listed, so none is placed: \(error)", category: .workspace)
             }

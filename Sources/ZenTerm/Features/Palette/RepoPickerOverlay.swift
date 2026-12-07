@@ -91,7 +91,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         }
     }
 
-    deinit {
+    isolated deinit {
         for token in churnRefreshes { token.cancel() }
         worktreeRefresh?.cancel()
     }
@@ -423,7 +423,7 @@ final class RepoPickerOverlay: PaletteOverlay {
     }
 
     /// A worktree is cut at the repo root, so a parent pointing into the repo opens at its own folder inside it.
-    static func workspace(for worktree: Worktree, parent: Workspace, repoRoot: URL?) -> Workspace {
+    nonisolated static func workspace(for worktree: Worktree, parent: Workspace, repoRoot: URL?) -> Workspace {
         Workspace(
             title: "\(parent.title): \(worktree.name)",
             path: GitRepo.mirrored(parent.path, from: repoRoot, into: worktree.path)

@@ -10,7 +10,7 @@ struct ThemeEntry: Equatable {
 
 enum ThemeCatalog {
     /// Stays in step with `Theme.zenInk`.
-    static let defaultThemeName = "zen-ink"
+    nonisolated static let defaultThemeName = "zen-ink"
 
     static let bundled: [(token: String, displayName: String, isDark: Bool)] = [
         (defaultThemeName, "Zen Ink", true),
@@ -110,7 +110,7 @@ enum ThemeCatalog {
         }.sorted()
     }
 
-    static func bundledURL(for token: String) -> URL? {
+    nonisolated static func bundledURL(for token: String) -> URL? {
         ZenTermResources.bundle.url(forResource: token, withExtension: "ghostty", subdirectory: "Themes")
     }
 }

@@ -2,12 +2,11 @@ import AppKit
 
 enum WindowCorner {
     // AppKit exposes no window corner radius, and macOS 26 changed it, so a constant goes stale.
-    @MainActor static let radius: CGFloat = resolve() ?? fallback
+    static let radius: CGFloat = resolve() ?? fallback
 
     // The macOS 15 value, used when the private read stops working.
     private static let fallback: CGFloat = 11
 
-    @MainActor
     private static func resolve() -> CGFloat? {
         let probe = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1, height: 1),

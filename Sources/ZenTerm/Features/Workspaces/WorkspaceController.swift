@@ -3,7 +3,6 @@ import TabKit
 import TerminalKit
 
 /// One workspace's tabs, their controllers and their titles. It has no view: the window mounts a tab's own.
-@MainActor
 final class WorkspaceController {
     let id: WorkspaceID
     // `id` is minted per window, so two windows' workspaces can share one; the layout document needs a unique name.

@@ -10,10 +10,8 @@ enum KeyboardLayout {
     @MainActor
     static func canType(_ chord: Chord) -> Bool { keyCode(for: chord) != nil }
 
-    @MainActor
     static func keyCode(for chord: Chord) -> UInt16? { resolve(chord)?.keyCode }
 
-    @MainActor
     static func resolve(_ chord: Chord) -> (keyCode: UInt16, unshiftedCodepoint: UInt32, text: String?)? {
         if let special = Chord.keyCodeForSpecialGlyph(chord.key) {
             return (special, 0, nil)
@@ -29,7 +27,6 @@ enum KeyboardLayout {
     }
 
     /// Main-thread only: TIS called off-main kills the process with no crash report.
-    @MainActor
     private static func glyphsByKeyCode(shift: Bool) -> [UInt16: String] {
         rawGlyphsByKeyCode(shift: shift).filter { _, glyph in
             guard let scalar = glyph.unicodeScalars.first else { return false }
@@ -37,7 +34,6 @@ enum KeyboardLayout {
         }
     }
 
-    @MainActor
     private static func rawGlyphsByKeyCode(shift: Bool) -> [UInt16: String] {
         #if DEBUG
             if let override = layoutOverrideForTesting { return override(shift) }

@@ -104,7 +104,6 @@ enum KeymapAssembler {
         )
     }
 
-    @MainActor
     private static func menuDiagnostics(
         _ binds: [(Chord, KeyInterceptor.ReservedChord)], floats: [ToolFloat],
         owner: @MainActor (Chord) -> String?

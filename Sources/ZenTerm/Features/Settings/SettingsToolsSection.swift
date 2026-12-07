@@ -24,7 +24,7 @@ final class SettingsToolsSection: SettingsSection {
         }
     }
 
-    deinit {
+    isolated deinit {
         if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
     }
 

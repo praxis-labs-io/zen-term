@@ -5,7 +5,6 @@ extension Notification.Name {
 }
 
 // Each SSH host's status and resolved destination for every window: Offline until the probe reaches it, overridden by a live connection.
-@MainActor
 final class SSHHostStatusCenter {
     static let shared = SSHHostStatusCenter()
 

@@ -85,8 +85,6 @@
 {"file":"Tests/ZenTermTests/Features/Sidebar/SidebarAgentsTests.swift","text":"        let c = WindowController(","character":17},
 {"file":"Tests/ZenTermTests/Features/Sidebar/SidebarInteractionTests.swift","text":"        let controller = WindowController(","character":26},
 {"file":"Tests/ZenTermTests/Features/Sidebar/SidebarRevealTests.swift","text":"        let controller = WindowController(","character":26},
-{"file":"Tests/ZenTermTests/Features/Sidebar/SidebarRevealTests.swift","text":"        let controller = WindowController(","character":26},
-{"file":"Tests/ZenTermTests/Features/Sidebar/SidebarRevealTests.swift","text":"        let controller = WindowController(","character":26},
 {"file":"Tests/ZenTermTests/Features/Sidebar/SidebarSSHHostsTests.swift","text":"        let c = WindowController(","character":17},
 {"file":"Tests/ZenTermTests/Features/Sidebar/SidebarWorktreeRowTests.swift","text":"        let c = WindowController(","character":17},
 {"file":"Tests/ZenTermTests/Features/Tabs/DrawerSlideSizeSyncTests.swift","text":"        let controller = WindowController(","character":26},

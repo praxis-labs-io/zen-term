@@ -1,6 +1,5 @@
 import Foundation
 
-@MainActor
 final class ConfigApplier {
     /// `@MainActor` closure types, because a plain closure erases isolation and lets off-main work compile.
     struct Sinks {

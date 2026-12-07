@@ -6,7 +6,7 @@ final class ToastPile: NSView {
     private(set) var isUnfolded = false
     private(set) var cards: [NSView] = []
     private var leaving: Set<ObjectIdentifier> = []
-    private let plates = ChromeTheme.toastRecession.map(Plate.init)
+    private let plates = ChromeTheme.toastRecession.map { Plate(recession: $0) }
     var onClear: (() -> Void)? { didSet { clear.isHidden = onClear == nil } }
     private let listToggle = AppButton(title: ToastPile.showMore, variant: .quietLink)
     private let clear = AppButton(title: "Clear", variant: .quietLink)
@@ -56,7 +56,7 @@ final class ToastPile: NSView {
 
     override var isFlipped: Bool { true }
 
-    deinit {
+    isolated deinit {
         clickMonitor.map(NSEvent.removeMonitor)
     }
 

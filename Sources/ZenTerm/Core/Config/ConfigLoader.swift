@@ -1,5 +1,6 @@
 import AppLog
 import Foundation
+import Synchronization
 import TerminalKit
 
 enum ConfigLoader {
@@ -23,7 +24,6 @@ enum ConfigLoader {
         return base.appendingPathComponent("zen-term", isDirectory: true)
     }
 
-    @MainActor
     static func loadAppTheme(configRoot: URL = defaultRoot, general: GeneralConfig = .current) -> AppTheme {
         let builtIn = Theme.zenInk
 
@@ -48,7 +48,7 @@ enum ConfigLoader {
         return AppTheme(terminal: terminal, accent: general.accentColor, themeAccent: themeAccent)
     }
 
-    static func activeThemeURL(configRoot: URL, themeName: String?) -> URL? {
+    nonisolated static func activeThemeURL(configRoot: URL, themeName: String?) -> URL? {
         if let name = themeName {
             if let url = namedThemeURL(configRoot: configRoot, name: name) { return url }
             Log.warning(
@@ -61,7 +61,7 @@ enum ConfigLoader {
         return namedThemeURL(configRoot: configRoot, name: ThemeCatalog.defaultThemeName)
     }
 
-    private static func namedThemeURL(configRoot: URL, name: String) -> URL? {
+    private nonisolated static func namedThemeURL(configRoot: URL, name: String) -> URL? {
         let userURL = configRoot.appendingPathComponent("themes").appendingPathComponent(name)
         var isDir: ObjCBool = false
         if FileManager.default.fileExists(atPath: userURL.path, isDirectory: &isDir), !isDir.boolValue {
@@ -70,8 +70,7 @@ enum ConfigLoader {
         return ThemeCatalog.bundledURL(for: name)
     }
 
-    /// `@MainActor` because keymap assembly calls TIS, which kills the process off-main with no crash report.
-    @MainActor
+    // Never `nonisolated`: keymap assembly calls TIS, which kills the process off-main with no crash report.
     static func loadGeneralConfig(configRoot: URL = defaultRoot) -> GeneralConfig {
         let configURL = configRoot.appendingPathComponent("config")
         guard FileManager.default.fileExists(atPath: configURL.path) else {
@@ -112,10 +111,10 @@ enum ConfigLoader {
     private static let loadQueue = DispatchQueue(label: "com.zenterm.config-load", qos: .userInitiated)
 
     /// Separate from the load queue so a hung mount's `stat` cannot block the next load.
-    private static let validationQueue = DispatchQueue(
+    nonisolated private static let validationQueue = DispatchQueue(
         label: "com.zenterm.config-validate", qos: .utility)
 
-    static func loadWorkspacesBlocking(configRoot: URL = defaultRoot) -> [Workspace] {
+    nonisolated static func loadWorkspacesBlocking(configRoot: URL) -> [Workspace] {
         let url = configRoot.appendingPathComponent("workspaces")
         guard FileManager.default.fileExists(atPath: url.path) else { return [] }
         do {
@@ -128,11 +127,13 @@ enum ConfigLoader {
         }
     }
 
-    private static var warnedPaths: Set<String> = []
+    nonisolated private static let warnedPaths = Mutex<Set<String>>([])
 
-    private static func warnAboutMissingDirectories(_ workspaces: [Workspace]) {
+    nonisolated private static func warnAboutMissingDirectories(_ workspaces: [Workspace]) {
         for workspace in workspaces
-        where warnedPaths.insert(workspace.path.path).inserted && !PathDisplay.isDirectory(workspace.path) {
+        where warnedPaths.withLock({ $0.insert(workspace.path.path).inserted })
+            && !PathDisplay.isDirectory(workspace.path)
+        {
             Log.warning(
                 "ConfigLoader: workspace `\(workspace.title)` path \(workspace.path.path) isn't a directory",
                 category: .workspace)

@@ -30,11 +30,12 @@ final class UpdateSimulatorSessionTests: XCTestCase {
 
     func test_downloading_ticksUpToReady() {
         var fractions: [Double] = []
+        let appUpdate = simulator.appUpdate
         let observer = NotificationCenter.default.addObserver(
-            forName: .appUpdateDidChange, object: simulator.appUpdate, queue: nil
-        ) { [unowned self] _ in
+            forName: .appUpdateDidChange, object: appUpdate, queue: nil
+        ) { _ in
             MainActor.assumeIsolated {
-                if case .downloading(_, let fraction?) = status { fractions.append(fraction) }
+                if case .downloading(_, let fraction?) = appUpdate.status { fractions.append(fraction) }
             }
         }
         defer { NotificationCenter.default.removeObserver(observer) }

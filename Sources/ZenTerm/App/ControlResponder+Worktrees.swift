@@ -284,7 +284,7 @@ extension ControlResponder {
             path: worktree.path.path, branch: worktree.branch, head: worktree.head, locked: worktree.isLocked)
     }
 
-    enum WorktreeTarget {
+    nonisolated enum WorktreeTarget {
         case path(String)
         case name(String)
 

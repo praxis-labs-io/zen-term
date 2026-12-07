@@ -12,12 +12,12 @@ final class FlavorInstances {
         return FlavorInstances(path: lockPath(of: SocketFlavor.current, in: directory))
     }
 
-    static func lockPath(of flavor: String, in directory: URL) -> String {
+    nonisolated static func lockPath(of flavor: String, in directory: URL) -> String {
         directory.appendingPathComponent("instances.\(flavor).lock").path
     }
 
     // A running instance holds its lock even after its binary is deleted, which hides it from `proc_pidpath`.
-    static func isHeld(path: String) -> Bool {
+    nonisolated static func isHeld(path: String) -> Bool {
         let fd = open(path, O_RDWR | O_CLOEXEC)
         guard fd >= 0 else { return false }
         defer { close(fd) }

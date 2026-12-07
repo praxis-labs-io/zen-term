@@ -110,7 +110,9 @@ final class SidebarWorktreeRowTests: WindowTestCase {
             path: alpha.appendingPathComponent(branch ?? head, isDirectory: true), branch: branch, head: head,
             isLocked: false)
         let parent = try XCTUnwrap(
-            ConfigLoader.loadWorkspacesBlocking().first { $0.path.standardizedFileURL == alpha.standardizedFileURL },
+            ConfigLoader.loadWorkspacesBlocking(configRoot: ConfigLoader.defaultRoot).first {
+                $0.path.standardizedFileURL == alpha.standardizedFileURL
+            },
             "Alpha is not in the seeded workspaces file")
         c.openWorkspaceForTesting(
             RepoPickerOverlay.workspace(

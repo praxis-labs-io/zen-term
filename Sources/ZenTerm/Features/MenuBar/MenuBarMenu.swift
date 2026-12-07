@@ -1,7 +1,6 @@
 import AppKit
 
 // The status item's menu. It rebuilds each time it opens, and while open it updates its agent rows where they stand.
-@MainActor
 final class MenuBarMenu: NSObject, NSMenuDelegate {
     let menu = NSMenu()
     private let choose: (MenuBarTarget) -> Void

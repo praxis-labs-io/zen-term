@@ -1,6 +1,6 @@
 import ControlProtocol
 
-struct PaneRecord: Equatable {
+nonisolated struct PaneRecord: Equatable {
     var name: String?
     var parent: Int?
     var firstTask: FirstTask?

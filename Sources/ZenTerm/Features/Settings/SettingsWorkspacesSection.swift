@@ -12,7 +12,7 @@ final class SettingsWorkspacesSection: SettingsSection {
     private var rowsStack: NSStackView?
     private var fillSlide: RowFillSlide?
 
-    nonisolated static var emptyHint: String {
+    static var emptyHint: String {
         let chord = CommandCatalog.spec(for: .toggleRepoPicker).shortcut
         return "No workspaces yet. Add one to launch a folder with its own layout from "
             + (chord.isEmpty ? "the workspace picker." : "\(chord).")

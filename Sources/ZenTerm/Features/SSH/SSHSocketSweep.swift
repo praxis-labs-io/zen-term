@@ -2,7 +2,7 @@ import AppLog
 import Foundation
 
 // Ends the ssh masters a force-quit or crashed ZenTerm left running, and removes their sockets.
-enum SSHSocketSweep {
+nonisolated enum SSHSocketSweep {
     struct Effects {
         var isZenTermRunning: (pid_t) -> Bool
         var resolveMaster: (URL) -> pid_t?
@@ -41,7 +41,7 @@ enum SSHSocketSweep {
     }
 }
 
-extension SSHSocketSweep.Effects {
+nonisolated extension SSHSocketSweep.Effects {
     static let live = SSHSocketSweep.Effects(
         isZenTermRunning: { pid in
             SSHConnection.Watchers.executable(of: pid).map { URL(fileURLWithPath: $0).lastPathComponent } == "ZenTerm"

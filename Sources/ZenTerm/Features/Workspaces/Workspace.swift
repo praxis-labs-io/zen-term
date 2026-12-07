@@ -1,7 +1,7 @@
 import Foundation
 
 // One `[Title]` section of `~/.config/zen-term/workspaces`.
-struct Workspace: Equatable {
+nonisolated struct Workspace: Equatable {
     enum Region: String, CaseIterable { case main, right, bottom }
 
     struct Tab: Equatable {

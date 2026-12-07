@@ -1,6 +1,6 @@
 import Foundation
 
-enum PathDisplay {
+nonisolated enum PathDisplay {
     static let homePath = FileManager.default.homeDirectoryForCurrentUser.path
     static let homeName = FileManager.default.homeDirectoryForCurrentUser.lastPathComponent
 

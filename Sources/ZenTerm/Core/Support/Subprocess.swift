@@ -1,7 +1,7 @@
 import Foundation
 
 // Blocking by design: callers own the hop off the main thread.
-enum Subprocess {
+nonisolated enum Subprocess {
     struct Output: Equatable {
         let status: Int32
         let stdout: String

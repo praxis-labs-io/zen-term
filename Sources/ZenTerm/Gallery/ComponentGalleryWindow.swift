@@ -1,7 +1,6 @@
 #if DEBUG
     import AppKit
 
-    @MainActor
     final class ComponentGalleryWindow: NSObject, NSWindowDelegate {
         static let shared = ComponentGalleryWindow()
 

@@ -12,7 +12,7 @@ enum ThemePublisher {
     }
 
     // Property names are the JSON keys, so renaming one is a wire change.
-    struct Payload: Encodable, Equatable, Sendable {
+    nonisolated struct Payload: Encodable, Equatable, Sendable {
         let name: String
         let dark: Bool
         var nvimColorscheme: String?
@@ -26,7 +26,6 @@ enum ThemePublisher {
 
     private static let queue = DispatchQueue(label: "com.zenterm.theme-publisher")
 
-    @MainActor
     static func publish(
         theme: AppTheme = Theme.current, general: GeneralConfig = .current,
         configRoot: URL = ConfigLoader.defaultRoot, to url: URL = stateURL
@@ -53,22 +52,22 @@ enum ThemePublisher {
             ansi: terminal.ansi.map(\.hex))
     }
 
-    static func resolvingColorscheme(_ payload: Payload, configRoot: URL, themeName: String?) -> Payload {
+    nonisolated static func resolvingColorscheme(_ payload: Payload, configRoot: URL, themeName: String?) -> Payload {
         var payload = payload
         payload.nvimColorscheme = ConfigLoader.activeThemeURL(configRoot: configRoot, themeName: themeName)
-            .flatMap(nvimColorscheme(inThemeAt:))
+            .flatMap { nvimColorscheme(inThemeAt: $0) }
         return payload
     }
 
     // A second read, because `GhosttyThemeParser` drops the key as unknown.
-    static func nvimColorscheme(inThemeAt url: URL) -> String? {
+    nonisolated static func nvimColorscheme(inThemeAt url: URL) -> String? {
         guard let text = try? String(contentsOf: url, encoding: .utf8),
             let value = GhosttyThemeParser.entries(text).first(where: { $0.key == "nvim-colorscheme" })?.value
         else { return nil }
         return value.isEmpty ? nil : value
     }
 
-    private static func write(_ payload: Payload, to url: URL) {
+    private nonisolated static func write(_ payload: Payload, to url: URL) {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         do {

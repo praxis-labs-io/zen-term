@@ -2,7 +2,7 @@ import Foundation
 import TerminalKit
 
 // Which ZenTerm Server a build reaches: the installed app the default session, any other build one of its own.
-enum ServerIdentity {
+nonisolated enum ServerIdentity {
     static func session(flavor: String) -> String? {
         flavor == "app" ? nil : flavor
     }

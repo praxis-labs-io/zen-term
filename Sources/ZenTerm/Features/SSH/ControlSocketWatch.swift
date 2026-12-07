@@ -2,7 +2,8 @@ import AppLog
 import Foundation
 
 // Waits, off-main, for an ssh control socket to appear by watching its folder for writes rather than polling.
-final class ControlSocketWatch: @unchecked Sendable {
+// swiftlint:disable:next unchecked_sendable - every member touches its state on the one serial queue
+nonisolated final class ControlSocketWatch: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.zenterm.ssh-control-socket")
     private let path: URL
     private let appeared: @MainActor () -> Void

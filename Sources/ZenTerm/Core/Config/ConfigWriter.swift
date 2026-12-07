@@ -59,7 +59,7 @@ enum ConfigWriter {
 
     /// Diffs per action: the assembler drops all of an action's defaults once any user line names it.
     private static func applyKeybinds(_ keybinds: KeymapOverrides, to lines: inout [String]) {
-        let floatBinds = lines.filter(isFloatKeybindLine)
+        let floatBinds = lines.filter { isFloatKeybindLine($0) }
 
         let rebinds =
             keybinds.binds

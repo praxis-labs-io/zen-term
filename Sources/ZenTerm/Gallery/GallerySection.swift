@@ -17,7 +17,7 @@
             heading.font = ChromeType.font(.body, weight: .semibold)
             heading.textColor = Theme.current.chrome.ink(.normal)
 
-            let lines = rows.map(Self.line)
+            let lines = rows.map { Self.line($0) }
             let stack = NSStackView(views: [heading] + lines)
             stack.orientation = .vertical
             stack.alignment = .leading

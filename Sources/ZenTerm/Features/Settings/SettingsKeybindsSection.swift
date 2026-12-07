@@ -78,7 +78,7 @@ final class SettingsKeybindsSection: SettingsSection {
         }
     }
 
-    deinit {
+    isolated deinit {
         if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
     }
 
