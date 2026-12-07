@@ -272,6 +272,16 @@
 # In-app Settings edit: applies to the next wait.
 # keep-awake-grace = 60               # 0-600
 
+# ─── Menu Bar ────────────────────────────────────────────────────────────────
+
+# Show ZenTerm in the menu bar while a window is open. Its menu lists your agents
+# and workspaces, and choosing one shows it in a window. With no window open,
+# ZenTerm shows there either way and leaves the Dock until a window opens. It
+# leaves the menu bar when ZenTerm quits, though ZenTerm Server keeps your
+# programs running.
+# In-app Settings edit: applies live.
+# menu-bar-with-windows = true        # true | false
+
 # ─── Updates ─────────────────────────────────────────────────────────────────
 
 # Check for a new release in the background. On by default; turn it off to check

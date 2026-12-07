@@ -57,7 +57,7 @@ struct WindowlessAppTests {
         }
         app.delegate = delegate
         MainMenu.install()
-        let presence = MenuBarPresence(load: { nil }, choose: { _ in })
+        let presence = MenuBarPresence(showsWithWindows: true, load: { nil }, choose: { _ in })
         let appMenuItem = try #require(
             app.mainMenu?.items.first?.submenu?.items.first { $0.title == "Quit and End Programs" })
         let menuBarItem = try #require(presence.menu.menu.items.first { $0.title == "Quit and End Programs" })
@@ -69,6 +69,41 @@ struct WindowlessAppTests {
         withExtendedLifetime(presence) {}
     }
 
+    @Test func theMenuBarItemShowsWithAWindowOpen_andTheDockIconFollowsWindows() {
+        var dock: [Bool] = []
+        let presence = MenuBarPresence(
+            showsWithWindows: true, load: { nil }, choose: { _ in }, showDock: { dock.append($0) })
+
+        presence.windowsChanged(anyOpen: true)
+        let shownWithAWindow = presence.isShown
+        presence.windowsChanged(anyOpen: false)
+        let shownWithNone = presence.isShown
+        presence.windowsChanged(anyOpen: true)
+        presence.showsWithWindows = false
+
+        #expect(shownWithAWindow)
+        #expect(shownWithNone)
+        #expect(!presence.isShown, "turning the setting off with a window open removes the item")
+        #expect(dock == [false, true])
+    }
+
+    @Test func withTheSettingOffTheMenuBarItemShowsOnlyWithNoWindowOpen() {
+        var dock: [Bool] = []
+        let presence = MenuBarPresence(
+            showsWithWindows: false, load: { nil }, choose: { _ in }, showDock: { dock.append($0) })
+
+        presence.windowsChanged(anyOpen: true)
+        let shownWithAWindow = presence.isShown
+        presence.windowsChanged(anyOpen: false)
+        let shownWithNone = presence.isShown
+        presence.windowsChanged(anyOpen: true)
+
+        #expect(!shownWithAWindow)
+        #expect(shownWithNone)
+        #expect(!presence.isShown)
+        #expect(dock == [false, true])
+    }
+
     @Test func theMenuBarGlyphIsTheAppIconsMarkAsATemplate() throws {
         let glyph = try #require(MenuBarPresence.restingGlyph(), "the bundled origami mark did not load at 1.5 units")
         #expect(glyph.isTemplate)
@@ -76,7 +111,7 @@ struct WindowlessAppTests {
     }
 
     @Test func theMenuBarGlyphMarksAWaitingAgent_andRestsOnceNoneWaits() throws {
-        let presence = MenuBarPresence(load: { nil }, choose: { _ in })
+        let presence = MenuBarPresence(showsWithWindows: true, load: { nil }, choose: { _ in })
         let resting = try #require(presence.glyph())
 
         presence.agentsChanged(anyWaiting: true)

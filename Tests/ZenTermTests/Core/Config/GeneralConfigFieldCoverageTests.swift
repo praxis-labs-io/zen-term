@@ -34,6 +34,7 @@ struct GeneralConfigFieldCoverageTests {
         "keepAwakeDisplay": (.live(.keepAwake), { $0.keepAwakeDisplay.toggle() }),
         "keepAwakeBatteryStop": (.live(.keepAwake), { $0.keepAwakeBatteryStop = 20 }),
         "keepAwakeGrace": (.live(.keepAwake), { $0.keepAwakeGrace += 1 }),
+        "menuBarWithWindows": (.live(.menuBar), { $0.menuBarWithWindows.toggle() }),
         "sshHosts": (.live(.sshHosts), { $0.sshHosts = [SSHHostEntry(alias: "host")] }),
         "floats": (.live(.floats), { $0.floats = [.scratch] }),
         "keymap": (.live(.keymap), { $0.keymap = [:] }),

@@ -1,20 +1,24 @@
 import Foundation
 import TerminalKit
 
-// When each windowless agent entered its menu group, so each group lists its oldest first.
+// When each agent entered its menu group, so each group lists its oldest first.
 struct MenuBarAgentAges {
-    private var turnsAtClose: [String: UInt64] = [:]
+    // A turn that ends while a window is open shows in that window, so only one that ends with none open reads Done.
+    private var turnsSeen: [String: UInt64] = [:]
     private var entered: [String: (group: MenuBarContents.Group, since: Date)] = [:]
 
     mutating func lastWindowClosed(_ records: [String: TerminalStatusRecord]) {
-        turnsAtClose = records.mapValues(\.turn)
+        turnsSeen = records.mapValues(\.turn)
         entered = [:]
     }
 
-    mutating func reports(_ records: [String: TerminalStatusRecord], now: Date) -> [MenuBarContents.Report] {
+    mutating func reports(_ records: [String: TerminalStatusRecord], now: Date, windowOpen: Bool)
+        -> [MenuBarContents.Report]
+    {
+        if windowOpen { turnsSeen = records.mapValues(\.turn) }
         let reports = records.compactMap { address, record -> MenuBarContents.Report? in
             guard let status = record.status,
-                let group = MenuBarContents.Group(record, turnAtClose: turnsAtClose[address])
+                let group = MenuBarContents.Group(record, turnSeen: turnsSeen[address])
             else { return nil }
             let since = entered[address].flatMap { $0.group == group ? $0.since : nil } ?? now
             return MenuBarContents.Report(address: address, status: status, group: group, since: since)

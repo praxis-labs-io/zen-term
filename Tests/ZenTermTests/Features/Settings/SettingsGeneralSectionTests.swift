@@ -80,7 +80,7 @@ final class SettingsGeneralSectionTests: WindowTestCase {
     }
 
     private enum Toggle: Int {
-        case notifications, keepAwakeDisplay, updates
+        case notifications, keepAwakeDisplay, menuBar, updates
     }
 
     private func segment(_ which: Segment) -> SegmentedControl {
@@ -96,12 +96,13 @@ final class SettingsGeneralSectionTests: WindowTestCase {
         let segments = descendants(of: detail).compactMap { $0 as? SegmentedControl }
         let toggles = descendants(of: detail).compactMap { $0 as? ToggleSwitch }
         XCTAssertEqual(segments.count, 3, "the two toast rows and battery stop")
-        XCTAssertEqual(toggles.count, 3, "notifications, keep the display on, and updates")
+        XCTAssertEqual(toggles.count, 4, "notifications, keep the display on, menu bar, and updates")
         XCTAssertFalse(toggles[Toggle.keepAwakeDisplay.rawValue].isOn, "the display can sleep by default")
         XCTAssertTrue(toggles[Toggle.notifications.rawValue].isOn, "notifications On")
         XCTAssertEqual(segments[Segment.attentionToast.rawValue].selectedIndex, 0, "attention Off")
         XCTAssertEqual(segments[Segment.completionToast.rawValue].selectedIndex, 0, "completion Off")
         XCTAssertTrue(toggles[Toggle.updates.rawValue].isOn, "automatic updates On")
+        XCTAssertTrue(toggles[Toggle.menuBar.rawValue].isOn, "menu bar with windows On")
         XCTAssertEqual(segments[Segment.batteryStop.rawValue].selectedIndex, 2, "battery stop 10%")
     }
 
@@ -120,9 +121,12 @@ final class SettingsGeneralSectionTests: WindowTestCase {
     func test_eachSwitch_writesItsOwnKey() {
         flip(toggle(.notifications))
         flip(toggle(.keepAwakeDisplay))
+        flip(toggle(.menuBar))
         flip(toggle(.updates))
 
         XCTAssertTrue(configText().contains("agent-notifications = false"), "got: \(configText())")
+        XCTAssertTrue(configText().contains("menu-bar-with-windows = false"), "got: \(configText())")
+        XCTAssertFalse(GeneralConfig.current.menuBarWithWindows)
         XCTAssertTrue(configText().contains("keep-awake-display = true"), "got: \(configText())")
         XCTAssertTrue(configText().contains("automatic-update-checks = false"), "got: \(configText())")
         XCTAssertFalse(GeneralConfig.current.agentNotifications)

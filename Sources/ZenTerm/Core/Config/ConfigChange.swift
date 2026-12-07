@@ -28,9 +28,11 @@ struct ConfigChange: OptionSet {
 
     static let keepAwake = ConfigChange(rawValue: 1 << 11)
 
+    static let menuBar = ConfigChange(rawValue: 1 << 12)
+
     static let all: ConfigChange = [
         .theme, .chromeLayout, .terminalBehavior, .floats, .keymap, .motion, .diagnostics, .updates,
-        .toolbarButtons, .toasts, .sshHosts, .keepAwake,
+        .toolbarButtons, .toasts, .sshHosts, .keepAwake, .menuBar,
     ]
 
     static let userInfoKey = "ZenTerm.configChange"
@@ -62,6 +64,7 @@ struct ConfigChange: OptionSet {
         {
             change.insert(.keepAwake)
         }
+        if old.menuBarWithWindows != new.menuBarWithWindows { change.insert(.menuBar) }
         return change
     }
 

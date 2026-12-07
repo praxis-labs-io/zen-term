@@ -47,6 +47,8 @@ struct GeneralConfig: Equatable {
 
     var automaticUpdateChecks: Bool
 
+    var menuBarWithWindows = true
+
     var keepAwakeDisplay = false
     var keepAwakeBatteryStop: Int? = 10
     var keepAwakeGrace: TimeInterval = 60
