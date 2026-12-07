@@ -117,14 +117,16 @@ public struct ServerEndpoint: Sendable, Equatable {
             throw ServerError.commandFailed(command: command, detail: error.localizedDescription)
         }
         onLaunch?(process)
-        let deadline = DispatchWorkItem { if process.isRunning { process.terminate() } }
-        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: deadline)
-        defer { deadline.cancel() }
+        var output = Data()
         var detail = Data()
         let reading = DispatchGroup()
+        DispatchQueue.global().async(group: reading) { output = printed.fileHandleForReading.readDataToEndOfFile() }
         DispatchQueue.global().async(group: reading) { detail = failed.fileHandleForReading.readDataToEndOfFile() }
-        let output = printed.fileHandleForReading.readDataToEndOfFile()
-        reading.wait()
+        guard reading.wait(timeout: .now() + timeout) == .success else {
+            if process.isRunning { process.terminate() }
+            throw ServerError.commandFailed(
+                command: command, detail: "it did not finish within \(Int(timeout)) seconds")
+        }
         // swiftlint:disable:next wait_until_exit - blocks by contract: both pipes are at EOF, and callers run off main
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
