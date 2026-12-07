@@ -40,15 +40,15 @@ final class RepoPickerWorktreeChurnTests: WindowTestCase {
             worktreeRow(in: overlay).map { counts(on: $0) == "?1" } ?? false,
             "the worktree row to show its untracked file", timeout: 10)
         let parent = try XCTUnwrap(
-            overlay.rowViews.compactMap { $0 as? RepoPickerOverlay.RowView }
+            overlay.rowViews.compactMap { $0 as? WorkspacePickerRowView }
                 .first { $0.worktree == nil })
         waitUntil(
             GitRepoStatus.churn(repo) != nil, "the parent's counts to land", timeout: 10)
         XCTAssertEqual(counts(on: parent), "", "the untracked file is the worktree's, not the parent's")
     }
 
-    private func worktreeRow(in overlay: RepoPickerOverlay) -> RepoPickerOverlay.RowView? {
-        overlay.rowViews.compactMap { $0 as? RepoPickerOverlay.RowView }
+    private func worktreeRow(in overlay: RepoPickerOverlay) -> WorkspacePickerRowView? {
+        overlay.rowViews.compactMap { $0 as? WorkspacePickerRowView }
             .first { $0.worktree?.branch == "side" }
     }
 

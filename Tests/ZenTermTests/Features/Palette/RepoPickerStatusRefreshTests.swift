@@ -59,8 +59,8 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
             descendants(of: overlay).compactMap { $0 as? NSTextField }.first { $0.delegate === overlay })
     }
 
-    private func workspaceRows(in overlay: RepoPickerOverlay) -> [RepoPickerOverlay.RowView] {
-        overlay.rowViews.compactMap { $0 as? RepoPickerOverlay.RowView }
+    private func workspaceRows(in overlay: RepoPickerOverlay) -> [WorkspacePickerRowView] {
+        overlay.rowViews.compactMap { $0 as? WorkspacePickerRowView }
     }
 
     private func branches(in overlay: RepoPickerOverlay) -> [String: String] {
@@ -126,7 +126,7 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
             entries: entries, hosts: [SSHHostID(alias: "devbox")], hostOpenState: { _ in .here },
             onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
         try present(overlay)
-        let host = try XCTUnwrap(overlay.rowViews[overlay.selected] as? RepoPickerOverlay.HostRowView)
+        let host = try XCTUnwrap(overlay.rowViews[overlay.selected] as? WorkspacePickerHostRowView)
         XCTAssertEqual(overlay.selected, Self.rowCount, "the open host is the default selection")
 
         waitForEveryStatus(in: overlay, showing: everyBranch)
@@ -149,7 +149,7 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
         let labels = workspaceRows(in: overlay).map(\.label)
         XCTAssertLessThan(labels.count, Self.rowCount, "the query filtered nothing out")
         XCTAssertTrue(labels.contains("Workspace 14"))
-        XCTAssertTrue(held is RepoPickerOverlay.RowView)
+        XCTAssertTrue(held is WorkspacePickerRowView)
 
         waitForEveryStatus(in: overlay, showing: ["Workspace 14": "main"])
 

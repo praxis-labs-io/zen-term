@@ -280,7 +280,9 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   `openWorkspacesElsewhere` (so an unconfigured workspace running elsewhere is listed too),
   then the configured workspaces no window has open, in config order, then every `ssh-host` line
   in config order, then Add Workspace…. A query ranks within each of those blocks, so a host
-  never sorts above a workspace, and selects the row it names in full, else its best match. A host row goes through `activate(_ host:)`, the sidebar's path,
+  never sorts above a workspace, and selects the row it names in full, else its best match. A query matches a
+  row's names: its title, an unopened worktree's folder and branch or short head, a host's display name and alias. `WorkspacePickerList`
+  builds, ranks and names the rows with no view; `RepoPickerOverlay` only renders and acts on them. A host row goes through `activate(_ host:)`, the sidebar's path,
   so it switches to a live session wherever it runs and otherwise shows Connect. Its status
   word redraws in place from `sshHostStatusDidChange`, and its state reads where the session runs.
   A group is its lead, its open worktrees, and the lead's unopened worktrees, so a workspace

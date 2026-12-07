@@ -160,7 +160,7 @@ final class AgentPickerOverlay: PaletteOverlay {
     }
 
     final class AgentRowView: SelectableRowView {
-        static let currentLabel = RepoPickerOverlay.State.current.rawValue
+        static let currentLabel = WorkspacePickerList.State.current.rawValue
 
         private let stateGlyph: AgentStateGlyph
         private(set) var item: SidebarAgentItem

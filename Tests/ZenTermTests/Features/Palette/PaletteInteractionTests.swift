@@ -146,7 +146,7 @@ final class PaletteInteractionTests: WindowTestCase {
         mount(overlay)
         overlay.layoutSubtreeIfNeeded()
         let rows = overlay.rowViews.compactMap { $0 as? SelectableRowView }
-        XCTAssertEqual(rows.filter { $0 is RepoPickerOverlay.RowView }.count, 2)
+        XCTAssertEqual(rows.filter { $0 is WorkspacePickerRowView }.count, 2)
         XCTAssertEqual(rows.map(\.buildsForTesting), [1, 1, 1])
     }
 
@@ -426,7 +426,7 @@ final class PaletteInteractionTests: WindowTestCase {
         XCTAssertEqual(
             Array(arranged.dropFirst()), [alphaRow, zetaRow, addRow],
             "every listed row is reused, re-ordered by the filter rather than rebuilt")
-        XCTAssertEqual((arranged.first as? RepoPickerOverlay.ActionRowView)?.title, "New Workspace “a”")
+        XCTAssertEqual((arranged.first as? WorkspacePickerActionRowView)?.title, "New Workspace “a”")
     }
 
     func test_repoPicker_clickingAReusedRow_runsWhereItNowSits() {

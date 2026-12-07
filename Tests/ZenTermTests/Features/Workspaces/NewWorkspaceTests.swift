@@ -155,7 +155,7 @@ final class NewWorkspaceTests: WindowTestCase {
 
         let picker = try openPicker(in: c)
         let alpha = try XCTUnwrap(
-            picker.rowViews.compactMap { $0 as? RepoPickerOverlay.RowView }.first { $0.worktree == nil })
+            picker.rowViews.compactMap { $0 as? WorkspacePickerRowView }.first { $0.worktree == nil })
         XCTAssertFalse(
             descendants(of: alpha).contains { ($0 as? NSTextField)?.stringValue == "open" },
             "a workspace without a config entry never counts as the configured one being open")
@@ -213,12 +213,12 @@ final class NewWorkspaceTests: WindowTestCase {
         _ = picker.control(try searchField(of: picker), textView: NSTextView(), doCommandBy: selector)
     }
 
-    private func newWorkspaceRow(of picker: RepoPickerOverlay) throws -> RepoPickerOverlay.ActionRowView {
-        try XCTUnwrap(picker.rowViews.first as? RepoPickerOverlay.ActionRowView)
+    private func newWorkspaceRow(of picker: RepoPickerOverlay) throws -> WorkspacePickerActionRowView {
+        try XCTUnwrap(picker.rowViews.first as? WorkspacePickerActionRowView)
     }
 
-    private func newWorkspaceRowIfListed(of picker: RepoPickerOverlay) -> RepoPickerOverlay.ActionRowView? {
-        picker.rowViews.compactMap { $0 as? RepoPickerOverlay.ActionRowView }
+    private func newWorkspaceRowIfListed(of picker: RepoPickerOverlay) -> WorkspacePickerActionRowView? {
+        picker.rowViews.compactMap { $0 as? WorkspacePickerActionRowView }
             .first { $0.title.hasPrefix("New Workspace") }
     }
 
