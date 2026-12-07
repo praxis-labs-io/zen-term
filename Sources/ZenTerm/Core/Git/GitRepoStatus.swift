@@ -135,6 +135,12 @@ enum GitRepoStatus {
     }()
 
     static func removedWorktrees(among roots: [URL], completion: @escaping (Set<URL>) -> Void) {
+        #if DEBUG
+            if let isRemoved = WorktreeStore.isRemovedOverrideForTesting {
+                completion(Set(roots.filter(isRemoved)))
+                return
+            }
+        #endif
         removedWorktreeQueue.addOperation {
             let removed = Set(roots.filter(WorktreeStore.isRemoved(at:)))
             DispatchQueue.main.async { completion(removed) }

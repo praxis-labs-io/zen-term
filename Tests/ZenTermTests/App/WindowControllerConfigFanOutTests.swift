@@ -259,7 +259,7 @@ final class WindowControllerConfigFanOutTests: WindowTestCase {
             .appendingPathComponent("zenterm-fanout-picker-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         tempRoots.append(root)
-        try "[Alpha]\npath = ~/Dev/alpha\n".write(
+        try "[Alpha]\npath = \(root.appendingPathComponent("alpha").path)\n".write(
             to: root.appendingPathComponent("workspaces"), atomically: true, encoding: .utf8)
         ConfigLoader.defaultRootOverrideForTesting = root
         addTeardownBlock { ConfigLoader.defaultRootOverrideForTesting = nil }

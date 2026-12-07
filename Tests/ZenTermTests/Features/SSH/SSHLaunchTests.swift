@@ -7,9 +7,16 @@ final class SSHLaunchTests: XCTestCase {
     private let host = SSHHostID(alias: "devbox")
     private let fallback = URL(fileURLWithPath: "/tmp/fallback", isDirectory: true)
 
+    private let originalConfig = GeneralConfig.current
+
     override func setUp() {
         super.setUp()
         GeneralConfig.setCurrentForTesting(.builtIn)
+    }
+
+    override func tearDown() {
+        GeneralConfig.setCurrentForTesting(originalConfig)
+        super.tearDown()
     }
 
     private func directory(makingPathBytes total: Int) -> URL {

@@ -180,7 +180,7 @@ final class ControlWorkspaceTabTests: WindowTestCase {
         let caller = try token(of: XCTUnwrap(spawned.last))
         WorktreeStore.isRemovedOverrideForTesting = { _ in true }
         c.checkForRemovedWorktreesForTesting()
-        waitUntil(c.runningWorkspaces().contains { $0.removedWorktreeName != nil }, "the worktree to read removed")
+        XCTAssertTrue(c.runningWorkspaces().contains { $0.removedWorktreeName != nil }, "the worktree to read removed")
 
         _ = try result(
             send(.tabNew, from: caller, in: tree.appendingPathComponent("Sources").path), as: TabResult.self)

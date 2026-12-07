@@ -48,7 +48,6 @@ final class AgentPickerTests: WindowTestCase {
         TerminalSurfaceFactory.makeOverride = originalOverride
         GeneralConfig.setCurrentForTesting(originalConfig)
         WindowController.isPresent = originalPresence
-        TooltipPresenter.shared.dismiss()
         SidebarController.resetLastChoiceForTesting()
         try? FileManager.default.removeItem(at: root)
         try super.tearDownWithError()

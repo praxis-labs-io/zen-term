@@ -46,7 +46,6 @@ final class AgentNestingTests: WindowTestCase {
         TerminalSurfaceFactory.makeOverride = originalOverride
         GeneralConfig.setCurrentForTesting(originalConfig)
         WindowController.isPresent = originalPresence
-        TooltipPresenter.shared.dismiss()
         SidebarController.resetLastChoiceForTesting()
         try super.tearDownWithError()
     }

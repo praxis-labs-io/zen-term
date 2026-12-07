@@ -13,6 +13,7 @@ class WindowTestCase: XCTestCase {
     private let originalClock = MainActor.assumeIsolated { WindowController.clock }
     private let originalConnectAfter = MainActor.assumeIsolated { HostConnectView.after }
     private let originalConnectNow = MainActor.assumeIsolated { HostConnectView.now }
+    private let originalTooltipClock = TooltipPresenter.shared.clock
 
     // Fixtures open worktrees at never-created folders the removal check reads as deleted, and Settings writes agent folders.
     override func setUpWithError() throws {
@@ -20,6 +21,8 @@ class WindowTestCase: XCTestCase {
         Motion.isReduceMotionEnabled = { true }
         Motion.landing = landings.hold
         MainActor.assumeIsolated { WindowController.clock = clock }
+        TooltipPresenter.shared.clock = clock
+        GitRepoStatus.resetForTesting()
         WorktreeStore.isRemovedOverrideForTesting = { _ in false }
         PointerRest.resetForTesting()
         MainActor.assumeIsolated { HostConnectView.after = { _, work in work() } }
@@ -34,7 +37,10 @@ class WindowTestCase: XCTestCase {
     /// Not `tearDown`, which runs first and would close windows before a subclass's own teardown.
     override func tearDownWithError() throws {
         try super.tearDownWithError()
+        TooltipPresenter.shared.dismiss()
+        TooltipPresenter.shared.clock = originalTooltipClock
         Self.closeAllWindows()
+        MainActor.assumeIsolated { resetCurrentEvent() }
         landings.discard()
         Motion.isReduceMotionEnabled = originalReduceMotion
         Motion.landing = originalLanding
@@ -44,6 +50,7 @@ class WindowTestCase: XCTestCase {
             HostConnectView.now = originalConnectNow
         }
         WorktreeStore.isRemovedOverrideForTesting = nil
+        GitRepoStatus.resetForTesting()
         if let folder = RunOutput.folderOverrideForTesting { try? FileManager.default.removeItem(at: folder) }
         RunOutput.folderOverrideForTesting = nil
         PointerRest.resetForTesting()
