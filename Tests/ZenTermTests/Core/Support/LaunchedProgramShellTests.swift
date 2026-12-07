@@ -70,18 +70,6 @@ final class LaunchedProgramShellTests: XCTestCase {
         return recorder.events
     }
 
-    // A job holding a fifo the shell writes to titles the pane only once the shell has exited, after any mark it wrote.
-    private func eventsUntilAfterItsShellExits(running command: String, in shell: String) throws -> [String] {
-        let fifo = scratch.appendingPathComponent("shell-exited").path
-        let sentinel =
-            "mkfifo '\(fifo)'; (trap '' HUP; cat '\(fifo)'; printf '\\033]2;%s\\007' shell-exited) & "
-            + "exec 3>'\(fifo)'; "
-        let recorder = try launch(sentinel + command, in: shell).recorder
-        run { recorder.events.contains("exited") && recorder.titles.contains("shell-exited") }
-        XCTAssertTrue(recorder.titles.contains("shell-exited"), "\(recorder.titles), \(recorder.events)")
-        return recorder.events
-    }
-
     private func events(keeping command: String, in shell: String) throws -> [String] {
         let (surface, recorder) = try launch(command, in: shell, exitClosesPane: false)
         run { recorder.events.contains(where: finished) || recorder.events.contains("exited") }
@@ -133,7 +121,7 @@ final class LaunchedProgramShellTests: XCTestCase {
     // dash shows its traps only to itself, not to a `$(trap)`, so it gets no exit hook that could replace one.
     func test_dashReportsAnExitCodeOnlyWhenItsCommandEndsOnItsOwn() throws {
         XCTAssertEqual(try events(running: "false", in: "/bin/dash").sorted(), ["exited", "finished 1"])
-        XCTAssertEqual(try eventsUntilAfterItsShellExits(running: "exit 6", in: "/bin/dash"), ["exited"])
+        XCTAssertEqual(try exitMarks(running: "exit 6", in: "/bin/dash"), [])
     }
 
     // An interactive shell needs a terminal, and the surface drops a repeated mark, so this reads the shell's own output.
