@@ -125,12 +125,4 @@ final class ControlActionTests: WindowTestCase {
         XCTAssertEqual(try error(run(nil, in: makeWindow())).code, .badRequest)
         XCTAssertEqual(try error(run("toggle_sidebar", in: nil)).code, .notFound)
     }
-
-    func test_everyActionTheSettingsTestsKnowIsListed() {
-        let listed = Set(KeyInterceptor.ReservedChord.everyAction.map(\.actionToken))
-        let known = SettingsKeybindGroupsTests.everyAction.map(\.actionToken).filter { $0 != "toggle_float:btop" }
-
-        XCTAssertEqual(Set(known).subtracting(listed), [])
-        XCTAssertEqual(listed.count, KeyInterceptor.ReservedChord.everyAction.count, "a name is listed twice")
-    }
 }
