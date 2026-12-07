@@ -7,7 +7,7 @@
     @MainActor
     final class UpdateSimulator {
         enum Scenario: Int, CaseIterable {
-            case offered, offeredCritical, offeredNoBullets, downloading, downloadingNoRelease, ready
+            case offered, offeredCritical, offeredNoBullets, downloading, downloadingNoRelease, ready, readyQuitRefused
             case upToDate, couldNotCheck, clear
 
             var title: String {
@@ -18,6 +18,7 @@
                 case .downloading: return "Downloading"
                 case .downloadingNoRelease: return "Downloading: No Release"
                 case .ready: return "Ready"
+                case .readyQuitRefused: return "Ready: Quit Refused"
                 case .upToDate: return "Up to Date"
                 case .couldNotCheck: return "Couldn't Check"
                 case .clear: return "Clear"
@@ -45,6 +46,7 @@
         private var received: UInt64 = 0
         // Bumped by each pick, so a step queued under the last one never lands on the new state.
         private var generation = 0
+        private var refusesQuit = false
 
         init(announce: @escaping (ToastContent) -> Void) {
             appUpdate = AppUpdate()
@@ -56,6 +58,7 @@
         func run(_ scenario: Scenario) {
             generation += 1
             stopDownload()
+            refusesQuit = scenario == .readyQuitRefused
             Log.info("update simulator: \(scenario.title)", category: .update)
             switch scenario {
             case .offered: driver.found(Self.release, stage: .notDownloaded, reply: reply)
@@ -67,7 +70,7 @@
             case .downloadingNoRelease:
                 appUpdate.installed()
                 startDownload()
-            case .ready: driver.found(Self.release, stage: .downloaded, reply: reply)
+            case .ready, .readyQuitRefused: driver.found(Self.release, stage: .downloaded, reply: reply)
             case .upToDate:
                 driver.showUserInitiatedUpdateCheck {}
                 driver.showUpdateNotFoundWithError(Self.error("no update")) { [weak self] in self?.endSession() }
@@ -88,6 +91,13 @@
         private func answered(_ choice: SPUUserUpdateChoice) {
             let isReady = if case .ready = appUpdate.status { true } else { false }
             switch choice {
+            case .install where isReady && refusesQuit:
+                Log.info("update simulator: ZenTerm refused the quit", category: .update)
+                next { simulator in
+                    simulator.driver.showInstallingUpdate(withApplicationTerminated: false) { [weak simulator] in
+                        simulator?.retriedQuit()
+                    }
+                }
             case .install where isReady:
                 Log.info("update simulator: Sparkle would install and relaunch", category: .update)
                 next { $0.driver.showUpdateInstalledAndRelaunched(false) {} }
@@ -101,6 +111,11 @@
                 Log.info("update simulator: Sparkle would close the session", category: .update)
                 next { $0.endSession() }
             }
+        }
+
+        private func retriedQuit() {
+            Log.info("update simulator: the quit went through, Sparkle would install and relaunch", category: .update)
+            next { $0.driver.showUpdateInstalledAndRelaunched(false) {} }
         }
 
         private func endSession() { driver.dismissUpdateInstallation() }

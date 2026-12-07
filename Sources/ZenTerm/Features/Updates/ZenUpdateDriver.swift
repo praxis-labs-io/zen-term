@@ -112,6 +112,8 @@ final class ZenUpdateDriver: NSObject, SPUUserDriver {
         retryTerminatingApplication: @escaping () -> Void
     ) {
         Log.info("update installing (app terminated: \(applicationTerminated))", category: .update)
+        guard !applicationTerminated else { return }
+        appUpdate?.installing(retryQuit: retryTerminatingApplication)
     }
 
     func showUpdateInstalledAndRelaunched(_ relaunched: Bool, acknowledgement: @escaping () -> Void) {
@@ -120,7 +122,10 @@ final class ZenUpdateDriver: NSObject, SPUUserDriver {
         acknowledgement()
     }
 
-    func showUpdateInFocus() {}
+    func showUpdateInFocus() {
+        Log.info("update session brought to focus", category: .update)
+        appUpdate?.inFocus()
+    }
 
     func dismissUpdateInstallation() {
         Log.info("update installation dismissed", category: .update)
