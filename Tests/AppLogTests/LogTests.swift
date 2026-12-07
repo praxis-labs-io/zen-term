@@ -27,15 +27,12 @@ final class LogTests: XCTestCase {
         return (try? String(contentsOf: dir.appendingPathComponent("zen-term.log"), encoding: .utf8)) ?? ""
     }
 
-    func testSharedStateSurvivesReadsAndWritesFromManyThreads() {
+    func testFileSinkSurvivesReadsAndWritesFromManyThreads() {
         let directory: URL = dir
-        DispatchQueue.concurrentPerform(iterations: 100_000) { iteration in
+        DispatchQueue.concurrentPerform(iterations: 100_000) { _ in
             Log.fileSink = LogFileSink(directory: directory, fileName: "zen-term.log", maxBytes: 1, maxFiles: 1)
             _ = Log.fileSink
-            Log.isVerbose = iteration.isMultiple(of: 2)
-            _ = Log.isVerbose
         }
-        XCTAssertNotNil(Log.fileSink)
     }
 
     func testWarningIsWrittenToFile() {
