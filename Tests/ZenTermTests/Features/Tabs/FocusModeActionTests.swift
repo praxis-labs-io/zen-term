@@ -6,7 +6,7 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 @MainActor
-final class FocusModeChordTests: WindowTestCase {
+final class FocusModeActionTests: WindowTestCase {
     private var originalOverride: (() -> TerminalSurface)?
     private var originalConfig: GeneralConfig!
     private var controller: WindowController?
@@ -66,7 +66,7 @@ final class FocusModeChordTests: WindowTestCase {
 
     private func settle(_ c: WindowController) { c.window.contentView?.layoutSubtreeIfNeeded() }
 
-    private func press(_ action: KeyInterceptor.ReservedChord, in c: WindowController) {
+    private func run(_ action: KeyInterceptor.ReservedChord, in c: WindowController) {
         c.handle(action)
         settle(c)
     }
@@ -100,7 +100,7 @@ final class FocusModeChordTests: WindowTestCase {
         let drawer = try zoomedBottomDrawer(c)
         let shell = try XCTUnwrap(spawned.first { $0.view.isDescendant(of: drawer) })
 
-        press(.toggleBottomDrawer, in: c)
+        run(.toggleBottomDrawer, in: c)
 
         XCTAssertFalse(drawer.isZoomed)
         XCTAssertNil(drawer.window, "the drawer is still on screen")
@@ -113,7 +113,7 @@ final class FocusModeChordTests: WindowTestCase {
         let c = makeWindow()
         let bottom = try zoomedBottomDrawer(c)
 
-        press(.toggleRightDrawer, in: c)
+        run(.toggleRightDrawer, in: c)
 
         let right = try XCTUnwrap(drawers(c).first, "the right drawer did not open")
         XCTAssertNotIdentical(right, bottom)
@@ -134,7 +134,7 @@ final class FocusModeChordTests: WindowTestCase {
         settle(c)
         XCTAssertTrue(bottom.isZoomed)
 
-        press(.toggleRightDrawer, in: c)
+        run(.toggleRightDrawer, in: c)
 
         XCTAssertTrue(right.isZoomed, "Focus Mode did not move to the right drawer")
         XCTAssertNotNil(right.window, "the right drawer closed")
@@ -157,14 +157,14 @@ final class FocusModeChordTests: WindowTestCase {
         XCTAssertTrue(pane.isZoomed)
         XCTAssertNil(drawer.window)
 
-        press(.toggleBottomDrawer, in: c)
+        run(.toggleBottomDrawer, in: c)
 
         XCTAssertTrue(drawer.isZoomed, "Focus Mode did not move to the drawer")
         XCTAssertNotNil(drawer.window, "the drawer closed")
         XCTAssertFalse(pane.isZoomed)
         XCTAssertIdentical(c.focusedPanelForTesting, drawer)
 
-        press(.toggleBottomDrawer, in: c)
+        run(.toggleBottomDrawer, in: c)
 
         XCTAssertFalse(drawer.isZoomed)
         XCTAssertNil(drawer.window, "its own toggle did not hide it")
@@ -176,7 +176,7 @@ final class FocusModeChordTests: WindowTestCase {
         let c = makeWindow()
         let (zoomed, other) = try zoomedSplitPair(c)
 
-        press(.toggleBottomDrawer, in: c)
+        run(.toggleBottomDrawer, in: c)
 
         let drawer = try XCTUnwrap(drawers(c).first, "the drawer did not open")
         XCTAssertTrue(drawer.isZoomed)
@@ -189,13 +189,13 @@ final class FocusModeChordTests: WindowTestCase {
         let c = makeWindow()
         let (zoomed, _) = try zoomedSplitPair(c)
 
-        press(.navLeft, in: c)
+        run(.navLeft, in: c)
 
         XCTAssertTrue(c.sidebarForTesting.hasFocus, "nav left did not reach the sidebar")
         XCTAssertTrue(zoomed.isZoomed, "reaching the sidebar ended Focus Mode")
         XCTAssertEqual(focusModeToasts(c).count, 0)
 
-        press(.navRight, in: c)
+        run(.navRight, in: c)
 
         XCTAssertFalse(c.sidebarForTesting.hasFocus)
         XCTAssertTrue(zoomed.isZoomed, "returning ended Focus Mode")
@@ -206,7 +206,7 @@ final class FocusModeChordTests: WindowTestCase {
         let c = makeWindow()
         let (zoomed, _) = try zoomedSplitPair(c)
 
-        press(.navRight, in: c)
+        run(.navRight, in: c)
 
         XCTAssertTrue(zoomed.isZoomed)
         XCTAssertIdentical(c.focusedPanelForTesting, zoomed)
@@ -216,7 +216,7 @@ final class FocusModeChordTests: WindowTestCase {
         let c = makeWindow()
         let (zoomed, _) = try zoomedSplitPair(c)
 
-        press(.nextPane, in: c)
+        run(.nextPane, in: c)
 
         XCTAssertTrue(zoomed.isZoomed)
         XCTAssertIdentical(c.focusedPanelForTesting, zoomed)
@@ -226,7 +226,7 @@ final class FocusModeChordTests: WindowTestCase {
         let c = makeWindow()
         let (zoomed, _) = try zoomedSplitPair(c)
 
-        press(.focusSidebar, in: c)
+        run(.focusSidebar, in: c)
 
         XCTAssertTrue(c.sidebarForTesting.hasFocus)
         XCTAssertTrue(zoomed.isZoomed)
@@ -236,12 +236,12 @@ final class FocusModeChordTests: WindowTestCase {
         let c = makeWindow()
         let (zoomed, _) = try zoomedSplitPair(c)
 
-        press(.splitVertical, in: c)
+        run(.splitVertical, in: c)
 
         XCTAssertTrue(zoomed.isZoomed)
         XCTAssertEqual(focusModeToasts(c).count, 1, "split did not toast")
 
-        press(.resizeLeft, in: c)
+        run(.resizeLeft, in: c)
 
         XCTAssertTrue(zoomed.isZoomed)
         XCTAssertEqual(focusModeToasts(c).count, 2, "resize did not toast")

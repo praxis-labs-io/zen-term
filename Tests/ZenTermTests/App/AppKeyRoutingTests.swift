@@ -49,6 +49,7 @@ struct AppKeyRoutingTests {
         target.passesEveryChord = true
         let keys = delegate.wireKeysForTesting(to: target)
         let event = try Self.commandD.event()
+        try #require(GeneralConfig.current.keymap[try #require(Chord(event: event))] == .splitVertical)
 
         #expect(keys.route(event) === event)
 
