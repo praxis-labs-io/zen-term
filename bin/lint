@@ -108,7 +108,7 @@ echo "▸ swift format lint"
 swift format lint --strict --parallel --recursive "${targets[@]}" || status=1
 echo "▸ swiftlint"
 compare_with_baseline
-baseline report "$scratch/new.json" "$scratch/stale.json" "$ROOT" || status=1
+baseline report "$scratch/new.json" "$scratch/stale.json" || status=1
 if $whole_tree; then
     echo "▸ docs copy"
     lint_docs_copy || status=1

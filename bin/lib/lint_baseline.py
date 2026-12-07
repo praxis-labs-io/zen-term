@@ -44,7 +44,7 @@ def key(rule, file, text, character):
     return (rule, file, text, character)
 
 
-# Matches violations to entries by count per (rule, file, text, character), so repeats are paired one to one. Writes new_path (violations beyond their entries) and stale_path (entries beyond their violations, by position).
+# Pairs entries with violations by count per key, so a repeated violation matches one entry at a time.
 def compare(current_path, new_path, stale_path, root, targets):
     targets = [relative(target, root) for target in targets]
     prefix = root.rstrip("/") + "/"
@@ -79,12 +79,10 @@ def stale_positions(stale_path):
     return stale
 
 
-def report(new_path, stale_path, root):
+def report(new_path, stale_path):
     failed = False
-    prefix = root.rstrip("/") + "/"
     for violation in load(new_path):
-        file = violation["file"][len(prefix) :] if violation["file"].startswith(prefix) else violation["file"]
-        place = ":".join(str(part) for part in (file, violation["line"], violation.get("character")) if part is not None)
+        place = ":".join(str(part) for part in (violation["file"], violation["line"], violation.get("character")) if part is not None)
         print(f"{place}: error: {violation['reason']} ({violation['rule_id']})", file=sys.stderr)
         failed = True
     stale = stale_positions(stale_path)

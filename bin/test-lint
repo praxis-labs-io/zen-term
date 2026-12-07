@@ -3,7 +3,6 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
-# Under the checkout, not /tmp: SwiftLint matches no baseline entry in a tree under /private.
 fixture="$ROOT/.build/lint-test"
 rm -rf "$fixture"
 mkdir -p "$fixture/bin/lib" "$fixture/Sources/ZenTerm" "$fixture/.swiftlint/baseline"
