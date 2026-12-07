@@ -17,7 +17,7 @@ let approachableConcurrency: [SwiftSetting] = [
     .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
 ]
 
-// An isolation violation in a Sendable closure stays a warning in Swift 5 mode, so bin/check-warnings fails the gate on it.
+// Swift 5 mode reports an isolation violation as a warning at most, so bin/check-warnings fails the gate on any warning.
 let warningsAsErrors: [SwiftSetting] =
     [
         swift5,

@@ -299,6 +299,10 @@ extension of one is not, so mark it `nonisolated extension`.
 compiles in Swift 5 mode, where a main-actor call from inside a `@Sendable` closure builds.
 Swift 6 language mode makes it an error.
 
+**The gate misses an isolation violation that prints no warning.** `bin/check-warnings` fails on
+every compiler warning, and Swift 5 mode prints one for a name that says `@MainActor`. It prints
+nothing when the name is main-actor through the target's default or a superclass such as `NSView`.
+
 **A `nonisolated` async function runs on its caller's actor.** Every target turns on
 `NonisolatedNonsendingByDefault`. Mark the function `@concurrent` to run it off the caller, which is
 how CPU and blocking work leaves main (`LayoutRecorder.encoded`, `ServerConnection.document`).
