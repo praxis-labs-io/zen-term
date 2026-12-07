@@ -53,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var updateController: UpdateController?
     #if DEBUG
         private var updateSimulator: UpdateSimulator?
+        private weak var keyTargetForTesting: (any KeyTarget)?
     #endif
     private let hostProbe = SSHHostProbe(center: .shared)
     private lazy var keepAwake = KeepAwake(
@@ -165,21 +166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         configApplier.surfaceConfigNotices()
         ThemePublisher.publish()
 
-        keys.onReservedChord = { [weak self] chord in self?.route(chord, in: self?.keyController()) }
-        keys.onKeyToFocus = { [weak self] event in self?.keyController()?.keyReachedFocus(event) }
-        keys.passThroughGuard = { [weak self] chord, action in
-            let firstResponder = NSApp.keyWindow?.firstResponder
-            guard let controller = self?.keyController() else {
-                return TextEditingChords.owns(chord, firstResponder: firstResponder)
-                    || PickerChordGuard.shouldPassThrough(
-                        action: action, repoPickerIsOpen: false, sidebarHasFocus: false)
-            }
-            return controller.passesThrough(chord, as: action, firstResponder: firstResponder)
-        }
-        keys.onModifierChange = { [weak self] event in
-            for window in self?.windows ?? [] { window.modifiersDidChange(event) }
-        }
-        keys.setKeymap(GeneralConfig.current.keymap)
+        wireKeys()
         keys.start()
 
         AgentNotifier.shared.installDelegate()
@@ -216,7 +203,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    private func route(_ chord: KeyInterceptor.ReservedChord, in target: WindowController?) {
+    private func wireKeys() {
+        keys.onReservedChord = { [weak self] chord in self?.route(chord, in: self?.keyTarget()) }
+        keys.onKeyToFocus = { [weak self] event in self?.keyTarget()?.keyReachedFocus(event) }
+        keys.passThroughGuard = { [weak self] chord, action in
+            let firstResponder = NSApp.keyWindow?.firstResponder
+            guard let target = self?.keyTarget() else {
+                return TextEditingChords.owns(chord, firstResponder: firstResponder)
+                    || PickerChordGuard.shouldPassThrough(
+                        action: action, repoPickerIsOpen: false, sidebarHasFocus: false)
+            }
+            return target.passesThrough(chord, as: action, firstResponder: firstResponder)
+        }
+        keys.onModifierChange = { [weak self] event in
+            for window in self?.windows ?? [] { window.modifiersDidChange(event) }
+        }
+        keys.setKeymap(GeneralConfig.current.keymap)
+    }
+
+    private func route(_ chord: KeyInterceptor.ReservedChord, in target: (any KeyTarget)?) {
         target?.markUsed()
         if case .newWindow = chord, windows.isEmpty { return reopenWindows() }
         if case .newWindow = chord {
@@ -278,7 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// App-global because libghostty applies its own font-size binds to the focused surface alone.
-    private func applyFontSize(showingOn target: WindowController?, _ move: () -> Void) {
+    private func applyFontSize(showingOn target: (any KeyTarget)?, _ move: () -> Void) {
         let before = SessionFontSize.points
         move()
         if SessionFontSize.points != before {
@@ -309,6 +314,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
         if wc.window.isMiniaturized { wc.window.deminiaturize(nil) }
         wc.window.makeKeyAndOrderFront(nil)
+    }
+
+    private func keyTarget() -> (any KeyTarget)? {
+        #if DEBUG
+            if let keyTargetForTesting { return keyTargetForTesting }
+        #endif
+        return keyController()
     }
 
     private func keyController() -> WindowController? {
@@ -883,6 +895,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var isRecordingLayoutForTesting: Bool { layoutRecorder != nil }
 
         func routeForTesting(_ chord: KeyInterceptor.ReservedChord) { route(chord, in: keyController()) }
+
+        func wireKeysForTesting(to target: any KeyTarget) -> KeyInterceptor {
+            keyTargetForTesting = target
+            wireKeys()
+            return keys
+        }
 
         func openLaunchWindowsForTesting(ownsServerTerminals owns: Bool = true) {
             ownsServerTerminals = owns
