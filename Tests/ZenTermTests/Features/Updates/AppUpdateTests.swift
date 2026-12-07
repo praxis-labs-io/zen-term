@@ -197,6 +197,7 @@ final class AppUpdateTests: XCTestCase {
         XCTAssertNil(appUpdate.status)
         XCTAssertTrue(appUpdate.isInFlight, "Sparkle still waits to install at the next quit")
         XCTAssertEqual(replies.choices, [.install])
+        XCTAssertEqual(retries, 0, "Later never asks ZenTerm to quit")
     }
 
     func test_aCheckAfterLaterOnARefusedQuit_bringsTheCardBack_andRelaunchAsksToQuitAgain() {

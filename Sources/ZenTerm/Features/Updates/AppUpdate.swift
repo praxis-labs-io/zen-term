@@ -109,7 +109,7 @@ final class AppUpdate {
             Log.info("update relaunch retried: Sparkle asks ZenTerm to quit again", category: .update)
             quitRetry.retry()
         } else if quitRetry != nil, choice == .dismiss {
-            Log.info("update put off: it installs at the next quit", category: .update)
+            Log.info("update put off: it installs at the next quit and reopens ZenTerm", category: .update)
             set(nil, inFlight: isInFlight, keepingQuitRetry: true)
         } else {
             Log.info("update choice ignored, no live reply: \(Self.label(choice))", category: .update)
