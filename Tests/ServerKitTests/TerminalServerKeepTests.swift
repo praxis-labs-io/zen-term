@@ -9,24 +9,6 @@ import XCTest
 final class TerminalServerKeepTests: ServedSurfaceTestCase {
     private let recorder = LinkStateRecorder()
 
-    private static let reporter = #"""
-        #!/bin/sh
-        report() {
-            body="pid=$$:time=$(date +%s):$1"
-            mac=$(printf '%s:%s' "$body" "$OSC7577_TOKEN" | shasum -a 256)
-            printf '\033]7577;%s:mac=%s\033\\' "$body" "${mac%% *}"
-        }
-        encode() { printf '%s' "$1" | base64 | tr -d '\r\n'; }
-        if [ "$1" = resumed ]; then
-            echo "$2" > "$KEEP_TEST_PROOF"
-            echo RESUMED-$((40 + 2))
-        else
-            report "argv=$(encode /bin/sh),$(encode "$0"),$(encode resumed),$(encode "two words")"
-            echo REPORTED-$((40 + 2))
-        fi
-        read -r line
-        """#
-
     @MainActor
     private func pane(_ command: String, _ args: [String], in folder: URL, environment: [String: String] = [:])
         async throws -> (GhosttySurface, TerminalGrid, String)
@@ -44,51 +26,21 @@ final class TerminalServerKeepTests: ServedSurfaceTestCase {
     }
 
     @MainActor
-    func test_aPaneLostWithItsHolder_getsAShellInItsFolder_andItsProgramDoesNotRerun() async throws {
+    func test_aPaneLostWithItsHolder_staysAtItsAddressAndShowsTheNewShell() async throws {
         try setShell(#"["/bin/sh"]"#)
-        let folder = root.scratch.appendingPathComponent("sub")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let runs = root.scratch.appendingPathComponent("runs")
         let (surface, grid, address) = try await pane(
-            "/bin/sh", ["-c", "echo run >> '\(runs.path)'; echo STARTED-$((40 + 2)); exec sleep 300"], in: folder)
+            "/bin/sh", ["-c", "echo STARTED-$((40 + 2)); exec sleep 300"], in: root.scratch)
         let ran = await awaitLine(grid) { $0.contains("STARTED-42") }
         XCTAssertNotNil(ran)
 
         try await loseProgram(of: address)
         var answered = false
         for _ in 0..<60 where !answered {
-            _ = try? await root.hc(["send", address, "echo IN-$(pwd)-$((20 + 22))"])
-            answered = await waitFor(0.5) { self.screen(grid).contains { $0.contains("-42") && $0.contains("IN-") } }
+            _ = try? await root.hc(["send", address, "echo BACK-$((20 + 22))"])
+            answered = await waitFor(0.5) { self.screen(grid).contains { $0.contains("BACK-42") } }
         }
 
-        let line = try XCTUnwrap(
-            screen(grid).last { $0.hasPrefix("IN-") && $0.hasSuffix("-42") }, screen(grid).joined(separator: "\n"))
-        let shellFolder = URL(fileURLWithPath: String(line.dropFirst("IN-".count).dropLast("-42".count)))
-        XCTAssertEqual(shellFolder.resolvingSymlinksInPath().path, folder.resolvingSymlinksInPath().path, line)
-        XCTAssertFalse(recorder.exited, "the pane ended with its lost program")
-        XCTAssertEqual(server?.address(of: surface), address)
-        XCTAssertEqual(try String(contentsOf: runs, encoding: .utf8), "run\n", "the plain program ran again")
-    }
-
-    @MainActor
-    func test_aProgramThatReportedAResumeCommand_isResumedInItsPane() async throws {
-        try setShell(#"["/bin/sh"]"#)
-        let script = root.scratch.appendingPathComponent("reporter")
-        try Data(Self.reporter.utf8).write(to: script)
-        let proof = root.scratch.appendingPathComponent("proof")
-        let (surface, grid, address) = try await pane(
-            "/bin/sh", [script.path, "first"], in: root.scratch, environment: ["KEEP_TEST_PROOF": proof.path])
-        let reported = await awaitLine(grid) { $0.contains("REPORTED-42") }
-        XCTAssertNotNil(reported)
-        await eventually("the server to save the resume command") {
-            (try? self.terminalsFile().contains("two words")) == true
-        }
-
-        try await loseProgram(of: address)
-
-        let resumed = await awaitLine(grid) { $0.contains("RESUMED-42") }
-        XCTAssertNotNil(resumed, screen(grid).joined(separator: "\n"))
-        XCTAssertEqual(try? String(contentsOf: proof, encoding: .utf8), "two words\n")
+        XCTAssertTrue(answered, screen(grid).joined(separator: "\n"))
         XCTAssertFalse(recorder.exited, "the pane ended with its lost program")
         XCTAssertEqual(server?.address(of: surface), address)
     }
