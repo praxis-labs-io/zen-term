@@ -38,4 +38,16 @@ struct TerminalServerProgramStatusTests {
             server.programStatuses[agent.address] == nil
         }
     }
+
+    @Test func anAddedMachinesTerminalIsNotAnAgentHere() throws {
+        let root = try TestServerRoot()
+        defer { root.end() }
+        let server = root.terminalServer()
+        let blocked = ServerProgramStatus(report: .init(state: "blocked"), turn: 0)
+
+        server.statusChanged("laptop/t3", blocked)
+        server.statusChanged("t3", blocked)
+
+        #expect(Array(server.programStatuses.keys) == ["t3"])
+    }
 }

@@ -1,7 +1,6 @@
 import TerminalKit
 
-// The agents zen-server runs, by terminal address, read from the app's one server connection so they outlast every
-// window. A terminal whose program never sent OSC 7501 is not here: the screen-reading fallbacks need a pane.
+// The agents zen-server runs, by terminal address, which outlast every window.
 @MainActor
 final class ServerAgents {
     private(set) var records: [String: TerminalStatusRecord] = [:]

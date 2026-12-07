@@ -25,16 +25,17 @@ struct TerminalWatchStatusTests {
         await withCheckedContinuation { done in watch.receive(Data()) { done.resume() } }
     }
 
-    @Test func aSnapshotDeliversEachReportedTerminalsStatusAndTurn_andSkipsOneThatNeverReported() async {
+    @Test func aSnapshotDeliversEachLiveReportedTerminalsStatusAndTurn_andSkipsOneThatNeverReportedOrFinished() async {
         let statuses = Statuses()
         let watch = TerminalWatch(.init(onStatus: statuses.append))
         watch.subscribed(
             Data(
                 #"""
                 {"seq":3,"terminals":[
-                {"address":"t1","turn":2,"status":{"state":"blocked","kind":"permission","app":"claude-code","msg":"Allow?"}},
-                {"address":"t2","turn":0,"status":null},
-                {"address":"t3","turn":1,"status":null}]}
+                {"address":"t1","state":"live","turn":2,"status":{"state":"blocked","kind":"permission","app":"claude-code","msg":"Allow?"}},
+                {"address":"t2","state":"live","turn":0,"status":null},
+                {"address":"t3","state":"live","turn":1,"status":null},
+                {"address":"t4","state":"finished","turn":3,"status":null}]}
                 """#.utf8))
         await drain(watch)
 
@@ -44,7 +45,8 @@ struct TerminalWatchStatusTests {
     @Test func statusAndTurnEventsUpdateTheRecord_andAStaleEventIsDropped() async {
         let statuses = Statuses()
         let watch = TerminalWatch(.init(onStatus: statuses.append))
-        watch.subscribed(Data(#"{"seq":4,"terminals":[{"address":"t1","turn":0,"status":{"state":"working"}}]}"#.utf8))
+        let working = #"{"address":"t1","state":"live","turn":0,"status":{"state":"working"}}"#
+        watch.subscribed(Data(#"{"seq":4,"terminals":[\#(working)]}"#.utf8))
         watch.receive(event(4, "status", "t1", #"{"status":{"state":"idle"}}"#)) {}
         watch.receive(event(5, "status", "t1", #"{"status":{"state":"done"}}"#)) {}
         watch.receive(event(6, "turn", "t1", #"{"turn":1,"state":"done"}"#)) {}
@@ -70,5 +72,19 @@ struct TerminalWatchStatusTests {
             statuses.all == [
                 "t1=blocked/0", "t1=nil", "t2=blocked/0", "t2=nil", "t3=blocked/0", "t3=nil", "t4=blocked/0", "t4=nil",
             ])
+    }
+
+    @Test func aRestartedTerminalKeepsTheTurnCountTheServerCarriesOver() async {
+        let statuses = Statuses()
+        let watch = TerminalWatch(.init(onStatus: statuses.append))
+        watch.subscribed(Data(#"{"seq":0,"terminals":[]}"#.utf8))
+        watch.receive(event(1, "created", "t1", #"{"state":"live","turn":0,"status":{"state":"working"}}"#)) {}
+        watch.receive(event(2, "turn", "t1", #"{"turn":5,"state":"idle"}"#)) {}
+        watch.receive(event(3, "lost", "t1", #"{"reason":"holder_lost"}"#)) {}
+        watch.receive(event(4, "restarted", "t1", #"{"state":"live","turn":5,"status":null}"#)) {}
+        watch.receive(event(5, "status", "t1", #"{"status":{"state":"working"}}"#)) {}
+        await drain(watch)
+
+        #expect(statuses.all == ["t1=working/0", "t1=working/5", "t1=nil", "t1=none/5", "t1=working/5"])
     }
 }

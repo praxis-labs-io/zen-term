@@ -155,8 +155,10 @@ public final class TerminalServer {
     }
 
     // The server lists an added machine's terminals too, addressed `machine/t7`.
+    private static func isHere(_ address: String) -> Bool { !address.contains("/") }
+
     static func liveHere(_ terminals: [ServerTerminal]) -> [LiveTerminal] {
-        terminals.filter { $0.isLive && !$0.address.contains("/") }.map {
+        terminals.filter { $0.isLive && isHere($0.address) }.map {
             LiveTerminal(address: $0.address, cwd: $0.cwd, labels: $0.labels)
         }
     }
@@ -585,7 +587,8 @@ public final class TerminalServer {
                 }))
     }
 
-    private func statusChanged(_ address: String, _ status: ServerProgramStatus?) {
+    func statusChanged(_ address: String, _ status: ServerProgramStatus?) {
+        guard Self.isHere(address) else { return }
         let record = status.map(TerminalStatusRecord.init)
         guard programStatuses[address] != record else { return }
         programStatuses[address] = record

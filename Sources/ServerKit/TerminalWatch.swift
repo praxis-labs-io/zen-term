@@ -2,8 +2,7 @@ import AppLog
 import Foundation
 import os
 
-// Reads one `events.subscribe` stream down to each terminal's foreground and program status, and to when a terminal
-// may have appeared.
+// Reads one `events.subscribe` stream down to each terminal's foreground, program status and appearance.
 final class TerminalWatch: Sendable {
     private struct Stream {
         var partialLine = Data()
@@ -72,7 +71,7 @@ final class TerminalWatch: Sendable {
         struct Record: Sendable {
             let address: String
             let foreground: TerminalForeground?
-            let status: ServerProgramStatus
+            let status: ServerProgramStatus?
         }
 
         let seq: UInt64
@@ -84,10 +83,16 @@ final class TerminalWatch: Sendable {
                 guard let address = record["address"] as? String else { return nil }
                 return Record(
                     address: address, foreground: TerminalForeground(json: record["foreground"]),
-                    status: ServerProgramStatus(
-                        report: ServerProgramStatus.Report(json: record["status"]),
-                        turn: (record["turn"] as? NSNumber)?.uint64Value ?? 0))
+                    status: Self.status(of: record))
             }
+        }
+
+        // A finished terminal stays listed until the server drops it, but its program has no status left.
+        static func status(of record: [String: Any]?) -> ServerProgramStatus? {
+            guard let record, record["state"] as? String == "live" else { return nil }
+            return ServerProgramStatus(
+                report: ServerProgramStatus.Report(json: record["status"]),
+                turn: (record["turn"] as? NSNumber)?.uint64Value ?? 0)
         }
     }
 
@@ -152,11 +157,13 @@ final class TerminalWatch: Sendable {
             let report = stream.statuses[address]?.report
             return change(address, ServerProgramStatus(report: report, turn: ended), in: &stream)
         case "created":
-            return change(address, TerminalForeground(json: data?["foreground"]), in: &stream) + [.appearance]
+            return change(address, TerminalForeground(json: data?["foreground"]), in: &stream)
+                + change(address, Snapshot.status(of: data), in: &stream) + [.appearance]
         case "labels": return [.appearance]
         case "restarted":
             return [.log("server terminal \(address) restarted in place")]
-                + change(address, TerminalForeground(json: data?["foreground"]), in: &stream) + [.appearance]
+                + change(address, TerminalForeground(json: data?["foreground"]), in: &stream)
+                + change(address, Snapshot.status(of: data), in: &stream) + [.appearance]
         case "lost":
             let reason = data?["reason"] as? String ?? "unknown"
             return [.log("server terminal \(address) lost its program (\(reason)), kept for a restart")]
