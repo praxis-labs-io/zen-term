@@ -18,6 +18,12 @@ descendants() {
   done
 }
 
+within() {
+  local seconds=$1
+  shift
+  perl -e 'alarm shift; exec @ARGV or exit 127' "$seconds" "$@"
+}
+
 swift build --build-tests || exit 1
 
 NSUnbufferedIO=YES swift test --skip-build "$@" >"$log" 2>&1 &
@@ -45,14 +51,15 @@ if ((stalled)); then
   echo "::error::No test output for ${stall} seconds, so the tests were sampled and stopped."
   report_unfinished_cases "$log" "the stalled run had cases running"
   family=$(descendants "$tests")
-  counter="$(mktemp -d)/server-windows"
-  swiftc -O bin/lib/server-windows.swift -o "$counter" 2>"$out/server-windows-build.txt" || rm -f "$counter"
+  scratch=$(mktemp -d)
+  counter="$scratch/server-windows"
+  within 120 swiftc -O bin/lib/server-windows.swift -o "$counter" 2>"$out/server-windows-build.txt" || rm -f "$counter"
   for pid in $family; do
     command=$(ps -o command= -p "$pid")
     [[ "$command" == *xctest* || "$command" == *swiftpm-testing-helper* ]] || continue
     sample "$pid" 10 -file "$out/$pid.sample.txt" >/dev/null 2>&1
     echo "Sampled $pid: $command"
-    if windows=$(perl -e 'alarm 20; exec @ARGV or exit 127' "$counter" "$pid" 2>/dev/null); then
+    if windows=$(within 20 "$counter" "$pid" 2>/dev/null); then
       echo "It holds $windows"
     else
       echo "Its WindowServer window count is unavailable."
@@ -64,6 +71,7 @@ if ((stalled)); then
     awk '/^Sort by top of stack/ { top = 1; next } top && /^$/ { exit } top' "$out/$pid.sample.txt" | head -15
   done
   for pid in $family $tests; do kill -9 "$pid" 2>/dev/null; done
+  rm -rf "$scratch"
 fi
 
 wait "$tests"
