@@ -27,7 +27,6 @@ final class SidebarInteractionTests: WindowTestCase {
         GeneralConfig.setCurrentForTesting(config)
         Motion.isReduceMotionEnabled = { true }
         SidebarController.resetLastChoiceForTesting()
-        GitRepoStatus.resetForTesting()
         originalOverride = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { [weak self] in
             let surface = RecordingSurface()
@@ -46,7 +45,6 @@ final class SidebarInteractionTests: WindowTestCase {
         controllers = []
         TerminalSurfaceFactory.makeOverride = originalOverride
         SidebarController.resetLastChoiceForTesting()
-        GitRepoStatus.resetForTesting()
         GeneralConfig.setCurrentForTesting(originalConfig)
         try? FileManager.default.removeItem(at: root)
         try super.tearDownWithError()

@@ -15,7 +15,6 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        GitRepoStatus.resetForTesting()
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-status-refresh-\(UUID().uuidString)", isDirectory: true)
             .resolvingSymlinksInPath()
@@ -29,7 +28,6 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
 
     override func tearDownWithError() throws {
         window = nil
-        GitRepoStatus.resetForTesting()
         try? FileManager.default.removeItem(at: root)
         try super.tearDownWithError()
     }

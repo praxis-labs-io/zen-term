@@ -15,13 +15,11 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         worktreeRoot = tempDirPath().standardizedFileURL
         repoRoot = tempDirPath().standardizedFileURL
         WorktreeStore.rootOverrideForTesting = worktreeRoot
-        GitRepoStatus.resetForTesting()
     }
 
     override func tearDown() {
         window = nil
         WorktreeStore.rootOverrideForTesting = nil
-        GitRepoStatus.resetForTesting()
         super.tearDown()
     }
 
