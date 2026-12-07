@@ -1,7 +1,7 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// Tools 6.2 is only for `.treatAllWarnings`; no target compiles in Swift 6 language mode yet.
+// Tools 6.2 is for `.treatAllWarnings`, `.defaultIsolation` and `@concurrent`; no target compiles in Swift 6 language mode yet.
 let swift5 = SwiftSetting.swiftLanguageMode(.v5)
 
 // Swift 6 language mode turns these on and rejects the flag, so they stay off a target in that mode.

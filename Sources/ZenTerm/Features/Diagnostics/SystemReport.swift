@@ -6,7 +6,7 @@ struct SystemReport: Equatable {
     let osVersion: String
     let architecture: String
 
-    var plainText: String {
+    nonisolated var plainText: String {
         let version = build.map { "v\(appVersion) (build \($0))" } ?? "v\(appVersion)"
         return """
             - ZenTerm: \(version)

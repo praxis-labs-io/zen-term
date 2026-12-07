@@ -2,7 +2,7 @@ import AppLog
 import CoreGraphics
 import TerminalKit
 
-enum GhosttyThemeParser {
+nonisolated enum GhosttyThemeParser {
     static func parse(
         _ text: String, fontName: String, fontSize: CGFloat, fallback: TerminalTheme
     ) -> TerminalTheme {

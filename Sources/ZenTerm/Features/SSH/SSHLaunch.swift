@@ -21,13 +21,13 @@ enum SSHLaunch {
     // Without it, an offline host waits out the system's TCP timeout, over a minute.
     static let connectTimeoutSeconds = 30
 
-    static var socketDirectory: URL {
+    nonisolated static var socketDirectory: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("ZenTerm", isDirectory: true)
             .appendingPathComponent("ssh", isDirectory: true)
     }
 
-    static var fallbackDirectory: URL {
+    nonisolated static var fallbackDirectory: URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("zenterm-ssh", isDirectory: true)
     }
 

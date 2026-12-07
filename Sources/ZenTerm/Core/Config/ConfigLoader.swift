@@ -47,7 +47,7 @@ enum ConfigLoader {
         return AppTheme(terminal: terminal, accent: general.accentColor, themeAccent: themeAccent)
     }
 
-    static func activeThemeURL(configRoot: URL, themeName: String?) -> URL? {
+    nonisolated static func activeThemeURL(configRoot: URL, themeName: String?) -> URL? {
         if let name = themeName {
             if let url = namedThemeURL(configRoot: configRoot, name: name) { return url }
             Log.warning(
@@ -60,7 +60,7 @@ enum ConfigLoader {
         return namedThemeURL(configRoot: configRoot, name: ThemeCatalog.defaultThemeName)
     }
 
-    private static func namedThemeURL(configRoot: URL, name: String) -> URL? {
+    private nonisolated static func namedThemeURL(configRoot: URL, name: String) -> URL? {
         let userURL = configRoot.appendingPathComponent("themes").appendingPathComponent(name)
         var isDir: ObjCBool = false
         if FileManager.default.fileExists(atPath: userURL.path, isDirectory: &isDir), !isDir.boolValue {

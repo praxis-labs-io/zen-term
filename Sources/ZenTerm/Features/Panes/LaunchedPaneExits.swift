@@ -1,7 +1,7 @@
 // App-wide, since a wait can begin after the window that launched the pane has closed. Main-thread only.
 final class LaunchedPaneExits {
     // Tokens only grow, so the smallest held is the oldest exit.
-    static let kept = 64
+    nonisolated static let kept = 64
     private var byToken: [Int: LaunchedPaneExit] = [:]
 
     func record(_ exit: LaunchedPaneExit) {

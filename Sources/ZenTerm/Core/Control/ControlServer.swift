@@ -12,7 +12,7 @@ final class ControlServer {
     static let answerTimeout = TimeInterval(ControlWire.longestReplyWait)
 
     // How often a held request checks that its client is still connected.
-    private static let hangupCheck: TimeInterval = 0.5
+    private nonisolated static let hangupCheck: TimeInterval = 0.5
 
     private let respond: ControlRespond
     private let idleTimeout: TimeInterval
@@ -40,7 +40,7 @@ final class ControlServer {
 
     func stop() { listener?.stop() }
 
-    private func acceptOne(_ conn: Int32) {
+    private nonisolated func acceptOne(_ conn: Int32) {
         UnixSocket.setTimeout(SO_RCVTIMEO, to: idleTimeout, on: conn)
         UnixSocket.setTimeout(SO_SNDTIMEO, to: idleTimeout, on: conn)
         connections.async { [weak self] in
@@ -52,7 +52,7 @@ final class ControlServer {
         }
     }
 
-    private func serve(_ fd: Int32) {
+    private nonisolated func serve(_ fd: Int32) {
         defer { close(fd) }
         var pending = Data()
         var chunk = [UInt8](repeating: 0, count: 4096)
@@ -71,12 +71,12 @@ final class ControlServer {
         }
     }
 
-    private func refuseOverlongLine(on fd: Int32) {
+    private nonisolated func refuseOverlongLine(on fd: Int32) {
         let tooLong = ControlError(.badRequest, "The request line is longer than 64 KiB.")
         _ = UnixSocket.writeAll(Self.encoded(.failure(tooLong), id: nil), to: fd)
     }
 
-    private func reply(to line: Data, on fd: Int32) -> Data? {
+    private nonisolated func reply(to line: Data, on fd: Int32) -> Data? {
         switch ControlRequest.decode(line) {
         case .failure(let rejection):
             Log.info("ControlSocket: rejected a request, \(rejection.error.code.rawValue)", category: .control)
@@ -87,13 +87,13 @@ final class ControlServer {
         }
     }
 
-    private func deadline(for request: ControlRequest) -> TimeInterval {
+    private nonisolated func deadline(for request: ControlRequest) -> TimeInterval {
         ControlWire.setsOwnDeadline(request.cmd)
             ? TimeInterval(ControlWire.answerWait(for: request.cmd, request.args)) : answerTimeout
     }
 
     // Nil when the client hung up first, which leaves nobody to answer.
-    private func applyOnMain(_ request: ControlRequest, on fd: Int32) -> ControlReply? {
+    private nonisolated func applyOnMain(_ request: ControlRequest, on fd: Int32) -> ControlReply? {
         final class Answer: @unchecked Sendable {
             private let lock = NSLock()
             private var reply: ControlReply?
@@ -136,7 +136,7 @@ final class ControlServer {
     }
 
     // Read EOF and POLLHUP both fire on a peer's shutdown(SHUT_WR); only a write-side EOF means it closed.
-    private static func hasHungUp(_ fd: Int32) -> Bool {
+    private nonisolated static func hasHungUp(_ fd: Int32) -> Bool {
         let queue = kqueue()
         guard queue >= 0 else { return false }
         defer { close(queue) }
@@ -148,7 +148,7 @@ final class ControlServer {
         return event.flags & UInt16(EV_EOF) != 0
     }
 
-    private static func encoded(_ reply: ControlReply, id: Int?) -> Data {
+    private nonisolated static func encoded(_ reply: ControlReply, id: Int?) -> Data {
         do {
             switch reply {
             case .success(let payload): return try payload.responseLine(id: id)
