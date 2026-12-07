@@ -93,10 +93,10 @@ final class LayoutViewMemory {
         self.defaults = defaults
     }
 
+    // Only an older app writes schema 1 view state once this one has run, so it is the newer of the two.
     var saved: Saved {
-        if let data = defaults.data(forKey: Self.key) { return .keyed(Self.decoded(data) ?? []) }
-        guard let data = defaults.data(forKey: Self.schemaOneKey) else { return .keyed([]) }
-        return .byPosition(Self.decoded(data) ?? [])
+        if let data = defaults.data(forKey: Self.schemaOneKey) { return .byPosition(Self.decoded(data) ?? []) }
+        return .keyed(defaults.data(forKey: Self.key).flatMap(Self.decoded) ?? [])
     }
 
     func remember(_ windows: [Window]) {

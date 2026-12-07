@@ -64,10 +64,12 @@ struct LayoutRestore {
             Log.info("layout restore closes \(closed) panes whose program exited or was killed", category: .workspace)
         }
         closedWithTab = open.flatMap(\.closedWithTab).filter { liveByAddress[$0] != nil }
+        let survivorsByKey = Dictionary(uniqueKeysWithValues: open.map { ($0.workspace.key, $0) })
         let local = open.map(\.workspace).filter { !$0.tabs.isEmpty }.map { Self.reattaching($0, to: liveByAddress) }
         let byKey = Dictionary(uniqueKeysWithValues: local.map { ($0.key, $0) })
         func restored(_ layout: LayoutDocument.Workspace, _ view: LayoutViewMemory.Workspace?) -> RestoredWorkspace {
             let (config, origin) = Self.config(of: layout, configs: configs, repoRoot: repoRoot)
+            let view = view.flatMap { view in survivorsByKey[layout.key].map { $0.view(of: view) } }
             return RestoredWorkspace(layout: layout, config: config, origin: origin, view: view)
         }
         var placed = Set<UUID>()
@@ -155,8 +157,40 @@ struct LayoutRestore {
 
     private struct Survivors {
         var workspace: LayoutDocument.Workspace
+        let saved: [LayoutDocument.Tab]
         var closedPanes = 0
         var closedWithTab: [String] = []
+
+        init(workspace: LayoutDocument.Workspace) {
+            self.workspace = workspace
+            saved = workspace.tabs
+        }
+
+        // A tab or pane that closed hands the view to the one after it, as closing it in a running app does.
+        func view(of view: LayoutViewMemory.Workspace) -> LayoutViewMemory.Workspace {
+            let savedByKey = Dictionary(saved.map { ($0.key, $0) }) { first, _ in first }
+            let tabs = workspace.tabs.compactMap { tab in
+                view.tabs.first { $0.key == tab.key }.map { tabView in
+                    let before = savedByKey[tab.key].map { $0.panes.terminals.compactMap(\.terminal) } ?? []
+                    let left = Set(tab.panes.terminals.compactMap(\.terminal))
+                    return LayoutViewMemory.Tab(
+                        key: tabView.key,
+                        focusedPane: tabView.focusedPane.flatMap { Self.following($0, in: before, left: left) },
+                        bottomDrawerOpen: tabView.bottomDrawerOpen, rightDrawerOpen: tabView.rightDrawerOpen)
+                }
+            }
+            let activeTab = view.activeTab.flatMap {
+                Self.following($0, in: saved.map(\.key), left: Set(workspace.tabs.map(\.key)))
+            }
+            return LayoutViewMemory.Workspace(key: view.key, activeTab: activeTab, tabs: tabs)
+        }
+
+        private static func following<Item: Hashable>(_ item: Item, in order: [Item], left: Set<Item>) -> Item? {
+            guard !left.contains(item), let index = order.firstIndex(of: item) else {
+                return left.contains(item) ? item : nil
+            }
+            return order[index...].first(where: left.contains) ?? order[..<index].last(where: left.contains)
+        }
     }
 
     // A running app closes a pane when its program exits, so a relaunch does too.

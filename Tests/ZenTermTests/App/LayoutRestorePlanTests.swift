@@ -178,8 +178,8 @@ final class LayoutRestorePlanTests: XCTestCase {
                 frame: nil, sidebarDocked: true, activeWorkspace: saved.key,
                 workspaces: [
                     LayoutViewMemory.Workspace(
-                        key: saved.key, activeTab: last.key,
-                        tabs: [view(split, focused: "t3"), view(emptied, focused: "t7"), view(last, focused: "t9")])
+                        key: saved.key, activeTab: emptied.key,
+                        tabs: [view(split, focused: "t2"), view(emptied, focused: "t7"), view(last, focused: "t9")])
                 ])
         ]
 
@@ -196,8 +196,10 @@ final class LayoutRestorePlanTests: XCTestCase {
         XCTAssertEqual([a.terminal, b.terminal], ["t1", "t3"], "a lost terminal's pane closed with the exited one")
         XCTAssertNil(restored.layout.tabs.first?.drawers.bottom)
         XCTAssertEqual(restored.layout.tabs.first?.floats.map(\.pane.terminal), ["t6"])
-        XCTAssertEqual(restored.activeTab, 1)
-        XCTAssertEqual(restored.layout.tabs.map(restored.focusedPane(of:)), [1, 0])
+        XCTAssertEqual(restored.activeTab, 1, "the closed active tab did not hand off to the one after it")
+        XCTAssertEqual(
+            restored.layout.tabs.map(restored.focusedPane(of:)), [1, 0],
+            "the closed focused pane did not hand off to the one after it")
         XCTAssertEqual(restore.closedWithTab, ["t8"])
         XCTAssertEqual(restore.orphans, [])
     }

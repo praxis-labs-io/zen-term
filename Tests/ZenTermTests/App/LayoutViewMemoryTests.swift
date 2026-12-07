@@ -33,10 +33,12 @@ final class LayoutViewMemoryTests: XCTestCase {
         ])
     }
 
-    func test_schemaOneViewStateReadsByPosition_untilTheFirstRememberReplacesIt() throws {
+    func test_schemaOneViewStateAnOlderAppWroteLast_readsByPosition_untilTheFirstRememberReplacesIt() throws {
         let workspace = UUID()
-        defaults.set(try schemaOne(workspace), forKey: LayoutViewMemory.schemaOneKey)
         let memory = LayoutViewMemory(defaults: defaults)
+        memory.remember([LayoutViewMemory.Window(frame: nil, sidebarDocked: true, activeWorkspace: nil, workspaces: [])]
+        )
+        defaults.set(try schemaOne(workspace), forKey: LayoutViewMemory.schemaOneKey)
 
         guard case .byPosition(let windows) = memory.saved else { return XCTFail("schema 1 view state was not read") }
         XCTAssertEqual(windows.first?.workspaces.first?.key, workspace)
