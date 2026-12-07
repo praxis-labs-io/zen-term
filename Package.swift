@@ -1,7 +1,7 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// Tools 6.2 is for `.treatAllWarnings`, `.defaultIsolation` and `@concurrent`; no target compiles in Swift 6 language mode yet.
+// Tools 6.2 is for `.treatAllWarnings`, `.defaultIsolation` and `@concurrent`.
 let swift5 = SwiftSetting.swiftLanguageMode(.v5)
 
 // Swift 6 language mode turns these on and rejects the flag, so they stay off a target in that mode.
@@ -23,6 +23,12 @@ let warningsAsErrors: [SwiftSetting] =
         swift5,
         .treatAllWarnings(as: .error),
     ] + swift6ModeDefaults + approachableConcurrency
+
+let swift6: [SwiftSetting] =
+    [
+        .swiftLanguageMode(.v6),
+        .treatAllWarnings(as: .error),
+    ] + approachableConcurrency
 
 let package = Package(
     name: "ZenTerm",
@@ -68,12 +74,12 @@ let package = Package(
         ),
         .target(
             name: "AppLog",
-            swiftSettings: warningsAsErrors
+            swiftSettings: swift6
         ),
         .target(
             name: "PaneKit",
             dependencies: ["TerminalKit"],
-            swiftSettings: warningsAsErrors
+            swiftSettings: swift6
         ),
         .target(
             name: "ServerKit",
@@ -82,16 +88,16 @@ let package = Package(
         ),
         .target(
             name: "TabKit",
-            swiftSettings: warningsAsErrors
+            swiftSettings: swift6
         ),
         .target(
             name: "ControlProtocol",
-            swiftSettings: warningsAsErrors
+            swiftSettings: swift6
         ),
         .target(
             name: "AgentSetup",
             resources: [.copy("Claude"), .copy("Pi")],
-            swiftSettings: warningsAsErrors
+            swiftSettings: swift6
         ),
         .executableTarget(
             name: "ZenTerm",

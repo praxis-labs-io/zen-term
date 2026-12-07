@@ -39,13 +39,6 @@ public struct LogEntry: Equatable, Sendable {
 
     /// Formats as `2026-07-21T06:53:05Z  WARN  [nav]  message`, in UTC.
     public func fileLine() -> String {
-        "\(Self.iso.string(from: timestamp))  \(level.label)  [\(category)]  \(message)"
+        "\(timestamp.ISO8601Format())  \(level.label)  [\(category)]  \(message)"
     }
-
-    private static let iso: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        return formatter
-    }()
 }
