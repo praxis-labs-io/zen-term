@@ -28,32 +28,40 @@ struct AppKeyRoutingTests {
 
     private static let commandD = TypedKey.chord("d", .command, keyCode: 2)
 
-    @Test func aChordReachesTheKeyWindowsHandle() throws {
+    private func wiredKeys(of delegate: AppDelegate, to target: RecordingKeyTarget) throws -> KeyInterceptor {
         _ = NSApplication.shared
+        let original = GeneralConfig.current
+        GeneralConfig.setCurrentForTesting(.builtIn)
+        defer { GeneralConfig.setCurrentForTesting(original) }
+        try #require(
+            GeneralConfig.builtIn.keymap[try #require(Chord(event: try Self.commandD.event()))] == .splitVertical)
+        return delegate.wireKeysForTesting(to: target)
+    }
+
+    @Test func aChordReachesTheKeyWindowsHandle() throws {
         let delegate = AppDelegate()
         let target = RecordingKeyTarget()
-        let keys = delegate.wireKeysForTesting(to: target)
+        let keys = try wiredKeys(of: delegate, to: target)
         let event = try Self.commandD.event()
-        try #require(GeneralConfig.current.keymap[try #require(Chord(event: event))] == .splitVertical)
 
         #expect(keys.route(event) == nil, "the chrome did not claim ⌘D")
 
         #expect(target.handled == [.splitVertical])
         #expect(target.reachedFocus.isEmpty)
+        withExtendedLifetime(delegate) {}
     }
 
     @Test func aChordTheKeyWindowPassesThroughReachesItsFocusInstead() throws {
-        _ = NSApplication.shared
         let delegate = AppDelegate()
         let target = RecordingKeyTarget()
         target.passesEveryChord = true
-        let keys = delegate.wireKeysForTesting(to: target)
+        let keys = try wiredKeys(of: delegate, to: target)
         let event = try Self.commandD.event()
-        try #require(GeneralConfig.current.keymap[try #require(Chord(event: event))] == .splitVertical)
 
         #expect(keys.route(event) === event)
 
         #expect(target.handled.isEmpty)
         #expect(target.reachedFocus == [event])
+        withExtendedLifetime(delegate) {}
     }
 }
