@@ -25,7 +25,7 @@ enum WorkspacePickerList {
         var rows: [Row]
     }
 
-    /// Decided from config order, never the filtered list, so a query can't move a worktree to another parent.
+    // Decided from config order, never the filtered list, so a query can't move a worktree to another parent.
     static func owners(
         among workspaces: [Workspace], listings: [URL: WorktreeListing]
     ) -> [URL: URL] {
@@ -88,7 +88,7 @@ enum WorkspacePickerList {
         placement == .here ? .open(running) : .elsewhere(running)
     }
 
-    static func grouped(_ running: [RunningWorkspace]) -> [[RunningWorkspace]] {
+    private static func grouped(_ running: [RunningWorkspace]) -> [[RunningWorkspace]] {
         var groups: [[RunningWorkspace]] = []
         for row in running {
             if row.isWorktree, !groups.isEmpty {
@@ -106,7 +106,7 @@ enum WorkspacePickerList {
     }
 
     // Ranks within each placement, so a worktree never leaves its parent and an open group never drops below a closed one.
-    static func ranked(_ groups: [Group], matching query: String) -> [[Row]] {
+    private static func ranked(_ groups: [Group], matching query: String) -> [[Row]] {
         let scored = groups.compactMap { group -> (placement: Placement, score: Int, title: String, rows: [Row])? in
             let lead = group.rows[0]
             let leadScore = score(lead, query)
@@ -127,7 +127,7 @@ enum WorkspacePickerList {
         }
     }
 
-    static func title(of row: Row) -> String {
+    private static func title(of row: Row) -> String {
         switch row {
         case .closedParent(_, let entry?), .workspace(let entry): return entry.title
         case .open(let running), .elsewhere(let running), .closedParent(let running, nil): return running.name
@@ -157,14 +157,14 @@ enum WorkspacePickerList {
     }
 
     // Built from every running row, never the filtered ones: a query must not make a workspace look closed.
-    static func listed(
+    private static func listed(
         _ open: [RunningWorkspace], _ elsewhere: [RunningWorkspace]
     ) -> Set<URL> {
         Set((open + elsewhere).filter { $0.id != nil }.map { $0.folder.standardizedFileURL })
     }
 
     // A worktree is cut at the repo root, so the open row sits at the parent's mirrored subfolder inside it.
-    static func isListed(
+    private static func isListed(
         _ worktree: Worktree, parent: Workspace, among listed: Set<URL>
     ) -> Bool {
         listed.contains(worktree.path.standardizedFileURL)
