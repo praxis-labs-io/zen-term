@@ -44,21 +44,24 @@ Instruments; everything else is the terminal.
 
 `bin/check` is the whole thing, and it runs the same steps CI does. CI runs its tests
 through `bin/ci-test`, which also samples and stops a test that prints nothing for 3
-minutes.
+minutes. Both fail on any compiler warning from `Sources` or `Tests`, including one an
+incremental build does not print again.
 
 | Command | Does |
 | --- | --- |
-| `bin/check` | `bin/lint` and `bin/test-lint`, then build and test |
+| `bin/check` | `bin/lint`, `bin/test-lint` and `bin/test-check-warnings`, then build, `bin/check-warnings` and test |
 | `bin/lint` | `swift format lint --strict` and `swiftlint --strict` over `Sources` and `Tests`, or over the files you name. Without files it also fails a branch that makes a type in `bin/oversized-types.txt` longer than on its merge base with `origin/main`: move code out of the type first. It also fails a listed type that has dropped to the file's threshold: delete its line. It also fails a branch with more tests that build a window than its merge base. It also greps `docs/` and `README.md` for the copy rules |
 | `bin/lint --fix` | applies the formatter and linter fixes, then tells you to re-run |
 | `bin/lint --prune <rule>` | drops the entries you fixed from that rule's baseline |
 | `bin/lint --move <old> <new>` | keeps a moved file's or folder's baseline entries |
 | `bin/test-lint` | tests `bin/lint`'s baseline handling. `bin/check` and CI run it |
+| `bin/check-warnings` | fails on any compiler warning, and names its file and line. Run it after `swift build --build-tests` |
+| `bin/test-check-warnings` | tests `bin/check-warnings`. `bin/check` and CI run it |
 | `bin/run` | build and launch |
 | `swift test` | tests alone. `bin/check` and CI also set `SWIFT_TESTING_XCTEST_INTEROP_MODE=complete`, which fails a Swift Testing test on an XCTest assertion |
 | `bin/package-app` | a "ZenTerm Dev.app" in `~/Applications`, signed with your Apple Development identity or ad hoc |
 
-Green means lint, build and test. Lint fails CI on its own. `bin/lint` runs the
+Green means lint, build, no compiler warnings and test. Lint fails CI on its own. `bin/lint` runs the
 SwiftLint version `mise.lint.toml` pins, and installs it on first use.
 
 Every SwiftLint rule is an error, and its message says why. The violations older than a

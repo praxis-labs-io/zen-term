@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The full local gate, the same steps as CI: lint and its own test, then build and test. Run before shipping.
+# The full local gate, the same steps as CI: lint, the gate scripts' own tests, then build, warnings and test. Run before shipping.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -21,6 +21,7 @@ mkdir -p .build 2>/dev/null && touch .build/.metadata_never_index 2>/dev/null ||
 
 bin/lint
 bin/test-lint
+bin/test-check-warnings
 
 # Harmless linker noise from libghostty-internal.a — filtered out so real output stands out.
 # `-Xlinker -w` doesn't suppress these on the current linker.
@@ -40,7 +41,10 @@ JOBS="${SWIFT_BUILD_JOBS:-4}"
 bin/build-stamp verify
 
 echo "▸ swift build"
-swift build --jobs "$JOBS" 2>&1 | filter_noise
+swift build --build-tests --jobs "$JOBS" 2>&1 | filter_noise
+
+echo "▸ compiler warnings"
+bin/check-warnings
 
 TEST_LOG=$(mktemp -t zen-check-test)
 trap 'rm -f "$TEST_LOG"' EXIT
@@ -52,7 +56,7 @@ source bin/lib/unfinished-cases.sh
 export SWIFT_TESTING_XCTEST_INTEROP_MODE=complete
 
 echo "▸ swift test"
-if ! swift test --jobs "$JOBS" 2>&1 | filter_noise | tee "$TEST_LOG"; then
+if ! swift test --skip-build 2>&1 | filter_noise | tee "$TEST_LOG"; then
     if ! report_unfinished_cases "$TEST_LOG" "the test process died mid-case"; then
         echo "  A crash leaves a report in ~/Library/Logs/DiagnosticReports. None means it was killed." >&2
     fi
