@@ -696,6 +696,8 @@ New modal surfaces compose the existing primitives.
 - **Every confirm is a `ConfirmCard`**, its copy a `ConfirmPrompt` from one factory per
   confirm, which the dev gallery renders too. A close or quit (`CloseWarning`) opens through
   `WindowController.presentConfirm`, in the modal slot, and dies with the tab it answers. A
+  tab, workspace or pane focus change cancels it, except a quit or window close
+  (`ConfirmScope.window`). An agent can make that change unseen, so it leaves that confirm up. A
   delete, removal or discard opens over its form through the `ConfirmSlot` every `ModalShell`
   owns; Cancel hands focus back to what held it before. A close or quit starts on its confirm
   button, so Return answers it; anything that cannot be undone starts with no button focused

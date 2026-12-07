@@ -394,7 +394,7 @@ final class WindowController: NSObject, KeyTarget {
 
     private var confirmCard: ConfirmCard?
     private var confirmOnCancel: (() -> Void)?
-    private var confirmTab: TabID?
+    private var confirmScope = ConfirmScope.showing
     var isConfirmOpen: Bool { confirmCard != nil }
 
     // Polled because shells report cwd without OSC 7, so a `cd` sends no event.
@@ -1289,7 +1289,7 @@ final class WindowController: NSObject, KeyTarget {
 
     // An open card holds the keyboard until it closes, and closing it comes back through here.
     private func restoreFocusToActive() {
-        if modal == nil { focusActive() }
+        if modal == nil, confirmCard == nil { focusActive() }
         syncWindowFocus()
         if floats.isOpen { answerFocusedAgent() }
     }
@@ -1398,7 +1398,6 @@ final class WindowController: NSObject, KeyTarget {
     }
 
     private func newTab() {
-        cancelConfirm()
         addTab(cwd: ShellLaunch.newSessionCWD(focused: activeController?.sessionCWD))
     }
 
@@ -1446,7 +1445,7 @@ final class WindowController: NSObject, KeyTarget {
         guard let workspace = activeWorkspace, workspace.tabIDs.contains(id), id != workspace.activeID else { return }
         Log.info("tab switched", category: .tabs)
         closeFloatForTabChange()
-        cancelConfirm()
+        cancelConfirm(navigating: true)
         let oldIndex = workspace.activeID.flatMap { workspace.tabIDs.firstIndex(of: $0) } ?? 0
         workspace.select(id)
         visit(id)
@@ -1479,7 +1478,7 @@ final class WindowController: NSObject, KeyTarget {
         Log.info("workspace switched", category: .tabs)
         closeModal()
         closeFloatForTabChange()
-        cancelConfirm()
+        cancelConfirm(navigating: true)
         let transition = transition ?? slide(to: workspace.host.map(WorkspaceOrder.Target.host) ?? .workspace(id))
         selection = .workspace(workspace)
         mount(transition, then: finished)
@@ -1496,7 +1495,7 @@ final class WindowController: NSObject, KeyTarget {
         Log.info("ssh host selected", category: .workspace)
         closeModal()
         closeFloatForTabChange()
-        cancelConfirm()
+        cancelConfirm(navigating: true)
         endModes()
         let transition = slide(to: .host(host))
         selection = .host(host)
@@ -1661,10 +1660,10 @@ final class WindowController: NSObject, KeyTarget {
         if isShowing {
             if dismissingModal { closeModal() }
             closeFloatForTabChange()
-            cancelConfirm()
+            cancelConfirm(navigating: true)
         }
         if modal?.tab == id { closeModal() }
-        if confirmTab == id { cancelConfirm() }
+        if confirmScope == .tab(id) { cancelConfirm() }
     }
 
     private func removeTab(_ id: TabID, from workspace: WorkspaceController, remounting: Bool) {
@@ -2613,7 +2612,7 @@ final class WindowController: NSObject, KeyTarget {
 
     // Ends modes first, or a mode swallows the Return and Esc that answer the confirm.
     func presentConfirm(
-        _ prompt: ConfirmPrompt, answering tab: TabID? = nil, onConfirm: @escaping () -> Void,
+        _ prompt: ConfirmPrompt, scope: ConfirmScope = .showing, onConfirm: @escaping () -> Void,
         onCancel: (() -> Void)? = nil
     ) {
         cancelConfirm()
@@ -2622,7 +2621,7 @@ final class WindowController: NSObject, KeyTarget {
         endModes()
         if sidebar.hasFocus { focusReturn = sidebar.focusedStop ?? focusReturn }
         confirmOnCancel = onCancel
-        confirmTab = tab
+        confirmScope = scope
         let card = ConfirmCard(
             prompt, onCancel: { [weak self] in self?.cancelConfirm() },
             onConfirm: { [weak self] in
@@ -2639,8 +2638,9 @@ final class WindowController: NSObject, KeyTarget {
         renderDock()
     }
 
-    private func cancelConfirm() {
-        guard confirmCard != nil else { return }
+    // Navigation never cancels a confirm about the whole window, since an agent can navigate it unseen.
+    private func cancelConfirm(navigating: Bool = false) {
+        guard confirmCard != nil, !(navigating && confirmScope == .window) else { return }
         let onCancel = confirmOnCancel
         tearDownConfirm()
         onCancel?()
@@ -2650,7 +2650,7 @@ final class WindowController: NSObject, KeyTarget {
         guard let card = confirmCard else { return }
         confirmCard = nil
         confirmOnCancel = nil
-        confirmTab = nil
+        confirmScope = .showing
         window.hoverCover = nil
         sidebar.setHoverCovered(false)
         if modal == nil { modalGutter = nil }
@@ -3805,7 +3805,7 @@ final class WindowController: NSObject, KeyTarget {
             : (lastPane ? hiddenRunningNames(inTab: tab) : []) + children.names
         presentConfirm(
             CloseWarning.prompt(closing: subject, naming: names, closingOtherWindows: children.otherWindows.count),
-            answering: tab, onConfirm: close)
+            scope: .tab(tab), onConfirm: close)
     }
 
     private func isAwaitingLogin(on surface: SurfaceID?) -> Bool {
@@ -3867,7 +3867,7 @@ final class WindowController: NSObject, KeyTarget {
             ? runningNamesInWindow() + children.names(outside: self) : hiddenRunningNames(inTab: id) + children.names
         presentConfirm(
             CloseWarning.prompt(closing: subject, naming: names, closingOtherWindows: children.otherWindows.count),
-            answering: id
+            scope: .tab(id)
         ) { [weak self] in self?.closeTab(id) }
     }
 
@@ -3917,7 +3917,7 @@ final class WindowController: NSObject, KeyTarget {
 
     private func requestCloseWindow() {
         guard let prompt = closeWindowPrompt() else { return window.close() }
-        presentConfirm(prompt) { [weak self] in self?.window.close() }
+        presentConfirm(prompt, scope: .window) { [weak self] in self?.window.close() }
     }
 
     private func closeWindowPrompt() -> ConfirmPrompt? {
@@ -4032,7 +4032,7 @@ final class WindowController: NSObject, KeyTarget {
         }
         c.onFocusChanged = { [weak self, weak c] in
             guard let self, c === self.activeController else { return }
-            self.cancelConfirm()
+            self.cancelConfirm(navigating: true)
             self.endModes()
             self.answerFocusedAgent()
             self.syncWindowFocus()

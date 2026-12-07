@@ -925,7 +925,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return reopenWindows()
         }
         key.window.makeKeyAndOrderFront(nil)
-        key.presentConfirm(CloseWarning.quitEndingPrograms) { [weak self] in
+        key.presentConfirm(CloseWarning.quitEndingPrograms, scope: .window) { [weak self] in
             self?.endsProgramsAtQuit = true
             NSApp.terminate(nil)
         }
@@ -976,7 +976,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             : CloseWarning.quitKeepingServerPanes
         key.window.makeKeyAndOrderFront(nil)
         key.presentConfirm(
-            prompt,
+            prompt, scope: .window,
             onConfirm: { [weak self] in
                 guard let self else {
                     NSApp.reply(toApplicationShouldTerminate: true)
