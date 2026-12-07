@@ -107,12 +107,6 @@ final class AgentNestingTests: WindowTestCase {
         drainMainQueue()
     }
 
-    private func drainMainQueue() {
-        let expectation = expectation(description: "main queue")
-        DispatchQueue.main.async { expectation.fulfill() }
-        wait(for: [expectation], timeout: 2)
-    }
-
     private func rows(_ c: WindowController) -> [SidebarAgentRow] {
         c.sidebarForTesting.view.agentRowsForTesting
     }

@@ -517,9 +517,7 @@ final class KeybindCaptureFlowTests: WindowTestCase {
 
         try seed("")
 
-        let drained = expectation(description: "main queue drained")
-        OperationQueue.main.addOperation { drained.fulfill() }
-        wait(for: [drained], timeout: 5)
+        drainMainQueue()
 
         XCTAssertNil(row(for: .newTab).renderedMessageForTesting, "the resolved conflict must clear")
         XCTAssertEqual(row(for: .newTab).chip.renderedShortcutForTesting, "⌘T", "and the chord comes back")
@@ -531,9 +529,7 @@ final class KeybindCaptureFlowTests: WindowTestCase {
         row(for: .closePane).chip.onActivate?()
 
         try seed("keybind = nav_left=cmd+opt+h\n")
-        let drained = expectation(description: "main queue drained")
-        OperationQueue.main.addOperation { drained.fulfill() }
-        wait(for: [drained], timeout: 5)
+        drainMainQueue()
 
         capturer.feed(keyDown("\u{1b}", code: 53))
 
@@ -551,9 +547,7 @@ final class KeybindCaptureFlowTests: WindowTestCase {
         row(for: .closePane).chip.onActivate?()
 
         try seed("keybind = nav_left=cmd+opt+h\n")
-        let drained = expectation(description: "main queue drained")
-        OperationQueue.main.addOperation { drained.fulfill() }
-        wait(for: [drained], timeout: 5)
+        drainMainQueue()
 
         capturer.feed(event(for: novelChord))
 

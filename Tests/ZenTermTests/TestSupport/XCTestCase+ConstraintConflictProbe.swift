@@ -1,4 +1,5 @@
 import XCTest
+import ZenTermTestSupport
 
 extension XCTestCase {
     // AppKit reports an unsatisfiable layout as an XCTest issue on a later run-loop turn, so this drains one.
@@ -8,9 +9,7 @@ extension XCTestCase {
         XCTestObservationCenter.shared.addTestObserver(probe)
         defer { XCTestObservationCenter.shared.removeTestObserver(probe) }
         try body()
-        let flushed = expectation(description: "run loop turn")
-        DispatchQueue.main.async { flushed.fulfill() }
-        wait(for: [flushed], timeout: 30)
+        drainMainQueue()
         return probe.messages
     }
 }

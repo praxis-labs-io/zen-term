@@ -101,12 +101,6 @@ final class SSHHostRemovalTests: WindowTestCase {
         try XCTUnwrap(descendants(of: view).compactMap { $0 as? AppButton }.first { $0.title == title })
     }
 
-    private func drainMainQueue() {
-        let drained = expectation(description: "main queue drained")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
-    }
-
     func test_removingAConnectedHost_warnsOverTheForm_andChangesNothingUntilAnswered() throws {
         let c = makeWindow()
         open(devbox, in: c)

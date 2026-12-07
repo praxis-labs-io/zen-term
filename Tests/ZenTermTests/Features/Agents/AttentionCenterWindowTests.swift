@@ -42,12 +42,6 @@ final class AttentionCenterWindowTests: WindowTestCase {
         return c
     }
 
-    private func drainMainQueue() {
-        let expectation = expectation(description: "main queue")
-        DispatchQueue.main.async { expectation.fulfill() }
-        wait(for: [expectation], timeout: 2)
-    }
-
     private func waitingCount(_ c: WindowController) -> Int {
         let center = AttentionCenter.shared
         return center.blockedCount(excluding: -1) - center.blockedCount(excluding: c.windowID)

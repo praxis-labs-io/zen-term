@@ -66,12 +66,6 @@ final class AgentBannerClearingTests: WindowTestCase {
         requests = []
     }
 
-    private func drainMainQueue() {
-        let expectation = expectation(description: "main queue")
-        DispatchQueue.main.async { expectation.fulfill() }
-        wait(for: [expectation], timeout: 2)
-    }
-
     private func closedRightDrawer(_ c: WindowController) throws -> RecordingSurface {
         let before = spawned.count
         c.handle(.toggleRightDrawer)

@@ -85,12 +85,6 @@ final class AgentPickerTests: WindowTestCase {
         return try XCTUnwrap(pickers(in: c).first, "the toggle opened no agent picker")
     }
 
-    private func drainMainQueue() {
-        let expectation = expectation(description: "main queue")
-        DispatchQueue.main.async { expectation.fulfill() }
-        wait(for: [expectation], timeout: 2)
-    }
-
     private func pane(_ token: Int, in c: WindowController) throws -> Pane {
         let id = try XCTUnwrap(c.pane(token: token)?.pane.surfaceID)
         let surface = try XCTUnwrap(

@@ -210,12 +210,6 @@ final class SettingsWorkspacesSectionTests: WindowTestCase {
     }
 
     private var optionDown: NSEvent { arrow(125, .option) }
-    private func settleReorder() {
-        let done = expectation(description: "reorder applied")
-        DispatchQueue.main.async { done.fulfill() }
-        wait(for: [done], timeout: 2)
-    }
-
     private func wireReorder(_ section: SettingsWorkspacesSection) {
         section.onReorder = { moved, neighbour in
             (try? WorkspacesWriter.swap(moved.title, with: neighbour.title)) ?? false
@@ -233,7 +227,7 @@ final class SettingsWorkspacesSectionTests: WindowTestCase {
         let detail = mount(section)
 
         rows(in: detail).first?.keyDown(with: optionDown)
-        settleReorder()
+        drainMainQueue()
 
         XCTAssertEqual(configuredTitles(), ["Beta", "Alpha"], "the file carries the new order")
         XCTAssertEqual(rows(in: detail).map(\.workspace.title), ["Beta", "Alpha"], "and so does the list")
@@ -249,7 +243,7 @@ final class SettingsWorkspacesSectionTests: WindowTestCase {
         XCTAssertTrue(window.makeFirstResponder(first))
 
         first.keyDown(with: optionDown)
-        settleReorder()
+        drainMainQueue()
 
         let focused = window.firstResponder as? WorkspaceRow
         XCTAssertEqual(focused?.workspace.title, "Alpha", "focus follows the workspace that moved")
@@ -262,7 +256,7 @@ final class SettingsWorkspacesSectionTests: WindowTestCase {
         let detail = mount(section)
 
         rows(in: detail).last?.keyDown(with: optionDown)
-        settleReorder()
+        drainMainQueue()
 
         XCTAssertEqual(configuredTitles(), ["Alpha", "Beta"])
     }
@@ -277,7 +271,7 @@ final class SettingsWorkspacesSectionTests: WindowTestCase {
         XCTAssertTrue(window.makeFirstResponder(first))
 
         first.keyDown(with: arrow(125))
-        settleReorder()
+        drainMainQueue()
 
         XCTAssertEqual(configuredTitles(), ["Alpha", "Beta"], "nothing was reordered")
         XCTAssertEqual(
@@ -291,7 +285,7 @@ final class SettingsWorkspacesSectionTests: WindowTestCase {
         let detail = mount(section)
 
         rows(in: detail).first?.keyDown(with: arrow(125, [.option, .command]))
-        settleReorder()
+        drainMainQueue()
 
         XCTAssertEqual(configuredTitles(), ["Alpha", "Beta"])
     }
@@ -304,7 +298,7 @@ final class SettingsWorkspacesSectionTests: WindowTestCase {
         try seed("[Alpha]\npath = \(tempRoot.appendingPathComponent("alpha").path)\n")
 
         rows(in: detail).first?.keyDown(with: optionDown)
-        settleReorder()
+        drainMainQueue()
 
         XCTAssertEqual(rows(in: detail).map(\.workspace.title), ["Alpha", "Beta"], "the list holds still")
         XCTAssertEqual(configuredTitles(), ["Alpha"], "and the file is untouched")
@@ -317,7 +311,7 @@ final class SettingsWorkspacesSectionTests: WindowTestCase {
         let detail = mount(section)
 
         rows(in: detail).first?.keyDown(with: optionDown)
-        settleReorder()
+        drainMainQueue()
 
         XCTAssertEqual(rows(in: detail).map(\.workspace.title), ["Alpha", "Beta"])
     }

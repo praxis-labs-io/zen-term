@@ -84,12 +84,6 @@ final class SidebarAgentsTests: WindowTestCase {
             title: title, path: folder, tabs: [Workspace.Tab(right: right)], env: [:])
     }
 
-    private func drainMainQueue() {
-        let expectation = expectation(description: "main queue")
-        DispatchQueue.main.async { expectation.fulfill() }
-        wait(for: [expectation], timeout: 2)
-    }
-
     private func notify(_ agent: Agent, _ body: String, title: String = "pi") {
         agent.surface.delegate?.surface(
             agent.surface, didPostNotification: TerminalNotification(title: title, body: body))

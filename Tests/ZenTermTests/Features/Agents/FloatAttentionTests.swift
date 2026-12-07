@@ -70,12 +70,6 @@ final class FloatAttentionTests: WindowTestCase {
         drainMainQueue()
     }
 
-    private func drainMainQueue() {
-        let expectation = expectation(description: "main queue")
-        DispatchQueue.main.async { expectation.fulfill() }
-        wait(for: [expectation], timeout: 2)
-    }
-
     private func toastViews(_ c: WindowController) -> [ToastView] {
         guard let content = c.window.contentView else { return [] }
         return descendants(of: content).compactMap { $0 as? ToastView }

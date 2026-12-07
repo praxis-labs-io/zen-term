@@ -82,12 +82,6 @@ final class ControlHelperNoteTests: WindowTestCase {
         drainMainQueue()
     }
 
-    private func drainMainQueue() {
-        let drained = expectation(description: "main queue")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
-    }
-
     private func runHelper(named name: String? = "review", from parent: RecordingSurface) throws -> RecordingSurface {
         let answer = Answer()
         responder.respond(

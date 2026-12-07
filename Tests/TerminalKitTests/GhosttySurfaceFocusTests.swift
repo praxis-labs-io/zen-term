@@ -1,6 +1,7 @@
 import AppKit
 import GhosttyKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -16,9 +17,7 @@ final class GhosttySurfaceFocusTests: XCTestCase {
                 ? NSApplication.didBecomeActiveNotification
                 : NSApplication.didResignActiveNotification,
             object: NSApp)
-        let drained = expectation(description: "main queue drained")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 1)
+        drainMainQueue()
     }
 
     func test_appDeactivationUnfocusesAFocusedPane() {

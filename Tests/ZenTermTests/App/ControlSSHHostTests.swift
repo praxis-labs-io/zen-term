@@ -113,12 +113,6 @@ final class ControlSSHHostTests: WindowTestCase {
         return login
     }
 
-    private func drainMainQueue() {
-        let drained = expectation(description: "main queue drained")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
-    }
-
     private func address(_ c: WindowController, _ tab: TabID) -> String {
         ControlAddress.tab(window: c.windowID, tab: tab.raw)
     }

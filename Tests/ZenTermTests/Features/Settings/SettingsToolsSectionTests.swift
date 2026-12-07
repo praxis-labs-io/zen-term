@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
@@ -66,12 +67,6 @@ final class SettingsToolsSectionTests: WindowTestCase {
     private var optionDown: NSEvent { arrow(125, .option) }
     private var optionUp: NSEvent { arrow(126, .option) }
 
-    private func settleReorder() {
-        let done = expectation(description: "reorder applied")
-        DispatchQueue.main.async { done.fulfill() }
-        wait(for: [done], timeout: 2)
-    }
-
     private func wireReorder(_ section: SettingsToolsSection) {
         section.onReorder = { floats in
             try? ConfigWriter.applyFloatOrder(floats)
@@ -102,7 +97,7 @@ final class SettingsToolsSectionTests: WindowTestCase {
         XCTAssertEqual(rows(in: detail).map(\.renderedShortcutForTesting), ["⌘⇧D", "⌘⇧T"])
 
         try seed(twoFloats + "\nkeybind = split_vertical=cmd+shift+d")
-        settleReorder()
+        drainMainQueue()
         XCTAssertEqual(
             CommandCatalog.spec(for: .toggleToolFloat("dev")).shortcut, "", "premise: the keybind took the chord")
 
@@ -173,7 +168,7 @@ final class SettingsToolsSectionTests: WindowTestCase {
         let detail = mount(section)
 
         rows(in: detail).first { $0.float.id == "dev" }?.keyDown(with: optionDown)
-        settleReorder()
+        drainMainQueue()
 
         XCTAssertEqual(configuredFloatIDs(), ["top", "dev"])
         XCTAssertEqual(rows(in: detail).map(\.float.id), ["top", "dev"], "the rebuilt rows show the new order")
@@ -188,7 +183,7 @@ final class SettingsToolsSectionTests: WindowTestCase {
         window?.makeFirstResponder(dev)
 
         dev.keyDown(with: optionDown)
-        settleReorder()
+        drainMainQueue()
 
         let focused = window?.firstResponder as? ToolFloatRow
         XCTAssertEqual(focused?.float.id, "dev", "focus follows the float that moved, not the slot")
@@ -201,7 +196,7 @@ final class SettingsToolsSectionTests: WindowTestCase {
         let detail = mount(section)
 
         rows(in: detail).first { $0.float.id == "dev" }?.keyDown(with: optionUp)
-        settleReorder()
+        drainMainQueue()
 
         XCTAssertEqual(configuredFloatIDs(), ["dev", "top"])
     }
@@ -215,7 +210,7 @@ final class SettingsToolsSectionTests: WindowTestCase {
         window?.makeFirstResponder(dev)
 
         dev.keyDown(with: arrow(125))
-        settleReorder()
+        drainMainQueue()
 
         XCTAssertEqual(configuredFloatIDs(), ["dev", "top"], "a bare Down must not reorder")
         XCTAssertEqual((window?.firstResponder as? ToolFloatRow)?.float.id, "top", "it moves focus instead")

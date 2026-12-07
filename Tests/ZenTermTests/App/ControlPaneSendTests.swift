@@ -93,9 +93,7 @@ final class ControlPaneSendTests: WindowTestCase {
         _ state: TerminalProgramStatus.State, from surface: RecordingSurface, app: String = "claude-code"
     ) {
         surface.delegate?.surface(surface, programStatusDidChange: TerminalProgramStatus(state: state, app: app))
-        let drained = expectation(description: "main queue")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
+        drainMainQueue()
     }
 
     private func split(_ c: WindowController, from surface: RecordingSurface) throws -> RecordingSurface {
@@ -107,12 +105,6 @@ final class ControlPaneSendTests: WindowTestCase {
     private func focus(_ surface: RecordingSurface, in c: WindowController) throws {
         let place = try XCTUnwrap(c.pane(token: try token(of: surface)))
         c.focus(place.pane.surfaceID, in: place.tab)
-    }
-
-    private func drainMainQueue() {
-        let drained = expectation(description: "main queue")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
     }
 
     private func isQueued(_ answer: Answer) -> Bool {

@@ -59,12 +59,6 @@ final class AgentNotificationTests: WindowTestCase {
         drainMainQueue()
     }
 
-    private func drainMainQueue() {
-        let expectation = expectation(description: "main queue")
-        DispatchQueue.main.async { expectation.fulfill() }
-        wait(for: [expectation], timeout: 2)
-    }
-
     private func cardCopy(_ c: WindowController) -> [String] {
         guard let content = c.window.contentView else { return [] }
         return descendants(of: content).compactMap { $0 as? ToastView }

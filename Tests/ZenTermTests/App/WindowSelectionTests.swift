@@ -191,12 +191,6 @@ final class WindowSelectionTests: WindowTestCase {
         view.subviews + view.subviews.flatMap { descendants(of: $0) }
     }
 
-    private func drainMainQueue() {
-        let expectation = expectation(description: "main queue")
-        DispatchQueue.main.async { expectation.fulfill() }
-        wait(for: [expectation], timeout: 2)
-    }
-
     func test_aHost_togglesTheSidebar() throws {
         let (c, _) = try makeFocusedWorkspaceWindow()
         c.selectHostForTesting(SSHHostID(alias: "devbox"))

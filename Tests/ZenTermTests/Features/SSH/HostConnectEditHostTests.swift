@@ -79,12 +79,6 @@ final class HostConnectEditHostTests: WindowTestCase {
         try XCTUnwrap(descendants(of: view).compactMap { $0 as? AppButton }.first { $0.title == title })
     }
 
-    private func drainMainQueue() {
-        let drained = expectation(description: "main queue drained")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
-    }
-
     private func configText() -> String {
         (try? String(contentsOf: configRoot.appendingPathComponent("config"), encoding: .utf8)) ?? ""
     }

@@ -377,9 +377,7 @@ final class HostConnectLoginTests: WindowTestCase {
         let (c, _) = try loggingIn()
 
         fake.unwatchable?()
-        let drained = expectation(description: "main queue drained")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
+        drainMainQueue()
 
         let view = try XCTUnwrap(c.connectViewForTesting)
         XCTAssertNil(view.cancelButtonForTesting)
@@ -389,12 +387,6 @@ final class HostConnectLoginTests: WindowTestCase {
         XCTAssertEqual(view.emblemForTesting.glyphForTesting, .cross)
         XCTAssertEqual(view.actionButtonForTesting.title, "Retry")
         XCTAssertFalse(showsToast("Couldn't Connect to", in: c))
-    }
-
-    private func drainMainQueue() {
-        let drained = expectation(description: "main queue drained")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
     }
 
     func test_aLoginThatExits_saysWhyPlainly_withSSHsLineBeneath() throws {
