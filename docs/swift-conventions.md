@@ -431,8 +431,9 @@ automatic layout for a window never ordered in; views keep zero bounds and `spli
 `swift-test`, and concurrent `swift test` runs deadlock on the SwiftPM lock.
 
 **An exhaustive switch does not cover the data table beside it.** A hand-ordered list keyed off an enum
-can silently omit a case. Pair it with a switch the table is measured against (`isEditableInSettings`
-and `SettingsKeybindGroupsTests`): ordering belongs in the array, membership in the switch.
+can silently omit a case. Pair it with a switch the table is measured against (`ReservedChord.Family.surfaces`
+and `CommandCatalogTests`): ordering belongs in the array, membership in the switch. An enum with payloads
+cannot be `CaseIterable`, so a payload-free mirror (`ReservedChord.Family`) lists the cases and derives the roster.
 
 **A live surface is born at a default size, so settle it before a test prints or measures.** It
 takes its view's size a main-queue turn after mounting, which rewraps what printed and moves row
