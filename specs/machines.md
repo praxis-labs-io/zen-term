@@ -628,7 +628,8 @@ Stage 3 splits into two milestones. **3a, Machines** covers every Mac. **3b, Lin
 
 | # | Ticket | Size | Needs |
 | --- | --- | --- | --- |
-| 26 | `zen` talks to its machine's server | L | 7, 8, 9 |
+| 33 | Remove the `session-persistence` key, with one notice on upgrade | S | |
+| 26 | `zen` talks to its machine's server | L | 7, 8, 9, 33 |
 | 27 | Adopt terminals on every machine, with placement, name and parent from the server | M | 14, 26 |
 | 28 | `--machine` and `zen machine ls` | S | 26 |
 | 29 | `zen context`, and the hooks and skill rewritten | M | 26 |
@@ -643,7 +644,7 @@ Stage 3 splits into two milestones. **3a, Machines** covers every Mac. **3b, Lin
 
 ### Totals
 
-32 tickets: 12 S, 16 M and 4 L. 3a has 29 and 3b has 3. 
+33 tickets: 13 S, 16 M and 4 L. 3a has 30 and 3b has 3. In Linear, tickets 1 to 32 are ZEN-1095 to ZEN-1126, and ticket 33 is ZEN-1127. 
 
 ### Settled between sections
 
