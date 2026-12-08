@@ -10,8 +10,7 @@ import ZenTermTestSupport
 @MainActor
 class ServedSurfaceSuite: ServerSuite {
     nonisolated static let prerequisites = ConditionTrait.enabled(
-        if: FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path)
-            && TerminalKitResources.ghosttyResourcesPath != nil,
+        if: serverIsBuilt && TerminalKitResources.ghosttyResourcesPath != nil,
         "build ZenTerm Server with bin/build-zenterm-server and stage the ghostty resources to run the server tests")
 
     let tag = UUID().uuidString.prefix(6).lowercased()

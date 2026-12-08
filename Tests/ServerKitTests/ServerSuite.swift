@@ -9,9 +9,9 @@ import ZenTermTestSupport
 @MainActor
 class ServerSuite {
     static let serverTimeout = TestServerRoot.answerTimeout
+    nonisolated static let serverIsBuilt = FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path)
     nonisolated static let serverBuilt = ConditionTrait.enabled(
-        if: FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path),
-        "build ZenTerm Server with bin/build-zenterm-server to run the server tests")
+        if: serverIsBuilt, "build ZenTerm Server with bin/build-zenterm-server to run the server tests")
 
     let root: TestServerRoot
     let connection: ServerConnection
