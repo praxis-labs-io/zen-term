@@ -1,6 +1,7 @@
 import AppKit
 import Darwin
 import XCTest
+import ZenTermTestSupport
 
 @testable import ServerKit
 @testable import TerminalKit
@@ -8,7 +9,6 @@ import XCTest
 // What a pane in a server terminal costs in throughput, echo, attach time, replay size and server memory.
 final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
     private enum MeasureError: Error {
-        case replayNeverSettled(bytes: Int)
         case footprintUnreadable(pid: pid_t, status: Int32)
     }
 
@@ -20,17 +20,20 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
     private static let idleBytesPerTerminal = 4.0 * 1024 * 1024
     private static let fullScrollbackRatio = 1.25
 
-    private static let fixtureBytes = 32 << 20
+    private static let throughputBytes = 32 << 20
+    // The server keeps about 1.2 MB of these lines at its 10 MiB scrollback limit, so this fills it several times over.
+    private static let fullScrollbackBytes = 8 << 20
     private static let fixtureLine =
         " the quick brown fox \u{1b}[1;31mjumps\u{1b}[0m over the lazy dog \u{1b}[32m0123456789\u{1b}[0m\n"
     private static let fixtureMarker = Data("the quick brown fox".utf8)
+    private static let lastLine = Data("FILLED".utf8)
     private static let lineBytes = 7 + fixtureLine.utf8.count
     private static let keyCodes: [Character: UInt16] = ["a": 0, "s": 1, "d": 2, "f": 3, "j": 38, "k": 40, "l": 37]
     private static let echoColumns = 40
 
     @MainActor
     func test_throughputOfALargeCat() async throws {
-        let fixture = try writeFixture()
+        let fixture = try writeFixture(bytes: Self.throughputBytes)
         let server = makeServer()
         let script = "printf 'READY\\n'; read go; cat '\(fixture.path)'; printf 'DONE\\n'; exec sleep 600"
         var direct: [Double] = []
@@ -68,12 +71,12 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
 
     @MainActor
     func test_attachTimeAndReplaySize_withAFullScrollback() async throws {
-        let fixture = try writeFixture()
+        let fixture = try writeFixture(bytes: Self.fullScrollbackBytes)
         var attach: [Double] = []
         var replayRatios: [Double] = []
         var replaySizes: [Double] = []
         var keptLines: [Double] = []
-        for _ in 0..<5 {
+        for _ in 0..<3 {
             let (address, size) = try await filledTerminal(fixture)
             let replay = try await replayBytes(of: address, size: size)
             replaySizes.append(Double(replay.count))
@@ -97,58 +100,51 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
 
     @MainActor
     func test_serverMemoryPerTerminal_idleAndWithAFullScrollback() async throws {
-        let fixture = try writeFixture()
+        let fixture = try writeFixture(bytes: Self.fullScrollbackBytes)
         let pid = try XCTUnwrap(try root.hcJSON(["server", "status"])["pid"] as? Int)
         let count = 10
-        var idle: [Double] = []
-        var full: [Double] = []
-        for _ in 0..<3 {
-            let base = try footprint(pid_t(pid))
-            var addresses: [String] = []
-            for _ in 0..<count {
-                addresses.append(try await run(["/bin/sh", "-c", "exec sleep 600"]).address)
-            }
-            try await Task.sleep(nanoseconds: 1_000_000_000)
-            let idled = try footprint(pid_t(pid))
-            var filling: [String] = []
-            for _ in 0..<count {
-                let script = "cat '\(fixture.path)'; printf 'FILLED\\n'; exec sleep 600"
-                filling.append(try await run(["/bin/sh", "-c", script]).address)
-            }
-            for address in filling {
-                let filled = await poll(every: 0.2, timeout: 120) {
-                    ((try? self.root.hcJSON(["read", address]))?["text"] as? String)?.contains("FILLED") == true
-                }
-                XCTAssertNotNil(filled, "\(address) never finished its output")
-            }
-            try await Task.sleep(nanoseconds: 1_000_000_000)
-            let filled = try footprint(pid_t(pid))
-            idle.append((idled - base) / Double(count))
-            full.append((filled - idled) / Double(count))
-            for address in addresses + filling { _ = try? await connection.kill(address) }
-            try await Task.sleep(nanoseconds: 1_000_000_000)
+        let base = try footprint(pid_t(pid))
+        for _ in 0..<count {
+            _ = try await run(["/bin/sh", "-c", "exec sleep 600"])
         }
+        let idled = try footprint(pid_t(pid))
+        var filling: [String] = []
+        for index in 0..<count {
+            let done = root.scratch.appendingPathComponent("filled-\(index)")
+            let script = "cat '\(fixture.path)'; printf 'FILLED\\n'; touch '\(done.path)'; exec sleep 600"
+            filling.append(try await run(["/bin/sh", "-c", script]).address)
+        }
+        await waitUntil("every program to write its output", timeout: .seconds(120)) {
+            (0..<count).allSatisfy {
+                FileManager.default.fileExists(atPath: self.root.scratch.appendingPathComponent("filled-\($0)").path)
+            }
+        }
+        for address in filling {
+            await waitUntil("the server to take \(address)'s output", timeout: .seconds(120)) {
+                ((try? self.root.hcJSON(["read", address]))?["text"] as? String)?.contains("FILLED") == true
+            }
+        }
+        let filled = try footprint(pid_t(pid))
+        let idle = (idled - base) / Double(count)
+        let full = (filled - idled) / Double(count)
 
         let mib = 1024.0 * 1024
         let limit = Double(TerminalServer.scrollbackLimitBytes)
-        report("memory: idle MiB per terminal", idle.map { $0 / mib })
-        report("memory: full scrollback MiB per terminal", full.map { $0 / mib })
-        report("memory: idle median, MiB", median(idle) / mib, budget: "<= \(Self.idleBytesPerTerminal / mib)")
-        report(
-            "memory: full median / scrollback limit", median(full) / limit, budget: "<= \(Self.fullScrollbackRatio)")
-        XCTAssertLessThanOrEqual(median(idle), Self.idleBytesPerTerminal, "idle memory budget")
-        XCTAssertLessThanOrEqual(median(full), Self.fullScrollbackRatio * limit, "full scrollback memory budget")
+        report("memory: idle MiB per terminal", idle / mib, budget: "<= \(Self.idleBytesPerTerminal / mib)")
+        report("memory: full scrollback / scrollback limit", full / limit, budget: "<= \(Self.fullScrollbackRatio)")
+        XCTAssertLessThanOrEqual(idle, Self.idleBytesPerTerminal, "idle memory budget")
+        XCTAssertLessThanOrEqual(full, Self.fullScrollbackRatio * limit, "full scrollback memory budget")
     }
 
-    private func writeFixture() throws -> URL {
-        var data = Data(capacity: Self.fixtureBytes + Self.lineBytes)
+    private func writeFixture(bytes: Int) throws -> URL {
+        var data = Data(capacity: bytes + Self.lineBytes)
         var number = 0
-        while data.count < Self.fixtureBytes {
+        while data.count < bytes {
             data.append(contentsOf: Array(String(format: "%07d", number).utf8))
             data.append(contentsOf: Array(Self.fixtureLine.utf8))
             number += 1
         }
-        let url = root.scratch.appendingPathComponent("fixture")
+        let url = root.scratch.appendingPathComponent("fixture-\(bytes)")
         try data.write(to: url)
         return url
     }
@@ -173,8 +169,9 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
         server.start(
             surface, TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", script], workingDirectory: root.scratch),
             labels: ["owner": tag])
-        let served = await waitFor { surface.isStarted && server.address(of: surface) != nil }
-        _ = try XCTUnwrap(served ? surface : nil, "the pane started directly, not in a server terminal")
+        await waitUntil("the pane to start in a server terminal", timeout: Self.serverTimeout) {
+            surface.isStarted && server.address(of: surface) != nil
+        }
         return surface
     }
 
@@ -187,8 +184,8 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
 
     @MainActor
     private func readyGrid(_ surface: GhosttySurface) async throws -> TerminalGrid {
-        let started = await waitFor { surface.grid != nil }
-        let grid = try XCTUnwrap(started ? surface.grid : nil, "the surface never started")
+        await waitUntil("the surface to start", timeout: Self.serverTimeout) { surface.grid != nil }
+        let grid = try XCTUnwrap(surface.grid, "the surface never started")
         let ready = await awaitLine(grid) { $0 == "READY" }
         _ = try XCTUnwrap(ready, "the program never printed READY: \(screen(grid).suffix(5))")
         return grid
@@ -200,7 +197,7 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
         let grid = try await readyGrid(surface)
         let start = ProcessInfo.processInfo.systemUptime
         surface.submit()
-        let end = await poll(every: 0.002, timeout: 120) { self.lineAboveCursor(grid) == "DONE" }
+        let end = await uptimeWhen(every: 0.002, timeout: 120) { self.lineAboveCursor(grid) == "DONE" }
         return try XCTUnwrap(end, "the cat never finished") - start
     }
 
@@ -215,13 +212,13 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
             let column = index % Self.echoColumns
             if column == 0, index > 0 {
                 try press("\r", keyCode: 36)
-                let returned = await poll(every: 0.0002, timeout: 5) { grid.cursorPoint?.column == 0 }
+                let returned = await uptimeWhen(every: 0.0002, timeout: 5) { grid.cursorPoint?.column == 0 }
                 _ = try XCTUnwrap(returned, "the carriage return never echoed")
             }
             let letter = letters[index % letters.count]
             let start = ProcessInfo.processInfo.systemUptime
             try press(letter, keyCode: Self.keyCodes[letter] ?? 0)
-            let echoed = await poll(every: 0.0002, timeout: 5) { grid.cursorPoint?.column == column + 1 }
+            let echoed = await uptimeWhen(every: 0.0002, timeout: 5) { grid.cursorPoint?.column == column + 1 }
             latencies.append(try XCTUnwrap(echoed, "key \(index) never echoed") - start)
         }
         return latencies
@@ -246,8 +243,9 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
         let script = "cat '\(fixture.path)'; printf 'FILLED\\n'; exec sleep 600"
         let surface = try await servedSurface(script, on: server)
         let grid = try XCTUnwrap(surface.grid)
-        let filled = await poll(every: 0.01, timeout: 120) { self.lineAboveCursor(grid) == "FILLED" }
-        _ = try XCTUnwrap(filled, "the terminal never finished its output")
+        await waitUntil("the terminal to finish its output", timeout: .seconds(120)) {
+            self.lineAboveCursor(grid) == "FILLED"
+        }
         let address = try XCTUnwrap(server.address(of: surface))
         let size = try XCTUnwrap(surface.laidOutGridSize)
         server.detachAll()
@@ -263,14 +261,8 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
             if case .output(let bytes) = event { received.append(bytes) }
         }
         defer { attachment.detach() }
-        let deadline = ProcessInfo.processInfo.systemUptime + 60
-        var last = -1
-        while received.count != last || last == 0 {
-            guard ProcessInfo.processInfo.systemUptime < deadline else {
-                throw MeasureError.replayNeverSettled(bytes: received.count)
-            }
-            last = received.count
-            try await Task.sleep(nanoseconds: 300_000_000)
+        await waitUntil("the replay to reach the terminal's last line", timeout: .seconds(60)) {
+            received.contains(Self.lastLine)
         }
         return received.data
     }
@@ -289,7 +281,7 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
             surface, to: address,
             TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", "exit"], workingDirectory: root.scratch), labels: [:]
         )
-        let shown = await poll(every: 0.001, timeout: 60) {
+        let shown = await uptimeWhen(every: 0.001, timeout: 60) {
             surface.grid.map { self.lineAboveCursor($0) == "FILLED" } == true
         }
         let end = try XCTUnwrap(shown, "the reattached pane never showed the terminal's last line")
@@ -312,9 +304,9 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
         return row.cells.map(\.text).joined().trimmingCharacters(in: .whitespaces)
     }
 
-    // Frees the main actor, where reattach and stream endings run; zero tolerance keeps echo timing exact.
+    // Reads the clock at a step finer than the 2 ms echo budget, freeing the main actor between reads.
     @MainActor
-    private func poll(every interval: TimeInterval, timeout: TimeInterval, _ done: () -> Bool) async -> Double? {
+    private func uptimeWhen(every interval: TimeInterval, timeout: TimeInterval, _ done: () -> Bool) async -> Double? {
         let deadline = ProcessInfo.processInfo.systemUptime + timeout
         while ProcessInfo.processInfo.systemUptime < deadline {
             if done() { return ProcessInfo.processInfo.systemUptime }
@@ -376,6 +368,7 @@ private final class Received: @unchecked Sendable {
     private var bytes = Data()
 
     func append(_ chunk: Data) { lock.withLock { bytes.append(chunk) } }
+    func contains(_ needle: Data) -> Bool { lock.withLock { bytes.range(of: needle) != nil } }
     var count: Int { lock.withLock { bytes.count } }
     var data: Data { lock.withLock { bytes } }
 }

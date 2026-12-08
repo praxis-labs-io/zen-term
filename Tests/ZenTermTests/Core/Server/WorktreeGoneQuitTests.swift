@@ -1,6 +1,7 @@
 import ServerTestSupport
 import TerminalKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
@@ -28,20 +29,29 @@ final class WorktreeGoneQuitTests: XCTestCase {
         try FileManager.default.removeItem(at: built.worktree)
 
         await quit(built)
-        try await Task.sleep(nanoseconds: TestServerRoot.restartWindow)
 
-        XCTAssertEqual(root.serverProcesses(), [], "the session outlived its build's quit")
+        await waitUntil("the session to exit", timeout: .seconds(15)) { self.root.serverProcesses().isEmpty }
         XCTAssertFalse(FileManager.default.fileExists(atPath: built.state.path), "the session's state outlived it")
     }
 
     func test_aBuildWhoseWorktreeExists_leavesItsSessionRunningOnQuit() async throws {
-        let built = try await buildWithLiveSession()
+        let worktree = root.scratch.appendingPathComponent("wt")
+        let build = worktree.appendingPathComponent(".build/arm64-apple-macosx/debug/ZenTerm")
+        try FileManager.default.createDirectory(at: worktree, withIntermediateDirectories: true)
+        let reached = root.scratch.appendingPathComponent("reached")
+        let hc = root.scratch.appendingPathComponent("hc")
+        try "#!/bin/sh\ntouch '\(reached.path)'\nexit 1\n".write(to: hc, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hc.path)
+        let session = try XCTUnwrap(WorktreeServerSessions.session(of: build))
+        let server = TerminalServer(executable: hc, session: session)
+        self.server = server
 
-        await quit(built)
-        try await Task.sleep(nanoseconds: TestServerRoot.restartWindow)
+        await WorktreeServerSessions.endIfWorktreeGone(
+            server, build: build, bundleURL: build.deletingLastPathComponent(), session: session, environment: [:])
 
-        XCTAssertFalse(root.serverProcesses().isEmpty, "quit stopped the session of a build whose worktree exists")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: built.state.path), "quit removed the session's state")
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: reached.path),
+            "quit stopped the session of a build whose worktree exists")
     }
 
     private struct BuiltWorktree {

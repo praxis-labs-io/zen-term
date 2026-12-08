@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import ServerTestSupport
 import Testing
+import ZenTermTestSupport
 
 @testable import ServerKit
 @testable import TerminalKit
@@ -33,18 +34,12 @@ struct TerminalServerDetachTests {
             try await connection.terminal(address).isLive
         }
 
-        func ended(_ address: String) async -> Bool {
-            await TerminalServerDetachTests.within(20) { (try? await isLive(address)) == false }
+        func awaitEnded(_ address: String, sourceLocation: SourceLocation = #_sourceLocation) async {
+            await waitUntil(
+                "the surface that was not detached to end its terminal", timeout: .seconds(20),
+                sourceLocation: sourceLocation
+            ) { (try? await isLive(address)) == false }
         }
-    }
-
-    private static func within(_ timeout: TimeInterval, _ done: () async -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if await done() { return true }
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
-        return await done()
     }
 
     private func withSession(_ body: (Session) async throws -> [GhosttySurface]) async throws {
@@ -72,8 +67,9 @@ struct TerminalServerDetachTests {
             let closed = try await session.sleeper()
             let detached = session.reattached(to: kept)
             let sentinel = session.reattached(to: closed)
-            let shown = await Self.within(20) { detached.isStarted && sentinel.isStarted }
-            try #require(shown, "the surfaces never showed their terminals")
+            await waitUntil("the surfaces to show their terminals", timeout: .seconds(20)) {
+                detached.isStarted && sentinel.isStarted
+            }
             let link = try #require(session.server.linkForTesting(of: detached))
 
             session.server.detach([detached])
@@ -81,7 +77,7 @@ struct TerminalServerDetachTests {
             sentinel.terminate()
             withExtendedLifetime(link) {}
 
-            #expect(await session.ended(closed.address), "the surface that was not detached kept its terminal running")
+            await session.awaitEnded(closed.address)
             #expect(try await session.isLive(kept.address), "closing the detached surface ended its terminal")
             #expect(!session.server.serves(detached))
             return [detached, sentinel]
@@ -100,7 +96,7 @@ struct TerminalServerDetachTests {
             let sentinel = session.reattached(to: closed)
             sentinel.terminate()
 
-            #expect(await session.ended(closed.address), "the surface that was not detached kept its terminal running")
+            await session.awaitEnded(closed.address)
             #expect(!session.server.isWithheld(kept.address), "the detached surface's late reattach ended its terminal")
             #expect(try await session.isLive(kept.address), "the detached surface's late reattach ended its terminal")
             return [detached, sentinel]
