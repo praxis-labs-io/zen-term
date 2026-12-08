@@ -1507,8 +1507,10 @@ terminals, never the protocol.
   ones its listing finds. After that `TerminalServer.onTerminalsAppeared` runs when the
   server's events report a terminal started, restarted or relabeled, and when a connection
   starts, and `OrphanPlacer` lists the terminals again: the events say when to look and the
-  list says what runs. `OrphanPlacer` reaches each window through `OrphanAdopter`. The listing leaves out terminals on another machine, and it waits
-  while another instance of the flavor runs, whose panes share the session. A terminal is
+  list says what runs. `OrphanPlacer` reaches each window through `OrphanAdopter`. The listing
+  leaves out terminals on another machine. While another instance of the flavor runs, whose
+  panes share the session, the listing places nothing, and the launch takes only the terminals
+  and Scratch labeled with a tab it restored and ends no Scratch. A terminal is
   skipped while a pane shows it or waits to reattach to it, while a live pane holds its
   `zen.pane` token, and while it is withheld (`TerminalServer.isWithheld`): the app asked it
   to end and has no answer yet, since a closed pane's terminal stays listed until its program
