@@ -93,7 +93,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         let delegate = AppDelegate(
             windowFrames: WindowFrameMemory(defaults: defaults), layoutViews: LayoutViewMemory(defaults: defaults))
         delegates.append(delegate)
-        delegate.layoutLoadClock = ManualClock()
+        delegate.layoutLoadBudget.clock = ManualClock()
         delegate.terminalServer = server
         delegate.openLaunchWindowsForTesting(ownsServerTerminals: ownsServerTerminals)
         return delegate
