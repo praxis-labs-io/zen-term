@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """Splits CI's test run into shards by measured class time.
 
-  ci-test-shard args SHARD COUNT TEST_LIST   print the swift test flag and regex for shard SHARD (1-based) of COUNT
-  ci-test-shard timings < LOG                print per-class seconds from a swift test log, for bin/test-timings.tsv
-
-Shards before the last run their classes with --filter. The last shard skips every class the others run, so a test
-the listing misses still runs exactly once.
+  ci-test-shard args SHARD COUNT TEST_LIST   print the swift test flag, its regex and the count of listed tests it runs
+  ci-test-shard timings < LOG                print per-class XCTest seconds from a swift test log, for bin/test-timings.tsv;
+                                             a Swift Testing log line names no module, so its suites weigh by case count
 """
 
 import re
@@ -15,7 +13,7 @@ from pathlib import Path
 
 TIMINGS = Path(__file__).resolve().parent / "test-timings.tsv"
 XCTEST_CASE = re.compile(r"Test Case '-\[(\w+\.\w+) \w+\]' (?:passed|failed|skipped) \(([\d.]+) seconds\)")
-# The mean case time on CI, so a class measured after bin/test-timings.tsv still carries weight.
+# The mean case time on CI, so a class added after bin/test-timings.tsv still carries weight.
 UNMEASURED_CASE_SECONDS = 0.1
 
 
@@ -56,11 +54,14 @@ def args(shard, count, test_list):
         file=sys.stderr,
     )
     if shard < count:
-        print("--filter")
-        print(pattern(shards[shard - 1]))
+        flag, regex = "--filter", pattern(shards[shard - 1])
     else:
-        print("--skip")
-        print(pattern(name for other in shards[:-1] for name in other))
+        flag, regex = "--skip", pattern(name for other in shards[:-1] for name in other)
+    matched = re.compile(regex)
+    runs = sum(1 for test in tests if bool(matched.search(test)) == (flag == "--filter"))
+    print(flag)
+    print(regex)
+    print(runs)
 
 
 def timings(log):

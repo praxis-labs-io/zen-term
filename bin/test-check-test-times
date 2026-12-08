@@ -19,6 +19,7 @@ Test Case '-[ServerKitTests.Cases test_skipsLate]' skipped (12.000 seconds).
 ✔ Test parameterized(_:) with 2 test cases passed after 11.000 seconds.
 ✘ Test failing() failed after 11.000 seconds with 1 issue.
 ✔ Test quick() passed after 0.024 seconds.
+➜ Test disabled() skipped.
 ✔ Suite Cases passed after 40.000 seconds.
 ✔ Test run with 5 tests in 1 suite passed after 40.000 seconds.
 LOG
@@ -37,7 +38,9 @@ diff <(sed -n 's/^ *[0-9.]* s  //p' output | sort) <(printf '%s\n' "${slow[@]}" 
 
 printf '%s\n' "# a comment" "${slow[@]}" "quick()" "ServerKitTests.Cases test_gone" >bin/slow-tests.txt
 bin/check-test-times test.log >output 2>&1 || fail "listed tests pass, and so does an entry that ran under the limit or not at all"
+bin/check-test-times test.log 9 >output 2>&1 || fail "a log with the expected number of results passes"
+! bin/check-test-times test.log 10 >output 2>&1 || fail "a log with fewer results than expected fails"
 
 : >test.log
 ! bin/check-test-times test.log >output 2>&1 || fail "a log with no durations fails"
-echo "  ✓ slow tests fail, listed ones pass, an empty log fails"
+echo "  ✓ slow tests fail, listed ones pass, a wrong result count fails, an empty log fails"

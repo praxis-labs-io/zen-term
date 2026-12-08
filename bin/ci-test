@@ -28,10 +28,12 @@ swift build --build-tests || exit 1
 bin/check-warnings || exit 1
 
 selection=()
+expected=()
 if [[ -n "${CI_TEST_SHARD:-}" ]]; then
   swift test list --skip-build >"$out/test-list.txt" || exit 1
-  { read -r flag && read -r pattern; } < <(bin/ci-test-shard args "${CI_TEST_SHARD%/*}" "${CI_TEST_SHARD#*/}" "$out/test-list.txt") || exit 1
+  { read -r flag && read -r pattern && read -r count; } < <(bin/ci-test-shard args "${CI_TEST_SHARD%/*}" "${CI_TEST_SHARD#*/}" "$out/test-list.txt") || exit 1
   selection=("$flag" "$pattern")
+  expected=("$count")
 fi
 
 # Parallel Swift Testing durations include time spent behind other tests, which the time limit would count.
@@ -89,4 +91,4 @@ sleep 1
 kill "$printer" 2>/dev/null
 ((stalled)) && exit 1
 ((status)) && exit "$status"
-bin/check-test-times "$log"
+bin/check-test-times "$log" ${expected[@]+"${expected[@]}"}
