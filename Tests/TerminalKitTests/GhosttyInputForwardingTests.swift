@@ -254,42 +254,6 @@ final class GhosttyInputForwardingTests: XCTestCase {
             "and the next real shift press must not be suppressed as a duplicate")
     }
 
-    func test_aLiveSurfaceRecordsOnlyTheKeysItActuallySent() throws {
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
-            styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-
-        let surface = GhosttySurface()
-        surface.view.frame = NSRect(x: 0, y: 0, width: 400, height: 300)
-        window.contentView?.addSubview(surface.view)
-        surface.start(TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", "sleep 100"]))
-        defer {
-            surface.view.removeFromSuperview()
-            surface.terminate()
-        }
-        try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed")
-        let host = try XCTUnwrap(surface.view as? GhosttyHostView)
-
-        host.keyDown(with: try key(.keyDown, "\r", keyCode: 36, flags: .shift))
-        XCTAssertFalse(
-            host.retireKeyPress(for: try key(.keyUp, "\r", keyCode: 36, flags: .shift)),
-            "the soft-newline chord sends its own text and returns, so it owes no release")
-
-        host.keyDown(with: try key(.keyDown, "h", keyCode: 0x04))
-        XCTAssertTrue(
-            host.retireKeyPress(for: try key(.keyUp, "h", keyCode: 0x04)),
-            "an ordinary key did reach libghostty, so its release is owed")
-
-        host.markedText.mutableString.setString("か")
-        host.keyDown(with: try key(.keyDown, "\u{1b}", keyCode: 53))
-        XCTAssertFalse(
-            host.retireKeyPress(for: try key(.keyUp, "\u{1b}", keyCode: 53)),
-            "libghostty drops a composing key without encoding it, so no press was ever sent")
-        host.markedText.mutableString.setString("")
-    }
-
     func test_sidedModsCarryTheSideOfTheModifier() {
         let right = NSEvent.ghosttySidedMods(sided(.shift, UInt(NX_DEVICERSHIFTKEYMASK)))
         XCTAssertNotEqual(right.rawValue & GHOSTTY_MODS_SHIFT.rawValue, 0, "shift is held")

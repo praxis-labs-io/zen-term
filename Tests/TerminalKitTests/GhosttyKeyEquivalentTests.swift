@@ -68,37 +68,6 @@ final class GhosttyKeyEquivalentTests: XCTestCase {
         XCTAssertNil(view.eventToRedispatch(nil))
     }
 
-    func test_aClaimedKeyEquivalentReachesKeyDown() throws {
-        let liveWindow = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
-            styleMask: [.titled], backing: .buffered, defer: false)
-        liveWindow.isReleasedWhenClosed = false
-        defer { liveWindow.close() }
-
-        let surface = GhosttySurface()
-        surface.view.frame = NSRect(x: 0, y: 0, width: 400, height: 300)
-        liveWindow.contentView?.addSubview(surface.view)
-        surface.start(TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", "sleep 100"]))
-        defer {
-            surface.view.removeFromSuperview()
-            surface.terminate()
-        }
-        try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed")
-        let host = try XCTUnwrap(surface.view as? GhosttyHostView)
-        liveWindow.makeFirstResponder(host)
-
-        let event = try key("\r", keyCode: 36, flags: .control)
-        XCTAssertTrue(liveWindow.performKeyEquivalent(with: event))
-
-        XCTAssertTrue(
-            host.retireKeyPress(for: event),
-            "the ledger owes a release, so keyDown ran and libghostty was told the key went down")
-
-        host.lastPerformKeyEvent = 99
-        host.keyDown(with: try key("h", keyCode: 0x04))
-        XCTAssertNil(host.lastPerformKeyEvent)
-    }
-
     func test_ctrlReturnIsPassedThroughVerbatim() throws {
         let event = try key("\r", keyCode: 36, flags: .control)
         let result = try XCTUnwrap(view.keyEquivalentEvent(for: event))

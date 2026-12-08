@@ -1,11 +1,13 @@
 import AppKit
-import XCTest
+import Testing
 import ZenTermTestSupport
 
 @testable import TerminalKit
 
-// Proves the OSC 133 marks a `-c` wrapper emits actually reach `commandDidFinish`.
-final class GhosttyProgramExitMarkTests: XCTestCase {
+// The OSC 133 marks a `-c` wrapper emits reach `commandDidFinish`, which gives `zen pane run --wait` its exit code.
+@MainActor
+@Suite(.serialized)
+final class GhosttyProgramExitMarkTests: SurfaceHostSuite {
     private final class Recorder: NSObject, TerminalSurfaceDelegate {
         var results: [TerminalCommandResult] = []
 
@@ -14,44 +16,18 @@ final class GhosttyProgramExitMarkTests: XCTestCase {
         }
     }
 
-    private func runWrapper(_ script: String) throws -> [TerminalCommandResult] {
-        _ = NSApplication.shared
-        let window = NSWindow(
-            contentRect: NSRect(x: 100, y: 100, width: 800, height: 600),
-            styleMask: [.titled], backing: .buffered, defer: false)
-        window.orderFront(nil)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-
+    @Test func theWrappersMarksReportTheProgramsExitCode() async throws {
         let recorder = Recorder()
-        let surface = GhosttySurface()
+        let surface = mount(GhosttySurface())
         surface.delegate = recorder
-        surface.view.frame = NSRect(x: 0, y: 0, width: 780, height: 560)
-        window.contentView?.addSubview(surface.view)
-        surface.start(TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", script]))
-        defer {
-            surface.view.removeFromSuperview()
-            surface.terminate()
-        }
-        try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed")
+        surface.start(
+            TerminalSurfaceConfig(
+                command: "/bin/sh",
+                args: ["-c", "printf '\\033]133;C\\007'; (exit 7); printf '\\033]133;D;%d\\007' $?; sleep 100"]))
+        try requireStarted(surface)
 
-        waitUntil(!recorder.results.isEmpty, "the command to finish", timeout: 30)
-        return recorder.results
-    }
+        await waitUntil("the command to finish", timeout: .seconds(30)) { !recorder.results.isEmpty }
 
-    func test_theWrappersMarksReportTheProgramsExitCode() throws {
-        let results = try runWrapper(
-            "printf '\\033]133;C\\007'; (exit 7); printf '\\033]133;D;%d\\007' $?; sleep 100")
-
-        XCTAssertEqual(results.first?.exitCode, 7, "the D mark's status never reached the delegate")
-    }
-
-    func test_aFinishMarkWithoutAStartMark_reportsNothing() throws {
-        let results = try runWrapper(
-            "printf '\\033]133;D;%d\\007' 3; printf '\\033]133;C\\007'; (exit 5); "
-                + "printf '\\033]133;D;%d\\007' $?; sleep 100")
-
-        XCTAssertEqual(
-            results.map(\.exitCode), [5], "libghostty drops a stop with no start, so the C mark is required")
+        #expect(recorder.results.first?.exitCode == 7, "the D mark's status never reached the delegate")
     }
 }

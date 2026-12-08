@@ -1,10 +1,13 @@
 import AppKit
-import XCTest
+import Testing
 import ZenTermTestSupport
 
 @testable import TerminalKit
 
-final class TerminalIdentityTests: XCTestCase {
+// Claude sends the progress reports behind an agent's state only to a terminal that says it is ghostty 1.2.0 or later.
+@MainActor
+@Suite(.serialized)
+final class TerminalIdentityTests: SurfaceHostSuite {
     private final class Recorder: NSObject, TerminalSurfaceDelegate {
         var titles: [String] = []
 
@@ -13,30 +16,20 @@ final class TerminalIdentityTests: XCTestCase {
         }
     }
 
-    func test_theVersion_isOneClaudeReportsProgressTo() throws {
-        let version = try XCTUnwrap(TerminalIdentity.environment["TERM_PROGRAM_VERSION"])
+    @Test func theVersion_isOneClaudeReportsProgressTo() throws {
+        let version = try #require(TerminalIdentity.environment["TERM_PROGRAM_VERSION"])
         let core = version.split(separator: "-").first.map(String.init) ?? ""
         let parts = core.split(separator: ".").compactMap { Int($0) }
 
-        XCTAssertEqual(TerminalIdentity.environment["TERM_PROGRAM"], "ghostty")
-        XCTAssertEqual(parts.count, 3, "\(version) is not a semantic version")
-        XCTAssertFalse(parts.lexicographicallyPrecedes([1, 2, 0]), "Claude sends progress only from ghostty 1.2.0 on")
+        #expect(TerminalIdentity.environment["TERM_PROGRAM"] == "ghostty")
+        #expect(parts.count == 3, "\(version) is not a semantic version")
+        #expect(!parts.lexicographicallyPrecedes([1, 2, 0]), "Claude sends progress only from ghostty 1.2.0 on")
     }
 
-    func test_theIdentity_isWhatALocalChildSees() throws {
-        _ = NSApplication.shared
-        let window = NSWindow(
-            contentRect: NSRect(x: 100, y: 100, width: 800, height: 600),
-            styleMask: [.titled], backing: .buffered, defer: false)
-        window.orderFront(nil)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-
+    @Test func theIdentity_isWhatALocalChildSees() async throws {
         let recorder = Recorder()
-        let surface = GhosttySurface()
+        let surface = mount(GhosttySurface())
         surface.delegate = recorder
-        surface.view.frame = NSRect(x: 0, y: 0, width: 780, height: 560)
-        window.contentView?.addSubview(surface.view)
         surface.start(
             TerminalSurfaceConfig(
                 command: "/bin/sh",
@@ -44,18 +37,14 @@ final class TerminalIdentityTests: XCTestCase {
                     "-c",
                     #"printf '\033]0;%s|%s|%s\007' "$COLORTERM" "$TERM_PROGRAM" "$TERM_PROGRAM_VERSION"; sleep 100"#,
                 ]))
-        defer {
-            surface.view.removeFromSuperview()
-            surface.terminate()
-        }
-        try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed")
+        try requireStarted(surface)
 
-        waitUntil(recorder.titles.contains { $0.contains("|") }, "the child's report", timeout: 30)
+        await waitUntil("the child's report", timeout: .seconds(30)) { recorder.titles.contains { $0.contains("|") } }
 
-        let colors = try XCTUnwrap(TerminalIdentity.environment["COLORTERM"])
-        let program = try XCTUnwrap(TerminalIdentity.environment["TERM_PROGRAM"])
-        let version = try XCTUnwrap(TerminalIdentity.environment["TERM_PROGRAM_VERSION"])
-        XCTAssertFalse(version.isEmpty)
-        XCTAssertEqual(recorder.titles.last { $0.contains("|") }, "\(colors)|\(program)|\(version)")
+        let colors = try #require(TerminalIdentity.environment["COLORTERM"])
+        let program = try #require(TerminalIdentity.environment["TERM_PROGRAM"])
+        let version = try #require(TerminalIdentity.environment["TERM_PROGRAM_VERSION"])
+        #expect(!version.isEmpty)
+        #expect(recorder.titles.last { $0.contains("|") } == "\(colors)|\(program)|\(version)")
     }
 }

@@ -8,7 +8,7 @@ import ZenTermTestSupport
 
 // A suite's surfaces in a real window, showing terminals of its test's `.testServer` root and closed with the suite.
 @MainActor
-class ServedSurfaceSuite {
+class ServedSurfaceSuite: SurfaceHostSuite {
     static let serverTimeout = TestServerRoot.answerTimeout
     nonisolated static let prerequisites = ConditionTrait.enabled(
         if: FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path)
@@ -19,13 +19,12 @@ class ServedSurfaceSuite {
     let connection: ServerConnection
     let tag = UUID().uuidString.prefix(6).lowercased()
     var server: TerminalServer?
-    var surfaces: [GhosttySurface] = []
     var attachments: [ServerAttachment] = []
-    private(set) var window: NSWindow?
 
     init() async throws {
         root = try #require(TestServerRoot.current, "the suite needs the .testServer trait")
         connection = root.connection()
+        super.init()
         try await connection.connect()
     }
 
@@ -33,11 +32,6 @@ class ServedSurfaceSuite {
     isolated deinit {
         server?.detachAll()
         for attachment in attachments { attachment.detach() }
-        for surface in surfaces {
-            surface.view.removeFromSuperview()
-            surface.terminate()
-        }
-        window?.close()
     }
 
     func endServer() {
@@ -59,19 +53,9 @@ class ServedSurfaceSuite {
     }
 
     func mountedSurface(delegate: TerminalSurfaceDelegate?) -> GhosttySurface {
-        let window = window ?? openWindow()
         let surface = GhosttySurface()
         surface.delegate = delegate
-        surfaces.append(surface)
-        surface.view.frame = NSRect(x: 0, y: 0, width: 780, height: 560)
-        window.contentView?.addSubview(surface.view)
-        return surface
-    }
-
-    func dispose(_ surface: GhosttySurface) {
-        surface.view.removeFromSuperview()
-        surface.terminate()
-        surfaces.removeAll { $0 === surface }
+        return mount(surface)
     }
 
     func served(
@@ -107,15 +91,5 @@ class ServedSurfaceSuite {
             return found != nil
         }
         return found
-    }
-
-    private func openWindow() -> NSWindow {
-        _ = NSApplication.shared
-        let window = NSWindow(
-            contentRect: NSRect(x: 100, y: 100, width: 800, height: 600), styleMask: [.titled], backing: .buffered,
-            defer: false)
-        window.isReleasedWhenClosed = false
-        self.window = window
-        return window
     }
 }

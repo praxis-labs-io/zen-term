@@ -1,4 +1,5 @@
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -36,5 +37,41 @@ final class AccessibilityTextSnapshotTests: XCTestCase {
         let snapshot = AccessibilityTextSnapshot("ab\ncd")
         XCTAssertEqual(snapshot.visibleRange, NSRange(location: 0, length: 5))
         XCTAssertEqual(snapshot.selectedRange, NSRange(location: 0, length: 0))
+    }
+
+    func test_withoutASelectionTheSelectedRangeIsTheCursor() throws {
+        let surface = RecordingSurface()
+        surface.scrollback = ["zen-row-1"]
+        surface.rows = ["zen-row-2", "zen-cursor-line", ""]
+        let grid = surface.recordingGrid
+        grid.cursorPoint = TerminalGridPoint(row: 2, column: 15)
+        let value = try XCTUnwrap(Self.value(of: grid)) as NSString
+
+        let snapshot = AccessibilityTextSnapshot(value as String, grid: grid)
+
+        XCTAssertEqual(
+            snapshot.selectedRange, NSRange(location: NSMaxRange(value.range(of: "zen-cursor-line")), length: 0))
+    }
+
+    func test_theVisibleRangeStartsMidLineWhenTheViewportTopContinuesAWrappedLine() throws {
+        let surface = RecordingSurface()
+        surface.scrollback = ["first", String(repeating: "a", count: 80), "bbb"]
+        surface.rows = ["r0", "r1"]
+        let grid = surface.recordingGrid
+        grid.wrappingRows = [1]
+        grid.viewportTop = 2
+        let value = try XCTUnwrap(Self.value(of: grid)) as NSString
+
+        let visible = AccessibilityTextSnapshot(value as String, grid: grid).visibleRange
+
+        XCTAssertEqual(value.substring(with: visible), "bbb\nr0")
+        XCTAssertEqual(value.substring(to: visible.location), "first\n" + String(repeating: "a", count: 80))
+    }
+
+    private static func value(of grid: TerminalGrid) -> String? {
+        let last = grid.rowCount - 1
+        let columns = grid.row(last)?.cells.count ?? 0
+        return grid.text(
+            from: TerminalGridPoint(row: 0, column: 0), to: TerminalGridPoint(row: last, column: columns - 1))
     }
 }

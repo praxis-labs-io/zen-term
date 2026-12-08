@@ -204,7 +204,6 @@ final class ServerTerminalBudgetTests: ServedSurfaceSuite {
     }
 
     private func press(_ character: Character, keyCode: UInt16) throws {
-        let window = try #require(window)
         for type: NSEvent.EventType in [.keyDown, .keyUp] {
             let event = try #require(
                 NSEvent.keyEvent(
