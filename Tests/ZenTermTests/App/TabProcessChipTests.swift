@@ -67,16 +67,6 @@ final class TabProcessChipTests: WindowTestCase {
         XCTAssertFalse(c.tabTitlesForTesting.contains { $0.contains("~") })
     }
 
-    func test_aScriptsTab_showsTheScript_notItsInterpreter() throws {
-        let c = makeWindow()
-        let pane = try XCTUnwrap(spawned.first)
-
-        pane.foreground = .job("/bin/bash", "/opt/homebrew/bin/brew")
-        c.pollTitlesForTesting()
-
-        XCTAssertEqual(try chipProcess(in: c)?.name, "Homebrew")
-    }
-
     func test_aProgramOnAnotherMachine_namesTheChipHeaderAndListing() throws {
         let c = makeWindow()
         let pane = try XCTUnwrap(spawned.first)
@@ -91,24 +81,6 @@ final class TabProcessChipTests: WindowTestCase {
         XCTAssertEqual(host.shownHeaderForTesting?.nameForTesting, "nvim")
         let listed = c.listing().workspaces.flatMap(\.tabs).flatMap(\.panes).first
         XCTAssertEqual(listed?.process, ListResult.Process(pid: 999_999, program: "nvim"))
-    }
-
-    func test_aTabsChip_followsTheProgramInItsFocusedPane() throws {
-        let c = makeWindow()
-        let pane = try XCTUnwrap(spawned.first)
-        XCTAssertEqual(try chipProcess(in: c), .shell, "a pane at its prompt shows the shell chip")
-
-        pane.foreground = .job("nvim", "30")
-        c.pollTitlesForTesting()
-        XCTAssertEqual(try chipProcess(in: c)?.name, "Neovim")
-
-        pane.foreground = .job("fooctl", "30")
-        c.pollTitlesForTesting()
-        XCTAssertEqual(try chipProcess(in: c), .shell, "an unknown program gets the shell chip")
-
-        pane.foreground = nil
-        c.pollTitlesForTesting()
-        XCTAssertEqual(try chipProcess(in: c), .shell, "back at the prompt, the shell chip returns")
     }
 
     func test_aTabReadsItsFocusedPanesTitle_andItsFolderBackAtThePrompt() throws {

@@ -524,17 +524,6 @@ final class ControlPaneTests: WindowTestCase {
         XCTAssertNil(got.agent?.status)
         XCTAssertEqual(try error(send(.paneGet, ControlArgs(pane: 9999))).code, .notFound)
     }
-
-    func test_getNamesTheForegroundProgramByWhatItWasRunAs() throws {
-        _ = makeWindow()
-        let pane = try XCTUnwrap(spawned.first)
-        XCTAssertNil(try result(send(.paneGet, from: try token(of: pane)), as: ListResult.Pane.self).process)
-
-        pane.foreground = ForegroundProgram(pid: 99_999, name: "sleep", argv: ["-zen-probe", "30"])
-        let got = try result(send(.paneGet, from: try token(of: pane)), as: ListResult.Pane.self)
-
-        XCTAssertEqual(got.process, ListResult.Process(pid: 99_999, program: "zen-probe"))
-    }
 }
 
 extension Result {

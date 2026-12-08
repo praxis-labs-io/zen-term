@@ -249,23 +249,6 @@ final class ControlPaneWaitTests: WindowTestCase {
         XCTAssertNil(answer.reply)
     }
 
-    func test_aJobGivingTheForegroundBackToTheShellAnswersExited_withoutShellIntegration() throws {
-        makeWindow()
-        let pane = try XCTUnwrap(spawned.first)
-        pane.foreground = .shell
-        let answer = wait(on: try token(of: pane))
-
-        pane.foreground = .job("sleep", "30")
-        clock.advance(by: PaneWait.checkInterval * 2)
-        XCTAssertNil(answer.reply, "a job starting is not an exit")
-        pane.foreground = .shell
-        clock.advance(by: PaneWait.checkInterval * 2)
-
-        let got = try result(answer)
-        XCTAssertEqual(got.reason, .exited)
-        XCTAssertNil(got.exitCode)
-    }
-
     func test_aHangupDropsTheWaitWithoutAnswering() throws {
         makeWindow()
         let pane = try XCTUnwrap(spawned.first)

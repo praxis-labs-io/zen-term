@@ -2711,7 +2711,7 @@ final class WindowController: NSObject, KeyTarget {
             firstTask: pane.record.firstTask, tabNamed: tabNamed ? true : nil)
     }
 
-    private static func processListing(of surface: TerminalSurface) -> ListResult.Process? {
+    static func processListing(of surface: TerminalSurface) -> ListResult.Process? {
         guard let foreground = surface.foreground else { return nil }
         let program = foreground.argv.first.flatMap(ProcessArguments.programName(from:)) ?? foreground.name
         return program.isEmpty ? nil : ListResult.Process(pid: foreground.pid, program: program)
