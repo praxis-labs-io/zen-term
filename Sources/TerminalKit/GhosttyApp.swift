@@ -205,15 +205,9 @@ final class GhosttyApp {
     ) -> Bool {
         guard target.tag == GHOSTTY_TARGET_SURFACE,
             let surfacePtr = target.target.surface,
-            let ud = ghostty_surface_userdata(surfacePtr)
+            let surface = GhosttySurfaceHandle.surface(from: ghostty_surface_userdata(surfacePtr))
         else { return false }
-        let surface = Unmanaged<GhosttySurface>.fromOpaque(ud).takeUnretainedValue()
         return surface.handle(action)
-    }
-
-    private static func surface(from userdata: UnsafeMutableRawPointer?) -> GhosttySurface? {
-        guard let userdata else { return nil }
-        return Unmanaged<GhosttySurface>.fromOpaque(userdata).takeUnretainedValue()
     }
 
     private static let plainTextMime = "text/plain"
@@ -227,7 +221,7 @@ final class GhosttyApp {
         _ list: Bool
     ) -> ghostty_clipboard_read_result_e {
         guard location == GHOSTTY_CLIPBOARD_STANDARD,
-            let surface = surface(from: userdata), let ptr = surface.surfacePtr
+            let surface = GhosttySurfaceHandle.surface(from: userdata), let ptr = surface.surfacePtr
         else { return GHOSTTY_CLIPBOARD_READ_UNSUPPORTED }
         let pasteboardText = NSPasteboard.general.string(forType: .string)
         let wantsText = (0..<mimesLen).contains { index in
@@ -269,7 +263,7 @@ final class GhosttyApp {
         _ confirm: UnsafePointer<ghostty_clipboard_confirm_s>?,
         _ state: UnsafeMutableRawPointer?
     ) {
-        guard let surface = surface(from: userdata), let ptr = surface.surfacePtr else { return }
+        guard let surface = GhosttySurfaceHandle.surface(from: userdata), let ptr = surface.surfacePtr else { return }
         guard let request = confirm?.pointee else {
             ghostty_surface_deny_clipboard_request(ptr, state)
             return
@@ -290,7 +284,7 @@ final class GhosttyApp {
         _ content: UnsafePointer<ghostty_clipboard_content_s>?,
         _ len: Int
     ) {
-        guard surface(from: userdata) != nil, let content, len > 0 else { return }
+        guard GhosttySurfaceHandle.surface(from: userdata)?.isTerminated == false, let content, len > 0 else { return }
         for i in 0..<len {
             let item = content[i]
             guard let mime = item.mime, String(cString: mime) == plainTextMime, let data = item.data

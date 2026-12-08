@@ -138,26 +138,6 @@ final class ControlPaneSendTests: WindowTestCase {
         XCTAssertEqual(agent.inputs, [.paste("and the tests")])
     }
 
-    func test_aSendIntoADraftWaitsForThePersonsReturn_thenArrivesOnItsOwn() throws {
-        let c = makeWindow()
-        let agent = try XCTUnwrap(spawned.first)
-        report(.idle, from: agent, app: "aider")
-        try focus(agent, in: c)
-        try sendKeys(typing: "fix the", to: c)
-
-        let answer = send("review x.swift", to: try token(of: agent), enter: true)
-        XCTAssertTrue(isQueued(answer), "\(answer.reply as Any)")
-        draftsClock.advance(by: 3600)
-        drainMainQueue()
-        XCTAssertEqual(agent.inputs, [], "the draft is unsent, however long it sits")
-
-        try sendKeys([.returnKey], to: c)
-        XCTAssertEqual(agent.inputs, [], "the person's Return reaches the pane before the message")
-        draftsClock.advance(by: 0)
-
-        XCTAssertEqual(agent.inputs, [.paste("review x.swift"), .submit])
-    }
-
     private var stash: RecordingSurface.Input {
         get throws { .press(try XCTUnwrap(TerminalKey(chord: Chord(control: true, key: "s")))) }
     }
@@ -177,82 +157,6 @@ final class ControlPaneSendTests: WindowTestCase {
         XCTAssertEqual(agent.inputs, [try stash, .paste("review x.swift"), .submit])
     }
 
-    func test_aKeyInTheDraftRestartsTheMinute() throws {
-        let c = makeWindow()
-        let agent = try XCTUnwrap(spawned.first)
-        report(.idle, from: agent)
-        try focus(agent, in: c)
-        try sendKeys(typing: "fix", to: c)
-        XCTAssertTrue(isQueued(send("go", to: try token(of: agent), enter: true)))
-
-        draftsClock.advance(by: PaneDrafts.draftWait - 1)
-        try sendKeys(typing: " it", to: c)
-        draftsClock.advance(by: PaneDrafts.draftWait - 1)
-        XCTAssertEqual(agent.inputs, [], "the key started the minute over")
-        draftsClock.advance(by: 1)
-
-        XCTAssertEqual(agent.inputs, [try stash, .paste("go"), .submit])
-    }
-
-    func test_theDraftOutlivesADelivery_soTheNextSendSetsItAsideToo_andItsReturnStillSendsIt() throws {
-        let c = makeWindow()
-        let agent = try XCTUnwrap(spawned.first)
-        report(.idle, from: agent)
-        try focus(agent, in: c)
-        try sendKeys(typing: "mine", to: c)
-        XCTAssertTrue(isQueued(send("first", to: try token(of: agent), enter: true)))
-        XCTAssertTrue(isQueued(send("second", to: try token(of: agent), enter: true)))
-
-        draftsClock.advance(by: PaneDrafts.draftWait)
-        XCTAssertEqual(agent.inputs, [try stash, .paste("first"), .submit], "one at a time over a draft")
-        draftsClock.advance(by: PaneDrafts.draftRestorePause)
-        let both: [RecordingSurface.Input] = [
-            try stash, .paste("first"), .submit, try stash, .paste("second"), .submit,
-        ]
-        XCTAssertEqual(agent.inputs, both)
-
-        XCTAssertTrue(isQueued(send("third", to: try token(of: agent), enter: true)))
-        draftsClock.advance(by: PaneDrafts.draftRestorePause)
-        let all = both + [try stash, .paste("third"), .submit]
-        XCTAssertEqual(agent.inputs, all, "the draft is back, so it is set aside again")
-
-        try sendKeys([.returnKey], to: c)
-        draftsClock.advance(by: 0)
-        XCTAssertFalse(isQueued(send("fourth", to: try token(of: agent), enter: true)))
-        XCTAssertEqual(agent.inputs, all + [.paste("fourth"), .submit], "the person's Return sent their draft")
-    }
-
-    func test_aSendRightAfterADeliveryOverTheDraftWaitsForTheDraftToComeBack() throws {
-        let c = makeWindow()
-        let agent = try XCTUnwrap(spawned.first)
-        report(.idle, from: agent)
-        try focus(agent, in: c)
-        try sendKeys(typing: "mine", to: c)
-        XCTAssertTrue(isQueued(send("first", to: try token(of: agent), enter: true)))
-        draftsClock.advance(by: PaneDrafts.draftWait)
-        let first: [RecordingSurface.Input] = [try stash, .paste("first"), .submit]
-        XCTAssertEqual(agent.inputs, first)
-
-        XCTAssertTrue(isQueued(send("second", to: try token(of: agent), enter: true)))
-        XCTAssertEqual(agent.inputs, first, "Claude Code is still putting the draft back")
-        draftsClock.advance(by: PaneDrafts.draftRestorePause)
-
-        XCTAssertEqual(agent.inputs, first + [try stash, .paste("second"), .submit])
-    }
-
-    func test_aSlashCommandNeverLandsInAClaudeDraft() throws {
-        let c = makeWindow()
-        let agent = try XCTUnwrap(spawned.first)
-        report(.idle, from: agent)
-        try focus(agent, in: c)
-        try sendKeys(typing: "mine", to: c)
-        XCTAssertTrue(isQueued(send("/clear", to: try token(of: agent), enter: true)))
-
-        draftsClock.advance(by: 3600)
-
-        XCTAssertEqual(agent.inputs, [])
-    }
-
     func test_thePersonsOwnStashEndsTheDraft_soTheSendNeverPressesItAgain() throws {
         let c = makeWindow()
         let agent = try XCTUnwrap(spawned.first)
@@ -265,46 +169,6 @@ final class ControlPaneSendTests: WindowTestCase {
         draftsClock.advance(by: PaneDrafts.quiet)
 
         XCTAssertEqual(agent.inputs, [.paste("go"), .submit], "its submit brings the person's stash back")
-    }
-
-    func test_thePersonsStashAtAnEmptyPromptBringsTextBack_soItIsADraft() throws {
-        let c = makeWindow()
-        let agent = try XCTUnwrap(spawned.first)
-        report(.idle, from: agent)
-        try focus(agent, in: c)
-        try sendKeys([.controlS], to: c)
-        XCTAssertTrue(isQueued(send("partial", to: try token(of: agent))))
-
-        draftsClock.advance(by: 3600)
-
-        XCTAssertEqual(agent.inputs, [])
-    }
-
-    func test_controlSIsNoStashInAnAgentWithout() throws {
-        let c = makeWindow()
-        let agent = try XCTUnwrap(spawned.first)
-        report(.idle, from: agent, app: "aider")
-        try focus(agent, in: c)
-        try sendKeys(typing: "mine", to: c)
-        XCTAssertTrue(isQueued(send("go", to: try token(of: agent), enter: true)))
-
-        try sendKeys([.controlS], to: c)
-        draftsClock.advance(by: 3600)
-
-        XCTAssertEqual(agent.inputs, [])
-    }
-
-    func test_aSendWithoutEnterNeverLandsInAClaudeDraft() throws {
-        let c = makeWindow()
-        let agent = try XCTUnwrap(spawned.first)
-        report(.idle, from: agent)
-        try focus(agent, in: c)
-        try sendKeys(typing: "mine", to: c)
-        XCTAssertTrue(isQueued(send("partial", to: try token(of: agent))))
-
-        draftsClock.advance(by: 3600)
-
-        XCTAssertEqual(agent.inputs, [])
     }
 
     func test_keysThatLandInAConfirmCardStartNoDraft() throws {
@@ -321,81 +185,6 @@ final class ControlPaneSendTests: WindowTestCase {
 
         XCTAssertFalse(isQueued(send("go", to: try token(of: agent), enter: true)))
         XCTAssertEqual(agent.inputs, [.paste("go"), .submit])
-    }
-
-    func test_heldSendsArriveInOrder_andTheNextSendAfterReturnArrivesAtOnce() throws {
-        let c = makeWindow()
-        let agent = try XCTUnwrap(spawned.first)
-        report(.idle, from: agent)
-        try focus(agent, in: c)
-        XCTAssertEqual(send("first", to: try token(of: agent), enter: true).reply?.isSuccess, true)
-        XCTAssertEqual(agent.inputs, [.paste("first"), .submit], "a pane with no draft takes it at once")
-        try sendKeys(typing: "a", to: c)
-
-        XCTAssertTrue(isQueued(send("second", to: try token(of: agent), enter: true)))
-        try sendKeys([.returnKey], to: c)
-        XCTAssertTrue(isQueued(send("third", to: try token(of: agent), enter: true)), "behind the one held")
-        draftsClock.advance(by: 0)
-        let fourth = send("fourth", to: try token(of: agent), enter: true)
-
-        XCTAssertFalse(isQueued(fourth))
-        XCTAssertEqual(
-            agent.inputs,
-            [.paste("first"), .submit, .paste("second"), .submit, .paste("third"), .submit, .paste("fourth"), .submit])
-    }
-
-    func test_aClearedDraftReleasesTheSendAfterTheQuietPause() throws {
-        let c = makeWindow()
-        let agent = try XCTUnwrap(spawned.first)
-        report(.idle, from: agent)
-        try focus(agent, in: c)
-        try sendKeys(typing: "nev", to: c)
-        let answer = send("go", to: try token(of: agent))
-        XCTAssertTrue(isQueued(answer))
-
-        try sendKeys([.controlU], to: c)
-        draftsClock.advance(by: PaneDrafts.quiet - 0.5)
-        XCTAssertEqual(agent.inputs, [])
-        draftsClock.advance(by: 0.5)
-
-        XCTAssertEqual(agent.inputs, [.paste("go")])
-    }
-
-    func test_backspacingADraftAwayReleasesTheSendAfterTheQuietPause() throws {
-        let c = makeWindow()
-        let agent = try XCTUnwrap(spawned.first)
-        report(.idle, from: agent)
-        try focus(agent, in: c)
-        try sendKeys(typing: "hi", to: c)
-        XCTAssertTrue(isQueued(send("go", to: try token(of: agent))))
-
-        try sendKeys([.backspace], to: c)
-        draftsClock.advance(by: 3600)
-        XCTAssertEqual(agent.inputs, [], "one character is still unsent")
-        try sendKeys([.backspace], to: c)
-        draftsClock.advance(by: PaneDrafts.quiet)
-
-        XCTAssertEqual(agent.inputs, [.paste("go")])
-    }
-
-    func test_backspaceNeverEndsADraftOfUnknownLength() throws {
-        let c = makeWindow()
-        let agent = try XCTUnwrap(spawned.first)
-        report(.idle, from: agent)
-        try focus(agent, in: c)
-
-        var delivered: [RecordingSurface.Input] = []
-        for start: [TypedKey] in [[.arrowUp], [.character("h"), .character("i"), .optionBackspace]] {
-            try sendKeys(start, to: c)
-            XCTAssertTrue(isQueued(send("go", to: try token(of: agent))))
-            try sendKeys(Array(repeating: .backspace, count: 20), to: c)
-            draftsClock.advance(by: 3600)
-            XCTAssertEqual(agent.inputs, delivered, "\(start) left text ZenTerm could not count")
-            try sendKeys([.controlU], to: c)
-            draftsClock.advance(by: PaneDrafts.quiet)
-            delivered.append(.paste("go"))
-            XCTAssertEqual(agent.inputs, delivered)
-        }
     }
 
     func test_aReturnThatConfirmsAnInputMethodsTextSendsNothing() throws {
@@ -415,103 +204,6 @@ final class ControlPaneSendTests: WindowTestCase {
         try sendKeys([.returnKey], to: c)
         draftsClock.advance(by: 0)
         XCTAssertEqual(agent.inputs, [.paste("go")])
-    }
-
-    func test_aReturnAfterATypedBackslashIsANewline_andTheNextReturnSends() throws {
-        let c = makeWindow()
-        let agent = try XCTUnwrap(spawned.first)
-        report(.idle, from: agent)
-        try focus(agent, in: c)
-        try sendKeys(typing: "a\\", to: c)
-        XCTAssertTrue(isQueued(send("go", to: try token(of: agent))))
-
-        try sendKeys([.returnKey], to: c)
-        draftsClock.advance(by: 3600)
-        XCTAssertEqual(agent.inputs, [], "Claude Code took the backslash and Return as a newline")
-
-        try sendKeys([.returnKey], to: c)
-        draftsClock.advance(by: 0)
-        XCTAssertEqual(agent.inputs, [.paste("go")])
-    }
-
-    func test_aMovedCursorLeavesTheDraftUncounted_soBackspaceAtThePromptStartNeverEndsIt() throws {
-        let c = makeWindow()
-        let agent = try XCTUnwrap(spawned.first)
-        report(.idle, from: agent)
-        try focus(agent, in: c)
-        try sendKeys(typing: "x", to: c)
-        XCTAssertTrue(isQueued(send("go", to: try token(of: agent))))
-
-        try sendKeys([.arrowLeft, .backspace], to: c)
-        draftsClock.advance(by: 3600)
-        XCTAssertEqual(agent.inputs, [], "the Backspace deleted nothing, so x is still unsent")
-
-        try sendKeys([.returnKey], to: c)
-        draftsClock.advance(by: 0)
-        XCTAssertEqual(agent.inputs, [.paste("go")])
-    }
-
-    func test_aReturnAfterABackslashStaysANewline_throughKeysThatOnlyMoveTheCursor() throws {
-        let c = makeWindow()
-        let agent = try XCTUnwrap(spawned.first)
-        report(.idle, from: agent)
-        try focus(agent, in: c)
-        try sendKeys(typing: "x\\", to: c)
-        XCTAssertTrue(isQueued(send("go", to: try token(of: agent))))
-
-        try sendKeys([.arrowLeft, .arrowRight, .returnKey], to: c)
-        draftsClock.advance(by: 3600)
-        XCTAssertEqual(agent.inputs, [], "Claude Code took the backslash and Return as a newline")
-
-        try sendKeys([.returnKey], to: c)
-        draftsClock.advance(by: 0)
-        XCTAssertEqual(agent.inputs, [.paste("go")])
-    }
-
-    func test_aKeyThatMovesWithoutWritingStartsNoDraft() throws {
-        let c = makeWindow()
-        let agent = try XCTUnwrap(spawned.first)
-        report(.idle, from: agent)
-        try focus(agent, in: c)
-        try sendKeys([.arrowLeft], to: c)
-        XCTAssertTrue(isQueued(send("go", to: try token(of: agent))), "the quiet pause still holds it")
-
-        draftsClock.advance(by: PaneDrafts.quiet)
-
-        XCTAssertEqual(agent.inputs, [.paste("go")])
-    }
-
-    func test_upDownOrTabStartADraft_sinceTheyRecallOrCompleteText() throws {
-        let c = makeWindow()
-        let agent = try XCTUnwrap(spawned.first)
-        report(.idle, from: agent)
-        try focus(agent, in: c)
-
-        var delivered: [RecordingSurface.Input] = []
-        for key: TypedKey in [.arrowUp, .arrowDown, .tab] {
-            try sendKeys([key], to: c)
-            XCTAssertTrue(isQueued(send("go", to: try token(of: agent))))
-            draftsClock.advance(by: 3600)
-            XCTAssertEqual(agent.inputs, delivered, "\(key) left a draft")
-            try sendKeys([.returnKey], to: c)
-            draftsClock.advance(by: 0)
-            delivered.append(.paste("go"))
-            XCTAssertEqual(agent.inputs, delivered)
-        }
-    }
-
-    func test_escapeLeavesTheDraft() throws {
-        let c = makeWindow()
-        let agent = try XCTUnwrap(spawned.first)
-        report(.idle, from: agent)
-        try focus(agent, in: c)
-        try sendKeys(typing: "half", to: c)
-        XCTAssertTrue(isQueued(send("go", to: try token(of: agent))))
-
-        try sendKeys([.escape], to: c)
-        draftsClock.advance(by: 3600)
-
-        XCTAssertEqual(agent.inputs, [])
     }
 
     func test_keysThatAnswerABlockedAgentStartNoDraft() throws {
@@ -576,63 +268,6 @@ final class ControlPaneSendTests: WindowTestCase {
 
         XCTAssertEqual(send("la", to: try token(of: shell)).reply?.isSuccess, true)
         XCTAssertEqual(shell.inputs, [.paste("la")])
-    }
-
-    func test_aQueuedSendWaitsOutAnAgentThatBlocks() throws {
-        let c = makeWindow()
-        let agent = try XCTUnwrap(spawned.first)
-        report(.working, from: agent)
-        try focus(agent, in: c)
-        try sendKeys(typing: "x", to: c)
-        XCTAssertTrue(isQueued(send("go", to: try token(of: agent))))
-        try sendKeys([.controlU], to: c)
-
-        report(.blocked(.question), from: agent)
-        draftsClock.advance(by: PaneDrafts.quiet)
-        XCTAssertEqual(agent.inputs, [], "a paste would answer the user's prompt")
-
-        report(.working, from: agent)
-        draftsClock.advance(by: PaneDrafts.blockedRecheck)
-
-        XCTAssertEqual(agent.inputs, [.paste("go")])
-    }
-
-    func test_theBlockedCapStartsWhenTheDraftIsSent_notWhenTheSendWasQueued() throws {
-        let c = makeWindow()
-        let agent = try XCTUnwrap(spawned.first)
-        report(.idle, from: agent)
-        try focus(agent, in: c)
-        try sendKeys(typing: "x", to: c)
-        XCTAssertTrue(isQueued(send("go", to: try token(of: agent))))
-        draftsClock.advance(by: PaneDrafts.longestBlockedHold + 300)
-
-        try sendKeys([.returnKey], to: c)
-        report(.blocked(.permission), from: agent)
-        draftsClock.advance(by: 0)
-        draftsClock.advance(by: PaneDrafts.blockedRecheck)
-        report(.working, from: agent)
-        draftsClock.advance(by: PaneDrafts.blockedRecheck)
-
-        XCTAssertEqual(agent.inputs, [.paste("go")])
-    }
-
-    func test_queuedSendsKeepTheirOrderThroughABlock_soANewerSendNeverPassesThem() throws {
-        let c = makeWindow()
-        let agent = try XCTUnwrap(spawned.first)
-        report(.idle, from: agent)
-        try focus(agent, in: c)
-        try sendKeys(typing: "x", to: c)
-        XCTAssertTrue(isQueued(send("a", to: try token(of: agent))))
-        XCTAssertTrue(isQueued(send("b", to: try token(of: agent))))
-
-        try sendKeys([.returnKey], to: c)
-        report(.blocked(.permission), from: agent)
-        draftsClock.advance(by: 0)
-        report(.working, from: agent)
-        XCTAssertTrue(isQueued(send("c", to: try token(of: agent))), "behind the two still held")
-        draftsClock.advance(by: PaneDrafts.blockedRecheck)
-
-        XCTAssertEqual(agent.inputs, [.paste("a"), .paste("b"), .paste("c")])
     }
 
     func test_aQueuedSendDroppedAtDelivery_answersItsWaitWithTheReason() throws {

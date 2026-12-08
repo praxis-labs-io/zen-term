@@ -1,20 +1,30 @@
 import AppKit
-import XCTest
+import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
 @MainActor
-final class HostConnectTimingTests: WindowTestCase {
+@Suite(.serialized)
+final class HostConnectTimingTests {
     private var mediaTime: CFTimeInterval = 100
     private var scheduled: [(delay: TimeInterval, work: () -> Void)] = []
     private var handOffs = 0
     private var answersShown: [HostConnectView.Outcome] = []
+    private let originalReduceMotion = Motion.isReduceMotionEnabled
+    private let originalNow = HostConnectView.now
+    private let originalAfter = HostConnectView.after
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
+    init() {
         Motion.isReduceMotionEnabled = { false }
         HostConnectView.now = { [unowned self] in self.mediaTime }
         HostConnectView.after = { [unowned self] delay, work in self.scheduled.append((delay, work)) }
+    }
+
+    isolated deinit {
+        Motion.isReduceMotionEnabled = originalReduceMotion
+        HostConnectView.now = originalNow
+        HostConnectView.after = originalAfter
     }
 
     private func connecting() -> HostConnectView {
@@ -28,14 +38,14 @@ final class HostConnectTimingTests: WindowTestCase {
     }
 
     private func runNext() throws -> TimeInterval {
-        let next = try XCTUnwrap(scheduled.first, "nothing was scheduled")
+        let next = try #require(scheduled.first, "nothing was scheduled")
         scheduled.removeFirst()
         mediaTime += next.delay
         next.work()
         return next.delay
     }
 
-    func test_aConnectedAnswer_handsOffOnceTheGlyphHasSettled() throws {
+    @Test func aConnectedAnswerHandsOffOnceTheGlyphHasSettled() throws {
         let view = connecting()
         mediaTime += 1
 
@@ -43,14 +53,14 @@ final class HostConnectTimingTests: WindowTestCase {
         view.setOutcome(.connected)
         _ = try runNext()
         _ = try runNext()
-        XCTAssertEqual(view.statusForTesting, "Connected")
-        XCTAssertEqual(handOffs, 0)
+        #expect(view.statusForTesting == "Connected")
+        #expect(handOffs == 0)
 
         scheduled.removeLast().work()
-        XCTAssertEqual(handOffs, 1)
+        #expect(handOffs == 1)
     }
 
-    func test_anAnswerReplacedBeforeItLands_isDropped() throws {
+    @Test func anAnswerReplacedBeforeItLandsIsDropped() {
         let view = connecting()
         view.setLogin(nil)
         view.setOutcome(.connected)
@@ -58,12 +68,12 @@ final class HostConnectTimingTests: WindowTestCase {
         view.setOutcome(nil)
         for item in scheduled { item.work() }
 
-        XCTAssertNil(view.emblemForTesting.glyphForTesting)
-        XCTAssertEqual(handOffs, 0)
-        XCTAssertTrue(answersShown.isEmpty)
+        #expect(view.emblemForTesting.glyphForTesting == nil)
+        #expect(handOffs == 0)
+        #expect(answersShown.isEmpty)
     }
 
-    func test_whileTheAnswerForms_returnDoesNotReconnect() throws {
+    @Test func whileTheAnswerFormsReturnDoesNotReconnect() throws {
         var connects = 0
         let view = HostConnectView(
             host: SSHHostID(alias: "devbox"), name: "devbox", status: .online, destination: nil,
@@ -71,15 +81,12 @@ final class HostConnectTimingTests: WindowTestCase {
         view.setLogin(HostConnectView.Login(question: nil, output: []))
         view.setLogin(nil)
         view.setOutcome(.failed(reason: nil))
-        let returnKey = try XCTUnwrap(
-            NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-                characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+        let returnKey = try TypedKey.returnKey.event()
 
         view.keyDown(with: returnKey)
-        XCTAssertEqual(connects, 0)
+        #expect(connects == 0)
         while !scheduled.isEmpty { _ = try runNext() }
         view.keyDown(with: returnKey)
-        XCTAssertEqual(connects, 1, "Retry once the failure shows")
+        #expect(connects == 1, "Retry once the failure shows")
     }
 }

@@ -137,7 +137,11 @@ pushes program output with `ghostty_surface_external_output`, and the surface's 
 its query replies, its resizes with the cell size in pixels, and its focus changes go to
 separate host callbacks on the IO thread. Every write the stream handler or a report makes is
 a reply, as are the surface's title report and clipboard answers. On this backend termio sends
-no in-band focus report. `GhosttySurface.startExternal` starts a surface on it.
+no in-band focus report. `GhosttySurface.startExternal` starts a surface on it. A feed can
+wait on libghostty's app mailbox, which only main drains, so `GhosttyExternalIO` holds no
+state lock across the feed, and terminating or releasing the surface puts its free off until
+a feed in flight leaves, never waiting on it. libghostty's surface userdata is a
+`GhosttySurfaceHandle` that reads nil once the surface is gone.
 `ghostty-reflow-prompt-start.patch` keeps a wrapped prompt's start mark on its first row
 through a reflow: a wrap continuation joined onto that row leaves its mark alone, and a row
 split off mid-line is a prompt continuation, never a second start.
@@ -1506,9 +1510,11 @@ terminals, never the protocol.
 - **A live terminal no pane shows is adopted, whenever it appears.** The launch places the
   ones its listing finds. After that `TerminalServer.onTerminalsAppeared` runs when the
   server's events report a terminal started, restarted or relabeled, and when a connection
-  starts, and `AppDelegate` lists the terminals again: the events say when to look and the
-  list says what runs. The listing leaves out terminals on another machine, and it waits
-  while another instance of the flavor runs, whose panes share the session. A terminal is
+  starts, and `OrphanPlacer` lists the terminals again: the events say when to look and the
+  list says what runs. `OrphanPlacer` reaches each window through `OrphanAdopter`. The listing
+  leaves out terminals on another machine. While another instance of the flavor runs, whose
+  panes share the session, the listing places nothing, and the launch takes only the terminals
+  and Scratch labeled with a tab it restored and ends no Scratch. A terminal is
   skipped while a pane shows it or waits to reattach to it, while a live pane holds its
   `zen.pane` token, and while it is withheld (`TerminalServer.isWithheld`): the app asked it
   to end and has no answer yet, since a closed pane's terminal stays listed until its program

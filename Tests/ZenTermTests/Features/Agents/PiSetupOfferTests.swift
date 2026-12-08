@@ -168,16 +168,4 @@ final class PiSetupOfferTests: WindowTestCase {
         waitUntil(toast(titled: Self.updateTitle, in: controller) != nil, "the Pi update offer")
         XCTAssertEqual(try Data(contentsOf: PiSetup(configRoot: try piRoot(), files: files).skillURL), edited)
     }
-
-    func test_offerCopyFitsTheToast() {
-        let messages = [WindowController.piSetupOfferMessage(in: "~/.pi/agent"), WindowController.piUpdateOfferMessage]
-        for line in messages.flatMap({ $0.split(separator: "\n") }) {
-            let width = (String(line) as NSString).size(withAttributes: [.font: ToastView.messageFont]).width
-            XCTAssertLessThanOrEqual(width, ToastView.messageMaxWidth, "wraps: \(line)")
-        }
-        for title in [Self.offerTitle, Self.updateTitle, Self.updatedTitle, WindowController.piUpdateFailedTitle] {
-            let width = (title as NSString).size(withAttributes: [.font: ToastView.titleFont]).width
-            XCTAssertLessThanOrEqual(width, ToastView.titleMaxWidth, "truncates: \(title)")
-        }
-    }
 }

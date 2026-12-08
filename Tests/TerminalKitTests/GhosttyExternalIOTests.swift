@@ -121,14 +121,58 @@ final class GhosttyExternalIOTests: XCTestCase {
         XCTAssertGreaterThan(unlimited.rowCount, 50_000, "a surface with no limit of its own lost output")
     }
 
-    func test_terminateTellsTheHostOnce() throws {
-        let (surface, source, _) = try mounted("exec sleep 100")
-        XCTAssertEqual(source.terminations, 0)
+    func test_terminateReturnsWhileAFeedIsParkedOnTheAppMailbox_andTellsTheHostOnce() throws {
+        let host = QuietHost()
+        let surface = GhosttySurface()
+        surfaces.append(surface)
+        surface.view.frame = NSRect(x: 0, y: 0, width: 780, height: 560)
+        window.contentView?.addSubview(surface.view)
+        let io = surface.startExternal(TerminalSurfaceConfig(), host: host)
+        let grid = try XCTUnwrap(surface.grid, "ghostty_surface_new failed")
+        let fed = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            io.feed(Self.markThenTitles(400))
+            fed.signal()
+        }
+        XCTAssertTrue(
+            Self.spinWithoutDraining(within: 5) { self.screen(grid).contains("MARK") }, "the feed never reached ghostty"
+        )
 
+        let returned = Self.abortUnlessSignaled(within: 5, "terminate deadlocked against a feed parked on the mailbox")
         surface.terminate()
+        returned.signal()
         surface.terminate()
+        XCTAssertTrue(io.hasFreeAfterFeed, "terminate freed the surface under the feed in flight")
 
-        XCTAssertEqual(source.terminations, 1)
+        waitUntil(fed.wait(timeout: .now()) == .success, "the parked feed to finish", timeout: 5)
+        waitUntil(!io.hasFreeAfterFeed, "the free put off behind the feed to run", timeout: 5)
+        io.feed(Data("after\r\n".utf8))
+        XCTAssertEqual(host.terminations, 1)
+    }
+
+    // More titles than the app mailbox holds, so with main not draining it the feed parks after MARK.
+    private static func markThenTitles(_ count: Int) -> Data {
+        var bytes = Data("MARK\r\n".utf8)
+        for index in 0..<count { bytes.append(contentsOf: Array("\u{1b}]0;title-\(index)\u{07}".utf8)) }
+        return bytes
+    }
+
+    // Never runs the run loop, which would tick the app and drain the mailbox the feed is meant to park on.
+    private static func spinWithoutDraining(within seconds: Double, until condition: () -> Bool) -> Bool {
+        let deadline = Date(timeIntervalSinceNow: seconds)
+        while Date() < deadline { if condition() { return true } }
+        return false
+    }
+
+    // A deadlocked main thread can't fail the test, so a watchdog ends the run rather than letting CI hang.
+    private static func abortUnlessSignaled(within seconds: Double, _ message: String) -> DispatchSemaphore {
+        let done = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            guard done.wait(timeout: .now() + seconds) == .timedOut else { return }
+            FileHandle.standardError.write(Data("error: \(message)\n".utf8))
+            exit(3)
+        }
+        return done
     }
 
     func test_aResizeReachesTheSource() throws {
@@ -219,5 +263,14 @@ final class GhosttyExternalIOTests: XCTestCase {
             foreground: TerminalColor(red: 0xee, green: 0xee, blue: 0xee),
             cursor: TerminalColor(red: 0xff, green: 0x00, blue: 0x80), selectionBackground: gray,
             ansi: Array(repeating: gray, count: 16))
+    }
+    private final class QuietHost: ExternalTerminalIO {
+        private(set) var terminations = 0
+        func surfaceWrote(_ bytes: Data) {}
+        func surfaceAnswered(_ bytes: Data) {}
+        func surfaceResized(columns: Int, rows: Int, cellWidth: Int, cellHeight: Int) {}
+        func surfaceFocused(_ focused: Bool) {}
+        func surfaceThemed(_ theme: TerminalTheme) {}
+        func surfaceTerminated() { terminations += 1 }
     }
 }

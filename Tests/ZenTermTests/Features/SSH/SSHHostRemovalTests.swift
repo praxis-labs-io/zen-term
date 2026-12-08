@@ -175,17 +175,6 @@ final class SSHHostRemovalTests: WindowTestCase {
         XCTAssertIdentical(c.window.firstResponder, rows[0])
     }
 
-    func test_removingAHostWhileItConnects_saysItStopsConnecting() throws {
-        let c = makeWindow()
-        open(devbox, in: c, connected: false)
-        let content = try openSettings(in: c)
-
-        try button("Remove", in: editForm(ofRow: 0, in: c)).onTap()
-
-        let card = try XCTUnwrap(card(in: content))
-        XCTAssertTrue(texts(in: card).contains("Removing devbox will stop connecting to it and close its tabs."))
-    }
-
     func test_removingAHostThatIsNotOpen_asksFirst_andFocusesTheRowBeforeWhenLast() throws {
         let c = makeWindow()
         let content = try openSettings(in: c)

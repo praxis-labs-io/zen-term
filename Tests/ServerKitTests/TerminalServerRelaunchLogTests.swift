@@ -2,35 +2,36 @@ import AppKit
 import AppLog
 import ServerKit
 import ServerTestSupport
-import XCTest
+import Testing
 import ZenTermTestSupport
 
 @testable import TerminalKit
 
-final class TerminalServerRelaunchLogTests: ServedSurfaceTestCase {
-    private var logs: URL?
-    private var previousSink: LogFileSink?
+@MainActor
+@Suite(.serialized, ServedSurfaceSuite.prerequisites, .testServer)
+final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
+    // Captured before any test here swaps the sink, so a deinit that runs after the next test's init restores nothing.
+    private static let appSink = Log.fileSink
+    private let sink: LogFileSink
+    private let logs: URL
 
-    override func setUp() async throws {
-        try await super.setUp()
-        let logs = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "relaunch-log-\(tag)", isDirectory: true)
-        self.logs = logs
-        previousSink = Log.fileSink
-        Log.fileSink = LogFileSink(directory: logs, fileName: "zen-term.log", maxBytes: 1 << 20, maxFiles: 1)
+    override init() async throws {
+        logs = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "relaunch-log-\(UUID().uuidString.prefix(6).lowercased())", isDirectory: true)
+        sink = LogFileSink(directory: logs, fileName: "zen-term.log", maxBytes: 1 << 20, maxFiles: 1)
+        _ = Self.appSink
+        try await super.init()
+        Log.fileSink = sink
     }
 
-    override func tearDown() async throws {
-        if let logs {
-            Log.fileSink = previousSink
-            try? FileManager.default.removeItem(at: logs)
-        }
-        try await super.tearDown()
+    isolated deinit {
+        if Log.fileSink === sink { Log.fileSink = Self.appSink }
+        try? FileManager.default.removeItem(at: logs)
     }
 
     private func logged() -> [String] {
         Log.fileSink?.flush()
-        let text = logs.flatMap { try? String(contentsOf: $0.appendingPathComponent("zen-term.log"), encoding: .utf8) }
+        let text = try? String(contentsOf: logs.appendingPathComponent("zen-term.log"), encoding: .utf8)
         return (text ?? "").split(separator: "\n").map(String.init)
     }
 
@@ -40,25 +41,23 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceTestCase {
             record = try? await self.connection.terminal(address)
             return record?.isLive == false
         }
-        return try XCTUnwrap(record)
+        return try #require(record)
     }
 
-    @MainActor
-    func test_aRelaunchReattachesARunningTerminal_closesAnExitedOne_andStartsALostOrUnknownOneFresh() async throws {
+    @Test func aRelaunchReattachesARunningTerminal_closesAnExitedOne_andStartsALostOrUnknownOneFresh() async throws {
         let lost = try await connection.run(
             TerminalRunRequest(argv: ["/bin/sleep", "300"], cwd: root.scratch.path, labels: ["owner": tag]))
         kill(try await root.holderPID(), SIGKILL)
         let lostRecord = try await ended(lost.address)
-        XCTAssertEqual(lostRecord.reason, "holder_lost")
+        #expect(lostRecord.reason == "holder_lost")
         let live = try await connection.run(
             TerminalRunRequest(argv: ["/bin/sleep", "300"], cwd: root.scratch.path, labels: ["owner": tag]))
         let exited = try await connection.run(
             TerminalRunRequest(
                 argv: ["/bin/sh", "-c", "echo LEFT-$((40 + 2))"], cwd: root.scratch.path, labels: ["owner": tag]))
         let exitedRecord = try await ended(exited.address)
-        XCTAssertEqual(exitedRecord.reason, "exited")
-        let server = root.terminalServer()
-        self.server = server
+        #expect(exitedRecord.reason == "exited")
+        let server = terminalServer()
         let config = TerminalSurfaceConfig(command: "/bin/sleep", args: ["300"], workingDirectory: root.scratch)
         let recorders = (0..<4).map { _ in LinkStateRecorder() }
         let surfaces = recorders.map { mountedSurface(delegate: $0) }
@@ -74,73 +73,68 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceTestCase {
             self.logged().contains { $0.contains(summary) }
         }
         let lines = logged()
-        XCTAssertTrue(lines.contains { $0.contains("relaunch: pane 41 reattached: \(live.address)") })
-        XCTAssertTrue(lines.contains { $0.contains("relaunch: pane 42 closed:") })
-        XCTAssertTrue(lines.contains { $0.contains("relaunch: pane 43 started fresh:") })
-        XCTAssertTrue(lines.contains { $0.contains("relaunch: pane 44 started fresh:") })
-        XCTAssertTrue(lines.contains { $0.contains("pane 41 attached \(live.address) at ") && $0.contains(" ms") })
-        XCTAssertTrue(lines.contains { $0.contains("[server]") && $0.contains(" reached, version ") })
+        #expect(lines.contains { $0.contains("relaunch: pane 41 reattached: \(live.address)") })
+        #expect(lines.contains { $0.contains("relaunch: pane 42 closed:") })
+        #expect(lines.contains { $0.contains("relaunch: pane 43 started fresh:") })
+        #expect(lines.contains { $0.contains("relaunch: pane 44 started fresh:") })
+        #expect(lines.contains { $0.contains("pane 41 attached \(live.address) at ") && $0.contains(" ms") })
+        #expect(lines.contains { $0.contains("[server]") && $0.contains(" reached, version ") })
         await waitUntil("the pane of an exited program to close", timeout: Self.serverTimeout) {
             recorders[1].exited
         }
-        let left = try XCTUnwrap(surfaces[1].grid)
-        XCTAssertTrue(screen(left).contains("LEFT-42"), screen(left).joined(separator: "\n"))
-        XCTAssertEqual(recorders.map(\.exited), [false, true, false, false])
-        XCTAssertNotNil(server.address(of: surfaces[2]))
-        XCTAssertNotEqual(server.address(of: surfaces[2]), lost.address)
-        XCTAssertNotNil(server.address(of: surfaces[3]))
+        let left = try #require(surfaces[1].grid)
+        #expect(screen(left).contains("LEFT-42"), Comment(rawValue: screen(left).joined(separator: "\n")))
+        #expect(recorders.map(\.exited) == [false, true, false, false])
+        #expect(server.address(of: surfaces[2]) != nil)
+        #expect(server.address(of: surfaces[2]) != lost.address)
+        #expect(server.address(of: surfaces[3]) != nil)
     }
 
-    @MainActor
-    func test_aRestoredPaneWhoseTerminalWasLost_startsFreshOnceAnUnreachableServerAnswers() async throws {
+    @Test func aRestoredPaneWhoseTerminalWasLost_startsFreshOnceAnUnreachableServerAnswers() async throws {
         let lost = try await connection.run(
             TerminalRunRequest(argv: ["/bin/sleep", "300"], cwd: root.scratch.path, labels: ["owner": tag]))
         kill(try await root.holderPID(), SIGKILL)
         let record = try await ended(lost.address)
-        XCTAssertEqual(record.reason, "holder_lost")
+        #expect(record.reason == "holder_lost")
 
-        try await assertStartsFresh(reattachingTo: lost.address)
+        try await expectStartsFresh(reattachingTo: lost.address)
     }
 
-    @MainActor
-    func test_aRestoredPaneWhoseProgramExited_closesOnceAnUnreachableServerAnswers() async throws {
+    @Test func aRestoredPaneWhoseProgramExited_closesOnceAnUnreachableServerAnswers() async throws {
         let exited = try await connection.run(
             TerminalRunRequest(argv: ["/usr/bin/true"], cwd: root.scratch.path, labels: ["owner": tag]))
         let record = try await ended(exited.address)
-        XCTAssertEqual(record.reason, "exited")
+        #expect(record.reason == "exited")
         let config = TerminalSurfaceConfig(command: "/bin/sleep", args: ["300"], workingDirectory: root.scratch)
 
         let pane = try await relaunchedOnceAnUnreachableServerAnswers(reattachingTo: exited.address, config)
 
-        XCTAssertTrue(pane.exited, pane.lines.joined(separator: "\n"))
-        XCTAssertNil(pane.address)
-        XCTAssertTrue(
+        #expect(pane.exited, Comment(rawValue: pane.lines.joined(separator: "\n")))
+        #expect(pane.address == nil)
+        #expect(
             pane.lines.contains { $0.contains("relaunch: pane 9 closed: \(exited.address) ended before it attached") },
-            pane.lines.joined(separator: "\n"))
+            Comment(rawValue: pane.lines.joined(separator: "\n")))
     }
 
-    @MainActor
-    func test_aRestoredPaneWhoseTerminalIsUnknown_startsFreshOnceAnUnreachableServerAnswers() async throws {
-        try await assertStartsFresh(reattachingTo: "t9zzzz")
+    @Test func aRestoredPaneWhoseTerminalIsUnknown_startsFreshOnceAnUnreachableServerAnswers() async throws {
+        try await expectStartsFresh(reattachingTo: "t9zzzz")
     }
 
-    @MainActor
-    func test_aRestoredPaneWhoseFreshTerminalCannotSpawn_endsAndLogsWhy() async throws {
+    @Test func aRestoredPaneWhoseFreshTerminalCannotSpawn_endsAndLogsWhy() async throws {
         let missing = root.scratch.appendingPathComponent("missing")
         let config = TerminalSurfaceConfig(command: "/bin/sleep", args: ["300"], workingDirectory: missing)
 
         let pane = try await relaunchedOnceAnUnreachableServerAnswers(reattachingTo: "t9zzzz", config)
 
-        XCTAssertTrue(pane.exited, pane.lines.joined(separator: "\n"))
-        XCTAssertNil(pane.address)
-        XCTAssertTrue(
+        #expect(pane.exited, Comment(rawValue: pane.lines.joined(separator: "\n")))
+        #expect(pane.address == nil)
+        #expect(
             pane.lines.contains {
                 $0.contains("relaunch: pane 9 failed: no fresh terminal started in place of t9zzzz")
-            }, pane.lines.joined(separator: "\n"))
+            }, Comment(rawValue: pane.lines.joined(separator: "\n")))
     }
 
-    @MainActor
-    func test_aRestoredPaneWhoseFreshRunAlreadyStarted_showsThatTerminalAndRunsNoSecond() async throws {
+    @Test func aRestoredPaneWhoseFreshRunAlreadyStarted_showsThatTerminalAndRunsNoSecond() async throws {
         let labels = [TerminalServer.paneLabel: "9", "owner": tag]
         let stranded = try await connection.run(
             TerminalRunRequest(argv: ["/bin/sleep", "300"], cwd: root.scratch.path, labels: labels))
@@ -148,29 +142,28 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceTestCase {
 
         let pane = try await relaunchedOnceAnUnreachableServerAnswers(reattachingTo: "t9zzzz", config)
 
-        XCTAssertEqual(pane.address, stranded.address, pane.lines.joined(separator: "\n"))
+        #expect(pane.address == stranded.address, Comment(rawValue: pane.lines.joined(separator: "\n")))
         let live = try await connection.terminals(labels: labels).filter(\.isLive)
-        XCTAssertEqual(live.map(\.address), [stranded.address])
+        #expect(live.map(\.address) == [stranded.address])
     }
 
-    @MainActor
-    private func assertStartsFresh(
-        reattachingTo address: String, file: StaticString = #filePath, line: UInt = #line
+    private func expectStartsFresh(
+        reattachingTo address: String, sourceLocation: SourceLocation = #_sourceLocation
     ) async throws {
         let config = TerminalSurfaceConfig(command: "/bin/sleep", args: ["300"], workingDirectory: root.scratch)
 
         let pane = try await relaunchedOnceAnUnreachableServerAnswers(reattachingTo: address, config)
 
         let log = pane.lines.joined(separator: "\n")
-        XCTAssertFalse(pane.exited, "the restored pane ended instead of starting fresh", file: file, line: line)
-        XCTAssertEqual(pane.state, .connected, file: file, line: line)
-        let started = try XCTUnwrap(pane.address, "the pane shows no terminal", file: file, line: line)
-        XCTAssertNotEqual(started, address, file: file, line: line)
+        #expect(!pane.exited, "the restored pane ended instead of starting fresh", sourceLocation: sourceLocation)
+        #expect(pane.state == .connected, sourceLocation: sourceLocation)
+        let started = try #require(pane.address, "the pane shows no terminal", sourceLocation: sourceLocation)
+        #expect(started != address, sourceLocation: sourceLocation)
         let isLive = try await connection.terminal(started).isLive
-        XCTAssertTrue(isLive, "\(started) is not running", file: file, line: line)
-        XCTAssertTrue(
-            pane.lines.contains { $0.contains("relaunch: pane 9 started fresh: \(started)") }, log, file: file,
-            line: line)
+        #expect(isLive, "\(started) is not running", sourceLocation: sourceLocation)
+        #expect(
+            pane.lines.contains { $0.contains("relaunch: pane 9 started fresh: \(started)") }, Comment(rawValue: log),
+            sourceLocation: sourceLocation)
     }
 
     private struct RelaunchedPane {
@@ -181,7 +174,6 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceTestCase {
     }
 
     // The server's executable fails until `reachable` exists, so the relaunch lookup ends in a link error.
-    @MainActor
     private func relaunchedOnceAnUnreachableServerAnswers(
         reattachingTo address: String, _ config: TerminalSurfaceConfig
     ) async throws -> RelaunchedPane {
@@ -218,8 +210,8 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceTestCase {
                 self.shows("zen-typed-later", surface)
             }
         }
-        XCTAssertFalse(
-            shows("typed-for-the-gone-terminal", surface), "input typed for the gone terminal reached the fresh one")
+        #expect(
+            !shows("typed-for-the-gone-terminal", surface), "input typed for the gone terminal reached the fresh one")
         let pane = RelaunchedPane(
             exited: recorder.exited, state: recorder.states.last, address: server.address(of: surface),
             lines: logged())
@@ -227,7 +219,6 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceTestCase {
         return pane
     }
 
-    @MainActor
     private func shows(_ text: String, _ surface: GhosttySurface) -> Bool {
         surface.grid.map { screen($0).contains { $0.contains(text) } } ?? false
     }

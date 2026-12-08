@@ -186,6 +186,14 @@ SWIFT
 check "a server started in a base class's setUp fails" live_fails_with "zen-server tests: 4, up from 1"
 check "a pane host on the real surface factory fails, and one on a stand-in factory does not" live_fails_with "surface tests: 2, up from 1"
 
+cat >Tests/AppTests/NewTests.swift <<'SWIFT'
+@Suite(.testServer)
+struct NewTests {
+    @Test func aServerFromTheScopingTrait() throws { _ = try #require(TestServerRoot.current) }
+}
+SWIFT
+check "a server from the .testServer trait fails" live_fails_with "zen-server tests: 2, up from 1"
+
 cat >Sources/App/MachineCommand.swift <<'SWIFT'
 enum MachineCommand {
     static var runOverrideForTesting: (() -> Void)?

@@ -37,7 +37,7 @@ final class KeptTerminalRecoveryTests: ServerTestCase {
     }
 
     func test_aLostProgram_getsAShellInItsFolder_andDoesNotRerun() async throws {
-        try setShell(#"["/bin/sh"]"#)
+        try root.setShell(#"["/bin/sh"]"#)
         let folder = root.scratch.appendingPathComponent("sub")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let runs = root.scratch.appendingPathComponent("runs")
@@ -64,7 +64,7 @@ final class KeptTerminalRecoveryTests: ServerTestCase {
     }
 
     func test_aProgramThatReportedAResumeCommand_isResumed() async throws {
-        try setShell(#"["/bin/sh"]"#)
+        try root.setShell(#"["/bin/sh"]"#)
         let script = root.scratch.appendingPathComponent("reporter")
         try Data(Self.reporter.utf8).write(to: script)
         let proof = root.scratch.appendingPathComponent("proof")
@@ -73,7 +73,7 @@ final class KeptTerminalRecoveryTests: ServerTestCase {
                 argv: ["/bin/sh", script.path, "first"], cwd: root.scratch.path,
                 environment: ["KEEP_TEST_PROOF": proof.path], labels: ["owner": "keep-tests"], keep: true))
         await waitUntil("the server to save the resume command", timeout: Self.serverTimeout) {
-            (try? self.terminalsFile().contains("two words")) == true
+            (try? self.root.terminalsFile().contains("two words")) == true
         }
 
         try await loseProgram(of: kept.address)

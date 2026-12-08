@@ -34,7 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.layoutRecorder?.layoutChanged()
                 self?.landWindowlessFocus()
             }
-            terminalServer?.onTerminalsAppeared = { [weak self] in self?.placeAppearedTerminals() }
+            terminalServer?.onTerminalsAppeared = { [weak self] in self?.orphanPlacer.placeAppeared() }
             terminalServer?.onProgramStatusesChanged = { [weak self] in
                 guard let self, let server = self.terminalServer else { return }
                 self.serverAgents.update(server.programStatuses)
@@ -44,6 +44,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     private var flavorInstances: FlavorInstances?
+    private lazy var orphanPlacer = OrphanPlacer(
+        server: { [weak self] in self?.terminalServer }, adopters: { [weak self] in self?.windows ?? [] },
+        isOnlyInstance: { [weak self] in self?.flavorInstances?.isOnlyInstance ?? true },
+        mayPlaceAppeared: { [weak self] in self?.placesAppearedTerminals ?? false })
     // Made once the launch has restored the last layout, so its first write never replaces one not yet read.
     private var layoutRecorder: LayoutRecorder?
     // The quit write never holds the quit longer than this.
@@ -55,8 +59,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // until one answers, so a server that is slow to come up never has its saved layout overwritten.
     nonisolated static let layoutLoadRetryDelays: [TimeInterval] = [1, 2, 5, 10, 30]
     private var isAwaitingLayout = false
-    private var isListingTerminals = false
-    private var listsTerminalsAgain = false
     private weak var freshLaunchWindow: WindowController?
     private var freshLaunchFrame = NSRect.zero
     private var isQuitting = false
@@ -472,7 +474,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.revealOnce()
                 }
                 if case .loaded(let restore, _) = outcome {
-                    self.place(restore)
+                    self.orphanPlacer.place(restore)
                     if !restore.windows.isEmpty { self.closeFreshLaunchWindowIfUntouched() }
                 }
                 if inTime { self.launchWindowsOpened() }
@@ -553,94 +555,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case nil: Log.info("no layout document to restore", category: .workspace)
         }
         let gone = await removed(LayoutRestore.addressesMissing(from: listed, in: document))
-        let restore = LayoutRestore(
+        let restore = await LayoutRestore.resolved(
             document: document, live: listed.live, endedForGood: listed.endedForGood, removed: gone,
-            core: listed.core, views: views.windows(in: document),
-            configs: ConfigLoader.loadWorkspacesBlocking(configRoot: configRoot))
+            core: listed.core, views: views.windows(in: document), configRoot: configRoot)
         return (restore, storedSchema)
     }
 
-    @concurrent
-    private static func orphans(among live: [LiveTerminal], configuredFolders folders: [UUID: URL]) async
-        -> [LayoutRestore.Orphan]
-    {
-        LayoutRestore.orphans(among: live, configuredFolders: folders)
-    }
-
-    // A pane opened while the load ran late holds its token already, and the listing finds its terminal too.
-    private func place(_ restore: LayoutRestore) {
-        placeOrphans(restore.orphans)
-        adoptScratch(restore.scratchByTab, endingStray: restore.strayScratch)
-        for address in restore.closedWithTab where terminalServer?.isShowing(address) == false {
-            Log.info("ending terminal \(address), whose tab closed with its last pane", category: .workspace)
-            terminalServer?.end(address)
-        }
-    }
-
-    private func placeOrphans(_ found: [LayoutRestore.Orphan]) {
-        let orphans = found.filter(isUnshown)
-        guard !orphans.isEmpty else { return }
-        Log.info("placing \(orphans.count) running terminals no pane shows", category: .workspace)
-        for orphan in orphans {
-            let recovered = windows.first { $0.holdsRecoveredWorkspace } ?? windows.first
-            let placed =
-                windows.contains { $0.adopt(orphan, into: .itsTab) }
-                || windows.contains { $0.adopt(orphan, into: .itsWorkspace) }
-                || (orphan.terminal.pane == nil
-                    ? recovered?.adopt(orphan, into: .recoveredWorkspace) == true
-                    : windows.first?.adopt(orphan, into: .activeWorkspace) == true)
-            if !placed { Log.warning("no window to place a running terminal in", category: .workspace) }
-        }
-    }
-
-    // A pane that holds the token, shows the address or waits to reattach to it has the terminal already.
-    private func isUnshown(_ orphan: LayoutRestore.Orphan) -> Bool {
-        guard let address = orphan.terminal.terminal else { return false }
-        if terminalServer?.isShowing(address) == true || terminalServer?.isWithheld(address) == true { return false }
-        if windows.contains(where: { $0.awaitsReattach(to: address) }) { return false }
-        return orphan.terminal.pane.map { !NavRegistry.shared.isLive(token: $0) } ?? true
-    }
-
-    // Another instance's panes run in this session too, so nothing is placed while one runs.
-    private var placesAppearedTerminals: Bool { !isQuitting && flavorInstances?.isOnlyInstance ?? true }
-
-    // The server's events say when to look and its list says what runs, so a missed or repeated event costs nothing.
-    private func placeAppearedTerminals() {
-        guard let server = terminalServer, ownsServerTerminals, layoutRecorder != nil, placesAppearedTerminals
-        else { return }
-        guard !isListingTerminals else {
-            listsTerminalsAgain = true
-            return
-        }
-        isListingTerminals = true
-        let folders = Dictionary(windows.flatMap(\.configuredFolders)) { first, _ in first }
-        Task { [weak self] in
-            var orphans: [LayoutRestore.Orphan] = []
-            do {
-                let live = try await server.liveTerminals()
-                orphans = await Self.orphans(among: live, configuredFolders: folders)
-            } catch {
-                Log.warning("running terminals not listed, so none is placed: \(error)", category: .workspace)
-            }
-            guard let self else { return }
-            self.isListingTerminals = false
-            if self.placesAppearedTerminals { self.placeOrphans(orphans) }
-            guard self.listsTerminalsAgain else { return }
-            self.listsTerminalsAgain = false
-            self.placeAppearedTerminals()
-        }
-    }
-
-    // Runs after the orphans, since an orphan can open the tab a Scratch belongs to.
-    private func adoptScratch(_ scratch: [UUID: String], endingStray stray: [String]) {
-        var ending = stray
-        for (tab, address) in scratch where !windows.contains(where: { $0.adoptScratch(address, forTab: tab) }) {
-            ending.append(address)
-        }
-        for address in ending where terminalServer?.isShowing(address) == false {
-            Log.info("ending scratch terminal \(address), which no tab takes after a relaunch", category: .workspace)
-            terminalServer?.end(address)
-        }
+    private var placesAppearedTerminals: Bool {
+        ownsServerTerminals && layoutRecorder != nil && !isQuitting
     }
 
     private func startRecordingLayout(storedSchema: Int?) {
@@ -649,7 +571,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         lastWindowRecorder = nil
         layoutRecorder = makeLayoutRecorder(terminalServer, storedSchema: storedSchema)
         layoutRecorder?.layoutChanged()
-        placeAppearedTerminals()
+        orphanPlacer.placeAppeared()
     }
 
     private func newWindow(initialCWD: URL?, atLaunch: Bool, restoring: LayoutRestore.Window? = nil) {
@@ -1066,8 +988,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         var isRecordingLayoutForTesting: Bool { layoutRecorder != nil }
 
-        var isPlacingAppearedTerminalsForTesting: Bool { isListingTerminals || listsTerminalsAgain }
-
         func routeForTesting(_ chord: KeyInterceptor.ReservedChord) { route(chord, in: keyController()) }
 
         func wireKeysForTesting(to target: any KeyTarget) -> KeyInterceptor {
@@ -1082,8 +1002,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         var windowsForTesting: [WindowController] { windows }
-
-        func setFlavorInstancesForTesting(_ instances: FlavorInstances?) { flavorInstances = instances }
 
         func controlResponderForTesting() -> ControlResponder { makeControlResponder() }
 
