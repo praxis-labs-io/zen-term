@@ -30,8 +30,8 @@ final class RefuseLooseBashHookTests: XCTestCase {
     private func run(_ commands: [String], tool: String = "Bash") throws -> [(status: Int32, stderr: String)] {
         let payloads = try commands.map { try Self.payload(tool: tool, command: $0) }
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        process.arguments = ["-c", Self.driver, Self.hook.path]
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = ["python3", "-c", Self.driver, Self.hook.path]
         let input = Pipe()
         let output = Pipe()
         process.standardInput = input
