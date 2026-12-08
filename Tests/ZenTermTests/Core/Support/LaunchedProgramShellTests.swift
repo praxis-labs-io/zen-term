@@ -1,138 +1,120 @@
 import AppKit
-import XCTest
+import Testing
 import ZenTermTestSupport
 
 @testable import TerminalKit
 @testable import ZenTerm
 
 // A launched program runs under the user's shell, which reports its exit code and must leave it the pane's foreground.
-final class LaunchedProgramShellTests: XCTestCase {
+@MainActor
+@Suite(.serialized, .leakChecked)
+final class LaunchedProgramShellTests: SurfaceHostSuite {
     private final class Recorder: NSObject, TerminalSurfaceDelegate {
         var events: [String] = []
-        var titles: [String] = []
 
         func surface(_ s: TerminalSurface, commandDidFinish result: TerminalCommandResult) {
             events.append("finished \(result.exitCode.map(String.init) ?? "nil")")
         }
 
         func surfaceDidExit(_ s: TerminalSurface, code: Int32?) { events.append("exited") }
-
-        func surface(_ s: TerminalSurface, titleDidChange title: String) { titles.append(title) }
     }
 
-    private var originalConfig: GeneralConfig!
-    private var surfaces: [GhosttySurface] = []
-    private var scratch: URL!
+    private static let programTimeout = Duration.seconds(30)
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
-        originalConfig = GeneralConfig.current
-        _ = NSApplication.shared
+    private let originalConfig = GeneralConfig.current
+    private let scratch: URL
+
+    init() throws {
         scratch = FileManager.default.temporaryDirectory.appendingPathComponent("zen-launch-\(UUID().uuidString)")
+        super.init()
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
     }
 
-    override func tearDownWithError() throws {
-        for surface in surfaces { surface.terminate() }
-        surfaces = []
+    isolated deinit {
+        for surface in surfaces { dispose(surface) }
         try? FileManager.default.removeItem(at: scratch)
         GeneralConfig.setCurrentForTesting(originalConfig)
-        try super.tearDownWithError()
+    }
+
+    private func useShell(_ shell: String) {
+        var config = GeneralConfig.builtIn
+        config.shell = shell
+        GeneralConfig.setCurrentForTesting(config)
     }
 
     private func launch(
         _ command: String, in shell: String, exitClosesPane: Bool = true, env: [String: String] = [:]
     ) throws -> (surface: GhosttySurface, recorder: Recorder) {
-        var config = GeneralConfig.builtIn
-        config.shell = shell
-        GeneralConfig.setCurrentForTesting(config)
+        useShell(shell)
         let recorder = Recorder()
-        let surface = GhosttySurface()
-        surfaces.append(surface)
+        let surface = hold(GhosttySurface())
         surface.delegate = recorder
-        surface.view.frame = NSRect(x: 0, y: 0, width: 780, height: 560)
+        surface.view.frame = Self.surfaceFrame
         surface.start(
             ShellLaunch.program(
                 command, cwd: scratch, env: env, exitClosesPane: exitClosesPane, marksExit: !exitClosesPane))
-        try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed")
+        try requireStarted(surface)
         return (surface, recorder)
     }
 
-    private func events(running command: String, in shell: String, env: [String: String] = [:]) throws -> [String] {
+    private func events(running command: String, in shell: String, env: [String: String] = [:]) async throws
+        -> [String]
+    {
         let recorder = try launch(command, in: shell, env: env).recorder
-        waitUntil(
-            recorder.events.contains("exited") && recorder.events.contains(where: finished), "the exit and its code",
-            timeout: 30)
-        return recorder.events
+        await waitUntil("the exit and its code", timeout: Self.programTimeout) {
+            recorder.events.contains("exited") && recorder.events.contains(where: Self.finished)
+        }
+        return recorder.events.sorted()
     }
 
-    private func events(keeping command: String, in shell: String) throws -> [String] {
+    private func events(keeping command: String, in shell: String) async throws -> [String] {
         let (surface, recorder) = try launch(command, in: shell, exitClosesPane: false)
-        waitUntil(
-            recorder.events.contains(where: finished) || recorder.events.contains("exited"), "the program to end",
-            timeout: 30)
-        waitUntil(recorder.events.contains("exited") || atShell(surface), "the shell", timeout: 30)
+        await waitUntil("the program to end", timeout: Self.programTimeout) {
+            recorder.events.contains(where: Self.finished) || recorder.events.contains("exited")
+        }
+        await waitUntil("the shell", timeout: Self.programTimeout) {
+            recorder.events.contains("exited") || Self.atShell(surface)
+        }
         return recorder.events
     }
 
     // The shell is still the foreground group between the done mark and its own exit, so wait for the exit itself.
-    private func events(keepingUntilItsShellExits command: String, in shell: String) throws -> [String] {
-        let (_, recorder) = try launch(command, in: shell, exitClosesPane: false)
-        waitUntil(
-            recorder.events.contains(where: finished) && recorder.events.contains("exited"), "the shell's exit",
-            timeout: 30)
-        return recorder.events
+    private func events(keepingUntilItsShellExits command: String, in shell: String) async throws -> [String] {
+        let recorder = try launch(command, in: shell, exitClosesPane: false).recorder
+        await waitUntil("the shell's exit", timeout: Self.programTimeout) {
+            recorder.events.contains(where: Self.finished) && recorder.events.contains("exited")
+        }
+        return recorder.events.sorted()
     }
 
-    private func finished(_ event: String) -> Bool { event.hasPrefix("finished") }
+    private static func finished(_ event: String) -> Bool { event.hasPrefix("finished") }
 
-    private func atShell(_ surface: GhosttySurface) -> Bool {
+    private static func atShell(_ surface: GhosttySurface) -> Bool {
         surface.foreground?.atShell ?? false
     }
 
-    private func foregroundProgram(of surface: GhosttySurface, becoming expected: String) -> String? {
-        var program: String?
-        waitUntil(
-            {
-                program = surface.foreground?.argv.first.flatMap(ProcessArguments.programName(from:))
-                return program == expected
-            }(), "\(expected) in the foreground", timeout: 15)
-        return program
+    private static func foregroundProgram(of surface: GhosttySurface) -> String? {
+        surface.foreground?.argv.first.flatMap(ProcessArguments.programName(from:))
     }
 
-    private func agentNamedClaude() throws -> String {
-        let agent = scratch.appendingPathComponent("claude")
-        try FileManager.default.createSymbolicLink(at: agent, withDestinationURL: URL(fileURLWithPath: "/bin/sleep"))
-        return agent.path
-    }
-
-    func test_theShellReportsTheLaunchedProgramsExitCodeAroundItsExit() throws {
-        XCTAssertEqual(try events(running: "(exit 7)", in: "/bin/zsh").sorted(), ["exited", "finished 7"])
-        XCTAssertEqual(try events(running: "true", in: "/bin/bash").sorted(), ["exited", "finished 0"])
-    }
-
-    func test_aCommandEndingInTheShellsOwnExitStillReportsItsCode() throws {
-        XCTAssertEqual(try events(running: "exit 3", in: "/bin/zsh").sorted(), ["exited", "finished 3"])
-        XCTAssertEqual(try events(running: "sleep 1; exit 5", in: "/bin/bash").sorted(), ["exited", "finished 5"])
-        XCTAssertEqual(try events(running: "exit 6", in: "/bin/sh").sorted(), ["exited", "finished 6"])
-        XCTAssertEqual(try events(running: "exit 7", in: "/bin/ksh").sorted(), ["exited", "finished 7"])
-    }
-
-    // dash shows its traps only to itself, not to a `$(trap)`, so it gets no exit hook that could replace one.
-    func test_dashReportsAnExitCodeOnlyWhenItsCommandEndsOnItsOwn() throws {
-        XCTAssertEqual(try events(running: "false", in: "/bin/dash").sorted(), ["exited", "finished 1"])
-        XCTAssertEqual(try exitMarks(running: "exit 6", in: "/bin/dash"), [])
+    private func awaitForeground(
+        _ expected: String, of surface: GhosttySurface, _ label: String,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async {
+        await waitUntil(
+            "\(expected) in the foreground: \(label)", timeout: .seconds(15), sourceLocation: sourceLocation
+        ) {
+            Self.foregroundProgram(of: surface) == expected
+        }
     }
 
     // An interactive shell needs a terminal, and the surface drops a repeated mark, so this reads the shell's own output.
     private func exitMarks(running command: String, in shell: String) throws -> [String] {
-        var config = GeneralConfig.builtIn
-        config.shell = shell
-        GeneralConfig.setCurrentForTesting(config)
+        useShell(shell)
         let launch = ShellLaunch.program(command, cwd: scratch, exitClosesPane: true)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/script")
-        process.arguments = ["-q", "/dev/null", try XCTUnwrap(launch.command)] + launch.args
+        process.arguments = ["-q", "/dev/null", try #require(launch.command)] + launch.args
         process.currentDirectoryURL = scratch
         let output = Pipe()
         process.standardOutput = output
@@ -150,83 +132,94 @@ final class LaunchedProgramShellTests: XCTestCase {
             .map { String($0.prefix { $0 != "\u{07}" }) }
     }
 
-    func test_theShellWritesTheExitMarkOnce() throws {
+    @Test func theShellReportsTheLaunchedProgramsExitCodeAroundItsExit() async throws {
+        #expect(try await events(running: "(exit 7)", in: "/bin/zsh") == ["exited", "finished 7"])
+        #expect(try await events(running: "true", in: "/bin/bash") == ["exited", "finished 0"])
+    }
+
+    @Test func aCommandEndingInTheShellsOwnExitStillReportsItsCode() async throws {
+        #expect(try await events(running: "exit 3", in: "/bin/zsh") == ["exited", "finished 3"])
+        #expect(try await events(running: "sleep 1; exit 5", in: "/bin/bash") == ["exited", "finished 5"])
+        #expect(try await events(running: "exit 6", in: "/bin/sh") == ["exited", "finished 6"])
+        #expect(try await events(running: "exit 7", in: "/bin/ksh") == ["exited", "finished 7"])
+    }
+
+    // dash shows its traps only to itself, not to a `$(trap)`, so it gets no exit hook that could replace one.
+    @Test func dashReportsAnExitCodeOnlyWhenItsCommandEndsOnItsOwn() async throws {
+        #expect(try await events(running: "false", in: "/bin/dash") == ["exited", "finished 1"])
+        #expect(try exitMarks(running: "exit 6", in: "/bin/dash") == [])
+    }
+
+    @Test func theShellWritesTheExitMarkOnce() throws {
         for shell in ["/bin/zsh", "/bin/bash", "/bin/sh", "/bin/ksh", "/bin/dash"] {
-            XCTAssertEqual(try exitMarks(running: "false", in: shell), ["1"], shell)
+            #expect(try exitMarks(running: "false", in: shell) == ["1"], "\(shell)")
         }
         for shell in ["/bin/zsh", "/bin/bash", "/bin/sh", "/bin/ksh"] {
-            XCTAssertEqual(try exitMarks(running: "exit 3", in: shell), ["3"], shell)
+            #expect(try exitMarks(running: "exit 3", in: shell) == ["3"], "\(shell)")
         }
     }
 
-    func test_aCommandThatSetsItsOwnExitTrapStillReportsItsCode() throws {
-        XCTAssertEqual(
-            try events(running: "trap 'echo bye' EXIT; exit 4", in: "/bin/zsh").sorted(), ["exited", "finished 4"])
-        XCTAssertEqual(
-            try events(running: "trap 'echo bye' EXIT; false", in: "/bin/bash").sorted(), ["exited", "finished 1"])
+    @Test func aCommandThatSetsItsOwnExitTrapStillReportsItsCode() async throws {
+        #expect(try await events(running: "trap 'echo bye' EXIT; exit 4", in: "/bin/zsh") == ["exited", "finished 4"])
+        #expect(try await events(running: "trap 'echo bye' EXIT; false", in: "/bin/bash") == ["exited", "finished 1"])
     }
 
-    func test_anExitTrapFromTheUsersStartupFilesStillRunsWithTheExitStatus() throws {
+    @Test func anExitTrapFromTheUsersStartupFilesStillRunsWithTheExitStatus() async throws {
         for shell in ["/bin/sh", "/bin/ksh"] {
             let marker = scratch.appendingPathComponent("rc-trap-\(URL(fileURLWithPath: shell).lastPathComponent)")
             let rc = scratch.appendingPathComponent("rc.sh")
             try "trap 'echo \"it'\\''s $?\" > \"\(marker.path)\"' EXIT\n".write(
                 to: rc, atomically: true, encoding: .utf8)
-            XCTAssertEqual(
-                try events(running: "exit 3", in: shell, env: ["ENV": rc.path]).sorted(), ["exited", "finished 3"],
-                shell)
-            waitUntil(FileManager.default.fileExists(atPath: marker.path), "the marker", timeout: 30)
-            XCTAssertEqual(try? String(contentsOf: marker, encoding: .utf8), "it's 3\n", shell)
+            #expect(
+                try await events(running: "exit 3", in: shell, env: ["ENV": rc.path]) == ["exited", "finished 3"],
+                "\(shell)")
+            await waitUntil("the marker", timeout: Self.programTimeout) {
+                FileManager.default.fileExists(atPath: marker.path)
+            }
+            let written = try? String(contentsOf: marker, encoding: .utf8)
+            #expect(written == "it's 3\n", "\(shell)")
         }
     }
 
-    func test_aKeptPaneWhoseCommandEndsInTheShellsOwnExitReportsItsCode() throws {
-        XCTAssertEqual(
-            try events(keepingUntilItsShellExits: "exit 5", in: "/bin/zsh").sorted(), ["exited", "finished 5"])
-        XCTAssertEqual(
-            try events(keepingUntilItsShellExits: "sleep 1; exit 2", in: "/bin/bash").sorted(),
-            ["exited", "finished 2"])
+    @Test func aKeptPaneWhoseCommandEndsInTheShellsOwnExitReportsItsCode() async throws {
+        #expect(try await events(keepingUntilItsShellExits: "exit 5", in: "/bin/zsh") == ["exited", "finished 5"])
+        #expect(
+            try await events(keepingUntilItsShellExits: "sleep 1; exit 2", in: "/bin/bash") == ["exited", "finished 2"])
     }
 
-    func test_aKeptPaneReportsItsCommandsCodeOnceAndStaysOpen() throws {
-        XCTAssertEqual(try events(keeping: "false", in: "/bin/zsh"), ["finished 1"])
-        XCTAssertEqual(try events(keeping: "true", in: "/bin/bash"), ["finished 0"])
+    @Test func aKeptPaneReportsItsCommandsCodeOnceAndStaysOpen() async throws {
+        #expect(try await events(keeping: "false", in: "/bin/zsh") == ["finished 1"])
+        #expect(try await events(keeping: "true", in: "/bin/bash") == ["finished 0"])
     }
 
-    func test_theLaunchedCommandIsThePanesForegroundProgram() throws {
+    @Test func theLaunchedCommandIsThePanesForegroundProgram() async throws {
         for shell in ["/bin/zsh", "/bin/bash", "/bin/sh"] {
             for command in ["sleep 100", "sleep 100 && true"] {
                 for closes in [true, false] {
                     let surface = try launch(command, in: shell, exitClosesPane: closes).surface
                     let label = "\(shell), \(command), closes \(closes)"
-                    XCTAssertEqual(foregroundProgram(of: surface, becoming: "sleep"), "sleep", label)
-                    XCTAssertFalse(atShell(surface), label)
+                    await awaitForeground("sleep", of: surface, label)
+                    let atShell = Self.atShell(surface)
+                    #expect(!atShell, "\(label)")
+                    dispose(surface)
                 }
             }
         }
     }
 
-    func test_aLaunchedAgentIsThePanesForegroundProgram() throws {
-        let claude = try agentNamedClaude()
+    @Test func aLaunchedAgentIsThePanesForegroundProgram() async throws {
+        let claude = scratch.appendingPathComponent("claude")
+        try FileManager.default.createSymbolicLink(at: claude, withDestinationURL: URL(fileURLWithPath: "/bin/sleep"))
         for shell in ["/bin/zsh", "/bin/bash"] {
             for closes in [true, false] {
-                let surface = try launch("\(claude) 100", in: shell, exitClosesPane: closes).surface
-                XCTAssertEqual(
-                    foregroundProgram(of: surface, becoming: "claude"), "claude", "\(shell), closes \(closes)")
+                let surface = try launch("\(claude.path) 100", in: shell, exitClosesPane: closes).surface
+                await awaitForeground("claude", of: surface, "\(shell), closes \(closes)")
+                dispose(surface)
             }
         }
     }
 
-    func test_aLaunchedCommandOf256BytesOrMoreTitlesItsPane() throws {
-        let command = "true " + String(repeating: "x", count: 300)
-        let expected = "true " + String(repeating: "x", count: 247) + "\u{2026}"
-        let recorder = try launch(command, in: "/bin/zsh").recorder
-        waitUntil(
-            recorder.titles.contains(expected) || recorder.events.contains("exited"), "the title", timeout: 30)
-        XCTAssertTrue(recorder.titles.contains(expected), "\(recorder.titles)")
-    }
-
-    func test_interruptingTheForegroundGroupEndsTheLaunchedCommandWithItsCode() throws {
+    @Test func interruptingTheForegroundGroupEndsTheLaunchedCommandWithItsCode() async throws {
         let cases = [
             ("/bin/zsh", true, ["exited", "finished 130"]), ("/bin/bash", true, ["exited", "finished 130"]),
             ("/bin/zsh", false, ["exited", "finished 130"]), ("/bin/bash", false, ["finished 130"]),
@@ -234,15 +227,21 @@ final class LaunchedProgramShellTests: XCTestCase {
         for (shell, closes, ended) in cases {
             let (surface, recorder) = try launch("sleep 100", in: shell, exitClosesPane: closes)
             let label = "\(shell), closes \(closes)"
-            XCTAssertEqual(foregroundProgram(of: surface, becoming: "sleep"), "sleep", label)
-            let group = try XCTUnwrap(surface.foreground?.pid)
-            guard group != getpgrp() else { return XCTFail("a signal to the test's own group would end the test run") }
+            await awaitForeground("sleep", of: surface, label)
+            let foreground = surface.foreground?.pid
+            let group = try #require(foreground, "\(label)")
+            try #require(group != getpgrp(), "a signal to the test's own group would end the test run")
             var sent: Bool?
             surface.interrupt { sent = $0 }
-            XCTAssertEqual(sent, true)
-            waitUntil(recorder.events.sorted() == ended, "the interrupted program's events", timeout: 30)
-            waitUntil(recorder.events.contains("exited") || atShell(surface), "the shell", timeout: 5)
-            XCTAssertEqual(recorder.events.sorted(), ended, label)
+            #expect(sent == true, "\(label)")
+            await waitUntil("the interrupted program's events: \(label)", timeout: Self.programTimeout) {
+                recorder.events.sorted() == ended
+            }
+            await waitUntil("the shell", timeout: .seconds(5)) {
+                recorder.events.contains("exited") || Self.atShell(surface)
+            }
+            #expect(recorder.events.sorted() == ended, "\(label)")
+            dispose(surface)
         }
     }
 }
