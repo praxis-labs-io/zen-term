@@ -60,7 +60,8 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   Swift 5 target a warning. CI runs its tests through `bin/ci-test`, which runs the same
   check and also samples and stops a test that prints nothing for 3 minutes. CI splits
   the test classes across three runners: `bin/ci-test-shard` balances them on the class
-  times in `bin/test-timings.tsv`, and the last shard skips every class the others run. `bin/lint` is the only place the lint commands live: `swift format lint
+  times in `bin/test-timings.tsv`, and the last shard skips every class the others run. CI turns off XCTest's in-process
+  symbolication (`XCTDisableAggressiveSymbolication`), so a thrown error there reports `<unknown>:0`. `bin/lint` is the only place the lint commands live: `swift format lint
   --strict` and `swiftlint --strict` (the version `mise.lint.toml` pins) over `Sources`
   and `Tests`, or the files named. `bin/lint --fix` auto-applies fixes. The
   pre-commit hook in `.githooks` runs it on staged Swift files. Every SwiftLint rule is an

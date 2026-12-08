@@ -66,6 +66,10 @@ jobs:
           brew install bash
           "$(brew --prefix)/bin/bash" --version | head -1
 
+      # A process's first recorded issue otherwise parses the test bundle's DWARF, 3 to 7 s on a cold runner. A thrown error then reports <unknown>:0.
+      - name: Turn off XCTest's in-process symbolication
+        run: defaults write -g XCTDisableAggressiveSymbolication -bool YES
+
       # The limit covers the build, the warning check and the suite, including a build with no SwiftPM cache.
       # bin/ci-test stops a test that prints nothing for 3 minutes, well inside this limit, after sampling its stack.
       # Its log lives outside .build, which Save SwiftPM caches.
