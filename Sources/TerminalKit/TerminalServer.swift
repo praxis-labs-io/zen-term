@@ -354,7 +354,7 @@ public final class TerminalServer {
     static let attachHistory = 10_000
 
     // An attach that fails while the link is down retries at the last delay for as long as the pane is open; any other failure gives up after these.
-    private static let attachRetryDelays: [TimeInterval] = [0.25, 0.5, 1, 2, 4]
+    var attachRetryDelays: [TimeInterval] = [0.25, 0.5, 1, 2, 4]
 
     // Outlasts the connection's reconnect backoff, so a pane closed while the link is down still ends its program.
     private static let killRetryDelays: [TimeInterval] = [0.25, 0.5, 1, 2, 4, 8, 15]
@@ -376,7 +376,7 @@ public final class TerminalServer {
         let began = Date()
         await link.awaitLaidOutSize(within: Self.layoutWait)
         let sizeWaitTimedOut = link.size == nil
-        var delays = Self.attachRetryDelays[...]
+        var delays = attachRetryDelays[...]
         var linkDownAttempt = 0
         while true {
             let size = link.size ?? link.surface?.laidOutGridSize ?? recorded ?? (80, 24)
@@ -421,7 +421,7 @@ public final class TerminalServer {
                 address = terminal.address
                 recorded = (terminal.columns, terminal.rows)
                 isReattach = false
-                delays = Self.attachRetryDelays[...]
+                delays = attachRetryDelays[...]
             } catch ServerError.refused(kind: "finished", _, _) {
                 settle(link, isReattach ? .closed : .failed, detail: "\(address) ended before it attached")
                 return await finishedBeforeAttach(address, in: link)
@@ -452,7 +452,7 @@ public final class TerminalServer {
         -> ServerTerminal?
     {
         Log.info("\(link.pane): server terminal \(gone) is gone, starting a fresh one", category: .surface)
-        var delays = Self.attachRetryDelays[...]
+        var delays = attachRetryDelays[...]
         var linkDownAttempt = 0
         while true {
             guard links[link.key] === link else {
@@ -501,7 +501,7 @@ public final class TerminalServer {
 
     private func waitOutLinkDown(_ link: ServerTerminalLink, attempt: inout Int) async {
         link.linkDropped()
-        let delays = Self.attachRetryDelays
+        let delays = attachRetryDelays
         let delay = delays[min(attempt, delays.count - 1)]
         attempt += 1
         try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
