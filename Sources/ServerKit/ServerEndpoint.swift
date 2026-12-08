@@ -59,9 +59,23 @@ public struct ServerEndpoint: Sendable, Equatable {
         return version
     }
 
+    /// The commit the server this executable starts was built from, or nil when its build names none. Blocks the
+    /// calling thread. Throws `commandFailed` when `hc --version` cannot run.
+    public func bundledBuild() throws -> String? {
+        Self.build(inVersionLine: String(decoding: try run(["--version"], within: queryTimeout), as: UTF8.self))
+    }
+
     // `hc --version` prints `hc <version>`, and a stamped build appends ` (build <commit>)`.
     static func version(inVersionLine printed: String) -> String? {
         printed.split(whereSeparator: \.isWhitespace).dropFirst().first.map(String.init)
+    }
+
+    static func build(inVersionLine printed: String) -> String? {
+        guard let start = printed.range(of: "(build ") else { return nil }
+        let rest = printed[start.upperBound...]
+        guard let end = rest.firstIndex(of: ")") else { return nil }
+        let commit = rest[..<end].trimmingCharacters(in: .whitespaces)
+        return commit.isEmpty ? nil : commit
     }
 
     /// Why `status`'s core is not the server this executable starts, or nil when it is. Blocks the calling thread.
@@ -103,13 +117,13 @@ public struct ServerEndpoint: Sendable, Equatable {
 
     func run(
         _ arguments: [String], within timeout: TimeInterval = ServerEndpoint.commandTimeout,
-        onLaunch: ((Process) -> Void)? = nil
+        adding added: [String: String] = [:], onLaunch: ((Process) -> Void)? = nil
     ) throws -> Data {
         let command = arguments.joined(separator: " ")
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
-        var environment = ProcessInfo.processInfo.environment.merging(self.environment) { $1 }
+        var environment = ProcessInfo.processInfo.environment.merging(self.environment) { $1 }.merging(added) { $1 }
         if let session { environment["HC_SESSION"] = session }
         process.environment = environment
         let printed = Pipe()

@@ -993,18 +993,21 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   window the late layout closes takes its notices with it, and
   `ConfigApplier.resurfaceConfigNotices` shows them again in the window that replaces it.
 - **No file watcher.** Hand edits apply on ⌘⇧,.
-- **Settings > Remote Hosts lists only the `ssh-host` lines.** `~/.ssh/config` is read by the probe and
-  never written. A row shows its host's address from `SSHHostStatusCenter`, so Settings never runs
-  ssh itself. A line holds a Host alias or a typed user@host, each
-  with an optional name. A name is only a label, read through `GeneralConfig.displayName(of:)`
-  with the alias as fallback; ssh, control sockets and `SSHHostID` use the alias. A host row
-  is a plain row with the host's status word at its trailing edge, in `ink(.muted)` and
-  updated in place; ↩ or a click opens `AddSSHHostOverlay` in edit mode, which rewrites only that
-  host's name on its line and holds Remove. Remove asks first while the host is connecting or
-  connected, then returns to Settings with focus on the next host (Add Host when none is left). The
-  sidebar's Remote Hosts rows and the workspace picker's host rows show no status word: a host's
-  chip is muted until it connects, and draws `server-off` while offline (`SSHHostStatus.chip`), and VoiceOver reads the word. Connectivity takes no
-  color anywhere.
+- **Settings > Machines lists `TerminalServer.machines`.** A row shows the machine's name, its
+  target and its state word at the trailing edge, in `ink(.muted)` and updated in place when only
+  the state moves. ↩ or a click opens `MachineFormOverlay`, which renames, logs in, updates and
+  removes through the bundled CLI (`hc machine … --json`, `TerminalServer.change`), off-main, one
+  change at a time. Log In passes `zen` as `SSH_ASKPASS`. Reconnect asks `MachineRedial` for a dial
+  now. Update shows when the machine needs one, or when its `build` differs from the bundled
+  server's. Remove asks first. `AppDelegate` hands each window the list and the form's actions.
+- **An `ssh-host` line is edited only from its Connect screen.** `~/.ssh/config` is read by the
+  probe and never written. A line holds a Host alias or a typed user@host, each with an optional
+  name. A name is only a label, read through `GeneralConfig.displayName(of:)` with the alias as
+  fallback; ssh, control sockets and `SSHHostID` use the alias. `AddSSHHostOverlay` in edit mode
+  rewrites only that host's name on its line and holds Remove, which asks first while the host is
+  connecting or connected. The sidebar's Remote Hosts rows and the workspace picker's host rows show
+  no status word: a host's chip is muted until it connects, and draws `server-off` while offline
+  (`SSHHostStatus.chip`), and VoiceOver reads the word. Connectivity takes no color anywhere.
 - **`SSHHostProbe` keeps each host's reachability in `SSHHostStatusCenter`, and never logs in.**
   Off-main, at most four at a time, it resolves the host with `ssh -G`, once until the network or the date
   on `~/.ssh/config` or a file it includes changes, because `Match exec` can prompt (a host that stays
