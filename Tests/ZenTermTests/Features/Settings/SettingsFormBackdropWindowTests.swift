@@ -75,22 +75,35 @@ final class SettingsFormBackdropWindowTests: WindowTestCase {
         try XCTUnwrap(form.subviews.compactMap { $0 as? BackdropView }.first).mouseDown(with: NSEvent())
     }
 
-    func test_sshHostForm_backdropClickClosesTheWholeStack() throws {
-        let c = makeWindow()
-        try openSettingsSection(titled: "Remote Hosts", button: "＋ Add Host…", in: c)
-        waitUntil(overlay(AddSSHHostOverlay.self, in: c) != nil, "the host form to open")
+    private func openMachineForm(in c: WindowController) throws {
+        c.listMachines = { [TerminalKit.Machine(id: "c1", name: "air", state: .connected, target: "air")] }
+        c.machineActions = {
+            MachineFormOverlay.Actions(change: { _, _ in }, reconnect: { _ in }, bundledBuild: { nil })
+        }
+        c.handle(.openSettings)
+        let settings = try XCTUnwrap(overlay(SettingsOverlay.self, in: c))
+        let nav = try XCTUnwrap(
+            descendants(of: settings).compactMap { $0 as? NavRow }.first { $0.titleForTesting == "Machines" })
+        _ = nav.accessibilityPerformPress()
+        waitUntil(descendants(of: settings).contains { $0 is MachineRow }, "the Machines section to load")
+        try XCTUnwrap(descendants(of: settings).compactMap { $0 as? MachineRow }.first).onChoose()
+        waitUntil(overlay(MachineFormOverlay.self, in: c) != nil, "the machine form to open")
+    }
 
-        try clickBackdrop(of: try XCTUnwrap(overlay(AddSSHHostOverlay.self, in: c)))
+    func test_machineForm_backdropClickClosesTheWholeStack() throws {
+        let c = makeWindow()
+        try openMachineForm(in: c)
+
+        try clickBackdrop(of: try XCTUnwrap(overlay(MachineFormOverlay.self, in: c)))
 
         XCTAssertFalse(c.isModalOverlayOpen)
     }
 
-    func test_sshHostForm_escapeReturnsToSettings() throws {
+    func test_machineForm_escapeReturnsToSettings() throws {
         let c = makeWindow()
-        try openSettingsSection(titled: "Remote Hosts", button: "＋ Add Host…", in: c)
-        waitUntil(overlay(AddSSHHostOverlay.self, in: c) != nil, "the host form to open")
+        try openMachineForm(in: c)
 
-        _ = try XCTUnwrap(overlay(AddSSHHostOverlay.self, in: c)).performKeyEquivalent(with: escape)
+        _ = try XCTUnwrap(overlay(MachineFormOverlay.self, in: c)).performKeyEquivalent(with: escape)
 
         XCTAssertTrue(c.isModalOverlayOpen)
         waitUntil(

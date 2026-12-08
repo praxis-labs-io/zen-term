@@ -14,15 +14,23 @@ public struct Machine: Equatable, Sendable {
     /// What this machine's server calls it: `air` in `air/t7`.
     public let name: String
     public let state: State
+    /// How it is reached: an ssh target, or a command that runs a shell line there.
+    public let target: String
+    /// The commit its server was built from when last seen; nil when it names none.
+    public let build: String?
 
-    public init(id: String, name: String, state: State) {
+    public init(id: String, name: String, state: State, target: String = "", build: String? = nil) {
         self.id = id
         self.name = name
         self.state = state
+        self.target = target
+        self.build = build
     }
 
     // A state this app does not know reads as unreachable, so the machine still shows and is not used.
     init(_ server: ServerMachine) {
-        self.init(id: server.id, name: server.name, state: State(rawValue: server.state) ?? .unreachable)
+        self.init(
+            id: server.id, name: server.name, state: State(rawValue: server.state) ?? .unreachable,
+            target: server.target, build: server.build)
     }
 }

@@ -76,7 +76,6 @@
 {"file":"Tests/ZenTermTests/Features/SSH/SSHHostRemovalTests.swift","text":"        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)","character":17},
 {"file":"Tests/ZenTermTests/Features/Settings/KeybindCaptureFlowTests.swift","text":"        let controller = WindowController(","character":26},
 {"file":"Tests/ZenTermTests/Features/Settings/SettingsFormBackdropWindowTests.swift","text":"        let c = WindowController(","character":17},
-{"file":"Tests/ZenTermTests/Features/Settings/SettingsSSHHostsSectionTests.swift","text":"        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)","character":17},
 {"file":"Tests/ZenTermTests/Features/Sidebar/AgentNestingTests.swift","text":"        let c = WindowController(","character":17},
 {"file":"Tests/ZenTermTests/Features/Sidebar/CollapsedWorkspacePickerTests.swift","text":"            let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)","character":21},
 {"file":"Tests/ZenTermTests/Features/Sidebar/CollapsedWorkspacePickerTests.swift","text":"        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)","character":17},
