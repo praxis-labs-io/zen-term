@@ -42,7 +42,24 @@ nonisolated struct LayoutRestore {
     // Running drawer and float pane terminals of a tab that closed with its last pane.
     let closedWithTab: [String]
 
-    // Walks folders for repo roots, so it runs off main.
+    // Repo roots run git, which blocks, so this queue holds it instead of main or a cooperative pool thread.
+    static let queue = DispatchQueue(label: "com.zenterm.layout-restore", qos: .userInitiated)
+
+    static func resolved(
+        document: LayoutDocument, live: [LiveTerminal], endedForGood: Set<String>, removed: Set<String>,
+        core: String?, views: [LayoutViewMemory.Window], configRoot: URL
+    ) async -> LayoutRestore {
+        await withCheckedContinuation { answered in
+            queue.async {
+                answered.resume(
+                    returning: LayoutRestore(
+                        document: document, live: live, endedForGood: endedForGood, removed: removed, core: core,
+                        views: views, configs: ConfigLoader.loadWorkspacesBlocking(configRoot: configRoot)))
+            }
+        }
+    }
+
+    // Runs git for repo roots, so it runs on `queue`, never main or the cooperative pool.
     init(
         document: LayoutDocument, live: [LiveTerminal], endedForGood: Set<String> = [], removed: Set<String> = [],
         core: String? = nil, views: [LayoutViewMemory.Window], configs: [Workspace],
