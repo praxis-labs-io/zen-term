@@ -8,7 +8,7 @@ import ZenTermTestSupport
 
 // What a server terminal reports to its pane in place of a child process: exit, foreground, password prompt.
 @MainActor
-@Suite(.serialized, .enabled(if: ServedSurfaceSuite.canRun), .testServer)
+@Suite(.serialized, ServedSurfaceSuite.prerequisites, .testServer)
 final class ServerTerminalReportTests: ServedSurfaceSuite {
     private static let prompt = """
         printf 'READY\\n'

@@ -7,7 +7,7 @@ import ZenTermTestSupport
 
 // A test's server stops for good: one left running is detached through launchd and outlives the test run.
 @MainActor
-@Suite(.serialized, .enabled(if: ServedSurfaceSuite.canRun), .testServer)
+@Suite(.serialized, ServedSurfaceSuite.prerequisites, .testServer)
 final class ServerTeardownTests: ServedSurfaceSuite {
     @Test func endingTheServer_leavesNoServerProcessAndNoRoot() async throws {
         _ = try await served("exec sleep 300")

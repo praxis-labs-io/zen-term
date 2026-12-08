@@ -8,7 +8,7 @@ import ZenTermTestSupport
 
 // A pane's surface closing ends its server terminal, however far its link got.
 @MainActor
-@Suite(.serialized, .enabled(if: ServedSurfaceSuite.canRun), .testServer)
+@Suite(.serialized, ServedSurfaceSuite.prerequisites, .testServer)
 final class TerminalServerEndTests: ServedSurfaceSuite {
     private func sleeper() async throws -> ServerTerminal {
         try await connection.run(

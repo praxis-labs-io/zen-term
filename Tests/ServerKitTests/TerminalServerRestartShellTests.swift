@@ -29,7 +29,7 @@ final class TerminalServerRestartShellTests: ServerTestCase {
     }
 
     func test_aLostShellPane_comesBackInItsOwnShellWithItsArguments() async throws {
-        try setShell(#"["/bin/sh"]"#)
+        try root.setShell(#"["/bin/sh"]"#)
         let starts = root.scratch.appendingPathComponent("starts")
         let argv = ["/bin/sh", "-c", #"echo "$1" >> "$0"; exec /bin/sh"#, starts.path, "named-arg"]
         let config = TerminalSurfaceConfig(
@@ -52,7 +52,7 @@ final class TerminalServerRestartShellTests: ServerTestCase {
                 "no bash 4 or newer at /opt/homebrew/bin/bash or /usr/local/bin/bash, "
                     + "so the bash integration cannot run")
         }
-        try setShell(#"["/bin/sh"]"#)
+        try root.setShell(#"["/bin/sh"]"#)
         let home = root.scratch.appendingPathComponent("home")
         try FileManager.default.createDirectory(
             at: home.appendingPathComponent("sub"), withIntermediateDirectories: true)

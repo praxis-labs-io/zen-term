@@ -8,7 +8,7 @@ import ZenTermTestSupport
 
 // A surface in a window attached to a zen-server terminal whose shell got ShellIntegrationLaunch's argv and env.
 @MainActor
-@Suite(.serialized, .enabled(if: ServedSurfaceSuite.canRun), .testServer)
+@Suite(.serialized, ServedSurfaceSuite.prerequisites, .testServer)
 final class ServerShellIntegrationTests: ServedSurfaceSuite {
     private var folder: URL { root.scratch }
 

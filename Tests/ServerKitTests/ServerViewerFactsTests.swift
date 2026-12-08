@@ -9,7 +9,7 @@ import ZenTermTestSupport
 // What a pane tells its server terminal besides keystrokes: theme and cell size, focus, and replies, and what a
 // reattached pane is shown.
 @MainActor
-@Suite(.serialized, .enabled(if: ServedSurfaceSuite.canRun), .testServer)
+@Suite(.serialized, ServedSurfaceSuite.prerequisites, .testServer)
 final class ServerViewerFactsTests: ServedSurfaceSuite {
     @Test func aDetachedTerminalAnswersOSC11OSC4AndDSR996FromTheLastThemeSent() async throws {
         let dark = Self.theme(background: TerminalColor(red: 0x10, green: 0x20, blue: 0x30))

@@ -11,7 +11,7 @@ import ZenTermTestSupport
     .serialized, .enabled(if: FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path)), .testServer
 )
 struct OrphanPlacerTests {
-    private static let serverTimeout: Duration = .seconds(20)
+    private static let serverTimeout = TestServerRoot.answerTimeout
 
     private final class RecordingAdopter: OrphanAdopter {
         struct Placed: Equatable {

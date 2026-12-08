@@ -8,7 +8,7 @@ import ZenTermTestSupport
 
 // A pane's terminal shown again after a relaunch or a server restart, at a pane width the test fixes.
 @MainActor
-@Suite(.serialized, .enabled(if: ServedSurfaceSuite.canRun), .testServer)
+@Suite(.serialized, ServedSurfaceSuite.prerequisites, .testServer)
 final class TerminalServerReattachTests: ServedSurfaceSuite {
     // Wider than a surface's provisional grid, narrower than `columns`, so a replay at the wrong width splits it.
     private static let wideText = "zen-" + String(repeating: "0123456789", count: 5) + "abcdef"

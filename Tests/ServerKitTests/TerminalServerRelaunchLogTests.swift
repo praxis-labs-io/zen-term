@@ -8,20 +8,24 @@ import ZenTermTestSupport
 @testable import TerminalKit
 
 @MainActor
-@Suite(.serialized, .enabled(if: ServedSurfaceSuite.canRun), .testServer)
+@Suite(.serialized, ServedSurfaceSuite.prerequisites, .testServer)
 final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
-    private let previousSink = Log.fileSink
-    private var logs: URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("relaunch-log-\(tag)", isDirectory: true)
-    }
+    // Captured before any test here swaps the sink, so a deinit that runs after the next test's init restores nothing.
+    private static let appSink = Log.fileSink
+    private let sink: LogFileSink
+    private let logs: URL
 
     override init() async throws {
+        logs = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "relaunch-log-\(UUID().uuidString.prefix(6).lowercased())", isDirectory: true)
+        sink = LogFileSink(directory: logs, fileName: "zen-term.log", maxBytes: 1 << 20, maxFiles: 1)
+        _ = Self.appSink
         try await super.init()
-        Log.fileSink = LogFileSink(directory: logs, fileName: "zen-term.log", maxBytes: 1 << 20, maxFiles: 1)
+        Log.fileSink = sink
     }
 
     isolated deinit {
-        Log.fileSink = previousSink
+        if Log.fileSink === sink { Log.fileSink = Self.appSink }
         try? FileManager.default.removeItem(at: logs)
     }
 

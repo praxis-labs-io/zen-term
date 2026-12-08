@@ -9,11 +9,11 @@ import ZenTermTestSupport
 // A suite's surfaces in a real window, showing terminals of its test's `.testServer` root and closed with the suite.
 @MainActor
 class ServedSurfaceSuite {
-    // A hang guard for a wait on the test's own server, which a loaded CI machine answers slowly.
-    static let serverTimeout: Duration = .seconds(20)
-    nonisolated static let canRun =
-        FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path)
-        && TerminalKitResources.ghosttyResourcesPath != nil
+    static let serverTimeout = TestServerRoot.answerTimeout
+    nonisolated static let prerequisites = ConditionTrait.enabled(
+        if: FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path)
+            && TerminalKitResources.ghosttyResourcesPath != nil,
+        "build ZenTerm Server with bin/build-zenterm-server and stage the ghostty resources to run the server tests")
 
     let root: TestServerRoot
     let connection: ServerConnection
@@ -25,12 +25,12 @@ class ServedSurfaceSuite {
 
     init() async throws {
         root = try #require(TestServerRoot.current, "the suite needs the .testServer trait")
-        connection = ServerConnection(endpoint: root.endpoint)
+        connection = root.connection()
         try await connection.connect()
     }
 
+    // The trait's `root.end()` closes the connection and servers, whenever this runs.
     isolated deinit {
-        connection.close()
         server?.detachAll()
         for attachment in attachments { attachment.detach() }
         for surface in surfaces {
@@ -45,25 +45,11 @@ class ServedSurfaceSuite {
         root.end()
     }
 
-    func setShell(_ shell: String) throws {
-        let folder = root.url.appendingPathComponent("c/zenterm-server")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Data("shell = \(shell)\n".utf8).write(to: folder.appendingPathComponent("config.toml"))
-    }
-
     func loseProgram(of address: String) async throws {
         kill(try await root.holderPID(), SIGKILL)
         await waitUntil("\(address) to lose its program", timeout: Self.serverTimeout) {
-            (try? self.terminalsFile().contains("holder_lost")) == true
+            (try? self.root.terminalsFile().contains("holder_lost")) == true
         }
-    }
-
-    func terminalsFile() throws -> String {
-        let sessions = root.url.appendingPathComponent("s/zenterm-server")
-        let session = try #require(try FileManager.default.contentsOfDirectory(atPath: sessions.path).first)
-        return try String(
-            contentsOf: sessions.appendingPathComponent(session).appendingPathComponent("terminals.json"),
-            encoding: .utf8)
     }
 
     func terminalServer() -> TerminalServer {

@@ -8,7 +8,7 @@ import ZenTermTestSupport
 
 // Panes whose programs the server loses with its holder, as a reboot loses them.
 @MainActor
-@Suite(.serialized, .enabled(if: ServedSurfaceSuite.canRun), .testServer)
+@Suite(.serialized, ServedSurfaceSuite.prerequisites, .testServer)
 final class TerminalServerKeepTests: ServedSurfaceSuite {
     private let recorder = LinkStateRecorder()
 
@@ -28,7 +28,7 @@ final class TerminalServerKeepTests: ServedSurfaceSuite {
     }
 
     @Test func aPaneLostWithItsHolder_staysAtItsAddressAndShowsTheNewShell() async throws {
-        try setShell(#"["/bin/sh"]"#)
+        try root.setShell(#"["/bin/sh"]"#)
         let (surface, grid, address) = try await pane(
             "/bin/sh", ["-c", "echo STARTED-$((40 + 2)); exec sleep 300"], in: root.scratch)
         let ran = await awaitLine(grid) { $0.contains("STARTED-42") }
@@ -50,7 +50,7 @@ final class TerminalServerKeepTests: ServedSurfaceSuite {
         let kept = try await connection.run(
             TerminalRunRequest(
                 argv: ["/bin/sleep", "300"], cwd: root.scratch.path, labels: ["owner": tag], keep: true))
-        try setShell("[]")
+        try root.setShell("[]")
         try await loseProgram(of: kept.address)
         let server = terminalServer()
         server.attachRetryDelays = Array(repeating: 0.01, count: 5)
@@ -69,7 +69,7 @@ final class TerminalServerKeepTests: ServedSurfaceSuite {
         #expect(!recorder.exited, "the pane gave up on a terminal the server still keeps")
         #expect(server.address(of: surface) == kept.address)
 
-        try setShell(#"["/bin/sh"]"#)
+        try root.setShell(#"["/bin/sh"]"#)
         await waitUntil("the pane to attach to the new shell", timeout: Self.serverTimeout) {
             surface.linkState == .connected
         }
@@ -106,7 +106,7 @@ final class TerminalServerKeepTests: ServedSurfaceSuite {
     }
 
     private func endedTerminalOwners() -> [String] {
-        guard let data = try? terminalsFile().data(using: .utf8),
+        guard let data = try? root.terminalsFile().data(using: .utf8),
             let registry = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             let terminals = registry["terminals"] as? [String: [String: Any]]
         else { return [] }
