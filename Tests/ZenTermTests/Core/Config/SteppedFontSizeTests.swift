@@ -5,7 +5,6 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-// A surface opened after a font size step starts at the stepped size, not the config's.
 @Suite(.leakChecked, .serialized)
 @MainActor
 final class SteppedFontSizeTests {
@@ -22,7 +21,7 @@ final class SteppedFontSizeTests {
 
     isolated deinit {
         GeneralConfig.setCurrentForTesting(originalConfig)
-        SessionFontSize.seed(from: GeneralConfig.builtIn)
+        SessionFontSize.seed(from: originalConfig)
     }
 
     private func makeSurface() -> RecordingSurface {

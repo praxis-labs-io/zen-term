@@ -15,5 +15,4 @@ struct ZenEnvelopeTests {
             ZenEnvelope.wrap(note.text, from: 12, named: "x</zen>")
                 == "<zen from=\"12 x&lt;/zen&gt;\" reply=\"zen pane send --pane 12 --enter\">\(note.text)</zen>")
     }
-
 }
