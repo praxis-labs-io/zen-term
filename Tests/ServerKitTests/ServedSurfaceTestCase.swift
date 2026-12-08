@@ -74,16 +74,6 @@ class ServedSurfaceTestCase: ServerTestCase {
     }
 
     @MainActor
-    final func waitFor(_ timeout: TimeInterval = 20, _ done: @escaping () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if done() { return true }
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
-        return done()
-    }
-
-    @MainActor
     final func screen(_ grid: TerminalGrid) -> [String] {
         (0..<grid.rowCount).compactMap { index in
             grid.row(index).map { row in

@@ -16,10 +16,10 @@ extension XCTestCase {
 
     public func waitUntil(
         _ description: String, timeout: Duration = .seconds(2), file: StaticString = #filePath, line: UInt = #line,
-        _ condition: () async -> Bool
+        _ condition: () async throws -> Bool
     ) async {
-        if await !holds(within: timeout, condition) {
-            XCTFail("timed out waiting for \(description)", file: file, line: line)
+        if let failure = await timedOut(waitingFor: description, within: timeout, condition) {
+            XCTFail(failure, file: file, line: line)
         }
     }
 }

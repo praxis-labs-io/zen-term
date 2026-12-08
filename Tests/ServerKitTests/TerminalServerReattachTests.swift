@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ServerKit
 @testable import TerminalKit
@@ -41,8 +42,7 @@ final class TerminalServerReattachTests: ServedSurfaceTestCase {
 
     @MainActor
     private func settledMetrics(_ surface: GhosttySurface) async throws -> TerminalCellMetrics {
-        let started = await waitFor { surface.cellMetrics != nil }
-        try XCTSkipIf(!started, "the surface never started")
+        await waitUntil("the surface to start", timeout: Self.serverTimeout) { surface.cellMetrics != nil }
         return try XCTUnwrap(surface.cellMetrics)
     }
 
@@ -65,8 +65,9 @@ final class TerminalServerReattachTests: ServedSurfaceTestCase {
 
     @MainActor
     private func assertColumns(_ surface: GhosttySurface) async {
-        let sized = await waitFor { surface.cellMetrics?.columns == Self.columns }
-        XCTAssertTrue(sized, "the pane never took \(Self.columns) columns: \(String(describing: surface.cellMetrics))")
+        await waitUntil("the pane to take \(Self.columns) columns", timeout: Self.serverTimeout) {
+            surface.cellMetrics?.columns == Self.columns
+        }
     }
 
     // A shell started at any other size redraws its prompt when the pane's attach resizes it, adding a prompt row.
@@ -134,52 +135,63 @@ final class TerminalServerReattachTests: ServedSurfaceTestCase {
     }
 
     @MainActor
-    private func atPrompt(_ surface: GhosttySurface, prompts: Int = 1, timeout: TimeInterval = 20) async -> Bool {
-        await waitFor(timeout) { self.promptRows(surface) >= prompts && !surface.isBusy }
+    private func awaitPrompt(
+        _ surface: GhosttySurface, prompts: Int = 1, timeout: Duration = ServerTestCase.serverTimeout,
+        file: StaticString = #filePath, line: UInt = #line
+    ) async {
+        await waitUntil("\(prompts) idle prompts", timeout: timeout, file: file, line: line) {
+            self.promptRows(surface) >= prompts && !surface.isBusy
+        }
     }
 
     @MainActor
     private func echo(_ word: String, in surface: GhosttySurface) async {
         surface.paste("echo \(word)")
         surface.submit()
-        let echoed = await waitFor(30) { self.copies(of: word, in: surface) >= 1 && !surface.isBusy }
-        XCTAssertTrue(echoed, "\(word) and the prompt after it never showed")
+        await waitUntil("\(word) and the prompt after it", timeout: .seconds(30)) {
+            self.copies(of: word, in: surface) >= 1 && !surface.isBusy
+        }
     }
 
     @MainActor
     func test_aRelaunchReattachesThePane_withItsScreenScrollbackAndModes() async throws {
         let config = sh("seq 1 300; printf 'zen-%s\\n' ready; printf '\\033[?2004h'; exec cat -v")
         let (surface, address) = try await started(config)
-        let ready = await waitFor { surface.text(lastLines: 400)?.contains("zen-ready") == true }
-        XCTAssertTrue(ready, "the program's ready line never showed")
+        await waitUntil("the program's ready line", timeout: Self.serverTimeout) {
+            surface.text(lastLines: 400)?.contains("zen-ready") == true
+        }
         let before = try await connection.terminal(address)
 
         let shown = try await relaunched(surface, at: address, config)
 
-        let back = await waitFor { shown.text(lastLines: 400)?.contains("zen-ready") == true }
-        XCTAssertTrue(back, "the reattached screen never showed")
+        await waitUntil("the reattached screen", timeout: Self.serverTimeout) {
+            shown.text(lastLines: 400)?.contains("zen-ready") == true
+        }
         XCTAssertEqual(server?.address(of: shown), address, "the pane did not reattach to its terminal")
         let after = try await connection.terminal(address)
         XCTAssertEqual(after.pid, before.pid)
         XCTAssertTrue(lines(shown, last: 400).contains("1"), "the scrollback did not come back")
         shown.paste("pasted")
-        let bracketed = await waitFor { shown.text(lastLines: 5)?.contains("[200~pasted") == true }
-        XCTAssertTrue(bracketed, "bracketed paste did not survive the relaunch")
+        await waitUntil("bracketed paste to survive the relaunch", timeout: Self.serverTimeout) {
+            shown.text(lastLines: 5)?.contains("[200~pasted") == true
+        }
     }
 
     @MainActor
     func test_aLineWiderThanANewSurface_isStillOneRowAfterARelaunch() async throws {
         let config = sh("printf '%s\\n' \(Self.wideText); exec cat")
         let (surface, address) = try await started(config)
-        let printed = await waitFor { surface.text(lastLines: 40)?.contains("zen-0123") == true }
-        XCTAssertTrue(printed, "the wide line never showed")
+        await waitUntil("the wide line", timeout: Self.serverTimeout) {
+            surface.text(lastLines: 40)?.contains("zen-0123") == true
+        }
         XCTAssertTrue(
             rowTexts(surface).contains { $0.contains(Self.wideText) }, "the wide line was split before the relaunch")
 
         let shown = try await relaunched(surface, at: address, config)
 
-        let back = await waitFor { shown.text(lastLines: 40)?.contains("zen-0123") == true }
-        XCTAssertTrue(back, "the reattached screen never showed")
+        await waitUntil("the reattached screen", timeout: Self.serverTimeout) {
+            shown.text(lastLines: 40)?.contains("zen-0123") == true
+        }
         XCTAssertTrue(
             rowTexts(shown).contains { $0.contains(Self.wideText) },
             "the relaunch split the wide line: \(rowTexts(shown))")
@@ -190,12 +202,10 @@ final class TerminalServerReattachTests: ServedSurfaceTestCase {
         let long = "zen-" + String(repeating: "0123456789", count: 40)
         let config = try zsh(rc: "PS1='%# '\nRPROMPT='right'\n")
         let (surface, address) = try await started(config)
-        let prompted = await atPrompt(surface)
-        XCTAssertTrue(prompted, "the shell never prompted")
+        await awaitPrompt(surface)
         surface.paste("printf '%s\\n' \(long)")
         surface.submit()
-        let next = await atPrompt(surface, prompts: 2)
-        XCTAssertTrue(next, "the prompt after the long line never showed")
+        await awaitPrompt(surface, prompts: 2)
         let screen = lines(surface)
         let rows = rowTexts(surface)
         let prompts = promptRows(surface)
@@ -206,19 +216,18 @@ final class TerminalServerReattachTests: ServedSurfaceTestCase {
 
         let shown = try await relaunched(surface, at: address, config)
 
-        let back = await waitFor { self.lines(shown).contains(long) }
-        XCTAssertTrue(back, "the relaunch hard-wrapped the long line: \(lines(shown))")
+        await waitUntil("the long line, unwrapped, after the relaunch", timeout: Self.serverTimeout) {
+            self.lines(shown).contains(long)
+        }
     }
 
     @MainActor
     func test_aShellAtItsPromptReattaches_withItsPromptRowsMarked_andReadsIdle() async throws {
         let config = try zsh(rc: "PS1='\(Self.wideText) %# '\n")
         let (surface, address) = try await started(config)
-        let prompted = await atPrompt(surface)
-        XCTAssertTrue(prompted, "the shell never prompted")
+        await awaitPrompt(surface)
         surface.submit()
-        let second = await atPrompt(surface, prompts: 2)
-        XCTAssertTrue(second, "the second prompt never showed")
+        await awaitPrompt(surface, prompts: 2)
         let livePrompts = promptRows(surface)
         XCTAssertTrue(
             rowTexts(surface) { $0.prompt == .start }.allSatisfy { $0.contains(Self.wideText) },
@@ -226,8 +235,7 @@ final class TerminalServerReattachTests: ServedSurfaceTestCase {
 
         let shown = try await relaunched(surface, at: address, config)
 
-        let back = await waitFor { self.promptRows(shown) >= livePrompts }
-        XCTAssertTrue(back, "the reattached prompts never showed")
+        await waitUntil("the reattached prompts", timeout: Self.serverTimeout) { self.promptRows(shown) >= livePrompts }
         XCTAssertEqual(promptRows(shown), livePrompts, "the reattached screen lost its prompt rows")
         XCTAssertTrue(
             rowTexts(shown) { $0.prompt == .start }.allSatisfy { $0.contains(Self.wideText) },
@@ -240,8 +248,7 @@ final class TerminalServerReattachTests: ServedSurfaceTestCase {
     func test_twoRelaunchesAtAPrompt_leaveOneCopyOfThePanesHistory_andItsPromptMarks() async throws {
         let config = try zsh(rc: "PS1='\(Self.wideText) %# '\n")
         var (surface, address) = try await started(config)
-        let prompted = await atPrompt(surface)
-        XCTAssertTrue(prompted, "the shell never prompted")
+        await awaitPrompt(surface)
         await echo("zen-history", in: surface)
         XCTAssertTrue(
             rowTexts(surface) { $0.wraps }.contains { $0.contains(Self.wideText) },
@@ -249,8 +256,7 @@ final class TerminalServerReattachTests: ServedSurfaceTestCase {
 
         for _ in 1...2 {
             surface = try await relaunched(surface, at: address, config)
-            let back = await atPrompt(surface, prompts: 2, timeout: 30)
-            XCTAssertTrue(back, "the reattached prompt never showed")
+            await awaitPrompt(surface, prompts: 2, timeout: .seconds(30))
             XCTAssertEqual(promptRows(surface), 2, "the relaunch moved a prompt's start: \(rowTexts(surface))")
             XCTAssertEqual(server?.address(of: surface), address, "the pane did not reattach to its terminal")
         }
@@ -261,8 +267,7 @@ final class TerminalServerReattachTests: ServedSurfaceTestCase {
     @MainActor
     func test_twoServerRestartsAtAPrompt_leaveOneCopyOfTheScreen() async throws {
         let (surface, _) = try await started(try zsh(rc: "PS1='zen%# '\n"))
-        let prompted = await atPrompt(surface)
-        XCTAssertTrue(prompted, "the shell never prompted")
+        await awaitPrompt(surface)
         await echo("zen-screen", in: surface)
 
         for round in 1...2 {

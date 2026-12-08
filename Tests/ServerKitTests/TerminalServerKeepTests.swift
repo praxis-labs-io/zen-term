@@ -1,6 +1,7 @@
 import AppKit
 import ServerTestSupport
 import XCTest
+import ZenTermTestSupport
 
 @testable import ServerKit
 @testable import TerminalKit
@@ -20,8 +21,9 @@ final class TerminalServerKeepTests: ServedSurfaceTestCase {
             surface,
             TerminalSurfaceConfig(command: command, args: args, workingDirectory: folder, environment: environment),
             labels: [TerminalServer.paneLabel: "7", "owner": tag])
-        let started = await waitFor { surface.surfacePtr != nil && server.address(of: surface) != nil }
-        try XCTSkipIf(!started, "the surface never started")
+        await waitUntil("the surface to start", timeout: Self.serverTimeout) {
+            surface.surfacePtr != nil && server.address(of: surface) != nil
+        }
         return (surface, try XCTUnwrap(surface.grid), try XCTUnwrap(server.address(of: surface)))
     }
 
@@ -34,8 +36,9 @@ final class TerminalServerKeepTests: ServedSurfaceTestCase {
         XCTAssertNotNil(ran)
 
         try await loseProgram(of: address)
-        let back = await waitFor { self.recorder.states.contains(.reconnecting) && surface.linkState == .connected }
-        XCTAssertTrue(back, "the pane never showed the new shell: \(recorder.states)")
+        await waitUntil("the pane to show the new shell", timeout: Self.serverTimeout) {
+            self.recorder.states.contains(.reconnecting) && surface.linkState == .connected
+        }
         _ = try await root.hc(["send", address, "echo BACK-$((20 + 22))"])
         let answered = await awaitLine(grid) { $0.contains("BACK-42") }
 
@@ -59,17 +62,18 @@ final class TerminalServerKeepTests: ServedSurfaceTestCase {
             surface, to: kept.address, TerminalSurfaceConfig(command: "/bin/sh", workingDirectory: root.scratch),
             labels: [TerminalServer.paneLabel: "7", "owner": tag])
         let pastTheRetries = server.attachRetryDelays.count + 2
-        let waited = await waitFor {
+        await waitUntil("the pane to keep attaching to a terminal the server still keeps", timeout: Self.serverTimeout)
+        {
             (server.linkForTesting(of: surface)?.attemptsForTesting ?? 0) >= pastTheRetries
                 && surface.linkState == .reconnecting
         }
-        XCTAssertTrue(waited, "the pane stopped attaching to a terminal the server still keeps")
         XCTAssertFalse(recorder.exited, "the pane gave up on a terminal the server still keeps")
         XCTAssertEqual(server.address(of: surface), kept.address)
 
         try setShell(#"["/bin/sh"]"#)
-        let connected = await waitFor { surface.linkState == .connected }
-        XCTAssertTrue(connected, "the pane never attached to the new shell: \(recorder.states)")
+        await waitUntil("the pane to attach to the new shell", timeout: Self.serverTimeout) {
+            surface.linkState == .connected
+        }
         _ = try await root.hc(["send", kept.address, "echo BACK-$((20 + 22))"])
         let grid = try XCTUnwrap(surface.grid)
         let answered = await awaitLine(grid) { $0.contains("BACK-42") }
@@ -93,10 +97,10 @@ final class TerminalServerKeepTests: ServedSurfaceTestCase {
             surface, TerminalSurfaceConfig(command: "/bin/sleep", args: ["300"], workingDirectory: root.scratch),
             labels: [TerminalServer.paneLabel: "7", "owner": tag])
 
-        let direct = await waitFor { self.recorder.states == [.direct] }
-        XCTAssertTrue(direct, "\(recorder.states)")
-        let ended = await waitFor { self.endedTerminalOwners().contains(self.tag) }
-        XCTAssertTrue(ended, "the run the server gave up on was never ended")
+        await waitUntil("the pane to run directly", timeout: Self.serverTimeout) { self.recorder.states == [.direct] }
+        await waitUntil("the run the server gave up on to end", timeout: Self.serverTimeout) {
+            self.endedTerminalOwners().contains(self.tag)
+        }
         let left = try await server.liveTerminals()
         XCTAssertEqual(left.map(\.address), [], "a terminal no pane shows kept running")
     }
