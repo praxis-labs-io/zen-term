@@ -34,19 +34,15 @@ final class TerminalServerKeepTests: ServedSurfaceTestCase {
         XCTAssertNotNil(ran)
 
         try await loseProgram(of: address)
-        var answered = false
-        for _ in 0..<60 where !answered {
-            _ = try? await root.hc(["send", address, "echo BACK-$((20 + 22))"])
-            answered = await waitFor(0.5) { self.screen(grid).contains { $0.contains("BACK-42") } }
-        }
+        let back = await waitFor { self.recorder.states.contains(.reconnecting) && surface.linkState == .connected }
+        XCTAssertTrue(back, "the pane never showed the new shell: \(recorder.states)")
+        _ = try await root.hc(["send", address, "echo BACK-$((20 + 22))"])
+        let answered = await awaitLine(grid) { $0.contains("BACK-42") }
 
-        XCTAssertTrue(answered, screen(grid).joined(separator: "\n"))
+        XCTAssertNotNil(answered, screen(grid).joined(separator: "\n"))
         XCTAssertFalse(recorder.exited, "the pane ended with its lost program")
         XCTAssertEqual(server?.address(of: surface), address)
     }
-
-    // Longer than every attach retry delay summed, the budget a refusal that is not waited out gets.
-    private static let pastTheAttachRetries: TimeInterval = 10
 
     @MainActor
     func test_aRelaunchedPaneWaitsForItsKeptTerminalsNewShell() async throws {
@@ -55,26 +51,30 @@ final class TerminalServerKeepTests: ServedSurfaceTestCase {
         try setShell("[]")
         try await loseProgram(of: kept.address)
         let server = root.terminalServer()
+        server.attachRetryDelays = Array(repeating: 0.01, count: 5)
         self.server = server
         let surface = mountedSurface(delegate: recorder)
 
         server.reattach(
             surface, to: kept.address, TerminalSurfaceConfig(command: "/bin/sh", workingDirectory: root.scratch),
             labels: [TerminalServer.paneLabel: "7", "owner": tag])
-        try await Task.sleep(nanoseconds: UInt64(Self.pastTheAttachRetries * 1_000_000_000))
+        let pastTheRetries = server.attachRetryDelays.count + 2
+        let waited = await waitFor {
+            (server.linkForTesting(of: surface)?.attemptsForTesting ?? 0) >= pastTheRetries
+                && surface.linkState == .reconnecting
+        }
+        XCTAssertTrue(waited, "the pane stopped attaching to a terminal the server still keeps")
         XCTAssertFalse(recorder.exited, "the pane gave up on a terminal the server still keeps")
         XCTAssertEqual(server.address(of: surface), kept.address)
 
         try setShell(#"["/bin/sh"]"#)
+        let connected = await waitFor { surface.linkState == .connected }
+        XCTAssertTrue(connected, "the pane never attached to the new shell: \(recorder.states)")
+        _ = try await root.hc(["send", kept.address, "echo BACK-$((20 + 22))"])
         let grid = try XCTUnwrap(surface.grid)
-        var answered = false
-        for _ in 0..<60 where !answered {
-            _ = try? await root.hc(["send", kept.address, "echo BACK-$((20 + 22))"])
-            answered = await waitFor(0.5) { self.screen(grid).contains { $0.contains("BACK-42") } }
-        }
-        XCTAssertTrue(answered, screen(grid).joined(separator: "\n"))
+        let answered = await awaitLine(grid) { $0.contains("BACK-42") }
+        XCTAssertNotNil(answered, screen(grid).joined(separator: "\n"))
         XCTAssertFalse(recorder.exited)
-        XCTAssertEqual(surface.linkState, .connected)
     }
 
     @MainActor
@@ -95,8 +95,19 @@ final class TerminalServerKeepTests: ServedSurfaceTestCase {
 
         let direct = await waitFor { self.recorder.states == [.direct] }
         XCTAssertTrue(direct, "\(recorder.states)")
-        try await Task.sleep(nanoseconds: 2_000_000_000)
+        let ended = await waitFor { self.endedTerminalOwners().contains(self.tag) }
+        XCTAssertTrue(ended, "the run the server gave up on was never ended")
         let left = try await server.liveTerminals()
         XCTAssertEqual(left.map(\.address), [], "a terminal no pane shows kept running")
+    }
+
+    private func endedTerminalOwners() -> [String] {
+        guard let data = try? terminalsFile().data(using: .utf8),
+            let registry = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let terminals = registry["terminals"] as? [String: [String: Any]]
+        else { return [] }
+        return terminals.values.filter { $0["reason"] as? String == "killed" }.compactMap {
+            ($0["labels"] as? [String: String])?["owner"]
+        }
     }
 }
