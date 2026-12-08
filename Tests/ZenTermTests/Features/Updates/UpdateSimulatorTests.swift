@@ -55,7 +55,7 @@ final class UpdateSimulatorTests: WindowTestCase {
         simulator.run(.couldNotCheck)
 
         XCTAssertEqual(toasts, [ZenUpdateDriver.upToDateNotice.title, ZenUpdateDriver.checkFailedNotice.title])
-        XCTAssertNil(wc.sidebarColumn.updateCard)
+        XCTAssertNil(wc.updateCard)
     }
 
 }

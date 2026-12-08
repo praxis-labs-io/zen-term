@@ -326,6 +326,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     var frameMemory: WindowFrameMemory?
     var updateFlow: UpdateFlow? {
         didSet {
+            showUpdateCard(nil)
+            showCollapsedUpdateStatus(nil)
+            closeUpdateNotes()
             updatePresenter = updateFlow.map {
                 UpdatePresenter(flow: $0, display: self, openLink: { NSWorkspace.shared.open($0) })
             }
@@ -1345,8 +1348,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     var updateNotes: UpdateNotesOverlay? { modal?.overlay as? UpdateNotesOverlay }
-
-    var sidebarColumn: SidebarColumn { sidebar.column }
 
     var updateCard: UpdateCardView? { sidebar.column.updateCard }
 

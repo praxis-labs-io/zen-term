@@ -59,7 +59,7 @@ final class UpdateCardInteractionTests: WindowTestCase {
     }
 
     private func card(in wc: WindowController) throws -> UpdateCardView {
-        try XCTUnwrap(wc.sidebarColumn.updateCard, "no update card in the sidebar")
+        try XCTUnwrap(wc.updateCard, "no update card in the sidebar")
     }
 
     func test_update_sendsOneInstall() throws {
@@ -83,9 +83,9 @@ final class UpdateCardInteractionTests: WindowTestCase {
             try XCTUnwrap(button("Later", in: try card(in: wc)), "\(stage)").performClick(nil)
 
             XCTAssertEqual(replies.choices, [.dismiss], "\(stage)")
-            XCTAssertNil(wc.sidebarColumn.updateCard, "\(stage): Later puts the card away")
+            XCTAssertNil(wc.updateCard, "\(stage): Later puts the card away")
             appUpdate.sessionEnded()
-            XCTAssertNil(wc.sidebarColumn.updateCard, "\(stage): it stays away once the session ends")
+            XCTAssertNil(wc.updateCard, "\(stage): it stays away once the session ends")
         }
     }
 
