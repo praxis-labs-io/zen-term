@@ -40,9 +40,7 @@ public final class ServerConnection: @unchecked Sendable {
     private var hasRestartedCore = false
     private var hasConnected = false
     private var core: String?
-    // herdr-app polls at this rate, and a machine's state is shown, never acted on, so a few seconds late is fine.
-    private let machinePollInterval: TimeInterval
-    private let ignoredFeatures: Set<String>
+    private let machinePoll: MachinePoll
 
     public convenience init(endpoint: ServerEndpoint) {
         self.init(endpoint: endpoint, generation: Self.generation)
@@ -51,14 +49,13 @@ public final class ServerConnection: @unchecked Sendable {
     init(
         endpoint: ServerEndpoint, generation: UInt32, reconnectDelays: [TimeInterval] = [0.1, 0.25, 0.5, 1, 2, 5],
         executableOf: @escaping @Sendable (Int32) -> RunningExecutable = { RunningExecutable(of: $0) },
-        machinePollInterval: TimeInterval = 2.5, ignoredFeatures: Set<String> = []
+        machinePoll: MachinePoll = MachinePoll()
     ) {
         self.endpoint = endpoint
         self.generation = generation
         self.reconnectDelays = reconnectDelays
         self.executableOf = executableOf
-        self.machinePollInterval = machinePollInterval
-        self.ignoredFeatures = ignoredFeatures
+        self.machinePoll = machinePoll
     }
 
     deinit {
@@ -453,10 +450,10 @@ public final class ServerConnection: @unchecked Sendable {
         guard started else { throw ServerError.closed }
         let began = Date()
         let session = endpoint.session ?? "default"
-        let reached: (line: String, core: String?, features: Set<String>)
+        let reached: (line: String, core: String?, pollsMachines: Bool)
         do {
             reached = try await withCheckedThrowingContinuation {
-                (continuation: CheckedContinuation<(line: String, core: String?, features: Set<String>), Error>) in
+                (continuation: CheckedContinuation<(line: String, core: String?, pollsMachines: Bool), Error>) in
                 opens.async {
                     do {
                         let hello = try link.open(generation: generation)
@@ -466,7 +463,7 @@ public final class ServerConnection: @unchecked Sendable {
                             returning: (
                                 "server session \(session) reached, version \(version), in \(elapsed) ms",
                                 (hello["core"] as? [String: Any])?["id"] as? String,
-                                Set(hello["features"] as? [String] ?? [])
+                                MachinePoll.isNeeded(hello: hello)
                             ))
                     } catch {
                         continuation.resume(throwing: error)
@@ -482,16 +479,14 @@ public final class ServerConnection: @unchecked Sendable {
             throw closed ? ServerError.closed : error
         }
         lock.withLock { openings[ObjectIdentifier(link)] = nil }
-        return Opened(
-            link: link, reached: reached.line, core: reached.core,
-            hearsMachineEvents: reached.features.subtracting(ignoredFeatures).contains("machine_events"))
+        return Opened(link: link, reached: reached.line, core: reached.core, pollsMachines: reached.pollsMachines)
     }
 
     private struct Opened {
         let link: ServerLink
         let reached: String
         let core: String?
-        let hearsMachineEvents: Bool
+        let pollsMachines: Bool
     }
 
     private func install(_ opened: Opened) throws -> ServerLink {
@@ -514,11 +509,9 @@ public final class ServerConnection: @unchecked Sendable {
             self?.linkEnded(link)
         }
         Task { [weak self] in await self?.watch(on: link) }
-        if !opened.hearsMachineEvents {
-            Task { [weak self, machinePollInterval] in
-                while await self?.pollMachines(on: link) == true {
-                    try? await Task.sleep(nanoseconds: UInt64(machinePollInterval * 1_000_000_000))
-                }
+        if opened.pollsMachines {
+            Task { [machinePoll] in
+                await machinePoll.run { [weak self] in await self?.pollMachines(on: link) == true }
             }
         }
         return link
