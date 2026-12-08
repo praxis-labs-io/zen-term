@@ -5,8 +5,6 @@ import XCTest
 
 @MainActor
 final class TerminalServerRequestTests: XCTestCase {
-    private let inherited = ["HOME": "/Users/nobody", "PATH": "/usr/bin:/bin", "ZDOTDIR": "/Users/nobody/zsh"]
-
     func test_liveTerminalsLeaveOutFinishedOnes_andOnesOnAnotherMachine() throws {
         func record(_ address: String, _ state: String) -> String {
             #"{"address":"\#(address)","state":"\#(state)","argv":[],"cwd":"/w","labels":{},"cols":80,"rows":24}"#
@@ -27,27 +25,70 @@ final class TerminalServerRequestTests: XCTestCase {
         XCTAssertEqual(Array(server.programStatuses.keys), ["t3"])
     }
 
-    func test_theRequestCarriesTheAppsEnvironmentUnderTheIntegrationAndThePanesOwnVariables() throws {
-        try XCTSkipIf(TerminalKitResources.ghosttyResourcesPath == nil, "ghostty resources are not staged")
-        let config = TerminalSurfaceConfig(
-            command: "/bin/zsh", args: ["-l", "-i"], workingDirectory: URL(fileURLWithPath: "/tmp/work"),
-            environment: ["ZEN_PANE": "7", "PATH": "/opt/bin"])
-        let request = try XCTUnwrap(
-            TerminalServer.request(for: config, labels: ["zen.tab": "3"], inherited: inherited))
-        let launch = ShellIntegrationLaunch(argv: ["/bin/zsh", "-l", "-i"], inherited: inherited)
+    private let config = TerminalSurfaceConfig(
+        command: "/bin/zsh", args: ["-l", "-i"], workingDirectory: URL(fileURLWithPath: "/tmp/work"),
+        environment: ["ZEN_PANE": "7"])
+    private let remote = MachineFacts(
+        home: "/home/deploy", shell: ["/usr/bin/zsh"], integration: "/home/deploy/.local/share/zenterm-server")
 
-        XCTAssertEqual(request.argv, launch.argv)
-        XCTAssertEqual(request.cwd, "/tmp/work")
-        XCTAssertEqual(request.labels, ["zen.tab": "3"])
-        XCTAssertEqual(request.environment["HOME"], "/Users/nobody")
-        XCTAssertEqual(request.environment["PATH"], "/opt/bin")
-        XCTAssertEqual(request.environment["ZEN_PANE"], "7")
-        XCTAssertEqual(request.environment["ZDOTDIR"], launch.environment["ZDOTDIR"])
-        XCTAssertEqual(request.environment["GHOSTTY_ZSH_ZDOTDIR"], "/Users/nobody/zsh")
-        XCTAssertEqual(request.environment["TERM"], "xterm-ghostty")
+    private func request(on machine: MachineFacts, thisMac: [String: String]?) -> TerminalRunRequest {
+        TerminalServer.request(
+            running: "/bin/zsh", for: config, labels: ["zen.tab": "3"], on: machine, thisMac: thisMac)
     }
 
-    func test_aConfigWithNoCommandMakesNoRequest() {
-        XCTAssertNil(TerminalServer.request(for: TerminalSurfaceConfig(), labels: [:], inherited: inherited))
+    func test_aRunOnAnotherMachineSendsNoVariableFromTheAppsEnvironment() {
+        let request = request(on: remote, thisMac: nil)
+        let integration = ShellIntegrationLaunch(argv: ["/bin/zsh", "-l", "-i"], on: remote, thisMac: nil)
+
+        XCTAssertEqual(Set(request.environment.keys), Set(integration.environment.keys).union(["ZEN_PANE"]))
+        for key in ["PATH", "HOME", "TMPDIR", "USER", "SHELL", "GHOSTTY_BIN_DIR"] {
+            XCTAssertNil(request.environment[key], key)
+        }
+        XCTAssertEqual(request.environment["ZEN_PANE"], "7")
+        XCTAssertEqual(request.environment["ZDOTDIR"], "/home/deploy/.local/share/zenterm-server/shell-integration/zsh")
+        XCTAssertEqual(request.environment["GHOSTTY_RESOURCES_DIR"], "/home/deploy/.local/share/zenterm-server")
+        XCTAssertEqual(request.argv, ["/bin/zsh", "-l", "-i"])
+        XCTAssertEqual(request.cwd, "/tmp/work")
+        XCTAssertEqual(request.labels, ["zen.tab": "3"])
+    }
+
+    func test_aRunOnThisMacSendsTheAppsPathAndNothingElseOfTheApps() throws {
+        let bin = try XCTUnwrap(ShellIntegrationLaunch.executableDirectory)
+        let resources = try XCTUnwrap(TerminalKitResources.ghosttyResourcesPath, "ghostty resources are not staged")
+        let app = [
+            "PATH": "/app/bin:/usr/bin", "HOME": "/Users/nobody", "TMPDIR": "/var/tmp/app", "LANG": "C",
+            "ZDOTDIR": "/Users/nobody/zsh",
+        ]
+        let request = request(on: MachineFacts(home: "/Users/nobody", shell: nil, integration: resources), thisMac: app)
+
+        for key in ["HOME", "TMPDIR", "LANG"] {
+            XCTAssertNil(request.environment[key], key)
+        }
+        XCTAssertEqual(request.environment["PATH"], "/app/bin:/usr/bin:" + bin)
+        XCTAssertEqual(request.environment["GHOSTTY_BIN_DIR"], bin)
+        XCTAssertEqual(request.environment["ZDOTDIR"], resources + "/shell-integration/zsh")
+        XCTAssertEqual(request.environment["GHOSTTY_ZSH_ZDOTDIR"], "/Users/nobody/zsh", "zsh gets its own ZDOTDIR back")
+        XCTAssertEqual(request.environment["ZEN_PANE"], "7")
+    }
+
+    func test_thePanesOwnVariablesGoOverTheIntegrations() {
+        var config = config
+        config.environment = ["TERM": "xterm-256color"]
+        let request = TerminalServer.request(running: "/bin/zsh", for: config, labels: [:], on: remote, thisMac: nil)
+
+        XCTAssertEqual(request.environment["TERM"], "xterm-256color")
+    }
+
+    func test_thisMacFallsBackToTheAppsOwnIntegrationWhenItsServerReportsNone() {
+        let reported = ServerMachineFacts(home: "/Users/nobody", shell: ["/bin/zsh", "-l"], integration: nil)
+
+        let machine = MachineFacts.thisMac(reported: reported)
+
+        XCTAssertEqual(machine.home, "/Users/nobody")
+        XCTAssertEqual(machine.integration, TerminalKitResources.ghosttyResourcesPath)
+        let fromApp = MachineFacts.thisMac(
+            reported: ServerMachineFacts(home: nil, shell: nil, integration: "/a/ghostty"))
+        XCTAssertEqual(fromApp.integration, "/a/ghostty")
+        XCTAssertEqual(fromApp.home, NSHomeDirectory())
     }
 }

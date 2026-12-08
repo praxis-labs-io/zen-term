@@ -40,6 +40,7 @@ public final class ServerConnection: @unchecked Sendable {
     private var hasRestartedCore = false
     private var hasConnected = false
     private var core: String?
+    private var machineFacts: ServerMachineFacts?
     private let machinePoll: MachinePoll
     private let callTimer: CallTimer
 
@@ -73,6 +74,11 @@ public final class ServerConnection: @unchecked Sendable {
     /// machine. Nil before the first connect.
     public var coreID: String? {
         lock.withLock { core }
+    }
+
+    /// This machine's facts from the server's last hello. Nil before the first connect.
+    public var facts: ServerMachineFacts? {
+        lock.withLock { machineFacts }
     }
 
     /// Says hello, starting the session's server if none runs and restarting one that is not `endpoint.executable`'s
@@ -488,21 +494,21 @@ public final class ServerConnection: @unchecked Sendable {
         guard started else { throw ServerError.closed }
         let began = Date()
         let session = endpoint.session ?? "default"
-        let reached: (line: String, core: String?, pollsMachines: Bool)
+        let reached: Reached
         do {
             reached = try await withCheckedThrowingContinuation {
-                (continuation: CheckedContinuation<(line: String, core: String?, pollsMachines: Bool), Error>) in
+                (continuation: CheckedContinuation<Reached, Error>) in
                 opens.async {
                     do {
                         let hello = try link.open(generation: generation)
                         let version = hello["version"] as? String ?? "unknown"
                         let elapsed = Int(Date().timeIntervalSince(began) * 1000)
                         continuation.resume(
-                            returning: (
-                                "server session \(session) reached, version \(version), in \(elapsed) ms",
-                                (hello["core"] as? [String: Any])?["id"] as? String,
-                                MachinePoll.isNeeded(hello: hello)
-                            ))
+                            returning: Reached(
+                                line: "server session \(session) reached, version \(version), in \(elapsed) ms",
+                                core: (hello["core"] as? [String: Any])?["id"] as? String,
+                                facts: ServerMachineFacts(json: hello),
+                                pollsMachines: MachinePoll.isNeeded(hello: hello)))
                     } catch {
                         continuation.resume(throwing: error)
                     }
@@ -517,14 +523,19 @@ public final class ServerConnection: @unchecked Sendable {
             throw closed ? ServerError.closed : error
         }
         lock.withLock { openings[ObjectIdentifier(link)] = nil }
-        return Opened(link: link, reached: reached.line, core: reached.core, pollsMachines: reached.pollsMachines)
+        return Opened(link: link, reached: reached)
+    }
+
+    private struct Reached {
+        let line: String
+        let core: String?
+        let facts: ServerMachineFacts
+        let pollsMachines: Bool
     }
 
     private struct Opened {
         let link: ServerLink
-        let reached: String
-        let core: String?
-        let pollsMachines: Bool
+        let reached: Reached
     }
 
     private func install(_ opened: Opened) throws -> ServerLink {
@@ -533,7 +544,8 @@ public final class ServerConnection: @unchecked Sendable {
             guard !isClosed else { throw ServerError.closed }
             if let existing = self.link { return existing }
             self.link = link
-            core = opened.core
+            core = opened.reached.core
+            machineFacts = opened.reached.facts
             hasConnected = true
             return nil
         }
@@ -541,13 +553,13 @@ public final class ServerConnection: @unchecked Sendable {
             link.close()
             return current
         }
-        Log.info(opened.reached, category: .server)
+        Log.info(opened.reached.line, category: .server)
         Thread.detachNewThread { [weak self] in
             link.readFrames { frame in self?.receive(frame, on: link) }
             self?.linkEnded(link)
         }
         Task { [weak self] in await self?.watch(on: link) }
-        if opened.pollsMachines {
+        if opened.reached.pollsMachines {
             Task { [machinePoll] in
                 await machinePoll.run { [weak self] in await self?.pollMachines(on: link) == true }
             }
