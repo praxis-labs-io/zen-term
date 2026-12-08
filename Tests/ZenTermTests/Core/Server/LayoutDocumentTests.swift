@@ -13,38 +13,32 @@ final class LayoutDocumentTests: XCTestCase {
             b: .split(axis: .horizontal, ratio: 0.5, a: .leaf(terminal("/repo/a")), b: .leaf(terminal("/repo/b", "t3")))
         )
         let tab = LayoutDocument.Tab(
-            name: "Build", panes: split,
+            key: UUID(), name: "Build", panes: split,
             drawers: LayoutDocument.Drawers(bottom: terminal("/repo", "t4"), right: nil),
             floats: [
                 LayoutDocument.Float(
                     pane: LayoutDocument.Terminal(
-                        cwd: "/repo", terminal: "t5", pane: 7,
+                        cwd: "/repo", terminal: "t5",
                         record: PaneRecord(name: "tests", parent: 3, outlivesParent: true)))
             ])
         let worktree = LayoutDocument.Workspace(
-            key: UUID(), folder: "/repo-wt", host: nil, configured: true, name: "Repo", pinnedName: nil,
+            key: UUID(), folder: "/repo-wt", configured: true, name: "Repo", pinnedName: nil,
             worktree: LayoutDocument.Worktree(parentTitle: "Repo", parentFolder: "/repo", name: "wt"),
             tabs: [
                 tab,
                 LayoutDocument.Tab(
-                    name: nil, panes: .leaf(terminal("/repo-wt")), drawers: .init(bottom: nil, right: nil), floats: []),
+                    key: UUID(), name: nil, panes: .leaf(terminal("/repo-wt")), drawers: .init(bottom: nil, right: nil),
+                    floats: []),
             ])
         let unconfigured = LayoutDocument.Workspace(
-            key: UUID(), folder: "/Users/me", host: nil, configured: false, name: nil, pinnedName: "Scratch",
+            key: UUID(), folder: "/Users/me", configured: false, name: nil, pinnedName: "Scratch",
             worktree: nil,
             tabs: [
                 LayoutDocument.Tab(
-                    name: nil, panes: .leaf(terminal("/tmp")), drawers: .init(bottom: nil, right: nil), floats: [])
+                    key: UUID(), name: nil, panes: .leaf(terminal("/tmp")), drawers: .init(bottom: nil, right: nil),
+                    floats: [])
             ])
-        let host = LayoutDocument.Workspace(
-            key: UUID(), folder: "/Users/me", host: "box", configured: false, name: nil, pinnedName: nil,
-            worktree: nil,
-            tabs: [
-                LayoutDocument.Tab(
-                    name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: nil, terminal: nil)),
-                    drawers: .init(bottom: nil, right: nil), floats: [])
-            ])
-        return LayoutDocument(workspaces: [worktree, unconfigured, host])
+        return LayoutDocument(workspaces: [worktree, unconfigured])
     }
 
     private func json(_ text: String) -> Data { Data(text.utf8) }
@@ -55,7 +49,7 @@ final class LayoutDocumentTests: XCTestCase {
         let decoded = try LayoutDocument.decode(original.encoded())
 
         XCTAssertEqual(decoded, original)
-        XCTAssertEqual(LayoutDocument.read(try original.encoded()), original)
+        XCTAssertEqual(LayoutDocument.read(try original.encoded()), .document(original))
     }
 
     func test_aPaneTreeEncodesAsLeafAndSplitObjects() throws {
@@ -73,18 +67,70 @@ final class LayoutDocumentTests: XCTestCase {
         XCTAssertEqual(a["terminal"] as? String, "t1")
     }
 
-    func test_anotherSchemaDecodesToNothing() throws {
-        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: document().encoded()) as? [String: Any])
-        object["schema"] = 2
-        let newer = try JSONSerialization.data(withJSONObject: object)
+    func test_aNewerSchemaReadsAsNewer_andAMissingOrOlderOneAsUnreadable() throws {
+        func withSchema(_ schema: Int) throws -> Data {
+            var object = try XCTUnwrap(JSONSerialization.jsonObject(with: document().encoded()) as? [String: Any])
+            object["schema"] = schema
+            return try JSONSerialization.data(withJSONObject: object)
+        }
+        let newer = try withSchema(LayoutDocument.currentSchema + 1)
 
         XCTAssertThrowsError(try LayoutDocument.decode(newer)) {
-            XCTAssertEqual($0 as? LayoutDocument.Unreadable, .schema(2))
+            XCTAssertEqual($0 as? LayoutDocument.Unreadable, .newer(LayoutDocument.currentSchema + 1))
         }
+        XCTAssertEqual(LayoutDocument.read(newer), .newer(schema: LayoutDocument.currentSchema + 1))
         XCTAssertThrowsError(try LayoutDocument.decode(json(#"{"workspaces":[]}"#))) {
             XCTAssertEqual($0 as? LayoutDocument.Unreadable, .schema(nil))
         }
-        XCTAssertNil(LayoutDocument.read(newer))
+        XCTAssertEqual(LayoutDocument.read(try withSchema(0)), .unreadable)
+    }
+
+    func test_aPanesTokenIsNeverStored() throws {
+        var terminal = terminal("/a", "t1")
+        terminal.pane = 7
+
+        let object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(terminal)) as? [String: Any])
+
+        XCTAssertEqual(Set(object.keys), ["cwd", "terminal"])
+    }
+
+    func test_aSchemaOneDocumentMigrates_droppingHostWorkspaces_andKeyingEveryTab() throws {
+        let local = UUID()
+        let keyed = UUID()
+        let schemaOne = json(
+            """
+            {"schema":1,"core":"c1","workspaces":[
+              {"key":"\(UUID().uuidString)","folder":"/Users/me","host":"box","configured":false,
+               "tabs":[{"panes":{"leaf":{"cwd":"/"}},"drawers":{},"floats":[]}]},
+              {"key":"\(local.uuidString)","folder":"/repo","configured":true,"name":"Repo",
+               "tabs":[
+                 {"key":"\(keyed.uuidString)","name":"Build","panes":{"split":{"axis":"vertical","ratio":0.4,
+                   "a":{"leaf":{"cwd":"/repo","terminal":"t1","pane":4,"record":{"name":"tests","parent":3,
+                     "outlivesParent":false}}},
+                   "b":{"leaf":{"cwd":"/repo/b","terminal":"t2","pane":5}}}},
+                  "drawers":{"bottom":{"cwd":"/repo","terminal":"t3","pane":6}},"floats":[]},
+                 {"panes":{"leaf":{"cwd":"/repo","terminal":"t4"}},"drawers":{},"floats":[]}]}]}
+            """)
+
+        let migrated = try LayoutDocument.decode(schemaOne)
+
+        XCTAssertEqual(migrated.schema, LayoutDocument.currentSchema)
+        XCTAssertEqual(migrated.core, "c1")
+        XCTAssertEqual(migrated.workspaces.map(\.key), [local], "an SSH host workspace survived")
+        let tabs = try XCTUnwrap(migrated.workspaces.first?.tabs)
+        guard tabs.count == 2 else { return XCTFail("the migrated workspace has \(tabs.count) tabs") }
+        XCTAssertEqual(tabs.first?.key, keyed, "a tab lost the key it had")
+        XCTAssertEqual(tabs.map(\.name), ["Build", nil])
+        XCTAssertNotEqual(tabs[1].key, keyed)
+        XCTAssertEqual(
+            tabs[0].terminals,
+            [
+                LayoutDocument.Terminal(cwd: "/repo", terminal: "t1", record: PaneRecord(name: "tests", parent: 3)),
+                LayoutDocument.Terminal(cwd: "/repo/b", terminal: "t2"),
+                LayoutDocument.Terminal(cwd: "/repo", terminal: "t3"),
+            ])
+        XCTAssertEqual(try LayoutDocument.decode(migrated.encoded()), migrated, "the migration is not stable")
     }
 
     func test_aDamagedDocumentDecodesToNothing() throws {
@@ -101,32 +147,34 @@ final class LayoutDocumentTests: XCTestCase {
                     return XCTFail("\(String(decoding: data, as: UTF8.self)) threw \($0)")
                 }
             }
-            XCTAssertNil(LayoutDocument.read(data))
+            XCTAssertEqual(LayoutDocument.read(data), .unreadable)
         }
     }
 
     func test_aWorkspaceWithNoTabsIsDamaged() throws {
         let empty = LayoutDocument.Workspace(
-            key: UUID(), folder: "/a", host: nil, configured: false, name: nil, pinnedName: nil, worktree: nil,
+            key: UUID(), folder: "/a", configured: false, name: nil, pinnedName: nil, worktree: nil,
             tabs: [])
 
-        XCTAssertNil(LayoutDocument.read(try LayoutDocument(workspaces: [empty]).encoded()))
+        XCTAssertEqual(LayoutDocument.read(try LayoutDocument(workspaces: [empty]).encoded()), .unreadable)
     }
 
     func test_aSplitRatioOutsideTheRangeIsDamaged() throws {
         let tab = LayoutDocument.Tab(
-            name: nil, panes: .split(axis: .vertical, ratio: 1.5, a: .leaf(terminal("/a")), b: .leaf(terminal("/b"))),
+            key: UUID(), name: nil,
+            panes: .split(axis: .vertical, ratio: 1.5, a: .leaf(terminal("/a")), b: .leaf(terminal("/b"))),
             drawers: .init(bottom: nil, right: nil), floats: [])
         let workspace = LayoutDocument.Workspace(
-            key: UUID(), folder: "/a", host: nil, configured: false, name: nil, pinnedName: nil, worktree: nil,
+            key: UUID(), folder: "/a", configured: false, name: nil, pinnedName: nil, worktree: nil,
             tabs: [tab])
 
-        XCTAssertNil(LayoutDocument.read(try LayoutDocument(workspaces: [workspace]).encoded()))
+        XCTAssertEqual(LayoutDocument.read(try LayoutDocument(workspaces: [workspace]).encoded()), .unreadable)
     }
 
     func test_twoWorkspacesSharingAKeyAreDamaged() throws {
         let workspace = document().workspaces[0]
 
-        XCTAssertNil(LayoutDocument.read(try LayoutDocument(workspaces: [workspace, workspace]).encoded()))
+        XCTAssertEqual(
+            LayoutDocument.read(try LayoutDocument(workspaces: [workspace, workspace]).encoded()), .unreadable)
     }
 }

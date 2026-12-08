@@ -313,7 +313,7 @@ final class WindowController: NSObject, KeyTarget {
     var onLayoutChanged: (() -> Void)?
 
     func layout(address: (TerminalSurface) -> String?) -> [LayoutDocument.Workspace] {
-        workspaces.filter { !$0.tabIDs.isEmpty }.map { $0.layout(address: address) }
+        workspaces.filter(\.isRecordedInLayout).map { $0.layout(address: address) }
     }
 
     var revealWorkspaceElsewhere: ((Int, WorkspaceID) -> Bool)?
@@ -3308,20 +3308,18 @@ final class WindowController: NSObject, KeyTarget {
             seat: groupSeat(config: restored.config, origin: restored.origin, folder: restored.folder), key: layout.key)
         workspace.pinnedName = layout.pinnedName
         workspaces.append(workspace)
-        let views = restored.view?.tabs ?? []
         for (index, id) in tabs.enumerated() {
             if index > 0 { workspace.append(id) }
-            let view = index < views.count ? views[index] : nil
             let tab = layout.tabs[index].mapTerminals(reattaching)
             let c = makeController(
-                cwd: restored.folder, key: tab.key ?? UUID(), in: workspace, config: restored.config,
-                tab: tab.recipe?.tab, restoring: tab.panes, focusedPane: view?.focusedPane ?? 0,
+                cwd: restored.folder, key: tab.key, in: workspace, config: restored.config,
+                tab: tab.recipe?.tab, restoring: tab.panes, focusedPane: restored.focusedPane(of: tab),
                 mainPane: tab.recipe?.mainPane)
             c.pinnedTitle = tab.name
             workspace.setController(c, for: id)
             wire(c, id: id)
             c.start()
-            c.restoreDrawers(tab.drawers, view: view)
+            c.restoreDrawers(tab.drawers, view: restored.view(of: tab))
             for float in tab.floats {
                 _ = c.openFloatPane(
                     running: nil, cwd: float.pane.cwd.map { URL(fileURLWithPath: $0) }, in: floatArea.frame.size,
@@ -3333,18 +3331,17 @@ final class WindowController: NSObject, KeyTarget {
             }
             layOutUnmounted(c)
         }
-        workspace.select(tabs[min(max(restored.view?.activeTab ?? 0, 0), tabs.count - 1)])
+        workspace.select(tabs[restored.activeTab])
         return workspace
     }
 
-    func layoutView() -> LayoutViewMemory.Window {
+    func layoutView(address: (TerminalSurface) -> String?) -> LayoutViewMemory.Window {
         LayoutViewMemory.Window(
             frame: preFillFrame ?? window.frame, sidebarDocked: sidebar.isDocked, activeWorkspace: activeWorkspace?.key,
-            workspaces: workspaces.filter { !$0.tabIDs.isEmpty }.map { workspace in
+            workspaces: workspaces.filter(\.isRecordedInLayout).map { workspace in
                 LayoutViewMemory.Workspace(
-                    key: workspace.key,
-                    activeTab: workspace.activeID.flatMap { workspace.tabIDs.firstIndex(of: $0) } ?? 0,
-                    tabs: workspace.tabIDs.compactMap { workspace.controller($0)?.layoutView })
+                    key: workspace.key, activeTab: workspace.activeID.flatMap { workspace.controller($0)?.key },
+                    tabs: workspace.tabIDs.compactMap { workspace.controller($0)?.layoutView(address: address) })
             })
     }
 
