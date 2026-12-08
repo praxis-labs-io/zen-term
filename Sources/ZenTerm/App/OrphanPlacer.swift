@@ -7,6 +7,8 @@ import TerminalKit
 final class OrphanPlacer {
     private let server: () -> TerminalServer?
     private let adopters: () -> [any OrphanAdopter]
+    // Another instance's panes run in this session too, so then only a terminal labeled with this app's tab is taken.
+    private let isOnlyInstance: () -> Bool
     private let mayPlaceAppeared: () -> Bool
     private var isListing = false
     private var listsAgain = false
@@ -15,17 +17,19 @@ final class OrphanPlacer {
 
     init(
         server: @escaping () -> TerminalServer?, adopters: @escaping () -> [any OrphanAdopter],
-        mayPlaceAppeared: @escaping () -> Bool
+        isOnlyInstance: @escaping () -> Bool, mayPlaceAppeared: @escaping () -> Bool
     ) {
         self.server = server
         self.adopters = adopters
+        self.isOnlyInstance = isOnlyInstance
         self.mayPlaceAppeared = mayPlaceAppeared
     }
 
     // A pane opened while the load ran late holds its token already, and the listing finds its terminal too.
     func place(_ restore: LayoutRestore) {
-        placeOrphans(restore.orphans)
-        adoptScratch(restore.scratchByTab, endingStray: restore.strayScratch)
+        let isOnlyInstance = isOnlyInstance()
+        placeOrphans(restore.orphans, intoItsTabOnly: !isOnlyInstance)
+        adoptScratch(restore.scratchByTab, endingStray: restore.strayScratch, endsUnclaimed: isOnlyInstance)
         let server = server()
         for address in restore.closedWithTab where server?.isShowing(address) == false {
             Log.info("ending terminal \(address), whose tab closed with its last pane", category: .workspace)
@@ -35,7 +39,7 @@ final class OrphanPlacer {
 
     // The server's events say when to look and its list says what runs, so a missed or repeated event costs nothing.
     func placeAppeared() {
-        guard let server = server(), mayPlaceAppeared() else { return }
+        guard let server = server(), mayPlace() else { return }
         guard !isListing else {
             listsAgain = true
             return
@@ -52,12 +56,14 @@ final class OrphanPlacer {
             }
             guard let self else { return }
             self.isListing = false
-            if self.mayPlaceAppeared() { self.placeOrphans(orphans) }
+            if self.mayPlace() { self.placeOrphans(orphans) }
             guard self.listsAgain else { return }
             self.listsAgain = false
             self.placeAppeared()
         }
     }
+
+    private func mayPlace() -> Bool { isOnlyInstance() && mayPlaceAppeared() }
 
     @concurrent
     private static func orphans(among live: [LiveTerminal], configuredFolders folders: [UUID: URL]) async
@@ -66,16 +72,16 @@ final class OrphanPlacer {
         LayoutRestore.orphans(among: live, configuredFolders: folders)
     }
 
-    private func placeOrphans(_ found: [LayoutRestore.Orphan]) {
+    private func placeOrphans(_ found: [LayoutRestore.Orphan], intoItsTabOnly: Bool = false) {
         let orphans = found.filter(isUnshown)
         guard !orphans.isEmpty else { return }
         Log.info("placing \(orphans.count) running terminals no pane shows", category: .workspace)
         for orphan in orphans {
             let adopters = adopters()
             let recovered = adopters.first { $0.holdsRecoveredWorkspace } ?? adopters.first
+            if adopters.contains(where: { $0.adopt(orphan, into: .itsTab) }) || intoItsTabOnly { continue }
             let placed =
-                adopters.contains { $0.adopt(orphan, into: .itsTab) }
-                || adopters.contains { $0.adopt(orphan, into: .itsWorkspace) }
+                adopters.contains { $0.adopt(orphan, into: .itsWorkspace) }
                 || (orphan.terminal.pane == nil
                     ? recovered?.adopt(orphan, into: .recoveredWorkspace) == true
                     : adopters.first?.adopt(orphan, into: .activeWorkspace) == true)
@@ -93,11 +99,12 @@ final class OrphanPlacer {
     }
 
     // Runs after the orphans, since an orphan can open the tab a Scratch belongs to.
-    private func adoptScratch(_ scratch: [UUID: String], endingStray stray: [String]) {
+    private func adoptScratch(_ scratch: [UUID: String], endingStray stray: [String], endsUnclaimed: Bool) {
         var ending = stray
         for (tab, address) in scratch where !adopters().contains(where: { $0.adoptScratch(address, forTab: tab) }) {
             ending.append(address)
         }
+        guard endsUnclaimed else { return }
         let server = server()
         for address in ending where server?.isShowing(address) == false {
             Log.info("ending scratch terminal \(address), which no tab takes after a relaunch", category: .workspace)
