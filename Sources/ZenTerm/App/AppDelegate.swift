@@ -40,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.serverAgents.update(server.programStatuses)
                 self.menuBar?.refresh()
             }
+            MachineCommand.useRemoteTransport(terminalServer.map(MachineCommand.remoteTransport(through:)))
         }
     }
     private var flavorInstances: FlavorInstances?
@@ -120,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Log.fileSink = .standard(flavor: SocketFlavor.current)
 
         worktreeRemovals.onChanged = { [weak self] change in
-            if case .removed(let path) = change { GitRepoStatus.forgetWorktree(at: path) }
+            if case .removed(let path) = change { GitRepoStatus.forgetWorktree(at: path, on: .thisMac) }
             for window in self?.windows ?? [] { window.worktreeRemovalsChanged(change) }
         }
 
@@ -133,7 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         flavorInstances = FlavorInstances.forCurrentFlavor()
         MotionConfig.apply(GeneralConfig.current.reduceMotion)
         hostProbe.start(hosts: GeneralConfig.current.sshHostAliases)
-        ConfigLoader.loadWorkspaces { GitRepoStatus.refreshWorktrees($0.map(\.path)) { _, _ in } }
+        ConfigLoader.loadWorkspaces { GitRepoStatus.refreshWorktrees($0.map(\.path), on: .thisMac) { _, _ in } }
         SSHSocketSweep.start()
         WorktreeServerSessions.sweepAtLaunch(recording: ServerIdentity.session(flavor: SocketFlavor.current))
 

@@ -92,7 +92,7 @@ final class SettingsWorkspacesSection: SettingsSection {
                 row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
                 fillSlide?.adopt(row)
             }
-            GitRepoStatus.refresh(workspaces.map(\.path)) { [weak self] in
+            GitRepoStatus.refresh(workspaces.map(\.path), on: .thisMac) { [weak self] in
                 for row in self?.rows ?? [] { row.applyGitStatus() }
             }
         }
@@ -178,6 +178,6 @@ final class WorkspaceRow: SettingsFocusRow {
     }
 
     func applyGitStatus() {
-        gitBadge.isHidden = GitRepoStatus.known(workspace.path) != true
+        gitBadge.isHidden = GitRepoStatus.known(workspace.path, on: .thisMac) != true
     }
 }

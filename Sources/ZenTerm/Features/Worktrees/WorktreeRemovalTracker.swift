@@ -33,7 +33,7 @@ final class WorktreeRemovalTracker {
         begin(worktree.path)
         onChanged?(.began(worktree.path))
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = Result { try WorktreeStore.remove(worktree, in: parent) }
+            let result = Result { try WorktreeStore.remove(worktree, in: parent, on: .thisMac) }
             DispatchQueue.main.async {
                 self.finish(worktree.path)
                 switch result {

@@ -5,7 +5,7 @@ import ServerKit
 /// The app's one connection to zen-server, and the surfaces that show its terminals. Main thread only.
 @MainActor
 public final class TerminalServer {
-    private let connection: ServerConnection
+    let connection: ServerConnection
     private var links: [ObjectIdentifier: ServerTerminalLink] = [:]
     private var isDetaching = false
     private var foregrounds: [String: TerminalForeground] = [:]

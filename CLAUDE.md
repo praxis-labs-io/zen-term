@@ -174,7 +174,7 @@ README, and release notes (curated for the person downloading, not a git log).
 - Confirmations state the consequence.
 - **Casing follows the macOS split.** Title Case: buttons, window, modal and toast
   titles, section headings, menu, dropdown and segment items, palette commands, hint
-  labels. Sentence case: messages, field captions, tooltips, placeholders, empty states.
+  labels, state words (Not Connected, Needs Login). Sentence case: messages, field captions, tooltips, placeholders, empty states.
   A name keeps its own casing (zen, Keep Awake).
 - **Cancel backs out of a choice** (forms, confirms, pickers). **Dismiss clears
   something informational** (toasts). A button that names its action says the action.

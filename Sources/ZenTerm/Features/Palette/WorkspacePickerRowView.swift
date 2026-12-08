@@ -128,8 +128,8 @@ final class WorkspacePickerRowView: SelectableRowView {
         let status =
             running?.removedWorktreeName.map { GitStatus(removed: $0) }
             ?? GitStatus(
-                head: worktree.map(\.name) ?? GitRepoStatus.branch(statusPath),
-                churn: GitRepoStatus.churn(statusPath) ?? GitChurn())
+                head: worktree.map(\.name) ?? GitRepoStatus.branch(statusPath, on: .thisMac),
+                churn: GitRepoStatus.churn(statusPath, on: .thisMac) ?? GitChurn())
         guard status != shownStatus else { return }
         shownStatus = status
         statusRendersForTesting += 1

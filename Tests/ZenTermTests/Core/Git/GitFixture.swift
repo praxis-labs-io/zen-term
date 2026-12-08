@@ -85,9 +85,13 @@ enum GitFixture {
         try run(["config", "core.fsmonitor", hang.path], in: repo)
     }
 
+    // Fixture setup is real git even under a test's stand-in runner, so it goes around MachineCommand.
     @discardableResult
     static func run(_ args: [String], in dir: URL) throws -> String {
-        try GitCommand.run(args, in: dir).get()
+        let output = try Subprocess.run(URL(fileURLWithPath: "/usr/bin/env"), ["git"] + args, in: dir, timeout: 30)
+            .get()
+        guard output.status == 0 else { throw GitCommand.Failure(status: output.status, stderr: output.stderr) }
+        return output.stdout
     }
 
     static func write(_ contents: String, to url: URL) throws {

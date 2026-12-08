@@ -97,7 +97,7 @@ final class GitChurnTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: repo) }
 
         func git(_ args: [String]) throws {
-            if case .failure(let error) = GitCommand.run(args, in: repo) { throw error }
+            if case .failure(let error) = GitCommand.run(args, in: repo, on: .thisMac) { throw error }
         }
         try git(["init", "-q"])
         try git(["config", "user.email", "test@example.com"])
@@ -112,7 +112,7 @@ final class GitChurnTests: XCTestCase {
         try Data("loose\n".utf8).write(to: repo.appendingPathComponent("untracked.txt"))
 
         let output = try XCTUnwrap(
-            try? GitCommand.run(["status", "--porcelain=v2", "--branch"], in: repo).get())
+            try? GitCommand.run(["status", "--porcelain=v2", "--branch"], in: repo, on: .thisMac).get())
         let churn = GitChurn.parse(output)
 
         XCTAssertEqual(churn.staged, 1, "staged.txt")

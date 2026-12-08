@@ -143,9 +143,10 @@ final class SettingsWorkspacesSectionTests: WindowTestCase {
     func test_gitRepoWorkspace_showsGitBadge_plainDoesNot() throws {
         let repo = tempRoot.appendingPathComponent("repo", isDirectory: true)
         let plain = tempRoot.appendingPathComponent("plain", isDirectory: true)
-        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: plain, withIntermediateDirectories: true)
-        try Data().write(to: repo.appendingPathComponent(".git"))
+        git.repo(at: repo)
+        for folder in [repo, plain] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
         try seed("[Repo]\npath = \(repo.path)\n\n[Plain]\npath = \(plain.path)\n")
         let detail = mount(SettingsWorkspacesSection())
 
@@ -154,7 +155,7 @@ final class SettingsWorkspacesSectionTests: WindowTestCase {
             return descendants(of: row).compactMap { $0 as? NSImageView }.first
         }
         waitUntil(badge(inRowTitled: "Repo")?.isHidden == false, "the repo's git badge to land")
-        waitUntil(GitRepoStatus.known(plain) != nil, "the plain folder to be answered too")
+        waitUntil(GitRepoStatus.known(plain, on: .thisMac) != nil, "the plain folder to be answered too")
 
         XCTAssertNotNil(
             badge(inRowTitled: "Repo")?.image, "the badge renders the bundled git logo, not an empty view")

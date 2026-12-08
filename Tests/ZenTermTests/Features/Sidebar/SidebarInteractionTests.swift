@@ -1030,8 +1030,23 @@ final class SidebarInteractionTests: WindowTestCase {
         XCTAssertTrue(controller.isModalOverlayOpen, "the card it was pressed over stays open")
     }
 
+    // A folder whose HEAD file is real, so the sidebar sees it move, while git answers from the stand-in.
+    private func fakeRepo(_ name: String) throws -> URL {
+        let repo = root.appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: repo.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        try GitFixture.write("ref: refs/heads/main\n", to: repo.appendingPathComponent(".git/HEAD"))
+        git.repo(at: repo)
+        return repo
+    }
+
+    private func switchBranch(of repo: URL, to branch: String) throws {
+        git.repo(at: repo, branch: branch)
+        try GitFixture.write("ref: refs/heads/\(branch)\n", to: repo.appendingPathComponent(".git/HEAD"))
+    }
+
     func test_row_showsItsWorkspaceBranch() throws {
-        let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("repo", isDirectory: true))
+        let repo = try fakeRepo("repo")
         let controller = makeController()
         let id = controller.addWorkspaceForTesting(name: "repo", folder: repo)
         controller.activateWorkspaceForTesting(id)
@@ -1042,7 +1057,7 @@ final class SidebarInteractionTests: WindowTestCase {
     }
 
     func test_row_followsABranchSwitchedWhileTheWindowStaysKey() throws {
-        let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("repo", isDirectory: true))
+        let repo = try fakeRepo("repo")
         let controller = makeController()
         let id = controller.addWorkspaceForTesting(name: "repo", folder: repo)
         controller.activateWorkspaceForTesting(id)
@@ -1050,7 +1065,7 @@ final class SidebarInteractionTests: WindowTestCase {
             controller.sidebarForTesting.view.rowsForTesting.last?.detailForTesting == "main",
             "the first branch read to land")
 
-        try GitFixture.write("ref: refs/heads/other\n", to: repo.appendingPathComponent(".git/HEAD"))
+        try switchBranch(of: repo, to: "other")
         clock.advance(by: WindowController.titlePollInterval)
 
         waitUntil(
@@ -1059,7 +1074,7 @@ final class SidebarInteractionTests: WindowTestCase {
     }
 
     func test_branchRefresh_rendersNothingWhenNoBranchMoved() throws {
-        let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("repo", isDirectory: true))
+        let repo = try fakeRepo("repo")
         let controller = makeController()
         let sidebar = controller.sidebarForTesting
         let id = controller.addWorkspaceForTesting(name: "repo", folder: repo)
@@ -1075,8 +1090,8 @@ final class SidebarInteractionTests: WindowTestCase {
     }
 
     func test_branchRefresh_skipsOnlyAFolderStillInFlight() throws {
-        let stuck = try GitFixture.makeRepo(at: root.appendingPathComponent("stuck", isDirectory: true))
-        let live = try GitFixture.makeRepo(at: root.appendingPathComponent("live", isDirectory: true))
+        let stuck = try fakeRepo("stuck")
+        let live = try fakeRepo("live")
         let controller = makeController()
         let sidebar = controller.sidebarForTesting
         controller.activateWorkspaceForTesting(controller.addWorkspaceForTesting(name: "stuck", folder: stuck))
@@ -1088,8 +1103,8 @@ final class SidebarInteractionTests: WindowTestCase {
         waitUntil(sidebar.branchProbesInFlightForTesting.isEmpty, "every first probe to land")
 
         sidebar.holdBranchProbeForTesting(stuck)
-        try GitFixture.write("ref: refs/heads/other\n", to: stuck.appendingPathComponent(".git/HEAD"))
-        try GitFixture.write("ref: refs/heads/other\n", to: live.appendingPathComponent(".git/HEAD"))
+        try switchBranch(of: stuck, to: "other")
+        try switchBranch(of: live, to: "other")
         sidebar.refreshBranches()
 
         waitUntil(detail("live") == "other", "a hung folder must not stop the others refreshing")
@@ -1100,7 +1115,7 @@ final class SidebarInteractionTests: WindowTestCase {
     }
 
     func test_aWindowsFirstRow_showsTheBranchOfTheFolderItStartedIn() throws {
-        let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("repo", isDirectory: true))
+        let repo = try fakeRepo("repo")
         let controller = makeController(initialCWD: repo)
 
         waitUntil(

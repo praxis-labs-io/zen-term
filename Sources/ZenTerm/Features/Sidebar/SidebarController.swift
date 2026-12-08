@@ -536,7 +536,7 @@ final class SidebarController {
         let folders = Set(entries.compactMap(\.folder?.standardizedFileURL)).subtracting(branchProbesInFlight)
         branchProbesInFlight.formUnion(folders)
         for folder in folders {
-            GitRepoStatus.refresh([folder]) { [weak self] in self?.landBranchProbe(folder) }
+            GitRepoStatus.refresh([folder], on: .thisMac) { [weak self] in self?.landBranchProbe(folder) }
         }
     }
 
@@ -560,9 +560,8 @@ final class SidebarController {
         }
         guard let active = entries.first(where: \.isActive) else { return }
         if case .worktree(let origin) = active.kind {
-            lead.setWorkspaceName(
-                origin.parent.title,
-                worktree: active.pinnedName ?? active.folder.flatMap(GitRepoStatus.branch) ?? origin.name)
+            let branch = active.pinnedName ?? active.folder.flatMap { GitRepoStatus.branch($0, on: .thisMac) }
+            lead.setWorkspaceName(origin.parent.title, worktree: branch ?? origin.name)
         } else {
             lead.setWorkspaceName(active.name)
         }
@@ -577,10 +576,10 @@ final class SidebarController {
     }
 
     private static func rowItem(_ entry: Entry) -> SidebarRowItem {
-        let branch = entry.folder.flatMap(GitRepoStatus.branch)
+        let branch = entry.folder.flatMap { GitRepoStatus.branch($0, on: .thisMac) }
         switch entry.kind {
         case .workspace:
-            let isRepo = entry.folder.flatMap(GitRepoStatus.known) == true
+            let isRepo = entry.folder.flatMap { GitRepoStatus.known($0, on: .thisMac) } == true
             return SidebarRowItem(
                 id: entry.row, variant: .leading(.workspace), name: entry.name, detail: branch, number: entry.number,
                 isActive: entry.isActive, makesWorktrees: entry.isConfigured && isRepo)

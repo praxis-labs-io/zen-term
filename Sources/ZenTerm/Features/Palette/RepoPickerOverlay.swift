@@ -23,9 +23,10 @@ final class RepoPickerOverlay: PaletteOverlay {
     private var listings: [URL: WorktreeListing] = [:]
 
     /// Cancelled per picker, not queue-wide: another window's picker shares the queue.
-    private var churnRefreshes: [GitRepoStatus.RefreshToken] = []
+    private var refreshes: [GitRepoStatus.RefreshToken] = []
     private var churnProbed: Set<URL>
     private var worktreeRefresh: GitRepoStatus.RefreshToken?
+    private var windowCloseObserver: NSObjectProtocol?
     private var worktreeOwners: [URL: URL] = [:]
     private let configuredPaths: Set<URL>
     private var rows: [WorkspacePickerList.Row]
@@ -54,7 +55,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         self.removals = removals
         self.configuredPaths = Set(entries.map { $0.path.standardizedFileURL })
         self.churnProbed = []
-        for path in configuredPaths { listings[path] = GitRepoStatus.worktrees(path) }
+        for path in configuredPaths { listings[path] = GitRepoStatus.worktrees(path, on: .thisMac) }
         self.worktreeOwners = WorkspacePickerList.owners(among: entries, listings: listings)
         self.rows = WorkspacePickerList.list(
             WorkspacePickerList.groups(
@@ -75,7 +76,7 @@ final class RepoPickerOverlay: PaletteOverlay {
 
         let probes = configuredPaths.union((open + elsewhere).map { $0.folder.standardizedFileURL })
         churnProbed = probes.union(listings.values.flatMap { $0.worktrees.map(\.path.standardizedFileURL) })
-        GitRepoStatus.refresh(Array(probes)) { [weak self] in self?.rebuild() }
+        refreshes.append(GitRepoStatus.refresh(Array(probes), on: .thisMac) { [weak self] in self?.rebuild() })
         refreshChurn(Array(churnProbed))
         relistWorktrees()
         rebuild(animated: false)
@@ -85,21 +86,49 @@ final class RepoPickerOverlay: PaletteOverlay {
 
     func relistWorktrees() {
         worktreeRefresh?.cancel()
-        worktreeRefresh = GitRepoStatus.refreshWorktrees(entries.map(\.path)) {
+        worktreeRefresh = GitRepoStatus.refreshWorktrees(entries.map(\.path), on: .thisMac) {
             [weak self] path, listing in
             self?.setWorktrees(listing, for: path)
         }
     }
 
+    // Removal waits for the dismiss animation, so the probes stop when dismissal starts.
+    override func animateOut(completion: @escaping () -> Void) {
+        stopRefreshing()
+        super.animateOut(completion: completion)
+    }
+
+    // A closing window keeps its modal in place, so the picker stops on the close itself.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        windowCloseObserver.map(NotificationCenter.default.removeObserver)
+        windowCloseObserver = window.map {
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: $0, queue: .main) {
+                [weak self] _ in MainActor.assumeIsolated { self?.stopRefreshing() }
+            }
+        }
+    }
+
     isolated deinit {
-        for token in churnRefreshes { token.cancel() }
+        windowCloseObserver.map(NotificationCenter.default.removeObserver)
+        stopRefreshing()
+    }
+
+    private func stopRefreshing() {
+        for token in refreshes { token.cancel() }
         worktreeRefresh?.cancel()
     }
 
+    #if DEBUG
+        var isProbingForTesting: Bool {
+            !(refreshes + [worktreeRefresh].compactMap { $0 }).allSatisfy(\.isSettledForTesting)
+        }
+    #endif
+
     private func refreshChurn(_ paths: [URL]) {
         guard !paths.isEmpty else { return }
-        churnRefreshes.append(
-            GitRepoStatus.refreshChurn(paths) { [weak self] in self?.applyGitStatus() })
+        refreshes.append(
+            GitRepoStatus.refreshChurn(paths, on: .thisMac) { [weak self] in self?.applyGitStatus() })
     }
 
     private func applyGitStatus() {
@@ -417,7 +446,8 @@ final class RepoPickerOverlay: PaletteOverlay {
         case .host(let host): onActivateHost(host)
         case .worktree(let worktree, let parent):
             onChoose(
-                Self.workspace(for: worktree, parent: parent, repoRoot: GitRepoStatus.repoRoot(parent.path)),
+                Self.workspace(
+                    for: worktree, parent: parent, repoRoot: GitRepoStatus.repoRoot(parent.path, on: .thisMac)),
                 WorktreeOrigin(parent: parent, worktree: worktree))
         }
     }

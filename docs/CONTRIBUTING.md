@@ -199,8 +199,8 @@ config reference, the README, release notes.
 
 `bin/lint` rejects an em dash, a hype word and a confirmation that asks whether the person
 is sure, in a Swift string and in `docs/` and the README. The rules it cannot check: no
-adverbs. A confirmation states the consequence. Buttons, titles, headings, menu items and
-palette commands take Title Case; messages, field captions, tooltips and placeholders take
+adverbs. A confirmation states the consequence. Buttons, titles, headings, menu items,
+palette commands and state words take Title Case; messages, field captions, tooltips and placeholders take
 sentence case. Copy never hardcodes a rebindable shortcut: read it from the keymap.
 
 ## Docs describe today

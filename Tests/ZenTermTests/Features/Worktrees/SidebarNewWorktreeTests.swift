@@ -26,6 +26,7 @@ final class SidebarNewWorktreeTests: WindowTestCase {
             .resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
         repo = try GitFixture.makeRepo(at: tempRoot.appendingPathComponent("repo", isDirectory: true))
+        git.repo(at: repo)
         ConfigLoader.defaultRootOverrideForTesting = tempRoot
         WorktreeStore.rootOverrideForTesting = tempRoot.appendingPathComponent("worktrees", isDirectory: true)
         try "[Repo]\npath = \(repo.path)\n"
@@ -160,6 +161,7 @@ final class SidebarNewWorktreeTests: WindowTestCase {
     }
 
     func test_savingAPathEditFromASidebarCard_returnsToTheCard_forTheMovedWorkspace() throws {
+        useRealGit()
         let c = makeWindow()
         let moved = try GitFixture.makeRepo(at: tempRoot.appendingPathComponent("moved", isDirectory: true))
         let form = try editWorkspace(from: try openCardFromThePlus(in: c), in: c)
@@ -175,11 +177,12 @@ final class SidebarNewWorktreeTests: WindowTestCase {
         try button("Create Worktree", in: card).performClick(nil)
         waitUntil(
             rows(of: c).map(\.titleForTesting).contains("feature/moved"), "the new worktree's row", timeout: 10)
-        let branches = try WorktreeStore.list(in: moved).compactMap(\.branch)
+        let branches = try WorktreeStore.list(in: moved, on: .thisMac).compactMap(\.branch)
         XCTAssertTrue(branches.contains("feature/moved"), "the worktree is cut from the moved folder's repo")
     }
 
     func test_creatingFromThePlus_nestsTheNewWorktreeUnderItsWorkspace_andMakesItActive() throws {
+        useRealGit()
         let c = makeWindow()
         let row = try openRepoWorkspace(in: c)
         row.mouseEntered(with: crossing(.mouseEntered, over: row))
@@ -198,6 +201,7 @@ final class SidebarNewWorktreeTests: WindowTestCase {
     }
 
     func test_creatingFromTheCard_copiesTheCarry_andClosesTheCard() throws {
+        useRealGit()
         try "[Repo]\npath = \(repo.path)\ncarry = .env\n"
             .write(to: tempRoot.appendingPathComponent("workspaces"), atomically: true, encoding: .utf8)
         try GitFixture.write("SECRET=1\n", to: repo.appendingPathComponent(".env"))
@@ -209,11 +213,13 @@ final class SidebarNewWorktreeTests: WindowTestCase {
 
         waitUntil(rows(of: c).count == 3, "the new worktree's row", timeout: 10)
         XCTAssertTrue(modals(NewWorktreeOverlay.self, in: c).isEmpty)
-        let worktree = try XCTUnwrap(WorktreeStore.list(in: repo).first { $0.branch == "feature/carried" })
+        let worktree = try XCTUnwrap(
+            WorktreeStore.list(in: repo, on: .thisMac).first { $0.branch == "feature/carried" })
         XCTAssertTrue(GitFixture.exists(worktree.path.appendingPathComponent(".env")))
     }
 
     func test_aBranchGitRefuses_leavesTheCardUpWithTheStoresMessage() throws {
+        git.reply(["git", "check-ref-format", "refs/heads/feature..dots"], exitingWith: 1)
         let c = makeWindow()
         let card = try openCardFromThePlus(in: c)
 
@@ -223,12 +229,13 @@ final class SidebarNewWorktreeTests: WindowTestCase {
         let message = WorktreeStore.WorktreeError.invalidBranchName("feature..dots").localizedDescription
         waitUntil(
             descendants(of: card).contains { ($0 as? NSTextField)?.stringValue == message && !$0.isHidden },
-            "the card to show why", timeout: 10)
+            "the card to show why")
         XCTAssertEqual(rows(of: c).count, 2)
-        XCTAssertTrue(try WorktreeStore.list(in: repo).isEmpty)
+        XCTAssertFalse(git.ran.contains { $0.argv.starts(with: ["git", "worktree", "add"]) }, "\(git.ran)")
     }
 
     func test_neitherTheDefaultWorkspace_norAWorktree_offersNewWorktree() throws {
+        useRealGit()
         let c = makeWindow()
         let row = try openRepoWorkspace(in: c)
         row.mouseEntered(with: crossing(.mouseEntered, over: row))
@@ -246,6 +253,7 @@ final class SidebarNewWorktreeTests: WindowTestCase {
     }
 
     private func create(_ branch: String, from row: NavRow, in c: WindowController) throws {
+        useRealGit()
         let before = rows(of: c).count
         row.mouseEntered(with: crossing(.mouseEntered, over: row))
         try clickThroughTheWindow(at: try XCTUnwrap(row.hoverAccessory), in: c)
@@ -267,6 +275,7 @@ final class SidebarNewWorktreeTests: WindowTestCase {
     }
 
     func test_creatingFromAGhostsPlus_nestsTheNewWorktreeUnderTheGhost_withoutOpeningItsWorkspace() throws {
+        useRealGit()
         let c = makeWindow()
         let ghost = try ghostWithAWorktree(in: c)
 
@@ -622,7 +631,7 @@ final class SidebarNewWorktreeTests: WindowTestCase {
 
     private func drainGitStatus() {
         var landed = false
-        GitRepoStatus.refresh([repo]) { landed = true }
+        GitRepoStatus.refresh([repo], on: .thisMac) { landed = true }
         waitUntil(landed, "the branch reads to land")
     }
 }

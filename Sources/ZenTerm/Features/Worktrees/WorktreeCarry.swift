@@ -183,7 +183,7 @@ nonisolated enum WorktreeCarry {
         guard let prefix = repoPrefix(of: workspace) else { return nil }
         var args = ["--literal-pathspecs", "status", "--porcelain", "--ignored", "-z"]
         if let path { args += ["--", prefix + path] }
-        guard case .success(let output) = GitCommand.run(args, in: workspace) else { return nil }
+        guard case .success(let output) = GitCommand.run(args, in: workspace, on: .thisMac) else { return nil }
         return output.split(separator: "\0").compactMap { line in
             guard line.hasPrefix("!! ") else { return nil }
             var entry = line.dropFirst(3)
@@ -196,7 +196,7 @@ nonisolated enum WorktreeCarry {
     }
 
     private static func repoPrefix(of workspace: URL) -> String? {
-        guard case .success(let output) = GitCommand.run(["rev-parse", "--show-prefix"], in: workspace)
+        guard case .success(let output) = GitCommand.run(["rev-parse", "--show-prefix"], in: workspace, on: .thisMac)
         else { return nil }
         return output.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -204,7 +204,7 @@ nonisolated enum WorktreeCarry {
     // `--` ends option parsing but not pathspec globbing, hence `--literal-pathspecs`.
     private static func isTracked(_ name: String, in repo: URL) -> Bool? {
         let args = ["--literal-pathspecs", "ls-files", "-z", "--", name]
-        switch GitCommand.run(args, in: repo) {
+        switch GitCommand.run(args, in: repo, on: .thisMac) {
         case .success(let output): return !output.isEmpty
         case .failure: return nil
         }
