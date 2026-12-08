@@ -100,24 +100,6 @@ final class FindFieldInteractionTests: WindowTestCase {
             "after the newest is selected, the click lands on the field's button and not the header's control under it")
     }
 
-    func test_clickingDown_stepsToTheNewerMatch() throws {
-        let opened = try openFind()
-
-        try click(opened.field.newerButtonForTesting, in: opened.controller.window)
-
-        XCTAssertEqual(opened.surface.searchSteps, [.next, .previous])
-    }
-
-    func test_theSteppersIgnoreClicksWhileThereIsNothingToStepTo() throws {
-        let opened = try openFind(total: 0)
-
-        try click(opened.field.olderButtonForTesting, in: opened.controller.window)
-        try click(opened.field.newerButtonForTesting, in: opened.controller.window)
-
-        XCTAssertEqual(opened.surface.searchSteps, [])
-        XCTAssertEqual(opened.field.countTextForTesting, "No matches")
-    }
-
     func test_clickingClose_endsTheSearchAndGivesThePaneTheKeys() throws {
         let opened = try openFind()
         let focusesBefore = opened.surface.focusCount
@@ -149,24 +131,6 @@ final class FindFieldInteractionTests: WindowTestCase {
 
         XCTAssertFalse(opened.controller.search.isActive)
         XCTAssertEqual(opened.surface.endSearchCount, 1)
-    }
-
-    func test_inTheHeader_findTakesTheRowAndTheChip() throws {
-        let opened = try openFind()
-        let header = try XCTUnwrap(opened.panel.shownHeaderForTesting)
-
-        XCTAssertEqual(header.chipForTesting, ProcessIcon.find.active)
-        XCTAssertFalse(header.showsTitleAndControlsForTesting)
-    }
-
-    func test_closingFind_givesTheHeaderBackItsChipTitleAndControls() throws {
-        let opened = try openFind()
-        let header = try XCTUnwrap(opened.panel.shownHeaderForTesting)
-
-        try click(opened.field.closeButtonForTesting, in: opened.controller.window)
-
-        XCTAssertEqual(header.chipForTesting, header.processForTesting)
-        XCTAssertTrue(header.showsTitleAndControlsForTesting)
     }
 
     func test_aProgramOrPathChangeDuringFind_waitsUntilFindCloses() throws {

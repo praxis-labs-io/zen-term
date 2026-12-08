@@ -51,7 +51,6 @@
 {"file":"Tests/ZenTermTests/Features/SSH/HostConnectInteractionTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/ZenTermTests/Features/SSH/HostConnectInteractionTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/ZenTermTests/Features/SSH/HostConnectLoginTests.swift","text":"            NSEvent.keyEvent(","character":13},
-{"file":"Tests/ZenTermTests/Features/SSH/HostConnectTimingTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/ZenTermTests/Features/SSH/SSHHostNameTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/ZenTermTests/Features/SSH/SSHHostRemovalTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/ZenTermTests/Features/Settings/KeybindCaptureFlowTests.swift","text":"        NSEvent.keyEvent(","character":9},

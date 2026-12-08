@@ -1,0 +1,23 @@
+import AppKit
+import Testing
+
+@testable import ZenTerm
+
+@MainActor
+struct PiSetupOfferCopyTests {
+    @Test func theOffersCopyFitsTheToast() {
+        let messages = [WindowController.piSetupOfferMessage(in: "~/.pi/agent"), WindowController.piUpdateOfferMessage]
+        for line in messages.flatMap({ $0.split(separator: "\n") }) {
+            let width = (String(line) as NSString).size(withAttributes: [.font: ToastView.messageFont]).width
+            #expect(width <= ToastView.messageMaxWidth, "wraps: \(line)")
+        }
+        let titles = [
+            WindowController.piSetupOffer(in: "~/.pi/agent").title, WindowController.piUpdateOffer.title,
+            WindowController.piUpdatedToast.title, WindowController.piUpdateFailedTitle,
+        ]
+        for title in titles {
+            let width = (title as NSString).size(withAttributes: [.font: ToastView.titleFont]).width
+            #expect(width <= ToastView.titleMaxWidth, "truncates: \(title)")
+        }
+    }
+}

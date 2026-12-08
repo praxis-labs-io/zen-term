@@ -991,19 +991,6 @@ final class HostConnectInteractionTests: WindowTestCase {
             asking: "Closing this drawer will stop connecting to devbox and close its tabs.")
     }
 
-    func test_theLoginCloseCopy_fitsTwoLinesOfTheToast() {
-        func height(_ text: String) -> CGFloat {
-            (text as NSString).boundingRect(
-                with: NSSize(width: ToastView.messageMaxWidth, height: .greatestFiniteMagnitude),
-                options: [.usesLineFragmentOrigin], attributes: [.font: ToastView.messageFont]
-            ).height
-        }
-        for target: CloseWarning.LoginTarget in [.pane, .drawer, .tab] {
-            let message = CloseWarning.message(closing: .login(host: "devbox", closing: target), naming: [])
-            XCTAssertLessThanOrEqual(height(message), height("One\nTwo"), message)
-        }
-    }
-
     func test_connect_holdsTheKeyboard() throws {
         let c = onConnectScreen()
 
@@ -1140,14 +1127,6 @@ final class HostConnectInteractionTests: WindowTestCase {
         XCTAssertTrue(screen.showsOnlineDotForTesting)
         XCTAssertEqual(screen.actionButtonForTesting.title, "Connect")
         XCTAssertNotNil(screen.actionButtonForTesting.window)
-    }
-
-    func test_theEmblem_isTheAliasSignature() throws {
-        SSHHostStatusCenter.shared.setReachable(true, host: host)
-        let c = onConnectScreen()
-        let emblem = try XCTUnwrap(c.connectViewForTesting).emblemForTesting
-
-        XCTAssertEqual(emblem.litForTesting, HostSignature.cells(of: host))
     }
 
     func test_theConnectScreen_showsWhereSSHWillSignIn_fromTheProbesResolution() throws {

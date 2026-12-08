@@ -8,23 +8,9 @@ import ZenTermTestSupport
 // Scroll mode's motions, finds and selections over a grid built from text, with no shell and no window.
 @MainActor
 struct ScrollModeControllerTests {
-    private final class ModeHost: NSView, TerminalModeHost {
-        var state: ScrollCursorView.State?
-        var readout: String?
-
-        func setScrollCursor(
-            _ state: ScrollCursorView.State?, readout: String?, metrics: @escaping () -> TerminalCellMetrics?
-        ) {
-            self.state = state
-            self.readout = readout
-        }
-
-        func setFindFieldShown(_ shown: Bool) -> FindField? { nil }
-    }
-
     private let mode = ScrollModeController()
     private let surface = RecordingSurface()
-    private let host = ModeHost()
+    private let host = RecordingModeHost()
 
     private var grid: RecordingGrid { surface.recordingGrid }
 
