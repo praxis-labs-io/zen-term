@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ServerKit
 @testable import TerminalKit
@@ -23,26 +24,27 @@ final class TerminalServerEndTests: ServedSurfaceTestCase {
         return surface
     }
 
-    private func ended(_ address: String, timeout: TimeInterval = 20) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if let terminal = try? await connection.terminal(address), !terminal.isLive { return true }
-            try? await Task.sleep(nanoseconds: 100_000_000)
+    private func awaitEnded(
+        _ address: String, _ what: String, timeout: Duration = ServerTestCase.serverTimeout,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async {
+        await waitUntil(what, timeout: timeout, file: file, line: line) {
+            (try? await self.connection.terminal(address))?.isLive == false
         }
-        return false
     }
 
     @MainActor
     func test_aStartedSurfaceClosed_endsItsTerminal() async throws {
         let (surface, _) = try await served("exec sleep 300")
-        let known = await waitFor { self.server?.address(of: surface) != nil }
-        XCTAssertTrue(known, "the surface never learned its terminal's address")
+        await waitUntil("the surface to learn its terminal's address", timeout: Self.serverTimeout) {
+            self.server?.address(of: surface) != nil
+        }
         let address = try XCTUnwrap(server?.address(of: surface))
 
         surface.terminate()
 
-        let gone = await ended(address)
-        XCTAssertTrue(gone, "the closed surface's terminal kept running")
+        await awaitEnded(address, "the closed surface's terminal to end")
     }
 
     @MainActor
@@ -52,29 +54,26 @@ final class TerminalServerEndTests: ServedSurfaceTestCase {
 
         surface.terminate()
 
-        let gone = await ended(running.address)
-        XCTAssertTrue(gone, "the closed surface's terminal kept running")
+        await awaitEnded(running.address, "the closed surface's terminal to end")
     }
 
     @MainActor
     func test_aSurfaceClosedWhileTheServerLinkIsDown_endsItsTerminalOnceTheLinkReturns() async throws {
         let running = try await sleeper()
         let surface = reattached(to: running)
-        let shown = await waitFor { surface.isStarted }
-        XCTAssertTrue(shown, "the surface never showed the terminal")
+        await waitUntil("the surface to show the terminal", timeout: Self.serverTimeout) { surface.isStarted }
         let link = StreamLog()
         let watch = try await connection.attach(running.address, columns: 80, rows: 24) { link.record($0) }
         defer { watch.detach() }
         let root = root!
         let restart = Task { try await root.hc(["server", "restart"]) }
-        let dropped = await waitFor(30) { link.events.contains(.detached) }
-        XCTAssertTrue(dropped, "the server link never dropped")
+        await waitUntil("the server link to drop", timeout: .seconds(30)) { link.events.contains(.detached) }
 
         surface.terminate()
 
         let status = try await restart.value
         XCTAssertEqual(status, 0)
-        let gone = await ended(running.address, timeout: 30)
-        XCTAssertTrue(gone, "the closed surface's terminal outlived the link's return")
+        await awaitEnded(
+            running.address, "the closed surface's terminal to end once the link returns", timeout: .seconds(30))
     }
 }

@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ServerKit
 @testable import TerminalKit
@@ -68,19 +69,8 @@ class ServedSurfaceTestCase: ServerTestCase {
                 command: "/bin/sh", args: ["-c", script], workingDirectory: root.scratch, theme: theme,
                 restartsWhenLost: restartsWhenLost),
             labels: ["owner": tag])
-        let started = await waitFor { surface.surfacePtr != nil }
-        try XCTSkipIf(!started, "the surface never started")
+        await waitUntil("the surface to start", timeout: Self.serverTimeout) { surface.surfacePtr != nil }
         return (surface, try XCTUnwrap(surface.grid))
-    }
-
-    @MainActor
-    final func waitFor(_ timeout: TimeInterval = 20, _ done: @escaping () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if done() { return true }
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
-        return done()
     }
 
     @MainActor
@@ -93,9 +83,11 @@ class ServedSurfaceTestCase: ServerTestCase {
     }
 
     @MainActor
-    final func awaitLine(_ grid: TerminalGrid, _ match: @escaping (String) -> Bool) async -> String? {
+    final func awaitLine(
+        _ grid: TerminalGrid, file: StaticString = #filePath, line: UInt = #line, _ match: @escaping (String) -> Bool
+    ) async -> String? {
         var found: String?
-        _ = await waitFor {
+        await waitUntil("a matching line on screen", timeout: Self.serverTimeout, file: file, line: line) {
             found = self.screen(grid).last(where: match)
             return found != nil
         }

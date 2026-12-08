@@ -84,7 +84,7 @@ struct MenuBarContentsTests {
 
     @Test func anUnnamedWorkspaceReadsAsItsFolder() {
         let unnamed = LayoutDocument.Workspace(
-            key: zenTerm, folder: "/Users/someone/Dev/cohaus", host: nil, configured: false, name: nil,
+            key: zenTerm, folder: "/Users/someone/Dev/cohaus", configured: false, name: nil,
             pinnedName: nil, worktree: nil, tabs: [])
         let contents = MenuBarContents(
             layout: [unnamed], live: [terminal("t1", in: zenTerm, tab: "a", pane: 1)], reports: [])
@@ -101,7 +101,7 @@ struct MenuBarContentsTests {
 
     private func workspace(_ key: UUID, named name: String) -> LayoutDocument.Workspace {
         LayoutDocument.Workspace(
-            key: key, folder: "/tmp", host: nil, configured: true, name: name, pinnedName: nil, worktree: nil,
+            key: key, folder: "/tmp", configured: true, name: name, pinnedName: nil, worktree: nil,
             tabs: [])
     }
 
