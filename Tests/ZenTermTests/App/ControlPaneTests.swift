@@ -538,10 +538,7 @@ final class ControlPaneTests: WindowTestCase {
         program.arguments = ["-c", "exec -a -zen-probe /bin/sleep 30"]
         try program.run()
         defer { program.terminate() }
-        let exec = Date().addingTimeInterval(5)
-        while Date() < exec, ProcessArguments.programName(of: program.processIdentifier) == "bash" {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
-        }
+        waitUntil(ProcessArguments.programName(of: program.processIdentifier) != "bash", "the exec", timeout: 5)
         XCTAssertNil(try result(send(.paneGet, from: try token(of: pane)), as: ListResult.Pane.self).process)
 
         pane.foregroundProcessGroupID = program.processIdentifier

@@ -38,7 +38,7 @@ final class SSHGreetingTests: XCTestCase {
         XCTAssertEqual(greeting(String(repeating: "HTTP/1.1 400 Bad Request\r\n", count: 8)), false)
     }
 
-    private func serve(_ payload: String?, after delay: TimeInterval = 0) throws -> UInt16 {
+    private func serve(_ payload: String?) throws -> UInt16 {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         let listener = try NWListener(using: parameters)
@@ -46,9 +46,7 @@ final class SSHGreetingTests: XCTestCase {
         listener.newConnectionHandler = { connection in
             connection.start(queue: queue)
             guard let payload else { return }
-            queue.asyncAfter(deadline: .now() + delay) {
-                connection.send(content: Data(payload.utf8), completion: .contentProcessed { _ in })
-            }
+            connection.send(content: Data(payload.utf8), completion: .contentProcessed { _ in })
         }
         let ready = expectation(description: "the listener is up")
         listener.stateUpdateHandler = { if case .ready = $0 { ready.fulfill() } }
@@ -66,10 +64,16 @@ final class SSHGreetingTests: XCTestCase {
     }
 
     func test_aSlowGreeting_getsItsOwnTimeoutPastTheConnect() throws {
-        let port = try serve("SSH-2.0-test\r\n", after: 1.5)
+        let port = try serve("SSH-2.0-test\r\n")
+        var budgets: [TimeInterval] = []
 
-        XCTAssertEqual(
-            SSHHostProbe.answersSSH("127.0.0.1", port: port, connectTimeout: 1, bannerTimeout: 3), .reachable)
+        let answer = SSHHostProbe.answersSSH("127.0.0.1", port: port, connectTimeout: 1, bannerTimeout: 3) {
+            budgets.append($1)
+            _ = $0.wait(timeout: .now() + 10)
+        }
+
+        XCTAssertEqual(answer, .reachable)
+        XCTAssertEqual(budgets, [1, 3], "the greeting waits its whole timeout, not what the connect left")
     }
 
     func test_aSilentServer_isNotSSH_onceTheGreetingTimesOut() throws {
@@ -83,9 +87,11 @@ final class SSHGreetingTests: XCTestCase {
 
     func test_aClosedPort_isAFailedConnect_notAMissingBanner() throws {
         let port = try serve(nil)
+        let closed = expectation(description: "the listener is down")
+        listener?.stateUpdateHandler = { if case .cancelled = $0 { closed.fulfill() } }
         listener?.cancel()
         listener = nil
-        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        wait(for: [closed], timeout: 2)
 
         XCTAssertEqual(
             SSHHostProbe.answersSSH("127.0.0.1", port: port, connectTimeout: 2, bannerTimeout: 2), .connectFailed)

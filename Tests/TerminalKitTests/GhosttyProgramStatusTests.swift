@@ -1,6 +1,7 @@
 import AppKit
 import GhosttyKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -139,14 +140,13 @@ final class GhosttyProgramStatusTests: XCTestCase {
         }
         try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed")
 
-        let deadline = Date().addingTimeInterval(10)
         var data = Data()
-        while Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-            data = FileManager.default.contents(atPath: output) ?? Data()
-            if done(data) { return data }
-        }
-        XCTFail("the surface did not finish within 10s; got \(String(decoding: data, as: UTF8.self).debugDescription)")
+        waitUntil(
+            {
+                data = FileManager.default.contents(atPath: output) ?? Data()
+                return done(data)
+            }(), "the surface to finish", timeout: 10)
+        XCTAssertTrue(done(data), "the surface printed \(String(decoding: data, as: UTF8.self).debugDescription)")
         return data
     }
 }

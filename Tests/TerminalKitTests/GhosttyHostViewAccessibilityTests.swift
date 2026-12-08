@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -158,17 +159,18 @@ final class GhosttyHostViewAccessibilityTests: XCTestCase {
             throw XCTSkip("ghostty_surface_new failed")
         }
 
-        let deadline = Date().addingTimeInterval(30)
-        while Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-            hostView.accessibilitySnapshotCache = nil
-            if ((hostView.accessibilityValue() as? String) ?? "").contains(marker) {
-                return (surface, hostView, window)
-            }
+        var printed = false
+        waitUntil(
+            {
+                hostView.accessibilitySnapshotCache = nil
+                printed = ((hostView.accessibilityValue() as? String) ?? "").contains(marker)
+                return printed
+            }(), "the shell to print \(marker.debugDescription)", timeout: 30)
+        guard printed else {
+            stop(surface, window)
+            throw CancellationError()
         }
-        stop(surface, window)
-        XCTFail("the shell never printed \(marker.debugDescription)")
-        throw CancellationError()
+        return (surface, hostView, window)
     }
 
     private func scroll(
@@ -176,14 +178,7 @@ final class GhosttyHostViewAccessibilityTests: XCTestCase {
     ) throws {
         let grid = try XCTUnwrap(surface.grid)
         surface.scroll(command)
-        let deadline = Date().addingTimeInterval(5)
-        while !arrived(grid.viewportTop) {
-            guard Date() < deadline else {
-                XCTFail("the viewport never arrived; its top is row \(grid.viewportTop)")
-                return
-            }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
-        }
+        waitUntil(arrived(grid.viewportTop), "the viewport to arrive", timeout: 5)
     }
 
     private func stop(_ surface: GhosttySurface, _ window: NSWindow) {

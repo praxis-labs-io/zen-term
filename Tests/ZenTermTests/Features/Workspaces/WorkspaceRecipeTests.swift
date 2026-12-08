@@ -146,8 +146,8 @@ final class WorkspaceRecipeTests: WindowTestCase {
 
         XCTAssertEqual(controller.activeTabIDForTesting, controller.tabOrderForTesting[1])
         XCTAssertTrue(launchLine(of: controller.focusedSurfaceForTesting).contains("second-right"))
-        let deadline = Date().addingTimeInterval(0.3)
-        while Date() < deadline { RunLoop.current.run(mode: .default, before: deadline) }
+        drainMainQueue()
+        landings.land()
         XCTAssertTrue(
             launchLine(of: controller.focusedSurfaceForTesting).contains("second-right"),
             "the third tab's mount must not take the focus back to a pane")

@@ -349,7 +349,8 @@ through an injected `MainClock`, and the test hands it a `ManualClock`, which mo
 `clock.advance(by:)`. `WindowTestCase` hands every window one, so the title poll, the idle hold, the
 sidebar's edge hold and toast countdowns wait for the test. `HostConnectView` keeps its own `after:` seam,
 and motion lands with `landings.land()`. What no clock drives, such as a server or a process, is awaited on
-its event with `waitUntil` from `ZenTermTestSupport`.
+its event with `waitUntil` from `ZenTermTestSupport`. A check that nothing more happens runs after
+`drainMainQueue()`, which lands what is already queued on main.
 
 **Wait for an async state before asserting it.** Never read it straight after the event that causes it.
 
@@ -380,9 +381,6 @@ Code reading `currentEvent` for modifiers needs the event pinned first (`sendRet
 before anything turns the run loop, usually by building the view without mounting it.
 
 **A test window is never key, so pin key status with an `isKeyWindow` override.**
-
-**`RunLoop.run(mode:before:)` returns at once when nothing is attached.** Loop to a deadline, like
-`waitUntil`.
 
 **A new test is Swift Testing, and it waits with the async `waitUntil`.** A run-loop spin inside a
 Swift Testing test runs no `DispatchQueue.main.async` work, so the XCTest `waitUntil` never sees its

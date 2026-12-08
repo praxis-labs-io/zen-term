@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -34,10 +35,7 @@ final class GhosttyProgramExitMarkTests: XCTestCase {
         }
         try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed")
 
-        let deadline = Date().addingTimeInterval(30)
-        while Date() < deadline, recorder.results.isEmpty {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        }
+        waitUntil(!recorder.results.isEmpty, "the command to finish", timeout: 30)
         return recorder.results
     }
 
