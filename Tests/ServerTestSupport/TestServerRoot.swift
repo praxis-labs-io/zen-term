@@ -20,8 +20,12 @@ public final class TestServerRoot: Sendable {
 
     public let url: URL
     public let endpoint: ServerEndpoint
+    /// A hang guard for a wait on the test's own server, which a loaded CI machine answers slowly.
+    public static let answerTimeout: Duration = .seconds(20)
+
     // A connection left open when the server stops starts it again, so `end` closes every one made here.
     @MainActor private var servers: [TerminalServer] = []
+    @MainActor private var connections: [ServerConnection] = []
 
     public var scratch: URL { url.appendingPathComponent("w") }
 
@@ -49,6 +53,32 @@ public final class TestServerRoot: Sendable {
             executable: endpoint.executable, session: endpoint.session, environment: endpoint.environment)
         servers.append(server)
         return server
+    }
+
+    /// A `ServerConnection` to this session, closed by `end`.
+    @MainActor
+    public func connection() -> ServerConnection {
+        let connection = ServerConnection(endpoint: endpoint)
+        connections.append(connection)
+        return connection
+    }
+
+    /// Writes the session's config so its shell is `shell`, a TOML array of argv.
+    public func setShell(_ shell: String) throws {
+        let folder = url.appendingPathComponent("c/zenterm-server")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("shell = \(shell)\n".utf8).write(to: folder.appendingPathComponent("config.toml"))
+    }
+
+    /// The session's `terminals.json` registry. Throws when no session has kept state yet.
+    public func terminalsFile() throws -> String {
+        let sessions = url.appendingPathComponent("s/zenterm-server")
+        guard let session = try FileManager.default.contentsOfDirectory(atPath: sessions.path).first else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        return try String(
+            contentsOf: sessions.appendingPathComponent(session).appendingPathComponent("terminals.json"),
+            encoding: .utf8)
     }
 
     /// Runs `hc` with `arguments` on this root's session, off the calling thread, and returns its exit status.
@@ -117,13 +147,16 @@ public final class TestServerRoot: Sendable {
         return process
     }
 
-    /// Closes every `terminalServer()`, stops every session kept under the root and removes it. Close any other
-    /// connection to it first, or that one starts it again. False when a session did not stop, leaving the root.
+    /// Closes every `terminalServer()` and `connection()`, stops every session kept under the root and removes it.
+    /// Close any other connection to it first, or that one starts it again.
+    /// False when a session did not stop, leaving the root.
     @MainActor
     @discardableResult
     public func end() -> Bool {
         for server in servers { server.close() }
         servers = []
+        for connection in connections { connection.close() }
+        connections = []
         guard Self.stopSessions(at: url, executable: endpoint.executable) else { return false }
         try? FileManager.default.removeItem(at: url)
         return true
