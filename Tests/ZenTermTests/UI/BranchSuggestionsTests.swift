@@ -1,8 +1,10 @@
 import Foundation
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 @MainActor
 struct BranchSuggestionsTests {
     private func suggestions(
