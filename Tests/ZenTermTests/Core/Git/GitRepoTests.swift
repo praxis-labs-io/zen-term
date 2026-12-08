@@ -122,6 +122,18 @@ final class GitRepoTests: XCTestCase {
         XCTAssertEqual(GitRepo.facts(at: worktree, on: .thisMac), GitRepo.Facts(root: worktree, branch: "side"))
     }
 
+    func test_repoRoot_findsTheRepoThroughASymlinkInsideIt() throws {
+        let repo = try makeRepo("linked")
+        _ = try makeDir("linked/a/b")
+        let link = repo.appendingPathComponent("link", isDirectory: true)
+        try FileManager.default.createSymbolicLink(
+            at: link, withDestinationURL: repo.appendingPathComponent("a/b", isDirectory: true))
+
+        XCTAssertEqual(
+            GitRepo.repoRoot(for: link, on: .thisMac)?.resolvingSymlinksInPath().path,
+            repo.resolvingSymlinksInPath().path, "git counts the way up from the link's target, not the link")
+    }
+
     func test_facts_nilOutsideARepo() throws {
         let plain = try makeDir("plain")
         XCTAssertNil(GitRepo.facts(at: plain, on: .thisMac))

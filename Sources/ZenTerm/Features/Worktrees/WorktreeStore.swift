@@ -320,7 +320,7 @@ nonisolated enum WorktreeStore {
         do {
             try command(["mkdir", destination.path], on: machine)
         } catch {
-            guard exists(destination, on: machine) else { throw error }
+            guard MachineCommand.fileExists(destination, on: machine) == true else { throw error }
             throw WorktreeError.destinationExists(
                 destination, branch: branchHolding(destination, in: repo, on: machine))
         }
@@ -357,7 +357,7 @@ nonisolated enum WorktreeStore {
             _ = try? git(["worktree", "remove", "--force", destination.path], in: repo, on: machine, bound: bound)
             _ = try? command(["rm", "-rf", destination.path], on: machine)
             _ = try? git(["worktree", "prune"], in: repo, on: machine)
-            if exists(destination, on: machine) {
+            if MachineCommand.fileExists(destination, on: machine) != false {
                 leftBehind.append("the folder \(destination.lastPathComponent)")
             }
         }
@@ -372,7 +372,8 @@ nonisolated enum WorktreeStore {
     }
 
     static func isRemoved(at root: URL, on machine: Machine) -> Bool {
-        return isOnAPresentVolume(root, on: machine) && !exists(root.appendingPathComponent(".git"), on: machine)
+        return isOnAPresentVolume(root, on: machine)
+            && MachineCommand.fileExists(root.appendingPathComponent(".git"), on: machine) == false
     }
 
     /// `--force` always: carried files are untracked and git refuses them without it.
@@ -409,7 +410,7 @@ nonisolated enum WorktreeStore {
     static func isOnAPresentVolume(_ path: URL, on machine: Machine) -> Bool {
         let parts = path.standardizedFileURL.pathComponents
         guard parts.count > 2, parts[1] == "Volumes" else { return true }
-        return exists(URL(fileURLWithPath: "/Volumes/\(parts[2])"), on: machine)
+        return MachineCommand.fileExists(URL(fileURLWithPath: "/Volumes/\(parts[2])"), on: machine) == true
     }
 
     private static func prunablePaths(in listing: String) -> [URL] {
@@ -525,11 +526,6 @@ nonisolated enum WorktreeStore {
     }
 
     private static let fileCommandTimeout: TimeInterval = 30
-
-    private static func exists(_ path: URL, on machine: Machine) -> Bool {
-        (try? MachineCommand.run(["test", "-e", path.path], in: nil, on: machine, timeout: fileCommandTimeout).get())?
-            .status == 0
-    }
 
     private static func command(_ argv: [String], on machine: Machine) throws {
         let output = try MachineCommand.run(argv, in: nil, on: machine, timeout: fileCommandTimeout).get()

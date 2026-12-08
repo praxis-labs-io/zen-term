@@ -1186,10 +1186,12 @@ The workspace `carry` key names ignored files to copy into a new worktree.
 
 `MachineCommand` runs one program in a folder on a `Machine`, and every git and worktree call
 goes through it. For this Mac it runs `Subprocess`; for another machine it sends the server's
-`machine.exec` with `on` and blocks its caller's thread on the answer. Two transports, because a
-local exec through the server costs about 80 ms where git itself costs 6 ms, and the server
-refuses a 17th concurrent exec. A remote machine's home comes from a command run there with no
-folder, cached until the server changes.
+`machine.exec` with `on` and blocks its caller's thread on the answer, up to the program's timeout
+plus a grace. Two transports, because an exec through the server costs far more than git itself,
+and the server refuses a 17th concurrent exec. `MachineCommand.fileExists` is a `stat` on this Mac
+and `test -e` elsewhere, and answers nil when the check could not run, which no caller reads as
+missing. A remote machine's home comes from a command run there with no folder, cached until the
+server changes.
 
 `Subprocess.run` is the app's one run-and-capture `Process()` site, blocking by design. Both
 pipes drain concurrently before it waits for exit, or a full stderr buffer deadlocks. Each drain
@@ -1537,10 +1539,11 @@ terminals, never the protocol.
   reach `commandFinished` and toast on exit.
 - **`ApplePressAndHoldEnabled` is registered false at launch**, or the accent popup leaks
   keys into the shell.
-- **`GitRepo.facts` reads root and branch from one `git rev-parse --show-cdup HEAD --abbrev-ref
-  HEAD`.** `--show-cdup` keeps the root in the folder's own spelling, where `--show-toplevel`
-  resolves `/var` to `/private/var`. An unborn branch fails that call, so only a failure asks
-  again. It **refuses the machine's home as an enclosing repo**, or dotfiles at `~` claim every
+- **`GitRepo.facts` reads root and branch from one `git rev-parse --show-toplevel --show-cdup
+  HEAD --abbrev-ref HEAD`.** `--show-cdup` keeps the root in the folder's own spelling, where
+  `--show-toplevel` resolves `/var` to `/private/var`; the resolved root wins only when a symlink
+  inside the repo moved the folder. An unborn branch fails that call after printing the root, so
+  only it asks again for the branch. It **refuses the machine's home as an enclosing repo**, or dotfiles at `~` claim every
   folder under it.
 - **The `workspaces` file loads off-main** (`ConfigLoader.loadWorkspaces`). A card that
   renders it is built after the load; `pendingModal` tracks the press in between.

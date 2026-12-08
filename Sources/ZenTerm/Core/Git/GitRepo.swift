@@ -6,29 +6,36 @@ nonisolated enum GitRepo {
         let branch: String?
     }
 
-    // `--show-cdup` keeps dir's spelling, an unborn HEAD fails the first call, and `~` dotfiles never enclose.
+    // An unborn HEAD fails the call after printing the root, so only it asks again; `~` dotfiles never enclose.
     static func facts(at dir: URL, on machine: Machine) -> Facts? {
         let dir = dir.standardizedFileURL
-        let cdup: String
+        let asked = ["rev-parse", "--show-toplevel", "--show-cdup", "HEAD", "--abbrev-ref", "HEAD"]
+        guard case .success(let output) = GitCommand.output(asked, in: dir, on: machine) else { return nil }
+        let lines = output.stdout.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        guard let toplevel = lines.first, toplevel.hasPrefix("/") else { return nil }
         let branch: String?
-        switch GitCommand.run(["rev-parse", "--show-cdup", "HEAD", "--abbrev-ref", "HEAD"], in: dir, on: machine) {
-        case .success(let output):
-            let lines = output.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-            guard lines.count == 2 || lines.count == 3, let ref = lines.last else { return nil }
-            cdup = lines.count == 3 ? lines[0] : ""
-            branch = ref == "HEAD" ? String(lines[lines.count - 2].prefix(7)) : ref
-        case .failure:
-            guard case .success(let output) = GitCommand.run(["rev-parse", "--show-cdup"], in: dir, on: machine)
-            else { return nil }
-            cdup = output
+        if output.status == 0, lines.count == 4 {
+            branch = lines[3] == "HEAD" ? String(lines[2].prefix(7)) : lines[3]
+        } else {
             let unborn = try? GitCommand.run(["symbolic-ref", "--short", "-q", "HEAD"], in: dir, on: machine).get()
             branch = unborn.flatMap { $0.isEmpty ? nil : $0 }
         }
-        let root = cdup.isEmpty ? dir : dir.appendingPathComponent(cdup, isDirectory: true).standardizedFileURL
+        let root = root(of: dir, toplevel: toplevel, cdup: lines.count > 1 ? lines[1] : "", on: machine)
         if root.path != dir.path, root.path == MachineCommand.home(of: machine)?.standardizedFileURL.path {
             return nil
         }
         return Facts(root: root, branch: branch)
+    }
+
+    // Git prints the resolved root, so `--show-cdup` keeps dir's own spelling unless a symlink inside the repo moved it.
+    private static func root(of dir: URL, toplevel: String, cdup: String, on machine: Machine) -> URL {
+        let resolved = URL(fileURLWithPath: toplevel, isDirectory: true).standardizedFileURL
+        let spelled = cdup.isEmpty ? dir : dir.appendingPathComponent(cdup, isDirectory: true).standardizedFileURL
+        let isSame =
+            machine == .thisMac
+            ? spelled.resolvingSymlinksInPath().path == resolved.resolvingSymlinksInPath().path
+            : spelled.path == resolved.path
+        return isSame ? spelled : resolved
     }
 
     static func repoRoot(for cwd: URL?, on machine: Machine) -> URL? {

@@ -26,7 +26,7 @@ final class MachineCommandTests: XCTestCase {
     }
 
     func test_refresh_readsBranchAndRootWithRevParseOnThePanesMachine() {
-        runner.reply(["git", "rev-parse", "--show-cdup", "HEAD", "--abbrev-ref", "HEAD"], "../\n\(sha)\nmain")
+        runner.reply(facts, "\(app.path)\n../\n\(sha)\nmain")
 
         var landed = 0
         GitRepoStatus.refresh([package], on: air) { landed += 1 }
@@ -38,13 +38,13 @@ final class MachineCommandTests: XCTestCase {
         XCTAssertEqual(
             runner.ran.first,
             .init(
-                machine: air, argv: ["git", "rev-parse", "--show-cdup", "HEAD", "--abbrev-ref", "HEAD"], folder: package
+                machine: air, argv: facts, folder: package
             ))
         XCTAssertTrue(runner.ran.allSatisfy { $0.machine == air }, "\(runner.ran)")
     }
 
     func test_refresh_refusesTheMachinesHomeAsAnEnclosingRepo() {
-        runner.reply(["git", "rev-parse", "--show-cdup", "HEAD", "--abbrev-ref", "HEAD"], "../../../\n\(sha)\nmain")
+        runner.reply(facts, "/home/drew\n../../../\n\(sha)\nmain")
         runner.reply(["pwd"], "/home/drew")
 
         var landed = 0
@@ -55,8 +55,19 @@ final class MachineCommandTests: XCTestCase {
         XCTAssertEqual(runner.ran.last, .init(machine: air, argv: ["pwd"], folder: nil))
     }
 
+    func test_refresh_takesGitsRootWhenASymlinkInsideTheRepoMovedTheFolder() {
+        let link = app.appendingPathComponent("link", isDirectory: true)
+        runner.reply(facts, "\(app.path)\n../../\n\(sha)\nmain")
+
+        var landed = 0
+        GitRepoStatus.refresh([link], on: air) { landed += 1 }
+        waitUntil(landed == 1, "the branch probe to land")
+
+        XCTAssertEqual(GitRepoStatus.repoRoot(link, on: air)?.path, app.path, "git counts up from the link's target")
+    }
+
     func test_refreshChurn_runsStatusOnThePanesMachine() {
-        runner.reply(["git", "rev-parse", "--show-cdup", "HEAD", "--abbrev-ref", "HEAD"], "\(sha)\nmain")
+        runner.reply(facts, "\(app.path)\n\n\(sha)\nmain")
         let status = ["git", "--no-optional-locks", "status", "--porcelain=v2", "--branch"]
         runner.reply(status, "# branch.ab +2 -1\n? loose.txt")
 
@@ -70,7 +81,7 @@ final class MachineCommandTests: XCTestCase {
 
     func test_refreshWorktrees_listsThemOnThePanesMachine() {
         runner.reply(["git", "rev-parse", "--git-common-dir"], "/home/drew/code/app/.git")
-        runner.reply(["git", "rev-parse", "--show-cdup", "HEAD", "--abbrev-ref", "HEAD"], "\(sha)\nmain")
+        runner.reply(facts, "\(app.path)\n\n\(sha)\nmain")
         let listing = ["git", "worktree", "list", "--porcelain", "-z"]
         runner.reply(
             listing,
@@ -95,6 +106,18 @@ final class MachineCommandTests: XCTestCase {
         XCTAssertNil(GitRepoStatus.worktrees(app, on: .thisMac))
         XCTAssertTrue(runner.ran.contains(.init(machine: air, argv: listing, folder: app)), "\(runner.ran)")
         XCTAssertTrue(runner.ran.allSatisfy { $0.machine == air }, "\(runner.ran)")
+    }
+
+    func test_isRemoved_readsAFileCheckThatCouldNotRunAsPresent() {
+        let checkout = URL(fileURLWithPath: "/home/drew/.zenterm/worktrees/app/feat", isDirectory: true)
+        runner.fail(["test", "-e", checkout.appendingPathComponent(".git").path])
+
+        XCTAssertFalse(WorktreeStore.isRemoved(at: checkout, on: air), "an unanswered check is no proof it is gone")
+
+        runner.reply(["test", "-e", checkout.appendingPathComponent(".git").path], exitingWith: 1)
+        XCTAssertTrue(WorktreeStore.isRemoved(at: checkout, on: air))
+        XCTAssertEqual(
+            runner.ran.last, .init(machine: air, argv: ["test", "-e", "\(checkout.path)/.git"], folder: nil))
     }
 
     func test_run_answersThroughTheRemoteTransport() throws {
@@ -123,6 +146,7 @@ final class MachineCommandTests: XCTestCase {
     }
 
     private let sha = "9fceb02d0ae598e95dc970b74767f19372d61af8"
+    private let facts = ["git", "rev-parse", "--show-toplevel", "--show-cdup", "HEAD", "--abbrev-ref", "HEAD"]
 }
 
 nonisolated private struct Ran: Equatable, Sendable {
@@ -133,7 +157,7 @@ nonisolated private struct Ran: Equatable, Sendable {
 
 nonisolated private final class FakeRunner: Sendable {
     private struct State {
-        var replies: [[String]: String] = [:]
+        var replies: [[String]: Result<Subprocess.Output, Error>] = [:]
         var ran: [Ran] = []
     }
 
@@ -141,17 +165,19 @@ nonisolated private final class FakeRunner: Sendable {
 
     var ran: [Ran] { state.withLock { $0.ran } }
 
-    func reply(_ argv: [String], _ stdout: String) {
-        state.withLock { $0.replies[argv] = stdout }
+    func reply(_ argv: [String], _ stdout: String = "", exitingWith status: Int32 = 0) {
+        state.withLock { $0.replies[argv] = .success(Subprocess.Output(status: status, stdout: stdout, stderr: "")) }
+    }
+
+    func fail(_ argv: [String]) {
+        state.withLock { $0.replies[argv] = .failure(MachineCommand.NoServer(machine: "air")) }
     }
 
     func answer(_ invocation: MachineCommand.Invocation) -> Result<Subprocess.Output, Error> {
         state.withLock {
             $0.ran.append(Ran(machine: invocation.machine, argv: invocation.argv, folder: invocation.folder))
-            guard let stdout = $0.replies[invocation.argv] else {
-                return .success(Subprocess.Output(status: 128, stdout: "", stderr: "fatal: not a git repository"))
-            }
-            return .success(Subprocess.Output(status: 0, stdout: stdout, stderr: ""))
+            return $0.replies[invocation.argv]
+                ?? .success(Subprocess.Output(status: 128, stdout: "", stderr: "fatal: not a git repository"))
         }
     }
 }

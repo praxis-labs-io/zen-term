@@ -20,6 +20,12 @@ nonisolated enum MachineCommand {
         var errorDescription: String? { "ZenTerm Server is not running, so \(machine) cannot be reached." }
     }
 
+    struct Truncated: Error, LocalizedError, Equatable {
+        let program: String
+
+        var errorDescription: String? { "\(program) wrote more than ZenTerm Server keeps, so its output was cut." }
+    }
+
     private struct State {
         var remoteTransport: RemoteTransport?
         var remoteHomes: [String: URL] = [:]
@@ -29,6 +35,9 @@ nonisolated enum MachineCommand {
 
     private static let state = OSAllocatedUnfairLock(initialState: State())
     private static let homeTimeout: TimeInterval = 30
+    private static let fileCheckTimeout: TimeInterval = 30
+    // The server ends the program at its timeout; this covers a connection that never answers at all.
+    private static let answerGrace: TimeInterval = 15
 
     #if DEBUG
         static var runOverrideForTesting: Runner? {
@@ -51,10 +60,11 @@ nonisolated enum MachineCommand {
 
     static func remoteTransport(through server: TerminalServer) -> RemoteTransport {
         { invocation in
-            guard case .remote(let name) = invocation.machine else { throw NoServer(machine: "this Mac") }
+            let machine: String? = if case .remote(let name) = invocation.machine { name } else { nil }
             let result = try await server.exec(
-                invocation.argv, in: invocation.folder?.path, on: name, timeout: invocation.timeout)
+                invocation.argv, in: invocation.folder?.path, on: machine, timeout: invocation.timeout)
             guard !result.timedOut else { throw Subprocess.TimedOut() }
+            guard !result.truncated else { throw Truncated(program: invocation.argv.first ?? "") }
             return Subprocess.Output(
                 status: result.code ?? -1,
                 stdout: String(decoding: result.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines),
@@ -97,6 +107,19 @@ nonisolated enum MachineCommand {
         return home
     }
 
+    // Nil when the check itself could not run, which a caller must not read as missing.
+    static func fileExists(_ path: URL, on machine: Machine) -> Bool? {
+        guard machine != .thisMac else { return FileManager.default.fileExists(atPath: path.path) }
+        guard
+            case .success(let output) = run(["test", "-e", path.path], in: nil, on: machine, timeout: fileCheckTimeout)
+        else { return nil }
+        switch output.status {
+        case 0: return true
+        case 1: return false
+        default: return nil
+        }
+    }
+
     // Callers run on their own queues, never the cooperative pool, so blocking one for the server's answer is safe.
     private static func wait(for invocation: Invocation, through transport: @escaping RemoteTransport)
         -> Result<Subprocess.Output, Error>
@@ -114,7 +137,9 @@ nonisolated enum MachineCommand {
             answer.withLock { $0 = result }
             answered.signal()
         }
-        answered.wait()
-        return answer.withLock { $0 } ?? .failure(NoServer(machine: "\(invocation.machine)"))
+        guard answered.wait(timeout: .now() + invocation.timeout + answerGrace) == .success else {
+            return .failure(Subprocess.TimedOut())
+        }
+        return answer.withLock { $0 } ?? .failure(NoServer(machine: invocation.machine.name))
     }
 }

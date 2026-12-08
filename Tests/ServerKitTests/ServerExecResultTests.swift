@@ -17,7 +17,7 @@ final class ServerExecResultTests: XCTestCase {
 
     func test_aReplyWithNoSignalDecodesItsExitCode() throws {
         let reply = Data(
-            #"{"code":128,"stdout":"","stderr":"ZmF0YWw=","truncated":false,"timed_out":false,"ms":6}"#.utf8)
+            #"{"code":128,"stdout":"","stderr":"ZmF0YWw=","truncated":true,"timed_out":false,"ms":6}"#.utf8)
 
         let result = try JSONDecoder().decode(ServerExecResult.self, from: reply)
 
@@ -25,5 +25,6 @@ final class ServerExecResultTests: XCTestCase {
         XCTAssertNil(result.signal)
         XCTAssertEqual(result.stderr, Data("fatal".utf8))
         XCTAssertFalse(result.timedOut)
+        XCTAssertTrue(result.truncated)
     }
 }
