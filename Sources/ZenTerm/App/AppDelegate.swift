@@ -41,6 +41,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.serverAgents.update(server.programStatuses)
                 self.menuBar?.refresh()
             }
+            terminalServer?.onMachinesChanged = {
+                NotificationCenter.default.post(name: .machinesDidChange, object: nil)
+            }
             MachineCommand.useRemoteTransport(terminalServer.map(MachineCommand.remoteTransport(through:)))
             machineRedial = terminalServer.map(MachineRedial.init(server:))
         }
@@ -572,6 +575,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         orphanPlacer.placeAppeared()
     }
 
+    private func machineActions() -> MachineFormOverlay.Actions? {
+        guard let server = terminalServer else { return nil }
+        return MachineFormOverlay.Actions(
+            change: { [weak server] change, name in try await server?.change(change, machine: name) },
+            reconnect: { [weak self] name in self?.machineRedial?.reconnect(name) },
+            bundledBuild: { [weak server] in await server?.bundledBuild() })
+    }
+
     private func newWindow(initialCWD: URL?, atLaunch: Bool, restoring: LayoutRestore.Window? = nil) {
         let offset = CGFloat(windows.count) * 28
         let rect = NSRect(x: 0, y: 0, width: 900, height: 560).offsetBy(dx: offset, dy: -offset)
@@ -635,6 +646,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.hostSessionInAnyWindow = { [weak self] host in
             self?.windows.lazy.compactMap { $0.session(of: host) }.first
         }
+        wc.listMachines = { [weak self] in self?.terminalServer?.machines ?? [] }
+        wc.machineActions = { [weak self] in self?.machineActions() }
         if let frame = restoring?.frame {
             wc.window.setFrameWithinLimits(frame, animate: false)
         } else if atLaunch || restoring != nil {

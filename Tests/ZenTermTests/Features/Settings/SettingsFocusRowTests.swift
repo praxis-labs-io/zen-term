@@ -1,4 +1,5 @@
 import AppKit
+import TerminalKit
 import XCTest
 import ZenTermTestSupport
 
@@ -33,7 +34,7 @@ final class SettingsFocusRowTests: WindowTestCase {
                 WorkspaceRow(
                     workspace: Workspace(title: "Repo", path: URL(fileURLWithPath: "/tmp"), tabs: [], env: [:]))
             ),
-            ("SSHHostRow", SSHHostRow(host: "devbox", title: "devbox", subtitle: "10.0.0.5", status: .offline)),
+            ("MachineRow", MachineRow(TerminalKit.Machine(id: "c1", name: "air", state: .connected, target: "air"))),
             ("ToolFloatRow", ToolFloatRow(float: .scratch)),
         ]
     }

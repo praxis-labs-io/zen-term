@@ -121,7 +121,7 @@ final class HostConnectEditHostTests: WindowTestCase {
         XCTAssertTrue(c.window.firstResponder === c.connectViewForTesting)
     }
 
-    func test_removingTheHostFromTheFormOpenedOnConnect_landsInSettings() throws {
+    func test_removingTheHostFromTheFormOpenedOnConnect_closesTheForm_andLeavesTheHost() throws {
         let c = onConnectScreen()
         try pressEditHost(in: c)
         let form = try XCTUnwrap(form(in: c))
@@ -133,7 +133,9 @@ final class HostConnectEditHostTests: WindowTestCase {
 
         XCTAssertEqual(configText(), "ssh-host = prod\n")
         XCTAssertNil(self.form(in: c))
-        XCTAssertTrue(settingsIsOpen(in: c), "nothing is left on a Connect screen for a host that is gone")
+        XCTAssertFalse(settingsIsOpen(in: c))
+        XCTAssertNotEqual(
+            c.selectedHostForTesting, devbox, "nothing is left on a Connect screen for a host that is gone")
     }
 
     func test_theEditHostChord_inAWorkspace_stillSearchesTheSelection() throws {
