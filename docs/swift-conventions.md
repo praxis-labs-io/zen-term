@@ -396,6 +396,7 @@ carries across a `DispatchQueue` hop. Neither reaches `Task.detached`, a `Thread
 `DispatchSource` handler or a `Process.terminationHandler`: what is made there is blamed on every test
 running then, once the last of them ends. A surface or a process a test makes after it ended fails the
 run too. `TerminalKit`'s `SurfaceRegistry`, which only a debug build has, holds each surface weakly.
+The lint rule passes a file once it holds one `@Suite`, so a second suite in a file declares its own.
 
 **Fixtures every test target can use live in `ZenTermTestSupport`.** It depends on `TerminalKit` and
 `TestProcessDefaults` only, and has no `@testable import`: `swift build -c release` compiles every non-test target, and a module

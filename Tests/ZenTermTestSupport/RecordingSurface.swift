@@ -14,7 +14,9 @@ public final class RecordingSurface: NSObject, TerminalSurface {
 
     override public init() {
         super.init()
-        SurfaceRegistry.add(self)
+        #if DEBUG
+            SurfaceRegistry.add(self)
+        #endif
     }
 
     public let resizingView = ResizingView()

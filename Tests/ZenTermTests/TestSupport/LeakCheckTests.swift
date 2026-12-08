@@ -79,8 +79,8 @@ struct LeakCheckTests {
 
         let blame = LeakBlame(suspects: [first, second], isAttributed: false)
         #expect(origin?.blame == blame)
-        #expect(!ledger.close(first).map(\.blame).contains(blame))
-        #expect(ledger.close(second).map(\.blame).contains(blame))
+        #expect(!ledger.blamesDue(closing: first).map(\.blame).contains(blame))
+        #expect(ledger.blamesDue(closing: second).map(\.blame).contains(blame))
         #expect(ledger.names(of: blame) == "first, second")
     }
 

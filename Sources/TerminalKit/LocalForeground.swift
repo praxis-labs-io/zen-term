@@ -22,7 +22,7 @@ enum LocalForeground {
     }
 
     static func session(of surface: ghostty_surface_t) -> pid_t? {
-        group(of: surface).map { getsid($0) }.flatMap { $0 > 1 ? $0 : nil }
+        group(of: surface).flatMap { getpgid($0) == $0 ? getsid($0) : nil }.flatMap { $0 > 1 ? $0 : nil }
     }
 
     // libghostty answers 0 when the pty cannot say.

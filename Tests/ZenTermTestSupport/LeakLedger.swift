@@ -34,8 +34,7 @@ final class LeakLedger: Sendable {
         }
     }
 
-    // The blames whose last suspect just ended, each with its process launches.
-    func close(_ scope: Int) -> [(blame: LeakBlame, processes: Set<pid_t>)] {
+    func blamesDue(closing scope: Int) -> [(blame: LeakBlame, processes: Set<pid_t>)] {
         state.withLock { state in
             state.open.remove(scope)
             let due = state.unattributed.filter { $0.suspects.isDisjoint(with: state.open) }

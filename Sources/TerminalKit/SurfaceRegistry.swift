@@ -13,8 +13,13 @@
         private static var entries: [ObjectIdentifier: Entry] = [:]
         private static var sessions: [AnyHashable: Set<pid_t>] = [:]
 
+        private static var namesOwner: (() -> AnyHashable?)?
+
         /// Names the owner of a surface being made. `nil` leaves the surface out of the registry.
-        public static var ownerOfNewSurface: (() -> AnyHashable?)?
+        public static var ownerOfNewSurface: (() -> AnyHashable?)? {
+            get { lock.withLock { namesOwner } }
+            set { lock.withLock { namesOwner = newValue } }
+        }
 
         public static func add(_ surface: AnyObject) {
             guard let owner = ownerOfNewSurface?() else { return }
