@@ -5,38 +5,40 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-final class RepoPickerStatusRefreshTests: WindowTestCase {
+final class RepoPickerStatusRefreshTests: XCTestCase {
     private static let rowCount = 30
     private static let repoIndices = [0, 14, 29]
 
+    private let originalReduceMotion = Motion.isReduceMotionEnabled
     private var root: URL!
-    private var window: NSWindow?
+    private var git: FakeRunner!
+    private var container: NSView?
     private var entries: [Workspace] = []
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("zenterm-status-refresh-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        entries = try (0..<Self.rowCount).map { index in
+        Motion.isReduceMotionEnabled = { true }
+        GitRepoStatus.resetForTesting()
+        git = FakeRunner.install()
+        git.reply(["git", "--no-optional-locks", "status", "--porcelain=v2", "--branch"])
+        root = URL(fileURLWithPath: "/zenterm-status-refresh", isDirectory: true)
+        entries = (0..<Self.rowCount).map { index in
             let path = root.appendingPathComponent("w\(index)", isDirectory: true)
-            if Self.repoIndices.contains(index) { try GitFixture.makeRepo(at: path) }
+            if Self.repoIndices.contains(index) { git.repo(at: path) }
             return Workspace(title: "Workspace \(index)", path: path, tabs: [], env: [:])
         }
     }
 
     override func tearDownWithError() throws {
-        window = nil
-        try? FileManager.default.removeItem(at: root)
+        container = nil
+        MachineCommand.runOverrideForTesting = nil
+        GitRepoStatus.resetForTesting()
+        Motion.isReduceMotionEnabled = originalReduceMotion
         try super.tearDownWithError()
     }
 
-    private func present(_ overlay: RepoPickerOverlay) throws {
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.borderless],
-            backing: .buffered, defer: false)
-        let container = try XCTUnwrap(window.contentView)
+    private func present(_ overlay: RepoPickerOverlay) {
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 700))
         overlay.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(overlay)
         NSLayoutConstraint.activate([
@@ -47,7 +49,7 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
         ])
         overlay.animateIn()
         container.layoutSubtreeIfNeeded()
-        self.window = window
+        self.container = container
     }
 
     private func descendants(of view: NSView) -> [NSView] {
@@ -77,7 +79,7 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
             }
                 && Self.repoIndices.allSatisfy { GitRepoStatus.churn(entries[$0].path, on: .thisMac) != nil }
                 && branches(in: overlay) == expected,
-            "every status probe to land and the listed repos to show their branch", timeout: 10)
+            "every status probe to land and the listed repos to show their branch")
         drainMainQueue()
     }
 
@@ -86,10 +88,9 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
     }
 
     func test_aStatusRefresh_fillsInBranches_andKeepsTheSelection() throws {
-        useRealGit()
         let overlay = RepoPickerOverlay(
             entries: entries, onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
-        try present(overlay)
+        present(overlay)
         let field = try searchField(in: overlay)
         for _ in 0..<20 {
             _ = overlay.control(field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
@@ -109,10 +110,9 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
     }
 
     func test_aStatusRefresh_rendersOnlyTheRowsWhoseStatusChanged() throws {
-        useRealGit()
         let overlay = RepoPickerOverlay(
             entries: entries, onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
-        try present(overlay)
+        present(overlay)
 
         waitForEveryStatus(in: overlay, showing: everyBranch)
 
@@ -126,11 +126,10 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
     }
 
     func test_aStatusRefresh_keepsADefaultSelectionOnItsRow() throws {
-        useRealGit()
         let overlay = RepoPickerOverlay(
             entries: entries, hosts: [SSHHostID(alias: "devbox")], hostOpenState: { _ in .here },
             onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
-        try present(overlay)
+        present(overlay)
         let host = try XCTUnwrap(overlay.rowViews[overlay.selected] as? WorkspacePickerHostRowView)
         XCTAssertEqual(overlay.selected, Self.rowCount, "the open host is the default selection")
 
@@ -141,10 +140,9 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
     }
 
     func test_aStatusRefresh_keepsTheFilterAndItsSelection() throws {
-        useRealGit()
         let overlay = RepoPickerOverlay(
             entries: entries, onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
-        try present(overlay)
+        present(overlay)
         let field = try searchField(in: overlay)
         field.stringValue = "Workspace 1"
         overlay.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))

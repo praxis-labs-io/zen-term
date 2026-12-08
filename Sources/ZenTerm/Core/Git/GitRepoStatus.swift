@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 enum GitRepoStatus {
     private struct Status {
@@ -28,13 +29,20 @@ enum GitRepoStatus {
 
     /// Per caller, because two windows' pickers share the queue and a global cancel drops the other's answers.
     final class RefreshToken {
-        fileprivate(set) var isCancelled = false
-        fileprivate var operations: [Operation] = []
+        private let cancelled = OSAllocatedUnfairLock(initialState: false)
+        // Weak, because each probe's block holds its token: a strong list would keep both alive forever.
+        fileprivate let operations = NSHashTable<Operation>.weakObjects()
+
+        var isCancelled: Bool { cancelled.withLock { $0 } }
 
         func cancel() {
-            isCancelled = true
-            for operation in operations { operation.cancel() }
+            cancelled.withLock { $0 = true }
+            for operation in operations.allObjects { operation.cancel() }
         }
+
+        #if DEBUG
+            var isSettledForTesting: Bool { operations.allObjects.allSatisfy(\.isFinished) }
+        #endif
     }
 
     static func known(_ dir: URL, on machine: Machine) -> Bool? { cache[Key(dir, on: machine)]?.isRepo }
@@ -58,7 +66,9 @@ enum GitRepoStatus {
     }
 
     // Git runs only when its answer can have changed: this Mac's HEAD file moved, or another machine's answer aged.
-    static func refresh(_ dirs: [URL], on machine: Machine, completion: @escaping () -> Void) {
+    @discardableResult
+    static func refresh(_ dirs: [URL], on machine: Machine, completion: @escaping () -> Void) -> RefreshToken {
+        let token = RefreshToken()
         let now = WindowController.clock.now
         for key in dirs.map({ Key($0, on: machine) }) {
             let known = cache[key]
@@ -69,12 +79,16 @@ enum GitRepoStatus {
                 DispatchQueue.main.async(execute: completion)
                 continue
             }
-            DispatchQueue.global(qos: .userInitiated).async {
+            let probe = BlockOperation {
                 let before = head.flatMap(modificationDate)
-                if let before, before == known?.headStamp { return DispatchQueue.main.async(execute: completion) }
+                if let before, before == known?.headStamp {
+                    return DispatchQueue.main.async { if !token.isCancelled { completion() } }
+                }
+                guard !token.isCancelled else { return }
                 let facts = GitRepo.facts(at: key.folder, on: machine)
                 let after = machine == .thisMac ? facts.flatMap { modificationDate(of: $0.head) } : nil
                 DispatchQueue.main.async {
+                    guard !token.isCancelled else { return }
                     cache[key, default: Status()].isRepo = facts != nil
                     cache[key, default: Status()].repoRoot = facts?.root
                     cache[key, default: Status()].branch = facts?.branch
@@ -85,8 +99,17 @@ enum GitRepoStatus {
                     completion()
                 }
             }
+            token.operations.add(probe)
+            branchQueue.addOperation(probe)
         }
+        return token
     }
+
+    private static let branchQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
 
     nonisolated private static func modificationDate(of file: URL) -> Date? {
         (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
@@ -105,14 +128,14 @@ enum GitRepoStatus {
         let token = RefreshToken()
         for key in dirs.map({ Key($0, on: machine) }) {
             let probe = BlockOperation {
-                let churn = churnNow(for: key.folder, on: machine)
+                let churn = churnNow(for: key.folder, on: machine, unless: token)
                 DispatchQueue.main.async {
                     guard !token.isCancelled else { return }
                     cache[key, default: Status()].churn = churn
                     completion()
                 }
             }
-            token.operations.append(probe)
+            token.operations.add(probe)
             churnQueue.addOperation(probe)
         }
         return token
@@ -135,6 +158,7 @@ enum GitRepoStatus {
             let asked = listingProbes[key]
             let probe = BlockOperation {
                 let commonDir = WorktreeStore.commonDir(of: key.folder, on: machine)
+                guard !token.isCancelled else { return }
                 let worktrees = (try? WorktreeStore.list(in: key.folder, on: machine, pruning: false)) ?? []
                 DispatchQueue.main.async {
                     let listing = WorktreeListing(commonDir: commonDir, worktrees: worktrees)
@@ -143,15 +167,17 @@ enum GitRepoStatus {
                     completion(key.folder, listing)
                 }
             }
-            token.operations.append(probe)
+            token.operations.add(probe)
             worktreeQueue.addOperation(probe)
         }
         return token
     }
 
     /// `--no-optional-locks` so a probe never takes the index lock from the user's own git.
-    nonisolated private static func churnNow(for dir: URL, on machine: Machine) -> GitChurn? {
-        guard GitRepo.repoRoot(for: dir, on: machine) != nil,
+    nonisolated private static func churnNow(for dir: URL, on machine: Machine, unless token: RefreshToken)
+        -> GitChurn?
+    {
+        guard !token.isCancelled, GitRepo.repoRoot(for: dir, on: machine) != nil, !token.isCancelled,
             case .success(let output) = GitCommand.run(
                 ["--no-optional-locks", "status", "--porcelain=v2", "--branch"], in: dir, on: machine)
         else { return nil }
