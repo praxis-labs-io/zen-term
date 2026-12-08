@@ -1,6 +1,5 @@
-// With ZEN_LIVE_TESTS_LOG set, logs each process and live ghostty surface a test starts, for bin/live-tests-report.
+// With ZEN_LIVE_TESTS_LOG set, logs each process and live ghostty surface a test starts, for bin/live-tests --run.
 #import <AppKit/AppKit.h>
-#import <dlfcn.h>
 #import <fcntl.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
@@ -14,17 +13,8 @@ static IMP originalInvokeTest;
 static IMP originalLaunch;
 static IMP originalLaunchAndReturnError;
 
-// A Swift Testing test has no XCTestCase, so ZenTermTestSupport names it from `Test.current` where it links.
+// A Swift Testing test has no XCTestCase, so bin/live-tests places its launches by time in the test event stream.
 static NSString *currentTest(void) {
-    static char *(*swiftTestingTest)(void);
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ swiftTestingTest = dlsym(RTLD_DEFAULT, "zen_current_swift_test"); });
-    char *name = swiftTestingTest ? swiftTestingTest() : NULL;
-    if (name) {
-        NSString *test = [NSString stringWithFormat:@"swift-testing\t%s", name];
-        free(name);
-        return test;
-    }
     [recordLock lock];
     NSString *test = runningTest ? [@"xctest\t" stringByAppendingString:runningTest]
                      : endedTest ? [@"after\t" stringByAppendingString:endedTest]
@@ -34,7 +24,7 @@ static NSString *currentTest(void) {
 }
 
 static void record(NSString *kind, NSString *detail) {
-    NSString *line = [NSString stringWithFormat:@"%@\t%@\t%@\n", kind, currentTest(),
+    NSString *line = [NSString stringWithFormat:@"%@\t%f\t%@\t%@\n", kind, NSDate.date.timeIntervalSince1970, currentTest(),
                       [[detail componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]
                           componentsJoinedByString:@" "]];
     NSData *data = [line dataUsingEncoding:NSUTF8StringEncoding];

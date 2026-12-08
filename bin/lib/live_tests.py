@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Counts the tests that start a zen-server, a live ghostty surface or another process, read from Tests and Sources.
 bin/check-live-tests fails a branch that raises a count, and bin/live-tests prints each file's counts."""
+import json
 import re
 import sys
 from collections import Counter
@@ -172,30 +173,49 @@ def report(found, windows, title):
                 print(f"| {file.split('/', 1)[1]} | {n} | {'yes' if file in windows else 'no'} |")
 
 
-def recorded(log, tests_dir):
+def swift_testing_windows(events):
+    """Each Swift Testing test's (start, end, fileID, name) from a serial run's event stream."""
+    located, started, windows = {}, {}, []
+    for line in Path(events).read_text(encoding="utf-8").splitlines():
+        record = json.loads(line)
+        payload = record["payload"]
+        if record["kind"] == "test" and payload["kind"] == "function":
+            located[payload["id"]] = (payload["sourceLocation"]["fileID"], payload["name"])
+        elif record["kind"] == "event" and payload["kind"] in ("testStarted", "testEnded"):
+            test_id, moment = payload.get("testID"), payload["instant"]["since1970"]
+            if payload["kind"] == "testStarted":
+                started[test_id] = moment
+            elif test_id in located and test_id in started:
+                windows.append((started.pop(test_id), moment, *located[test_id]))
+    return windows
+
+
+def recorded(log, events, tests_dir):
     """Each kind's tests per file from a LiveTestRecorder log, and the launches that came after their test ended."""
     suite = Suite(sources(tests_dir))
     by_class = {(owner, test): file for file, owner, test in suite.tests}
     by_file_id = {f"{Path(file).parts[0]}/{Path(file).name}": file for file, _, _ in suite.tests}
+    windows = swift_testing_windows(events)
     tests = {kind: {} for kind in KINDS}
     after = Counter()
     for line in Path(log).read_text(encoding="utf-8", errors="replace").splitlines():
         fields = line.split("\t")
         if len(fields) < 4:
             continue
-        kind, source, name, detail = fields[0], fields[1], fields[2], fields[3:]
-        if source == "swift-testing":
-            file, name, detail = by_file_id.get(name), detail[0], detail[1:]
-        elif source in ("xctest", "after"):
+        kind, moment, source, name, detail = fields[0], float(fields[1]), fields[2], fields[3], fields[4:]
+        if kind == "process" and detail and Path(detail[0]).name == "zenterm-server":
+            kind = "zen-server"
+        file = None
+        if source == "xctest":
             match = re.match(r"-\[(?:\w+\.)?(\w+) (\w+)\]", name)
             file = match and by_class.get((match.group(1), match.group(2)))
         else:
-            continue
-        if kind == "process" and detail and Path(detail[0]).name == "zenterm-server":
-            kind = "zen-server"
-        if source == "after":
-            after[(name, " ".join(detail[:4]))] += 1
-        elif file:
+            window = next((w for w in windows if w[0] <= moment <= w[1]), None)
+            if window:
+                file, name = by_file_id.get(window[2]), window[3]
+            elif source == "after":
+                after[(name, " ".join(detail[:4]))] += 1
+        if file:
             tests[kind].setdefault(file, set()).add(name)
     return {kind: Counter({f: len(names) for f, names in files.items()}) for kind, files in tests.items()}, after
 
@@ -209,7 +229,7 @@ def main(arguments):
     if mode == "report":
         report(counts(tests_dir, arguments[2]), windows, "# Tests that start a live process, read from the code")
         return 0
-    found, after = recorded(arguments[2], tests_dir)
+    found, after = recorded(arguments[2], arguments[3], tests_dir)
     report(found, windows, "# Tests that started a live process in this run")
     print(f"\n## Launches after their test ended: {sum(after.values())}\n")
     for (test, command), n in sorted(after.items()):
