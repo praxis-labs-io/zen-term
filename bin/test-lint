@@ -182,6 +182,35 @@ final class NewTests: ServedTestCase {
 SWIFT
 check "a server started in a base class's setUp fails" live_fails_with "zen-server tests: 4, up from 1"
 check "a pane host on the real surface factory fails, and one on a stand-in factory does not" live_fails_with "surface tests: 2, up from 1"
+
+cat >Sources/App/MachineCommand.swift <<'SWIFT'
+enum MachineCommand {
+    static var runOverrideForTesting: (() -> Void)?
+    static func run(_ argv: [String]) {
+        let process = Process()
+        try? process.run()
+    }
+}
+enum Repo {
+    static func branch() { MachineCommand.run(["git", "branch"]) }
+}
+SWIFT
+cat >Tests/AppTests/NewTests.swift <<'SWIFT'
+final class NewTests: XCTestCase {
+    override func setUp() { MachineCommand.runOverrideForTesting = { } }
+    override func tearDown() { MachineCommand.runOverrideForTesting = nil }
+    func test_aBranchReadFromAStandInRunner() { Repo.branch() }
+}
+final class LiveRunnerTests: XCTestCase {
+    func test_aBranchReadFromTheRealRunner() { Repo.branch() }
+}
+final class StandInPlusShellTests: XCTestCase {
+    override func setUp() { MachineCommand.runOverrideForTesting = { } }
+    func test_aStandInRunnerBesideAProcessOfItsOwn() { Repo.branch(); Git.run(["init"]) }
+}
+SWIFT
+check "a test on a stand-in runner counts nothing" live_fails_with "Tests/AppTests/NewTests.swift: 0 to 2"
+check "the real runner, and a process outside the runner beside a stand-in, both count" live_fails_with "process tests: 3, up from 1"
 cd "$ROOT"
 rm -rf "$live"
 

@@ -27,6 +27,9 @@ SURFACE_START = re.compile(r"\.(?:start|startExternal|reattach)\s*\(")
 STAND_IN_ENDPOINT = re.compile(r"\bServerEndpoint\s*\(\s*executable\s*:\s*([\w.]*)")
 STAND_IN_SERVER = re.compile(r"\bTerminalServer\s*\(\s*executable\s*:\s*([\w.]*)")
 COPIES_THE_SERVER = re.compile(r"\.copyItem\s*\(\s*at\s*:\s*TestServerRoot\.executable\b")
+# A test that answers MachineCommand from a stand-in runs no program through it, as makeOverride starts no surface.
+RUNNER_STAND_IN = re.compile(r"\bMachineCommand\.runOverrideForTesting\s*=\s*(?!nil\b)")
+RUNNER = "MachineCommand"
 ENDPOINT_LAUNCH = re.compile(r"\.(?:connect|status|restart|stop|bundledVersion|statusReport)\s*\(")
 
 
@@ -53,9 +56,10 @@ def starts_surface(code):
     return bool((live and SURFACE_START.search(code)) or (PANE_HOST.search(code) and not faked))
 
 
-def spawning_bodies(app):
-    """The bodies in app that start a process: a `Process` of their own, or a call that binds to another such body."""
-    bodies = [(owner, span) for (owner, _), spans in app.members.items() for span in spans]
+def spawning_bodies(app, stood_in=()):
+    """The bodies in app that start a process: a `Process` of their own, or a call that binds to another such body.
+    A type in stood_in starts none, because the test answers it."""
+    bodies = [(owner, span) for (owner, _), spans in app.members.items() for span in spans if owner not in stood_in]
     spawning = {span[:2] for _, span in bodies if launches(text_of(app, span))}
     grew = True
     while grew:
@@ -89,16 +93,17 @@ def text_of(suite, span):
 
 def classify(suite, app):
     """Each test's kinds, keyed by (file, type, test)."""
-    spawning = spawning_bodies(app)
-    by_body, found = {}, {}
+    spawning = {False: spawning_bodies(app), True: spawning_bodies(app, {RUNNER})}
+    by_body, found = {False: {}, True: {}}, {}
     for file, owner, test in suite.tests:
         reached = suite.reach(file, owner, test)
+        code = "\n".join(text for _, _, text in reached)
+        stood_in = bool(RUNNER_STAND_IN.search(code))
         kinds = set()
         for context, body, text in reached:
-            if body not in by_body:
-                by_body[body] = body_kinds(suite, app, spawning, context, body, text)
-            kinds |= by_body[body]
-        code = "\n".join(text for _, _, text in reached)
+            if body not in by_body[stood_in]:
+                by_body[stood_in][body] = body_kinds(suite, app, spawning[stood_in], context, body, text)
+            kinds |= by_body[stood_in][body]
         if starts_surface(code):
             kinds.add("surface")
         if not kinds & {"zen-server", "process"} and launches(code):
