@@ -86,7 +86,7 @@ extension ControlResponder {
         return .success(Self.made(created, window: ControlAddress.window(window.windowID), workspace: listing))
     }
 
-    private static func made(
+    static func made(
         _ created: WorktreeCreation.Created, window: String? = nil, workspace: ListResult.Workspace? = nil
     ) -> WorktreeResult {
         let carry = WorktreeResult.Carry(
@@ -127,7 +127,7 @@ extension ControlResponder {
         return nil
     }
 
-    private static func refusalMessage(
+    static func refusalMessage(
         removing worktree: Worktree, holding state: WorktreeState?, isRunning: Bool, _ details: ControlError.Details
     ) -> String {
         var consequences: [String] = []
@@ -182,7 +182,7 @@ extension ControlResponder {
     }
 
     // Matched as the same folder in the main checkout, so a linked worktree's folder reaches its repo's entries and an entry above the repo never claims it.
-    private nonisolated static func entries(holding folder: URL, among entries: [Workspace]) -> [Workspace] {
+    nonisolated static func entries(holding folder: URL, among entries: [Workspace]) -> [Workspace] {
         let held = resolvedFolder(folder)
         let checkouts = WorktreeStore.checkouts(of: folder, on: .thisMac).map(resolvedFolder)
         let repo = checkouts.first ?? held
