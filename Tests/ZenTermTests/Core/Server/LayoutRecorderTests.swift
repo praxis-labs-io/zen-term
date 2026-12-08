@@ -13,17 +13,19 @@ final class LayoutRecorderTests: XCTestCase {
 
     private func workspace(_ folder: String) -> LayoutDocument.Workspace {
         LayoutDocument.Workspace(
-            key: UUID(), folder: folder, host: nil, configured: false, name: nil, pinnedName: nil, worktree: nil,
+            key: UUID(), folder: folder, configured: false, name: nil, pinnedName: nil, worktree: nil,
             tabs: [
                 LayoutDocument.Tab(
-                    name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: folder, terminal: nil)),
+                    key: UUID(), name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: folder, terminal: nil)),
                     drawers: .init(bottom: nil, right: nil), floats: [])
             ])
     }
 
-    private func recorder(delay: TimeInterval = 0.05, longestWait: TimeInterval = 5) -> LayoutRecorder {
+    private func recorder(
+        delay: TimeInterval = 0.05, longestWait: TimeInterval = 5, storedSchema: Int? = nil
+    ) -> LayoutRecorder {
         LayoutRecorder(
-            delay: delay, longestWait: longestWait, capture: { [unowned self] in layout },
+            delay: delay, longestWait: longestWait, storedSchema: storedSchema, capture: { [unowned self] in layout },
             save: { [unowned self] json in
                 if hangs { try await Task.sleep(nanoseconds: 60_000_000_000) }
                 if failNext {
@@ -48,6 +50,30 @@ final class LayoutRecorderTests: XCTestCase {
         waitUntil(!saved.isEmpty, "the write")
         settle()
 
+        XCTAssertEqual(saved, [layout])
+    }
+
+    func test_aStoredDocumentWithANewerSchemaIsNeverWritten_notOnAChange_aRecordOrAQuit() {
+        let recorder = recorder(storedSchema: LayoutDocument.currentSchema + 1)
+        layout = LayoutDocument(workspaces: [workspace("/a")])
+
+        recorder.layoutChanged()
+        settle()
+        XCTAssertNil(recorder.record())
+        var finished = false
+        recorder.finish(within: 1) { finished = true }
+        waitUntil(finished, "the quit")
+
+        XCTAssertEqual(saved, [], "the recorder wrote over a newer app's document")
+    }
+
+    func test_aStoredDocumentWithTheCurrentSchemaIsWritten() {
+        let recorder = recorder(storedSchema: LayoutDocument.currentSchema)
+        layout = LayoutDocument(workspaces: [workspace("/a")])
+
+        recorder.record()
+
+        waitUntil(!saved.isEmpty, "the write")
         XCTAssertEqual(saved, [layout])
     }
 

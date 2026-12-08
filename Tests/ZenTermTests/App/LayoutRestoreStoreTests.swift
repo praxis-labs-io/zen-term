@@ -7,7 +7,7 @@ import Testing
 struct LayoutRestoreStoreTests {
     private typealias Doc = LayoutDocument
 
-    private func at(_ address: String) -> Doc.Terminal { Doc.Terminal(cwd: "/", terminal: address, pane: 4) }
+    private func at(_ address: String) -> Doc.Terminal { Doc.Terminal(cwd: "/", terminal: address) }
 
     private func document(core: String?) -> Doc {
         let tab = Doc.Tab(
@@ -15,7 +15,7 @@ struct LayoutRestoreStoreTests {
             panes: .split(axis: .vertical, ratio: 0.5, a: .leaf(at("t1")), b: .leaf(at("t2"))),
             drawers: Doc.Drawers(bottom: at("t3"), right: nil), floats: [])
         let workspace = Doc.Workspace(
-            key: UUID(), folder: "/", host: nil, configured: false, name: nil, pinnedName: nil, worktree: nil,
+            key: UUID(), folder: "/", configured: false, name: nil, pinnedName: nil, worktree: nil,
             tabs: [tab])
         return Doc(workspaces: [workspace], core: core)
     }
