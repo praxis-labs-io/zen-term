@@ -21,7 +21,6 @@ final class HostConnectInteractionTests: WindowTestCase {
         originalOverride = TerminalSurfaceFactory.makeOverride
         originalConfig = GeneralConfig.current
         originalTheme = Theme.current
-        SidebarController.resetLastChoiceForTesting()
         TerminalSurfaceFactory.makeOverride = { [weak self] in
             let surface = RecordingSurface()
             self?.spawned.append(surface)
@@ -52,7 +51,6 @@ final class HostConnectInteractionTests: WindowTestCase {
         GeneralConfig.setCurrentForTesting(originalConfig)
         Theme.setCurrentForTesting(originalTheme)
         WindowController.isPresent = originalPresence
-        SidebarController.resetLastChoiceForTesting()
         try super.tearDownWithError()
     }
 
