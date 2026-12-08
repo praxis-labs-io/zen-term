@@ -9,7 +9,7 @@ from test_sources import test_count
 BUILDS_WINDOW = re.compile(
     r"\b(NSWindow|NSPanel|HostWindow|WindowController)\(|\bwithBareWindow\b|\bclass \w+: *(NSWindow|NSPanel)\b"
 )
-CLASS = re.compile(r"\bclass (\w+): *(\w+)")
+CLASS = re.compile(r"\bclass (\w+)(?:: *(\w+))?")
 
 
 def window_tests(tests_dir):
@@ -22,7 +22,7 @@ def window_tests(tests_dir):
         grew = False
         for name, text in sources.items():
             classes = CLASS.findall(text)
-            if name not in window_files and any(parent in window_classes for _, parent in classes):
+            if name not in window_files and any(parent in window_classes for _, parent in classes if parent):
                 window_files.add(name)
                 grew = True
             if name in window_files:
