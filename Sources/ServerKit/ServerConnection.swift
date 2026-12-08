@@ -11,7 +11,8 @@ public final class ServerConnection: @unchecked Sendable {
         let onResult: ((Data) -> Void)?
     }
 
-    private let endpoint: ServerEndpoint
+    /// Where the server this connection reaches lives.
+    public let endpoint: ServerEndpoint
     private let generation: UInt32
     private let reconnectDelays: [TimeInterval]
     private let opens = DispatchQueue(label: "zenterm.server.connection.open")
