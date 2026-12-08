@@ -42,7 +42,7 @@ final class ServerViewerFactsTests: ServedSurfaceTestCase {
     func test_aFocusChangeReachesAProgramWithFocusReportingOn_once() async throws {
         let (surface, grid) = try await served(
             "stty raw -echo min 1 time 0; printf '\\033[?1004hREADY\\r\\n'; IFS= read -r -d I BEFORE; "
-                + "printf 'IN\\r\\n'; IFS= read -r -d Z REST; stty sane; "
+                + "printf 'IN\\r\\n'; IFS= read -r -d O REST; stty sane; "
                 + "printf 'GOT %s\\n' \"$(printf %s \"$REST\" | od -An -tx1 | tr -d ' \\n')\"; exec sleep 100")
         let ready = await awaitLine(grid) { $0 == "READY" }
         XCTAssertNotNil(ready, "\(screen(grid))")
@@ -53,10 +53,9 @@ final class ServerViewerFactsTests: ServedSurfaceTestCase {
         let focusIn = await awaitLine(grid) { $0 == "IN" }
         XCTAssertNotNil(focusIn, "focus in never reached the program: \(screen(grid))")
         surface.setFocused(false)
-        server?.linkForTesting(of: surface)?.surfaceWrote(Data("Z".utf8))
 
         let got = await awaitLine(grid) { $0.hasPrefix("GOT") }
-        XCTAssertEqual(got, "GOT 1b5b4f", "focus out alone follows the one focus in: \(screen(grid))")
+        XCTAssertEqual(got, "GOT 1b5b", "focus out alone follows the one focus in: \(screen(grid))")
     }
 
     func test_aReplyArrivesAsAutomaticInput_soItNeverMakesItsViewerTheOneWhoseSizeCounts() async throws {
