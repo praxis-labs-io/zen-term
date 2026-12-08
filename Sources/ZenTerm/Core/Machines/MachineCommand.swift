@@ -120,7 +120,7 @@ nonisolated enum MachineCommand {
         }
     }
 
-    // Callers run on their own queues, never the cooperative pool, so blocking one for the server's answer is safe.
+    // Callers run on their own dispatch queues, never main or the cooperative pool, which the transport's Task needs.
     private static func wait(for invocation: Invocation, through transport: @escaping RemoteTransport)
         -> Result<Subprocess.Output, Error>
     {
