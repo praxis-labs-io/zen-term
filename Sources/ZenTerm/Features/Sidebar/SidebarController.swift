@@ -6,7 +6,7 @@ import TerminalKit
 final class SidebarController {
     private static var lastChoiceIsDocked = true
 
-    private struct Entry {
+    struct Entry {
         enum Kind {
             case workspace
             case worktree(WorktreeOrigin)
@@ -575,7 +575,7 @@ final class SidebarController {
         leadWidth?.constant = lead.contentWidth
     }
 
-    private static func rowItem(_ entry: Entry) -> SidebarRowItem {
+    static func rowItem(_ entry: Entry) -> SidebarRowItem {
         let branch = entry.folder.flatMap { GitRepoStatus.branch($0, on: .thisMac) }
         switch entry.kind {
         case .workspace:

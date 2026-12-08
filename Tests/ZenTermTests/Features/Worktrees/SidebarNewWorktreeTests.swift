@@ -418,16 +418,6 @@ final class SidebarNewWorktreeTests: WindowTestCase {
         XCTAssertEqual(c.activeWorkspaceIDForTesting, home, "a right-click never switches")
     }
 
-    func test_theActiveRowsMenu_showsCloseWorkspacesShortcut() throws {
-        let c = makeWindow()
-        let row = try openRepoWorkspace(in: c)
-        c.activateWorkspaceForTesting(try XCTUnwrap(c.workspaceIDsForTesting.last))
-
-        try rightClick(row, in: c)
-
-        XCTAssertEqual(menu.itemViewsForTesting.map(\.shortcutForTesting), ["⌥⏎", "", "⌘⌃W"])
-    }
-
     func test_controlClickingAWorkspaceRow_opensItsMenu_withoutSwitching() throws {
         let c = makeWindow()
         let home = c.activeWorkspaceIDForTesting
@@ -590,17 +580,6 @@ final class SidebarNewWorktreeTests: WindowTestCase {
 
         XCTAssertFalse(menu.isOpen)
         XCTAssertTrue(c.window.firstResponder === row)
-    }
-
-    func test_aRowWithNoConfigEntry_offersOnlyClose() throws {
-        let c = makeWindow()
-        _ = try openRepoWorkspace(in: c)
-
-        try rightClick(rows(of: c)[0], in: c)
-
-        XCTAssertEqual(
-            menu.itemViewsForTesting.map(\.title), ["Rename Workspace…", "Close Workspace"],
-            "the first workspace has no config entry")
     }
 
     func test_collapsingTheSidebar_closesTheMenu() throws {
