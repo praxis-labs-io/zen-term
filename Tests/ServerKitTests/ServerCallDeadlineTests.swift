@@ -7,6 +7,7 @@ import os
 
 // An `hc` stand-in whose core answers hello, records what it is sent, and sends only the frames the test writes to its
 // FIFO.
+@Suite(.leakChecked)
 struct ServerCallDeadlineTests {
     private struct Armed {
         let seconds: TimeInterval
