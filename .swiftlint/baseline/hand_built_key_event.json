@@ -1,9 +1,5 @@
 [
 {"file":"Tests/ServerKitTests/ServerTerminalBudgetTests.swift","text":"                NSEvent.keyEvent(","character":17},
-{"file":"Tests/TerminalKitTests/GhosttyDeferredStartTests.swift","text":"                NSEvent.keyEvent(","character":17},
-{"file":"Tests/TerminalKitTests/GhosttyDirectInputTests.swift","text":"            NSEvent.keyEvent(","character":13},
-{"file":"Tests/TerminalKitTests/GhosttyDirectInputTests.swift","text":"            NSEvent.keyEvent(","character":13},
-{"file":"Tests/TerminalKitTests/GhosttyExternalIOTests.swift","text":"                    NSEvent.keyEvent(","character":21},
 {"file":"Tests/TerminalKitTests/GhosttyInputForwardingTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/TerminalKitTests/GhosttyInputForwardingTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/TerminalKitTests/GhosttyKeyEquivalentTests.swift","text":"            NSEvent.keyEvent(","character":13},

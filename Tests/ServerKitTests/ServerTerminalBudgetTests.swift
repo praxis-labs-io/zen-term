@@ -182,7 +182,7 @@ final class ServerTerminalBudgetTests: ServedSurfaceSuite {
     }
 
     private func echoLatencies(_ surface: GhosttySurface, keys: Int) async throws -> [Double] {
-        defer { dispose(surface) }
+        defer { host.dispose(surface) }
         let grid = try await readyGrid(surface)
         surface.focus()
         let letters = Array(Self.keyCodes.keys)
@@ -204,14 +204,13 @@ final class ServerTerminalBudgetTests: ServedSurfaceSuite {
     }
 
     private func press(_ character: Character, keyCode: UInt16) throws {
-        let window = try #require(window)
         for type: NSEvent.EventType in [.keyDown, .keyUp] {
             let event = try #require(
                 NSEvent.keyEvent(
                     with: type, location: .zero, modifierFlags: [], timestamp: 0,
-                    windowNumber: window.windowNumber, context: nil, characters: String(character),
+                    windowNumber: host.window.windowNumber, context: nil, characters: String(character),
                     charactersIgnoringModifiers: String(character), isARepeat: false, keyCode: keyCode))
-            window.sendEvent(event)
+            host.window.sendEvent(event)
         }
     }
 
@@ -226,7 +225,7 @@ final class ServerTerminalBudgetTests: ServedSurfaceSuite {
         let address = try #require(server.address(of: surface))
         let size = try #require(surface.laidOutGridSize)
         server.detachAll()
-        dispose(surface)
+        host.dispose(surface)
         return (address, size)
     }
 
@@ -250,7 +249,7 @@ final class ServerTerminalBudgetTests: ServedSurfaceSuite {
         let surface = mountedSurface(delegate: nil)
         defer {
             server.detachAll()
-            dispose(surface)
+            host.dispose(surface)
         }
         let start = ProcessInfo.processInfo.systemUptime
         server.reattach(

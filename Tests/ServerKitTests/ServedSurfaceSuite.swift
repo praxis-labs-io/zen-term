@@ -15,19 +15,13 @@ class ServedSurfaceSuite: ServerSuite {
 
     let tag = UUID().uuidString.prefix(6).lowercased()
     var server: TerminalServer?
-    var surfaces: [GhosttySurface] = []
     var attachments: [ServerAttachment] = []
-    private(set) var window: NSWindow?
+    let host = SurfaceHostSuite()
 
-    // The trait's `root.end()` closes the connection and servers, whenever this runs.
+    // The trait's `root.end()` closes the connection and servers, whenever this runs. `host` ends the surfaces after.
     isolated deinit {
         server?.detachAll()
         for attachment in attachments { attachment.detach() }
-        for surface in surfaces {
-            surface.view.removeFromSuperview()
-            surface.terminate()
-        }
-        window?.close()
     }
 
     func terminalServer() -> TerminalServer {
@@ -37,19 +31,9 @@ class ServedSurfaceSuite: ServerSuite {
     }
 
     func mountedSurface(delegate: TerminalSurfaceDelegate?) -> GhosttySurface {
-        let window = window ?? openWindow()
         let surface = GhosttySurface()
         surface.delegate = delegate
-        surfaces.append(surface)
-        surface.view.frame = NSRect(x: 0, y: 0, width: 780, height: 560)
-        window.contentView?.addSubview(surface.view)
-        return surface
-    }
-
-    func dispose(_ surface: GhosttySurface) {
-        surface.view.removeFromSuperview()
-        surface.terminate()
-        surfaces.removeAll { $0 === surface }
+        return host.mount(surface)
     }
 
     func served(
@@ -86,15 +70,5 @@ class ServedSurfaceSuite: ServerSuite {
             return found != nil
         }
         return found
-    }
-
-    private func openWindow() -> NSWindow {
-        _ = NSApplication.shared
-        let window = NSWindow(
-            contentRect: NSRect(x: 100, y: 100, width: 800, height: 600), styleMask: [.titled], backing: .buffered,
-            defer: false)
-        window.isReleasedWhenClosed = false
-        self.window = window
-        return window
     }
 }

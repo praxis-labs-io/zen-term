@@ -18,8 +18,7 @@ final class TerminalServerEndTests: ServedSurfaceSuite {
     private func reattached(to terminal: ServerTerminal) -> GhosttySurface {
         _ = NSApplication.shared
         let server = terminalServer()
-        let surface = GhosttySurface()
-        surfaces.append(surface)
+        let surface = host.hold(GhosttySurface())
         server.reattach(
             surface, to: terminal.address, TerminalSurfaceConfig(command: "/bin/sleep", args: ["300"]), labels: [:])
         return surface

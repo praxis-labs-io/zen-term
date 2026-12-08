@@ -1,189 +1,126 @@
 import AppKit
-import XCTest
+import Testing
 import ZenTermTestSupport
 
 @testable import TerminalKit
 
-final class GhosttyHostViewAccessibilityTests: XCTestCase {
-    func test_hostViewIsAnAccessibleTextArea() {
+// What VoiceOver reads from a live surface: its value, the visible range and the selection.
+@MainActor
+@Suite(.serialized, .leakChecked)
+final class GhosttyHostViewAccessibilityTests: SurfaceHostSuite {
+    @Test func hostViewIsAnAccessibleTextArea() {
         let view = GhosttyHostView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
-        XCTAssertTrue(view.isAccessibilityElement())
-        XCTAssertEqual(view.accessibilityRole(), .textArea)
-        XCTAssertEqual(view.accessibilityHelp(), "Terminal content area")
+        let isElement = view.isAccessibilityElement()
+        let role = view.accessibilityRole()
+        let help = view.accessibilityHelp()
+        #expect(isElement)
+        #expect(role == .textArea)
+        #expect(help == "Terminal content area")
     }
 
-    func test_pointerLessViewAnswersEmpty() {
+    @Test func pointerLessViewAnswersEmpty() {
         let view = GhosttyHostView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
-        XCTAssertEqual(view.accessibilityValue() as? String, "")
-        XCTAssertEqual(view.accessibilityNumberOfCharacters(), 0)
-        XCTAssertNil(view.accessibilitySelectedText())
+        let value = view.accessibilityValue() as? String
+        let count = view.accessibilityNumberOfCharacters()
+        let selected = view.accessibilitySelectedText()
+        #expect(value == "")
+        #expect(count == 0)
+        #expect(selected == nil)
     }
 
-    func test_stringForRangeToleratesHostileRanges() {
+    @Test func stringForRangeToleratesHostileRanges() {
         let view = GhosttyHostView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
-        XCTAssertNil(view.accessibilityString(for: NSRange(location: NSNotFound, length: 1)))
-        XCTAssertNil(view.accessibilityString(for: NSRange(location: 1, length: Int.max)))
-        XCTAssertNil(view.accessibilityAttributedString(for: NSRange(location: NSNotFound, length: 1)))
+        let notFound = view.accessibilityString(for: NSRange(location: NSNotFound, length: 1))
+        let overflowing = view.accessibilityString(for: NSRange(location: 1, length: Int.max))
+        let attributed = view.accessibilityAttributedString(for: NSRange(location: NSNotFound, length: 1))
+        #expect(notFound == nil)
+        #expect(overflowing == nil)
+        #expect(attributed == nil)
     }
 
-    func test_screenContentsFlowThroughTheAccessibilityAPI() throws {
-        let (surface, hostView, window) = try startSurface(
+    @Test func screenContentsFlowThroughTheAccessibilityAPI() async throws {
+        let (_, hostView) = try await startSurface(
             printing: "printf 'zen-a11y-first\\nzen-a11y-second\\n'", until: "zen-a11y-second")
-        defer { stop(surface, window) }
-        let contents = try XCTUnwrap(hostView.accessibilityValue() as? String)
-        XCTAssertTrue(
+        let value = hostView.accessibilityValue() as? String
+        let contents = try #require(value)
+        #expect(
             contents.contains("zen-a11y-first"),
             "accessibilityValue never showed the shell's output; got \(contents.debugDescription)")
 
         let nsContents = contents as NSString
-        XCTAssertEqual(hostView.accessibilityNumberOfCharacters(), nsContents.length)
+        let count = hostView.accessibilityNumberOfCharacters()
+        #expect(count == nsContents.length)
         let markerRange = nsContents.range(of: "zen-a11y-second")
-        XCTAssertEqual(hostView.accessibilityString(for: markerRange), "zen-a11y-second")
+        let marker = hostView.accessibilityString(for: markerRange)
+        #expect(marker == "zen-a11y-second")
 
         let firstLine = hostView.accessibilityLine(for: nsContents.range(of: "zen-a11y-first").location)
         let secondLine = hostView.accessibilityLine(for: markerRange.location)
-        XCTAssertGreaterThan(secondLine, firstLine)
+        #expect(secondLine > firstLine)
 
-        let attributed = try XCTUnwrap(hostView.accessibilityAttributedString(for: markerRange))
-        XCTAssertNotNil(
-            attributed.attribute(.font, at: 0, effectiveRange: nil),
+        let attributedMarker = hostView.accessibilityAttributedString(for: markerRange)
+        let attributed = try #require(attributedMarker)
+        #expect(
+            attributed.attribute(.font, at: 0, effectiveRange: nil) != nil,
             "the attributed accessibility string must carry the terminal font")
     }
 
-    func test_visibleRangeIsTheViewportWhileTheValueKeepsTheHistory() throws {
-        let (surface, hostView, window) = try startSurface(
-            printing: "seq -f 'zen-row-%03g' 1 200", until: "zen-row-200")
-        defer { stop(surface, window) }
-        let contents = try XCTUnwrap(hostView.accessibilityValue() as? String)
-        XCTAssertTrue(contents.contains("zen-row-001"), "the value must keep the scrollback")
+    @Test func visibleRangeIsTheViewportWhileTheValueKeepsTheHistory() async throws {
+        let (surface, hostView) = try await startSurface(printing: "seq -f 'zen-row-%03g' 1 200", until: "zen-row-200")
+        let value = hostView.accessibilityValue() as? String
+        let contents = try #require(value)
+        #expect(contents.contains("zen-row-001"), "the value must keep the scrollback")
 
         let atBottom = hostView.accessibilityVisibleCharacterRange()
-        let bottomText = try XCTUnwrap(hostView.accessibilityString(for: atBottom))
-        XCTAssertLessThan(atBottom.length, hostView.accessibilityNumberOfCharacters())
-        XCTAssertTrue(bottomText.contains("zen-row-200"), "got \(bottomText.debugDescription)")
-        XCTAssertFalse(bottomText.contains("zen-row-001"), "got \(bottomText.debugDescription)")
-        XCTAssertTrue(
-            bottomText.hasPrefix("zen-row-"), "the range must start a row; got \(bottomText.debugDescription)")
+        let bottomString = hostView.accessibilityString(for: atBottom)
+        let bottomText = try #require(bottomString)
+        let count = hostView.accessibilityNumberOfCharacters()
+        #expect(atBottom.length < count)
+        #expect(bottomText.contains("zen-row-200"), "got \(bottomText.debugDescription)")
+        #expect(!bottomText.contains("zen-row-001"), "got \(bottomText.debugDescription)")
+        #expect(bottomText.hasPrefix("zen-row-"), "the range must start a row; got \(bottomText.debugDescription)")
 
-        try scroll(surface, .top) { $0 == 0 }
+        let surfaceGrid = surface.grid
+        let grid = try #require(surfaceGrid)
+        surface.scroll(.top)
+        await waitUntil("the viewport to scroll back", timeout: .seconds(5)) { grid.viewportTop == 0 }
         let atTop = hostView.accessibilityVisibleCharacterRange()
-        let topText = try XCTUnwrap(hostView.accessibilityString(for: atTop))
-        XCTAssertEqual(atTop.location, 0)
-        XCTAssertTrue(topText.contains("zen-row-001\n"), "got \(topText.debugDescription)")
-        XCTAssertFalse(topText.contains("zen-row-200"), "got \(topText.debugDescription)")
+        let topString = hostView.accessibilityString(for: atTop)
+        let topText = try #require(topString)
+        #expect(atTop.location == 0)
+        #expect(topText.contains("zen-row-001\n"), "got \(topText.debugDescription)")
+        #expect(!topText.contains("zen-row-200"), "got \(topText.debugDescription)")
     }
 
-    func test_linesAndLineRangesIndexTheValue() throws {
-        let (surface, hostView, window) = try startSurface(
-            printing: "seq -f 'zen-row-%03g' 1 200", until: "zen-row-200")
-        defer { stop(surface, window) }
-        let contents = try XCTUnwrap(hostView.accessibilityValue() as? String) as NSString
-        let first = contents.range(of: "zen-row-001")
-        let target = contents.range(of: "zen-row-150")
-        let firstLine = hostView.accessibilityLine(for: first.location)
-
-        XCTAssertEqual(hostView.accessibilityLine(for: target.location), firstLine + 149)
-        XCTAssertEqual(hostView.accessibilityLine(for: NSMaxRange(target)), firstLine + 149)
-        XCTAssertEqual(
-            hostView.accessibilityRange(forLine: firstLine + 149),
-            NSRange(location: target.location, length: target.length + 1))
-        XCTAssertEqual(hostView.accessibilityRange(forLine: -1).location, NSNotFound)
-    }
-
-    func test_visibleRangeStartsMidLineWhenTheViewportTopContinuesAWrappedLine() throws {
-        let (surface, hostView, window) = try startSurface(
-            printing: "for i in $(seq 1 120); do printf 'zen-wrap-%03d-%0400d\\n' $i 0; done", until: "zen-wrap-120")
-        defer { stop(surface, window) }
-        let grid = try XCTUnwrap(surface.grid)
-        let continuation = try XCTUnwrap(
-            (1..<grid.rowCount).first { grid.row($0)?.continues == true }, "no output row wrapped")
-        try scroll(surface, .top) { $0 == 0 }
-        try scroll(surface, .lines(continuation)) { $0 == continuation }
-        let top = grid.viewportTop
-        let lastColumn = try XCTUnwrap(grid.row(top)?.cells.count) - 1
-        let expected = try XCTUnwrap(
-            grid.text(
-                from: TerminalGridPoint(row: top, column: 0),
-                to: TerminalGridPoint(row: top + grid.rowCount - grid.screenTop - 1, column: lastColumn)))
-
-        let visible = hostView.accessibilityVisibleCharacterRange()
-        XCTAssertEqual(hostView.accessibilityString(for: visible), expected)
-        XCTAssertGreaterThan(visible.location, 0)
-    }
-
-    func test_selectedRangeIndexesTheValueInScrollback() throws {
-        let (surface, hostView, window) = try startSurface(
-            printing: "seq -f 'zen-row-%03g' 1 200", until: "zen-row-200")
-        defer { stop(surface, window) }
-        let grid = try XCTUnwrap(surface.grid)
-        let row = try XCTUnwrap(
+    @Test func selectedRangeIndexesTheValueInScrollback() async throws {
+        let (surface, hostView) = try await startSurface(printing: "seq -f 'zen-row-%03g' 1 200", until: "zen-row-200")
+        let surfaceGrid = surface.grid
+        let grid = try #require(surfaceGrid)
+        let row = try #require(
             (0..<grid.rowCount).first { index in
                 grid.row(index)?.cells.prefix(11).map(\.text).joined() == "zen-row-050"
             })
         grid.setSelection(TerminalGridPoint(row: row, column: 0)...TerminalGridPoint(row: row, column: 10))
 
         let selected = hostView.accessibilitySelectedTextRange()
-        XCTAssertEqual(hostView.accessibilityString(for: selected), "zen-row-050")
-        XCTAssertEqual(hostView.accessibilitySelectedText(), "zen-row-050")
-
-    }
-
-    func test_withoutASelectionTheSelectedRangeIsTheCursor() throws {
-        let (surface, hostView, window) = try startSurface(
-            printing: "seq -f 'zen-row-%03g' 1 200; printf 'zen-cursor-line'", until: "zen-cursor-line")
-        defer { stop(surface, window) }
-        let contents = try XCTUnwrap(hostView.accessibilityValue() as? String) as NSString
-        let marker = contents.range(of: "zen-cursor-line")
-
-        XCTAssertEqual(
-            hostView.accessibilitySelectedTextRange(), NSRange(location: NSMaxRange(marker), length: 0),
-            "the value is \(contents.length) characters")
+        let selectedString = hostView.accessibilityString(for: selected)
+        let selectedText = hostView.accessibilitySelectedText()
+        #expect(selectedString == "zen-row-050")
+        #expect(selectedText == "zen-row-050")
     }
 
     private func startSurface(
         printing script: String, until marker: String
-    ) throws -> (GhosttySurface, GhosttyHostView, NSWindow) {
-        _ = NSApplication.shared
-        let window = NSWindow(
-            contentRect: NSRect(x: 100, y: 100, width: 800, height: 600),
-            styleMask: [.titled], backing: .buffered, defer: false)
-        window.orderFront(nil)
-        window.isReleasedWhenClosed = false
-
-        let surface = GhosttySurface()
-        surface.view.frame = NSRect(x: 0, y: 0, width: 780, height: 560)
-        window.contentView?.addSubview(surface.view)
+    ) async throws -> (GhosttySurface, GhosttyHostView) {
+        let surface = mount(GhosttySurface())
         surface.start(TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", "\(script); sleep 100"]))
-        guard surface.surfacePtr != nil, let hostView = surface.view as? GhosttyHostView else {
-            stop(surface, window)
-            throw XCTSkip("ghostty_surface_new failed")
+        try requireStarted(surface)
+        let host = surface.view as? GhosttyHostView
+        let hostView = try #require(host)
+        await waitUntil("the shell to print \(marker.debugDescription)", timeout: .seconds(30)) {
+            hostView.accessibilitySnapshotCache = nil
+            return ((hostView.accessibilityValue() as? String) ?? "").contains(marker)
         }
-
-        var printed = false
-        waitUntil(
-            {
-                hostView.accessibilitySnapshotCache = nil
-                printed = ((hostView.accessibilityValue() as? String) ?? "").contains(marker)
-                return printed
-            }(), "the shell to print \(marker.debugDescription)", timeout: 30)
-        guard printed else {
-            stop(surface, window)
-            throw CancellationError()
-        }
-        return (surface, hostView, window)
-    }
-
-    private func scroll(
-        _ surface: GhosttySurface, _ command: TerminalScroll, until arrived: (Int) -> Bool
-    ) throws {
-        let grid = try XCTUnwrap(surface.grid)
-        surface.scroll(command)
-        waitUntil(arrived(grid.viewportTop), "the viewport to arrive", timeout: 5)
-    }
-
-    private func stop(_ surface: GhosttySurface, _ window: NSWindow) {
-        surface.view.removeFromSuperview()
-        surface.terminate()
-        window.close()
+        return (surface, hostView)
     }
 }

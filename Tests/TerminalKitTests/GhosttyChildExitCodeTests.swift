@@ -1,42 +1,28 @@
 import AppKit
-import XCTest
+import Testing
 import ZenTermTestSupport
 
 @testable import TerminalKit
 
-final class GhosttyChildExitCodeTests: XCTestCase {
+// The exit code `surfaceDidExit` reports is the one `zen pane run --wait` gives an agent.
+@MainActor
+@Suite(.serialized, .leakChecked)
+final class GhosttyChildExitCodeTests: SurfaceHostSuite {
     private final class Recorder: NSObject, TerminalSurfaceDelegate {
         var codes: [Int32?] = []
 
         func surfaceDidExit(_ s: TerminalSurface, code: Int32?) { codes.append(code) }
     }
 
-    private func exitCode(of script: String) throws -> [Int32?] {
-        _ = NSApplication.shared
-        let window = NSWindow(
-            contentRect: NSRect(x: 100, y: 100, width: 800, height: 600),
-            styleMask: [.titled], backing: .buffered, defer: false)
-        window.orderFront(nil)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-
+    @Test func aProgramASignalEnds_neverReportsExitZero() async throws {
         let recorder = Recorder()
-        let surface = GhosttySurface()
+        let surface = mount(GhosttySurface())
         surface.delegate = recorder
-        surface.view.frame = NSRect(x: 0, y: 0, width: 780, height: 560)
-        window.contentView?.addSubview(surface.view)
-        surface.start(TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", script]))
-        defer {
-            surface.view.removeFromSuperview()
-            surface.terminate()
-        }
-        try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed")
+        surface.start(TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", "kill -9 $$"]))
+        try requireStarted(surface)
 
-        waitUntil(!recorder.codes.isEmpty, "the surface to exit", timeout: 10)
-        return recorder.codes
-    }
+        await waitUntil("the surface to exit", timeout: .seconds(10)) { !recorder.codes.isEmpty }
 
-    func test_aProgramASignalEnds_neverReportsExitZero() throws {
-        XCTAssertEqual(try exitCode(of: "kill -9 $$"), [nil])
+        #expect(recorder.codes == [nil])
     }
 }

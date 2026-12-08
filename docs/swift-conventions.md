@@ -406,6 +406,15 @@ built for release refuses one. A fixture that reads an internal name stays in it
 window when its scope ends. `bin/lint` counts the tests in files that build a window and fails a branch
 with more than its merge base with `origin/main`, so free a window test before adding one.
 
+**A Swift Testing suite of live surfaces subclasses `SurfaceHostSuite`.** It mounts each surface in one
+window that is never ordered in, then terminates the surfaces and closes the window in its isolated
+`deinit`. `ServedSurfaceSuite` builds on it for zen-server terminals.
+
+**A failed `#expect` or `#require` reflects every value it names, and a live surface crashes that.**
+`GhosttyHostView` holds an `NSCursor` that AppKit leaves null in a test process, so a failure that names a
+surface, its view, its grid or its external IO ends the whole run. Read the value into a local first, and
+check a start with `SurfaceHostSuite.requireStarted`.
+
 **Drain with `drainMainQueue()`.** It fulfills from `OperationQueue.main`, so it also waits out a
 `queue: .main` observer, which is an `OperationQueue.main` operation.
 
@@ -487,7 +496,7 @@ cannot be `CaseIterable`, so a payload-free mirror (`ReservedChord.Family`) list
 **A live surface is born at a default size, so settle it before a test prints or measures.** It
 takes its view's size a main-queue turn after mounting, which rewraps what printed and moves row
 indices, columns and `viewportTop`; a 1x CI display races differently from a 2x laptop. Wait through
-`settledColumns` (one per test target) first. Anything that does not need real ghostty belongs in a
+`settledColumns` first. Anything that does not need real ghostty belongs in a
 `RecordingSurface` test instead.
 
 **libghostty sends no scrollbar report for a surface whose window it treats as occluded.** A test
