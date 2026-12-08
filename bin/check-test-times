@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+# Fails on a test that ran longer than the limit and is not in bin/slow-tests.txt. Takes the log of a `swift test --no-parallel` run.
+import os
+import re
+import sys
+
+LIMIT = 10
+ALLOWLIST = os.path.join(os.path.dirname(os.path.realpath(__file__)), "slow-tests.txt")
+XCTEST = re.compile(r"^Test Case '-\[(?P<name>[^\]]+)\]' (?:passed|failed|skipped) \((?P<seconds>[\d.]+) seconds\)")
+# The leading symbol differs by terminal. A parameterized test's line counts its cases after the name.
+SWIFT_TESTING = re.compile(r"^\S+ +Test (?!run with )(?P<name>.+?)(?: with \d+ test cases?)? (?:passed|failed) after (?P<seconds>[\d.]+) seconds")
+
+ADVICE = f"""  Every push waits on every test, and a test that waits on real time or a real process fails under load.
+  Make it faster: drive an injected clock or await the event with waitUntil, test the logic below the
+  window or the server, or use less data. bin/slow-tests.txt holds only tests older than the limit."""
+
+
+def allowed():
+    with open(ALLOWLIST, encoding="utf-8") as handle:
+        return {line.strip() for line in handle if line.strip() and not line.startswith("#")}
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit("✗ usage: bin/check-test-times <swift test log>")
+    results = []
+    with open(sys.argv[1], encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            match = XCTEST.match(line) or SWIFT_TESTING.match(line)
+            if match:
+                results.append((float(match["seconds"]), match["name"]))
+    if not results:
+        sys.exit(f"✗ no test durations in {sys.argv[1]}: the time limit checked nothing")
+    listed = allowed()
+    slow = sorted((found for found in results if found[0] > LIMIT and found[1] not in listed), reverse=True)
+    if slow:
+        print(f"✗ tests over the {LIMIT:g} second limit:", file=sys.stderr)
+        for seconds, name in slow:
+            print(f"    {seconds:.1f} s  {name}", file=sys.stderr)
+        sys.exit(ADVICE)
+    print(f"  {len(results)} tests, none over {LIMIT:g} seconds outside bin/slow-tests.txt")
+
+
+main()

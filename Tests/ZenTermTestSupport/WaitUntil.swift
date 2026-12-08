@@ -25,6 +25,7 @@ func timedOut(
     }
     var held = await holds()
     while !held, ContinuousClock.now < deadline {
+        // swiftlint:disable:next real_time_wait_in_tests - the one poll interval every event wait shares
         do { try await Task.sleep(for: .milliseconds(10)) } catch { break }
         held = await holds()
     }
