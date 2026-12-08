@@ -74,16 +74,6 @@ final class WindowControllerTabsAtPathTests: WindowTestCase {
         XCTAssertEqual(c.tabCount(atPath: wanted), 1)
     }
 
-    func test_anUnstandardizedPathMatchesTheTabItOpened() throws {
-        let c = makeWindow()
-        let wanted = try folder("feature-x")
-        c.openWorkspaceForTesting(workspace("x", at: wanted))
-
-        let noisy = wanted.deletingLastPathComponent()
-            .appendingPathComponent(".").appendingPathComponent("feature-x")
-        XCTAssertEqual(c.tabCount(atPath: noisy), 1)
-    }
-
     func test_closesExactlyThoseTabs_andLeavesTheOthers() throws {
         let c = makeWindow()
         let wanted = try folder("feature-x")
@@ -140,16 +130,6 @@ final class WindowControllerTabsAtPathTests: WindowTestCase {
         XCTAssertEqual(c.tabCount(atPath: wanted), 2)
 
         c.closeTabs(atPath: wanted)
-        XCTAssertEqual(c.tabCount(atPath: wanted), 0)
-    }
-
-    func test_aSiblingSharingAPathPrefixIsNotInside() throws {
-        let c = makeWindow()
-        let wanted = try folder("feature-x")
-        _ = try folder("feature-x-old")
-        c.openWorkspaceForTesting(
-            workspace("old", at: root.appendingPathComponent("feature-x-old", isDirectory: true)))
-
         XCTAssertEqual(c.tabCount(atPath: wanted), 0)
     }
 

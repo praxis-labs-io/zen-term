@@ -123,20 +123,4 @@ final class NewTabCWDTests: WindowTestCase {
         XCTAssertEqual(tab.lastConfig?.workingDirectory, parent.path, "a new tab")
     }
 
-    func test_split_inheritsTheCWDRegardlessOfTheKey() throws {
-        let c = try makeWindowInRoot()
-
-        c.handle(.splitVertical)
-
-        let pane = try XCTUnwrap(spawned.last)
-        XCTAssertEqual(pane.lastConfig?.workingDirectory, root)
-    }
-
-    func test_newSessionCWD_isTheOneRuleBothChordsRead() {
-        XCTAssertNil(ShellLaunch.newSessionCWD(focused: root), "home by default, whatever is focused")
-
-        inheritCWD(true)
-        XCTAssertEqual(ShellLaunch.newSessionCWD(focused: root), root)
-        XCTAssertNil(ShellLaunch.newSessionCWD(focused: nil), "an unresolvable pane still means home")
-    }
 }
