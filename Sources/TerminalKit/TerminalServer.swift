@@ -70,9 +70,7 @@ public final class TerminalServer {
         _ surface: TerminalSurface, _ config: TerminalSurfaceConfig, labels: [String: String], relaunching: Bool
     ) {
         let pane = Self.pane(labels)
-        guard let ghostty = surface as? GhosttySurface, !isDetaching,
-            let request = Self.request(for: config, labels: labels, inherited: ProcessInfo.processInfo.environment)
-        else {
+        guard let ghostty = surface as? GhosttySurface, !isDetaching, let command = config.command else {
             if relaunching {
                 let served = surface is GhosttySurface
                 let detail =
@@ -86,11 +84,12 @@ public final class TerminalServer {
             inputCutoff: inputCutoff)
         links[ObjectIdentifier(surface)] = link
         Task {
-            var sentRun = false
+            var sentRun: TerminalRunRequest?
             do {
                 try await connection.connect()
                 watchTerminals()
-                sentRun = true
+                let request = thisMacRequest(running: command, for: config, labels: labels)
+                sentRun = request
                 let terminal = try await connection.run(request)
                 launched(
                     terminal.address, size: (terminal.columns, terminal.rows), in: link, config: config,
@@ -104,7 +103,7 @@ public final class TerminalServer {
                 forget(link)
                 ghostty.start(config)
                 if ghostty.isStarted { report(.direct, to: ghostty) }
-                if sentRun { await endStrandedRun(of: request) }
+                if let sentRun { await endStrandedRun(of: sentRun) }
             }
         }
     }
@@ -152,7 +151,7 @@ public final class TerminalServer {
             }
             let fresh =
                 startingFreshWhenGone
-                ? Self.request(for: config, labels: labels, inherited: ProcessInfo.processInfo.environment) : nil
+                ? config.command.map { thisMacRequest(running: $0, for: config, labels: labels) } : nil
             launched(
                 address, size: recorded.map { ($0.columns, $0.rows) }, in: link, config: config, isReattach: true,
                 fresh: fresh)
@@ -301,14 +300,23 @@ public final class TerminalServer {
         ServerEndpoint(executable: executable, session: session, environment: environment).statusReport()
     }
 
-    // Only a pane that runs its own restart shell saves that shell's integration variables for the restart.
-    static func request(for config: TerminalSurfaceConfig, labels: [String: String], inherited: [String: String])
-        -> TerminalRunRequest?
+    // This Mac's server inherited the app's environment when the app started it, so the app's PATH is this Mac's.
+    private func thisMacRequest(running command: String, for config: TerminalSurfaceConfig, labels: [String: String])
+        -> TerminalRunRequest
     {
-        guard let command = config.command else { return nil }
+        Self.request(
+            running: command, for: config, labels: labels, on: .thisMac(reported: connection.facts),
+            path: ProcessInfo.processInfo.environment["PATH"] ?? "")
+    }
+
+    // Only a pane that runs its own restart shell saves that shell's integration variables for the restart.
+    static func request(
+        running command: String, for config: TerminalSurfaceConfig, labels: [String: String], on machine: MachineFacts,
+        path: String?
+    ) -> TerminalRunRequest {
         let argv = [command] + config.args
-        let launch = ShellIntegrationLaunch(argv: argv, inherited: inherited)
-        let environment = inherited.merging(launch.environment) { $1 }.merging(config.environment) { $1 }
+        let launch = ShellIntegrationLaunch(argv: argv, on: machine, path: path)
+        let environment = launch.environment.merging(config.environment) { $1 }
         return TerminalRunRequest(
             argv: launch.argv, cwd: config.workingDirectory?.path, environment: environment, labels: labels,
             keep: config.restartsWhenLost,

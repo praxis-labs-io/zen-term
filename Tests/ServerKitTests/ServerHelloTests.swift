@@ -23,4 +23,18 @@ final class ServerHelloTests: XCTestCase {
         let reply = Data(#"{"jsonrpc":"2.0","id":0,"result":{"generation":1,"framed":false}}"#.utf8)
         XCTAssertThrowsError(try ServerLink.helloResult(reply, generation: 1))
     }
+
+    func test_aHelloCarriesTheMachinesFacts_andAnOlderServerSaysNone() throws {
+        let hello = try XCTUnwrap(
+            JSONSerialization.jsonObject(
+                with: Data(
+                    #"{"generation":1,"home":"/home/deploy","shell":["/usr/bin/zsh"],"os":"linux","integration":null}"#
+                        .utf8)) as? [String: Any])
+
+        XCTAssertEqual(
+            ServerMachineFacts(json: hello),
+            ServerMachineFacts(home: "/home/deploy", shell: ["/usr/bin/zsh"], integration: nil))
+        XCTAssertEqual(
+            ServerMachineFacts(json: ["generation": 1]), ServerMachineFacts(home: nil, shell: nil, integration: nil))
+    }
 }

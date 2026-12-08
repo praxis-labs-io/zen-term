@@ -12,7 +12,12 @@ final class ShellIntegrationParityTests: XCTestCase {
         "PWD", "OLDPWD", "HOME", "SHELL", "USER", "LOGNAME", "__CF_USER_TEXT_ENCODING", "PARITY_OUT",
     ]
 
+    // The app knows no machine's own value of these, so it extends their defaults: only the parts ghostty adds match.
+    private static let extended: Set<String> = ["XDG_DATA_DIRS", "MANPATH"]
+
     private var folder: URL!
+    private let remote = MachineFacts(
+        home: "/home/deploy", shell: ["/usr/bin/zsh"], integration: "/home/deploy/ghostty")
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -88,7 +93,8 @@ final class ShellIntegrationParityTests: XCTestCase {
         let inherited = ProcessInfo.processInfo.environment
         let started = try startInSurface(shell, arguments)
         let path = folder.appendingPathComponent(shell).path
-        let built = ShellIntegrationLaunch(argv: [path] + arguments, inherited: inherited)
+        let built = ShellIntegrationLaunch(
+            argv: [path] + arguments, on: .thisMac(reported: nil), path: inherited["PATH"])
         let label = "\(shell) \(arguments)"
 
         XCTAssertEqual(built.shell, expected, label, file: file, line: line)
@@ -97,6 +103,15 @@ final class ShellIntegrationParityTests: XCTestCase {
             !Self.notIntegration.contains(key) && inherited[key] != value
         }
         for key in Set(integration.keys).union(built.environment.keys).sorted() {
+            if Self.extended.contains(key) {
+                let ours = built.environment[key]?.split(separator: ":") ?? []
+                let theirs = started.environment[key]?.split(separator: ":") ?? []
+                XCTAssertEqual(ours.last, theirs.last, "\(key) for \(label)", file: file, line: line)
+                if ours.first?.hasSuffix("/shell-integration") == true {
+                    XCTAssertEqual(ours.first, theirs.first, "\(key) for \(label)", file: file, line: line)
+                }
+                continue
+            }
             XCTAssertEqual(
                 built.environment[key], started.environment[key], "\(key) for \(label)", file: file, line: line)
         }
@@ -132,46 +147,57 @@ final class ShellIntegrationParityTests: XCTestCase {
         try assertParity("nu", ["--command", "true"], expecting: nil)
     }
 
-    func test_aServerShellFindsTheAppsBinariesOnItsPath() throws {
+    func test_aShellOnThisMacFindsTheAppsBinariesOnItsPath() throws {
         let bin = try XCTUnwrap(ShellIntegrationLaunch.executableDirectory)
-        let launch = ShellIntegrationLaunch(argv: ["/bin/zsh", "-l"], inherited: ["PATH": "/usr/bin:/bin"])
+        let launch = ShellIntegrationLaunch(
+            argv: ["/bin/zsh", "-l"], on: .thisMac(reported: nil), path: "/usr/bin:/bin")
 
         XCTAssertEqual(launch.environment["GHOSTTY_BIN_DIR"], bin)
         XCTAssertEqual(launch.environment["PATH"], "/usr/bin:/bin:" + bin)
     }
 
+    func test_aShellOnAnotherMachineGetsNoPathAndNoAppBinaries() {
+        let launch = ShellIntegrationLaunch(argv: ["/usr/bin/zsh", "-l"], on: remote, path: nil)
+
+        XCTAssertNil(launch.environment["PATH"])
+        XCTAssertNil(launch.environment["GHOSTTY_BIN_DIR"])
+        XCTAssertEqual(launch.environment["ZDOTDIR"], "/home/deploy/ghostty/shell-integration/zsh")
+        XCTAssertEqual(launch.environment["TERMINFO"], "/home/deploy/terminfo")
+    }
+
     func test_applesBashRunsUnchanged() {
-        let launch = ShellIntegrationLaunch(argv: ["/bin/bash", "-l"], inherited: [:], resources: "/r/ghostty")
+        let launch = ShellIntegrationLaunch(argv: ["/bin/bash", "-l"], on: remote, path: nil)
         XCTAssertNil(launch.shell)
         XCTAssertEqual(launch.argv, ["/bin/bash", "-l"])
         XCTAssertNil(launch.environment["ENV"])
         XCTAssertEqual(launch.environment["TERM"], "xterm-ghostty")
     }
 
-    func test_theValuesItReplacesAreKept() throws {
-        let r = try XCTUnwrap(TerminalKitResources.ghosttyResourcesPath)
-        let inherited = [
-            "ZDOTDIR": "/z", "ENV": "/e", "XDG_DATA_DIRS": "/d", "MANPATH": "/m", "HISTFILE": "/h",
-        ]
-        let zsh = ShellIntegrationLaunch(argv: ["zsh"], inherited: inherited, resources: r)
-        XCTAssertEqual(zsh.environment["GHOSTTY_ZSH_ZDOTDIR"], "/z")
-        XCTAssertEqual(zsh.environment["MANPATH"], "/m:\(r)/../man")
-        let bash = ShellIntegrationLaunch(argv: ["bash"], inherited: inherited, resources: r)
-        XCTAssertEqual(bash.environment["GHOSTTY_BASH_ENV"], "/e")
-        XCTAssertNil(bash.environment["HISTFILE"])
-        let fish = ShellIntegrationLaunch(argv: ["fish"], inherited: inherited, resources: r)
-        XCTAssertEqual(fish.environment["XDG_DATA_DIRS"], "\(r)/shell-integration:/d:\(r)/..")
+    func test_bashKeepsItsHistoryInTheMachinesHome() {
+        let launch = ShellIntegrationLaunch(argv: ["/usr/bin/bash", "-l"], on: remote, path: nil)
+
+        XCTAssertEqual(launch.shell, .bash)
+        XCTAssertEqual(launch.environment["HISTFILE"], "/home/deploy/.bash_history")
+        XCTAssertEqual(launch.environment["ENV"], "/home/deploy/ghostty/shell-integration/bash/ghostty.bash")
     }
 
-    func test_aMissingIntegrationRunsTheShellUnchanged() {
+    func test_theMachinesOwnDataAndManualFoldersAreExtendedFromTheirDefaults() {
+        let fish = ShellIntegrationLaunch(argv: ["fish"], on: remote, path: nil)
+
+        XCTAssertEqual(
+            fish.environment["XDG_DATA_DIRS"],
+            "/home/deploy/ghostty/shell-integration:/usr/local/share:/usr/share:/home/deploy/ghostty/..")
+        XCTAssertEqual(fish.environment["MANPATH"], ":/home/deploy/ghostty/../man")
+    }
+
+    func test_aMachineWithNoIntegrationRunsTheShellPlain() {
+        var plain = remote
+        plain.integration = nil
         for argv in [["zsh"], ["bash"], ["fish"], ["nu"]] {
-            let launch = ShellIntegrationLaunch(argv: argv, inherited: ["ZDOTDIR": "/z"], resources: "/missing/ghostty")
+            let launch = ShellIntegrationLaunch(argv: argv, on: plain, path: nil)
             XCTAssertNil(launch.shell, "\(argv)")
             XCTAssertEqual(launch.argv, argv)
-            XCTAssertNil(launch.environment["ZDOTDIR"])
-            XCTAssertNil(launch.environment["ENV"])
-            XCTAssertNil(launch.environment["GHOSTTY_SHELL_INTEGRATION_XDG_DIR"])
-            XCTAssertEqual(launch.environment["TERM"], "xterm-ghostty")
+            XCTAssertEqual(launch.environment, [:], "\(argv)")
         }
     }
 

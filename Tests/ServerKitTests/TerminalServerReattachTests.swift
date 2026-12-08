@@ -77,8 +77,9 @@ final class TerminalServerReattachTests: ServedSurfaceTestCase {
         self.server = server
         let surface = try await pane()
         let labels = ["owner": tag]
-        var request = try XCTUnwrap(
-            TerminalServer.request(for: config, labels: labels, inherited: ProcessInfo.processInfo.environment))
+        var request = TerminalServer.request(
+            running: try XCTUnwrap(config.command), for: config, labels: labels, on: .thisMac(reported: nil),
+            path: ProcessInfo.processInfo.environment["PATH"])
         request.columns = Self.columns
         request.rows = paneRows
         let terminal = try await connection.run(request)

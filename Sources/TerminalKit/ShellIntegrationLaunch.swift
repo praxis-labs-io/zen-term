@@ -1,20 +1,48 @@
 import Foundation
 
-/// The argv and environment that let a shell another process starts on this Mac load libghostty's shell
-/// integration and find ghostty's terminfo, as libghostty gives a shell it starts itself.
-/// The paths point into this app's bundle, so they are wrong on any other machine.
+/// The argv and environment that let a shell a server starts load ghostty's shell integration and find ghostty's
+/// terminfo on that server's machine, as libghostty gives a shell it starts itself.
 public struct ShellIntegrationLaunch: Equatable, Sendable {
     public enum Shell: String, CaseIterable, Sendable { case bash, elvish, fish, nushell, zsh }
 
     public let argv: [String]
-    /// Variables to set over `inherited`. A caller's own variables go over these, as a surface's do.
+    /// Variables to set over the machine's own. A caller's own variables go over these, as a surface's do.
     public let environment: [String: String]
     /// Nil when the shell is unknown or its arguments rule integration out: the program runs unchanged.
     public let shell: Shell?
 
-    /// `inherited` is the environment the program starts from before `environment` is applied.
-    public init(argv: [String], inherited: [String: String]) {
-        self.init(argv: argv, inherited: inherited, resources: TerminalKitResources.ghosttyResourcesPath)
+    /// `path` is this Mac's `PATH`, which gets this app's binaries; nil on any other machine, whose server supplies
+    /// its own `PATH`. The machine's other variables are unknown here, so the integration starts from their defaults.
+    public init(argv: [String], on machine: MachineFacts, path: String?) {
+        var env: [String: String] = [:]
+        if let path, let bin = Self.executableDirectory {
+            env["GHOSTTY_BIN_DIR"] = bin
+            env["PATH"] = Self.appending(bin, to: path)
+        }
+        guard let resources = machine.integration else {
+            self.init(argv: argv, environment: env, shell: nil)
+            return
+        }
+        env.merge(Self.terminalEnvironment(resources: resources)) { $1 }
+        let integration = resources + "/shell-integration"
+        var command: [String]?
+        let shell = argv.first.flatMap(Self.detect)
+        switch shell {
+        case .zsh:
+            env["ZDOTDIR"] = integration + "/zsh"
+            command = argv
+        case .elvish, .fish:
+            Self.prependDataDirectory(integration, to: &env)
+            command = argv
+        case .nushell:
+            Self.prependDataDirectory(integration, to: &env)
+            command = Self.nushellCommand(argv)
+        case .bash:
+            command = Self.bashCommand(argv, home: machine.home, integration: integration, env: &env)
+        case nil:
+            break
+        }
+        self.init(argv: command ?? argv, environment: env, shell: command == nil ? nil : shell)
     }
 
     /// Shell text that restages the integration for `shell` before a `-c` command `exec`s it, or empty when it needs none.
@@ -27,37 +55,6 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
 
     // libghostty's value for the config writer's `shell-integration-features = no-cursor`.
     static let features = "path,title"
-
-    init(argv: [String], inherited: [String: String], resources: String?) {
-        guard let resources else {
-            self.init(argv: argv, environment: [:], shell: nil)
-            return
-        }
-        var env = Self.terminalEnvironment(inherited: inherited, resources: resources)
-        let integration = resources + "/shell-integration"
-        var command: [String]?
-        let shell = argv.first.flatMap(Self.detect)
-        switch shell {
-        case .zsh:
-            if let old = inherited["ZDOTDIR"] { env["GHOSTTY_ZSH_ZDOTDIR"] = old }
-            guard Self.exists(integration + "/zsh") else { break }
-            env["ZDOTDIR"] = integration + "/zsh"
-            command = argv
-        case .elvish, .fish:
-            guard Self.exists(integration) else { break }
-            Self.prependDataDirectory(integration, to: &env)
-            command = argv
-        case .nushell:
-            guard Self.exists(integration) else { break }
-            Self.prependDataDirectory(integration, to: &env)
-            command = Self.nushellCommand(argv)
-        case .bash:
-            command = Self.bashCommand(argv, inherited: inherited, integration: integration, env: &env)
-        case nil:
-            break
-        }
-        self.init(argv: command ?? argv, environment: env, shell: command == nil ? nil : shell)
-    }
 
     private init(argv: [String], environment: [String: String], shell: Shell?) {
         self.argv = argv
@@ -76,23 +73,20 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
         }
     }
 
-    private static func terminalEnvironment(inherited: [String: String], resources: String) -> [String: String] {
+    // The machine's own XDG_DATA_DIRS is unknown here, so this extends its default, as libghostty does when unset.
+    private static let defaultDataDirectories = "/usr/local/share:/usr/share"
+
+    private static func terminalEnvironment(resources: String) -> [String: String] {
         let parent = (resources as NSString).deletingLastPathComponent
-        let dataDirectories = inherited["XDG_DATA_DIRS"] ?? "/usr/local/share:/usr/share"
-        var env = [
+        return [
             "GHOSTTY_RESOURCES_DIR": resources,
             "GHOSTTY_SHELL_FEATURES": features,
             "TERM": "xterm-ghostty",
             "TERMINFO": parent + "/terminfo",
             "COLORTERM": "truecolor",
-            "XDG_DATA_DIRS": appending(resources + "/..", to: dataDirectories),
-            "MANPATH": (inherited["MANPATH"] ?? "") + ":" + resources + "/../man",
+            "XDG_DATA_DIRS": appending(resources + "/..", to: defaultDataDirectories),
+            "MANPATH": ":" + resources + "/../man",
         ]
-        if let bin = executableDirectory {
-            env["GHOSTTY_BIN_DIR"] = bin
-            env["PATH"] = appending(bin, to: inherited["PATH"] ?? "")
-        }
-        return env
     }
 
     // The running executable's real folder, as libghostty reads it to set GHOSTTY_BIN_DIR.
@@ -130,7 +124,7 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
     }
 
     private static func bashCommand(
-        _ argv: [String], inherited: [String: String], integration: String, env: inout [String: String]
+        _ argv: [String], home: String?, integration: String, env: inout [String: String]
     ) -> [String]? {
         var command = [argv[0], "--posix"]
         var inject = "1"
@@ -152,20 +146,14 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
                 command.append(arg)
             }
         }
-        guard exists(integration + "/bash/ghostty.bash") else { return nil }
-        if let old = inherited["ENV"] { env["GHOSTTY_BASH_ENV"] = old }
         env["ENV"] = integration + "/bash/ghostty.bash"
         env["GHOSTTY_BASH_INJECT"] = inject
         if let rcfile { env["GHOSTTY_BASH_RCFILE"] = rcfile }
-        if inherited["HISTFILE"] == nil {
-            env["HISTFILE"] = (inherited["HOME"] ?? NSHomeDirectory()) + "/.bash_history"
+        if let home {
+            env["HISTFILE"] = home + "/.bash_history"
             env["GHOSTTY_BASH_UNEXPORT_HISTFILE"] = "1"
         }
         return command
-    }
-
-    private static func exists(_ path: String) -> Bool {
-        FileManager.default.fileExists(atPath: path)
     }
 
     private static func isShortOptionWithC(_ arg: String) -> Bool {
