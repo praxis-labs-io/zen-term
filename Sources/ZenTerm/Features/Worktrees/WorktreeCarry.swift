@@ -52,7 +52,7 @@ nonisolated struct IgnoredCatalog: Equatable {
 nonisolated enum WorktreeCarry {
     /// Copies into `workspace`'s own folder inside `checkout`, skipping every entry when the checkout lacks that folder.
     static func copy(
-        _ entries: [String], from workspace: URL, intoCheckout checkout: URL, repoRoot: URL?,
+        _ entries: [String], from workspace: URL, intoCheckout checkout: URL, repoRoot: URL?, on machine: Machine,
         onEntry: ((String) -> Void)? = nil
     ) -> CarryReport {
         guard let destination = GitRepo.mirrored(workspace, from: repoRoot, into: checkout) else {
@@ -60,82 +60,168 @@ nonisolated enum WorktreeCarry {
                 carried: [],
                 skipped: entries.map { CarryReport.Skipped(name: $0, reason: .workspaceNotInTheWorktree) })
         }
-        return copy(entries, from: workspace, into: destination, onEntry: onEntry)
+        return copy(entries, from: workspace, into: destination, on: machine, onEntry: onEntry)
     }
 
     static func copy(
-        _ entries: [String], from source: URL, into worktree: URL,
+        _ entries: [String], from source: URL, into worktree: URL, on machine: Machine,
         onEntry: ((String) -> Void)? = nil
     ) -> CarryReport {
-        var carried: [String] = []
-        var skipped: [CarryReport.Skipped] = []
-
-        func skip(_ name: String, _ reason: CarryReport.Skipped.Reason) {
-            skipped.append(CarryReport.Skipped(name: name, reason: reason))
+        let plans = entries.map { plan($0, from: source, into: worktree, on: machine) }
+        let paths = [source, worktree] + plans.flatMap(\.paths)
+        let check: Check
+        switch CarryScript.facts(of: paths, on: machine) {
+        case .failure(let failed):
+            for entry in entries { onEntry?(entry) }
+            return CarryReport(
+                carried: [], skipped: entries.map { CarryReport.Skipped(name: $0, reason: .copyFailed(failed.reason)) })
+        case .success(let found):
+            check = Check(
+                facts: Dictionary(zip(paths, found), uniquingKeysWith: { first, _ in first }),
+                sourceRoot: found[0].resolved, worktreeRoot: found[1].resolved)
         }
 
-        for name in entries {
-            onEntry?(name)
-            guard let from = containedPath(name, under: source),
-                let to = containedPath(name, under: worktree)
-            else {
-                skip(name, .leavesTheWorkspace)
-                continue
+        var carried: [String] = []
+        var skipped: [CarryReport.Skipped] = []
+        var written: [String] = []
+        for plan in plans {
+            onEntry?(plan.name)
+            let outcome = carry(plan, checking: check, besides: written, on: machine)
+            if let reason = outcome.skipped {
+                skipped.append(CarryReport.Skipped(name: plan.name, reason: reason))
+            } else {
+                carried.append(plan.name)
+                written.append(contentsOf: outcome.wrote)
             }
-            guard FileManager.default.fileExists(atPath: from.path) else {
-                skip(name, .notThere)
-                continue
-            }
-            guard symlinkStaysInside(from, source), resolvesInside(to, worktree) else {
-                skip(name, .leavesTheWorkspace)
-                continue
-            }
-            switch isTracked(name, in: source) {
-            case .some(true):
-                guard isDirectory(from) else {
-                    skip(name, .tracked)
-                    continue
-                }
-                if let reason = copyIgnoredContents(of: name, from: source, into: worktree) {
-                    skip(name, reason)
-                } else {
-                    carried.append(name)
-                }
-                continue
-            case .none:
-                skip(name, .unreadable)
-                continue
-            case .some(false): break
-            }
-            guard !entryExists(at: to) else {
-                skip(name, .alreadyInTheWorktree)
-                continue
-            }
-
-            let parent = to.deletingLastPathComponent()
-            do {
-                try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-            } catch {
-                skip(name, .copyFailed(error.localizedDescription))
-                continue
-            }
-
-            let flags = copyfile_flags_t(COPYFILE_CLONE | COPYFILE_RECURSIVE)
-            guard copyfile(from.path, to.path, nil, flags) == 0 else {
-                var message = [CChar](repeating: 0, count: 256)
-                strerror_r(errno, &message, message.count)
-                let reason = String(cString: message)
-                try? FileManager.default.removeItem(at: to)
-                skip(name, .copyFailed(reason))
-                continue
-            }
-            carried.append(name)
         }
         return CarryReport(carried: carried, skipped: skipped)
     }
 
+    /// The entries still in `worktree`, a folder's name ending in `/`.
+    static func carried(_ entries: [String], in worktree: URL, on machine: Machine) -> [String] {
+        let present = entries.compactMap { entry in containedPath(entry, under: worktree).map { (entry, $0) } }
+        guard case .success(let facts) = CarryScript.facts(of: present.map(\.1), on: machine) else { return [] }
+        return zip(present, facts).compactMap { entry, facts in
+            switch facts.kind {
+            case .directory: return entry.0 + "/"
+            case .file: return entry.0
+            case .missing, .danglingLink: return nil
+            }
+        }
+    }
+
+    private struct Plan {
+        enum Git {
+            case untracked
+            case tracked(Ignored)
+            case unreadable
+        }
+
+        // What git ignores inside a tracked folder, the only part of it a carry may bring.
+        enum Ignored {
+            case files([Pair])
+            case leavesTheWorkspace
+            case unreadable
+        }
+
+        struct Pair {
+            let from: URL
+            let to: URL
+        }
+
+        let name: String
+        let pair: Pair?
+        let git: Git
+
+        var paths: [URL] {
+            guard let pair else { return [] }
+            guard case .tracked(.files(let ignored)) = git else { return [pair.from, pair.to] }
+            return [pair.from, pair.to] + ignored.flatMap { [$0.from, $0.to] }
+        }
+    }
+
+    private struct Check {
+        let facts: [URL: CarryScript.Facts]
+        let sourceRoot: String
+        let worktreeRoot: String
+
+        func reads(_ pair: Plan.Pair) -> Bool {
+            guard let from = facts[pair.from]?.resolved, let to = facts[pair.to]?.resolved else { return false }
+            return from.hasPrefix(sourceRoot + "/") && (to == worktreeRoot || to.hasPrefix(worktreeRoot + "/"))
+        }
+    }
+
+    // A tracked folder's ignored files are listed up front, so one script run reads every path before anything copies.
+    private static func plan(_ name: String, from source: URL, into worktree: URL, on machine: Machine) -> Plan {
+        guard let from = containedPath(name, under: source), let to = containedPath(name, under: worktree) else {
+            return Plan(name: name, pair: nil, git: .unreadable)
+        }
+        let git: Plan.Git
+        switch isTracked(name, in: source, on: machine) {
+        case .none: git = .unreadable
+        case .some(false): git = .untracked
+        case .some(true): git = .tracked(ignored(under: name, from: source, into: worktree, on: machine))
+        }
+        return Plan(name: name, pair: Plan.Pair(from: from, to: to), git: git)
+    }
+
+    private static func ignored(under name: String, from source: URL, into worktree: URL, on machine: Machine)
+        -> Plan.Ignored
+    {
+        guard let inside = ignoredPaths(in: source, under: name, on: machine) else { return .unreadable }
+        var pairs: [Plan.Pair] = []
+        for entry in inside {
+            guard let from = containedPath(entry.path, under: source),
+                let to = containedPath(entry.path, under: worktree)
+            else { return .leavesTheWorkspace }
+            pairs.append(Plan.Pair(from: from, to: to))
+        }
+        return .files(pairs)
+    }
+
+    private static func carry(_ plan: Plan, checking check: Check, besides written: [String], on machine: Machine)
+        -> (skipped: CarryReport.Skipped.Reason?, wrote: [String])
+    {
+        guard let pair = plan.pair, let from = check.facts[pair.from], let to = check.facts[pair.to] else {
+            return (.leavesTheWorkspace, [])
+        }
+        guard from.exists else { return (.notThere, []) }
+        guard check.reads(pair) else { return (.leavesTheWorkspace, []) }
+        switch plan.git {
+        case .unreadable:
+            return (.unreadable, [])
+        case .tracked(let ignored):
+            guard from.kind == .directory else { return (.tracked, []) }
+            switch ignored {
+            case .unreadable: return (.unreadable, [])
+            case .leavesTheWorkspace: return (.leavesTheWorkspace, [])
+            case .files(let pairs):
+                guard !pairs.isEmpty else { return (.notThere, []) }
+                guard pairs.allSatisfy(check.reads) else { return (.leavesTheWorkspace, []) }
+                let fresh = pairs.filter { check.facts[$0.to]?.isEntry == false }
+                guard !fresh.isEmpty else { return (nil, []) }
+                if let failed = CarryScript.copy(fresh.map { ($0.from, $0.to) }, on: machine) {
+                    return (.copyFailed(failed.reason), [])
+                }
+                return (nil, fresh.map(\.to.path))
+            }
+        case .untracked:
+            break
+        }
+        guard !to.isEntry, !overlaps(pair.to.path, written) else { return (.alreadyInTheWorktree, []) }
+        if let failed = CarryScript.copy([(pair.from, pair.to)], on: machine) {
+            return (.copyFailed(failed.reason), [])
+        }
+        return (nil, [pair.to.path])
+    }
+
+    // The facts were read before the first copy, so an earlier entry of this carry may have written this path since.
+    private static func overlaps(_ path: String, _ written: [String]) -> Bool {
+        written.contains { $0 == path || path.hasPrefix($0 + "/") || $0.hasPrefix(path + "/") }
+    }
+
     static func ignoredEntries(in workspace: URL, chosen: Set<String>) -> IgnoredCatalog? {
-        guard let reported = ignoredPaths(in: workspace, under: nil) else { return nil }
+        guard let reported = ignoredPaths(in: workspace, under: nil, on: .thisMac) else { return nil }
         return fold(reported, chosen: chosen)
     }
 
@@ -177,13 +263,13 @@ nonisolated enum WorktreeCarry {
     }
 
     // Porcelain paths are relative to the repo root, not the directory git ran in.
-    private static func ignoredPaths(in workspace: URL, under path: String?)
+    private static func ignoredPaths(in workspace: URL, under path: String?, on machine: Machine)
         -> [(path: String, isDirectory: Bool)]?
     {
-        guard let prefix = repoPrefix(of: workspace) else { return nil }
+        guard let prefix = repoPrefix(of: workspace, on: machine) else { return nil }
         var args = ["--literal-pathspecs", "status", "--porcelain", "--ignored", "-z"]
         if let path { args += ["--", prefix + path] }
-        guard case .success(let output) = GitCommand.run(args, in: workspace, on: .thisMac) else { return nil }
+        guard case .success(let output) = GitCommand.run(args, in: workspace, on: machine) else { return nil }
         return output.split(separator: "\0").compactMap { line in
             guard line.hasPrefix("!! ") else { return nil }
             var entry = line.dropFirst(3)
@@ -195,90 +281,19 @@ nonisolated enum WorktreeCarry {
         }
     }
 
-    private static func repoPrefix(of workspace: URL) -> String? {
-        guard case .success(let output) = GitCommand.run(["rev-parse", "--show-prefix"], in: workspace, on: .thisMac)
+    private static func repoPrefix(of workspace: URL, on machine: Machine) -> String? {
+        guard case .success(let output) = GitCommand.run(["rev-parse", "--show-prefix"], in: workspace, on: machine)
         else { return nil }
         return output.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     // `--` ends option parsing but not pathspec globbing, hence `--literal-pathspecs`.
-    private static func isTracked(_ name: String, in repo: URL) -> Bool? {
+    private static func isTracked(_ name: String, in repo: URL, on machine: Machine) -> Bool? {
         let args = ["--literal-pathspecs", "ls-files", "-z", "--", name]
-        switch GitCommand.run(args, in: repo, on: .thisMac) {
+        switch GitCommand.run(args, in: repo, on: machine) {
         case .success(let output): return !output.isEmpty
         case .failure: return nil
         }
-    }
-
-    private static func copyIgnoredContents(of name: String, from source: URL, into worktree: URL)
-        -> CarryReport.Skipped.Reason?
-    {
-        guard let inside = ignoredPaths(in: source, under: name) else { return .unreadable }
-        guard !inside.isEmpty else { return .notThere }
-        var written: [URL] = []
-        func undo(_ reason: CarryReport.Skipped.Reason) -> CarryReport.Skipped.Reason {
-            for url in written.reversed() { try? FileManager.default.removeItem(at: url) }
-            return reason
-        }
-
-        for entry in inside {
-            guard let from = containedPath(entry.path, under: source),
-                let to = containedPath(entry.path, under: worktree)
-            else { return undo(.leavesTheWorkspace) }
-            guard symlinkStaysInside(from, source), resolvesInside(to, worktree) else {
-                return undo(.leavesTheWorkspace)
-            }
-            guard !entryExists(at: to) else { continue }
-            do {
-                try FileManager.default.createDirectory(
-                    at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
-            } catch {
-                return undo(.copyFailed(error.localizedDescription))
-            }
-            let flags = copyfile_flags_t(COPYFILE_CLONE | COPYFILE_RECURSIVE)
-            guard copyfile(from.path, to.path, nil, flags) == 0 else {
-                var message = [CChar](repeating: 0, count: 256)
-                strerror_r(errno, &message, message.count)
-                try? FileManager.default.removeItem(at: to)
-                return undo(.copyFailed(String(cString: message)))
-            }
-            written.append(to)
-        }
-        return nil
-    }
-
-    // `containedPath` is lexical; a checked-out symlink would let `copyfile` write outside the tree.
-    private static func resolvesInside(_ url: URL, _ root: URL) -> Bool {
-        let base = root.resolvingSymlinksInPath().standardizedFileURL.path
-        var probe = url
-        while !entryExists(at: probe) {
-            let parent = probe.deletingLastPathComponent()
-            guard parent.path != probe.path else { return false }
-            probe = parent
-        }
-        let resolved = probe.resolvingSymlinksInPath().standardizedFileURL.path
-        return resolved == base || resolved.hasPrefix(base + "/")
-    }
-
-    // `COPYFILE_CLONE` implies `COPYFILE_NOFOLLOW_SRC`, so a link pointing out arrives dangling.
-    private static func symlinkStaysInside(_ from: URL, _ source: URL) -> Bool {
-        guard let target = try? FileManager.default.destinationOfSymbolicLink(atPath: from.path)
-        else { return true }
-        let resolved = URL(fileURLWithPath: target, relativeTo: from.deletingLastPathComponent())
-            .standardizedFileURL
-        return resolved.path.hasPrefix(source.standardizedFileURL.path + "/")
-    }
-
-    private static func isDirectory(_ url: URL) -> Bool {
-        var info = stat()
-        guard stat(url.path, &info) == 0 else { return false }
-        return info.st_mode & S_IFMT == S_IFDIR
-    }
-
-    // `COPYFILE_CLONE` onto an existing directory returns 0 having copied nothing, and `fileExists` follows links.
-    private static func entryExists(at url: URL) -> Bool {
-        var info = stat()
-        return lstat(url.path, &info) == 0
     }
 
     private static func containedPath(_ name: String, under root: URL) -> URL? {

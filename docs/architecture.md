@@ -1152,13 +1152,19 @@ The workspace `carry` key names ignored files to copy into a new worktree.
   merged with existing `carry` entries. A folder spraying ignored files folds to one row;
   folded files stay searchable. Users read "copy", the key stays `carry`.
 - **Allowlist, not denylist.**
-- **`copyfile(3)` with `COPYFILE_CLONE`**, which falls back to a byte copy across volumes
-  and keeps symlinks as symlinks. An entry that is itself a link out of the workspace is
-  refused.
+- **`sh` on the worktree's machine, through `MachineCommand`** (`CarryScript`), on this Mac
+  too, so no carry or removal path touches the file system directly. One run reads every
+  path's kind and its `realpath` before anything copies, and `WorktreeCarry` decides from
+  those. Each carried entry is then one `cp -pR` run (`-c` on a Mac, which clones and falls
+  back to a byte copy), so the card names the entry it copies. `cp -R` keeps symlinks as
+  symlinks.
 - **Refusals:** tracked files (a tracked folder copies only its ignored contents), unreadable
-  repos, entries resolving outside the workspace (checked on resolved paths), and destinations
-  that exist (`COPYFILE_CLONE` onto a directory returns 0 having copied nothing). Parents are
-  created first; a partial copy is removed. Errors use `strerror_r`.
+  repos, entries that resolve outside the workspace or land through a link outside the
+  worktree (checked on `realpath`), and destinations that exist, also when an earlier entry
+  of the same carry wrote them. Parents are created first; a failed copy removes everything
+  that run wrote, and its reason is `cp`'s cause.
+- **The removal confirm lists what is still carried** with `WorktreeCarry.carried`, the same
+  facts run.
 
 ### Removing
 
@@ -1194,8 +1200,9 @@ The workspace `carry` key names ignored files to copy into a new worktree.
 
 `MachineCommand` runs one program in a folder on a `Machine`, and every git and worktree call
 goes through it. For this Mac it runs `Subprocess`; for another machine it sends the server's
-`machine.exec` with `on` and blocks its caller's thread on the answer, up to the program's timeout
-plus a grace. Two transports, because an exec through the server costs far more than git itself,
+`machine.exec` with `on` and blocks its caller's thread on the answer. It sets no deadline of its
+own: the server ends the program at its timeout and the call at `machine_timeout` past it, and a
+lost connection fails the call, so a rollback never runs beside a program still running. Two transports, because an exec through the server costs far more than git itself,
 and the server refuses a 17th concurrent exec. `MachineCommand.fileExists` is a `stat` on this Mac
 and `test -e` elsewhere, and answers nil when the check could not run, which no caller reads as
 missing. A remote machine's home comes from a command run there with no folder, cached until the

@@ -2,7 +2,7 @@ import XCTest
 
 @testable import ZenTerm
 
-// WorktreeCarry against real git, one test per git command it runs; WorktreeCarryTests holds the decisions.
+// WorktreeCarry against real git and its real script, one test per command; WorktreeCarryTests holds the decisions.
 final class WorktreeCarryGitTests: XCTestCase {
     private var root: URL!
     private var repo: URL!
@@ -46,9 +46,11 @@ final class WorktreeCarryGitTests: XCTestCase {
         try GitFixture.run(["add", "."], in: repo)
         try GitFixture.run(["commit", "-m", "log"], in: repo)
         try GitFixture.write("a\n", to: log.appendingPathComponent("one.log"))
+        try FileManager.default.createSymbolicLink(
+            atPath: log.appendingPathComponent("latest.log").path, withDestinationPath: "one.log")
         try GitFixture.run(["worktree", "add", "-b", "side", worktree.path], in: repo)
 
-        let report = WorktreeCarry.copy(["log"], from: repo, into: worktree)
+        let report = WorktreeCarry.copy(["log"], from: repo, into: worktree, on: .thisMac)
 
         XCTAssertEqual(report.carried, ["log"])
         XCTAssertEqual(report.skipped, [])
@@ -56,16 +58,47 @@ final class WorktreeCarryGitTests: XCTestCase {
             try String(contentsOf: worktree.appendingPathComponent("log/one.log"), encoding: .utf8),
             "a\n")
         XCTAssertEqual(
+            try FileManager.default.destinationOfSymbolicLink(
+                atPath: worktree.appendingPathComponent("log/latest.log").path),
+            "one.log", "the link itself has to come across, not what it points at")
+        XCTAssertEqual(
             try GitFixture.run(["status", "--porcelain"], in: worktree), "",
             "the tracked .keep is the worktree's own, so the tree stays clean")
+        XCTAssertEqual(WorktreeCarry.carried(["log", "gone"], in: worktree, on: .thisMac), ["log/"])
     }
 
-    func test_copy_doesNotTreatAGlobAsAMatchOnTrackedFiles() throws {
+    func test_copy_doesNotTreatAGlobAsAMatchOnTrackedFiles_andChecksEachEntryOnTheDisk() throws {
         try GitFixture.write("ignored\n", to: repo.appendingPathComponent("*.txt"))
+        for folder in [".claude", "node_modules/pkg"] {
+            try FileManager.default.createDirectory(
+                at: repo.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        try GitFixture.write("{}\n", to: repo.appendingPathComponent(".claude/settings.local.json"))
+        let shared = root.appendingPathComponent("shared.env")
+        try GitFixture.write("secret\n", to: shared)
+        try FileManager.default.createSymbolicLink(
+            at: repo.appendingPathComponent(".env"), withDestinationURL: shared)
+        let locked = repo.appendingPathComponent("node_modules/pkg/locked.txt")
+        try GitFixture.write("fine\n", to: repo.appendingPathComponent("node_modules/pkg/fine.txt"))
+        try GitFixture.write("locked\n", to: locked)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
+        addTeardownBlock {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: locked.path)
+        }
 
-        let report = WorktreeCarry.copy(["*.txt"], from: repo, into: worktree)
+        let report = WorktreeCarry.copy(
+            ["*.txt", ".claude/settings.local.json", ".env", "node_modules"], from: repo, into: worktree, on: .thisMac)
 
-        XCTAssertEqual(report.carried, ["*.txt"])
-        XCTAssertEqual(report.skipped, [])
+        XCTAssertEqual(report.carried, ["*.txt", ".claude/settings.local.json"], "the script makes the missing parent")
+        XCTAssertEqual(report.skipped.map(\.name), [".env", "node_modules"])
+        XCTAssertEqual(report.skipped.first?.reason, .leavesTheWorkspace, "the link resolves outside the workspace")
+        XCTAssertEqual(report.skipped.last?.reason, .copyFailed("Permission denied"))
+        XCTAssertFalse(GitFixture.exists(worktree.appendingPathComponent(".env")))
+        XCTAssertFalse(
+            GitFixture.exists(worktree.appendingPathComponent("node_modules")),
+            "a half-copied entry has to be taken back, not left for a package manager to find")
+        XCTAssertEqual(
+            try String(contentsOf: worktree.appendingPathComponent(".claude/settings.local.json"), encoding: .utf8),
+            "{}\n")
     }
 }

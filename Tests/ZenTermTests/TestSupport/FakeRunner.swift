@@ -19,6 +19,7 @@ nonisolated final class FakeRunner: Sendable {
         var repos: [String: String] = [:]
         var holds: [[String]: Hold] = [:]
         var folderReplies: [FolderReply: Result<Subprocess.Output, Error>] = [:]
+        var scripts: [String: @Sendable ([String]) -> Subprocess.Output] = [:]
     }
 
     private struct FolderReply: Hashable {
@@ -83,6 +84,11 @@ nonisolated final class FakeRunner: Sendable {
         return hold
     }
 
+    // Answers `sh -c <script> sh <args>` from the args, for a script whose answer depends on every path it is given.
+    func answerScript(_ script: String, _ answer: @escaping @Sendable ([String]) -> Subprocess.Output) {
+        state.withLock { $0.scripts[script] = answer }
+    }
+
     func fail(_ argv: [String]) {
         state.withLock { $0.replies[argv] = .failure(MachineCommand.NoServer(machine: "air")) }
     }
@@ -91,6 +97,9 @@ nonisolated final class FakeRunner: Sendable {
         let (answer, hold) = state.withLock { state -> (Result<Subprocess.Output, Error>, Hold?) in
             state.ran.append(Ran(machine: invocation.machine, argv: invocation.argv, folder: invocation.folder))
             let asked = FolderReply(argv: invocation.argv, folder: invocation.folder?.standardizedFileURL.path ?? "")
+            if let script = Self.script(invocation.argv, in: state.scripts) {
+                return (.success(script), nil)
+            }
             let answer =
                 state.folderReplies[asked] ?? state.replies[invocation.argv] ?? Self.git(invocation, repos: state.repos)
                 ?? .success(Subprocess.Output(status: 128, stdout: "", stderr: "fatal: not a git repository"))
@@ -98,6 +107,13 @@ nonisolated final class FakeRunner: Sendable {
         }
         hold?.wait()
         return answer
+    }
+
+    private static func script(_ argv: [String], in scripts: [String: @Sendable ([String]) -> Subprocess.Output])
+        -> Subprocess.Output?
+    {
+        guard argv.count >= 4, argv[0] == "sh", argv[1] == "-c", let answer = scripts[argv[2]] else { return nil }
+        return answer(Array(argv.dropFirst(4)))
     }
 
     private static func git(_ invocation: MachineCommand.Invocation, repos: [String: String])

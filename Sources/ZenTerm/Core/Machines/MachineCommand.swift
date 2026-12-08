@@ -36,8 +36,6 @@ nonisolated enum MachineCommand {
     private static let state = OSAllocatedUnfairLock(initialState: State())
     private static let homeTimeout: TimeInterval = 30
     private static let fileCheckTimeout: TimeInterval = 30
-    // The server ends the program at its timeout; this covers a connection that never answers at all.
-    private static let answerGrace: TimeInterval = 15
 
     #if DEBUG
         static var runOverrideForTesting: Runner? {
@@ -120,7 +118,7 @@ nonisolated enum MachineCommand {
         }
     }
 
-    // Callers run on their own queues, never the cooperative pool, so blocking one for the server's answer is safe.
+    // No deadline of its own: the server's is `machine_timeout` plus the exec's, and a lost connection fails the call.
     private static func wait(for invocation: Invocation, through transport: @escaping RemoteTransport)
         -> Result<Subprocess.Output, Error>
     {
@@ -137,9 +135,7 @@ nonisolated enum MachineCommand {
             answer.withLock { $0 = result }
             answered.signal()
         }
-        guard answered.wait(timeout: .now() + invocation.timeout + answerGrace) == .success else {
-            return .failure(Subprocess.TimedOut())
-        }
+        answered.wait()
         return answer.withLock { $0 } ?? .failure(NoServer(machine: invocation.machine.name))
     }
 }

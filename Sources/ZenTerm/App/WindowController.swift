@@ -2088,11 +2088,7 @@ final class WindowController: NSObject, KeyTarget {
         let (worktree, parent) = selection
         let closes = onClosedByRemovalAtPath?(worktree.path) ?? closedByRemoval(atPath: worktree.path)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let carried = parent.carry.compactMap { entry -> String? in
-                let url = worktree.path.appendingPathComponent(entry)
-                guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-                return PathDisplay.isDirectory(url) ? entry + "/" : entry
-            }
+            let carried = WorktreeCarry.carried(parent.carry, in: worktree.path, on: .thisMac)
             let state = WorktreeStore.state(worktree, on: .thisMac)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.modal?.overlay === picker, !self.worktreeRemovals.isRemoving(worktree.path)

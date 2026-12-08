@@ -2,92 +2,75 @@ import XCTest
 
 @testable import ZenTerm
 
-// WorktreeCarry's decisions on canned git output; WorktreeCarryGitTests runs each command against real git.
+// WorktreeCarry's decisions on canned git and file facts; WorktreeCarryGitTests runs git and the script for real.
 final class WorktreeCarryTests: XCTestCase {
     private var runner: FakeRunner!
-    private var root: URL!
-    private var repo: URL!
-    private var worktree: URL!
+    private var files: FakeCarryFiles!
+    private let root = URL(fileURLWithPath: "/carry", isDirectory: true)
+    private let repo = URL(fileURLWithPath: "/carry/work", isDirectory: true)
+    private let worktree = URL(fileURLWithPath: "/carry/tree", isDirectory: true)
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
+    override func setUp() {
+        super.setUp()
         runner = FakeRunner.install()
-        root = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("worktree-carry-\(UUID().uuidString)", isDirectory: true)
-        repo = root.appendingPathComponent("work", isDirectory: true)
-        worktree = root.appendingPathComponent("tree", isDirectory: true)
-        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: worktree, withIntermediateDirectories: true)
+        files = FakeCarryFiles.install(on: runner)
+        files.directory(root)
+        files.directory(repo)
+        files.directory(worktree)
     }
 
-    override func tearDownWithError() throws {
+    override func tearDown() {
         MachineCommand.runOverrideForTesting = nil
-        try? FileManager.default.removeItem(at: root)
-        try super.tearDownWithError()
+        super.tearDown()
     }
 
-    func test_copy_namesEveryEntryAsItStarts() throws {
-        try write("SECRET=1\n", to: ".env", in: repo)
+    func test_copy_namesEveryEntryAsItStarts() {
+        files.file(source(".env"))
         untracked(".env")
 
         var seen: [String] = []
         let report = WorktreeCarry.copy(
-            [".env", "missing"], from: repo, into: worktree, onEntry: { seen.append($0) })
+            [".env", "missing"], from: repo, into: worktree, on: .thisMac, onEntry: { seen.append($0) })
 
         XCTAssertEqual(seen, [".env", "missing"])
         XCTAssertEqual(report.carried, [".env"])
     }
 
-    func test_copy_bringsAnIgnoredFile() throws {
-        try write("SECRET=1\n", to: ".env", in: repo)
+    func test_copy_bringsAnIgnoredFile() {
+        files.file(source(".env"))
         untracked(".env")
 
-        let report = WorktreeCarry.copy([".env"], from: repo, into: worktree)
+        let report = WorktreeCarry.copy([".env"], from: repo, into: worktree, on: .thisMac)
 
         XCTAssertEqual(report.carried, [".env"])
         XCTAssertEqual(report.skipped, [])
-        XCTAssertEqual(
-            try String(contentsOf: worktree.appendingPathComponent(".env"), encoding: .utf8),
-            "SECRET=1\n")
+        XCTAssertEqual(files.copies, [[copy(".env")]])
     }
 
-    func test_copy_bringsAnIgnoredDirectoryAndItsContents() throws {
-        try write("{}\n", to: "node_modules/pkg/package.json", in: repo)
+    func test_copy_bringsAnIgnoredDirectory() {
+        files.directory(source("node_modules"))
         untracked("node_modules")
 
-        let report = WorktreeCarry.copy(["node_modules"], from: repo, into: worktree)
+        let report = WorktreeCarry.copy(["node_modules"], from: repo, into: worktree, on: .thisMac)
 
         XCTAssertEqual(report.carried, ["node_modules"])
-        XCTAssertEqual(
-            try String(
-                contentsOf: worktree.appendingPathComponent("node_modules/pkg/package.json"),
-                encoding: .utf8), "{}\n")
+        XCTAssertEqual(files.copies, [[copy("node_modules")]])
     }
 
-    func test_copy_bringsASymlinkAsASymlinkRatherThanItsTarget() throws {
-        try write("real\n", to: "node_modules/.store/real.txt", in: repo)
-        try FileManager.default.createSymbolicLink(
-            atPath: repo.appendingPathComponent("node_modules/link.txt").path,
-            withDestinationPath: ".store/real.txt")
-        untracked("node_modules")
-
-        XCTAssertEqual(
-            WorktreeCarry.copy(["node_modules"], from: repo, into: worktree).carried,
-            ["node_modules"])
-
-        let link = worktree.appendingPathComponent("node_modules/link.txt").path
-        XCTAssertEqual(
-            try FileManager.default.attributesOfItem(atPath: link)[.type] as? FileAttributeType,
-            .typeSymbolicLink, "the link itself has to come across, not what it points at")
-        XCTAssertEqual(
-            try FileManager.default.destinationOfSymbolicLink(atPath: link), ".store/real.txt")
-    }
-
-    func test_copy_carriesTheRestWhenOneEntryIsSkipped() throws {
-        try write("SECRET=1\n", to: ".env", in: repo)
+    func test_copy_runsOnTheWorktreesMachine() {
+        let air = Machine.remote("air")
+        files.file(source(".env"))
         untracked(".env")
 
-        let report = WorktreeCarry.copy([".env", "absent", ".env"], from: repo, into: worktree)
+        XCTAssertEqual(WorktreeCarry.copy([".env"], from: repo, into: worktree, on: air).carried, [".env"])
+        XCTAssertEqual(Set(runner.ran.map(\.machine)), [air], "git, the facts and the copy all run there")
+    }
+
+    func test_copy_carriesTheRestWhenOneEntryIsSkipped() {
+        files.file(source(".env"))
+        untracked(".env")
+
+        let report = WorktreeCarry.copy([".env", "absent", ".env"], from: repo, into: worktree, on: .thisMac)
 
         XCTAssertEqual(report.carried, [".env"], "the third repeats the first, which now exists")
         XCTAssertEqual(
@@ -96,15 +79,85 @@ final class WorktreeCarryTests: XCTestCase {
                 CarryReport.Skipped(name: "absent", reason: .notThere),
                 CarryReport.Skipped(name: ".env", reason: .alreadyInTheWorktree),
             ])
+        XCTAssertEqual(files.copies, [[copy(".env")]])
     }
 
-    func test_copy_marksAnEntryGitCouldNotCheckUnreadable() throws {
-        try write("SECRET=1\n", to: ".env", in: repo)
+    func test_copy_refusesAnEntryUnderOneThisCarryAlreadyWrote() {
+        files.directory(source("config"))
+        files.file(source("config/master.key"))
+        untracked("config")
+        untracked("config/master.key")
 
-        let report = WorktreeCarry.copy([".env"], from: repo, into: worktree)
+        let report = WorktreeCarry.copy(["config", "config/master.key"], from: repo, into: worktree, on: .thisMac)
+
+        XCTAssertEqual(report.carried, ["config"])
+        XCTAssertEqual(
+            report.skipped, [CarryReport.Skipped(name: "config/master.key", reason: .alreadyInTheWorktree)])
+    }
+
+    func test_copy_marksAnEntryGitCouldNotCheckUnreadable() {
+        files.file(source(".env"))
+
+        let report = WorktreeCarry.copy([".env"], from: repo, into: worktree, on: .thisMac)
 
         XCTAssertEqual(report.skipped, [CarryReport.Skipped(name: ".env", reason: .unreadable)])
-        XCTAssertFalse(GitFixture.exists(worktree.appendingPathComponent(".env")))
+        XCTAssertEqual(files.copies, [])
+    }
+
+    func test_copy_ofATrackedFolderWithNothingIgnoredInIt_saysNothingIsThere() {
+        files.directory(source("src"))
+        files.file(source("src/main.swift"))
+        tracked("src", holding: "src/main.swift")
+        status(under: "src")
+
+        let report = WorktreeCarry.copy(["src"], from: repo, into: worktree, on: .thisMac)
+
+        XCTAssertEqual(report.carried, [])
+        XCTAssertEqual(report.skipped, [CarryReport.Skipped(name: "src", reason: .notThere)])
+    }
+
+    func test_copy_ofAPartlyTrackedFolder_bringsOnlyTheIgnoredFilesTheWorktreeLacks() {
+        files.directory(source("log"))
+        files.file(source("log/one.log"))
+        files.file(source("log/two.log"))
+        files.directory(target("log"))
+        files.file(target("log/two.log"))
+        tracked("log", holding: "log/.keep")
+        status("!! log/one.log", "!! log/two.log", under: "log")
+
+        let report = WorktreeCarry.copy(["log"], from: repo, into: worktree, on: .thisMac)
+
+        XCTAssertEqual(report.carried, ["log"])
+        XCTAssertEqual(files.copies, [[copy("log/one.log")]])
+    }
+
+    func test_copy_refusesToWriteThroughASymlinkedParentInTheWorktree() {
+        let outside = root.appendingPathComponent("outside", isDirectory: true)
+        files.directory(source("config"))
+        files.file(source("config/a.secret"))
+        files.directory(target("config"), resolved: outside)
+        tracked("config", holding: "config/.keep")
+        status("!! config/a.secret", under: "config")
+
+        let report = WorktreeCarry.copy(["config"], from: repo, into: worktree, on: .thisMac)
+
+        XCTAssertEqual(report.carried, [])
+        XCTAssertEqual(report.skipped, [CarryReport.Skipped(name: "config", reason: .leavesTheWorkspace)])
+        XCTAssertEqual(files.copies, [], "nothing may be written through the link")
+    }
+
+    func test_copy_ofAPartlyTrackedFolder_refusesASymlinkPointingOut() {
+        files.directory(source("config"))
+        files.file(source("config/out.link"), resolved: root.appendingPathComponent("bystander.txt"))
+        files.directory(target("config"))
+        tracked("config", holding: "config/.keep")
+        status("!! config/out.link", under: "config")
+
+        let report = WorktreeCarry.copy(["config"], from: repo, into: worktree, on: .thisMac)
+
+        XCTAssertEqual(report.carried, [])
+        XCTAssertEqual(report.skipped, [CarryReport.Skipped(name: "config", reason: .leavesTheWorkspace)])
+        XCTAssertEqual(files.copies, [])
     }
 
     func test_ignoredEntries_listsIgnoredFilesAndCollapsesIgnoredDirectories() throws {
@@ -118,55 +171,6 @@ final class WorktreeCarryTests: XCTestCase {
         status("!! .env", "!! log/one.log", "!! log/two.log")
 
         XCTAssertEqual(WorktreeCarry.ignoredEntries(in: repo, chosen: [])?.resting, [".env", "log"])
-    }
-
-    func test_copy_ofATrackedFolderWithNothingIgnoredInIt_saysNothingIsThere() throws {
-        try write("x\n", to: "src/main.swift", in: repo)
-        tracked("src", holding: "src/main.swift")
-        status(under: "src")
-
-        let report = WorktreeCarry.copy(["src"], from: repo, into: worktree)
-
-        XCTAssertEqual(report.carried, [])
-        XCTAssertEqual(report.skipped, [CarryReport.Skipped(name: "src", reason: .notThere)])
-    }
-
-    func test_copy_refusesToWriteThroughASymlinkedParentInTheWorktree() throws {
-        let outside = root.appendingPathComponent("outside", isDirectory: true)
-        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
-        try write("k\n", to: "config/.keep", in: repo)
-        try write("S\n", to: "config/a.secret", in: repo)
-        try FileManager.default.createSymbolicLink(
-            at: worktree.appendingPathComponent("config"), withDestinationURL: outside)
-        tracked("config", holding: "config/.keep")
-        status("!! config/a.secret", under: "config")
-
-        let report = WorktreeCarry.copy(["config"], from: repo, into: worktree)
-
-        XCTAssertEqual(report.carried, [])
-        XCTAssertEqual(
-            report.skipped, [CarryReport.Skipped(name: "config", reason: .leavesTheWorkspace)])
-        XCTAssertFalse(
-            GitFixture.exists(outside.appendingPathComponent("a.secret")),
-            "nothing may be written through the link")
-    }
-
-    func test_copy_ofAPartlyTrackedFolder_refusesASymlinkPointingOut() throws {
-        let bystander = root.appendingPathComponent("bystander.txt")
-        try GitFixture.write("untouched\n", to: bystander)
-        try write("k\n", to: "config/.keep", in: repo)
-        try FileManager.default.createSymbolicLink(
-            at: repo.appendingPathComponent("config/out.link"), withDestinationURL: bystander)
-        try FileManager.default.createDirectory(
-            at: worktree.appendingPathComponent("config"), withIntermediateDirectories: true)
-        tracked("config", holding: "config/.keep")
-        status("!! config/out.link", under: "config")
-
-        let report = WorktreeCarry.copy(["config"], from: repo, into: worktree)
-
-        XCTAssertEqual(report.carried, [])
-        XCTAssertEqual(
-            report.skipped, [CarryReport.Skipped(name: "config", reason: .leavesTheWorkspace)])
     }
 
     func test_ignoredEntries_keepsTheFoldedFilesReachableBehindTheFolder() throws {
@@ -228,181 +232,151 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertNil(WorktreeCarry.ignoredEntries(in: root, chosen: []))
     }
 
-    func test_copy_bringsANestedEntryUnderAParentTheWorktreeHas() throws {
-        try write("key\n", to: "config/credentials/development.key", in: repo)
-        try FileManager.default.createDirectory(
-            at: worktree.appendingPathComponent("config/credentials"), withIntermediateDirectories: true)
+    func test_copy_bringsANestedEntryUnderAParentTheWorktreeHas() {
+        files.file(source("config/credentials/development.key"))
+        files.directory(target("config/credentials"))
         untracked("config/credentials/development.key")
 
         let report = WorktreeCarry.copy(
-            ["config/credentials/development.key"], from: repo, into: worktree)
+            ["config/credentials/development.key"], from: repo, into: worktree, on: .thisMac)
 
         XCTAssertEqual(report.carried, ["config/credentials/development.key"])
         XCTAssertEqual(report.skipped, [])
-        XCTAssertEqual(
-            try String(
-                contentsOf: worktree.appendingPathComponent("config/credentials/development.key"),
-                encoding: .utf8),
-            "key\n")
+        XCTAssertEqual(files.copies, [[copy("config/credentials/development.key")]])
     }
 
-    func test_copy_createsTheParentTheWorktreeDoesNotHave() throws {
-        try write("{}\n", to: ".claude/settings.local.json", in: repo)
+    func test_copy_bringsAnEntryWhoseParentTheWorktreeDoesNotHave() {
+        files.file(source(".claude/settings.local.json"))
         untracked(".claude/settings.local.json")
-        XCTAssertFalse(GitFixture.exists(worktree.appendingPathComponent(".claude")))
 
-        let report = WorktreeCarry.copy(
-            [".claude/settings.local.json"], from: repo, into: worktree)
+        let report = WorktreeCarry.copy([".claude/settings.local.json"], from: repo, into: worktree, on: .thisMac)
 
         XCTAssertEqual(report.carried, [".claude/settings.local.json"])
-        XCTAssertEqual(report.skipped, [])
-        XCTAssertEqual(
-            try String(
-                contentsOf: worktree.appendingPathComponent(".claude/settings.local.json"),
-                encoding: .utf8),
-            "{}\n")
+        XCTAssertEqual(files.copies, [[copy(".claude/settings.local.json")]], "the script makes the parent")
     }
 
-    func test_copy_refusesANestedPathGitTracks() throws {
-        try write("a: 1\n", to: "config/database.yml", in: repo)
+    func test_copy_refusesANestedPathGitTracks() {
+        files.file(source("config/database.yml"))
         tracked("config/database.yml", holding: "config/database.yml")
 
-        let report = WorktreeCarry.copy(["config/database.yml"], from: repo, into: worktree)
+        let report = WorktreeCarry.copy(["config/database.yml"], from: repo, into: worktree, on: .thisMac)
 
         XCTAssertEqual(report.carried, [])
-        XCTAssertEqual(
-            report.skipped,
-            [CarryReport.Skipped(name: "config/database.yml", reason: .tracked)])
+        XCTAssertEqual(report.skipped, [CarryReport.Skipped(name: "config/database.yml", reason: .tracked)])
     }
 
-    func test_copy_refusesANestedEntryThatClimbsOut() throws {
-        let bystander = root.appendingPathComponent("bystander.txt")
-        try GitFixture.write("untouched\n", to: bystander)
-
-        let report = WorktreeCarry.copy(
-            ["config/../../bystander.txt"], from: repo, into: worktree)
+    func test_copy_refusesANestedEntryThatClimbsOut() {
+        let report = WorktreeCarry.copy(["config/../../bystander.txt"], from: repo, into: worktree, on: .thisMac)
 
         XCTAssertEqual(report.carried, [])
         XCTAssertEqual(
             report.skipped,
             [CarryReport.Skipped(name: "config/../../bystander.txt", reason: .leavesTheWorkspace)])
-        XCTAssertEqual(try String(contentsOf: bystander, encoding: .utf8), "untouched\n")
+        XCTAssertEqual(files.copies, [])
     }
 
     func test_copy_reportsAnEntryThatIsNotThere() {
-        let report = WorktreeCarry.copy(["node_modules"], from: repo, into: worktree)
+        let report = WorktreeCarry.copy(["node_modules"], from: repo, into: worktree, on: .thisMac)
 
         XCTAssertEqual(report.carried, [])
-        XCTAssertEqual(
-            report.skipped, [CarryReport.Skipped(name: "node_modules", reason: .notThere)])
-        XCTAssertEqual(try? FileManager.default.contentsOfDirectory(atPath: worktree.path), [])
+        XCTAssertEqual(report.skipped, [CarryReport.Skipped(name: "node_modules", reason: .notThere)])
+        XCTAssertEqual(files.copies, [])
     }
 
-    func test_copy_refusesATrackedPath() throws {
-        try write("edited\n", to: "tracked.txt", in: repo)
+    func test_copy_refusesATrackedPath() {
+        files.file(source("tracked.txt"))
         tracked("tracked.txt", holding: "tracked.txt")
 
-        let report = WorktreeCarry.copy(["tracked.txt"], from: repo, into: worktree)
+        let report = WorktreeCarry.copy(["tracked.txt"], from: repo, into: worktree, on: .thisMac)
+
+        XCTAssertEqual(report.carried, [])
+        XCTAssertEqual(report.skipped, [CarryReport.Skipped(name: "tracked.txt", reason: .tracked)])
+        XCTAssertEqual(
+            files.copies, [], "the worktree has to still be clean, which is what refusing a tracked path buys")
+    }
+
+    func test_copy_refusesAnEntryThatLeavesTheWorkspace() {
+        let report = WorktreeCarry.copy(["../bystander.txt"], from: repo, into: worktree, on: .thisMac)
 
         XCTAssertEqual(report.carried, [])
         XCTAssertEqual(
-            report.skipped, [CarryReport.Skipped(name: "tracked.txt", reason: .tracked)])
-        XCTAssertEqual(
-            try FileManager.default.contentsOfDirectory(atPath: worktree.path), [],
-            "the worktree has to still be clean, which is what refusing a tracked path buys")
+            report.skipped, [CarryReport.Skipped(name: "../bystander.txt", reason: .leavesTheWorkspace)])
     }
 
-    func test_copy_refusesAnEntryThatLeavesTheWorkspace() throws {
-        let bystander = root.appendingPathComponent("bystander.txt")
-        try GitFixture.write("untouched\n", to: bystander)
-
-        let report = WorktreeCarry.copy(["../bystander.txt"], from: repo, into: worktree)
-
-        XCTAssertEqual(report.carried, [])
-        XCTAssertEqual(
-            report.skipped,
-            [CarryReport.Skipped(name: "../bystander.txt", reason: .leavesTheWorkspace)])
-        XCTAssertEqual(try String(contentsOf: bystander, encoding: .utf8), "untouched\n")
-    }
-
-    func test_copy_leavesADanglingSymlinkTheWorktreeAlreadyHas() throws {
-        try write("new\n", to: "node_modules/fresh.txt", in: repo)
-        let existing = worktree.appendingPathComponent("node_modules")
-        try FileManager.default.createSymbolicLink(
-            atPath: existing.path, withDestinationPath: "../gone")
+    func test_copy_leavesADanglingSymlinkTheWorktreeAlreadyHas() {
+        files.directory(source("node_modules"))
+        files.danglingLink(target("node_modules"))
         untracked("node_modules")
 
-        let report = WorktreeCarry.copy(["node_modules"], from: repo, into: worktree)
+        let report = WorktreeCarry.copy(["node_modules"], from: repo, into: worktree, on: .thisMac)
 
         XCTAssertEqual(report.carried, [])
         XCTAssertEqual(
-            report.skipped,
-            [CarryReport.Skipped(name: "node_modules", reason: .alreadyInTheWorktree)])
-        XCTAssertEqual(
-            try FileManager.default.destinationOfSymbolicLink(atPath: existing.path), "../gone")
+            report.skipped, [CarryReport.Skipped(name: "node_modules", reason: .alreadyInTheWorktree)])
+        XCTAssertEqual(files.copies, [])
     }
 
-    func test_copy_refusesASymlinkPointingOutsideTheWorkspace() throws {
-        let outside = root.appendingPathComponent("shared", isDirectory: true)
-        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
-        try GitFixture.write("secret\n", to: outside.appendingPathComponent(".env"))
-        try FileManager.default.createSymbolicLink(
-            atPath: repo.appendingPathComponent(".env").path, withDestinationPath: "../shared/.env")
+    func test_copy_refusesASymlinkPointingOutsideTheWorkspace() {
+        files.file(source(".env"), resolved: root.appendingPathComponent("shared/.env"))
         untracked(".env")
 
-        let report = WorktreeCarry.copy([".env"], from: repo, into: worktree)
+        let report = WorktreeCarry.copy([".env"], from: repo, into: worktree, on: .thisMac)
+
+        XCTAssertEqual(report.carried, [])
+        XCTAssertEqual(report.skipped, [CarryReport.Skipped(name: ".env", reason: .leavesTheWorkspace)])
+        XCTAssertEqual(files.copies, [])
+    }
+
+    func test_copy_refusesAnEntryTheWorktreeAlreadyHas() {
+        files.directory(source("node_modules"))
+        files.directory(target("node_modules"))
+        untracked("node_modules")
+
+        let report = WorktreeCarry.copy(["node_modules"], from: repo, into: worktree, on: .thisMac)
 
         XCTAssertEqual(report.carried, [])
         XCTAssertEqual(
-            report.skipped, [CarryReport.Skipped(name: ".env", reason: .leavesTheWorkspace)])
-        XCTAssertFalse(GitFixture.exists(worktree.appendingPathComponent(".env")))
+            report.skipped, [CarryReport.Skipped(name: "node_modules", reason: .alreadyInTheWorktree)])
+        XCTAssertEqual(files.copies, [])
     }
 
-    func test_copy_refusesAnEntryTheWorktreeAlreadyHas() throws {
-        try write("new\n", to: "node_modules/fresh.txt", in: repo)
-        let existing = worktree.appendingPathComponent("node_modules", isDirectory: true)
-        try write("old\n", to: "node_modules/stale.txt", in: worktree)
+    func test_copy_reportsCpsCauseWhenTheCopyFails() {
+        files.directory(source("node_modules"))
+        files.failCopies("cp: /carry/work/node_modules/pkg/locked.txt: Permission denied")
         untracked("node_modules")
 
-        let report = WorktreeCarry.copy(["node_modules"], from: repo, into: worktree)
+        let report = WorktreeCarry.copy(["node_modules"], from: repo, into: worktree, on: .thisMac)
 
         XCTAssertEqual(report.carried, [])
         XCTAssertEqual(
-            report.skipped,
-            [CarryReport.Skipped(name: "node_modules", reason: .alreadyInTheWorktree)])
-        XCTAssertFalse(GitFixture.exists(existing.appendingPathComponent("fresh.txt")))
-        XCTAssertTrue(GitFixture.exists(existing.appendingPathComponent("stale.txt")))
+            report.skipped, [CarryReport.Skipped(name: "node_modules", reason: .copyFailed("Permission denied"))])
     }
 
-    func test_copy_removesAPartialEntryWhenTheCopyFails() throws {
-        try write("readable\n", to: "node_modules/pkg/fine.txt", in: repo)
-        let locked = repo.appendingPathComponent("node_modules/pkg/locked.txt")
-        try GitFixture.write("locked\n", to: locked)
-        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
-        addTeardownBlock {
-            try? FileManager.default.setAttributes(
-                [.posixPermissions: 0o644], ofItemAtPath: locked.path)
-        }
-        untracked("node_modules")
+    func test_carried_namesWhatIsStillInTheWorktree_aFolderWithItsSlash() {
+        files.file(target(".env"))
+        files.directory(target("node_modules"))
+        files.danglingLink(target("dangling"))
 
-        let report = WorktreeCarry.copy(["node_modules"], from: repo, into: worktree)
-
-        XCTAssertEqual(report.carried, [])
-        XCTAssertEqual(report.skipped.count, 1)
-        XCTAssertEqual(report.skipped.first?.name, "node_modules")
-        if case .copyFailed = report.skipped.first?.reason {
-        } else {
-            XCTFail("expected a copyFailed reason, got \(String(describing: report.skipped.first))")
-        }
-        XCTAssertFalse(
-            GitFixture.exists(worktree.appendingPathComponent("node_modules")),
-            "a half-copied entry has to be taken back, not left for a package manager to find")
+        XCTAssertEqual(
+            WorktreeCarry.carried(
+                [".env", "node_modules", "gone", "dangling", "../outside"], in: worktree, on: .thisMac),
+            [".env", "node_modules/"])
     }
 
-    private func write(_ contents: String, to relative: String, in base: URL) throws {
-        let url = base.appendingPathComponent(relative)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try GitFixture.write(contents, to: url)
+    func test_carried_asksTheWorktreesMachine() {
+        let air = Machine.remote("air")
+        files.file(target(".env"))
+
+        XCTAssertEqual(WorktreeCarry.carried([".env"], in: worktree, on: air), [".env"])
+        XCTAssertEqual(runner.ran.map(\.machine), [air])
+    }
+
+    private func source(_ name: String) -> URL { repo.appendingPathComponent(name) }
+
+    private func target(_ name: String) -> URL { worktree.appendingPathComponent(name) }
+
+    private func copy(_ name: String) -> FakeCarryFiles.Copy {
+        FakeCarryFiles.Copy(from: source(name).path, to: target(name).path)
     }
 
     private func lsFiles(_ name: String) -> [String] {
