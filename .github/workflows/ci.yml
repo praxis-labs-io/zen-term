@@ -61,11 +61,11 @@ jobs:
           brew install bash
           "$(brew --prefix)/bin/bash" --version | head -1
 
-      # The suite took 12m23s on main before the server budgets joined it, which add about a minute.
+      # The limit covers the build, the warning check and the suite, including a build with no SwiftPM cache.
       # bin/ci-test stops a test that prints nothing for 3 minutes, well inside this limit, after sampling its stack.
       # Its log lives outside .build, which Save SwiftPM caches.
       - name: Test
-        timeout-minutes: 20
+        timeout-minutes: 30
         env:
           CI_TEST_LOG_DIR: ${{ runner.temp }}/test-log
         run: bin/ci-test
