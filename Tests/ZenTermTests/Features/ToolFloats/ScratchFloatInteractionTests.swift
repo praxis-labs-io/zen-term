@@ -43,7 +43,7 @@ final class ScratchFloatInteractionTests: WindowTestCase {
         let c = WindowController(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: root)
         c.mountAndStart()
-        c.floatsForTesting.resolveRepoRoot = { $1(GitRepo.repoRoot(for: $0)) }
+        c.floatsForTesting.resolveRepoRoot = { $1(GitRepo.repoRoot(for: $0, on: .thisMac)) }
         controller = c
         return c
     }

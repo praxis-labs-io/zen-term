@@ -28,10 +28,7 @@ final class ToolFloatControllerTests: WindowTestCase {
     private func makeDir(_ name: String, git: Bool) throws -> URL {
         let dir = root.appendingPathComponent(name, isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        if git {
-            try FileManager.default.createDirectory(
-                at: dir.appendingPathComponent(".git", isDirectory: true), withIntermediateDirectories: true)
-        }
+        if git { self.git.repo(at: dir) }
         return dir
     }
 
@@ -69,7 +66,7 @@ final class ToolFloatControllerTests: WindowTestCase {
             },
             resolveRepoRoot: resolveRepoRoot ?? { cwd, deliver in
                 onProbe?()
-                deliver(GitRepo.repoRoot(for: cwd))
+                deliver(GitRepo.repoRoot(for: cwd, on: .thisMac))
             })
         host.layoutSubtreeIfNeeded()
         windows.append(window)
@@ -380,7 +377,7 @@ final class ToolFloatControllerTests: WindowTestCase {
             {
                 let pending = held
                 held = []
-                for probe in pending { probe.deliver(GitRepo.repoRoot(for: probe.cwd)) }
+                for probe in pending { probe.deliver(GitRepo.repoRoot(for: probe.cwd, on: .thisMac)) }
             }
         )
     }

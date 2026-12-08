@@ -221,6 +221,18 @@ public final class ServerConnection: @unchecked Sendable {
         try await call("terminal.kill", ["terminal": address], as: ServerTerminal.self)
     }
 
+    /// Runs `argv` without a terminal in `folder` (nil: that machine's home) on machine `machine` (nil: the server's
+    /// own), ending it after `timeout` seconds. A nonzero exit or a timeout is a result, not a throw.
+    @concurrent
+    public func exec(_ argv: [String], in folder: String?, on machine: String?, timeout: TimeInterval) async throws
+        -> ServerExecResult
+    {
+        var params: [String: Any] = ["argv": argv, "timeout": timeout]
+        if let folder { params["cwd"] = folder }
+        if let machine { params["on"] = machine }
+        return try await call("machine.exec", params, as: ServerExecResult.self)
+    }
+
     /// Sends the terminal's program the server's stop key: Esc to one that reports status, else Ctrl-C. Answers
     /// at once instead of watching for an effect.
     public func interrupt(_ address: String) async throws {

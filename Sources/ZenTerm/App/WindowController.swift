@@ -914,7 +914,7 @@ final class WindowController: NSObject, KeyTarget {
         let roots = workspaces.compactMap(\.origin?.path)
         guard !isCheckingForRemovedWorktrees, !roots.isEmpty else { return }
         isCheckingForRemovedWorktrees = true
-        GitRepoStatus.removedWorktrees(among: roots) { [weak self] removed in
+        GitRepoStatus.removedWorktrees(among: roots, on: .thisMac) { [weak self] removed in
             self?.isCheckingForRemovedWorktrees = false
             self?.markRemovedWorktrees(removed)
         }
@@ -2019,7 +2019,7 @@ final class WindowController: NSObject, KeyTarget {
         afterEdit: @escaping () -> Void, afterSave: ((Workspace) -> Void)? = nil
     ) {
         pendingModal = .worktreeForm
-        GitRepoStatus.createOptions(in: target.repo) { [weak self] options in
+        GitRepoStatus.createOptions(in: target.repo, on: .thisMac) { [weak self] options in
             guard let self, self.pendingModal == .worktreeForm else { return }
             self.pendingModal = nil
             let form = NewWorktreeOverlay(
@@ -2041,7 +2041,7 @@ final class WindowController: NSObject, KeyTarget {
         _ request: NewWorktreeOverlay.Request, from target: RepoPickerOverlay.CreateTarget
     ) {
         let card = modal?.overlay as? NewWorktreeOverlay
-        card?.beginWork("Creating \(Self.branchName(of: request))")
+        card?.beginWork("Creating \(request.branch)")
         WorktreeCreation.start(
             request, from: target,
             onPhase: { [weak self, weak card] phase in
@@ -2064,13 +2064,6 @@ final class WindowController: NSObject, KeyTarget {
                     }
                 }
             })
-    }
-
-    static func branchName(of request: NewWorktreeOverlay.Request) -> String {
-        switch request {
-        case .newBranch(let branch, _): return branch
-        case .existingBranch(let branch): return branch
-        }
     }
 
     private func isPresenting(_ card: NewWorktreeOverlay) -> Bool {
@@ -2100,7 +2093,7 @@ final class WindowController: NSObject, KeyTarget {
                 guard FileManager.default.fileExists(atPath: url.path) else { return nil }
                 return PathDisplay.isDirectory(url) ? entry + "/" : entry
             }
-            let state = WorktreeStore.state(worktree)
+            let state = WorktreeStore.state(worktree, on: .thisMac)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.modal?.overlay === picker, !self.worktreeRemovals.isRemoving(worktree.path)
                 else { return }
@@ -4516,6 +4509,8 @@ final class WindowController: NSObject, KeyTarget {
     static var isPresent: (NSWindow) -> Bool = { NSApp.isActive && $0.isKeyWindow }
     static var clock: MainClock = TimerClock()
     static let titlePollInterval: TimeInterval = 1.5
+    // A branch switched on another machine shows within this; probing it every tick would hold most of its exec slots.
+    static let remoteBranchProbeInterval: TimeInterval = 10
 
     private var presentFocusedSurface: SurfaceID? {
         Self.isPresent(window) ? focusedSurface : nil

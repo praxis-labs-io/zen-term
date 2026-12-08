@@ -71,8 +71,11 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
 
     private func waitForEveryStatus(in overlay: RepoPickerOverlay, showing expected: [String: String]) {
         waitUntil(
-            entries.allSatisfy { GitRepoStatus.known($0.path) != nil && GitRepoStatus.worktrees($0.path) != nil }
-                && Self.repoIndices.allSatisfy { GitRepoStatus.churn(entries[$0].path) != nil }
+            entries.allSatisfy {
+                GitRepoStatus.known($0.path, on: .thisMac) != nil
+                    && GitRepoStatus.worktrees($0.path, on: .thisMac) != nil
+            }
+                && Self.repoIndices.allSatisfy { GitRepoStatus.churn(entries[$0].path, on: .thisMac) != nil }
                 && branches(in: overlay) == expected,
             "every status probe to land and the listed repos to show their branch", timeout: 10)
         drainMainQueue()
@@ -83,6 +86,7 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
     }
 
     func test_aStatusRefresh_fillsInBranches_andKeepsTheSelection() throws {
+        useRealGit()
         let overlay = RepoPickerOverlay(
             entries: entries, onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
         try present(overlay)
@@ -105,6 +109,7 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
     }
 
     func test_aStatusRefresh_rendersOnlyTheRowsWhoseStatusChanged() throws {
+        useRealGit()
         let overlay = RepoPickerOverlay(
             entries: entries, onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
         try present(overlay)
@@ -121,6 +126,7 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
     }
 
     func test_aStatusRefresh_keepsADefaultSelectionOnItsRow() throws {
+        useRealGit()
         let overlay = RepoPickerOverlay(
             entries: entries, hosts: [SSHHostID(alias: "devbox")], hostOpenState: { _ in .here },
             onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
@@ -135,6 +141,7 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
     }
 
     func test_aStatusRefresh_keepsTheFilterAndItsSelection() throws {
+        useRealGit()
         let overlay = RepoPickerOverlay(
             entries: entries, onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
         try present(overlay)

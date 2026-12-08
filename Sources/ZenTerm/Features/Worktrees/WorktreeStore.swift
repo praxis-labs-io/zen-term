@@ -53,6 +53,8 @@ nonisolated enum WorktreeStore {
         case alreadyRemoving(String)
         case gitFailed(GitCommand.Failure)
         case rollbackIncomplete(cause: String, leftBehind: [String])
+        case homeUnknown
+        case commandFailed(String, stderr: String)
 
         var errorDescription: String? {
             switch self {
@@ -95,6 +97,10 @@ nonisolated enum WorktreeStore {
                 return "\(name) is already being removed."
             case .gitFailed(let failure):
                 return failure.errorDescription
+            case .homeUnknown:
+                return "The home folder on that machine could not be read, so the worktree has nowhere to go."
+            case .commandFailed(let program, let stderr):
+                return stderr.isEmpty ? "\(program) failed." : stderr
             case .rollbackIncomplete(let cause, let leftBehind):
                 return "\(cause) Cleaning up left \(sentenceList(leftBehind)) behind."
             }
@@ -115,36 +121,35 @@ nonisolated enum WorktreeStore {
         static var isRemovedOverrideForTesting: ((URL) -> Bool)?
     #endif
 
-    static var root: URL {
+    static func root(on machine: Machine) -> URL? {
         #if DEBUG
             if let rootOverrideForTesting { return rootOverrideForTesting }
         #endif
-        return FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".zenterm/worktrees", isDirectory: true)
+        return MachineCommand.home(of: machine)?.appendingPathComponent(".zenterm/worktrees", isDirectory: true)
     }
 
     /// The picker passes `pruning: false`: a prune is final, and a moved worktree loses `git worktree repair`.
-    static func list(in repo: URL, pruning: Bool = true) throws -> [Worktree] {
-        guard GitRepo.repoRoot(for: repo) != nil else { throw WorktreeError.notARepo(repo) }
-        let listing = try porcelain(in: repo)
-        if pruning, shouldPrune(listing) { _ = try? git(["worktree", "prune"], in: repo) }
+    static func list(in repo: URL, on machine: Machine, pruning: Bool = true) throws -> [Worktree] {
+        guard GitRepo.repoRoot(for: repo, on: machine) != nil else { throw WorktreeError.notARepo(repo) }
+        let listing = try porcelain(in: repo, on: machine)
+        if pruning, shouldPrune(listing, on: machine) { _ = try? git(["worktree", "prune"], in: repo, on: machine) }
         let main = mainPath(in: listing)
         return parse(listing).filter { $0.path != main }
     }
 
     /// Nil when git fails, never a zero that would read as clean.
-    static func state(_ worktree: Worktree) -> WorktreeState? {
-        state(at: worktree.path, countingLostCommits: true)
+    static func state(_ worktree: Worktree, on machine: Machine) -> WorktreeState? {
+        state(at: worktree.path, on: machine, countingLostCommits: true)
     }
 
-    static func state(at checkout: URL, countingLostCommits: Bool = false) -> WorktreeState? {
-        guard let status = try? git(untrackedStatus, in: checkout) else { return nil }
+    static func state(at checkout: URL, on machine: Machine, countingLostCommits: Bool = false) -> WorktreeState? {
+        guard let status = try? git(untrackedStatus, in: checkout, on: machine) else { return nil }
         let files = WorktreeFileChange.parse(status)
         guard countingLostCommits else { return WorktreeState(files: files, lostCommits: 0) }
-        guard let listing = try? porcelain(in: checkout),
+        guard let listing = try? porcelain(in: checkout, on: machine),
             let counted = try? git(
                 ["rev-list", "--count", "HEAD", "--not", "--glob=refs/*"] + heads(in: listing, besides: checkout),
-                in: checkout),
+                in: checkout, on: machine),
             let commits = Int(counted)
         else { return nil }
         return WorktreeState(files: files, lostCommits: commits)
@@ -159,8 +164,8 @@ nonisolated enum WorktreeStore {
 
     private static let untrackedStatus = ["status", "--porcelain=v2", "--untracked-files=all", "-z"]
 
-    static func commonDir(of repo: URL) -> URL? {
-        guard let answer = try? git(["rev-parse", "--git-common-dir"], in: repo), !answer.isEmpty
+    static func commonDir(of repo: URL, on machine: Machine) -> URL? {
+        guard let answer = try? git(["rev-parse", "--git-common-dir"], in: repo, on: machine), !answer.isEmpty
         else { return nil }
         let url = answer.hasPrefix("/") ? URL(fileURLWithPath: answer) : repo.appendingPathComponent(answer)
         return url.resolvingSymlinksInPath().standardizedFileURL
@@ -173,14 +178,14 @@ nonisolated enum WorktreeStore {
         let holders: [String: Holder]
     }
 
-    static func createOptions(in repo: URL) -> CreateOptions {
+    static func createOptions(in repo: URL, on machine: Machine) -> CreateOptions {
         CreateOptions(
-            branches: branchNames(in: repo), defaultBase: defaultBaseName(in: repo),
-            currentBranch: GitRepo.currentBranch(repo), holders: holders(in: repo))
+            branches: branchNames(in: repo, on: machine), defaultBase: defaultBaseName(in: repo, on: machine),
+            currentBranch: GitRepo.currentBranch(repo, on: machine), holders: holders(in: repo, on: machine))
     }
 
-    static func holders(in repo: URL) -> [String: Holder] {
-        guard let listing = try? porcelain(in: repo) else { return [:] }
+    static func holders(in repo: URL, on machine: Machine) -> [String: Holder] {
+        guard let listing = try? porcelain(in: repo, on: machine) else { return [:] }
         let main = mainPath(in: listing)
         var holders: [String: Holder] = [:]
         for worktree in parse(listing) {
@@ -190,56 +195,60 @@ nonisolated enum WorktreeStore {
         return holders
     }
 
-    static func holder(of branch: String, in repo: URL) -> Holder? { holders(in: repo)[branch] }
+    static func holder(of branch: String, in repo: URL, on machine: Machine) -> Holder? {
+        holders(in: repo, on: machine)[branch]
+    }
 
-    static func branchNames(in repo: URL) -> Set<String> {
+    static func branchNames(in repo: URL, on machine: Machine) -> Set<String> {
         guard
             let output = try? git(
-                ["for-each-ref", "--format=%(refname:short)", "refs/heads"], in: repo)
+                ["for-each-ref", "--format=%(refname:short)", "refs/heads"], in: repo, on: machine)
         else { return [] }
         return Set(output.split(separator: "\n").map(String.init))
     }
 
-    private static func defaultBaseName(in repo: URL) -> String? {
-        guard let base = try? resolveBase(.defaultBranch, in: repo) else { return nil }
-        return base == "HEAD" ? GitRepo.currentBranch(repo) : base
+    private static func defaultBaseName(in repo: URL, on machine: Machine) -> String? {
+        guard let base = try? resolveBase(.defaultBranch, in: repo, on: machine) else { return nil }
+        return base == "HEAD" ? GitRepo.currentBranch(repo, on: machine) : base
     }
 
-    static func create(branch: String, base: Base = .defaultBranch, in repo: URL) throws -> Worktree {
-        guard GitRepo.repoRoot(for: repo) != nil else { throw WorktreeError.notARepo(repo) }
-        guard isUsableBranchName(branch, in: repo) else { throw WorktreeError.invalidBranchName(branch) }
+    static func create(branch: String, base: Base = .defaultBranch, in repo: URL, on machine: Machine) throws
+        -> Worktree
+    {
+        guard GitRepo.repoRoot(for: repo, on: machine) != nil else { throw WorktreeError.notARepo(repo) }
+        guard isUsableBranchName(branch, in: repo, on: machine) else { throw WorktreeError.invalidBranchName(branch) }
 
-        let baseRef = try resolveBase(base, in: repo)
-        let base0ID = try git(["rev-parse", "\(baseRef)^{commit}"], in: repo)
+        let baseRef = try resolveBase(base, in: repo, on: machine)
+        let base0ID = try git(["rev-parse", "\(baseRef)^{commit}"], in: repo, on: machine)
 
         #if DEBUG
             beforeClaimingForTesting?(repo)
         #endif
 
-        try claimBranch(branch, at: baseRef, in: repo)
+        try claimBranch(branch, at: baseRef, in: repo, on: machine)
         return try addWorktree(
-            branch, claim: BranchClaim(name: branch, oid: base0ID), fallbackHead: base0ID, in: repo)
+            branch, claim: BranchClaim(name: branch, oid: base0ID), fallbackHead: base0ID, in: repo, on: machine)
     }
 
-    static func create(existingBranch branch: String, in repo: URL) throws -> Worktree {
-        guard GitRepo.repoRoot(for: repo) != nil else { throw WorktreeError.notARepo(repo) }
-        guard isUsableBranchName(branch, in: repo) else { throw WorktreeError.invalidBranchName(branch) }
-        guard branchExists(branch, in: repo) else { throw WorktreeError.branchNotThere(branch) }
+    static func create(existingBranch branch: String, in repo: URL, on machine: Machine) throws -> Worktree {
+        guard GitRepo.repoRoot(for: repo, on: machine) != nil else { throw WorktreeError.notARepo(repo) }
+        guard isUsableBranchName(branch, in: repo, on: machine) else { throw WorktreeError.invalidBranchName(branch) }
+        guard branchExists(branch, in: repo, on: machine) else { throw WorktreeError.branchNotThere(branch) }
 
         var move: CheckoutMove?
-        switch holder(of: branch, in: repo) {
+        switch holder(of: branch, in: repo, on: machine) {
         case .worktree(let path):
             throw WorktreeError.branchInWorktree(branch, at: path)
         case .mainCheckout(let main):
-            let uncommitted = state(at: main)?.uncommitted
+            let uncommitted = state(at: main, on: machine)?.uncommitted
             guard uncommitted == 0 else {
                 throw WorktreeError.branchInMainCheckout(branch, uncommitted: uncommitted ?? 0)
             }
-            guard let fallback = fallbackBranch(in: repo) else {
+            guard let fallback = fallbackBranch(in: repo, on: machine) else {
                 throw WorktreeError.noFallbackBranch(branch)
             }
             guard fallback != branch else { throw WorktreeError.mainCheckoutOnDefaultBranch(branch) }
-            if case .worktree = holder(of: fallback, in: repo) {
+            if case .worktree = holder(of: fallback, in: repo, on: machine) {
                 throw WorktreeError.defaultBranchInWorktree(branch, defaultBranch: fallback)
             }
             move = CheckoutMove(checkout: main, from: branch, to: fallback)
@@ -247,13 +256,13 @@ nonisolated enum WorktreeStore {
             break
         }
 
-        let head = (try? git(["rev-parse", "refs/heads/\(branch)"], in: repo)) ?? ""
+        let head = (try? git(["rev-parse", "refs/heads/\(branch)"], in: repo, on: machine)) ?? ""
 
         #if DEBUG
             beforeClaimingForTesting?(repo)
         #endif
 
-        return try addWorktree(branch, claim: nil, fallbackHead: head, in: repo, move: move)
+        return try addWorktree(branch, claim: nil, fallbackHead: head, in: repo, on: machine, move: move)
     }
 
     private struct BranchClaim {
@@ -262,55 +271,58 @@ nonisolated enum WorktreeStore {
     }
 
     private static func addWorktree(
-        _ branch: String, claim: BranchClaim?, fallbackHead: String, in repo: URL,
+        _ branch: String, claim: BranchClaim?, fallbackHead: String, in repo: URL, on machine: Machine,
         move: CheckoutMove? = nil
     ) throws -> Worktree {
-        let parent = root.appendingPathComponent(
-            directoryName(for: mainCheckout(of: repo)), isDirectory: true)
+        guard let worktrees = root(on: machine) else {
+            throw takingBack(claim, at: nil, in: repo, on: machine, after: WorktreeError.homeUnknown)
+        }
+        let parent = worktrees.appendingPathComponent(
+            directoryName(for: mainCheckout(of: repo, on: machine)), isDirectory: true)
         let destination = parent.appendingPathComponent(slug(forText: branch), isDirectory: true)
 
         do {
-            try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-            try claimDestination(destination, in: repo)
+            try command(["mkdir", "-p", parent.path], on: machine)
+            try claimDestination(destination, in: repo, on: machine)
         } catch {
-            throw takingBack(claim, at: nil, in: repo, after: error)
+            throw takingBack(claim, at: nil, in: repo, on: machine, after: error)
         }
 
         do {
-            if let move { try git(["checkout", move.to], in: move.checkout, bound: .change) }
-            try git(["worktree", "add", destination.path, branch], in: repo, bound: .change)
+            if let move { try git(["checkout", move.to], in: move.checkout, on: machine, bound: .change) }
+            try git(["worktree", "add", destination.path, branch], in: repo, on: machine, bound: .change)
         } catch {
-            throw takingBack(claim, at: destination, undoing: move, in: repo, after: error)
+            throw takingBack(claim, at: destination, undoing: move, in: repo, on: machine, after: error)
         }
 
-        let head = (try? git(["rev-parse", "HEAD"], in: destination)) ?? fallbackHead
+        let head = (try? git(["rev-parse", "HEAD"], in: destination, on: machine)) ?? fallbackHead
         return Worktree(
             path: destination.standardizedFileURL, branch: branch, head: head, isLocked: false)
     }
 
-    private static func fallbackBranch(in repo: URL) -> String? {
-        guard let base = try? resolveBase(.defaultBranch, in: repo) else { return nil }
+    private static func fallbackBranch(in repo: URL, on machine: Machine) -> String? {
+        guard let base = try? resolveBase(.defaultBranch, in: repo, on: machine) else { return nil }
         let local = base.hasPrefix("origin/") ? String(base.dropFirst("origin/".count)) : base
-        guard local != "HEAD", branchExists(local, in: repo) else { return nil }
+        guard local != "HEAD", branchExists(local, in: repo, on: machine) else { return nil }
         return local
     }
 
     /// `--no-track`: an upstream named differently makes `push.default=simple` refuse the first push.
-    private static func claimBranch(_ branch: String, at baseRef: String, in repo: URL) throws {
+    private static func claimBranch(_ branch: String, at baseRef: String, in repo: URL, on machine: Machine) throws {
         do {
-            try git(["branch", "--no-track", "--", branch, baseRef], in: repo, bound: .change)
+            try git(["branch", "--no-track", "--", branch, baseRef], in: repo, on: machine, bound: .change)
         } catch {
-            throw branchExists(branch, in: repo) ? WorktreeError.branchExists(branch) : error
+            throw branchExists(branch, in: repo, on: machine) ? WorktreeError.branchExists(branch) : error
         }
     }
 
-    private static func claimDestination(_ destination: URL, in repo: URL) throws {
+    private static func claimDestination(_ destination: URL, in repo: URL, on machine: Machine) throws {
         do {
-            try FileManager.default.createDirectory(
-                at: destination, withIntermediateDirectories: false)
-        } catch let error as CocoaError where error.code == .fileWriteFileExists {
+            try command(["mkdir", destination.path], on: machine)
+        } catch {
+            guard MachineCommand.fileExists(destination, on: machine) == true else { throw error }
             throw WorktreeError.destinationExists(
-                destination, branch: branchHolding(destination, in: repo))
+                destination, branch: branchHolding(destination, in: repo, on: machine))
         }
     }
 
@@ -322,11 +334,11 @@ nonisolated enum WorktreeStore {
 
     private static func takingBack(
         _ claim: BranchClaim?, at destination: URL?, undoing move: CheckoutMove? = nil,
-        in repo: URL, after cause: Error
+        in repo: URL, on machine: Machine, after cause: Error
     ) -> Error {
         let bound: GitCommand.Bound = cause is GitCommand.TimedOut ? .read : .change
-        var leftBehind = rollback(claim, at: destination, in: repo, bound: bound)
-        if let move, (try? git(["checkout", move.from], in: move.checkout, bound: bound)) == nil {
+        var leftBehind = rollback(claim, at: destination, in: repo, on: machine, bound: bound)
+        if let move, (try? git(["checkout", move.from], in: move.checkout, on: machine, bound: bound)) == nil {
             leftBehind.append("your main checkout on \(move.to)")
         }
         guard leftBehind.isEmpty else {
@@ -338,37 +350,37 @@ nonisolated enum WorktreeStore {
 
     /// Unregisters the worktree first: git won't delete a branch still registered to one.
     private static func rollback(
-        _ claim: BranchClaim?, at destination: URL?, in repo: URL, bound: GitCommand.Bound
+        _ claim: BranchClaim?, at destination: URL?, in repo: URL, on machine: Machine, bound: GitCommand.Bound
     ) -> [String] {
         var leftBehind: [String] = []
         if let destination {
-            _ = try? git(["worktree", "remove", "--force", destination.path], in: repo, bound: bound)
-            try? FileManager.default.removeItem(at: destination)
-            _ = try? git(["worktree", "prune"], in: repo)
-            if FileManager.default.fileExists(atPath: destination.path) {
+            _ = try? git(["worktree", "remove", "--force", destination.path], in: repo, on: machine, bound: bound)
+            _ = try? command(["rm", "-rf", destination.path], on: machine)
+            _ = try? git(["worktree", "prune"], in: repo, on: machine)
+            if MachineCommand.fileExists(destination, on: machine) != false {
                 leftBehind.append("the folder \(destination.lastPathComponent)")
             }
         }
-        guard let claim, branchExists(claim.name, in: repo) else { return leftBehind }
+        guard let claim, branchExists(claim.name, in: repo, on: machine) else { return leftBehind }
 
         let unmoved =
-            (try? git(["rev-parse", "--verify", "refs/heads/\(claim.name)"], in: repo))
+            (try? git(["rev-parse", "--verify", "refs/heads/\(claim.name)"], in: repo, on: machine))
             == claim.oid
-        if unmoved, (try? git(["branch", "-D", "--", claim.name], in: repo)) != nil { return leftBehind }
+        if unmoved, (try? git(["branch", "-D", "--", claim.name], in: repo, on: machine)) != nil { return leftBehind }
         leftBehind.append("the branch \(claim.name)")
         return leftBehind
     }
 
-    static func isRemoved(at root: URL) -> Bool {
-        return isOnAPresentVolume(root)
-            && !FileManager.default.fileExists(atPath: root.appendingPathComponent(".git").path)
+    static func isRemoved(at root: URL, on machine: Machine) -> Bool {
+        return isOnAPresentVolume(root, on: machine)
+            && MachineCommand.fileExists(root.appendingPathComponent(".git"), on: machine) == false
     }
 
     /// `--force` always: carried files are untracked and git refuses them without it.
-    static func remove(_ worktree: Worktree, in repo: URL) throws {
+    static func remove(_ worktree: Worktree, in repo: URL, on machine: Machine) throws {
         guard !worktree.isLocked else { throw WorktreeError.isLocked(worktree.path) }
-        WorktreeServerSessions.end(in: worktree.path)
-        try git(["worktree", "remove", "--force", worktree.path.path], in: repo, bound: .change)
+        if machine == .thisMac { WorktreeServerSessions.end(in: worktree.path) }
+        try git(["worktree", "remove", "--force", worktree.path.path], in: repo, on: machine, bound: .change)
     }
 
     static func directoryName(for repo: URL) -> String {
@@ -390,15 +402,15 @@ nonisolated enum WorktreeStore {
     }
 
     /// Refuses when a prunable path is on an unmounted volume: `worktree repair` can't undo a prune.
-    static func shouldPrune(_ listing: String) -> Bool {
+    static func shouldPrune(_ listing: String, on machine: Machine) -> Bool {
         let prunable = prunablePaths(in: listing)
-        return !prunable.isEmpty && prunable.allSatisfy(isOnAPresentVolume)
+        return !prunable.isEmpty && prunable.allSatisfy { isOnAPresentVolume($0, on: machine) }
     }
 
-    static func isOnAPresentVolume(_ path: URL) -> Bool {
+    static func isOnAPresentVolume(_ path: URL, on machine: Machine) -> Bool {
         let parts = path.standardizedFileURL.pathComponents
         guard parts.count > 2, parts[1] == "Volumes" else { return true }
-        return FileManager.default.fileExists(atPath: "/Volumes/\(parts[2])")
+        return MachineCommand.fileExists(URL(fileURLWithPath: "/Volumes/\(parts[2])"), on: machine) == true
     }
 
     private static func prunablePaths(in listing: String) -> [URL] {
@@ -408,12 +420,12 @@ nonisolated enum WorktreeStore {
     }
 
     /// Git's first record, since a submodule's common dir sits inside `.git/modules`, not a checkout.
-    private static func mainCheckout(of repo: URL) -> URL {
-        return (try? porcelain(in: repo)).flatMap(mainPath(in:)) ?? repo.standardizedFileURL
+    private static func mainCheckout(of repo: URL, on machine: Machine) -> URL {
+        return (try? porcelain(in: repo, on: machine)).flatMap(mainPath(in:)) ?? repo.standardizedFileURL
     }
 
-    static func checkouts(of repo: URL) -> [URL] {
-        guard let listing = try? porcelain(in: repo) else { return [] }
+    static func checkouts(of repo: URL, on machine: Machine) -> [URL] {
+        guard let listing = try? porcelain(in: repo, on: machine) else { return [] }
         return records(in: listing).compactMap(worktreePath(in:))
     }
 
@@ -421,14 +433,14 @@ nonisolated enum WorktreeStore {
         records(in: listing).first.flatMap(worktreePath(in:))
     }
 
-    private static func branchHolding(_ destination: URL, in repo: URL) -> String? {
-        guard let listing = try? porcelain(in: repo) else { return nil }
+    private static func branchHolding(_ destination: URL, in repo: URL, on machine: Machine) -> String? {
+        guard let listing = try? porcelain(in: repo, on: machine) else { return nil }
         return parse(listing).first { $0.path == destination.standardizedFileURL }?.branch
     }
 
     /// `-z`: git escapes a lock reason but never the path, so a newline would split a record.
-    private static func porcelain(in repo: URL) throws -> String {
-        try git(["worktree", "list", "--porcelain", "-z"], in: repo)
+    private static func porcelain(in repo: URL, on machine: Machine) throws -> String {
+        try git(["worktree", "list", "--porcelain", "-z"], in: repo, on: machine)
     }
 
     private static func records(in listing: String) -> [[Substring]] {
@@ -469,52 +481,62 @@ nonisolated enum WorktreeStore {
     }
 
     /// Verifies `origin/HEAD`'s target: `symbolic-ref` succeeds even when that remote branch is gone.
-    private static func resolveBase(_ base: Base, in repo: URL) throws -> String {
+    private static func resolveBase(_ base: Base, in repo: URL, on machine: Machine) throws -> String {
         switch base {
         case .defaultBranch: break
-        case .currentCheckout: return try verifiedHead(in: repo)
-        case .ref(let ref): return try verifiedCommit(ref, in: repo)
+        case .currentCheckout: return try verifiedHead(in: repo, on: machine)
+        case .ref(let ref): return try verifiedCommit(ref, in: repo, on: machine)
         }
-        if let head = try? git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], in: repo),
+        if let head = try? git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], in: repo, on: machine),
             !head.isEmpty,
-            (try? git(["rev-parse", "--verify", "--quiet", "\(head)^{commit}"], in: repo)) != nil
+            (try? git(["rev-parse", "--verify", "--quiet", "\(head)^{commit}"], in: repo, on: machine)) != nil
         {
             return head
         }
-        if (try? git(["rev-parse", "--verify", "--quiet", "origin/main"], in: repo)) != nil {
+        if (try? git(["rev-parse", "--verify", "--quiet", "origin/main"], in: repo, on: machine)) != nil {
             return "origin/main"
         }
-        return try verifiedHead(in: repo)
+        return try verifiedHead(in: repo, on: machine)
     }
 
-    private static func verifiedHead(in repo: URL) throws -> String {
-        guard (try? git(["rev-parse", "--verify", "--quiet", "HEAD"], in: repo)) != nil else {
+    private static func verifiedHead(in repo: URL, on machine: Machine) throws -> String {
+        guard (try? git(["rev-parse", "--verify", "--quiet", "HEAD"], in: repo, on: machine)) != nil else {
             throw WorktreeError.unbornHead(repo)
         }
         return "HEAD"
     }
 
     /// Rejects a leading dash, which `rev-parse` reads as an option, and peels a tag: rollback matches the branch to a commit.
-    private static func verifiedCommit(_ ref: String, in repo: URL) throws -> String {
+    private static func verifiedCommit(_ ref: String, in repo: URL, on machine: Machine) throws -> String {
         guard !ref.isEmpty, !ref.hasPrefix("-"),
-            let commit = try? git(["rev-parse", "--verify", "--quiet", "\(ref)^{commit}"], in: repo), !commit.isEmpty
+            let commit = try? git(["rev-parse", "--verify", "--quiet", "\(ref)^{commit}"], in: repo, on: machine),
+            !commit.isEmpty
         else { throw WorktreeError.baseNotThere(ref) }
         return commit
     }
 
     /// Rejects a leading dash: `refs/heads/-m` is valid, and `worktree add -b -m` renames the current branch.
-    private static func isUsableBranchName(_ branch: String, in repo: URL) -> Bool {
+    private static func isUsableBranchName(_ branch: String, in repo: URL, on machine: Machine) -> Bool {
         guard !branch.isEmpty, !branch.hasPrefix("-") else { return false }
-        return (try? git(["check-ref-format", "refs/heads/\(branch)"], in: repo)) != nil
+        return (try? git(["check-ref-format", "refs/heads/\(branch)"], in: repo, on: machine)) != nil
     }
 
-    private static func branchExists(_ branch: String, in repo: URL) -> Bool {
-        (try? git(["show-ref", "--verify", "--quiet", "refs/heads/\(branch)"], in: repo)) != nil
+    private static func branchExists(_ branch: String, in repo: URL, on machine: Machine) -> Bool {
+        (try? git(["show-ref", "--verify", "--quiet", "refs/heads/\(branch)"], in: repo, on: machine)) != nil
+    }
+
+    private static let fileCommandTimeout: TimeInterval = 30
+
+    private static func command(_ argv: [String], on machine: Machine) throws {
+        let output = try MachineCommand.run(argv, in: nil, on: machine, timeout: fileCommandTimeout).get()
+        guard output.status == 0 else { throw WorktreeError.commandFailed(argv[0], stderr: output.stderr) }
     }
 
     @discardableResult
-    private static func git(_ args: [String], in dir: URL, bound: GitCommand.Bound = .read) throws -> String {
-        switch GitCommand.run(args, in: dir, bound: bound) {
+    private static func git(_ args: [String], in dir: URL, on machine: Machine, bound: GitCommand.Bound = .read) throws
+        -> String
+    {
+        switch GitCommand.run(args, in: dir, on: machine, bound: bound) {
         case .success(let output): return output
         case .failure(let error):
             throw (error as? GitCommand.Failure).map(WorktreeError.gitFailed) ?? error

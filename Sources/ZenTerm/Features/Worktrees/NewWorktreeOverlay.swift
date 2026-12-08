@@ -259,6 +259,13 @@ final class NewWorktreeOverlay: ModalShell, ModalOverlay {
     enum Request: Equatable {
         case newBranch(String, WorktreeStore.Base)
         case existingBranch(String)
+
+        var branch: String {
+            switch self {
+            case .newBranch(let branch, _): branch
+            case .existingBranch(let branch): branch
+            }
+        }
     }
 
     var branchName: String { branchField.text.trimmingCharacters(in: .whitespaces) }

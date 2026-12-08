@@ -185,6 +185,58 @@ final class NewTests: ServedTestCase {
 SWIFT
 check "a server started in a base class's setUp fails" live_fails_with "zen-server tests: 4, up from 1"
 check "a pane host on the real surface factory fails, and one on a stand-in factory does not" live_fails_with "surface tests: 2, up from 1"
+
+cat >Sources/App/MachineCommand.swift <<'SWIFT'
+enum MachineCommand {
+    static var runOverrideForTesting: (() -> Void)?
+    static func run(_ argv: [String]) {
+        let process = Process()
+        try? process.run()
+    }
+}
+enum Repo {
+    static func branch() { MachineCommand.run(["git", "branch"]) }
+}
+SWIFT
+cat >Tests/AppTests/NewTests.swift <<'SWIFT'
+final class NewTests: XCTestCase {
+    override func setUp() { MachineCommand.runOverrideForTesting = { } }
+    override func tearDown() { MachineCommand.runOverrideForTesting = nil }
+    func test_aBranchReadFromAStandInRunner() { Repo.branch() }
+}
+final class LiveRunnerTests: XCTestCase {
+    func test_aBranchReadFromTheRealRunner() { Repo.branch() }
+}
+final class ClearedOnlyTests: XCTestCase {
+    override func tearDown() { MachineCommand.runOverrideForTesting = nil }
+    func test_aBranchReadAfterOnlyClearingTheRunner() { Repo.branch() }
+}
+final class StandInPlusShellTests: XCTestCase {
+    override func setUp() { MachineCommand.runOverrideForTesting = { } }
+    func test_aStandInRunnerBesideAProcessOfItsOwn() { Repo.branch(); Git.run(["init"]) }
+}
+SWIFT
+check "a test on a stand-in runner counts nothing" live_fails_with "Tests/AppTests/NewTests.swift: 0 to 3"
+check "the real runner, a runner only cleared, and a process beside a stand-in all count" live_fails_with "process tests: 4, up from 1"
+
+cat >Tests/AppTests/NewTests.swift <<'SWIFT'
+class StoodInTestCase: XCTestCase {
+    override func setUp() { MachineCommand.runOverrideForTesting = { } }
+    func useRealGit() { MachineCommand.runOverrideForTesting = nil }
+}
+final class NewTests: StoodInTestCase {
+    func test_aBranchReadFromTheBaseClassStandIn() { Repo.branch() }
+}
+final class RealGitTests: StoodInTestCase {
+    override func setUp() {
+        super.setUp()
+        useRealGit()
+    }
+    func test_aBranchReadFromRealGit() { Repo.branch() }
+}
+SWIFT
+check "a test that opts out of its base class's stand-in counts, and one that keeps it does not" live_fails_with "Tests/AppTests/NewTests.swift: 0 to 1"
+check "only the test that opted out counts" live_fails_with "process tests: 2, up from 1"
 cd "$ROOT"
 rm -rf "$live"
 

@@ -123,7 +123,8 @@ nonisolated enum WorktreeServerSessions {
         let root =
             ServerIdentity.worktree(bundleURL: build.deletingLastPathComponent(), executable: build)
             ?? build.deletingLastPathComponent()
-        return WorktreeStore.isOnAPresentVolume(root) && !FileManager.default.fileExists(atPath: build.path)
+        return WorktreeStore.isOnAPresentVolume(root, on: .thisMac)
+            && !FileManager.default.fileExists(atPath: build.path)
             && !FileManager.default.fileExists(atPath: root.path)
     }
 

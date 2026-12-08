@@ -5,7 +5,7 @@ extension ControlResponder {
     func listWorktrees(_ request: ControlRequest, reply: @escaping (ControlReply) -> Void) {
         withWorktreeEntry(request, reply: reply) { entry in
             DispatchQueue.global(qos: .userInitiated).async {
-                let listed = Result { try WorktreeStore.list(in: entry.path, pruning: false) }
+                let listed = Result { try WorktreeStore.list(in: entry.path, on: .thisMac, pruning: false) }
                 DispatchQueue.main.async {
                     switch listed {
                     case .success(let worktrees):
@@ -184,7 +184,7 @@ extension ControlResponder {
     // Matched as the same folder in the main checkout, so a linked worktree's folder reaches its repo's entries and an entry above the repo never claims it.
     private nonisolated static func entries(holding folder: URL, among entries: [Workspace]) -> [Workspace] {
         let held = resolvedFolder(folder)
-        let checkouts = WorktreeStore.checkouts(of: folder).map(resolvedFolder)
+        let checkouts = WorktreeStore.checkouts(of: folder, on: .thisMac).map(resolvedFolder)
         let repo = checkouts.first ?? held
         let anchor =
             checkouts.filter { isPath(held, inside: $0) }.max { $0.count < $1.count }
@@ -256,7 +256,7 @@ extension ControlResponder {
     {
         let listed: [Worktree]
         do {
-            listed = try WorktreeStore.list(in: entry.path, pruning: false)
+            listed = try WorktreeStore.list(in: entry.path, on: .thisMac, pruning: false)
         } catch {
             return .failure(ControlError(.failed, error.localizedDescription))
         }
@@ -276,7 +276,7 @@ extension ControlResponder {
         guard let worktree = matches.first else {
             return .failure(ControlError(.notFound, "\(entry.title) has no worktree \(target.missing)."))
         }
-        return .success((worktree, WorktreeStore.state(at: worktree.path, countingLostCommits: true)))
+        return .success((worktree, WorktreeStore.state(at: worktree.path, on: .thisMac, countingLostCommits: true)))
     }
 
     private static func listing(_ worktree: Worktree) -> WorktreeListResult.Worktree {

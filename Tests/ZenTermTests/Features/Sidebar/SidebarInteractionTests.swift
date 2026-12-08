@@ -1031,6 +1031,7 @@ final class SidebarInteractionTests: WindowTestCase {
     }
 
     func test_row_showsItsWorkspaceBranch() throws {
+        useRealGit()
         let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("repo", isDirectory: true))
         let controller = makeController()
         let id = controller.addWorkspaceForTesting(name: "repo", folder: repo)
@@ -1042,6 +1043,7 @@ final class SidebarInteractionTests: WindowTestCase {
     }
 
     func test_row_followsABranchSwitchedWhileTheWindowStaysKey() throws {
+        useRealGit()
         let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("repo", isDirectory: true))
         let controller = makeController()
         let id = controller.addWorkspaceForTesting(name: "repo", folder: repo)
@@ -1059,6 +1061,7 @@ final class SidebarInteractionTests: WindowTestCase {
     }
 
     func test_branchRefresh_rendersNothingWhenNoBranchMoved() throws {
+        useRealGit()
         let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("repo", isDirectory: true))
         let controller = makeController()
         let sidebar = controller.sidebarForTesting
@@ -1075,6 +1078,7 @@ final class SidebarInteractionTests: WindowTestCase {
     }
 
     func test_branchRefresh_skipsOnlyAFolderStillInFlight() throws {
+        useRealGit()
         let stuck = try GitFixture.makeRepo(at: root.appendingPathComponent("stuck", isDirectory: true))
         let live = try GitFixture.makeRepo(at: root.appendingPathComponent("live", isDirectory: true))
         let controller = makeController()
@@ -1100,6 +1104,7 @@ final class SidebarInteractionTests: WindowTestCase {
     }
 
     func test_aWindowsFirstRow_showsTheBranchOfTheFolderItStartedIn() throws {
+        useRealGit()
         let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("repo", isDirectory: true))
         let controller = makeController(initialCWD: repo)
 

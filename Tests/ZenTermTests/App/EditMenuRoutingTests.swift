@@ -207,7 +207,7 @@ final class EditMenuRoutingTests: WindowTestCase {
         GeneralConfig.setCurrentForTesting(config)
 
         let c = makeWindow()
-        c.floatsForTesting.resolveRepoRoot = { $1(GitRepo.repoRoot(for: $0)) }
+        c.floatsForTesting.resolveRepoRoot = { $1(GitRepo.repoRoot(for: $0, on: .thisMac)) }
         let paneSurface = try XCTUnwrap(spawned.first)
 
         c.handle(.toggleToolFloat("btop"))

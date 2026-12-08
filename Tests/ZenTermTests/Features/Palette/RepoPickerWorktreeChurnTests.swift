@@ -22,6 +22,7 @@ final class RepoPickerWorktreeChurnTests: WindowTestCase {
     }
 
     func test_aWorktreeRow_showsItsOwnCounts_notItsParents() throws {
+        useRealGit()
         let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("work", isDirectory: true))
         let linked = root.appendingPathComponent("linked", isDirectory: true)
         try GitFixture.run(["worktree", "add", "-b", "side", linked.path], in: repo)
@@ -43,7 +44,7 @@ final class RepoPickerWorktreeChurnTests: WindowTestCase {
             overlay.rowViews.compactMap { $0 as? WorkspacePickerRowView }
                 .first { $0.worktree == nil })
         waitUntil(
-            GitRepoStatus.churn(repo) != nil, "the parent's counts to land", timeout: 10)
+            GitRepoStatus.churn(repo, on: .thisMac) != nil, "the parent's counts to land", timeout: 10)
         XCTAssertEqual(counts(on: parent), "", "the untracked file is the worktree's, not the parent's")
     }
 

@@ -14,6 +14,8 @@ class WindowTestCase: XCTestCase {
     private let originalConnectAfter = MainActor.assumeIsolated { HostConnectView.after }
     private let originalConnectNow = MainActor.assumeIsolated { HostConnectView.now }
     private let originalTooltipClock = TooltipPresenter.shared.clock
+    // A window probes git for its sidebar on its own, so git answers from a stand-in unless a test opts out.
+    private(set) var git: FakeRunner!
 
     // Fixtures open worktrees at never-created folders the removal check reads as deleted, and Settings writes agent folders.
     override func setUpWithError() throws {
@@ -23,6 +25,7 @@ class WindowTestCase: XCTestCase {
         MainActor.assumeIsolated { WindowController.clock = clock }
         TooltipPresenter.shared.clock = clock
         GitRepoStatus.resetForTesting()
+        git = FakeRunner.install()
         WorktreeStore.isRemovedOverrideForTesting = { _ in false }
         PointerRest.resetForTesting()
         MainActor.assumeIsolated { HostConnectView.after = { _, work in work() } }
@@ -32,6 +35,12 @@ class WindowTestCase: XCTestCase {
             .appendingPathComponent("zenterm-pi-\(UUID().uuidString)")
         RunOutput.folderOverrideForTesting = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-run-output-\(UUID().uuidString)")
+    }
+
+    // For a test whose assertions are about what real git answers; call it before the window is built.
+    func useRealGit() {
+        MachineCommand.runOverrideForTesting = nil
+        git = nil
     }
 
     /// Not `tearDown`, which runs first and would close windows before a subclass's own teardown.
@@ -50,6 +59,7 @@ class WindowTestCase: XCTestCase {
             HostConnectView.now = originalConnectNow
         }
         WorktreeStore.isRemovedOverrideForTesting = nil
+        MachineCommand.runOverrideForTesting = nil
         GitRepoStatus.resetForTesting()
         if let folder = RunOutput.folderOverrideForTesting { try? FileManager.default.removeItem(at: folder) }
         RunOutput.folderOverrideForTesting = nil

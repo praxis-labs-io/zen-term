@@ -1,65 +1,78 @@
 import Foundation
 
 nonisolated enum GitRepo {
-    static func isGitRepo(_ dir: URL) -> Bool {
-        FileManager.default.fileExists(atPath: dir.appendingPathComponent(".git").path)
+    struct Facts: Equatable {
+        let root: URL
+        let branch: String?
+        // The file whose change can change this answer: a checkout rewrites it, a commit on a branch does not.
+        let head: URL
     }
 
-    static func currentBranch(_ dir: URL) -> String? {
-        guard let head = headFile(for: dir),
-            let text = try? String(contentsOf: head, encoding: .utf8)
+    private struct Location {
+        let gitDir: String
+        let cdup: String
+        let toplevel: String
+    }
+
+    private static let located = ["rev-parse", "--absolute-git-dir", "--show-cdup", "--show-toplevel"]
+
+    // An unborn HEAD fails the call after printing where the repo is, so only it asks again.
+    static func facts(at dir: URL, on machine: Machine) -> Facts? {
+        let dir = dir.standardizedFileURL
+        let asked = located + ["HEAD", "--abbrev-ref", "HEAD"]
+        guard case .success(let output) = GitCommand.output(asked, in: dir, on: machine),
+            output.stdout.hasPrefix("/")
         else { return nil }
-        let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard line.hasPrefix("ref: ") else {
-            return line.isEmpty ? nil : String(line.prefix(7))
+        let location: Location
+        let branch: String?
+        if output.status == 0 {
+            var lines = output.stdout.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+            guard let ref = lines.popLast(), let sha = lines.popLast(), let found = locate(lines) else { return nil }
+            location = found
+            branch = ref == "HEAD" ? String(sha.prefix(7)) : ref
+        } else {
+            guard case .success(let output) = GitCommand.run(located, in: dir, on: machine),
+                let found = locate(output.split(separator: "\n", omittingEmptySubsequences: false).map(String.init))
+            else { return nil }
+            location = found
+            let unborn = try? GitCommand.run(["symbolic-ref", "--short", "-q", "HEAD"], in: dir, on: machine).get()
+            branch = unborn.flatMap { $0.isEmpty ? nil : $0 }
         }
-        let ref = String(line.dropFirst("ref: ".count))
-        guard ref.hasPrefix("refs/heads/") else { return ref.isEmpty ? nil : ref }
-        return String(ref.dropFirst("refs/heads/".count))
-    }
-
-    private static func headFile(for dir: URL) -> URL? {
-        let dotGit = dir.appendingPathComponent(".git")
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: dotGit.path, isDirectory: &isDirectory) else {
+        let root = root(of: dir, toplevel: location.toplevel, cdup: location.cdup, on: machine)
+        if root.path != dir.path, root.path == MachineCommand.home(of: machine)?.standardizedFileURL.path {
             return nil
         }
-        if isDirectory.boolValue { return dotGit.appendingPathComponent("HEAD") }
-        guard let pointer = try? String(contentsOf: dotGit, encoding: .utf8),
-            let path = pointer.split(whereSeparator: \.isNewline)
-                .first(where: { $0.hasPrefix("gitdir:") })
-                .map({ $0.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespaces) }),
-            !path.isEmpty
+        let head = URL(fileURLWithPath: location.gitDir, isDirectory: true).appendingPathComponent("HEAD")
+        return Facts(root: root, branch: branch, head: head)
+    }
+
+    // Both paths may hold a newline, so the `../` steps between them, never a path line, mark where they split.
+    private static func locate(_ lines: [String]) -> Location? {
+        guard let cut = lines.indices.dropFirst().first(where: { lines[$0].allSatisfy { $0 == "." || $0 == "/" } }),
+            cut + 1 < lines.count
         else { return nil }
-        let gitDir =
-            path.hasPrefix("/")
-            ? URL(fileURLWithPath: path)
-            : dir.appendingPathComponent(path).standardizedFileURL
-        return gitDir.appendingPathComponent("HEAD")
+        return Location(
+            gitDir: lines[..<cut].joined(separator: "\n"), cdup: lines[cut],
+            toplevel: lines[(cut + 1)...].joined(separator: "\n"))
     }
 
-    #if DEBUG
-        static var homeOverrideForTesting: URL?
-    #endif
-
-    private static var home: URL {
-        #if DEBUG
-            if let homeOverrideForTesting { return homeOverrideForTesting }
-        #endif
-        return FileManager.default.homeDirectoryForCurrentUser
+    // Git prints the resolved root, so `--show-cdup` keeps dir's own spelling unless a symlink inside the repo moved it.
+    private static func root(of dir: URL, toplevel: String, cdup: String, on machine: Machine) -> URL {
+        let resolved = URL(fileURLWithPath: toplevel, isDirectory: true).standardizedFileURL
+        let spelled = cdup.isEmpty ? dir : dir.appendingPathComponent(cdup, isDirectory: true).standardizedFileURL
+        let isSame =
+            machine == .thisMac
+            ? spelled.resolvingSymlinksInPath().path == resolved.resolvingSymlinksInPath().path
+            : spelled.path == resolved.path
+        return isSame ? spelled : resolved
     }
 
-    /// Stops when the path stops shrinking: `deletingLastPathComponent()` on a FileManager URL walks past "/" into "/..".
-    /// Home is never an enclosing repo, or dotfiles tracked at `~` would claim every folder under it.
-    static func repoRoot(for cwd: URL?) -> URL? {
-        guard var dir = cwd?.standardizedFileURL else { return nil }
-        let ceiling = home.standardizedFileURL.path
-        while true {
-            if isGitRepo(dir) { return dir }
-            let parent = dir.deletingLastPathComponent()
-            guard parent.path.count < dir.path.count, parent.path != ceiling else { return nil }
-            dir = parent
-        }
+    static func repoRoot(for cwd: URL?, on machine: Machine) -> URL? {
+        cwd.flatMap { facts(at: $0, on: machine)?.root }
+    }
+
+    static func currentBranch(_ dir: URL, on machine: Machine) -> String? {
+        facts(at: dir, on: machine)?.branch
     }
 
     /// Where `path` sits inside `checkout`: the same spot under `repoRoot`, or `checkout` for the root itself.

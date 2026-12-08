@@ -36,6 +36,7 @@ final class ControlWorktreeTests: WindowTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         WorktreeStore.rootOverrideForTesting = root.appendingPathComponent("worktrees", isDirectory: true)
         repo = try GitFixture.makeRepo(at: root.appendingPathComponent("repo", isDirectory: true))
+        git.repo(at: repo)
         try GitFixture.write("SECRET=1\n", to: repo.appendingPathComponent(".env"))
         configured = [entry]
         removals.onChanged = { [weak self] change in
@@ -112,13 +113,14 @@ final class ControlWorktreeTests: WindowTestCase {
     private func names(in c: WindowController) -> [String] { c.listing().workspaces.map(\.title) }
 
     private func openWorktree(_ branch: String, in c: WindowController) throws -> Worktree {
-        let worktree = try WorktreeStore.create(branch: branch, in: repo)
+        let worktree = try WorktreeStore.create(branch: branch, in: repo, on: .thisMac)
         let opened = RepoPickerOverlay.workspace(for: worktree, parent: entry, repoRoot: repo)
         c.openWorkspaceForTesting(opened, origin: WorktreeOrigin(parent: entry, worktree: worktree))
         return worktree
     }
 
     func test_createMakesTheWorktreeWithItsCarry_opensNothing_andAnswersWithoutAWorkspace() throws {
+        useRealGit()
         let c = makeWindow()
         let caller = try repoPane(in: c)
         let before = names(in: c)
@@ -133,13 +135,14 @@ final class ControlWorktreeTests: WindowTestCase {
         XCTAssertNil(made.workspace)
         XCTAssertEqual(made.carry, WorktreeResult.Carry(carried: [".env"], skipped: []))
         XCTAssertTrue(GitFixture.exists(URL(fileURLWithPath: made.path).appendingPathComponent(".env")))
-        XCTAssertEqual(try WorktreeStore.list(in: repo).map(\.path.path), [made.path])
+        XCTAssertEqual(try WorktreeStore.list(in: repo, on: .thisMac).map(\.path.path), [made.path])
         let wire = try XCTUnwrap(
             JSONSerialization.jsonObject(with: JSONEncoder().encode(made)) as? [String: Any])
         XCTAssertEqual(Set(wire.keys), ["path", "carry"])
     }
 
     func test_createWithOpen_opensTheWorktreeUnderItsParentWithItsCarry_andLeavesTheView() throws {
+        useRealGit()
         let c = makeWindow()
         let caller = try repoPane(in: c)
         c.openWorkspaceForTesting(Workspace(title: "Other", path: root, tabs: [], env: [:]))
@@ -155,10 +158,11 @@ final class ControlWorktreeTests: WindowTestCase {
         XCTAssertEqual(made.window, ControlAddress.window(c.windowID))
         XCTAssertEqual(made.carry, WorktreeResult.Carry(carried: [".env"], skipped: []))
         XCTAssertTrue(GitFixture.exists(URL(fileURLWithPath: made.path).appendingPathComponent(".env")))
-        XCTAssertEqual(try WorktreeStore.list(in: repo).map(\.path.path), [made.path])
+        XCTAssertEqual(try WorktreeStore.list(in: repo, on: .thisMac).map(\.path.path), [made.path])
     }
 
     func test_createWithFocusOpensTheWorktreeAndSwitchesToIt() throws {
+        useRealGit()
         let c = makeWindow()
         let caller = try repoPane(in: c)
 
@@ -172,6 +176,7 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_createFromAWorktreesPaneMakesASiblingFromItsParentsEntry() throws {
+        useRealGit()
         let c = makeWindow()
         _ = try openWorktree("feat/a", in: c)
         let caller = try XCTUnwrap(spawned.last?.lastConfig?.environment["ZEN_PANE"].flatMap(Int.init))
@@ -183,9 +188,10 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_createStacksOnABranchAnotherWorktreeHas() throws {
+        useRealGit()
         let c = makeWindow()
         let caller = try repoPane(in: c)
-        let lower = try WorktreeStore.create(branch: "feat/lower", in: repo)
+        let lower = try WorktreeStore.create(branch: "feat/lower", in: repo, on: .thisMac)
         try GitFixture.write("lower\n", to: lower.path.appendingPathComponent("lower.txt"))
         try GitFixture.run(["add", "lower.txt"], in: lower.path)
         try GitFixture.run(["commit", "-qm", "on lower"], in: lower.path)
@@ -200,6 +206,7 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_createFromABaseThatIsNotThereFailsAndNamesIt() throws {
+        useRealGit()
         let c = makeWindow()
         let caller = try repoPane(in: c)
 
@@ -224,6 +231,7 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_aWorkspaceWithNoEntryIsRefused_andTheEntryIsReadFresh() throws {
+        useRealGit()
         let c = makeWindow()
         let caller = try repoPane(in: c)
         configured = []
@@ -232,7 +240,7 @@ final class ControlWorktreeTests: WindowTestCase {
 
         XCTAssertEqual(refused.code, .refused)
         XCTAssertNil(refused.details)
-        XCTAssertTrue(try WorktreeStore.list(in: repo).isEmpty)
+        XCTAssertTrue(try WorktreeStore.list(in: repo, on: .thisMac).isEmpty)
     }
 
     private func startPane() throws -> Int {
@@ -240,6 +248,7 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_createFromAnUnconfiguredWorkspaceUsesTheEntryHoldingTheShellsFolder() throws {
+        useRealGit()
         let c = makeWindow()
         let caller = try startPane()
         let sub = repo.appendingPathComponent("Sources", isDirectory: true)
@@ -250,22 +259,25 @@ final class ControlWorktreeTests: WindowTestCase {
 
         XCTAssertEqual(names(in: c), [startFolderName])
         XCTAssertEqual(made.carry, WorktreeResult.Carry(carried: [".env"], skipped: []))
-        XCTAssertEqual(try WorktreeStore.list(in: repo).map(\.path.path), [made.path])
+        XCTAssertEqual(try WorktreeStore.list(in: repo, on: .thisMac).map(\.path.path), [made.path])
     }
 
     func test_createFromALinkedWorktreesFolderUsesItsReposEntry() throws {
+        useRealGit()
         _ = makeWindow()
         let caller = try startPane()
-        let worktree = try WorktreeStore.create(branch: "feat/a", in: repo)
+        let worktree = try WorktreeStore.create(branch: "feat/a", in: repo, on: .thisMac)
 
         _ = try result(
             send(.worktreeCreate, ControlArgs(branch: "feat/b"), from: caller, in: worktree.path),
             as: WorktreeResult.self)
 
-        XCTAssertEqual(try WorktreeStore.list(in: repo).compactMap(\.branch).sorted(), ["feat/a", "feat/b"])
+        XCTAssertEqual(
+            try WorktreeStore.list(in: repo, on: .thisMac).compactMap(\.branch).sorted(), ["feat/a", "feat/b"])
     }
 
     func test_anEntryAboveTheShellsRepoDoesNotClaimIt() throws {
+        useRealGit()
         _ = makeWindow()
         let caller = try startPane()
         configured = [Workspace(title: "Root", path: root, tabs: [], env: [:])]
@@ -273,7 +285,7 @@ final class ControlWorktreeTests: WindowTestCase {
         let refused = try error(send(.worktreeCreate, ControlArgs(branch: "feat/x"), from: caller, in: repo))
 
         XCTAssertEqual(refused.code, .refused)
-        XCTAssertTrue(try WorktreeStore.list(in: repo).isEmpty)
+        XCTAssertTrue(try WorktreeStore.list(in: repo, on: .thisMac).isEmpty)
     }
 
     private func otherRepo() throws -> (URL, Workspace) {
@@ -282,6 +294,7 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_workspaceArgumentWinsOverTheEntryHoldingTheShellsFolder() throws {
+        useRealGit()
         _ = makeWindow()
         let caller = try startPane()
         let (other, otherEntry) = try otherRepo()
@@ -291,16 +304,17 @@ final class ControlWorktreeTests: WindowTestCase {
             send(.worktreeCreate, ControlArgs(workspace: other.path, branch: "feat/x"), from: caller, in: repo),
             as: WorktreeResult.self)
 
-        XCTAssertEqual(try WorktreeStore.list(in: other).map(\.path.path), [made.path])
-        XCTAssertTrue(try WorktreeStore.list(in: repo).isEmpty)
+        XCTAssertEqual(try WorktreeStore.list(in: other, on: .thisMac).map(\.path.path), [made.path])
+        XCTAssertTrue(try WorktreeStore.list(in: repo, on: .thisMac).isEmpty)
     }
 
     func test_removeByPathUsesThePathsRepoOverTheShellsFolder() throws {
+        useRealGit()
         _ = makeWindow()
         let caller = try startPane()
         let (other, otherEntry) = try otherRepo()
         configured = [entry, otherEntry]
-        let worktree = try WorktreeStore.create(branch: "feat/x", in: repo)
+        let worktree = try WorktreeStore.create(branch: "feat/x", in: repo, on: .thisMac)
 
         _ = try result(
             send(.worktreeRemove, ControlArgs(path: worktree.path.path), from: caller, in: other), as: NoPayload.self)
@@ -309,6 +323,7 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_twoEntriesHoldingTheShellsFolderEquallyAreAmbiguous() throws {
+        useRealGit()
         _ = makeWindow()
         let caller = try startPane()
         configured = [entry, Workspace(title: "Twin", path: repo, tabs: [], env: [:])]
@@ -316,10 +331,11 @@ final class ControlWorktreeTests: WindowTestCase {
         let ambiguous = try error(send(.worktreeCreate, ControlArgs(branch: "feat/x"), from: caller, in: repo))
 
         XCTAssertEqual(ambiguous.code, .ambiguous)
-        XCTAssertTrue(try WorktreeStore.list(in: repo).isEmpty)
+        XCTAssertTrue(try WorktreeStore.list(in: repo, on: .thisMac).isEmpty)
     }
 
     func test_aLinkedWorktreesSubfolderReachesTheEntryOnTheSameSubfolderOfTheRepo() throws {
+        useRealGit()
         _ = makeWindow()
         let caller = try startPane()
         let package = repo.appendingPathComponent("packages/app", isDirectory: true)
@@ -328,7 +344,7 @@ final class ControlWorktreeTests: WindowTestCase {
         try GitFixture.run(["add", "."], in: repo)
         try GitFixture.run(["commit", "-m", "package"], in: repo)
         configured = [entry, Workspace(title: "App", path: package, tabs: [], env: [:], carry: [])]
-        let worktree = try WorktreeStore.create(branch: "feat/a", in: repo)
+        let worktree = try WorktreeStore.create(branch: "feat/a", in: repo, on: .thisMac)
 
         let made = try result(
             send(
@@ -337,7 +353,8 @@ final class ControlWorktreeTests: WindowTestCase {
             as: WorktreeResult.self)
 
         XCTAssertEqual(made.carry, WorktreeResult.Carry(carried: [], skipped: []))
-        XCTAssertEqual(try WorktreeStore.list(in: repo).compactMap(\.branch).sorted(), ["feat/a", "feat/b"])
+        XCTAssertEqual(
+            try WorktreeStore.list(in: repo, on: .thisMac).compactMap(\.branch).sorted(), ["feat/a", "feat/b"])
     }
 
     private func repoInOtherCase() throws -> URL {
@@ -347,16 +364,18 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_createMatchesAConfiguredFolderWhateverItsCaseIsSpelled() throws {
+        useRealGit()
         _ = makeWindow()
         let other = try repoInOtherCase()
 
         let made = try result(
             send(.worktreeCreate, ControlArgs(workspace: other.path, branch: "feat/x")), as: WorktreeResult.self)
 
-        XCTAssertEqual(try WorktreeStore.list(in: repo).map(\.path.path), [made.path])
+        XCTAssertEqual(try WorktreeStore.list(in: repo, on: .thisMac).map(\.path.path), [made.path])
     }
 
     func test_createFromAPaneWhoseWorkspaceFolderIsSpelledInAnotherCaseUsesTheEntry() throws {
+        useRealGit()
         let c = makeWindow()
         let other = try repoInOtherCase()
         c.openWorkspaceForTesting(Workspace(title: "Repo", path: other, tabs: [], env: [:], carry: []))
@@ -369,6 +388,7 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_aShellFolderMatchesItsEntryWhateverEitherCaseIsSpelled() throws {
+        useRealGit()
         _ = makeWindow()
         let caller = try startPane()
         let other = try repoInOtherCase()
@@ -412,6 +432,7 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_anExactFolderWinsOverASymlinkTwinInTheWorkspacesFile() throws {
+        useRealGit()
         _ = makeWindow()
         let link = root.appendingPathComponent("link", isDirectory: true)
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: repo)
@@ -426,6 +447,7 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_aConfiguredTitleThatIsNotOpenStillResolves() throws {
+        useRealGit()
         _ = makeWindow()
 
         let listed = try result(send(.worktreeList, ControlArgs(workspace: "Repo")), as: WorktreeListResult.self)
@@ -434,9 +456,10 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_listReturnsTheReposWorktrees() throws {
+        useRealGit()
         let c = makeWindow()
         let caller = try repoPane(in: c)
-        let worktree = try WorktreeStore.create(branch: "feat/x", in: repo)
+        let worktree = try WorktreeStore.create(branch: "feat/x", in: repo, on: .thisMac)
 
         let listed = try result(send(.worktreeList, from: caller), as: WorktreeListResult.self)
 
@@ -446,6 +469,7 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_removeRefusesADirtyWorktreeAndListsItsFiles_thenForceRemovesItAndClosesItsTabs() throws {
+        useRealGit()
         let c = makeWindow()
         let worktree = try openWorktree("feat/x", in: c)
         try GitFixture.write("draft\n", to: worktree.path.appendingPathComponent("notes.txt"))
@@ -469,6 +493,7 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_removeRefusesACleanWorktreeWhoseTabIsRunning_andNamesWhatWouldStop_untilForced() throws {
+        useRealGit()
         let c = makeWindow()
         let worktree = try openWorktree("feat/x", in: c)
         let busy = try XCTUnwrap(spawned.last)
@@ -492,6 +517,7 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_removeRefusesACleanIdleWorktreeThatIsAllItsWindowHolds_untilForced() throws {
+        useRealGit()
         let c = makeWindow()
         let home = try XCTUnwrap(c.workspaceIDsForTesting.first)
         let worktree = try openWorktree("feat/x", in: c)
@@ -513,6 +539,7 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_aRefusalWithSeveralReasonsReadsAsOneList() throws {
+        useRealGit()
         let c = makeWindow()
         let home = try XCTUnwrap(c.workspaceIDsForTesting.first)
         let worktree = try openWorktree("feat/x", in: c)
@@ -529,9 +556,10 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_removeByPathTakesACleanWorktreeWithoutForce() throws {
+        useRealGit()
         let c = makeWindow()
         let caller = try repoPane(in: c)
-        let worktree = try WorktreeStore.create(branch: "feat/x", in: repo)
+        let worktree = try WorktreeStore.create(branch: "feat/x", in: repo, on: .thisMac)
 
         _ = try result(send(.worktreeRemove, ControlArgs(path: worktree.path.path), from: caller), as: NoPayload.self)
 
@@ -539,9 +567,10 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_removeByFolderNameTakesTheWorktreeInThatFolder() throws {
+        useRealGit()
         let c = makeWindow()
         let caller = try repoPane(in: c)
-        let worktree = try WorktreeStore.create(branch: "feat/x", in: repo)
+        let worktree = try WorktreeStore.create(branch: "feat/x", in: repo, on: .thisMac)
 
         _ = try result(send(.worktreeRemove, ControlArgs(branch: "feat-x"), from: caller), as: NoPayload.self)
 
@@ -549,9 +578,10 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_removeByNamePrefersTheBranchOverAnotherWorktreesFolder() throws {
+        useRealGit()
         let c = makeWindow()
         let caller = try repoPane(in: c)
-        let onBranch = try WorktreeStore.create(branch: "feat-y", in: repo)
+        let onBranch = try WorktreeStore.create(branch: "feat-y", in: repo, on: .thisMac)
         let inFolder = root.appendingPathComponent("elsewhere/feat-y", isDirectory: true)
         try GitFixture.run(["worktree", "add", "-q", "-b", "other", inFolder.path], in: repo)
 
@@ -562,9 +592,10 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_removeByAFolderNameTwoWorktreesShareIsAmbiguous_andRemovesNothing() throws {
+        useRealGit()
         let c = makeWindow()
         let caller = try repoPane(in: c)
-        let ours = try WorktreeStore.create(branch: "feat/x", in: repo)
+        let ours = try WorktreeStore.create(branch: "feat/x", in: repo, on: .thisMac)
         let twin = root.appendingPathComponent("elsewhere/feat-x", isDirectory: true)
         try GitFixture.run(["worktree", "add", "-q", "-b", "other", twin.path], in: repo)
 
@@ -577,9 +608,10 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_removeRefusesALockedWorktreeEvenWithForce() throws {
+        useRealGit()
         let c = makeWindow()
         let caller = try repoPane(in: c)
-        let worktree = try WorktreeStore.create(branch: "feat/x", in: repo)
+        let worktree = try WorktreeStore.create(branch: "feat/x", in: repo, on: .thisMac)
         try GitFixture.run(["worktree", "lock", worktree.path.path], in: repo)
 
         let refused = try error(
@@ -591,6 +623,7 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_removeOfABranchWithNoWorktreeIsNotFound() throws {
+        useRealGit()
         let c = makeWindow()
         let caller = try repoPane(in: c)
 
@@ -602,10 +635,12 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_removeEndsTheServerSessionItsBuildRan_andRemovesItsState() throws {
+        useRealGit()
         try assertRemovalEndsTheSession(ofBuildAt: ".build/arm64-apple-macosx/debug/ZenTerm")
     }
 
     func test_removeEndsTheServerSessionOfABuildInSwiftPMsProductsLayout() throws {
+        useRealGit()
         try assertRemovalEndsTheSession(ofBuildAt: ".build/out/Products/Debug/ZenTerm")
     }
 
@@ -630,10 +665,12 @@ final class ControlWorktreeTests: WindowTestCase {
     }
 
     func test_removeLeavesTheSessionOfABuildStillRunning() throws {
+        useRealGit()
         try assertRemovalLeavesTheSession(ofRunningBuildAt: ".build/arm64-apple-macosx/debug/ZenTerm")
     }
 
     func test_removeLeavesTheSessionOfABuildStillRunningInSwiftPMsProductsLayout() throws {
+        useRealGit()
         try assertRemovalLeavesTheSession(ofRunningBuildAt: ".build/out/Products/Debug/ZenTerm")
     }
 

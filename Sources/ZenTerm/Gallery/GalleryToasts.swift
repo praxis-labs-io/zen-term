@@ -81,7 +81,7 @@
                     "Surfaces",
                     [
                         TabController.surfaceFailedToast(descriptor: "A pane"),
-                        ToolFloatController.gitGuardToast(for: .scratch),
+                        ToolFloat.scratch.gitGuardToast,
                     ]
                 ),
                 (

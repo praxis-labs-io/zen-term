@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 // Blocking by design: callers own the hop off the main thread.
 nonisolated enum GitCommand {
@@ -56,32 +57,51 @@ nonisolated enum GitCommand {
         }
     }
 
-    private static let availability = NSLock()
-    nonisolated(unsafe) private static var wasAvailable = false
-    private static let availabilityProbeTimeout: TimeInterval = 10
-
-    // `xcode-select -p`, not the `/usr/bin/git` shim that prompts to install CLT; only a yes is cached.
-    static var isAvailable: Bool {
-        if availability.withLock({ wasAvailable }) { return true }
-        let probe = Subprocess.run(
-            URL(fileURLWithPath: "/usr/bin/xcode-select"), ["-p"], timeout: availabilityProbeTimeout)
-        guard (try? probe.get().status) == 0 else { return false }
-        availability.withLock { wasAvailable = true }
-        return true
+    private struct Availability {
+        var isKnown = false
+        var lastNo: Date?
     }
 
-    static func run(_ args: [String], in dir: URL, bound: Bound = .read) -> Result<String, Error> {
-        guard isAvailable else {
+    private static let availability = OSAllocatedUnfairLock(initialState: Availability())
+    private static let availabilityProbeTimeout: TimeInterval = 10
+    private static let noRecheckInterval: TimeInterval = 30
+
+    // `xcode-select -p`, not the `/usr/bin/git` shim that prompts to install CLT; a no is rechecked every 30 s.
+    static var isAvailable: Bool {
+        let known: Bool? = availability.withLock { state in
+            if state.isKnown { return true }
+            guard let lastNo = state.lastNo, Date().timeIntervalSince(lastNo) < noRecheckInterval else { return nil }
+            return false
+        }
+        if let known { return known }
+        let probe = MachineCommand.run(
+            ["xcode-select", "-p"], in: nil, on: .thisMac, timeout: availabilityProbeTimeout)
+        let isAvailable = (try? probe.get().status) == 0
+        availability.withLock {
+            $0.isKnown = isAvailable
+            $0.lastNo = isAvailable ? nil : Date()
+        }
+        return isAvailable
+    }
+
+    static func run(_ args: [String], in dir: URL, on machine: Machine, bound: Bound = .read) -> Result<String, Error> {
+        output(args, in: dir, on: machine, bound: bound).flatMap { output in
+            guard output.status == 0 else {
+                return .failure(Failure(status: output.status, stderr: output.stderr))
+            }
+            return .success(output.stdout)
+        }
+    }
+
+    // The Xcode check is this Mac's: another machine answers a missing git as a failed run.
+    static func output(_ args: [String], in dir: URL, on machine: Machine, bound: Bound = .read)
+        -> Result<Subprocess.Output, Error>
+    {
+        guard machine != .thisMac || isAvailable else {
             return .failure(Failure(status: -1, stderr: "git is not available."))
         }
         let timeout = bound.seconds
-        return Subprocess.run(URL(fileURLWithPath: "/usr/bin/env"), ["git"] + args, in: dir, timeout: timeout)
+        return MachineCommand.run(["git"] + args, in: dir, on: machine, timeout: timeout)
             .mapError { $0 is Subprocess.TimedOut ? TimedOut(after: timeout) : $0 }
-            .flatMap { output in
-                guard output.status == 0 else {
-                    return .failure(Failure(status: output.status, stderr: output.stderr))
-                }
-                return .success(output.stdout)
-            }
     }
 }
