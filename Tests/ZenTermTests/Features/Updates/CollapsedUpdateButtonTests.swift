@@ -18,7 +18,6 @@ final class CollapsedUpdateButtonTests: WindowTestCase {
         try super.setUpWithError()
         originalOverride = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
-        SidebarController.resetLastChoiceForTesting()
         appUpdate = AppUpdate()
         flow = UpdateFlow(appUpdate: appUpdate)
     }
@@ -27,7 +26,6 @@ final class CollapsedUpdateButtonTests: WindowTestCase {
         for controller in controllers { controller.windowWillClose(Notification(name: NSWindow.willCloseNotification)) }
         controllers = []
         TerminalSurfaceFactory.makeOverride = originalOverride
-        SidebarController.resetLastChoiceForTesting()
         try super.tearDownWithError()
     }
 

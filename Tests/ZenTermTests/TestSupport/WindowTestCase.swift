@@ -28,7 +28,10 @@ class WindowTestCase: XCTestCase {
         git = FakeRunner.install()
         WorktreeStore.isRemovedOverrideForTesting = { _ in false }
         PointerRest.resetForTesting()
-        MainActor.assumeIsolated { HostConnectView.after = { _, work in work() } }
+        MainActor.assumeIsolated {
+            SidebarController.resetLastChoiceForTesting()
+            HostConnectView.after = { _, work in work() }
+        }
         ClaudeCodeSetup.configRootOverrideForTesting = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-claude-\(UUID().uuidString)")
         PiCodeSetup.configRootOverrideForTesting = FileManager.default.temporaryDirectory
@@ -57,6 +60,7 @@ class WindowTestCase: XCTestCase {
             WindowController.clock = originalClock
             HostConnectView.after = originalConnectAfter
             HostConnectView.now = originalConnectNow
+            SidebarController.resetLastChoiceForTesting()
         }
         WorktreeStore.isRemovedOverrideForTesting = nil
         MachineCommand.runOverrideForTesting = nil

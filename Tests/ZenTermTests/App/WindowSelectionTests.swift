@@ -24,7 +24,6 @@ final class WindowSelectionTests: WindowTestCase {
             return surface
         }
         GeneralConfig.setCurrentForTesting(.builtIn)
-        SidebarController.resetLastChoiceForTesting()
         tempRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-selection-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
@@ -40,7 +39,6 @@ final class WindowSelectionTests: WindowTestCase {
         TerminalSurfaceFactory.makeOverride = originalOverride
         GeneralConfig.setCurrentForTesting(originalConfig)
         WindowController.isPresent = originalPresence
-        SidebarController.resetLastChoiceForTesting()
         try? FileManager.default.removeItem(at: tempRoot)
         try super.tearDownWithError()
     }
