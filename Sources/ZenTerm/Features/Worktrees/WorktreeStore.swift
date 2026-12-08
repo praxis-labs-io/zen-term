@@ -116,8 +116,6 @@ nonisolated enum WorktreeStore {
     #if DEBUG
         static var rootOverrideForTesting: URL?
 
-        static var beforeClaimingForTesting: ((URL) -> Void)?
-
         static var isRemovedOverrideForTesting: ((URL) -> Bool)?
     #endif
 
@@ -221,10 +219,6 @@ nonisolated enum WorktreeStore {
         let baseRef = try resolveBase(base, in: repo, on: machine)
         let base0ID = try git(["rev-parse", "\(baseRef)^{commit}"], in: repo, on: machine)
 
-        #if DEBUG
-            beforeClaimingForTesting?(repo)
-        #endif
-
         try claimBranch(branch, at: baseRef, in: repo, on: machine)
         return try addWorktree(
             branch, claim: BranchClaim(name: branch, oid: base0ID), fallbackHead: base0ID, in: repo, on: machine)
@@ -257,10 +251,6 @@ nonisolated enum WorktreeStore {
         }
 
         let head = (try? git(["rev-parse", "refs/heads/\(branch)"], in: repo, on: machine)) ?? ""
-
-        #if DEBUG
-            beforeClaimingForTesting?(repo)
-        #endif
 
         return try addWorktree(branch, claim: nil, fallbackHead: head, in: repo, on: machine, move: move)
     }
