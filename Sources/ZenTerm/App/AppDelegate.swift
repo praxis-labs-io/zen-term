@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var navSocket: NavSocketServer?
     private var controlSocket: ControlServer?
     private var quitConfirmPending = false
+    private var machineRedial: MachineRedial?
     var terminalServer: TerminalServer? {
         didSet {
             terminalServer?.onAddressesChanged = { [weak self] in
@@ -41,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.menuBar?.refresh()
             }
             MachineCommand.useRemoteTransport(terminalServer.map(MachineCommand.remoteTransport(through:)))
+            machineRedial = terminalServer.map(MachineRedial.init(server:))
         }
     }
     private var flavorInstances: FlavorInstances?
