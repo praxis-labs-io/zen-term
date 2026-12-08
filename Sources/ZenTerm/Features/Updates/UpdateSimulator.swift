@@ -25,7 +25,7 @@
             }
         }
 
-        static var tickInterval: TimeInterval = 0.25
+        static let tickInterval: TimeInterval = 0.25
         private static let downloadLength: UInt64 = 20_000_000
         private static let chunkLength: UInt64 = 1_000_000
 
@@ -41,13 +41,15 @@
         let appUpdate: AppUpdate
         private let driver = ZenUpdateDriver()
         let flow: UpdateFlow
-        private var ticker: Timer?
+        private let clock: MainClock
+        private var stopTicker: MainClock.Cancel?
         private var received: UInt64 = 0
         // Bumped by each pick, so a step queued under the last one never lands on the new state.
         private var generation = 0
         private var refusesQuit = false
 
-        init(announce: @escaping (ToastContent) -> Void) {
+        init(clock: MainClock = TimerClock(), announce: @escaping (ToastContent) -> Void) {
+            self.clock = clock
             appUpdate = AppUpdate()
             flow = UpdateFlow(appUpdate: appUpdate)
             driver.appUpdate = appUpdate
@@ -132,11 +134,7 @@
             received = 0
             driver.showDownloadInitiated {}
             driver.showDownloadDidReceiveExpectedContentLength(Self.downloadLength)
-            let ticker = Timer(timeInterval: Self.tickInterval, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.tick() }
-            }
-            RunLoop.main.add(ticker, forMode: .common)
-            self.ticker = ticker
+            stopTicker = clock.repeating(every: Self.tickInterval) { [weak self] in self?.tick() }
         }
 
         private func tick() {
@@ -149,8 +147,8 @@
         }
 
         private func stopDownload() {
-            ticker?.invalidate()
-            ticker = nil
+            stopTicker?()
+            stopTicker = nil
         }
 
         private static func error(_ reason: String) -> NSError {

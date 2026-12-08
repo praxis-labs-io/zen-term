@@ -1,6 +1,7 @@
 import AppKit
 import AppLog
 import XCTest
+import ZenTermTestSupport
 
 @testable import ServerKit
 @testable import TerminalKit
@@ -11,6 +12,7 @@ final class TerminalServerLinkStateTests: XCTestCase {
     private var surface: GhosttySurface!
     private let recorder = LinkStateRecorder()
     private let server = TerminalServer(executable: URL(fileURLWithPath: "/usr/bin/false"), session: nil)
+    private let clock = ManualClock()
 
     override func setUp() async throws {
         try await super.setUp()
@@ -24,6 +26,7 @@ final class TerminalServerLinkStateTests: XCTestCase {
         surface.view.frame = NSRect(x: 0, y: 0, width: 780, height: 560)
         window.contentView?.addSubview(surface.view)
         surface.delegate = recorder
+        server.inputCutoff.timer = { [clock] in _ = clock.schedule(after: $0, $1) }
     }
 
     override func tearDown() async throws {
@@ -34,15 +37,10 @@ final class TerminalServerLinkStateTests: XCTestCase {
         try await super.tearDown()
     }
 
-    private func run(until condition: () -> Bool, within timeout: TimeInterval) {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline, !condition() { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
-    }
-
     func test_aNewPaneThatCannotReachTheServer_runsDirectly_andSaysSo() {
         server.start(surface, TerminalSurfaceConfig(command: "/bin/sh"), labels: [:])
 
-        run(until: { !recorder.states.isEmpty }, within: 10)
+        waitUntil(!recorder.states.isEmpty, "the pane's link state", timeout: 10)
         XCTAssertEqual(recorder.states, [.direct])
         XCTAssertEqual(surface.linkState, .direct)
         XCTAssertTrue(surface.isStarted)
@@ -53,20 +51,23 @@ final class TerminalServerLinkStateTests: XCTestCase {
 
         server.start(surface, TerminalSurfaceConfig(command: "/bin/sh"), labels: [:])
 
-        run(until: { !recorder.states.isEmpty }, within: 10)
+        waitUntil(!recorder.states.isEmpty, "the pane's link state", timeout: 10)
         let report = server.directStartsReport
         XCTAssertTrue(report.hasPrefix("- Panes run directly since launch: 1 (last: zen-server did not start:"), report)
     }
 
-    // Longer than every attach retry delay summed, the budget a failure other than a lost link gets.
-    func test_aRestoredPaneWhoseServerIsDown_reconnectsThenWaits_andNeverEnds() {
-        server.inputCutoff = 0.3
+    func test_aRestoredPaneWhoseServerIsDown_reconnectsThenWaits_andNeverEnds() throws {
+        server.attachRetryDelays = Array(repeating: 0.01, count: 5)
         server.reattach(surface, to: "t1", TerminalSurfaceConfig(command: "/bin/sh"), labels: [:])
 
-        run(until: { recorder.states.last == .waiting }, within: 10)
+        waitUntil(recorder.states.last == .reconnecting, "the pane to reconnect", timeout: 10)
+        clock.advance(by: server.inputCutoff.delay)
+        waitUntil(recorder.states.last == .waiting, "the pane to wait", timeout: 10)
         XCTAssertEqual(recorder.states, [.reconnecting, .waiting])
         XCTAssertEqual(surface.linkState, .waiting)
-        run(until: { recorder.exited }, within: 9)
+        let link = try XCTUnwrap(server.linkForTesting(of: surface))
+        let pastTheRetries = server.attachRetryDelays.count + 2
+        waitUntil(link.attemptsForTesting >= pastTheRetries, "attach attempts past the retry budget", timeout: 10)
         XCTAssertFalse(recorder.exited, "the pane ended on a lost link")
         XCTAssertTrue(server.serves(surface))
     }
@@ -81,7 +82,7 @@ final class TerminalServerLinkStateTests: XCTestCase {
         }
         server.reattach(
             surface, to: "t1", TerminalSurfaceConfig(command: "/bin/sh"), labels: [TerminalServer.paneLabel: "7"])
-        run(until: { recorder.states.last == .reconnecting }, within: 10)
+        waitUntil(recorder.states.last == .reconnecting, "the pane to reconnect", timeout: 10)
         let link = try XCTUnwrap(server.linkForTesting(of: surface))
 
         server.terminated(link)
@@ -96,14 +97,12 @@ final class TerminalServerLinkStateTests: XCTestCase {
             let summary = "relaunch: 0 reattached, 0 started fresh, 0 ran directly, 0 closed, 1 failed"
             return text[pane7.upperBound...].contains(summary)
         }
-        run(until: summaryAfterPane7, within: 10)
-        XCTAssertTrue(summaryAfterPane7(), logged())
+        waitUntil(summaryAfterPane7(), "the relaunch summary after pane 7", timeout: 10)
     }
 
     func test_aPaneWhoseTerminalEndsWhileItsLinkIsDown_dropsItsLinkNotice() throws {
-        server.inputCutoff = 0.3
         server.reattach(surface, to: "t1", TerminalSurfaceConfig(command: "/bin/sh"), labels: [:])
-        run(until: { recorder.states.last == .reconnecting }, within: 10)
+        waitUntil(recorder.states.last == .reconnecting, "the pane to reconnect", timeout: 10)
         let link = try XCTUnwrap(server.linkForTesting(of: surface))
 
         server.ended(link, TerminalEnding(reason: "not_found"))

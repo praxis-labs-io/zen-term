@@ -1,4 +1,5 @@
 import XCTest
+import ZenTermTestSupport
 
 @testable import ServerKit
 
@@ -16,17 +17,30 @@ final class ServerLaunchTests: XCTestCase {
         }
     }
 
-    private func silentServer() -> URL {
+    // A server that never says hello, and a file it writes a line to each time a connect launches it.
+    private func silentServer() -> (executable: URL, launches: URL) {
         let script = FileManager.default.temporaryDirectory.appendingPathComponent("zs-silent-\(UUID().uuidString)")
-        FileManager.default.createFile(atPath: script.path, contents: Data("#!/bin/sh\nexec sleep 60\n".utf8))
+        let launches = script.appendingPathExtension("launches")
+        FileManager.default.createFile(
+            atPath: script.path, contents: Data("#!/bin/sh\necho launched >> '\(launches.path)'\nexec sleep 60\n".utf8))
         try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
-        addTeardownBlock { try? FileManager.default.removeItem(at: script) }
-        return script
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: script)
+            try? FileManager.default.removeItem(at: launches)
+        }
+        return (script, launches)
+    }
+
+    private func closeOnceLaunched(_ connection: ServerConnection, _ launches: URL) async {
+        await waitUntil("the connect to launch the server", timeout: .seconds(10)) {
+            FileManager.default.fileExists(atPath: launches.path)
+        }
+        connection.close()
     }
 
     func test_closingWhileTwoConnectsAreOpeningEndsBothWithClosed() async {
-        let connection = ServerConnection(endpoint: ServerEndpoint(executable: silentServer()))
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { connection.close() }
+        let server = silentServer()
+        let connection = ServerConnection(endpoint: ServerEndpoint(executable: server.executable))
         let started = Date()
         async let first: Error? = {
             do {
@@ -40,21 +54,26 @@ final class ServerLaunchTests: XCTestCase {
                 return nil
             } catch { return error }
         }()
+        await closeOnceLaunched(connection, server.launches)
         let errors = await [first, second]
         XCTAssertEqual(errors.map { $0 as? ServerError }, [.closed, .closed])
         XCTAssertLessThan(Date().timeIntervalSince(started), 5, "close left an open waiting out the hello deadline")
     }
 
     func test_closingWhileConnectingEndsTheConnectWithClosed() async {
-        let connection = ServerConnection(endpoint: ServerEndpoint(executable: silentServer()))
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { connection.close() }
+        let server = silentServer()
+        let connection = ServerConnection(endpoint: ServerEndpoint(executable: server.executable))
         let started = Date()
-        do {
-            try await connection.connect()
-            XCTFail("connected to a program that never says hello")
-        } catch {
-            XCTAssertEqual(error as? ServerError, .closed)
-        }
+        async let connected: Error? = {
+            do {
+                try await connection.connect()
+                return nil
+            } catch { return error }
+        }()
+        await closeOnceLaunched(connection, server.launches)
+        let error = await connected
+        XCTAssertNotNil(error, "connected to a program that never says hello")
+        XCTAssertEqual(error as? ServerError, .closed)
         XCTAssertLessThan(Date().timeIntervalSince(started), 5, "close waited out the hello deadline")
     }
 }

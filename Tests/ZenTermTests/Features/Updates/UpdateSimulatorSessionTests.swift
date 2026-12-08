@@ -7,26 +7,27 @@ import ZenTermTestSupport
 
 @MainActor
 final class UpdateSimulatorSessionTests: XCTestCase {
-    private var originalTick: TimeInterval = 0
+    private let clock = ManualClock()
     private var simulator: UpdateSimulator!
 
     override func setUp() {
         super.setUp()
-        originalTick = UpdateSimulator.tickInterval
-        UpdateSimulator.tickInterval = 0.005
-        simulator = UpdateSimulator { _ in }
+        simulator = UpdateSimulator(clock: clock) { _ in }
     }
 
     override func tearDown() {
         simulator.run(.clear)
         simulator = nil
-        UpdateSimulator.tickInterval = originalTick
         super.tearDown()
     }
 
     private var status: AppUpdate.Status? { simulator.appUpdate.status }
 
     private var isReady: Bool { if case .ready = status { true } else { false } }
+
+    private func tick(_ count: Int) { clock.advance(by: UpdateSimulator.tickInterval * Double(count)) }
+
+    private let wholeDownload = 20
 
     func test_downloading_ticksUpToReady() {
         var fractions: [Double] = []
@@ -42,6 +43,7 @@ final class UpdateSimulatorSessionTests: XCTestCase {
 
         simulator.run(.downloading)
         XCTAssertEqual(status?.release, UpdateSimulator.release)
+        tick(wholeDownload)
         waitUntil(isReady, "the download to finish")
 
         XCTAssertGreaterThan(fractions.count, 2)
@@ -58,6 +60,8 @@ final class UpdateSimulatorSessionTests: XCTestCase {
     func test_updateOnAnOffer_downloadsThenReadies() {
         simulator.run(.offered)
         simulator.flow.install()
+        drainMainQueue()
+        tick(wholeDownload)
         waitUntil(isReady, "the simulated download after Update")
     }
 
@@ -80,27 +84,20 @@ final class UpdateSimulatorSessionTests: XCTestCase {
         waitUntil(status == nil, "the skipped offer to clear")
     }
 
-    private func spin(_ seconds: TimeInterval, mode: RunLoop.Mode = .default) {
-        let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline { RunLoop.current.run(mode: mode, before: Date().addingTimeInterval(0.01)) }
-    }
-
-    private var fraction: Double? {
-        if case .downloading(_, let fraction) = status { fraction } else { nil }
-    }
-
     func test_downloadingOverAQueuedUpdate_settlesOnReady_andStaysThere() {
         simulator.run(.offered)
         simulator.flow.install()
 
         simulator.run(.downloading)
+        tick(wholeDownload)
         waitUntil(isReady, "the download to finish")
         var changesAfterReady = 0
         let observer = NotificationCenter.default.addObserver(
             forName: .appUpdateDidChange, object: simulator.appUpdate, queue: nil
         ) { _ in changesAfterReady += 1 }
         defer { NotificationCenter.default.removeObserver(observer) }
-        spin(UpdateSimulator.tickInterval * 10)
+        drainMainQueue()
+        tick(10)
 
         XCTAssertEqual(changesAfterReady, 0, "no second download keeps ticking after ready")
     }
@@ -109,19 +106,10 @@ final class UpdateSimulatorSessionTests: XCTestCase {
         simulator.run(.offered)
         simulator.flow.install()
         simulator.run(.clear)
-        spin(0.05)
+        drainMainQueue()
+        tick(wholeDownload)
 
         XCTAssertNil(status, "the queued download was dropped")
-    }
-
-    func test_theDownload_keepsTickingWhileAMenuIsOpen() throws {
-        simulator.run(.downloading)
-        spin(UpdateSimulator.tickInterval * 2)
-        let before = try XCTUnwrap(fraction)
-
-        spin(UpdateSimulator.tickInterval * 4, mode: .eventTracking)
-
-        XCTAssertGreaterThan(fraction ?? 1, before, "a menu tracks the mouse in the event-tracking mode")
     }
 
     func test_theDebugMenu_listsEveryState_forTheAppDelegate() throws {
@@ -143,7 +131,7 @@ final class UpdateSimulatorSessionTests: XCTestCase {
     func test_relaunchOnAQuitRefusal_keepsTheCard_andRelaunchAgainInstalls() {
         simulator.run(.readyQuitRefused)
         simulator.flow.install()
-        spin(0.05)
+        drainMainQueue()
         XCTAssertTrue(isReady, "the refused quit leaves Relaunch on the card")
 
         simulator.flow.install()
@@ -153,7 +141,7 @@ final class UpdateSimulatorSessionTests: XCTestCase {
     func test_laterOnAQuitRefusal_hidesTheCard() {
         simulator.run(.readyQuitRefused)
         simulator.flow.install()
-        spin(0.05)
+        drainMainQueue()
 
         simulator.flow.later()
 

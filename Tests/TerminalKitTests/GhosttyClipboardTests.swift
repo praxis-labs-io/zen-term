@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -48,13 +49,6 @@ final class GhosttyClipboardTests: XCTestCase {
         return surface
     }
 
-    private func waitFor(_ done: () -> Bool) {
-        let deadline = Date().addingTimeInterval(10)
-        while Date() < deadline, !done() {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        }
-    }
-
     // The embedded NUL proves the write is decoded by its length, not read as a C string.
     func test_anOSC52WriteLandsOnThePasteboardWhole() throws {
         let payload = "zen-osc52\u{0}write"
@@ -62,7 +56,7 @@ final class GhosttyClipboardTests: XCTestCase {
         NSPasteboard.general.clearContents()
         _ = try mounted("printf '\\033]52;c;\(encoded)\\007'; sleep 100")
 
-        waitFor { NSPasteboard.general.string(forType: .string) == payload }
+        waitUntil(NSPasteboard.general.string(forType: .string) == payload, "the write on the pasteboard", timeout: 10)
 
         XCTAssertEqual(NSPasteboard.general.string(forType: .string), payload)
     }
@@ -76,11 +70,8 @@ final class GhosttyClipboardTests: XCTestCase {
                 + "r=$(dd bs=1 count=512 2>/dev/null); "
                 + "printf 'GOT:%s:END\\n' \"$(printf '%s' \"$r\" | tr '\\033\\007' '<>')\"; sleep 100")
 
-        var screen = ""
-        waitFor {
-            screen = surface.text(lastLines: 100) ?? ""
-            return screen.contains(":END")
-        }
+        waitUntil(surface.text(lastLines: 100)?.contains(":END") == true, "the program's answer", timeout: 10)
+        let screen = surface.text(lastLines: 100) ?? ""
 
         let encoded = Data(clipboard.utf8).base64EncodedString()
         XCTAssertTrue(screen.contains("GOT:<]52;c;\(encoded)<"), screen)
