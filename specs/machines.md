@@ -195,8 +195,9 @@ The merge works on keys:
 - **A workspace both changed.** Its name and pinned name come from whichever side changed them. Its tabs merge by the same rules.
 - **A tab both changed** takes this Mac's version whole. That is the change being reapplied.
 - **One side removed what the other changed.** The removal wins, and the change goes with it.
+- **A workspace whose tabs the two sides removed between them** goes, since a workspace with no tabs is unreadable.
 
-`TerminalServer.saveDocument` takes the version and throws `DocumentConflict` to its caller, because only the chrome knows the schema it would merge. `LayoutSyncSlot` holds the version. Until the merge ticket lands, it rereads the version on a conflict and writes once more, so the last writer still wins. zen's rename writes use the same reread and retry, one field at a time.
+`TerminalServer.saveDocument` takes the version and throws `DocumentConflict` to its caller, because only the chrome knows the schema it would merge. `LayoutSyncSlot` holds the version, the stored copy and the base, and `LayoutMerge` is the pure merge. A reread that finds a newer schema never writes. Until the app applies another writer's change live, the slot's base is this Mac's last capture, not the merge it wrote, so the next write merges again and keeps the change this Mac does not show. Step 4 lands with the live apply ticket. zen's rename writes use the same reread and retry, one field at a time.
 
 ### Applying another writer's change live
 
@@ -265,6 +266,7 @@ The live path closes things through the same code a local close uses, so the vie
    - At launch the Air's workspaces show from this Mac's copy, then live once its document is read.
    - Addresses are stored bare and qualified on read. A test round-trips `air/t7` through a write.
    - Editing an Air workspace on this Mac writes only the Air's document.
+   - Each machine's sync slot starts from the document and version its restore read, not a later reread, so a write another Mac made in between merges instead of being written over. A slot made when the last window reopens starts from that reopen's read.
 7. **Apply another writer's change live.** zen-term, L. Depends on 5 and 6.
    - A tab added on the Air shows on this Mac with no relaunch, and its panes attach.
    - A tab closed on the Air closes here, and its terminals are not ended by this Mac.
