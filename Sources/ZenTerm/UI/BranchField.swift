@@ -13,10 +13,7 @@ final class BranchField: NSView, ThemeReapplying {
     var onEnter: (() -> Void)?
     var onSubmit: (() -> Void)?
 
-    private var branches: [String] = []
-    private var notes: [String: String] = [:]
-    private var matches: [String] = []
-    private var highlighted = 0
+    private var suggestions = BranchSuggestions()
     private lazy var popover = ListPopover(anchor: box)
     private var rowViews: [ListRow] = []
 
@@ -26,11 +23,8 @@ final class BranchField: NSView, ThemeReapplying {
     var isListOpen: Bool { popover.isOpen }
 
     #if DEBUG
-        var matchesForTesting: [String] { matches }
         func listFilterForTesting(_ event: NSEvent) -> NSEvent? { popover.filterForTesting(event) }
-        var highlightedForTesting: String? {
-            matches.indices.contains(highlighted) ? matches[highlighted] : nil
-        }
+        var suggestionsForTesting: BranchSuggestions { suggestions }
     #endif
 
     init() {
@@ -45,8 +39,10 @@ final class BranchField: NSView, ThemeReapplying {
         ])
 
         box.onChange = { [weak self] in
-            self?.refreshMatches()
-            self?.onChange?()
+            guard let self else { return }
+            suggestions.query(text)
+            showSuggestions(reload: true)
+            onChange?()
         }
         box.onArrowUp = { [weak self] in self?.arrow(-1) }
         box.onArrowDown = { [weak self] in self?.arrow(1) }
@@ -73,8 +69,7 @@ final class BranchField: NSView, ThemeReapplying {
     }
 
     func setBranches(_ branches: Set<String>, notes: [String: String]) {
-        self.branches = branches.sorted()
-        self.notes = notes
+        suggestions.setBranches(branches, notes: notes)
     }
 
     func setText(_ value: String) {
@@ -88,89 +83,56 @@ final class BranchField: NSView, ThemeReapplying {
     }
 
     func closeList() {
+        suggestions.close()
         guard popover.isOpen else { return }
         popover.close()
         rowViews = []
     }
 
     private func arrow(_ delta: Int) {
-        guard popover.isOpen else {
-            if delta > 0 {
-                matches = suggestions(for: text)
-                highlighted = 0
-                if !matches.isEmpty {
-                    openList()
-                    return
-                }
-            }
+        guard suggestions.keepsArrow(delta, query: text) else {
             (delta < 0 ? onArrowUp : onArrowDown)?()
             return
         }
-        guard let next = KeyboardFocus.step(from: highlighted, delta: delta, count: matches.count) else { return }
-        highlighted = next
-        renderRows()
+        showSuggestions(reload: false)
     }
 
     private func highlightPointed(_ index: Int) {
-        guard popover.isOpen, index != highlighted, rowViews.indices.contains(index) else { return }
-        highlighted = index
+        guard suggestions.point(at: index) else { return }
         for (position, row) in rowViews.enumerated() { row.isHighlighted = position == index }
     }
 
     private func enter() {
-        guard popover.isOpen, matches.indices.contains(highlighted) else {
+        guard let branch = suggestions.pick else {
             onEnter?()
             return
         }
-        commit(matches[highlighted])
+        commit(branch)
     }
 
     private func commit(_ branch: String) {
         box.setText(branch)
         closeList()
-        matches = []
         onChange?()
     }
 
-    private func refreshMatches() {
-        matches = suggestions(for: text)
-        guard !matches.isEmpty else {
-            closeList()
-            return
+    private func showSuggestions(reload: Bool) {
+        guard suggestions.isOpen else { return closeList() }
+        if !popover.isOpen {
+            popover.onSelfClose = { [weak self] in
+                self?.suggestions.close()
+                self?.rowViews = []
+            }
+            popover.open(rows: buildRows())
+        } else if reload {
+            popover.replace(rows: buildRows())
         }
-        highlighted = 0
-        if popover.isOpen { rerenderList() } else { openList() }
-    }
-
-    private func suggestions(for query: String) -> [String] {
-        let ranked = ranked(for: query)
-        return ranked == [query] ? [] : ranked
-    }
-
-    private func ranked(for query: String) -> [String] {
-        guard !query.isEmpty else { return branches }
-        let scored = branches.compactMap { branch -> (String, Int)? in
-            guard let score = FuzzyMatch.score(query, branch) else { return nil }
-            return (branch, branch == query ? Int.max : score)
-        }
-        return scored.sorted { $0.1 == $1.1 ? $0.0 < $1.0 : $0.1 > $1.1 }.map(\.0)
-    }
-
-    private func openList() {
-        popover.onSelfClose = { [weak self] in self?.rowViews = [] }
-        popover.open(rows: buildRows())
-        renderRows()
-    }
-
-    private func rerenderList() {
-        popover.replace(rows: buildRows())
         renderRows()
     }
 
     private func buildRows() -> [ListPopover.Row] {
-        rowViews = matches.enumerated().map { index, branch in
-            let content = ListRow.Content(title: branch, note: notes[branch], leading: .symbol("arrow.branch"))
-            let row = ListRow(content) { [weak self] in self?.commit(branch) }
+        rowViews = zip(suggestions.rows, suggestions.matches).enumerated().map { index, pair in
+            let row = ListRow(pair.0) { [weak self] in self?.commit(pair.1) }
             row.onPointerEnter = { [weak self] in self?.highlightPointed(index) }
             return row
         }
@@ -178,12 +140,13 @@ final class BranchField: NSView, ThemeReapplying {
     }
 
     private func renderRows() {
+        let highlighted = suggestions.highlighted
         if rowViews.indices.contains(highlighted) { popover.reveal(rowViews[highlighted]) }
         for (index, row) in rowViews.enumerated() { row.isHighlighted = index == highlighted }
     }
 
     func reapplyTheme() {
         guard popover.isOpen else { return }
-        rerenderList()
+        showSuggestions(reload: true)
     }
 }

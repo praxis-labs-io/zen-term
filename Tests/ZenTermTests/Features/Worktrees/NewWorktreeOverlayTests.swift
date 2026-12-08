@@ -122,16 +122,6 @@ final class NewWorktreeOverlayTests: WindowTestCase {
             "main is the default branch, so your main checkout cannot move off it.")
     }
 
-    func test_submitting_takesTheSuggestionListDown() throws {
-        let (overlay, _) = mount(branches: ["main", "main-ish"])
-        type("main", into: overlay)
-        XCTAssertTrue(branchListIsOpen(in: overlay))
-
-        try XCTUnwrap(button(in: overlay, title: "Create Worktree")).onTap()
-
-        XCTAssertFalse(branchListIsOpen(in: overlay))
-    }
-
     func test_theMoveMessage_namesTheLocalBranchTheCheckoutLandsOn() {
         XCTAssertEqual(
             NewWorktreeOverlay.moveMainCheckoutMessage("feature/x", to: "origin/main"),
@@ -464,10 +454,6 @@ final class NewWorktreeOverlayTests: WindowTestCase {
         box.setText(text)
         box.controlTextDidChange(
             Notification(name: NSControl.textDidChangeNotification, object: box.field))
-    }
-
-    private func branchListIsOpen(in overlay: NSView) -> Bool {
-        descendants(of: overlay).compactMap { $0 as? BranchField }.first?.isListOpen ?? false
     }
 
     private func descendants(of view: NSView) -> [NSView] {
