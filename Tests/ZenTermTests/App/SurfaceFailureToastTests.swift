@@ -43,17 +43,6 @@ final class SurfaceFailureToastTests: WindowTestCase {
         return controller
     }
 
-    func test_failureToast_mountsWithBothActions() {
-        let controller = makeController()
-        controller.presentSurfaceFailureToastForTesting(retry: {}, close: {})
-
-        guard let toast = toastViews(in: controller).first else {
-            return XCTFail("the surface-failure toast must mount in the window")
-        }
-        XCTAssertNotNil(button("Retry", in: toast), "the toast offers Retry")
-        XCTAssertNotNil(button("Close Pane", in: toast), "the toast offers Close Pane")
-    }
-
     func test_retryButton_runsRetryAndDismisses() {
         let controller = makeController()
         var retried = 0

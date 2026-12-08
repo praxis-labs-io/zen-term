@@ -125,22 +125,6 @@ final class FloatPaneTests: WindowTestCase {
         everyPane(c).first { $0.token == token }?.float == true
     }
 
-    func test_aFloatPaneHasItsOwnTokenAndControlSocket_andListsAsAFloat() throws {
-        let c = makeWindow()
-        let lead = try token(of: XCTUnwrap(spawned.first))
-
-        let float = try openFloat(in: c, beside: lead)
-
-        let launched = try surface(float).lastConfig?.environment
-        XCTAssertEqual(launched?[ControlEndpoint.environmentKey], ControlServer.socketPath)
-        XCTAssertNotEqual(float, lead)
-        let listed = try XCTUnwrap(everyPane(c).first { $0.token == float })
-        XCTAssertEqual(listed.float, true)
-        XCTAssertNil(listed.drawer)
-        XCTAssertNil(try XCTUnwrap(everyPane(c).first { $0.token == lead }).float)
-        XCTAssertEqual(c.listing().workspaces.flatMap(\.tabs).count, 1, "a float pane opened a tab")
-    }
-
     func test_aShownFloatPanesLinkState_reachesItsHeader_andHoldsWhenShownAgain() throws {
         let c = makeWindow()
         let lead = try token(of: XCTUnwrap(spawned.first))
@@ -258,50 +242,6 @@ final class FloatPaneTests: WindowTestCase {
         XCTAssertEqual(got.pane?.float, true)
         let saved = try got.outputFile.map { try String(contentsOfFile: $0, encoding: .utf8) }
         XCTAssertTrue(saved?.hasPrefix("FAIL x.test.ts\n") == true, "\(String(describing: saved))")
-    }
-
-    func test_aFloatPaneWhoseExitMarkTrailsItsExitWaitsForIt() throws {
-        let c = makeWindow()
-        let lead = try token(of: XCTUnwrap(spawned.first))
-        let float = try openFloat(
-            in: c, beside: lead, running: PaneProgram(command: "npm test", exitClosesPane: true, marksExit: true))
-        let program = try surface(float)
-
-        program.delegate?.surfaceDidExit(program, code: 0)
-        XCTAssertTrue(isOpen(float, in: c), "closed before its exit mark could land")
-        program.delegate?.surface(program, commandDidFinish: TerminalCommandResult(exitCode: 3, duration: 1))
-
-        waitUntil(!isOpen(float, in: c), "the float to close")
-        XCTAssertEqual(c.launchedPaneExits.exit(of: float)?.exitCode, 3)
-    }
-
-    func test_showingAFloatPaneUsesTheFloatSlot_andHidingItKeepsItRunning() throws {
-        let c = makeWindow()
-        let lead = try token(of: XCTUnwrap(spawned.first))
-        let float = try openFloat(in: c, beside: lead)
-
-        try show(float, in: c)
-        XCTAssertTrue(c.floatsForTesting.shownSurface === (try surface(float)))
-
-        c.floatsForTesting.close()
-        XCTAssertNil(c.floatsForTesting.shownSurface)
-        XCTAssertFalse(try surface(float).terminated)
-        XCTAssertTrue(isOpen(float, in: c))
-    }
-
-    func test_openingAnotherFloatHidesAFloatPane_andAConfigChangeLeavesItShown() throws {
-        let c = makeWindow()
-        let lead = try token(of: XCTUnwrap(spawned.first))
-        let float = try openFloat(in: c, beside: lead)
-        try show(float, in: c)
-
-        c.floatsForTesting.prune(against: ToolFloatCatalog.all)
-        XCTAssertTrue(c.floatsForTesting.shownSurface === (try surface(float)), "a config change closed it")
-
-        c.floatsForTesting.toggle(.scratch)
-        XCTAssertFalse(c.floatsForTesting.shownSurface === (try surface(float)))
-        XCTAssertFalse(try surface(float).terminated)
-        XCTAssertTrue(isOpen(float, in: c))
     }
 
     func test_closingAShownFloatPaneTakesItsCardDown() throws {

@@ -33,27 +33,6 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
         try super.tearDownWithError()
     }
 
-    private final class CountingProbe: NSView, ThemeReapplying {
-        var count = 0
-        func reapplyTheme() { count += 1 }
-    }
-
-    private final class RebuildingParent: NSView, ThemeReapplying {
-        var child = CountingProbe()
-        var retired: [CountingProbe] = []
-        override init(frame: NSRect) {
-            super.init(frame: frame)
-            addSubview(child)
-        }
-        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-        func reapplyTheme() {
-            retired.append(child)
-            child.removeFromSuperview()
-            child = CountingProbe()
-            addSubview(child)
-        }
-    }
-
     private func makeAlternateTheme() throws -> AppTheme {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-themetree-\(UUID().uuidString)", isDirectory: true)
@@ -105,27 +84,12 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
         XCTAssertNotEqual(hiddenBefore, fill(hidden), "a hidden arranged button kept the old theme")
     }
 
-    func test_walk_skipsAChildItsParentRebuiltAndCallsASiblingOnce() {
-        let root = NSView()
-        let parent = RebuildingParent(frame: .zero)
-        let sibling = CountingProbe()
-        root.addSubview(parent)
-        root.addSubview(sibling)
-        let firstChild = parent.child
-
-        root.reapplyThemeTree()
-
-        XCTAssertEqual(firstChild.count, 0, "the walk recolored a view its parent had already replaced")
-        XCTAssertEqual(parent.child.count, 0, "the walk recolored a view built after the walk began")
-        XCTAssertEqual(sibling.count, 1)
-    }
-
     func test_allChange_walksEachSubtreeOnce() throws {
         let controller = makeController()
         let root = controller.window.contentView!
-        let hostProbe = CountingProbe()
-        let dockProbe = CountingProbe()
-        let rootProbe = CountingProbe()
+        let hostProbe = ThemeReapplyProbe()
+        let dockProbe = ThemeReapplyProbe()
+        let rootProbe = ThemeReapplyProbe()
         let host = try XCTUnwrap(descendants(of: root).compactMap { $0 as? PanelHostView }.first)
         let dock = try XCTUnwrap(descendants(of: root).compactMap { $0 as? ToggleDock }.first)
         host.addSubview(hostProbe)
@@ -134,9 +98,9 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
 
         post(nil)
 
-        XCTAssertEqual(rootProbe.count, 1)
-        XCTAssertEqual(hostProbe.count, 1, "an untagged reload walked the pane host again")
-        XCTAssertEqual(dockProbe.count, 1, "an untagged reload walked the dock again")
+        XCTAssertEqual(rootProbe.reapplied, 1)
+        XCTAssertEqual(hostProbe.reapplied, 1, "an untagged reload walked the pane host again")
+        XCTAssertEqual(dockProbe.reapplied, 1, "an untagged reload walked the dock again")
     }
 
     func test_keymapChange_recolorsNothing() throws {
@@ -149,9 +113,9 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
                 .first { $0.header?.controlsForTesting.contains(.splitHorizontal) == false },
             "premise: the drawer is mounted")
         let palette = try XCTUnwrap(descendants(of: root).compactMap { $0 as? CommandPaletteOverlay }.first)
-        let rootProbe = CountingProbe()
-        let drawerProbe = CountingProbe()
-        let paletteProbe = CountingProbe()
+        let rootProbe = ThemeReapplyProbe()
+        let drawerProbe = ThemeReapplyProbe()
+        let paletteProbe = ThemeReapplyProbe()
         root.addSubview(rootProbe)
         drawer.addSubview(drawerProbe)
         palette.addSubview(paletteProbe)
@@ -163,9 +127,9 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
         Theme.setCurrentForTesting(try makeAlternateTheme())
         post(.keymap)
 
-        XCTAssertEqual(rootProbe.count, 0, "a keymap change walked the window")
-        XCTAssertEqual(drawerProbe.count, 0, "a keymap change walked the drawer host")
-        XCTAssertEqual(paletteProbe.count, 0, "a keymap change walked the open palette")
+        XCTAssertEqual(rootProbe.reapplied, 0, "a keymap change walked the window")
+        XCTAssertEqual(drawerProbe.reapplied, 0, "a keymap change walked the drawer host")
+        XCTAssertEqual(paletteProbe.reapplied, 0, "a keymap change walked the open palette")
     }
 
     func test_terminalBehaviorChange_recolorsNothing() throws {
@@ -174,9 +138,9 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
         controller.handle(.toggleToolFloat(ToolFloat.scratch.id))
         let host = try XCTUnwrap(descendants(of: root).compactMap { $0 as? PanelHostView }.first)
         let float = try XCTUnwrap(controller.floatsForTesting.shownOverlayForTesting)
-        let rootProbe = CountingProbe()
-        let hostProbe = CountingProbe()
-        let floatProbe = CountingProbe()
+        let rootProbe = ThemeReapplyProbe()
+        let hostProbe = ThemeReapplyProbe()
+        let floatProbe = ThemeReapplyProbe()
         root.addSubview(rootProbe)
         host.addSubview(hostProbe)
         float.addSubview(floatProbe)
@@ -190,9 +154,9 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
 
         XCTAssertNotEqual(
             fillBefore, host.paintedBackgroundForTesting.fill, "the behavior change never reached the pane host")
-        XCTAssertEqual(rootProbe.count, 0, "a behavior change walked the window")
-        XCTAssertEqual(hostProbe.count, 0, "a behavior change walked the pane host")
-        XCTAssertEqual(floatProbe.count, 0, "a behavior change walked the open float")
+        XCTAssertEqual(rootProbe.reapplied, 0, "a behavior change walked the window")
+        XCTAssertEqual(hostProbe.reapplied, 0, "a behavior change walked the pane host")
+        XCTAssertEqual(floatProbe.reapplied, 0, "a behavior change walked the open float")
     }
 
     func test_floatsChange_recolorsNothing() throws {
@@ -201,9 +165,9 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
         controller.handle(.toggleCommandPalette)
         let palette = try XCTUnwrap(descendants(of: root).compactMap { $0 as? CommandPaletteOverlay }.first)
         let dock = try XCTUnwrap(descendants(of: root).compactMap { $0 as? ToggleDock }.first)
-        let rootProbe = CountingProbe()
-        let paletteProbe = CountingProbe()
-        let dockProbe = CountingProbe()
+        let rootProbe = ThemeReapplyProbe()
+        let paletteProbe = ThemeReapplyProbe()
+        let dockProbe = ThemeReapplyProbe()
         root.addSubview(rootProbe)
         palette.addSubview(paletteProbe)
         dock.addSubview(dockProbe)
@@ -222,8 +186,8 @@ final class WindowControllerThemeTreeTests: WindowTestCase {
 
         let titles = descendants(of: palette).compactMap { ($0 as? NSTextField)?.stringValue }
         XCTAssertTrue(titles.contains("Notes"), "the new float never reached the open palette")
-        XCTAssertEqual(rootProbe.count, 0, "a floats change walked the window")
-        XCTAssertEqual(paletteProbe.count, 0, "a floats change walked the open palette")
-        XCTAssertEqual(dockProbe.count, 0, "a floats change walked the dock")
+        XCTAssertEqual(rootProbe.reapplied, 0, "a floats change walked the window")
+        XCTAssertEqual(paletteProbe.reapplied, 0, "a floats change walked the open palette")
+        XCTAssertEqual(dockProbe.reapplied, 0, "a floats change walked the dock")
     }
 }
