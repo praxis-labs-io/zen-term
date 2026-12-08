@@ -43,9 +43,8 @@ Every pane, drawer and float pane shell gets:
 | `ZEN_PANE`         | This pane's token (also the nav protocol's token).   |
 
 Tool floats get neither: a float pane is one of its tab's panes, which a tool float is not. The socket path names the build, so a shell that outlives its instance
-reaches a relaunch of the same build on the same `$ZEN_CONTROL_SOCK`. With
-`session-persistence` on, a pane that reattaches to its program after the relaunch
-keeps its token, so that program's `$ZEN_PANE` still names it. Any other shell from
+reaches a relaunch of the same build on the same `$ZEN_CONTROL_SOCK`. A pane that
+reattaches to its program after the relaunch keeps its token, so that program's `$ZEN_PANE` still names it. Any other shell from
 before holds a token no pane has.
 
 The ssh of an SSH host's first login, started from its Connect screen, also gets

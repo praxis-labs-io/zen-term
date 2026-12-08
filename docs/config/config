@@ -170,22 +170,6 @@
 # In-app Settings edit: applies to the next tab or window you open.
 # tab-inherit-cwd = false             # true | false
 
-# Keep programs running when ZenTerm quits or crashes. On = shells, workspace
-# programs, drawers and Scratch run in ZenTerm Server, which ZenTerm starts at
-# launch. Closing a pane, tab or workspace still ends its programs, and Quit
-# and End Programs in the ZenTerm menu ends them all. SSH host
-# panes and tool floats run directly either way, so quit asks only when one of
-# them is open. On also reopens your windows, workspaces, tabs, panes, drawers
-# and float panes at launch. A pane whose program still runs shows it again.
-# After the Mac restarts, a pane starts the `shell` set when it opened, or your
-# login shell when none was set, in its last folder. An agent that reported how
-# to resume continues its conversation. A pane whose program exited while
-# ZenTerm was closed stays closed when ZenTerm reopens within a day, except a
-# workspace tab's main pane, which runs its command again. SSH host workspaces
-# do not reopen. Off = every pane runs directly, and quit ends its programs.
-# Takes effect at the next launch.
-# session-persistence = true          # true | false
-
 # ─── Agents ──────────────────────────────────────────────────────────────────
 
 # Programs ZenTerm treats as agents, by program name, separated by commas or

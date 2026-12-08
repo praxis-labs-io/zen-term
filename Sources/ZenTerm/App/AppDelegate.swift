@@ -18,6 +18,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let launchedPaneExits = LaunchedPaneExits()
     private let claudeSetupOffer = ClaudeSetupOffer()
     private let piSetupOffer = PiSetupOffer()
+    private lazy var retiredSessionPersistence = RetiredSessionPersistenceNotice { [weak self] toast in
+        guard let window = self?.keyController() else { return false }
+        window.showToast(toast)
+        return true
+    }
     private var controlResponder: ControlResponder?
     private let keys = KeyInterceptor()
     private var navSocket: NavSocketServer?
@@ -123,16 +128,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainMenu.install()
 
         AppConfig.loadAtLaunch()
-        if GeneralConfig.current.sessionPersistence {
-            terminalServer = ServerIdentity.current()
-            flavorInstances = FlavorInstances.forCurrentFlavor()
-        }
+        terminalServer = ServerIdentity.current()
+        flavorInstances = FlavorInstances.forCurrentFlavor()
         MotionConfig.apply(GeneralConfig.current.reduceMotion)
         hostProbe.start(hosts: GeneralConfig.current.sshHostAliases)
         ConfigLoader.loadWorkspaces { GitRepoStatus.refreshWorktrees($0.map(\.path)) { _, _ in } }
         SSHSocketSweep.start()
-        WorktreeServerSessions.sweepAtLaunch(
-            recording: terminalServer == nil ? nil : ServerIdentity.session(flavor: SocketFlavor.current))
+        WorktreeServerSessions.sweepAtLaunch(recording: ServerIdentity.session(flavor: SocketFlavor.current))
 
         if GeneralConfig.current.debug { Log.isVerbose = true }
         Log.info("ZenTerm launched v\(AppVersion.current)", category: .app)
@@ -184,6 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             choose: { [weak self] target in self?.choose(target) })
         openLaunchWindows()
         configApplier.surfaceConfigNotices()
+        retiredSessionPersistence.readConfig(at: ConfigLoader.defaultRoot.appendingPathComponent("config"))
         ThemePublisher.publish()
 
         wireKeys()
@@ -411,6 +414,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func openLaunchWindows() {
         guard let server = terminalServer, ownsServerTerminals else {
             newWindow(initialCWD: nil, atLaunch: true)
+            retiredSessionPersistence.launchWindowsOpened()
             reportBackendShadow()
             return
         }
@@ -491,6 +495,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // The launch's own announcement finds no window to show in, since these open after the load.
     private func launchWindowsOpened() {
         configApplier.surfaceConfigNotices()
+        retiredSessionPersistence.launchWindowsOpened()
         reportBackendShadow()
     }
 
@@ -508,6 +513,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Log.info("closing the untouched fresh window the late layout replaces", category: .workspace)
         fresh.window.close()
         configApplier.resurfaceConfigNotices()
+        retiredSessionPersistence.windowHoldingItClosed()
     }
 
     private static func layoutRestore(

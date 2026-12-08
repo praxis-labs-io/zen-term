@@ -122,8 +122,6 @@ enum GeneralConfigParser {
                 config.shellArgs = value.split(whereSeparator: \.isWhitespace).map(String.init)
             case "tab-inherit-cwd":
                 if let b = parseBool(value, key, &diagnostics) { config.tabInheritCWD = b }
-            case "session-persistence":
-                if let b = parseBool(value, key, &diagnostics) { config.sessionPersistence = b }
             case "ai":
                 if !value.isEmpty { config.ai = value }
             case "agents":
