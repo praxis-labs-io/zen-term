@@ -28,7 +28,9 @@ STAND_IN_ENDPOINT = re.compile(r"\bServerEndpoint\s*\(\s*executable\s*:\s*([\w.]
 STAND_IN_SERVER = re.compile(r"\bTerminalServer\s*\(\s*executable\s*:\s*([\w.]*)")
 COPIES_THE_SERVER = re.compile(r"\.copyItem\s*\(\s*at\s*:\s*TestServerRoot\.executable\b")
 # A test that answers MachineCommand from a stand-in runs no program through it, as makeOverride starts no surface.
-RUNNER_STAND_IN = re.compile(r"\bMachineCommand\.runOverrideForTesting\s*=\s*(?!nil\b)")
+RUNNER_STAND_IN = re.compile(r"\bMachineCommand\.runOverrideForTesting\s*=(?!\s*nil\b)")
+# A window test opts out of WindowTestCase's stand-in with this call, and runs real git again.
+REAL_RUNNER = re.compile(r"(?<!func )\buseRealGit\s*\(\s*\)")
 RUNNER = "MachineCommand"
 ENDPOINT_LAUNCH = re.compile(r"\.(?:connect|status|restart|stop|bundledVersion|statusReport)\s*\(")
 
@@ -98,7 +100,7 @@ def classify(suite, app):
     for file, owner, test in suite.tests:
         reached = suite.reach(file, owner, test)
         code = "\n".join(text for _, _, text in reached)
-        stood_in = bool(RUNNER_STAND_IN.search(code))
+        stood_in = bool(RUNNER_STAND_IN.search(code)) and not REAL_RUNNER.search(code)
         kinds = set()
         for context, body, text in reached:
             if body not in by_body[stood_in]:
