@@ -13,7 +13,6 @@
 {"file":"Tests/ZenTermTests/App/FloatPaneTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
 {"file":"Tests/ZenTermTests/App/ModalSubmitKeyWindowTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
 {"file":"Tests/ZenTermTests/App/ModalZOrderTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
-{"file":"Tests/ZenTermTests/App/ServerTerminalWindowTests.swift","text":"        c.window.orderFront(nil)","character":18},
 {"file":"Tests/ZenTermTests/App/TabProcessChipTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
 {"file":"Tests/ZenTermTests/App/WindowFrameMemoryTests.swift","text":"        c.window.orderFront(nil)","character":18},
 {"file":"Tests/ZenTermTests/App/WindowSelectionTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},

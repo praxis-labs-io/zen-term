@@ -24,7 +24,6 @@
 {"file":"Tests/ZenTermTests/App/NewTabCWDTests.swift","text":"        let c = WindowController(","character":17},
 {"file":"Tests/ZenTermTests/App/QuitTeardownTests.swift","text":"        let c = WindowController(","character":17},
 {"file":"Tests/ZenTermTests/App/ScrollAndFindChordTests.swift","text":"        let controller = WindowController(","character":26},
-{"file":"Tests/ZenTermTests/App/ServerTerminalWindowTests.swift","text":"        let c = WindowController(","character":17},
 {"file":"Tests/ZenTermTests/App/SurfaceFailureToastTests.swift","text":"        let controller = WindowController(","character":26},
 {"file":"Tests/ZenTermTests/App/TabProcessChipTests.swift","text":"        let c = WindowController(","character":17},
 {"file":"Tests/ZenTermTests/App/TabReorderAndRenameTests.swift","text":"        let controller = WindowController(","character":26},
