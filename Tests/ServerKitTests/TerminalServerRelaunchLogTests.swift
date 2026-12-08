@@ -8,7 +8,7 @@ import ZenTermTestSupport
 @testable import TerminalKit
 
 @MainActor
-@Suite(.serialized, ServedSurfaceSuite.prerequisites, .testServer)
+@Suite(.leakChecked, .serialized, ServedSurfaceSuite.prerequisites, .testServer)
 final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
     // Captured before any test here swaps the sink, so a deinit that runs after the next test's init restores nothing.
     private static let appSink = Log.fileSink

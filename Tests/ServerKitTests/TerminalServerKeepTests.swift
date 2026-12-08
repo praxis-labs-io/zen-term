@@ -8,7 +8,7 @@ import ZenTermTestSupport
 
 // Panes whose programs the server loses with its holder, as a reboot loses them.
 @MainActor
-@Suite(.serialized, ServedSurfaceSuite.prerequisites, .testServer)
+@Suite(.leakChecked, .serialized, ServedSurfaceSuite.prerequisites, .testServer)
 final class TerminalServerKeepTests: ServedSurfaceSuite {
     private let recorder = LinkStateRecorder()
 

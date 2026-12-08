@@ -1,9 +1,11 @@
 import ControlProtocol
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
 // Which pane.send messages count as a task, and which may set a person's draft aside.
+@Suite(.leakChecked)
 @MainActor
 struct PaneSendRulesTests {
     @Test func onlyASubmittedMessageThatIsNoSlashCommandStartsATask() {

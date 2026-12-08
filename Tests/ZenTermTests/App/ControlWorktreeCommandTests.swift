@@ -1,12 +1,13 @@
 import ControlProtocol
 import Foundation
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
 // The worktree commands with no window open, on canned git: a configured workspace named by the workspace argument.
 @MainActor
-@Suite(.serialized)
+@Suite(.leakChecked, .serialized)
 final class ControlWorktreeCommandTests {
     private let git = FakeRunner.install()
     private let root: URL

@@ -1,9 +1,11 @@
 import Foundation
 import TerminalKit
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 struct LayoutRestoreStoreTests {
     private typealias Doc = LayoutDocument
 

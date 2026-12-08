@@ -5,7 +5,7 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 @MainActor
-@Suite(.serialized)
+@Suite(.leakChecked, .serialized)
 final class HostConnectTimingTests {
     private var mediaTime: CFTimeInterval = 100
     private var scheduled: [(delay: TimeInterval, work: () -> Void)] = []
