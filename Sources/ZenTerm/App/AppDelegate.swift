@@ -49,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let quitLayoutBudget: TimeInterval = 1
     // Past this the launch opens a fresh window, which a later layout replaces unless it was used.
     static let layoutLoadBudget: TimeInterval = 2
+    var layoutLoadClock: MainClock = TimerClock()
     // A load that failed is tried again on this schedule, its last delay repeating, and the layout is not recorded
     // until one answers, so a server that is slow to come up never has its saved layout overwritten.
     nonisolated static let layoutLoadRetryDelays: [TimeInterval] = [1, 2, 5, 10, 30]
@@ -440,16 +441,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pendingReveal = restored
         isAwaitingLayout = true
         isRestoringLayout = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + budget) { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.isAwaitingLayout, !self.isQuitting else { return }
-                self.isAwaitingLayout = false
-                Log.info(
-                    "layout document still loading after \(budget) s, opening a fresh window", category: .workspace)
-                self.openFreshLaunchWindow()
-                self.revealOnce()
-                self.launchWindowsOpened()
-            }
+        _ = layoutLoadClock.schedule(after: budget) { [weak self] in
+            guard let self, self.isAwaitingLayout, !self.isQuitting else { return }
+            self.isAwaitingLayout = false
+            Log.info("layout document still loading after \(budget) s, opening a fresh window", category: .workspace)
+            self.openFreshLaunchWindow()
+            self.revealOnce()
+            self.launchWindowsOpened()
         }
         let views = layoutViews.saved
         Task { [weak self] in
@@ -1057,6 +1055,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         var isRecordingLayoutForTesting: Bool { layoutRecorder != nil }
+
+        var isPlacingAppearedTerminalsForTesting: Bool { isListingTerminals || listsTerminalsAgain }
 
         func routeForTesting(_ chord: KeyInterceptor.ReservedChord) { route(chord, in: keyController()) }
 
