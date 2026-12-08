@@ -59,7 +59,6 @@ nonisolated struct LayoutRestore {
         }
     }
 
-    // Runs git for repo roots, so it runs on `queue`, never main or the cooperative pool.
     init(
         document: LayoutDocument, live: [LiveTerminal], endedForGood: Set<String> = [], removed: Set<String> = [],
         core: String? = nil, views: [LayoutViewMemory.Window], configs: [Workspace],

@@ -44,7 +44,7 @@ final class LayoutRestorePlanTests: XCTestCase {
         let app = try folder("app")
         let checkout = try folder("app-feature")
         let sub = try folder("app-feature/sub")
-        let runner = FakeRunner.install()
+        let runner = FakeRunner()
         runner.repo(at: app)
         runner.repo(at: checkout, branch: "feature")
         let queues = OSAllocatedUnfairLock(initialState: [String]())
