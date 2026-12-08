@@ -52,6 +52,22 @@ final class ShellLaunchTests: XCTestCase {
         XCTAssertEqual(ShellLaunch.shell(cwd: nil).workingDirectory, home)
     }
 
+    func test_aShellOnAnotherMachineRunsItsLoginShellInItsHome_ignoringTheShellKey() {
+        withConfig(shell: "/opt/homebrew/bin/fish", shellArgs: ["--private"])
+        let machine = ShellMachine.reported(
+            MachineFacts(home: "/home/deploy", shell: ["/usr/bin/bash"], integration: nil))
+
+        let shell = ShellLaunch.shell(cwd: nil, on: machine)
+        let program = ShellLaunch.program("htop", cwd: nil, on: machine)
+
+        XCTAssertEqual(shell.command, "/usr/bin/bash")
+        XCTAssertEqual(shell.args, ["-l", "-i"])
+        XCTAssertEqual(shell.restartShell, ["/usr/bin/bash", "-l", "-i"])
+        XCTAssertEqual(shell.workingDirectory?.path, "/home/deploy")
+        XCTAssertEqual(program.command, "/usr/bin/bash")
+        XCTAssertEqual(program.workingDirectory?.path, "/home/deploy")
+    }
+
     func test_shell_mergesEnv() {
         withConfig(shell: nil)
         let config = ShellLaunch.shell(cwd: nil, env: ["ZEN_PANE": "7"])

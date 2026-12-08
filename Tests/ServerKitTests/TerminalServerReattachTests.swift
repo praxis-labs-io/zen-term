@@ -75,8 +75,9 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         let server = terminalServer()
         let surface = try await pane()
         let labels = ["owner": tag]
-        var request = try #require(
-            TerminalServer.request(for: config, labels: labels, inherited: ProcessInfo.processInfo.environment))
+        var request = TerminalServer.request(
+            running: try #require(config.command), for: config, labels: labels, on: .thisMac(reported: nil),
+            thisMac: ProcessInfo.processInfo.environment)
         request.columns = Self.columns
         request.rows = paneRows
         let terminal = try await connection.run(request)

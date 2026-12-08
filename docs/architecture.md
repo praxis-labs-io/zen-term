@@ -1348,9 +1348,15 @@ terminals, never the protocol.
   answers until its new program runs, is waited out like a lost link.
 - **zen-server injects no shell integration.** `ShellIntegrationLaunch` (TerminalKit) builds
   the argv and environment libghostty gives a shell it starts: terminfo, `GHOSTTY_*`, and per
-  shell `ZDOTDIR`, bash's `--posix` and `ENV`, or `XDG_DATA_DIRS`. Its paths point into the app
-  bundle, so it is only for a terminal on this Mac. `ShellIntegrationParityTests` holds it to
-  what a real surface's shell receives.
+  shell `ZDOTDIR`, bash's `--posix` and `ENV`, or `XDG_DATA_DIRS`. It takes the machine's
+  `MachineFacts`: its home and the integration folder its server reports in `hello`. This Mac
+  uses the app's own bundled folder when its server reports none, as a dev build's or a test's
+  server outside ZenTerm.app does. A machine with no folder runs its shells plain, with no prompt
+  marks. On this Mac it extends the app's own `ZDOTDIR`, `ENV`, `HISTFILE`, `XDG_DATA_DIRS` and
+  `MANPATH`, which this Mac's server inherited, and checks the folders exist. Another machine's
+  environment is unknown, so there it extends the defaults and trusts the folder its server
+  reports. `ShellIntegrationParityTests` holds it to what a real surface's shell
+  receives.
 - **`TerminalServer` (TerminalKit) is the app's one connection.** `AppDelegate` makes it at
   every launch. Nothing registers a login item: the first `hc` call of a launch starts the
   session's server when none runs.
@@ -1384,9 +1390,11 @@ terminals, never the protocol.
   laid out at the birth size gets no resize, else the terminal's recorded size, never the
   surface's provisional one. A pane resized while its attach is in flight drops that paint and attaches
   again at the new size. A program that ends before its pane attaches shows the text it left,
-  and its pane answers with the program's exit code. The run request sends the
-  app's whole environment as `inherited`, with `ShellIntegrationLaunch`'s variables and the
-  pane's own over it, rebuilt on every request.
+  and its pane answers with the program's exit code. The run request is built once the
+  connection says hello, and sends only `ShellIntegrationLaunch`'s variables with the pane's
+  own over them: the machine's server supplies its base environment. On this Mac it also sends
+  the app's `PATH` with the app's own binaries' folder appended, since this Mac's server
+  inherited the app's environment, so `zen` is on `PATH` in a shell with no integration too.
 - **A pane never ends on a lost link.** An attach that fails while the link is down retries,
   reconnecting each pass, for as long as the pane is open; a restored pane whose server is
   unreachable waits the same way and never falls back. `ServerTerminalLink` reports
