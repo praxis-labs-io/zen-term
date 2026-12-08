@@ -44,6 +44,9 @@ final class DraftEditTests: XCTestCase {
         XCTAssertEqual(try key("\u{3}", bare: "c", flags: .control, keyCode: 8), .clear)
         XCTAssertEqual(try key("\u{15}", bare: "u", flags: .control, keyCode: 32), .clear)
         XCTAssertEqual(try key("\u{1b}", keyCode: 53), .none)
+        XCTAssertEqual(
+            try key("\u{13}", bare: "s", flags: .control, keyCode: 1), .none,
+            "Control-S stashes only where an agent has a stash")
     }
 
     func test_upDownAndTabAddUnknownText_sinceTheyRecallOrCompleteIt() throws {

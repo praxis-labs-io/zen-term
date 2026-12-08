@@ -175,9 +175,7 @@ extension ControlResponder {
                 reply(.failure(ControlError(.failed, "The send queued for pane \(token) was dropped: \(reason).")))
             }
             let setsDraftAside = { [self] in
-                guard request.args.enter == true, let text = request.args.text, Self.startsTurn(text),
-                    case .success(let place) = pane(.token(token), for: request)
-                else {
+                guard Self.startsTask(request.args), case .success(let place) = pane(.token(token), for: request) else {
                     return false
                 }
                 return place.window.draftStash(of: place.pane) != nil
@@ -185,7 +183,7 @@ extension ControlResponder {
             paneDrafts.queue(
                 place.pane.surfaceID,
                 PaneDrafts.Message(
-                    isTask: request.args.enter == true && Self.startsTurn(request.args.text ?? ""),
+                    isTask: Self.startsTask(request.args),
                     setsDraftAside: setsDraftAside,
                     isBlocked: isBlocked,
                     deliver: { [self] overDraft in
@@ -218,7 +216,7 @@ extension ControlResponder {
         let enter = request.args.enter == true
         paste(text, from: request.caller?.pane, into: place, enter: enter, overDraft: overDraft)
         noteDelivery(from: request.caller?.pane, to: place, submitted: enter && !text.isEmpty)
-        if enter, Self.startsTurn(text) { place.window.noteTaskSubmitted(to: place.pane) }
+        if Self.startsTask(request.args) { place.window.noteTaskSubmitted(to: place.pane) }
         return found
     }
 
@@ -290,7 +288,10 @@ extension ControlResponder {
         return ZenEnvelope.wrap(text, from: sender, named: locate(pane: sender)?.pane.record.name)
     }
 
-    private static func startsTurn(_ text: String) -> Bool { !text.isEmpty && !isSlashCommand(text) }
+    static func startsTask(_ args: ControlArgs) -> Bool {
+        guard args.enter == true, let text = args.text else { return false }
+        return !text.isEmpty && !isSlashCommand(text)
+    }
 
     // A wrapped slash command reaches the agent as a message and never runs.
     private static func isSlashCommand(_ text: String) -> Bool {
