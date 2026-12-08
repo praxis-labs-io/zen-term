@@ -55,9 +55,6 @@ jobs:
           key: spm-${{ runner.os }}-${{ env.DEVELOPER_DIR }}-${{ hashFiles('Package.resolved') }}
           restore-keys: spm-${{ runner.os }}-${{ env.DEVELOPER_DIR }}-
 
-      - name: Build
-        run: swift build
-
       # The bash shell integration test needs bash 4 or newer, and macOS ships bash 3.2.
       - name: Install bash
         run: |
