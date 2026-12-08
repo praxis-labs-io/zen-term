@@ -39,20 +39,20 @@ final class MachineRedialTests: XCTestCase {
         super.tearDown()
     }
 
-    func test_waking_dialsEachMachineThatIsDownAndNeedsNoPerson() {
+    func test_waking_dialsEachUnreachableMachine() {
         wakes.post(name: NSWorkspace.didWakeNotification, object: nil)
 
-        XCTAssertEqual(dialed, ["air", "box"])
+        XCTAssertEqual(dialed, ["air"])
     }
 
-    func test_aNetworkChange_dialsEachMachineThatIsDownAndNeedsNoPerson() {
+    func test_aNetworkChange_dialsEachUnreachableMachine() {
         networkUp?()
 
-        XCTAssertEqual(dialed, ["air", "box"])
+        XCTAssertEqual(dialed, ["air"])
     }
 
-    func test_aBackgroundRedial_neverDialsAMachineThatNeedsALoginOrAnUpdate() {
-        machines = machines.filter { $0.state == .needsLogin || $0.state == .needsUpdate }
+    func test_aBackgroundRedial_leavesAMachineThatIsDialingOrNeedsAPerson() {
+        machines = machines.filter { $0.state != .unreachable }
 
         wakes.post(name: NSWorkspace.didWakeNotification, object: nil)
         networkUp?()
@@ -66,15 +66,16 @@ final class MachineRedialTests: XCTestCase {
         XCTAssertEqual(dialed, ["mini"])
     }
 
-    func test_aMachineAlreadyDialing_isNotDialedAgainUntilThatDialEnds() {
-        networkUp?()
+    func test_aDialAskedForMidDial_runsOnceThatDialEnds() {
         wakes.post(name: NSWorkspace.didWakeNotification, object: nil)
+        networkUp?()
         redial.reconnect("air")
-        XCTAssertEqual(dialed, ["air", "box"])
+        XCTAssertEqual(dialed, ["air"])
 
         finish["air"]?()
-        redial.reconnect("air")
+        XCTAssertEqual(dialed, ["air", "air"])
 
-        XCTAssertEqual(dialed, ["air", "box", "air"])
+        finish["air"]?()
+        XCTAssertEqual(dialed, ["air", "air"])
     }
 }
