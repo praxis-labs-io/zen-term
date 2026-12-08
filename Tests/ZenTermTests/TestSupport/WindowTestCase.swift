@@ -50,6 +50,7 @@ class WindowTestCase: XCTestCase {
             HostConnectView.now = originalConnectNow
         }
         WorktreeStore.isRemovedOverrideForTesting = nil
+        MachineCommand.runOverrideForTesting = nil
         GitRepoStatus.resetForTesting()
         if let folder = RunOutput.folderOverrideForTesting { try? FileManager.default.removeItem(at: folder) }
         RunOutput.folderOverrideForTesting = nil

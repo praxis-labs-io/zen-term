@@ -15,6 +15,7 @@ final class FloatModeInteractionTests: WindowTestCase {
 
     override func setUpWithError() throws {
         try super.setUpWithError()
+        _ = FakeRunner.install()
         originalOverride = TerminalSurfaceFactory.makeOverride
         originalConfig = GeneralConfig.current
         TerminalSurfaceFactory.makeOverride = { [weak self] in

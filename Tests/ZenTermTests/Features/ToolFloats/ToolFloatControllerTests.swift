@@ -9,9 +9,11 @@ final class ToolFloatControllerTests: WindowTestCase {
     private var windows: [NSWindow] = []
     private var floatControllers: [ToolFloatController] = []
     private var root = FileManager.default.temporaryDirectory
+    private var runner: FakeRunner!
 
     override func setUpWithError() throws {
         try super.setUpWithError()
+        runner = FakeRunner.install()
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-floats-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -28,7 +30,7 @@ final class ToolFloatControllerTests: WindowTestCase {
     private func makeDir(_ name: String, git: Bool) throws -> URL {
         let dir = root.appendingPathComponent(name, isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        if git { try GitFixture.makeRepo(at: dir) }
+        if git { runner.repo(at: dir) }
         return dir
     }
 

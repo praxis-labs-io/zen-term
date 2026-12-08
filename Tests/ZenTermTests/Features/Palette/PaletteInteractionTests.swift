@@ -502,8 +502,8 @@ final class PaletteInteractionTests: WindowTestCase {
     func test_repoPicker_branchAppearsWhenTheBackgroundProbeLands() throws {
         let repo = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-picker-\(UUID().uuidString)", isDirectory: true)
-        try GitFixture.makeRepo(at: repo)
-        try GitFixture.run(["checkout", "-q", "-b", "feature/zen-450"], in: repo)
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        FakeRunner.install().repo(at: repo, branch: "feature/zen-450")
         defer { try? FileManager.default.removeItem(at: repo) }
 
         let overlay = makeRepoPicker(entries: [workspace("repo", path: repo)])
