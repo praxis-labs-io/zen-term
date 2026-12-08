@@ -1,7 +1,9 @@
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 @MainActor
 struct ConfigApplierMenuBarTests {
     @Test func aMenuBarChangeReachesTheMenuBar_andNoOtherChangeDoes() {

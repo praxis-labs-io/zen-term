@@ -10,6 +10,7 @@ import ZenTermTestSupport
 // A pane reattaching to a terminal the server no longer has: a restored pane starts fresh, an adoption ends.
 @MainActor
 @Suite(
+    .leakChecked,
     .serialized, .enabled(if: FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path)), .testServer
 )
 struct TerminalServerGoneReattachTests {

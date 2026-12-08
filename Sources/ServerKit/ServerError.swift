@@ -10,6 +10,9 @@ public enum ServerError: Error, Equatable, Sendable {
     case disconnected
     /// The connection was closed by its owner.
     case closed
+    /// The server gave no reply to `method` within `seconds`, so whether it took effect is unknown. A reply that comes
+    /// later is dropped.
+    case timedOut(method: String, seconds: TimeInterval)
     /// The request is over the protocol's 16 MiB frame limit.
     case oversized(bytes: Int)
     /// The server refused the call. `kind` is its stable error kind, such as `not_found` or `conflict`. `removed` marks a
@@ -34,6 +37,8 @@ extension ServerError: LocalizedError {
             "The connection to zen-server dropped."
         case .closed:
             "The connection to zen-server is closed."
+        case .timedOut(let method, let seconds):
+            "zen-server did not answer \(method) within \(Int(seconds)) seconds."
         case .oversized(let bytes):
             "The request is \(bytes) bytes, over zen-server's 16 MiB limit."
         case .refused(let kind, let message, _):

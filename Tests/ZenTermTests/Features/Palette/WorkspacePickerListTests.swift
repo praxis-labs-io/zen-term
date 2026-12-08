@@ -1,8 +1,10 @@
 import Foundation
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 @MainActor
 struct WorkspacePickerListTests {
     private let root = URL(fileURLWithPath: "/zenterm-picker-list", isDirectory: true)

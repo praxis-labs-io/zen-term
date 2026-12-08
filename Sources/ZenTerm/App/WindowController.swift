@@ -2096,11 +2096,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let (worktree, parent) = selection
         let closes = onClosedByRemovalAtPath?(worktree.path) ?? closedByRemoval(atPath: worktree.path)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let carried = parent.carry.compactMap { entry -> String? in
-                let url = worktree.path.appendingPathComponent(entry)
-                guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-                return PathDisplay.isDirectory(url) ? entry + "/" : entry
-            }
+            let carried = WorktreeCarry.carried(parent.carry, in: worktree.path, on: .thisMac)
             let state = WorktreeStore.state(worktree, on: .thisMac)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.modal?.overlay === picker, !self.worktreeRemovals.isRemoving(worktree.path)
@@ -3259,12 +3255,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func adoptScratch(_ address: String, forTab key: UUID) -> Bool {
         guard let id = allTabIDs.first(where: { controller($0)?.key == key }), let workspace = workspace(of: id)
         else { return false }
-        floats.adoptScratch(
+        return floats.adoptScratch(
             in: id, cwd: controller(id)?.sessionCWD,
             backingScale: window.backingScaleFactor,
             start: surfaceStart(
                 over: workspace.connection, labels: Self.scratchLabels(tab: key, in: workspace), reattaching: address))
-        return true
     }
 
     private func adopting(_ terminal: LayoutDocument.Terminal) -> LayoutDocument.Terminal {

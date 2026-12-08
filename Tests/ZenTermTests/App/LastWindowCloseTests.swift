@@ -1,7 +1,9 @@
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 struct LastWindowCloseTests {
     private final class Window {}
 

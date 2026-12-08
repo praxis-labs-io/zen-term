@@ -1,77 +1,134 @@
 import Foundation
 import TerminalKit
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 @MainActor
 struct LayoutSyncSlotTests {
     private final class Server {
-        var stored: UInt64 = 0
-        var conflicts = 0
+        var json: Data?
+        var version: UInt64 = 0
         var reads = 0
         var writes: [UInt64] = []
+        // Runs before each write lands, as another writer getting there first.
+        var otherWriter: (() throws -> Void)?
+
+        var document: LayoutDocument? { json.flatMap { try? LayoutDocument.decode($0) } }
+
+        func store(_ document: LayoutDocument) throws {
+            json = try document.encoded()
+            version += 1
+        }
 
         func slot() -> LayoutSyncSlot {
-            let conflict = DocumentConflict(name: LayoutDocument.name, machine: nil)
-            return LayoutSyncSlot(
-                readVersion: {
+            LayoutSyncSlot(
+                read: {
                     self.reads += 1
-                    return self.stored
+                    return StoredDocument(json: self.json, version: self.version)
                 },
-                write: { _, version in
+                write: { json, version in
                     self.writes.append(version)
-                    if self.conflicts > 0 {
-                        self.conflicts -= 1
-                        self.stored += 1
-                        throw conflict
+                    try self.otherWriter?()
+                    guard version == self.version else {
+                        throw DocumentConflict(name: LayoutDocument.name, machine: nil)
                     }
-                    guard version == self.stored else { throw conflict }
-                    self.stored += 1
-                    return self.stored
+                    self.json = json
+                    self.version += 1
+                    return self.version
                 })
         }
     }
 
-    private let json = Data("{}".utf8)
-
-    @Test func theFirstWriteReadsTheVersion_andLaterWritesUseTheOneItReturned() async throws {
-        let server = Server()
-        server.stored = 4
-        let slot = server.slot()
-
-        try await slot.save(json)
-        try await slot.save(json)
-
-        #expect(server.reads == 1)
-        #expect(server.writes == [4, 5])
-        #expect(slot.version == 6)
+    private static func workspace(_ folder: String) -> LayoutDocument.Workspace {
+        LayoutDocument.Workspace(
+            key: UUID(), folder: folder, configured: false, name: nil, pinnedName: nil, worktree: nil,
+            tabs: [
+                LayoutDocument.Tab(
+                    key: UUID(), name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: folder)),
+                    drawers: LayoutDocument.Drawers(), floats: [], recipe: nil)
+            ])
     }
 
-    @Test func aConflictRereadsTheVersion_andWritesOnceMore() async throws {
+    private let a = workspace("/a")
+    private let b = workspace("/b")
+    private let c = workspace("/c")
+
+    @Test func theFirstWriteReadsTheStoredCopy_andLaterWritesUseTheVersionItReturned() async throws {
+        let server = Server()
+        try server.store(LayoutDocument(workspaces: [a]))
+        let slot = server.slot()
+
+        try await slot.save(LayoutDocument(workspaces: [a]))
+        try await slot.save(LayoutDocument(workspaces: [a, b]))
+
+        #expect(server.reads == 1)
+        #expect(server.writes == [1, 2])
+        #expect(slot.version == 3)
+        #expect(server.document == LayoutDocument(workspaces: [a, b]))
+    }
+
+    @Test func aConflictRereads_andWritesThisMacsChangeMergedOntoTheOtherWriters() async throws {
         let server = Server()
         let slot = server.slot()
-        try await slot.save(json)
-        server.conflicts = 1
+        try await slot.save(LayoutDocument(workspaces: [a]))
+        let theirs = LayoutDocument(workspaces: [a, c])
+        server.otherWriter = {
+            server.otherWriter = nil
+            try server.store(theirs)
+        }
 
-        try await slot.save(json)
+        try await slot.save(LayoutDocument(workspaces: [b, a]))
 
         #expect(server.reads == 2)
         #expect(server.writes == [0, 1, 2])
+        #expect(server.document == LayoutDocument(workspaces: [b, a, c]))
+        #expect(slot.stored == server.document)
         #expect(slot.version == 3)
     }
 
-    @Test func aSecondConflictGivesUp_andTheNextWriteRereads() async throws {
+    @Test func aWriteAfterAMergeKeepsTheOtherWritersChange_whichThisMacDoesNotShow() async throws {
         let server = Server()
         let slot = server.slot()
-        server.conflicts = 2
+        try await slot.save(LayoutDocument(workspaces: [a]))
+        server.otherWriter = {
+            server.otherWriter = nil
+            try server.store(LayoutDocument(workspaces: [a, c]))
+        }
+        try await slot.save(LayoutDocument(workspaces: [a, b]))
 
-        await #expect(throws: DocumentConflict.self) { try await slot.save(json) }
-        #expect(server.writes == [0, 1])
+        try await slot.save(LayoutDocument(workspaces: [b]))
+
+        #expect(server.document == LayoutDocument(workspaces: [b, c]))
+    }
+
+    @Test func conflictsPastTheLastMergeGiveUp_andTheNextWriteRereads() async throws {
+        let server = Server()
+        let slot = server.slot()
+        server.otherWriter = { try server.store(LayoutDocument(workspaces: [self.c])) }
+
+        await #expect(throws: DocumentConflict.self) { try await slot.save(LayoutDocument(workspaces: [a])) }
+        #expect(server.writes.count == LayoutSyncSlot.mergeAttempts + 1)
+        #expect(server.reads == LayoutSyncSlot.mergeAttempts + 1)
         #expect(slot.version == nil)
 
-        try await slot.save(json)
-        #expect(server.reads == 3)
-        #expect(server.writes == [0, 1, 2])
+        server.otherWriter = nil
+        try await slot.save(LayoutDocument(workspaces: [a]))
+        #expect(server.reads == LayoutSyncSlot.mergeAttempts + 2)
+        #expect(server.document == LayoutDocument(workspaces: [a, c]))
+    }
+
+    @Test func aRereadThatFindsANewerSchemaNeverWrites() async throws {
+        let server = Server()
+        server.json = Data(#"{"schema":\#(LayoutDocument.currentSchema + 1),"workspaces":[]}"#.utf8)
+        server.version = 4
+        let slot = server.slot()
+
+        await #expect(throws: LayoutSyncSlot.Refusal.newerSchema(LayoutDocument.currentSchema + 1)) {
+            try await slot.save(LayoutDocument(workspaces: [a]))
+        }
+        #expect(server.writes.isEmpty)
     }
 }

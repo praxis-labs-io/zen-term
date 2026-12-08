@@ -56,7 +56,7 @@ incremental build does not print again. Both also fail a test that runs past the
 | `bin/lint --fix` | applies the formatter and linter fixes, then tells you to re-run |
 | `bin/lint --prune <rule>` | drops the entries you fixed from that rule's baseline |
 | `bin/lint --move <old> <new>` | keeps a moved file's or folder's baseline entries |
-| `bin/test-lint` | tests `bin/lint`'s baseline handling, its real-time wait rule and its count of tests that start a live process. `bin/check` and CI run it |
+| `bin/test-lint` | tests `bin/lint`'s baseline handling, its real-time wait rule, its leak check rule and its count of tests that start a live process. `bin/check` and CI run it |
 | `bin/live-tests` | prints, per file, the tests that start a zen-server, a live ghostty surface or another process. The count reads the code, so it misses a process the app starts on its own, such as git. `--run` runs the tests and records what each one starts, those included |
 | `bin/check-warnings` | fails on any compiler warning, and names its file and line. Run it after `swift build --build-tests` |
 | `bin/test-check-warnings` | tests `bin/check-warnings`. `bin/check` and CI run it |
@@ -157,6 +157,10 @@ macOS never sends. Match modifiers against `[.command, .shift, .option,
 **Prove a new test can fail.** Reinstate the bug and watch it go red. A test
 written against working code can assert the wrong thing and pass for the wrong
 reason.
+
+**Every Swift Testing suite is declared `@Suite(.leakChecked)`.** The trait fails a
+test that leaves a surface or a child process behind, and `bin/lint` fails a suite
+without it.
 
 **Layout, placement, motion, color, hover state and tooltips are not a test's
 job.** They go in the manual check list a pull request carries. One exception is a

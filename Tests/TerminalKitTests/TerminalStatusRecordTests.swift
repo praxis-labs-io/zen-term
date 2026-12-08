@@ -1,8 +1,10 @@
 import ServerKit
 import Testing
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
+@Suite(.leakChecked)
 struct TerminalStatusRecordTests {
     private func state(_ word: String, kind: String? = nil) -> TerminalProgramStatus.State? {
         TerminalStatusRecord(ServerProgramStatus(report: .init(state: word, kind: kind), turn: 0)).status?.state
