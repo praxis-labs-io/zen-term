@@ -5,6 +5,7 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 @MainActor
 struct MachineFormOverlayTests {
     private final class Fake {

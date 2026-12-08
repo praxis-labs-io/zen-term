@@ -1,9 +1,11 @@
 import Foundation
 import Testing
+import ZenTermTestSupport
 
 @testable import ServerKit
 @testable import TerminalKit
 
+@Suite(.leakChecked)
 struct MachineChangeTests {
     @Test func eachChange_runsItsMachineVerb_onTheNamedMachine_withJSON() {
         let askpass = URL(fileURLWithPath: "/Applications/ZenTerm.app/Contents/MacOS/zen")
