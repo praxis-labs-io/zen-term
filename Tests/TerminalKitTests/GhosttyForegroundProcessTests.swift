@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -28,12 +29,12 @@ final class GhosttyForegroundProcessTests: XCTestCase {
         try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed")
 
         var program: pid_t?
-        let deadline = Date().addingTimeInterval(10)
-        while Date() < deadline, program == nil {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-            program = (try? String(contentsOf: pidFile, encoding: .utf8))
-                .flatMap { pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        }
+        waitUntil(
+            {
+                program = (try? String(contentsOf: pidFile, encoding: .utf8))
+                    .flatMap { pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                return program != nil
+            }(), "the program to start", timeout: 10)
         let pid = try XCTUnwrap(program, "the program never started")
 
         XCTAssertEqual(surface.foregroundProcessGroupID, getpgid(pid))

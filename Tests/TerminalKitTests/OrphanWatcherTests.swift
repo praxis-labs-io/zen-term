@@ -97,6 +97,12 @@ final class OrphanWatcherTests: XCTestCase {
         XCTAssertTrue(isAlive(session.child), "child never started")
         ShellSessionLedger.shared.record([session.leader])
 
+        let polled = expectation(description: "the quit drain waits on the leader")
+        polled.expectedFulfillmentCount = 5
+        polled.assertForOverFulfill = false
+        let original = ShellSessionReaper.shared.didPollForQuit
+        ShellSessionReaper.shared.didPollForQuit = { polled.fulfill() }
+        defer { ShellSessionReaper.shared.didPollForQuit = original }
         var completed = false
         let drained = expectation(description: "quit drain finished")
         ShellSessionReaper.shared.drainForQuit(timeout: 5.0) {
@@ -104,7 +110,8 @@ final class OrphanWatcherTests: XCTestCase {
             drained.fulfill()
         }
 
-        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        wait(for: [polled], timeout: 5.0)
+        drainMainQueue()
         XCTAssertFalse(
             completed, "quit drain finished while a recorded session's leader was still alive")
 

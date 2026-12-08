@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -30,13 +31,16 @@ final class GhosttySurfaceChurnTests: XCTestCase {
                 XCTFail("ghostty_surface_new failed at iteration \(iteration) — teardown is leaking")
                 return
             }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+            drainMainQueue()
             surface.view.removeFromSuperview()
             surface.terminate()
             if surface.surfacePtr != nil { XCTFail("terminate() left surfacePtr live") }
         }
 
-        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        let swept = expectation(description: "every session swept")
+        ShellSessionReaper.shared.drain(timeout: 30) { swept.fulfill() }
+        wait(for: [swept], timeout: 60)
+        drainMainQueue()
         let footprintAfter = Self.physFootprint()
         let deltaMB = Double(footprintAfter - footprintBefore) / 1_048_576
         print("churn: \(iterations) surfaces, footprint delta \(String(format: "%.1f", deltaMB)) MB")

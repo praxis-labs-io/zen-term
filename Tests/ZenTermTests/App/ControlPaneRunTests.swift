@@ -444,7 +444,7 @@ final class ControlPaneRunTests: WindowTestCase {
         XCTAssertEqual(try listed(result.pane, in: c).firstTask, .delivered)
 
         report(.idle, from: helper)
-        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        drainMainQueue()
         XCTAssertEqual(helper.inputs.count, 2, "a later report sent the task again")
     }
 
@@ -1176,7 +1176,7 @@ final class ControlPaneRunTests: WindowTestCase {
         let family = try family(in: c, outliving: true)
 
         _ = try answer(.paneClose, ControlArgs(pane: .token(family.parent)))
-        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        drainMainQueue()
 
         XCTAssertTrue(isOpen(family.child, in: c))
         XCTAssertTrue(isOpen(family.grandchild, in: c))
@@ -1192,7 +1192,7 @@ final class ControlPaneRunTests: WindowTestCase {
         let quitting = try surface(helper)
 
         quitting.delegate?.surface(quitting, commandDidFinish: TerminalCommandResult(exitCode: 0, duration: 1))
-        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        drainMainQueue()
 
         XCTAssertTrue(isOpen(helper, in: c))
         XCTAssertTrue(isOpen(child, in: c))

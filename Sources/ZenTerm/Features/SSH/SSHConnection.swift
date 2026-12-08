@@ -366,11 +366,13 @@ extension SSHConnection.Watchers {
         return nil
     }
 
-    nonisolated static func terminate(master pid: pid_t, at controlPath: URL) {
+    nonisolated static func terminate(
+        master pid: pid_t, at controlPath: URL, signal: (pid_t, Int32) -> Void = { _ = kill($0, $1) }
+    ) {
         guard isMaster(pid, at: controlPath) else {
             return Log.info("ssh: pid \(pid) is no longer this master, so it is left running", category: .workspace)
         }
-        kill(pid, SIGTERM)
+        signal(pid, SIGTERM)
         Log.info("ssh connection ended (master pid \(pid))", category: .workspace)
     }
 

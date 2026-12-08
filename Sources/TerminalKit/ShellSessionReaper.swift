@@ -25,6 +25,12 @@ public final class ShellSessionReaper {
     private let coalesceLock = NSLock()
     private var sweepScheduled = false
 
+    // Tests replace these to end a drain's timeout and to see the quit wait poll, without waiting either out.
+    var expireDrain: (TimeInterval, @escaping () -> Void) -> Void = { timeout, expire in
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { expire() }
+    }
+    var didPollForQuit: () -> Void = {}
+
     private init() {}
 
     /// Sweeps `session` off the main thread. Safe for a session that is already gone.
@@ -93,17 +99,19 @@ public final class ShellSessionReaper {
             completion()
         }
         pending.notify(queue: .main) { fire() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { fire() }
+        expireDrain(timeout) { fire() }
     }
 
     /// Waits until every recorded shell has exited and been swept, up to `timeout`. `completion` runs
     /// once, on main. Call only after every surface is torn down.
     public func drainForQuit(timeout: TimeInterval, completion: @escaping () -> Void) {
         let waitDeadline = Date().addingTimeInterval(max(0, timeout - Self.sweepReserve))
+        let didPoll = didPollForQuit
         pending.enter()
         DispatchQueue.global(qos: .userInitiated).async {
             defer { self.pending.leave() }
             while !ShellSessionLedger.shared.isEmpty, Date() < waitDeadline {
+                didPoll()
                 Thread.sleep(forTimeInterval: Self.quitPoll)
             }
             let stragglers = ShellSessionLedger.shared.takeAll()

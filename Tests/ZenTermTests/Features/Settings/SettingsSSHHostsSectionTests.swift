@@ -207,7 +207,7 @@ final class SettingsSSHHostsSectionTests: WindowTestCase {
         let row = try XCTUnwrap(rows(in: detail).first)
 
         center.setReachable(true, host: SSHHostID(alias: "devbox"))
-        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        drainMainQueue()
 
         XCTAssertIdentical(rows(in: detail).first, row)
     }

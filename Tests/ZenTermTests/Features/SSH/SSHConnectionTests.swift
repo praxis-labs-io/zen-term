@@ -298,10 +298,10 @@ final class SSHConnectionTests: XCTestCase {
         return process
     }
 
-    private func waitForExit(_ process: Process, within timeout: TimeInterval) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while process.isRunning, Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
-        return !process.isRunning
+    private func signals(ending process: Process) -> [Int32] {
+        var sent: [Int32] = []
+        SSHConnection.Watchers.terminate(master: process.processIdentifier, at: livePath) { sent.append($1) }
+        return sent
     }
 
     private let livePath = URL(fileURLWithPath: "/tmp/zt-live/4242-abcdef01")
@@ -321,7 +321,7 @@ final class SSHConnectionTests: XCTestCase {
 
         SSHConnection.Watchers.live.endMaster(ssh.processIdentifier, livePath)
 
-        XCTAssertTrue(waitForExit(ssh, within: 2))
+        waitUntil(!ssh.isRunning, "the ssh to exit")
         XCTAssertEqual(ssh.isRunning ? nil : ssh.terminationReason, .uncaughtSignal)
     }
 
@@ -329,18 +329,14 @@ final class SSHConnectionTests: XCTestCase {
         let ssh = try sshNaming(URL(fileURLWithPath: "/tmp/zt-live/9999-abcdef01"))
         defer { ssh.terminate() }
 
-        SSHConnection.Watchers.live.endMaster(ssh.processIdentifier, livePath)
-
-        XCTAssertFalse(waitForExit(ssh, within: 0.3), "a pid recycled by the user's own ssh must never be signalled")
+        XCTAssertEqual(signals(ending: ssh), [], "a pid recycled by the user's own ssh must never be signalled")
     }
 
     func test_theLiveEnd_leavesAProcessThatIsNotSSHRunning() throws {
         let sleeper = try spawn("/bin/sh", ["-c", "sleep 30", livePath.path])
         defer { sleeper.terminate() }
 
-        SSHConnection.Watchers.live.endMaster(sleeper.processIdentifier, livePath)
-
-        XCTAssertFalse(waitForExit(sleeper, within: 0.3), "a recycled pid must never be signalled")
+        XCTAssertEqual(signals(ending: sleeper), [], "a recycled pid must never be signalled")
     }
 
     func test_aMasterAlreadyAnswering_connectsTheLoginWithoutWaitingForTheSocket() {
@@ -386,7 +382,9 @@ final class SSHConnectionTests: XCTestCase {
         let path = folder.appendingPathComponent("1-ab")
         FileManager.default.createFile(atPath: path.path, contents: nil)
         var resolves = 0
+        var rechecks: [TimeInterval] = []
         var watchers = SSHConnection.Watchers.live
+        watchers.after = { delay, _ in rechecks.append(delay) }
         watchers.resolveMaster = { _, _, found in
             resolves += 1
             found(nil)
@@ -396,10 +394,11 @@ final class SSHConnectionTests: XCTestCase {
         let (login, loginID) = surface(1)
 
         live.start(login, id: loginID, env: [:])
-        let deadline = Date().addingTimeInterval(0.5)
-        while Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
+        waitUntil(!rechecks.isEmpty, "the recheck to be put off")
+        drainMainQueue()
 
-        XCTAssertLessThanOrEqual(resolves, 3, "a socket no master answers on must not spin ssh -O check")
+        XCTAssertEqual(rechecks, [SSHConnection.recheckDelay])
+        XCTAssertEqual(resolves, 2, "one check before the login and one when the socket appears, then it waits")
     }
 
     func test_aSocketNoMasterEverAnswersOn_failsLikeALogin_afterAFewChecks() {

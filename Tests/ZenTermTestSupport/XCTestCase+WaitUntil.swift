@@ -8,6 +8,7 @@ extension XCTestCase {
         let deadline = Date().addingTimeInterval(timeout)
         var holds = condition()
         while !holds, Date() < deadline {
+            // swiftlint:disable:next real_time_wait_in_tests - the run-loop poll every synchronous event wait shares
             RunLoop.current.run(mode: mode, before: Date().addingTimeInterval(0.01))
             holds = condition()
         }

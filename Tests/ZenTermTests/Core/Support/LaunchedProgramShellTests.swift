@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 @testable import ZenTerm
@@ -57,30 +58,29 @@ final class LaunchedProgramShellTests: XCTestCase {
         return (surface, recorder)
     }
 
-    private func run(until done: () -> Bool, timeout: TimeInterval = 30) {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline, !done() {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        }
-    }
-
     private func events(running command: String, in shell: String, env: [String: String] = [:]) throws -> [String] {
         let recorder = try launch(command, in: shell, env: env).recorder
-        run { recorder.events.contains("exited") && recorder.events.contains(where: finished) }
+        waitUntil(
+            recorder.events.contains("exited") && recorder.events.contains(where: finished), "the exit and its code",
+            timeout: 30)
         return recorder.events
     }
 
     private func events(keeping command: String, in shell: String) throws -> [String] {
         let (surface, recorder) = try launch(command, in: shell, exitClosesPane: false)
-        run { recorder.events.contains(where: finished) || recorder.events.contains("exited") }
-        run { recorder.events.contains("exited") || atShell(surface) }
+        waitUntil(
+            recorder.events.contains(where: finished) || recorder.events.contains("exited"), "the program to end",
+            timeout: 30)
+        waitUntil(recorder.events.contains("exited") || atShell(surface), "the shell", timeout: 30)
         return recorder.events
     }
 
     // The shell is still the foreground group between the done mark and its own exit, so wait for the exit itself.
     private func events(keepingUntilItsShellExits command: String, in shell: String) throws -> [String] {
         let (_, recorder) = try launch(command, in: shell, exitClosesPane: false)
-        run { recorder.events.contains(where: finished) && recorder.events.contains("exited") }
+        waitUntil(
+            recorder.events.contains(where: finished) && recorder.events.contains("exited"), "the shell's exit",
+            timeout: 30)
         return recorder.events
     }
 
@@ -92,11 +92,11 @@ final class LaunchedProgramShellTests: XCTestCase {
 
     private func foregroundProgram(of surface: GhosttySurface, becoming expected: String) -> String? {
         var program: String?
-        run(
-            until: {
+        waitUntil(
+            {
                 program = surface.foregroundProcessGroupID.flatMap(ProcessArguments.programName(of:))
                 return program == expected
-            }, timeout: 15)
+            }(), "\(expected) in the foreground", timeout: 15)
         return program
     }
 
@@ -139,7 +139,11 @@ final class LaunchedProgramShellTests: XCTestCase {
         process.standardError = FileHandle.nullDevice
         process.standardInput = FileHandle.nullDevice
         try process.run()
-        DispatchQueue.global().asyncAfter(deadline: .now() + 20) { if process.isRunning { process.terminate() } }
+        let ended = DispatchSemaphore(value: 0)
+        defer { ended.signal() }
+        DispatchQueue.global().async {
+            if ended.wait(timeout: .now() + 20) == .timedOut, process.isRunning { process.terminate() }
+        }
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         return String(decoding: data, as: UTF8.self).components(separatedBy: "\u{1b}]133;D;").dropFirst()
@@ -171,7 +175,7 @@ final class LaunchedProgramShellTests: XCTestCase {
             XCTAssertEqual(
                 try events(running: "exit 3", in: shell, env: ["ENV": rc.path]).sorted(), ["exited", "finished 3"],
                 shell)
-            run { FileManager.default.fileExists(atPath: marker.path) }
+            waitUntil(FileManager.default.fileExists(atPath: marker.path), "the marker", timeout: 30)
             XCTAssertEqual(try? String(contentsOf: marker, encoding: .utf8), "it's 3\n", shell)
         }
     }
@@ -217,7 +221,8 @@ final class LaunchedProgramShellTests: XCTestCase {
         let command = "true " + String(repeating: "x", count: 300)
         let expected = "true " + String(repeating: "x", count: 247) + "\u{2026}"
         let recorder = try launch(command, in: "/bin/zsh").recorder
-        run { recorder.titles.contains(expected) || recorder.events.contains("exited") }
+        waitUntil(
+            recorder.titles.contains(expected) || recorder.events.contains("exited"), "the title", timeout: 30)
         XCTAssertTrue(recorder.titles.contains(expected), "\(recorder.titles)")
     }
 
@@ -233,8 +238,8 @@ final class LaunchedProgramShellTests: XCTestCase {
             let group = try XCTUnwrap(surface.foregroundProcessGroupID)
             guard group != getpgrp() else { return XCTFail("a signal to the test's own group would end the test run") }
             XCTAssertTrue(ControlResponder.interrupt(group: group))
-            run { recorder.events.sorted() == ended }
-            run(until: { recorder.events.contains("exited") || atShell(surface) }, timeout: 5)
+            waitUntil(recorder.events.sorted() == ended, "the interrupted program's events", timeout: 30)
+            waitUntil(recorder.events.contains("exited") || atShell(surface), "the shell", timeout: 5)
             XCTAssertEqual(recorder.events.sorted(), ended, label)
         }
     }

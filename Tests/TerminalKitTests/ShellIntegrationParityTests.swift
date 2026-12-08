@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -64,10 +65,7 @@ final class ShellIntegrationParityTests: XCTestCase {
             surface.terminate()
         }
         try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed")
-        let deadline = Date().addingTimeInterval(20)
-        while Date() < deadline, !FileManager.default.fileExists(atPath: out + ".env") {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        }
+        waitUntil(FileManager.default.fileExists(atPath: out + ".env"), "\(shell) to start", timeout: 20)
         let argv = try XCTUnwrap(FileManager.default.contents(atPath: out + ".argv"), "\(shell) never started")
         let env = try XCTUnwrap(FileManager.default.contents(atPath: out + ".env"))
         let pairs = Self.fields(env).compactMap { entry -> (String, String)? in

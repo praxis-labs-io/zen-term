@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -48,14 +49,15 @@ final class DetachedSurfaceSizeTests: XCTestCase {
     }
 
     private func size(at output: URL) -> String? {
-        let deadline = Date().addingTimeInterval(10)
-        while Date() < deadline {
-            if let text = try? String(contentsOf: output, encoding: .utf8), text.hasSuffix("\n") {
-                return text.trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
-        }
-        return nil
+        var size: String?
+        waitUntil(
+            {
+                if let text = try? String(contentsOf: output, encoding: .utf8), text.hasSuffix("\n") {
+                    size = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+                return size != nil
+            }(), "the shell to report its size", timeout: 10)
+        return size
     }
 
     func test_aDetachedSurfaceLaidOutAfterStartReportsTheGridItWillMountAt() throws {

@@ -102,6 +102,9 @@ func banned() async throws {
     Thread.sleep(forTimeInterval: 1)
     usleep(1)
     sleep(1)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1) {}
+    RunLoop.current.run(until: Date())
+    RunLoop.current.run(mode: .default, before: Date())
 }
 func allowed() {
     manualClock.sleep(for: 60 * 60)
@@ -109,7 +112,7 @@ func allowed() {
 }
 SWIFT
 flagged_lines() { { bin/lint "$waits" 2>&1 || true; } | sed -nE 's/^.*Waits\.swift:([0-9]+):.*\(real_time_wait_in_tests\)$/\1/p' | tr '\n' ' '; }
-check "every real-time wait fails, and a fake clock or a shell sleep does not" test "$(flagged_lines)" == "2 3 4 5 6 7 8 9 10 11 12 "
+check "every real-time wait fails, and a fake clock or a shell sleep does not" test "$(flagged_lines)" == "2 3 4 5 6 7 8 9 10 11 12 13 14 15 "
 
 echo "▸ bin/check-live-tests"
 live="$ROOT/.build/live-test"

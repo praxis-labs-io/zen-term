@@ -288,7 +288,7 @@ final class WindowController: NSObject, KeyTarget {
 
     let scrollMode = ScrollModeController()
 
-    lazy var search = SearchController(scrollMode: scrollMode)
+    lazy var search = SearchController(scrollMode: scrollMode, clock: Self.clock)
 
     // A palette pick reaches `handle` directly, past `AppDelegate.route`, so app-global chords come back through here.
     var onAppGlobalCommand: ((KeyInterceptor.ReservedChord) -> Void)?

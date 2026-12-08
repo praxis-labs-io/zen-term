@@ -2,6 +2,7 @@ import AppKit
 import ControlProtocol
 import TerminalKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
@@ -43,13 +44,12 @@ final class PaneKeyPressTests: WindowTestCase {
     }
 
     private func screen(of surface: TerminalSurface, until done: ([String]) -> Bool) -> [String] {
-        let deadline = Date().addingTimeInterval(10)
         var lines: [String] = []
-        while Date() < deadline {
-            lines = surface.text(lastLines: 10_000)?.components(separatedBy: "\n") ?? []
-            if done(lines) { return lines }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        }
+        waitUntil(
+            {
+                lines = surface.text(lastLines: 10_000)?.components(separatedBy: "\n") ?? []
+                return done(lines)
+            }(), "the screen's text", timeout: 10)
         return lines
     }
 

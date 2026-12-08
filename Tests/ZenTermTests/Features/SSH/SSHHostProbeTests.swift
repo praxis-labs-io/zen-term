@@ -114,6 +114,14 @@ final class SSHHostProbeTests: XCTestCase {
 
     private func status(_ host: String) -> SSHHostStatus { center.status(of: SSHHostID(alias: host)) }
 
+    // A round hops off-main twice, for the config's dates and then for each host, and back after each.
+    private func landRounds() {
+        for _ in 0..<2 {
+            XCTAssertTrue(SSHHostProbe.waitUntilIdleForTesting(), "the probe's off-main work must finish")
+            drainMainQueue()
+        }
+    }
+
     func test_addedHosts_areProbedAndTheirAnswersLand() {
         answers.queue([.offline], for: "down")
         answers.queue([.proxied], for: "inner")
@@ -157,7 +165,7 @@ final class SSHHostProbeTests: XCTestCase {
         clock.advance(by: SSHHostProbe.networkSettle)
 
         waitUntil(answers.askCount("devbox") >= 2, "the host to be asked again")
-        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        landRounds()
         XCTAssertEqual(status("devbox"), .online)
         XCTAssertFalse(seen.contains(.offline), "the stale Offline never showed")
     }
@@ -166,7 +174,7 @@ final class SSHHostProbeTests: XCTestCase {
         answers.queue([.proxied], for: "inner")
         probe.setHosts(["devbox", "inner"])
         waitUntil(answers.askCount("devbox") == 1 && answers.askCount("inner") == 1, "the first round")
-        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        landRounds()
 
         probe.networkChanged(isUp: false)
 
@@ -181,7 +189,7 @@ final class SSHHostProbeTests: XCTestCase {
 
         probe.probeAll()
 
-        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        landRounds()
         XCTAssertEqual(answers.askCount("devbox"), 1)
     }
 
@@ -262,7 +270,7 @@ final class SSHHostProbeTests: XCTestCase {
         probe.setHosts(["ghost"])
         waitUntil(attempts.value == 1, "the first attempt")
 
-        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        landRounds()
 
         XCTAssertEqual(attempts.value, 1)
     }
@@ -270,7 +278,7 @@ final class SSHHostProbeTests: XCTestCase {
     func test_aNetworkChange_resolvesAgain() {
         probe.setHosts(["devbox"])
         waitUntil(answers.askCount("devbox") == 1, "the first round")
-        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        landRounds()
 
         probe.networkChanged(isUp: true)
         clock.advance(by: SSHHostProbe.networkSettle)
@@ -282,7 +290,7 @@ final class SSHHostProbeTests: XCTestCase {
     func test_aHostsChange_keepsTheResolutionOfHostsStillListed() {
         probe.setHosts(["devbox"])
         waitUntil(answers.askCount("devbox") == 1, "the first round")
-        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        landRounds()
 
         probe.setHosts(["devbox", "other"])
         probe.probeAll()
@@ -323,7 +331,7 @@ final class SSHHostProbeTests: XCTestCase {
     func test_theSameHostsAgain_keepTheirResolution() {
         probe.setHosts(["devbox"])
         waitUntil(answers.askCount("devbox") == 1, "the first round")
-        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        landRounds()
 
         probe.setHosts(["devbox"])
         probe.probeAll()
