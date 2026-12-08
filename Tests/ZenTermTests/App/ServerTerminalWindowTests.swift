@@ -175,6 +175,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         delegate.quitTeardownForTesting { done.fulfill() }
         await fulfillment(of: [done], timeout: 10)
         let swept = expectation(description: "the session sweeps finished")
+        ShellSessionReaper.shared.reapOrphans()
         ShellSessionReaper.shared.drain(timeout: 10) { swept.fulfill() }
         await fulfillment(of: [swept], timeout: 10)
 
