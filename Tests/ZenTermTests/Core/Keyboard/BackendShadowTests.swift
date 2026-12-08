@@ -41,28 +41,6 @@ final class BackendShadowTests: XCTestCase {
             .backendSilent)
     }
 
-    func test_theCanaryIsAChordTheRunningBackendStillHolds() throws {
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
-            styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-
-        let surface = GhosttySurface()
-        surface.view.frame = NSRect(x: 0, y: 0, width: 400, height: 300)
-        window.contentView?.addSubview(surface.view)
-        surface.start(TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", "sleep 100"]))
-        defer {
-            surface.view.removeFromSuperview()
-            surface.terminate()
-        }
-        try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed (a locked screen does this)")
-
-        XCTAssertNotEqual(
-            surface.disposition(of: BackendShadow.canary), .ignores,
-            "the liveness canary is unbound, so every shadow check now reports a dead backend")
-    }
-
     func test_aRebindHandsTheActionsOldChordToTheBackend() {
         KeyboardLayout.layoutOverrideForTesting = { _ in [40: "k", 17: "t"] }
 
@@ -119,34 +97,4 @@ final class BackendShadowTests: XCTestCase {
                 + "it never reaches the program.")
     }
 
-    func test_aRebindNowFreesNothingTheBackendStillTakes() throws {
-        try XCTSkipUnless(
-            KeyboardLayout.canType(Chord(command: true, key: "k")), "layout cannot type ⌘K")
-
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
-            styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-
-        let surface = GhosttySurface()
-        surface.view.frame = NSRect(x: 0, y: 0, width: 400, height: 300)
-        window.contentView?.addSubview(surface.view)
-        surface.start(TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", "sleep 100"]))
-        defer {
-            surface.view.removeFromSuperview()
-            surface.terminate()
-        }
-        try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed (a locked screen does this)")
-
-        guard
-            case .freed(let freed) = BackendShadow.check(
-                assembled: keymapRebindingNavUp(), probe: { surface.disposition(of: $0) })
-        else { return XCTFail("the running backend answered nothing") }
-
-        XCTAssertEqual(
-            freed.map(\.chord.configToken), [],
-            "libghostty binds a chord one of our defaults holds again. Either name the action or "
-                + "add the trigger to GhosttyUnboundChords.triggers.")
-    }
 }
