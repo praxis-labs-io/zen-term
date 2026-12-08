@@ -543,11 +543,12 @@ final class SidebarController {
     // The cache is shared with other windows, the picker and Settings, so change is judged against these rows.
     private func landBranchProbe(_ folder: URL) {
         branchProbesInFlight.remove(folder)
-        if entries.map(Self.rowItem) != renderedRows { renderRows() }
+        let rows = entries.map { Self.rowItem($0) }
+        if rows != renderedRows { renderRows() }
     }
 
     private func renderRows() {
-        renderedRows = entries.map(Self.rowItem)
+        renderedRows = entries.map { Self.rowItem($0) }
         view.render(renderedRows)
         lead.setItems(rows: renderedRows, hosts: hosts)
         renderLead()
@@ -575,11 +576,13 @@ final class SidebarController {
         leadWidth?.constant = lead.contentWidth
     }
 
-    static func rowItem(_ entry: Entry) -> SidebarRowItem {
+    static func rowItem(
+        _ entry: Entry, isRepo: (URL) -> Bool = { GitRepoStatus.known($0, on: .thisMac) == true }
+    ) -> SidebarRowItem {
         let branch = entry.folder.flatMap { GitRepoStatus.branch($0, on: .thisMac) }
         switch entry.kind {
         case .workspace:
-            let isRepo = entry.folder.flatMap { GitRepoStatus.known($0, on: .thisMac) } == true
+            let isRepo = entry.folder.map(isRepo) == true
             return SidebarRowItem(
                 id: entry.row, variant: .leading(.workspace), name: entry.name, detail: branch, number: entry.number,
                 isActive: entry.isActive, makesWorktrees: entry.isConfigured && isRepo)

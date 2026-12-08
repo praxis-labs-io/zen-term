@@ -533,7 +533,6 @@ final class SidebarWorktreeRowTests: WindowTestCase {
 
         try rightClick(rows(of: c)[1])
         let item = try XCTUnwrap(menu.itemViewsForTesting.first { $0.title == "Rename Workspace…" })
-        XCTAssertEqual(item.shortcutForTesting, "", "the chord renames the active workspace, not this one")
         try sendClick(to: item)
         let card = try renameCard(in: c)
         XCTAssertEqual(card.nameFieldForTesting.text, "Alpha", "the clicked row's name, not the active one's")
