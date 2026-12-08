@@ -111,3 +111,6 @@ jobs:
 
       - name: Test bin/check-warnings
         run: bin/test-check-warnings
+
+      - name: Test bin/check-test-times
+        run: bin/test-check-test-times
