@@ -73,18 +73,7 @@ final class LayoutRestoreTests: WindowTestCase {
 
     private func restore(_ data: Data?, in d: AppDelegate, budget: TimeInterval = 10) async {
         d.restoreLayoutForTesting(load: { data }, budget: budget)
-        await eventually("the launch windows") { !d.windowsForTesting.isEmpty }
-    }
-
-    private func eventually(
-        _ what: String, timeout: TimeInterval = 5, file: StaticString = #filePath, line: UInt = #line,
-        _ condition: () -> Bool
-    ) async {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition() {
-            guard Date() < deadline else { return XCTFail("timed out waiting for \(what)", file: file, line: line) }
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
+        await waitUntil("the launch windows", timeout: .seconds(5)) { !d.windowsForTesting.isEmpty }
     }
 
     // A pane with no running terminal takes a fresh token, so the comparison leaves tokens out.
@@ -191,7 +180,7 @@ final class LayoutRestoreTests: WindowTestCase {
         let d = makeDelegate()
 
         d.restoreLayoutForTesting(load: { data }, live: { live }, budget: 10)
-        await eventually("the launch windows") { !d.windowsForTesting.isEmpty }
+        await waitUntil("the launch windows", timeout: .seconds(5)) { !d.windowsForTesting.isEmpty }
 
         let c = try XCTUnwrap(d.windowsForTesting.first)
         let records = c.layout(address: { _ in nil }).flatMap(\.tabs).flatMap(\.terminals).map(\.record)
@@ -230,10 +219,14 @@ final class LayoutRestoreTests: WindowTestCase {
         let d = makeDelegate()
         d.terminalServer = unstartedServer()
 
+        var loads = 0
+
         d.restoreLayoutForTesting(
-            load: { throw CocoaError(.fileReadNoPermission) }, budget: 10, retryDelays: [0.05])
-        await eventually("the fresh window") { !d.windowsForTesting.isEmpty }
-        try await Task.sleep(nanoseconds: 300_000_000)
+            load: {
+                loads += 1
+                throw CocoaError(.fileReadNoPermission)
+            }, budget: 10, retryDelays: [0.05])
+        await waitUntil("three failed loads", timeout: .seconds(5)) { loads >= 3 }
 
         XCTAssertEqual(d.windowsForTesting.count, 1)
         XCTAssertFalse(d.isRecordingLayoutForTesting, "a layout it never read could be overwritten")
@@ -256,16 +249,16 @@ final class LayoutRestoreTests: WindowTestCase {
                 for await _ in answered { break }
                 return data
             }, budget: 10, retryDelays: [0.05], then: { revealed += 1 })
-        await eventually("the fresh window") { d.windowsForTesting.count == 1 }
+        await waitUntil("the fresh window", timeout: .seconds(5)) { d.windowsForTesting.count == 1 }
         let fresh = try XCTUnwrap(d.windowsForTesting.first)
         XCTAssertEqual(revealed, 1, "a menu bar choice skipped the fresh window a failed load opened")
         answer.yield()
 
-        await eventually("the restored window alone") {
+        await waitUntil("the restored window alone", timeout: .seconds(5)) {
             d.windowsForTesting.count == 1 && d.windowsForTesting.first !== fresh
         }
         XCTAssertEqual(d.windowsForTesting.map(captured), [[notes]])
-        await eventually("the recorder") { d.isRecordingLayoutForTesting }
+        await waitUntil("the recorder", timeout: .seconds(5)) { d.isRecordingLayoutForTesting }
         XCTAssertEqual(revealed, 1, "the restore that answered later ran the menu bar choice again")
     }
 
@@ -309,13 +302,15 @@ final class LayoutRestoreTests: WindowTestCase {
                 for await _ in answered { break }
                 return data
             }, live: { [] }, budget: 0.05)
-        await eventually("the fresh window") { d.windowsForTesting.count == 1 }
+        await waitUntil("the fresh window", timeout: .seconds(5)) { d.windowsForTesting.count == 1 }
         let fresh = try XCTUnwrap(d.windowsForTesting.first)
         XCTAssertNotEqual(captured(fresh), [notes], "the fresh window waited for the layout")
         try touch(fresh)
         answer.yield()
 
-        await eventually("the late layout's window") { d.windowsForTesting.contains { self.captured($0) == [notes] } }
+        await waitUntil("the late layout's window", timeout: .seconds(5)) {
+            d.windowsForTesting.contains { self.captured($0) == [notes] }
+        }
         return (d, fresh, notes)
     }
 
@@ -356,7 +351,7 @@ final class LayoutRestoreTests: WindowTestCase {
 
         await restore(try Doc(workspaces: [workspace(docs, tabs: [tab(leaf(docs))])]).encoded(), in: d)
 
-        await eventually("the launch notices") { self.notices(in: d.windowsForTesting.first) == 2 }
+        await waitUntil("the launch notices", timeout: .seconds(5)) { self.notices(in: d.windowsForTesting.first) == 2 }
     }
 
     func test_aLoadThatFails_showsTheLaunchConfigNoticesInTheFreshWindow() async throws {
@@ -365,7 +360,7 @@ final class LayoutRestoreTests: WindowTestCase {
 
         d.restoreLayoutForTesting(load: { throw CocoaError(.fileReadNoPermission) }, budget: 10)
 
-        await eventually("the launch notices") { self.notices(in: d.windowsForTesting.first) == 2 }
+        await waitUntil("the launch notices", timeout: .seconds(5)) { self.notices(in: d.windowsForTesting.first) == 2 }
     }
 
     func test_aLateLayout_showsTheLaunchConfigNoticesInTheFreshWindow_thenInTheOneThatReplacesIt() async throws {
@@ -377,7 +372,7 @@ final class LayoutRestoreTests: WindowTestCase {
         XCTAssertEqual(shownInFresh, 2, "the fresh window opened without the launch notices")
         XCTAssertFalse(fresh.window.isVisible, "reading the notices kept the fresh window open")
         XCTAssertEqual(d.windowsForTesting.count, 1)
-        await eventually("the launch notices") { self.notices(in: d.windowsForTesting.first) == 2 }
+        await waitUntil("the launch notices", timeout: .seconds(5)) { self.notices(in: d.windowsForTesting.first) == 2 }
     }
 
     func test_aLateLayout_keepsAFreshWindowAKeyWasTypedIn() async throws {

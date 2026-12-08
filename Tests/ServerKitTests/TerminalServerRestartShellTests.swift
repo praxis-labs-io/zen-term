@@ -1,5 +1,6 @@
 import ServerTestSupport
 import XCTest
+import ZenTermTestSupport
 
 @testable import ServerKit
 @testable import TerminalKit
@@ -34,11 +35,13 @@ final class TerminalServerRestartShellTests: ServerTestCase {
         let config = TerminalSurfaceConfig(
             command: argv[0], args: Array(argv.dropFirst()), workingDirectory: root.scratch, restartShell: argv)
         let terminal = try await run(config, inherited: ProcessInfo.processInfo.environment)
-        await eventually("the pane's shell to start") { self.lines(of: starts) == ["named-arg"] }
+        await waitUntil("the pane's shell to start", timeout: Self.serverTimeout) {
+            self.lines(of: starts) == ["named-arg"]
+        }
 
         try await loseProgram(of: terminal.address)
 
-        await eventually("the shell to come back with its arguments") {
+        await waitUntil("the shell to come back with its arguments", timeout: Self.serverTimeout) {
             self.lines(of: starts) == ["named-arg", "named-arg"]
         }
     }
@@ -62,14 +65,16 @@ final class TerminalServerRestartShellTests: ServerTestCase {
         let old = pid(of: terminal.address)
 
         try await loseProgram(of: terminal.address)
-        await eventually("a new shell") { self.pid(of: terminal.address).map { $0 != old } == true }
+        await waitUntil("a new shell", timeout: Self.serverTimeout) {
+            self.pid(of: terminal.address).map { $0 != old } == true
+        }
         let output = StreamLog()
         let attachment = try await connection.attach(
             terminal.address, columns: 80, rows: 24, onEvent: { output.record($0) })
         defer { attachment.detach() }
         attachment.write(Data("cd sub\r".utf8))
 
-        await eventually("a prompt mark and the new folder") {
+        await waitUntil("a prompt mark and the new folder", timeout: Self.serverTimeout) {
             output.text.contains("\u{1b}]133;A") && output.text.contains("/sub\u{07}")
         }
     }

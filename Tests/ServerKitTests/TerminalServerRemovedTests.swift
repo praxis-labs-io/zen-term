@@ -2,6 +2,7 @@ import Foundation
 import ServerKit
 import ServerTestSupport
 import Testing
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -23,12 +24,11 @@ struct TerminalServerRemovedTests {
         try await connection.connect()
         let ended = try await connection.run(TerminalRunRequest(argv: ["/usr/bin/true"], cwd: root.scratch.path))
 
-        let deadline = ContinuousClock.now + .seconds(15)
         var removed: Set<String> = []
-        while removed.isEmpty, ContinuousClock.now < deadline {
-            _ = try await server.relaunchTerminals()
+        await waitUntil("the server to forget the ended terminal", timeout: .seconds(15)) {
+            _ = try? await server.relaunchTerminals()
             removed = await server.removedTerminals(among: [ended.address, "t9z"])
-            if removed.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+            return !removed.isEmpty
         }
 
         #expect(removed == [ended.address])
