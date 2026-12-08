@@ -419,7 +419,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         restoreLayout(
-            load: { try await server.loadDocument(named: LayoutDocument.name) },
+            load: { try await server.loadDocument(named: LayoutDocument.name).json },
             terminals: { try await server.relaunchTerminals() },
             removed: { await server.removedTerminals(among: $0) },
             budget: Self.layoutLoadBudget)
@@ -896,7 +896,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         restoreLayout(
             load: {
                 await written?.value
-                return try await server.loadDocument(named: LayoutDocument.name)
+                return try await server.loadDocument(named: LayoutDocument.name).json
             },
             terminals: { try await server.relaunchTerminals() },
             removed: { await server.removedTerminals(among: $0) },
@@ -927,7 +927,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     workspaces: self.windows.flatMap { $0.layout(address: { server?.address(of: $0) }) },
                     core: server?.coreID)
             },
-            save: { [weak server] json in try await server?.saveDocument(named: LayoutDocument.name, json: json) })
+            save: { [weak server] json in
+                guard let server else { return }
+                let stored = try await server.loadDocument(named: LayoutDocument.name)
+                _ = try await server.saveDocument(named: LayoutDocument.name, json: json, version: stored.version)
+            })
     }
 
     // The teardown empties every window, so the last capture has to come before it.
