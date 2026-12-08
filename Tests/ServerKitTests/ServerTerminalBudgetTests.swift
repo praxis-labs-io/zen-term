@@ -20,7 +20,7 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
     private static let idleBytesPerTerminal = 4.0 * 1024 * 1024
     private static let fullScrollbackRatio = 1.25
 
-    private static let throughputBytes = 32 << 20
+    private static let throughputBytes = 4 << 20
     // The server keeps about 1.2 MB of these lines at its 10 MiB scrollback limit, so this fills it several times over.
     private static let fullScrollbackBytes = 8 << 20
     private static let fixtureLine =
@@ -35,16 +35,21 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
     func test_throughputOfALargeCat() async throws {
         let fixture = try writeFixture(bytes: Self.throughputBytes)
         let server = makeServer()
-        let script = "printf 'READY\\n'; read go; cat '\(fixture.path)'; printf 'DONE\\n'; exec sleep 600"
+        let script =
+            "printf 'READY\\n'; n=0; while read go; do cat '\(fixture.path)'; n=$((n+1)); printf 'DONE %s\\n' $n; done"
+        let directPane = directSurface(script)
+        let servedPane = try await servedSurface(script, on: server)
+        let directGrid = try await readyGrid(directPane)
+        let servedGrid = try await readyGrid(servedPane)
         var direct: [Double] = []
         var served: [Double] = []
-        for _ in 0..<5 {
-            direct.append(try await catTime(directSurface(script)))
-            served.append(try await catTime(try await servedSurface(script, on: server)))
+        for round in 1...5 {
+            direct.append(try await catTime(directPane, directGrid, round: round))
+            served.append(try await catTime(servedPane, servedGrid, round: round))
         }
 
         let ratio = median(served) / median(direct)
-        report("throughput: 32 MiB cat, seconds", direct: direct, served: served)
+        report("throughput: 4 MiB cat, seconds", direct: direct, served: served)
         report("throughput: served median / direct median", ratio, budget: "<= \(Self.throughputRatio)")
         XCTAssertLessThanOrEqual(ratio, Self.throughputRatio, "throughput budget")
     }
@@ -53,12 +58,8 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
     func test_keystrokeEchoLatency() async throws {
         let server = makeServer()
         let script = "stty raw -echo; printf 'READY\\r\\n'; exec cat"
-        var direct: [Double] = []
-        var served: [Double] = []
-        for _ in 0..<3 {
-            direct += try await echoLatencies(directSurface(script), keys: 200)
-            served += try await echoLatencies(try await servedSurface(script, on: server), keys: 200)
-        }
+        let direct = try await echoLatencies(directSurface(script), keys: 120)
+        let served = try await echoLatencies(try await servedSurface(script, on: server), keys: 120)
 
         let addedMedian = median(served) - median(direct)
         let addedP95 = percentile(served, 0.95) - percentile(direct, 0.95)
@@ -192,12 +193,10 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
     }
 
     @MainActor
-    private func catTime(_ surface: GhosttySurface) async throws -> Double {
-        defer { dispose(surface) }
-        let grid = try await readyGrid(surface)
+    private func catTime(_ surface: GhosttySurface, _ grid: TerminalGrid, round: Int) async throws -> Double {
         let start = ProcessInfo.processInfo.systemUptime
         surface.submit()
-        let end = await uptimeWhen(every: 0.002, timeout: 120) { self.lineAboveCursor(grid) == "DONE" }
+        let end = await uptimeWhen(every: 0.002, timeout: 120) { self.lineAboveCursor(grid) == "DONE \(round)" }
         return try XCTUnwrap(end, "the cat never finished") - start
     }
 

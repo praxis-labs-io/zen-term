@@ -5,30 +5,50 @@ final class RefuseLooseBashHookTests: XCTestCase {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     private static let hook = repoRoot.appendingPathComponent(".claude/hooks/refuse-loose-bash.py")
 
-    private func run(tool: String = "Bash", command: String) throws -> (status: Int32, stderr: String) {
+    // Loads the hook once and runs its `main` per payload, so a batch of cases costs one Python start.
+    private static let driver = """
+        import importlib.util, io, json, sys
+        spec = importlib.util.spec_from_file_location("hook", sys.argv[1])
+        hook = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hook)
+        results = []
+        for payload in json.load(sys.stdin):
+            sys.stdin, sys.stderr = io.StringIO(payload), io.StringIO()
+            results.append({"status": hook.main(), "stderr": sys.stderr.getvalue()})
+        sys.__stdout__.write(json.dumps(results))
+        """
+
+    private static func payload(tool: String, command: String) throws -> String {
         let payload: [String: Any] = [
-            "session_id": "s1", "transcript_path": "/tmp/t.jsonl", "cwd": Self.repoRoot.path,
+            "session_id": "s1", "transcript_path": "/tmp/t.jsonl", "cwd": repoRoot.path,
             "permission_mode": "default", "hook_event_name": "PreToolUse", "tool_name": tool,
             "tool_input": ["command": command, "description": "d"], "tool_use_id": "toolu_1",
         ]
+        return String(decoding: try JSONSerialization.data(withJSONObject: payload), as: UTF8.self)
+    }
+
+    private func run(_ commands: [String], tool: String = "Bash") throws -> [(status: Int32, stderr: String)] {
+        let payloads = try commands.map { try Self.payload(tool: tool, command: $0) }
         let process = Process()
-        process.executableURL = Self.hook
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = ["python3", "-c", Self.driver, Self.hook.path]
         let input = Pipe()
-        let error = Pipe()
+        let output = Pipe()
         process.standardInput = input
-        process.standardError = error
-        process.standardOutput = Pipe()
+        process.standardOutput = output
         try process.run()
-        input.fileHandleForWriting.write(try JSONSerialization.data(withJSONObject: payload))
+        input.fileHandleForWriting.write(try JSONSerialization.data(withJSONObject: payloads))
         try input.fileHandleForWriting.close()
-        let stderr = String(decoding: error.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        let printed = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        return (process.terminationStatus, stderr)
+        XCTAssertEqual(process.terminationStatus, 0, "the hook driver failed")
+        let results = try XCTUnwrap(JSONSerialization.jsonObject(with: printed) as? [[String: Any]])
+        XCTAssertEqual(results.count, commands.count, "the hook driver skipped a case")
+        return try results.map { (Int32(try XCTUnwrap($0["status"] as? Int)), try XCTUnwrap($0["stderr"] as? String)) }
     }
 
     private func assertRefused(_ commands: [String], naming names: [String], line: UInt = #line) throws {
-        for command in commands {
-            let result = try run(command: command)
+        for (command, result) in zip(commands, try run(commands)) {
             XCTAssertEqual(result.status, 2, command, line: line)
             for name in names {
                 XCTAssertTrue(result.stderr.contains(name), "\(command): \(result.stderr)", line: line)
@@ -37,8 +57,7 @@ final class RefuseLooseBashHookTests: XCTestCase {
     }
 
     private func assertPasses(_ commands: [String], line: UInt = #line) throws {
-        for command in commands {
-            let result = try run(command: command)
+        for (command, result) in zip(commands, try run(commands)) {
             XCTAssertEqual(result.status, 0, "\(command): \(result.stderr)", line: line)
         }
     }
@@ -56,6 +75,8 @@ final class RefuseLooseBashHookTests: XCTestCase {
                 "if true; then pkill -f ZenTerm; fi",
             ],
             naming: ["zt-drive.sh quit", #"pgrep -f '\.build/.*/ZenTerm$'"#])
+        XCTAssertEqual(
+            try runHook(command: "pkill -f ZenTerm"), 2, "the hook must refuse when run as Claude Code runs it")
     }
 
     func testRefusesCommitsThatSkipHooks() throws {
@@ -88,8 +109,8 @@ final class RefuseLooseBashHookTests: XCTestCase {
     }
 
     func testIgnoresOtherToolsAndUnparsableInput() throws {
-        XCTAssertEqual(try run(tool: "Edit", command: "pkill ZenTerm").status, 0)
-        XCTAssertEqual(try run(command: "echo 'unterminated").status, 0)
+        XCTAssertEqual(try run(["pkill ZenTerm"], tool: "Edit").map(\.status), [0])
+        XCTAssertEqual(try run(["echo 'unterminated"]).map(\.status), [0])
     }
 
     func testSettingsWireTheHookToBash() throws {
@@ -101,5 +122,19 @@ final class RefuseLooseBashHookTests: XCTestCase {
         let commands = try XCTUnwrap(entry["hooks"] as? [[String: Any]]).compactMap { $0["command"] as? String }
         XCTAssertTrue(commands.contains { $0.hasSuffix(".claude/hooks/refuse-loose-bash.py") })
         XCTAssertTrue(FileManager.default.isExecutableFile(atPath: Self.hook.path))
+    }
+
+    private func runHook(command: String) throws -> Int32 {
+        let process = Process()
+        process.executableURL = Self.hook
+        let input = Pipe()
+        process.standardInput = input
+        process.standardError = Pipe()
+        process.standardOutput = Pipe()
+        try process.run()
+        input.fileHandleForWriting.write(Data(try Self.payload(tool: "Bash", command: command).utf8))
+        try input.fileHandleForWriting.close()
+        process.waitUntilExit()
+        return process.terminationStatus
     }
 }

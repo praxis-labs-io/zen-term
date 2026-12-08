@@ -43,22 +43,25 @@ final class ColorSchemeReportTests: XCTestCase {
     func test_steppedFontSizeSurvivesTheSchemePush() throws {
         let base = try schemeAndGrid(fontSize: 13)
         let stepped = try schemeAndGrid(fontSize: 26)
-        XCTAssertEqual(base.scheme, Self.darkReply, "the base pane must still report dark")
-        XCTAssertEqual(stepped.scheme, Self.darkReply, "the stepped pane must still report dark")
+        for pane in [base, stepped] {
+            XCTAssertEqual(pane.born, Self.darkReply, "a pane must be born dark, so the repaint to light moves it")
+            XCTAssertEqual(pane.repainted, Self.lightReply, "the repaint must push the scheme")
+        }
         XCTAssertLessThan(
             stepped.columns, base.columns,
             "a 26pt pane must render fewer columns than a 13pt one; equal means the config push "
                 + "reset it to the theme's size")
     }
 
-    private func schemeAndGrid(fontSize: CGFloat) throws -> (scheme: String, columns: Int) {
+    private func schemeAndGrid(fontSize: CGFloat) throws -> (born: String, repainted: String, columns: Int) {
         let replies = try schemeReplies(
-            background: Self.darkBackground, queries: 1, bornFontSize: fontSize, alsoQueryGrid: true)
+            background: Self.darkBackground, queries: 2, repaintTo: Self.lightBackground, bornFontSize: fontSize,
+            alsoQueryGrid: true)
         let grid = try XCTUnwrap(replies.last)
         let columns = try XCTUnwrap(
             grid.split(separator: ";").last.flatMap { Int($0.dropLast()) },
             "could not parse a column count from \(grid.debugDescription)")
-        return (replies[0], columns)
+        return (replies[0], replies[1], columns)
     }
 
     private func schemeReplies(
@@ -76,9 +79,8 @@ final class ColorSchemeReportTests: XCTestCase {
         let stem = NSTemporaryDirectory() + "zen307-\(UUID().uuidString)"
         let outputs = (0..<(queries + (alsoQueryGrid ? 1 : 0))).map { "\(stem)-reply\($0).txt" }
         let script = "\(stem).sh"
-        let gridSettled = "\(stem)-grid-settled"
         defer {
-            for path in outputs + [script, gridSettled] {
+            for path in outputs + [script] {
                 try? FileManager.default.removeItem(atPath: path)
             }
         }
@@ -99,20 +101,15 @@ final class ColorSchemeReportTests: XCTestCase {
         }
         if alsoQueryGrid {
             lines += [
-                "i=0",
-                "while [ $i -lt 20 ]; do",
-                "  printf '\\033[18t'",
-                "  reply=''",
-                "  while :; do",
-                "    ch=$(dd bs=1 count=1 2>/dev/null)",
-                "    reply=\"${reply}${ch}\"",
-                "    [ \"$ch\" = 't' ] && break",
-                "  done",
-                "  printf '%s' \"$reply\" > '\(outputs[outputs.count - 1])'",
-                "  i=$((i+1))",
-                "  sleep 0.05",
+                "dd bs=1 count=1 2>/dev/null > /dev/null",
+                "printf '\\033[18t'",
+                "reply=''",
+                "while :; do",
+                "  ch=$(dd bs=1 count=1 2>/dev/null)",
+                "  reply=\"${reply}${ch}\"",
+                "  [ \"$ch\" = 't' ] && break",
                 "done",
-                "touch '\(gridSettled)'",
+                "printf '%s' \"$reply\" > '\(outputs[outputs.count - 1])'",
             ]
         }
         try lines.joined(separator: "\n").write(toFile: script, atomically: true, encoding: .utf8)
@@ -130,16 +127,20 @@ final class ColorSchemeReportTests: XCTestCase {
         }
         try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed")
 
-        var data: [Data] = []
+        let contents = { (path: String) in FileManager.default.contents(atPath: path) ?? Data() }
+        let hasSchemeReplies = {
+            let data = outputs.prefix(queries).map(contents)
+            guard data.allSatisfy({ $0.count >= 9 }) else { return false }
+            return repaintTo == nil || String(decoding: data[data.count - 1], as: UTF8.self) == Self.lightReply
+        }
         waitUntil(
-            {
-                data = outputs.map { FileManager.default.contents(atPath: $0) ?? Data() }
-                guard data.allSatisfy({ $0.count >= 9 }) else { return false }
-                if alsoQueryGrid, data[data.count - 1].last != UInt8(ascii: "t") { return false }
-                if alsoQueryGrid, !FileManager.default.fileExists(atPath: gridSettled) { return false }
-                return repaintTo == nil || String(decoding: data[data.count - 1], as: UTF8.self) == Self.lightReply
-            }(), "the color-scheme replies", timeout: 30)
-        return data.map { String(decoding: $0, as: UTF8.self) }
+            hasSchemeReplies() && (!alsoQueryGrid || surface.laidOutGridSize != nil), "the color-scheme replies",
+            timeout: 30)
+        if alsoQueryGrid {
+            surface.submit()
+            waitUntil(contents(outputs[queries]).last == UInt8(ascii: "t"), "the grid reply", timeout: 30)
+        }
+        return outputs.map { String(decoding: contents($0), as: UTF8.self) }
     }
 
     private static func theme(background: TerminalColor) -> TerminalTheme {
