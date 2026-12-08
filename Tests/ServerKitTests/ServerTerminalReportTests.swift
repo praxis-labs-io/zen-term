@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ServerKit
 @testable import TerminalKit
@@ -27,8 +28,7 @@ final class ServerTerminalReportTests: ServedSurfaceTestCase {
 
         type("exit 7", into: surface)
 
-        let exited = await waitFor { !spy.exits.isEmpty }
-        XCTAssertTrue(exited, "the program's exit never reached the surface")
+        await waitUntil("the program's exit to reach the surface", timeout: Self.serverTimeout) { !spy.exits.isEmpty }
         XCTAssertEqual(spy.exits, [7])
         XCTAssertNil(surface.foregroundProcessGroupID, "an ended terminal still reports a foreground")
     }
@@ -42,8 +42,7 @@ final class ServerTerminalReportTests: ServedSurfaceTestCase {
 
         type("die", into: surface)
 
-        let exited = await waitFor { !spy.exits.isEmpty }
-        XCTAssertTrue(exited, "the program's death never reached the surface")
+        await waitUntil("the program's death to reach the surface", timeout: Self.serverTimeout) { !spy.exits.isEmpty }
         XCTAssertEqual(spy.exits, [nil])
     }
 
@@ -56,9 +55,9 @@ final class ServerTerminalReportTests: ServedSurfaceTestCase {
         let terminal = try XCTUnwrap(terminals.first)
         let pid = try XCTUnwrap(terminal.pid)
 
-        let reported = await waitFor { surface.foregroundProcessGroupID == pid_t(pid) }
-
-        XCTAssertTrue(reported, "foreground \(String(describing: surface.foregroundProcessGroupID)), program \(pid)")
+        await waitUntil("the terminal to report the program as its foreground", timeout: Self.serverTimeout) {
+            surface.foregroundProcessGroupID == pid_t(pid)
+        }
     }
 
     @MainActor
@@ -66,17 +65,16 @@ final class ServerTerminalReportTests: ServedSurfaceTestCase {
         let (surface, grid) = try await served(Self.prompt)
         let ready = await awaitLine(grid) { $0 == "READY" }
         XCTAssertNotNil(ready, "\(screen(grid))")
-        let reported = await waitFor { surface.foregroundProcessGroupID != nil }
-        XCTAssertTrue(reported, "the terminal never reported its foreground")
+        await waitUntil("the terminal to report its foreground", timeout: Self.serverTimeout) {
+            surface.foregroundProcessGroupID != nil
+        }
         XCTAssertFalse(surface.wantsSecureInput, "echo on read as a password prompt")
 
         type("secret", into: surface)
-        let on = await waitFor { surface.wantsSecureInput }
-        XCTAssertTrue(on, "echo off never turned secure input on")
+        await waitUntil("echo off to turn secure input on", timeout: Self.serverTimeout) { surface.wantsSecureInput }
 
         type("open", into: surface)
-        let off = await waitFor { !surface.wantsSecureInput }
-        XCTAssertTrue(off, "echo on never turned secure input off")
+        await waitUntil("echo on to turn secure input off", timeout: Self.serverTimeout) { !surface.wantsSecureInput }
     }
 
     @MainActor

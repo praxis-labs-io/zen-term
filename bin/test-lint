@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests bin/lint's baseline handling against a fixture repo: new, stale, pruned and moved entries. bin/check and CI run it.
+# Tests bin/lint against a fixture repo: new, stale, pruned and moved baseline entries, and which waits the real-time rule catches. bin/check and CI run it.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -85,5 +85,29 @@ check "one fixed identical violation reports exactly one stale entry" test "$(bi
 bin/lint --prune raw_alpha >/dev/null
 check "--prune removes one of three identical entries" entry_count 2
 check "after pruning one identical entry, lint passes" lint_passes
+
+waits=Tests/ZenTermTests/Waits.swift
+mkdir -p "$(dirname "$waits")"
+cat >"$waits" <<'SWIFT'
+func banned() async throws {
+    try await Task.sleep(nanoseconds: 1)
+    try await Task.sleep(for: .seconds(1))
+    try await Task<Never, Never>.sleep(nanoseconds: 1)
+    try await ContinuousClock().sleep(for: interval)
+    try await SuspendingClock().sleep(until: deadline)
+    try await ContinuousClock.continuous.sleep(for: interval)
+    try await wall.sleep(until: deadline)
+    try await wall.sleep(for: .milliseconds(1))
+    Thread.sleep(forTimeInterval: 1)
+    usleep(1)
+    sleep(1)
+}
+func allowed() {
+    manualClock.sleep(for: 60 * 60)
+    run("exec sleep 100")
+}
+SWIFT
+flagged_lines() { { bin/lint "$waits" 2>&1 || true; } | sed -nE 's/^.*Waits\.swift:([0-9]+):.*\(real_time_wait_in_tests\)$/\1/p' | tr '\n' ' '; }
+check "every real-time wait fails, and a fake clock or a shell sleep does not" test "$(flagged_lines)" == "2 3 4 5 6 7 8 9 10 11 12 "
 
 ((failures == 0)) || exit 1

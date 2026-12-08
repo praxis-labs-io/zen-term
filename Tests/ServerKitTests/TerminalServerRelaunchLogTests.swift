@@ -3,6 +3,7 @@ import AppLog
 import ServerKit
 import ServerTestSupport
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -34,12 +35,12 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceTestCase {
     }
 
     private func ended(_ address: String) async throws -> ServerTerminal {
-        for _ in 0..<200 {
-            let record = try await connection.terminal(address)
-            if !record.isLive { return record }
-            try await Task.sleep(nanoseconds: 50_000_000)
+        var record: ServerTerminal?
+        await waitUntil("\(address) to end", timeout: Self.serverTimeout) {
+            record = try? await self.connection.terminal(address)
+            return record?.isLive == false
         }
-        return try await connection.terminal(address)
+        return try XCTUnwrap(record)
     }
 
     @MainActor
@@ -69,17 +70,19 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceTestCase {
         }
 
         let summary = "relaunch: 1 reattached, 2 started fresh, 0 ran directly, 1 closed, 0 failed"
-        let summarized = await waitFor { self.logged().contains { $0.contains(summary) } }
+        await waitUntil("the relaunch summary", timeout: Self.serverTimeout) {
+            self.logged().contains { $0.contains(summary) }
+        }
         let lines = logged()
-        XCTAssertTrue(summarized, lines.joined(separator: "\n"))
         XCTAssertTrue(lines.contains { $0.contains("relaunch: pane 41 reattached: \(live.address)") })
         XCTAssertTrue(lines.contains { $0.contains("relaunch: pane 42 closed:") })
         XCTAssertTrue(lines.contains { $0.contains("relaunch: pane 43 started fresh:") })
         XCTAssertTrue(lines.contains { $0.contains("relaunch: pane 44 started fresh:") })
         XCTAssertTrue(lines.contains { $0.contains("pane 41 attached \(live.address) at ") && $0.contains(" ms") })
         XCTAssertTrue(lines.contains { $0.contains("[server]") && $0.contains(" reached, version ") })
-        let closed = await waitFor { recorders[1].exited }
-        XCTAssertTrue(closed, "the pane of an exited program stayed open")
+        await waitUntil("the pane of an exited program to close", timeout: Self.serverTimeout) {
+            recorders[1].exited
+        }
         let left = try XCTUnwrap(surfaces[1].grid)
         XCTAssertTrue(screen(left).contains("LEFT-42"), screen(left).joined(separator: "\n"))
         XCTAssertEqual(recorders.map(\.exited), [false, true, false, false])
@@ -199,24 +202,33 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceTestCase {
         let surface = mountedSurface(delegate: recorder)
 
         server.reattach(surface, to: address, config, labels: [TerminalServer.paneLabel: "9", "owner": tag])
-        let reconnecting = await waitFor(10) { recorder.states.last == .reconnecting }
-        XCTAssertTrue(reconnecting, "the lookup never failed on the link: \(recorder.states)")
+        await waitUntil("the lookup to fail on the link", timeout: Self.serverTimeout) {
+            recorder.states.last == .reconnecting
+        }
         server.linkForTesting(of: surface)?.surfaceWrote(Data("typed-for-the-gone-terminal\r".utf8))
         FileManager.default.createFile(atPath: reachable.path, contents: Data())
 
-        let settled = await waitFor {
+        await waitUntil("the relaunch to settle", timeout: Self.serverTimeout) {
             recorder.exited
                 || (recorder.states.last == .connected && self.logged().contains { $0.contains("relaunch: pane 9 ") })
         }
-        let typedReachedTheFreshTerminal = await waitFor(1) {
-            surface.grid.map { self.screen($0).contains { $0.contains("typed-for-the-gone-terminal") } } ?? false
+        if recorder.states.last == .connected, !recorder.exited {
+            server.linkForTesting(of: surface)?.surfaceWrote(Data("zen-typed-later\r".utf8))
+            await waitUntil("input typed after the relaunch to echo", timeout: Self.serverTimeout) {
+                self.shows("zen-typed-later", surface)
+            }
         }
-        XCTAssertFalse(typedReachedTheFreshTerminal, "input typed for the gone terminal reached the fresh one")
+        XCTAssertFalse(
+            shows("typed-for-the-gone-terminal", surface), "input typed for the gone terminal reached the fresh one")
         let pane = RelaunchedPane(
             exited: recorder.exited, state: recorder.states.last, address: server.address(of: surface),
             lines: logged())
         server.close()
-        XCTAssertTrue(settled, pane.lines.joined(separator: "\n"))
         return pane
+    }
+
+    @MainActor
+    private func shows(_ text: String, _ surface: GhosttySurface) -> Bool {
+        surface.grid.map { screen($0).contains { $0.contains(text) } } ?? false
     }
 }

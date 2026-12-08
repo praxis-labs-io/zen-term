@@ -344,10 +344,17 @@ The rules are in `CLAUDE.md`. These are the AppKit mechanics behind them.
 and focus it needs, and never relies on what an earlier test left. It must pass alone and in any
 order.
 
-**A new window test never waits on real time.** It lands motion with `landings.land()`, and drives a
-delay through `MainClock`: `WindowTestCase` hands every window its `ManualClock`, so the title poll, the
-idle hold, the sidebar's edge hold and toast countdowns move only when the test calls `clock.advance(by:)`. `HostConnectView`
-keeps its own `after:` seam.
+**No test waits on real time: never `Task.sleep`, and never a fixed delay.** A product delay goes
+through an injected `MainClock`, and the test hands it a `ManualClock`, which moves only on
+`clock.advance(by:)`. `WindowTestCase` hands every window one, so the title poll, the idle hold, the
+sidebar's edge hold and toast countdowns wait for the test. `HostConnectView` keeps its own `after:` seam,
+and motion lands with `landings.land()`. What no clock drives, such as a server or a process, is awaited on
+its event with `waitUntil` from `ZenTermTestSupport`.
+
+**Wait for an async state before asserting it.** Never read it straight after the event that causes it.
+
+**A test that runs past the limit in `bin/check-test-times` fails the gate.** The gate runs tests with
+`--no-parallel`, because a parallel Swift Testing duration includes time spent behind other tests.
 
 **Synthetic mouse events are not hit-tested in an off-screen window.** Drive the control's
 `mouseDown` / `mouseUp` with real `NSEvent`s and leave click routing to the runbook.
@@ -381,7 +388,8 @@ before anything turns the run loop, usually by building the view without mountin
 Swift Testing test runs no `DispatchQueue.main.async` work, so the XCTest `waitUntil` never sees its
 condition hold there. `bin/check` and CI set `SWIFT_TESTING_XCTEST_INTEROP_MODE=complete`, so an XCTest
 assertion in a Swift Testing test fails it. A bare `swift test` leaves the mode off, and that assertion
-records a warning and passes.
+records a warning and passes. An async XCTest test awaits the XCTestCase `waitUntil` that takes a
+description first: it runs the same loop and fails the test with `XCTFail`.
 
 **Fixtures every test target can use live in `ZenTermTestSupport`.** It depends on `TerminalKit` and
 `TestProcessDefaults` only, and has no `@testable import`: `swift build -c release` compiles every non-test target, and a module
