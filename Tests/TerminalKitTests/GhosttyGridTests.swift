@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -38,16 +39,6 @@ final class GhosttyGridTests: XCTestCase {
         return (surface, try XCTUnwrap(surface.grid))
     }
 
-    @discardableResult
-    private func waitFor(_ timeout: TimeInterval = 20, _ done: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if done() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        }
-        return done()
-    }
-
     private func text(of row: TerminalGridRow?) -> String? {
         row.map { $0.cells.map { $0.text.isEmpty && $0.width > 0 ? " " : $0.text }.joined() }?
             .trimmingCharacters(in: .whitespaces)
@@ -57,9 +48,11 @@ final class GhosttyGridTests: XCTestCase {
         (0..<grid.rowCount).last { self.text(of: grid.row($0)) == text }
     }
 
-    private func awaitRow(_ grid: TerminalGrid, _ text: String) throws -> Int {
-        waitFor { self.rowIndex(grid, text) != nil }
-        return try XCTUnwrap(rowIndex(grid, text), "\(text) never printed")
+    private func awaitRow(
+        _ grid: TerminalGrid, _ text: String, file: StaticString = #filePath, line: UInt = #line
+    ) throws -> Int {
+        waitUntil(rowIndex(grid, text) != nil, "\(text) on screen", timeout: 20, file: file, line: line)
+        return try XCTUnwrap(rowIndex(grid, text), "\(text) never printed", file: file, line: line)
     }
 
     func test_aMarkStaysOnItsTextThroughOutputAndAResize() throws {
@@ -74,7 +67,7 @@ final class GhosttyGridTests: XCTestCase {
 
         let columns = surface.cellMetrics?.columns
         surface.view.frame = NSRect(x: 0, y: 0, width: 400, height: 560)
-        waitFor { self.surface(surface, rewrapped: columns) }
+        waitUntil(self.surface(surface, rewrapped: columns), "the screen to rewrap", timeout: 20)
         guard case .at(let afterResize) = mark.place else { return XCTFail("\(mark.place)") }
         XCTAssertEqual(text(of: grid.row(afterResize.row))?.hasPrefix("MARKHERE"), true)
         XCTAssertEqual(grid.row(afterResize.row)?.wraps, true, "the line now wraps, so the resize moved text")
@@ -90,7 +83,7 @@ final class GhosttyGridTests: XCTestCase {
     func test_aMarkIsGoneOnceTheScrollbackDropsItsRow() throws {
         let (surface, grid) = try mounted("echo MARKHERE; sleep 1; seq 400000; echo DONE")
         let mark = try XCTUnwrap(grid.mark(TerminalGridPoint(row: try awaitRow(grid, "MARKHERE"), column: 0)))
-        XCTAssertTrue(waitFor(60) { surface.activeScreenText?.contains("DONE") == true })
+        waitUntil(surface.activeScreenText?.contains("DONE") == true, "DONE on screen", timeout: 60)
 
         XCTAssertEqual(mark.place, .gone)
     }
@@ -112,8 +105,9 @@ final class GhosttyGridTests: XCTestCase {
         _ = try settledColumns(surface, grid)
         let mark = try XCTUnwrap(grid.mark(TerminalGridPoint(row: row, column: 0)))
 
-        XCTAssertTrue(waitFor { mark.place == .aside })
-        XCTAssertTrue(waitFor { mark.place == .at(TerminalGridPoint(row: row, column: 0)) })
+        waitUntil(mark.place == .aside, "the mark to go aside", timeout: 20)
+        waitUntil(
+            mark.place == .at(TerminalGridPoint(row: row, column: 0)), "the mark to come back to its row", timeout: 20)
     }
 
     func test_aWideCharacterIsOneCellFollowedByASpacer() throws {
@@ -143,14 +137,14 @@ final class GhosttyGridTests: XCTestCase {
             #"printf '\033]133;A\007\#(prompt)\033]133;B\007echo hi\n\033]133;C\007OUT2\n'"#)
         surface.view.frame = NSRect(x: 0, y: 0, width: 400, height: 560)
         _ = try awaitRow(grid, "OUT2")
-        XCTAssertTrue(waitFor { self.promptLine(grid).count == 2 }, "the prompt never wrapped: \(promptLine(grid))")
+        waitUntil(promptLine(grid).count == 2, "the prompt to wrap", timeout: 20)
 
         surface.view.frame = NSRect(x: 0, y: 0, width: 780, height: 560)
-        XCTAssertTrue(waitFor { self.promptLine(grid).count == 1 }, "the prompt never rejoined: \(promptLine(grid))")
+        waitUntil(promptLine(grid).count == 1, "the prompt to rejoin", timeout: 20)
         XCTAssertEqual(promptLine(grid).map(\.prompt), [.start], "widening moved the prompt's start")
 
         surface.view.frame = NSRect(x: 0, y: 0, width: 400, height: 560)
-        XCTAssertTrue(waitFor { self.promptLine(grid).count == 2 }, "the prompt never split: \(promptLine(grid))")
+        waitUntil(promptLine(grid).count == 2, "the prompt to split", timeout: 20)
         XCTAssertEqual(promptLine(grid).map(\.prompt), [.start, .continuation], "narrowing moved the prompt's start")
     }
 
@@ -203,9 +197,9 @@ final class GhosttyGridTests: XCTestCase {
         let row = try awaitRow(grid, "10")
 
         grid.setSelection(TerminalGridPoint(row: row, column: 0)...TerminalGridPoint(row: row, column: 1))
-        XCTAssertTrue(waitFor(5) { recorder.changes == 1 })
+        waitUntil(recorder.changes == 1, "the selection to change", timeout: 5)
         surface.clearScreen()
-        XCTAssertTrue(waitFor(5) { recorder.changes == 2 }, "a screen clear drops the selection")
+        waitUntil(recorder.changes == 2, "a screen clear to drop the selection", timeout: 5)
         XCTAssertNil(grid.selectionBounds)
     }
 
@@ -216,11 +210,11 @@ final class GhosttyGridTests: XCTestCase {
         let row = try awaitRow(grid, "10")
 
         grid.setSelection(TerminalGridPoint(row: row, column: 0)...TerminalGridPoint(row: row, column: 1))
-        XCTAssertTrue(waitFor(5) { recorder.changes == 1 })
+        waitUntil(recorder.changes == 1, "the selection to change", timeout: 5)
         _ = try awaitRow(grid, "AFTER")
 
         XCTAssertNil(grid.selectionBounds)
-        XCTAssertTrue(waitFor(5) { recorder.changes == 2 }, "a reset drops the selection")
+        waitUntil(recorder.changes == 2, "a reset to drop the selection", timeout: 5)
     }
 
     func test_theScreensTopStaysPutWhileTheViewportScrollsBack() throws {
@@ -233,7 +227,7 @@ final class GhosttyGridTests: XCTestCase {
 
         surface.scroll(.top)
 
-        XCTAssertTrue(waitFor(5) { grid.viewportTop == 0 }, "the viewport never scrolled back")
+        waitUntil(grid.viewportTop == 0, "the viewport to scroll back", timeout: 5)
         XCTAssertEqual(grid.screenTop, top)
     }
 
@@ -288,13 +282,13 @@ final class GhosttyGridTests: XCTestCase {
     func test_theSelectedMarkStaysOnItsCopyWhileTheFullScrollbackDropsRows() throws {
         let (surface, grid) = try mounted(
             "seq 400000; for i in a b c d e f; do echo \"xx NEEDLE $i\"; done; read go; seq 3000; echo DONE")
-        XCTAssertTrue(waitFor(60) { self.rowIndex(grid, "xx NEEDLE f") != nil }, "the output never finished")
+        waitUntil(rowIndex(grid, "xx NEEDLE f") != nil, "the output to finish", timeout: 60)
         let mark = try selectedMark(surface, needle: "NEEDLE", total: 6)
         guard case .at(let before) = mark.place else { return XCTFail("the mark never landed") }
         let copy = try XCTUnwrap(text(of: grid.row(before.row)))
 
         surface.paste("go\r")
-        XCTAssertTrue(waitFor(30) { surface.activeScreenText?.contains("DONE") == true })
+        waitUntil(surface.activeScreenText?.contains("DONE") == true, "DONE on screen", timeout: 30)
 
         guard case .at(let after) = mark.place else { return XCTFail("the mark's row was dropped") }
         XCTAssertLessThan(after.row, before.row, "premise: the scrollback dropped rows")
@@ -335,10 +329,9 @@ final class GhosttyGridTests: XCTestCase {
         surface.delegate = recorder
         defer { surface.delegate = nil }
         surface.search(needle)
-        let counted = waitFor(10) { recorder.searchTotal == total }
-        XCTAssertTrue(counted, "the total stayed \(String(describing: recorder.searchTotal)), not \(total)")
+        waitUntil(recorder.searchTotal == total, "the search total to reach \(total)", timeout: 10)
         surface.stepSearch(.next)
-        waitFor(5) { recorder.searchStart != nil }
+        waitUntil(recorder.searchStart != nil, "a selection", timeout: 5)
         return try XCTUnwrap(recorder.searchStart, "no selection arrived")
     }
 }

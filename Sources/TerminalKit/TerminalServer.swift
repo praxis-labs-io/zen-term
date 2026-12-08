@@ -12,8 +12,7 @@ public final class TerminalServer {
     private var foregrounds: [String: TerminalForeground] = [:]
     private var watchesTerminals = false
     private var withheld: Set<String> = []
-    // Two minutes of typing into a pane that cannot answer is still one intent; past that it would land as a surprise.
-    var inputCutoff: TimeInterval = 120
+    var inputCutoff = InputCutoff()
     private var lastReconnect: Date?
     private var relaunching = 0
     private var relaunched: [RelaunchOutcome: Int] = [:]

@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ServerKit
 @testable import TerminalKit
@@ -7,12 +8,13 @@ import XCTest
 @MainActor
 final class ServerTerminalLinkTests: XCTestCase {
     private let noServer = URL(fileURLWithPath: "/usr/bin/false")
+    private let clock = ManualClock()
 
     private func link() -> ServerTerminalLink {
         _ = NSApplication.shared
         return ServerTerminalLink(
             surface: GhosttySurface(), server: TerminalServer(executable: noServer, session: nil), pane: "pane 1",
-            awaitsRelaunchOutcome: false, inputCutoff: 120)
+            awaitsRelaunchOutcome: false, inputCutoff: InputCutoff())
     }
 
     private func attachment(_ columns: Int, _ rows: Int) -> ServerAttachment {
@@ -52,7 +54,7 @@ final class ServerTerminalLinkTests: XCTestCase {
         window.contentView?.addSubview(surface.view)
         let link = ServerTerminalLink(
             surface: surface, server: TerminalServer(executable: noServer, session: nil), pane: "pane 1",
-            awaitsRelaunchOutcome: false, inputCutoff: 120)
+            awaitsRelaunchOutcome: false, inputCutoff: InputCutoff())
         link.feed = surface.startExternal(TerminalSurfaceConfig(command: "/bin/sh"), host: link)
         defer {
             surface.view.removeFromSuperview()
@@ -64,11 +66,7 @@ final class ServerTerminalLinkTests: XCTestCase {
         link.receive(.output(Data("zen-held\r\n".utf8)), from: attempt)
         link.receive(.ended(TerminalEnding(reason: "exited", exitCode: 0)), from: attempt)
 
-        let deadline = Date().addingTimeInterval(5)
-        while Date() < deadline, !screen(grid).contains("zen-held") {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        }
-        XCTAssertTrue(screen(grid).contains("zen-held"), "\(screen(grid))")
+        waitUntil(screen(grid).contains("zen-held"), "the held output on screen", timeout: 5)
     }
 
     private func screen(_ grid: TerminalGrid) -> [String] {
@@ -83,13 +81,8 @@ final class ServerTerminalLinkTests: XCTestCase {
         _ = NSApplication.shared
         return ServerTerminalLink(
             surface: GhosttySurface(), server: TerminalServer(executable: noServer, session: nil), pane: "pane 1",
-            awaitsRelaunchOutcome: false, inputCutoff: cutoff)
-    }
-
-    private func waitFor(_ state: TerminalLinkState, on link: ServerTerminalLink, within timeout: TimeInterval = 5) {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline, link.state != state { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
-        XCTAssertEqual(link.state, state)
+            awaitsRelaunchOutcome: false,
+            inputCutoff: InputCutoff(delay: cutoff) { [clock] in _ = clock.schedule(after: $0, $1) })
     }
 
     func test_aDroppedLink_holdsInput_thenRefusesNewInputPastTheCutoff_andKeepsWhatItHeld() {
@@ -98,7 +91,8 @@ final class ServerTerminalLinkTests: XCTestCase {
         XCTAssertEqual(link.state, .reconnecting)
         link.surfaceWrote(Data("held".utf8))
 
-        waitFor(.waiting, on: link)
+        clock.advance(by: 0.2)
+        XCTAssertEqual(link.state, .waiting)
         link.surfaceWrote(Data("late".utf8))
         XCTAssertEqual(String(decoding: link.unsentForTesting, as: UTF8.self), "held")
 
@@ -112,9 +106,9 @@ final class ServerTerminalLinkTests: XCTestCase {
         let link = cutoffLink(1)
         link.linkDropped()
         link.linkRestored()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        clock.advance(by: 0.6)
         link.linkDropped()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        clock.advance(by: 0.6)
         XCTAssertEqual(link.state, .reconnecting)
     }
 

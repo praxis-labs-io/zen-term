@@ -22,7 +22,7 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     private var attempt = 0
     private var heldOutput = Data()
     private var isDraining = false
-    private let inputCutoff: TimeInterval
+    private let inputCutoff: InputCutoff
     private var linkState = TerminalLinkState.connected
     private var cutoffRun = 0
 
@@ -34,7 +34,7 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
 
     init(
         surface: GhosttySurface, server: TerminalServer, pane: String, awaitsRelaunchOutcome: Bool,
-        inputCutoff: TimeInterval
+        inputCutoff: InputCutoff
     ) {
         key = ObjectIdentifier(surface)
         self.surface = surface
@@ -55,7 +55,7 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
         }
         guard let run else { return }
         reportState()
-        DispatchQueue.global().asyncAfter(deadline: .now() + inputCutoff) { [weak self] in self?.cutOffInput(run) }
+        inputCutoff.arm { [weak self] in self?.cutOffInput(run) }
     }
 
     func linkRestored() {
