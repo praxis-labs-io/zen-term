@@ -58,4 +58,29 @@ final class ScratchAdoptionTests {
         #expect(held === opened)
         #expect(floats.shownSurface === opened)
     }
+
+    @Test func anUntouchedHiddenScratch_givesWayToTheRestoredOne_whichStaysHidden() throws {
+        floats.toggle(.scratch)
+        floats.toggle(.scratch)
+        let opened = try #require(spawned.first)
+
+        #expect(adopt())
+
+        #expect(opened.terminated)
+        #expect(held === spawned.last)
+        #expect(floats.shownSurface == nil)
+    }
+
+    @Test func aHiddenScratchThatTookInput_refusesTheRestoredOne() throws {
+        floats.toggle(.scratch)
+        floats.toggle(.scratch)
+        let opened = try #require(spawned.first)
+        opened.hasTakenInput = true
+
+        #expect(!adopt())
+
+        #expect(!opened.terminated)
+        #expect(held === opened)
+        #expect(floats.shownSurface == nil)
+    }
 }

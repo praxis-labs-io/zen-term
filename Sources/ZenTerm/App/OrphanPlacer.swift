@@ -91,18 +91,21 @@ final class OrphanPlacer {
 
     // A pane that holds the token, shows the address or waits to reattach to it has the terminal already.
     private func isUnshown(_ orphan: LayoutRestore.Orphan) -> Bool {
-        guard let address = orphan.terminal.terminal else { return false }
-        let server = server()
-        if server?.isShowing(address) == true || server?.isWithheld(address) == true { return false }
-        if adopters().contains(where: { $0.awaitsReattach(to: address) }) { return false }
+        guard let address = orphan.terminal.terminal, !isHeld(address) else { return false }
         return orphan.terminal.pane.map { !NavRegistry.shared.isLive(token: $0) } ?? true
     }
 
-    // Runs after the orphans, since an orphan can open the tab a Scratch belongs to.
+    private func isHeld(_ address: String) -> Bool {
+        let server = server()
+        if server?.isShowing(address) == true || server?.isWithheld(address) == true { return true }
+        return adopters().contains { $0.awaitsReattach(to: address) }
+    }
+
+    // Runs after the orphans, which can open a Scratch's tab. A late listing also finds a Scratch a tab opened meanwhile.
     private func adoptScratch(_ scratch: [UUID: String], endingStray stray: [String], endsUnclaimed: Bool) {
         var ending = stray
-        for (tab, address) in scratch where !adopters().contains(where: { $0.adoptScratch(address, forTab: tab) }) {
-            ending.append(address)
+        for (tab, address) in scratch where !isHeld(address) {
+            if !adopters().contains(where: { $0.adoptScratch(address, forTab: tab) }) { ending.append(address) }
         }
         guard endsUnclaimed else { return }
         let server = server()

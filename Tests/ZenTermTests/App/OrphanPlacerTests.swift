@@ -24,10 +24,11 @@ struct OrphanPlacerTests {
         var workspaces: Set<UUID> = []
         var holdsRecoveredWorkspace = false
         var configuredFolders: [(UUID, URL)] = []
+        var reattaching: Set<String> = []
         private(set) var placed: [Placed] = []
         private(set) var adoptedScratch: [String] = []
 
-        func awaitsReattach(to address: String) -> Bool { false }
+        func awaitsReattach(to address: String) -> Bool { reattaching.contains(address) }
 
         func adopt(_ orphan: LayoutRestore.Orphan, into placement: OrphanPlacement) -> Bool {
             switch placement {
@@ -245,5 +246,23 @@ struct OrphanPlacerTests {
         #expect(window.placed.contains { $0.address == theirs.address }, "the only instance left a terminal unplaced")
         #expect(server.isWithheld(theirScratch.address), "the only instance kept a Scratch no tab takes")
         #expect(server.isWithheld(theirStrayScratch.address), "the only instance kept a stray Scratch")
+    }
+
+    @Test func aLateRestore_leavesAScratchTheWindowHoldsAlready_neitherAdoptedNorEnded() {
+        let server = TerminalServer(executable: URL(fileURLWithPath: "/nonexistent/zenterm-server"), session: nil)
+        let tab = UUID()
+        let window = RecordingAdopter()
+        window.tabs = [tab]
+        window.reattaching = ["held-scratch"]
+        let placer = OrphanPlacer(
+            server: { server }, adopters: { [window] }, isOnlyInstance: { true }, mayPlaceAppeared: { true })
+        let held = LiveTerminal(
+            address: "held-scratch", cwd: "/",
+            labels: [ServerLabel.tab: tab.uuidString, ServerLabel.tool: ServerLabel.scratchTool])
+
+        placer.place(LayoutRestore(document: LayoutDocument(workspaces: []), live: [held], views: [], configs: []))
+
+        #expect(window.adoptedScratch.isEmpty, "the late restore gave the tab's own Scratch to it again")
+        #expect(!server.isWithheld(held.address), "the late restore ended the Scratch the tab holds")
     }
 }
