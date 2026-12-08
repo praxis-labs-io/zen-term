@@ -11,7 +11,8 @@ final class TerminalServerLinkStateTests: XCTestCase {
     private var window: NSWindow!
     private var surface: GhosttySurface!
     private let recorder = LinkStateRecorder()
-    private let server = TerminalServer(executable: URL(fileURLWithPath: "/usr/bin/false"), session: nil)
+    // A server that cannot launch fails each connect the way a lost one does, without starting a process.
+    private let server = TerminalServer(executable: URL(fileURLWithPath: "/nonexistent/zenterm-server"), session: nil)
     private let clock = ManualClock()
 
     override func setUp() async throws {
