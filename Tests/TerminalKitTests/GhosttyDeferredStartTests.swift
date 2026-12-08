@@ -5,9 +5,9 @@ import ZenTermTestSupport
 
 @Suite(.leakChecked)
 @MainActor
-struct GhosttyDeferredStartTests {
+final class GhosttyDeferredStartTests: SurfaceHostSuite {
     @Test func aSurfaceTerminatedBeforeItStarts_neverStarts() {
-        let surface = GhosttySurface()
+        let surface = hold(GhosttySurface())
 
         surface.terminate()
         surface.start(TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", "sleep 100"]))
