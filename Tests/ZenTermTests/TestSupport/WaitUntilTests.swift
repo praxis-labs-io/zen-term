@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import XCTest
 import ZenTermTestSupport
 
 struct WaitUntilTests {
@@ -46,5 +47,44 @@ struct WaitUntilTests {
         await wait.value
 
         #expect(evaluations <= 2)
+    }
+
+    @Test func awaitsAnAsyncCondition() async {
+        let answers = AsyncAnswers(holdFrom: 3)
+
+        await waitUntil("the third answer") { await answers.next() }
+
+        #expect(await answers.asked == 3)
+    }
+}
+
+final class XCTestWaitUntilTests: XCTestCase {
+    func test_returnsOnceAnAsyncConditionHolds() async {
+        let answers = AsyncAnswers(holdFrom: 2)
+
+        await waitUntil("the second answer") { await answers.next() }
+
+        let asked = await answers.asked
+        XCTAssertEqual(asked, 2)
+    }
+
+    func test_failsTheTestNamingTheWaitWhenItTimesOut() async {
+        let options = XCTExpectedFailure.Options()
+        options.issueMatcher = { $0.compactDescription.contains("timed out waiting for a condition that never holds") }
+        XCTExpectFailure("the wait times out", options: options)
+
+        await waitUntil("a condition that never holds", timeout: .milliseconds(30)) { false }
+    }
+}
+
+private actor AsyncAnswers {
+    private let holdFrom: Int
+    private(set) var asked = 0
+
+    init(holdFrom: Int) { self.holdFrom = holdFrom }
+
+    func next() -> Bool {
+        asked += 1
+        return asked >= holdFrom
     }
 }

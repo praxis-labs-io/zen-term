@@ -13,4 +13,13 @@ extension XCTestCase {
         }
         XCTAssertTrue(holds, "timed out waiting for \(description)", file: file, line: line)
     }
+
+    public func waitUntil(
+        _ description: String, timeout: Duration = .seconds(2), file: StaticString = #filePath, line: UInt = #line,
+        _ condition: () async -> Bool
+    ) async {
+        if await !holds(within: timeout, condition) {
+            XCTFail("timed out waiting for \(description)", file: file, line: line)
+        }
+    }
 }
