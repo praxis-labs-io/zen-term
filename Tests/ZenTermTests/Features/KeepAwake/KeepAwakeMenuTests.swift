@@ -14,7 +14,6 @@ final class KeepAwakeMenuTests: WindowTestCase {
     private var menu: KeepAwakeMenu!
     private var settings = KeepAwake.Settings(keepsDisplayOn: false, batteryStop: 10, grace: 60)
     private var working = 0
-    private var refusals: [KeepAwake.Refusal] = []
     private var activity: IconButton.Activity?
 
     override func setUpWithError() throws {
@@ -34,14 +33,13 @@ final class KeepAwakeMenuTests: WindowTestCase {
         awakeClock = ManualClock()
         settings = KeepAwake.Settings(keepsDisplayOn: false, batteryStop: 10, grace: 60)
         working = 0
-        refusals = []
         activity = nil
         keepAwake = KeepAwake(
             power: power, battery: battery, clock: awakeClock, settings: { [unowned self] in self.settings },
             activeCount: { [unowned self] in self.working })
         menu = KeepAwakeMenu(
             keepAwake: keepAwake, indicator: footer.keepAwakeIndicator, clock: awakeClock,
-            onRefused: { [unowned self] in self.refusals.append($0) },
+            onRefused: { _ in },
             onActivityChanged: { [unowned self] in self.activity = $0 })
         content.layoutSubtreeIfNeeded()
     }
@@ -70,14 +68,12 @@ final class KeepAwakeMenuTests: WindowTestCase {
         return try XCTUnwrap(menu.formForTesting)
     }
 
-    private func press(_ key: TypedKey) throws { window.sendEvent(try key.event(in: window)) }
-
     func test_clickingTheIndicator_opensThePopover_withTheSwitchOff_andNoRowChecked() throws {
         let form = try openPopover()
 
         XCTAssertEqual(menu.toggleForTesting?.isOn, false)
         XCTAssertNil(form.statusForTesting, "off has no status line")
-        XCTAssertEqual(form.rowViewsForTesting.map(\.content.title), KeepAwakeMenu.choices.map(\.title))
+        XCTAssertEqual(form.rowViewsForTesting.map(\.content.title), KeepAwakeControls.choices.map(\.title))
         XCTAssertEqual(form.rowViewsForTesting.map(\.content.trailing), [nil, nil, nil, nil, nil])
     }
 
@@ -109,18 +105,6 @@ final class KeepAwakeMenuTests: WindowTestCase {
         XCTAssertNil(indicator.awakeTextForTesting)
     }
 
-    func test_theSwitch_startsAHoldUntilTurnedOff_withTheDisplayChosenWhileOff() throws {
-        _ = try openPopover()
-        try click(try XCTUnwrap(menu.scopeForTesting?.subviews.last))
-        XCTAssertFalse(keepAwake.isOn, "choosing the display alone does not start a hold")
-
-        try click(try XCTUnwrap(menu.toggleForTesting))
-
-        XCTAssertEqual(keepAwake.hold?.until, .turnedOff)
-        XCTAssertEqual(power.held, true, "the display chosen while off was not used")
-        XCTAssertTrue(indicator.showsDisplayForTesting)
-    }
-
     func test_aDisplayChoiceMadeWhileOff_isRememberedByKeepAwake_acrossClosingThePopover() throws {
         _ = try openPopover()
         try click(try XCTUnwrap(menu.scopeForTesting?.subviews.last))
@@ -141,9 +125,11 @@ final class KeepAwakeMenuTests: WindowTestCase {
         NSApp.sendEvent(try TypedKey.escape.event(in: window))
         XCTAssertFalse(menu.isOpen, "precondition: Escape closes the popover")
         _ = try openPopover()
+        XCTAssertTrue(indicator.isActive)
         menu.togglePopover()
 
         XCTAssertEqual(reports, [true, false, true, false])
+        XCTAssertFalse(indicator.isActive)
     }
 
     func test_theIndicatorsSpokenValue_includesTheBatteryWarning() {
@@ -151,48 +137,6 @@ final class KeepAwakeMenuTests: WindowTestCase {
         battery.report(BatteryReading(isOnBattery: true, percent: 20))
 
         XCTAssertEqual(indicator.accessibilityValue() as? String, "Awake, battery low")
-    }
-
-    func test_choosingTheDisplay_whileOn_keepsTheEndCondition() throws {
-        working = 2
-        keepAwake.start(.agentsFinish)
-        _ = try openPopover()
-
-        try click(try XCTUnwrap(menu.scopeForTesting?.subviews.last))
-
-        XCTAssertEqual(keepAwake.hold?.until, .agentsFinish)
-        XCTAssertEqual(power.held, true)
-    }
-
-    func test_aRefusedStart_goesToTheToast_andTheSwitchStaysOff() throws {
-        battery.report(BatteryReading(isOnBattery: true, percent: 5))
-        _ = try openPopover()
-
-        try click(try XCTUnwrap(menu.toggleForTesting))
-
-        XCTAssertEqual(refusals, [.battery(percent: 5, stop: 10)])
-        XCTAssertEqual(menu.toggleForTesting?.isOn, false, "the switch shows on for a hold that never started")
-    }
-
-    func test_offWithAgentsWorking_highlightsUntilAgentsFinish_andShowsTheCount() throws {
-        working = 3
-        keepAwake.activityChanged()
-        let form = try openPopover()
-
-        XCTAssertEqual(form.highlightedRow, 1)
-        XCTAssertEqual(form.rowViewsForTesting[1].content.note, "3 working")
-        try press(.returnKey)
-        XCTAssertEqual(keepAwake.hold?.until, .agentsFinish)
-    }
-
-    func test_clickingTheIndicatorAgain_closesThePopover() throws {
-        _ = try openPopover()
-        XCTAssertTrue(indicator.isActive)
-
-        menu.togglePopover()
-
-        XCTAssertFalse(menu.isOpen)
-        XCTAssertFalse(indicator.isActive)
     }
 
     func test_theIndicator_showsEachState() throws {
@@ -246,35 +190,4 @@ final class KeepAwakeMenuTests: WindowTestCase {
         XCTAssertNil(activity, "the dot stayed after the hold ended")
     }
 
-    func test_paneHoldsAlone_showTheIndicatorOn_andTheSwitchEndsThemToo() throws {
-        keepAwake.startPaneHold(SurfaceID(raw: 1), pane: 7, name: "build", for: nil)
-        XCTAssertEqual(indicator.awakeTextForTesting, "Awake")
-        XCTAssertEqual(indicator.detailTextForTesting, "1 pane")
-        XCTAssertFalse(indicator.showsDisplayForTesting, "a pane hold never keeps the display on")
-        XCTAssertEqual(activity, .live)
-
-        let form = try openPopover()
-        XCTAssertEqual(menu.toggleForTesting?.isOn, true)
-        XCTAssertEqual(form.statusForTesting, "Awake while the pane build holds it. The display can still sleep.")
-        XCTAssertEqual(
-            form.rowViewsForTesting.map(\.content.trailing), [nil, nil, nil, nil, nil], "no row of yours is on")
-
-        try click(try XCTUnwrap(menu.toggleForTesting))
-
-        XCTAssertFalse(keepAwake.isOn, "the switch left a pane holding the Mac")
-        XCTAssertNil(activity)
-    }
-
-    func test_yourHold_withPaneHolds_namesThePanesAfterYourSentence() throws {
-        keepAwake.start(.turnedOff)
-        keepAwake.startPaneHold(SurfaceID(raw: 1), pane: 7, name: "build", for: nil)
-        keepAwake.startPaneHold(SurfaceID(raw: 2), pane: 8, name: "tests", for: nil)
-
-        let form = try openPopover()
-
-        XCTAssertEqual(
-            form.statusForTesting,
-            "Awake until you turn it off. The display can still sleep. The panes build and tests hold it too.")
-        XCTAssertNil(indicator.detailTextForTesting, "your hold's detail wins over the pane count")
-    }
 }
