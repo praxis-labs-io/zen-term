@@ -28,6 +28,7 @@ final class SidebarControllerRevealTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
+        SidebarController.resetLastChoiceForTesting()
         for sidebar in sidebars { sidebar.shutdown() }
         sidebars = []
         container = nil
