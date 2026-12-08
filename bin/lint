@@ -116,5 +116,7 @@ if $whole_tree; then
     bin/check-type-sizes || status=1
     echo "▸ window tests"
     bin/check-window-tests || status=1
+    echo "▸ live tests"
+    bin/check-live-tests || status=1
 fi
 exit "$status"
