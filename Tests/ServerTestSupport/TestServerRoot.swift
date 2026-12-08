@@ -5,7 +5,7 @@ import TerminalKit
 
 /// A test's own zen-server session under `/tmp/zs-<tag>`, with its own socket, state and config, never the user's.
 /// Its `owner` file names the test process and server binary, so a later run ends what a cancelled run left behind.
-public final class TestServerRoot {
+public final class TestServerRoot: Sendable {
     /// The worktree's `bin/build-zenterm-server` output, or `ZENTERM_SERVER_PATH`.
     public static let executable = URL(
         fileURLWithPath: ProcessInfo.processInfo.environment["ZENTERM_SERVER_PATH"]
@@ -118,14 +118,15 @@ public final class TestServerRoot {
     }
 
     /// Closes every `terminalServer()`, stops every session kept under the root and removes it. Close any other
-    /// connection to it first, or that one starts it again.
+    /// connection to it first, or that one starts it again. False when a session did not stop, leaving the root.
     @MainActor
-    public func end() {
+    @discardableResult
+    public func end() -> Bool {
         for server in servers { server.close() }
         servers = []
-        if Self.stopSessions(at: url, executable: endpoint.executable) {
-            try? FileManager.default.removeItem(at: url)
-        }
+        guard Self.stopSessions(at: url, executable: endpoint.executable) else { return false }
+        try? FileManager.default.removeItem(at: url)
+        return true
     }
 
     /// Every zenterm-server process with a file open under the root.

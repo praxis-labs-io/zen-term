@@ -32,7 +32,7 @@ class ServerTestCase: XCTestCase {
     final func endServer() async {
         connection?.close()
         let root = root
-        await MainActor.run { root?.end() }
+        await MainActor.run { _ = root?.end() }
     }
 
     final func setShell(_ shell: String) throws {

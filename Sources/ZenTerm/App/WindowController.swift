@@ -8,7 +8,7 @@ import TerminalKit
 import UniformTypeIdentifiers
 
 @MainActor
-final class WindowController: NSObject, KeyTarget {
+final class WindowController: NSObject, KeyTarget, OrphanAdopter {
     let window: HostWindow
 
     private var workspaces: [WorkspaceController] { didSet { onLayoutChanged?() } }
@@ -3212,8 +3212,6 @@ final class WindowController: NSObject, KeyTarget {
         reattachments[token] = address
         return terminal
     }
-
-    enum OrphanPlacement { case itsTab, itsWorkspace, activeWorkspace, recoveredWorkspace }
 
     func awaitsReattach(to address: String) -> Bool { reattachments.values.contains(address) }
 
