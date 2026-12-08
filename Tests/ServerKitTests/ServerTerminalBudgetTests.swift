@@ -109,12 +109,18 @@ final class ServerTerminalBudgetTests: ServedSurfaceTestCase {
         }
         let idled = try footprint(pid_t(pid))
         var filling: [String] = []
-        for _ in 0..<count {
-            let script = "cat '\(fixture.path)'; printf 'FILLED\\n'; exec sleep 600"
+        for index in 0..<count {
+            let done = root.scratch.appendingPathComponent("filled-\(index)")
+            let script = "cat '\(fixture.path)'; printf 'FILLED\\n'; touch '\(done.path)'; exec sleep 600"
             filling.append(try await run(["/bin/sh", "-c", script]).address)
         }
+        await waitUntil("every program to write its output", timeout: .seconds(120)) {
+            (0..<count).allSatisfy {
+                FileManager.default.fileExists(atPath: self.root.scratch.appendingPathComponent("filled-\($0)").path)
+            }
+        }
         for address in filling {
-            await waitUntil("\(address) to finish its output", timeout: .seconds(120)) {
+            await waitUntil("the server to take \(address)'s output", timeout: .seconds(120)) {
                 ((try? self.root.hcJSON(["read", address]))?["text"] as? String)?.contains("FILLED") == true
             }
         }

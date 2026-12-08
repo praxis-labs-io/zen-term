@@ -25,12 +25,19 @@ struct TerminalServerRemovedTests {
         let ended = try await connection.run(TerminalRunRequest(argv: ["/usr/bin/true"], cwd: root.scratch.path))
 
         var removed: Set<String> = []
+        var relaunchError: Error?
         await waitUntil("the server to forget the ended terminal", timeout: .seconds(15)) {
-            _ = try? await server.relaunchTerminals()
+            do {
+                _ = try await server.relaunchTerminals()
+                relaunchError = nil
+            } catch {
+                relaunchError = error
+            }
             removed = await server.removedTerminals(among: [ended.address, "t9z"])
             return !removed.isEmpty
         }
 
+        #expect(relaunchError == nil, "\(String(describing: relaunchError))")
         #expect(removed == [ended.address])
         #expect(try await server.relaunchTerminals().core == connection.coreID)
         #expect(connection.coreID != nil)

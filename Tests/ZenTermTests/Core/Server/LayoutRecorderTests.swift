@@ -10,13 +10,7 @@ final class LayoutRecorderTests: XCTestCase {
     private var layout = LayoutDocument(workspaces: [])
     private var saved: [LayoutDocument] = []
     private var failNext = false
-    private var hangs = false
-    private var releaseHungWrite: AsyncStream<Void>.Continuation?
-
-    override func tearDown() {
-        releaseHungWrite?.finish()
-        super.tearDown()
-    }
+    private var hungWrite: AsyncStream<Void>?
 
     private func workspace(_ folder: String) -> LayoutDocument.Workspace {
         LayoutDocument.Workspace(
@@ -32,10 +26,8 @@ final class LayoutRecorderTests: XCTestCase {
         LayoutRecorder(
             delay: delay, longestWait: longestWait, clock: clock, capture: { [unowned self] in layout },
             save: { [unowned self] json in
-                if hangs {
-                    let (released, release) = AsyncStream<Void>.makeStream()
-                    releaseHungWrite = release
-                    for await _ in released {}
+                if let hungWrite {
+                    for await _ in hungWrite {}
                 }
                 if failNext {
                     failNext = false
@@ -111,10 +103,11 @@ final class LayoutRecorderTests: XCTestCase {
         XCTAssertEqual(saved.count, 1, "a change after finish was written")
     }
 
-    func test_finishGivesUpOnAWriteThatNeverLands_atItsDeadline() {
+    func test_finishGivesUpOnAWriteThatNeverLands_atItsDeadline() async {
         let recorder = recorder()
         layout = LayoutDocument(workspaces: [workspace("/a")])
-        hangs = true
+        let (hung, release) = AsyncStream<Void>.makeStream()
+        hungWrite = hung
         var calls = 0
 
         recorder.finish(within: 0.2) { calls += 1 }
@@ -124,6 +117,8 @@ final class LayoutRecorderTests: XCTestCase {
         clock.advance(by: 0.01)
 
         XCTAssertEqual(calls, 1)
+        release.finish()
+        await recorder.pendingWrite?.value
     }
 
     func test_changesThatNeverSettleAreStillWritten() async {
