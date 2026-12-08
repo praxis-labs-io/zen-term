@@ -6,6 +6,7 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 @MainActor
 struct MenuBarMenuTests {
     private let zenTerm = UUID()

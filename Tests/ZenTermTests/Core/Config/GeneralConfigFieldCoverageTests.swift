@@ -1,8 +1,10 @@
 import TerminalKit
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 struct GeneralConfigFieldCoverageTests {
     private enum Disposition {
         case live(ConfigChange)

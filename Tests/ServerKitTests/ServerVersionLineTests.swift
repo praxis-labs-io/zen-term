@@ -1,7 +1,9 @@
 import Testing
+import ZenTermTestSupport
 
 @testable import ServerKit
 
+@Suite(.leakChecked)
 struct ServerVersionLineTests {
     @Test func theVersionIsTheWordAfterTheProgramName() {
         #expect(ServerEndpoint.version(inVersionLine: "hc 0.1.22\n") == "0.1.22")

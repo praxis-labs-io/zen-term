@@ -2,6 +2,7 @@ import AppKit
 import Testing
 import ZenTermTestSupport
 
+@Suite(.leakChecked)
 struct BareWindowTests {
     @Test func theWindowStaysOffScreenAndClosesWithItsScope() async {
         var closed = false

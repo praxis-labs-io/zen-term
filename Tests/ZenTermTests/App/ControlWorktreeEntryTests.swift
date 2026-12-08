@@ -1,10 +1,11 @@
 import Foundation
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
 // Which configured workspace a shell's folder reaches for a worktree command, on canned git.
-@Suite(.serialized)
+@Suite(.leakChecked, .serialized)
 final class ControlWorktreeEntryTests {
     private let git = FakeRunner.install()
     private let root: URL
