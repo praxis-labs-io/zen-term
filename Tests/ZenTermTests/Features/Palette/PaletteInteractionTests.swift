@@ -502,10 +502,8 @@ final class PaletteInteractionTests: WindowTestCase {
     func test_repoPicker_branchAppearsWhenTheBackgroundProbeLands() throws {
         let repo = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-picker-\(UUID().uuidString)", isDirectory: true)
-        let gitDir = repo.appendingPathComponent(".git", isDirectory: true)
-        try FileManager.default.createDirectory(at: gitDir, withIntermediateDirectories: true)
-        try Data("ref: refs/heads/feature/zen-450\n".utf8)
-            .write(to: gitDir.appendingPathComponent("HEAD"))
+        try GitFixture.makeRepo(at: repo)
+        try GitFixture.run(["checkout", "-q", "-b", "feature/zen-450"], in: repo)
         defer { try? FileManager.default.removeItem(at: repo) }
 
         let overlay = makeRepoPicker(entries: [workspace("repo", path: repo)])

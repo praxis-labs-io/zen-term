@@ -633,7 +633,7 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
             entries: [workspace("mono", path: package)],
             open: [running(window: 1, name: "mono: feat", folder: opened)])
         mount(overlay)
-        waitUntil(GitRepoStatus.repoRoot(package) != nil, "the repo root to be read off the main thread")
+        waitUntil(GitRepoStatus.repoRoot(package, on: .thisMac) != nil, "the repo root to be read off the main thread")
 
         overlay.setWorktrees(WorktreeListing(commonDir: repo, worktrees: [tree]), for: package)
 
@@ -656,7 +656,7 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
             open: [running(window: 1, name: "mono: feat", folder: mirror)],
             elsewhere: [running(window: 2, name: "mono: feat", folder: root)])
         mount(overlay)
-        waitUntil(GitRepoStatus.repoRoot(package) != nil, "the repo root to be read off the main thread")
+        waitUntil(GitRepoStatus.repoRoot(package, on: .thisMac) != nil, "the repo root to be read off the main thread")
 
         overlay.setWorktrees(WorktreeListing(commonDir: repo, worktrees: [tree]), for: package)
 

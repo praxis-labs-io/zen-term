@@ -70,12 +70,13 @@ nonisolated enum GitCommand {
         return true
     }
 
-    static func run(_ args: [String], in dir: URL, bound: Bound = .read) -> Result<String, Error> {
-        guard isAvailable else {
+    // The Xcode check is this Mac's: another machine answers a missing git as a failed run.
+    static func run(_ args: [String], in dir: URL, on machine: Machine, bound: Bound = .read) -> Result<String, Error> {
+        guard machine != .thisMac || isAvailable else {
             return .failure(Failure(status: -1, stderr: "git is not available."))
         }
         let timeout = bound.seconds
-        return Subprocess.run(URL(fileURLWithPath: "/usr/bin/env"), ["git"] + args, in: dir, timeout: timeout)
+        return MachineCommand.run(["git"] + args, in: dir, on: machine, timeout: timeout)
             .mapError { $0 is Subprocess.TimedOut ? TimedOut(after: timeout) : $0 }
             .flatMap { output in
                 guard output.status == 0 else {

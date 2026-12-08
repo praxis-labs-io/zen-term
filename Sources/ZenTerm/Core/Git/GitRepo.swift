@@ -1,65 +1,42 @@
 import Foundation
 
 nonisolated enum GitRepo {
-    static func isGitRepo(_ dir: URL) -> Bool {
-        FileManager.default.fileExists(atPath: dir.appendingPathComponent(".git").path)
+    struct Facts: Equatable {
+        let root: URL
+        let branch: String?
     }
 
-    static func currentBranch(_ dir: URL) -> String? {
-        guard let head = headFile(for: dir),
-            let text = try? String(contentsOf: head, encoding: .utf8)
-        else { return nil }
-        let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard line.hasPrefix("ref: ") else {
-            return line.isEmpty ? nil : String(line.prefix(7))
+    // `--show-cdup` keeps dir's spelling, an unborn HEAD fails the first call, and `~` dotfiles never enclose.
+    static func facts(at dir: URL, on machine: Machine) -> Facts? {
+        let dir = dir.standardizedFileURL
+        let cdup: String
+        let branch: String?
+        switch GitCommand.run(["rev-parse", "--show-cdup", "HEAD", "--abbrev-ref", "HEAD"], in: dir, on: machine) {
+        case .success(let output):
+            let lines = output.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+            guard lines.count == 2 || lines.count == 3, let ref = lines.last else { return nil }
+            cdup = lines.count == 3 ? lines[0] : ""
+            branch = ref == "HEAD" ? String(lines[lines.count - 2].prefix(7)) : ref
+        case .failure:
+            guard case .success(let output) = GitCommand.run(["rev-parse", "--show-cdup"], in: dir, on: machine)
+            else { return nil }
+            cdup = output
+            let unborn = try? GitCommand.run(["symbolic-ref", "--short", "-q", "HEAD"], in: dir, on: machine).get()
+            branch = unborn.flatMap { $0.isEmpty ? nil : $0 }
         }
-        let ref = String(line.dropFirst("ref: ".count))
-        guard ref.hasPrefix("refs/heads/") else { return ref.isEmpty ? nil : ref }
-        return String(ref.dropFirst("refs/heads/".count))
-    }
-
-    private static func headFile(for dir: URL) -> URL? {
-        let dotGit = dir.appendingPathComponent(".git")
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: dotGit.path, isDirectory: &isDirectory) else {
+        let root = cdup.isEmpty ? dir : dir.appendingPathComponent(cdup, isDirectory: true).standardizedFileURL
+        if root.path != dir.path, root.path == MachineCommand.home(of: machine)?.standardizedFileURL.path {
             return nil
         }
-        if isDirectory.boolValue { return dotGit.appendingPathComponent("HEAD") }
-        guard let pointer = try? String(contentsOf: dotGit, encoding: .utf8),
-            let path = pointer.split(whereSeparator: \.isNewline)
-                .first(where: { $0.hasPrefix("gitdir:") })
-                .map({ $0.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespaces) }),
-            !path.isEmpty
-        else { return nil }
-        let gitDir =
-            path.hasPrefix("/")
-            ? URL(fileURLWithPath: path)
-            : dir.appendingPathComponent(path).standardizedFileURL
-        return gitDir.appendingPathComponent("HEAD")
+        return Facts(root: root, branch: branch)
     }
 
-    #if DEBUG
-        static var homeOverrideForTesting: URL?
-    #endif
-
-    private static var home: URL {
-        #if DEBUG
-            if let homeOverrideForTesting { return homeOverrideForTesting }
-        #endif
-        return FileManager.default.homeDirectoryForCurrentUser
+    static func repoRoot(for cwd: URL?, on machine: Machine) -> URL? {
+        cwd.flatMap { facts(at: $0, on: machine)?.root }
     }
 
-    /// Stops when the path stops shrinking: `deletingLastPathComponent()` on a FileManager URL walks past "/" into "/..".
-    /// Home is never an enclosing repo, or dotfiles tracked at `~` would claim every folder under it.
-    static func repoRoot(for cwd: URL?) -> URL? {
-        guard var dir = cwd?.standardizedFileURL else { return nil }
-        let ceiling = home.standardizedFileURL.path
-        while true {
-            if isGitRepo(dir) { return dir }
-            let parent = dir.deletingLastPathComponent()
-            guard parent.path.count < dir.path.count, parent.path != ceiling else { return nil }
-            dir = parent
-        }
+    static func currentBranch(_ dir: URL, on machine: Machine) -> String? {
+        facts(at: dir, on: machine)?.branch
     }
 
     /// Where `path` sits inside `checkout`: the same spot under `repoRoot`, or `checkout` for the root itself.

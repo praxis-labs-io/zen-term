@@ -116,7 +116,7 @@ final class SidebarWorktreeRowTests: WindowTestCase {
             "Alpha is not in the seeded workspaces file")
         c.openWorkspaceForTesting(
             RepoPickerOverlay.workspace(
-                for: worktree, parent: parent, repoRoot: GitRepoStatus.repoRoot(parent.path)),
+                for: worktree, parent: parent, repoRoot: GitRepoStatus.repoRoot(parent.path, on: .thisMac)),
             origin: WorktreeOrigin(parent: parent, worktree: worktree))
     }
 

@@ -71,7 +71,9 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         currentTabID: @escaping () -> TabID? = { nil },
         makeSurface: @escaping () -> TerminalSurface = TerminalSurfaceFactory.make,
         startShell: @escaping SurfaceStart = startSurfaceNow,
-        resolveRepoRoot: @escaping (URL?, @escaping (URL?) -> Void) -> Void = GitRepoStatus.repoRoot
+        resolveRepoRoot: @escaping (URL?, @escaping (URL?) -> Void) -> Void = {
+            GitRepoStatus.repoRoot(for: $0, on: .thisMac, completion: $1)
+        }
     ) {
         self.presentOverlay = presentOverlay
         self.sessionCWD = sessionCWD
@@ -234,7 +236,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             let held = self.holdsCover
             self.holdsCover = false
             if spec.requiresGitRepo, repoRoot == nil {
-                self.onRequestToast?(Self.gitGuardToast(for: spec))
+                self.onRequestToast?(spec.gitGuardToast)
                 if held { self.onStateChanged?() }
                 return
             }
@@ -250,18 +252,6 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         guard holdsCover else { return }
         holdsCover = false
         onStateChanged?()
-    }
-
-    static func gitGuardToast(for spec: ToolFloat) -> ToastContent {
-        let message: String
-        if let dir = spec.dir {
-            message =
-                "This tool float is pinned to \(PathDisplay.abbreviatingHome(dir.path)), "
-                + "which isn't a Git repository."
-        } else {
-            message = "This needs a Git repository. Run `git init` here, or open a folder that has one."
-        }
-        return ToastContent(variant: .info, title: spec.title, message: message)
     }
 
     func reveal(_ id: SurfaceID) {

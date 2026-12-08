@@ -175,7 +175,7 @@ final class SidebarNewWorktreeTests: WindowTestCase {
         try button("Create Worktree", in: card).performClick(nil)
         waitUntil(
             rows(of: c).map(\.titleForTesting).contains("feature/moved"), "the new worktree's row", timeout: 10)
-        let branches = try WorktreeStore.list(in: moved).compactMap(\.branch)
+        let branches = try WorktreeStore.list(in: moved, on: .thisMac).compactMap(\.branch)
         XCTAssertTrue(branches.contains("feature/moved"), "the worktree is cut from the moved folder's repo")
     }
 
@@ -209,7 +209,8 @@ final class SidebarNewWorktreeTests: WindowTestCase {
 
         waitUntil(rows(of: c).count == 3, "the new worktree's row", timeout: 10)
         XCTAssertTrue(modals(NewWorktreeOverlay.self, in: c).isEmpty)
-        let worktree = try XCTUnwrap(WorktreeStore.list(in: repo).first { $0.branch == "feature/carried" })
+        let worktree = try XCTUnwrap(
+            WorktreeStore.list(in: repo, on: .thisMac).first { $0.branch == "feature/carried" })
         XCTAssertTrue(GitFixture.exists(worktree.path.appendingPathComponent(".env")))
     }
 
@@ -225,7 +226,7 @@ final class SidebarNewWorktreeTests: WindowTestCase {
             descendants(of: card).contains { ($0 as? NSTextField)?.stringValue == message && !$0.isHidden },
             "the card to show why", timeout: 10)
         XCTAssertEqual(rows(of: c).count, 2)
-        XCTAssertTrue(try WorktreeStore.list(in: repo).isEmpty)
+        XCTAssertTrue(try WorktreeStore.list(in: repo, on: .thisMac).isEmpty)
     }
 
     func test_neitherTheDefaultWorkspace_norAWorktree_offersNewWorktree() throws {
@@ -622,7 +623,7 @@ final class SidebarNewWorktreeTests: WindowTestCase {
 
     private func drainGitStatus() {
         var landed = false
-        GitRepoStatus.refresh([repo]) { landed = true }
+        GitRepoStatus.refresh([repo], on: .thisMac) { landed = true }
         waitUntil(landed, "the branch reads to land")
     }
 }

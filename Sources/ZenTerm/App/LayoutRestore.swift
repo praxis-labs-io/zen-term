@@ -38,7 +38,7 @@ nonisolated struct LayoutRestore {
     init(
         document: LayoutDocument, live: [LiveTerminal], endedForGood: Set<String> = [], removed: Set<String> = [],
         core: String? = nil, views: [LayoutViewMemory.Window], configs: [Workspace],
-        repoRoot: (URL) -> URL? = { GitRepo.repoRoot(for: $0) }
+        repoRoot: (URL) -> URL? = { GitRepo.repoRoot(for: $0, on: .thisMac) }
     ) {
         var document = document
         var endedForGood = endedForGood.union(removed)

@@ -43,7 +43,7 @@ final class RepoPickerWorktreeChurnTests: WindowTestCase {
             overlay.rowViews.compactMap { $0 as? WorkspacePickerRowView }
                 .first { $0.worktree == nil })
         waitUntil(
-            GitRepoStatus.churn(repo) != nil, "the parent's counts to land", timeout: 10)
+            GitRepoStatus.churn(repo, on: .thisMac) != nil, "the parent's counts to land", timeout: 10)
         XCTAssertEqual(counts(on: parent), "", "the untracked file is the worktree's, not the parent's")
     }
 

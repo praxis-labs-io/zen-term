@@ -58,3 +58,17 @@ enum ToolFloatCatalog {
 
     static func byID(_ id: String) -> ToolFloat? { all.first { $0.id == id } }
 }
+
+extension ToolFloat {
+    var gitGuardToast: ToastContent {
+        let message: String
+        if let dir {
+            message =
+                "This tool float is pinned to \(PathDisplay.abbreviatingHome(dir.path)), "
+                + "which isn't a Git repository."
+        } else {
+            message = "This needs a Git repository. Run `git init` here, or open a folder that has one."
+        }
+        return ToastContent(variant: .info, title: title, message: message)
+    }
+}

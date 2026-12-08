@@ -43,14 +43,14 @@ final class GitCommandTests: XCTestCase {
     }
 
     func test_run_returnsTrimmedStdout() throws {
-        let version = try GitCommand.run(["--version"], in: dir).get()
+        let version = try GitCommand.run(["--version"], in: dir, on: .thisMac).get()
 
         XCTAssertTrue(version.hasPrefix("git version"))
         XCTAssertEqual(version, version.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     func test_run_surfacesStatusAndStderrOnFailure() {
-        let result = GitCommand.run(["rev-parse", "HEAD"], in: dir)
+        let result = GitCommand.run(["rev-parse", "HEAD"], in: dir, on: .thisMac)
 
         guard case .failure(let error) = result, let failure = error as? GitCommand.Failure else {
             return XCTFail("expected a failure outside a repository")
@@ -70,20 +70,20 @@ final class GitCommandTests: XCTestCase {
             ["init", "--initial-branch=main"], ["config", "user.email", "test@example.com"],
             ["config", "user.name", "Test"], ["add", "."], ["commit", "-m", "big"],
         ] {
-            _ = try GitCommand.run(args, in: dir).get()
+            _ = try GitCommand.run(args, in: dir, on: .thisMac).get()
         }
 
-        let blob = try GitCommand.run(["show", "HEAD:big.txt"], in: dir).get()
+        let blob = try GitCommand.run(["show", "HEAD:big.txt"], in: dir, on: .thisMac).get()
 
         XCTAssertGreaterThan(blob.count, 65_536)
     }
 
     func test_run_doesNotDeadlockOnACommandThatFloodsStderr() throws {
         let repo = try XCTUnwrap(dir)
-        _ = try GitCommand.run(["init", "--initial-branch=main"], in: repo).get()
-        _ = try GitCommand.run(["config", "user.email", "test@example.com"], in: repo).get()
-        _ = try GitCommand.run(["config", "user.name", "Test"], in: repo).get()
-        _ = try GitCommand.run(["config", "core.autocrlf", "true"], in: repo).get()
+        _ = try GitCommand.run(["init", "--initial-branch=main"], in: repo, on: .thisMac).get()
+        _ = try GitCommand.run(["config", "user.email", "test@example.com"], in: repo, on: .thisMac).get()
+        _ = try GitCommand.run(["config", "user.name", "Test"], in: repo, on: .thisMac).get()
+        _ = try GitCommand.run(["config", "core.autocrlf", "true"], in: repo, on: .thisMac).get()
         for index in 0..<1500 {
             try "line one\nline two\nline three\n".write(
                 to: repo.appendingPathComponent("f\(index).txt"), atomically: true, encoding: .utf8)
@@ -92,7 +92,7 @@ final class GitCommandTests: XCTestCase {
         let finished = expectation(description: "git add returns")
         var result: Result<String, Error>?
         DispatchQueue.global(qos: .userInitiated).async {
-            result = GitCommand.run(["add", "."], in: repo)
+            result = GitCommand.run(["add", "."], in: repo, on: .thisMac)
             finished.fulfill()
         }
         wait(for: [finished], timeout: 60)
@@ -100,7 +100,7 @@ final class GitCommandTests: XCTestCase {
         guard case .success = try XCTUnwrap(result) else {
             return XCTFail("git add should succeed despite the warnings")
         }
-        let status = try GitCommand.run(["status", "--porcelain"], in: repo).get()
+        let status = try GitCommand.run(["status", "--porcelain"], in: repo, on: .thisMac).get()
         XCTAssertEqual(status.split(separator: "\n").count, 1500, "every file was staged")
     }
 
@@ -113,7 +113,7 @@ final class GitCommandTests: XCTestCase {
         let finished = expectation(description: "git status returns")
         var result: Result<String, Error>?
         DispatchQueue.global(qos: .userInitiated).async {
-            result = GitCommand.run(["status", "--porcelain"], in: dir)
+            result = GitCommand.run(["status", "--porcelain"], in: dir, on: .thisMac)
             finished.fulfill()
         }
         wait(for: [finished], timeout: 10)

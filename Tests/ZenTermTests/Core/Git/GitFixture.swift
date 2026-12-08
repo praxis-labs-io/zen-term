@@ -87,7 +87,7 @@ enum GitFixture {
 
     @discardableResult
     static func run(_ args: [String], in dir: URL) throws -> String {
-        try GitCommand.run(args, in: dir).get()
+        try GitCommand.run(args, in: dir, on: .thisMac).get()
     }
 
     static func write(_ contents: String, to url: URL) throws {

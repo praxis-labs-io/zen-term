@@ -179,7 +179,7 @@ enum WorkspacePickerList {
     }
 
     static func mirror(of parent: Workspace, in worktree: Worktree) -> URL {
-        GitRepo.mirrorPath(parent.path, from: GitRepoStatus.repoRoot(parent.path), into: worktree.path)
+        GitRepo.mirrorPath(parent.path, from: GitRepoStatus.repoRoot(parent.path, on: .thisMac), into: worktree.path)
     }
 
     static func droppingOrphanedGhosts(_ rows: [RunningWorkspace]) -> [RunningWorkspace] {

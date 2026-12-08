@@ -914,7 +914,7 @@ final class WindowController: NSObject, KeyTarget {
         let roots = workspaces.compactMap(\.origin?.path)
         guard !isCheckingForRemovedWorktrees, !roots.isEmpty else { return }
         isCheckingForRemovedWorktrees = true
-        GitRepoStatus.removedWorktrees(among: roots) { [weak self] removed in
+        GitRepoStatus.removedWorktrees(among: roots, on: .thisMac) { [weak self] removed in
             self?.isCheckingForRemovedWorktrees = false
             self?.markRemovedWorktrees(removed)
         }
@@ -2019,7 +2019,7 @@ final class WindowController: NSObject, KeyTarget {
         afterEdit: @escaping () -> Void, afterSave: ((Workspace) -> Void)? = nil
     ) {
         pendingModal = .worktreeForm
-        GitRepoStatus.createOptions(in: target.repo) { [weak self] options in
+        GitRepoStatus.createOptions(in: target.repo, on: .thisMac) { [weak self] options in
             guard let self, self.pendingModal == .worktreeForm else { return }
             self.pendingModal = nil
             let form = NewWorktreeOverlay(
@@ -2100,7 +2100,7 @@ final class WindowController: NSObject, KeyTarget {
                 guard FileManager.default.fileExists(atPath: url.path) else { return nil }
                 return PathDisplay.isDirectory(url) ? entry + "/" : entry
             }
-            let state = WorktreeStore.state(worktree)
+            let state = WorktreeStore.state(worktree, on: .thisMac)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.modal?.overlay === picker, !self.worktreeRemovals.isRemoving(worktree.path)
                 else { return }
