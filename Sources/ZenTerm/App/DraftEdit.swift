@@ -18,7 +18,11 @@ enum DraftEdit: Equatable {
     private static let functionKeys: ClosedRange<UInt32> = 0xF700...0xF8FF
 
     // While an input method composes, a key edits its marked text, and only it knows what reaches the prompt.
-    init(_ event: NSEvent, composing: Bool) {
+    init(_ event: NSEvent, composing: Bool, stash: Chord?) {
+        if let stash, Chord(event: event) == stash {
+            self = .stash
+            return
+        }
         let edit = DraftEdit(event)
         self = composing && edit != .none && edit != .clear ? .addUnknown : edit
     }
