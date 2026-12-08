@@ -6,7 +6,7 @@ import ZenTermTestSupport
 
 // Claude sends the progress reports behind an agent's state only to a terminal that says it is ghostty 1.2.0 or later.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .leakChecked)
 final class TerminalIdentityTests: SurfaceHostSuite {
     private final class Recorder: NSObject, TerminalSurfaceDelegate {
         var titles: [String] = []

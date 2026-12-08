@@ -6,7 +6,7 @@ import ZenTermTestSupport
 
 // A surface with its own pty has no write callback, so each GhosttyInput entry point marks it through libghostty's userdata.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .leakChecked)
 final class GhosttyDirectInputTests: SurfaceHostSuite {
     private func started(_ script: String = "echo READY; exec cat") async throws -> GhosttySurface {
         let surface = mount(GhosttySurface())

@@ -7,7 +7,7 @@ import ZenTermTestSupport
 
 // OSC 7501 is how an agent tells zen it is working or blocked, through ZenTerm's libghostty patch.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .leakChecked)
 final class GhosttyProgramStatusTests: SurfaceHostSuite {
     @Test func supportQueryIsAnswered() async throws {
         let reply = try await runInSurface(

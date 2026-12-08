@@ -6,7 +6,7 @@ import ZenTermTestSupport
 
 // The exit code `surfaceDidExit` reports is the one `zen pane run --wait` gives an agent.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .leakChecked)
 final class GhosttyChildExitCodeTests: SurfaceHostSuite {
     private final class Recorder: NSObject, TerminalSurfaceDelegate {
         var codes: [Int32?] = []

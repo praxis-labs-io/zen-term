@@ -5,7 +5,7 @@ import ZenTermTestSupport
 @testable import TerminalKit
 
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .leakChecked)
 final class GhosttyExternalIOTests: SurfaceHostSuite {
     private var sources: [PTYByteSource] = []
 

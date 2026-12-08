@@ -6,7 +6,7 @@ import ZenTermTestSupport
 
 // Busy is what makes closing a pane ask first.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .leakChecked)
 final class GhosttyBusyTrackingTests: SurfaceHostSuite {
     private func runSleep(tracksBusy: Bool, frame: NSRect) throws -> GhosttySurface {
         let surface = mount(GhosttySurface(), frame: frame)

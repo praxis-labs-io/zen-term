@@ -6,7 +6,7 @@ import ZenTermTestSupport
 
 // A mark holds a libghostty pin, so one that outlives its surface reads freed memory.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .leakChecked)
 final class GhosttyGridTests: SurfaceHostSuite {
     private func mounted(_ script: String) throws -> (GhosttySurface, TerminalGrid) {
         let surface = mount(GhosttySurface())

@@ -1,7 +1,9 @@
 import Testing
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
+@Suite(.leakChecked)
 @MainActor
 struct GhosttyDeferredStartTests {
     @Test func aSurfaceTerminatedBeforeItStarts_neverStarts() {

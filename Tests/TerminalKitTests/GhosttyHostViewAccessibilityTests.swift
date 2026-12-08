@@ -6,7 +6,7 @@ import ZenTermTestSupport
 
 // What VoiceOver reads from a live surface: its value, the visible range and the selection.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .leakChecked)
 final class GhosttyHostViewAccessibilityTests: SurfaceHostSuite {
     @Test func hostViewIsAnAccessibleTextArea() {
         let view = GhosttyHostView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))

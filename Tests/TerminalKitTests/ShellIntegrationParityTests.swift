@@ -7,6 +7,7 @@ import ZenTermTestSupport
 // Holds ShellIntegrationLaunch to the argv and environment libghostty gives a stand-in for each shell.
 @MainActor
 @Suite(
+    .leakChecked,
     .serialized,
     .enabled(if: TerminalKitResources.ghosttyResourcesPath != nil, "stage the ghostty resources to run these tests"))
 final class ShellIntegrationParityTests: SurfaceHostSuite {

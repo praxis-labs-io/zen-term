@@ -6,7 +6,7 @@ import ZenTermTestSupport
 
 // ZenTerm confirms every clipboard read a program asks for, and an unanswered read hangs the program.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .leakChecked)
 final class GhosttyClipboardTests: SurfaceHostSuite {
     private let savedClipboard: [NSPasteboardItem] = (NSPasteboard.general.pasteboardItems ?? []).map { item in
         let copy = NSPasteboardItem()

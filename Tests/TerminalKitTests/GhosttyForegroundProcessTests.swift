@@ -5,7 +5,7 @@ import ZenTermTestSupport
 @testable import TerminalKit
 
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .leakChecked)
 final class GhosttyForegroundProcessTests: SurfaceHostSuite {
     @Test func aDirectPanesForeground_isItsProgramReadFromThePty() async throws {
         let pidFile = FileManager.default.temporaryDirectory.appendingPathComponent("zen-fg-\(UUID().uuidString)")

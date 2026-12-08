@@ -3,6 +3,7 @@ import ZenTermTestSupport
 
 @testable import TerminalKit
 
+@Suite(.leakChecked)
 @MainActor
 struct TerminalGridLastLinesTests {
     @Test func theLastLinesReachIntoTheScrollbackAndDropTrailingBlanks() {

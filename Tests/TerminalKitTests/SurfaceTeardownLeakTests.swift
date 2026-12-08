@@ -6,7 +6,7 @@ import ZenTermTestSupport
 
 // A real libghostty surface's teardown ends its shell's process group, and only its own.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .leakChecked)
 final class SurfaceTeardownLeakTests: SurfaceHostSuite {
     private static let markerTimeout = Duration.seconds(15)
     private static let drainTimeout: TimeInterval = 15

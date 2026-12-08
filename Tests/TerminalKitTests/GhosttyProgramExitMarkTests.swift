@@ -6,7 +6,7 @@ import ZenTermTestSupport
 
 // The OSC 133 marks a `-c` wrapper emits reach `commandDidFinish`, which gives `zen pane run --wait` its exit code.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .leakChecked)
 final class GhosttyProgramExitMarkTests: SurfaceHostSuite {
     private final class Recorder: NSObject, TerminalSurfaceDelegate {
         var results: [TerminalCommandResult] = []
