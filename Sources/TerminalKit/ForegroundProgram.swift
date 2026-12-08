@@ -34,4 +34,6 @@ public struct ForegroundProgram: Equatable, Sendable {
             cwd: server.cwd.isEmpty ? nil : URL(fileURLWithPath: server.cwd, isDirectory: true),
             atShell: server.shell, passwordInput: server.passwordInput)
     }
+
+    func folderChange(from last: URL?) -> URL? { cwd == last ? nil : cwd }
 }

@@ -791,7 +791,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
     // The external backend has no pty to read, so its terminal reports what the exec backend reads from one.
     func reportForeground(_ foreground: ForegroundProgram?) {
         reportedForeground = foreground
-        if !reportsOSC7, let cwd = foreground?.cwd, cwd != lastCwd {
+        if !reportsOSC7, let cwd = foreground?.folderChange(from: lastCwd) {
             lastCwd = cwd
             delegate?.surface(self, cwdDidChange: cwd)
         }

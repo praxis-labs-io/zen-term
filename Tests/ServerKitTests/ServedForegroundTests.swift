@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import XCTest
 import os
 
@@ -19,11 +19,6 @@ final class ServedForegroundTests: XCTestCase {
         }
         func surfaceThemed(_ theme: TerminalTheme) {}
         func surfaceTerminated() {}
-    }
-
-    private final class Folders: TerminalSurfaceDelegate {
-        var seen: [URL] = []
-        func surface(_ s: TerminalSurface, cwdDidChange url: URL) { seen.append(url) }
     }
 
     private static let remoteEvent = #"""
@@ -57,35 +52,27 @@ final class ServedForegroundTests: XCTestCase {
         XCTAssertNil(ForegroundProgram(TerminalForeground(pid: 7)).cwd, "an unknown folder is no folder")
     }
 
-    @MainActor
-    func test_aServedSurfaceReadsItsProgramAndFolderFromTheEvent_andAsksItsHostToInterrupt() throws {
+    func test_aReadMovesThePaneOnlyToAKnownFolderItIsNotAlreadyIn() throws {
         let remote = ForegroundProgram(try foreground(from: Self.remoteEvent))
-        XCTAssertNotEqual(kill(remote.pid, 0), 0, "precondition: no process on this Mac holds the pid")
-        _ = NSApplication.shared
+        let src = try XCTUnwrap(remote.cwd)
+        let elsewhere = URL(fileURLWithPath: "/home/drew", isDirectory: true)
+
+        XCTAssertEqual(remote.folderChange(from: nil), src)
+        XCTAssertEqual(remote.folderChange(from: elsewhere), src)
+        XCTAssertNil(remote.folderChange(from: src), "the same folder is no change")
+        XCTAssertNil(ForegroundProgram(pid: 7).folderChange(from: src), "an unknown folder keeps the last one")
+    }
+
+    func test_aServedPaneAsksItsHostToInterrupt_untilItsTerminalEnds() {
         let host = Host()
-        let folders = Folders()
-        let surface = GhosttySurface()
-        surface.delegate = folders
-        _ = surface.startExternal(TerminalSurfaceConfig(), host: host)
-        defer { surface.terminate() }
-        XCTAssertTrue(surface.isStarted, "precondition: the surface started")
+        let io = GhosttyExternalIO(host: host)
+        var sent: [Bool] = []
 
-        surface.reportForeground(remote)
-        surface.reportForeground(remote)
+        io.interrupt { sent.append($0) }
+        io.end()
+        io.interrupt { sent.append($0) }
 
-        XCTAssertEqual(surface.foreground, remote)
-        XCTAssertEqual(surface.currentDirectory, remote.cwd)
-        XCTAssertEqual(folders.seen, [try XCTUnwrap(remote.cwd)], "one folder change, not one per event")
-
-        surface.reportForeground(nil)
-        XCTAssertNil(surface.foreground)
-        XCTAssertEqual(surface.currentDirectory, remote.cwd, "a gap between reads keeps the last folder")
-        surface.reportForeground(remote)
-        XCTAssertEqual(folders.seen.count, 1, "the same folder after a gap is no change")
-
-        var sent: Bool?
-        surface.interrupt { sent = $0 }
-        XCTAssertEqual(sent, true)
+        XCTAssertEqual(sent, [true, false])
         XCTAssertEqual(host.interrupts, 1)
     }
 }
