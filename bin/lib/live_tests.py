@@ -15,7 +15,7 @@ KINDS = ("zen-server", "surface", "process")
 PROCESS = re.compile(r"\bProcess\s*\(\s*\)")
 LAUNCH = re.compile(r"\.(?:run|launch)\s*\(\s*\)")
 EXECUTABLE = re.compile(r"executableURL\s*=\s*([^\n]*)")
-SERVER_EXECUTABLE = re.compile(r"\b(?:endpoint|TestServerRoot)\.executable\b")
+SERVER_EXECUTABLE = re.compile(r"(?:\w+\.)*(?:endpoint|TestServerRoot)\.executable\b")
 SERVER_ROOT = re.compile(r"\bTestServerRoot\s*\(|\bServerIdentity\.current\s*\(")
 
 GHOSTTY_SURFACE = re.compile(r"\bGhosttySurface\s*\(")
@@ -24,8 +24,9 @@ FACTORY_OVERRIDE = re.compile(r"\b(?:makeOverride\s*=|makeSurface\s*:)\s*(\{[^}]
 PANE_HOST = re.compile(r"\b(?:WindowController|TabController|PaneCanvasController|ToolFloatController|AppDelegate)\s*\(")
 SURFACE_START = re.compile(r"\.(?:start|startExternal|reattach)\s*\(")
 
-STAND_IN_ENDPOINT = re.compile(r"\bServerEndpoint\s*\(\s*executable\s*:")
-STAND_IN_SERVER = re.compile(r"\bTerminalServer\s*\(\s*executable\s*:")
+STAND_IN_ENDPOINT = re.compile(r"\bServerEndpoint\s*\(\s*executable\s*:\s*([\w.]*)")
+STAND_IN_SERVER = re.compile(r"\bTerminalServer\s*\(\s*executable\s*:\s*([\w.]*)")
+COPIES_THE_SERVER = re.compile(r"\.copyItem\s*\(\s*at\s*:\s*TestServerRoot\.executable\b")
 ENDPOINT_LAUNCH = re.compile(r"\.(?:connect|status|restart|stop|bundledVersion|statusReport)\s*\(")
 
 
@@ -108,7 +109,7 @@ def classify(suite, app):
     return found
 
 
-# A ServerKit client on an executable other than the server's launches that executable, a plain process.
+# A ServerKit client on an executable other than the server or a copy of it launches that executable, a plain process.
 def body_kinds(suite, app, spawning, context, body, text):
     kinds = set()
     launched = launches(text)
@@ -118,10 +119,15 @@ def body_kinds(suite, app, spawning, context, body, text):
         kinds.add("zen-server")
     if calls_into(app, suite.references(body, text), spawning):
         kinds.add("process")
-    stands_in = STAND_IN_ENDPOINT.search(text) or STAND_IN_SERVER.search(text)
-    if stands_in and context != "TestServerRoot" and "TestServerRoot.executable" not in text:
+    copies_the_server = COPIES_THE_SERVER.search(text)
+    if context != "TestServerRoot" and not copies_the_server and any(not SERVER_EXECUTABLE.match(e) for e in stand_ins(text)):
         kinds.add("stand-in")
     return kinds
+
+
+def stand_ins(text):
+    """The executable each ServerKit client in text is built on."""
+    return [match.group(1) for pattern in (STAND_IN_ENDPOINT, STAND_IN_SERVER) for match in pattern.finditer(text)]
 
 
 def counts(tests_dir, sources_dir):
