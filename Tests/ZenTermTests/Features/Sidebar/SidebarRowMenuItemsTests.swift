@@ -10,9 +10,9 @@ struct SidebarRowMenuItemsTests {
     private let ghost = SidebarRowID.ghost("/tmp/alpha")
 
     private func entry(
-        _ row: SidebarRowID, kind: SidebarController.Entry.Kind, isActive: Bool = false, isConfigured: Bool = true
-    ) -> SidebarController.Entry {
-        SidebarController.Entry(
+        _ row: SidebarRowID, kind: SidebarEntry.Kind, isActive: Bool = false, isConfigured: Bool = true
+    ) -> SidebarEntry {
+        SidebarEntry(
             row: row, kind: kind, name: "Alpha", pinnedName: nil, folder: URL(fileURLWithPath: "/tmp/alpha"),
             number: nil, isActive: isActive, isConfigured: isConfigured, isWorktreeRemoved: false)
     }
@@ -44,15 +44,15 @@ struct SidebarRowMenuItemsTests {
         let unconfigured = entry(.workspace(beta), kind: .workspace, isConfigured: false)
         let aRepo: (URL) -> Bool = { _ in true }
 
-        #expect(SidebarController.rowItem(configured, isRepo: aRepo).makesWorktrees)
-        #expect(!SidebarController.rowItem(configured, isRepo: { _ in false }).makesWorktrees, "worktrees need git")
+        #expect(configured.rowItem(isRepo: aRepo).makesWorktrees)
+        #expect(!configured.rowItem(isRepo: { _ in false }).makesWorktrees, "worktrees need git")
         #expect(
-            !SidebarController.rowItem(unconfigured, isRepo: aRepo).makesWorktrees,
+            !unconfigured.rowItem(isRepo: aRepo).makesWorktrees,
             "the first workspace has no config entry")
         #expect(
-            !SidebarController.rowItem(worktreeRow, isRepo: aRepo).makesWorktrees,
+            !worktreeRow.rowItem(isRepo: aRepo).makesWorktrees,
             "a worktree starts from its workspace")
-        #expect(SidebarController.rowItem(entry(ghost, kind: .ghost), isRepo: aRepo).makesWorktrees)
+        #expect(entry(ghost, kind: .ghost).rowItem(isRepo: aRepo).makesWorktrees)
     }
 
     @Test func onlyARowThatMakesWorktrees_carriesThePlusButton() {

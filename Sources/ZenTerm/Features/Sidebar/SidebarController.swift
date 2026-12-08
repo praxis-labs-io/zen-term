@@ -6,24 +6,6 @@ import TerminalKit
 final class SidebarController {
     private static var lastChoiceIsDocked = true
 
-    struct Entry {
-        enum Kind {
-            case workspace
-            case worktree(WorktreeOrigin)
-            case ghost
-        }
-
-        let row: SidebarRowID
-        let kind: Kind
-        let name: String
-        let pinnedName: String?
-        let folder: URL?
-        let number: Int?
-        let isActive: Bool
-        let isConfigured: Bool
-        let isWorktreeRemoved: Bool
-    }
-
     private static let leadNameGap: CGFloat = ChromeMetrics.Spacing.s6
     private static var leadInsetBesideToggle: CGFloat {
         SidebarFooter.toggleInset + SidebarFooter.buttonSize.width + leadNameGap
@@ -59,7 +41,7 @@ final class SidebarController {
     private var slideID = 0
     private var revealID = 0
     private var isSliding = false
-    private var entries: [Entry] = []
+    private var entries: [SidebarEntry] = []
     private var renderedRows: [SidebarRowItem] = []
     private var hosts: [SidebarHostItem] = []
     private var branchProbesInFlight: Set<URL> = []
@@ -444,18 +426,18 @@ final class SidebarController {
                 id: $0.id, name: GeneralConfig.current.displayName(of: $0.id), status: $0.status,
                 number: numbers[.host($0.id)], isActive: $0.id == activeHost)
         }
-        let next = order.entries.compactMap { entry -> Entry? in
+        let next = order.entries.compactMap { entry -> SidebarEntry? in
             switch entry {
             case .workspace(let id), .worktree(let id):
                 guard let workspace = byID[id] else { return nil }
-                let kind = workspace.origin.map(Entry.Kind.worktree) ?? .workspace
-                return Entry(
+                let kind = workspace.origin.map(SidebarEntry.Kind.worktree) ?? .workspace
+                return SidebarEntry(
                     row: .workspace(id), kind: kind, name: workspace.name, pinnedName: workspace.pinnedName,
                     folder: workspace.folder,
                     number: numbers[.workspace(id)], isActive: workspace === active,
                     isConfigured: workspace.isConfigured, isWorktreeRemoved: workspace.isWorktreeRemoved)
             case .ghost(let parent):
-                return Entry(
+                return SidebarEntry(
                     row: .ghost(parent.path.standardizedFileURL.path), kind: .ghost, name: parent.title,
                     pinnedName: nil, folder: nil, number: nil, isActive: false, isConfigured: true,
                     isWorktreeRemoved: false)
@@ -503,7 +485,7 @@ final class SidebarController {
 
     var focusedWorktreeParent: SidebarRowID? {
         guard let row = view.focusedRow, let entry = entries.first(where: { $0.row == row }),
-            Self.rowItem(entry).makesWorktrees
+            entry.rowItem().makesWorktrees
         else { return nil }
         return row
     }
@@ -512,7 +494,7 @@ final class SidebarController {
         if view.agentsSectionHasFocus { return .agent }
         if view.hostsSectionHasFocus { return .host }
         guard let row = view.focusedRow, let entry = entries.first(where: { $0.row == row }),
-            !Self.rowItem(entry).makesWorktrees
+            !entry.rowItem().makesWorktrees
         else { return nil }
         switch entry.kind {
         case .worktree: return .worktree
@@ -543,12 +525,12 @@ final class SidebarController {
     // The cache is shared with other windows, the picker and Settings, so change is judged against these rows.
     private func landBranchProbe(_ folder: URL) {
         branchProbesInFlight.remove(folder)
-        let rows = entries.map { Self.rowItem($0) }
+        let rows = entries.map { $0.rowItem() }
         if rows != renderedRows { renderRows() }
     }
 
     private func renderRows() {
-        renderedRows = entries.map { Self.rowItem($0) }
+        renderedRows = entries.map { $0.rowItem() }
         view.render(renderedRows)
         lead.setItems(rows: renderedRows, hosts: hosts)
         renderLead()
@@ -574,30 +556,6 @@ final class SidebarController {
         guard !isSliding, !isDocked else { return }
         leadLeading?.constant = leadLeadingOffset
         leadWidth?.constant = lead.contentWidth
-    }
-
-    static func rowItem(
-        _ entry: Entry, isRepo: (URL) -> Bool = { GitRepoStatus.known($0, on: .thisMac) == true }
-    ) -> SidebarRowItem {
-        let branch = entry.folder.flatMap { GitRepoStatus.branch($0, on: .thisMac) }
-        switch entry.kind {
-        case .workspace:
-            let isRepo = entry.folder.map(isRepo) == true
-            return SidebarRowItem(
-                id: entry.row, variant: .leading(.workspace), name: entry.name, detail: branch, number: entry.number,
-                isActive: entry.isActive, makesWorktrees: entry.isConfigured && isRepo)
-        case .worktree(let origin):
-            return SidebarRowItem(
-                id: entry.row, variant: .nested(.workspaceWorktree),
-                name: entry.pinnedName ?? branch ?? origin.name,
-                detail: entry.isWorktreeRemoved ? WorktreeOrigin.removedDetail : nil, number: entry.number,
-                isActive: entry.isActive, makesWorktrees: false)
-        case .ghost:
-            return SidebarRowItem(
-                id: entry.row, variant: .faint(.closedWorkspace), name: entry.name, detail: nil, number: nil,
-                isActive: false,
-                makesWorktrees: true)
-        }
     }
 
     func renderAgents(_ items: [SidebarAgentItem]) { view.renderAgents(items) }
