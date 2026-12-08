@@ -2,7 +2,7 @@ import XCTest
 
 @testable import ZenTerm
 
-// WorktreeStore's path and volume answers, which read the disk and run no git; WorktreeStoreTests holds the git ones.
+// WorktreeStore's path and volume answers, which read the disk and run no git; WorktreeStoreTests and WorktreeStoreGitTests hold the git ones.
 final class WorktreeStorePathTests: XCTestCase {
     private var root: URL!
 
@@ -75,11 +75,11 @@ final class WorktreeStorePathTests: XCTestCase {
 
     private func prunableListing(for path: String) -> String {
         let zeros = String(repeating: "0", count: 40)
-        let main = ["worktree \(root.appendingPathComponent("repo").path)", "HEAD \(zeros)", "branch refs/heads/main"]
-        let stale = [
-            "worktree \(path)", "HEAD \(zeros)",
-            "prunable gitdir file points to non-existent location",
-        ]
-        return [main, stale].map { $0.joined(separator: "\0") }.joined(separator: "\0\0")
+        return WorktreePorcelain.listing([
+            WorktreePorcelain.record(root.appendingPathComponent("repo"), head: zeros, branch: "main"),
+            WorktreePorcelain.record(
+                URL(fileURLWithPath: path), head: zeros, branch: nil,
+                "prunable gitdir file points to non-existent location"),
+        ])
     }
 }
