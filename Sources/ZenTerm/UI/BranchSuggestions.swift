@@ -25,8 +25,7 @@ struct BranchSuggestions {
         isOpen = !matches.isEmpty
     }
 
-    // False when the arrow leaves the field: Up, or Down with nothing to list.
-    mutating func arrow(_ delta: Int, query text: String) -> Bool {
+    mutating func keepsArrow(_ delta: Int, query text: String) -> Bool {
         guard isOpen else {
             guard delta > 0 else { return false }
             query(text)
@@ -42,18 +41,13 @@ struct BranchSuggestions {
         return true
     }
 
-    mutating func pick() -> String? {
-        guard isOpen, let branch = highlightedBranch else { return nil }
-        commit()
-        return branch
-    }
+    var pick: String? { isOpen ? highlightedBranch : nil }
 
-    mutating func commit() {
+    mutating func close() {
         isOpen = false
         matches = []
+        highlighted = 0
     }
-
-    mutating func close() { isOpen = false }
 
     private func suggestions(for query: String) -> [String] {
         let ranked = ranked(for: query)

@@ -57,6 +57,8 @@ final class BranchFieldTests: XCTestCase {
     }
 
     func test_escapeTakesTheListDownAndKeepsTheCard() {
+        var advanced = 0
+        field.onEnter = { advanced += 1 }
         type("zen")
         XCTAssertTrue(field.isListOpen)
 
@@ -64,6 +66,9 @@ final class BranchFieldTests: XCTestCase {
 
         XCTAssertFalse(field.isListOpen)
         XCTAssertEqual(field.text, "zen")
+        field.box.onEnter?()
+        XCTAssertEqual(field.text, "zen", "Return committed a branch from the closed list")
+        XCTAssertEqual(advanced, 1)
     }
 
     func test_aClickInTheField_closesTheListAndReachesTheField() {

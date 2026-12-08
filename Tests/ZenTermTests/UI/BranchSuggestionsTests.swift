@@ -62,11 +62,11 @@ struct BranchSuggestionsTests {
         var list = suggestions()
         list.query("zen")
 
-        let upStayed = list.arrow(-1, query: "zen")
+        let upStayed = list.keepsArrow(-1, query: "zen")
         #expect(upStayed)
         #expect(list.highlightedBranch == "feature/zen-454", "Up wrapped from the first branch")
-        _ = list.arrow(1, query: "zen")
-        let downStayed = list.arrow(1, query: "zen")
+        _ = list.keepsArrow(1, query: "zen")
+        let downStayed = list.keepsArrow(1, query: "zen")
         #expect(downStayed)
         #expect(list.highlightedBranch == "feature/zen-481", "Down wrapped from the last branch")
         #expect(list.isOpen)
@@ -76,8 +76,8 @@ struct BranchSuggestionsTests {
         var list = suggestions()
         list.query("qqqq")
 
-        let down = list.arrow(1, query: "qqqq")
-        let up = list.arrow(-1, query: "")
+        let down = list.keepsArrow(1, query: "qqqq")
+        let up = list.keepsArrow(-1, query: "")
 
         #expect(!down)
         #expect(!up, "Up never opens the list")
@@ -86,24 +86,25 @@ struct BranchSuggestionsTests {
     @Test func downOnAnEmptyQuery_opensTheWholeList() {
         var list = suggestions()
 
-        let opened = list.arrow(1, query: "")
+        let opened = list.keepsArrow(1, query: "")
 
         #expect(opened)
         #expect(list.isOpen)
         #expect(list.matches.count == 4)
     }
 
-    @Test func pick_takesTheHighlightedBranch_andClosesTheList() {
+    @Test func pick_isTheHighlightedBranch_untilTheListCloses() {
         var list = suggestions()
         list.query("zen")
-        _ = list.arrow(1, query: "zen")
+        _ = list.keepsArrow(1, query: "zen")
 
-        let picked = list.pick()
-        let again = list.pick()
+        #expect(list.pick == "feature/zen-481")
 
-        #expect(picked == "feature/zen-481")
+        list.close()
+
         #expect(!list.isOpen)
-        #expect(again == nil, "a closed list has nothing to pick")
+        #expect(list.pick == nil, "a closed list has nothing to pick")
+        #expect(list.highlightedBranch == nil, "a closed list keeps no branches")
     }
 
     @Test func aHeldBranch_keepsItsRowAndItsNote() {

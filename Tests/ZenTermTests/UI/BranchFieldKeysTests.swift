@@ -29,7 +29,7 @@ struct BranchFieldKeysTests {
         field.box.onEnter?()
 
         #expect(field.text == "feature/zen-481")
-        #expect(!field.suggestions.isOpen)
+        #expect(!field.suggestionsForTesting.isOpen)
         #expect(advanced == 0)
     }
 
@@ -40,17 +40,17 @@ struct BranchFieldKeysTests {
 
         field.box.onTab?()
 
-        #expect(!field.suggestions.isOpen)
+        #expect(!field.suggestionsForTesting.isOpen)
         #expect(left == 1)
     }
 
     @Test func closingTheList_leavesTheTypedTextAlone() {
         type("zen")
-        #expect(field.suggestions.isOpen)
+        #expect(field.suggestionsForTesting.isOpen)
 
         field.closeList()
 
-        #expect(!field.suggestions.isOpen)
+        #expect(!field.suggestionsForTesting.isOpen)
         #expect(field.text == "zen")
     }
 
@@ -65,14 +65,14 @@ struct BranchFieldKeysTests {
         branchField.box.setText("main")
         branchField.box.controlTextDidChange(
             Notification(name: NSControl.textDidChangeNotification, object: branchField.field))
-        #expect(branchField.suggestions.isOpen)
+        #expect(branchField.suggestionsForTesting.isOpen)
 
         try #require(
             Self.descendants(of: overlay).compactMap { $0 as? AppButton }.first { $0.title == "Create Worktree" }
         )
         .onTap()
 
-        #expect(!branchField.suggestions.isOpen)
+        #expect(!branchField.suggestionsForTesting.isOpen)
     }
 
     private static func descendants(of view: NSView) -> [NSView] {

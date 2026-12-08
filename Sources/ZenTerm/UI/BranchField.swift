@@ -13,7 +13,7 @@ final class BranchField: NSView, ThemeReapplying {
     var onEnter: (() -> Void)?
     var onSubmit: (() -> Void)?
 
-    private(set) var suggestions = BranchSuggestions()
+    private var suggestions = BranchSuggestions()
     private lazy var popover = ListPopover(anchor: box)
     private var rowViews: [ListRow] = []
 
@@ -24,6 +24,7 @@ final class BranchField: NSView, ThemeReapplying {
 
     #if DEBUG
         func listFilterForTesting(_ event: NSEvent) -> NSEvent? { popover.filterForTesting(event) }
+        var suggestionsForTesting: BranchSuggestions { suggestions }
     #endif
 
     init() {
@@ -89,7 +90,7 @@ final class BranchField: NSView, ThemeReapplying {
     }
 
     private func arrow(_ delta: Int) {
-        guard suggestions.arrow(delta, query: text) else {
+        guard suggestions.keepsArrow(delta, query: text) else {
             (delta < 0 ? onArrowUp : onArrowDown)?()
             return
         }
@@ -102,7 +103,7 @@ final class BranchField: NSView, ThemeReapplying {
     }
 
     private func enter() {
-        guard let branch = suggestions.pick() else {
+        guard let branch = suggestions.pick else {
             onEnter?()
             return
         }
@@ -110,7 +111,6 @@ final class BranchField: NSView, ThemeReapplying {
     }
 
     private func commit(_ branch: String) {
-        suggestions.commit()
         box.setText(branch)
         closeList()
         onChange?()
