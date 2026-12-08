@@ -43,15 +43,17 @@ final class ColorSchemeReportTests: XCTestCase {
     func test_steppedFontSizeSurvivesTheSchemePush() throws {
         let base = try schemeAndGrid(fontSize: 13)
         let stepped = try schemeAndGrid(fontSize: 26)
-        XCTAssertEqual(base.scheme, Self.lightReply, "the base pane's repaint must push the scheme")
-        XCTAssertEqual(stepped.scheme, Self.lightReply, "the stepped pane's repaint must push the scheme")
+        for pane in [base, stepped] {
+            XCTAssertEqual(pane.born, Self.darkReply, "a pane must be born dark, so the repaint to light moves it")
+            XCTAssertEqual(pane.repainted, Self.lightReply, "the repaint must push the scheme")
+        }
         XCTAssertLessThan(
             stepped.columns, base.columns,
             "a 26pt pane must render fewer columns than a 13pt one; equal means the config push "
                 + "reset it to the theme's size")
     }
 
-    private func schemeAndGrid(fontSize: CGFloat) throws -> (scheme: String, columns: Int) {
+    private func schemeAndGrid(fontSize: CGFloat) throws -> (born: String, repainted: String, columns: Int) {
         let replies = try schemeReplies(
             background: Self.darkBackground, queries: 2, repaintTo: Self.lightBackground, bornFontSize: fontSize,
             alsoQueryGrid: true)
@@ -59,7 +61,7 @@ final class ColorSchemeReportTests: XCTestCase {
         let columns = try XCTUnwrap(
             grid.split(separator: ";").last.flatMap { Int($0.dropLast()) },
             "could not parse a column count from \(grid.debugDescription)")
-        return (replies[1], columns)
+        return (replies[0], replies[1], columns)
     }
 
     private func schemeReplies(
