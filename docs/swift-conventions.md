@@ -454,9 +454,10 @@ closing: removing that segfaults the suite, since `WindowController` holds its w
 **A test that runs zen-server makes its session with `TestServerRoot`, and closes every
 connection before it stops the server.** zen-server detaches its core through launchd, so a core
 outlives the test process, and a connection still open when the server stops starts a new one.
-`TestServerRoot.terminalServer()` makes every `TerminalServer` its `end()` closes. A Swift Testing suite
-takes its root from the `.testServer` trait, read as `TestServerRoot.current`, which ends it after each
-test and records an issue when it does not stop. Each root's
+`TestServerRoot.terminalServer()` and `connection()` make every `TerminalServer` and `ServerConnection` its
+`end()` closes. A Swift Testing suite takes its root from the `.testServer` trait, read as
+`TestServerRoot.current`, which ends it after each test and records an issue when it does not stop. Its
+clients come from the root, because a suite's `isolated deinit` can run after the trait has ended it. Each root's
 `owner` file names its test process and server binary, and the first root a run makes sweeps the
 roots of dead owners, so a cancelled run is cleaned up by the next one. A server shell inherits the test
 process's environment, so a suite that runs zsh points `ZDOTDIR` at a folder of its own, or

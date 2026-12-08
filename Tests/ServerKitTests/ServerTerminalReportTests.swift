@@ -1,12 +1,15 @@
 import AppKit
-import XCTest
+import ServerTestSupport
+import Testing
 import ZenTermTestSupport
 
 @testable import ServerKit
 @testable import TerminalKit
 
 // What a server terminal reports to its pane in place of a child process: exit, foreground, password prompt.
-final class ServerTerminalReportTests: ServedSurfaceTestCase {
+@MainActor
+@Suite(.leakChecked, .serialized, ServedSurfaceSuite.prerequisites, .testServer)
+final class ServerTerminalReportTests: ServedSurfaceSuite {
     private static let prompt = """
         printf 'READY\\n'
         while read line; do
@@ -19,65 +22,68 @@ final class ServerTerminalReportTests: ServedSurfaceTestCase {
         done
         """
 
-    @MainActor
-    func test_theProgramsExitCodeReachesSurfaceDidExit() async throws {
+    @Test func theProgramsExitCodeReachesSurfaceDidExit() async throws {
         let spy = ExitSpy()
         let (surface, grid) = try await served(Self.prompt, delegate: spy)
         let ready = await awaitLine(grid) { $0 == "READY" }
-        XCTAssertNotNil(ready, "\(screen(grid))")
+        #expect(ready != nil, "\(screen(grid))")
 
         type("exit 7", into: surface)
 
-        await waitUntil("the program's exit to reach the surface", timeout: Self.serverTimeout) { !spy.exits.isEmpty }
-        XCTAssertEqual(spy.exits, [7])
-        XCTAssertNil(surface.foreground, "an ended terminal still reports a foreground")
+        await waitUntil("the program's exit to reach the surface", timeout: Self.serverTimeout) {
+            !spy.exits.isEmpty
+        }
+        #expect(spy.exits == [7])
+        #expect(surface.foreground == nil, "an ended terminal still reports a foreground")
     }
 
-    @MainActor
-    func test_aProgramASignalEnds_neverReportsExitZero() async throws {
+    @Test func aProgramASignalEnds_neverReportsExitZero() async throws {
         let spy = ExitSpy()
         let (surface, grid) = try await served(Self.prompt, delegate: spy, restartsWhenLost: false)
         let ready = await awaitLine(grid) { $0 == "READY" }
-        XCTAssertNotNil(ready, "\(screen(grid))")
+        #expect(ready != nil, "\(screen(grid))")
 
         type("die", into: surface)
 
-        await waitUntil("the program's death to reach the surface", timeout: Self.serverTimeout) { !spy.exits.isEmpty }
-        XCTAssertEqual(spy.exits, [nil])
+        await waitUntil("the program's death to reach the surface", timeout: Self.serverTimeout) {
+            !spy.exits.isEmpty
+        }
+        #expect(spy.exits == [nil])
     }
 
-    @MainActor
-    func test_theForegroundIsTheTerminalsProgram() async throws {
+    @Test func theForegroundIsTheTerminalsProgram() async throws {
         let (surface, grid) = try await served(Self.prompt)
         let ready = await awaitLine(grid) { $0 == "READY" }
-        XCTAssertNotNil(ready, "\(screen(grid))")
+        #expect(ready != nil, "\(screen(grid))")
         let terminals = try await connection.terminals(labels: ["owner": tag])
-        let terminal = try XCTUnwrap(terminals.first)
-        let pid = try XCTUnwrap(terminal.pid)
+        let terminal = try #require(terminals.first)
+        let pid = try #require(terminal.pid)
 
         await waitUntil("the terminal to report the program as its foreground", timeout: Self.serverTimeout) {
             surface.foreground?.pid == pid_t(pid)
         }
     }
 
-    @MainActor
-    func test_echoOffTurnsSecureInputOn_andEchoOnTurnsItOff() async throws {
+    @Test func echoOffTurnsSecureInputOn_andEchoOnTurnsItOff() async throws {
         let (surface, grid) = try await served(Self.prompt)
         let ready = await awaitLine(grid) { $0 == "READY" }
-        XCTAssertNotNil(ready, "\(screen(grid))")
+        #expect(ready != nil, "\(screen(grid))")
         await waitUntil("the terminal to report its foreground", timeout: Self.serverTimeout) {
             surface.foreground != nil
         }
-        XCTAssertFalse(surface.wantsSecureInput, "echo on read as a password prompt")
+        #expect(!surface.wantsSecureInput, "echo on read as a password prompt")
 
         type("secret", into: surface)
-        await waitUntil("echo off to turn secure input on", timeout: Self.serverTimeout) { surface.wantsSecureInput }
+        await waitUntil("echo off to turn secure input on", timeout: Self.serverTimeout) {
+            surface.wantsSecureInput
+        }
 
         type("open", into: surface)
-        await waitUntil("echo on to turn secure input off", timeout: Self.serverTimeout) { !surface.wantsSecureInput }
+        await waitUntil("echo on to turn secure input off", timeout: Self.serverTimeout) {
+            !surface.wantsSecureInput
+        }
     }
 
-    @MainActor
     private func type(_ line: String, into surface: GhosttySurface) {
         surface.paste(line)
         surface.submit()

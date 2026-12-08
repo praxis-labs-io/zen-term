@@ -14,7 +14,7 @@ import ZenTermTestSupport
     .serialized, .enabled(if: FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path)), .testServer
 )
 struct TerminalServerGoneReattachTests {
-    private static let serverTimeout: Duration = .seconds(20)
+    private static let serverTimeout = TestServerRoot.answerTimeout
     private static let gone = "t999999"
 
     private func live(_ connection: ServerConnection) async throws -> [ServerTerminal] {
