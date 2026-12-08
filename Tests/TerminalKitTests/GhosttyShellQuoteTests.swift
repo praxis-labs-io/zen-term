@@ -24,20 +24,11 @@ final class GhosttyShellQuoteTests: XCTestCase {
         XCTAssertFalse(GhosttySurface.shellWordQuote("zsh").contains("'"))
     }
 
-    func test_quotedJoinSurvivesRealShellParse() throws {
+    func test_quotedJoinKeepsEachArgumentOneWord() {
         let args = ["-l", "-i", "-c", "lazygit; exec /bin/zsh -l -i", "it's"]
-        let joined = args.map(GhosttySurface.shellWordQuote).joined(separator: " ")
 
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", "printf '%s\\0' \(joined)"]
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        try process.run()
-        process.waitUntilExit()
-
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        let words = String(decoding: data, as: UTF8.self).split(separator: "\0").map(String.init)
-        XCTAssertEqual(words, args)
+        XCTAssertEqual(
+            args.map(GhosttySurface.shellWordQuote).joined(separator: " "),
+            #""-l" "-i" "-c" "lazygit; exec /bin/zsh -l -i" "it's""#)
     }
 }

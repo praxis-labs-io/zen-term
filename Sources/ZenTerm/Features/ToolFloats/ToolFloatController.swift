@@ -95,15 +95,6 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         return shownPane
     }
 
-    private static var paneCard: ToolFloat { .scratch }
-
-    static func paneContentSize(in area: NSSize) -> NSSize {
-        let inset = 2 * ChromeMetrics.Spacing.s10
-        return NSSize(
-            width: max(0, area.width * paneCard.widthFraction - inset),
-            height: max(0, area.height * paneCard.heightFraction - inset - ModeChrome.headerRoom))
-    }
-
     var hasBusy: Bool { allSurfaces.contains(where: \.isBusy) }
 
     func hasBusyInScope(_ tab: TabID) -> Bool {
@@ -283,7 +274,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     }
 
     private func present(_ spec: ToolFloat?, _ surface: TerminalSurface, tab: TabID?, pane: SurfaceID? = nil) {
-        let card = spec ?? Self.paneCard
+        let card = spec ?? ToolFloat.paneCard
         if let dismissing = dismissingOverlay, surface.view.isDescendant(of: dismissing) {
             dismissing.removeFromSuperview()
             dismissingOverlay = nil
@@ -404,14 +395,22 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         return placeholder.frame.size
     }
 
-    // Starts hidden, sized to the card it shows in, so its first attach and its first show agree on the grid.
-    func adoptScratch(in tab: TabID, cwd: URL?, backingScale: CGFloat, start: @escaping SurfaceStart) {
+    // Like the fresh launch window, a Scratch opened before the restore landed gives way unless it took input.
+    func adoptScratch(in tab: TabID, cwd: URL?, backingScale: CGFloat, start: @escaping SurfaceStart) -> Bool {
+        let key = registryKey(ToolFloat.scratch.id, in: tab)
+        let opened = liveFloats[key]?.surface
+        if opened?.hasTakenInput == true { return false }
+        let wasShown = opened != nil && activeFloat?.surface === opened
+        if wasShown { close() }
+        discard(key)
         let size = contentSize(of: .scratch)
         let surface = spawn(
             .scratch, cwd: cwd, tab: tab, size: size.width > 0 && size.height > 0 ? size : nil,
             backingScale: backingScale, start: start)
-        liveFloats[registryKey(ToolFloat.scratch.id, in: tab)] = (surface, nil, .scratch, tab)
+        liveFloats[key] = (surface, nil, .scratch, tab)
         onStateChanged?()
+        if wasShown { toggle(.scratch) }
+        return true
     }
 
     /// An empty command is Scratch, which takes a pane's shell launch; the parser rejects an empty user `command:`.

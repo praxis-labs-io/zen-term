@@ -1,7 +1,9 @@
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 struct ReservedChordFamilyTests {
     @Test func everyFamilyListsChordsThatNameItBack() {
         for family in KeyInterceptor.ReservedChord.Family.allCases {

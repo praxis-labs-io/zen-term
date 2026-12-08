@@ -1,8 +1,10 @@
 import AppKit
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 @MainActor
 struct LoginCloseCopyTests {
     private func height(_ text: String) -> CGFloat {

@@ -1,8 +1,10 @@
 import Foundation
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 struct SSHStaleSocketTests {
     private let path = FileManager.default.temporaryDirectory.appendingPathComponent("zt-mux-\(UUID().uuidString)")
 

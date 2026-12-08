@@ -1,8 +1,10 @@
 import TabKit
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 struct AgentNotifierTargetTests {
     @Test func aNotificationsTargetSurvivesItsUserInfo_andATerminalsIdentifierNeverMatchesATabs() {
         let targets: [AgentNotifier.Target] = [.tab(windowID: 2, tabID: TabID(7)), .terminal("t7")]

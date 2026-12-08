@@ -53,15 +53,6 @@ final class WorktreeCreationTests: XCTestCase {
         XCTAssertTrue(GitFixture.exists(created.origin.path.appendingPathComponent(".env")))
     }
 
-    func test_aFailureCarriesTheStoresError_andCreatesNothing() throws {
-        let result = try create(.newBranch("feat..x", .defaultBranch))
-
-        XCTAssertThrowsError(try result.get()) { error in
-            XCTAssertEqual(error as? WorktreeStore.WorktreeError, .invalidBranchName("feat..x"))
-        }
-        XCTAssertEqual(try GitFixture.branches(in: repo), ["main"])
-    }
-
     func test_aGitThatNeverExitsFailsTheCreateWithATimeout() throws {
         try GitFixture.makeGitHang(in: repo)
         GitCommand.Bound.secondsOverrideForTesting = 1

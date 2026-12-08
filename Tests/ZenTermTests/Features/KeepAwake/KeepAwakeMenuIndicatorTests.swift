@@ -4,6 +4,7 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 @MainActor
 struct KeepAwakeMenuIndicatorTests {
     private final class Activity {

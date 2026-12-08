@@ -9,7 +9,7 @@ import ZenTermTestSupport
 
 // A closed surface that was not detached ends its terminal: the sentinel that the detached close had its chance.
 @MainActor
-@Suite(.enabled(if: FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path)))
+@Suite(.leakChecked, .enabled(if: FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path)))
 struct TerminalServerDetachTests {
     @MainActor
     private struct Session {

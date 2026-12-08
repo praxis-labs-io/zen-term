@@ -389,6 +389,15 @@ assertion in a Swift Testing test fails it. A bare `swift test` leaves the mode 
 records a warning and passes. An async XCTest test awaits the XCTestCase `waitUntil` that takes a
 description first: it runs the same loop and fails the test with `XCTFail`.
 
+**Every Swift Testing suite is declared `@Suite(.leakChecked)`, and `bin/lint` fails one that is not.**
+The trait fails a test that leaves behind a surface it made, a shell one of its surfaces started, or a
+process it launched. It names the test by a task-local, then by an `os_activity` id, which libdispatch
+carries across a `DispatchQueue` hop. Neither reaches `Task.detached`, a `Thread`, a `Timer`, a
+`DispatchSource` handler or a `Process.terminationHandler`: what is made there is blamed on every test
+running then, once the last of them ends. A surface or a process a test makes after it ended fails the
+run too. `TerminalKit`'s `SurfaceRegistry`, which only a debug build has, holds each surface weakly.
+The lint rule passes a file once it holds one `@Suite`, so a second suite in a file declares its own.
+
 **Fixtures every test target can use live in `ZenTermTestSupport`.** It depends on `TerminalKit` and
 `TestProcessDefaults` only, and has no `@testable import`: `swift build -c release` compiles every non-test target, and a module
 built for release refuses one. A fixture that reads an internal name stays in its test target.

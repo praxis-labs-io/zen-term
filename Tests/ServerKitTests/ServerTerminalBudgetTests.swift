@@ -9,7 +9,7 @@ import ZenTermTestSupport
 
 // What a pane in a server terminal costs in throughput, echo, attach time, replay size and server memory.
 @MainActor
-@Suite(.serialized, ServedSurfaceSuite.prerequisites, .testServer)
+@Suite(.leakChecked, .serialized, ServedSurfaceSuite.prerequisites, .testServer)
 final class ServerTerminalBudgetTests: ServedSurfaceSuite {
     private enum MeasureError: Error {
         case footprintUnreadable(pid: pid_t, status: Int32)
