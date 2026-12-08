@@ -300,22 +300,22 @@ public final class TerminalServer {
         ServerEndpoint(executable: executable, session: session, environment: environment).statusReport()
     }
 
-    // This Mac's server inherited the app's environment when the app started it, so the app's PATH is this Mac's.
+    // This Mac's server inherited the app's environment when the app started it, so the app's environment is this Mac's.
     private func thisMacRequest(running command: String, for config: TerminalSurfaceConfig, labels: [String: String])
         -> TerminalRunRequest
     {
         Self.request(
             running: command, for: config, labels: labels, on: .thisMac(reported: connection.facts),
-            path: ProcessInfo.processInfo.environment["PATH"] ?? "")
+            thisMac: ProcessInfo.processInfo.environment)
     }
 
     // Only a pane that runs its own restart shell saves that shell's integration variables for the restart.
     static func request(
         running command: String, for config: TerminalSurfaceConfig, labels: [String: String], on machine: MachineFacts,
-        path: String?
+        thisMac: [String: String]?
     ) -> TerminalRunRequest {
         let argv = [command] + config.args
-        let launch = ShellIntegrationLaunch(argv: argv, on: machine, path: path)
+        let launch = ShellIntegrationLaunch(argv: argv, on: machine, thisMac: thisMac)
         let environment = launch.environment.merging(config.environment) { $1 }
         return TerminalRunRequest(
             argv: launch.argv, cwd: config.workingDirectory?.path, environment: environment, labels: labels,

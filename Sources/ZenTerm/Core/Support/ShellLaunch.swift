@@ -6,7 +6,7 @@ enum ShellLaunch {
         GeneralConfig.current.shell ?? ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
     }
 
-    static var defaultCWD: URL { ShellMachine.thisMac.home }
+    static var defaultCWD: URL { FileManager.default.homeDirectoryForCurrentUser }
 
     static func newSessionCWD(focused: URL?) -> URL? {
         GeneralConfig.current.tabInheritCWD ? focused : nil

@@ -1330,9 +1330,10 @@ terminals, never the protocol.
   `MachineFacts`: its home and the integration folder its server reports in `hello`. This Mac
   uses the app's own bundled folder when its server reports none, as a dev build's or a test's
   server outside ZenTerm.app does. A machine with no folder runs its shells plain, with no prompt
-  marks. The app knows no machine's own environment, so it extends `XDG_DATA_DIRS` and
-  `MANPATH` from their defaults, and hands the integration no earlier `ZDOTDIR` or `ENV` to
-  restore. `ShellIntegrationParityTests` holds it to what a real surface's shell
+  marks. On this Mac it extends the app's own `ZDOTDIR`, `ENV`, `HISTFILE`, `XDG_DATA_DIRS` and
+  `MANPATH`, which this Mac's server inherited, and checks the folders exist. Another machine's
+  environment is unknown, so there it extends the defaults and trusts the folder its server
+  reports. `ShellIntegrationParityTests` holds it to what a real surface's shell
   receives.
 - **`TerminalServer` (TerminalKit) is the app's one connection.** `AppDelegate` makes it at
   every launch. Nothing registers a login item: the first `hc` call of a launch starts the

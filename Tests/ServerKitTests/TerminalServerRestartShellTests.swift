@@ -21,7 +21,7 @@ final class TerminalServerRestartShellTests: ServerTestCase {
         let command = try XCTUnwrap(config.command)
         let request = TerminalServer.request(
             running: command, for: config, labels: Self.labels, on: machine,
-            path: ProcessInfo.processInfo.environment["PATH"])
+            thisMac: ProcessInfo.processInfo.environment)
         return try await connection.run(request)
     }
 

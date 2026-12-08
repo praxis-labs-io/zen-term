@@ -6,11 +6,11 @@ enum ShellMachine {
     case thisMac
     case reported(MachineFacts)
 
-    // An app bundle's cwd is `/`, and a login shell doesn't `cd` home on its own.
-    var home: URL {
+    // An app bundle's cwd is `/`, and a login shell doesn't `cd` home on its own. Nil leaves it to the machine's server.
+    var home: URL? {
         switch self {
-        case .thisMac: FileManager.default.homeDirectoryForCurrentUser
-        case .reported(let facts): URL(fileURLWithPath: facts.home ?? "/", isDirectory: true)
+        case .thisMac: ShellLaunch.defaultCWD
+        case .reported(let facts): facts.home.map { URL(fileURLWithPath: $0, isDirectory: true) }
         }
     }
 

@@ -19,14 +19,14 @@ final class ServerShellIntegrationTests: ServedSurfaceTestCase {
 
     private func runZsh(integrated: Bool) async throws -> ServerTerminal {
         let argv = ["/bin/zsh", "-il"]
-        let launch = ShellIntegrationLaunch(argv: argv, on: .thisMac(reported: nil), path: nil)
+        let launch = ShellIntegrationLaunch(
+            argv: argv, on: .thisMac(reported: nil),
+            thisMac: ProcessInfo.processInfo.environment.merging(["ZDOTDIR": folder.path]) { $1 })
         XCTAssertEqual(launch.shell, .zsh)
         return try await connection.run(
             TerminalRunRequest(
                 argv: integrated ? launch.argv : argv, cwd: folder.path,
-                environment: integrated
-                    ? launch.environment.merging(["GHOSTTY_ZSH_ZDOTDIR": folder.path]) { $1 }
-                    : ["ZDOTDIR": folder.path],
+                environment: integrated ? launch.environment : ["ZDOTDIR": folder.path],
                 labels: ["owner": "zen-777-tests"]))
     }
 
@@ -176,7 +176,8 @@ final class ServerShellIntegrationTests: ServedSurfaceTestCase {
             exec sleep 100
             """
         let argv = ["/bin/sh", "-c", script]
-        let launch = ShellIntegrationLaunch(argv: argv, on: .thisMac(reported: nil), path: nil)
+        let launch = ShellIntegrationLaunch(
+            argv: argv, on: .thisMac(reported: nil), thisMac: ProcessInfo.processInfo.environment)
         let terminal = try await connection.run(
             TerminalRunRequest(argv: launch.argv, environment: launch.environment, labels: ["owner": "zen-777-tests"]))
         let (_, grid) = try await attachedSurface(to: terminal)

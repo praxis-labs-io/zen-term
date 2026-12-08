@@ -11,7 +11,7 @@ struct TerminalServerRestartShellRequestTests {
     private func request(_ config: TerminalSurfaceConfig) throws -> TerminalRunRequest {
         TerminalServer.request(
             running: try #require(config.command), for: config, labels: [:], on: .thisMac(reported: nil),
-            path: "/usr/bin:/bin")
+            thisMac: ["PATH": "/usr/bin:/bin"])
     }
 
     @Test func aShellPaneRestartsInItsOwnIntegratedLaunch() throws {
