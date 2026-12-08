@@ -1,7 +1,9 @@
 import ControlProtocol
 import Foundation
 import Testing
+import ZenTermTestSupport
 
+@Suite(.leakChecked)
 struct UnixSocketTimeoutTests {
     private func readTime(after timeout: TimeInterval) throws -> (result: Int, errno: Int32, seconds: Double) {
         var pair: [Int32] = [0, 0]

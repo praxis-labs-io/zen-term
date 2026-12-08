@@ -6,6 +6,7 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 // Which server a quit leaves running for a worktree build, so its panes count as work only when the session ends.
+@Suite(.leakChecked)
 struct ServerKeptByQuitTests {
     private let worktree = FileManager.default.temporaryDirectory
         .appendingPathComponent("zenterm-kept-by-quit-\(UUID().uuidString)/wt")

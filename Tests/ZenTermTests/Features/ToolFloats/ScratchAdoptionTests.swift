@@ -6,6 +6,7 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 @MainActor
 final class ScratchAdoptionTests {
     private let tab = TabID(1)

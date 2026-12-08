@@ -67,7 +67,7 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   line with a one-line why. An entry the tree no longer violates fails too
   (`bin/lint --prune <rule>`), and `bin/lint --move <old> <new>` keeps a moved file's
   entries. A whole-tree run greps `docs/` and `README.md` for the copy rules. `bin/check`
-  also runs `bin/test-lint`, the test of `bin/lint` and its live-test count,
+  also runs `bin/test-lint`, the test of `bin/lint`, its suite rule and its live-test count,
   `bin/test-check-warnings` and
   `bin/test-check-test-times`. After the tests, `bin/check-test-times` fails any test that ran
   past its limit, in `bin/check` and `bin/ci-test`. `bin/slow-tests.txt` holds the tests older than
@@ -117,6 +117,9 @@ screen goes in the runbook.
 - **Prove a new test can fail.** Reinstate the bug and watch it go red. A test
   written against working code can assert the wrong thing and pass for the wrong
   reason.
+- **Every Swift Testing suite is declared `@Suite(.leakChecked)`.** The trait fails a
+  test that leaves a surface or a child process behind, and `bin/lint` fails a suite
+  without it.
 - **Layout, placement, motion, color, hover state and tooltips are the runbook's,
   not a test's.** One exception is a budget the eye cannot check: copy against a
   fixed wrap column (`ToastView.messageFont` / `messageMaxWidth`) wraps mid-phrase

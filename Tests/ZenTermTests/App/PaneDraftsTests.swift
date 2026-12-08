@@ -3,6 +3,7 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 @MainActor
 final class PaneDraftsTests {
     private let drafts = PaneDrafts()

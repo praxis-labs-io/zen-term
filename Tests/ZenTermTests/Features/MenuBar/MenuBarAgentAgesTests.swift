@@ -1,9 +1,11 @@
 import Foundation
 import TerminalKit
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 struct MenuBarAgentAgesTests {
     @Test func eachReportedStateLandsInTheSidebarsGroup() {
         var ages = MenuBarAgentAges()
