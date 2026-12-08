@@ -8,7 +8,6 @@ import ZenTermTestSupport
 @MainActor
 final class UpdateSimulatorTests: WindowTestCase {
     private var originalOverride: (() -> TerminalSurface)?
-    private var originalTick: TimeInterval = 0
     private var controllers: [WindowController] = []
     private var toasts: [String] = []
     private var simulator: UpdateSimulator!
@@ -18,9 +17,7 @@ final class UpdateSimulatorTests: WindowTestCase {
         originalOverride = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
         Motion.isReduceMotionEnabled = { true }
-        originalTick = UpdateSimulator.tickInterval
-        UpdateSimulator.tickInterval = 0.005
-        simulator = UpdateSimulator { [unowned self] in toasts.append($0.title) }
+        simulator = UpdateSimulator(clock: ManualClock()) { [unowned self] in toasts.append($0.title) }
     }
 
     override func tearDownWithError() throws {
@@ -28,7 +25,6 @@ final class UpdateSimulatorTests: WindowTestCase {
         simulator = nil
         for controller in controllers { controller.windowWillClose(Notification(name: NSWindow.willCloseNotification)) }
         controllers = []
-        UpdateSimulator.tickInterval = originalTick
         TerminalSurfaceFactory.makeOverride = originalOverride
         try super.tearDownWithError()
     }

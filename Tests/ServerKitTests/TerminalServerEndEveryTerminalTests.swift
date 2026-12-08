@@ -36,7 +36,7 @@ struct TerminalServerEndEveryTerminalTests {
         defer { server.close() }
         let started = ContinuousClock.now
 
-        await server.endEveryTerminal(within: 0.5)
+        await server.endEveryTerminal(within: 0)
 
         #expect(ContinuousClock.now - started < .seconds(5), "the end waited out the server's hello deadline")
     }
