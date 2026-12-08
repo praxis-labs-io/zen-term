@@ -1,18 +1,38 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// Tools 6.2 is only for `.treatAllWarnings`; no target compiles in Swift 6 language mode yet.
+// Tools 6.2 is for `.treatAllWarnings`, `.defaultIsolation` and `@concurrent`.
 let swift5 = SwiftSetting.swiftLanguageMode(.v5)
 
-// An isolation violation inside a Sendable closure stays a warning here; only Swift 6 language mode makes it an error.
-let warningsAsErrors: [SwiftSetting] = [
-    swift5,
-    .treatAllWarnings(as: .error),
+// Swift 6 language mode turns these on and rejects the flag, so they stay off a target in that mode.
+let swift6ModeDefaults: [SwiftSetting] = [
+    .enableUpcomingFeature("DisableOutwardActorInference"),
+    .enableUpcomingFeature("GlobalActorIsolatedTypesUsability"),
+    .enableUpcomingFeature("InferSendableFromCaptures"),
+    .enableUpcomingFeature("IsolatedDefaultValues"),
 ]
+
+let approachableConcurrency: [SwiftSetting] = [
+    .enableUpcomingFeature("InferIsolatedConformances"),
+    .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+]
+
+// Swift 5 mode reports an isolation violation as a warning at most, so bin/check-warnings fails the gate on any warning.
+let warningsAsErrors: [SwiftSetting] =
+    [
+        swift5,
+        .treatAllWarnings(as: .error),
+    ] + swift6ModeDefaults + approachableConcurrency
+
+let swift6: [SwiftSetting] =
+    [
+        .swiftLanguageMode(.v6),
+        .treatAllWarnings(as: .error),
+    ] + approachableConcurrency
 
 let package = Package(
     name: "ZenTerm",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v15)],
     dependencies: [
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.9.0"),
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0"),
@@ -54,12 +74,12 @@ let package = Package(
         ),
         .target(
             name: "AppLog",
-            swiftSettings: warningsAsErrors
+            swiftSettings: swift6
         ),
         .target(
             name: "PaneKit",
             dependencies: ["TerminalKit"],
-            swiftSettings: warningsAsErrors
+            swiftSettings: swift6
         ),
         .target(
             name: "ServerKit",
@@ -68,16 +88,16 @@ let package = Package(
         ),
         .target(
             name: "TabKit",
-            swiftSettings: warningsAsErrors
+            swiftSettings: swift6
         ),
         .target(
             name: "ControlProtocol",
-            swiftSettings: warningsAsErrors
+            swiftSettings: swift6
         ),
         .target(
             name: "AgentSetup",
             resources: [.copy("Claude"), .copy("Pi")],
-            swiftSettings: warningsAsErrors
+            swiftSettings: swift6
         ),
         .executableTarget(
             name: "ZenTerm",
@@ -90,7 +110,7 @@ let package = Package(
                 .copy("Themes"),
                 .copy("Shaders"),
             ],
-            swiftSettings: warningsAsErrors,
+            swiftSettings: warningsAsErrors + [.defaultIsolation(MainActor.self)],
             linkerSettings: [
                 .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])
             ]

@@ -55,8 +55,10 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   `mise`. The same three scripts refuse a missing server or one built from other inputs.
 - `bin/run` (build and launch, filters linker noise) / `swift build` / `swift test`
 - `bin/check` is **the full local gate** (mirrors CI): `bin/lint`, then build and
-  test. CI runs its tests through `bin/ci-test`, which also samples and stops a test
-  that prints nothing for 3 minutes. `bin/lint` is the only place the lint commands live: `swift format lint
+  test. Between those two, `bin/check-warnings` fails on any compiler warning from
+  `Sources` or `Tests`, because `.treatAllWarnings` leaves an isolation warning in a
+  Swift 5 target a warning. CI runs its tests through `bin/ci-test`, which runs the same
+  check and also samples and stops a test that prints nothing for 3 minutes. `bin/lint` is the only place the lint commands live: `swift format lint
   --strict` and `swiftlint --strict` (the version `mise.lint.toml` pins) over `Sources`
   and `Tests`, or the files named. `bin/lint --fix` auto-applies fixes. The
   pre-commit hook in `.githooks` runs it on staged Swift files. Every SwiftLint rule is an
@@ -65,7 +67,7 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   line with a one-line why. An entry the tree no longer violates fails too
   (`bin/lint --prune <rule>`), and `bin/lint --move <old> <new>` keeps a moved file's
   entries. A whole-tree run greps `docs/` and `README.md` for the copy rules. `bin/check`
-  also runs `bin/test-lint`, the baseline handling's test. A whole-tree run also
+  also runs `bin/test-lint`, the baseline handling's test, and `bin/test-check-warnings`. A whole-tree run also
   fails a branch that makes a type listed in `bin/oversized-types.txt` longer than on its
   merge base with `origin/main`: move code out of the type first. It also fails a listed
   type that has dropped to the file's threshold: delete its line. It also counts the

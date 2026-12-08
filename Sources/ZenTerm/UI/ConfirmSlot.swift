@@ -1,6 +1,5 @@
 import AppKit
 
-@MainActor
 final class ConfirmSlot {
     private unowned let host: NSView
     private(set) var card: ConfirmCard?

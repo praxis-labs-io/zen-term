@@ -70,7 +70,7 @@ final class SidebarNewWorktreeTests: WindowTestCase {
         let picker = try XCTUnwrap(modals(RepoPickerOverlay.self, in: c).first)
         guard
             let index = picker.rowViews.firstIndex(where: {
-                ($0 as? RepoPickerOverlay.RowView)?.label == "Repo"
+                ($0 as? WorkspacePickerRowView)?.label == "Repo"
             })
         else {
             XCTFail("the picker has no row for Repo")

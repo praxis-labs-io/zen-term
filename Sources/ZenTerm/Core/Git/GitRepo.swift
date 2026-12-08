@@ -1,6 +1,6 @@
 import Foundation
 
-enum GitRepo {
+nonisolated enum GitRepo {
     static func isGitRepo(_ dir: URL) -> Bool {
         FileManager.default.fileExists(atPath: dir.appendingPathComponent(".git").path)
     }

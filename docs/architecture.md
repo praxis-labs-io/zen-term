@@ -280,7 +280,9 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   `openWorkspacesElsewhere` (so an unconfigured workspace running elsewhere is listed too),
   then the configured workspaces no window has open, in config order, then every `ssh-host` line
   in config order, then Add Workspace…. A query ranks within each of those blocks, so a host
-  never sorts above a workspace, and selects the row it names in full, else its best match. A host row goes through `activate(_ host:)`, the sidebar's path,
+  never sorts above a workspace, and selects the row it names in full, else its best match. A query matches a
+  row's names: its title, an unopened worktree's folder and branch or short head, a host's display name and alias. `WorkspacePickerList`
+  builds, ranks and names the rows with no view; `RepoPickerOverlay` only renders and acts on them. A host row goes through `activate(_ host:)`, the sidebar's path,
   so it switches to a live session wherever it runs and otherwise shows Connect. Its status
   word redraws in place from `sshHostStatusDidChange`, and its state reads where the session runs.
   A group is its lead, its open worktrees, and the lead's unopened worktrees, so a workspace
@@ -582,7 +584,7 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
 - **Collapsed, the sidebar still reveals from the window's leading edge.**
   `SidebarEdgeReveal` watches an 8pt strip there, measured from where a hand aiming at the
   edge comes to rest, and floats `SidebarColumn` as a card over the panes after a hold.
-  Leaving puts it away after a grace; both are static and test-overridable. Nothing resizes,
+  Leaving puts it away after a grace; both delays run on the window's `MainClock`. Nothing resizes,
   and `isDocked` never moves, so the reveal is not a dock. Exit direction decides: running
   off the window's own edge is reaching for the card and keeps it, while leaving past it or
   through the top or bottom hides it. It is pinned by focus in the card, an open row menu or
@@ -1278,7 +1280,7 @@ terminals, never the protocol.
   Each instance holds a shared `flock` on its flavor's `FlavorInstances` file, which tells quit
   whether it is the last. `ServerConnection.stopServer` sends `server.stop` over the open
   connection, since the worktree's `hc` is gone too, and the build then removes the state
-  folder. Its quit confirm counts server panes as work, as a build with no server does. The
+  folder. Its quit confirm counts server panes as work, since the quit ends them. The
   installed app and a build whose worktree exists leave their session running on quit.
 - **Every launch ends the sessions of builds whose worktree another tool removed.** A build
   with a session writes its binary's path to `zenterm-build` in that session's state folder.
@@ -1310,9 +1312,8 @@ terminals, never the protocol.
   bundle, so it is only for a terminal on this Mac. `ShellIntegrationParityTests` holds it to
   what a real surface's shell receives.
 - **`TerminalServer` (TerminalKit) is the app's one connection.** `AppDelegate` makes it at
-  launch unless `session-persistence` is off, and never re-reads the key: off, no server
-  object exists and every surface starts directly. The key has no Settings row. Nothing registers a login item: the first `hc` call of a launch starts the session's
-  server when none runs.
+  every launch. Nothing registers a login item: the first `hc` call of a launch starts the
+  session's server when none runs.
 - **A launch restarts a server that is not the bundled one.** `ServerConnection.connect`
   first runs `hc server status` and compares the running core with `ServerEndpoint.executable`:
   its version against `hc --version`, and the file it runs against the bundled file, by device
@@ -1433,9 +1434,8 @@ terminals, never the protocol.
   since apps of several versions write the same document. A schema 1 document migrates on
   read: its SSH host workspaces drop and a tab with no key gets one. A document of a newer
   schema is never written, so the recorder skips every write that launch. An older or
-  missing schema, or a damaged document, reads as unreadable and logs why. With `session-persistence` off nothing reads or writes it.
-- **Launch restores the layout before it records one.** Unless `session-persistence` is off,
-  a second instance of the flavor, which holds no flavor socket path, opens one fresh window
+  missing schema, or a damaged document, reads as unreadable and logs why.
+- **Launch restores the layout before it records one.** A second instance of the flavor, which holds no flavor socket path, opens one fresh window
   and never reads or writes the document. Otherwise `AppDelegate` opens no window until `TerminalServer.loadDocument` answers, and makes the
   `LayoutRecorder` only after the restore, so its first write never replaces a layout it has
   not read. A load slower than `layoutLoadBudget` opens a fresh window. The late layout closes

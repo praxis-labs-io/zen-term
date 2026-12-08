@@ -1,7 +1,6 @@
 import TerminalKit
 
 // The agents zen-server runs, by terminal address, which outlast every window.
-@MainActor
 final class ServerAgents {
     private(set) var records: [String: TerminalStatusRecord] = [:]
     var onChange: (() -> Void)?

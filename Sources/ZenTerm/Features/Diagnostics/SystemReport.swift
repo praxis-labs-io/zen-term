@@ -1,12 +1,12 @@
 import Foundation
 
-struct SystemReport: Equatable {
+nonisolated struct SystemReport: Equatable {
     let appVersion: String
     let build: String?  // nil under `swift run`
     let osVersion: String
     let architecture: String
 
-    var plainText: String {
+    nonisolated var plainText: String {
         let version = build.map { "v\(appVersion) (build \($0))" } ?? "v\(appVersion)"
         return """
             - ZenTerm: \(version)

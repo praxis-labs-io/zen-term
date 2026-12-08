@@ -21,7 +21,7 @@ final class ConfirmCardList: NSView, ThemeReapplying {
     static let pathFont = ChromeType.font(.caption, face: .mono)
 
     init(rows: [Row]) {
-        let rowViews = rows.map(RowView.init)
+        let rowViews = rows.map { RowView($0) }
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true

@@ -228,6 +228,7 @@ The live path closes things through the same code a local close uses, so the vie
 
 ### An offline machine
 
+- **Its section folds** when the machine goes not connected, needs login or needs update, never on connecting. It returns to its remembered fold when the machine reconnects. The auto-fold never changes the remembered fold, and an unfold by hand holds until the state next changes.
 - **Rows** use the faint ink `NavRow` already has for a closed workspace. The header says Not Connected, or Needs Login, or Needs Update.
 - **Panes** keep their last screen. Their header shows a new `TerminalLinkState` case for an unreachable machine, beside `.reconnecting` and `.waiting`. It says "air is not connected. What you type is not sent. This pane comes back when air reconnects." Typing is dropped, not held. An hours-long hold would land as a surprise, the reason `inputCutoff` exists.
 - **You can** switch to its workspaces and tabs, scroll, search, select and copy.

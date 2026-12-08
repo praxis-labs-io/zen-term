@@ -1,7 +1,6 @@
 import AppKit
 
 // One window's Keep Awake surfaces: the footer indicator, its popover, and the collapsed sidebar's dot.
-@MainActor
 final class KeepAwakeMenu {
     static let choices: [(title: String, until: KeepAwake.Until)] = [
         ("Until I Turn It Off", .turnedOff), ("Until Agents Finish", .agentsFinish),

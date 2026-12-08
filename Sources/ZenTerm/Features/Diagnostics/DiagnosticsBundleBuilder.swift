@@ -1,6 +1,6 @@
 import Foundation
 
-struct DiagnosticsBundleBuilder {
+nonisolated struct DiagnosticsBundleBuilder {
     let report: SystemReport
     let logFiles: [URL]
     var serverState: URL?

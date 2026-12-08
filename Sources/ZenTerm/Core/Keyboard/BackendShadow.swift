@@ -14,7 +14,6 @@ enum BackendShadow {
         case freed([FreedChord])
     }
 
-    @MainActor
     static func check(
         assembled: [Chord: KeyInterceptor.ReservedChord],
         probe: @MainActor (TerminalKey) -> ChordDisposition
@@ -24,18 +23,15 @@ enum BackendShadow {
     }
 
     // The backend cannot create a surface on a locked screen, and the one it leaves ignores every chord.
-    @MainActor
     private static func answers(_ probe: @MainActor (TerminalKey) -> ChordDisposition) -> Bool {
         return probe(canary) != .ignores
     }
 
     /// ⌥← is a terminal encoding the backend keeps for good; a canary we later unbind reads as a dead backend.
-    @MainActor
     static var canary: TerminalKey {
         TerminalKey(keyCode: 123, modifiers: .option)
     }
 
-    @MainActor
     private static func freedChords(
         assembled: [Chord: KeyInterceptor.ReservedChord],
         probe: @MainActor (TerminalKey) -> ChordDisposition
@@ -51,7 +47,6 @@ enum BackendShadow {
             .sorted { $0.chord.configToken < $1.chord.configToken }
     }
 
-    @MainActor
     static func report(
         assembled: [Chord: KeyInterceptor.ReservedChord],
         probe: @MainActor (TerminalKey) -> ChordDisposition

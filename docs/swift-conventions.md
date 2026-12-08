@@ -288,9 +288,29 @@ It is reachable from config: parsing the general config assembles the keymap, wh
 `swift test` does not catch it, because TIS answers off-main in xctest. Check such changes in the
 running app, and do not trust the last log line or an empty `DiagnosticReports` as evidence.
 
-**`@MainActor` on `loadGeneralConfig` / `loadAppTheme` / `AppConfig.reload` is load-bearing.**
-Every target pins `.swiftLanguageMode(.v5)`, where a call from inside a closure only warns.
+**The app target is main-actor by default.** `ZenTerm` and `ZenTermTests` set
+`.defaultIsolation(MainActor.self)`, so a type, protocol, nested type or extension member there is
+main-actor isolated with no annotation. Code that runs off main opts out with `nonisolated`: on the
+type when all of it does (`WorktreeStore`, `GitRepo`, `LayoutDocument`), on the member when part of
+it does (`SSHLaunch.checkArguments`). A type nested in a `nonisolated` type is nonisolated. An
+extension of one is not, so mark it `nonisolated extension`.
+
+**`loadGeneralConfig`, `loadAppTheme` and `AppConfig.reload` never become `nonisolated`.** `ZenTerm`
+compiles in Swift 5 mode, where a main-actor call from inside a `@Sendable` closure builds.
 Swift 6 language mode makes it an error.
+
+**The gate misses an isolation violation that prints no warning.** `bin/check-warnings` fails on
+every compiler warning, and Swift 5 mode prints one for a name that says `@MainActor`. It prints
+nothing when the name is main-actor through the target's default or a superclass such as `NSView`.
+
+**A `nonisolated` async function runs on its caller's actor.** Every target turns on
+`NonisolatedNonsendingByDefault`. Mark the function `@concurrent` to run it off the caller, which is
+how CPU and blocking work leaves main (`LayoutRecorder.encoded`, `ServerConnection.document`).
+Lint rejects `Task.detached`.
+
+**A deinit that reads main-actor state is `isolated deinit`.** On a main-actor class it compiles at
+the macOS 15.0 floor. From 15.4 the runtime runs it on main. Before 15.4 it runs inline when the last
+release is on the main thread, and in a main-actor task otherwise.
 
 **A `DispatchWorkItem` erases isolation, so the TIS sites guard at runtime.**
 `KeyboardLayout.glyphsByKeyCode` and `TerminalKit.KeyboardLayout.id` call
@@ -299,14 +319,15 @@ Swift 6 language mode makes it an error.
 **Isolation is erased across a function value.** Annotate the parameter
 (`canType: @MainActor (Chord) -> Bool`) and the entry point, not only the leaf.
 
-**A closure's isolation violation only warns.** A `@MainActor` call or property read from a closure
-builds in Swift 5 mode. Annotate the function that must be on main.
+**A function reference loses the main actor where a closure keeps it.** In a type isolated only by
+the default, `rows.map(Self.line)` warns and `rows.map { Self.line($0) }` does not. An explicit
+`@MainActor` on the referenced function also clears it, which is why a few annotations stay.
 
 **At a callback boundary, `MainActor.assumeIsolated` beats a hop.** `addObserver(queue: .main)` blocks
 and main-runloop timers always land on main; a `DispatchQueue.main.async` hop changes timing.
 
-**The test target uses `.defaultIsolation(MainActor.self)`.** XCTest methods are nonisolated and run
-on main, so this is accurate and avoids per-test annotation.
+**XCTest methods are nonisolated and run on main**, so the main-actor default is accurate for
+`ZenTermTests` too.
 
 **`GeneralConfig.current` and `Theme.current` are not lazy.** A lazy static runs its initializer on
 whichever thread touches it first. Both hold the built-in default until `AppConfig.loadAtLaunch()`.
@@ -325,7 +346,7 @@ order.
 
 **A new window test never waits on real time.** It lands motion with `landings.land()`, and drives a
 delay through `MainClock`: `WindowTestCase` hands every window its `ManualClock`, so the title poll, the
-idle hold and toast countdowns move only when the test calls `clock.advance(by:)`. `HostConnectView`
+idle hold, the sidebar's edge hold and toast countdowns move only when the test calls `clock.advance(by:)`. `HostConnectView`
 keeps its own `after:` seam.
 
 **Synthetic mouse events are not hit-tested in an off-screen window.** Drive the control's

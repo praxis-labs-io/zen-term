@@ -5,7 +5,7 @@ import TerminalKit
 // A launched pane's last output, saved as its program exits because the pane closes with it.
 enum RunOutput {
     static let savedRows = 2000
-    static let cutNotice = "Earlier output was not saved. This file holds the last 2,000 screen lines."
+    nonisolated static let cutNotice = "Earlier output was not saved. This file holds the last 2,000 screen lines."
     static var folderOverrideForTesting: URL?
     private static let queue = DispatchQueue(label: "zenterm.run-output", qos: .utility)
 
@@ -43,7 +43,7 @@ enum RunOutput {
         return Tail(text: text, isCut: first > 0, startsMidLine: first > 0 && grid.row(first)?.continues == true)
     }
 
-    private static func contents(of tail: Tail) -> String {
+    private nonisolated static func contents(of tail: Tail) -> String {
         var lines = tail.text.components(separatedBy: "\n")
         if tail.startsMidLine, !lines.isEmpty { lines.removeFirst() }
         while let last = lines.last, last.allSatisfy(\.isWhitespace) { lines.removeLast() }
@@ -51,7 +51,7 @@ enum RunOutput {
         return lines.map { $0 + "\n" }.joined()
     }
 
-    private static func write(_ text: String, to file: URL, in folder: URL) -> Bool {
+    private nonisolated static func write(_ text: String, to file: URL, in folder: URL) -> Bool {
         do {
             try FileManager.default.createDirectory(
                 at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -69,7 +69,7 @@ enum RunOutput {
     }
 
     // Names start with the save's milliseconds, so the smallest are the oldest.
-    private static func prune(_ folder: URL) {
+    private nonisolated static func prune(_ folder: URL) {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         let saved = names.compactMap { name in Int(name.prefix { $0.isNumber }).map { (name, $0) } }
         for (name, _) in saved.sorted(by: { $0.1 < $1.1 }).dropLast(LaunchedPaneExits.kept) {

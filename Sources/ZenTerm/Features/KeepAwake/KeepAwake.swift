@@ -5,7 +5,6 @@ extension Notification.Name {
 }
 
 // The app's hold on idle sleep: the person's own, and one per pane that asked for it with `zen awake`.
-@MainActor
 final class KeepAwake {
     enum Until: Equatable {
         case turnedOff, agentsFinish

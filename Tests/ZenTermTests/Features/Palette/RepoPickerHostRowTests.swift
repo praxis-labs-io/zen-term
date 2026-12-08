@@ -82,8 +82,8 @@ final class RepoPickerHostRowTests: WindowTestCase {
             try searchField(of: picker), textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
     }
 
-    private func hostRows(of picker: RepoPickerOverlay) -> [RepoPickerOverlay.HostRowView] {
-        picker.rowViews.compactMap { $0 as? RepoPickerOverlay.HostRowView }
+    private func hostRows(of picker: RepoPickerOverlay) -> [WorkspacePickerHostRowView] {
+        picker.rowViews.compactMap { $0 as? WorkspacePickerHostRowView }
     }
 
     func test_hosts_followTheWorkspaces_inConfigOrder() throws {
@@ -144,7 +144,7 @@ final class RepoPickerHostRowTests: WindowTestCase {
 
         try type("build", into: picker, in: c)
 
-        let selected = picker.rowViews[picker.selected] as? RepoPickerOverlay.HostRowView
+        let selected = picker.rowViews[picker.selected] as? WorkspacePickerHostRowView
         XCTAssertEqual(selected?.host, build)
     }
 

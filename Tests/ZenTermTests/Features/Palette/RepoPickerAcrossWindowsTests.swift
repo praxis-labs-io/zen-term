@@ -120,7 +120,7 @@ final class RepoPickerAcrossWindowsTests: WindowTestCase {
 
     private func rowIndex(_ name: String, in picker: RepoPickerOverlay) -> Int? {
         picker.rowViews.firstIndex { view in
-            guard let row = view as? RepoPickerOverlay.RowView else { return false }
+            guard let row = view as? WorkspacePickerRowView else { return false }
             if let running = row.running { return running.id != nil && running.name == name }
             if let worktree = row.worktree { return (worktree.branch ?? worktree.head) == name }
             return row.label == name
@@ -145,11 +145,11 @@ final class RepoPickerAcrossWindowsTests: WindowTestCase {
         return picker
     }
 
-    private func state(at index: Int, in picker: RepoPickerOverlay) -> RepoPickerOverlay.State? {
-        (picker.rowViews[index] as? RepoPickerOverlay.RowView)?.state
+    private func state(at index: Int, in picker: RepoPickerOverlay) -> WorkspacePickerList.State? {
+        (picker.rowViews[index] as? WorkspacePickerRowView)?.state
     }
 
-    private func state(of name: String, in picker: RepoPickerOverlay) -> RepoPickerOverlay.State? {
+    private func state(of name: String, in picker: RepoPickerOverlay) -> WorkspacePickerList.State? {
         guard let index = rowIndex(name, in: picker) else { return nil }
         return state(at: index, in: picker)
     }
@@ -217,7 +217,7 @@ final class RepoPickerAcrossWindowsTests: WindowTestCase {
 
         XCTAssertEqual(state(of: "api", in: picker), .otherWindow, "the open picker shows the new name")
         XCTAssertNil(
-            picker.rowViews.compactMap { $0 as? RepoPickerOverlay.RowView }
+            picker.rowViews.compactMap { $0 as? WorkspacePickerRowView }
                 .first { $0.running?.name == "Alpha" }, "and no longer the old one")
     }
 
@@ -248,7 +248,7 @@ final class RepoPickerAcrossWindowsTests: WindowTestCase {
         let picker = try openPicker(in: one)
         guard
             let index = picker.rowViews.firstIndex(where: {
-                ($0 as? RepoPickerOverlay.RowView)?.running?.window == two.windowID
+                ($0 as? WorkspacePickerRowView)?.running?.window == two.windowID
             })
         else {
             return XCTFail("no row is held by the other window, and both name their first after the same folder")
@@ -290,7 +290,8 @@ final class RepoPickerAcrossWindowsTests: WindowTestCase {
     func test_aPickerOpenInAnotherWindow_marksTheWorktreeWhenItGoes() throws {
         try seedWorkspaces(twoWorkspaces)
         let (one, two) = makeWindows()
-        let parent = try XCTUnwrap(ConfigLoader.loadWorkspacesBlocking().first { $0.title == "Alpha" })
+        let parent = try XCTUnwrap(
+            ConfigLoader.loadWorkspacesBlocking(configRoot: ConfigLoader.defaultRoot).first { $0.title == "Alpha" })
         let worktree = Worktree(
             path: parent.path.appendingPathComponent("feature/one", isDirectory: true), branch: "feature/one",
             head: "a41c9e2d0f", isLocked: false)
@@ -299,7 +300,7 @@ final class RepoPickerAcrossWindowsTests: WindowTestCase {
             origin: WorktreeOrigin(parent: parent, worktree: worktree))
         let picker = try openPicker(in: one)
         func removedRows() -> Int {
-            picker.rowViews.filter { ($0 as? RepoPickerOverlay.RowView)?.running?.removedWorktreeName != nil }.count
+            picker.rowViews.filter { ($0 as? WorkspacePickerRowView)?.running?.removedWorktreeName != nil }.count
         }
         XCTAssertEqual(removedRows(), 0)
         WorktreeStore.isRemovedOverrideForTesting = { _ in true }

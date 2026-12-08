@@ -43,7 +43,7 @@ final class StateDot: NSView, ThemeReapplying {
     override var intrinsicContentSize: NSSize { NSSize(width: Self.diameter, height: Self.diameter) }
 
     func reapplyTheme() {
-        layer?.backgroundColor = state.map(Self.color)?.cgColor
+        layer?.backgroundColor = state.map { Self.color($0) }?.cgColor
     }
 
     // A native menu row draws no layer, so it takes the dot as an image that resolves the theme each time it draws.

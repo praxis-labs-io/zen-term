@@ -38,7 +38,7 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
             "no headings, and closed workspaces keep the config's order rather than the alphabet's")
         XCTAssertFalse(overlay.rowViews.contains { $0 is PaletteSectionHeader })
         XCTAssertEqual(
-            overlay.rowViews.compactMap { ($0 as? RepoPickerOverlay.RowView)?.state },
+            overlay.rowViews.compactMap { ($0 as? WorkspacePickerRowView)?.state },
             [.open, .otherWindow], "open rows say where they are open, closed ones say nothing")
     }
 
@@ -202,8 +202,8 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
         overlay.setWorktrees(listing(repo, "feature/zen-455"), for: repo)
 
-        let row = try XCTUnwrap(rowViews(in: overlay)[1] as? RepoPickerOverlay.RowView)
-        XCTAssertNotNil(label(in: row, saying: RepoPickerOverlay.RowView.typeRail))
+        let row = try XCTUnwrap(rowViews(in: overlay)[1] as? WorkspacePickerRowView)
+        XCTAssertNotNil(label(in: row, saying: WorkspacePickerRowView.typeRail))
         XCTAssertEqual(rightColumn(of: row), "feature/zen-455")
     }
 
@@ -229,7 +229,7 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
     }
 
     func test_aRowsChip_isInTheWorkspacesTintOnlyWhileOpen() {
-        typealias Style = RepoPickerOverlay.RowView.Style
+        typealias Style = WorkspacePickerRowView.Style
         XCTAssertEqual(Style.workspace.icon(isOpen: true), .workspace)
         XCTAssertEqual(Style.workspace.icon(isOpen: false), .closedWorkspace)
         XCTAssertEqual(Style.openChild.icon(isOpen: true), .workspaceWorktree)
@@ -245,9 +245,9 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         mount(overlay)
         overlay.setWorktrees(listing(repo, "one"), for: repo)
 
-        let row = try XCTUnwrap(rowViews(in: overlay)[1] as? RepoPickerOverlay.RowView)
+        let row = try XCTUnwrap(rowViews(in: overlay)[1] as? WorkspacePickerRowView)
         XCTAssertEqual(row.state, .open)
-        XCTAssertNotNil(label(in: row, saying: RepoPickerOverlay.RowView.typeRail))
+        XCTAssertNotNil(label(in: row, saying: WorkspacePickerRowView.typeRail))
         XCTAssertNotNil(label(in: row, saying: "Open"))
         XCTAssertNotNil(label(in: row, saying: "one"))
     }
@@ -259,8 +259,8 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
         overlay.setWorktrees(listing(repo, "one"), for: repo)
 
-        let child = try XCTUnwrap(rowViews(in: overlay)[1] as? RepoPickerOverlay.RowView)
-        XCTAssertEqual(child.accessibilityLabel(), RepoPickerOverlay.RowView.typeRail)
+        let child = try XCTUnwrap(rowViews(in: overlay)[1] as? WorkspacePickerRowView)
+        XCTAssertEqual(child.accessibilityLabel(), WorkspacePickerRowView.typeRail)
         XCTAssertEqual(child.accessibilityValue() as? String, "worktree on branch one")
     }
 
@@ -274,7 +274,7 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
             head: "abc1234def5678901234567890abcdef12345678", isLocked: false)
         overlay.setWorktrees(WorktreeListing(commonDir: repo, worktrees: [detached]), for: repo)
 
-        let row = try XCTUnwrap(rowViews(in: overlay)[1] as? RepoPickerOverlay.RowView)
+        let row = try XCTUnwrap(rowViews(in: overlay)[1] as? WorkspacePickerRowView)
         XCTAssertEqual(rightColumn(of: row), "abc1234", "the same slot a branch would use")
     }
 
@@ -474,15 +474,15 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
     func test_accessibility_doesNotCallADetachedHeadABranch() {
         XCTAssertEqual(
-            RepoPickerOverlay.RowView.headDescription("main", nil), "on branch main")
+            WorkspacePickerRowView.headDescription("main", nil), "on branch main")
         let onBranch = Worktree(
             path: worktreeRoot, branch: "feature", head: "abc1234", isLocked: false)
         XCTAssertEqual(
-            RepoPickerOverlay.RowView.headDescription("feature", onBranch),
+            WorkspacePickerRowView.headDescription("feature", onBranch),
             "worktree on branch feature")
         let detached = Worktree(path: worktreeRoot, branch: nil, head: "abc1234", isLocked: false)
         XCTAssertEqual(
-            RepoPickerOverlay.RowView.headDescription("abc1234", detached),
+            WorkspacePickerRowView.headDescription("abc1234", detached),
             "worktree with a detached head at abc1234")
     }
 
@@ -662,7 +662,7 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
         let here = try XCTUnwrap(
             rowViews(in: overlay).firstIndex {
-                ($0 as? RepoPickerOverlay.RowView)?.running?.window == 1
+                ($0 as? WorkspacePickerRowView)?.running?.window == 1
             })
         XCTAssertEqual(state(at: here, in: overlay), .open, "this window holds it, so it is switched to")
         XCTAssertFalse(
@@ -890,13 +890,13 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
     private func shape(of overlay: RepoPickerOverlay) -> [String] {
         overlay.rowViews.map { view in
-            if let removing = view as? RepoPickerOverlay.RemovingRowView {
+            if let removing = view as? WorkspacePickerRemovingRowView {
                 return "removing:\(removing.name)"
             }
-            if let action = view as? RepoPickerOverlay.ActionRowView {
+            if let action = view as? WorkspacePickerActionRowView {
                 return action.title.hasPrefix("New Workspace") ? "new" : "add"
             }
-            guard let row = view as? RepoPickerOverlay.RowView else { return "?" }
+            guard let row = view as? WorkspacePickerRowView else { return "?" }
             if let worktree = row.worktree {
                 return "worktree:\(worktree.name)"
             }
@@ -1058,8 +1058,8 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
     private func rowViews(in overlay: RepoPickerOverlay) -> [PaletteRowView] { overlay.rowViews }
 
-    private func state(at index: Int, in overlay: RepoPickerOverlay) -> RepoPickerOverlay.State? {
-        (overlay.rowViews[index] as? RepoPickerOverlay.RowView)?.state
+    private func state(at index: Int, in overlay: RepoPickerOverlay) -> WorkspacePickerList.State? {
+        (overlay.rowViews[index] as? WorkspacePickerRowView)?.state
     }
 
     private func running(

@@ -126,9 +126,9 @@ final class CollapsedWorkspacePickerTests: WindowTestCase {
             titles(lead), c.sidebarForTesting.view.rowsForTesting.map(\.titleForTesting), "the list mirrors the sidebar"
         )
         let alpha = try XCTUnwrap(lead.rowViewsForTesting.first { $0.title == "alpha" })
-        XCTAssertEqual(alpha.content.titleSuffix, RepoPickerOverlay.State.current.rawValue)
+        XCTAssertEqual(alpha.content.titleSuffix, WorkspacePickerList.State.current.rawValue)
         XCTAssertNil(alpha.content.trailing, "no check mark, and no space held for one")
-        XCTAssertEqual(alpha.accessibilityValue() as? String, RepoPickerOverlay.State.current.rawValue)
+        XCTAssertEqual(alpha.accessibilityValue() as? String, WorkspacePickerList.State.current.rawValue)
         XCTAssertNil(lead.rowViewsForTesting.first { $0.title == "beta" }?.content.titleSuffix)
     }
 

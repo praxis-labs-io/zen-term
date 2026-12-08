@@ -9,7 +9,7 @@ final class UpdateCardView: ShadowCardView, ThemeReapplying {
         case downloading(AppUpdate.Release?, fraction: Double?)
         case ready(AppUpdate.Release)
 
-        @MainActor init?(_ flow: UpdateFlow) {
+        init?(_ flow: UpdateFlow) {
             switch flow.offer {
             case .available(let release): self = .offer(release)
             case .downloading(let release, let fraction): self = .downloading(release, fraction: fraction)

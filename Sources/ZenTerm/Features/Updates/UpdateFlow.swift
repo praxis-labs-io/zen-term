@@ -6,7 +6,6 @@ extension Notification.Name {
 }
 
 // The offer the card and the notes page show, and the user's answers to it.
-@MainActor
 final class UpdateFlow {
     let appUpdate: AppUpdate
     private var observer: NSObjectProtocol?
@@ -20,7 +19,7 @@ final class UpdateFlow {
         }
     }
 
-    deinit {
+    isolated deinit {
         if let observer { NotificationCenter.default.removeObserver(observer) }
     }
 

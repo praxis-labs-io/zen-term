@@ -1,6 +1,5 @@
 import AppKit
 
-@MainActor
 final class SidebarRowMenu {
     struct Item {
         let title: String

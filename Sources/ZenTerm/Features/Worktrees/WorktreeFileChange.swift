@@ -1,6 +1,6 @@
 import Foundation
 
-struct WorktreeFileChange: Equatable {
+nonisolated struct WorktreeFileChange: Equatable {
     let path: String
     let categories: [GitStatusCategory]
 

@@ -135,7 +135,7 @@ final class KeyInterceptor {
         monitor = nil
     }
 
-    deinit { stop() }
+    isolated deinit { stop() }
 }
 
 extension KeyInterceptor: KeybindCapturing {}

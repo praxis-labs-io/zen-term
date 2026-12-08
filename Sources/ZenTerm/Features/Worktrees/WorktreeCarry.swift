@@ -41,7 +41,7 @@ extension CarryReport.Skipped.Reason {
     }
 }
 
-struct IgnoredCatalog: Equatable {
+nonisolated struct IgnoredCatalog: Equatable {
     let entries: [String]
     let resting: [String]
     let fileCounts: [String: Int]
@@ -49,7 +49,7 @@ struct IgnoredCatalog: Equatable {
 }
 
 // Blocking, and it can move gigabytes: never call it on main.
-enum WorktreeCarry {
+nonisolated enum WorktreeCarry {
     /// Copies into `workspace`'s own folder inside `checkout`, skipping every entry when the checkout lacks that folder.
     static func copy(
         _ entries: [String], from workspace: URL, intoCheckout checkout: URL, repoRoot: URL?,

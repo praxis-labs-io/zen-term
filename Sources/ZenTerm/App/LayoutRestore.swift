@@ -3,7 +3,7 @@ import Foundation
 import TerminalKit
 
 // The windows a launch opens from the layout document, this Mac's view state and the workspaces file.
-struct LayoutRestore {
+nonisolated struct LayoutRestore {
     struct Window {
         let frame: CGRect?
         let sidebarDocked: Bool?

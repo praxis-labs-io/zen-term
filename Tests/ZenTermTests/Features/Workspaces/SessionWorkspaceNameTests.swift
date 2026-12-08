@@ -61,7 +61,7 @@ final class SessionWorkspaceNameTests: WindowTestCase {
 
     private func openRowNames(in c: WindowController) -> [String] {
         descendants(of: c.window.contentView!).compactMap { $0 as? RepoPickerOverlay }.first?.rowViews
-            .compactMap { ($0 as? RepoPickerOverlay.RowView)?.running?.name } ?? []
+            .compactMap { ($0 as? WorkspacePickerRowView)?.running?.name } ?? []
     }
 
     func test_anOpenPicker_rereadsTheSessionsName_whenItsFolderChanges() throws {

@@ -3,24 +3,7 @@ import AppLog
 import TerminalKit
 
 final class RepoPickerOverlay: PaletteOverlay {
-    private enum Row {
-        case newWorkspace
-        case open(RunningWorkspace)
-        case elsewhere(RunningWorkspace)
-        case closedParent(RunningWorkspace, entry: Workspace?)
-        case add
-        case workspace(Workspace)
-        case worktree(Worktree, parent: Workspace)
-        case host(SSHHostID)
-    }
-
     static let newHintLabel = "New"
-
-    enum State: String {
-        case current = "Current"
-        case open = "Open"
-        case otherWindow = "Other window"
-    }
 
     private let onChoose: (Workspace, WorktreeOrigin?) -> Void
     private let onSwitch: (WorkspaceID) -> Void
@@ -45,7 +28,7 @@ final class RepoPickerOverlay: PaletteOverlay {
     private var worktreeRefresh: GitRepoStatus.RefreshToken?
     private var worktreeOwners: [URL: URL] = [:]
     private let configuredPaths: Set<URL>
-    private var rows: [Row]
+    private var rows: [WorkspacePickerList.Row]
     private let removals: WorktreeRemovalTracker
 
     init(
@@ -72,9 +55,9 @@ final class RepoPickerOverlay: PaletteOverlay {
         self.configuredPaths = Set(entries.map { $0.path.standardizedFileURL })
         self.churnProbed = []
         for path in configuredPaths { listings[path] = GitRepoStatus.worktrees(path) }
-        self.worktreeOwners = Self.owners(among: entries, listings: listings)
-        self.rows = Self.list(
-            Self.groups(
+        self.worktreeOwners = WorkspacePickerList.owners(among: entries, listings: listings)
+        self.rows = WorkspacePickerList.list(
+            WorkspacePickerList.groups(
                 open: open, elsewhere: elsewhere, entries: entries, hosts: hosts, listings: [:], configured: [],
                 owners: [:]),
             query: nil)
@@ -108,7 +91,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         }
     }
 
-    deinit {
+    isolated deinit {
         for token in churnRefreshes { token.cancel() }
         worktreeRefresh?.cancel()
     }
@@ -120,7 +103,7 @@ final class RepoPickerOverlay: PaletteOverlay {
     }
 
     private func applyGitStatus() {
-        for row in rowViews { (row as? RowView)?.applyGitStatus() }
+        for row in rowViews { (row as? WorkspacePickerRowView)?.applyGitStatus() }
     }
 
     // Placement reads `GitRepoStatus.repoRoot`, which arrives off-main, so a late probe re-places rows.
@@ -139,151 +122,8 @@ final class RepoPickerOverlay: PaletteOverlay {
             churnProbed.insert($0).inserted
         }
         refreshChurn(unprobed)
-        worktreeOwners = Self.owners(among: entries, listings: listings)
+        worktreeOwners = WorkspacePickerList.owners(among: entries, listings: listings)
         rebuild()
-    }
-
-    /// Decided from config order, never the filtered list, so a query can't move a worktree to another parent.
-    private static func owners(
-        among workspaces: [Workspace], listings: [URL: WorktreeListing]
-    ) -> [URL: URL] {
-        var owners: [URL: URL] = [:]
-        for workspace in workspaces {
-            let path = workspace.path.standardizedFileURL
-            guard let listing = listings[path], !listing.worktrees.isEmpty else { continue }
-            let key = listing.commonDir ?? path
-            if owners[key] == nil { owners[key] = path }
-        }
-        return owners
-    }
-
-    private enum Placement { case here, elsewhere, closed, host }
-
-    private struct Group {
-        let placement: Placement
-        var rows: [Row]
-    }
-
-    // A worktree mirrors its parent's configuration, so its unopened siblings join the first group its parent leads.
-    private static func groups(
-        open: [RunningWorkspace], elsewhere: [RunningWorkspace], entries: [Workspace], hosts: [SSHHostID],
-        listings: [URL: WorktreeListing], configured: Set<URL>, owners: [URL: URL]
-    ) -> [Group] {
-        let listed = listed(open, elsewhere)
-        var placed: Set<URL> = []
-        func entry(at folder: URL) -> Workspace? {
-            entries.first { $0.path.standardizedFileURL == folder.standardizedFileURL }
-        }
-        func closedWorktrees(of parent: Workspace) -> [Row] {
-            let path = parent.path.standardizedFileURL
-            guard let listing = listings[path], owners[listing.commonDir ?? path] == path,
-                placed.insert(path).inserted
-            else { return [] }
-            return listing.worktrees
-                .filter {
-                    !configured.contains($0.path.standardizedFileURL) && !isListed($0, parent: parent, among: listed)
-                }
-                .map { .worktree($0, parent: parent) }
-        }
-
-        var groups: [Group] = []
-        var leads: Set<URL> = listed
-        for (running, placement) in [(open, Placement.here), (elsewhere, .elsewhere)] {
-            for members in grouped(running) {
-                let lead = members[0]
-                let folder = lead.folder.standardizedFileURL
-                let parent = entry(at: folder)
-                let opensParent = !leads.contains(folder)
-                leads.insert(folder)
-                var rows: [Row] = [
-                    lead.id == nil ? .closedParent(lead, entry: opensParent ? parent : nil) : row(lead, placement)
-                ]
-                rows += members.dropFirst().map { row($0, placement) }
-                if let parent { rows += closedWorktrees(of: parent) }
-                groups.append(Group(placement: placement, rows: rows))
-            }
-        }
-        for workspace in entries where !leads.contains(workspace.path.standardizedFileURL) {
-            groups.append(Group(placement: .closed, rows: [.workspace(workspace)] + closedWorktrees(of: workspace)))
-        }
-        return groups + hosts.map { Group(placement: .host, rows: [.host($0)]) }
-    }
-
-    private static func row(_ running: RunningWorkspace, _ placement: Placement) -> Row {
-        placement == .here ? .open(running) : .elsewhere(running)
-    }
-
-    private static func grouped(_ running: [RunningWorkspace]) -> [[RunningWorkspace]] {
-        var groups: [[RunningWorkspace]] = []
-        for row in running {
-            if row.isWorktree, !groups.isEmpty {
-                groups[groups.count - 1].append(row)
-            } else {
-                groups.append([row])
-            }
-        }
-        return groups
-    }
-
-    private static func list(_ groups: [Group], query: String?) -> [Row] {
-        guard let query else { return groups.flatMap(\.rows) + [.add] }
-        return [.newWorkspace] + ranked(groups, matching: query).flatMap { $0 } + [.add]
-    }
-
-    // Ranks within each placement, so a worktree never leaves its parent and an open group never drops below a closed one.
-    private static func ranked(_ groups: [Group], matching query: String) -> [[Row]] {
-        let scored = groups.compactMap { group -> (placement: Placement, score: Int, title: String, rows: [Row])? in
-            let lead = group.rows[0]
-            let leadScore = score(lead, query)
-            let children = Array(group.rows.dropFirst())
-            let hits = leadScore != nil ? children : children.filter { score($0, query) != nil }
-            guard let best = leadScore ?? hits.compactMap({ score($0, query) }).max() else { return nil }
-            return (group.placement, best, title(of: lead), [lead] + hits)
-        }
-        return [Placement.here, .elsewhere, .closed, .host].flatMap { placement in
-            scored.filter { $0.placement == placement }
-                .enumerated()
-                .sorted { a, b in
-                    if a.element.score != b.element.score { return a.element.score > b.element.score }
-                    guard placement == .closed else { return a.offset < b.offset }
-                    return a.element.title.localizedCaseInsensitiveCompare(b.element.title) == .orderedAscending
-                }
-                .map(\.element.rows)
-        }
-    }
-
-    private static func title(of row: Row) -> String {
-        switch row {
-        case .closedParent(_, let entry?), .workspace(let entry): return entry.title
-        case .open(let running), .elsewhere(let running), .closedParent(let running, nil): return running.name
-        case .worktree(let worktree, _): return worktree.name
-        case .host(let host): return GeneralConfig.current.displayName(of: host)
-        case .newWorkspace, .add: return ""
-        }
-    }
-
-    private static func score(_ row: Row, _ query: String) -> Int? {
-        switch row {
-        case .newWorkspace, .add: return nil
-        case .closedParent(_, nil): return nil
-        case .closedParent(_, let entry?), .workspace(let entry): return FuzzyMatch.score(query, entry.title)
-        case .open(let running), .elsewhere(let running): return FuzzyMatch.score(query, running.name)
-        case .worktree(let worktree, _): return score(worktree, query)
-        case .host(let host):
-            return [GeneralConfig.current.displayName(of: host), host.alias]
-                .compactMap { FuzzyMatch.score(query, $0) }.max()
-        }
-    }
-
-    // Fuzzy scores tie a whole name with a prefix of a longer one, so typing a name in full picks that row.
-    private static func isNamed(_ row: Row, _ query: String) -> Bool {
-        let names: [String]
-        switch row {
-        case .host(let host): names = [GeneralConfig.current.displayName(of: host), host.alias]
-        case .newWorkspace, .add, .closedParent(_, nil): names = []
-        default: names = [title(of: row)]
-        }
-        return names.contains { $0.caseInsensitiveCompare(query) == .orderedSame }
     }
 
     // An open worktree keeps no `Worktree` of its own, so its row resolves back through the listings.
@@ -293,36 +133,10 @@ final class RepoPickerOverlay: PaletteOverlay {
             guard let listing = listings[workspace.path.standardizedFileURL] else { continue }
             for worktree in listing.worktrees {
                 if worktree.path.standardizedFileURL == target { return (worktree, workspace) }
-                if Self.mirror(of: workspace, in: worktree) == target { return (worktree, workspace) }
+                if WorkspacePickerList.mirror(of: workspace, in: worktree) == target { return (worktree, workspace) }
             }
         }
         return nil
-    }
-
-    // Built from every running row, never the filtered ones: a query must not make a workspace look closed.
-    private static func listed(
-        _ open: [RunningWorkspace], _ elsewhere: [RunningWorkspace]
-    ) -> Set<URL> {
-        Set((open + elsewhere).filter { $0.id != nil }.map { $0.folder.standardizedFileURL })
-    }
-
-    // A worktree is cut at the repo root, so the open row sits at the parent's mirrored subfolder inside it.
-    private static func isListed(
-        _ worktree: Worktree, parent: Workspace, among listed: Set<URL>
-    ) -> Bool {
-        listed.contains(worktree.path.standardizedFileURL)
-            || listed.contains(mirror(of: parent, in: worktree))
-    }
-
-    // A worktree is cut at the repo root, so it also reads as open when the mirrored subfolder is.
-    private static func worktreeOpenState(
-        _ worktree: Worktree, parent: Workspace, openState: (URL) -> WorkspaceOpenState
-    ) -> WorkspaceOpenState {
-        .strongest([openState(mirror(of: parent, in: worktree)), openState(worktree.path)])
-    }
-
-    private static func mirror(of parent: Workspace, in worktree: Worktree) -> URL {
-        GitRepo.mirrorPath(parent.path, from: GitRepoStatus.repoRoot(parent.path), into: worktree.path)
     }
 
     override func numberOfRows() -> Int { rows.count }
@@ -334,18 +148,18 @@ final class RepoPickerOverlay: PaletteOverlay {
             let notCurrent = selectable.filter { state(at: $0) != .current }
             return notCurrent.first { state(at: $0) != nil } ?? notCurrent.first ?? selectable.first ?? 0
         }
-        if let exact = selectable.first(where: { Self.isNamed(rows[$0], query) }) { return exact }
-        let best = selectable.compactMap { index in Self.score(rows[index], query).map { (index, $0) } }
+        if let exact = selectable.first(where: { WorkspacePickerList.isNamed(rows[$0], query) }) { return exact }
+        let best = selectable.compactMap { index in WorkspacePickerList.score(rows[index], query).map { (index, $0) } }
             .max { $0.1 < $1.1 }
         return best?.0 ?? selectable.first ?? 0
     }
 
-    private func state(at index: Int) -> State? {
+    private func state(at index: Int) -> WorkspacePickerList.State? {
         switch rows[index] {
         case .open(let running): return running.id == current ? .current : .open
         case .elsewhere: return .otherWindow
         case .worktree(let worktree, let parent):
-            switch Self.worktreeOpenState(worktree, parent: parent, openState: openState) {
+            switch WorkspacePickerList.worktreeOpenState(worktree, parent: parent, openState: openState) {
             case .here: return .open
             case .elsewhere: return .otherWindow
             case .closed: return nil
@@ -371,35 +185,36 @@ final class RepoPickerOverlay: PaletteOverlay {
     override func makeRow(at index: Int) -> PaletteRowView {
         switch rows[index] {
         case .newWorkspace:
-            return ActionRowView(
+            return WorkspacePickerActionRowView(
                 icon: .newWorkspace, title: newWorkspaceName.map { "New Workspace “\($0)”" } ?? "New Workspace",
                 shortcut: Chord.displayed(.newWorkspace, in: GeneralConfig.current.keymap)?.displayGlyph,
                 emphasis: .listed)
         case .add:
-            return ActionRowView(icon: .addWorkspace, title: "Add Workspace…", shortcut: nil)
+            return WorkspacePickerActionRowView(icon: .addWorkspace, title: "Add Workspace…", shortcut: nil)
         case .open(let workspace), .elsewhere(let workspace):
-            if let removing = removingWorktree(workspace) { return RemovingRowView(worktree: removing) }
-            return RowView(open: workspace, state: state(at: index))
+            if let removing = removingWorktree(workspace) { return WorkspacePickerRemovingRowView(worktree: removing) }
+            return WorkspacePickerRowView(open: workspace, state: state(at: index))
         case .closedParent(let running, let entry):
-            return entry.map { RowView(workspace: $0) } ?? RowView(ghost: running)
+            return entry.map { WorkspacePickerRowView(workspace: $0) } ?? WorkspacePickerRowView(ghost: running)
         case .workspace(let workspace):
-            return RowView(workspace: workspace)
+            return WorkspacePickerRowView(workspace: workspace)
         case .worktree(let worktree, let parent):
-            guard !removals.isRemoving(worktree.path) else { return RemovingRowView(worktree: worktree) }
-            return RowView(worktree: worktree, parent: parent, state: state(at: index))
+            guard !removals.isRemoving(worktree.path) else { return WorkspacePickerRemovingRowView(worktree: worktree) }
+            return WorkspacePickerRowView(worktree: worktree, parent: parent, state: state(at: index))
         case .host(let host):
-            return HostRowView(host: host, status: SSHHostStatusCenter.shared.status(of: host), state: state(at: index))
+            return WorkspacePickerHostRowView(
+                host: host, status: SSHHostStatusCenter.shared.status(of: host), state: state(at: index))
         }
     }
 
-    private func openState(row: Row) -> WorkspaceOpenState {
+    private func openState(row: WorkspacePickerList.Row) -> WorkspaceOpenState {
         switch row {
         case .newWorkspace, .add, .closedParent, .host: return .closed
         case .open: return .here
         case .elsewhere: return .elsewhere
         case .workspace(let workspace): return openState(workspace.path)
         case .worktree(let worktree, let parent):
-            return Self.worktreeOpenState(worktree, parent: parent, openState: openState)
+            return WorkspacePickerList.worktreeOpenState(worktree, parent: parent, openState: openState)
         }
     }
 
@@ -435,14 +250,14 @@ final class RepoPickerOverlay: PaletteOverlay {
 
     func dropWorktree(at path: URL, open running: [RunningWorkspace]) {
         open = running
-        elsewhere = Self.droppingOrphanedGhosts(elsewhere.filter { !GitRepo.isInside($0.folder, path) })
+        elsewhere = WorkspacePickerList.droppingOrphanedGhosts(elsewhere.filter { !GitRepo.isInside($0.folder, path) })
         let target = path.standardizedFileURL
         for (workspace, listing) in listings {
             listings[workspace] = WorktreeListing(
                 commonDir: listing.commonDir,
                 worktrees: listing.worktrees.filter { $0.path.standardizedFileURL != target })
         }
-        worktreeOwners = Self.owners(among: entries, listings: listings)
+        worktreeOwners = WorkspacePickerList.owners(among: entries, listings: listings)
         refreshRemovalState()
     }
 
@@ -450,7 +265,7 @@ final class RepoPickerOverlay: PaletteOverlay {
 
     // In place, so a probe flipping a host's reachability never replays its row's arrival.
     func refreshHostStatuses() {
-        let hostRows = rowViews.compactMap { $0 as? HostRowView }
+        let hostRows = rowViews.compactMap { $0 as? WorkspacePickerHostRowView }
         for row in hostRows { row.setStatus(SSHHostStatusCenter.shared.status(of: row.host)) }
         let restated = rows.indices.contains { index in
             guard case .host(let host) = rows[index] else { return false }
@@ -464,15 +279,6 @@ final class RepoPickerOverlay: PaletteOverlay {
             removals.isRemoving(found.worktree.path)
         else { return nil }
         return found.worktree
-    }
-
-    private static func droppingOrphanedGhosts(_ rows: [RunningWorkspace]) -> [RunningWorkspace] {
-        rows.indices.compactMap { index in
-            let row = rows[index]
-            guard row.id == nil else { return row }
-            let next = rows.indices.contains(index + 1) ? rows[index + 1] : nil
-            return next?.isWorktree == true && next?.window == row.window ? row : nil
-        }
     }
 
     override func rowIdentity(at index: Int) -> AnyHashable? {
@@ -506,16 +312,10 @@ final class RepoPickerOverlay: PaletteOverlay {
     }
 
     override func applyFilter(query: String) {
-        let groups = Self.groups(
+        let groups = WorkspacePickerList.groups(
             open: open, elsewhere: elsewhere, entries: entries, hosts: hosts, listings: listings,
             configured: configuredPaths, owners: worktreeOwners)
-        rows = Self.list(groups, query: newWorkspaceName(query))
-    }
-
-    private static func score(_ worktree: Worktree, _ query: String) -> Int? {
-        var candidates = [worktree.path.lastPathComponent]
-        candidates.append(worktree.branch ?? worktree.head)
-        return candidates.compactMap { FuzzyMatch.score(query, $0) }.max()
+        rows = WorkspacePickerList.list(groups, query: newWorkspaceName(query))
     }
 
     override func returnAction(at index: Int) -> String? {
@@ -623,220 +423,11 @@ final class RepoPickerOverlay: PaletteOverlay {
     }
 
     /// A worktree is cut at the repo root, so a parent pointing into the repo opens at its own folder inside it.
-    static func workspace(for worktree: Worktree, parent: Workspace, repoRoot: URL?) -> Workspace {
+    nonisolated static func workspace(for worktree: Worktree, parent: Workspace, repoRoot: URL?) -> Workspace {
         Workspace(
             title: "\(parent.title): \(worktree.name)",
             path: GitRepo.mirrored(parent.path, from: repoRoot, into: worktree.path)
                 ?? worktree.path.standardizedFileURL,
             tabs: parent.tabs, focus: parent.focus, env: parent.env, carry: parent.carry)
-    }
-
-    final class ActionRowView: SelectableRowView {
-        enum Emphasis {
-            // New Workspace holds the default selection, so it reads as a row rather than a footnote.
-            case listed
-            case quiet
-
-            var ink: ChromeTheme.InkLevel { self == .listed ? .normal : .muted }
-        }
-
-        init(icon: ProcessIcon, title: String, shortcut: String?, emphasis: Emphasis = .quiet) {
-            super.init(
-                Content(
-                    title: title, leading: .process(icon), trailing: shortcut.map { .keycap($0) },
-                    ink: emphasis.ink))
-        }
-
-        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-    }
-
-    final class HostRowView: SelectableRowView {
-        let host: SSHHostID
-        let state: State?
-
-        init(host: SSHHostID, status: SSHHostStatus, state: State?) {
-            self.host = host
-            self.state = state
-            super.init(
-                Content(
-                    title: GeneralConfig.current.displayName(of: host), titleSuffix: state?.rawValue,
-                    leading: .process(.host)))
-            setStatus(status)
-        }
-
-        func setStatus(_ status: SSHHostStatus) {
-            var next = content
-            next.leading = .process(status.chip)
-            render(next)
-            setAccessibilityValue([status.word, state?.rawValue].compactMap { $0 }.joined(separator: ", "))
-        }
-
-        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-    }
-
-    final class RemovingRowView: SelectableRowView {
-        let name: String
-
-        init(worktree: Worktree) {
-            name = worktree.name
-            super.init(Content(title: "Removing \(name)…", leading: .spinner, ink: .faint, nesting: .indented))
-        }
-
-        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-    }
-
-    /// The branch fills in later: reading `HEAD` is filesystem I/O and can't run on the main thread.
-    final class RowView: SelectableRowView {
-        enum Style {
-            case workspace
-            case openChild
-            case closedChild
-            case ghost
-
-            var ink: ChromeTheme.InkLevel {
-                switch self {
-                case .workspace, .openChild: return .normal
-                case .closedChild: return .muted
-                case .ghost: return .faint
-                }
-            }
-
-            var isChild: Bool { self == .openChild || self == .closedChild }
-
-            func icon(isOpen: Bool) -> ProcessIcon {
-                switch (isChild, isOpen) {
-                case (true, true): return .workspaceWorktree
-                case (true, false): return .closedWorktree
-                case (false, true): return .workspace
-                case (false, false): return .closedWorkspace
-                }
-            }
-        }
-
-        let workspace: Workspace?
-        let worktree: Worktree?
-        let running: RunningWorkspace?
-        let style: Style
-        let label: String
-        let state: State?
-        private let statusPath: URL?
-        private let churnLabel: NSTextField
-        private var shownStatus: GitStatus?
-        private(set) var statusRendersForTesting = 0
-
-        private struct GitStatus: Equatable {
-            var head: String?
-            var churn = GitChurn()
-            var removed: String?
-        }
-
-        static func churnText(_ churn: GitChurn) -> NSAttributedString {
-            let chrome = Theme.current.chrome
-            func token(_ text: String, _ tone: ConfirmCardList.Tone) -> NSAttributedString {
-                NSAttributedString(
-                    string: text,
-                    attributes: [.foregroundColor: ConfirmCardList.color(tone, chrome), .font: StatusTokens.font])
-            }
-            var groups: [NSAttributedString] = []
-            if churn.ahead > 0 { groups.append(token("⇡\(churn.ahead)", .role(\.info))) }
-            if churn.behind > 0 { groups.append(token("⇣\(churn.behind)", .role(\.destructive))) }
-            groups += GitStatusCategory.tokens(counting: churn.count(of:)).map {
-                token($0.text, $0.category.tone)
-            }
-            return StatusTokens.joined(groups)
-        }
-
-        static let typeRail = "Worktree"
-
-        convenience init(workspace: Workspace) {
-            self.init(
-                workspace: workspace, worktree: nil, running: nil, label: workspace.title,
-                statusPath: workspace.path, style: .workspace, state: nil)
-        }
-
-        convenience init(worktree: Worktree, parent: Workspace, state: State? = nil) {
-            self.init(
-                workspace: parent, worktree: worktree, running: nil, label: Self.typeRail,
-                statusPath: worktree.path, style: state == nil ? .closedChild : .openChild, state: state)
-        }
-
-        convenience init(open: RunningWorkspace, state: State?) {
-            self.init(
-                workspace: nil, worktree: nil, running: open,
-                label: open.isWorktree ? open.pinnedName ?? Self.typeRail : open.name, statusPath: open.folder,
-                style: open.isWorktree ? .openChild : .workspace, state: state)
-        }
-
-        convenience init(ghost: RunningWorkspace) {
-            self.init(
-                workspace: nil, worktree: nil, running: ghost, label: ghost.name, statusPath: nil,
-                style: .ghost, state: nil)
-        }
-
-        private init(
-            workspace: Workspace?, worktree: Worktree?, running: RunningWorkspace?, label: String,
-            statusPath: URL?, style: Style, state: State?
-        ) {
-            self.workspace = workspace
-            self.worktree = worktree
-            self.running = running
-            self.style = style
-            self.label = label
-            self.state = state
-            self.statusPath = statusPath
-            let churn = NSTextField(labelWithString: "")
-            churn.alignment = .right
-            churn.lineBreakMode = .byClipping
-            churn.maximumNumberOfLines = 1
-            churn.setContentHuggingPriority(.required, for: .horizontal)
-            churn.setContentCompressionResistancePriority(.defaultHigh + 1, for: .horizontal)
-            churnLabel = churn
-            super.init(
-                Content(
-                    title: label, titleSuffix: state?.rawValue, leading: .process(style.icon(isOpen: state != nil)),
-                    ink: style.ink,
-                    nesting: style.isChild ? .indented : .none),
-                accessories: { [churn, $0] })
-            applyGitStatus()
-        }
-
-        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-        static func headDescription(_ head: String, _ worktree: Worktree?) -> String {
-            guard let worktree else { return "on branch \(head)" }
-            return worktree.branch == nil
-                ? "worktree with a detached head at \(head)" : "worktree on branch \(head)"
-        }
-
-        func applyGitStatus() {
-            guard let statusPath else { return }
-            let status =
-                running?.removedWorktreeName.map { GitStatus(removed: $0) }
-                ?? GitStatus(
-                    head: worktree.map(\.name) ?? GitRepoStatus.branch(statusPath),
-                    churn: GitRepoStatus.churn(statusPath) ?? GitChurn())
-            guard status != shownStatus else { return }
-            shownStatus = status
-            statusRendersForTesting += 1
-            if let removed = status.removed {
-                return applyRemoved(removed)
-            }
-            detail = status.head ?? ""
-            detailLabel.setAccessibilityLabel(status.head.map { Self.headDescription($0, worktree) })
-            announce()
-            churnLabel.attributedStringValue = Self.churnText(status.churn)
-        }
-
-        private func applyRemoved(_ name: String) {
-            detail = "\(name) \(WorktreeOrigin.removedDetail)"
-            detailLabel.setAccessibilityLabel("worktree \(name), \(WorktreeOrigin.removedDetail)")
-            announce()
-            churnLabel.attributedStringValue = NSAttributedString()
-        }
-
-        private func announce() {
-            let parts = [detailLabel.accessibilityLabel(), state?.rawValue].compactMap { $0 }
-            setAccessibilityValue(parts.isEmpty ? nil : parts.joined(separator: ", "))
-        }
     }
 }

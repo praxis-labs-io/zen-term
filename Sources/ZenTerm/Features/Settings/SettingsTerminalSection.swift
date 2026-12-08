@@ -83,7 +83,7 @@ final class SettingsTerminalSection: SettingsFormSection {
     private func shaderItems(selected: Int) -> [DropdownItem] {
         shaderTokens.enumerated().map { index, token in
             DropdownItem(
-                title: token.map(ShaderCatalog.displayName) ?? "Off",
+                title: token.map { ShaderCatalog.displayName(for: $0) } ?? "Off",
                 group: nil, note: nil, isSelected: index == selected)
         }
     }

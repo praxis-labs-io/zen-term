@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 // Names a build in its socket paths: a relaunch binds the paths its shells hold, and two builds never share one.
-enum SocketFlavor {
+nonisolated enum SocketFlavor {
     static let current = name(
         bundleURL: Bundle.main.bundleURL, bundleIdentifier: Bundle.main.bundleIdentifier,
         executable: ServerIdentity.build)

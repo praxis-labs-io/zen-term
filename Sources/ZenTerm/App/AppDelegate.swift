@@ -18,6 +18,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let launchedPaneExits = LaunchedPaneExits()
     private let claudeSetupOffer = ClaudeSetupOffer()
     private let piSetupOffer = PiSetupOffer()
+    private lazy var retiredSessionPersistence = RetiredSessionPersistenceNotice { [weak self] toast in
+        guard let window = self?.keyController() else { return false }
+        window.showToast(toast)
+        return true
+    }
     private var controlResponder: ControlResponder?
     private let keys = KeyInterceptor()
     private var navSocket: NavSocketServer?
@@ -123,16 +128,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainMenu.install()
 
         AppConfig.loadAtLaunch()
-        if GeneralConfig.current.sessionPersistence {
-            terminalServer = ServerIdentity.current()
-            flavorInstances = FlavorInstances.forCurrentFlavor()
-        }
+        terminalServer = ServerIdentity.current()
+        flavorInstances = FlavorInstances.forCurrentFlavor()
         MotionConfig.apply(GeneralConfig.current.reduceMotion)
         hostProbe.start(hosts: GeneralConfig.current.sshHostAliases)
         ConfigLoader.loadWorkspaces { GitRepoStatus.refreshWorktrees($0.map(\.path)) { _, _ in } }
         SSHSocketSweep.start()
-        WorktreeServerSessions.sweepAtLaunch(
-            recording: terminalServer == nil ? nil : ServerIdentity.session(flavor: SocketFlavor.current))
+        WorktreeServerSessions.sweepAtLaunch(recording: ServerIdentity.session(flavor: SocketFlavor.current))
 
         if GeneralConfig.current.debug { Log.isVerbose = true }
         Log.info("ZenTerm launched v\(AppVersion.current)", category: .app)
@@ -184,6 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             choose: { [weak self] target in self?.choose(target) })
         openLaunchWindows()
         configApplier.surfaceConfigNotices()
+        retiredSessionPersistence.readConfig(at: ConfigLoader.defaultRoot.appendingPathComponent("config"))
         ThemePublisher.publish()
 
         wireKeys()
@@ -401,7 +404,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func reportBackendShadow() {
         guard let surface = windows.lazy.compactMap({ $0.anyTerminalSurface }).first else { return }
-        BackendShadow.report(assembled: GeneralConfig.current.keymap, probe: surface.disposition)
+        BackendShadow.report(assembled: GeneralConfig.current.keymap, probe: { surface.disposition(of: $0) })
     }
 
     // A second instance of the flavor shares its server session, and the first one shows those terminals and
@@ -411,6 +414,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func openLaunchWindows() {
         guard let server = terminalServer, ownsServerTerminals else {
             newWindow(initialCWD: nil, atLaunch: true)
+            retiredSessionPersistence.launchWindowsOpened()
             reportBackendShadow()
             return
         }
@@ -493,6 +497,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // The launch's own announcement finds no window to show in, since these open after the load.
     private func launchWindowsOpened() {
         configApplier.surfaceConfigNotices()
+        retiredSessionPersistence.launchWindowsOpened()
         reportBackendShadow()
     }
 
@@ -510,6 +515,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Log.info("closing the untouched fresh window the late layout replaces", category: .workspace)
         fresh.window.close()
         configApplier.resurfaceConfigNotices()
+        retiredSessionPersistence.windowHoldingItClosed()
     }
 
     private static func layoutRestore(
@@ -526,26 +532,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Log.warning("layout document not loaded, trying again: \(error)", category: .workspace)
             return .failed
         }
-        // swiftlint:disable:next task_detached - this target is not in Swift 6 mode, so the function can't be @concurrent
-        let (restore, storedSchema) = await Task.detached { () -> (LayoutRestore, Int?) in
-            var document = LayoutDocument(workspaces: [])
-            var storedSchema: Int?
-            switch data.map(LayoutDocument.read) {
-            case .document(let read)?:
-                document = read
-                storedSchema = read.schema
-                if read.workspaces.isEmpty { Log.info("layout document holds no workspaces", category: .workspace) }
-            case .newer(let schema)?: storedSchema = schema
-            case .unreadable?: break
-            case nil: Log.info("no layout document to restore", category: .workspace)
-            }
-            let gone = await removed(LayoutRestore.addressesMissing(from: listed, in: document))
-            let restore = LayoutRestore(
-                document: document, live: listed.live, endedForGood: listed.endedForGood, removed: gone,
-                core: listed.core, views: views.windows(in: document), configs: ConfigLoader.loadWorkspacesBlocking())
-            return (restore, storedSchema)
-        }.value
+        let (restore, storedSchema) = await restore(
+            from: data, listed: listed, removed: removed, views: views, configRoot: ConfigLoader.defaultRoot)
         return .loaded(restore, storedSchema: storedSchema)
+    }
+
+    @concurrent
+    private static func restore(
+        from data: Data?, listed: RelaunchTerminals, removed: @escaping @Sendable (Set<String>) async -> Set<String>,
+        views: LayoutViewMemory.Saved, configRoot: URL
+    ) async -> (LayoutRestore, storedSchema: Int?) {
+        var document = LayoutDocument(workspaces: [])
+        var storedSchema: Int?
+        switch data.map(LayoutDocument.read) {
+        case .document(let read)?:
+            document = read
+            storedSchema = read.schema
+            if read.workspaces.isEmpty { Log.info("layout document holds no workspaces", category: .workspace) }
+        case .newer(let schema)?: storedSchema = schema
+        case .unreadable?: break
+        case nil: Log.info("no layout document to restore", category: .workspace)
+        }
+        let gone = await removed(LayoutRestore.addressesMissing(from: listed, in: document))
+        let restore = LayoutRestore(
+            document: document, live: listed.live, endedForGood: listed.endedForGood, removed: gone,
+            core: listed.core, views: views.windows(in: document),
+            configs: ConfigLoader.loadWorkspacesBlocking(configRoot: configRoot))
+        return (restore, storedSchema)
+    }
+
+    @concurrent
+    private static func orphans(among live: [LiveTerminal], configuredFolders folders: [UUID: URL]) async
+        -> [LayoutRestore.Orphan]
+    {
+        LayoutRestore.orphans(among: live, configuredFolders: folders)
     }
 
     // A pane opened while the load ran late holds its token already, and the listing finds its terminal too.
@@ -599,9 +619,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             var orphans: [LayoutRestore.Orphan] = []
             do {
                 let live = try await server.liveTerminals()
-                orphans = await Task.detached {
-                    LayoutRestore.orphans(among: live, configuredFolders: folders)
-                }.value
+                orphans = await Self.orphans(among: live, configuredFolders: folders)
             } catch {
                 Log.warning("running terminals not listed, so none is placed: \(error)", category: .workspace)
             }
