@@ -1,8 +1,7 @@
 import Foundation
 import TerminalKit
 
-// The layout document on its server: the version a write goes at, the stored copy, and this Mac's layout as it last
-// wrote it. A write another writer got ahead of rereads, merges this Mac's change onto theirs, and goes again.
+// The layout document on its server, and the write that merges this Mac's change onto another writer's on a conflict.
 final class LayoutSyncSlot {
     static let mergeAttempts = 5
 
@@ -14,8 +13,7 @@ final class LayoutSyncSlot {
     private let write: (Data, UInt64) async throws -> UInt64
     private(set) var version: UInt64?
     private(set) var stored: LayoutDocument?
-    // This Mac's capture, never the merge: until the app shows another writer's change, a merge from the capture
-    // keeps that change instead of taking its absence here for this Mac's removal.
+    // This Mac's capture, never the merge, so a change the app does not show yet never reads as this Mac's removal.
     private var base: LayoutDocument?
 
     init(read: @escaping () async throws -> StoredDocument, write: @escaping (Data, UInt64) async throws -> UInt64) {
@@ -54,7 +52,7 @@ final class LayoutSyncSlot {
         case .unreadable?, nil: stored = nil
         }
         version = document.version
-        if base == nil { base = stored }
+        if base == nil { base = stored ?? LayoutDocument(workspaces: []) }
     }
 
     @concurrent

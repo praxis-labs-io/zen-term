@@ -46,5 +46,7 @@ final class TerminalServerDocumentTests: ServerTestCase {
                 XCTAssertEqual(kind, "machine_unknown")
             }
         }
+        let here = try await server.loadDocument(named: "layout")
+        XCTAssertEqual(here, read, "a write refused for on: air changed this machine's document")
     }
 }

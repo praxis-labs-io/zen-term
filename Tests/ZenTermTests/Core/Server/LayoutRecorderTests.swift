@@ -9,7 +9,7 @@ final class LayoutRecorderTests: XCTestCase {
     private let clock = ManualClock()
     private var layout = LayoutDocument(workspaces: [])
     private var saved: [LayoutDocument] = []
-    private var failNext = false
+    private var failNext: Error?
     private var hungWrite: AsyncStream<Void>?
 
     private func workspace(_ folder: String) -> LayoutDocument.Workspace {
@@ -32,9 +32,9 @@ final class LayoutRecorderTests: XCTestCase {
                 if let hungWrite {
                     for await _ in hungWrite {}
                 }
-                if failNext {
-                    failNext = false
-                    throw Refused()
+                if let failure = failNext {
+                    failNext = nil
+                    throw failure
                 }
                 saved.append(document)
             })
@@ -99,7 +99,7 @@ final class LayoutRecorderTests: XCTestCase {
     func test_aFailedWriteIsRetriedOnTheNextChange() async {
         let recorder = recorder()
         layout = LayoutDocument(workspaces: [workspace("/a")])
-        failNext = true
+        failNext = Refused()
         recorder.layoutChanged()
         clock.advance(by: 0.05)
         await recorder.pendingWrite?.value
@@ -110,6 +110,22 @@ final class LayoutRecorderTests: XCTestCase {
         await recorder.pendingWrite?.value
 
         XCTAssertEqual(saved, [layout])
+    }
+
+    func test_aWriteThatFindsANewerSchemaStopsEveryLaterWrite() async {
+        let recorder = recorder()
+        layout = LayoutDocument(workspaces: [workspace("/a")])
+        failNext = LayoutSyncSlot.Refusal.newerSchema(LayoutDocument.currentSchema + 1)
+        recorder.layoutChanged()
+        clock.advance(by: 0.05)
+        await recorder.pendingWrite?.value
+
+        layout = LayoutDocument(workspaces: [workspace("/b")])
+        recorder.layoutChanged()
+        clock.advance(by: 0.05)
+        await recorder.record()?.value
+
+        XCTAssertEqual(saved, [], "the recorder wrote over a newer app's document")
     }
 
     func test_finishWritesAtOnce_answersOnce_andIgnoresLaterChanges() async {

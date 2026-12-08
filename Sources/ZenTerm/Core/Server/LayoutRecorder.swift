@@ -18,7 +18,7 @@ final class LayoutRecorder {
     private var writing: Task<Void, Never>?
     private var isFinished = false
     // A newer app wrote the stored document, and writing this app's layout over it would erase that one's.
-    private let holdsNewerSchema: Bool
+    private var holdsNewerSchema: Bool
 
     init(
         delay: TimeInterval = LayoutRecorder.settleDelay, longestWait: TimeInterval = LayoutRecorder.longestWait,
@@ -56,6 +56,8 @@ final class LayoutRecorder {
             await previous?.value
             do {
                 try await save(document)
+            } catch LayoutSyncSlot.Refusal.newerSchema {
+                self?.holdsNewerSchema = true
             } catch {
                 Log.warning("layout document not written: \(error)", category: .workspace)
                 if self?.written == document { self?.written = nil }

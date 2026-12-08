@@ -266,6 +266,7 @@ The live path closes things through the same code a local close uses, so the vie
    - At launch the Air's workspaces show from this Mac's copy, then live once its document is read.
    - Addresses are stored bare and qualified on read. A test round-trips `air/t7` through a write.
    - Editing an Air workspace on this Mac writes only the Air's document.
+   - Each machine's sync slot starts from the document and version its restore read, not a later reread, so a write another Mac made in between merges instead of being written over. A slot made when the last window reopens starts from that reopen's read.
 7. **Apply another writer's change live.** zen-term, L. Depends on 5 and 6.
    - A tab added on the Air shows on this Mac with no relaunch, and its panes attach.
    - A tab closed on the Air closes here, and its terminals are not ended by this Mac.

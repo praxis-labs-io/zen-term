@@ -36,8 +36,6 @@ nonisolated enum LayoutMerge {
         base == mine ? stored : mine
     }
 
-    // The stored order, less what this Mac removed, with what this Mac added or moved placed after its predecessor
-    // here. What the other writer removed stays removed, even where this Mac changed it.
     private static func mergedList<Item>(
         base: [Item], mine: [Item], stored: [Item], key: (Item) -> UUID, merge: (Item?, Item, Item) -> Item
     ) -> [Item] {
@@ -67,7 +65,6 @@ nonisolated enum LayoutMerge {
         return result
     }
 
-    // The keys both lists hold that `after` puts out of `before`'s order: those off a longest common subsequence.
     private static func movedKeys(from before: [UUID], to after: [UUID]) -> Set<UUID> {
         let shared = Set(before).intersection(after)
         let old = before.filter(shared.contains)

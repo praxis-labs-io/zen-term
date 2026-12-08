@@ -115,7 +115,7 @@ struct LayoutSyncSlotTests {
         server.otherWriter = nil
         try await slot.save(LayoutDocument(workspaces: [a]))
         #expect(server.reads == LayoutSyncSlot.mergeAttempts + 2)
-        #expect(server.document == LayoutDocument(workspaces: [a]))
+        #expect(server.document == LayoutDocument(workspaces: [a, c]))
     }
 
     @Test func aRereadThatFindsANewerSchemaNeverWrites() async throws {
