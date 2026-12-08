@@ -1412,6 +1412,14 @@ terminals, never the protocol.
   their one reader, so they outlast the last window's close. Only a program that reports 7501
   is there: Codex and the screen-reading fallbacks need a pane. `ServerAgents.waiting` reads
   a report as the sidebar does, so `error` waits as `blocked` does.
+- **The same subscription carries documents and machines.** A `doc` event reaches
+  `TerminalServer.onDocumentChanged` with the document's name, version and, for an added
+  machine's document, that machine's name. A `missed` notification, and a resubscribe after
+  the link reconnects, reach `onDocumentsMissed`, since document changes may have gone unheard.
+  `TerminalServer.machines` holds each added machine and its state, from the snapshot and the
+  `machine` events, or from a `machine.list` poll every 2.5 s when `hello`'s `features` lacks
+  `machine_events`. The subscription starts at the first document loaded or terminal started,
+  reattached or listed.
 - **A waiting agent marks the status item, and a windowless one banners.** While any agent in
   `ServerAgents.waiting` waits, with a window open or not, `MenuBarPresence` draws its template mark with a dot cut into
   the top-left corner, and the resting mark once none waits. `WindowlessAsks` banners an agent
@@ -1428,8 +1436,9 @@ terminals, never the protocol.
   time, a second after changes settle or five seconds into changes that never do. A terminal
   address that arrives after its pane counts as a change. Quit captures before the window teardown, ignores
   later changes, and waits at most a second for that write. `TerminalServer.saveDocument`
-  writes over the last version it saw; when another writer moved the document on, it
-  rereads the version and writes again. A document of another schema, or a damaged one,
+  writes at the version its caller names and throws `DocumentConflict` when another writer
+  moved the document past it. The recorder's save reads the current version before each write,
+  so the last writer wins. A document of another schema, or a damaged one,
   reads as nil and logs why.
 - **Launch restores the layout before it records one.** A second instance of the flavor, which holds no flavor socket path, opens one fresh window
   and never reads or writes the document. Otherwise `AppDelegate` opens no window until `TerminalServer.loadDocument` answers, and makes the
