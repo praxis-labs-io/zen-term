@@ -2,28 +2,33 @@ import XCTest
 
 @testable import ZenTerm
 
+// WorktreeCarry's decisions on canned git output; WorktreeCarryGitTests runs each command against real git.
 final class WorktreeCarryTests: XCTestCase {
+    private var runner: FakeRunner!
     private var root: URL!
     private var repo: URL!
     private var worktree: URL!
 
     override func setUpWithError() throws {
         try super.setUpWithError()
+        runner = FakeRunner.install()
         root = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("worktree-carry-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        repo = try GitFixture.makeRepo(at: root.appendingPathComponent("work", isDirectory: true))
+        repo = root.appendingPathComponent("work", isDirectory: true)
         worktree = root.appendingPathComponent("tree", isDirectory: true)
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: worktree, withIntermediateDirectories: true)
     }
 
     override func tearDownWithError() throws {
+        MachineCommand.runOverrideForTesting = nil
         try? FileManager.default.removeItem(at: root)
         try super.tearDownWithError()
     }
 
     func test_copy_namesEveryEntryAsItStarts() throws {
-        try GitFixture.write("SECRET=1\n", to: repo.appendingPathComponent(".env"))
+        try write("SECRET=1\n", to: ".env", in: repo)
+        untracked(".env")
 
         var seen: [String] = []
         let report = WorktreeCarry.copy(
@@ -34,7 +39,8 @@ final class WorktreeCarryTests: XCTestCase {
     }
 
     func test_copy_bringsAnIgnoredFile() throws {
-        try GitFixture.write("SECRET=1\n", to: repo.appendingPathComponent(".env"))
+        try write("SECRET=1\n", to: ".env", in: repo)
+        untracked(".env")
 
         let report = WorktreeCarry.copy([".env"], from: repo, into: worktree)
 
@@ -46,9 +52,8 @@ final class WorktreeCarryTests: XCTestCase {
     }
 
     func test_copy_bringsAnIgnoredDirectoryAndItsContents() throws {
-        let nested = repo.appendingPathComponent("node_modules/pkg", isDirectory: true)
-        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
-        try GitFixture.write("{}\n", to: nested.appendingPathComponent("package.json"))
+        try write("{}\n", to: "node_modules/pkg/package.json", in: repo)
+        untracked("node_modules")
 
         let report = WorktreeCarry.copy(["node_modules"], from: repo, into: worktree)
 
@@ -60,12 +65,11 @@ final class WorktreeCarryTests: XCTestCase {
     }
 
     func test_copy_bringsASymlinkAsASymlinkRatherThanItsTarget() throws {
-        let store = repo.appendingPathComponent("node_modules/.store", isDirectory: true)
-        try FileManager.default.createDirectory(at: store, withIntermediateDirectories: true)
-        try GitFixture.write("real\n", to: store.appendingPathComponent("real.txt"))
+        try write("real\n", to: "node_modules/.store/real.txt", in: repo)
         try FileManager.default.createSymbolicLink(
             atPath: repo.appendingPathComponent("node_modules/link.txt").path,
             withDestinationPath: ".store/real.txt")
+        untracked("node_modules")
 
         XCTAssertEqual(
             WorktreeCarry.copy(["node_modules"], from: repo, into: worktree).carried,
@@ -80,7 +84,8 @@ final class WorktreeCarryTests: XCTestCase {
     }
 
     func test_copy_carriesTheRestWhenOneEntryIsSkipped() throws {
-        try GitFixture.write("SECRET=1\n", to: repo.appendingPathComponent(".env"))
+        try write("SECRET=1\n", to: ".env", in: repo)
+        untracked(".env")
 
         let report = WorktreeCarry.copy([".env", "absent", ".env"], from: repo, into: worktree)
 
@@ -93,52 +98,32 @@ final class WorktreeCarryTests: XCTestCase {
             ])
     }
 
+    func test_copy_marksAnEntryGitCouldNotCheckUnreadable() throws {
+        try write("SECRET=1\n", to: ".env", in: repo)
+
+        let report = WorktreeCarry.copy([".env"], from: repo, into: worktree)
+
+        XCTAssertEqual(report.skipped, [CarryReport.Skipped(name: ".env", reason: .unreadable)])
+        XCTAssertFalse(GitFixture.exists(worktree.appendingPathComponent(".env")))
+    }
+
     func test_ignoredEntries_listsIgnoredFilesAndCollapsesIgnoredDirectories() throws {
-        try GitFixture.write("SECRET=1\n", to: repo.appendingPathComponent(".env"))
-        let build = repo.appendingPathComponent(".build/x", isDirectory: true)
-        try FileManager.default.createDirectory(at: build, withIntermediateDirectories: true)
-        try GitFixture.write("o\n", to: build.appendingPathComponent("y.o"))
+        status("!! .build/", "!! .env")
 
         XCTAssertEqual(
             WorktreeCarry.ignoredEntries(in: repo, chosen: [])?.resting, [".build", ".env"])
     }
 
     func test_ignoredEntries_foldsAFolderThatSpraysIgnoredFiles() throws {
-        let log = repo.appendingPathComponent("log", isDirectory: true)
-        try FileManager.default.createDirectory(at: log, withIntermediateDirectories: true)
-        try GitFixture.write("", to: log.appendingPathComponent(".keep"))
-        try GitFixture.write("log/*.log\n.env\n", to: repo.appendingPathComponent(".gitignore"))
-        try GitFixture.run(["add", "."], in: repo)
-        try GitFixture.run(["commit", "-m", "log"], in: repo)
-        try GitFixture.write("a\n", to: log.appendingPathComponent("one.log"))
-        try GitFixture.write("b\n", to: log.appendingPathComponent("two.log"))
-        try GitFixture.write("S=1\n", to: repo.appendingPathComponent(".env"))
+        status("!! .env", "!! log/one.log", "!! log/two.log")
 
         XCTAssertEqual(WorktreeCarry.ignoredEntries(in: repo, chosen: [])?.resting, [".env", "log"])
     }
 
-    func test_ignoredEntries_areRelativeToTheWorkspace_notTheRepoRoot() throws {
-        let web = repo.appendingPathComponent("pkg/web/node_modules", isDirectory: true)
-        try FileManager.default.createDirectory(at: web, withIntermediateDirectories: true)
-        try GitFixture.write("x\n", to: repo.appendingPathComponent("pkg/web/index.js"))
-        try GitFixture.write("node_modules/\n", to: repo.appendingPathComponent(".gitignore"))
-        try GitFixture.run(["add", "."], in: repo)
-        try GitFixture.run(["commit", "-m", "pkg"], in: repo)
-        try GitFixture.write("{}\n", to: web.appendingPathComponent("p.json"))
-
-        let workspace = repo.appendingPathComponent("pkg/web", isDirectory: true)
-        let catalog = try XCTUnwrap(WorktreeCarry.ignoredEntries(in: workspace, chosen: []))
-
-        XCTAssertEqual(catalog.resting, ["node_modules"])
-    }
-
     func test_copy_ofATrackedFolderWithNothingIgnoredInIt_saysNothingIsThere() throws {
-        let src = repo.appendingPathComponent("src", isDirectory: true)
-        try FileManager.default.createDirectory(at: src, withIntermediateDirectories: true)
-        try GitFixture.write("x\n", to: src.appendingPathComponent("main.swift"))
-        try GitFixture.run(["add", "."], in: repo)
-        try GitFixture.run(["commit", "-m", "src"], in: repo)
-        try GitFixture.run(["worktree", "add", "-b", "side", worktree.path], in: repo)
+        try write("x\n", to: "src/main.swift", in: repo)
+        tracked("src", holding: "src/main.swift")
+        status(under: "src")
 
         let report = WorktreeCarry.copy(["src"], from: repo, into: worktree)
 
@@ -149,17 +134,12 @@ final class WorktreeCarryTests: XCTestCase {
     func test_copy_refusesToWriteThroughASymlinkedParentInTheWorktree() throws {
         let outside = root.appendingPathComponent("outside", isDirectory: true)
         try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
-        let config = repo.appendingPathComponent("config", isDirectory: true)
-        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
-        try GitFixture.write("k\n", to: config.appendingPathComponent(".keep"))
-        try GitFixture.write("config/*.secret\n", to: repo.appendingPathComponent(".gitignore"))
-        try GitFixture.run(["add", "."], in: repo)
-        try GitFixture.run(["commit", "-m", "config"], in: repo)
-        try GitFixture.write("S\n", to: config.appendingPathComponent("a.secret"))
-        try GitFixture.run(["worktree", "add", "-b", "side", worktree.path], in: repo)
-        try FileManager.default.removeItem(at: worktree.appendingPathComponent("config"))
+        try write("k\n", to: "config/.keep", in: repo)
+        try write("S\n", to: "config/a.secret", in: repo)
         try FileManager.default.createSymbolicLink(
             at: worktree.appendingPathComponent("config"), withDestinationURL: outside)
+        tracked("config", holding: "config/.keep")
+        status("!! config/a.secret", under: "config")
 
         let report = WorktreeCarry.copy(["config"], from: repo, into: worktree)
 
@@ -174,15 +154,13 @@ final class WorktreeCarryTests: XCTestCase {
     func test_copy_ofAPartlyTrackedFolder_refusesASymlinkPointingOut() throws {
         let bystander = root.appendingPathComponent("bystander.txt")
         try GitFixture.write("untouched\n", to: bystander)
-        let config = repo.appendingPathComponent("config", isDirectory: true)
-        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
-        try GitFixture.write("k\n", to: config.appendingPathComponent(".keep"))
-        try GitFixture.write("config/*.link\n", to: repo.appendingPathComponent(".gitignore"))
-        try GitFixture.run(["add", "."], in: repo)
-        try GitFixture.run(["commit", "-m", "config"], in: repo)
+        try write("k\n", to: "config/.keep", in: repo)
         try FileManager.default.createSymbolicLink(
-            at: config.appendingPathComponent("out.link"), withDestinationURL: bystander)
-        try GitFixture.run(["worktree", "add", "-b", "side", worktree.path], in: repo)
+            at: repo.appendingPathComponent("config/out.link"), withDestinationURL: bystander)
+        try FileManager.default.createDirectory(
+            at: worktree.appendingPathComponent("config"), withIntermediateDirectories: true)
+        tracked("config", holding: "config/.keep")
+        status("!! config/out.link", under: "config")
 
         let report = WorktreeCarry.copy(["config"], from: repo, into: worktree)
 
@@ -192,15 +170,7 @@ final class WorktreeCarryTests: XCTestCase {
     }
 
     func test_ignoredEntries_keepsTheFoldedFilesReachableBehindTheFolder() throws {
-        let log = repo.appendingPathComponent("log", isDirectory: true)
-        try FileManager.default.createDirectory(at: log, withIntermediateDirectories: true)
-        try GitFixture.write("", to: log.appendingPathComponent(".keep"))
-        try GitFixture.write("log/*.log\n.env\n", to: repo.appendingPathComponent(".gitignore"))
-        try GitFixture.run(["add", "."], in: repo)
-        try GitFixture.run(["commit", "-m", "log"], in: repo)
-        try GitFixture.write("a\n", to: log.appendingPathComponent("one.log"))
-        try GitFixture.write("b\n", to: log.appendingPathComponent("two.log"))
-        try GitFixture.write("S=1\n", to: repo.appendingPathComponent(".env"))
+        status("!! .env", "!! log/one.log", "!! log/two.log")
 
         let catalog = try XCTUnwrap(WorktreeCarry.ignoredEntries(in: repo, chosen: []))
 
@@ -212,14 +182,7 @@ final class WorktreeCarryTests: XCTestCase {
     }
 
     func test_ignoredEntries_doesNotFoldAFolderHoldingSomethingAlreadyChosen() throws {
-        let credentials = repo.appendingPathComponent("config/credentials", isDirectory: true)
-        try FileManager.default.createDirectory(at: credentials, withIntermediateDirectories: true)
-        try GitFixture.write("x\n", to: credentials.appendingPathComponent(".keep"))
-        try GitFixture.write("config/credentials/*.key\n", to: repo.appendingPathComponent(".gitignore"))
-        try GitFixture.run(["add", "."], in: repo)
-        try GitFixture.run(["commit", "-m", "creds"], in: repo)
-        try GitFixture.write("p\n", to: credentials.appendingPathComponent("production.key"))
-        try GitFixture.write("d\n", to: credentials.appendingPathComponent("development.key"))
+        status("!! config/credentials/development.key", "!! config/credentials/production.key")
 
         XCTAssertEqual(
             WorktreeCarry.ignoredEntries(in: repo, chosen: [])?.resting, ["config/credentials"],
@@ -233,15 +196,7 @@ final class WorktreeCarryTests: XCTestCase {
     }
 
     func test_ignoredEntries_doesNotFoldAFolderWhoseChildrenAreDirectories() throws {
-        for name in ["pkg/node_modules", "pkg/.turbo"] {
-            let dir = repo.appendingPathComponent(name, isDirectory: true)
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            try GitFixture.write("x\n", to: dir.appendingPathComponent("f.txt"))
-        }
-        try GitFixture.write("index.js\n", to: repo.appendingPathComponent("pkg/index.js"))
-        try GitFixture.write("node_modules/\n.turbo/\n", to: repo.appendingPathComponent(".gitignore"))
-        try GitFixture.run(["add", "."], in: repo)
-        try GitFixture.run(["commit", "-m", "pkg"], in: repo)
+        status("!! pkg/.turbo/", "!! pkg/node_modules/")
 
         XCTAssertEqual(
             WorktreeCarry.ignoredEntries(in: repo, chosen: [])?.resting,
@@ -249,50 +204,14 @@ final class WorktreeCarryTests: XCTestCase {
     }
 
     func test_ignoredEntries_doesNotFoldASingleFile() throws {
-        let config = repo.appendingPathComponent("config", isDirectory: true)
-        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
-        try GitFixture.write("x\n", to: config.appendingPathComponent("app.yml"))
-        try GitFixture.write("config/*.key\n", to: repo.appendingPathComponent(".gitignore"))
-        try GitFixture.run(["add", "."], in: repo)
-        try GitFixture.run(["commit", "-m", "config"], in: repo)
-        try GitFixture.write("k\n", to: config.appendingPathComponent("master.key"))
+        status("!! config/master.key")
 
         XCTAssertEqual(
             WorktreeCarry.ignoredEntries(in: repo, chosen: [])?.resting, ["config/master.key"])
     }
 
-    func test_copy_ofAPartlyTrackedFolder_bringsTheIgnoredFilesAndLeavesTheTrackedOne() throws {
-        let log = repo.appendingPathComponent("log", isDirectory: true)
-        try FileManager.default.createDirectory(at: log, withIntermediateDirectories: true)
-        try GitFixture.write("keep\n", to: log.appendingPathComponent(".keep"))
-        try GitFixture.write("log/*.log\n", to: repo.appendingPathComponent(".gitignore"))
-        try GitFixture.run(["add", "."], in: repo)
-        try GitFixture.run(["commit", "-m", "log"], in: repo)
-        try GitFixture.write("a\n", to: log.appendingPathComponent("one.log"))
-        try GitFixture.run(["worktree", "add", "-b", "side", worktree.path], in: repo)
-
-        let report = WorktreeCarry.copy(["log"], from: repo, into: worktree)
-
-        XCTAssertEqual(report.carried, ["log"])
-        XCTAssertEqual(report.skipped, [])
-        XCTAssertEqual(
-            try String(contentsOf: worktree.appendingPathComponent("log/one.log"), encoding: .utf8),
-            "a\n")
-        XCTAssertEqual(
-            try GitFixture.run(["status", "--porcelain"], in: worktree), "",
-            "the tracked .keep is the worktree's own, so the tree stays clean")
-    }
-
     func test_ignoredEntries_listsANestedIgnoredPathOnItsOwn() throws {
-        let credentials = repo.appendingPathComponent("config/credentials", isDirectory: true)
-        try FileManager.default.createDirectory(at: credentials, withIntermediateDirectories: true)
-        try GitFixture.write("", to: credentials.appendingPathComponent(".keep"))
-        try GitFixture.write(
-            ".build/\n.env\nconfig/credentials/*.key\n",
-            to: repo.appendingPathComponent(".gitignore"))
-        try GitFixture.run(["add", "."], in: repo)
-        try GitFixture.run(["commit", "-m", "config"], in: repo)
-        try GitFixture.write("key\n", to: credentials.appendingPathComponent("development.key"))
+        status("!! config/credentials/development.key")
 
         XCTAssertEqual(
             WorktreeCarry.ignoredEntries(in: repo, chosen: [])?.resting,
@@ -300,7 +219,7 @@ final class WorktreeCarryTests: XCTestCase {
     }
 
     func test_ignoredEntries_leavesOutWhatGitTracks() throws {
-        try GitFixture.write("SECRET=1\n", to: repo.appendingPathComponent(".env"))
+        status(" M tracked.txt", "?? new.txt", "!! .env")
 
         XCTAssertEqual(WorktreeCarry.ignoredEntries(in: repo, chosen: [])?.resting, [".env"])
     }
@@ -310,13 +229,10 @@ final class WorktreeCarryTests: XCTestCase {
     }
 
     func test_copy_bringsANestedEntryUnderAParentTheWorktreeHas() throws {
-        let credentials = repo.appendingPathComponent("config/credentials", isDirectory: true)
-        try FileManager.default.createDirectory(at: credentials, withIntermediateDirectories: true)
-        try GitFixture.write("", to: credentials.appendingPathComponent(".keep"))
-        try GitFixture.run(["add", "."], in: repo)
-        try GitFixture.run(["commit", "-m", "config"], in: repo)
-        try GitFixture.write("key\n", to: credentials.appendingPathComponent("development.key"))
-        try GitFixture.run(["worktree", "add", "-b", "side", worktree.path], in: repo)
+        try write("key\n", to: "config/credentials/development.key", in: repo)
+        try FileManager.default.createDirectory(
+            at: worktree.appendingPathComponent("config/credentials"), withIntermediateDirectories: true)
+        untracked("config/credentials/development.key")
 
         let report = WorktreeCarry.copy(
             ["config/credentials/development.key"], from: repo, into: worktree)
@@ -331,10 +247,8 @@ final class WorktreeCarryTests: XCTestCase {
     }
 
     func test_copy_createsTheParentTheWorktreeDoesNotHave() throws {
-        let claude = repo.appendingPathComponent(".claude", isDirectory: true)
-        try FileManager.default.createDirectory(at: claude, withIntermediateDirectories: true)
-        try GitFixture.write("{}\n", to: claude.appendingPathComponent("settings.local.json"))
-        try GitFixture.run(["worktree", "add", "-b", "side", worktree.path], in: repo)
+        try write("{}\n", to: ".claude/settings.local.json", in: repo)
+        untracked(".claude/settings.local.json")
         XCTAssertFalse(GitFixture.exists(worktree.appendingPathComponent(".claude")))
 
         let report = WorktreeCarry.copy(
@@ -350,12 +264,8 @@ final class WorktreeCarryTests: XCTestCase {
     }
 
     func test_copy_refusesANestedPathGitTracks() throws {
-        let config = repo.appendingPathComponent("config", isDirectory: true)
-        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
-        try GitFixture.write("a: 1\n", to: config.appendingPathComponent("database.yml"))
-        try GitFixture.run(["add", "."], in: repo)
-        try GitFixture.run(["commit", "-m", "config"], in: repo)
-        try GitFixture.run(["worktree", "add", "-b", "side", worktree.path], in: repo)
+        try write("a: 1\n", to: "config/database.yml", in: repo)
+        tracked("config/database.yml", holding: "config/database.yml")
 
         let report = WorktreeCarry.copy(["config/database.yml"], from: repo, into: worktree)
 
@@ -389,8 +299,8 @@ final class WorktreeCarryTests: XCTestCase {
     }
 
     func test_copy_refusesATrackedPath() throws {
-        try GitFixture.write("edited\n", to: repo.appendingPathComponent("tracked.txt"))
-        try GitFixture.run(["worktree", "add", "-b", "side", worktree.path], in: repo)
+        try write("edited\n", to: "tracked.txt", in: repo)
+        tracked("tracked.txt", holding: "tracked.txt")
 
         let report = WorktreeCarry.copy(["tracked.txt"], from: repo, into: worktree)
 
@@ -398,7 +308,7 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertEqual(
             report.skipped, [CarryReport.Skipped(name: "tracked.txt", reason: .tracked)])
         XCTAssertEqual(
-            try GitFixture.run(["status", "--porcelain"], in: worktree), "",
+            try FileManager.default.contentsOfDirectory(atPath: worktree.path), [],
             "the worktree has to still be clean, which is what refusing a tracked path buys")
     }
 
@@ -416,12 +326,11 @@ final class WorktreeCarryTests: XCTestCase {
     }
 
     func test_copy_leavesADanglingSymlinkTheWorktreeAlreadyHas() throws {
-        let source = repo.appendingPathComponent("node_modules", isDirectory: true)
-        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
-        try GitFixture.write("new\n", to: source.appendingPathComponent("fresh.txt"))
+        try write("new\n", to: "node_modules/fresh.txt", in: repo)
         let existing = worktree.appendingPathComponent("node_modules")
         try FileManager.default.createSymbolicLink(
             atPath: existing.path, withDestinationPath: "../gone")
+        untracked("node_modules")
 
         let report = WorktreeCarry.copy(["node_modules"], from: repo, into: worktree)
 
@@ -433,21 +342,13 @@ final class WorktreeCarryTests: XCTestCase {
             try FileManager.default.destinationOfSymbolicLink(atPath: existing.path), "../gone")
     }
 
-    func test_copy_doesNotTreatAGlobAsAMatchOnTrackedFiles() throws {
-        try GitFixture.write("ignored\n", to: repo.appendingPathComponent("*.txt"))
-
-        let report = WorktreeCarry.copy(["*.txt"], from: repo, into: worktree)
-
-        XCTAssertEqual(report.carried, ["*.txt"])
-        XCTAssertEqual(report.skipped, [])
-    }
-
     func test_copy_refusesASymlinkPointingOutsideTheWorkspace() throws {
         let outside = root.appendingPathComponent("shared", isDirectory: true)
         try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
         try GitFixture.write("secret\n", to: outside.appendingPathComponent(".env"))
         try FileManager.default.createSymbolicLink(
             atPath: repo.appendingPathComponent(".env").path, withDestinationPath: "../shared/.env")
+        untracked(".env")
 
         let report = WorktreeCarry.copy([".env"], from: repo, into: worktree)
 
@@ -458,12 +359,10 @@ final class WorktreeCarryTests: XCTestCase {
     }
 
     func test_copy_refusesAnEntryTheWorktreeAlreadyHas() throws {
-        let source = repo.appendingPathComponent("node_modules", isDirectory: true)
-        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
-        try GitFixture.write("new\n", to: source.appendingPathComponent("fresh.txt"))
+        try write("new\n", to: "node_modules/fresh.txt", in: repo)
         let existing = worktree.appendingPathComponent("node_modules", isDirectory: true)
-        try FileManager.default.createDirectory(at: existing, withIntermediateDirectories: true)
-        try GitFixture.write("old\n", to: existing.appendingPathComponent("stale.txt"))
+        try write("old\n", to: "node_modules/stale.txt", in: worktree)
+        untracked("node_modules")
 
         let report = WorktreeCarry.copy(["node_modules"], from: repo, into: worktree)
 
@@ -476,16 +375,15 @@ final class WorktreeCarryTests: XCTestCase {
     }
 
     func test_copy_removesAPartialEntryWhenTheCopyFails() throws {
-        let source = repo.appendingPathComponent("node_modules/pkg", isDirectory: true)
-        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
-        try GitFixture.write("readable\n", to: source.appendingPathComponent("fine.txt"))
-        let locked = source.appendingPathComponent("locked.txt")
+        try write("readable\n", to: "node_modules/pkg/fine.txt", in: repo)
+        let locked = repo.appendingPathComponent("node_modules/pkg/locked.txt")
         try GitFixture.write("locked\n", to: locked)
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
         addTeardownBlock {
             try? FileManager.default.setAttributes(
                 [.posixPermissions: 0o644], ofItemAtPath: locked.path)
         }
+        untracked("node_modules")
 
         let report = WorktreeCarry.copy(["node_modules"], from: repo, into: worktree)
 
@@ -499,5 +397,31 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertFalse(
             GitFixture.exists(worktree.appendingPathComponent("node_modules")),
             "a half-copied entry has to be taken back, not left for a package manager to find")
+    }
+
+    private func write(_ contents: String, to relative: String, in base: URL) throws {
+        let url = base.appendingPathComponent(relative)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try GitFixture.write(contents, to: url)
+    }
+
+    private func lsFiles(_ name: String) -> [String] {
+        ["git", "--literal-pathspecs", "ls-files", "-z", "--", name]
+    }
+
+    private func untracked(_ name: String) {
+        runner.reply(lsFiles(name))
+    }
+
+    private func tracked(_ name: String, holding files: String...) {
+        runner.reply(lsFiles(name), files.map { $0 + "\0" }.joined())
+    }
+
+    private func status(_ lines: String..., under path: String? = nil) {
+        runner.reply(["git", "rev-parse", "--show-prefix"])
+        let pathspec = path.map { ["--", $0] } ?? []
+        runner.reply(
+            ["git", "--literal-pathspecs", "status", "--porcelain", "--ignored", "-z"] + pathspec,
+            lines.map { $0 + "\0" }.joined())
     }
 }
