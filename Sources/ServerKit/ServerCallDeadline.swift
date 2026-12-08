@@ -14,6 +14,9 @@ enum ServerCallDeadline {
             let timeout = params["timeout"] as? TimeInterval ?? 0
             return timeout + forwarding + execTeardown + onThisServer
         }
+        if method == "machine.connect" {
+            return machineTimeout + onThisServer
+        }
         let forwarded = params["on"] != nil || (params["terminal"] as? String)?.contains("/") == true
         return forwarded ? forwarding + onThisServer : onThisServer
     }

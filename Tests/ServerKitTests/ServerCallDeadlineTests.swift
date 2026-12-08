@@ -94,5 +94,6 @@ struct ServerCallDeadlineTests {
         #expect(ServerCallDeadline.seconds(for: "doc.set", ["name": "layout", "on": "box"]) == onAMachine)
         #expect(ServerCallDeadline.seconds(for: "terminal.kill", ["terminal": "box/t1"]) == onAMachine)
         #expect(ServerCallDeadline.seconds(for: "machine.exec", ["argv": ["true"], "timeout": 120.0]) == 200)
+        #expect(ServerCallDeadline.seconds(for: "machine.connect", ["machine": "box"]) == 45)
     }
 }
