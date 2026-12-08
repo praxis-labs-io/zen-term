@@ -46,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var flavorInstances: FlavorInstances?
     private lazy var orphanPlacer = OrphanPlacer(
         server: { [weak self] in self?.terminalServer }, adopters: { [weak self] in self?.windows ?? [] },
+        isOnlyInstance: { [weak self] in self?.flavorInstances?.isOnlyInstance ?? true },
         mayPlaceAppeared: { [weak self] in self?.placesAppearedTerminals ?? false })
     // Made once the launch has restored the last layout, so its first write never replaces one not yet read.
     private var layoutRecorder: LayoutRecorder?
@@ -560,9 +561,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return (restore, storedSchema)
     }
 
-    // Another instance's panes run in this session too, so nothing is placed while one runs.
     private var placesAppearedTerminals: Bool {
-        ownsServerTerminals && layoutRecorder != nil && !isQuitting && flavorInstances?.isOnlyInstance ?? true
+        ownsServerTerminals && layoutRecorder != nil && !isQuitting
     }
 
     private func startRecordingLayout(storedSchema: Int?) {
