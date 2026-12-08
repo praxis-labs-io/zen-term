@@ -6,7 +6,7 @@ import sys
 
 LIMIT = 10
 ALLOWLIST = os.path.join(os.path.dirname(os.path.realpath(__file__)), "slow-tests.txt")
-XCTEST = re.compile(r"^Test Case '-\[(?P<name>[^\]]+)\]' (?:passed|failed) \((?P<seconds>[\d.]+) seconds\)")
+XCTEST = re.compile(r"^Test Case '-\[(?P<name>[^\]]+)\]' (?:passed|failed|skipped) \((?P<seconds>[\d.]+) seconds\)")
 # The leading symbol differs by terminal. A parameterized test's line counts its cases after the name.
 SWIFT_TESTING = re.compile(r"^\S+ +Test (?!run with )(?P<name>.+?)(?: with \d+ test cases?)? (?:passed|failed) after (?P<seconds>[\d.]+) seconds")
 

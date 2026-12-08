@@ -13,6 +13,7 @@ cd "$fixture"
 cat >test.log <<'LOG'
 Test Case '-[ServerKitTests.Cases test_slow]' passed (12.500 seconds).
 Test Case '-[ServerKitTests.Cases test_quick]' passed (0.040 seconds).
+Test Case '-[ServerKitTests.Cases test_skipsLate]' skipped (12.000 seconds).
 ✔ Test slow() passed after 11.000 seconds.
 􁁛  Test "a display name" passed after 11.000 seconds.
 ✔ Test parameterized(_:) with 2 test cases passed after 11.000 seconds.
@@ -21,7 +22,7 @@ Test Case '-[ServerKitTests.Cases test_quick]' passed (0.040 seconds).
 ✔ Suite Cases passed after 40.000 seconds.
 ✔ Test run with 5 tests in 1 suite passed after 40.000 seconds.
 LOG
-slow=("ServerKitTests.Cases test_slow" "slow()" '"a display name"' "parameterized(_:)" "failing()")
+slow=("ServerKitTests.Cases test_slow" "ServerKitTests.Cases test_skipsLate" "slow()" '"a display name"' "parameterized(_:)" "failing()")
 
 fail() {
     echo "  ✗ $1" >&2
