@@ -10,10 +10,13 @@ final class MachinesSettingsWindowTests: WindowTestCase {
         view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 
-    func test_aClickOnAMachineRow_opensThatMachinesForm() throws {
+    private func withMachinesForm(
+        reconnect: @escaping (String) -> Void = { _ in },
+        _ body: (_ content: NSView, _ form: MachineFormOverlay) throws -> Void
+    ) throws {
         let originalSurface = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
-        // swiftlint:disable:next window_controller_in_tests - the one wiring test for Settings > Machines
+        // swiftlint:disable:next window_controller_in_tests - the wiring tests for Settings > Machines
         let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)
         defer {
             c.windowWillClose(Notification(name: NSWindow.willCloseNotification))
@@ -26,7 +29,7 @@ final class MachinesSettingsWindowTests: WindowTestCase {
             ]
         }
         c.machineActions = {
-            MachineFormOverlay.Actions(change: { _, _ in }, reconnect: { _ in }, bundledBuild: { nil })
+            MachineFormOverlay.Actions(change: { _, _ in }, reconnect: reconnect, bundledBuild: { nil })
         }
         c.mountAndStart()
         let content = try XCTUnwrap(c.window.contentView)
@@ -38,8 +41,30 @@ final class MachinesSettingsWindowTests: WindowTestCase {
         try sendClick(to: box)
 
         let form = try XCTUnwrap(descendants(of: content).compactMap { $0 as? MachineFormOverlay }.first)
-        let fields = descendants(of: form).compactMap { $0 as? FieldBox }
-        XCTAssertEqual(fields.last?.text, "box")
-        XCTAssertTrue(fields.first?.field.stringValue.hasPrefix("box") == true)
+        try body(content, form)
+    }
+
+    func test_aClickOnAMachineRow_opensThatMachinesForm() throws {
+        try withMachinesForm { _, form in
+            let fields = descendants(of: form).compactMap { $0 as? FieldBox }
+            XCTAssertEqual(fields.last?.text, "box")
+            XCTAssertTrue(fields.first?.field.stringValue.hasPrefix("box") == true)
+        }
+    }
+
+    func test_aClickOnReconnect_dialsThatMachine() throws {
+        var dialed: [String] = []
+        try withMachinesForm(
+            reconnect: { dialed.append($0) },
+            { content, form in
+                content.layoutSubtreeIfNeeded()
+                let reconnect = try XCTUnwrap(
+                    descendants(of: form).compactMap { $0 as? AppButton }.first { $0.title == "Reconnect" })
+                let center = reconnect.convert(NSPoint(x: reconnect.bounds.midX, y: reconnect.bounds.midY), to: nil)
+                let hit = content.hitTest(content.convert(center, from: nil))
+                XCTAssertTrue(hit === reconnect, "the click lands on Reconnect, not \(String(describing: hit))")
+                (hit as? NSButton)?.performClick(nil)
+                XCTAssertEqual(dialed, ["box"])
+            })
     }
 }
