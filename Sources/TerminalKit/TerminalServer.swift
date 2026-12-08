@@ -45,7 +45,8 @@ public final class TerminalServer {
     /// once the connection starts watching, at the first document loaded or terminal started, reattached or listed.
     public var onDocumentChanged: ((DocumentChange) -> Void)?
 
-    /// Runs when document changes may have been missed, so every document is to be reread.
+    /// Runs when document changes may have been missed, so every document is to be reread: at each subscribe, which a
+    /// load just before may have raced, and when the server reports it dropped events.
     public var onDocumentsMissed: (() -> Void)?
 
     /// Every machine the server added, in the order added. Filled once the connection starts watching.

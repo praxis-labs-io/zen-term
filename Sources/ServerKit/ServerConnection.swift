@@ -276,7 +276,7 @@ public final class ServerConnection: @unchecked Sendable {
         /// A document on this server or an added machine moved to a new version.
         public var onDocument: @Sendable (ServerDocumentChange) -> Void
         /// Events may have been lost, so every document is to be reread: the server sent `missed`, or the watch
-        /// subscribed again after its link reconnected.
+        /// subscribed, which a document read just before may have raced.
         public var onMissed: @Sendable () -> Void
         /// Every added machine and its state, in the order added, whenever one changes. A server that sends no
         /// `machine` events is polled with `machine.list` instead.
@@ -515,17 +515,21 @@ public final class ServerConnection: @unchecked Sendable {
         }
         Task { [weak self] in await self?.watch(on: link) }
         if !opened.hearsMachineEvents {
-            Task { [weak self] in await self?.pollMachines(on: link) }
+            Task { [weak self, machinePollInterval] in
+                while await self?.pollMachines(on: link) == true {
+                    try? await Task.sleep(nanoseconds: UInt64(machinePollInterval * 1_000_000_000))
+                }
+            }
         }
         return link
     }
 
-    private func pollMachines(on link: ServerLink) async {
-        while lock.withLock({ self.link === link && !isClosed }) {
-            let watch = lock.withLock { terminalWatch }
-            if let watch, let reply = try? await call("machine.list", [:], on: link) { watch.polled(reply) }
-            try? await Task.sleep(nanoseconds: UInt64(machinePollInterval * 1_000_000_000))
-        }
+    // A failed list is not logged: the link dropping ends the poll, and a list that keeps failing would log every pass.
+    private func pollMachines(on link: ServerLink) async -> Bool {
+        let (isCurrent, watch) = lock.withLock { (self.link === link && !isClosed, terminalWatch) }
+        guard isCurrent else { return false }
+        if let watch, let reply = try? await call("machine.list", [:], on: link) { watch.polled(reply) }
+        return true
     }
 
     private func watch(on link: ServerLink) async {

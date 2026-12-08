@@ -42,21 +42,21 @@ struct TerminalWatchDocumentAndMachineTests {
         watch.receive(doc(6, version: 9, machine: #","machine":"air""#)) {}
         await drain(watch)
 
-        #expect(heard.all == ["doc here/zenterm@2", "doc air/zenterm@9"])
+        #expect(heard.all == ["missed", "doc here/zenterm@2", "doc air/zenterm@9"])
     }
 
-    @Test func missedAndASecondSubscribeAskForARereadButTheFirstSubscribeDoesNot() async {
+    @Test func everySubscribeAndEveryMissedAskForAReread() async {
         let heard = Heard()
         let watch = TerminalWatch(heard.handlers)
         watch.subscribed(Data(#"{"seq":0,"terminals":[]}"#.utf8))
         await drain(watch)
-        #expect(heard.all == [])
+        #expect(heard.all == ["missed"])
 
         watch.receive(line(#"{"method":"missed","params":{"seq":3,"terminals":[]}}"#)) {}
         watch.subscribed(Data(#"{"seq":7,"terminals":[]}"#.utf8))
         await drain(watch)
 
-        #expect(heard.all == ["missed", "missed"])
+        #expect(heard.all == ["missed", "missed", "missed"])
     }
 
     @Test func machinesComeFromTheSnapshot_thenEachMachineEventByIdThroughARenameAndARemoval() async {
@@ -74,7 +74,7 @@ struct TerminalWatchDocumentAndMachineTests {
 
         #expect(
             heard.all == [
-                "machines air=connecting", "machines air=connected", "machines air=connected,box=needs_login",
+                "machines air=connecting", "missed", "machines air=connected", "machines air=connected,box=needs_login",
                 "machines laptop=unreachable,box=needs_login", "machines laptop=unreachable",
             ])
     }
@@ -86,6 +86,6 @@ struct TerminalWatchDocumentAndMachineTests {
         watch.polled(Data(#"{"machines":[\#(machine("c1", "air", "connected"))]}"#.utf8))
         await drain(watch)
 
-        #expect(heard.all == ["machines air=connected"])
+        #expect(heard.all == ["missed", "machines air=connected"])
     }
 }

@@ -11,7 +11,6 @@ final class TerminalWatch: Sendable {
         var foregrounds: Set<String> = []
         var statuses: [String: ServerProgramStatus] = [:]
         var machines: [ServerMachine] = []
-        var hasSubscribed = false
     }
 
     private enum Delivery {
@@ -39,9 +38,7 @@ final class TerminalWatch: Sendable {
             deliver(
                 stream.withLock { stream in
                     stream.partialLine = Data()
-                    let resubscribed = stream.hasSubscribed
-                    stream.hasSubscribed = true
-                    return Self.apply(snapshot, to: &stream) + (resubscribed ? [.missed] : [])
+                    return Self.apply(snapshot, to: &stream) + [.missed]
                 })
         }
     }

@@ -172,7 +172,7 @@ Schema 2 replaces schema 1 in one change:
 
 ### Subscribing and reading
 
-- The app's one `events.subscribe` stream already carries `doc` events for every document, local and relayed. A relayed one has `machine: "air"`. `TerminalServer.onDocumentChanged` hears each one, and `onDocumentsMissed` hears `missed` and a resubscribe after a reconnect.
+- The app's one `events.subscribe` stream already carries `doc` events for every document, local and relayed. A relayed one has `machine: "air"`. `TerminalServer.onDocumentChanged` hears each one, and `onDocumentsMissed` hears `missed` and every subscribe, the first included, since a read just before it may have raced a write.
 - A `doc` event for `zenterm` whose version is above the one the app holds starts a reread of that machine's document. An event at the app's own version is the echo of its own write and is ignored.
 - A `missed` notification, a reconnect of the app's own link, and a machine coming back each reread every machine's document. The server reports a machine's resubscribe as a local `missed`.
 - At launch, this Mac's document loads within the 2 s budget, as today. Each other machine's workspaces show at once from the per-Mac copy, marked Connecting, and go live when their document is read.
@@ -195,7 +195,7 @@ The merge works on keys:
 - **A tab both changed** takes this Mac's version whole. That is the change being reapplied.
 - **One side removed what the other changed.** The removal wins, and the change goes with it.
 
-`TerminalServer.saveDocument` takes the version and throws `DocumentConflict` to its caller, because only the chrome knows the schema it would merge. Until the merge ticket lands, `LayoutRecorder`'s save reads the current version before each write, so the last writer still wins. zen's rename writes use the same reread and retry, one field at a time.
+`TerminalServer.saveDocument` takes the version and throws `DocumentConflict` to its caller, because only the chrome knows the schema it would merge. Until the merge ticket lands, the recorder's save rereads the version on a conflict and writes once more, so the last writer still wins. zen's rename writes use the same reread and retry, one field at a time.
 
 ### Applying another writer's change live
 
