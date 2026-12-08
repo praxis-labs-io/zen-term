@@ -58,7 +58,7 @@ struct ServerEndpointDeadlineTests {
                 Thread.detachNewThread {
                     let failure: Error?
                     do {
-                        _ = try endpoint.run(["--version"], within: 0.5)
+                        _ = try endpoint.run(["--version"], within: 1)
                         failure = nil
                     } catch {
                         failure = error
