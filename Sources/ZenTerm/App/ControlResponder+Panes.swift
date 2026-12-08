@@ -175,10 +175,8 @@ extension ControlResponder {
                 reply(.failure(ControlError(.failed, "The send queued for pane \(token) was dropped: \(reason).")))
             }
             let setsDraftAside = { [self] in
-                guard Self.startsTask(request.args), case .success(let place) = pane(.token(token), for: request) else {
-                    return false
-                }
-                return place.window.draftStash(of: place.pane) != nil
+                guard case .success(let place) = pane(.token(token), for: request) else { return false }
+                return Self.setsDraftAside(request.args, agentHasStash: place.window.draftStash(of: place.pane) != nil)
             }
             paneDrafts.queue(
                 place.pane.surfaceID,
@@ -292,6 +290,8 @@ extension ControlResponder {
         guard args.enter == true, let text = args.text else { return false }
         return !text.isEmpty && !isSlashCommand(text)
     }
+
+    static func setsDraftAside(_ args: ControlArgs, agentHasStash: Bool) -> Bool { agentHasStash && startsTask(args) }
 
     // A wrapped slash command reaches the agent as a message and never runs.
     private static func isSlashCommand(_ text: String) -> Bool {

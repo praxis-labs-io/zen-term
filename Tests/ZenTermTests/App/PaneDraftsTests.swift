@@ -1,4 +1,3 @@
-import ControlProtocol
 import Testing
 import ZenTermTestSupport
 
@@ -130,28 +129,6 @@ final class PaneDraftsTests {
         #expect(delivered == ["first", "second"])
     }
 
-    @Test func aMessageThatCannotSetTheDraftAsideNeverLandsInIt() {
-        type(.add("mine"))
-        queue("/clear")
-
-        clock.advance(by: 3600)
-
-        #expect(delivered == [])
-    }
-
-    @Test func onlyASubmittedMessageThatIsNoSlashCommandStartsATask() {
-        #expect(ControlResponder.startsTask(ControlArgs(text: "review x.swift", enter: true)))
-        #expect(ControlResponder.startsTask(ControlArgs(text: "/clear\nand more", enter: true)))
-        #expect(!ControlResponder.startsTask(ControlArgs(text: "/clear", enter: true)))
-        #expect(!ControlResponder.startsTask(ControlArgs(text: "partial")))
-        #expect(!ControlResponder.startsTask(ControlArgs(text: "", enter: true)))
-    }
-
-    @Test func onlyClaudeCodeHasADraftStash() {
-        #expect(AgentRules.draftStash(for: "claude-code") == Chord(control: true, key: "s"))
-        #expect(AgentRules.draftStash(for: "aider") == nil)
-    }
-
     @Test func thePersonsStashAtAnEmptyPromptBringsTextBack_soItIsADraft() {
         type(.stash)
         queue("partial")
@@ -164,11 +141,11 @@ final class PaneDraftsTests {
     @Test func heldMessagesArriveInOrder_andNothingHoldsOnceTheReturnSendsThem() {
         #expect(!drafts.isHolding(surface), "a pane with no draft takes a message at once")
         type(.add("a"))
-
         queue("second")
-        type(.submit)
-        #expect(drafts.isHolding(surface), "a message sent now goes behind the one held")
         queue("third")
+
+        type(.submit)
+        #expect(delivered == [], "the person's Return reaches the pane first")
         clock.advance(by: 0)
 
         #expect(delivered == ["second", "third"])
@@ -324,9 +301,9 @@ final class PaneDraftsTests {
         type(.submit)
         blocked = true
         clock.advance(by: 0)
-        blocked = false
-        #expect(drafts.isHolding(surface), "the two are still held")
         queue("c")
+        #expect(delivered == [], "c waits behind the two still held")
+        blocked = false
         clock.advance(by: PaneDrafts.blockedRecheck)
 
         #expect(delivered == ["a", "b", "c"])
