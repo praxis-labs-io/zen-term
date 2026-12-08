@@ -42,6 +42,9 @@ public final class ServerConnection: @unchecked Sendable {
     private var core: String?
     private var machineFacts: ServerMachineFacts?
     private let machinePoll: MachinePoll
+    private let callTimer: CallTimer
+
+    typealias CallTimer = @Sendable (TimeInterval, @escaping @Sendable () -> Void) -> Void
 
     public convenience init(endpoint: ServerEndpoint) {
         self.init(endpoint: endpoint, generation: Self.generation)
@@ -50,13 +53,17 @@ public final class ServerConnection: @unchecked Sendable {
     init(
         endpoint: ServerEndpoint, generation: UInt32, reconnectDelays: [TimeInterval] = [0.1, 0.25, 0.5, 1, 2, 5],
         executableOf: @escaping @Sendable (Int32) -> RunningExecutable = { RunningExecutable(of: $0) },
-        machinePoll: MachinePoll = MachinePoll()
+        machinePoll: MachinePoll = MachinePoll(),
+        callTimer: @escaping CallTimer = { seconds, fire in
+            DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { fire() }
+        }
     ) {
         self.endpoint = endpoint
         self.generation = generation
         self.reconnectDelays = reconnectDelays
         self.executableOf = executableOf
         self.machinePoll = machinePoll
+        self.callTimer = callTimer
     }
 
     deinit {
@@ -237,6 +244,12 @@ public final class ServerConnection: @unchecked Sendable {
         if let folder { params["cwd"] = folder }
         if let machine { params["on"] = machine }
         return try await call("machine.exec", params, as: ServerExecResult.self)
+    }
+
+    /// Dials added machine `machine` now unless its line is up, and returns once that dial ends or the server's machine
+    /// timeout passes. The dial is ssh in batch mode: it never logs in or installs. Throws when no machine has the name.
+    public func connectMachine(named machine: String) async throws {
+        _ = try await call("machine.connect", ["machine": machine])
     }
 
     /// Sends the terminal's program the server's stop key: Esc to one that reports status, else Ctrl-C. Answers
@@ -459,8 +472,15 @@ public final class ServerConnection: @unchecked Sendable {
             }
             pending[id] = PendingCall(continuation: continuation, onResult: onResult)
             lock.unlock()
+            let seconds = ServerCallDeadline.seconds(for: method, params)
+            let expired = ServerError.timedOut(method: method, seconds: seconds)
+            callTimer(seconds) { [weak self] in self?.expire(id, expired) }
             link.send(ServerFrame(channel: 0, kind: .data, payload: body))
         }
+    }
+
+    private func expire(_ id: Int, _ error: ServerError) {
+        lock.withLock { pending.removeValue(forKey: id) }?.continuation.resume(throwing: error)
     }
 
     private func openLink() async throws -> Opened {
@@ -577,6 +597,7 @@ public final class ServerConnection: @unchecked Sendable {
                 if watchedLink === link { watchedLink = nil }
             }
             Log.warning("terminal watch did not start: \(error)", category: .server)
+            if case ServerError.timedOut = error { await self.watch(on: link) }
         }
     }
 
@@ -615,7 +636,7 @@ public final class ServerConnection: @unchecked Sendable {
 
     private func receive(_ frame: ServerFrame, on link: ServerLink) {
         guard frame.channel != 0 else {
-            if frame.kind == ServerFrame.Kind.data.rawValue { reply(frame.payload) }
+            if frame.kind == ServerFrame.Kind.data.rawValue { reply(frame.payload, on: link) }
             return
         }
         let isClose = frame.kind == ServerFrame.Kind.close.rawValue
@@ -632,11 +653,13 @@ public final class ServerConnection: @unchecked Sendable {
         if let watch { deliver(frame, to: watch, on: link) }
     }
 
-    private func reply(_ payload: Data) {
+    private func reply(_ payload: Data, on link: ServerLink) {
         guard let message = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],
-            let id = (message["id"] as? NSNumber)?.intValue,
-            let call = lock.withLock({ pending.removeValue(forKey: id) })
+            let id = (message["id"] as? NSNumber)?.intValue
         else { return }
+        guard let call = lock.withLock({ pending.removeValue(forKey: id) }) else {
+            return closeLateChannel(message, on: link)
+        }
         if let error = message["error"] as? [String: Any] {
             call.continuation.resume(throwing: Self.refusal(error))
             return
@@ -650,6 +673,14 @@ public final class ServerConnection: @unchecked Sendable {
         }
         call.onResult?(result)
         call.continuation.resume(returning: result)
+    }
+
+    // A call that timed out before its channel opened leaves the server streaming to a channel nothing reads.
+    private func closeLateChannel(_ message: [String: Any], on link: ServerLink) {
+        guard let result = message["result"] as? [String: Any],
+            let channel = (result["channel"] as? NSNumber)?.uint32Value
+        else { return }
+        link.send(ServerFrame(channel: channel, kind: .close))
     }
 
     private func linkEnded(_ link: ServerLink) {
@@ -725,7 +756,7 @@ public final class ServerConnection: @unchecked Sendable {
             guard lock.withLock({ self.link === link }) else { return }
             do {
                 try await openChannel(for: attachment, history: 0, announce: true, on: link)
-            } catch ServerError.refused("unavailable", _, _) {
+            } catch ServerError.refused("unavailable", _, _), ServerError.timedOut {
                 Task { [weak self] in await self?.awaitRestart(attachment) }
             } catch ServerError.refused(let kind, _, _) {
                 await endRefused(attachment, kind)

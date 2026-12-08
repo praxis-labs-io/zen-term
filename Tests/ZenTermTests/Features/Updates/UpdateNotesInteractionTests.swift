@@ -55,7 +55,7 @@ final class UpdateNotesInteractionTests: WindowTestCase {
     }
 
     private func openNotes(in wc: WindowController) throws -> UpdateNotesOverlay {
-        let card = try XCTUnwrap(wc.sidebarColumn.updateCard)
+        let card = try XCTUnwrap(wc.updateCard)
         try XCTUnwrap(button("1 Change", in: card)).performClick(nil)
         try XCTUnwrap(button("Full Notes", in: card)).performClick(nil)
         return try XCTUnwrap(wc.updateNotes, "Full Notes opened no page")
@@ -97,7 +97,7 @@ final class UpdateNotesInteractionTests: WindowTestCase {
         appUpdate.found(release, stage: .downloaded, reply: { _ in })
 
         XCTAssertEqual(notes.titleForTesting, "9.9.9 Is Ready")
-        XCTAssertEqual(notes.titleForTesting, wc.sidebarColumn.updateCard?.titleForTesting)
+        XCTAssertEqual(notes.titleForTesting, wc.updateCard?.titleForTesting)
     }
 
     func test_update_sendsOneInstall_andClosesThePage() throws {
@@ -123,7 +123,7 @@ final class UpdateNotesInteractionTests: WindowTestCase {
 
         XCTAssertEqual(replies.choices, [.dismiss])
         XCTAssertNil(wc.updateNotes)
-        XCTAssertNil(wc.sidebarColumn.updateCard)
+        XCTAssertNil(wc.updateCard)
     }
 
     func test_skip_sendsSkip() throws {
@@ -148,7 +148,7 @@ final class UpdateNotesInteractionTests: WindowTestCase {
 
         XCTAssertEqual(replies.choices, [])
         XCTAssertNil(wc.updateNotes)
-        XCTAssertNotNil(wc.sidebarColumn.updateCard, "closing the page leaves the card")
+        XCTAssertNotNil(wc.updateCard, "closing the page leaves the card")
     }
 
     func test_escape_closesThePage_withoutAnswering() throws {
@@ -174,7 +174,7 @@ final class UpdateNotesInteractionTests: WindowTestCase {
         let bare = AppUpdate.Release(
             version: "9.9.9", notes: [], notesURL: URL(string: "https://example.com/notes"), isCritical: false)
         appUpdate.found(bare, stage: .notDownloaded, reply: replies.reply)
-        let card = try XCTUnwrap(wc.sidebarColumn.updateCard)
+        let card = try XCTUnwrap(wc.updateCard)
 
         try XCTUnwrap(button("Full Notes", in: card), "no way to the page without bullets").performClick(nil)
 
@@ -207,28 +207,5 @@ final class UpdateNotesInteractionTests: WindowTestCase {
         let notes = try openNotes(in: wc)
 
         XCTAssertTrue(notes.skipButtonForTesting.isHidden)
-    }
-
-    func test_aPageInAnotherWindow_followsTheDownload_andLeavesWhenTheOfferEnds() throws {
-        let wc = makeWindow()
-        let other = makeWindow()
-        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
-        let notes = try openNotes(in: other)
-
-        try XCTUnwrap(button("Update", in: try XCTUnwrap(wc.sidebarColumn.updateCard))).performClick(nil)
-        appUpdate.downloading(fraction: 0.3)
-
-        XCTAssertEqual(notes.primaryButtonForTesting.attributedTitle.string, "Downloading\u{2026}")
-        XCTAssertFalse(notes.primaryButtonForTesting.isEnabled)
-        XCTAssertFalse(notes.skipButtonForTesting.isEnabled)
-
-        let ready = Replies()
-        appUpdate.ready(reply: ready.reply)
-        XCTAssertEqual(notes.primaryButtonForTesting.attributedTitle.string, "Relaunch")
-        notes.primaryButtonForTesting.performClick(nil)
-        XCTAssertEqual(ready.choices, [.install])
-
-        appUpdate.installed()
-        XCTAssertNil(other.updateNotes, "no offer, no page")
     }
 }

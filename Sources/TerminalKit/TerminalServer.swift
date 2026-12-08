@@ -255,6 +255,13 @@ public final class TerminalServer {
         }
     }
 
+    /// Asks the server to dial added machine `name` now, ahead of its own backoff. The dial never logs in or installs, so
+    /// a machine that needs either stays as it is. Throws when the server is unreachable or does not know the name.
+    public func connectMachine(named name: String) async throws {
+        try await connection.connect()
+        try await connection.connectMachine(named: name)
+    }
+
     /// Stops every stream and leaves every terminal running. A surface terminated after this detaches, never ends.
     public func detachAll() {
         isDetaching = true

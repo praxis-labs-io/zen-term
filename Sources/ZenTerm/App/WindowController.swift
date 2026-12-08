@@ -8,7 +8,7 @@ import TerminalKit
 import UniformTypeIdentifiers
 
 @MainActor
-final class WindowController: NSObject, KeyTarget, OrphanAdopter {
+final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay {
     let window: HostWindow
 
     private var workspaces: [WorkspaceController] { didSet { onLayoutChanged?() } }
@@ -325,9 +325,16 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter {
     var keepAwake: KeepAwake?
     var frameMemory: WindowFrameMemory?
     var updateFlow: UpdateFlow? {
-        didSet { observeUpdateFlow() }
+        didSet {
+            showUpdateCard(nil)
+            showCollapsedUpdateStatus(nil)
+            closeUpdateNotes()
+            updatePresenter = updateFlow.map {
+                UpdatePresenter(flow: $0, display: self, openLink: { NSWorkspace.shared.open($0) })
+            }
+        }
     }
-    var updateFlowObserver: NSObjectProtocol?
+    private var updatePresenter: UpdatePresenter?
     private var modalDim: ModalDimView?
     private var keepAwakeMenu: KeepAwakeMenu?
     var onWorkingAgentsChanged: (() -> Void)?
@@ -582,7 +589,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter {
         onCloseWorkspace = { [weak self] in self?.requestCloseWorkspace(id: $0) }
         onRenameWorkspace = { [weak self] in self?.openRenameWorkspace($0) }
         sidebar.onJump = { [weak self] in self?.toggleAgentRow($0) }
-        sidebar.onOpenUpdate = { [weak self] in self?.openUpdateNotes() }
+        sidebar.onOpenUpdate = { [weak self] in self?.updatePresenter?.openNotes() }
         sidebar.onCloseAgent = { [weak self] in self?.requestClose(agent: $0) }
         sidebar.onActivateHost = { [weak self] host in
             self?.sidebar.hideReveal()
@@ -975,7 +982,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter {
     isolated deinit {
         stopTitlePoll?()
         stopLoginOutputTicker?()
-        if let updateFlowObserver { NotificationCenter.default.removeObserver(updateFlowObserver) }
     }
 
     // Restored pane tokens to the running terminals those panes reattach to, each taken by the pane's first start.
@@ -1343,7 +1349,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter {
 
     var updateNotes: UpdateNotesOverlay? { modal?.overlay as? UpdateNotesOverlay }
 
-    var sidebarColumn: SidebarColumn { sidebar.column }
+    var updateCard: UpdateCardView? { sidebar.column.updateCard }
+
+    func showUpdateCard(_ card: UpdateCardView?) { sidebar.column.showUpdateCard(card) }
 
     func showCollapsedUpdateStatus(_ state: UpdateCardView.State?) { sidebar.setUpdateStatus(state) }
 
@@ -2088,11 +2096,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter {
         let (worktree, parent) = selection
         let closes = onClosedByRemovalAtPath?(worktree.path) ?? closedByRemoval(atPath: worktree.path)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let carried = parent.carry.compactMap { entry -> String? in
-                let url = worktree.path.appendingPathComponent(entry)
-                guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-                return PathDisplay.isDirectory(url) ? entry + "/" : entry
-            }
+            let carried = WorktreeCarry.carried(parent.carry, in: worktree.path, on: .thisMac)
             let state = WorktreeStore.state(worktree, on: .thisMac)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.modal?.overlay === picker, !self.worktreeRemovals.isRemoving(worktree.path)
@@ -3251,12 +3255,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter {
     func adoptScratch(_ address: String, forTab key: UUID) -> Bool {
         guard let id = allTabIDs.first(where: { controller($0)?.key == key }), let workspace = workspace(of: id)
         else { return false }
-        floats.adoptScratch(
+        return floats.adoptScratch(
             in: id, cwd: controller(id)?.sessionCWD,
             backingScale: window.backingScaleFactor,
             start: surfaceStart(
                 over: workspace.connection, labels: Self.scratchLabels(tab: key, in: workspace), reattaching: address))
-        return true
     }
 
     private func adopting(_ terminal: LayoutDocument.Terminal) -> LayoutDocument.Terminal {

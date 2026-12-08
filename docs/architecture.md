@@ -137,7 +137,11 @@ pushes program output with `ghostty_surface_external_output`, and the surface's 
 its query replies, its resizes with the cell size in pixels, and its focus changes go to
 separate host callbacks on the IO thread. Every write the stream handler or a report makes is
 a reply, as are the surface's title report and clipboard answers. On this backend termio sends
-no in-band focus report. `GhosttySurface.startExternal` starts a surface on it.
+no in-band focus report. `GhosttySurface.startExternal` starts a surface on it. A feed can
+wait on libghostty's app mailbox, which only main drains, so `GhosttyExternalIO` holds no
+state lock across the feed, and terminating or releasing the surface puts its free off until
+a feed in flight leaves, never waiting on it. libghostty's surface userdata is a
+`GhosttySurfaceHandle` that reads nil once the surface is gone.
 `ghostty-reflow-prompt-start.patch` keeps a wrapped prompt's start mark on its first row
 through a reflow: a wrap continuation joined onto that row leaves its mark alone, and a row
 split off mid-line is a prompt continuation, never a second start.
@@ -642,7 +646,7 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   (`showPane`, with Scratch's card and no spec): hiding or another float opening keeps it running,
   `prune` skips it, and its tab ends it. Its presentation events reach the slot through
   `PaneFloats.presenter`, whose own guard drops a hidden one's. It runs hidden, started at the
-  card's size (`ToolFloatController.paneContentSize`), since a view never in a window has no frame
+  card's size (`ToolFloat.paneContentSize`), since a view never in a window has no frame
   to size its grid by. `WindowController.focus(_:in:)` shows it, so `pane.focus`, a card's Switch and a jump to
   a waiting agent reveal its tab and show it, and while shown it is the window's focused surface.
   Its Agents row toggles it instead (`toggleAgentRow`). `close_pane` over any shown float hides
@@ -1152,13 +1156,22 @@ The workspace `carry` key names ignored files to copy into a new worktree.
   merged with existing `carry` entries. A folder spraying ignored files folds to one row;
   folded files stay searchable. Users read "copy", the key stays `carry`.
 - **Allowlist, not denylist.**
-- **`copyfile(3)` with `COPYFILE_CLONE`**, which falls back to a byte copy across volumes
-  and keeps symlinks as symlinks. An entry that is itself a link out of the workspace is
-  refused.
+- **`sh` on the worktree's machine, through `MachineCommand`** (`CarryScript`), on this Mac
+  too, so no carry or removal path touches the file system directly. One run reads every
+  path's kind and its `realpath` before anything copies, and `WorktreeCarry` decides from
+  those. Each carried entry is then one `cp -pR` run (`-c` on a Mac, which clones and falls
+  back to a byte copy), so the card names the entry it copies. `cp -R` keeps symlinks as
+  symlinks.
 - **Refusals:** tracked files (a tracked folder copies only its ignored contents), unreadable
-  repos, entries resolving outside the workspace (checked on resolved paths), and destinations
-  that exist (`COPYFILE_CLONE` onto a directory returns 0 having copied nothing). Parents are
-  created first; a partial copy is removed. Errors use `strerror_r`.
+  repos, entries that resolve outside the workspace or land through a link outside the
+  worktree (checked on `realpath`), and destinations that exist, also when an earlier entry
+  of the same carry wrote them, or that appear between the check and the copy. Parents are
+  created first; a failed copy removes everything that run wrote, and its reason is `cp`'s
+  cause. A copy run that times out or loses its server is undone with `rm -rf` on its
+  destinations.
+- **The removal confirm lists what is still carried** with `WorktreeCarry.carried`, the same
+  facts run. When that run fails it lists every entry, so the confirm may overstate what it
+  deletes and never hides it.
 
 ### Removing
 
@@ -1194,8 +1207,10 @@ The workspace `carry` key names ignored files to copy into a new worktree.
 
 `MachineCommand` runs one program in a folder on a `Machine`, and every git and worktree call
 goes through it. For this Mac it runs `Subprocess`; for another machine it sends the server's
-`machine.exec` with `on` and blocks its caller's thread on the answer, up to the program's timeout
-plus a grace. Two transports, because an exec through the server costs far more than git itself,
+`machine.exec` with `on` and blocks its caller's thread on the answer. The server's answer is the
+deadline: it ends the program at its timeout and the call at `machine_timeout` past it, and a lost
+connection fails the call, so a rollback never runs beside a program still running. The client's
+own guard is 300 s past the program's timeout, for a server that never answers. Two transports, because an exec through the server costs far more than git itself,
 and the server refuses a 17th concurrent exec. `MachineCommand.fileExists` is a `stat` on this Mac
 and `test -e` elsewhere, and answers nil when the check could not run, which no caller reads as
 missing. A remote machine's home comes from a command run there with no folder, cached until the
@@ -1275,6 +1290,10 @@ terminals, never the protocol.
   with another generation. One that comes back on another generation after a drop ends
   every attachment, and every later call throws that error. `connect()` gives up after
   `ServerLink.helloTimeout` without a hello.
+- **Every call has a deadline.** `ServerCallDeadline` sets one per method, past zen-server's
+  own for the same call: an exec gets its timeout plus the server's dial, forward and
+  teardown time, and `machine.connect` gets the server's dial wait. A call with no reply by then throws `timedOut`, and a reply that comes later is
+  dropped.
 - **No I/O on the caller's thread.** Each link has a reader thread and a serial write
   queue. Each attachment delivers its events in order on a queue of its own, and credits
   an output chunk once its handler returns.
@@ -1464,8 +1483,11 @@ terminals, never the protocol.
   address that arrives after its pane counts as a change. Quit captures before the window teardown, ignores
   later changes, and waits at most a second for that write. `TerminalServer.saveDocument`
   writes at the version its caller names and throws `DocumentConflict` when another writer
-  moved the document past it. `LayoutSyncSlot` keeps the version the recorder last wrote, and on a
-  conflict rereads it and writes once more, so the last writer wins. Any field change bumps
+  moved the document past it. `LayoutSyncSlot` keeps the version, the stored copy and this Mac's
+  last capture as the base. On a conflict it rereads, `LayoutMerge` reapplies this Mac's change
+  since the base onto the stored copy by workspace and tab key, and it writes again, up to five
+  times. The base stays this Mac's capture, so a later write keeps another writer's change the
+  app does not show. Any field change bumps
   `LayoutDocument.currentSchema`, since apps of several versions write the same document. A
   schema 1 document migrates on read: its SSH host workspaces drop and a tab with no key gets
   one. A document of a newer schema is never written, so the recorder skips every write that
@@ -1473,7 +1495,7 @@ terminals, never the protocol.
 - **Launch restores the layout before it records one.** A second instance of the flavor, which holds no flavor socket path, opens one fresh window
   and never reads or writes the document. Otherwise `AppDelegate` opens no window until `TerminalServer.loadDocument` answers, and makes the
   `LayoutRecorder` only after the restore, so its first write never replaces a layout it has
-  not read. A load slower than `layoutLoadBudget` opens a fresh window. The late layout closes
+  not read. A load slower than `layoutLoadSeconds` opens a fresh window. The late layout closes
   that window when `WindowController.isUntouched` holds and its frame is the one it opened at,
   and opens beside it otherwise. A pane counts as touched once `TerminalSurface.hasTakenInput`
   reads true: a served surface learns it from its write callback, and one with its own pty from
@@ -1534,7 +1556,10 @@ terminals, never the protocol.
 - **A live Scratch terminal reattaches as its tab's hidden Scratch.** The window holding the
   tab its `zen.tab` label names attaches it at the Scratch card's size, so it counts as a
   running float in that tab like any hidden Scratch, and the next toggle shows it. One with no
-  tab label, a second one for a tab, or one whose tab did not come back is ended.
+  tab label, a second one for a tab, or one whose tab did not come back is ended. A Scratch
+  the tab opened while the load ran late gives way to it, as the fresh launch window does, and
+  the restored one shows in its place if it was showing. One that has taken input stays, and
+  the restored one counts as a second one for the tab.
 - **A dev build has a server of its own.** `ServerIdentity` derives the session from
   `SocketFlavor`: the release app takes the default session, any other flavor a session of
   its name. An app runs the server in its `Contents/Library/LoginItems`, a bare build its

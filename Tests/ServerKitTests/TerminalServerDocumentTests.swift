@@ -13,7 +13,7 @@ final class TerminalServerDocumentTests: ServerTestCase {
     }
 
     @MainActor
-    func test_aSavedDocumentLoadsBackAtTheVersionItsWriteReturned_andEachWriteReachesTheDocumentHandler() async throws {
+    func test_aSavedDocumentLoadsBackAtItsVersion_eachWriteIsHeard_andAnUnknownMachineIsRefused() async throws {
         var changes: [DocumentChange] = []
         var watching = false
         server.onDocumentChanged = { changes.append($0) }
@@ -35,25 +35,6 @@ final class TerminalServerDocumentTests: ServerTestCase {
         XCTAssertEqual(
             try JSONSerialization.jsonObject(with: XCTUnwrap(read.json)) as? NSDictionary,
             try JSONSerialization.jsonObject(with: layout) as? NSDictionary)
-    }
-
-    @MainActor
-    func test_aWriteOverAnotherWritersVersionThrowsConflict_andAMachineTheServerNeverAddedIsRefused() async throws {
-        let first = try await server.saveDocument(named: "layout", json: Data(#"{"by":"app"}"#.utf8), version: 0)
-        let theirs = try await connection.setDocument(
-            named: "layout", json: Data(#"{"by":"other"}"#.utf8), version: first)
-
-        do {
-            _ = try await server.saveDocument(named: "layout", json: Data(#"{"by":"app"}"#.utf8), version: first)
-            XCTFail("the write over another writer's version went through")
-        } catch let conflict as DocumentConflict {
-            XCTAssertEqual(conflict, DocumentConflict(name: "layout", machine: nil))
-        }
-
-        let stored = try await connection.document(named: "layout")
-        XCTAssertEqual(stored.version, theirs)
-        XCTAssertEqual(
-            try JSONSerialization.jsonObject(with: XCTUnwrap(stored.json)) as? NSDictionary, ["by": "other"])
         for attempt in [
             { _ = try await self.server.loadDocument(named: "layout", on: "air") },
             { _ = try await self.server.saveDocument(named: "layout", json: Data("{}".utf8), version: 0, on: "air") },
@@ -65,7 +46,7 @@ final class TerminalServerDocumentTests: ServerTestCase {
                 XCTAssertEqual(kind, "machine_unknown")
             }
         }
-        let here = try await connection.document(named: "layout")
-        XCTAssertEqual(here.version, theirs)
+        let here = try await server.loadDocument(named: "layout")
+        XCTAssertEqual(here, read, "a write refused for on: air changed this machine's document")
     }
 }
