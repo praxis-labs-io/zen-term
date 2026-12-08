@@ -11,7 +11,6 @@ final class SessionWorkspaceNameTests: WindowTestCase {
     private var originalConfig: GeneralConfig!
     private var controller: WindowController?
     private var spawned: [RecordingSurface] = []
-    private let jobs = ProgramJobs()
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -26,7 +25,6 @@ final class SessionWorkspaceNameTests: WindowTestCase {
     }
 
     override func tearDownWithError() throws {
-        jobs.stopAll()
         controller?.windowWillClose(Notification(name: NSWindow.willCloseNotification))
         controller.map { AttentionCenter.shared.forget(windowID: $0.windowID) }
         controller = nil
@@ -109,7 +107,7 @@ final class SessionWorkspaceNameTests: WindowTestCase {
         let c = makeWindow()
         let pane = try XCTUnwrap(spawned.first)
 
-        pane.foregroundProcessGroupID = try jobs.start(named: "nvim")
+        pane.foreground = .job("nvim", "30")
         pane.title = "nvim notes.md"
         c.pollTitlesForTesting()
 

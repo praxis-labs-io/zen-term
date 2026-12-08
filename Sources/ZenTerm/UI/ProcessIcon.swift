@@ -125,7 +125,7 @@ struct ProcessIcon: Equatable {
     }
 
     static func running(in surface: TerminalSurface) -> ProcessIcon {
-        surface.foregroundProcessGroupID.flatMap(ProcessArguments.arguments(of:)).map { forCommand($0) } ?? shell
+        surface.foreground.flatMap { $0.argv.isEmpty ? nil : forCommand($0.argv) } ?? shell
     }
 
     // An agent names itself in words (`Claude Code`), so any one of them can be its program.

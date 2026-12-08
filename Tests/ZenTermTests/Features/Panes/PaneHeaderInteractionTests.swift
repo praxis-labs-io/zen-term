@@ -12,7 +12,6 @@ final class PaneHeaderInteractionTests: WindowTestCase {
     private var controller: WindowController?
     private var spawned: [RecordingSurface] = []
     private let root = FileManager.default.temporaryDirectory
-    private let jobs = ProgramJobs()
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -30,7 +29,6 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         controller?.windowWillClose(Notification(name: NSWindow.willCloseNotification))
         controller = nil
         spawned = []
-        jobs.stopAll()
         TerminalSurfaceFactory.makeOverride = originalOverride
         GeneralConfig.setCurrentForTesting(originalConfig)
         try super.tearDownWithError()
@@ -79,7 +77,7 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         surface.currentDirectory = root
         let path = PathDisplay.abbreviatingHome(root.path)
 
-        surface.foregroundProcessGroupID = try runJob(["/bin/sleep", "60"])
+        surface.foreground = .job("sleep", "60")
         surface.title = "✳ Deploying staging"
         c.pollTitlesForTesting()
 
@@ -87,21 +85,12 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         XCTAssertEqual(header.pathForTesting, path, "and where it runs")
         XCTAssertEqual(c.tabTitleForTesting(index: 0), "Deploying staging", "the tab reads its title, status dropped")
 
-        surface.foregroundProcessGroupID = nil
+        surface.foreground = nil
         surface.title = root.path
         c.pollTitlesForTesting()
 
         XCTAssertEqual(header.nameForTesting, "shell")
         XCTAssertEqual(c.tabTitleForTesting(index: 0), root.lastPathComponent, "a tab never shows a full path")
-    }
-
-    private func runJob(_ arguments: [String]) throws -> pid_t {
-        let job = Process()
-        job.executableURL = URL(fileURLWithPath: arguments[0])
-        job.arguments = Array(arguments.dropFirst())
-        try job.run()
-        addTeardownBlock { job.terminate() }
-        return job.processIdentifier
     }
 
     func test_aHeaderButton_actsOnItsOwnPane_notTheFocusedOne() throws {
@@ -320,7 +309,7 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         let header = try floatCard(c).shownHeaderForTesting
         let surface = try XCTUnwrap(spawned.last)
 
-        surface.foregroundProcessGroupID = try jobs.start(named: "nvim")
+        surface.foreground = .job("nvim", "30")
         c.pollTitlesForTesting()
 
         XCTAssertEqual(header?.processForTesting, ProcessIcon.forProgram("nvim"))
@@ -405,7 +394,7 @@ final class PaneHeaderInteractionTests: WindowTestCase {
     func test_aToolFloatsHeader_leadsWithItsProgramsIcon() throws {
         let (c, _, header, surface) = try openProbeFloat()
 
-        surface.foregroundProcessGroupID = try jobs.start(named: "lazygit")
+        surface.foreground = .job("lazygit", "30")
         c.pollTitlesForTesting()
 
         XCTAssertEqual(header?.processForTesting.name, "Git")
@@ -417,7 +406,7 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         let tinted = try XCTUnwrap(ProcessIcon.toolFloat(probe))
         XCTAssertEqual(header?.processForTesting, tinted, "before its program starts")
 
-        surface.foregroundProcessGroupID = try jobs.start(named: "zt-unlisted-tool")
+        surface.foreground = .job("zt-unlisted-tool", "30")
         c.pollTitlesForTesting()
 
         XCTAssertEqual(header?.processForTesting, tinted)
@@ -426,20 +415,10 @@ final class PaneHeaderInteractionTests: WindowTestCase {
     func test_aToolFloatsHeader_showsAnAgentUnderARuntime_asTheAgent() throws {
         let (c, _, header, surface) = try openProbeFloat(command: "codex")
 
-        surface.foregroundProcessGroupID = try jobs.start(named: "node")
+        surface.foreground = .job("node", "30")
         c.pollTitlesForTesting()
 
         XCTAssertEqual(header?.processForTesting, ProcessIcon.forAgent("codex"), "not Node.js, the way a pane reads it")
-    }
-
-    func test_aToolFloatsHeader_leadsWithItsCommandsIcon_whileTheLaunchShellIsInFront() throws {
-        let (c, _, header, surface) = try openProbeFloat(command: "lazygit --path .")
-        XCTAssertEqual(header?.processForTesting.name, "Git", "before the poll sees anything")
-
-        surface.foregroundProcessGroupID = try jobs.start(named: "zsh")
-        c.pollTitlesForTesting()
-
-        XCTAssertEqual(header?.processForTesting.name, "Git", "not the float's own icon, then Git")
     }
 
     func test_aToolFloatsHeader_wearsAPickedBrandMark_inItsBrandsChip() throws {
@@ -449,12 +428,4 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         XCTAssertEqual(header?.processForTesting.name, "Probe")
     }
 
-    func test_aToolFloatsHeader_returnsToItsOwnIcon_onceItsCommandLeavesAPrompt() throws {
-        let (c, probe, header, surface) = try openProbeFloat(command: "lazygit")
-
-        surface.foregroundProcessGroupID = try jobs.startWithoutArguments(named: "zsh")
-        c.pollTitlesForTesting()
-
-        XCTAssertEqual(header?.processForTesting, ProcessIcon.toolFloat(probe), "not Git after lazygit quits")
-    }
 }

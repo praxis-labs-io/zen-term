@@ -2704,11 +2704,10 @@ final class WindowController: NSObject, KeyTarget {
             firstTask: pane.record.firstTask, tabNamed: tabNamed ? true : nil)
     }
 
-    private static func processListing(of surface: TerminalSurface) -> ListResult.Process? {
-        guard let group = surface.foregroundProcessGroupID,
-            let program = ProcessArguments.programName(of: group)
-        else { return nil }
-        return ListResult.Process(pid: group, program: program)
+    static func processListing(of surface: TerminalSurface) -> ListResult.Process? {
+        guard let foreground = surface.foreground else { return nil }
+        let program = foreground.argv.first.flatMap(ProcessArguments.programName(from:)) ?? foreground.name
+        return program.isEmpty ? nil : ListResult.Process(pid: foreground.pid, program: program)
     }
 
     private static func agentListing(name: String?, state: ListResult.AgentState, report: TerminalProgramStatus?)

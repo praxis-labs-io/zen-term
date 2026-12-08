@@ -11,8 +11,15 @@ public protocol ExternalTerminalIO: AnyObject {
     /// The grid's new size, and its cell size in pixels.
     func surfaceResized(columns: Int, rows: Int, cellWidth: Int, cellHeight: Int)
     func surfaceFocused(_ focused: Bool)
+    /// Called on the main thread when the user interrupts the program. Calls `done` on the main thread with whether
+    /// the interrupt was sent.
+    func surfaceInterrupted(_ done: @escaping (Bool) -> Void)
     /// Called on the main thread with the theme the surface starts with, and again with each one it is given.
     func surfaceThemed(_ theme: TerminalTheme)
     /// Called on the main thread once, when the surface is terminated or released. No call follows.
     func surfaceTerminated()
+}
+
+extension ExternalTerminalIO {
+    public func surfaceInterrupted(_ done: @escaping (Bool) -> Void) { done(false) }
 }

@@ -30,7 +30,7 @@ final class ServerTerminalReportTests: ServedSurfaceTestCase {
 
         await waitUntil("the program's exit to reach the surface", timeout: Self.serverTimeout) { !spy.exits.isEmpty }
         XCTAssertEqual(spy.exits, [7])
-        XCTAssertNil(surface.foregroundProcessGroupID, "an ended terminal still reports a foreground")
+        XCTAssertNil(surface.foreground, "an ended terminal still reports a foreground")
     }
 
     @MainActor
@@ -56,7 +56,7 @@ final class ServerTerminalReportTests: ServedSurfaceTestCase {
         let pid = try XCTUnwrap(terminal.pid)
 
         await waitUntil("the terminal to report the program as its foreground", timeout: Self.serverTimeout) {
-            surface.foregroundProcessGroupID == pid_t(pid)
+            surface.foreground?.pid == pid_t(pid)
         }
     }
 
@@ -66,7 +66,7 @@ final class ServerTerminalReportTests: ServedSurfaceTestCase {
         let ready = await awaitLine(grid) { $0 == "READY" }
         XCTAssertNotNil(ready, "\(screen(grid))")
         await waitUntil("the terminal to report its foreground", timeout: Self.serverTimeout) {
-            surface.foregroundProcessGroupID != nil
+            surface.foreground != nil
         }
         XCTAssertFalse(surface.wantsSecureInput, "echo on read as a password prompt")
 

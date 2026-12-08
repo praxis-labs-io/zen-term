@@ -87,14 +87,14 @@ final class LaunchedProgramShellTests: XCTestCase {
     private func finished(_ event: String) -> Bool { event.hasPrefix("finished") }
 
     private func atShell(_ surface: GhosttySurface) -> Bool {
-        surface.foregroundProcessGroupID.map { ForegroundGroup.isShell($0) } ?? false
+        surface.foreground?.atShell ?? false
     }
 
     private func foregroundProgram(of surface: GhosttySurface, becoming expected: String) -> String? {
         var program: String?
         waitUntil(
             {
-                program = surface.foregroundProcessGroupID.flatMap(ProcessArguments.programName(of:))
+                program = surface.foreground?.argv.first.flatMap(ProcessArguments.programName(from:))
                 return program == expected
             }(), "\(expected) in the foreground", timeout: 15)
         return program
@@ -235,9 +235,11 @@ final class LaunchedProgramShellTests: XCTestCase {
             let (surface, recorder) = try launch("sleep 100", in: shell, exitClosesPane: closes)
             let label = "\(shell), closes \(closes)"
             XCTAssertEqual(foregroundProgram(of: surface, becoming: "sleep"), "sleep", label)
-            let group = try XCTUnwrap(surface.foregroundProcessGroupID)
+            let group = try XCTUnwrap(surface.foreground?.pid)
             guard group != getpgrp() else { return XCTFail("a signal to the test's own group would end the test run") }
-            XCTAssertTrue(ControlResponder.interrupt(group: group))
+            var sent: Bool?
+            surface.interrupt { sent = $0 }
+            XCTAssertEqual(sent, true)
             waitUntil(recorder.events.sorted() == ended, "the interrupted program's events", timeout: 30)
             waitUntil(recorder.events.contains("exited") || atShell(surface), "the shell", timeout: 5)
             XCTAssertEqual(recorder.events.sorted(), ended, label)

@@ -421,7 +421,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         restoreLayout(
-            load: { try await server.loadDocument(named: LayoutDocument.name) },
+            load: { try await server.loadDocument(named: LayoutDocument.name).json },
             terminals: { try await server.relaunchTerminals() },
             removed: { await server.removedTerminals(among: $0) },
             budget: Self.layoutLoadBudget)
@@ -902,7 +902,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         restoreLayout(
             load: {
                 await written?.value
-                return try await server.loadDocument(named: LayoutDocument.name)
+                return try await server.loadDocument(named: LayoutDocument.name).json
             },
             terminals: { try await server.relaunchTerminals() },
             removed: { await server.removedTerminals(among: $0) },
@@ -925,7 +925,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func makeLayoutRecorder(_ server: TerminalServer, storedSchema: Int?) -> LayoutRecorder {
-        LayoutRecorder(
+        let slot = LayoutSyncSlot(
+            readVersion: { [weak server] in
+                guard let server else { throw CancellationError() }
+                return try await server.loadDocument(named: LayoutDocument.name).version
+            },
+            write: { [weak server] json, version in
+                guard let server else { throw CancellationError() }
+                return try await server.saveDocument(named: LayoutDocument.name, json: json, version: version)
+            })
+        return LayoutRecorder(
             storedSchema: storedSchema,
             capture: { [weak self, weak server] in
                 guard let self else { return LayoutDocument(workspaces: []) }
@@ -934,7 +943,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     workspaces: self.windows.flatMap { $0.layout(address: { server?.address(of: $0) }) },
                     core: server?.coreID)
             },
-            save: { [weak server] json in try await server?.saveDocument(named: LayoutDocument.name, json: json) })
+            save: slot.save)
     }
 
     // The teardown empties every window, so the last capture has to come before it.

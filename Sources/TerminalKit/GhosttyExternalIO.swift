@@ -50,6 +50,11 @@ public final class GhosttyExternalIO: @unchecked Sendable {
         DispatchQueue.main.async { ending.surfaceTerminated() }
     }
 
+    func interrupt(_ done: @escaping (Bool) -> Void) {
+        guard let host = lock.withLock({ isEnded ? nil : self.host }) else { return done(false) }
+        host.surfaceInterrupted(done)
+    }
+
     func themed(_ theme: TerminalTheme) {
         let host = lock.withLock { isEnded ? nil : self.host }
         host?.surfaceThemed(theme)

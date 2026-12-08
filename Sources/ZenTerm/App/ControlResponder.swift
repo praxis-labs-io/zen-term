@@ -15,7 +15,6 @@ struct ControlResponder {
     var paneDrafts = PaneDrafts()
     var launchedPaneExits = LaunchedPaneExits()
     var keepAwake: KeepAwake?
-    var interruptGroup: (pid_t) -> Bool = { ControlResponder.interrupt(group: $0) }
 
     func respond(
         to request: ControlRequest, hangup: ControlHangup = ControlHangup(), reply: @escaping (ControlReply) -> Void
@@ -41,7 +40,7 @@ struct ControlResponder {
         case .paneClose: reply(closePane(request))
         case .paneSend: sendToPane(request, hangup: hangup, reply: Self.reportingCappedTimeout(of: request, reply))
         case .paneKeys: reply(pressKeys(request))
-        case .paneInterrupt: reply(interruptPane(request))
+        case .paneInterrupt: interruptPane(request, reply: reply)
         case .paneRead: reply(readPane(request))
         case .paneRun: runInPane(request, hangup: hangup, reply: Self.reportingCappedTimeout(of: request, reply))
         case .paneGet: reply(getPane(request))

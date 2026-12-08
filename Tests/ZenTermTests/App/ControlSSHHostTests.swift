@@ -220,11 +220,12 @@ final class ControlSSHHostTests: WindowTestCase {
     func test_interruptingAHostsPanePressesCtrlCRatherThanSignallingTheLocalSSH() throws {
         let c = makeWindow()
         let login = try connected(c)
-        login.foregroundProcessGroupID = 4242
+        login.foreground = .job("ssh", "box")
 
         _ = try result(send(.paneInterrupt, ControlArgs(pane: .token(token(of: login)))), as: NoPayload.self)
 
         XCTAssertEqual(login.inputs, [.press(try XCTUnwrap(TerminalKey(paneKey: .control("c"))))])
+        XCTAssertEqual(login.interruptCount, 0)
     }
 
     func test_paneReadOfAPaneWaitingForItsHost_failsSayingItHasNotStarted() throws {
@@ -240,7 +241,7 @@ final class ControlSSHHostTests: WindowTestCase {
     func test_getOfAHostPane_leavesOutTheLocalSSHProcess() throws {
         let c = makeWindow()
         let pane = try connected(c)
-        pane.foregroundProcessGroupID = getpid()
+        pane.foreground = .job("ssh", "box")
 
         let got = try result(send(.paneGet, ControlArgs(pane: .token(try token(of: pane)))), as: ListResult.Pane.self)
 
@@ -251,7 +252,7 @@ final class ControlSSHHostTests: WindowTestCase {
     func test_aHostPanesHeader_namesTheHost_notTheLocalSSH() throws {
         let c = makeWindow()
         let pane = try connected(c)
-        pane.foregroundProcessGroupID = getpid()
+        pane.foreground = .job("ssh", "box")
         c.window.contentView?.layoutSubtreeIfNeeded()
         let host = try XCTUnwrap(
             Self.descendants(of: c.window.contentView!).compactMap { $0 as? PanelHostView }

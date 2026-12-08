@@ -1,5 +1,6 @@
 import TerminalKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ServerKit
 
@@ -12,40 +13,59 @@ final class TerminalServerDocumentTests: ServerTestCase {
     }
 
     @MainActor
-    func test_aSavedDocumentLoadsBack() async throws {
+    func test_aSavedDocumentLoadsBackAtTheVersionItsWriteReturned_andEachWriteReachesTheDocumentHandler() async throws {
+        var changes: [DocumentChange] = []
+        var watching = false
+        server.onDocumentChanged = { changes.append($0) }
+        server.onTerminalsAppeared = { watching = true }
         let blank = try await server.loadDocument(named: "layout")
-        XCTAssertNil(blank)
+        XCTAssertEqual(blank, StoredDocument(json: nil, version: 0))
+        await waitUntil("the watch to subscribe", timeout: .seconds(5)) { watching }
         let layout = Data(#"{"schema":1,"workspaces":[]}"#.utf8)
 
-        try await server.saveDocument(named: "layout", json: layout)
-        try await server.saveDocument(named: "layout", json: layout)
+        let first = try await server.saveDocument(named: "layout", json: layout, version: blank.version)
+        let second = try await server.saveDocument(named: "layout", json: layout, version: first)
 
         let read = try await server.loadDocument(named: "layout")
+        XCTAssertEqual(read.version, second)
+        XCTAssertEqual(second, 2)
+        await waitUntil("both doc events", timeout: .seconds(5)) { changes.count == 2 }
         XCTAssertEqual(
-            try JSONSerialization.jsonObject(with: XCTUnwrap(read)) as? NSDictionary,
+            changes, [first, second].map { DocumentChange(name: "layout", machine: nil, version: $0) })
+        XCTAssertEqual(
+            try JSONSerialization.jsonObject(with: XCTUnwrap(read.json)) as? NSDictionary,
             try JSONSerialization.jsonObject(with: layout) as? NSDictionary)
-        let stored = try await connection.document(named: "layout")
-        XCTAssertEqual(stored.version, 2)
     }
 
     @MainActor
-    func test_aWriteOverAnotherWritersVersionIsRefused_thenWrittenAgain() async throws {
-        let ours = Data(#"{"by":"app"}"#.utf8)
-        try await server.saveDocument(named: "layout", json: ours)
-        let first = try await connection.document(named: "layout").version
-        _ = try await connection.setDocument(named: "layout", json: Data(#"{"by":"other"}"#.utf8), version: first)
+    func test_aWriteOverAnotherWritersVersionThrowsConflict_andAMachineTheServerNeverAddedIsRefused() async throws {
+        let first = try await server.saveDocument(named: "layout", json: Data(#"{"by":"app"}"#.utf8), version: 0)
+        let theirs = try await connection.setDocument(
+            named: "layout", json: Data(#"{"by":"other"}"#.utf8), version: first)
 
         do {
-            _ = try await connection.setDocument(named: "layout", json: ours, version: first)
-            XCTFail("the server took a write at a stale version")
-        } catch ServerError.refused(let kind, _, _) {
-            XCTAssertEqual(kind, "conflict")
+            _ = try await server.saveDocument(named: "layout", json: Data(#"{"by":"app"}"#.utf8), version: first)
+            XCTFail("the write over another writer's version went through")
+        } catch let conflict as DocumentConflict {
+            XCTAssertEqual(conflict, DocumentConflict(name: "layout", machine: nil))
         }
-        try await server.saveDocument(named: "layout", json: ours)
 
         let stored = try await connection.document(named: "layout")
-        XCTAssertEqual(stored.version, first + 2)
+        XCTAssertEqual(stored.version, theirs)
         XCTAssertEqual(
-            try JSONSerialization.jsonObject(with: XCTUnwrap(stored.json)) as? NSDictionary, ["by": "app"])
+            try JSONSerialization.jsonObject(with: XCTUnwrap(stored.json)) as? NSDictionary, ["by": "other"])
+        for attempt in [
+            { _ = try await self.server.loadDocument(named: "layout", on: "air") },
+            { _ = try await self.server.saveDocument(named: "layout", json: Data("{}".utf8), version: 0, on: "air") },
+        ] {
+            do {
+                try await attempt()
+                XCTFail("the server read or wrote this machine's document for on: air")
+            } catch ServerError.refused(let kind, _, _) {
+                XCTAssertEqual(kind, "machine_unknown")
+            }
+        }
+        let here = try await connection.document(named: "layout")
+        XCTAssertEqual(here.version, theirs)
     }
 }
