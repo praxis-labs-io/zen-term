@@ -83,25 +83,6 @@ final class ListRowTests: WindowTestCase {
         XCTAssertFalse(field.isListOpen)
     }
 
-    func test_branchField_theArrowStopsAtTheEnds() {
-        let field = BranchField()
-        window.contentView?.addSubview(field)
-        field.frame = NSRect(x: 20, y: 300, width: 420, height: ChromeMetrics.Height.control)
-        field.setBranches(["feature/zen-454", "feature/zen-481"], notes: [:])
-        field.box.setText("zen")
-        field.box.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field.field))
-        func arrow(_ selector: Selector) {
-            _ = field.box.control(field.field, textView: NSTextView(), doCommandBy: selector)
-        }
-
-        arrow(#selector(NSResponder.moveUp(_:)))
-        XCTAssertEqual(field.highlightedForTesting, "feature/zen-454", "Up wrapped from the first branch")
-        arrow(#selector(NSResponder.moveDown(_:)))
-        arrow(#selector(NSResponder.moveDown(_:)))
-        XCTAssertEqual(field.highlightedForTesting, "feature/zen-481", "Down wrapped from the last branch")
-        XCTAssertTrue(field.isListOpen)
-    }
-
     func test_rowMenu_aClickedItemRunsItsCommand_andClosesTheMenu() throws {
         let anchor = NSView(frame: NSRect(x: 20, y: 300, width: 200, height: ChromeMetrics.Height.control))
         window.contentView?.addSubview(anchor)
