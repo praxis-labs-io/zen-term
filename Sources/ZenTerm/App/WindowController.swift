@@ -248,11 +248,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private let verticalSlideFade = EdgeFade(axis: .vertical)
     static let slideFadeDepth = ChromeMetrics.Spacing.s8
 
-    private enum SSHHostFormOrigin { case settings, connectScreen }
-
     private enum ModalKind {
         case repoPicker, commandPalette, agentPicker, workspaceForm, settings, toolFloatForm, reportIssue
-        case renameTab, renameWorkspace, worktreeForm, sshHostForm, updateNotes
+        case renameTab, renameWorkspace, worktreeForm, sshHostForm, machineForm, updateNotes
 
         var selfToggle: KeyInterceptor.ReservedChord? {
             switch self {
@@ -262,7 +260,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             case .settings: return .openSettings
             case .renameWorkspace: return .renameWorkspace
             case .workspaceForm, .toolFloatForm, .reportIssue, .renameTab, .worktreeForm, .sshHostForm,
-                .updateNotes:
+                .machineForm, .updateNotes:
                 return nil
             }
         }
@@ -271,7 +269,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             switch self {
             case .repoPicker, .commandPalette, .agentPicker, .settings, .updateNotes: return false
             case .workspaceForm, .toolFloatForm, .reportIssue, .renameTab, .renameWorkspace, .worktreeForm,
-                .sshHostForm:
+                .sshHostForm, .machineForm:
                 return true
             }
         }
@@ -305,6 +303,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     var revealHostInAnotherWindow: ((SSHHostID) -> Bool)?
 
     var hostSessionInAnyWindow: ((SSHHostID) -> SSHConnection.State?)?
+
+    var listMachines: (() -> [TerminalKit.Machine])?
+
+    var machineActions: (() -> MachineFormOverlay.Actions?)?
 
     var openWorkspacesElsewhere: (() -> [RunningWorkspace])?
 
@@ -2161,9 +2163,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         presentModal(overlay, kind: .reportIssue)
     }
 
-    private func openSettings(
-        landing: SettingsLanding = .top, focusingSSHHost focus: SettingsSSHHostsSection.Focus? = nil
-    ) {
+    func openSettings(landing: SettingsLanding = .top, focusingMachine focus: String? = nil) {
         if modal?.kind == .settings {
             closeModal()
             return
@@ -2176,14 +2176,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         workspacesSection.onReorder = { [weak self] moved, neighbour in
             self?.reorderWorkspaces(moved, with: neighbour) ?? false
         }
-        let sshHostsSection = SettingsSSHHostsSection()
-        sshHostsSection.onAddHost = { [weak self] in
-            self?.openSSHHostForm(.add(taken: Set(GeneralConfig.current.sshHostAliases)), from: .settings)
-        }
-        sshHostsSection.onEditHost = { [weak self] host, address in
-            self?.openSSHHostForm(.edit(host, address: address), from: .settings)
-        }
-        sshHostsSection.initialFocus = focus
+        let machinesSection = SettingsMachinesSection { [weak self] in self?.listMachines?() ?? [] }
+        machinesSection.onEditMachine = { [weak self] machine in self?.openMachineForm(machine) }
+        machinesSection.initialFocus = focus
         let sections: [SettingsSection] = [
             SettingsAppearanceSection(),
             SettingsGeneralSection(),
@@ -2191,7 +2186,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             SettingsKeybindsSection(capturer: keybindCapturer),
             toolsSection,
             workspacesSection,
-            sshHostsSection,
+            machinesSection,
         ].sorted { $0.navTitle.localizedCaseInsensitiveCompare($1.navTitle) == .orderedAscending }
         let overlay = SettingsOverlay(
             sections: sections,
@@ -2376,49 +2371,27 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func editHostFromConnectScreen(_ host: SSHHostID) {
         let address = SSHHostStatusCenter.shared.address(of: host)
-        openSSHHostForm(.edit(GeneralConfig.current.sshHost(host), address: address), from: .connectScreen)
-    }
-
-    private func openSSHHostForm(_ mode: AddSSHHostOverlay.Mode, from origin: SSHHostFormOrigin) {
+        let alias = host.alias
         closeModal()
-        let edited: String? =
-            switch mode {
-            case .add: nil
-            case .edit(let host, _): host.alias
-            }
         let overlay = AddSSHHostOverlay(
-            mode: mode,
-            removal: edited.map { alias in
-                AddSSHHostOverlay.Removal(
-                    session: { [weak self] in self?.removalSession(of: alias) },
-                    perform: { [weak self] in self?.removeSSHHost(alias) })
-            },
-            onSubmit: { [weak self] host in
-                edited == nil ? self?.addSSHHost(host, from: origin) : self?.renameSSHHost(host, from: origin)
-            },
-            onCancel: { [weak self] in self?.leaveSSHHostForm(to: origin, focusing: edited.map { .host($0) }) },
+            mode: .edit(GeneralConfig.current.sshHost(host), address: address),
+            removal: AddSSHHostOverlay.Removal(
+                session: { [weak self] in self?.removalSession(of: alias) },
+                perform: { [weak self] in self?.removeSSHHost(alias) }),
+            onSubmit: { [weak self] host in self?.renameSSHHost(host) },
+            onCancel: { [weak self] in self?.closeModal() },
             onDismiss: { [weak self] in self?.closeModal() })
         presentModal(overlay, kind: .sshHostForm)
     }
 
-    private func addSSHHost(_ host: SSHHostEntry, from origin: SSHHostFormOrigin) -> String? {
-        saveSSHHost(host, from: origin) { try SSHHostsWriter.add(host) }
-    }
-
-    private func renameSSHHost(_ host: SSHHostEntry, from origin: SSHHostFormOrigin) -> String? {
-        saveSSHHost(host, from: origin) { try SSHHostsWriter.rename(host.alias, to: host.name) }
-    }
-
-    private func saveSSHHost(
-        _ host: SSHHostEntry, from origin: SSHHostFormOrigin, _ write: () throws -> Void
-    ) -> String? {
+    private func renameSSHHost(_ host: SSHHostEntry) -> String? {
         do {
-            try write()
+            try SSHHostsWriter.rename(host.alias, to: host.name)
         } catch {
             return "Couldn't save \(host.alias) to ZenTerm's config: \(error.localizedDescription)"
         }
         AppConfig.reload()
-        leaveSSHHostForm(to: origin, focusing: .host(host.alias))
+        closeModal()
         return nil
     }
 
@@ -2428,30 +2401,40 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func removeSSHHost(_ alias: String) -> String? {
-        let aliases = GeneralConfig.current.sshHostAliases
-        let neighbour = aliases.firstIndex(of: alias).flatMap { index in
-            aliases.indices.contains(index + 1) ? aliases[index + 1] : index > 0 ? aliases[index - 1] : nil
-        }
         do {
             try SSHHostsWriter.remove(alias)
         } catch {
             return "Couldn't remove \(alias) from ZenTerm's config: \(error.localizedDescription)"
         }
         AppConfig.reload()
-        reopenSettingsOnSSHHosts(focusing: neighbour.map { .host($0) } ?? .addHost)
+        closeModal()
         return nil
     }
 
-    private func leaveSSHHostForm(to origin: SSHHostFormOrigin, focusing focus: SettingsSSHHostsSection.Focus?) {
-        switch origin {
-        case .settings: reopenSettingsOnSSHHosts(focusing: focus)
-        case .connectScreen: closeModal()
+    private func openMachineForm(_ machine: TerminalKit.Machine) {
+        guard let actions = machineActions?() ?? nil else { return }
+        let machines = listMachines?() ?? []
+        let neighbour = machines.firstIndex { $0.id == machine.id }.flatMap { index in
+            machines.indices.contains(index + 1) ? machines[index + 1] : index > 0 ? machines[index - 1] : nil
         }
+        closeModal()
+        let overlay = MachineFormOverlay(
+            machine: machine, actions: actions,
+            lookUp: { [weak self] id in self?.listMachines?().first { $0.id == id } },
+            onDone: { [weak self] outcome in
+                switch outcome {
+                case .renamed: self?.reopenSettingsOnMachines(focusing: machine.id)
+                case .removed: self?.reopenSettingsOnMachines(focusing: neighbour?.id)
+                }
+            },
+            onCancel: { [weak self] in self?.reopenSettingsOnMachines(focusing: machine.id) },
+            onDismiss: { [weak self] in self?.closeModal() })
+        presentModal(overlay, kind: .machineForm)
     }
 
-    private func reopenSettingsOnSSHHosts(focusing focus: SettingsSSHHostsSection.Focus? = nil) {
+    private func reopenSettingsOnMachines(focusing focus: String?) {
         closeModal()
-        openSettings(landing: .sshHosts, focusingSSHHost: focus)
+        openSettings(landing: .machines, focusingMachine: focus)
     }
 
     private func reopenSettingsOnTools() {
