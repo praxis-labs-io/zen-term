@@ -2,6 +2,7 @@ import AppKit
 import ServerKit
 import ServerTestSupport
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 @testable import ZenTerm
@@ -89,6 +90,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         let delegate = AppDelegate(
             windowFrames: WindowFrameMemory(defaults: defaults), layoutViews: LayoutViewMemory(defaults: defaults))
         delegates.append(delegate)
+        delegate.layoutLoadClock = ManualClock()
         delegate.terminalServer = server
         delegate.openLaunchWindowsForTesting(ownsServerTerminals: ownsServerTerminals)
         return delegate
@@ -172,7 +174,10 @@ final class ServerTerminalWindowTests: WindowTestCase {
         let done = expectation(description: "quit teardown completed")
         delegate.quitTeardownForTesting { done.fulfill() }
         await fulfillment(of: [done], timeout: 10)
-        try await Task.sleep(nanoseconds: UInt64((ShellSessionReaper.quitSweepBudget + 0.5) * 1_000_000_000))
+        let swept = expectation(description: "the session sweeps finished")
+        ShellSessionReaper.shared.reapOrphans()
+        ShellSessionReaper.shared.drain(timeout: 10) { swept.fulfill() }
+        await fulfillment(of: [swept], timeout: 10)
 
         let kept = try await liveTerminals(in: keys)
         XCTAssertEqual(kept.map(\.pid), [pid], "quit ended the terminal")
@@ -230,9 +235,12 @@ final class ServerTerminalWindowTests: WindowTestCase {
         XCTAssertEqual(workspace.key, saved.workspaces.first?.key)
         XCTAssertEqual(workspace.tabs.count, 2)
         guard case .split = workspace.tabs[0].panes else { return XCTFail("the split did not come back") }
-        let view = try XCTUnwrap(restored.layoutView().workspaces.first)
-        XCTAssertEqual(view.activeTab, 1, "the active tab did not come back")
-        XCTAssertEqual(view.tabs.first?.focusedPane, 1, "the split's focused pane did not come back")
+        let view = try XCTUnwrap(restored.layoutView(address: { relaunched.address(of: $0) }).workspaces.first)
+        XCTAssertEqual(view.activeTab, saved.workspaces.first?.tabs[1].key, "the active tab did not come back")
+        guard case .split(_, _, _, .leaf(let focused))? = saved.workspaces.first?.tabs[0].panes else {
+            return XCTFail("the saved split has no second pane")
+        }
+        XCTAssertEqual(view.tabs.first?.focusedPane, focused.terminal, "the split's focused pane did not come back")
         await eventually("the restored panes' terminals") {
             try await liveTerminals(of: restored).count == 3
         }
@@ -462,7 +470,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
             delegate.windowsForTesting.count == 2
                 && delegate.windowsForTesting.allSatisfy { self.recoveredWorkspace(in: $0) == nil }
         }
-        try await Task.sleep(nanoseconds: 500_000_000)
+        for window in delegate.windowsForTesting { await awaitAddresses(window) }
         try await probe.connect()
         let live = try await probe.terminals().filter(\.isLive)
         XCTAssertEqual(live.count, 2, "a shell started in place of the terminal that ended")
@@ -478,7 +486,8 @@ final class ServerTerminalWindowTests: WindowTestCase {
         XCTAssertNotNil(other, "precondition: a second instance holds the flavor's lock")
 
         let theirs = try await startSleeper()
-        try await Task.sleep(nanoseconds: 1_000_000_000)
+        server.onTerminalsAppeared?()
+        await eventually("the placement pass to finish") { !delegate.isPlacingAppearedTerminalsForTesting }
         XCTAssertFalse(server.isShowing(theirs.address), "another instance's terminal opened as a tab here")
         XCTAssertNil(recoveredWorkspace(in: c))
 

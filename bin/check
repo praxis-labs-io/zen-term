@@ -22,6 +22,7 @@ mkdir -p .build 2>/dev/null && touch .build/.metadata_never_index 2>/dev/null ||
 bin/lint
 bin/test-lint
 bin/test-check-warnings
+bin/test-check-test-times
 
 # Harmless linker noise from libghostty-internal.a — filtered out so real output stands out.
 # `-Xlinker -w` doesn't suppress these on the current linker.
@@ -56,11 +57,15 @@ source bin/lib/unfinished-cases.sh
 export SWIFT_TESTING_XCTEST_INTEROP_MODE=complete
 
 echo "▸ swift test"
-if ! swift test --skip-build 2>&1 | filter_noise | tee "$TEST_LOG"; then
+# Parallel Swift Testing durations include time spent behind other tests, which the time limit would count.
+if ! swift test --skip-build --no-parallel 2>&1 | filter_noise | tee "$TEST_LOG"; then
     if ! report_unfinished_cases "$TEST_LOG" "the test process died mid-case"; then
         echo "  A crash leaves a report in ~/Library/Logs/DiagnosticReports. None means it was killed." >&2
     fi
     exit 1
 fi
+
+echo "▸ test times"
+bin/check-test-times "$TEST_LOG"
 
 echo "✓ all checks passed"

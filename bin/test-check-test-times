@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Tests bin/check-test-times against recorded swift test result lines. bin/check and CI run it.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+fixture="$ROOT/.build/test-times-test"
+rm -rf "$fixture"
+mkdir -p "$fixture/bin"
+trap 'rm -rf "$fixture"' EXIT
+cp "$ROOT/bin/check-test-times" "$fixture/bin/"
+cd "$fixture"
+
+cat >test.log <<'LOG'
+Test Case '-[ServerKitTests.Cases test_slow]' passed (12.500 seconds).
+Test Case '-[ServerKitTests.Cases test_quick]' passed (0.040 seconds).
+Test Case '-[ServerKitTests.Cases test_skipsLate]' skipped (12.000 seconds).
+✔ Test slow() passed after 11.000 seconds.
+􁁛  Test "a display name" passed after 11.000 seconds.
+✔ Test parameterized(_:) with 2 test cases passed after 11.000 seconds.
+✘ Test failing() failed after 11.000 seconds with 1 issue.
+✔ Test quick() passed after 0.024 seconds.
+✔ Suite Cases passed after 40.000 seconds.
+✔ Test run with 5 tests in 1 suite passed after 40.000 seconds.
+LOG
+slow=("ServerKitTests.Cases test_slow" "ServerKitTests.Cases test_skipsLate" "slow()" '"a display name"' "parameterized(_:)" "failing()")
+
+fail() {
+    echo "  ✗ $1" >&2
+    sed 's/^/      /' output >&2
+    exit 1
+}
+
+echo "▸ bin/check-test-times"
+: >bin/slow-tests.txt
+! bin/check-test-times test.log >output 2>&1 || fail "slow tests fail"
+diff <(sed -n 's/^ *[0-9.]* s  //p' output | sort) <(printf '%s\n' "${slow[@]}" | sort) || fail "names the slow tests and no other"
+
+printf '%s\n' "# a comment" "${slow[@]}" "quick()" "ServerKitTests.Cases test_gone" >bin/slow-tests.txt
+bin/check-test-times test.log >output 2>&1 || fail "listed tests pass, and so does an entry that ran under the limit or not at all"
+
+: >test.log
+! bin/check-test-times test.log >output 2>&1 || fail "a log with no durations fails"
+echo "  ✓ slow tests fail, listed ones pass, an empty log fails"
