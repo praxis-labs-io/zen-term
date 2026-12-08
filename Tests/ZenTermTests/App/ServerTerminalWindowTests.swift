@@ -276,7 +276,52 @@ final class ServerTerminalWindowTests: WindowTestCase {
         XCTAssertEqual(c.workspaceIDsForTesting, [home])
     }
 
-    private func relaunchWithAScratchCommandRunning() async throws -> (AppDelegate, WindowController, String) {
+    func test_aLabeledTerminalStartedAfterLaunch_opensAsAFloatInItsTab() async throws {
+        let (_, c) = try await launchedWindow()
+        let workspace = try XCTUnwrap(workspaceKeys(c).first)
+        let tab = try XCTUnwrap(c.controllerForTesting(tab: XCTUnwrap(c.tabOrderForTesting.first)))
+        let token = 9_000_000 + Int.random(in: 0..<100_000)
+
+        try await probe.connect()
+        let started = try await probe.run(
+            TerminalRunRequest(
+                argv: ["/bin/sleep", "300"], cwd: root.scratch.path,
+                labels: [
+                    ServerLabel.workspace: workspace, ServerLabel.tab: tab.key.uuidString,
+                    ServerLabel.pane: String(token),
+                ]))
+
+        await waitUntil("the terminal as a float in its tab", timeout: Self.serverTimeout) {
+            tab.paneHandles.contains { $0.location == .float && $0.token == token }
+        }
+        await waitUntil("the float showing the terminal", timeout: Self.serverTimeout) {
+            self.server.isShowing(started.address)
+        }
+        XCTAssertEqual(c.tabOrderForTesting.count, 1, "a terminal that names its tab opened a tab of its own")
+        XCTAssertNil(recoveredWorkspace(in: c))
+    }
+
+    func test_aTerminalThatEndedBeforeItsAdoptionAttached_leavesNoShellBehind() async throws {
+        let delegate = try launch(server)
+        let (_, c) = try await launchedWindow(delegate)
+        let gone = LiveTerminal(address: "t999999", cwd: root.scratch.path, labels: [:])
+
+        delegate.restoreLayoutForTesting(load: { nil }, live: { [gone] }, budget: 5)
+
+        await waitUntil("the listed terminal placed, then its tab closed", timeout: Self.serverTimeout) {
+            delegate.windowsForTesting.count == 2
+                && delegate.windowsForTesting.allSatisfy { self.recoveredWorkspace(in: $0) == nil }
+        }
+        for window in delegate.windowsForTesting { await awaitAddresses(window) }
+        try await probe.connect()
+        let live = try await probe.terminals().filter(\.isLive)
+        XCTAssertEqual(live.count, 2, "a shell started in place of the terminal that ended")
+        XCTAssertNil(recoveredWorkspace(in: c))
+    }
+
+    func test_aCommandRunningInScratchSurvivesARelaunch_showsWhenScratchOpensAgain_andItsTabsCloseWarnsThenEndsIt()
+        async throws
+    {
         let first = try launch(server)
         await waitUntil("the launch window", timeout: Self.serverTimeout) { !first.windowsForTesting.isEmpty }
         let c = try XCTUnwrap(first.windowsForTesting.first)
@@ -307,14 +352,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         await waitUntil("the adopted Scratch", timeout: Self.serverTimeout) {
             restored.dockForTesting.scratchActivityForTesting
         }
-        return (second, restored, address)
-    }
-
-    func test_aCommandRunningInScratchSurvivesARelaunch_takesItsCardsSizeHidden_andShowsWhenScratchOpensAgain()
-        async throws
-    {
-        let (delegate, restored, address) = try await relaunchWithAScratchCommandRunning()
-        let relaunched = try XCTUnwrap(delegate.terminalServer)
+        let relaunched = try XCTUnwrap(second.terminalServer)
         let floats = restored.floatsForTesting
         let hidden = try XCTUnwrap(floats.surfaceID(ToolFloat.scratch.id).flatMap(floats.surface))
         XCTAssertEqual(relaunched.address(of: hidden), address, "the relaunch did not reattach the Scratch terminal")
@@ -342,6 +380,20 @@ final class ServerTerminalWindowTests: WindowTestCase {
         XCTAssertEqual(
             [shown.cellMetrics?.columns, shown.cellMetrics?.rows], hiddenSize,
             "the hidden Scratch held a size other than its card's")
+
+        let kept = try XCTUnwrap(restored.tabOrderForTesting.first)
+        await waitUntil("the adopted Scratch to read busy", timeout: Self.serverTimeout) {
+            restored.floatsForTesting.isBusy(ToolFloat.scratch.id)
+        }
+        restored.newTabForTesting()
+        restored.selectTab(kept)
+        restored.handle(.closeTab)
+        XCTAssertTrue(restored.isConfirmOpen, "closing a tab with a busy adopted Scratch did not warn")
+        try confirmClose(in: restored)
+        XCTAssertEqual(restored.tabOrderForTesting.count, 1, "the window closed, not the tab")
+        await waitUntil("the adopted Scratch terminal to end", timeout: Self.serverTimeout) {
+            try await !self.probe.terminal(address).isLive
+        }
     }
 
     func test_aSecondInstanceOfTheFlavor_startsItsOwnShells_andLeavesTheFirstOnesTerminalsAndLayoutAlone()

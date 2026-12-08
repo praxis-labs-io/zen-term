@@ -8,7 +8,7 @@ import TerminalKit
 import UniformTypeIdentifiers
 
 @MainActor
-final class WindowController: NSObject, KeyTarget {
+final class WindowController: NSObject, KeyTarget, OrphanAdopter {
     let window: HostWindow
 
     private var workspaces: [WorkspaceController] { didSet { onLayoutChanged?() } }

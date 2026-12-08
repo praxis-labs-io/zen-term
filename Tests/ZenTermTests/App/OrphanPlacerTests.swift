@@ -158,6 +158,14 @@ struct OrphanPlacerTests {
         #expect(window.placed.isEmpty, "another instance's terminal was placed here")
 
         session.mayPlace = true
+        session.placer.placeAppeared()
+        session.mayPlace = false
+        await waitUntil("the listing begun before the stop to finish", timeout: Self.serverTimeout) {
+            !session.placer.isPlacing
+        }
+        #expect(window.placed.isEmpty, "a listing that finished after placing stopped placed a terminal")
+
+        session.mayPlace = true
         let later = try await session.sleeper()
         await session.placeAppeared()
 

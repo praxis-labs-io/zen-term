@@ -1,8 +1,7 @@
 import Foundation
 import Testing
 
-/// Gives each test its own `TestServerRoot`, read through `TestServerRoot.current`, and ends it after the test.
-/// A root that does not stop records an issue. On a suite, it applies to each test in it.
+// Gives each test its own TestServerRoot, read as TestServerRoot.current, and ends it after the test.
 public struct TestServerScope: TestTrait, SuiteTrait, TestScoping {
     public var isRecursive: Bool { true }
 
@@ -28,11 +27,9 @@ public struct TestServerScope: TestTrait, SuiteTrait, TestScoping {
 }
 
 extension Trait where Self == TestServerScope {
-    /// Runs each test with its own zen-server session.
     public static var testServer: Self { TestServerScope() }
 }
 
 extension TestServerRoot {
-    /// The root `TestServerScope` made for the running test.
     @TaskLocal public static var current: TestServerRoot?
 }

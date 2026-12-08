@@ -1,7 +1,5 @@
 import Foundation
 
-enum OrphanPlacement { case itsTab, itsWorkspace, activeWorkspace, recoveredWorkspace }
-
 // A window that can take a running terminal no pane shows.
 @MainActor
 protocol OrphanAdopter: AnyObject {
@@ -11,5 +9,3 @@ protocol OrphanAdopter: AnyObject {
     func adopt(_ orphan: LayoutRestore.Orphan, into placement: OrphanPlacement) -> Bool
     func adoptScratch(_ address: String, forTab key: UUID) -> Bool
 }
-
-extension WindowController: OrphanAdopter {}
