@@ -7,6 +7,8 @@ import TerminalKit
 final class OrphanPlacer {
     private let server: () -> TerminalServer?
     private let adopters: () -> [any OrphanAdopter]
+    // Another instance's panes run in this session too, so none of its terminals is placed, adopted or ended then.
+    private let isOnlyInstance: () -> Bool
     private let mayPlaceAppeared: () -> Bool
     private var isListing = false
     private var listsAgain = false
@@ -15,17 +17,20 @@ final class OrphanPlacer {
 
     init(
         server: @escaping () -> TerminalServer?, adopters: @escaping () -> [any OrphanAdopter],
-        mayPlaceAppeared: @escaping () -> Bool
+        isOnlyInstance: @escaping () -> Bool, mayPlaceAppeared: @escaping () -> Bool
     ) {
         self.server = server
         self.adopters = adopters
+        self.isOnlyInstance = isOnlyInstance
         self.mayPlaceAppeared = mayPlaceAppeared
     }
 
     // A pane opened while the load ran late holds its token already, and the listing finds its terminal too.
     func place(_ restore: LayoutRestore) {
-        placeOrphans(restore.orphans)
-        adoptScratch(restore.scratchByTab, endingStray: restore.strayScratch)
+        if isOnlyInstance() {
+            placeOrphans(restore.orphans)
+            adoptScratch(restore.scratchByTab, endingStray: restore.strayScratch)
+        }
         let server = server()
         for address in restore.closedWithTab where server?.isShowing(address) == false {
             Log.info("ending terminal \(address), whose tab closed with its last pane", category: .workspace)
@@ -35,7 +40,7 @@ final class OrphanPlacer {
 
     // The server's events say when to look and its list says what runs, so a missed or repeated event costs nothing.
     func placeAppeared() {
-        guard let server = server(), mayPlaceAppeared() else { return }
+        guard let server = server(), mayPlace() else { return }
         guard !isListing else {
             listsAgain = true
             return
@@ -52,12 +57,14 @@ final class OrphanPlacer {
             }
             guard let self else { return }
             self.isListing = false
-            if self.mayPlaceAppeared() { self.placeOrphans(orphans) }
+            if self.mayPlace() { self.placeOrphans(orphans) }
             guard self.listsAgain else { return }
             self.listsAgain = false
             self.placeAppeared()
         }
     }
+
+    private func mayPlace() -> Bool { isOnlyInstance() && mayPlaceAppeared() }
 
     @concurrent
     private static func orphans(among live: [LiveTerminal], configuredFolders folders: [UUID: URL]) async

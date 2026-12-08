@@ -48,7 +48,7 @@ struct OrphanPlacerTests {
         var adopters: [RecordingAdopter] = []
         var mayPlace = true
         private(set) lazy var placer = OrphanPlacer(
-            server: { [server] in server }, adopters: { [unowned self] in adopters },
+            server: { [server] in server }, adopters: { [unowned self] in adopters }, isOnlyInstance: { true },
             mayPlaceAppeared: { [unowned self] in mayPlace })
 
         init() throws {
@@ -199,5 +199,41 @@ struct OrphanPlacerTests {
         await waitUntil("the scratch terminal no tab takes to end", timeout: Self.serverTimeout) {
             try await !session.isLive(scratch.address)
         }
+    }
+
+    @Test func aRelaunchWhileAnotherInstanceRuns_leavesThatInstancesTerminalsAndScratchAlone() {
+        let server = TerminalServer(executable: URL(fileURLWithPath: "/nonexistent/zenterm-server"), session: nil)
+        let window = RecordingAdopter()
+        window.holdsRecoveredWorkspace = true
+        var isOnlyInstance = false
+        let placer = OrphanPlacer(
+            server: { server }, adopters: { [window] }, isOnlyInstance: { isOnlyInstance }, mayPlaceAppeared: { true })
+        let workspace = UUID().uuidString
+        let theirs = LiveTerminal(address: "theirs", cwd: "/", labels: [:])
+        let theirScratch = LiveTerminal(
+            address: "their-scratch", cwd: "/",
+            labels: [
+                ServerLabel.workspace: workspace, ServerLabel.tab: UUID().uuidString,
+                ServerLabel.tool: ServerLabel.scratchTool,
+            ])
+        let theirStrayScratch = LiveTerminal(
+            address: "their-stray-scratch", cwd: "/",
+            labels: [ServerLabel.workspace: workspace, ServerLabel.tool: ServerLabel.scratchTool])
+        let restore = LayoutRestore(
+            document: LayoutDocument(workspaces: []), live: [theirs, theirScratch, theirStrayScratch], views: [],
+            configs: [])
+
+        placer.place(restore)
+
+        #expect(window.placed.isEmpty, "the relaunch adopted the other instance's terminal")
+        #expect(!server.isWithheld(theirScratch.address), "the relaunch ended the other instance's Scratch")
+        #expect(!server.isWithheld(theirStrayScratch.address), "the relaunch ended the other instance's stray Scratch")
+
+        isOnlyInstance = true
+        placer.place(restore)
+
+        #expect(window.placed.map(\.address) == [theirs.address])
+        #expect(server.isWithheld(theirScratch.address), "the only instance kept a Scratch no tab takes")
+        #expect(server.isWithheld(theirStrayScratch.address), "the only instance kept a stray Scratch")
     }
 }
