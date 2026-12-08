@@ -120,7 +120,7 @@ nonisolated enum MachineCommand {
         }
     }
 
-    // The server's answer is the deadline: it ends the program at the exec's timeout, and a lost connection fails the call.
+    // Callers run on their own dispatch queues, never main or the cooperative pool, which the transport's Task needs.
     private static func wait(for invocation: Invocation, through transport: @escaping RemoteTransport)
         -> Result<Subprocess.Output, Error>
     {
