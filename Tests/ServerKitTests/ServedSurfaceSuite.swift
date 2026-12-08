@@ -8,26 +8,16 @@ import ZenTermTestSupport
 
 // A suite's surfaces in a real window, showing terminals of its test's `.testServer` root and closed with the suite.
 @MainActor
-class ServedSurfaceSuite {
-    static let serverTimeout = TestServerRoot.answerTimeout
+class ServedSurfaceSuite: ServerSuite {
     nonisolated static let prerequisites = ConditionTrait.enabled(
-        if: FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path)
-            && TerminalKitResources.ghosttyResourcesPath != nil,
+        if: serverIsBuilt && TerminalKitResources.ghosttyResourcesPath != nil,
         "build ZenTerm Server with bin/build-zenterm-server and stage the ghostty resources to run the server tests")
 
-    let root: TestServerRoot
-    let connection: ServerConnection
     let tag = UUID().uuidString.prefix(6).lowercased()
     var server: TerminalServer?
     var surfaces: [GhosttySurface] = []
     var attachments: [ServerAttachment] = []
     private(set) var window: NSWindow?
-
-    init() async throws {
-        root = try #require(TestServerRoot.current, "the suite needs the .testServer trait")
-        connection = root.connection()
-        try await connection.connect()
-    }
 
     // The trait's `root.end()` closes the connection and servers, whenever this runs.
     isolated deinit {
@@ -38,18 +28,6 @@ class ServedSurfaceSuite {
             surface.terminate()
         }
         window?.close()
-    }
-
-    func endServer() {
-        connection.close()
-        root.end()
-    }
-
-    func loseProgram(of address: String) async throws {
-        kill(try await root.holderPID(), SIGKILL)
-        await waitUntil("\(address) to lose its program", timeout: Self.serverTimeout) {
-            (try? self.root.terminalsFile().contains("holder_lost")) == true
-        }
     }
 
     func terminalServer() -> TerminalServer {
@@ -87,7 +65,8 @@ class ServedSurfaceSuite {
                 restartsWhenLost: restartsWhenLost),
             labels: ["owner": tag])
         await waitUntil("the surface to start", timeout: Self.serverTimeout) { surface.surfacePtr != nil }
-        return (surface, try #require(surface.grid))
+        let grid = surface.grid
+        return (surface, try #require(grid))
     }
 
     func screen(_ grid: TerminalGrid) -> [String] {
