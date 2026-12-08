@@ -37,6 +37,7 @@ final class TerminalServerReattachTests: ServedSurfaceTestCase {
     }
 
     private var paneWidth: CGFloat?
+    private var paneRows = 0
 
     @MainActor
     private func settledMetrics(_ surface: GhosttySurface) async throws -> TerminalCellMetrics {
@@ -45,7 +46,7 @@ final class TerminalServerReattachTests: ServedSurfaceTestCase {
         return try XCTUnwrap(surface.cellMetrics)
     }
 
-    // A probe surface measures the cell, so every pane starts at `columns` before its shell draws anything.
+    // A probe surface measures the cell, so every pane lays out at `columns`.
     @MainActor
     private func pane() async throws -> GhosttySurface {
         if paneWidth == nil {
@@ -55,6 +56,7 @@ final class TerminalServerReattachTests: ServedSurfaceTestCase {
             probe.view.removeFromSuperview()
             probe.terminate()
             paneWidth = 2 * metrics.gridInset + CGFloat(Self.columns) * metrics.cellWidth + 1
+            paneRows = metrics.rows
         }
         let surface = mountedSurface(delegate: nil)
         surface.view.frame.size.width = try XCTUnwrap(paneWidth)
@@ -67,16 +69,21 @@ final class TerminalServerReattachTests: ServedSurfaceTestCase {
         XCTAssertTrue(sized, "the pane never took \(Self.columns) columns: \(String(describing: surface.cellMetrics))")
     }
 
+    // A shell started at any other size redraws its prompt when the pane's attach resizes it, adding a prompt row.
     @MainActor
     private func started(_ config: TerminalSurfaceConfig) async throws -> (GhosttySurface, String) {
         let server = root.terminalServer()
         self.server = server
         let surface = try await pane()
-        server.start(surface, config, labels: ["owner": tag])
-        let known = await waitFor { server.address(of: surface) != nil }
-        XCTAssertTrue(known, "the surface never learned its terminal's address")
+        let labels = ["owner": tag]
+        var request = try XCTUnwrap(
+            TerminalServer.request(for: config, labels: labels, inherited: ProcessInfo.processInfo.environment))
+        request.columns = Self.columns
+        request.rows = paneRows
+        let terminal = try await connection.run(request)
+        server.reattach(surface, to: terminal.address, config, labels: labels)
         await assertColumns(surface)
-        return (surface, try XCTUnwrap(server.address(of: surface)))
+        return (surface, terminal.address)
     }
 
     // What a quit and relaunch do to a pane: the old app lets go of its terminal, and a new one shows it again.

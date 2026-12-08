@@ -228,6 +228,8 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
 
     var unsentForTesting: Data { lock.withLock { unsent } }
 
+    var attemptsForTesting: Int { lock.withLock { attempt } }
+
     // Input typed for a terminal that turned out gone was never meant for the one started in its place.
     func dropUnsentInput() {
         lock.withLock { unsent = Data() }
