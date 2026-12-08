@@ -6,25 +6,43 @@ nonisolated enum GitRepo {
         let branch: String?
     }
 
-    // An unborn HEAD fails the call after printing the root, so only it asks again; `~` dotfiles never enclose.
+    // A root may hold a newline, so fields read from the end; an unborn HEAD fails, so only it asks again.
     static func facts(at dir: URL, on machine: Machine) -> Facts? {
         let dir = dir.standardizedFileURL
         let asked = ["rev-parse", "--show-toplevel", "--show-cdup", "HEAD", "--abbrev-ref", "HEAD"]
-        guard case .success(let output) = GitCommand.output(asked, in: dir, on: machine) else { return nil }
-        let lines = output.stdout.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        guard let toplevel = lines.first, toplevel.hasPrefix("/") else { return nil }
+        guard case .success(let output) = GitCommand.output(asked, in: dir, on: machine),
+            output.stdout.hasPrefix("/")
+        else { return nil }
+        let located: (toplevel: String, cdup: String)
         let branch: String?
-        if output.status == 0, lines.count == 4 {
-            branch = lines[3] == "HEAD" ? String(lines[2].prefix(7)) : lines[3]
+        if output.status == 0 {
+            var lines = output.stdout.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+            guard lines.count >= 4, let ref = lines.popLast(), let sha = lines.popLast(), let cdup = lines.popLast()
+            else { return nil }
+            located = (lines.joined(separator: "\n"), cdup)
+            branch = ref == "HEAD" ? String(sha.prefix(7)) : ref
         } else {
+            guard
+                case .success(let root) = GitCommand.run(
+                    ["rev-parse", "--show-toplevel", "--show-cdup"], in: dir, on: machine)
+            else { return nil }
+            located = splitCdup(root)
             let unborn = try? GitCommand.run(["symbolic-ref", "--short", "-q", "HEAD"], in: dir, on: machine).get()
             branch = unborn.flatMap { $0.isEmpty ? nil : $0 }
         }
-        let root = root(of: dir, toplevel: toplevel, cdup: lines.count > 1 ? lines[1] : "", on: machine)
+        let root = root(of: dir, toplevel: located.toplevel, cdup: located.cdup, on: machine)
         if root.path != dir.path, root.path == MachineCommand.home(of: machine)?.standardizedFileURL.path {
             return nil
         }
         return Facts(root: root, branch: branch)
+    }
+
+    // Trimmed output drops an empty cdup, and a root never reads as `../` steps.
+    private static func splitCdup(_ output: String) -> (toplevel: String, cdup: String) {
+        guard let cut = output.lastIndex(of: "\n") else { return (output, "") }
+        let last = String(output[output.index(after: cut)...])
+        guard last.allSatisfy({ $0 == "." || $0 == "/" }) else { return (output, "") }
+        return (String(output[..<cut]), last)
     }
 
     // Git prints the resolved root, so `--show-cdup` keeps dir's own spelling unless a symlink inside the repo moved it.

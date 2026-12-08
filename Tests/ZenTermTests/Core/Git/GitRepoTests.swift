@@ -134,6 +134,23 @@ final class GitRepoTests: XCTestCase {
             repo.resolvingSymlinksInPath().path, "git counts the way up from the link's target, not the link")
     }
 
+    func test_facts_keepsANewlineInsideTheRootsName() throws {
+        let repo = try makeRepo("odd\nname")
+        let package = try makeDir("odd\nname/apps")
+        let head = try GitFixture.run(["rev-parse", "HEAD"], in: repo)
+        try GitFixture.run(["checkout", "-q", "--detach"], in: repo)
+
+        XCTAssertEqual(
+            GitRepo.facts(at: package, on: .thisMac), GitRepo.Facts(root: repo, branch: String(head.prefix(7))))
+    }
+
+    func test_facts_readsTheRootOfAnUnbornRepoWithANewlineInItsName() throws {
+        let repo = try GitFixture.makeEmptyRepo(at: root.appendingPathComponent("new\nrepo", isDirectory: true))
+        let package = try makeDir("new\nrepo/apps")
+
+        XCTAssertEqual(GitRepo.facts(at: package, on: .thisMac), GitRepo.Facts(root: repo, branch: "main"))
+    }
+
     func test_facts_nilOutsideARepo() throws {
         let plain = try makeDir("plain")
         XCTAssertNil(GitRepo.facts(at: plain, on: .thisMac))
