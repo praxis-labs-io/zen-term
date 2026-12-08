@@ -47,7 +47,6 @@ enum GhosttyInput {
     }
 
     private static func mark(_ surface: ghostty_surface_t) {
-        guard let userdata = ghostty_surface_userdata(surface) else { return }
-        Unmanaged<GhosttySurface>.fromOpaque(userdata).takeUnretainedValue().tookInput = true
+        GhosttySurfaceHandle.surface(from: ghostty_surface_userdata(surface))?.tookInput = true
     }
 }
