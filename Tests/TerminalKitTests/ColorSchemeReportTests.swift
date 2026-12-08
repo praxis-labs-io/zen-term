@@ -76,9 +76,8 @@ final class ColorSchemeReportTests: XCTestCase {
         let stem = NSTemporaryDirectory() + "zen307-\(UUID().uuidString)"
         let outputs = (0..<(queries + (alsoQueryGrid ? 1 : 0))).map { "\(stem)-reply\($0).txt" }
         let script = "\(stem).sh"
-        let gridSettled = "\(stem)-grid-settled"
         defer {
-            for path in outputs + [script, gridSettled] {
+            for path in outputs + [script] {
                 try? FileManager.default.removeItem(atPath: path)
             }
         }
@@ -99,20 +98,15 @@ final class ColorSchemeReportTests: XCTestCase {
         }
         if alsoQueryGrid {
             lines += [
-                "i=0",
-                "while [ $i -lt 20 ]; do",
-                "  printf '\\033[18t'",
-                "  reply=''",
-                "  while :; do",
-                "    ch=$(dd bs=1 count=1 2>/dev/null)",
-                "    reply=\"${reply}${ch}\"",
-                "    [ \"$ch\" = 't' ] && break",
-                "  done",
-                "  printf '%s' \"$reply\" > '\(outputs[outputs.count - 1])'",
-                "  i=$((i+1))",
-                "  sleep 0.05",
+                "dd bs=1 count=1 2>/dev/null > /dev/null",
+                "printf '\\033[18t'",
+                "reply=''",
+                "while :; do",
+                "  ch=$(dd bs=1 count=1 2>/dev/null)",
+                "  reply=\"${reply}${ch}\"",
+                "  [ \"$ch\" = 't' ] && break",
                 "done",
-                "touch '\(gridSettled)'",
+                "printf '%s' \"$reply\" > '\(outputs[outputs.count - 1])'",
             ]
         }
         try lines.joined(separator: "\n").write(toFile: script, atomically: true, encoding: .utf8)
@@ -130,13 +124,18 @@ final class ColorSchemeReportTests: XCTestCase {
         }
         try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed")
 
+        if alsoQueryGrid {
+            waitUntil(
+                (FileManager.default.contents(atPath: outputs[0])?.count ?? 0) >= 9 && surface.laidOutGridSize != nil,
+                "the scheme reply and the pane's laid-out grid", timeout: 30)
+            surface.submit()
+        }
         var data: [Data] = []
         waitUntil(
             {
                 data = outputs.map { FileManager.default.contents(atPath: $0) ?? Data() }
                 guard data.allSatisfy({ $0.count >= 9 }) else { return false }
                 if alsoQueryGrid, data[data.count - 1].last != UInt8(ascii: "t") { return false }
-                if alsoQueryGrid, !FileManager.default.fileExists(atPath: gridSettled) { return false }
                 return repaintTo == nil || String(decoding: data[data.count - 1], as: UTF8.self) == Self.lightReply
             }(), "the color-scheme replies", timeout: 30)
         return data.map { String(decoding: $0, as: UTF8.self) }
