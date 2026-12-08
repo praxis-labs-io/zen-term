@@ -1,5 +1,4 @@
 [
-{"file":"Tests/ServerKitTests/ServedSurfaceTestCase.swift","text":"            window.makeKeyAndOrderFront(nil)","character":20},
 {"file":"Tests/ServerKitTests/ServerTerminalLinkTests.swift","text":"        window.orderFront(nil)","character":16},
 {"file":"Tests/ServerKitTests/TerminalServerLinkStateTests.swift","text":"        window.orderFront(nil)","character":16},
 {"file":"Tests/TerminalKitTests/ColorSchemeReportTests.swift","text":"        window.orderFront(nil)","character":16},

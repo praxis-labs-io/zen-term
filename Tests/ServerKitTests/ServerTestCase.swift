@@ -6,8 +6,7 @@ import ZenTermTestSupport
 
 // Runs each test against its own zen-server session: own socket, state and config, never the user's server.
 class ServerTestCase: XCTestCase {
-    // A hang guard for a wait on the test's own server, which a loaded CI machine answers slowly.
-    static let serverTimeout: Duration = .seconds(20)
+    static let serverTimeout = TestServerRoot.answerTimeout
 
     var endpoint: ServerEndpoint!
     var connection: ServerConnection!
@@ -35,24 +34,10 @@ class ServerTestCase: XCTestCase {
         await MainActor.run { _ = root?.end() }
     }
 
-    final func setShell(_ shell: String) throws {
-        let folder = root.url.appendingPathComponent("c/zenterm-server")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Data("shell = \(shell)\n".utf8).write(to: folder.appendingPathComponent("config.toml"))
-    }
-
     final func loseProgram(of address: String) async throws {
         kill(try await root.holderPID(), SIGKILL)
         await waitUntil("\(address) to lose its program", timeout: Self.serverTimeout) {
-            (try? self.terminalsFile().contains("holder_lost")) == true
+            (try? self.root.terminalsFile().contains("holder_lost")) == true
         }
-    }
-
-    final func terminalsFile() throws -> String {
-        let sessions = root.url.appendingPathComponent("s/zenterm-server")
-        let session = try XCTUnwrap(try FileManager.default.contentsOfDirectory(atPath: sessions.path).first)
-        return try String(
-            contentsOf: sessions.appendingPathComponent(session).appendingPathComponent("terminals.json"),
-            encoding: .utf8)
     }
 }

@@ -6,7 +6,7 @@ import XCTest
 final class DraftEditTests: XCTestCase {
     private func key(
         _ characters: String, bare: String? = nil, flags: NSEvent.ModifierFlags = [], keyCode: UInt16 = 0,
-        composing: Bool = false
+        composing: Bool = false, stash: Chord? = nil
     ) throws -> DraftEdit {
         DraftEdit(
             try XCTUnwrap(
@@ -14,7 +14,7 @@ final class DraftEditTests: XCTestCase {
                     with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0,
                     context: nil, characters: characters, charactersIgnoringModifiers: bare ?? characters,
                     isARepeat: false, keyCode: keyCode)),
-            composing: composing)
+            composing: composing, stash: stash)
     }
 
     func test_returnSends_andKeypadEnterToo_butAModifiedReturnWritesANewline() throws {
@@ -44,6 +44,15 @@ final class DraftEditTests: XCTestCase {
         XCTAssertEqual(try key("\u{3}", bare: "c", flags: .control, keyCode: 8), .clear)
         XCTAssertEqual(try key("\u{15}", bare: "u", flags: .control, keyCode: 32), .clear)
         XCTAssertEqual(try key("\u{1b}", keyCode: 53), .none)
+    }
+
+    func test_controlSStashesTheDraftOnlyInAnAgentWithAStash() throws {
+        let controlS = Chord(control: true, key: "s")
+        XCTAssertEqual(try key("\u{13}", bare: "s", flags: .control, keyCode: 1, stash: controlS), .stash)
+        XCTAssertEqual(
+            try key("\u{13}", bare: "s", flags: .control, keyCode: 1, composing: true, stash: controlS), .stash)
+        XCTAssertEqual(try key("\u{13}", bare: "s", flags: .control, keyCode: 1), .none)
+        XCTAssertEqual(try key("q", stash: controlS), .add("q"))
     }
 
     func test_upDownAndTabAddUnknownText_sinceTheyRecallOrCompleteIt() throws {

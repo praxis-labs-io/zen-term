@@ -175,17 +175,14 @@ extension ControlResponder {
                 reply(.failure(ControlError(.failed, "The send queued for pane \(token) was dropped: \(reason).")))
             }
             let setsDraftAside = { [self] in
-                guard request.args.enter == true, let text = request.args.text, Self.startsTurn(text),
-                    case .success(let place) = pane(.token(token), for: request)
-                else {
-                    return false
-                }
-                return place.window.draftStash(of: place.pane) != nil
+                guard case .success(let place) = pane(.token(token), for: request) else { return false }
+                return PaneSendRules.setsDraftAside(
+                    request.args, agentHasStash: place.window.draftStash(of: place.pane) != nil)
             }
             paneDrafts.queue(
                 place.pane.surfaceID,
                 PaneDrafts.Message(
-                    isTask: request.args.enter == true && Self.startsTurn(request.args.text ?? ""),
+                    isTask: PaneSendRules.startsTask(request.args),
                     setsDraftAside: setsDraftAside,
                     isBlocked: isBlocked,
                     deliver: { [self] overDraft in
@@ -218,7 +215,7 @@ extension ControlResponder {
         let enter = request.args.enter == true
         paste(text, from: request.caller?.pane, into: place, enter: enter, overDraft: overDraft)
         noteDelivery(from: request.caller?.pane, to: place, submitted: enter && !text.isEmpty)
-        if enter, Self.startsTurn(text) { place.window.noteTaskSubmitted(to: place.pane) }
+        if PaneSendRules.startsTask(request.args) { place.window.noteTaskSubmitted(to: place.pane) }
         return found
     }
 
@@ -285,16 +282,10 @@ extension ControlResponder {
 
     // An agent reads a bare paste as its user typing, so another agent's message says who sent it and how to answer.
     private func envelope(_ text: String, from sender: Int?, into place: PanePlace) -> String {
-        guard let sender, sender != place.pane.token, place.window.runsAgent(place.pane), !Self.isSlashCommand(text)
+        guard let sender, sender != place.pane.token, place.window.runsAgent(place.pane),
+            !PaneSendRules.isSlashCommand(text)
         else { return text }
         return ZenEnvelope.wrap(text, from: sender, named: locate(pane: sender)?.pane.record.name)
-    }
-
-    private static func startsTurn(_ text: String) -> Bool { !text.isEmpty && !isSlashCommand(text) }
-
-    // A wrapped slash command reaches the agent as a message and never runs.
-    private static func isSlashCommand(_ text: String) -> Bool {
-        text.hasPrefix("/") && !text.contains(where: \.isNewline)
     }
 
     func pressKeys(_ request: ControlRequest) -> ControlReply {

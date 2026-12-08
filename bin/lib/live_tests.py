@@ -16,7 +16,8 @@ PROCESS = re.compile(r"\bProcess\s*\(\s*\)")
 LAUNCH = re.compile(r"\.(?:run|launch)\s*\(\s*\)")
 EXECUTABLE = re.compile(r"executableURL\s*=\s*([^\n]*)")
 SERVER_EXECUTABLE = re.compile(r"(?:\w+\.)*(?:endpoint|TestServerRoot)\.executable\b")
-SERVER_ROOT = re.compile(r"\bTestServerRoot\s*\(|\bServerIdentity\.current\s*\(")
+# The .testServer trait makes each test's root, and a test reads it as TestServerRoot.current.
+SERVER_ROOT = re.compile(r"\bTestServerRoot\s*\(|\bTestServerRoot\.current\b|\bServerIdentity\.current\s*\(")
 
 GHOSTTY_SURFACE = re.compile(r"\bGhosttySurface\s*\(")
 FACTORY_SURFACE = re.compile(r"\bTerminalSurfaceFactory\.make\s*\(")

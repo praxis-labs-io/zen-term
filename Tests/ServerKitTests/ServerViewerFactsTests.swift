@@ -1,5 +1,6 @@
 import AppKit
-import XCTest
+import ServerTestSupport
+import Testing
 import ZenTermTestSupport
 
 @testable import ServerKit
@@ -7,9 +8,10 @@ import ZenTermTestSupport
 
 // What a pane tells its server terminal besides keystrokes: theme and cell size, focus, and replies, and what a
 // reattached pane is shown.
-final class ServerViewerFactsTests: ServedSurfaceTestCase {
-    @MainActor
-    func test_aDetachedTerminalAnswersOSC11OSC4AndDSR996FromTheLastThemeSent() async throws {
+@MainActor
+@Suite(.serialized, ServedSurfaceSuite.prerequisites, .testServer)
+final class ServerViewerFactsTests: ServedSurfaceSuite {
+    @Test func aDetachedTerminalAnswersOSC11OSC4AndDSR996FromTheLastThemeSent() async throws {
         let dark = Self.theme(background: TerminalColor(red: 0x10, green: 0x20, blue: 0x30))
         var light = Self.theme(background: TerminalColor(red: 0xf0, green: 0xf0, blue: 0xe0))
         light.ansi[1] = TerminalColor(red: 0xa1, green: 0xb2, blue: 0xc3)
@@ -19,7 +21,7 @@ final class ServerViewerFactsTests: ServedSurfaceTestCase {
                 + "printf '%sn' \"$ANSWERS\" > out.tmp; mv out.tmp out; exec sleep 100",
             theme: dark)
         let ready = await awaitLine(grid) { $0 == "READY" }
-        XCTAssertNotNil(ready, "\(screen(grid))")
+        #expect(ready != nil, "\(screen(grid))")
 
         surface.applyAppearance(theme: light, behavior: .default)
         server?.detachAll()
@@ -32,33 +34,31 @@ final class ServerViewerFactsTests: ServedSurfaceTestCase {
             FileManager.default.fileExists(atPath: out.path)
         }
         let answers = String(decoding: (try? Data(contentsOf: out)) ?? Data(), as: UTF8.self)
-        XCTAssertTrue(answers.contains("\u{1b}]11;rgb:f0f0/f0f0/e0e0"), answers.debugDescription)
-        XCTAssertTrue(answers.contains("\u{1b}]4;1;rgb:a1a1/b2b2/c3c3"), answers.debugDescription)
-        XCTAssertTrue(
-            answers.contains("\u{1b}[?997;2n"), "a light background answers light: \(answers.debugDescription)")
+        #expect(answers.contains("\u{1b}]11;rgb:f0f0/f0f0/e0e0"), Comment(rawValue: answers.debugDescription))
+        #expect(answers.contains("\u{1b}]4;1;rgb:a1a1/b2b2/c3c3"), Comment(rawValue: answers.debugDescription))
+        #expect(answers.contains("\u{1b}[?997;2n"), "a light background answers light: \(answers.debugDescription)")
     }
 
-    @MainActor
-    func test_aFocusChangeReachesAProgramWithFocusReportingOn_once() async throws {
+    @Test func aFocusChangeReachesAProgramWithFocusReportingOn_once() async throws {
         let (surface, grid) = try await served(
             "stty raw -echo min 1 time 0; printf '\\033[?1004hREADY\\r\\n'; IFS= read -r -d I BEFORE; "
                 + "printf 'IN\\r\\n'; IFS= read -r -d O REST; stty sane; "
                 + "printf 'GOT %s\\n' \"$(printf %s \"$REST\" | od -An -tx1 | tr -d ' \\n')\"; exec sleep 100")
         let ready = await awaitLine(grid) { $0 == "READY" }
-        XCTAssertNotNil(ready, "\(screen(grid))")
+        #expect(ready != nil, "\(screen(grid))")
 
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
         surface.focus()
         surface.setFocused(true)
         let focusIn = await awaitLine(grid) { $0 == "IN" }
-        XCTAssertNotNil(focusIn, "focus in never reached the program: \(screen(grid))")
+        #expect(focusIn != nil, "focus in never reached the program: \(screen(grid))")
         surface.setFocused(false)
 
         let got = await awaitLine(grid) { $0.hasPrefix("GOT") }
-        XCTAssertEqual(got, "GOT 1b5b", "focus out alone follows the one focus in: \(screen(grid))")
+        #expect(got == "GOT 1b5b", "focus out alone follows the one focus in: \(screen(grid))")
     }
 
-    func test_aReplyArrivesAsAutomaticInput_soItNeverMakesItsViewerTheOneWhoseSizeCounts() async throws {
+    @Test func aReplyArrivesAsAutomaticInput_soItNeverMakesItsViewerTheOneWhoseSizeCounts() async throws {
         let reply = Data("\u{1b}[?62;22c".utf8)
         let script =
             "stty raw -echo; head -c 1 > /dev/null; printf 'TYPED\\r\\n'; "
@@ -72,22 +72,21 @@ final class ServerViewerFactsTests: ServedSurfaceTestCase {
         typing.write(Data("x".utf8))
         await waitUntil("the program to read the typed key", timeout: Self.serverTimeout) { log.text.contains("TYPED") }
         await waitUntil("the typing viewer's size to apply", timeout: Self.serverTimeout) {
-            await self.columns(of: terminal) == 80
+            await columns(of: terminal) == 80
         }
 
         answering.answer(reply)
         await waitUntil("the program to read the reply", timeout: Self.serverTimeout) { log.text.contains("REPLIED") }
         let afterReply = await columns(of: terminal)
-        XCTAssertEqual(afterReply, 80, "a reply made its viewer active, as typed input does")
+        #expect(afterReply == 80, "a reply made its viewer active, as typed input does")
 
         answering.write(Data("y".utf8))
         await waitUntil("typed input to make its viewer active", timeout: Self.serverTimeout) {
-            await self.columns(of: terminal) == 100
+            await columns(of: terminal) == 100
         }
     }
 
-    @MainActor
-    func test_aReattachedPaneShowsTheAgentsLastState() async throws {
+    @Test func aReattachedPaneShowsTheAgentsLastState() async throws {
         let first = StatusSpy()
         let (surface, _) = try await served(
             "printf '\\033]7501;state=blocked:app=claude-code:kind=permission\\007READY\\n'; exec sleep 100",
@@ -97,7 +96,7 @@ final class ServerViewerFactsTests: ServedSurfaceTestCase {
             first.statuses.last??.state == blocked
         }
         let terminals = try await connection.terminals(labels: ["owner": tag])
-        let terminal = try XCTUnwrap(terminals.first)
+        let terminal = try #require(terminals.first)
         server?.detachAll()
         server = nil
         surface.terminate()
@@ -108,28 +107,27 @@ final class ServerViewerFactsTests: ServedSurfaceTestCase {
         await waitUntil("the reattached pane to see the blocked state", timeout: Self.serverTimeout) {
             second.statuses.last??.state == blocked
         }
-        XCTAssertEqual(second.statuses.last??.app, "claude-code")
+        #expect(second.statuses.last??.app == "claude-code")
     }
 
     private func columns(of terminal: ServerTerminal) async -> Int? {
         try? await connection.terminal(terminal.address).columns
     }
 
-    @MainActor
     private func reattached(to terminal: ServerTerminal, delegate: TerminalSurfaceDelegate) async throws
         -> TerminalGrid
     {
         let surface = mountedSurface(delegate: delegate)
         let link = SurfaceLink()
         let feed = surface.startExternal(TerminalSurfaceConfig(), host: link)
-        try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed")
+        try #require(surface.surfacePtr != nil, "ghostty_surface_new failed")
         let attachment = try await connection.attach(terminal.address, columns: 80, rows: 24, history: 200) {
             event in
             if case .output(let bytes) = event { feed.feed(bytes) }
         }
         link.attachment = attachment
         attachments.append(attachment)
-        return try XCTUnwrap(surface.grid)
+        return try #require(surface.grid)
     }
 
     private static func theme(background: TerminalColor) -> TerminalTheme {
