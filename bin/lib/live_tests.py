@@ -101,6 +101,8 @@ def classify(suite, app):
         code = "\n".join(text for _, _, text in reached)
         if starts_surface(code):
             kinds.add("surface")
+        if not kinds & {"zen-server", "process"} and launches(code):
+            kinds.add(launches(code))
         if "stand-in" in kinds:
             kinds.discard("stand-in")
             if ENDPOINT_LAUNCH.search(code) or (STAND_IN_SERVER.search(code) and SURFACE_START.search(code)):

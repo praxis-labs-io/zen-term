@@ -3,7 +3,8 @@ import re
 from pathlib import Path
 
 SWIFT_TESTING = re.compile(r"@Test\b")
-SWIFT_TESTING_FUNC = re.compile(r"(?:\s*(?:@\w+(?:\([^()]*\))?|[a-z]+))*?\s*(func)\s+(\w+)")
+DECLARATION_WORD = re.compile(r"\s*(@?\w+)")
+FUNC_NAME = re.compile(r"\s+(\w+)")
 
 
 def sources(tests_dir):
@@ -22,11 +23,23 @@ def test_declarations(code):
     """Where each test's `func` is in code, and its name: a `func test…()` or a function marked `@Test`."""
     found = {match.start(): match.group(1) for match in TEST_FUNC.finditer(code)}
     for match in SWIFT_TESTING.finditer(code):
-        after = closing_paren(code, match.end())
-        function = SWIFT_TESTING_FUNC.match(code, after)
-        if function:
-            found[function.start(1)] = function.group(2)
+        found.update(marked_function(code, match.end()))
     return sorted(found.items())
+
+
+def marked_function(code, start):
+    """The `func` the attribute ending at start marks, past its arguments, other attributes and modifiers, as {offset: name}."""
+    position = closing_paren(code, start)
+    while True:
+        word = DECLARATION_WORD.match(code, position)
+        if not word:
+            return {}
+        if word.group(1) == "func":
+            name = FUNC_NAME.match(code, word.end())
+            return {word.start(1): name.group(1)} if name else {}
+        if not (word.group(1).startswith("@") or word.group(1).islower()):
+            return {}
+        position = closing_paren(code, word.end()) if word.group(1).startswith("@") else word.end()
 
 
 def closing_paren(code, start):
@@ -193,7 +206,7 @@ class Suite:
         for match in MEMBER.finditer(code):
             if any(start < match.start() < end for start, end, _ in bodies):
                 continue
-            body = body_after(code, match.end(), pairs)
+            body = body_after(code, match.end() - 1 if code[match.end() - 1] in "(<{" else match.end(), pairs)
             if body is None:
                 continue
             member = next(g for g in match.groups() if g) if any(match.groups()) else "subscript"

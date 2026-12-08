@@ -49,13 +49,14 @@ static void invokeTest(id self, SEL _cmd) {
 }
 
 static void launch(NSTask *self, SEL _cmd) {
-    record(@"process", described(self));
     ((void (*)(id, SEL))originalLaunch)(self, _cmd);
+    record(@"process", described(self));
 }
 
 static BOOL launchAndReturnError(NSTask *self, SEL _cmd, NSError **error) {
-    record(@"process", described(self));
-    return ((BOOL (*)(id, SEL, NSError **))originalLaunchAndReturnError)(self, _cmd, error);
+    BOOL launched = ((BOOL (*)(id, SEL, NSError **))originalLaunchAndReturnError)(self, _cmd, error);
+    if (launched) record(@"process", described(self));
+    return launched;
 }
 
 // libghostty gives a surface's host view its Metal layer in ghostty_surface_new, and nothing else gives it one.

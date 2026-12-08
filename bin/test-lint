@@ -153,6 +153,20 @@ check "a string literal that names what a test starts counts nothing" test "$(gr
 check "the failure says what a live process is for" live_fails_with "it is for the seam itself: test the logic below the process"
 
 cat >Tests/AppTests/NewTests.swift <<'SWIFT'
+final class Fixture {
+    init(name: String) {}
+    init(path: String) { let job = Process(); try? job.run() }
+    var launcher: Int { let job = Process(); try? job.run(); return 1 }
+}
+final class NewTests: XCTestCase {
+    private func made() -> Process { Process() }
+    func test_aHarmlessInit() { _ = Fixture(name: "x") }
+    func test_aProcessAHelperMadeAndTheTestRan() { let job = made(); try? job.run() }
+}
+SWIFT
+check "a process a helper made and the test ran counts, and an unused init or getter does not" live_fails_with "Tests/AppTests/NewTests.swift: 0 to 1"
+
+cat >Tests/AppTests/NewTests.swift <<'SWIFT'
 class ServedTestCase: XCTestCase {
     var root: TestServerRoot!
     override func setUp() { root = try! TestServerRoot() }
