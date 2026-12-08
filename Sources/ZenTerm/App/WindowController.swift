@@ -3217,8 +3217,6 @@ final class WindowController: NSObject, KeyTarget {
         return terminal
     }
 
-    enum OrphanPlacement { case itsTab, itsWorkspace, activeWorkspace, recoveredWorkspace }
-
     func awaitsReattach(to address: String) -> Bool { reattachments.values.contains(address) }
 
     var holdsRecoveredWorkspace: Bool { workspaces.contains(where: \.isRecovered) }
