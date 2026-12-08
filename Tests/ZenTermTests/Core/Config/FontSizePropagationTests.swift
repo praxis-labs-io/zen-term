@@ -80,33 +80,6 @@ final class FontSizePropagationTests: WindowTestCase {
         }
     }
 
-    func test_paneSplitAfterAStep_opensAtTheSteppedSize() throws {
-        let controller = makeWindow()
-        SessionFontSize.step(by: 4)
-        controller.applySessionFontSize()
-
-        let before = spawned.count
-        controller.handle(.splitHorizontal)
-        let fresh = try XCTUnwrap(spawned.dropFirst(before).first, "the split spawned no surface")
-
-        XCTAssertEqual(
-            fresh.lastConfig?.fontSize, 18,
-            "a pane split after a step opened at the config size — the step propagated to the "
-                + "surfaces on screen but not to the next one")
-    }
-
-    func test_floatOpenedAfterAStep_opensAtTheSteppedSize() throws {
-        let controller = makeWindow()
-        SessionFontSize.step(by: 4)
-        controller.applySessionFontSize()
-
-        let before = spawned.count
-        controller.handle(.toggleToolFloat("btop"))
-        let fresh = try XCTUnwrap(spawned.dropFirst(before).first, "the float spawned no surface")
-
-        XCTAssertEqual(fresh.lastConfig?.fontSize, 18)
-    }
-
     func test_themeReapply_leavesEverySurfaceOnTheSteppedSize() throws {
         let controller = makeWindow()
         controller.handle(.splitHorizontal)

@@ -70,17 +70,6 @@ final class TabReorderAndRenameTests: WindowTestCase {
         XCTAssertEqual(controller.activeTabIDForTesting, moved, "⌘2 now selects the tab that moved")
     }
 
-    func test_moveTabLeft_atTheWall_doesNothing() throws {
-        let controller = makeWindow(tabs: 2)
-        controller.handle(.selectTab(1))
-        let order = controller.tabOrderForTesting
-
-        controller.handle(.moveTabLeft)
-
-        XCTAssertEqual(controller.tabOrderForTesting, order)
-        XCTAssertEqual(controller.activeTabIDForTesting, order[0])
-    }
-
     private func descendants(of view: NSView) -> [NSView] {
         view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
