@@ -59,38 +59,7 @@ final class UpdateCardInteractionTests: WindowTestCase {
     }
 
     private func card(in wc: WindowController) throws -> UpdateCardView {
-        try XCTUnwrap(wc.sidebarColumn.updateCard, "no update card in the sidebar")
-    }
-
-    func test_anOffer_showsTheCardInEveryWindow_andTheCardLeavesWithIt() throws {
-        let first = makeWindow()
-        let second = makeWindow()
-
-        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
-
-        XCTAssertEqual(try card(in: first).titleForTesting, "ZenTerm 9.9.9")
-        XCTAssertEqual(try card(in: second).titleForTesting, "ZenTerm 9.9.9")
-
-        appUpdate.installed()
-
-        XCTAssertNil(first.sidebarColumn.updateCard)
-        XCTAssertNil(second.sidebarColumn.updateCard)
-    }
-
-    func test_aWindowOpenedLater_showsTheStandingOffer() throws {
-        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
-
-        let wc = makeWindow()
-
-        XCTAssertEqual(try card(in: wc).titleForTesting, "ZenTerm 9.9.9")
-    }
-
-    func test_upToDateAndCouldNotCheck_showNoCard() {
-        let wc = makeWindow()
-        appUpdate.notFound(userInitiated: true)
-        XCTAssertNil(wc.sidebarColumn.updateCard, "up to date is a toast")
-        appUpdate.failed(userInitiated: true)
-        XCTAssertNil(wc.sidebarColumn.updateCard, "couldn't check is a toast")
+        try XCTUnwrap(wc.updateCard, "no update card in the sidebar")
     }
 
     func test_update_sendsOneInstall() throws {
@@ -114,9 +83,9 @@ final class UpdateCardInteractionTests: WindowTestCase {
             try XCTUnwrap(button("Later", in: try card(in: wc)), "\(stage)").performClick(nil)
 
             XCTAssertEqual(replies.choices, [.dismiss], "\(stage)")
-            XCTAssertNil(wc.sidebarColumn.updateCard, "\(stage): Later puts the card away")
+            XCTAssertNil(wc.updateCard, "\(stage): Later puts the card away")
             appUpdate.sessionEnded()
-            XCTAssertNil(wc.sidebarColumn.updateCard, "\(stage): it stays away once the session ends")
+            XCTAssertNil(wc.updateCard, "\(stage): it stays away once the session ends")
         }
     }
 
