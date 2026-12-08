@@ -4,12 +4,11 @@ import Foundation
 // The open workspaces as zen-server's `zenterm` document holds them, in the shape of the tab list and pane tree.
 nonisolated struct LayoutDocument: Codable, Equatable, Sendable {
     static let name = "zenterm"
-    static let currentSchema = 1
+    static let currentSchema = 2
 
     struct Workspace: Codable, Equatable, Sendable {
         let key: UUID
         let folder: String
-        let host: String?
         let configured: Bool
         let name: String?
         let pinnedName: String?
@@ -24,7 +23,7 @@ nonisolated struct LayoutDocument: Codable, Equatable, Sendable {
     }
 
     struct Tab: Codable, Equatable, Sendable {
-        var key: UUID?
+        var key: UUID
         let name: String?
         var panes: Pane
         var drawers: Drawers
@@ -64,12 +63,14 @@ nonisolated struct LayoutDocument: Codable, Equatable, Sendable {
         var pane: Terminal
     }
 
-    // `pane` is the pane's `$ZEN_PANE` token.
     struct Terminal: Codable, Equatable, Sendable {
         let cwd: String?
         var terminal: String?
+        // The pane's `$ZEN_PANE` token, never stored: a restore takes it from the terminal's `zen.pane` label.
         var pane: Int?
         var record: Record?
+
+        private enum CodingKeys: String, CodingKey { case cwd, terminal, record }
 
         init(cwd: String?, terminal: String? = nil, pane: Int? = nil, record: PaneRecord? = nil) {
             self.cwd = cwd
@@ -110,7 +111,15 @@ nonisolated struct LayoutDocument: Codable, Equatable, Sendable {
 
     enum Unreadable: Error, Equatable {
         case schema(Int?)
+        case newer(Int)
         case damaged(String)
+    }
+
+    enum Read: Equatable {
+        case document(LayoutDocument)
+        // Written by a newer app, so this one never writes over it.
+        case newer(schema: Int)
+        case unreadable
     }
 
     let schema: Int
@@ -138,10 +147,16 @@ nonisolated struct LayoutDocument: Codable, Equatable, Sendable {
         } catch {
             throw Unreadable.damaged(String(describing: error))
         }
-        guard header.schema == currentSchema else { throw Unreadable.schema(header.schema) }
+        let current: Data
+        switch header.schema {
+        case currentSchema?: current = data
+        case 1?: current = try migratingSchemaOne(data)
+        case let schema? where schema > currentSchema: throw Unreadable.newer(schema)
+        default: throw Unreadable.schema(header.schema)
+        }
         let document: LayoutDocument
         do {
-            document = try JSONDecoder().decode(LayoutDocument.self, from: data)
+            document = try JSONDecoder().decode(LayoutDocument.self, from: current)
         } catch {
             throw Unreadable.damaged(String(describing: error))
         }
@@ -149,9 +164,14 @@ nonisolated struct LayoutDocument: Codable, Equatable, Sendable {
         return document
     }
 
-    static func read(_ data: Data) -> LayoutDocument? {
+    static func read(_ data: Data) -> Read {
         do {
-            return try decode(data)
+            return .document(try decode(data))
+        } catch Unreadable.newer(let schema) {
+            Log.warning(
+                "layout document has schema \(schema), newer than this app's \(currentSchema), so it is never written",
+                category: .workspace)
+            return .newer(schema: schema)
         } catch Unreadable.schema(let schema) {
             Log.warning(
                 "layout document has schema \(schema.map(String.init) ?? "none"), and this app reads \(currentSchema)",
@@ -159,7 +179,32 @@ nonisolated struct LayoutDocument: Codable, Equatable, Sendable {
         } catch {
             Log.warning("layout document is damaged: \(error)", category: .workspace)
         }
-        return nil
+        return .unreadable
+    }
+
+    // Schema 1 held SSH host workspaces, which machines replace, and tabs that could lack a key.
+    private static func migratingSchemaOne(_ data: Data) throws -> Data {
+        guard var root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let workspaces = root["workspaces"] as? [[String: Any]]
+        else { throw Unreadable.damaged("schema 1 document has no workspace list") }
+        let local = workspaces.filter { $0["host"] == nil || $0["host"] is NSNull }
+        if local.count < workspaces.count {
+            Log.info(
+                "layout migration drops \(workspaces.count - local.count) SSH host workspaces", category: .workspace)
+        }
+        root["schema"] = currentSchema
+        root["workspaces"] = local.map { workspace in
+            var workspace = workspace
+            workspace["host"] = nil
+            guard let tabs = workspace["tabs"] as? [[String: Any]] else { return workspace }
+            workspace["tabs"] = tabs.map { tab in
+                var tab = tab
+                if tab["key"] == nil || tab["key"] is NSNull { tab["key"] = UUID().uuidString }
+                return tab
+            }
+            return workspace
+        }
+        return try JSONSerialization.data(withJSONObject: root)
     }
 
     private var problem: String? {

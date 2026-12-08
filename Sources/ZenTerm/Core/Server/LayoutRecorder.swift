@@ -16,20 +16,23 @@ final class LayoutRecorder {
     private var unsettledSince: Date?
     private var writing: Task<Void, Never>?
     private var isFinished = false
+    // A newer app wrote the stored document, and writing this app's layout over it would erase that one's.
+    private let holdsNewerSchema: Bool
 
     init(
         delay: TimeInterval = LayoutRecorder.settleDelay, longestWait: TimeInterval = LayoutRecorder.longestWait,
-        capture: @escaping () -> LayoutDocument,
+        storedSchema: Int? = nil, capture: @escaping () -> LayoutDocument,
         save: @escaping (Data) async throws -> Void
     ) {
         self.delay = delay
         self.longestWait = longestWait
         self.capture = capture
         self.save = save
+        holdsNewerSchema = (storedSchema ?? 0) > LayoutDocument.currentSchema
     }
 
     func layoutChanged() {
-        guard !isFinished else { return }
+        guard !isFinished, !holdsNewerSchema else { return }
         let since = unsettledSince ?? Date()
         unsettledSince = since
         guard Date().timeIntervalSince(since) < longestWait else { return }
@@ -43,6 +46,7 @@ final class LayoutRecorder {
 
     @discardableResult
     func record() -> Task<Void, Never>? {
+        guard !holdsNewerSchema else { return nil }
         settling?.cancel()
         settling = nil
         unsettledSince = nil

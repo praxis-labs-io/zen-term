@@ -416,18 +416,16 @@ final class TabController: NSObject {
     func start() { paneCanvas.start() }
 
     func layout(address: (TerminalSurface) -> String?) -> LayoutDocument.Tab {
-        func terminal(_ surface: TerminalSurface?, token: Int?) -> LayoutDocument.Terminal? {
-            surface.map { LayoutDocument.Terminal(cwd: $0.currentDirectory?.path, terminal: address($0), pane: token) }
+        func terminal(_ surface: TerminalSurface?) -> LayoutDocument.Terminal? {
+            surface.map { LayoutDocument.Terminal(cwd: $0.currentDirectory?.path, terminal: address($0)) }
         }
         return LayoutDocument.Tab(
             key: key, name: pinnedTitle, panes: paneCanvas.layout(address: address),
             drawers: LayoutDocument.Drawers(
-                bottom: terminal(bottomDrawerSurface, token: bottomDrawerToken),
-                right: terminal(rightDrawerSurface, token: rightDrawerToken)),
+                bottom: terminal(bottomDrawerSurface), right: terminal(rightDrawerSurface)),
             floats: paneFloats.handles.map {
                 LayoutDocument.Float(
-                    pane: LayoutDocument.Terminal(
-                        cwd: $0.cwd?.path, terminal: address($0.surface), pane: $0.token, record: $0.record))
+                    pane: LayoutDocument.Terminal(cwd: $0.cwd?.path, terminal: address($0.surface), record: $0.record))
             },
             recipe: recipeTab.map { LayoutDocument.Recipe(tab: $0, mainPane: paneCanvas.mainPaneIndex) })
     }
@@ -499,9 +497,10 @@ final class TabController: NSObject {
         relayoutPanels()
     }
 
-    var layoutView: LayoutViewMemory.Tab {
+    func layoutView(address: (TerminalSurface) -> String?) -> LayoutViewMemory.Tab {
         LayoutViewMemory.Tab(
-            focusedPane: paneCanvas.focusedPaneIndex, bottomDrawerOpen: isBottomOpen, rightDrawerOpen: isRightOpen)
+            key: key, focusedPane: paneCanvas.focusedSurface.flatMap(address), bottomDrawerOpen: isBottomOpen,
+            rightDrawerOpen: isRightOpen)
     }
 
     func yieldFocusToFloat() {
