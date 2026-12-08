@@ -26,7 +26,9 @@ final class TerminalServerStartTests: ServedSurfaceTestCase {
         let resized = "printf '\\033]2;zen-resized\\007'"
         let titles = TitleSpy()
         let (surface, _) = try await served(
-            "trap \"\(prompt); \(resized)\" WINCH; \(prompt); while :; do sleep 1 & wait; done", delegate: titles)
+            "trap \"\(prompt); \(resized)\" WINCH; \(prompt); "
+                + "[ \"$(stty size | cut -d' ' -f2)\" != 80 ] && \(resized); while :; do sleep 1 & wait; done",
+            delegate: titles)
         await waitUntil("the program to redraw its prompt at the pane's size", timeout: Self.serverTimeout) {
             titles.titles.contains("zen-resized")
         }
