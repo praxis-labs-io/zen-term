@@ -1438,7 +1438,7 @@ terminals, never the protocol.
   address that arrives after its pane counts as a change. Quit captures before the window teardown, ignores
   later changes, and waits at most a second for that write. `TerminalServer.saveDocument`
   writes at the version its caller names and throws `DocumentConflict` when another writer
-  moved the document past it. The recorder's save keeps the version it last wrote, and on a
+  moved the document past it. `LayoutSyncSlot` keeps the version the recorder last wrote, and on a
   conflict rereads it and writes once more, so the last writer wins. Any field change bumps
   `LayoutDocument.currentSchema`, since apps of several versions write the same document. A
   schema 1 document migrates on read: its SSH host workspaces drop and a tab with no key gets

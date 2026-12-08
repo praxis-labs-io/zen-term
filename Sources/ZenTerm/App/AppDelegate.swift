@@ -45,7 +45,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var flavorInstances: FlavorInstances?
     // Made once the launch has restored the last layout, so its first write never replaces one not yet read.
     private var layoutRecorder: LayoutRecorder?
-    private var layoutVersion: UInt64?
     // The quit write never holds the quit longer than this.
     private static let quitLayoutBudget: TimeInterval = 1
     // Past this the launch opens a fresh window, which a later layout replaces unless it was used.
@@ -925,7 +924,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func makeLayoutRecorder(_ server: TerminalServer, storedSchema: Int?) -> LayoutRecorder {
-        LayoutRecorder(
+        let slot = LayoutSyncSlot(
+            readVersion: { [weak server] in
+                guard let server else { throw CancellationError() }
+                return try await server.loadDocument(named: LayoutDocument.name).version
+            },
+            write: { [weak server] json, version in
+                guard let server else { throw CancellationError() }
+                return try await server.saveDocument(named: LayoutDocument.name, json: json, version: version)
+            })
+        return LayoutRecorder(
             storedSchema: storedSchema,
             capture: { [weak self, weak server] in
                 guard let self else { return LayoutDocument(workspaces: []) }
@@ -934,29 +942,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     workspaces: self.windows.flatMap { $0.layout(address: { server?.address(of: $0) }) },
                     core: server?.coreID)
             },
-            save: { [weak self, weak server] json in
-                guard let self, let server else { return }
-                try await self.saveLayout(json, to: server)
-            })
-    }
-
-    // The last writer wins: a write another writer got ahead of rereads the version and goes again, once.
-    private func saveLayout(_ json: Data, to server: TerminalServer) async throws {
-        for attempt in 1...2 {
-            let version: UInt64
-            if let layoutVersion {
-                version = layoutVersion
-            } else {
-                version = try await server.loadDocument(named: LayoutDocument.name).version
-            }
-            do {
-                layoutVersion = try await server.saveDocument(named: LayoutDocument.name, json: json, version: version)
-                return
-            } catch let conflict as DocumentConflict {
-                layoutVersion = nil
-                if attempt == 2 { throw conflict }
-            }
-        }
+            save: slot.save)
     }
 
     // The teardown empties every window, so the last capture has to come before it.

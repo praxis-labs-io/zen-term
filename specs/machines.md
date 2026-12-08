@@ -196,7 +196,7 @@ The merge works on keys:
 - **A tab both changed** takes this Mac's version whole. That is the change being reapplied.
 - **One side removed what the other changed.** The removal wins, and the change goes with it.
 
-`TerminalServer.saveDocument` takes the version and throws `DocumentConflict` to its caller, because only the chrome knows the schema it would merge. Until the merge ticket lands, the recorder's save rereads the version on a conflict and writes once more, so the last writer still wins. zen's rename writes use the same reread and retry, one field at a time.
+`TerminalServer.saveDocument` takes the version and throws `DocumentConflict` to its caller, because only the chrome knows the schema it would merge. `LayoutSyncSlot` holds the version. Until the merge ticket lands, it rereads the version on a conflict and writes once more, so the last writer still wins. zen's rename writes use the same reread and retry, one field at a time.
 
 ### Applying another writer's change live
 
