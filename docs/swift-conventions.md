@@ -388,7 +388,8 @@ before anything turns the run loop, usually by building the view without mountin
 Swift Testing test runs no `DispatchQueue.main.async` work, so the XCTest `waitUntil` never sees its
 condition hold there. `bin/check` and CI set `SWIFT_TESTING_XCTEST_INTEROP_MODE=complete`, so an XCTest
 assertion in a Swift Testing test fails it. A bare `swift test` leaves the mode off, and that assertion
-records a warning and passes.
+records a warning and passes. An async XCTest test awaits the XCTestCase `waitUntil` that takes a
+description first: it runs the same loop and fails the test with `XCTFail`.
 
 **Fixtures every test target can use live in `ZenTermTestSupport`.** It depends on `TerminalKit` and
 `TestProcessDefaults` only, and has no `@testable import`: `swift build -c release` compiles every non-test target, and a module

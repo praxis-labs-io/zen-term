@@ -1,45 +1,20 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ServerKit
 @testable import TerminalKit
 
 // A surface in a window attached to a zen-server terminal whose shell got ShellIntegrationLaunch's argv and env.
-final class ServerShellIntegrationTests: ServerTestCase {
-    private var window: NSWindow?
+final class ServerShellIntegrationTests: ServedSurfaceTestCase {
     private var folder: URL!
-    private var surfaces: [GhosttySurface] = []
-    private var attachments: [ServerAttachment] = []
 
     override func setUp() async throws {
         try await super.setUp()
-        try XCTSkipIf(TerminalKitResources.ghosttyResourcesPath == nil, "ghostty resources are not staged")
         folder = root.scratch
         try FileManager.default.createDirectory(
             at: folder.appendingPathComponent("sub"), withIntermediateDirectories: true)
         try "PS1='zen%# '\n".write(to: folder.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
-    }
-
-    override func tearDown() async throws {
-        await MainActor.run { detachAll() }
-        await MainActor.run {
-            window?.close()
-            window = nil
-        }
-        try await super.tearDown()
-    }
-
-    @MainActor
-    private func mountWindow() -> NSWindow {
-        if let window { return window }
-        _ = NSApplication.shared
-        let window = NSWindow(
-            contentRect: NSRect(x: 100, y: 100, width: 800, height: 600),
-            styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.makeKeyAndOrderFront(nil)
-        self.window = window
-        return window
     }
 
     private func runZsh(integrated: Bool) async throws -> ServerTerminal {
@@ -58,22 +33,16 @@ final class ServerShellIntegrationTests: ServerTestCase {
     private func attachedSurface(to terminal: ServerTerminal, delegate: TerminalSurfaceDelegate? = nil) async throws
         -> (GhosttySurface, TerminalGrid)
     {
-        let window = mountWindow()
-        let surface = GhosttySurface()
-        surface.delegate = delegate
-        surfaces.append(surface)
-        surface.view.frame = NSRect(x: 0, y: 0, width: 780, height: 560)
-        window.contentView?.addSubview(surface.view)
+        let surface = mountedSurface(delegate: delegate)
         let link = SurfaceLink()
         let feed = surface.startExternal(TerminalSurfaceConfig(), host: link)
         try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed")
         let grid = try XCTUnwrap(surface.grid)
         let host = try XCTUnwrap(surface.view as? GhosttyHostView)
-        let settled = await waitFor {
+        await waitUntil("the grid to take the view's size", timeout: Self.serverTimeout) {
             host.lastPushedFrameForTesting == host.bounds.size
                 && grid.row(grid.viewportTop)?.cells.count == surface.cellMetrics?.columns
         }
-        XCTAssertTrue(settled, "the grid never took the view's size")
         let metrics = try XCTUnwrap(surface.cellMetrics)
         let attachment = try await connection.attach(
             terminal.address, columns: metrics.columns, rows: metrics.rows, history: 200
@@ -104,53 +73,33 @@ final class ServerShellIntegrationTests: ServerTestCase {
     }
 
     @MainActor
-    private func waitFor(_ timeout: TimeInterval = 20, _ done: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if done() { return true }
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
-        return done()
-    }
-
-    @MainActor
-    private func screen(_ grid: TerminalGrid) -> [String] {
-        (0..<grid.rowCount).compactMap { index in
-            grid.row(index).map { row in
-                row.cells.map { $0.text.isEmpty ? " " : $0.text }.joined().trimmingCharacters(in: .whitespaces)
-            }
-        }
-    }
-
-    @MainActor
-    private func awaitLine(_ grid: TerminalGrid, _ match: @escaping (String) -> Bool) async -> String? {
-        var found: String?
-        _ = await waitFor {
-            found = self.screen(grid).last(where: match)
-            return found != nil
-        }
-        return found
-    }
-
-    @MainActor
     private func promptRows(_ grid: TerminalGrid) -> Int {
         (0..<grid.rowCount).filter { grid.row($0)?.prompt == .start }.count
     }
 
     @MainActor
-    private func awaitIdlePrompt(_ surface: GhosttySurface, _ grid: TerminalGrid, count: Int = 1) async -> Bool {
-        await waitFor { self.promptRows(grid) >= count && !surface.isBusy }
+    private func awaitIdlePrompt(
+        _ surface: GhosttySurface, _ grid: TerminalGrid, count: Int = 1, file: StaticString = #filePath,
+        line: UInt = #line
+    ) async {
+        await waitUntil("\(count) idle prompts", timeout: Self.serverTimeout, file: file, line: line) {
+            self.promptRows(grid) >= count && !surface.isBusy
+        }
     }
 
+    // `cat` runs until it reads end of input, so the command ends when the test ends it.
     @MainActor
     private func assertBusyThenIdle(_ surface: GhosttySurface, file: StaticString = #filePath, line: UInt = #line)
         async
     {
-        type("sleep 2\r")
-        let busy = await waitFor(3) { surface.isBusy }
-        XCTAssertTrue(busy, "a running command reads busy", file: file, line: line)
-        let idle = await waitFor(10) { !surface.isBusy }
-        XCTAssertTrue(idle, "back at the prompt reads idle", file: file, line: line)
+        type("cat\r")
+        await waitUntil("a running command to read busy", timeout: Self.serverTimeout, file: file, line: line) {
+            surface.isBusy
+        }
+        type("\u{4}")
+        await waitUntil("the prompt to read idle", timeout: Self.serverTimeout, file: file, line: line) {
+            !surface.isBusy
+        }
     }
 
     @MainActor
@@ -158,48 +107,48 @@ final class ServerShellIntegrationTests: ServerTestCase {
         let terminal = try await runZsh(integrated: true)
         let spy = SurfaceSpy()
         let (surface, grid) = try await attachedSurface(to: terminal, delegate: spy)
-        let prompted = await awaitIdlePrompt(surface, grid)
-        XCTAssertTrue(prompted, "no OSC 133 prompt: \(screen(grid).filter { !$0.isEmpty })")
-        let started = await waitFor(5) { spy.cwds.last?.lastPathComponent == self.folder.lastPathComponent }
-        XCTAssertTrue(started, "the starting folder: \(spy.cwds)")
+        await awaitIdlePrompt(surface, grid)
+        await waitUntil("the starting folder", timeout: Self.serverTimeout) {
+            spy.cwds.last?.lastPathComponent == self.folder.lastPathComponent
+        }
 
         type("cd sub\r")
-        let moved = await waitFor(5) { spy.cwds.last?.lastPathComponent == "sub" }
-        XCTAssertTrue(moved, "the folder after cd: \(spy.cwds)")
+        await waitUntil("the folder after cd", timeout: Self.serverTimeout) {
+            spy.cwds.last?.lastPathComponent == "sub"
+        }
 
         await assertBusyThenIdle(surface)
-        XCTAssertTrue(spy.titles.contains { $0.contains("sleep 2") }, "the running command's title: \(spy.titles)")
+        XCTAssertTrue(spy.titles.contains { $0.contains("cat") }, "the running command's title: \(spy.titles)")
         XCTAssertGreaterThanOrEqual(promptRows(grid), 3)
 
         type("false\r")
-        let failed = await waitFor(5) { spy.finished.last?.exitCode == 1 }
-        XCTAssertTrue(failed, "the exit code: \(spy.finished)")
+        await waitUntil("the exit code", timeout: Self.serverTimeout) { spy.finished.last?.exitCode == 1 }
     }
 
     @MainActor
     func test_zshKeepsPromptsFolderTitleAndBusyAfterAReattach() async throws {
         let terminal = try await runZsh(integrated: true)
         let (first, firstGrid) = try await attachedSurface(to: terminal)
-        let prompted = await awaitIdlePrompt(first, firstGrid)
-        XCTAssertTrue(prompted)
+        await awaitIdlePrompt(first, firstGrid)
         type("cd sub\r")
-        let echoed = await awaitIdlePrompt(first, firstGrid, count: 2)
-        XCTAssertTrue(echoed)
+        await awaitIdlePrompt(first, firstGrid, count: 2)
         let livePrompts = promptRows(firstGrid)
         detachAll()
 
         let spy = SurfaceSpy()
         let (surface, grid) = try await attachedSurface(to: terminal, delegate: spy)
-        let restored = await waitFor(10) { self.promptRows(grid) == livePrompts && spy.cwds.last != nil }
-        XCTAssertTrue(restored, "prompt rows \(promptRows(grid)) of \(livePrompts), folders \(spy.cwds)")
+        await waitUntil("\(livePrompts) prompt rows and a folder", timeout: Self.serverTimeout) {
+            self.promptRows(grid) == livePrompts && spy.cwds.last != nil
+        }
         XCTAssertEqual(spy.cwds.last?.lastPathComponent, "sub", "the folder survives the reattach")
         XCTAssertFalse(spy.titles.isEmpty, "the title survives the reattach")
         XCTAssertFalse(surface.isBusy, "an idle shell reads idle right after a reattach")
 
         await assertBusyThenIdle(surface)
         type("false\r")
-        let failed = await waitFor(5) { spy.finished.last?.exitCode == 1 }
-        XCTAssertTrue(failed, "the exit code after a reattach: \(spy.finished)")
+        await waitUntil("the exit code after a reattach", timeout: Self.serverTimeout) {
+            spy.finished.last?.exitCode == 1
+        }
     }
 
     @MainActor
@@ -208,7 +157,11 @@ final class ServerShellIntegrationTests: ServerTestCase {
         let (surface, grid) = try await attachedSurface(to: terminal)
         let line = await awaitLine(grid) { $0.hasPrefix("zen%") }
         XCTAssertNotNil(line, "the shell never prompted: \(screen(grid).filter { !$0.isEmpty })")
-        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        type("echo zen-$((6 * 7))\r")
+        await waitUntil("the command's output and the next prompt", timeout: Self.serverTimeout) {
+            let lines = self.screen(grid)
+            return lines.contains("zen-42") && lines.last { !$0.isEmpty }?.hasPrefix("zen%") == true
+        }
 
         XCTAssertEqual(promptRows(grid), 0)
         XCTAssertTrue(surface.isBusy, "a shell with no prompt marks reads busy")

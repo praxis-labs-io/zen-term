@@ -1,5 +1,3 @@
 # Tests that ran at or near the limit in bin/check-test-times before it existed. Nothing adds a line: make the test faster.
 # Delete a line once its test stays well under the limit. One test per line, named as swift test prints it.
-ServerKitTests.ServerTerminalBudgetTests test_serverMemoryPerTerminal_idleAndWithAFullScrollback
-ServerKitTests.ServerTerminalBudgetTests test_attachTimeAndReplaySize_withAFullScrollback
 ServerKitTests.TerminalServerLinkStateTests test_aRestoredPaneWhoseServerIsDown_reconnectsThenWaits_andNeverEnds

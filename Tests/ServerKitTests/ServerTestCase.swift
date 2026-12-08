@@ -1,10 +1,14 @@
 import ServerTestSupport
 import XCTest
+import ZenTermTestSupport
 
 @testable import ServerKit
 
 // Runs each test against its own zen-server session: own socket, state and config, never the user's server.
 class ServerTestCase: XCTestCase {
+    // A hang guard for a wait on the test's own server, which a loaded CI machine answers slowly.
+    static let serverTimeout: Duration = .seconds(20)
+
     var endpoint: ServerEndpoint!
     var connection: ServerConnection!
     var root: TestServerRoot!
@@ -39,7 +43,7 @@ class ServerTestCase: XCTestCase {
 
     final func loseProgram(of address: String) async throws {
         kill(try await root.holderPID(), SIGKILL)
-        await eventually("\(address) to lose its program") {
+        await waitUntil("\(address) to lose its program", timeout: Self.serverTimeout) {
             (try? self.terminalsFile().contains("holder_lost")) == true
         }
     }
@@ -50,19 +54,5 @@ class ServerTestCase: XCTestCase {
         return try String(
             contentsOf: sessions.appendingPathComponent(session).appendingPathComponent("terminals.json"),
             encoding: .utf8)
-    }
-
-    func eventually(
-        _ what: String, timeout: TimeInterval = 15, file: StaticString = #filePath, line: UInt = #line,
-        _ condition: () -> Bool
-    ) async {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition() {
-            guard Date() < deadline else {
-                XCTFail("timed out waiting for \(what)", file: file, line: line)
-                return
-            }
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
     }
 }

@@ -11,8 +11,9 @@ final class LayoutRecorder {
     private let save: (Data) async throws -> Void
     private let delay: TimeInterval
     private let longestWait: TimeInterval
+    private let clock: MainClock
     private var written: LayoutDocument?
-    private var settling: Task<Void, Never>?
+    private var cancelSettling: MainClock.Cancel?
     private var unsettledSince: Date?
     private var writing: Task<Void, Never>?
     private var isFinished = false
@@ -21,11 +22,12 @@ final class LayoutRecorder {
 
     init(
         delay: TimeInterval = LayoutRecorder.settleDelay, longestWait: TimeInterval = LayoutRecorder.longestWait,
-        storedSchema: Int? = nil, capture: @escaping () -> LayoutDocument,
+        clock: MainClock = TimerClock(), storedSchema: Int? = nil, capture: @escaping () -> LayoutDocument,
         save: @escaping (Data) async throws -> Void
     ) {
         self.delay = delay
         self.longestWait = longestWait
+        self.clock = clock
         self.capture = capture
         self.save = save
         holdsNewerSchema = (storedSchema ?? 0) > LayoutDocument.currentSchema
@@ -33,22 +35,18 @@ final class LayoutRecorder {
 
     func layoutChanged() {
         guard !isFinished, !holdsNewerSchema else { return }
-        let since = unsettledSince ?? Date()
+        let since = unsettledSince ?? clock.now
         unsettledSince = since
-        guard Date().timeIntervalSince(since) < longestWait else { return }
-        settling?.cancel()
-        settling = Task { [weak self, delay] in
-            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            guard !Task.isCancelled else { return }
-            self?.record()
-        }
+        guard clock.now.timeIntervalSince(since) < longestWait else { return }
+        cancelSettling?()
+        cancelSettling = clock.schedule(after: delay) { [weak self] in self?.record() }
     }
 
     @discardableResult
     func record() -> Task<Void, Never>? {
         guard !holdsNewerSchema else { return nil }
-        settling?.cancel()
-        settling = nil
+        cancelSettling?()
+        cancelSettling = nil
         unsettledSince = nil
         let document = capture()
         guard document != written else { return writing }
@@ -88,6 +86,6 @@ final class LayoutRecorder {
             await write?.value
             answer()
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { MainActor.assumeIsolated { answer() } }
+        _ = clock.schedule(after: timeout, answer)
     }
 }
