@@ -141,11 +141,12 @@ final class SettingsWorkspacesSectionTests: WindowTestCase {
     }
 
     func test_gitRepoWorkspace_showsGitBadge_plainDoesNot() throws {
-        useRealGit()
         let repo = tempRoot.appendingPathComponent("repo", isDirectory: true)
         let plain = tempRoot.appendingPathComponent("plain", isDirectory: true)
-        try GitFixture.makeRepo(at: repo)
-        try FileManager.default.createDirectory(at: plain, withIntermediateDirectories: true)
+        git.repo(at: repo)
+        for folder in [repo, plain] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
         try seed("[Repo]\npath = \(repo.path)\n\n[Plain]\npath = \(plain.path)\n")
         let detail = mount(SettingsWorkspacesSection())
 

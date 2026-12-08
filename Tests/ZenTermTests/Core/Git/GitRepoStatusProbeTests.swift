@@ -40,6 +40,8 @@ final class GitRepoStatusProbeTests: XCTestCase {
 
     private var head: URL { repo.appendingPathComponent(".git/HEAD") }
 
+    private var gitCalls: [[String]] { runner.ran.map(\.argv).filter { $0.first == "git" } }
+
     private var revParses: Int { runner.ran.filter { $0.argv == facts }.count }
 
     private func stampHead(at seconds: TimeInterval) throws {
@@ -91,5 +93,58 @@ final class GitRepoStatusProbeTests: XCTestCase {
         clock.advance(by: 1)
         refresh(app, on: air)
         XCTAssertEqual(runner.ran.filter { $0.argv == facts }.map(\.folder), [app, web, app])
+    }
+
+    func test_aBranchProbeCancelledDuringItsGit_landsNothing() {
+        let held = runner.hold(facts)
+        var landed = false
+        let token = GitRepoStatus.refresh([repo], on: .thisMac) { landed = true }
+        waitUntil(held.isWaiting, "the branch probe to reach git")
+
+        token.cancel()
+        held.release()
+        waitUntil(token.isSettledForTesting, "the branch probe to end")
+        drainMainQueue()
+
+        XCTAssertFalse(landed)
+        XCTAssertNil(GitRepoStatus.known(repo, on: .thisMac))
+    }
+
+    func test_aChurnProbeCancelledDuringItsFirstGit_runsNoStatus() {
+        runner.reply(facts, "\(repo.path)/.git\n\n\(repo.path)\n\(sha)\nmain")
+        let held = runner.hold(facts)
+        let token = GitRepoStatus.refreshChurn([repo], on: .thisMac) {}
+        waitUntil(held.isWaiting, "the churn probe to reach git")
+
+        token.cancel()
+        held.release()
+        waitUntil(token.isSettledForTesting, "the churn probe to end")
+
+        XCTAssertEqual(gitCalls, [facts])
+    }
+
+    func test_aWorktreeProbeCancelledDuringItsFirstGit_runsNoListing() {
+        let commonDir = ["git", "rev-parse", "--git-common-dir"]
+        let held = runner.hold(commonDir)
+        let token = GitRepoStatus.refreshWorktrees([repo], on: .thisMac) { _, _ in }
+        waitUntil(held.isWaiting, "the worktree probe to reach git")
+
+        token.cancel()
+        held.release()
+        waitUntil(token.isSettledForTesting, "the worktree probe to end")
+
+        XCTAssertEqual(gitCalls, [commonDir])
+    }
+
+    func test_aFinishedProbe_freesItsToken() {
+        runner.reply(facts, "\(repo.path)/.git\n\n\(repo.path)\n\(sha)\nmain")
+        weak var token: GitRepoStatus.RefreshToken?
+        var landed = false
+        autoreleasepool {
+            token = GitRepoStatus.refresh([repo], on: .thisMac) { landed = true }
+        }
+        waitUntil(landed, "the branch probe to land")
+
+        waitUntil(token == nil, "the token to go once its probe is done")
     }
 }

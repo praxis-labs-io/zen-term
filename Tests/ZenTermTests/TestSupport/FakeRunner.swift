@@ -17,6 +17,29 @@ nonisolated final class FakeRunner: Sendable {
         ]
         var ran: [Ran] = []
         var repos: [String: String] = [:]
+        var holds: [[String]: Hold] = [:]
+        var folderReplies: [FolderReply: Result<Subprocess.Output, Error>] = [:]
+    }
+
+    private struct FolderReply: Hashable {
+        let argv: [String]
+        let folder: String
+    }
+
+    // Keeps the next call to an argv in flight until the test releases it.
+    final class Hold: Sendable {
+        private let arrived = OSAllocatedUnfairLock(initialState: false)
+        private let gate = DispatchSemaphore(value: 0)
+
+        var isWaiting: Bool { arrived.withLock { $0 } }
+
+        func release() { gate.signal() }
+
+        // A hang guard, not a budget: a test that fails before its release frees the probe's queue slot.
+        fileprivate func wait() {
+            arrived.withLock { $0 = true }
+            _ = gate.wait(timeout: .now() + 30)
+        }
     }
 
     static let factsArgv = [
@@ -39,6 +62,13 @@ nonisolated final class FakeRunner: Sendable {
         state.withLock { $0.replies[argv] = .success(Subprocess.Output(status: status, stdout: stdout, stderr: "")) }
     }
 
+    func reply(_ argv: [String], _ stdout: String = "", in folder: URL) {
+        state.withLock {
+            $0.folderReplies[FolderReply(argv: argv, folder: folder.standardizedFileURL.path)] = .success(
+                Subprocess.Output(status: 0, stdout: stdout, stderr: ""))
+        }
+    }
+
     func repo(at root: URL, branch: String = "main") {
         state.withLock { $0.repos[root.standardizedFileURL.path] = branch }
     }
@@ -47,16 +77,27 @@ nonisolated final class FakeRunner: Sendable {
         state.withLock { $0.repos[root.standardizedFileURL.path] = nil }
     }
 
+    func hold(_ argv: [String]) -> Hold {
+        let hold = Hold()
+        state.withLock { $0.holds[argv] = hold }
+        return hold
+    }
+
     func fail(_ argv: [String]) {
         state.withLock { $0.replies[argv] = .failure(MachineCommand.NoServer(machine: "air")) }
     }
 
     func answer(_ invocation: MachineCommand.Invocation) -> Result<Subprocess.Output, Error> {
-        state.withLock {
-            $0.ran.append(Ran(machine: invocation.machine, argv: invocation.argv, folder: invocation.folder))
-            return $0.replies[invocation.argv] ?? Self.git(invocation, repos: $0.repos)
+        let (answer, hold) = state.withLock { state -> (Result<Subprocess.Output, Error>, Hold?) in
+            state.ran.append(Ran(machine: invocation.machine, argv: invocation.argv, folder: invocation.folder))
+            let asked = FolderReply(argv: invocation.argv, folder: invocation.folder?.standardizedFileURL.path ?? "")
+            let answer =
+                state.folderReplies[asked] ?? state.replies[invocation.argv] ?? Self.git(invocation, repos: state.repos)
                 ?? .success(Subprocess.Output(status: 128, stdout: "", stderr: "fatal: not a git repository"))
+            return (answer, state.holds.removeValue(forKey: invocation.argv))
         }
+        hold?.wait()
+        return answer
     }
 
     private static func git(_ invocation: MachineCommand.Invocation, repos: [String: String])

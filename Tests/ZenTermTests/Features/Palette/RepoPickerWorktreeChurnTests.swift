@@ -22,11 +22,18 @@ final class RepoPickerWorktreeChurnTests: WindowTestCase {
     }
 
     func test_aWorktreeRow_showsItsOwnCounts_notItsParents() throws {
-        useRealGit()
-        let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("work", isDirectory: true))
+        let repo = root.appendingPathComponent("work", isDirectory: true)
         let linked = root.appendingPathComponent("linked", isDirectory: true)
-        try GitFixture.run(["worktree", "add", "-b", "side", linked.path], in: repo)
-        try GitFixture.write("loose\n", to: linked.appendingPathComponent("untracked.txt"))
+        git.repo(at: repo)
+        git.repo(at: linked, branch: "side")
+        git.reply(["git", "rev-parse", "--git-common-dir"], "\(repo.path)/.git", in: repo)
+        git.reply(
+            ["git", "worktree", "list", "--porcelain", "-z"],
+            "worktree \(repo.path)\0HEAD \(sha)\0branch refs/heads/main\0\0"
+                + "worktree \(linked.path)\0HEAD \(sha)\0branch refs/heads/side\0\0", in: repo)
+        let status = ["git", "--no-optional-locks", "status", "--porcelain=v2", "--branch"]
+        git.reply(status, "", in: repo)
+        git.reply(status, "? untracked.txt", in: linked)
 
         let overlay = RepoPickerOverlay(
             entries: [
@@ -39,14 +46,16 @@ final class RepoPickerWorktreeChurnTests: WindowTestCase {
 
         waitUntil(
             worktreeRow(in: overlay).map { counts(on: $0) == "?1" } ?? false,
-            "the worktree row to show its untracked file", timeout: 10)
+            "the worktree row to show its untracked file")
         let parent = try XCTUnwrap(
             overlay.rowViews.compactMap { $0 as? WorkspacePickerRowView }
                 .first { $0.worktree == nil })
         waitUntil(
-            GitRepoStatus.churn(repo, on: .thisMac) != nil, "the parent's counts to land", timeout: 10)
+            GitRepoStatus.churn(repo, on: .thisMac) != nil, "the parent's counts to land")
         XCTAssertEqual(counts(on: parent), "", "the untracked file is the worktree's, not the parent's")
     }
+
+    private let sha = "9fceb02d0ae598e95dc970b74767f19372d61af8"
 
     private func worktreeRow(in overlay: RepoPickerOverlay) -> WorkspacePickerRowView? {
         overlay.rowViews.compactMap { $0 as? WorkspacePickerRowView }

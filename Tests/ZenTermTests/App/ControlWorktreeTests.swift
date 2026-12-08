@@ -226,7 +226,11 @@ final class ControlWorktreeTests: WindowTestCase {
 
         XCTAssertEqual(failure.code, .failed)
         XCTAssertEqual(failure.message, "feat..x is not a branch name git will take.")
-        XCTAssertEqual(try GitFixture.branches(in: repo), ["main"])
+        XCTAssertFalse(
+            git.ran.contains {
+                $0.argv.starts(with: ["git", "worktree", "add"]) || $0.argv.starts(with: ["git", "branch"])
+            },
+            "\(git.ran)")
         XCTAssertEqual(names(in: c), before)
     }
 

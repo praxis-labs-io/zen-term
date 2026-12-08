@@ -46,6 +46,10 @@ final class CarryPicker: NSView, ThemeReapplying {
     private var isLoading = false
     private var deferredWork: (() -> Void)?
     var settle: TimeInterval = 0.35
+    var scheduleProbe: (TimeInterval, DispatchWorkItem) -> Void = {
+        DispatchQueue.main.asyncAfter(deadline: .now() + $0, execute: $1)
+    }
+    static let probeQueue = DispatchQueue(label: "CarryPicker.probe", qos: .userInitiated, attributes: .concurrent)
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -117,7 +121,8 @@ final class CarryPicker: NSView, ThemeReapplying {
         let probe = probe
         let chosen = Set(carried)
         let work = DispatchWorkItem { [weak self] in
-            DispatchQueue.global(qos: .userInitiated).async {
+            guard self?.generation == token else { return }
+            Self.probeQueue.async {
                 let ignored = probe(folder, chosen)
                 DispatchQueue.main.async {
                     guard let self, token == self.generation else { return }
@@ -126,7 +131,7 @@ final class CarryPicker: NSView, ThemeReapplying {
             }
         }
         pending = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + settle, execute: work)
+        scheduleProbe(settle, work)
     }
 
     /// Swapping `catalog` under an open list would make a click carry whatever now sits at that row.

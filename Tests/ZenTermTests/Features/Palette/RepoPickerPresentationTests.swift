@@ -152,6 +152,24 @@ final class RepoPickerPresentationTests: WindowTestCase {
         (c.window.firstResponder as? NSView)?.keyDown(with: esc)
     }
 
+    func test_closingTheWindow_stopsThePickersGitBeforeItsNextCall() throws {
+        try seedWorkspaces("[Alpha]\npath = \(alpha.path)\n")
+        git.repo(at: alpha)
+        let held = git.hold(["git", "rev-parse", "--git-common-dir"])
+        let c = makeWindow()
+        let picker = try openPicker(in: c)
+        waitUntil(held.isWaiting, "the picker's worktree probe to reach git")
+
+        c.window.isReleasedWhenClosed = false
+        c.window.close()
+        held.release()
+        waitUntil(!picker.isProbingForTesting, "the picker's probes to end")
+
+        XCTAssertFalse(
+            git.ran.contains { $0.argv.starts(with: ["git", "worktree", "list"]) },
+            "the probe went on to list worktrees")
+    }
+
     func test_removeWorktree_overAWorktreeRow_confirms() throws {
         try seedWorkspaces(twoWorkspaces)
         let c = makeWindow()
