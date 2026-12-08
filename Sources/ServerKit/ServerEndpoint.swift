@@ -52,10 +52,15 @@ public struct ServerEndpoint: Sendable, Equatable {
     /// Throws `commandFailed` when `hc --version` cannot run or prints no version.
     public func bundledVersion() throws -> String {
         let printed = String(decoding: try run(["--version"], within: Self.queryTimeout), as: UTF8.self)
-        guard let version = printed.split(whereSeparator: \.isWhitespace).last else {
+        guard let version = Self.version(inVersionLine: printed) else {
             throw ServerError.commandFailed(command: "--version", detail: "it printed no version")
         }
-        return String(version)
+        return version
+    }
+
+    // `hc --version` prints `hc <version>`, and a stamped build appends ` (build <commit>)`.
+    static func version(inVersionLine printed: String) -> String? {
+        printed.split(whereSeparator: \.isWhitespace).dropFirst().first.map(String.init)
     }
 
     /// Why `status`'s core is not the server this executable starts, or nil when it is. Blocks the calling thread.
