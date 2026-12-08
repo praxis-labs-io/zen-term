@@ -21,7 +21,6 @@
 {"file":"Tests/TerminalKitTests/GhosttyPaneTextTests.swift","text":"        window.orderFront(nil)","character":16},
 {"file":"Tests/TerminalKitTests/GhosttyProgramExitMarkTests.swift","text":"        window.orderFront(nil)","character":16},
 {"file":"Tests/TerminalKitTests/GhosttyProgramStatusTests.swift","text":"        window.orderFront(nil)","character":16},
-{"file":"Tests/TerminalKitTests/GhosttyStaleExitTests.swift","text":"        window.orderFront(nil)","character":16},
 {"file":"Tests/TerminalKitTests/GhosttySurfaceChurnTests.swift","text":"        window.orderFront(nil)","character":16},
 {"file":"Tests/TerminalKitTests/ShellIntegrationParityTests.swift","text":"        window.orderFront(nil)","character":16},
 {"file":"Tests/TerminalKitTests/SurfaceTeardownLeakTests.swift","text":"        window.orderFront(nil)","character":16},
