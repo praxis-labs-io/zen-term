@@ -239,6 +239,18 @@ final class AttentionStoreTests: XCTestCase {
         XCTAssertEqual(store.state(tab: tab), .waiting)
     }
 
+    func test_workingFalling_neverClearsAWaitingLatch() {
+        let store = makeStore()
+        let pane = SurfaceIDs.mint()
+        store.register(pane, tab: tab)
+        store.record(pane, .waiting, seen: false)
+        store.setWorking(pane, true)
+
+        store.setWorking(pane, false)
+
+        XCTAssertEqual(store.state(tab: tab), .waiting)
+    }
+
     func test_aWindowScopedFloat_reachesTheWindowButNoTab() {
         let store = makeStore()
         let float = SurfaceIDs.mint()

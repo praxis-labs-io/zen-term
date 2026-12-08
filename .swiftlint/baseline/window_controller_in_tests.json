@@ -56,7 +56,6 @@
 {"file":"Tests/ZenTermTests/Features/Agents/AgentNotificationTests.swift","text":"        let c = WindowController(","character":17},
 {"file":"Tests/ZenTermTests/Features/Agents/AgentProgramStatusTests.swift","text":"        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)","character":17},
 {"file":"Tests/ZenTermTests/Features/Agents/AgentTitleRoutingTests.swift","text":"        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)","character":17},
-{"file":"Tests/ZenTermTests/Features/Agents/AgentWorkingStateTests.swift","text":"        let controller = WindowController(","character":26},
 {"file":"Tests/ZenTermTests/Features/Agents/AttentionCenterWindowTests.swift","text":"        let c = WindowController(","character":17},
 {"file":"Tests/ZenTermTests/Features/Agents/ClaudeSetupOfferTests.swift","text":"        let c = WindowController(","character":17},
 {"file":"Tests/ZenTermTests/Features/Agents/DrawerAttentionTests.swift","text":"        let c = WindowController(","character":17},

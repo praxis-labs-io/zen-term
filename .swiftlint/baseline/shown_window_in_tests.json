@@ -20,7 +20,6 @@
 {"file":"Tests/ZenTermTests/App/WindowSweepTests.swift","text":"        window.orderFront(nil)","character":16},
 {"file":"Tests/ZenTermTests/Core/Keyboard/ModalChordTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
 {"file":"Tests/ZenTermTests/Core/Keyboard/TextEditingChordsTests.swift","text":"        window.makeKeyAndOrderFront(nil)","character":16},
-{"file":"Tests/ZenTermTests/Core/Support/ProgramTitleTests.swift","text":"        window.orderFront(nil)","character":16},
 {"file":"Tests/ZenTermTests/Features/Agents/HostAgentTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
 {"file":"Tests/ZenTermTests/Features/Palette/AgentPickerTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
 {"file":"Tests/ZenTermTests/Features/Palette/RepoPickerAcrossWindowsTests.swift","text":"                other.window.makeKeyAndOrderFront(nil)","character":30},
