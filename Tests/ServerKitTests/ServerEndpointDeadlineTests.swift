@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import os
 
 @testable import ServerKit
 
@@ -14,13 +15,14 @@ struct ServerEndpointDeadlineTests {
     }
 
     @Test func aCommandWhoseChildKeepsItsErrorPipeOpen_failsAtItsDeadline_ratherThanBlocking() throws {
-        let (endpoint, cleanUp) = try fakeHC("sleep 8 >/dev/null &\necho hc 1.0.0")
+        var (endpoint, cleanUp) = try fakeHC("sleep 3 >/dev/null &\necho hc 1.0.0")
         defer { cleanUp() }
+        endpoint.queryTimeout = 0.3
         let started = ContinuousClock.now
 
         #expect(throws: ServerError.self) { try endpoint.bundledVersion() }
 
-        #expect(ContinuousClock.now - started < .seconds(ServerEndpoint.queryTimeout + 2))
+        #expect(ContinuousClock.now - started < .seconds(1.5))
     }
 
     @Test func aTimeoutAfterHCExited_saysAChildKeptItsOutputOpen_andCarriesWhatHCPrinted() throws {
@@ -50,9 +52,26 @@ struct ServerEndpointDeadlineTests {
     @Test func timedOutCommands_leaveNoWorkerBlockedOnTheirPipes() async throws {
         let (endpoint, cleanUp) = try fakeHC("sleep 10 >/dev/null &\necho hc 1.0.0")
         defer { cleanUp() }
-        for _ in 0..<80 {
-            #expect(throws: ServerError.self) { try endpoint.run(["--version"], within: 0.05) }
+        let failures: [Error?] = await withCheckedContinuation { finished in
+            let results = OSAllocatedUnfairLock<[Error?]>(initialState: [])
+            for _ in 0..<80 {
+                Thread.detachNewThread {
+                    let failure: Error?
+                    do {
+                        _ = try endpoint.run(["--version"], within: 0.05)
+                        failure = nil
+                    } catch {
+                        failure = error
+                    }
+                    let all = results.withLock { results in
+                        results.append(failure)
+                        return results.count == 80 ? results : nil
+                    }
+                    if let all { finished.resume(returning: all) }
+                }
+            }
         }
+        #expect(failures.allSatisfy { $0 is ServerError }, "every command must fail at its deadline")
 
         let started = ContinuousClock.now
         await withCheckedContinuation { ran in DispatchQueue.global().async { ran.resume() } }

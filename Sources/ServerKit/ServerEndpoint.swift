@@ -5,6 +5,7 @@ public struct ServerEndpoint: Sendable, Equatable {
     public var executable: URL
     public var session: String?
     public var environment: [String: String]
+    var queryTimeout = ServerEndpoint.queryTimeout
 
     public init(executable: URL, session: String? = nil, environment: [String: String] = [:]) {
         self.executable = executable
@@ -34,7 +35,7 @@ public struct ServerEndpoint: Sendable, Equatable {
     }
 
     func status(onLaunch: ((Process) -> Void)?) throws -> ServerStatus {
-        let printed = try run(["server", "status", "--json"], within: Self.queryTimeout, onLaunch: onLaunch)
+        let printed = try run(["server", "status", "--json"], within: queryTimeout, onLaunch: onLaunch)
         return try Self.decodeStatus(printed, command: "server status")
     }
 
@@ -51,7 +52,7 @@ public struct ServerEndpoint: Sendable, Equatable {
     /// The version of the server this executable starts. Blocks the calling thread.
     /// Throws `commandFailed` when `hc --version` cannot run or prints no version.
     public func bundledVersion() throws -> String {
-        let printed = String(decoding: try run(["--version"], within: Self.queryTimeout), as: UTF8.self)
+        let printed = String(decoding: try run(["--version"], within: queryTimeout), as: UTF8.self)
         guard let version = printed.split(whereSeparator: \.isWhitespace).last else {
             throw ServerError.commandFailed(command: "--version", detail: "it printed no version")
         }
