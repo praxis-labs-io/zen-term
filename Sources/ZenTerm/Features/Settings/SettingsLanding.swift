@@ -1,6 +1,6 @@
 // The Settings section a config problem or a command opens on.
 enum SettingsLanding {
-    case top, tools, workspaces, terminal, appearance, general, shortcuts, sshHosts
+    case top, tools, workspaces, terminal, appearance, general, shortcuts, machines
 
     init(_ scope: ConfigDiagnostic.Scope) {
         switch scope {
@@ -25,8 +25,6 @@ enum SettingsLanding {
             "keep-awake-display", "keep-awake-battery-stop", "keep-awake-grace", "automatic-update-checks",
             "menu-bar-with-windows":
             self = .general
-        case "ssh-host":
-            self = .sshHosts
         default:
             self = .top
         }
@@ -41,7 +39,7 @@ enum SettingsLanding {
         case .appearance: return "Appearance"
         case .general: return "General"
         case .shortcuts: return "Shortcuts"
-        case .sshHosts: return "Remote Hosts"
+        case .machines: return "Machines"
         }
     }
 }

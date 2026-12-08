@@ -1,4 +1,5 @@
 import AppKit
+import TerminalKit
 import XCTest
 import ZenTermTestSupport
 
@@ -155,14 +156,18 @@ final class SettingsTabTraversalTests: WindowTestCase {
         XCTAssertIdentical(tab(from: rows[0]), rows[1], "Tab advances to the next row")
     }
 
-    func test_tab_fromSSHHostRow_advancesToTheNextRow_andShiftTabRetreats() throws {
-        try seed("ssh-host = devbox\nssh-host = prod\n")
-        let section = SettingsSSHHostsSection()
+    func test_tab_fromMachineRow_advancesToTheNextRow_andShiftTabRetreats() throws {
+        let section = SettingsMachinesSection {
+            [
+                TerminalKit.Machine(id: "c1", name: "air", state: .connected),
+                TerminalKit.Machine(id: "c2", name: "box", state: .unreachable),
+            ]
+        }
         self.section = section
         var exitedToNav = 0
         section.onExitToNav = { exitedToNav += 1 }
         let detail = mount(section.makeDetailView())
-        let rows = descendants(of: detail).compactMap { $0 as? SSHHostRow }
+        let rows = descendants(of: detail).compactMap { $0 as? MachineRow }
         XCTAssertEqual(rows.count, 2)
 
         XCTAssertIdentical(tab(from: rows[0]), rows[1], "Tab advances to the next row")
