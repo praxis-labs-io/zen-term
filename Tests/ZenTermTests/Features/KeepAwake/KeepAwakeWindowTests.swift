@@ -16,7 +16,6 @@ final class KeepAwakeWindowTests: WindowTestCase {
         try super.setUpWithError()
         originalConfig = GeneralConfig.current
         GeneralConfig.setCurrentForTesting(GeneralConfig.builtIn)
-        SidebarController.resetLastChoiceForTesting()
         originalOverride = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
         keepAwake = KeepAwake(
@@ -33,7 +32,6 @@ final class KeepAwakeWindowTests: WindowTestCase {
         controller?.windowWillClose(Notification(name: NSWindow.willCloseNotification))
         controller = nil
         TerminalSurfaceFactory.makeOverride = originalOverride
-        SidebarController.resetLastChoiceForTesting()
         GeneralConfig.setCurrentForTesting(originalConfig)
         try super.tearDownWithError()
     }

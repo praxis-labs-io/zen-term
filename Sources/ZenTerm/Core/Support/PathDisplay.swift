@@ -11,11 +11,14 @@ nonisolated enum PathDisplay {
         return name.isEmpty || name == "/" ? nil : name
     }
 
-    static func folderName(fromTitle title: String) -> String { title == "~" ? homeName : title }
+    // A shell titles its pane `~` in the home folder of the machine it runs on.
+    static func folderName(fromTitle title: String, home: String = homePath) -> String {
+        title == "~" ? (home as NSString).lastPathComponent : title
+    }
 
-    static func abbreviatingHome(_ path: String) -> String {
-        if path == homePath { return "~" }
-        return path.hasPrefix(homePath + "/") ? "~" + path.dropFirst(homePath.count) : path
+    static func abbreviatingHome(_ path: String, home: String = homePath) -> String {
+        if path == home { return "~" }
+        return path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
     }
 
     static func expandingHome(_ path: String) -> String {

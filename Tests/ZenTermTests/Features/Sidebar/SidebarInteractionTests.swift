@@ -26,7 +26,6 @@ final class SidebarInteractionTests: WindowTestCase {
         config.panelGap = Self.paneGap
         GeneralConfig.setCurrentForTesting(config)
         Motion.isReduceMotionEnabled = { true }
-        SidebarController.resetLastChoiceForTesting()
         originalOverride = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { [weak self] in
             let surface = RecordingSurface()
@@ -44,7 +43,6 @@ final class SidebarInteractionTests: WindowTestCase {
         }
         controllers = []
         TerminalSurfaceFactory.makeOverride = originalOverride
-        SidebarController.resetLastChoiceForTesting()
         GeneralConfig.setCurrentForTesting(originalConfig)
         try? FileManager.default.removeItem(at: root)
         try super.tearDownWithError()

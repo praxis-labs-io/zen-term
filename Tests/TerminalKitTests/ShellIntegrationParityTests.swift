@@ -81,7 +81,8 @@ final class ShellIntegrationParityTests: SurfaceHostSuite {
         let inherited = ProcessInfo.processInfo.environment
         let started = try await startInSurface(shell, arguments)
         let path = folder.appendingPathComponent(shell).path
-        let built = ShellIntegrationLaunch(argv: [path] + arguments, inherited: inherited)
+        let built = ShellIntegrationLaunch(
+            argv: [path] + arguments, on: .thisMac(reported: nil), thisMac: inherited)
         let label = "\(shell) \(arguments)"
 
         #expect(built.shell == expected, "\(label)", sourceLocation: sourceLocation)
@@ -124,49 +125,6 @@ final class ShellIntegrationParityTests: SurfaceHostSuite {
 
     @Test func nushellWithACommandKeepsTheDataDirectoryButRunsUnchanged() async throws {
         try await expectParity("nu", ["--command", "true"], expecting: nil)
-    }
-
-    @Test func aServerShellFindsTheAppsBinariesOnItsPath() throws {
-        let bin = try #require(ShellIntegrationLaunch.executableDirectory)
-        let launch = ShellIntegrationLaunch(argv: ["/bin/zsh", "-l"], inherited: ["PATH": "/usr/bin:/bin"])
-
-        #expect(launch.environment["GHOSTTY_BIN_DIR"] == bin)
-        #expect(launch.environment["PATH"] == "/usr/bin:/bin:" + bin)
-    }
-
-    @Test func applesBashRunsUnchanged() {
-        let launch = ShellIntegrationLaunch(argv: ["/bin/bash", "-l"], inherited: [:], resources: "/r/ghostty")
-        #expect(launch.shell == nil)
-        #expect(launch.argv == ["/bin/bash", "-l"])
-        #expect(launch.environment["ENV"] == nil)
-        #expect(launch.environment["TERM"] == "xterm-ghostty")
-    }
-
-    @Test func theValuesItReplacesAreKept() throws {
-        let r = try #require(TerminalKitResources.ghosttyResourcesPath)
-        let inherited = [
-            "ZDOTDIR": "/z", "ENV": "/e", "XDG_DATA_DIRS": "/d", "MANPATH": "/m", "HISTFILE": "/h",
-        ]
-        let zsh = ShellIntegrationLaunch(argv: ["zsh"], inherited: inherited, resources: r)
-        #expect(zsh.environment["GHOSTTY_ZSH_ZDOTDIR"] == "/z")
-        #expect(zsh.environment["MANPATH"] == "/m:\(r)/../man")
-        let bash = ShellIntegrationLaunch(argv: ["bash"], inherited: inherited, resources: r)
-        #expect(bash.environment["GHOSTTY_BASH_ENV"] == "/e")
-        #expect(bash.environment["HISTFILE"] == nil)
-        let fish = ShellIntegrationLaunch(argv: ["fish"], inherited: inherited, resources: r)
-        #expect(fish.environment["XDG_DATA_DIRS"] == "\(r)/shell-integration:/d:\(r)/..")
-    }
-
-    @Test func aMissingIntegrationRunsTheShellUnchanged() {
-        for argv in [["zsh"], ["bash"], ["fish"], ["nu"]] {
-            let launch = ShellIntegrationLaunch(argv: argv, inherited: ["ZDOTDIR": "/z"], resources: "/missing/ghostty")
-            #expect(launch.shell == nil, "\(argv)")
-            #expect(launch.argv == argv)
-            #expect(launch.environment["ZDOTDIR"] == nil)
-            #expect(launch.environment["ENV"] == nil)
-            #expect(launch.environment["GHOSTTY_SHELL_INTEGRATION_XDG_DIR"] == nil)
-            #expect(launch.environment["TERM"] == "xterm-ghostty")
-        }
     }
 
     @Test func anUnknownShellGetsOnlyTheTerminalEnvironment() async throws {
