@@ -53,12 +53,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // The quit write never holds the quit longer than this.
     private static let quitLayoutBudget: TimeInterval = 1
     // Past this the launch opens a fresh window, which a later layout replaces unless it was used.
-    static let layoutLoadBudget: TimeInterval = 2
-    var layoutLoadClock: MainClock = TimerClock()
+    static let layoutLoadSeconds: TimeInterval = 2
+    let layoutLoadBudget = LayoutLoadBudget()
     // A load that failed is tried again on this schedule, its last delay repeating, and the layout is not recorded
     // until one answers, so a server that is slow to come up never has its saved layout overwritten.
     nonisolated static let layoutLoadRetryDelays: [TimeInterval] = [1, 2, 5, 10, 30]
-    private var isAwaitingLayout = false
     private weak var freshLaunchWindow: WindowController?
     private var freshLaunchFrame = NSRect.zero
     private var isQuitting = false
@@ -426,7 +425,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             load: { try await server.loadDocument(named: LayoutDocument.name).json },
             terminals: { try await server.relaunchTerminals() },
             removed: { await server.removedTerminals(among: $0) },
-            budget: Self.layoutLoadBudget)
+            budget: Self.layoutLoadSeconds)
     }
 
     private enum LayoutLoad {
@@ -442,11 +441,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ) {
         let started = Date()
         pendingReveal = restored
-        isAwaitingLayout = true
         isRestoringLayout = true
-        _ = layoutLoadClock.schedule(after: budget) { [weak self] in
-            guard let self, self.isAwaitingLayout, !self.isQuitting else { return }
-            self.isAwaitingLayout = false
+        layoutLoadBudget.start(budget) { [weak self] in
+            guard let self, !self.isQuitting else { return }
             Log.info("layout document still loading after \(budget) s, opening a fresh window", category: .workspace)
             self.openFreshLaunchWindow()
             self.revealOnce()
@@ -462,8 +459,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let elapsed = Int(Date().timeIntervalSince(started) * 1000)
                 Log.info("layout document load took \(elapsed) ms", category: .workspace)
                 guard let self, !self.isQuitting else { return }
-                let inTime = self.isAwaitingLayout
-                self.isAwaitingLayout = false
+                let inTime = self.layoutLoadBudget.answer()
                 if case .loaded(_, let schema) = outcome { storedSchema = schema }
                 if case .loaded(let restore, _) = outcome, !restore.windows.isEmpty {
                     for window in restore.windows {
@@ -810,7 +806,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // A restore still retrying a failed load opens its windows only if they arrive within the budget.
     private func reopenWindows(then reopened: @escaping () -> Void = {}) {
         NSApp.activate(ignoringOtherApps: true)
-        guard !isAwaitingLayout else { return }
+        guard !layoutLoadBudget.isAwaiting else { return }
         guard windows.isEmpty else { return reopened() }
         guard !isRestoringLayout else {
             openFreshLaunchWindow()
@@ -828,7 +824,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             terminals: { try await server.relaunchTerminals() },
             removed: { await server.removedTerminals(among: $0) },
-            budget: Self.layoutLoadBudget, then: reopened)
+            budget: Self.layoutLoadSeconds, then: reopened)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
