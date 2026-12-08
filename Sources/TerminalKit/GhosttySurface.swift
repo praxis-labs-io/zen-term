@@ -17,6 +17,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
     // `handle` drops actions once set: they can still arrive between terminate and a free put off behind a feed.
     private(set) var isTerminated = false
     private var externalIO: GhosttyExternalIO?
+    private lazy var handle = GhosttySurfaceHandle(self)
     private var reportedForeground: ForegroundProgram?
     // libghostty passes on only this Mac's OSC 7, so a served pane on another machine takes its server's cwd.
     private var reportsOSC7 = false
@@ -123,7 +124,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
         cfg.platform_tag = GHOSTTY_PLATFORM_MACOS
         cfg.platform = ghostty_platform_u(
             macos: ghostty_platform_macos_s(nsview: Unmanaged.passUnretained(hostView).toOpaque()))
-        cfg.userdata = Unmanaged.passUnretained(self).toOpaque()
+        cfg.userdata = Unmanaged.passUnretained(handle).toOpaque()
         hostView.detachedScale = config.backingScale
         cfg.scale_factor = Double(hostView.backingScale)
         cfg.font_size = config.fontSize.map { Float($0) } ?? 0
@@ -418,43 +419,30 @@ final class GhosttySurface: NSObject, TerminalSurface {
         shaderSettleWorkItem = nil
     }
 
-    // Records sessions before the free, which closes the pty; the reap after it catches what SIGHUP missed.
     func terminate() {
         isTerminated = true
         defer { externalIO?.end() }
         SecureInput.shared.removeScoped(secureInputID)
         cancelShaderSettle()
         removeAppActiveObservers()
-        guard let surfacePtr else { return }
+        if let surfacePtr { release(surfacePtr) }
+    }
+
+    // Records sessions before the free, which closes the pty; the reap after it catches what SIGHUP missed.
+    private func release(_ surfacePtr: ghostty_surface_t) {
         ShellSessionLedger.shared.record(ShellSession.leaderChildren())
         ghosttyGrid?.releaseMarks(surfacePtr)
         self.surfacePtr = nil
         hostView.surfacePtr = nil
-        guard let externalIO else { return release(surfacePtr) }
-        externalIO.detach { [self] in release(surfacePtr) }
+        handle.free(surfacePtr, drawingInto: hostView, after: externalIO)
     }
 
-    // Holds self when it runs after a feed, since libghostty calls back with an unretained pointer to it until the free.
-    private func release(_ surfacePtr: ghostty_surface_t) {
-        ghostty_surface_free(surfacePtr)
-        ShellSessionReaper.shared.reapOrphans()
-    }
-
-    // Backstop for a release that skips `terminate()`; libghostty holds an unretained pointer to self.
+    // Backstop for a release that skips `terminate()`.
     deinit {
-        isTerminated = true
         defer { externalIO?.end() }
         SecureInput.shared.removeScoped(secureInputID)
         removeAppActiveObservers()
-        if let surfacePtr {
-            ShellSessionLedger.shared.record(ShellSession.leaderChildren())
-            ghosttyGrid?.releaseMarks(surfacePtr)
-            self.surfacePtr = nil
-            hostView.surfacePtr = nil
-            externalIO?.detachWaitingOutFeed()
-            ghostty_surface_free(surfacePtr)
-            ShellSessionReaper.shared.reapOrphans()
-        }
+        if let surfacePtr { release(surfacePtr) }
     }
 
     func focusDidChange(_ focused: Bool) {

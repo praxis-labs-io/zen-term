@@ -31,13 +31,23 @@ public final class GhosttyExternalIO: @unchecked Sendable {
             guard let base = buf.baseAddress, !buf.isEmpty else { return }
             ghostty_surface_external_output(target, base.assumingMemoryBound(to: UInt8.self), buf.count)
         }
-        let free: (() -> Void)? = lock.withLock {
+        let freesAfter: Bool = lock.withLock {
             isFeeding = false
+            return freeAfterFeed != nil
+        }
+        if freesAfter { DispatchQueue.main.async { self.runFreeAfterFeed() } }
+    }
+
+    // Main takes the free from here, so the last release of what it keeps alive lands on main.
+    private func runFreeAfterFeed() {
+        let free: (() -> Void)? = lock.withLock {
             defer { freeAfterFeed = nil }
             return freeAfterFeed
         }
-        if let free { DispatchQueue.main.async(execute: free) }
+        free?()
     }
+
+    var hasFreeAfterFeed: Bool { lock.withLock { freeAfterFeed != nil } }
 
     func attach(_ surface: ghostty_surface_t) {
         lock.withLock { surfacePtr = surface }
@@ -53,16 +63,6 @@ public final class GhosttyExternalIO: @unchecked Sendable {
         if freesNow { free() }
     }
 
-    // For deinit, which can't outlive the feed in flight, so main ticks the app to drain the mailbox it may park on.
-    func detachWaitingOutFeed() {
-        lock.withLock { surfacePtr = nil }
-        guard Thread.isMainThread else { return feeding.withLock {} }
-        while !feeding.lock(before: Date(timeIntervalSinceNow: Self.tickInterval)) { GhosttyApp.shared.tick() }
-        feeding.unlock()
-    }
-
-    private static let tickInterval: TimeInterval = 0.002
-
     func end() {
         let ending: ExternalTerminalIO? = lock.withLock {
             surfacePtr = nil
@@ -74,14 +74,15 @@ public final class GhosttyExternalIO: @unchecked Sendable {
         DispatchQueue.main.async { ending.surfaceTerminated() }
     }
 
+    private var liveHost: ExternalTerminalIO? { lock.withLock { isEnded ? nil : host } }
+
     func interrupt(_ done: @escaping (Bool) -> Void) {
-        guard let host = lock.withLock({ isEnded ? nil : self.host }) else { return done(false) }
+        guard let host = liveHost else { return done(false) }
         host.surfaceInterrupted(done)
     }
 
     func themed(_ theme: TerminalTheme) {
-        let host = lock.withLock { isEnded ? nil : self.host }
-        host?.surfaceThemed(theme)
+        liveHost?.surfaceThemed(theme)
     }
 
     func withCallbacks<T>(_ body: (UnsafePointer<ghostty_external_io_s>) -> T) -> T {
@@ -91,23 +92,23 @@ public final class GhosttyExternalIO: @unchecked Sendable {
                 guard let userdata, let bytes else { return }
                 let io = Unmanaged<GhosttyExternalIO>.fromOpaque(userdata).takeUnretainedValue()
                 io.lock.withLock { io.wrote = true }
-                io.host?.surfaceWrote(Data(bytes: bytes, count: count))
+                io.liveHost?.surfaceWrote(Data(bytes: bytes, count: count))
             },
             automatic: { userdata, bytes, count in
                 guard let userdata, let bytes else { return }
                 let io = Unmanaged<GhosttyExternalIO>.fromOpaque(userdata).takeUnretainedValue()
-                io.host?.surfaceAnswered(Data(bytes: bytes, count: count))
+                io.liveHost?.surfaceAnswered(Data(bytes: bytes, count: count))
             },
             resize: { userdata, columns, rows, cellWidth, cellHeight in
                 guard let userdata else { return }
                 let io = Unmanaged<GhosttyExternalIO>.fromOpaque(userdata).takeUnretainedValue()
-                io.host?.surfaceResized(
+                io.liveHost?.surfaceResized(
                     columns: Int(columns), rows: Int(rows), cellWidth: Int(cellWidth), cellHeight: Int(cellHeight))
             },
             focus: { userdata, focused in
                 guard let userdata else { return }
                 let io = Unmanaged<GhosttyExternalIO>.fromOpaque(userdata).takeUnretainedValue()
-                io.host?.surfaceFocused(focused)
+                io.liveHost?.surfaceFocused(focused)
             })
         return withUnsafePointer(to: &callbacks) { body($0) }
     }

@@ -142,8 +142,10 @@ final class GhosttyExternalIOTests: XCTestCase {
         surface.terminate()
         returned.signal()
         surface.terminate()
+        XCTAssertTrue(io.hasFreeAfterFeed, "terminate freed the surface under the feed in flight")
 
         waitUntil(fed.wait(timeout: .now()) == .success, "the parked feed to finish", timeout: 5)
+        waitUntil(!io.hasFreeAfterFeed, "the free put off behind the feed to run", timeout: 5)
         io.feed(Data("after\r\n".utf8))
         XCTAssertEqual(host.terminations, 1)
     }

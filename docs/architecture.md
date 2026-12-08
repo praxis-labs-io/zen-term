@@ -139,8 +139,9 @@ separate host callbacks on the IO thread. Every write the stream handler or a re
 a reply, as are the surface's title report and clipboard answers. On this backend termio sends
 no in-band focus report. `GhosttySurface.startExternal` starts a surface on it. A feed can
 wait on libghostty's app mailbox, which only main drains, so `GhosttyExternalIO` holds no
-state lock across the feed, and `terminate` puts the surface's free off until a feed in
-flight leaves, never waiting on it.
+state lock across the feed, and terminating or releasing the surface puts its free off until
+a feed in flight leaves, never waiting on it. libghostty's surface userdata is a
+`GhosttySurfaceHandle` that reads nil once the surface is gone.
 `ghostty-reflow-prompt-start.patch` keeps a wrapped prompt's start mark on its first row
 through a reflow: a wrap continuation joined onto that row leaves its mark alone, and a row
 split off mid-line is a prompt continuation, never a second start.
