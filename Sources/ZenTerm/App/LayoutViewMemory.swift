@@ -6,7 +6,7 @@ final class LayoutViewMemory {
     static let key = "LayoutView"
     static let schemaOneKey = "LastLayoutView"
 
-    struct Window: Codable, Equatable {
+    nonisolated struct Window: Codable, Equatable {
         let frame: CGRect?
         let sidebarDocked: Bool
         let activeWorkspace: UUID?
@@ -14,13 +14,13 @@ final class LayoutViewMemory {
     }
 
     // Tabs by key and the focused pane by terminal address, since another Mac can add or remove either.
-    struct Workspace: Codable, Equatable {
+    nonisolated struct Workspace: Codable, Equatable {
         let key: UUID
         let activeTab: UUID?
         let tabs: [Tab]
     }
 
-    struct Tab: Codable, Equatable {
+    nonisolated struct Tab: Codable, Equatable {
         let key: UUID
         let focusedPane: String?
         let bottomDrawerOpen: Bool
@@ -28,7 +28,7 @@ final class LayoutViewMemory {
     }
 
     // Schema 1 paired tabs and panes by position, so only the document read beside it can convert it.
-    enum SchemaOne {
+    nonisolated enum SchemaOne {
         struct Window: Codable, Equatable {
             let frame: CGRect?
             let sidebarDocked: Bool
@@ -75,7 +75,7 @@ final class LayoutViewMemory {
         }
     }
 
-    enum Saved {
+    nonisolated enum Saved: Sendable {
         case keyed([Window])
         case byPosition([SchemaOne.Window])
 
@@ -105,7 +105,7 @@ final class LayoutViewMemory {
         defaults.removeObject(forKey: Self.schemaOneKey)
     }
 
-    private static func decoded<Stored: Decodable>(_ data: Data) -> Stored? {
+    private nonisolated static func decoded<Stored: Decodable>(_ data: Data) -> Stored? {
         do {
             return try JSONDecoder().decode(Stored.self, from: data)
         } catch {
