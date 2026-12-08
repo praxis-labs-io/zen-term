@@ -50,30 +50,36 @@ struct ServerEndpointDeadlineTests {
     }
 
     @Test func timedOutCommands_leaveNoWorkerBlockedOnTheirPipes() async throws {
-        let (endpoint, cleanUp) = try fakeHC("sleep 10 >/dev/null &\necho hc 1.0.0")
+        let (endpoint, cleanUp) = try fakeHC("sleep 10 >/dev/null &\necho $! > \"$2\"\necho hc 1.0.0")
         defer { cleanUp() }
-        let failures: [Error?] = await withCheckedContinuation { finished in
-            let results = OSAllocatedUnfairLock<[Error?]>(initialState: [])
-            for _ in 0..<80 {
+        let folder = endpoint.executable.deletingLastPathComponent()
+        let runs: [(failure: Error?, holder: pid_t?)] = await withCheckedContinuation { finished in
+            let results = OSAllocatedUnfairLock<[(failure: Error?, holder: pid_t?)]>(initialState: [])
+            for index in 0..<80 {
+                let holderFile = folder.appendingPathComponent("holder-\(index)")
                 Thread.detachNewThread {
                     let failure: Error?
                     do {
-                        _ = try endpoint.run(["--version"], within: 1)
+                        _ = try endpoint.run(["--version", holderFile.path], within: 0.05) { hc in hc.waitUntilExit() }
                         failure = nil
                     } catch {
                         failure = error
                     }
+                    let holder = (try? String(contentsOf: holderFile, encoding: .utf8)).flatMap {
+                        pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines))
+                    }
                     let all = results.withLock { results in
-                        results.append(failure)
+                        results.append((failure, holder))
                         return results.count == 80 ? results : nil
                     }
                     if let all { finished.resume(returning: all) }
                 }
             }
         }
-        for failure in failures {
-            guard case .commandFailed(_, let detail) = failure as? ServerError else {
-                Issue.record("\(String(describing: failure))")
+        defer { for case let holder? in runs.map(\.holder) { kill(holder, SIGKILL) } }
+        for run in runs {
+            guard case .commandFailed(_, let detail) = run.failure as? ServerError else {
+                Issue.record("\(String(describing: run.failure))")
                 continue
             }
             #expect(detail.contains("kept its output open"), "the child must hold the pipe: \(detail)")
