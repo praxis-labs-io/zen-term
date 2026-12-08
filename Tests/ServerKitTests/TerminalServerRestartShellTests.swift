@@ -1,22 +1,24 @@
+import Foundation
 import ServerTestSupport
-import XCTest
+import Testing
 import ZenTermTestSupport
 
 @testable import ServerKit
 @testable import TerminalKit
 
 // A shell pane lost with its holder comes back in the shell the app asked for, over the server's own.
-final class TerminalServerRestartShellTests: ServerTestCase {
+@MainActor
+@Suite(.serialized, ServerSuite.serverBuilt, .testServer)
+final class TerminalServerRestartShellTests: ServerSuite {
     private static let labels = ["owner": "zen-1079-tests"]
 
     // ghostty's bash integration needs a bash newer than macOS's /bin/bash 3.2, which ShellIntegrationLaunch skips.
-    private static let modernBash = ["/opt/homebrew/bin/bash", "/usr/local/bin/bash"].first {
+    nonisolated private static let modernBash = ["/opt/homebrew/bin/bash", "/usr/local/bin/bash"].first {
         FileManager.default.isExecutableFile(atPath: $0)
     }
 
-    @MainActor
     private func run(_ config: TerminalSurfaceConfig, inherited: [String: String]) async throws -> ServerTerminal {
-        let request = try XCTUnwrap(TerminalServer.request(for: config, labels: Self.labels, inherited: inherited))
+        let request = try #require(TerminalServer.request(for: config, labels: Self.labels, inherited: inherited))
         return try await connection.run(request)
     }
 
@@ -28,7 +30,7 @@ final class TerminalServerRestartShellTests: ServerTestCase {
         ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
     }
 
-    func test_aLostShellPane_comesBackInItsOwnShellWithItsArguments() async throws {
+    @Test func aLostShellPane_comesBackInItsOwnShellWithItsArguments() async throws {
         try root.setShell(#"["/bin/sh"]"#)
         let starts = root.scratch.appendingPathComponent("starts")
         let argv = ["/bin/sh", "-c", #"echo "$1" >> "$0"; exec /bin/sh"#, starts.path, "named-arg"]
@@ -46,12 +48,12 @@ final class TerminalServerRestartShellTests: ServerTestCase {
         }
     }
 
-    func test_aLostBashPane_comesBackWithPromptMarksAndFolderReports() async throws {
-        guard let bash = Self.modernBash else {
-            throw XCTSkip(
-                "no bash 4 or newer at /opt/homebrew/bin/bash or /usr/local/bin/bash, "
-                    + "so the bash integration cannot run")
-        }
+    @Test(
+        .enabled(
+            if: TerminalServerRestartShellTests.modernBash != nil,
+            "no bash 4 or newer at /opt/homebrew/bin/bash or /usr/local/bin/bash, so the bash integration cannot run"))
+    func aLostBashPane_comesBackWithPromptMarksAndFolderReports() async throws {
+        let bash = try #require(Self.modernBash)
         try root.setShell(#"["/bin/sh"]"#)
         let home = root.scratch.appendingPathComponent("home")
         try FileManager.default.createDirectory(

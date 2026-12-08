@@ -1,11 +1,14 @@
+import Foundation
 import ServerTestSupport
-import XCTest
+import Testing
 import ZenTermTestSupport
 
 @testable import ServerKit
 
 // Kept terminals the server loses with its holder, as a reboot loses them.
-final class KeptTerminalRecoveryTests: ServerTestCase {
+@MainActor
+@Suite(.serialized, ServerSuite.serverBuilt, .testServer)
+final class KeptTerminalRecoveryTests: ServerSuite {
     private static let reporter = #"""
         #!/bin/sh
         report() {
@@ -36,7 +39,7 @@ final class KeptTerminalRecoveryTests: ServerTestCase {
         text(of: address).split(separator: "\n").map(String.init).last { $0.hasPrefix("IN-") && $0.hasSuffix("-42") }
     }
 
-    func test_aLostProgram_getsAShellInItsFolder_andDoesNotRerun() async throws {
+    @Test func aLostProgram_getsAShellInItsFolder_andDoesNotRerun() async throws {
         try root.setShell(#"["/bin/sh"]"#)
         let folder = root.scratch.appendingPathComponent("sub")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -57,13 +60,15 @@ final class KeptTerminalRecoveryTests: ServerTestCase {
         _ = try await root.hc(["send", kept.address, "echo IN-$(pwd)-$((20 + 22))"])
         await waitUntil("the new shell to answer", timeout: Self.serverTimeout) { self.answer(in: kept.address) != nil }
 
-        let answer = try XCTUnwrap(answer(in: kept.address), text(of: kept.address))
+        let answer = try #require(answer(in: kept.address), Comment(rawValue: text(of: kept.address)))
         let shellFolder = URL(fileURLWithPath: String(answer.dropFirst("IN-".count).dropLast("-42".count)))
-        XCTAssertEqual(shellFolder.resolvingSymlinksInPath().path, folder.resolvingSymlinksInPath().path, answer)
-        XCTAssertEqual(try String(contentsOf: runs, encoding: .utf8), "run\n", "the plain program ran again")
+        #expect(
+            shellFolder.resolvingSymlinksInPath().path == folder.resolvingSymlinksInPath().path,
+            Comment(rawValue: answer))
+        #expect(try String(contentsOf: runs, encoding: .utf8) == "run\n", "the plain program ran again")
     }
 
-    func test_aProgramThatReportedAResumeCommand_isResumed() async throws {
+    @Test func aProgramThatReportedAResumeCommand_isResumed() async throws {
         try root.setShell(#"["/bin/sh"]"#)
         let script = root.scratch.appendingPathComponent("reporter")
         try Data(Self.reporter.utf8).write(to: script)
@@ -81,6 +86,6 @@ final class KeptTerminalRecoveryTests: ServerTestCase {
         await waitUntil("the program to resume", timeout: Self.serverTimeout) {
             self.text(of: kept.address).contains("RESUMED-42")
         }
-        XCTAssertEqual(try? String(contentsOf: proof, encoding: .utf8), "two words\n")
+        #expect((try? String(contentsOf: proof, encoding: .utf8)) == "two words\n")
     }
 }
