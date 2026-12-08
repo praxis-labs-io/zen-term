@@ -4,7 +4,7 @@ import ZenTermTestSupport
 
 @testable import TerminalKit
 
-// libghostty asks before a program reads the clipboard, and an unanswered read hangs the program.
+// ZenTerm confirms every clipboard read a program asks for, and an unanswered read hangs the program.
 @MainActor
 @Suite(.serialized)
 final class GhosttyClipboardTests: SurfaceHostSuite {

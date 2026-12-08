@@ -11,10 +11,13 @@ final class SurfaceTeardownLeakTests: SurfaceHostSuite {
     private static let markerTimeout = Duration.seconds(15)
     private static let drainTimeout: TimeInterval = 15
 
-    private var workers: [pid_t] = []
+    private var markers: [String] = []
 
+    // Kills only a pid that still matches its marker, so a pid the kernel reused since is left alone.
     isolated deinit {
-        for pid in workers { kill(pid, SIGKILL) }
+        for marker in markers {
+            for pid in (try? Self.pids(matching: marker)) ?? [] { kill(pid, SIGKILL) }
+        }
     }
 
     @Test func backgroundJobDoesNotSurviveTeardown() async throws {
@@ -71,7 +74,7 @@ final class SurfaceTeardownLeakTests: SurfaceHostSuite {
             found = try Self.pids(matching: marker)
             return !found.isEmpty
         }
-        workers += found
+        markers.append(marker)
         try #require(
             !found.isEmpty, "\(ShellSession.leaderChildren().count) shell leader(s) alive at the deadline",
             sourceLocation: sourceLocation)
