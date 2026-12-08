@@ -4549,9 +4549,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func draftEdit(_ event: NSEvent, into surface: SurfaceID) -> DraftEdit {
         if answersPrompt(surface) { return .none }
-        let stash = AgentRules.draftStash(for: liveAgent(surface)?.name)
-        if stash != nil, Chord(event: event) == stash { return .stash }
-        return DraftEdit(event, composing: isComposing(surface))
+        return DraftEdit(
+            event, composing: isComposing(surface), stash: AgentRules.draftStash(for: liveAgent(surface)?.name))
     }
 
     // A key the chrome passed on can still land in a card, field or button of the window instead of the pane.
