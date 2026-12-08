@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CI's test run: fails on a compiler warning or a test over the time limit, prints each test's line as it ends, and samples then stops a test process that goes silent.
+# CI's test run, or with CI_TEST_SHARD=K/N its Kth of N shards: fails on a compiler warning or a test over the time limit, prints each test's line as it ends, and samples then stops a test process that goes silent.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -27,8 +27,15 @@ within() {
 swift build --build-tests || exit 1
 bin/check-warnings || exit 1
 
+selection=()
+if [[ -n "${CI_TEST_SHARD:-}" ]]; then
+  swift test list --skip-build >"$out/test-list.txt" || exit 1
+  { read -r flag && read -r pattern; } < <(bin/ci-test-shard args "${CI_TEST_SHARD%/*}" "${CI_TEST_SHARD#*/}" "$out/test-list.txt") || exit 1
+  selection=("$flag" "$pattern")
+fi
+
 # Parallel Swift Testing durations include time spent behind other tests, which the time limit would count.
-NSUnbufferedIO=YES swift test --skip-build --no-parallel "$@" >"$log" 2>&1 &
+NSUnbufferedIO=YES swift test --skip-build --no-parallel ${selection[@]+"${selection[@]}"} "$@" >"$log" 2>&1 &
 tests=$!
 tail -n +1 -f "$log" &
 printer=$!

@@ -26,10 +26,15 @@ env:
 
 jobs:
   build-test:
-    name: Build & Test
+    name: Build & Test (${{ matrix.shard }} of ${{ strategy.job-total }})
     # Skip draft PRs; run on pushes to main and once a PR is ready for review.
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: xcode-27
+    # Each shard builds, then runs its share of the test classes one at a time. bin/ci-test-shard balances them.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       # No submodule content here on purpose: only the cache-miss paths need the ghostty
       # and zen-server sources, and each build script inits its submodule itself. This
@@ -45,7 +50,7 @@ jobs:
       - name: Build inputs
         uses: ./.github/actions/build-inputs
         with:
-          save: ${{ github.event_name == 'push' }}
+          save: ${{ github.event_name == 'push' && matrix.shard == 1 }}
 
       - name: Restore SwiftPM
         id: spm
@@ -68,18 +73,19 @@ jobs:
         timeout-minutes: 30
         env:
           CI_TEST_LOG_DIR: ${{ runner.temp }}/test-log
+          CI_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: bin/ci-test
 
       - name: Upload the test log and any stall samples
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: test-log
+          name: test-log-${{ matrix.shard }}
           path: ${{ runner.temp }}/test-log
           if-no-files-found: ignore
 
       - name: Save SwiftPM
-        if: github.event_name == 'push' && steps.spm.outputs.cache-hit != 'true'
+        if: github.event_name == 'push' && matrix.shard == 1 && steps.spm.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: .build

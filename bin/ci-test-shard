@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Splits CI's test run into shards by measured class time.
+
+  ci-test-shard args SHARD COUNT TEST_LIST   print the swift test flag and regex for shard SHARD (1-based) of COUNT
+  ci-test-shard timings < LOG                print per-class seconds from a swift test log, for bin/test-timings.tsv
+
+Shards before the last run their classes with --filter. The last shard skips every class the others run, so a test
+the listing misses still runs exactly once.
+"""
+
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+
+TIMINGS = Path(__file__).resolve().parent / "test-timings.tsv"
+XCTEST_CASE = re.compile(r"Test Case '-\[(\w+\.\w+) \w+\]' (?:passed|failed|skipped) \(([\d.]+) seconds\)")
+# The mean case time on CI, so a class measured after bin/test-timings.tsv still carries weight.
+UNMEASURED_CASE_SECONDS = 0.1
+
+
+def group_of(test):
+    return test.split("/")[0]
+
+
+def measured_seconds():
+    rows = (line.split("\t") for line in TIMINGS.read_text().splitlines() if line.strip())
+    return {name: float(seconds) for name, seconds in rows}
+
+
+def assign(groups, count):
+    measured = measured_seconds()
+    weight = {name: measured.get(name, cases * UNMEASURED_CASE_SECONDS) for name, cases in groups.items()}
+    loads = [0.0] * count
+    shards = [[] for _ in range(count)]
+    for name in sorted(weight, key=lambda name: (-weight[name], name)):
+        lightest = min(range(count), key=lambda index: (loads[index], index))
+        shards[lightest].append(name)
+        loads[lightest] += weight[name]
+    return shards, loads
+
+
+def pattern(names):
+    return "^(" + "|".join(re.escape(name) for name in sorted(names)) + ")(/|$)"
+
+
+def args(shard, count, test_list):
+    if not 1 <= shard <= count:
+        sys.exit(f"✗ shard {shard} is outside 1 to {count}")
+    tests = [line.strip() for line in Path(test_list).read_text().splitlines() if line.strip()]
+    if not tests:
+        sys.exit(f"✗ {test_list} lists no tests")
+    shards, loads = assign(Counter(group_of(test) for test in tests), count)
+    print(
+        f"shard {shard} of {count}: {len(shards[shard - 1])} classes, {loads[shard - 1]:.0f} s measured",
+        file=sys.stderr,
+    )
+    if shard < count:
+        print("--filter")
+        print(pattern(shards[shard - 1]))
+    else:
+        print("--skip")
+        print(pattern(name for other in shards[:-1] for name in other))
+
+
+def timings(log):
+    seconds = Counter()
+    for match in XCTEST_CASE.finditer(log):
+        seconds[match.group(1)] += float(match.group(2))
+    for name in sorted(seconds):
+        print(f"{name}\t{seconds[name]:.2f}")
+
+
+def main(argv):
+    if len(argv) == 4 and argv[0] == "args":
+        args(int(argv[1]), int(argv[2]), argv[3])
+    elif argv == ["timings"]:
+        timings(sys.stdin.read())
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
