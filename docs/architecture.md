@@ -1290,6 +1290,10 @@ terminals, never the protocol.
   with another generation. One that comes back on another generation after a drop ends
   every attachment, and every later call throws that error. `connect()` gives up after
   `ServerLink.helloTimeout` without a hello.
+- **Every call has a deadline.** `ServerCallDeadline` sets one per method, past zen-server's
+  own for the same call: an exec gets its timeout plus the server's dial, forward and
+  teardown time, and `machine.connect` gets the server's dial wait. A call with no reply by then throws `timedOut`, and a reply that comes later is
+  dropped.
 - **No I/O on the caller's thread.** Each link has a reader thread and a serial write
   queue. Each attachment delivers its events in order on a queue of its own, and credits
   an output chunk once its handler returns.
