@@ -7,7 +7,7 @@ import ZenTermTestSupport
 @testable import TerminalKit
 
 @MainActor
-@Suite(.enabled(if: FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path)))
+@Suite(.leakChecked, .enabled(if: FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path)))
 struct TerminalServerProgramStatusTests {
     @Test func aTerminalNoSurfaceShowsReportsItsStatusAndFinishedTurns() async throws {
         let root = try TestServerRoot()

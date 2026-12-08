@@ -1,7 +1,9 @@
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 struct QuitCopyTests {
     @Test func countsTabsAndWindowsInEveryCombination() {
         func message(_ tabs: Int, _ windows: Int) -> String? {

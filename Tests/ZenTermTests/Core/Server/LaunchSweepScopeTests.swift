@@ -1,10 +1,12 @@
 import Foundation
 import TerminalKit
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
 // Which recorded sessions the launch sweep ends, against a stand-in server that stops nothing.
+@Suite(.leakChecked)
 @MainActor
 final class LaunchSweepScopeTests {
     private let scratch = FileManager.default.temporaryDirectory

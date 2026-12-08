@@ -1,8 +1,10 @@
 import AppKit
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 @MainActor
 struct ClaudeSetupOfferCopyTests {
     @Test func theOffersCopyFitsTheToast() {

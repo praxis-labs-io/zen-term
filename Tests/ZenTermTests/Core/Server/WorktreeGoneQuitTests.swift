@@ -7,6 +7,7 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 @Suite(
+    .leakChecked,
     .serialized,
     .enabled(
         if: FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path),

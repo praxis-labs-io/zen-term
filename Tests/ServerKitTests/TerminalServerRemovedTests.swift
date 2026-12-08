@@ -7,7 +7,7 @@ import ZenTermTestSupport
 @testable import TerminalKit
 
 @MainActor
-@Suite(.enabled(if: FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path)))
+@Suite(.leakChecked, .enabled(if: FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path)))
 struct TerminalServerRemovedTests {
     @Test func aTerminalTheServerForgotReadsAsRemoved_andOneItNeverRanDoesNot() async throws {
         let root = try TestServerRoot()
