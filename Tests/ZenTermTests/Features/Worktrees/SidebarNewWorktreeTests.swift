@@ -219,7 +219,7 @@ final class SidebarNewWorktreeTests: WindowTestCase {
     }
 
     func test_aBranchGitRefuses_leavesTheCardUpWithTheStoresMessage() throws {
-        useRealGit()
+        git.reply(["git", "check-ref-format", "refs/heads/feature..dots"], exitingWith: 1)
         let c = makeWindow()
         let card = try openCardFromThePlus(in: c)
 
@@ -229,9 +229,9 @@ final class SidebarNewWorktreeTests: WindowTestCase {
         let message = WorktreeStore.WorktreeError.invalidBranchName("feature..dots").localizedDescription
         waitUntil(
             descendants(of: card).contains { ($0 as? NSTextField)?.stringValue == message && !$0.isHidden },
-            "the card to show why", timeout: 10)
+            "the card to show why")
         XCTAssertEqual(rows(of: c).count, 2)
-        XCTAssertTrue(try WorktreeStore.list(in: repo, on: .thisMac).isEmpty)
+        XCTAssertFalse(git.ran.contains { $0.argv.starts(with: ["git", "worktree", "add"]) }, "\(git.ran)")
     }
 
     func test_neitherTheDefaultWorkspace_norAWorktree_offersNewWorktree() throws {

@@ -18,6 +18,12 @@ nonisolated final class FakeRunner: Sendable {
         var ran: [Ran] = []
         var repos: [String: String] = [:]
         var holds: [[String]: Hold] = [:]
+        var folderReplies: [FolderReply: Result<Subprocess.Output, Error>] = [:]
+    }
+
+    private struct FolderReply: Hashable {
+        let argv: [String]
+        let folder: String
     }
 
     // Keeps the next call to an argv in flight until the test releases it.
@@ -56,6 +62,13 @@ nonisolated final class FakeRunner: Sendable {
         state.withLock { $0.replies[argv] = .success(Subprocess.Output(status: status, stdout: stdout, stderr: "")) }
     }
 
+    func reply(_ argv: [String], _ stdout: String = "", in folder: URL) {
+        state.withLock {
+            $0.folderReplies[FolderReply(argv: argv, folder: folder.standardizedFileURL.path)] = .success(
+                Subprocess.Output(status: 0, stdout: stdout, stderr: ""))
+        }
+    }
+
     func repo(at root: URL, branch: String = "main") {
         state.withLock { $0.repos[root.standardizedFileURL.path] = branch }
     }
@@ -77,8 +90,9 @@ nonisolated final class FakeRunner: Sendable {
     func answer(_ invocation: MachineCommand.Invocation) -> Result<Subprocess.Output, Error> {
         let (answer, hold) = state.withLock { state -> (Result<Subprocess.Output, Error>, Hold?) in
             state.ran.append(Ran(machine: invocation.machine, argv: invocation.argv, folder: invocation.folder))
+            let asked = FolderReply(argv: invocation.argv, folder: invocation.folder?.standardizedFileURL.path ?? "")
             let answer =
-                state.replies[invocation.argv] ?? Self.git(invocation, repos: state.repos)
+                state.folderReplies[asked] ?? state.replies[invocation.argv] ?? Self.git(invocation, repos: state.repos)
                 ?? .success(Subprocess.Output(status: 128, stdout: "", stderr: "fatal: not a git repository"))
             return (answer, state.holds.removeValue(forKey: invocation.argv))
         }
