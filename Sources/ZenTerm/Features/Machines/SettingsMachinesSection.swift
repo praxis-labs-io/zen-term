@@ -50,7 +50,6 @@ final class SettingsMachinesSection: SettingsSection {
         for (row, machine) in zip(rows, listed) { row.setState(machine.state) }
     }
 
-    // A rename, an added machine or a removed one rebuilds the rows; a state change alone updates them in place.
     private static func sameRows(_ one: [TerminalKit.Machine], _ other: [TerminalKit.Machine]) -> Bool {
         one.map { [$0.id, $0.name, $0.target] } == other.map { [$0.id, $0.name, $0.target] }
     }
