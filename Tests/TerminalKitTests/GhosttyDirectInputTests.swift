@@ -31,7 +31,8 @@ final class GhosttyDirectInputTests: XCTestCase {
     }
 
     private func started(
-        _ script: String = "echo READY; exec cat", takingNoInput: Bool = true
+        _ script: String = "echo READY; exec cat", takingNoInput: Bool = true, file: StaticString = #filePath,
+        line: UInt = #line
     ) throws -> GhosttySurface {
         let surface = GhosttySurface()
         self.surface = surface
@@ -41,19 +42,14 @@ final class GhosttyDirectInputTests: XCTestCase {
         window.contentView?.addSubview(surface.view)
         surface.focus()
         surface.setFocused(true)
-        XCTAssertTrue(
-            waitFor { surface.text(lastLines: 100)?.contains("READY") == true }, "the program never started")
-        if takingNoInput { XCTAssertFalse(surface.hasTakenInput, "starting, focus or output counted as input") }
-        return surface
-    }
-
-    private func waitFor(_ timeout: TimeInterval = 10, _ done: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if done() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        waitUntil(
+            surface.text(lastLines: 100)?.contains("READY") == true, "the program to start", timeout: 10, file: file,
+            line: line)
+        if takingNoInput {
+            XCTAssertFalse(
+                surface.hasTakenInput, "starting, focus or output counted as input", file: file, line: line)
         }
-        return done()
+        return surface
     }
 
     private func keyDown(_ characters: String, keyCode: UInt16, _ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
@@ -212,14 +208,14 @@ final class GhosttyDirectInputTests: XCTestCase {
 
         withClipboard("x") {
             _ = action.withCString { ghostty_surface_binding_action(surface.surfacePtr, $0, UInt(action.utf8.count)) }
-            XCTAssertTrue(waitFor(2) { surface.hasTakenInput })
+            waitUntil(surface.hasTakenInput, "the surface to take input", timeout: 2)
         }
     }
 
     func test_aClipboardReadAProgramAsksForIsInput() throws {
         try withClipboard("x") {
             let surface = try started("printf '\\033]52;c;?\\007'; echo READY; exec cat", takingNoInput: false)
-            XCTAssertTrue(waitFor(2) { surface.hasTakenInput })
+            waitUntil(surface.hasTakenInput, "the surface to take input", timeout: 2)
         }
     }
 }

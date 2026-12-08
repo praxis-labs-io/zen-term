@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -49,16 +50,6 @@ final class GhosttyExternalIOTests: XCTestCase {
         return (surface, source, try XCTUnwrap(surface.grid))
     }
 
-    @discardableResult
-    private func waitFor(_ timeout: TimeInterval = 20, _ done: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if done() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        }
-        return done()
-    }
-
     private func screen(_ grid: TerminalGrid) -> [String] {
         (0..<grid.rowCount).compactMap { index in
             grid.row(index).map { row in
@@ -67,13 +58,11 @@ final class GhosttyExternalIOTests: XCTestCase {
         }
     }
 
-    private func awaitLine(_ grid: TerminalGrid, _ match: (String) -> Bool) -> String? {
-        var found: String?
-        waitFor {
-            found = self.screen(grid).last(where: match)
-            return found != nil
-        }
-        return found
+    private func awaitLine(
+        _ grid: TerminalGrid, file: StaticString = #filePath, line: UInt = #line, _ match: (String) -> Bool
+    ) -> String? {
+        waitUntil(screen(grid).contains(where: match), "a matching line on screen", timeout: 20, file: file, line: line)
+        return screen(grid).last(where: match)
     }
 
     private static let keyCodes: [Character: UInt16] = [
@@ -117,7 +106,7 @@ final class GhosttyExternalIOTests: XCTestCase {
         surface.paste("x")
         surface.tookInput = false
 
-        XCTAssertTrue(waitFor { io.hasWritten }, "a paste never reached the write callback's mark")
+        waitUntil(io.hasWritten, "a paste to reach the write callback's mark", timeout: 20)
         XCTAssertTrue(surface.hasTakenInput)
     }
 
@@ -150,9 +139,12 @@ final class GhosttyExternalIOTests: XCTestCase {
         let before = try XCTUnwrap(surface.cellMetrics)
 
         surface.view.frame = NSRect(x: 0, y: 0, width: 400, height: 300)
-        XCTAssertTrue(waitFor { surface.cellMetrics.map { $0.columns != before.columns } == true })
+        waitUntil(
+            surface.cellMetrics.map { $0.columns != before.columns } == true, "the surface to resize", timeout: 20)
         let after = try XCTUnwrap(surface.cellMetrics)
-        XCTAssertTrue(waitFor { source.resizes.last.map { $0 == (after.columns, after.rows) } == true })
+        waitUntil(
+            source.resizes.last.map { $0 == (after.columns, after.rows) } == true, "the new size at the source",
+            timeout: 20)
         try type("x\r", into: surface)
 
         XCTAssertNotNil(
@@ -198,12 +190,12 @@ final class GhosttyExternalIOTests: XCTestCase {
         let (surface, source, grid) = try mounted("printf '\\033[?1004hREADY\\n'; exec sleep 100")
         XCTAssertNotNil(awaitLine(grid) { $0 == "READY" })
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
-        XCTAssertTrue(waitFor { source.focuses.last == true }, "\(source.focuses)")
+        waitUntil(source.focuses.last == true, "focus in at the source", timeout: 20)
 
         surface.setFocused(false)
-        XCTAssertTrue(waitFor { source.focuses.last == false }, "\(source.focuses)")
+        waitUntil(source.focuses.last == false, "focus out at the source", timeout: 20)
         surface.setFocused(true)
-        XCTAssertTrue(waitFor { source.focuses.last == true }, "\(source.focuses)")
+        waitUntil(source.focuses.last == true, "focus in at the source", timeout: 20)
 
         let sent = String(decoding: source.writes + source.answers, as: UTF8.self)
         XCTAssertFalse(sent.contains("\u{1b}[I") || sent.contains("\u{1b}[O"), sent.debugDescription)
