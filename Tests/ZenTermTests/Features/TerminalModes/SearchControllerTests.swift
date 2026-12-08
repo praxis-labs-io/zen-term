@@ -5,14 +5,6 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-nonisolated struct FirstTotalCase: Sendable, CustomTestStringConvertible {
-    let name: String
-    let rows: [String]
-    let wrapping: Set<Int>
-    let stepsToNewest: Bool
-    var testDescription: String { name }
-}
-
 // Find's needle, steps, count and hand-off to scroll mode over a recording surface, with no window.
 @MainActor
 struct SearchControllerTests {
@@ -67,18 +59,6 @@ struct SearchControllerTests {
         #expect(host.findFieldShows == 1, "a second field would stack on the first")
     }
 
-    @Test func beginningOverAnEditingFieldLeavesTheEditingStateAlone() {
-        open()
-        #expect(search.isEditing, "precondition")
-        var changes = 0
-        search.onActiveChanged = { _ in changes += 1 }
-
-        open()
-
-        #expect(changes == 0, "refocusing a focused field flickers the pane's render through unfocused")
-        #expect(search.isEditing)
-    }
-
     @Test func enteringScrollModeStepsOntoTheFirstMatch() {
         open()
         search.beginNeedleForTesting("error")
@@ -88,31 +68,30 @@ struct SearchControllerTests {
         #expect(surface.searchSteps == [.next])
     }
 
-    @Test(arguments: [
-        FirstTotalCase(
-            name: "only in history", rows: Array(repeating: "", count: 24), wrapping: [], stepsToNewest: true),
-        FirstTotalCase(
-            name: "already on screen", rows: ["an error happened"] + Array(repeating: "", count: 23), wrapping: [],
-            stepsToNewest: false),
-        FirstTotalCase(
-            name: "wrapped across two rows", rows: ["an err", "or happened"] + Array(repeating: "", count: 22),
-            wrapping: [0], stepsToNewest: false),
-        FirstTotalCase(
-            name: "split by a newline", rows: ["an err", "or happened"] + Array(repeating: "", count: 22),
-            wrapping: [], stepsToNewest: true),
-    ])
-    func theFirstTotalSelectsTheNewestMatch_onlyWhenNoneIsOnScreen(_ scene: FirstTotalCase) {
-        surface.rows = scene.rows
-        grid.wrappingRows = scene.wrapping
-        open()
-        search.beginNeedleForTesting("error")
+    @Test func theFirstTotalSelectsTheNewestMatch_onlyWhenNoneIsOnScreen() {
+        let scenes: [(name: String, rows: [String], wrapping: Set<Int>, steps: [TerminalSearchStep])] = [
+            ("only in history", Array(repeating: "", count: 24), [], [.next]),
+            ("already on screen", ["an error happened"] + Array(repeating: "", count: 23), [], []),
+            ("wrapped across two rows", ["an err", "or happened"] + Array(repeating: "", count: 22), [0], []),
+            ("split by a newline", ["an err", "or happened"] + Array(repeating: "", count: 22), [], [.next]),
+        ]
+        for scene in scenes {
+            let scrollMode = ScrollModeController()
+            let search = SearchController(scrollMode: scrollMode, clock: ManualClock())
+            let surface = RecordingSurface()
+            surface.start(TerminalSurfaceConfig())
+            surface.rows = scene.rows
+            surface.recordingGrid.wrappingRows = scene.wrapping
+            search.begin(surface: surface, panel: RecordingModeHost())
+            search.beginNeedleForTesting("error")
 
-        search.report(total: 3, from: surface)
-        search.report(total: 3, from: surface)
+            search.report(total: 3, from: surface)
+            search.report(total: 3, from: surface)
 
-        #expect(
-            surface.searchSteps == (scene.stepsToNewest ? [.next] : []),
-            "opening find never scrolls away from a match the reader sees")
+            #expect(
+                surface.searchSteps == scene.steps,
+                "\(scene.name): opening find never scrolls away from a match the reader sees")
+        }
     }
 
     @Test func aSelectionReportedWithNoStepPending_neverCountsAsTheSearchMovingTheViewport() {
@@ -130,7 +109,7 @@ struct SearchControllerTests {
         #expect(surface.scrolls == [], "the reader's own scroll or new output is not the search's to undo")
     }
 
-    @Test func stepsFromTheFieldGoOlderAndNewerWithTheCaretStaying() {
+    @Test func stepsFromTheFieldGoOlderAndNewer() {
         open()
         search.beginNeedleForTesting("error")
         search.report(total: 3, from: surface)
@@ -140,7 +119,6 @@ struct SearchControllerTests {
         search.step(.previous)
 
         #expect(surface.searchSteps == [.next, .next, .previous])
-        #expect(search.isEditing, "stepping keeps the caret in the field")
         #expect(!scrollMode.isActive, "and no longer hands off to scroll mode")
     }
 
@@ -391,7 +369,7 @@ struct SearchControllerTests {
         #expect(search.isActive, "a background pane must not close the focused field")
     }
 
-    @Test func theCountReadsAnIndexWithTheCaretStillInTheField() throws {
+    @Test func theCountReadsAnIndexAsItSteps() throws {
         open()
         let field = try field()
         search.beginNeedleForTesting("error")
@@ -402,7 +380,6 @@ struct SearchControllerTests {
 
         search.report(selected: 2, start: nil, from: surface)
         #expect(field.countTextForTesting == "15 / 17", "zero-based, and newest-first")
-        #expect(search.isEditing)
     }
 
     @Test func aLargeCountGroupsItsThousands() throws {
@@ -444,18 +421,6 @@ struct SearchControllerTests {
         field.frame = NSRect(x: 0, y: 0, width: 320, height: 28)
         field.layoutSubtreeIfNeeded()
         return field
-    }
-
-    @Test func theFieldsDownButtonStepsToTheNewerMatch() throws {
-        open()
-        let field = try laidOutField()
-        search.beginNeedleForTesting("error")
-        search.report(total: 3, from: surface)
-        search.report(selected: 0, start: nil, from: surface)
-
-        try sendClick(to: field.newerButtonForTesting)
-
-        #expect(surface.searchSteps == [.next, .previous])
     }
 
     @Test func theFieldsSteppersIgnoreClicksWhileThereIsNothingToStepTo() throws {

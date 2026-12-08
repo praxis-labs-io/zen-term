@@ -354,4 +354,21 @@ final class SearchLifecycleTests: WindowTestCase {
             XCTAssertFalse(host.isInstalled, "\(name) must uninstall the app-global handler")
         }
     }
+
+    func test_theChordOverAFocusedFieldLeavesTheEditingStateAlone() throws {
+        let controller = makeWindow()
+        controller.handle(.toggleSearch)
+        XCTAssertTrue(controller.search.isEditing, "precondition")
+        var changes = 0
+        let previous = controller.search.onActiveChanged
+        controller.search.onActiveChanged = { active in
+            changes += 1
+            previous?(active)
+        }
+
+        controller.handle(.toggleSearch)
+
+        XCTAssertEqual(changes, 0, "refocusing a focused field flickers the pane's render through unfocused")
+        XCTAssertTrue(controller.search.isEditing)
+    }
 }

@@ -160,4 +160,12 @@ final class FindFieldInteractionTests: WindowTestCase {
 
         XCTAssertNil(opened.panel.shownHeaderForTesting, "closing find puts the header away again")
     }
+
+    func test_clickingDown_stepsToTheNewerMatch() throws {
+        let opened = try openFind()
+
+        try click(opened.field.newerButtonForTesting, in: opened.controller.window)
+
+        XCTAssertEqual(opened.surface.searchSteps, [.next, .previous])
+    }
 }
