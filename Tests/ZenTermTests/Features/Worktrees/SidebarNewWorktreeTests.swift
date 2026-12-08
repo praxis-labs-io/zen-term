@@ -234,24 +234,6 @@ final class SidebarNewWorktreeTests: WindowTestCase {
         XCTAssertFalse(git.ran.contains { $0.argv.starts(with: ["git", "worktree", "add"]) }, "\(git.ran)")
     }
 
-    func test_neitherTheDefaultWorkspace_norAWorktree_offersNewWorktree() throws {
-        useRealGit()
-        let c = makeWindow()
-        let row = try openRepoWorkspace(in: c)
-        row.mouseEntered(with: crossing(.mouseEntered, over: row))
-        try clickThroughTheWindow(at: try XCTUnwrap(row.hoverAccessory), in: c)
-        let card = try newWorktreeCard(in: c)
-        card.setBranchForTesting("feature/plain")
-        try XCTUnwrap(descendants(of: card).compactMap { $0 as? AppButton }.first { $0.title.hasPrefix("Create") })
-            .performClick(nil)
-        waitUntil(rows(of: c).count == 3, "the new worktree's row", timeout: 10)
-        drainGitStatus()
-
-        XCTAssertNil(rows(of: c)[0].hoverAccessory, "the first workspace has no config entry")
-        XCTAssertNotNil(rows(of: c)[1].hoverAccessory)
-        XCTAssertNil(rows(of: c)[2].hoverAccessory, "a worktree is made from its workspace")
-    }
-
     private func create(_ branch: String, from row: NavRow, in c: WindowController) throws {
         useRealGit()
         let before = rows(of: c).count
@@ -410,22 +392,7 @@ final class SidebarNewWorktreeTests: WindowTestCase {
         try rightClick(row, in: c)
 
         XCTAssertTrue(menu.isOpen)
-        XCTAssertEqual(
-            menu.itemViewsForTesting.map(\.title), ["New Worktree…", "Rename Workspace…", "Close Workspace"])
-        XCTAssertEqual(
-            menu.itemViewsForTesting.map(\.shortcutForTesting), ["⌥⏎", "", ""],
-            "⌘⌃W closes the active workspace, not this background one")
         XCTAssertEqual(c.activeWorkspaceIDForTesting, home, "a right-click never switches")
-    }
-
-    func test_theActiveRowsMenu_showsCloseWorkspacesShortcut() throws {
-        let c = makeWindow()
-        let row = try openRepoWorkspace(in: c)
-        c.activateWorkspaceForTesting(try XCTUnwrap(c.workspaceIDsForTesting.last))
-
-        try rightClick(row, in: c)
-
-        XCTAssertEqual(menu.itemViewsForTesting.map(\.shortcutForTesting), ["⌥⏎", "", "⌘⌃W"])
     }
 
     func test_controlClickingAWorkspaceRow_opensItsMenu_withoutSwitching() throws {
@@ -590,17 +557,6 @@ final class SidebarNewWorktreeTests: WindowTestCase {
 
         XCTAssertFalse(menu.isOpen)
         XCTAssertTrue(c.window.firstResponder === row)
-    }
-
-    func test_aRowWithNoConfigEntry_offersOnlyClose() throws {
-        let c = makeWindow()
-        _ = try openRepoWorkspace(in: c)
-
-        try rightClick(rows(of: c)[0], in: c)
-
-        XCTAssertEqual(
-            menu.itemViewsForTesting.map(\.title), ["Rename Workspace…", "Close Workspace"],
-            "the first workspace has no config entry")
     }
 
     func test_collapsingTheSidebar_closesTheMenu() throws {

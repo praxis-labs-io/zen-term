@@ -9,7 +9,7 @@ final class SidebarRowMenu {
 
     private static let rowHeight: CGFloat = ChromeMetrics.Height.control
 
-    private static func content(_ item: Item) -> ListRow.Content {
+    static func content(_ item: Item) -> ListRow.Content {
         let shortcut = item.action.map { CommandCatalog.spec(for: $0).shortcut } ?? ""
         return ListRow.Content(title: item.title, trailing: shortcut.isEmpty ? nil : .keycap(shortcut))
     }
