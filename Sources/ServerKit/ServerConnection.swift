@@ -41,6 +41,9 @@ public final class ServerConnection: @unchecked Sendable {
     private var hasConnected = false
     private var core: String?
     private let machinePoll: MachinePoll
+    private let callTimer: CallTimer
+
+    typealias CallTimer = @Sendable (TimeInterval, @escaping @Sendable () -> Void) -> Void
 
     public convenience init(endpoint: ServerEndpoint) {
         self.init(endpoint: endpoint, generation: Self.generation)
@@ -49,13 +52,17 @@ public final class ServerConnection: @unchecked Sendable {
     init(
         endpoint: ServerEndpoint, generation: UInt32, reconnectDelays: [TimeInterval] = [0.1, 0.25, 0.5, 1, 2, 5],
         executableOf: @escaping @Sendable (Int32) -> RunningExecutable = { RunningExecutable(of: $0) },
-        machinePoll: MachinePoll = MachinePoll()
+        machinePoll: MachinePoll = MachinePoll(),
+        callTimer: @escaping CallTimer = { seconds, fire in
+            DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { fire() }
+        }
     ) {
         self.endpoint = endpoint
         self.generation = generation
         self.reconnectDelays = reconnectDelays
         self.executableOf = executableOf
         self.machinePoll = machinePoll
+        self.callTimer = callTimer
     }
 
     deinit {
@@ -453,8 +460,15 @@ public final class ServerConnection: @unchecked Sendable {
             }
             pending[id] = PendingCall(continuation: continuation, onResult: onResult)
             lock.unlock()
+            let seconds = ServerCallDeadline.seconds(for: method, params)
+            let expired = ServerError.timedOut(method: method, seconds: seconds)
+            callTimer(seconds) { [weak self] in self?.expire(id, expired) }
             link.send(ServerFrame(channel: 0, kind: .data, payload: body))
         }
+    }
+
+    private func expire(_ id: Int, _ error: ServerError) {
+        lock.withLock { pending.removeValue(forKey: id) }?.continuation.resume(throwing: error)
     }
 
     private func openLink() async throws -> Opened {

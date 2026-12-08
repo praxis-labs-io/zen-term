@@ -1,0 +1,86 @@
+import Foundation
+import Testing
+import ZenTermTestSupport
+import os
+
+@testable import ServerKit
+
+// An `hc` stand-in whose core answers hello, then sends only the frames the test writes to its FIFO.
+struct ServerCallDeadlineTests {
+    private struct Armed {
+        let seconds: TimeInterval
+        let fire: @Sendable () -> Void
+    }
+
+    private final class Core {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("zs-silent-\(UUID().uuidString)")
+        var endpoint: ServerEndpoint { ServerEndpoint(executable: folder.appendingPathComponent("hc")) }
+        var replies: URL { folder.appendingPathComponent("replies") }
+
+        init() throws {
+            let status = #"{"version":"1.0.0","pid":1,"uptime_ms":5,"live":0,"holders":[]}"#
+            let hello = #"{"jsonrpc":"2.0","id":0,"result":{"generation":1,"framed":true}}"#
+            let script = """
+                #!/bin/sh
+                case "$*" in
+                --version) echo "hc 1.0.0" ;;
+                "server status --json") echo '\(status)' ;;
+                connect*) read hello; echo '\(hello)'; exec cat '\(replies.path)' ;;
+                esac
+                """
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            guard mkfifo(replies.path, 0o600) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+            let executable = folder.appendingPathComponent("hc")
+            try Data(script.utf8).write(to: executable)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
+        }
+
+        deinit { try? FileManager.default.removeItem(at: folder) }
+
+        static func reply(_ id: Int, _ body: String) -> Data {
+            let payload = Data(#"{"jsonrpc":"2.0","id":\#(id),\#(body)}"#.utf8)
+            return ServerFrame(channel: 0, kind: .data, payload: payload).encoded
+        }
+    }
+
+    @Test func aCallTheCoreNeverAnswers_failsAtItsDeadline_andItsLateReplyIsDropped() async throws {
+        let core = try Core()
+        let armed = OSAllocatedUnfairLock<[Armed]>(initialState: [])
+        let bundled = RunningExecutable(
+            path: core.endpoint.executable.path, file: FileIdentity(path: core.endpoint.executable.path))
+        let connection = ServerConnection(
+            endpoint: core.endpoint, generation: 1, executableOf: { _ in bundled },
+            callTimer: { seconds, fire in armed.withLock { $0.append(Armed(seconds: seconds, fire: fire)) } })
+        defer { connection.close() }
+        try await connection.connect()
+        let replies = try #require(FileHandle(forWritingAtPath: core.replies.path))
+        defer { try? replies.close() }
+
+        let unanswered = Task { try await connection.terminals() }
+        await waitUntil("the listing to arm its deadline") { armed.withLock { $0.count == 1 } }
+        let deadline = try #require(armed.withLock { $0.first })
+        deadline.fire()
+
+        #expect(deadline.seconds == ServerCallDeadline.onThisServer)
+        await #expect(throws: ServerError.timedOut(method: "terminal.list", seconds: deadline.seconds)) {
+            try await unanswered.value
+        }
+
+        let answered = Task { try await connection.terminals() }
+        await waitUntil("the second listing to arm its deadline") { armed.withLock { $0.count == 2 } }
+        try replies.write(contentsOf: Core.reply(1, #""error":{"code":-32000,"message":"late"}"#))
+        try replies.write(contentsOf: Core.reply(2, #""result":{"terminals":[]}"#))
+
+        #expect(try await answered.value.isEmpty)
+    }
+
+    @Test func eachCallsDeadline_coversWhatTheServerMaySpendOnIt() {
+        let onThisServer = ServerCallDeadline.onThisServer
+        let onAMachine = ServerCallDeadline.forwarding + onThisServer
+
+        #expect(ServerCallDeadline.seconds(for: "terminal.kill", ["terminal": "t1"]) == onThisServer)
+        #expect(ServerCallDeadline.seconds(for: "doc.get", ["name": "layout"]) == onThisServer)
+        #expect(ServerCallDeadline.seconds(for: "doc.set", ["name": "layout", "on": "box"]) == onAMachine)
+        #expect(ServerCallDeadline.seconds(for: "machine.exec", ["argv": ["true"], "timeout": 120.0]) == 200)
+    }
+}
