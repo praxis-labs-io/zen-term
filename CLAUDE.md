@@ -67,12 +67,18 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   line with a one-line why. An entry the tree no longer violates fails too
   (`bin/lint --prune <rule>`), and `bin/lint --move <old> <new>` keeps a moved file's
   entries. A whole-tree run greps `docs/` and `README.md` for the copy rules. `bin/check`
-  also runs `bin/test-lint`, the baseline handling's test, and `bin/test-check-warnings`. A whole-tree run also
+  also runs `bin/test-lint`, the test of the baseline handling and the live-test count, and
+  `bin/test-check-warnings`. A whole-tree run also
   fails a branch that makes a type listed in `bin/oversized-types.txt` longer than on its
   merge base with `origin/main`: move code out of the type first. It also fails a listed
   type that has dropped to the file's threshold: delete its line. It also counts the
   tests in files that build a window (`bin/check-window-tests`) and fails a branch with
-  more than its merge base: free a window test before adding one. `bin/check` and CI run
+  more than its merge base: free a window test before adding one. It also counts the tests
+  that start a zen-server, a live ghostty surface or another process
+  (`bin/check-live-tests`) and fails a branch that raises any count. It reads the code, so
+  it misses a process the app starts on its own, such as git under `WorktreeStore` or
+  `GitRepoStatus`: `bin/live-tests --run` records those. `bin/live-tests` prints each
+  file's counts. `bin/check` and CI run
   tests with `SWIFT_TESTING_XCTEST_INTEROP_MODE=complete`, so an XCTest assertion fails a
   Swift Testing test. Xcode 27.0 is the reference toolchain, the one CI selects.
 - **Stop a dev build by its exact binary, never by a loose pattern.** Use

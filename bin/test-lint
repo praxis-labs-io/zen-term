@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Tests bin/lint's baseline handling against a fixture repo: new, stale, pruned and moved entries. bin/check and CI run it.
+# Tests bin/lint's baseline handling against a fixture repo: new, stale, pruned and moved entries, and the live-test count.
+# bin/check and CI run it.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -85,5 +86,65 @@ check "one fixed identical violation reports exactly one stale entry" test "$(bi
 bin/lint --prune raw_alpha >/dev/null
 check "--prune removes one of three identical entries" entry_count 2
 check "after pruning one identical entry, lint passes" lint_passes
+
+echo "▸ bin/check-live-tests"
+live="$ROOT/.build/live-test"
+rm -rf "$live"
+mkdir -p "$live/bin/lib" "$live/Tests/AppTests" "$live/Sources/App"
+cp "$ROOT/bin/check-live-tests" "$live/bin/"
+cp "$ROOT/bin/lib/live_tests.py" "$ROOT/bin/lib/test_sources.py" "$ROOT/bin/lib/window_tests.py" "$live/bin/lib/"
+cd "$live"
+git init -q
+cat >Sources/App/Git.swift <<'SWIFT'
+enum Git {
+    static func run(_ args: [String]) {
+        let process = Process()
+        try? process.run()
+    }
+}
+SWIFT
+cat >Tests/AppTests/SeamTests.swift <<'SWIFT'
+final class SeamTests: XCTestCase {
+    func test_server() throws { _ = try TestServerRoot() }
+    func test_surface() { GhosttySurface().start(config) }
+    func test_process() { Git.run(["status"]) }
+}
+SWIFT
+git add -A
+git -c user.email=t@t -c user.name=t commit -qm base
+git update-ref refs/remotes/origin/main HEAD
+live_passes() { bin/check-live-tests; }
+live_fails_with() { ! bin/check-live-tests >"$live/output" 2>&1 && grep -qF -- "$1" "$live/output"; }
+check "an unchanged branch passes" live_passes
+
+cat >Tests/AppTests/NewTests.swift <<'SWIFT'
+final class NewTests: XCTestCase {
+    private func launched() { let job = Process(); job.executableURL = URL(fileURLWithPath: "/bin/sh"); try? job.run() }
+    func test_heldInAString() { XCTAssertEqual(label, "TestServerRoot() GhosttySurface().start() Process().run()") }
+    func test_aProcessThroughAHelper() { launched() }
+}
+SWIFT
+check "a process started through a helper fails, naming its file" live_fails_with "Tests/AppTests/NewTests.swift: 0 to 1"
+check "a string literal that names what a test starts counts nothing" test "$(grep -c '^✗' "$live/output")" == 1
+check "the failure says what a live process is for" live_fails_with "it is for the seam itself: test the logic below the process"
+
+cat >Tests/AppTests/NewTests.swift <<'SWIFT'
+class ServedTestCase: XCTestCase {
+    var root: TestServerRoot!
+    override func setUp() { root = try! TestServerRoot() }
+}
+final class NewTests: ServedTestCase {
+    func test_aServerFromItsBaseClass() {}
+    func test_aSurfaceThePaneHostStarts() { _ = WindowController(workspace: nil) }
+    func test_aSurfaceTheFactoryMakesInto() {
+        TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
+        _ = WindowController(workspace: nil)
+    }
+}
+SWIFT
+check "a server started in a base class's setUp fails" live_fails_with "zen-server tests: 4, up from 1"
+check "a pane host on the real surface factory fails, and one on a stand-in factory does not" live_fails_with "surface tests: 2, up from 1"
+cd "$ROOT"
+rm -rf "$live"
 
 ((failures == 0)) || exit 1

@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+"""Counts the tests that start a zen-server, a live ghostty surface or another process, read from Tests and Sources.
+bin/check-live-tests fails a branch that raises a count, and bin/live-tests prints each file's counts."""
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+
+from test_sources import Suite, sources
+from window_tests import window_tests
+
+KINDS = ("zen-server", "surface", "process")
+
+PROCESS = re.compile(r"\bProcess\s*\(\s*\)")
+LAUNCH = re.compile(r"\.(?:run|launch)\s*\(\s*\)")
+EXECUTABLE = re.compile(r"executableURL\s*=\s*([^\n]*)")
+SERVER_EXECUTABLE = re.compile(r"\b(?:endpoint|TestServerRoot)\.executable\b")
+SERVER_ROOT = re.compile(r"\bTestServerRoot\s*\(|\bServerIdentity\.current\s*\(")
+
+GHOSTTY_SURFACE = re.compile(r"\bGhosttySurface\s*\(")
+FACTORY_SURFACE = re.compile(r"\bTerminalSurfaceFactory\.make\s*\(")
+FACTORY_OVERRIDE = re.compile(r"\b(?:makeOverride\s*=|makeSurface\s*:)\s*(\{[^}]*\}?|[^\n,)]*)")
+PANE_HOST = re.compile(r"\b(?:WindowController|TabController|PaneCanvasController|ToolFloatController|AppDelegate)\s*\(")
+SURFACE_START = re.compile(r"\.(?:start|startExternal|reattach)\s*\(")
+
+STAND_IN_ENDPOINT = re.compile(r"\bServerEndpoint\s*\(\s*executable\s*:")
+STAND_IN_SERVER = re.compile(r"\bTerminalServer\s*\(\s*executable\s*:")
+ENDPOINT_LAUNCH = re.compile(r"\.(?:connect|status|restart|stop|bundledVersion|statusReport)\s*\(")
+
+
+def launches(text):
+    """Which kind a `Process` that text runs itself is: "zen-server" on the server's executable, else "process"."""
+    if not (PROCESS.search(text) and LAUNCH.search(text)):
+        return None
+    executable = EXECUTABLE.search(text)
+    return "zen-server" if executable and SERVER_EXECUTABLE.search(executable.group(1)) else "process"
+
+
+def fakes_surfaces(code):
+    for value in FACTORY_OVERRIDE.findall(code):
+        value = value.strip()
+        if value and not re.match(r"(?:nil|original\w*)\b", value) and "GhosttySurface" not in value:
+            return True
+    return False
+
+
+# The surface factory makes a GhosttySurface unless a test points it at a stand-in, and every pane host starts its panes.
+def starts_surface(code):
+    faked = fakes_surfaces(code)
+    live = GHOSTTY_SURFACE.search(code) or (FACTORY_SURFACE.search(code) and not faked)
+    return bool((live and SURFACE_START.search(code)) or (PANE_HOST.search(code) and not faked))
+
+
+def spawning_bodies(app):
+    """The bodies in app that start a process: a `Process` of their own, or a call that binds to another such body."""
+    bodies = [(owner, span) for (owner, _), spans in app.members.items() for span in spans]
+    spawning = {span[:2] for _, span in bodies if launches(text_of(app, span))}
+    grew = True
+    while grew:
+        grew = False
+        for owner, span in bodies:
+            if span[:2] not in spawning and calls_into(app, app.references(span, text_of(app, span)), spawning, owner):
+                spawning.add(span[:2])
+                grew = True
+    return spawning
+
+
+def calls_into(app, references, spawning, owner=None):
+    """Whether references call a body in spawning: by its type's name, or bare or through self inside owner."""
+    for receiver, name, call, label in references:
+        if not call or receiver == "?":
+            continue
+        if receiver in (None, "self", "Self"):
+            if owner is None:
+                continue
+            receiver = owner
+        elif receiver not in app.parents:
+            continue
+        if any(span[:2] in spawning for span in app.spans((receiver, name), label)):
+            return True
+    return False
+
+
+def text_of(suite, span):
+    return suite.code[span[0]][span[1] : span[2] + 1]
+
+
+def classify(suite, app):
+    """Each test's kinds, keyed by (file, type, test)."""
+    spawning = spawning_bodies(app)
+    by_body, found = {}, {}
+    for file, owner, test in suite.tests:
+        reached = suite.reach(file, owner, test)
+        kinds = set()
+        for context, body, text in reached:
+            if body not in by_body:
+                by_body[body] = body_kinds(suite, app, spawning, context, body, text)
+            kinds |= by_body[body]
+        code = "\n".join(text for _, _, text in reached)
+        if starts_surface(code):
+            kinds.add("surface")
+        if "stand-in" in kinds:
+            kinds.discard("stand-in")
+            if ENDPOINT_LAUNCH.search(code) or (STAND_IN_SERVER.search(code) and SURFACE_START.search(code)):
+                kinds.add("process")
+        found[(file, owner, test)] = kinds
+    return found
+
+
+# A ServerKit client on an executable other than the server's launches that executable, a plain process.
+def body_kinds(suite, app, spawning, context, body, text):
+    kinds = set()
+    launched = launches(text)
+    if launched:
+        kinds.add(launched)
+    if SERVER_ROOT.search(text):
+        kinds.add("zen-server")
+    if calls_into(app, suite.references(body, text), spawning):
+        kinds.add("process")
+    stands_in = STAND_IN_ENDPOINT.search(text) or STAND_IN_SERVER.search(text)
+    if stands_in and context != "TestServerRoot" and "TestServerRoot.executable" not in text:
+        kinds.add("stand-in")
+    return kinds
+
+
+def counts(tests_dir, sources_dir):
+    """Each kind's tests per file under tests_dir, keyed by kind, then by the file's path relative to tests_dir."""
+    found = {kind: Counter() for kind in KINDS}
+    for (file, _, _), kinds in classify(Suite(sources(tests_dir)), Suite(sources(sources_dir))).items():
+        for kind in kinds:
+            found[kind][file] += 1
+    return found
+
+
+FAILURE = (
+    "✗ {kind} tests: {now}, up from {before} on the merge base with {base_ref}. A test that starts a live process is slow"
+    " and flakes under load, so it is for the seam itself: test the logic below the process instead, or free another"
+    " {kind} test first. Files that gained {kind} tests:"
+)
+
+
+def gate(base_tests, base_sources, branch_tests, branch_sources, base_ref):
+    before, now = counts(base_tests, base_sources), counts(branch_tests, branch_sources)
+    status = 0
+    for kind in KINDS:
+        total_before, total_now = sum(before[kind].values()), sum(now[kind].values())
+        if total_now == 0:
+            print(f"✗ no {kind} test found in {branch_tests}: the patterns in bin/lib/live_tests.py match nothing", file=sys.stderr)
+            status = 1
+        elif total_now <= total_before:
+            print(f"  {total_now} {kind} tests, {total_before} on the merge base")
+        else:
+            print(FAILURE.format(kind=kind, now=total_now, before=total_before, base_ref=base_ref), file=sys.stderr)
+            for file in sorted(now[kind]):
+                if now[kind][file] > before[kind].get(file, 0):
+                    print(f"    Tests/{file}: {before[kind].get(file, 0)} to {now[kind][file]}", file=sys.stderr)
+            status = 1
+    return status
+
+
+def report(found, windows, title):
+    """Prints each kind's files grouped by test target, with each file's count and whether it also builds a window."""
+    print(title)
+    for kind in KINDS:
+        print(f"\n## {kind}: {sum(found[kind].values())} tests in {len(found[kind])} files")
+        for target in sorted({file.split("/")[0] for file in found[kind]}):
+            files = {file: n for file, n in found[kind].items() if file.split("/")[0] == target}
+            print(f"\n### {target}: {sum(files.values())} tests\n")
+            print("| File | Tests | Builds a window |")
+            print("| --- | ---: | --- |")
+            for file, n in sorted(files.items(), key=lambda item: (-item[1], item[0])):
+                print(f"| {file.split('/', 1)[1]} | {n} | {'yes' if file in windows else 'no'} |")
+
+
+def recorded(log, tests_dir):
+    """Each kind's tests per file from a LiveTestRecorder log, and the launches that came after their test ended."""
+    suite = Suite(sources(tests_dir))
+    by_class = {(owner, test): file for file, owner, test in suite.tests}
+    by_file_id = {f"{Path(file).parts[0]}/{Path(file).name}": file for file, _, _ in suite.tests}
+    tests = {kind: {} for kind in KINDS}
+    after = Counter()
+    for line in Path(log).read_text(encoding="utf-8", errors="replace").splitlines():
+        fields = line.split("\t")
+        if len(fields) < 4:
+            continue
+        kind, source, name, detail = fields[0], fields[1], fields[2], fields[3:]
+        if source == "swift-testing":
+            file, name, detail = by_file_id.get(name), detail[0], detail[1:]
+        elif source in ("xctest", "after"):
+            match = re.match(r"-\[(?:\w+\.)?(\w+) (\w+)\]", name)
+            file = match and by_class.get((match.group(1), match.group(2)))
+        else:
+            continue
+        if kind == "process" and detail and Path(detail[0]).name == "zenterm-server":
+            kind = "zen-server"
+        if source == "after":
+            after[(name, " ".join(detail[:4]))] += 1
+        elif file:
+            tests[kind].setdefault(file, set()).add(name)
+    return {kind: Counter({f: len(names) for f, names in files.items()}) for kind, files in tests.items()}, after
+
+
+def main(arguments):
+    mode = arguments[0]
+    if mode == "gate":
+        return gate(*arguments[1:6])
+    tests_dir = arguments[1]
+    windows = set(window_tests(tests_dir))
+    if mode == "report":
+        report(counts(tests_dir, arguments[2]), windows, "# Tests that start a live process, read from the code")
+        return 0
+    found, after = recorded(arguments[2], tests_dir)
+    report(found, windows, "# Tests that started a live process in this run")
+    print(f"\n## Launches after their test ended: {sum(after.values())}\n")
+    for (test, command), n in sorted(after.items()):
+        print(f"- {test}: {command} ({n})")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

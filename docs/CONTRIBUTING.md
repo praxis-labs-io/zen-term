@@ -50,11 +50,12 @@ incremental build does not print again.
 | Command | Does |
 | --- | --- |
 | `bin/check` | `bin/lint`, `bin/test-lint` and `bin/test-check-warnings`, then build, `bin/check-warnings` and test |
-| `bin/lint` | `swift format lint --strict` and `swiftlint --strict` over `Sources` and `Tests`, or over the files you name. Without files it also fails a branch that makes a type in `bin/oversized-types.txt` longer than on its merge base with `origin/main`: move code out of the type first. It also fails a listed type that has dropped to the file's threshold: delete its line. It also fails a branch with more tests that build a window than its merge base. It also greps `docs/` and `README.md` for the copy rules |
+| `bin/lint` | `swift format lint --strict` and `swiftlint --strict` over `Sources` and `Tests`, or over the files you name. Without files it also fails a branch that makes a type in `bin/oversized-types.txt` longer than on its merge base with `origin/main`: move code out of the type first. It also fails a listed type that has dropped to the file's threshold: delete its line. It also fails a branch with more tests that build a window than its merge base, or more tests that start a zen-server, a live ghostty surface or another process. It also greps `docs/` and `README.md` for the copy rules |
 | `bin/lint --fix` | applies the formatter and linter fixes, then tells you to re-run |
 | `bin/lint --prune <rule>` | drops the entries you fixed from that rule's baseline |
 | `bin/lint --move <old> <new>` | keeps a moved file's or folder's baseline entries |
-| `bin/test-lint` | tests `bin/lint`'s baseline handling. `bin/check` and CI run it |
+| `bin/test-lint` | tests `bin/lint`'s baseline handling and its count of tests that start a live process. `bin/check` and CI run it |
+| `bin/live-tests` | prints, per file, the tests that start a zen-server, a live ghostty surface or another process. The count reads the code, so it misses a process the app starts on its own, such as git. `--run` runs the tests and records what each one starts, those included |
 | `bin/check-warnings` | fails on any compiler warning, and names its file and line. Run it after `swift build --build-tests` |
 | `bin/test-check-warnings` | tests `bin/check-warnings`. `bin/check` and CI run it |
 | `bin/run` | build and launch |
