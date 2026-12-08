@@ -32,7 +32,7 @@ enum WorktreeCreation {
         let repoRoot = GitRepo.repoRoot(for: workspace.path, on: .thisMac)
         let opened = RepoPickerOverlay.workspace(for: worktree, parent: workspace, repoRoot: repoRoot)
         let report = WorktreeCarry.copy(
-            workspace.carry, from: workspace.path, intoCheckout: worktree.path, repoRoot: repoRoot,
+            workspace.carry, from: workspace.path, intoCheckout: worktree.path, repoRoot: repoRoot, on: .thisMac,
             onEntry: onPhase.map { onPhase in
                 { name in DispatchQueue.main.async { onPhase("Copying \(name)") } }
             })

@@ -671,17 +671,20 @@ final class WorktreeStoreTests: XCTestCase {
         let worktree = try WorktreeStore.create(branch: "carried", in: package, on: .thisMac)
         try FileManager.default.createDirectory(
             at: worktree.path.appendingPathComponent("apps/rails"), withIntermediateDirectories: true)
+        let files = FakeCarryFiles.install(on: runner)
+        files.directory(package)
+        files.file(package.appendingPathComponent(".env"))
+        files.directory(worktree.path.appendingPathComponent("apps/rails"))
         let opened = RepoPickerOverlay.workspace(
             for: worktree, parent: parent, repoRoot: GitRepo.repoRoot(for: package, on: .thisMac))
         let report = WorktreeCarry.copy(
             parent.carry, from: parent.path, intoCheckout: worktree.path,
-            repoRoot: GitRepo.repoRoot(for: package, on: .thisMac))
+            repoRoot: GitRepo.repoRoot(for: package, on: .thisMac), on: .thisMac)
 
         XCTAssertEqual(report.carried, [".env"])
-        XCTAssertTrue(
-            GitFixture.exists(worktree.path.appendingPathComponent("apps/rails/.env")),
+        XCTAssertEqual(
+            files.copies.map { $0.map(\.to) }, [[worktree.path.appendingPathComponent("apps/rails/.env").path]],
             "carry lands beside the package, not at the repo root")
-        XCTAssertFalse(GitFixture.exists(worktree.path.appendingPathComponent(".env")))
         XCTAssertEqual(opened.path.path, worktree.path.appendingPathComponent("apps/rails").path)
     }
 
@@ -700,7 +703,7 @@ final class WorktreeStoreTests: XCTestCase {
         try FileManager.default.createDirectory(at: worktree.path, withIntermediateDirectories: true)
         let report = WorktreeCarry.copy(
             parent.carry, from: parent.path, intoCheckout: worktree.path,
-            repoRoot: GitRepo.repoRoot(for: package, on: .thisMac))
+            repoRoot: GitRepo.repoRoot(for: package, on: .thisMac), on: .thisMac)
 
         XCTAssertEqual(report.carried, [])
         XCTAssertEqual(
@@ -730,13 +733,17 @@ final class WorktreeStoreTests: XCTestCase {
 
         let worktree = try WorktreeStore.create(branch: "at-root", in: repo, on: .thisMac)
         try FileManager.default.createDirectory(at: worktree.path, withIntermediateDirectories: true)
+        let files = FakeCarryFiles.install(on: runner)
+        files.directory(repo)
+        files.file(repo.appendingPathComponent(".env"))
+        files.directory(worktree.path)
         let report = WorktreeCarry.copy(
             parent.carry, from: parent.path, intoCheckout: worktree.path,
-            repoRoot: GitRepo.repoRoot(for: repo, on: .thisMac))
+            repoRoot: GitRepo.repoRoot(for: repo, on: .thisMac), on: .thisMac)
 
         XCTAssertEqual(report.carried, [".env"], "the root workspace mirrors to the root, not a fallback")
         XCTAssertEqual(report.skipped, [])
-        XCTAssertTrue(GitFixture.exists(worktree.path.appendingPathComponent(".env")))
+        XCTAssertEqual(files.copies.map { $0.map(\.to) }, [[worktree.path.appendingPathComponent(".env").path]])
     }
 
     func test_create_fromInsideAWorktreeUsesTheRepoOneHome() throws {
