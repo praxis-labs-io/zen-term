@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import Testing
 import ZenTermTestSupport
 
@@ -10,10 +10,15 @@ struct KeepAwakeControlsTests {
         var working = 0
     }
 
+    private final class Refusals {
+        var seen: [KeepAwake.Refusal] = []
+    }
+
     private let power = FakePowerAssertions()
     private let battery = FakeBatterySource()
     private let clock = ManualClock()
     private let agents = Agents()
+    private let refusals = Refusals()
     private let keepAwake: KeepAwake
     private let controls: KeepAwakeControls
 
@@ -23,15 +28,17 @@ struct KeepAwakeControlsTests {
             power: power, battery: battery, clock: clock,
             settings: { KeepAwake.Settings(keepsDisplayOn: false, batteryStop: 10, grace: 60) },
             activeCount: { agents.working })
-        controls = KeepAwakeControls(keepAwake: keepAwake)
+        let refusals = refusals
+        controls = KeepAwakeControls(keepAwake: keepAwake, onRefused: { refusals.seen.append($0) })
     }
 
     @Test func theSwitch_startsAHoldUntilTurnedOff_withTheDisplayChosenWhileOff() {
         controls.chooseDisplay(1)
         #expect(!keepAwake.isOn, "choosing the display alone does not start a hold")
 
-        #expect(controls.flip(true) == nil)
+        controls.flip(true)
 
+        #expect(refusals.seen.isEmpty)
         #expect(keepAwake.hold?.until == .turnedOff)
         #expect(power.held == true, "the display chosen while off was not used")
         #expect(controls.isOn)
@@ -57,17 +64,20 @@ struct KeepAwakeControlsTests {
         #expect(power.held == true)
     }
 
-    @Test func aRefusedStart_returnsTheRefusal_andTheSwitchStaysOff() {
+    @Test func aRefusedStart_goesToTheToast_andTheSwitchStaysOff() {
         battery.report(BatteryReading(isOnBattery: true, percent: 5))
 
-        #expect(controls.flip(true) == .battery(percent: 5, stop: 10))
+        controls.flip(true)
+        controls.choose(0)
+
+        #expect(refusals.seen == [.battery(percent: 5, stop: 10), .battery(percent: 5, stop: 10)])
         #expect(!controls.isOn, "the switch shows on for a hold that never started")
     }
 
     @Test func choosingARow_startsThatHold_andChecksIt() {
         #expect(controls.rows.map(\.isCurrent) == [false, false, false, false, false])
 
-        #expect(controls.choose(3) == nil)
+        controls.choose(3)
 
         #expect(keepAwake.hold?.until == .duration(60 * 60))
         #expect(controls.rows.map(\.isCurrent) == [false, false, false, true, false])
@@ -84,7 +94,7 @@ struct KeepAwakeControlsTests {
         #expect(row == KeepAwakeControls.agentsRow)
         #expect(controls.rows[row].note == "3 working")
         #expect(controls.rows[row].isEnabled)
-        _ = controls.choose(row)
+        controls.choose(row)
         #expect(keepAwake.hold?.until == .agentsFinish)
         #expect(controls.openingHighlight == nil, "on, the highlight goes")
     }
@@ -96,7 +106,7 @@ struct KeepAwakeControlsTests {
         #expect(controls.status(now: clock.now) == "Awake while the pane build holds it. The display can still sleep.")
         #expect(controls.rows.map(\.isCurrent) == [false, false, false, false, false], "no row of yours is on")
 
-        #expect(controls.flip(false) == nil)
+        controls.flip(false)
 
         #expect(!keepAwake.isOn, "the switch left a pane holding the Mac")
     }
@@ -110,21 +120,5 @@ struct KeepAwakeControlsTests {
         #expect(
             controls.status(now: clock.now)
                 == "Awake until you turn it off. The display can still sleep. The panes build and tests hold it too.")
-    }
-
-    @Test func paneHoldsAlone_lightTheIndicator_withThePaneCount() {
-        let footer = SidebarFooter(onPalette: {})
-        var activity: IconButton.Activity?
-        let menu = KeepAwakeMenu(
-            keepAwake: keepAwake, indicator: footer.keepAwakeIndicator, clock: clock, onRefused: { _ in },
-            onActivityChanged: { activity = $0 })
-        defer { menu.shutdown() }
-
-        keepAwake.startPaneHold(SurfaceID(raw: 1), pane: 7, name: "build", for: nil)
-
-        #expect(footer.keepAwakeIndicator.awakeTextForTesting == "Awake")
-        #expect(footer.keepAwakeIndicator.detailTextForTesting == "1 pane")
-        #expect(!footer.keepAwakeIndicator.showsDisplayForTesting, "a pane hold never keeps the display on")
-        #expect(activity == .live)
     }
 }

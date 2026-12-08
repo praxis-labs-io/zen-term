@@ -12,6 +12,7 @@ struct KeepAwakeControls {
     static let displayOptions = ["This Mac", "Mac and Display"]
 
     let keepAwake: KeepAwake
+    let onRefused: (KeepAwake.Refusal) -> Void
 
     var isOn: Bool { keepAwake.isOn }
 
@@ -38,15 +39,16 @@ struct KeepAwakeControls {
         }
     }
 
-    func flip(_ on: Bool) -> KeepAwake.Refusal? {
-        guard on else {
-            keepAwake.turnOff()
-            return nil
-        }
-        return keepAwake.start(nil)
+    func flip(_ on: Bool) {
+        guard on else { return keepAwake.turnOff() }
+        start(nil)
     }
 
-    func choose(_ index: Int) -> KeepAwake.Refusal? { keepAwake.start(Self.choices[index].until) }
+    func choose(_ index: Int) { start(Self.choices[index].until) }
 
     func chooseDisplay(_ selection: Int) { keepAwake.setKeepsDisplayOn(selection == 1) }
+
+    private func start(_ until: KeepAwake.Until?) {
+        if let refusal = keepAwake.start(until) { onRefused(refusal) }
+    }
 }

@@ -69,7 +69,12 @@ final class KeepAwakeMenuTests: WindowTestCase {
     }
 
     func test_clickingTheIndicator_opensThePopover_withTheSwitchOff_andNoRowChecked() throws {
+        working = 3
+        keepAwake.activityChanged()
+
         let form = try openPopover()
+
+        XCTAssertEqual(form.highlightedRow, KeepAwakeControls.agentsRow, "Return picks Until Agents Finish")
 
         XCTAssertEqual(menu.toggleForTesting?.isOn, false)
         XCTAssertNil(form.statusForTesting, "off has no status line")

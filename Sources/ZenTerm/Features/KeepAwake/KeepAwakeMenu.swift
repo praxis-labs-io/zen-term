@@ -6,7 +6,6 @@ final class KeepAwakeMenu {
     private let controls: KeepAwakeControls
     private let indicator: KeepAwakeIndicator
     private let clock: MainClock
-    private let onRefused: (KeepAwake.Refusal) -> Void
     private let onActivityChanged: (IconButton.Activity?) -> Void
     private lazy var popover: ListPopover = {
         let popover = ListPopover(anchor: indicator, anchorToggles: true)
@@ -26,10 +25,9 @@ final class KeepAwakeMenu {
         onActivityChanged: @escaping (IconButton.Activity?) -> Void
     ) {
         self.keepAwake = keepAwake
-        controls = KeepAwakeControls(keepAwake: keepAwake)
+        controls = KeepAwakeControls(keepAwake: keepAwake, onRefused: onRefused)
         self.indicator = indicator
         self.clock = clock
-        self.onRefused = onRefused
         self.onActivityChanged = onActivityChanged
         indicator.onClick = { [weak self] in self?.togglePopover() }
         observer = NotificationCenter.default.addObserver(
@@ -94,12 +92,12 @@ final class KeepAwakeMenu {
     }
 
     private func flip(_ on: Bool) {
-        if let refusal = controls.flip(on) { onRefused(refusal) }
+        controls.flip(on)
         refresh()
     }
 
     private func choose(_ index: Int) {
-        if let refusal = controls.choose(index) { onRefused(refusal) }
+        controls.choose(index)
         refresh()
     }
 
