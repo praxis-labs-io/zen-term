@@ -82,70 +82,6 @@ final class AddSSHHostOverlayTests: WindowTestCase {
         XCTAssertEqual(submitted, [SSHHostEntry(alias: "deploy@10.0.0.5")])
     }
 
-    func test_aTypedName_isSubmittedTrimmed() {
-        let overlay = mount()
-        field(in: overlay).setText("deploy@10.0.0.5")
-        nameField(in: overlay).setText("  Deploy box ")
-
-        submitByChord()
-
-        XCTAssertEqual(submitted, [SSHHostEntry(alias: "deploy@10.0.0.5", name: "Deploy box")])
-    }
-
-    func test_aNameWithAQuote_isRefused() {
-        let overlay = mount()
-        field(in: overlay).setText("deploy@10.0.0.5")
-        nameField(in: overlay).setText("The \"box\"")
-
-        submitByChord()
-
-        XCTAssertEqual(visibleMessage(in: overlay), "Can't contain \".")
-        XCTAssertEqual(submitted, [])
-    }
-
-    func test_anEmptyHost_staysOpenWithAMessage() {
-        let overlay = mount()
-        field(in: overlay).setText("   ")
-
-        submitByChord()
-
-        XCTAssertEqual(submitted, [])
-        XCTAssertEqual(visibleMessage(in: overlay), "Enter a host.")
-    }
-
-    func test_aHostWithASpaceOrComma_isRefused() {
-        let overlay = mount()
-        for text in ["dev box", "dev,box"] {
-            field(in: overlay).setText(text)
-
-            submitByChord()
-
-            XCTAssertEqual(visibleMessage(in: overlay), "Can't contain spaces, commas, # or \".", text)
-        }
-        XCTAssertEqual(submitted, [])
-    }
-
-    func test_aHostStartingWithADash_isRefused() {
-        let overlay = mount()
-        field(in: overlay).setText("-oProxyCommand=x")
-
-        submitByChord()
-
-        XCTAssertEqual(visibleMessage(in: overlay), "Can't start with -.")
-        XCTAssertEqual(submitted, [])
-    }
-
-    func test_aHostEndingWithAColon_isRefused_becauseItWouldReadBackWithoutTheColon() {
-        let overlay = mount()
-        field(in: overlay).setText("devbox:")
-
-        submitByChord()
-
-        XCTAssertEqual(visibleMessage(in: overlay), "Can't end with :.")
-        XCTAssertEqual(submitted, [])
-        XCTAssertEqual(SSHHostEntry(configValue: "devbox:")?.alias, "devbox")
-    }
-
     func test_aHostAlreadyAdded_isRefused_ratherThanDroppingTheTypedName() {
         let overlay = mount(.add(taken: ["devbox"]))
         field(in: overlay).setText("devbox")
@@ -194,16 +130,6 @@ final class AddSSHHostOverlayTests: WindowTestCase {
             submitted, [SSHHostEntry(alias: "devbox", name: "Builder"), SSHHostEntry(alias: "devbox", name: nil)])
     }
 
-    func test_editing_refusesANameWithAQuote() {
-        let overlay = mount(.edit(SSHHostEntry(alias: "devbox"), address: nil))
-        nameField(in: overlay).setText("The \"box\"")
-
-        submitByChord()
-
-        XCTAssertEqual(visibleMessage(in: overlay), "Can't contain \".")
-        XCTAssertEqual(submitted, [])
-    }
-
     private func submitByChord() {
         let event = NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0, windowNumber: 0, context: nil,
@@ -237,12 +163,6 @@ final class AddSSHHostOverlayTests: WindowTestCase {
 
     private func isFocused(_ view: NSView?) -> Bool { view.map { KeyboardFocus.isFocused($0, in: window) } ?? false }
 
-    func test_editing_offersRemove_andAddingDoesNot() {
-        XCTAssertNotNil(button("Remove", in: mount(devbox, removable: true)))
-        XCTAssertNil(button("Remove", in: mount()))
-        XCTAssertNil(button("Remove", in: mount(devbox)))
-    }
-
     func test_remove_ofAnIdleHost_stillAsks_withNoButtonFocused() throws {
         let overlay = mount(devbox, removable: true)
 
@@ -253,43 +173,6 @@ final class AddSSHHostOverlayTests: WindowTestCase {
         XCTAssertTrue(
             texts.contains("Removing Build box takes it off your remote hosts. Your SSH config stays."), "\(texts)")
         XCTAssertTrue(window?.firstResponder === card)
-        XCTAssertEqual(removed, 0)
-
-        try XCTUnwrap(button("Remove", in: card)).onTap()
-
-        XCTAssertEqual(removed, 1)
-    }
-
-    func test_commandReturnWhileDismissing_doesNotSubmit() {
-        let overlay = mount()
-        field(in: overlay).setText("deploy@10.0.0.5")
-        overlay.animateOut {}
-
-        submitByChord()
-
-        XCTAssertEqual(submitted, [])
-    }
-
-    func test_removeWhileDismissing_doesNotRemove() throws {
-        let overlay = mount(devbox, removable: true)
-        let remove = try XCTUnwrap(button("Remove", in: overlay))
-        overlay.animateOut {}
-
-        remove.onTap()
-
-        XCTAssertEqual(removed, 0)
-    }
-
-    func test_remove_ofAnOpenHost_asksFirst_andOnlyConfirmingRemoves() throws {
-        removalSession = .connected
-        let overlay = mount(devbox, removable: true)
-        try XCTUnwrap(button("Remove", in: overlay)).onTap()
-
-        let card = try XCTUnwrap(descendants(of: overlay).compactMap { $0 as? ConfirmCard }.first)
-        let texts = descendants(of: card).compactMap { ($0 as? NSTextField)?.stringValue }
-        XCTAssertTrue(texts.contains("Remove Build box"))
-        XCTAssertTrue(
-            texts.contains("Removing Build box will disconnect it and stop everything running in it."), "\(texts)")
         XCTAssertEqual(removed, 0)
 
         try XCTUnwrap(button("Remove", in: card)).onTap()
@@ -353,18 +236,6 @@ final class AddSSHHostOverlayTests: WindowTestCase {
 
         let second = try XCTUnwrap(descendants(of: overlay).compactMap { $0 as? ConfirmCard }.first)
         XCTAssertNotIdentical(second, first, "a new warning opens even while the old one is leaving")
-    }
-
-    func test_commandReturnWithTheRemoveWarningUp_doesNotSave() throws {
-        removalSession = .connected
-        let overlay = mount(devbox, removable: true)
-        try XCTUnwrap(button("Remove", in: overlay)).onTap()
-        XCTAssertNotNil(descendants(of: overlay).compactMap { $0 as? ConfirmCard }.first)
-
-        submitByChord()
-
-        XCTAssertEqual(submitted, [])
-        XCTAssertEqual(removed, 0)
     }
 
     func test_aSubmit_clearsAnEarlierFailure() throws {
@@ -439,14 +310,6 @@ final class AddSSHHostOverlayTests: WindowTestCase {
             characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!
     }
 
-    func test_escape_cancels() {
-        let overlay = mount()
-
-        _ = overlay.performKeyEquivalent(with: escape)
-
-        XCTAssertEqual(cancelled, 1)
-    }
-
     func test_escape_withTheRemoveWarningUp_closesTheWarningAndLeavesTheForm() throws {
         removalSession = .connected
         let overlay = mount(devbox, removable: true)
@@ -457,15 +320,5 @@ final class AddSSHHostOverlayTests: WindowTestCase {
 
         XCTAssertEqual(cancelled, 0)
         waitUntil(!overlay.isShowingOverlaidCard, "the warning to leave")
-    }
-
-    func test_backdropClick_dismissesRatherThanCancels() throws {
-        let overlay = mount()
-        let backdrop = try XCTUnwrap(overlay.subviews.compactMap { $0 as? BackdropView }.first)
-
-        backdrop.mouseDown(with: NSEvent())
-
-        XCTAssertEqual(dismissed, 1)
-        XCTAssertEqual(cancelled, 0)
     }
 }

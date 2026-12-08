@@ -10,7 +10,7 @@ import ZenTermTestSupport
 // Panes on their own zen-server session, with its own state and config, never the user's server.
 final class ServerTerminalWindowTests: WindowTestCase {
     // A hang guard for a wait on the test's own server, which a loaded CI machine answers slowly.
-    private static let serverTimeout: Duration = .seconds(20)
+    private static let serverTimeout = TestServerRoot.answerTimeout
 
     private var root: TestServerRoot!
     private var endpoint: ServerEndpoint!

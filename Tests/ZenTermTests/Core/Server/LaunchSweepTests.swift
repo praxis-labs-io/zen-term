@@ -7,9 +7,11 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 @Suite(
+    .serialized,
     .enabled(
         if: FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path),
-        "build ZenTerm Server with bin/build-zenterm-server to run the server tests"))
+        "build ZenTerm Server with bin/build-zenterm-server to run the server tests"),
+    .testServer)
 @MainActor
 final class LaunchSweepTests {
     private let root: TestServerRoot
@@ -18,11 +20,10 @@ final class LaunchSweepTests {
     }
 
     init() throws {
-        root = try TestServerRoot()
+        root = try #require(TestServerRoot.current)
     }
 
     @Test func aWorktreeRemovedByGitAfterItsBuildQuit_hasItsSessionStoppedAtTheNextLaunch() async throws {
-        defer { root.end() }
         let repo = try GitFixture.makeRepo(at: root.scratch.appendingPathComponent("repo"))
         let worktree = root.scratch.appendingPathComponent("wt")
         try GitFixture.write("Server/\n", to: repo.appendingPathComponent(".git/info/exclude"))

@@ -554,10 +554,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case nil: Log.info("no layout document to restore", category: .workspace)
         }
         let gone = await removed(LayoutRestore.addressesMissing(from: listed, in: document))
-        let restore = LayoutRestore(
+        let restore = await LayoutRestore.resolved(
             document: document, live: listed.live, endedForGood: listed.endedForGood, removed: gone,
-            core: listed.core, views: views.windows(in: document),
-            configs: ConfigLoader.loadWorkspacesBlocking(configRoot: configRoot))
+            core: listed.core, views: views.windows(in: document), configRoot: configRoot)
         return (restore, storedSchema)
     }
 

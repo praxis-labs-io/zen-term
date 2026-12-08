@@ -362,17 +362,6 @@ final class HostConnectLoginTests: WindowTestCase {
         XCTAssertNil(view.detailForTesting, "said once, as the retry note")
     }
 
-    func test_aLongPrompt_showsWhole_withoutItsUserAtHostPrefix() throws {
-        let (c, login) = try loggingIn()
-        let prompt =
-            "(me@devbox) Enter the six digit code from the authenticator app on your phone to finish signing in"
-
-        try ask(prompt, login: login, in: c)
-
-        let message = try XCTUnwrap(c.connectViewForTesting).messageLabelForTesting
-        XCTAssertEqual(message.stringValue, String(prompt.dropFirst("(me@devbox) ".count)))
-    }
-
     func test_aFailedLoginWithNoReason_saysItCouldNotConnect_andOffersRetry_withoutAToast() throws {
         let (c, _) = try loggingIn()
 

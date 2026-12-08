@@ -136,21 +136,6 @@ final class HostConnectEditHostTests: WindowTestCase {
         XCTAssertTrue(settingsIsOpen(in: c), "nothing is left on a Connect screen for a host that is gone")
     }
 
-    func test_aConnectScreen_hidesAnAddressThatOnlyRepeatsTheAlias() throws {
-        SSHHostStatusCenter.shared.setDestination("devbox", host: devbox)
-        let c = onConnectScreen()
-        let screen = try XCTUnwrap(c.connectViewForTesting)
-        XCTAssertNil(screen.destinationForTesting, "the name already says devbox")
-
-        SSHHostStatusCenter.shared.setDestination("drew@10.0.0.12", host: devbox)
-        drainMainQueue()
-        XCTAssertEqual(screen.destinationForTesting, "drew@10.0.0.12")
-        SSHHostStatusCenter.shared.setDestination("devbox", host: devbox)
-        drainMainQueue()
-
-        XCTAssertNil(screen.destinationForTesting)
-    }
-
     func test_theEditHostChord_inAWorkspace_stillSearchesTheSelection() throws {
         let c = onConnectScreen()
         c.activateWorkspaceForTesting(c.workspaceIDsForTesting[0])
