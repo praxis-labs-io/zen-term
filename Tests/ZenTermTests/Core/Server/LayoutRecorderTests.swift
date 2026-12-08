@@ -28,7 +28,7 @@ final class LayoutRecorderTests: XCTestCase {
         LayoutRecorder(
             delay: delay, longestWait: longestWait, clock: clock, storedSchema: storedSchema,
             capture: { [unowned self] in layout },
-            save: { [unowned self] json in
+            save: { [unowned self] document in
                 if let hungWrite {
                     for await _ in hungWrite {}
                 }
@@ -36,7 +36,7 @@ final class LayoutRecorderTests: XCTestCase {
                     failNext = false
                     throw Refused()
                 }
-                saved.append(try LayoutDocument.decode(json))
+                saved.append(document)
             })
     }
 

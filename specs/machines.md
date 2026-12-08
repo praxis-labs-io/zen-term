@@ -195,8 +195,9 @@ The merge works on keys:
 - **A workspace both changed.** Its name and pinned name come from whichever side changed them. Its tabs merge by the same rules.
 - **A tab both changed** takes this Mac's version whole. That is the change being reapplied.
 - **One side removed what the other changed.** The removal wins, and the change goes with it.
+- **A workspace whose tabs the two sides removed between them** goes, since a workspace with no tabs is unreadable.
 
-`TerminalServer.saveDocument` takes the version and throws `DocumentConflict` to its caller, because only the chrome knows the schema it would merge. `LayoutSyncSlot` holds the version. Until the merge ticket lands, it rereads the version on a conflict and writes once more, so the last writer still wins. zen's rename writes use the same reread and retry, one field at a time.
+`TerminalServer.saveDocument` takes the version and throws `DocumentConflict` to its caller, because only the chrome knows the schema it would merge. `LayoutSyncSlot` holds the version, the stored copy and the base, and `LayoutMerge` is the pure merge. A reread that finds a newer schema never writes. Until the app applies another writer's change live, the slot's base is this Mac's last capture, not the merge it wrote, so the next write merges again and keeps the change this Mac does not show. Step 4 lands with the live apply ticket. zen's rename writes use the same reread and retry, one field at a time.
 
 ### Applying another writer's change live
 

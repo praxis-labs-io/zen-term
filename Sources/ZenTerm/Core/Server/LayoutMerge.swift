@@ -1,0 +1,98 @@
+import Foundation
+
+// Reapplies this Mac's change since `base` onto the stored copy another writer changed, by workspace and tab.
+nonisolated enum LayoutMerge {
+    static func merged(base: LayoutDocument, mine: LayoutDocument, stored: LayoutDocument) -> LayoutDocument {
+        let workspaces = mergedList(
+            base: base.workspaces, mine: mine.workspaces, stored: stored.workspaces, key: \.key,
+            merge: mergedWorkspace
+        ).filter { !$0.tabs.isEmpty }
+        return LayoutDocument(
+            workspaces: workspaces, core: changed(base: base.core, mine: mine.core, stored: stored.core))
+    }
+
+    private static func mergedWorkspace(
+        base: LayoutDocument.Workspace?, mine: LayoutDocument.Workspace, stored: LayoutDocument.Workspace
+    ) -> LayoutDocument.Workspace {
+        let tabs = mergedList(
+            base: base?.tabs ?? [], mine: mine.tabs, stored: stored.tabs, key: \.key,
+            merge: { base, mine, stored in base.map { changed(base: $0, mine: mine, stored: stored) } ?? mine })
+        guard let base else {
+            var workspace = mine
+            workspace.tabs = tabs
+            return workspace
+        }
+        return LayoutDocument.Workspace(
+            key: stored.key,
+            folder: changed(base: base.folder, mine: mine.folder, stored: stored.folder),
+            configured: changed(base: base.configured, mine: mine.configured, stored: stored.configured),
+            name: changed(base: base.name, mine: mine.name, stored: stored.name),
+            pinnedName: changed(base: base.pinnedName, mine: mine.pinnedName, stored: stored.pinnedName),
+            worktree: changed(base: base.worktree, mine: mine.worktree, stored: stored.worktree),
+            tabs: tabs)
+    }
+
+    private static func changed<Value: Equatable>(base: Value, mine: Value, stored: Value) -> Value {
+        base == mine ? stored : mine
+    }
+
+    // The stored order, less what this Mac removed, with what this Mac added or moved placed after its predecessor
+    // here. What the other writer removed stays removed, even where this Mac changed it.
+    private static func mergedList<Item>(
+        base: [Item], mine: [Item], stored: [Item], key: (Item) -> UUID, merge: (Item?, Item, Item) -> Item
+    ) -> [Item] {
+        let baseByKey = Dictionary(base.map { (key($0), $0) }) { first, _ in first }
+        let mineKeys = Set(mine.map(key))
+        let storedByKey = Dictionary(stored.map { (key($0), $0) }) { first, _ in first }
+        let moved = movedKeys(from: base.map(key), to: mine.map(key))
+
+        var result = stored.filter { mineKeys.contains(key($0)) || baseByKey[key($0)] == nil }
+        for (index, item) in mine.enumerated() {
+            let itemKey = key(item)
+            let baseItem = baseByKey[itemKey]
+            let storedItem = storedByKey[itemKey]
+            if baseItem != nil && storedItem == nil { continue }
+            let merged = storedItem.map { merge(baseItem, item, $0) } ?? item
+            if let at = result.firstIndex(where: { key($0) == itemKey }) {
+                guard baseItem == nil || moved.contains(itemKey) else {
+                    result[at] = merged
+                    continue
+                }
+                result.remove(at: at)
+            }
+            let placed = Dictionary(result.enumerated().map { (key($1), $0) }) { first, _ in first }
+            let predecessor = mine[..<index].reversed().first { placed[key($0)] != nil }
+            result.insert(merged, at: predecessor.flatMap { placed[key($0)] }.map { $0 + 1 } ?? 0)
+        }
+        return result
+    }
+
+    // The keys both lists hold that `after` puts out of `before`'s order: those off a longest common subsequence.
+    private static func movedKeys(from before: [UUID], to after: [UUID]) -> Set<UUID> {
+        let shared = Set(before).intersection(after)
+        let old = before.filter(shared.contains)
+        let new = after.filter(shared.contains)
+        guard old != new else { return [] }
+        var lengths = Array(repeating: Array(repeating: 0, count: new.count + 1), count: old.count + 1)
+        for i in stride(from: old.count - 1, through: 0, by: -1) {
+            for j in stride(from: new.count - 1, through: 0, by: -1) {
+                lengths[i][j] = old[i] == new[j] ? lengths[i + 1][j + 1] + 1 : max(lengths[i + 1][j], lengths[i][j + 1])
+            }
+        }
+        var kept = Set<UUID>()
+        var i = 0
+        var j = 0
+        while i < old.count && j < new.count {
+            if old[i] == new[j] {
+                kept.insert(old[i])
+                i += 1
+                j += 1
+            } else if lengths[i + 1][j] >= lengths[i][j + 1] {
+                i += 1
+            } else {
+                j += 1
+            }
+        }
+        return shared.subtracting(kept)
+    }
+}

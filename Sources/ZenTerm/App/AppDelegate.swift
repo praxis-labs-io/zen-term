@@ -926,9 +926,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func makeLayoutRecorder(_ server: TerminalServer, storedSchema: Int?) -> LayoutRecorder {
         let slot = LayoutSyncSlot(
-            readVersion: { [weak server] in
+            read: { [weak server] in
                 guard let server else { throw CancellationError() }
-                return try await server.loadDocument(named: LayoutDocument.name).version
+                return try await server.loadDocument(named: LayoutDocument.name)
             },
             write: { [weak server] json, version in
                 guard let server else { throw CancellationError() }

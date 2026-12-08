@@ -8,7 +8,7 @@ final class LayoutRecorder {
     nonisolated static let longestWait: TimeInterval = 5
 
     private let capture: () -> LayoutDocument
-    private let save: (Data) async throws -> Void
+    private let save: (LayoutDocument) async throws -> Void
     private let delay: TimeInterval
     private let longestWait: TimeInterval
     private let clock: MainClock
@@ -23,7 +23,7 @@ final class LayoutRecorder {
     init(
         delay: TimeInterval = LayoutRecorder.settleDelay, longestWait: TimeInterval = LayoutRecorder.longestWait,
         clock: MainClock = TimerClock(), storedSchema: Int? = nil, capture: @escaping () -> LayoutDocument,
-        save: @escaping (Data) async throws -> Void
+        save: @escaping (LayoutDocument) async throws -> Void
     ) {
         self.delay = delay
         self.longestWait = longestWait
@@ -55,8 +55,7 @@ final class LayoutRecorder {
         let task = Task { [weak self, save] in
             await previous?.value
             do {
-                let json = try await Self.encoded(document)
-                try await save(json)
+                try await save(document)
             } catch {
                 Log.warning("layout document not written: \(error)", category: .workspace)
                 if self?.written == document { self?.written = nil }
@@ -64,11 +63,6 @@ final class LayoutRecorder {
         }
         writing = task
         return task
-    }
-
-    @concurrent
-    private static func encoded(_ document: LayoutDocument) async throws -> Data {
-        try document.encoded()
     }
 
     var pendingWrite: Task<Void, Never>? { writing }
