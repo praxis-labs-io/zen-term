@@ -456,7 +456,7 @@ final class TabController: NSObject {
 
     // Starts hidden, sized to the card the window will show it in, so showing it does not reflow it.
     func openFloatPane(running program: PaneProgram?, cwd: URL?, in area: NSSize, restoring token: Int? = nil) -> Int {
-        let size = area.width > 0 && area.height > 0 ? ToolFloatController.paneContentSize(in: area) : nil
+        let size = area.width > 0 && area.height > 0 ? ToolFloat.paneContentSize(in: area) : nil
         return paneFloats.open(running: program, cwd: cwd ?? sessionCWD, size: size, restoring: token)
     }
 

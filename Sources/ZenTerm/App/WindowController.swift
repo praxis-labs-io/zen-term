@@ -3259,12 +3259,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func adoptScratch(_ address: String, forTab key: UUID) -> Bool {
         guard let id = allTabIDs.first(where: { controller($0)?.key == key }), let workspace = workspace(of: id)
         else { return false }
-        floats.adoptScratch(
+        return floats.adoptScratch(
             in: id, cwd: controller(id)?.sessionCWD,
             backingScale: window.backingScaleFactor,
             start: surfaceStart(
                 over: workspace.connection, labels: Self.scratchLabels(tab: key, in: workspace), reattaching: address))
-        return true
     }
 
     private func adopting(_ terminal: LayoutDocument.Terminal) -> LayoutDocument.Terminal {
