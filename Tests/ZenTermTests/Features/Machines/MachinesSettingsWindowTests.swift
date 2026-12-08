@@ -25,8 +25,8 @@ final class MachinesSettingsWindowTests: WindowTestCase {
                 TerminalKit.Machine(id: "c2", name: "box", state: .needsLogin, target: "box"),
             ]
         }
-        c.machineActions = { _ in
-            MachineFormOverlay.Actions(change: { _ in }, reconnect: {}, bundledBuild: { nil })
+        c.machineActions = {
+            MachineFormOverlay.Actions(change: { _, _ in }, reconnect: { _ in }, bundledBuild: { nil })
         }
         c.mountAndStart()
         let content = try XCTUnwrap(c.window.contentView)

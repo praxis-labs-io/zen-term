@@ -575,11 +575,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         orphanPlacer.placeAppeared()
     }
 
-    private func machineActions(_ name: String) -> MachineFormOverlay.Actions? {
+    private func machineActions() -> MachineFormOverlay.Actions? {
         guard let server = terminalServer else { return nil }
         return MachineFormOverlay.Actions(
-            change: { [weak server] change in try await server?.change(change, machine: name) },
-            reconnect: { [weak self] in self?.machineRedial?.reconnect(name) },
+            change: { [weak server] change, name in try await server?.change(change, machine: name) },
+            reconnect: { [weak self] name in self?.machineRedial?.reconnect(name) },
             bundledBuild: { [weak server] in await server?.bundledBuild() })
     }
 
@@ -647,7 +647,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.windows.lazy.compactMap { $0.session(of: host) }.first
         }
         wc.listMachines = { [weak self] in self?.terminalServer?.machines ?? [] }
-        wc.machineActions = { [weak self] name in self?.machineActions(name) }
+        wc.machineActions = { [weak self] in self?.machineActions() }
         if let frame = restoring?.frame {
             wc.window.setFrameWithinLimits(frame, animate: false)
         } else if atLaunch || restoring != nil {

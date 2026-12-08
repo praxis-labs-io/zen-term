@@ -10,6 +10,9 @@ import ZenTermTestSupport
 struct MachineFormOverlayTests {
     private final class Fake {
         var changes: [MachineChange] = []
+        var names: [String] = []
+        var hold: CheckedContinuation<Void, Never>?
+        var holds = false
         var refusal: Error?
         var reconnects = 0
         var outcomes: [String] = []
@@ -29,11 +32,16 @@ struct MachineFormOverlayTests {
         MachineFormOverlay(
             machine: machine ?? air,
             actions: MachineFormOverlay.Actions(
-                change: { change in
+                change: { change, name in
                     fake.changes.append(change)
+                    fake.names.append(name)
+                    if fake.holds { await withCheckedContinuation { fake.hold = $0 } }
                     if let refusal = fake.refusal { throw refusal }
                 },
-                reconnect: { fake.reconnects += 1 },
+                reconnect: { name in
+                    fake.reconnects += 1
+                    fake.names.append(name)
+                },
                 bundledBuild: { fake.bundledBuild }),
             lookUp: { _ in fake.listed },
             onDone: { outcome in
@@ -180,5 +188,31 @@ struct MachineFormOverlayTests {
 
         #expect(fake.changes == [.remove])
         #expect(fake.outcomes == ["removed"])
+    }
+
+    @Test func aRenameMadeElsewhere_movesTheUneditedNameField_andTheNextChangeUsesTheNewName() async throws {
+        let fake = Fake()
+        let overlay = form(fake)
+        fake.listed = TerminalKit.Machine(id: "c1", name: "laptop", state: .connected, target: "drew@air.local")
+
+        NotificationCenter.default.post(name: .machinesDidChange, object: nil)
+        try button("Reconnect", in: overlay).onTap()
+
+        #expect(try nameField(in: overlay).text == "laptop")
+        #expect(!overlay.hasUnsavedChanges)
+        #expect(fake.names == ["laptop"])
+    }
+
+    @Test func cancel_stillLeaves_whileAChangeRuns() async throws {
+        let fake = Fake()
+        fake.holds = true
+        let overlay = form(fake)
+        try button("Log In", in: overlay).onTap()
+        await waitUntil("the login to start") { fake.hold != nil }
+
+        try button("Cancel", in: overlay).onTap()
+
+        #expect(fake.cancels == 1)
+        fake.hold?.resume()
     }
 }

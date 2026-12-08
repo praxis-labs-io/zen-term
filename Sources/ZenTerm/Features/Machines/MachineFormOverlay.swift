@@ -3,8 +3,8 @@ import TerminalKit
 
 final class MachineFormOverlay: ModalShell, ModalOverlay {
     struct Actions {
-        let change: (MachineChange) async throws -> Void
-        let reconnect: () -> Void
+        let change: (_ change: MachineChange, _ machine: String) async throws -> Void
+        let reconnect: (_ machine: String) -> Void
         let bundledBuild: () async -> String?
     }
 
@@ -21,7 +21,7 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     private var running: Task<Void, Never>?
     private var observer: NSObjectProtocol?
 
-    private lazy var header = ModalHeader(title: machine.name, chip: .host)
+    private let header = ModalHeader(title: "Edit Machine", chip: .host)
     private let targetField = FieldBox(placeholder: "")
     private lazy var targetGroup = LabeledField(caption: SectionCaption("Target"), control: targetField)
     private let nameField = FieldBox(placeholder: "Its name on this Mac")
@@ -60,8 +60,6 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     }
 
     func owns(_ chord: Chord) -> Bool { chord == Self.submitChord }
-
-    override var isBusy: Bool { running != nil }
 
     override var hasUnsavedChanges: Bool { enteredName != machine.name }
 
@@ -160,6 +158,9 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, let machine = self.lookUp(self.machine.id) else { return }
+                if machine.name != self.machine.name, self.enteredName == self.machine.name {
+                    self.nameField.setText(machine.name)
+                }
                 self.machine = machine
                 self.showMachine()
             }
@@ -168,7 +169,9 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
 
     private func showMachine() {
         showTarget()
-        updateButton.isHidden = !Self.offersUpdate(machine, bundledBuild: bundledBuild)
+        let hidesUpdate = !Self.offersUpdate(machine, bundledBuild: bundledBuild)
+        if hidesUpdate, KeyboardFocus.isFocused(updateButton, in: window) { focus(logInButton) }
+        updateButton.isHidden = hidesUpdate
     }
 
     private func showTarget() {
@@ -190,7 +193,7 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     private func reconnect() {
         guard running == nil, !isDismissing else { return }
         messageLabel.clear()
-        actions.reconnect()
+        actions.reconnect(machine.name)
     }
 
     private func save() {
@@ -225,7 +228,7 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
         running = Task { [weak self, actions] in
             let failure: String?
             do {
-                try await actions.change(change)
+                try await actions.change(change, name)
                 failure = nil
             } catch {
                 failure = error.localizedDescription

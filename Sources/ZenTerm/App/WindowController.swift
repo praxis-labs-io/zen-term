@@ -306,7 +306,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     var listMachines: (() -> [TerminalKit.Machine])?
 
-    var machineActions: ((_ machine: String) -> MachineFormOverlay.Actions?)?
+    var machineActions: (() -> MachineFormOverlay.Actions?)?
 
     var openWorkspacesElsewhere: (() -> [RunningWorkspace])?
 
@@ -2412,7 +2412,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func openMachineForm(_ machine: TerminalKit.Machine) {
-        guard let actions = machineActions?(machine.name) ?? nil else { return }
+        guard let actions = machineActions?() ?? nil else { return }
         let machines = listMachines?() ?? []
         let neighbour = machines.firstIndex { $0.id == machine.id }.flatMap { index in
             machines.indices.contains(index + 1) ? machines[index + 1] : index > 0 ? machines[index - 1] : nil
