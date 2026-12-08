@@ -12,6 +12,7 @@ static NSString *endedTest;
 static IMP originalInvokeTest;
 static IMP originalLaunch;
 static IMP originalLaunchAndReturnError;
+static Class hostSuperclass;
 
 // A Swift Testing test has no XCTestCase, so bin/live-tests places its launches by time in the test event stream.
 static NSString *currentTest(void) {
@@ -60,7 +61,7 @@ static BOOL launchAndReturnError(NSTask *self, SEL _cmd, NSError **error) {
 // libghostty gives a surface's host view its Metal layer in ghostty_surface_new, and nothing else gives it one.
 static void setLayer(NSView *self, SEL _cmd, CALayer *layer) {
     if ([NSStringFromClass(layer.class) isEqualToString:@"IOSurfaceLayer"]) record(@"surface", @"");
-    struct objc_super parent = {self, NSView.class};
+    struct objc_super parent = {self, hostSuperclass};
     ((void (*)(struct objc_super *, SEL, CALayer *))objc_msgSendSuper)(&parent, _cmd, layer);
 }
 
@@ -80,5 +81,9 @@ __attribute__((constructor)) static void startRecording(void) {
             method_setImplementation(class_getInstanceMethod(testCase, @selector(invokeTest)), (IMP)invokeTest);
     }
     Class host = NSClassFromString(@"TerminalKit.GhosttyHostView");
-    if (host) class_addMethod(host, @selector(setLayer:), (IMP)setLayer, "v@:@");
+    if (!host) return;
+    hostSuperclass = class_getSuperclass(host);
+    if (!class_addMethod(host, @selector(setLayer:), (IMP)setLayer, "v@:@")) {
+        fprintf(stderr, "LiveTestRecorder: GhosttyHostView defines setLayer:, so no surface is recorded\n");
+    }
 }

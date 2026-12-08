@@ -190,11 +190,19 @@ def swift_testing_windows(events):
     return windows
 
 
+# A test's class name, or a Swift Testing fileID, that two files share cannot say which file ran.
+def unambiguous(pairs):
+    found = {}
+    for key, file in pairs:
+        found[key] = file if found.get(key, file) == file else None
+    return found
+
+
 def recorded(log, events, tests_dir):
     """Each kind's tests per file from a LiveTestRecorder log, and the launches that came after their test ended."""
     suite = Suite(sources(tests_dir))
-    by_class = {(owner, test): file for file, owner, test in suite.tests}
-    by_file_id = {f"{Path(file).parts[0]}/{Path(file).name}": file for file, _, _ in suite.tests}
+    by_class = unambiguous(((owner, test), file) for file, owner, test in suite.tests)
+    by_file_id = unambiguous((f"{Path(file).parts[0]}/{Path(file).name}", file) for file, _, _ in suite.tests)
     windows = swift_testing_windows(events)
     tests = {kind: {} for kind in KINDS}
     after = Counter()
@@ -207,8 +215,10 @@ def recorded(log, events, tests_dir):
             kind = "zen-server"
         file = None
         if source == "xctest":
-            match = re.match(r"-\[(?:\w+\.)?(\w+) (\w+)\]", name)
-            file = match and by_class.get((match.group(1), match.group(2)))
+            match = re.match(r"-\[(?:(\w+)\.)?(\w+) (\w+)\]", name)
+            file = match and by_class.get((match.group(2), match.group(3)))
+            if match and match.group(1) and file and not file.startswith(match.group(1) + "/"):
+                file = None
         else:
             window = next((w for w in windows if w[0] <= moment <= w[1]), None)
             if window:

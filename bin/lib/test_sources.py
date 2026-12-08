@@ -2,10 +2,8 @@
 import re
 from pathlib import Path
 
-SWIFT_TESTING = re.compile(
-    r"@Test\b[^\n]*(?:\n\s*@\w[^\n]*)*\n?\s*(?:@\w+\s+)*(?:(?:private|fileprivate|internal|static|nonisolated|mutating)\s+)*"
-    r"func\s+(\w+)"
-)
+SWIFT_TESTING = re.compile(r"@Test\b")
+SWIFT_TESTING_FUNC = re.compile(r"(?:\s*(?:@\w+(?:\([^()]*\))?|[a-z]+))*?\s*(func)\s+(\w+)")
 
 
 def sources(tests_dir):
@@ -21,18 +19,35 @@ def test_count(text):
 
 
 def test_declarations(code):
-    """Where each test in code is declared, and its name: a `func test…()` or a function marked `@Test`."""
+    """Where each test's `func` is in code, and its name: a `func test…()` or a function marked `@Test`."""
     found = {match.start(): match.group(1) for match in TEST_FUNC.finditer(code)}
     for match in SWIFT_TESTING.finditer(code):
-        found[match.start()] = match.group(1)
+        after = closing_paren(code, match.end())
+        function = SWIFT_TESTING_FUNC.match(code, after)
+        if function:
+            found[function.start(1)] = function.group(2)
     return sorted(found.items())
+
+
+def closing_paren(code, start):
+    """The index just past the argument list that opens at start, if one does, else start."""
+    index = start
+    while index < len(code) and code[index] in " \t":
+        index += 1
+    if index >= len(code) or code[index] != "(":
+        return start
+    depth = 0
+    for position in range(index, len(code)):
+        depth += {"(": 1, ")": -1}.get(code[position], 0)
+        if depth == 0:
+            return position + 1
+    return len(code)
 
 
 def code_only(text):
     """text with every comment and the text of every string literal blanked, keeping interpolated code and line breaks."""
     out = []
     i, n = 0, len(text)
-    # Strings are ("string", hashes, multiline). Code is ("code", open parens), the top level's count None.
     stack = [("code", None)]
     while i < n:
         frame = stack[-1]
