@@ -1513,8 +1513,8 @@ terminals, never the protocol.
 - **A live terminal no pane shows is adopted, whenever it appears.** The launch places the
   ones its listing finds. After that `TerminalServer.onTerminalsAppeared` runs when the
   server's events report a terminal started, restarted or relabeled, and when a connection
-  starts, and `AppDelegate` lists the terminals again: the events say when to look and the
-  list says what runs. The listing leaves out terminals on another machine, and it waits
+  starts, and `OrphanPlacer` lists the terminals again: the events say when to look and the
+  list says what runs. `OrphanPlacer` reaches each window through `OrphanAdopter`. The listing leaves out terminals on another machine, and it waits
   while another instance of the flavor runs, whose panes share the session. A terminal is
   skipped while a pane shows it or waits to reattach to it, while a live pane holds its
   `zen.pane` token, and while it is withheld (`TerminalServer.isWithheld`): the app asked it
