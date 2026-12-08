@@ -1420,6 +1420,14 @@ terminals, never the protocol.
   their one reader, so they outlast the last window's close. Only a program that reports 7501
   is there: Codex and the screen-reading fallbacks need a pane. `ServerAgents.waiting` reads
   a report as the sidebar does, so `error` waits as `blocked` does.
+- **The same subscription carries documents and machines.** A `doc` event reaches
+  `TerminalServer.onDocumentChanged` with the document's name, version and, for an added
+  machine's document, that machine's name. A `missed` notification and every subscribe reach
+  `onDocumentsMissed`, since a document read just before the subscribe may have raced a write.
+  `TerminalServer.machines` holds each added machine and its state, from the snapshot and the
+  `machine` events, or from a `machine.list` poll every 2.5 s when `hello`'s `features` lacks
+  `machine_events`. The subscription starts at the first document loaded or terminal started,
+  reattached or listed.
 - **A waiting agent marks the status item, and a windowless one banners.** While any agent in
   `ServerAgents.waiting` waits, with a window open or not, `MenuBarPresence` draws its template mark with a dot cut into
   the top-left corner, and the resting mark once none waits. `WindowlessAsks` banners an agent
@@ -1437,12 +1445,13 @@ terminals, never the protocol.
   time, a second after changes settle or five seconds into changes that never do. A terminal
   address that arrives after its pane counts as a change. Quit captures before the window teardown, ignores
   later changes, and waits at most a second for that write. `TerminalServer.saveDocument`
-  writes over the last version it saw; when another writer moved the document on, it
-  rereads the version and writes again. Any field change bumps `LayoutDocument.currentSchema`,
-  since apps of several versions write the same document. A schema 1 document migrates on
-  read: its SSH host workspaces drop and a tab with no key gets one. A document of a newer
-  schema is never written, so the recorder skips every write that launch. An older or
-  missing schema, or a damaged document, reads as unreadable and logs why.
+  writes at the version its caller names and throws `DocumentConflict` when another writer
+  moved the document past it. `LayoutSyncSlot` keeps the version the recorder last wrote, and on a
+  conflict rereads it and writes once more, so the last writer wins. Any field change bumps
+  `LayoutDocument.currentSchema`, since apps of several versions write the same document. A
+  schema 1 document migrates on read: its SSH host workspaces drop and a tab with no key gets
+  one. A document of a newer schema is never written, so the recorder skips every write that
+  launch. An older or missing schema, or a damaged document, reads as unreadable and logs why.
 - **Launch restores the layout before it records one.** A second instance of the flavor, which holds no flavor socket path, opens one fresh window
   and never reads or writes the document. Otherwise `AppDelegate` opens no window until `TerminalServer.loadDocument` answers, and makes the
   `LayoutRecorder` only after the restore, so its first write never replaces a layout it has

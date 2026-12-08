@@ -2,19 +2,24 @@ import AppLog
 import Foundation
 import os
 
-// Reads one `events.subscribe` stream down to each terminal's foreground, program status and appearance.
+// Reads one `events.subscribe` stream down to each terminal's foreground, program status and appearance, each
+// document's version, and the added machines.
 final class TerminalWatch: Sendable {
     private struct Stream {
         var partialLine = Data()
         var snapshotSeq: UInt64 = 0
         var foregrounds: Set<String> = []
         var statuses: [String: ServerProgramStatus] = [:]
+        var machines: [ServerMachine] = []
     }
 
     private enum Delivery {
         case foreground(String, TerminalForeground?)
         case status(String, ServerProgramStatus?)
         case appearance
+        case document(ServerDocumentChange)
+        case missed
+        case machines([ServerMachine])
         case log(String)
     }
 
@@ -33,7 +38,7 @@ final class TerminalWatch: Sendable {
             deliver(
                 stream.withLock { stream in
                     stream.partialLine = Data()
-                    return Self.apply(snapshot, to: &stream)
+                    return Self.apply(snapshot, to: &stream) + [.missed]
                 })
         }
     }
@@ -55,12 +60,28 @@ final class TerminalWatch: Sendable {
         }
     }
 
+    // A `machine.list` reply, for a server that sends no `machine` events.
+    func polled(_ reply: Data) {
+        let params = (try? JSONSerialization.jsonObject(with: reply)) as? [String: Any] ?? [:]
+        let machines = ServerMachine.list(params["machines"])
+        deliveries.async { [self] in
+            deliver(
+                stream.withLock { stream in
+                    stream.machines = machines
+                    return [.machines(machines)]
+                })
+        }
+    }
+
     private func deliver(_ out: [Delivery]) {
         for delivery in out {
             switch delivery {
             case .foreground(let address, let foreground): handlers.onForeground(address, foreground)
             case .status(let address, let status): handlers.onStatus(address, status)
             case .appearance: handlers.onAppearance()
+            case .document(let change): handlers.onDocument(change)
+            case .missed: handlers.onMissed()
+            case .machines(let machines): handlers.onMachines(machines)
             case .log(let line): Log.info(line, category: .server)
             }
         }
@@ -76,6 +97,8 @@ final class TerminalWatch: Sendable {
 
         let seq: UInt64
         let records: [Record]
+        // Nil from a server that lists no machines in its snapshot.
+        let machines: [ServerMachine]?
 
         init(_ params: [String: Any]) {
             seq = (params["seq"] as? NSNumber)?.uint64Value ?? 0
@@ -85,6 +108,7 @@ final class TerminalWatch: Sendable {
                     address: address, foreground: TerminalForeground(json: record["foreground"]),
                     status: Self.status(of: record))
             }
+            machines = params["machines"].map(ServerMachine.list)
         }
 
         // A finished terminal stays listed until the server drops it, but its program has no status left.
@@ -101,7 +125,7 @@ final class TerminalWatch: Sendable {
             let params = message["params"] as? [String: Any]
         else { return [] }
         switch message["method"] as? String {
-        case "missed": return apply(Snapshot(params), to: &stream)
+        case "missed": return apply(Snapshot(params), to: &stream) + [.missed]
         case "event": return apply(event: params, to: &stream)
         default: return []
         }
@@ -120,6 +144,10 @@ final class TerminalWatch: Sendable {
         }
         for gone in Set(stream.statuses.keys).subtracting(listed) {
             out += change(gone, nil as ServerProgramStatus?, in: &stream)
+        }
+        if let machines = snapshot.machines {
+            stream.machines = machines
+            out.append(.machines(machines))
         }
         return out + [.appearance]
     }
@@ -142,9 +170,13 @@ final class TerminalWatch: Sendable {
     }
 
     private static func apply(event params: [String: Any], to stream: inout Stream) -> [Delivery] {
-        guard let address = params["terminal"] as? String,
-            ((params["seq"] as? NSNumber)?.uint64Value ?? .max) > stream.snapshotSeq
-        else { return [] }
+        guard ((params["seq"] as? NSNumber)?.uint64Value ?? .max) > stream.snapshotSeq else { return [] }
+        switch params["type"] as? String {
+        case "doc": return ServerDocumentChange(params).map { [.document($0)] } ?? []
+        case "machine": return apply(machine: params["data"], to: &stream)
+        default: break
+        }
+        guard let address = params["terminal"] as? String else { return [] }
         let data = params["data"] as? [String: Any]
         let turn = stream.statuses[address]?.turn ?? 0
         switch params["type"] as? String {
@@ -174,5 +206,18 @@ final class TerminalWatch: Sendable {
                 + change(address, nil as ServerProgramStatus?, in: &stream)
         default: return []
         }
+    }
+
+    // A rename keeps the machine's id, so the entry is found by id; `removed` drops it.
+    private static func apply(machine data: Any?, to stream: inout Stream) -> [Delivery] {
+        guard let machine = ServerMachine(json: data) else { return [] }
+        let index = stream.machines.firstIndex { $0.id == machine.id }
+        switch (machine.state, index) {
+        case ("removed", let index?): stream.machines.remove(at: index)
+        case ("removed", nil): return []
+        case (_, let index?): stream.machines[index] = machine
+        case (_, nil): stream.machines.append(machine)
+        }
+        return [.machines(stream.machines)]
     }
 }
