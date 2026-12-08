@@ -17,6 +17,8 @@ final class GhosttySurface: NSObject, TerminalSurface {
     private(set) var isTerminated = false
     private var externalIO: GhosttyExternalIO?
     private var reportedForeground: ForegroundProgram?
+    // libghostty passes on only this Mac's OSC 7, so a served pane on another machine takes its server's cwd.
+    private var reportsOSC7 = false
 
     private(set) var backgroundOverride: TerminalColor?
     var linkState = TerminalLinkState.connected
@@ -637,9 +639,10 @@ final class GhosttySurface: NSObject, TerminalSurface {
             delegate?.surface(self, titleDidChange: lastTitle)
             return true
         case GHOSTTY_ACTION_PWD:
-            guard externalIO == nil, let cStr = action.action.pwd.pwd else { return externalIO != nil }
+            guard let cStr = action.action.pwd.pwd else { return false }
             let path = String(cString: cStr)
             let url = OSC7.fileURL(from: path) ?? URL(fileURLWithPath: path)
+            reportsOSC7 = true
             lastCwd = url
             delegate?.surface(self, cwdDidChange: url)
             return true
@@ -788,7 +791,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
     // The external backend has no pty to read, so its terminal reports what the exec backend reads from one.
     func reportForeground(_ foreground: ForegroundProgram?) {
         reportedForeground = foreground
-        if let cwd = foreground?.cwd, cwd != lastCwd {
+        if !reportsOSC7, let cwd = foreground?.cwd, cwd != lastCwd {
             lastCwd = cwd
             delegate?.surface(self, cwdDidChange: cwd)
         }

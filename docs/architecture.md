@@ -37,8 +37,9 @@ Contract details that are not decoration:
 - **`foreground` is read on the terminal's own machine.** A served surface takes it from the
   server's `foreground` event: `name`, `argv`, `cwd`, `atShell` (the server's `shell`: its own
   shell in front, not a job or a `-c` wrapper) and `passwordInput`. Its `pid` may belong to
-  another machine, so the chrome never reads a pid. A served surface's cwd is the event's,
-  since libghostty drops an OSC 7 from another host; the server polls it every 500 ms. A direct
+  another machine, so the chrome never reads a pid. libghostty drops an OSC 7 from another
+  host, so a served surface whose shell never sent one takes the event's cwd, which the server
+  polls every 500 ms. One whose shell sent one keeps OSC 7's path, symlinks unresolved. A direct
   surface reads its pty's foreground group on this Mac (`LocalForeground`) and keeps OSC 7.
   `interrupt()` asks the server (`terminal.interrupt`) or signals the direct pty's group.
 - **`surfaceDidFailToStart` is delivered asynchronously**, never inside `start`, so a
