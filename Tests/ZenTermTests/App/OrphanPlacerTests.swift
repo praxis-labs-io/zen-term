@@ -25,6 +25,7 @@ struct OrphanPlacerTests {
         var holdsRecoveredWorkspace = false
         var configuredFolders: [(UUID, URL)] = []
         private(set) var placed: [Placed] = []
+        private(set) var adoptedScratch: [String] = []
 
         func awaitsReattach(to address: String) -> Bool { false }
 
@@ -38,7 +39,11 @@ struct OrphanPlacerTests {
             return true
         }
 
-        func adoptScratch(_ address: String, forTab key: UUID) -> Bool { tabs.contains(key) }
+        func adoptScratch(_ address: String, forTab key: UUID) -> Bool {
+            guard tabs.contains(key) else { return false }
+            adoptedScratch.append(address)
+            return true
+        }
     }
 
     private final class Session {
@@ -201,38 +206,43 @@ struct OrphanPlacerTests {
         }
     }
 
-    @Test func aRelaunchWhileAnotherInstanceRuns_leavesThatInstancesTerminalsAndScratchAlone() {
+    @Test func aRelaunchWhileAnotherInstanceRuns_takesOnlyItsOwnTabsTerminalsAndScratch_andEndsNone() {
         let server = TerminalServer(executable: URL(fileURLWithPath: "/nonexistent/zenterm-server"), session: nil)
+        let ownTab = UUID()
         let window = RecordingAdopter()
+        window.tabs = [ownTab]
         window.holdsRecoveredWorkspace = true
         var isOnlyInstance = false
         let placer = OrphanPlacer(
             server: { server }, adopters: { [window] }, isOnlyInstance: { isOnlyInstance }, mayPlaceAppeared: { true })
         let workspace = UUID().uuidString
+        func scratch(_ address: String, tab: UUID?) -> LiveTerminal {
+            var labels = [ServerLabel.workspace: workspace, ServerLabel.tool: ServerLabel.scratchTool]
+            labels[ServerLabel.tab] = tab?.uuidString
+            return LiveTerminal(address: address, cwd: "/", labels: labels)
+        }
+        let ownFloat = LiveTerminal(
+            address: "own-float", cwd: "/",
+            labels: [ServerLabel.workspace: workspace, ServerLabel.tab: ownTab.uuidString])
         let theirs = LiveTerminal(address: "theirs", cwd: "/", labels: [:])
-        let theirScratch = LiveTerminal(
-            address: "their-scratch", cwd: "/",
-            labels: [
-                ServerLabel.workspace: workspace, ServerLabel.tab: UUID().uuidString,
-                ServerLabel.tool: ServerLabel.scratchTool,
-            ])
-        let theirStrayScratch = LiveTerminal(
-            address: "their-stray-scratch", cwd: "/",
-            labels: [ServerLabel.workspace: workspace, ServerLabel.tool: ServerLabel.scratchTool])
+        let ownScratch = scratch("own-scratch", tab: ownTab)
+        let theirScratch = scratch("their-scratch", tab: UUID())
+        let theirStrayScratch = scratch("their-stray-scratch", tab: nil)
         let restore = LayoutRestore(
-            document: LayoutDocument(workspaces: []), live: [theirs, theirScratch, theirStrayScratch], views: [],
-            configs: [])
+            document: LayoutDocument(workspaces: []),
+            live: [ownFloat, theirs, ownScratch, theirScratch, theirStrayScratch], views: [], configs: [])
 
         placer.place(restore)
 
-        #expect(window.placed.isEmpty, "the relaunch adopted the other instance's terminal")
+        #expect(window.placed.map(\.address) == [ownFloat.address], "the relaunch took the other instance's terminal")
+        #expect(window.adoptedScratch == [ownScratch.address], "the relaunch left its own tab's Scratch unadopted")
         #expect(!server.isWithheld(theirScratch.address), "the relaunch ended the other instance's Scratch")
         #expect(!server.isWithheld(theirStrayScratch.address), "the relaunch ended the other instance's stray Scratch")
 
         isOnlyInstance = true
         placer.place(restore)
 
-        #expect(window.placed.map(\.address) == [theirs.address])
+        #expect(window.placed.contains { $0.address == theirs.address }, "the only instance left a terminal unplaced")
         #expect(server.isWithheld(theirScratch.address), "the only instance kept a Scratch no tab takes")
         #expect(server.isWithheld(theirStrayScratch.address), "the only instance kept a stray Scratch")
     }
