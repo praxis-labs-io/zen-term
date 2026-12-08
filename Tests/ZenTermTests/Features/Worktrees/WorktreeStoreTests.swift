@@ -422,12 +422,15 @@ final class WorktreeStoreTests: XCTestCase {
             }
         }
         XCTAssertFalse(ranAny(["branch"]))
+        XCTAssertEqual(
+            gitRan.filter { $0.first == "check-ref-format" },
+            ["bad..name", "has space", "ends.lock"].map { ["check-ref-format", "refs/heads/\($0)"] })
     }
 
     func test_create_leavesABranchItDidNotCreateAlone() throws {
         cannedCreate("raced")
         git(["branch", "--no-track", "--", "raced", "origin/main"], exitingWith: 128)
-        cannedRollback("raced", at: theirs)
+        git(["show-ref", "--verify", "--quiet", "refs/heads/raced"])
 
         XCTAssertThrowsError(try WorktreeStore.create(branch: "raced", in: repo, on: .thisMac)) { error in
             XCTAssertEqual(error as? WorktreeStore.WorktreeError, .branchExists("raced"))
@@ -751,7 +754,6 @@ final class WorktreeStoreTests: XCTestCase {
     }
 
     func test_create_rollsBackABranchCutFromABaseAheadOfTheCheckout() throws {
-        git(["rev-parse", "--verify", "--quiet", "HEAD"], mainHead)
         cannedCreate("behind")
         cannedRollback("behind", at: originMain)
         git(["worktree", "add", destination("behind").path, "behind"], exitingWith: 1)
