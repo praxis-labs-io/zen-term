@@ -256,10 +256,13 @@ struct SearchControllerTests {
 
     @Test func aReaderInTheirOwnScrollModeIsLeftWhereTheSearchTookThem() {
         surface.rows = Array(repeating: "", count: 24)
+        grid.viewportTop = 500
         scrollMode.begin(surface: surface, panel: host)
         open()
         search.beginNeedleForTesting("error")
         search.report(total: 3, from: surface)
+        grid.viewportTop = 0
+        search.report(selected: 0, start: nil, from: surface)
 
         search.end()
 
