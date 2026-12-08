@@ -48,9 +48,11 @@ final class GhosttyGridTests: XCTestCase {
         (0..<grid.rowCount).last { self.text(of: grid.row($0)) == text }
     }
 
-    private func awaitRow(_ grid: TerminalGrid, _ text: String) throws -> Int {
-        waitUntil(rowIndex(grid, text) != nil, "\(text) on screen", timeout: 20)
-        return try XCTUnwrap(rowIndex(grid, text), "\(text) never printed")
+    private func awaitRow(
+        _ grid: TerminalGrid, _ text: String, file: StaticString = #filePath, line: UInt = #line
+    ) throws -> Int {
+        waitUntil(rowIndex(grid, text) != nil, "\(text) on screen", timeout: 20, file: file, line: line)
+        return try XCTUnwrap(rowIndex(grid, text), "\(text) never printed", file: file, line: line)
     }
 
     func test_aMarkStaysOnItsTextThroughOutputAndAResize() throws {

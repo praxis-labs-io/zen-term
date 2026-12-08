@@ -28,6 +28,7 @@
         static let tickInterval: TimeInterval = 0.25
         private static let downloadLength: UInt64 = 20_000_000
         private static let chunkLength: UInt64 = 1_000_000
+        static let ticksToReady = Int(downloadLength / chunkLength)
 
         static let release = AppUpdate.Release(
             version: "9.9.9",

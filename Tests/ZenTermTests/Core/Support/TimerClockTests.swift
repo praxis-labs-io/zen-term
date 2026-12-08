@@ -10,9 +10,6 @@ final class TimerClockTests: XCTestCase {
         var fired = false
         _ = TimerClock().schedule(after: 0) { fired = true }
 
-        let deadline = Date().addingTimeInterval(5)
-        while !fired, Date() < deadline { RunLoop.current.run(mode: .eventTracking, before: deadline) }
-
-        XCTAssertTrue(fired, "a menu tracks the mouse in the event-tracking mode")
+        waitUntil(fired, "the delay to fire while a menu tracks the mouse", timeout: 5, mode: .eventTracking)
     }
 }

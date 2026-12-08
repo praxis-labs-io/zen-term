@@ -31,7 +31,8 @@ final class GhosttyDirectInputTests: XCTestCase {
     }
 
     private func started(
-        _ script: String = "echo READY; exec cat", takingNoInput: Bool = true
+        _ script: String = "echo READY; exec cat", takingNoInput: Bool = true, file: StaticString = #filePath,
+        line: UInt = #line
     ) throws -> GhosttySurface {
         let surface = GhosttySurface()
         self.surface = surface
@@ -41,8 +42,13 @@ final class GhosttyDirectInputTests: XCTestCase {
         window.contentView?.addSubview(surface.view)
         surface.focus()
         surface.setFocused(true)
-        waitUntil(surface.text(lastLines: 100)?.contains("READY") == true, "the program to start", timeout: 10)
-        if takingNoInput { XCTAssertFalse(surface.hasTakenInput, "starting, focus or output counted as input") }
+        waitUntil(
+            surface.text(lastLines: 100)?.contains("READY") == true, "the program to start", timeout: 10, file: file,
+            line: line)
+        if takingNoInput {
+            XCTAssertFalse(
+                surface.hasTakenInput, "starting, focus or output counted as input", file: file, line: line)
+        }
         return surface
     }
 

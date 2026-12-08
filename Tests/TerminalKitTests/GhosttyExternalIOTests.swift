@@ -58,8 +58,10 @@ final class GhosttyExternalIOTests: XCTestCase {
         }
     }
 
-    private func awaitLine(_ grid: TerminalGrid, _ match: (String) -> Bool) -> String? {
-        waitUntil(screen(grid).contains(where: match), "a matching line on screen", timeout: 20)
+    private func awaitLine(
+        _ grid: TerminalGrid, file: StaticString = #filePath, line: UInt = #line, _ match: (String) -> Bool
+    ) -> String? {
+        waitUntil(screen(grid).contains(where: match), "a matching line on screen", timeout: 20, file: file, line: line)
         return screen(grid).last(where: match)
     }
 

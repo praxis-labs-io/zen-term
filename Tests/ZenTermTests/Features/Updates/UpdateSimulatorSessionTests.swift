@@ -27,8 +27,6 @@ final class UpdateSimulatorSessionTests: XCTestCase {
 
     private func tick(_ count: Int) { clock.advance(by: UpdateSimulator.tickInterval * Double(count)) }
 
-    private let wholeDownload = 20
-
     func test_downloading_ticksUpToReady() {
         var fractions: [Double] = []
         let appUpdate = simulator.appUpdate
@@ -43,7 +41,7 @@ final class UpdateSimulatorSessionTests: XCTestCase {
 
         simulator.run(.downloading)
         XCTAssertEqual(status?.release, UpdateSimulator.release)
-        tick(wholeDownload)
+        tick(UpdateSimulator.ticksToReady)
         waitUntil(isReady, "the download to finish")
 
         XCTAssertGreaterThan(fractions.count, 2)
@@ -61,7 +59,7 @@ final class UpdateSimulatorSessionTests: XCTestCase {
         simulator.run(.offered)
         simulator.flow.install()
         drainMainQueue()
-        tick(wholeDownload)
+        tick(UpdateSimulator.ticksToReady)
         waitUntil(isReady, "the simulated download after Update")
     }
 
@@ -89,7 +87,7 @@ final class UpdateSimulatorSessionTests: XCTestCase {
         simulator.flow.install()
 
         simulator.run(.downloading)
-        tick(wholeDownload)
+        tick(UpdateSimulator.ticksToReady)
         waitUntil(isReady, "the download to finish")
         var changesAfterReady = 0
         let observer = NotificationCenter.default.addObserver(
@@ -107,7 +105,7 @@ final class UpdateSimulatorSessionTests: XCTestCase {
         simulator.flow.install()
         simulator.run(.clear)
         drainMainQueue()
-        tick(wholeDownload)
+        tick(UpdateSimulator.ticksToReady)
 
         XCTAssertNil(status, "the queued download was dropped")
     }
