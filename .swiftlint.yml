@@ -236,9 +236,9 @@ custom_rules:
   real_time_wait_in_tests:
     name: "Real-time wait in a test"
     included: "Tests/.*\\.swift"
-    regex: "\\bThread\\.sleep\\(|\\busleep\\(|(?<![\\w.])(?<!func )sleep\\("
-    match_kinds: [identifier]
-    message: "A test never waits on real time, which fails under load: land motion with landings.land(), and drive an injected clock or an after: seam."
+    regex: "\\bThread\\.sleep\\(|\\busleep\\(|(?<![\\w.])(?<!func )sleep\\(|\\bTask\\s*(<[^>\\n]*>)?\\s*\\.\\s*sleep\\b|\\b(ContinuousClock|SuspendingClock)\\b[^\\n]*\\.sleep\\(|\\.(continuous|suspending)\\.sleep\\(|\\.sleep\\(\\s*(until:|for:\\s*\\.)"
+    excluded_match_kinds: [comment, doccomment, string]
+    message: "A test never waits on real time, which fails under load: drive an injected clock or an after: seam, land motion with landings.land(), or await the event with waitUntil."
     severity: error
   open_panel_in_tests:
     name: "Open panel in a test"
