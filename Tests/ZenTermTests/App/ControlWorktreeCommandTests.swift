@@ -198,7 +198,7 @@ final class ControlWorktreeCommandTests {
         }
     }
 
-    @Test(.enabled(if: caseInsensitive, "the temporary folder's volume is case-sensitive"))
+    @Test(.enabled(if: TemporaryVolume.isCaseInsensitive, "the temporary folder's volume is case-sensitive"))
     func aConfiguredFolderMatchesWhateverItsCaseIsSpelled() async throws {
         worktrees([])
 
@@ -306,11 +306,14 @@ final class ControlWorktreeCommandTests {
         let worktree = Worktree(path: repo, branch: "feat/x", head: featHead, isLocked: false)
         let state = WorktreeState(files: [WorktreeFileChange(path: "notes.txt", categories: [])], lostCommits: 2)
         let details = ControlError.Details(
-            panes: [], floats: [], closesWindow: true, files: ["notes.txt"], lostCommits: 2)
+            panes: [], floats: ["npm run dev"], closesWindow: true, files: ["notes.txt"], lostCommits: 2)
 
-        let message = ControlResponder.refusalMessage(removing: worktree, holding: state, isRunning: false, details)
+        let message = ControlResponder.refusalMessage(removing: worktree, holding: state, isRunning: true, details)
 
-        #expect(message == "Removing feat/x would close the window and lose 2 commits and 1 uncommitted file.")
+        #expect(
+            message
+                == "Removing feat/x would close the window, stop npm run dev and lose 2 commits and 1 uncommitted file."
+        )
     }
 
     @Test func aCreatedWorktreeLeftClosedAnswersItsPathAndCarryAlone() throws {
@@ -331,11 +334,4 @@ final class ControlWorktreeCommandTests {
         let wire = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(made)) as? [String: Any])
         #expect(Set(wire.keys) == ["path", "carry"])
     }
-
-    nonisolated static let caseInsensitive: Bool = {
-        let probe = FileManager.default.temporaryDirectory.appendingPathComponent("zt-case-\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: probe, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: probe) }
-        return FileManager.default.fileExists(atPath: probe.path.uppercased())
-    }()
 }

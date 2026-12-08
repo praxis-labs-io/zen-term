@@ -165,12 +165,19 @@ final class ControlWorktreeTests: WindowTestCase {
         git.ran.contains { $0.argv == ["git", "worktree", "remove", "--force", path.path] }
     }
 
-    func test_createWithOpen_opensTheWorktreeUnderItsParentWithItsCarry_andLeavesTheView() throws {
+    func test_createOpensNothing_andWithOpenOpensTheWorktreeUnderItsParentWithItsCarry_andLeavesTheView() throws {
         try makeRealRepo()
         let c = makeWindow()
         let caller = try repoPane(in: c)
         c.openWorkspaceForTesting(Workspace(title: "Other", path: root, tabs: [], env: [:]))
         let showing = c.activeWorkspaceIDForTesting
+
+        let closed = try result(
+            send(.worktreeCreate, ControlArgs(branch: "feat/closed"), from: caller), as: WorktreeResult.self)
+
+        XCTAssertEqual(names(in: c), [startFolderName, "Repo", "Other"])
+        XCTAssertNil(closed.workspace)
+        XCTAssertTrue(GitFixture.exists(URL(fileURLWithPath: closed.path).appendingPathComponent(".env")))
 
         let made = try result(
             send(.worktreeCreate, ControlArgs(branch: "feat/x", open: true), from: caller), as: WorktreeResult.self)
@@ -182,7 +189,7 @@ final class ControlWorktreeTests: WindowTestCase {
         XCTAssertEqual(made.window, ControlAddress.window(c.windowID))
         XCTAssertEqual(made.carry, WorktreeResult.Carry(carried: [".env"], skipped: []))
         XCTAssertTrue(GitFixture.exists(URL(fileURLWithPath: made.path).appendingPathComponent(".env")))
-        XCTAssertEqual(try WorktreeStore.list(in: repo, on: .thisMac).map(\.path.path), [made.path])
+        XCTAssertEqual(Set(try WorktreeStore.list(in: repo, on: .thisMac).map(\.path.path)), [closed.path, made.path])
     }
 
     func test_createWithFocusOpensTheWorktreeAndSwitchesToIt() throws {
@@ -249,7 +256,7 @@ final class ControlWorktreeTests: WindowTestCase {
 
     private func repoInOtherCase() throws -> URL {
         let other = repo.deletingLastPathComponent().appendingPathComponent("REPO", isDirectory: true)
-        try XCTSkipUnless(GitFixture.exists(other), "the temporary folder's volume is case-sensitive")
+        try XCTSkipUnless(TemporaryVolume.isCaseInsensitive, "the temporary folder's volume is case-sensitive")
         return other
     }
 

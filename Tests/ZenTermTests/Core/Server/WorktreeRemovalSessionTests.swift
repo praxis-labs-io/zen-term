@@ -13,7 +13,7 @@ import Testing
         "build ZenTerm Server with bin/build-zenterm-server to run the server tests"))
 @MainActor
 final class WorktreeRemovalSessionTests {
-    private let git = FakeRunner.install()
+    private let git: FakeRunner
     private let root: TestServerRoot
     private let repo: URL
     private let worktree: Worktree
@@ -23,8 +23,14 @@ final class WorktreeRemovalSessionTests {
         root = try TestServerRoot()
         repo = root.scratch.appendingPathComponent("repo", isDirectory: true)
         let path = root.scratch.appendingPathComponent("worktrees/feat-x", isDirectory: true)
-        try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
         worktree = Worktree(path: path, branch: "feat/x", head: "1111111", isLocked: false)
+        do {
+            try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
+        } catch {
+            root.end()
+            throw error
+        }
+        git = FakeRunner.install()
         git.reply(["git", "worktree", "remove", "--force", path.path], in: repo)
         WorktreeServerSessions.environmentOverrideForTesting = ProcessInfo.processInfo.environment
             .merging(root.endpoint.environment) { $1 }
@@ -66,6 +72,7 @@ final class WorktreeRemovalSessionTests {
 
         try WorktreeStore.remove(worktree, in: repo, on: .thisMac)
 
+        #expect(git.ran.contains { $0.argv == ["git", "worktree", "remove", "--force", worktree.path.path] })
         #expect(!root.serverProcesses().isEmpty, "removal stopped a running build's session")
         #expect(FileManager.default.fileExists(atPath: state.path), "removal deleted a running build's session state")
         #expect(FileManager.default.fileExists(atPath: log.path), "removal deleted a running build's app log")

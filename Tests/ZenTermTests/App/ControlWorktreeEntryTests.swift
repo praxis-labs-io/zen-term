@@ -80,7 +80,7 @@ final class ControlWorktreeEntryTests {
         #expect(titles(holding: shell, among: entries) == ["App"])
     }
 
-    @Test(.enabled(if: ControlWorktreeCommandTests.caseInsensitive, "the temporary folder's volume is case-sensitive"))
+    @Test(.enabled(if: TemporaryVolume.isCaseInsensitive, "the temporary folder's volume is case-sensitive"))
     func aShellFolderMatchesItsEntryWhateverEitherCaseIsSpelled() {
         let other = root.appendingPathComponent("REPO", isDirectory: true)
         checkouts(repo, answeringIn: repo)
