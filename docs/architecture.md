@@ -1465,7 +1465,7 @@ terminals, never the protocol.
 - **Launch restores the layout before it records one.** A second instance of the flavor, which holds no flavor socket path, opens one fresh window
   and never reads or writes the document. Otherwise `AppDelegate` opens no window until `TerminalServer.loadDocument` answers, and makes the
   `LayoutRecorder` only after the restore, so its first write never replaces a layout it has
-  not read. A load slower than `layoutLoadBudget` opens a fresh window. The late layout closes
+  not read. A load slower than `layoutLoadSeconds` opens a fresh window. The late layout closes
   that window when `WindowController.isUntouched` holds and its frame is the one it opened at,
   and opens beside it otherwise. A pane counts as touched once `TerminalSurface.hasTakenInput`
   reads true: a served surface learns it from its write callback, and one with its own pty from

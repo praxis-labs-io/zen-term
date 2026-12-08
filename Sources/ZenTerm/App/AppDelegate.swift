@@ -53,7 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // The quit write never holds the quit longer than this.
     private static let quitLayoutBudget: TimeInterval = 1
     // Past this the launch opens a fresh window, which a later layout replaces unless it was used.
-    static let layoutLoadBudget: TimeInterval = 2
+    static let layoutLoadSeconds: TimeInterval = 2
     let layoutLoadBudget = LayoutLoadBudget()
     // A load that failed is tried again on this schedule, its last delay repeating, and the layout is not recorded
     // until one answers, so a server that is slow to come up never has its saved layout overwritten.
@@ -425,7 +425,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             load: { try await server.loadDocument(named: LayoutDocument.name).json },
             terminals: { try await server.relaunchTerminals() },
             removed: { await server.removedTerminals(among: $0) },
-            budget: Self.layoutLoadBudget)
+            budget: Self.layoutLoadSeconds)
     }
 
     private enum LayoutLoad {
@@ -824,7 +824,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             terminals: { try await server.relaunchTerminals() },
             removed: { await server.removedTerminals(among: $0) },
-            budget: Self.layoutLoadBudget, then: reopened)
+            budget: Self.layoutLoadSeconds, then: reopened)
     }
 
     func applicationWillTerminate(_ notification: Notification) {

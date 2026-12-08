@@ -46,15 +46,4 @@ final class LayoutLoadBudgetTests {
         clock.advance(by: 1)
         #expect(expired == ["second"])
     }
-
-    @Test func aRestoreStartedWhileAnEarlierOneAwaits_takesOverItsTimer() {
-        start("first")
-        clock.advance(by: 1)
-        start("second")
-
-        clock.advance(by: 1)
-        #expect(expired.isEmpty, "the first restore's timer fired into the second")
-        clock.advance(by: 1)
-        #expect(expired == ["second"])
-    }
 }

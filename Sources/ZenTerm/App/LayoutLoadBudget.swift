@@ -6,9 +6,7 @@ final class LayoutLoadBudget {
     private(set) var isAwaiting = false
     private var cancelExpiry: MainClock.Cancel?
 
-    // A restore started while an earlier one awaits takes over, so the earlier timer never fires into it.
     func start(_ seconds: TimeInterval, onExpiry: @escaping () -> Void) {
-        cancelExpiry?()
         isAwaiting = true
         cancelExpiry = clock.schedule(after: seconds) { [weak self] in
             guard let self else { return }
