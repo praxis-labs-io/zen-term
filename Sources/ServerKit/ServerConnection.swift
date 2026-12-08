@@ -40,6 +40,7 @@ public final class ServerConnection: @unchecked Sendable {
     private var hasRestartedCore = false
     private var hasConnected = false
     private var core: String?
+    private let machinePoll: MachinePoll
 
     public convenience init(endpoint: ServerEndpoint) {
         self.init(endpoint: endpoint, generation: Self.generation)
@@ -47,12 +48,14 @@ public final class ServerConnection: @unchecked Sendable {
 
     init(
         endpoint: ServerEndpoint, generation: UInt32, reconnectDelays: [TimeInterval] = [0.1, 0.25, 0.5, 1, 2, 5],
-        executableOf: @escaping @Sendable (Int32) -> RunningExecutable = { RunningExecutable(of: $0) }
+        executableOf: @escaping @Sendable (Int32) -> RunningExecutable = { RunningExecutable(of: $0) },
+        machinePoll: MachinePoll = MachinePoll()
     ) {
         self.endpoint = endpoint
         self.generation = generation
         self.reconnectDelays = reconnectDelays
         self.executableOf = executableOf
+        self.machinePoll = machinePoll
     }
 
     deinit {
@@ -218,9 +221,10 @@ public final class ServerConnection: @unchecked Sendable {
         try await call("terminal.kill", ["terminal": address], as: ServerTerminal.self)
     }
 
+    /// Document `name` on machine `on`, or on this server when nil.
     @concurrent
-    public func document(named name: String) async throws -> ServerDocument {
-        let data = try await call("doc.get", ["name": name])
+    public func document(named name: String, on machine: String? = nil) async throws -> ServerDocument {
+        let data = try await call("doc.get", Self.document(["name": name], on: machine))
         guard let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             let version = (result["version"] as? NSNumber)?.uint64Value
         else { throw ServerError.malformedReply(String(decoding: data, as: UTF8.self)) }
@@ -229,14 +233,21 @@ public final class ServerConnection: @unchecked Sendable {
         return ServerDocument(json: json, version: version)
     }
 
-    /// Writes `json` (nil deletes it) if the document is still at `version`, and returns the new version.
-    /// A stale version throws `refused` with kind `conflict`.
+    /// Writes `json` (nil deletes it) to machine `on`, or this server when nil, if the document is still at `version`,
+    /// and returns the new version. A stale version throws `refused` with kind `conflict`.
     @concurrent
-    public func setDocument(named name: String, json: Data?, version: UInt64) async throws -> UInt64 {
+    public func setDocument(named name: String, json: Data?, version: UInt64, on machine: String? = nil) async throws
+        -> UInt64
+    {
         struct Written: Decodable { let version: UInt64 }
         let value = try json.map { try JSONSerialization.jsonObject(with: $0, options: .fragmentsAllowed) } ?? NSNull()
-        let params: [String: Any] = ["name": name, "value": value, "version": version]
+        let params = Self.document(["name": name, "value": value, "version": version], on: machine)
         return try await call("doc.set", params, as: Written.self).version
+    }
+
+    private static func document(_ params: [String: Any], on machine: String?) -> [String: Any] {
+        guard let machine else { return params }
+        return params.merging(["on": machine]) { $1 }
     }
 
     /// Attaches to a terminal at the viewer's grid size. The first `output` event paints the current screen, after
@@ -259,15 +270,29 @@ public final class ServerConnection: @unchecked Sendable {
         public var onStatus: @Sendable (_ address: String, _ status: ServerProgramStatus?) -> Void
         /// A terminal started, restarted or changed labels, or a connection started.
         public var onAppearance: @Sendable () -> Void
+        /// A document on this server or an added machine moved to a new version.
+        public var onDocument: @Sendable (ServerDocumentChange) -> Void
+        /// Events may have been lost, so every document is to be reread: the server sent `missed`, or the watch
+        /// subscribed, which a document read just before may have raced.
+        public var onMissed: @Sendable () -> Void
+        /// Every added machine and its state, in the order added, whenever one changes. A server that sends no
+        /// `machine` events is polled with `machine.list` instead.
+        public var onMachines: @Sendable ([ServerMachine]) -> Void
 
         public init(
             onForeground: @escaping @Sendable (String, TerminalForeground?) -> Void = { _, _ in },
             onStatus: @escaping @Sendable (String, ServerProgramStatus?) -> Void = { _, _ in },
-            onAppearance: @escaping @Sendable () -> Void = {}
+            onAppearance: @escaping @Sendable () -> Void = {},
+            onDocument: @escaping @Sendable (ServerDocumentChange) -> Void = { _ in },
+            onMissed: @escaping @Sendable () -> Void = {},
+            onMachines: @escaping @Sendable ([ServerMachine]) -> Void = { _ in }
         ) {
             self.onForeground = onForeground
             self.onStatus = onStatus
             self.onAppearance = onAppearance
+            self.onDocument = onDocument
+            self.onMissed = onMissed
+            self.onMachines = onMachines
         }
     }
 
@@ -425,10 +450,10 @@ public final class ServerConnection: @unchecked Sendable {
         guard started else { throw ServerError.closed }
         let began = Date()
         let session = endpoint.session ?? "default"
-        let reached: (line: String, core: String?)
+        let reached: (line: String, core: String?, pollsMachines: Bool)
         do {
             reached = try await withCheckedThrowingContinuation {
-                (continuation: CheckedContinuation<(line: String, core: String?), Error>) in
+                (continuation: CheckedContinuation<(line: String, core: String?, pollsMachines: Bool), Error>) in
                 opens.async {
                     do {
                         let hello = try link.open(generation: generation)
@@ -437,7 +462,8 @@ public final class ServerConnection: @unchecked Sendable {
                         continuation.resume(
                             returning: (
                                 "server session \(session) reached, version \(version), in \(elapsed) ms",
-                                (hello["core"] as? [String: Any])?["id"] as? String
+                                (hello["core"] as? [String: Any])?["id"] as? String,
+                                MachinePoll.isNeeded(hello: hello)
                             ))
                     } catch {
                         continuation.resume(throwing: error)
@@ -453,13 +479,14 @@ public final class ServerConnection: @unchecked Sendable {
             throw closed ? ServerError.closed : error
         }
         lock.withLock { openings[ObjectIdentifier(link)] = nil }
-        return Opened(link: link, reached: reached.line, core: reached.core)
+        return Opened(link: link, reached: reached.line, core: reached.core, pollsMachines: reached.pollsMachines)
     }
 
     private struct Opened {
         let link: ServerLink
         let reached: String
         let core: String?
+        let pollsMachines: Bool
     }
 
     private func install(_ opened: Opened) throws -> ServerLink {
@@ -482,7 +509,20 @@ public final class ServerConnection: @unchecked Sendable {
             self?.linkEnded(link)
         }
         Task { [weak self] in await self?.watch(on: link) }
+        if opened.pollsMachines {
+            Task { [machinePoll] in
+                await machinePoll.run { [weak self] in await self?.pollMachines(on: link) == true }
+            }
+        }
         return link
+    }
+
+    // A failed list is not logged: the link dropping ends the poll, and a list that keeps failing would log every pass.
+    private func pollMachines(on link: ServerLink) async -> Bool {
+        let (isCurrent, watch) = lock.withLock { (self.link === link && !isClosed, terminalWatch) }
+        guard isCurrent else { return false }
+        if let watch, let reply = try? await call("machine.list", [:], on: link) { watch.polled(reply) }
+        return true
     }
 
     private func watch(on link: ServerLink) async {

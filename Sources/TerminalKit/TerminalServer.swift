@@ -8,7 +8,6 @@ public final class TerminalServer {
     private let connection: ServerConnection
     private var links: [ObjectIdentifier: ServerTerminalLink] = [:]
     private var isDetaching = false
-    private var documentVersions: [String: UInt64] = [:]
     private var foregrounds: [String: TerminalForeground] = [:]
     private var watchesTerminals = false
     private var withheld: Set<String> = []
@@ -40,6 +39,20 @@ public final class TerminalServer {
     /// Runs when the server may run a terminal no surface shows: one started, restarted or changed labels, or the
     /// connection started.
     public var onTerminalsAppeared: (() -> Void)?
+
+    /// Runs when a document on this machine or an added one moves to a new version, by this app's writes too. Heard
+    /// once the connection starts watching, at the first document loaded or terminal started, reattached or listed.
+    public var onDocumentChanged: ((DocumentChange) -> Void)?
+
+    /// Runs when document changes may have been missed, so every document is to be reread: at each subscribe, which a
+    /// load just before may have raced, and when the server reports it dropped events.
+    public var onDocumentsMissed: (() -> Void)?
+
+    /// Every machine the server added, in the order added. Filled once the connection starts watching.
+    public private(set) var machines: [Machine] = []
+
+    /// Runs when `machines` changes.
+    public var onMachinesChanged: (() -> Void)?
 
     /// `session` nil is the server's default session; `environment` goes to the server process it starts.
     public init(executable: URL, session: String?, environment: [String: String] = [:]) {
@@ -222,30 +235,24 @@ public final class TerminalServer {
         links[ObjectIdentifier(surface)]?.address
     }
 
-    /// Document `name`'s JSON, or nil when it was never written.
-    public func loadDocument(named name: String) async throws -> Data? {
+    /// Document `name` on machine `on`, or on this machine when nil, with its version.
+    public func loadDocument(named name: String, on machine: String? = nil) async throws -> StoredDocument {
         try await connection.connect()
-        let document = try await connection.document(named: name)
-        documentVersions[name] = document.version
-        return document.json
+        watchTerminals()
+        let document = try await connection.document(named: name, on: machine)
+        return StoredDocument(json: document.json, version: document.version)
     }
 
-    /// Writes `json` as document `name` over the version this app last read or wrote. When another writer moved the
-    /// document on, the server refuses that write, and this rereads the version and writes `json` again.
-    public func saveDocument(named name: String, json: Data) async throws {
+    /// Writes `json` as document `name` on machine `on`, or on this machine when nil, if it is still at `version`,
+    /// and returns the new version. Throws `DocumentConflict` when another writer moved it past `version`.
+    public func saveDocument(named name: String, json: Data, version: UInt64, on machine: String? = nil) async throws
+        -> UInt64
+    {
         try await connection.connect()
-        let known: UInt64
-        if let version = documentVersions[name] {
-            known = version
-        } else {
-            known = try await connection.document(named: name).version
-        }
         do {
-            documentVersions[name] = try await connection.setDocument(named: name, json: json, version: known)
+            return try await connection.setDocument(named: name, json: json, version: version, on: machine)
         } catch ServerError.refused(kind: "conflict", _, _) {
-            Log.info("document \(name) moved past version \(known), writing it again", category: .surface)
-            let current = try await connection.document(named: name).version
-            documentVersions[name] = try await connection.setDocument(named: name, json: json, version: current)
+            throw DocumentConflict(name: name, machine: machine)
         }
     }
 
@@ -583,7 +590,25 @@ public final class TerminalServer {
                 },
                 onAppearance: { [weak self] in
                     DispatchQueue.main.async { MainActor.assumeIsolated { self?.onTerminalsAppeared?() } }
+                },
+                onDocument: { [weak self] change in
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated { self?.onDocumentChanged?(DocumentChange(change)) }
+                    }
+                },
+                onMissed: { [weak self] in
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self?.onDocumentsMissed?() } }
+                },
+                onMachines: { [weak self] machines in
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self?.machinesChanged(machines) } }
                 }))
+    }
+
+    func machinesChanged(_ listed: [ServerMachine]) {
+        let machines = listed.map(Machine.init)
+        guard self.machines != machines else { return }
+        self.machines = machines
+        onMachinesChanged?()
     }
 
     func statusChanged(_ address: String, _ status: ServerProgramStatus?) {
