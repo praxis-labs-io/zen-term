@@ -71,22 +71,13 @@ final class ControlWorktreeCommandTests {
         return folder
     }
 
-    private func record(_ path: URL, head: String, branch: String?, locked: Bool = false) -> [String] {
-        ["worktree \(path.path)", "HEAD \(head)", branch.map { "branch refs/heads/\($0)" } ?? "detached"]
-            + (locked ? ["locked"] : [])
-    }
-
-    private func listing(_ worktrees: [[String]]) -> String {
-        worktrees.map { $0.map { $0 + "\0" }.joined() + "\0" }.joined()
-    }
-
     // The listing every checkout of the repo answers, with the repo's main checkout first as git writes it.
     private func worktrees(_ linked: [[String]], answeringIn extra: [URL] = []) {
-        let records = [record(repo, head: mainHead, branch: "main")] + linked
-        let answer = listing(records)
+        let records = [WorktreePorcelain.record(repo, head: mainHead, branch: "main")] + linked
+        let answer = WorktreePorcelain.listing(records)
         let checkouts = records.compactMap { $0.first.map { URL(fileURLWithPath: String($0.dropFirst(9))) } }
         for folder in checkouts + extra {
-            git.reply(["git", "worktree", "list", "--porcelain", "-z"], answer, in: folder)
+            git.reply(WorktreePorcelain.argv, answer, in: folder)
         }
     }
 
@@ -144,8 +135,8 @@ final class ControlWorktreeCommandTests {
     @Test func listReturnsTheReposWorktrees() async throws {
         let feat = try folder("worktrees/feat-x")
         worktrees([
-            record(feat, head: featHead, branch: "feat/x"),
-            record(try folder("worktrees/held"), head: featHead, branch: nil, locked: true),
+            WorktreePorcelain.record(feat, head: featHead, branch: "feat/x"),
+            WorktreePorcelain.record(try folder("worktrees/held"), head: featHead, branch: nil, "locked"),
         ])
 
         let found = try listed(await send(.worktreeList, ControlArgs(workspace: repo.path)))
@@ -173,9 +164,10 @@ final class ControlWorktreeCommandTests {
         worktrees([])
         let elsewhere = try folder("worktrees/other-x")
         git.reply(
-            ["git", "worktree", "list", "--porcelain", "-z"],
-            listing([
-                record(other, head: mainHead, branch: "main"), record(elsewhere, head: featHead, branch: "feat/x"),
+            WorktreePorcelain.argv,
+            WorktreePorcelain.listing([
+                WorktreePorcelain.record(other, head: mainHead, branch: "main"),
+                WorktreePorcelain.record(elsewhere, head: featHead, branch: "feat/x"),
             ]),
             in: other)
 
@@ -210,7 +202,7 @@ final class ControlWorktreeCommandTests {
 
     @Test func removeByPathTakesACleanWorktreeWithoutForce() async throws {
         let feat = try folder("worktrees/feat-x")
-        worktrees([record(feat, head: featHead, branch: "feat/x")])
+        worktrees([WorktreePorcelain.record(feat, head: featHead, branch: "feat/x")])
         status(of: feat, heads: [mainHead])
         removes(feat)
 
@@ -222,7 +214,7 @@ final class ControlWorktreeCommandTests {
 
     @Test func removeByFolderNameTakesTheWorktreeInThatFolder() async throws {
         let feat = try folder("worktrees/feat-x")
-        worktrees([record(feat, head: featHead, branch: "feat/x")])
+        worktrees([WorktreePorcelain.record(feat, head: featHead, branch: "feat/x")])
         status(of: feat, heads: [mainHead])
         removes(feat)
 
@@ -236,7 +228,8 @@ final class ControlWorktreeCommandTests {
         let onBranch = try folder("worktrees/feat-y")
         let inFolder = try folder("elsewhere/feat-y")
         worktrees([
-            record(onBranch, head: featHead, branch: "feat-y"), record(inFolder, head: featHead, branch: "other"),
+            WorktreePorcelain.record(onBranch, head: featHead, branch: "feat-y"),
+            WorktreePorcelain.record(inFolder, head: featHead, branch: "other"),
         ])
         status(of: onBranch, heads: [mainHead, featHead])
         removes(onBranch)
@@ -251,7 +244,10 @@ final class ControlWorktreeCommandTests {
     @Test func removeByAFolderNameTwoWorktreesShareIsAmbiguous_andRemovesNothing() async throws {
         let ours = try folder("worktrees/feat-x")
         let twin = try folder("elsewhere/feat-x")
-        worktrees([record(ours, head: featHead, branch: "feat/x"), record(twin, head: featHead, branch: "other")])
+        worktrees([
+            WorktreePorcelain.record(ours, head: featHead, branch: "feat/x"),
+            WorktreePorcelain.record(twin, head: featHead, branch: "other"),
+        ])
 
         let refused = try error(await send(.worktreeRemove, ControlArgs(workspace: repo.path, branch: "feat-x")))
 
@@ -262,7 +258,7 @@ final class ControlWorktreeCommandTests {
 
     @Test func removeRefusesALockedWorktreeEvenWithForce() async throws {
         let feat = try folder("worktrees/feat-x")
-        worktrees([record(feat, head: featHead, branch: "feat/x", locked: true)])
+        worktrees([WorktreePorcelain.record(feat, head: featHead, branch: "feat/x", "locked")])
         status(of: feat, heads: [mainHead])
 
         let refused = try error(
@@ -284,7 +280,7 @@ final class ControlWorktreeCommandTests {
 
     @Test func removeRefusesADirtyWorktreeAndListsItsFiles_untilForced() async throws {
         let feat = try folder("worktrees/feat-x")
-        worktrees([record(feat, head: featHead, branch: "feat/x")])
+        worktrees([WorktreePorcelain.record(feat, head: featHead, branch: "feat/x")])
         status(of: feat, "? notes.txt", heads: [mainHead])
         removes(feat)
 

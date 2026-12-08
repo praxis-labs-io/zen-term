@@ -132,12 +132,12 @@ final class ControlWorktreeTests: WindowTestCase {
         let path = root.appendingPathComponent("worktrees/feat-x", isDirectory: true)
         try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
         let worktree = Worktree(path: path, branch: "feat/x", head: featHead, isLocked: false)
-        let listing = [
-            ["worktree \(repo.path)", "HEAD \(mainHead)", "branch refs/heads/main"],
-            ["worktree \(path.path)", "HEAD \(featHead)", "branch refs/heads/feat/x"],
-        ].map { $0.map { $0 + "\0" }.joined() + "\0" }.joined()
+        let listing = WorktreePorcelain.listing([
+            WorktreePorcelain.record(repo, head: mainHead, branch: "main"),
+            WorktreePorcelain.record(path, head: featHead, branch: "feat/x"),
+        ])
         for folder in [repo!, path] {
-            git.reply(["git", "worktree", "list", "--porcelain", "-z"], listing, in: folder)
+            git.reply(WorktreePorcelain.argv, listing, in: folder)
         }
         status(of: path)
         git.reply(["git", "worktree", "remove", "--force", path.path], in: repo)
@@ -156,8 +156,8 @@ final class ControlWorktreeTests: WindowTestCase {
     private func noWorktrees(answeringIn folders: URL...) {
         for folder in folders {
             git.reply(
-                ["git", "worktree", "list", "--porcelain", "-z"],
-                "worktree \(repo.path)\0HEAD \(mainHead)\0branch refs/heads/main\0\0", in: folder)
+                WorktreePorcelain.argv,
+                WorktreePorcelain.listing([WorktreePorcelain.record(repo, head: mainHead, branch: "main")]), in: folder)
         }
     }
 

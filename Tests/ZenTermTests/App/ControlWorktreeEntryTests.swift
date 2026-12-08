@@ -35,8 +35,10 @@ final class ControlWorktreeEntryTests {
 
     // What `git worktree list` answers from a folder of the repo: the main checkout first, then each linked one.
     private func checkouts(_ folders: URL..., answeringIn shell: URL) {
-        let records = folders.map { "worktree \($0.path)\0HEAD 1111111111111111111111111111111111111111\0detached\0\0" }
-        git.reply(["git", "worktree", "list", "--porcelain", "-z"], records.joined(), in: shell)
+        let records = folders.map {
+            WorktreePorcelain.record($0, head: "1111111111111111111111111111111111111111", branch: nil)
+        }
+        git.reply(WorktreePorcelain.argv, WorktreePorcelain.listing(records), in: shell)
     }
 
     private func titles(holding folder: URL, among entries: [Workspace]) -> [String] {
