@@ -1,8 +1,10 @@
 import Foundation
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 struct LayoutMergeTests {
     typealias Workspace = LayoutDocument.Workspace
     typealias Tab = LayoutDocument.Tab
