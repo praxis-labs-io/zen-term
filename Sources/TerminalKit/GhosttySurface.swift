@@ -14,6 +14,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
     private var lastTheme: TerminalTheme?
     private var lastBehavior: TerminalBehavior = .default
     private var tracksBusy = true
+    // `handle` drops actions once set: they can still arrive between terminate and a free put off behind a feed.
     private(set) var isTerminated = false
     private var externalIO: GhosttyExternalIO?
     private var reportedForeground: ForegroundProgram?
@@ -427,24 +428,31 @@ final class GhosttySurface: NSObject, TerminalSurface {
         guard let surfacePtr else { return }
         ShellSessionLedger.shared.record(ShellSession.leaderChildren())
         ghosttyGrid?.releaseMarks(surfacePtr)
-        externalIO?.detach()
-        ghostty_surface_free(surfacePtr)
         self.surfacePtr = nil
         hostView.surfacePtr = nil
+        guard let externalIO else { return release(surfacePtr) }
+        externalIO.detach { [self] in release(surfacePtr) }
+    }
+
+    // Holds self when it runs after a feed, since libghostty calls back with an unretained pointer to it until the free.
+    private func release(_ surfacePtr: ghostty_surface_t) {
+        ghostty_surface_free(surfacePtr)
         ShellSessionReaper.shared.reapOrphans()
     }
 
     // Backstop for a release that skips `terminate()`; libghostty holds an unretained pointer to self.
     deinit {
+        isTerminated = true
         defer { externalIO?.end() }
         SecureInput.shared.removeScoped(secureInputID)
         removeAppActiveObservers()
         if let surfacePtr {
             ShellSessionLedger.shared.record(ShellSession.leaderChildren())
             ghosttyGrid?.releaseMarks(surfacePtr)
-            externalIO?.detach()
-            ghostty_surface_free(surfacePtr)
+            self.surfacePtr = nil
             hostView.surfacePtr = nil
+            externalIO?.detachWaitingOutFeed()
+            ghostty_surface_free(surfacePtr)
             ShellSessionReaper.shared.reapOrphans()
         }
     }
@@ -632,6 +640,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
 
     // Child exit and selection changes go out a turn later: one frees the surface mid-tick, one holds the grid's lock.
     func handle(_ action: ghostty_action_s) -> Bool {
+        guard !isTerminated else { return false }
         switch action.tag {
         case GHOSTTY_ACTION_SET_TITLE:
             guard let cStr = action.action.set_title.title else { return false }
