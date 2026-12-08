@@ -2041,7 +2041,7 @@ final class WindowController: NSObject, KeyTarget {
         _ request: NewWorktreeOverlay.Request, from target: RepoPickerOverlay.CreateTarget
     ) {
         let card = modal?.overlay as? NewWorktreeOverlay
-        card?.beginWork("Creating \(Self.branchName(of: request))")
+        card?.beginWork("Creating \(request.branch)")
         WorktreeCreation.start(
             request, from: target,
             onPhase: { [weak self, weak card] phase in
@@ -2064,13 +2064,6 @@ final class WindowController: NSObject, KeyTarget {
                     }
                 }
             })
-    }
-
-    static func branchName(of request: NewWorktreeOverlay.Request) -> String {
-        switch request {
-        case .newBranch(let branch, _): return branch
-        case .existingBranch(let branch): return branch
-        }
     }
 
     private func isPresenting(_ card: NewWorktreeOverlay) -> Bool {
@@ -4517,6 +4510,8 @@ final class WindowController: NSObject, KeyTarget {
     static var isPresent: (NSWindow) -> Bool = { NSApp.isActive && $0.isKeyWindow }
     static var clock: MainClock = TimerClock()
     static let titlePollInterval: TimeInterval = 1.5
+    // A branch switched on another machine shows within this; probing it every tick would hold most of its exec slots.
+    static let remoteBranchProbeInterval: TimeInterval = 10
 
     private var presentFocusedSurface: SurfaceID? {
         Self.isPresent(window) ? focusedSurface : nil

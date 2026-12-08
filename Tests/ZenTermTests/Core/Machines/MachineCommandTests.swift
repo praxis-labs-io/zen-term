@@ -26,7 +26,7 @@ final class MachineCommandTests: XCTestCase {
     }
 
     func test_refresh_readsBranchAndRootWithRevParseOnThePanesMachine() {
-        runner.reply(facts, "\(app.path)\n../\n\(sha)\nmain")
+        runner.reply(facts, "\(app.path)/.git\n../\n\(app.path)\n\(sha)\nmain")
 
         var landed = 0
         GitRepoStatus.refresh([package], on: air) { landed += 1 }
@@ -44,7 +44,7 @@ final class MachineCommandTests: XCTestCase {
     }
 
     func test_refresh_refusesTheMachinesHomeAsAnEnclosingRepo() {
-        runner.reply(facts, "/home/drew\n../../../\n\(sha)\nmain")
+        runner.reply(facts, "/home/drew/.git\n../../../\n/home/drew\n\(sha)\nmain")
         runner.reply(["pwd"], "/home/drew")
 
         var landed = 0
@@ -57,7 +57,7 @@ final class MachineCommandTests: XCTestCase {
 
     func test_refresh_takesGitsRootWhenASymlinkInsideTheRepoMovedTheFolder() {
         let link = app.appendingPathComponent("link", isDirectory: true)
-        runner.reply(facts, "\(app.path)\n../../\n\(sha)\nmain")
+        runner.reply(facts, "\(app.path)/.git\n../../\n\(app.path)\n\(sha)\nmain")
 
         var landed = 0
         GitRepoStatus.refresh([link], on: air) { landed += 1 }
@@ -67,7 +67,7 @@ final class MachineCommandTests: XCTestCase {
     }
 
     func test_refreshChurn_runsStatusOnThePanesMachine() {
-        runner.reply(facts, "\(app.path)\n\n\(sha)\nmain")
+        runner.reply(facts, "\(app.path)/.git\n\n\(app.path)\n\(sha)\nmain")
         let status = ["git", "--no-optional-locks", "status", "--porcelain=v2", "--branch"]
         runner.reply(status, "# branch.ab +2 -1\n? loose.txt")
 
@@ -81,7 +81,7 @@ final class MachineCommandTests: XCTestCase {
 
     func test_refreshWorktrees_listsThemOnThePanesMachine() {
         runner.reply(["git", "rev-parse", "--git-common-dir"], "/home/drew/code/app/.git")
-        runner.reply(facts, "\(app.path)\n\n\(sha)\nmain")
+        runner.reply(facts, "\(app.path)/.git\n\n\(app.path)\n\(sha)\nmain")
         let listing = ["git", "worktree", "list", "--porcelain", "-z"]
         runner.reply(
             listing,
@@ -146,38 +146,7 @@ final class MachineCommandTests: XCTestCase {
     }
 
     private let sha = "9fceb02d0ae598e95dc970b74767f19372d61af8"
-    private let facts = ["git", "rev-parse", "--show-toplevel", "--show-cdup", "HEAD", "--abbrev-ref", "HEAD"]
-}
-
-nonisolated private struct Ran: Equatable, Sendable {
-    let machine: Machine
-    let argv: [String]
-    let folder: URL?
-}
-
-nonisolated private final class FakeRunner: Sendable {
-    private struct State {
-        var replies: [[String]: Result<Subprocess.Output, Error>] = [:]
-        var ran: [Ran] = []
-    }
-
-    private let state = OSAllocatedUnfairLock(initialState: State())
-
-    var ran: [Ran] { state.withLock { $0.ran } }
-
-    func reply(_ argv: [String], _ stdout: String = "", exitingWith status: Int32 = 0) {
-        state.withLock { $0.replies[argv] = .success(Subprocess.Output(status: status, stdout: stdout, stderr: "")) }
-    }
-
-    func fail(_ argv: [String]) {
-        state.withLock { $0.replies[argv] = .failure(MachineCommand.NoServer(machine: "air")) }
-    }
-
-    func answer(_ invocation: MachineCommand.Invocation) -> Result<Subprocess.Output, Error> {
-        state.withLock {
-            $0.ran.append(Ran(machine: invocation.machine, argv: invocation.argv, folder: invocation.folder))
-            return $0.replies[invocation.argv]
-                ?? .success(Subprocess.Output(status: 128, stdout: "", stderr: "fatal: not a git repository"))
-        }
-    }
+    private let facts = [
+        "git", "rev-parse", "--absolute-git-dir", "--show-cdup", "--show-toplevel", "HEAD", "--abbrev-ref", "HEAD",
+    ]
 }

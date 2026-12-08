@@ -1543,15 +1543,18 @@ terminals, never the protocol.
   reach `commandFinished` and toast on exit.
 - **`ApplePressAndHoldEnabled` is registered false at launch**, or the accent popup leaks
   keys into the shell.
-- **`GitRepo.facts` reads root and branch from one `git rev-parse --show-toplevel --show-cdup
-  HEAD --abbrev-ref HEAD`.** `--show-cdup` keeps the root in the folder's own spelling, where
-  `--show-toplevel` resolves `/var` to `/private/var`; the resolved root wins only when a symlink
-  inside the repo moved the folder. An unborn branch fails that call after printing the root, so
-  only it asks again for the branch. It **refuses the machine's home as an enclosing repo**, or dotfiles at `~` claim every
+- **`GitRepo.facts` reads root, branch and HEAD file from one `git rev-parse --absolute-git-dir
+  --show-cdup --show-toplevel HEAD --abbrev-ref HEAD`.** `--show-cdup` keeps the root in the
+  folder's own spelling, where `--show-toplevel` resolves `/var` to `/private/var`; the resolved
+  root wins only when a symlink inside the repo moved the folder. An unborn branch fails that call
+  after printing the paths, so only it asks again for the branch. It **refuses the machine's home as an enclosing repo**, or dotfiles at `~` claim every
   folder under it.
 - **The `workspaces` file loads off-main** (`ConfigLoader.loadWorkspaces`). A card that
   renders it is built after the load; `pendingModal` tracks the press in between.
-- **Interactive git probes go through `GitRepoStatus`.** It keys its cache by machine and
+- **Interactive git probes go through `GitRepoStatus`.** Its branch probe runs on every title
+  poll, so it runs git only when the answer can have changed: on this Mac when the HEAD file's
+  modification time moves, and elsewhere, or for a folder outside a repo, once per
+  `WindowController.remoteBranchProbeInterval`. A folder it has not seen probes at once. It keys its cache by machine and
   folder, resolves the enclosing repo and branch (`GitRepo.facts`), and runs churn
   (`git --no-optional-locks status --porcelain=v2 --branch`, repo-wide) on `churnQueue`
   (width four) with per-caller cancel tokens. No probe fetches. It also remembers each

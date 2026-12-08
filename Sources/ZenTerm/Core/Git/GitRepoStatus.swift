@@ -6,6 +6,9 @@ enum GitRepoStatus {
         var repoRoot: URL?
         var branch: String?
         var churn: GitChurn?
+        var head: URL?
+        var headStamp: Date?
+        var probedAt: Date?
     }
 
     private struct Key: Hashable {
@@ -54,19 +57,39 @@ enum GitRepoStatus {
         for dir in Set(listings.keys).union(listingProbes.keys) { listingProbes[dir, default: 0] += 1 }
     }
 
+    // Git runs only when its answer can have changed: this Mac's HEAD file moved, or another machine's answer aged.
     static func refresh(_ dirs: [URL], on machine: Machine, completion: @escaping () -> Void) {
+        let now = WindowController.clock.now
         for key in dirs.map({ Key($0, on: machine) }) {
+            let known = cache[key]
+            let head = machine == .thisMac ? known?.head : nil
+            if head == nil, let probedAt = known?.probedAt,
+                now.timeIntervalSince(probedAt) < WindowController.remoteBranchProbeInterval
+            {
+                DispatchQueue.main.async(execute: completion)
+                continue
+            }
             DispatchQueue.global(qos: .userInitiated).async {
+                let before = head.flatMap(modificationDate)
+                if let before, before == known?.headStamp { return DispatchQueue.main.async(execute: completion) }
                 let facts = GitRepo.facts(at: key.folder, on: machine)
+                let after = machine == .thisMac ? facts.flatMap { modificationDate(of: $0.head) } : nil
                 DispatchQueue.main.async {
                     cache[key, default: Status()].isRepo = facts != nil
                     cache[key, default: Status()].repoRoot = facts?.root
                     cache[key, default: Status()].branch = facts?.branch
+                    cache[key, default: Status()].head = machine == .thisMac ? facts?.head : nil
+                    cache[key, default: Status()].headStamp = before == after || head != facts?.head ? after : nil
+                    cache[key, default: Status()].probedAt = now
                     if facts == nil { cache[key, default: Status()].churn = nil }
                     completion()
                 }
             }
         }
+    }
+
+    nonisolated private static func modificationDate(of file: URL) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
     }
 
     /// Bounded so a stalled mount cannot take the app's worker threads with it.

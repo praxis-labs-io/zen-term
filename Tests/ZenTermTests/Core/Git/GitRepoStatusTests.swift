@@ -278,12 +278,20 @@ final class GitRepoStatusTests: XCTestCase {
         XCTAssertNil(GitRepoStatus.churn(repo, on: .thisMac), "the stale count must not survive")
     }
 
-    func test_refresh_picksUpAFolderThatBecameARepo() throws {
+    func test_refresh_picksUpAFolderThatBecameARepoOnceTheIntervalPasses() throws {
+        let clock = ManualClock()
+        let originalClock = WindowController.clock
+        WindowController.clock = clock
+        addTeardownBlock { WindowController.clock = originalClock }
         let dir = try makeDir("later", git: false)
         refresh([dir])
         XCTAssertEqual(GitRepoStatus.known(dir, on: .thisMac), false)
 
         try GitFixture.run(["init", "-q"], in: dir)
+        refresh([dir])
+        XCTAssertEqual(GitRepoStatus.known(dir, on: .thisMac), false, "a folder outside a repo waits out the interval")
+
+        clock.advance(by: WindowController.remoteBranchProbeInterval)
         refresh([dir])
 
         XCTAssertEqual(GitRepoStatus.known(dir, on: .thisMac), true)

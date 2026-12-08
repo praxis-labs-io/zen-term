@@ -4,45 +4,56 @@ nonisolated enum GitRepo {
     struct Facts: Equatable {
         let root: URL
         let branch: String?
+        // The file whose change can change this answer: a checkout rewrites it, a commit on a branch does not.
+        let head: URL
     }
 
-    // A root may hold a newline, so fields read from the end; an unborn HEAD fails, so only it asks again.
+    private struct Location {
+        let gitDir: String
+        let cdup: String
+        let toplevel: String
+    }
+
+    private static let located = ["rev-parse", "--absolute-git-dir", "--show-cdup", "--show-toplevel"]
+
+    // An unborn HEAD fails the call after printing where the repo is, so only it asks again.
     static func facts(at dir: URL, on machine: Machine) -> Facts? {
         let dir = dir.standardizedFileURL
-        let asked = ["rev-parse", "--show-toplevel", "--show-cdup", "HEAD", "--abbrev-ref", "HEAD"]
+        let asked = located + ["HEAD", "--abbrev-ref", "HEAD"]
         guard case .success(let output) = GitCommand.output(asked, in: dir, on: machine),
             output.stdout.hasPrefix("/")
         else { return nil }
-        let located: (toplevel: String, cdup: String)
+        let location: Location
         let branch: String?
         if output.status == 0 {
             var lines = output.stdout.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-            guard lines.count >= 4, let ref = lines.popLast(), let sha = lines.popLast(), let cdup = lines.popLast()
-            else { return nil }
-            located = (lines.joined(separator: "\n"), cdup)
+            guard let ref = lines.popLast(), let sha = lines.popLast(), let found = locate(lines) else { return nil }
+            location = found
             branch = ref == "HEAD" ? String(sha.prefix(7)) : ref
         } else {
-            guard
-                case .success(let root) = GitCommand.run(
-                    ["rev-parse", "--show-toplevel", "--show-cdup"], in: dir, on: machine)
+            guard case .success(let output) = GitCommand.run(located, in: dir, on: machine),
+                let found = locate(output.split(separator: "\n", omittingEmptySubsequences: false).map(String.init))
             else { return nil }
-            located = splitCdup(root)
+            location = found
             let unborn = try? GitCommand.run(["symbolic-ref", "--short", "-q", "HEAD"], in: dir, on: machine).get()
             branch = unborn.flatMap { $0.isEmpty ? nil : $0 }
         }
-        let root = root(of: dir, toplevel: located.toplevel, cdup: located.cdup, on: machine)
+        let root = root(of: dir, toplevel: location.toplevel, cdup: location.cdup, on: machine)
         if root.path != dir.path, root.path == MachineCommand.home(of: machine)?.standardizedFileURL.path {
             return nil
         }
-        return Facts(root: root, branch: branch)
+        let head = URL(fileURLWithPath: location.gitDir, isDirectory: true).appendingPathComponent("HEAD")
+        return Facts(root: root, branch: branch, head: head)
     }
 
-    // Trimmed output drops an empty cdup, and a root never reads as `../` steps.
-    private static func splitCdup(_ output: String) -> (toplevel: String, cdup: String) {
-        guard let cut = output.lastIndex(of: "\n") else { return (output, "") }
-        let last = String(output[output.index(after: cut)...])
-        guard last.allSatisfy({ $0 == "." || $0 == "/" }) else { return (output, "") }
-        return (String(output[..<cut]), last)
+    // Both paths may hold a newline, so the `../` steps between them, never a path line, mark where they split.
+    private static func locate(_ lines: [String]) -> Location? {
+        guard let cut = lines.indices.dropFirst().first(where: { lines[$0].allSatisfy { $0 == "." || $0 == "/" } }),
+            cut + 1 < lines.count
+        else { return nil }
+        return Location(
+            gitDir: lines[..<cut].joined(separator: "\n"), cdup: lines[cut],
+            toplevel: lines[(cut + 1)...].joined(separator: "\n"))
     }
 
     // Git prints the resolved root, so `--show-cdup` keeps dir's own spelling unless a symlink inside the repo moved it.

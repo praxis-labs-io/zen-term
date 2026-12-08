@@ -119,7 +119,9 @@ final class GitRepoTests: XCTestCase {
         let worktree = root.appendingPathComponent("worktree", isDirectory: true)
         try GitFixture.run(["worktree", "add", "-q", "-b", "side", worktree.path], in: repo)
 
-        XCTAssertEqual(GitRepo.facts(at: worktree, on: .thisMac), GitRepo.Facts(root: worktree, branch: "side"))
+        let head = try gitHead(of: worktree)
+        XCTAssertEqual(
+            GitRepo.facts(at: worktree, on: .thisMac), GitRepo.Facts(root: worktree, branch: "side", head: head))
     }
 
     func test_repoRoot_findsTheRepoThroughASymlinkInsideIt() throws {
@@ -141,19 +143,27 @@ final class GitRepoTests: XCTestCase {
         try GitFixture.run(["checkout", "-q", "--detach"], in: repo)
 
         XCTAssertEqual(
-            GitRepo.facts(at: package, on: .thisMac), GitRepo.Facts(root: repo, branch: String(head.prefix(7))))
+            GitRepo.facts(at: package, on: .thisMac),
+            GitRepo.Facts(root: repo, branch: String(head.prefix(7)), head: try gitHead(of: repo)))
     }
 
     func test_facts_readsTheRootOfAnUnbornRepoWithANewlineInItsName() throws {
         let repo = try GitFixture.makeEmptyRepo(at: root.appendingPathComponent("new\nrepo", isDirectory: true))
         let package = try makeDir("new\nrepo/apps")
 
-        XCTAssertEqual(GitRepo.facts(at: package, on: .thisMac), GitRepo.Facts(root: repo, branch: "main"))
+        XCTAssertEqual(
+            GitRepo.facts(at: package, on: .thisMac),
+            GitRepo.Facts(root: repo, branch: "main", head: try gitHead(of: repo)))
     }
 
     func test_facts_nilOutsideARepo() throws {
         let plain = try makeDir("plain")
         XCTAssertNil(GitRepo.facts(at: plain, on: .thisMac))
         XCTAssertNil(GitRepo.facts(at: root.appendingPathComponent("does-not-exist"), on: .thisMac))
+    }
+
+    private func gitHead(of repo: URL) throws -> URL {
+        let gitDir = try GitFixture.run(["rev-parse", "--absolute-git-dir"], in: repo)
+        return URL(fileURLWithPath: gitDir, isDirectory: true).appendingPathComponent("HEAD")
     }
 }
