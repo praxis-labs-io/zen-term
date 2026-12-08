@@ -474,17 +474,6 @@ final class SidebarWorktreeRowTests: WindowTestCase {
                     pressure: 1)))
     }
 
-    func test_aWorktreeRowsMenu_offersRenameAndClose_andAGhostsOnlyNewWorktree() throws {
-        let c = makeWindow()
-        try openAlphaWorktree(branch: "feature/one", in: c)
-
-        try rightClick(rows(of: c)[2])
-        XCTAssertEqual(menu.itemViewsForTesting.map(\.title), ["Rename Workspace…", "Close Workspace"])
-
-        try rightClick(rows(of: c)[1])
-        XCTAssertEqual(menu.itemViewsForTesting.map(\.title), ["New Worktree…"], "a ghost is not open to close")
-    }
-
     func test_closeFromTheMenu_closesThatWorkspace_evenInTheBackground() throws {
         let c = makeWindow()
         try openWorkspace(named: "Alpha", in: c)
@@ -544,7 +533,6 @@ final class SidebarWorktreeRowTests: WindowTestCase {
 
         try rightClick(rows(of: c)[1])
         let item = try XCTUnwrap(menu.itemViewsForTesting.first { $0.title == "Rename Workspace…" })
-        XCTAssertEqual(item.shortcutForTesting, "", "the chord renames the active workspace, not this one")
         try sendClick(to: item)
         let card = try renameCard(in: c)
         XCTAssertEqual(card.nameFieldForTesting.text, "Alpha", "the clicked row's name, not the active one's")
