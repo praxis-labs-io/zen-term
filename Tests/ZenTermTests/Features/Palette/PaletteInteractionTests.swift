@@ -503,7 +503,7 @@ final class PaletteInteractionTests: WindowTestCase {
         let repo = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-picker-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
-        FakeRunner.install().repo(at: repo, branch: "feature/zen-450")
+        git.repo(at: repo, branch: "feature/zen-450")
         defer { try? FileManager.default.removeItem(at: repo) }
 
         let overlay = makeRepoPicker(entries: [workspace("repo", path: repo)])

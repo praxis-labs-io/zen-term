@@ -22,6 +22,7 @@ final class RepoPickerWorktreeChurnTests: WindowTestCase {
     }
 
     func test_aWorktreeRow_showsItsOwnCounts_notItsParents() throws {
+        useRealGit()
         let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("work", isDirectory: true))
         let linked = root.appendingPathComponent("linked", isDirectory: true)
         try GitFixture.run(["worktree", "add", "-b", "side", linked.path], in: repo)

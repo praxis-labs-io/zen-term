@@ -84,6 +84,7 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
     }
 
     func test_aStatusRefresh_fillsInBranches_andKeepsTheSelection() throws {
+        useRealGit()
         let overlay = RepoPickerOverlay(
             entries: entries, onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
         try present(overlay)
@@ -106,6 +107,7 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
     }
 
     func test_aStatusRefresh_rendersOnlyTheRowsWhoseStatusChanged() throws {
+        useRealGit()
         let overlay = RepoPickerOverlay(
             entries: entries, onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
         try present(overlay)
@@ -122,6 +124,7 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
     }
 
     func test_aStatusRefresh_keepsADefaultSelectionOnItsRow() throws {
+        useRealGit()
         let overlay = RepoPickerOverlay(
             entries: entries, hosts: [SSHHostID(alias: "devbox")], hostOpenState: { _ in .here },
             onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
@@ -136,6 +139,7 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
     }
 
     func test_aStatusRefresh_keepsTheFilterAndItsSelection() throws {
+        useRealGit()
         let overlay = RepoPickerOverlay(
             entries: entries, onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
         try present(overlay)

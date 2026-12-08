@@ -26,6 +26,7 @@ final class SidebarNewWorktreeTests: WindowTestCase {
             .resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
         repo = try GitFixture.makeRepo(at: tempRoot.appendingPathComponent("repo", isDirectory: true))
+        git.repo(at: repo)
         ConfigLoader.defaultRootOverrideForTesting = tempRoot
         WorktreeStore.rootOverrideForTesting = tempRoot.appendingPathComponent("worktrees", isDirectory: true)
         try "[Repo]\npath = \(repo.path)\n"
@@ -160,6 +161,7 @@ final class SidebarNewWorktreeTests: WindowTestCase {
     }
 
     func test_savingAPathEditFromASidebarCard_returnsToTheCard_forTheMovedWorkspace() throws {
+        useRealGit()
         let c = makeWindow()
         let moved = try GitFixture.makeRepo(at: tempRoot.appendingPathComponent("moved", isDirectory: true))
         let form = try editWorkspace(from: try openCardFromThePlus(in: c), in: c)
@@ -180,6 +182,7 @@ final class SidebarNewWorktreeTests: WindowTestCase {
     }
 
     func test_creatingFromThePlus_nestsTheNewWorktreeUnderItsWorkspace_andMakesItActive() throws {
+        useRealGit()
         let c = makeWindow()
         let row = try openRepoWorkspace(in: c)
         row.mouseEntered(with: crossing(.mouseEntered, over: row))
@@ -198,6 +201,7 @@ final class SidebarNewWorktreeTests: WindowTestCase {
     }
 
     func test_creatingFromTheCard_copiesTheCarry_andClosesTheCard() throws {
+        useRealGit()
         try "[Repo]\npath = \(repo.path)\ncarry = .env\n"
             .write(to: tempRoot.appendingPathComponent("workspaces"), atomically: true, encoding: .utf8)
         try GitFixture.write("SECRET=1\n", to: repo.appendingPathComponent(".env"))
@@ -215,6 +219,7 @@ final class SidebarNewWorktreeTests: WindowTestCase {
     }
 
     func test_aBranchGitRefuses_leavesTheCardUpWithTheStoresMessage() throws {
+        useRealGit()
         let c = makeWindow()
         let card = try openCardFromThePlus(in: c)
 
@@ -230,6 +235,7 @@ final class SidebarNewWorktreeTests: WindowTestCase {
     }
 
     func test_neitherTheDefaultWorkspace_norAWorktree_offersNewWorktree() throws {
+        useRealGit()
         let c = makeWindow()
         let row = try openRepoWorkspace(in: c)
         row.mouseEntered(with: crossing(.mouseEntered, over: row))
@@ -247,6 +253,7 @@ final class SidebarNewWorktreeTests: WindowTestCase {
     }
 
     private func create(_ branch: String, from row: NavRow, in c: WindowController) throws {
+        useRealGit()
         let before = rows(of: c).count
         row.mouseEntered(with: crossing(.mouseEntered, over: row))
         try clickThroughTheWindow(at: try XCTUnwrap(row.hoverAccessory), in: c)
@@ -268,6 +275,7 @@ final class SidebarNewWorktreeTests: WindowTestCase {
     }
 
     func test_creatingFromAGhostsPlus_nestsTheNewWorktreeUnderTheGhost_withoutOpeningItsWorkspace() throws {
+        useRealGit()
         let c = makeWindow()
         let ghost = try ghostWithAWorktree(in: c)
 

@@ -225,4 +225,72 @@ final class GitRepoStatusCacheTests: XCTestCase {
 
         XCTAssertNil(try XCTUnwrap(resolved), "a directory with no enclosing .git resolves to nil")
     }
+
+    func test_refreshChurn_isNilForAPlainFolderUnderARepoAtHome() throws {
+        MachineCommand.homeOverrideForTesting = root
+        runner.repo(at: root)
+        let plain = root.appendingPathComponent("notes", isDirectory: true)
+        try FileManager.default.createDirectory(at: plain, withIntermediateDirectories: true)
+        runner.reply(["git", "--no-optional-locks", "status", "--porcelain=v2", "--branch"], "? untracked.txt")
+
+        var landed = 0
+        GitRepoStatus.refreshChurn([plain], on: .thisMac) { landed += 1 }
+        waitUntil(landed == 1, "the probe to land")
+
+        XCTAssertNil(GitRepoStatus.churn(plain, on: .thisMac), "home's churn is not this folder's")
+    }
+
+    func test_aRemovedWorktree_staysForgottenWhenAProbeThatListedItAnswersLate() throws {
+        let (repo, tree) = try repoWithAWorktree()
+        let before = try WorktreeStore.list(in: repo, on: .thisMac, pruning: false)
+        GitRepoStatus.setWorktreesForTesting(
+            WorktreeListing(commonDir: WorktreeStore.commonDir(of: repo, on: .thisMac), worktrees: before), for: repo)
+
+        var late: WorktreeListing?
+        let landed = expectation(description: "the older probe lands")
+        GitRepoStatus.refreshWorktrees([repo], on: .thisMac) { _, listing in
+            late = listing
+            landed.fulfill()
+        }
+        GitRepoStatus.forgetWorktree(at: tree, on: .thisMac)
+        XCTAssertEqual(GitRepoStatus.worktrees(repo, on: .thisMac)?.worktrees, [])
+        wait(for: [landed], timeout: 20)
+
+        XCTAssertEqual(late?.worktrees.compactMap(\.branch), ["probe"], "premise: the probe still lists it")
+        XCTAssertEqual(
+            GitRepoStatus.worktrees(repo, on: .thisMac)?.worktrees, [], "a removed worktree must not come back")
+    }
+
+    func test_aRemovedWorktree_isNotWrittenBackByAFirstProbeStillRunning() throws {
+        let (repo, tree) = try repoWithAWorktree()
+        XCTAssertNil(GitRepoStatus.worktrees(repo, on: .thisMac), "premise: nothing is remembered for this folder yet")
+
+        var late: WorktreeListing?
+        let landed = expectation(description: "the first probe lands")
+        GitRepoStatus.refreshWorktrees([repo], on: .thisMac) { _, listing in
+            late = listing
+            landed.fulfill()
+        }
+        GitRepoStatus.forgetWorktree(at: tree, on: .thisMac)
+        wait(for: [landed], timeout: 20)
+
+        XCTAssertEqual(late?.worktrees.compactMap(\.branch), ["probe"], "premise: the probe still lists it")
+        XCTAssertNil(
+            GitRepoStatus.worktrees(repo, on: .thisMac), "a probe that began before the removal must not remember it")
+    }
+
+    private func repoWithAWorktree() throws -> (repo: URL, tree: URL) {
+        let repo = try makeDir("work", git: true)
+        let tree = try makeDir("wt", git: false)
+        let sha = String(repeating: "0", count: 40)
+        let listing = [
+            ["worktree \(repo.path)", "HEAD \(sha)", "branch refs/heads/main"],
+            ["worktree \(tree.path)", "HEAD \(sha)", "branch refs/heads/probe"],
+        ]
+        runner.reply(
+            ["git", "worktree", "list", "--porcelain", "-z"],
+            listing.map { $0.joined(separator: "\0") }.joined(separator: "\0\0"))
+        runner.reply(["git", "rev-parse", "--git-common-dir"], "\(repo.path)/.git")
+        return (repo, tree)
+    }
 }

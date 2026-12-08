@@ -23,31 +23,8 @@ final class GitRepoTests: XCTestCase {
         XCTAssertEqual(GitRepo.repoRoot(for: package, on: .thisMac)?.path, repo.standardizedFileURL.path)
     }
 
-    func test_repoRoot_refusesARepoAtHomeAsAnEnclosingRepo() throws {
-        MachineCommand.homeOverrideForTesting = root
-        try GitFixture.makeRepo(at: root)
-        let plain = try makeDir("notes")
-
-        XCTAssertNil(
-            GitRepo.repoRoot(for: plain, on: .thisMac), "dotfiles at home must not claim every folder under it")
-    }
-
-    func test_repoRoot_stillAnswersWhenHomeItselfIsTheWorkspace() throws {
-        MachineCommand.homeOverrideForTesting = root
-        try GitFixture.makeRepo(at: root)
-
-        XCTAssertEqual(GitRepo.repoRoot(for: root, on: .thisMac)?.path, root.standardizedFileURL.path)
-    }
-
-    func test_repoRoot_findsARepoBelowHome() throws {
-        MachineCommand.homeOverrideForTesting = root
-        let repo = try makeRepo("Dev/thing")
-
-        XCTAssertEqual(GitRepo.repoRoot(for: repo, on: .thisMac)?.path, repo.standardizedFileURL.path)
-    }
-
     func test_mirrored_landsOnTheSameFolderInTheOtherCheckout() throws {
-        let repo = try makeRepo("mono")
+        let repo = try makeDir("mono")
         let package = try makeDir("mono/apps/rails")
         let checkout = try makeDir("wt")
         _ = try makeDir("wt/apps/rails")
@@ -58,7 +35,7 @@ final class GitRepoTests: XCTestCase {
     }
 
     func test_mirrored_isNilWhenTheFolderIsNotInThatCheckout() throws {
-        let repo = try makeRepo("mono")
+        let repo = try makeDir("mono")
         let package = try makeDir("mono/apps/rails")
         let checkout = try makeDir("wt")
 
@@ -68,7 +45,7 @@ final class GitRepoTests: XCTestCase {
     }
 
     func test_mirrored_isTheCheckoutForTheRepoRootItself() throws {
-        let repo = try makeRepo("mono")
+        let repo = try makeDir("mono")
         let checkout = try makeDir("wt")
 
         XCTAssertEqual(

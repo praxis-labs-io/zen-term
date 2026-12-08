@@ -22,20 +22,6 @@ final class GitRepoStatusTests: XCTestCase {
         try super.tearDownWithError()
     }
 
-    func test_refreshChurn_isNilForAPlainFolderUnderARepoAtHome() throws {
-        MachineCommand.homeOverrideForTesting = root
-        _ = try GitFixture.makeRepo(at: root)
-        let plain = root.appendingPathComponent("notes", isDirectory: true)
-        try FileManager.default.createDirectory(at: plain, withIntermediateDirectories: true)
-        try GitFixture.write("loose\n", to: root.appendingPathComponent("untracked.txt"))
-
-        var landed = 0
-        GitRepoStatus.refreshChurn([plain], on: .thisMac) { landed += 1 }
-        waitUntil(landed == 1, "the probe to land")
-
-        XCTAssertNil(GitRepoStatus.churn(plain, on: .thisMac), "home's churn is not this folder's")
-    }
-
     func test_refreshChurn_countsTheWholeRepoFromASubdirectory() throws {
         let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("mono", isDirectory: true))
         let package = repo.appendingPathComponent("apps/rails", isDirectory: true)
@@ -69,49 +55,6 @@ final class GitRepoStatusTests: XCTestCase {
         XCTAssertEqual(answered?.dir, repo.standardizedFileURL)
         XCTAssertEqual(answered?.listing.worktrees.compactMap(\.branch), ["probe"])
         XCTAssertEqual(answered?.listing.commonDir, WorktreeStore.commonDir(of: repo, on: .thisMac))
-    }
-
-    func test_aRemovedWorktree_staysForgottenWhenAProbeThatListedItAnswersLate() throws {
-        let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("work", isDirectory: true))
-        let tree = root.appendingPathComponent("wt")
-        try GitFixture.run(["worktree", "add", "-b", "probe", tree.path], in: repo)
-        let before = try WorktreeStore.list(in: repo, on: .thisMac, pruning: false)
-        GitRepoStatus.setWorktreesForTesting(
-            WorktreeListing(commonDir: WorktreeStore.commonDir(of: repo, on: .thisMac), worktrees: before), for: repo)
-
-        var late: WorktreeListing?
-        let landed = expectation(description: "the older probe lands")
-        GitRepoStatus.refreshWorktrees([repo], on: .thisMac) { _, listing in
-            late = listing
-            landed.fulfill()
-        }
-        GitRepoStatus.forgetWorktree(at: tree, on: .thisMac)
-        XCTAssertEqual(GitRepoStatus.worktrees(repo, on: .thisMac)?.worktrees, [])
-        wait(for: [landed], timeout: 20)
-
-        XCTAssertEqual(late?.worktrees.compactMap(\.branch), ["probe"], "premise: the probe still lists it")
-        XCTAssertEqual(
-            GitRepoStatus.worktrees(repo, on: .thisMac)?.worktrees, [], "a removed worktree must not come back")
-    }
-
-    func test_aRemovedWorktree_isNotWrittenBackByAFirstProbeStillRunning() throws {
-        let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("work", isDirectory: true))
-        let tree = root.appendingPathComponent("wt")
-        try GitFixture.run(["worktree", "add", "-b", "probe", tree.path], in: repo)
-        XCTAssertNil(GitRepoStatus.worktrees(repo, on: .thisMac), "premise: nothing is remembered for this folder yet")
-
-        var late: WorktreeListing?
-        let landed = expectation(description: "the first probe lands")
-        GitRepoStatus.refreshWorktrees([repo], on: .thisMac) { _, listing in
-            late = listing
-            landed.fulfill()
-        }
-        GitRepoStatus.forgetWorktree(at: tree, on: .thisMac)
-        wait(for: [landed], timeout: 20)
-
-        XCTAssertEqual(late?.worktrees.compactMap(\.branch), ["probe"], "premise: the probe still lists it")
-        XCTAssertNil(
-            GitRepoStatus.worktrees(repo, on: .thisMac), "a probe that began before the removal must not remember it")
     }
 
     func test_refreshChurn_reachesAHealthyRepoBehindAQueueFullOfHungOnes() throws {

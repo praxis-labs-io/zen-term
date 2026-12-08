@@ -141,6 +141,7 @@ final class SettingsWorkspacesSectionTests: WindowTestCase {
     }
 
     func test_gitRepoWorkspace_showsGitBadge_plainDoesNot() throws {
+        useRealGit()
         let repo = tempRoot.appendingPathComponent("repo", isDirectory: true)
         let plain = tempRoot.appendingPathComponent("plain", isDirectory: true)
         try GitFixture.makeRepo(at: repo)
