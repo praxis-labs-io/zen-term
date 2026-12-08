@@ -25,7 +25,6 @@ final class AgentPickerTests: WindowTestCase {
         try super.setUpWithError()
         originalOverride = TerminalSurfaceFactory.makeOverride
         originalConfig = GeneralConfig.current
-        SidebarController.resetLastChoiceForTesting()
         TerminalSurfaceFactory.makeOverride = { [weak self] in
             let surface = RecordingSurface()
             self?.spawned.append(surface)
@@ -48,7 +47,6 @@ final class AgentPickerTests: WindowTestCase {
         TerminalSurfaceFactory.makeOverride = originalOverride
         GeneralConfig.setCurrentForTesting(originalConfig)
         WindowController.isPresent = originalPresence
-        SidebarController.resetLastChoiceForTesting()
         try? FileManager.default.removeItem(at: root)
         try super.tearDownWithError()
     }

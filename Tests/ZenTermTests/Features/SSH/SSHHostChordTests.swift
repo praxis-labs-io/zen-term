@@ -17,7 +17,6 @@ final class SSHHostChordTests: WindowTestCase {
         try super.setUpWithError()
         originalOverride = TerminalSurfaceFactory.makeOverride
         originalConfig = GeneralConfig.current
-        SidebarController.resetLastChoiceForTesting()
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
         WindowController.isPresent = { _ in true }
     }
@@ -35,7 +34,6 @@ final class SSHHostChordTests: WindowTestCase {
         TerminalSurfaceFactory.makeOverride = originalOverride
         GeneralConfig.setCurrentForTesting(originalConfig)
         WindowController.isPresent = originalPresence
-        SidebarController.resetLastChoiceForTesting()
         try super.tearDownWithError()
     }
 
