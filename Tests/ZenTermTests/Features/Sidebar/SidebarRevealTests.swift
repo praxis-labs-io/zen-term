@@ -21,7 +21,6 @@ final class SidebarRevealTests: WindowTestCase {
         config.windowGutter = Self.gutter
         GeneralConfig.setCurrentForTesting(config)
         Motion.isReduceMotionEnabled = { true }
-        SidebarController.resetLastChoiceForTesting()
         originalOverride = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
     }
@@ -32,7 +31,6 @@ final class SidebarRevealTests: WindowTestCase {
         }
         controllers = []
         TerminalSurfaceFactory.makeOverride = originalOverride
-        SidebarController.resetLastChoiceForTesting()
         GeneralConfig.setCurrentForTesting(originalConfig)
         try super.tearDownWithError()
     }

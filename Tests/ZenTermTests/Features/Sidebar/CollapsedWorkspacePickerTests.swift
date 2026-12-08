@@ -19,7 +19,6 @@ final class CollapsedWorkspacePickerTests: WindowTestCase {
         originalConfig = GeneralConfig.current
         GeneralConfig.setCurrentForTesting(.builtIn)
         WindowController.isPresent = { _ in true }
-        SidebarController.resetLastChoiceForTesting()
         originalOverride = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { [weak self] in
             let surface = RecordingSurface()
@@ -42,7 +41,6 @@ final class CollapsedWorkspacePickerTests: WindowTestCase {
         surfaces = []
         TerminalSurfaceFactory.makeOverride = originalOverride
         WindowController.isPresent = originalPresence
-        SidebarController.resetLastChoiceForTesting()
         GeneralConfig.setCurrentForTesting(originalConfig)
         try? FileManager.default.removeItem(at: root)
         try super.tearDownWithError()

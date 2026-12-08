@@ -45,7 +45,6 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         controller?.windowWillClose(Notification(name: NSWindow.willCloseNotification))
         controller = nil
         spawned = []
-        SidebarController.resetLastChoiceForTesting()
         ConfigLoader.defaultRootOverrideForTesting = nil
         TerminalSurfaceFactory.makeOverride = originalOverride
         GeneralConfig.setCurrentForTesting(originalConfig)
