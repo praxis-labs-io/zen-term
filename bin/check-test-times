@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Fails on a test that ran longer than the limit and is not in bin/slow-tests.txt. Takes the log of a `swift test --no-parallel` run.
+# Fails on a test that ran longer than the limit and is not in bin/slow-tests.txt, or, given a count, on a log with another number of results. Takes the log of a `swift test --no-parallel` run.
 import os
 import re
 import sys
@@ -9,6 +9,7 @@ ALLOWLIST = os.path.join(os.path.dirname(os.path.realpath(__file__)), "slow-test
 XCTEST = re.compile(r"^Test Case '-\[(?P<name>[^\]]+)\]' (?:passed|failed|skipped) \((?P<seconds>[\d.]+) seconds\)")
 # The leading symbol differs by terminal. A parameterized test's line counts its cases after the name.
 SWIFT_TESTING = re.compile(r"^\S+ +Test (?!run with )(?P<name>.+?)(?: with \d+ test cases?)? (?:passed|failed) after (?P<seconds>[\d.]+) seconds")
+SWIFT_TESTING_SKIP = re.compile(r"^\S+ +Test (?!run with ).+? skipped")
 
 ADVICE = f"""  Every push waits on every test, and a test that waits on real time or a real process fails under load.
   Make it faster: drive an injected clock or await the event with waitUntil, test the logic below the
@@ -21,16 +22,21 @@ def allowed():
 
 
 def main():
-    if len(sys.argv) != 2:
-        sys.exit("✗ usage: bin/check-test-times <swift test log>")
+    if len(sys.argv) not in (2, 3):
+        sys.exit("✗ usage: bin/check-test-times <swift test log> [expected result count]")
     results = []
+    skipped = 0
     with open(sys.argv[1], encoding="utf-8", errors="replace") as handle:
         for line in handle:
             match = XCTEST.match(line) or SWIFT_TESTING.match(line)
             if match:
                 results.append((float(match["seconds"]), match["name"]))
+            elif SWIFT_TESTING_SKIP.match(line):
+                skipped += 1
     if not results:
         sys.exit(f"✗ no test durations in {sys.argv[1]}: the time limit checked nothing")
+    if len(sys.argv) == 3 and len(results) + skipped != int(sys.argv[2]):
+        sys.exit(f"✗ {len(results) + skipped} test results in {sys.argv[1]}, but the run was given {sys.argv[2]} tests")
     listed = allowed()
     slow = sorted((found for found in results if found[0] > LIMIT and found[1] not in listed), reverse=True)
     if slow:
