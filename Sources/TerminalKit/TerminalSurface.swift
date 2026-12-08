@@ -412,10 +412,10 @@ public protocol TerminalSurface: AnyObject {
     /// What the backend would do with `key` under the current config. Do not cache across reloads.
     func disposition(of key: TerminalKey) -> ChordDisposition
 
-    /// Interrupts the program in front. A served terminal asks its server (`terminal.interrupt`), which sends Esc to
-    /// a program that reports status and Ctrl-C otherwise; a direct one signals its process group with SIGINT. False
-    /// when nothing could be sent.
-    func interrupt() -> Bool
+    /// Interrupts the program in front, then calls `done` on the main thread with whether it was sent. A served
+    /// terminal asks its server (`terminal.interrupt`), which types Esc to a program that reports status and Ctrl-C
+    /// to any other; a direct one signals its process group with SIGINT.
+    func interrupt(_ done: @escaping (Bool) -> Void)
 
     /// Tells a surface a modifier moved anywhere in the app. Only a surface on screen in the key window
     /// reports a press; any surface reports the release of a press it reported. Idempotent, so send it
@@ -434,7 +434,7 @@ extension TerminalSurface {
 
     public var foreground: ForegroundProgram? { nil }
 
-    public func interrupt() -> Bool { false }
+    public func interrupt(_ done: @escaping (Bool) -> Void) { done(false) }
 
     public var backgroundOverride: TerminalColor? { nil }
 

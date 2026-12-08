@@ -329,26 +329,28 @@ extension ControlResponder {
     }
 
     // A remote host's foreground is the local ssh, which a signal would end; its remote terminal turns Ctrl-C into one.
-    func interruptPane(_ request: ControlRequest) -> ControlReply {
-        pane(request.args.pane, for: request).flatMap { place in
-            let surface = place.pane.surface
-            let token = place.pane.token
-            guard surface.isStarted else { return .failure(Self.notStarted(token)) }
-            if place.window.runsAgent(place.pane) {
-                surface.press(.escape)
-                return .success(NoPayload())
+    func interruptPane(_ request: ControlRequest, reply: @escaping (ControlReply) -> Void) {
+        let found = pane(request.args.pane, for: request)
+        guard case .success(let place) = found else { return reply(found.map { _ in NoPayload() }) }
+        let surface = place.pane.surface
+        let token = place.pane.token
+        guard surface.isStarted else { return reply(.failure(Self.notStarted(token))) }
+        if place.window.runsAgent(place.pane) {
+            surface.press(.escape)
+            return reply(.success(NoPayload()))
+        }
+        if place.window.workspaceID(of: place.tab).flatMap(place.window.host(of:)) != nil {
+            guard let controlC = TerminalKey(paneKey: .control("c")) else {
+                return reply(.failure(ControlError(.failed, "The keyboard layout has no key for ctrl-c.")))
             }
-            if place.window.workspaceID(of: place.tab).flatMap(place.window.host(of:)) != nil {
-                guard let controlC = TerminalKey(paneKey: .control("c")) else {
-                    return .failure(ControlError(.failed, "The keyboard layout has no key for ctrl-c."))
-                }
-                surface.press(controlC)
-                return .success(NoPayload())
-            }
-            guard surface.interrupt() else {
-                return .failure(ControlError(.failed, "Pane \(token)'s foreground process could not be interrupted."))
-            }
-            return .success(NoPayload())
+            surface.press(controlC)
+            return reply(.success(NoPayload()))
+        }
+        surface.interrupt { sent in
+            reply(
+                sent
+                    ? .success(NoPayload())
+                    : .failure(ControlError(.failed, "Pane \(token)'s foreground process could not be interrupted.")))
         }
     }
 

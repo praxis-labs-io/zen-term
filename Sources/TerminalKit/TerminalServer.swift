@@ -606,16 +606,16 @@ public final class TerminalServer {
         surface.reportForeground(foreground.map(ForegroundProgram.init))
     }
 
-    func interrupt(_ address: String) -> Bool {
-        guard links.values.contains(where: { $0.address == address }) else { return false }
+    func interrupt(_ address: String, _ done: @escaping (Bool) -> Void) {
         Task { [connection] in
             do {
                 try await connection.interrupt(address)
+                done(true)
             } catch {
                 Log.warning("server terminal \(address) not interrupted: \(error)", category: .surface)
+                done(false)
             }
         }
-        return true
     }
 
     private static func pane(_ labels: [String: String]) -> String {

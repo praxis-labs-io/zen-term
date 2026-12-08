@@ -232,7 +232,9 @@ final class LaunchedProgramShellTests: XCTestCase {
             XCTAssertEqual(foregroundProgram(of: surface, becoming: "sleep"), "sleep", label)
             let group = try XCTUnwrap(surface.foreground?.pid)
             guard group != getpgrp() else { return XCTFail("a signal to the test's own group would end the test run") }
-            XCTAssertTrue(surface.interrupt())
+            var sent: Bool?
+            surface.interrupt { sent = $0 }
+            XCTAssertEqual(sent, true)
             run { recorder.events.sorted() == ended }
             run(until: { recorder.events.contains("exited") || atShell(surface) }, timeout: 5)
             XCTAssertEqual(recorder.events.sorted(), ended, label)

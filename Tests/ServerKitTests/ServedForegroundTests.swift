@@ -13,9 +13,9 @@ final class ServedForegroundTests: XCTestCase {
         func surfaceAnswered(_ bytes: Data) {}
         func surfaceResized(columns: Int, rows: Int, cellWidth: Int, cellHeight: Int) {}
         func surfaceFocused(_ focused: Bool) {}
-        func surfaceInterrupted() -> Bool {
+        func surfaceInterrupted(_ done: @escaping (Bool) -> Void) {
             interrupts += 1
-            return true
+            done(true)
         }
         func surfaceThemed(_ theme: TerminalTheme) {}
         func surfaceTerminated() {}
@@ -76,7 +76,16 @@ final class ServedForegroundTests: XCTestCase {
         XCTAssertEqual(surface.foreground, remote)
         XCTAssertEqual(surface.currentDirectory, remote.cwd)
         XCTAssertEqual(folders.seen, [try XCTUnwrap(remote.cwd)], "one folder change, not one per event")
-        XCTAssertTrue(surface.interrupt())
+
+        surface.reportForeground(nil)
+        XCTAssertNil(surface.foreground)
+        XCTAssertEqual(surface.currentDirectory, remote.cwd, "a gap between reads keeps the last folder")
+        surface.reportForeground(remote)
+        XCTAssertEqual(folders.seen.count, 1, "the same folder after a gap is no change")
+
+        var sent: Bool?
+        surface.interrupt { sent = $0 }
+        XCTAssertEqual(sent, true)
         XCTAssertEqual(host.interrupts, 1)
     }
 }

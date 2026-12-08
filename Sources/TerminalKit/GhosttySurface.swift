@@ -48,7 +48,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
     var view: NSView { hostView }
     var title: String { lastTitle }
     var isFocused: Bool { hostView.window?.firstResponder === hostView }
-    var currentDirectory: URL? { externalIO == nil ? lastCwd : reportedForeground?.cwd }
+    var currentDirectory: URL? { lastCwd }
     var isStarted: Bool { surfacePtr != nil }
 
     var hasTakenInput: Bool { tookInput || externalIO?.hasWritten == true }
@@ -87,7 +87,10 @@ final class GhosttySurface: NSObject, TerminalSurface {
         return surfacePtr.flatMap { LocalForeground.read($0, passwordInput: wantsSecureInput) }
     }
 
-    func interrupt() -> Bool { surfacePtr.map { externalIO?.interrupt() ?? LocalForeground.interrupt($0) } ?? false }
+    func interrupt(_ done: @escaping (Bool) -> Void) {
+        guard let surfacePtr else { return done(false) }
+        if let externalIO { externalIO.interrupt(done) } else { done(LocalForeground.interrupt(surfacePtr)) }
+    }
 
     override init() {
         super.init()
@@ -651,7 +654,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
                 self, didPostNotification: TerminalNotification(title: title, body: body))
             return true
         case GHOSTTY_ACTION_PROGRESS_REPORT:
-            delegate?.surface(self, progressDidChange: Self.progress(action.action.progress_report))
+            delegate?.surface(self, progressDidChange: TerminalProgress(action.action.progress_report))
             return true
         case GHOSTTY_ACTION_PROGRAM_STATUS:
             delegate?.surface(self, programStatusDidChange: Self.programStatus(action.action.program_status))
@@ -784,11 +787,13 @@ final class GhosttySurface: NSObject, TerminalSurface {
 
     // The external backend has no pty to read, so its terminal reports what the exec backend reads from one.
     func reportForeground(_ foreground: ForegroundProgram?) {
-        let reported = reportedForeground
         reportedForeground = foreground
-        if let cwd = foreground?.cwd, cwd != reported?.cwd { delegate?.surface(self, cwdDidChange: cwd) }
+        if let cwd = foreground?.cwd, cwd != lastCwd {
+            lastCwd = cwd
+            delegate?.surface(self, cwdDidChange: cwd)
+        }
         let passwordInput = foreground?.passwordInput ?? false
-        guard passwordInput != reported?.passwordInput ?? false else { return }
+        guard passwordInput != wantsSecureInput else { return }
         setSecureInput(for: passwordInput ? GHOSTTY_SECURE_INPUT_ON : GHOSTTY_SECURE_INPUT_OFF)
     }
 
@@ -833,17 +838,6 @@ final class GhosttySurface: NSObject, TerminalSurface {
         guard let cString else { return nil }
         return TerminalProgramStatus.displayable(
             String(decoding: Data(bytes: cString, count: strlen(cString)), as: UTF8.self))
-    }
-
-    private static func progress(_ report: ghostty_action_progress_report_s) -> TerminalProgress? {
-        let fraction = report.progress >= 0 ? Double(report.progress) / 100.0 : nil
-        switch report.state {
-        case GHOSTTY_PROGRESS_STATE_REMOVE: return nil
-        case GHOSTTY_PROGRESS_STATE_SET: return TerminalProgress(state: .running, fraction: fraction)
-        case GHOSTTY_PROGRESS_STATE_ERROR: return TerminalProgress(state: .error, fraction: fraction)
-        case GHOSTTY_PROGRESS_STATE_PAUSE: return TerminalProgress(state: .paused, fraction: fraction)
-        default: return TerminalProgress(state: .indeterminate)
-        }
     }
 }
 

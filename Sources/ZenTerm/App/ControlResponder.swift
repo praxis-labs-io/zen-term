@@ -40,7 +40,7 @@ struct ControlResponder {
         case .paneClose: reply(closePane(request))
         case .paneSend: sendToPane(request, hangup: hangup, reply: Self.reportingCappedTimeout(of: request, reply))
         case .paneKeys: reply(pressKeys(request))
-        case .paneInterrupt: reply(interruptPane(request))
+        case .paneInterrupt: interruptPane(request, reply: reply)
         case .paneRead: reply(readPane(request))
         case .paneRun: runInPane(request, hangup: hangup, reply: Self.reportingCappedTimeout(of: request, reply))
         case .paneGet: reply(getPane(request))

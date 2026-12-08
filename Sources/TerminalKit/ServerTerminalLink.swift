@@ -263,10 +263,10 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
         target?.focus(focused)
     }
 
-    func surfaceInterrupted() -> Bool {
+    func surfaceInterrupted(_ done: @escaping (Bool) -> Void) {
         MainActor.assumeIsolated {
-            guard let address, let server else { return false }
-            return server.interrupt(address)
+            guard let address, let server else { return done(false) }
+            server.interrupt(address, done)
         }
     }
 

@@ -24,9 +24,9 @@ public final class RecordingSurface: NSObject, TerminalSurface {
     public var foreground: ForegroundProgram?
     public private(set) var interruptCount = 0
     public var interruptSucceeds = true
-    public func interrupt() -> Bool {
+    public func interrupt(_ done: @escaping (Bool) -> Void) {
         interruptCount += 1
-        return interruptSucceeds
+        done(interruptSucceeds)
     }
     public var backgroundOverride: TerminalColor?
     public var linkState = TerminalLinkState.connected
