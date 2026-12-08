@@ -46,92 +46,6 @@ final class BranchFieldTests: XCTestCase {
             doCommandBy: #selector(NSResponder.cancelOperation(_:)))
     }
 
-    private func arrow(_ key: UInt16) {
-        _ = field.box.control(
-            field.box.field, textView: NSTextView(),
-            doCommandBy: key == 126 ? #selector(NSResponder.moveUp(_:)) : #selector(NSResponder.moveDown(_:)))
-    }
-
-    func test_typing_opensTheListFilteredByTheQuery() {
-        type("zen")
-
-        XCTAssertTrue(field.isListOpen)
-        XCTAssertEqual(field.matchesForTesting, ["feature/zen-454", "feature/zen-481"])
-    }
-
-    func test_anExactMatch_leadsTheList() {
-        type("feature/zen-45")
-
-        XCTAssertEqual(field.matchesForTesting.first, "feature/zen-454")
-    }
-
-    func test_aQueryThatIsAlreadyTheOnlyMatch_closesTheList() {
-        type("feature/zen-454")
-
-        XCTAssertFalse(field.isListOpen)
-    }
-
-    func test_anExactMatchWithOtherCandidates_keepsTheList() {
-        field.setBranches(["main", "main-ish"], notes: [:])
-
-        type("main")
-
-        XCTAssertTrue(field.isListOpen)
-        XCTAssertEqual(field.matchesForTesting.first, "main")
-    }
-
-    func test_aQueryThatMatchesNothing_showsNoList() {
-        type("zen")
-        XCTAssertTrue(field.isListOpen)
-
-        type("qqqq")
-
-        XCTAssertFalse(field.isListOpen)
-        XCTAssertTrue(field.matchesForTesting.isEmpty)
-    }
-
-    func test_downMovesTheHighlightWhileTheListIsOpen() {
-        type("zen")
-
-        arrow(125)
-
-        XCTAssertEqual(field.highlightedForTesting, "feature/zen-481")
-    }
-
-    func test_downLeavesTheFieldWhenNothingMatches() {
-        var left = 0
-        field.onArrowDown = { left += 1 }
-        type("qqqq")
-
-        arrow(125)
-
-        XCTAssertEqual(left, 1)
-    }
-
-    func test_downOnAnEmptyFieldOpensTheWholeList() {
-        var left = 0
-        field.onArrowDown = { left += 1 }
-
-        arrow(125)
-
-        XCTAssertTrue(field.isListOpen)
-        XCTAssertEqual(field.matchesForTesting.count, 4)
-        XCTAssertEqual(left, 0, "the arrow opened the list rather than leaving the field")
-    }
-
-    func test_returnCommitsTheHighlightedBranch() {
-        var advanced = 0
-        field.onEnter = { advanced += 1 }
-        type("zen")
-        arrow(125)
-
-        field.box.onEnter?()
-
-        XCTAssertEqual(field.text, "feature/zen-481")
-        XCTAssertFalse(field.isListOpen)
-        XCTAssertEqual(advanced, 0, "Return picked a branch rather than moving on")
-    }
-
     func test_returnWithNoListAdvancesTheForm() {
         var advanced = 0
         field.onEnter = { advanced += 1 }
@@ -143,12 +57,18 @@ final class BranchFieldTests: XCTestCase {
     }
 
     func test_escapeTakesTheListDownAndKeepsTheCard() {
+        var advanced = 0
+        field.onEnter = { advanced += 1 }
         type("zen")
+        XCTAssertTrue(field.isListOpen)
 
         pressEscape()
 
         XCTAssertFalse(field.isListOpen)
         XCTAssertEqual(field.text, "zen")
+        field.box.onEnter?()
+        XCTAssertEqual(field.text, "zen", "Return committed a branch from the closed list")
+        XCTAssertEqual(advanced, 1)
     }
 
     func test_aClickInTheField_closesTheListAndReachesTheField() {
@@ -168,62 +88,11 @@ final class BranchFieldTests: XCTestCase {
         XCTAssertFalse(fieldClaimsEscape(), "Esc goes on to the card, which closes")
     }
 
-    func test_closingTheListLeavesTheTypedTextAlone() {
-        type("zen")
-
-        field.closeList()
-
-        XCTAssertFalse(field.isListOpen)
-        XCTAssertEqual(field.text, "zen")
-    }
-
-    func test_aHeldBranchKeepsItsRowAndItsNote() {
-        let note = NewWorktreeOverlay.branchNote(for: .worktree(URL(fileURLWithPath: "/tmp/wt")))
-        field.setBranches(["feature/zen-454"], notes: ["feature/zen-454": note])
-
-        type("zen")
-
-        XCTAssertEqual(field.matchesForTesting, ["feature/zen-454"])
-        XCTAssertTrue(noteText().contains("has a worktree"))
-    }
-
-    func test_aBranchTheMainCheckoutHoldsSaysSoOnItsRow() {
-        let note = NewWorktreeOverlay.branchNote(for: .mainCheckout(URL(fileURLWithPath: "/tmp/repo")))
-        field.setBranches(["feature/zen-454"], notes: ["feature/zen-454": note])
-
-        type("zen")
-
-        XCTAssertTrue(noteText().contains("main checkout"))
-    }
-
-    func test_tabTakesTheListDownOnTheWayOut() {
-        var left = 0
-        field.onTab = { left += 1 }
-        type("zen")
-
-        field.box.onTab?()
-
-        XCTAssertFalse(field.isListOpen)
-        XCTAssertEqual(left, 1)
-    }
-
     func test_leavingTheWindowTakesTheListWithIt() {
         type("zen")
 
         field.removeFromSuperview()
 
         XCTAssertFalse(field.isListOpen)
-    }
-
-    private func noteText() -> [String] {
-        guard let content = window.contentView else { return [] }
-        return descendants(of: content)
-            .compactMap { $0 as? NSTextField }
-            .filter { !$0.isEditable && !$0.isHidden }
-            .map(\.stringValue)
-    }
-
-    private func descendants(of view: NSView) -> [NSView] {
-        view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 }

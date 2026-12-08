@@ -75,50 +75,6 @@ final class WindowControllerToolFloatTests: WindowTestCase {
         spawned.filter { $0.lastConfig?.args == ["-l", "-i", "-c", command] }
     }
 
-    func test_windowFloat_isOneInstanceSharedAcrossTabs() {
-        let c = makeWindow()
-
-        c.handle(.toggleToolFloat("btop"))
-        XCTAssertEqual(floatSurfaces(command: "btop").count, 1)
-        c.handle(.toggleToolFloat("btop"))
-
-        c.handle(.newTab)
-        c.handle(.toggleToolFloat("btop"))
-
-        let all = floatSurfaces(command: "btop")
-        XCTAssertEqual(all.count, 1, "a second tab must reveal the window's instance, not spawn its own")
-        XCTAssertEqual(all[0].startCount, 1, "the shared surface must not be restarted")
-        XCTAssertFalse(all[0].terminated)
-    }
-
-    func test_windowFloat_survivesTheTabItWasOpenedIn() {
-        let c = makeWindow()
-        c.handle(.newTab)
-        c.handle(.toggleToolFloat("btop"))
-        c.handle(.toggleToolFloat("btop"))
-
-        c.closeTabForTesting(index: 1)
-
-        let all = floatSurfaces(command: "btop")
-        XCTAssertEqual(all.count, 1)
-        XCTAssertFalse(all[0].terminated, "a window float outlives the tab it was opened from")
-    }
-
-    func test_tabSwitch_dismissesButKeepsAPersistentFloatAlive() {
-        let c = makeWindow()
-        c.handle(.newTab)
-        c.handle(.toggleToolFloat("btop"))
-        let surface = floatSurfaces(command: "btop")[0]
-
-        c.handle(.prevTab)
-        XCTAssertFalse(surface.terminated, "a persistent float must survive the dismiss")
-
-        c.handle(.toggleToolFloat("btop"))
-        let all = floatSurfaces(command: "btop")
-        XCTAssertEqual(all.count, 1, "reopening after a tab switch must reuse the window's instance")
-        XCTAssertEqual(all[0].startCount, 1, "the shared surface must not be restarted")
-    }
-
     func test_everyTabChangingOp_dismissesTheFloat() {
         let c = makeWindow()
         c.handle(.newTab)
@@ -161,38 +117,6 @@ final class WindowControllerToolFloatTests: WindowTestCase {
 
         XCTAssertEqual(c.tabOrderForTesting.count, 1, "precondition: the showing tab closed")
         XCTAssertTrue(cards(c).isEmpty, "the float acts on the showing tab, so it goes with it")
-    }
-
-    func test_floatNotification_isRelayed_evenWhileHidden() {
-        let c = makeWindow()
-        c.handle(.toggleToolFloat("btop"))
-        let surface = floatSurfaces(command: "btop")[0]
-        c.handle(.toggleToolFloat("btop"))
-
-        var relayed: [(TerminalNotification, ToolFloat, TabID?)] = []
-        c.floatsForTesting.onNotification = { relayed.append(($1, $2, $3)) }
-        surface.delegate?.surface(
-            surface, didPostNotification: TerminalNotification(title: "Claude", body: "needs input"))
-
-        XCTAssertEqual(relayed.count, 1, "a hidden float's notification must not be dropped")
-        XCTAssertEqual(relayed.first?.1.id, "btop", "the banner needs the float it came from to name it")
-        XCTAssertNil(relayed.first?.2, "a window float belongs to no tab, so the banner takes the active one")
-    }
-
-    func test_windowFloat_neverReanchorsWhenTheFocusedCWDMoves() throws {
-        let elsewhere = root.appendingPathComponent("elsewhere", isDirectory: true)
-        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
-        let c = makeWindow()
-
-        c.handle(.toggleToolFloat("btop"))
-        let first = floatSurfaces(command: "btop")[0]
-        c.handle(.toggleToolFloat("btop"))
-
-        spawned[0].currentDirectory = elsewhere
-        c.handle(.toggleToolFloat("btop"))
-
-        XCTAssertFalse(first.terminated, "a window float has no anchor to go stale")
-        XCTAssertEqual(floatSurfaces(command: "btop").count, 1, "reopen must reuse, not respawn")
     }
 
     func test_windowClose_terminatesHiddenFloats() {

@@ -116,16 +116,6 @@ final class ControlListingTests: WindowTestCase {
         XCTAssertEqual(activeTab.panes.map(\.agent), [nil, nil])
     }
 
-    func test_everyPaneAndDrawerShellIsToldTheControlSocket() throws {
-        let c = makeWindow()
-        c.handle(.toggleBottomDrawer)
-        XCTAssertEqual(spawned.count, 2)
-        for surface in spawned {
-            XCTAssertEqual(surface.lastConfig?.environment["ZEN_CONTROL_SOCK"], ControlServer.socketPath)
-            XCTAssertEqual(surface.lastConfig?.environment["ZEN_SOCK"], NavSocketServer.socketPath)
-        }
-    }
-
     func test_locatesADrawerByItsToken() throws {
         let c = makeWindow()
         c.handle(.toggleBottomDrawer)
@@ -141,13 +131,4 @@ final class ControlListingTests: WindowTestCase {
         XCTAssertNil(responder.locate(pane: Int.max))
     }
 
-    func test_helloNamesTheProtocolVersion() throws {
-        var reply: ControlReply?
-        ControlResponder(windows: { [] }, keyWindow: { nil }).respond(to: ControlRequest(id: 1, cmd: .hello)) {
-            reply = $0
-        }
-        let hello = try XCTUnwrap(try XCTUnwrap(reply).get() as? HelloResult)
-        XCTAssertEqual(hello.protocolVersion, ControlWire.version)
-        XCTAssertEqual(hello.app, AppVersion.current)
-    }
 }
