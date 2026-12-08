@@ -6,7 +6,7 @@ import ZenTermTestSupport
 @testable import ServerKit
 
 @MainActor
-@Suite(.serialized, ServerSuite.serverBuilt, .testServer)
+@Suite(.leakChecked, .serialized, ServerSuite.serverBuilt, .testServer)
 final class ServerConnectionTests: ServerSuite {
     nonisolated private static let program = """
         printf 'READY %s\\n' $$

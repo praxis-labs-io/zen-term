@@ -135,6 +135,31 @@ final class MachineCommandTests: XCTestCase {
         XCTAssertEqual(asked.withLock { $0.map(\.machine) }, [air])
     }
 
+    func test_run_waitsForTheServersAnswerPastTheProgramsOwnTimeout() throws {
+        MachineCommand.runOverrideForTesting = nil
+        let asked = expectation(description: "the server is asked")
+        let (answers, answer) = AsyncStream.makeStream(of: Subprocess.Output.self)
+        MachineCommand.useRemoteTransport { _ in
+            asked.fulfill()
+            for await output in answers { return output }
+            throw MachineCommand.NoServer(machine: "air")
+        }
+        let result = OSAllocatedUnfairLock<Result<Subprocess.Output, Error>?>(initialState: nil)
+        let returned = expectation(description: "run returns")
+        DispatchQueue.global().async {
+            let output = MachineCommand.run(["git", "worktree", "add"], in: self.app, on: self.air, timeout: 0.001)
+            result.withLock { $0 = output }
+            returned.fulfill()
+        }
+        wait(for: [asked], timeout: 5)
+        answer.yield(Subprocess.Output(status: 0, stdout: "added", stderr: ""))
+        wait(for: [returned], timeout: 5)
+
+        XCTAssertEqual(
+            try result.withLock { $0 }?.get().stdout, "added",
+            "the server ends the program and answers; a rollback before its answer would race the program")
+    }
+
     func test_run_failsWithNoServerForAnotherMachine() {
         MachineCommand.runOverrideForTesting = nil
 

@@ -4,6 +4,7 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 @MainActor
 struct PaneWaitsHangupTests {
     private let clock = ManualClock()

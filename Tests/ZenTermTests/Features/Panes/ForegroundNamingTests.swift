@@ -7,6 +7,7 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 // How the chip, the header, `pane.list` and `pane.wait` read the foreground a pane's terminal reports.
+@Suite(.leakChecked)
 @MainActor
 struct ForegroundNamingTests {
     private func surface(_ foreground: ForegroundProgram?) -> RecordingSurface {

@@ -4,7 +4,7 @@ import Testing
 @testable import ServerKit
 
 @MainActor
-@Suite(.serialized, ServerSuite.serverBuilt, .testServer)
+@Suite(.leakChecked, .serialized, ServerSuite.serverBuilt, .testServer)
 final class ServerGenerationTests: ServerSuite {
     @Test func aServerOfAnotherGenerationFailsWithTheGenerationError() async throws {
         let future = ServerConnection(endpoint: root.endpoint, generation: ServerConnection.generation + 1)

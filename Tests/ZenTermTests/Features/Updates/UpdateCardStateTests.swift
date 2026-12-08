@@ -1,7 +1,9 @@
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 @MainActor
 struct UpdateCardStateTests {
     private let release = AppUpdate.Release(version: "9.9.9", notes: [], notesURL: nil, isCritical: false)

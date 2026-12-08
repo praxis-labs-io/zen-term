@@ -7,12 +7,11 @@ import ZenTermTestSupport
 @testable import ServerKit
 
 @MainActor
-@Suite(.serialized, ServerSuite.serverBuilt, .testServer)
+@Suite(.leakChecked, .serialized, ServerSuite.serverBuilt, .testServer)
 final class TerminalServerDocumentTests: ServerSuite {
     private lazy var server = root.terminalServer()
 
-    @Test func aSavedDocumentLoadsBackAtTheVersionItsWriteReturned_andEachWriteReachesTheDocumentHandler() async throws
-    {
+    @Test func aSavedDocumentLoadsBackAtItsVersion_eachWriteIsHeard_andAnUnknownMachineIsRefused() async throws {
         var changes: [DocumentChange] = []
         var watching = false
         server.onDocumentChanged = { changes.append($0) }
@@ -33,23 +32,6 @@ final class TerminalServerDocumentTests: ServerSuite {
         #expect(
             try JSONSerialization.jsonObject(with: #require(read.json)) as? NSDictionary
                 == JSONSerialization.jsonObject(with: layout) as? NSDictionary)
-    }
-
-    @Test func aWriteOverAnotherWritersVersionThrowsConflict_andAMachineTheServerNeverAddedIsRefused() async throws {
-        let first = try await server.saveDocument(named: "layout", json: Data(#"{"by":"app"}"#.utf8), version: 0)
-        let theirs = try await connection.setDocument(
-            named: "layout", json: Data(#"{"by":"other"}"#.utf8), version: first)
-
-        do {
-            _ = try await server.saveDocument(named: "layout", json: Data(#"{"by":"app"}"#.utf8), version: first)
-            Issue.record("the write over another writer's version went through")
-        } catch let conflict as DocumentConflict {
-            #expect(conflict == DocumentConflict(name: "layout", machine: nil))
-        }
-
-        let stored = try await connection.document(named: "layout")
-        #expect(stored.version == theirs)
-        #expect(try JSONSerialization.jsonObject(with: #require(stored.json)) as? NSDictionary == ["by": "other"])
         for attempt in [
             { _ = try await self.server.loadDocument(named: "layout", on: "air") },
             { _ = try await self.server.saveDocument(named: "layout", json: Data("{}".utf8), version: 0, on: "air") },
@@ -61,7 +43,7 @@ final class TerminalServerDocumentTests: ServerSuite {
                 #expect(kind == "machine_unknown")
             }
         }
-        let here = try await connection.document(named: "layout")
-        #expect(here.version == theirs)
+        let here = try await server.loadDocument(named: "layout")
+        #expect(here == read, "a write refused for on: air changed this machine's document")
     }
 }

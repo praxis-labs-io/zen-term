@@ -1,9 +1,11 @@
 import Foundation
 import Testing
+import ZenTermTestSupport
 import os
 
 @testable import ServerKit
 
+@Suite(.leakChecked)
 struct MachinePollTests {
     @Test func onlyAHelloWithoutMachineEventsNeedsAPoll() {
         #expect(MachinePoll.isNeeded(hello: ["version": "0.1"]))

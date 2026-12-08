@@ -1,9 +1,11 @@
 import Foundation
 import Testing
+import ZenTermTestSupport
 import os
 
 @testable import ServerKit
 
+@Suite(.leakChecked)
 struct TerminalWatchStatusTests {
     private final class Statuses: Sendable {
         private let seen = OSAllocatedUnfairLock<[String]>(initialState: [])

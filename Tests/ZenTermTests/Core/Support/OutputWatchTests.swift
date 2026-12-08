@@ -5,6 +5,7 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 @MainActor
 struct OutputWatchTests {
     private func surface(_ rows: [String]) -> RecordingSurface {

@@ -7,7 +7,7 @@ import Testing
 
 // A launch restarts a core that is not the bundled server, once, and its programs keep running.
 @MainActor
-@Suite(.serialized, ServerSuite.serverBuilt, .testServer)
+@Suite(.leakChecked, .serialized, ServerSuite.serverBuilt, .testServer)
 final class ServerSkewRestartTests: ServerSuite {
     private var endpoint: ServerEndpoint { root.endpoint }
 

@@ -7,7 +7,7 @@ import ZenTermTestSupport
 
 // Kept terminals the server loses with its holder, as a reboot loses them.
 @MainActor
-@Suite(.serialized, ServerSuite.serverBuilt, .testServer)
+@Suite(.leakChecked, .serialized, ServerSuite.serverBuilt, .testServer)
 final class KeptTerminalRecoveryTests: ServerSuite {
     private static let reporter = #"""
         #!/bin/sh

@@ -1,21 +1,34 @@
 import Foundation
 import Testing
+import ZenTermTestSupport
 import os
 
 @testable import ServerKit
 
+@Suite(.leakChecked)
 struct ServerEndpointDeadlineTests {
+    private static let recordSleeper = #"echo $! >"$(dirname "$0")/holder""#
+
     private func fakeHC(_ body: String) throws -> (ServerEndpoint, cleanUp: () -> Void) {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("zs-deadline-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let hc = folder.appendingPathComponent("hc")
         try Data("#!/bin/sh\n\(body)\n".utf8).write(to: hc)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hc.path)
-        return (ServerEndpoint(executable: hc), { try? FileManager.default.removeItem(at: folder) })
+        return (
+            ServerEndpoint(executable: hc),
+            {
+                let holder = try? String(contentsOf: folder.appendingPathComponent("holder"), encoding: .utf8)
+                if let pid = holder.flatMap({ pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) }) {
+                    kill(pid, SIGKILL)
+                }
+                try? FileManager.default.removeItem(at: folder)
+            }
+        )
     }
 
     @Test func aCommandWhoseChildKeepsItsErrorPipeOpen_failsAtItsDeadline_ratherThanBlocking() throws {
-        var (endpoint, cleanUp) = try fakeHC("sleep 3 >/dev/null &\necho hc 1.0.0")
+        var (endpoint, cleanUp) = try fakeHC("sleep 3 >/dev/null &\n\(Self.recordSleeper)\necho hc 1.0.0")
         defer { cleanUp() }
         endpoint.queryTimeout = 0.3
         let started = ContinuousClock.now
@@ -26,7 +39,7 @@ struct ServerEndpointDeadlineTests {
     }
 
     @Test func aTimeoutAfterHCExited_saysAChildKeptItsOutputOpen_andCarriesWhatHCPrinted() throws {
-        let (endpoint, cleanUp) = try fakeHC("echo 'core busy' >&2\nsleep 3 >/dev/null &")
+        let (endpoint, cleanUp) = try fakeHC("echo 'core busy' >&2\nsleep 3 >/dev/null &\n\(Self.recordSleeper)")
         defer { cleanUp() }
 
         let error = #expect(throws: ServerError.self) { try endpoint.run(["server", "stop"], within: 0.5) }

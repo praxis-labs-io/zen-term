@@ -3,6 +3,7 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 @MainActor
 final class LayoutLoadBudgetTests {
     private let budget = LayoutLoadBudget()

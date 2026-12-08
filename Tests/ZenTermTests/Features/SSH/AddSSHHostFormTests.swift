@@ -5,6 +5,7 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 // The add and edit host form's validation, submit and remove, with the form in no window.
+@Suite(.leakChecked)
 @MainActor
 struct AddSSHHostFormTests {
     private final class Outcomes {

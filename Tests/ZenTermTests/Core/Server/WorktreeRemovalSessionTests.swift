@@ -2,11 +2,13 @@ import AppLog
 import Foundation
 import ServerTestSupport
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
 // Removing a worktree ends the zen-server session its own build started, unless that build still runs; git is canned.
 @Suite(
+    .leakChecked,
     .serialized,
     .enabled(
         if: FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path),

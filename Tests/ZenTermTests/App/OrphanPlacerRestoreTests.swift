@@ -1,9 +1,11 @@
 import Foundation
 import Testing
+import ZenTermTestSupport
 
 @testable import TerminalKit
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 @MainActor
 struct OrphanPlacerRestoreTests {
     @Test func aRelaunchWhileAnotherInstanceRuns_takesOnlyItsOwnTabsTerminalsAndScratch_andEndsNone() {

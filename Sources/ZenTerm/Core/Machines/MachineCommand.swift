@@ -36,8 +36,8 @@ nonisolated enum MachineCommand {
     private static let state = OSAllocatedUnfairLock(initialState: State())
     private static let homeTimeout: TimeInterval = 30
     private static let fileCheckTimeout: TimeInterval = 30
-    // The server ends the program at its timeout; this covers a connection that never answers at all.
-    private static let answerGrace: TimeInterval = 15
+    // Past the server's own deadline at the default `machine_timeout` (30 s to dial, 30 s plus the exec's to answer).
+    private static let wedgedServerGuard: TimeInterval = 300
 
     #if DEBUG
         static var runOverrideForTesting: Runner? {
@@ -137,7 +137,7 @@ nonisolated enum MachineCommand {
             answer.withLock { $0 = result }
             answered.signal()
         }
-        guard answered.wait(timeout: .now() + invocation.timeout + answerGrace) == .success else {
+        guard answered.wait(timeout: .now() + invocation.timeout + wedgedServerGuard) == .success else {
             return .failure(Subprocess.TimedOut())
         }
         return answer.withLock { $0 } ?? .failure(NoServer(machine: invocation.machine.name))

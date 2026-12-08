@@ -8,7 +8,7 @@ import ZenTermTestSupport
 
 // A shell pane lost with its holder comes back in the shell the app asked for, over the server's own.
 @MainActor
-@Suite(.serialized, ServerSuite.serverBuilt, .testServer)
+@Suite(.leakChecked, .serialized, ServerSuite.serverBuilt, .testServer)
 final class TerminalServerRestartShellTests: ServerSuite {
     private static let labels = ["owner": "zen-1079-tests"]
 

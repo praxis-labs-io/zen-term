@@ -6,6 +6,7 @@ import os
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 @MainActor
 struct UpdatePresenterTests {
     private final class Display: UpdateDisplay {

@@ -1,9 +1,11 @@
 import AppKit
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
 // What find does to a pane header's chip, title and controls, with no window.
+@Suite(.leakChecked)
 @MainActor
 struct PaneHeaderFindTests {
     private let header: PaneHeader = {

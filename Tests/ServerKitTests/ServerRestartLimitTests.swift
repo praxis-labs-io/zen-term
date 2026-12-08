@@ -5,6 +5,7 @@ import ZenTermTestSupport
 @testable import ServerKit
 
 // An `hc` stand-in that records each restart, so a test counts them without a server.
+@Suite(.leakChecked)
 final class ServerRestartLimitTests {
     private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("zs-fake-\(UUID().uuidString)")
     private var restarts: URL { folder.appendingPathComponent("restarts") }

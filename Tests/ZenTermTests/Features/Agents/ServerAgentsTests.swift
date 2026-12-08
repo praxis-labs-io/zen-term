@@ -1,8 +1,10 @@
 import TerminalKit
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 struct ServerAgentsTests {
     private func record(_ state: TerminalProgramStatus.State?, turn: UInt64 = 0) -> TerminalStatusRecord {
         TerminalStatusRecord(status: state.map { TerminalProgramStatus(state: $0) }, turn: turn)
