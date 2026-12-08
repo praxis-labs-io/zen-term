@@ -17,8 +17,13 @@ final class TerminalServerRestartShellTests: ServerSuite {
         FileManager.default.isExecutableFile(atPath: $0)
     }
 
-    private func run(_ config: TerminalSurfaceConfig, inherited: [String: String]) async throws -> ServerTerminal {
-        let request = try #require(TerminalServer.request(for: config, labels: Self.labels, inherited: inherited))
+    private func run(_ config: TerminalSurfaceConfig, home: String = NSHomeDirectory()) async throws -> ServerTerminal {
+        var machine = MachineFacts.thisMac(reported: nil)
+        machine.home = home
+        let command = try #require(config.command)
+        let request = TerminalServer.request(
+            running: command, for: config, labels: Self.labels, on: machine,
+            thisMac: ProcessInfo.processInfo.environment)
         return try await connection.run(request)
     }
 
@@ -36,7 +41,7 @@ final class TerminalServerRestartShellTests: ServerSuite {
         let argv = ["/bin/sh", "-c", #"echo "$1" >> "$0"; exec /bin/sh"#, starts.path, "named-arg"]
         let config = TerminalSurfaceConfig(
             command: argv[0], args: Array(argv.dropFirst()), workingDirectory: root.scratch, restartShell: argv)
-        let terminal = try await run(config, inherited: ProcessInfo.processInfo.environment)
+        let terminal = try await run(config)
         await waitUntil("the pane's shell to start", timeout: Self.serverTimeout) {
             self.lines(of: starts) == ["named-arg"]
         }
@@ -62,8 +67,7 @@ final class TerminalServerRestartShellTests: ServerSuite {
         let config = TerminalSurfaceConfig(
             command: bash, args: ["-l", "-i"], workingDirectory: home, environment: ["HOME": home.path],
             restartShell: argv)
-        let inherited = ProcessInfo.processInfo.environment.merging(["HOME": home.path]) { $1 }
-        let terminal = try await run(config, inherited: inherited)
+        let terminal = try await run(config, home: home.path)
         let old = pid(of: terminal.address)
 
         try await loseProgram(of: terminal.address)

@@ -34,5 +34,7 @@ struct TerminalServerRemovedTests {
         #expect(removed == [ended.address])
         #expect(try await server.relaunchTerminals().core == connection.coreID)
         #expect(connection.coreID != nil)
+        #expect(connection.facts?.home != nil)
+        #expect(connection.facts?.shell?.isEmpty == false)
     }
 }

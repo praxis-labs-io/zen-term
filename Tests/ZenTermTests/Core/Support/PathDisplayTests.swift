@@ -28,6 +28,14 @@ final class PathDisplayTests: XCTestCase {
         XCTAssertEqual(PathDisplay.folderName(fromTitle: "~"), PathDisplay.homeName)
     }
 
+    func test_aRemoteHomeReadsByItsOwnName() {
+        let remote = "/home/deploy"
+
+        XCTAssertEqual(PathDisplay.folderName(fromTitle: "~", home: remote), "deploy")
+        XCTAssertEqual(PathDisplay.abbreviatingHome("/home/deploy/app", home: remote), "~/app")
+        XCTAssertEqual(PathDisplay.abbreviatingHome(home + "/app", home: remote), home + "/app")
+    }
+
     func test_folderName_ofTheRoot_isNone() {
         XCTAssertNil(PathDisplay.folderName(URL(fileURLWithPath: "/")))
     }

@@ -19,7 +19,6 @@ final class ControlActionTests: WindowTestCase {
         originalConfig = GeneralConfig.current
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
         GeneralConfig.setCurrentForTesting(.builtIn)
-        SidebarController.resetLastChoiceForTesting()
     }
 
     override func tearDownWithError() throws {
@@ -28,7 +27,6 @@ final class ControlActionTests: WindowTestCase {
             AttentionCenter.shared.forget(windowID: c.windowID)
         }
         controllers = []
-        SidebarController.resetLastChoiceForTesting()
         TerminalSurfaceFactory.makeOverride = originalOverride
         GeneralConfig.setCurrentForTesting(originalConfig)
         WindowController.isPresent = originalPresence
