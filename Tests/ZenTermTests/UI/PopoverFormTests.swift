@@ -185,28 +185,22 @@ final class PopoverFormTests: WindowTestCase {
         XCTAssertEqual(form.rowViewsForTesting[1].content.note, "2 working")
     }
 
-    func test_aStatusLineAppearing_keepsFocusAndTheCursor() throws {
+    func test_aStatusLineAppearing_keepsFocusOnTheControlThatHadIt_andTheCursor() throws {
         let form = openForm()
         try press(.arrowDown)
+        try press(.tab)
 
         form.render(
             status: "Awake until 3 working agents finish. The display can still sleep.", rows: Self.rows, in: popover)
 
         XCTAssertTrue(popover.isOpen)
         XCTAssertTrue(form.isDescendant(of: try XCTUnwrap(popover.cardForTesting)))
-        XCTAssertTrue(window.firstResponder === form, "rebuilding the card dropped the keyboard")
+        XCTAssertTrue(window.firstResponder === headerControl, "rebuilding the card dropped the keyboard")
+        try press(.tab)
+        try press(.tab)
+        XCTAssertTrue(window.firstResponder === form)
         XCTAssertEqual(highlights(form), [false, false, true, false], "rebuilding the card lost the cursor")
     }
-
-    func test_aStatusLineAppearing_keepsFocusOnTheControlThatHadIt() throws {
-        let form = openForm()
-        try press(.tab)
-
-        form.render(status: "Awake for 42 more minutes, until 4:31 PM.", rows: Self.rows, in: popover)
-
-        XCTAssertTrue(window.firstResponder === headerControl)
-    }
-
     func test_render_addsANewRow() throws {
         let form = openForm()
 
