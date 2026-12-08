@@ -44,7 +44,8 @@ Instruments; everything else is the terminal.
 
 `bin/check` is the whole thing, and it runs the same steps CI does. CI runs its tests
 through `bin/ci-test`, which also samples and stops a test that prints nothing for 3
-minutes. Both fail on any compiler warning from `Sources` or `Tests`, including one an
+minutes. CI splits the test classes across three runners, so a test can run after a
+different class than it does locally. Both fail on any compiler warning from `Sources` or `Tests`, including one an
 incremental build does not print again. Both also fail a test that runs past the time limit.
 
 | Command | Does |
