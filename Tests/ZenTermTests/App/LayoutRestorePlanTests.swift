@@ -2,6 +2,7 @@ import Foundation
 import TerminalKit
 import XCTest
 import ZenTermTestSupport
+import os
 
 @testable import ZenTerm
 
@@ -13,6 +14,11 @@ final class LayoutRestorePlanTests: XCTestCase {
     override func setUpWithError() throws {
         try super.setUpWithError()
         root = try makeTempDir()
+    }
+
+    override func tearDownWithError() throws {
+        MachineCommand.runOverrideForTesting = nil
+        try super.tearDownWithError()
     }
 
     private func folder(_ name: String) throws -> URL {
@@ -32,6 +38,34 @@ final class LayoutRestorePlanTests: XCTestCase {
     private func workspace(_ folder: URL, tabs: [Doc.Tab]) -> Doc.Workspace {
         Doc.Workspace(
             key: UUID(), folder: folder.path, configured: false, name: nil, pinnedName: nil, worktree: nil, tabs: tabs)
+    }
+
+    func test_aRestoredWorktreeWorkspaceFindsItsRepoRoot_runningGitOnTheRestoreQueue() async throws {
+        let app = try folder("app")
+        let checkout = try folder("app-feature")
+        let sub = try folder("app-feature/sub")
+        let runner = FakeRunner()
+        runner.repo(at: app)
+        runner.repo(at: checkout, branch: "feature")
+        let queues = OSAllocatedUnfairLock(initialState: [String]())
+        MachineCommand.runOverrideForTesting = { invocation in
+            queues.withLock { $0.append(String(cString: __dispatch_queue_get_label(nil))) }
+            return runner.answer(invocation)
+        }
+        let saved = Doc.Workspace(
+            key: UUID(), folder: sub.path, configured: true, name: nil, pinnedName: nil,
+            worktree: Doc.Worktree(parentTitle: "App", parentFolder: app.path, name: "feature"), tabs: [tab(leaf(sub))])
+
+        let restore = await LayoutRestore.resolved(
+            document: Doc(workspaces: [saved]), live: [], endedForGood: [], removed: [], core: nil, views: [],
+            configRoot: try folder("config"))
+
+        let restored = try XCTUnwrap(restore.windows.first?.workspaces.first)
+        XCTAssertEqual(restored.origin?.path, checkout, "the checkout is not the repo root of its folder")
+        XCTAssertEqual(
+            Set(runner.ran.compactMap(\.folder?.standardizedFileURL)), [sub, app],
+            "restore did not ask git for both roots")
+        XCTAssertEqual(Set(queues.withLock { $0 }), [LayoutRestore.queue.label], "git ran off the restore queue")
     }
 
     func test_workspacesTheViewStateMissesJoinTheLastWindow() throws {
