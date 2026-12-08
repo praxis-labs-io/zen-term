@@ -40,7 +40,7 @@ final class SearchController {
     private var needle = ""
     private var total: Int?
     private var selected: Int?
-    private var debounce: DispatchWorkItem?
+    private var debounce: MainClock.Cancel?
 
     /// The needle itself rather than a work item, so a step cannot re-send one libghostty already has.
     private var unsent: String?
@@ -55,8 +55,11 @@ final class SearchController {
 
     var onActiveChanged: ((Bool) -> Void)?
 
-    init(scrollMode: ScrollModeController) {
+    private let clock: MainClock
+
+    init(scrollMode: ScrollModeController, clock: MainClock) {
         self.scrollMode = scrollMode
+        self.clock = clock
     }
 
     /// One line, because the scan, the cursor and the landing are all per-row.
@@ -133,7 +136,7 @@ final class SearchController {
 
     private func flushPendingNeedle() {
         guard let text = unsent else { return }
-        debounce?.cancel()
+        debounce?()
         debounce = nil
         unsent = nil
         selected = nil
@@ -188,7 +191,7 @@ final class SearchController {
     /// Guarded because libghostty calls END_SEARCH back synchronously from `end_search`, re-entering here.
     private func teardown() {
         guard isActive else { return }
-        debounce?.cancel()
+        debounce?()
         debounce = nil
         isActive = false
         if bar?.isFieldFirstResponder == true { surface?.focus() }
@@ -223,7 +226,7 @@ final class SearchController {
         needle = text
         didRequestSelection = false
         didWeighSelection = false
-        debounce?.cancel()
+        debounce?()
         debounce = nil
         guard !text.isEmpty, text.count < Self.debounceBelowLength else {
             unsent = nil
@@ -234,15 +237,13 @@ final class SearchController {
             return
         }
         unsent = text
-        let work = DispatchWorkItem { [weak self] in
+        debounce = clock.schedule(after: Self.debounceDelay) { [weak self] in
             guard let self, self.isActive else { return }
             self.unsent = nil
             self.selected = nil
             fieldLanding = nil
             self.surface?.search(text)
         }
-        debounce = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.debounceDelay, execute: work)
     }
 
     #if DEBUG
@@ -374,7 +375,7 @@ final class SearchController {
     }
 
     private static let debounceBelowLength = 3
-    private static let debounceDelay: TimeInterval = 0.3
+    static let debounceDelay: TimeInterval = 0.3
     private static let escapeKeyCode: UInt16 = 53
     private static let returnKeyCode: UInt16 = 36
     private static let keypadEnterKeyCode: UInt16 = 76

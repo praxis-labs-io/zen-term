@@ -81,10 +81,9 @@ final class TabProcessChipTests: WindowTestCase {
         job.executableURL = script
         try job.run()
         jobs.track(job)
-        let deadline = Date().addingTimeInterval(5)
-        while ProcessArguments.arguments(of: job.processIdentifier)?.last != script.path, Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
-        }
+        waitUntil(
+            ProcessArguments.arguments(of: job.processIdentifier)?.last == script.path, "the script to run",
+            timeout: 5)
         XCTAssertEqual(ProcessArguments.programName(of: job.processIdentifier), "bash", "precondition: it runs as bash")
 
         pane.foregroundProcessGroupID = job.processIdentifier

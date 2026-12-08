@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
@@ -26,13 +27,9 @@ final class ProgramJobs {
         try job.run()
         jobs.append(job)
         let pid = job.processIdentifier
-        let deadline = Date().addingTimeInterval(5)
-        while ProcessArguments.programName(of: pid) != name, Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
-        }
-        XCTAssertEqual(
-            ProcessArguments.programName(of: pid), name, "precondition: the job runs as \(name)", file: file, line: line
-        )
+        XCTestCase().waitUntil(
+            ProcessArguments.programName(of: pid) == name, "precondition: the job runs as \(name)", timeout: 5,
+            file: file, line: line)
         return pid
     }
 

@@ -56,13 +56,6 @@ final class ToastKeyboardTests: WindowTestCase {
             keyCode: keyCode)!
     }
 
-    private func settle(_ seconds: TimeInterval = 0.4) {
-        let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline {
-            RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.02))
-        }
-    }
-
     private func openConfirm(in c: WindowController) {
         c.presentConfirm(
             ConfirmPrompt(
@@ -77,7 +70,7 @@ final class ToastKeyboardTests: WindowTestCase {
         XCTAssertEqual(toastViews(in: c).count, 2)
 
         c.handle(.dismissToast)
-        settle()
+        landings.land()
 
         let left = toastViews(in: c)
         XCTAssertEqual(left.count, 1, "one card down, not both")
@@ -87,7 +80,7 @@ final class ToastKeyboardTests: WindowTestCase {
             "the oldest goes first, so repeated presses walk down the stack")
 
         c.handle(.dismissToast)
-        settle()
+        landings.land()
         XCTAssertTrue(toastViews(in: c).isEmpty)
 
         c.handle(.dismissToast)
@@ -97,11 +90,11 @@ final class ToastKeyboardTests: WindowTestCase {
         let c = makeController()
         c.newTabForTesting()
         c.notifyAgentForTesting(tabIndex: 0, message: "needs your input")
-        settle(0.1)
+        drainMainQueue()
         XCTAssertNotNil(c.waitingToastForTesting(tabIndex: 0))
 
         c.handle(.dismissToast)
-        settle()
+        landings.land()
 
         XCTAssertTrue(toastViews(in: c).isEmpty, "the card comes down")
         XCTAssertNil(
@@ -116,7 +109,7 @@ final class ToastKeyboardTests: WindowTestCase {
         c.showToast(ToastContent(variant: .info, title: "Third", message: "three"))
 
         c.handle(.dismissAllToasts)
-        settle()
+        landings.land()
 
         XCTAssertTrue(toastViews(in: c).isEmpty)
     }
@@ -127,7 +120,7 @@ final class ToastKeyboardTests: WindowTestCase {
 
         c.handle(.dismissToast)
         c.handle(.dismissAllToasts)
-        settle()
+        landings.land()
 
         XCTAssertTrue(c.isConfirmOpen, "the confirm is still waiting to be answered")
     }
@@ -139,7 +132,7 @@ final class ToastKeyboardTests: WindowTestCase {
         c.handle(.toggleToolFloat(ToolFloat.scratch.id))
 
         c.handle(.dismissAllToasts)
-        settle()
+        landings.land()
 
         XCTAssertTrue(toastViews(in: c).isEmpty, "the float must not swallow the dismiss chords")
     }
@@ -153,7 +146,7 @@ final class ToastKeyboardTests: WindowTestCase {
 
         c.handle(.dismissToast)
         c.handle(.dismissAllToasts)
-        settle()
+        landings.land()
 
         XCTAssertEqual(toastViews(in: c).count, 1, "the card stays: its exits are Retry and Close")
         XCTAssertEqual(retried, 0, "and neither chord answered it")

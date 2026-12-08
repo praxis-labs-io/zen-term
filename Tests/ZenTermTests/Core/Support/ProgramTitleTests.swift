@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 @testable import ZenTerm
@@ -42,10 +43,7 @@ final class ProgramTitleTests: XCTestCase {
         try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed")
         surface.view.frame = NSRect(x: 0, y: 0, width: 780, height: 560)
         window.contentView?.addSubview(surface.view)
-        let deadline = Date().addingTimeInterval(10)
-        while Date() < deadline, surface.title != command {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        }
+        waitUntil(surface.title == command, "the program's title", timeout: 10)
         return surface.title
     }
 

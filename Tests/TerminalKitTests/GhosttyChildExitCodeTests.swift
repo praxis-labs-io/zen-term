@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -31,10 +32,7 @@ final class GhosttyChildExitCodeTests: XCTestCase {
         }
         try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed")
 
-        let deadline = Date().addingTimeInterval(10)
-        while Date() < deadline, recorder.codes.isEmpty {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        }
+        waitUntil(!recorder.codes.isEmpty, "the surface to exit", timeout: 10)
         return recorder.codes
     }
 

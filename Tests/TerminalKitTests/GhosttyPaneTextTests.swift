@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -47,13 +48,12 @@ final class GhosttyPaneTextTests: XCTestCase {
     }
 
     private func poll(_ read: () -> [String], until done: ([String]) -> Bool) -> [String] {
-        let deadline = Date().addingTimeInterval(10)
         var lines: [String] = []
-        while Date() < deadline {
-            lines = read()
-            if done(lines) { return lines }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        }
+        waitUntil(
+            {
+                lines = read()
+                return done(lines)
+            }(), "the screen's text", timeout: 10)
         return lines
     }
 

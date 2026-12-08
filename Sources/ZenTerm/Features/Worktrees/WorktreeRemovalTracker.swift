@@ -20,6 +20,11 @@ final class WorktreeRemovalTracker {
         init(_ completion: @escaping () -> Void) { self.completion = completion }
     }
     private var waiters: [Waiter] = []
+    private let clock: MainClock
+
+    init(clock: MainClock = TimerClock()) {
+        self.clock = clock
+    }
 
     func remove(_ worktree: Worktree, in parent: URL, completion: @escaping (Error?) -> Void) {
         guard !isRemoving(worktree.path) else {
@@ -49,9 +54,7 @@ final class WorktreeRemovalTracker {
         guard !inFlight.isEmpty else { return completion() }
         let waiter = Waiter(completion)
         waiters.append(waiter)
-        DispatchQueue.main.asyncAfter(deadline: .now() + budget) { [weak self] in
-            self?.fire(waiter)
-        }
+        _ = clock.schedule(after: budget) { [weak self] in self?.fire(waiter) }
     }
 
     func begin(_ path: URL) {

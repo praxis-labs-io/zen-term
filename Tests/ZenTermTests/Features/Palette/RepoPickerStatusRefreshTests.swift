@@ -71,12 +71,14 @@ final class RepoPickerStatusRefreshTests: WindowTestCase {
 
     private func waitForEveryStatus(in overlay: RepoPickerOverlay, showing expected: [String: String]) {
         waitUntil(
-            entries.allSatisfy { GitRepoStatus.known($0.path, on: .thisMac) != nil }
+            entries.allSatisfy {
+                GitRepoStatus.known($0.path, on: .thisMac) != nil
+                    && GitRepoStatus.worktrees($0.path, on: .thisMac) != nil
+            }
                 && Self.repoIndices.allSatisfy { GitRepoStatus.churn(entries[$0].path, on: .thisMac) != nil }
                 && branches(in: overlay) == expected,
             "every status probe to land and the listed repos to show their branch", timeout: 10)
-        let settled = Date().addingTimeInterval(0.3)
-        while Date() < settled { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
+        drainMainQueue()
     }
 
     private var everyBranch: [String: String] {
