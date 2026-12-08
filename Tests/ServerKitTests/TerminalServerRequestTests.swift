@@ -17,6 +17,16 @@ final class TerminalServerRequestTests: XCTestCase {
         XCTAssertEqual(TerminalServer.liveHere(listed), [LiveTerminal(address: "t1", cwd: "/w", labels: [:])])
     }
 
+    func test_anAddedMachinesTerminalIsNotAnAgentHere() {
+        let server = TerminalServer(executable: URL(fileURLWithPath: "/usr/bin/false"), session: nil)
+        let blocked = ServerProgramStatus(report: .init(state: "blocked"), turn: 0)
+
+        server.statusChanged("laptop/t3", blocked)
+        server.statusChanged("t3", blocked)
+
+        XCTAssertEqual(Array(server.programStatuses.keys), ["t3"])
+    }
+
     func test_theRequestCarriesTheAppsEnvironmentUnderTheIntegrationAndThePanesOwnVariables() throws {
         try XCTSkipIf(TerminalKitResources.ghosttyResourcesPath == nil, "ghostty resources are not staged")
         let config = TerminalSurfaceConfig(
