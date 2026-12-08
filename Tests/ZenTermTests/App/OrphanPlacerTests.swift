@@ -14,44 +14,11 @@ import ZenTermTestSupport
 struct OrphanPlacerTests {
     private static let serverTimeout = TestServerRoot.answerTimeout
 
-    private final class RecordingAdopter: OrphanAdopter {
-        struct Placed: Equatable {
-            let address: String?
-            let placement: OrphanPlacement
-            let workspace: UUID?
-        }
-
-        var tabs: Set<UUID> = []
-        var workspaces: Set<UUID> = []
-        var holdsRecoveredWorkspace = false
-        var configuredFolders: [(UUID, URL)] = []
-        private(set) var placed: [Placed] = []
-        private(set) var adoptedScratch: [String] = []
-
-        func awaitsReattach(to address: String) -> Bool { false }
-
-        func adopt(_ orphan: LayoutRestore.Orphan, into placement: OrphanPlacement) -> Bool {
-            switch placement {
-            case .itsTab: guard let tab = orphan.tab, tabs.contains(tab) else { return false }
-            case .itsWorkspace: guard let key = orphan.workspace, workspaces.contains(key) else { return false }
-            case .activeWorkspace, .recoveredWorkspace: break
-            }
-            placed.append(Placed(address: orphan.terminal.terminal, placement: placement, workspace: orphan.workspace))
-            return true
-        }
-
-        func adoptScratch(_ address: String, forTab key: UUID) -> Bool {
-            guard tabs.contains(key) else { return false }
-            adoptedScratch.append(address)
-            return true
-        }
-    }
-
     private final class Session {
         let root: TestServerRoot
         let server: TerminalServer
         let probe: ServerConnection
-        var adopters: [RecordingAdopter] = []
+        var adopters: [RecordingOrphanAdopter] = []
         var mayPlace = true
         private(set) lazy var placer = OrphanPlacer(
             server: { [server] in server }, adopters: { [unowned self] in adopters }, isOnlyInstance: { true },
@@ -87,7 +54,7 @@ struct OrphanPlacerTests {
     @Test func aTerminalLabeledWithATab_goesAsAFloatToTheWindowHoldingThatTab() async throws {
         let session = try Session()
         let tab = UUID()
-        let (other, holder) = (RecordingAdopter(), RecordingAdopter())
+        let (other, holder) = (RecordingOrphanAdopter(), RecordingOrphanAdopter())
         holder.tabs = [tab]
         session.adopters = [other, holder]
 
@@ -103,7 +70,7 @@ struct OrphanPlacerTests {
 
     @Test func unlabeledTerminals_shareTheWindowHoldingRecovered_evenWhenItIsNotTheFirst() async throws {
         let session = try Session()
-        let (first, recovered) = (RecordingAdopter(), RecordingAdopter())
+        let (first, recovered) = (RecordingOrphanAdopter(), RecordingOrphanAdopter())
         recovered.holdsRecoveredWorkspace = true
         session.adopters = [first, recovered]
 
@@ -123,7 +90,7 @@ struct OrphanPlacerTests {
         let source = inner.appendingPathComponent("src")
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
         let (outerKey, innerKey) = (UUID(), UUID())
-        let window = RecordingAdopter()
+        let window = RecordingOrphanAdopter()
         window.workspaces = [outerKey, innerKey]
         window.configuredFolders = [(outerKey, outer), (innerKey, inner)]
         session.adopters = [window]
@@ -131,14 +98,14 @@ struct OrphanPlacerTests {
         let started = try await session.sleeper(in: source)
         await session.placeAppeared()
 
-        #expect(
-            window.placed
-                == [RecordingAdopter.Placed(address: started.address, placement: .itsWorkspace, workspace: innerKey)])
+        let expected = RecordingOrphanAdopter.Placed(
+            address: started.address, placement: .itsWorkspace, workspace: innerKey)
+        #expect(window.placed == [expected])
     }
 
     @Test func aTerminalTheAppIsEnding_isNotPlaced_butOneStartedAfterIs() async throws {
         let session = try Session()
-        let window = RecordingAdopter()
+        let window = RecordingOrphanAdopter()
         session.adopters = [window]
         let stubborn = try await session.sleeper(["/bin/sh", "-c", "trap '' HUP TERM; exec /bin/sleep 300"])
 
@@ -155,7 +122,7 @@ struct OrphanPlacerTests {
 
     @Test func whilePlacingIsNotAllowed_noTerminalIsPlaced_andOnceItIs_everyUnshownOneIs() async throws {
         let session = try Session()
-        let window = RecordingAdopter()
+        let window = RecordingOrphanAdopter()
         session.adopters = [window]
         session.mayPlace = false
 
@@ -183,7 +150,7 @@ struct OrphanPlacerTests {
     {
         let session = try Session()
         let (workspace, tab) = (UUID(), UUID())
-        let window = RecordingAdopter()
+        let window = RecordingOrphanAdopter()
         window.tabs = [tab]
         session.adopters = [window]
         let labeled = try await session.sleeper(labels: [
@@ -205,46 +172,5 @@ struct OrphanPlacerTests {
         await waitUntil("the scratch terminal no tab takes to end", timeout: Self.serverTimeout) {
             try await !session.isLive(scratch.address)
         }
-    }
-
-    @Test func aRelaunchWhileAnotherInstanceRuns_takesOnlyItsOwnTabsTerminalsAndScratch_andEndsNone() {
-        let server = TerminalServer(executable: URL(fileURLWithPath: "/nonexistent/zenterm-server"), session: nil)
-        let ownTab = UUID()
-        let window = RecordingAdopter()
-        window.tabs = [ownTab]
-        window.holdsRecoveredWorkspace = true
-        var isOnlyInstance = false
-        let placer = OrphanPlacer(
-            server: { server }, adopters: { [window] }, isOnlyInstance: { isOnlyInstance }, mayPlaceAppeared: { true })
-        let workspace = UUID().uuidString
-        func scratch(_ address: String, tab: UUID?) -> LiveTerminal {
-            var labels = [ServerLabel.workspace: workspace, ServerLabel.tool: ServerLabel.scratchTool]
-            labels[ServerLabel.tab] = tab?.uuidString
-            return LiveTerminal(address: address, cwd: "/", labels: labels)
-        }
-        let ownFloat = LiveTerminal(
-            address: "own-float", cwd: "/",
-            labels: [ServerLabel.workspace: workspace, ServerLabel.tab: ownTab.uuidString])
-        let theirs = LiveTerminal(address: "theirs", cwd: "/", labels: [:])
-        let ownScratch = scratch("own-scratch", tab: ownTab)
-        let theirScratch = scratch("their-scratch", tab: UUID())
-        let theirStrayScratch = scratch("their-stray-scratch", tab: nil)
-        let restore = LayoutRestore(
-            document: LayoutDocument(workspaces: []),
-            live: [ownFloat, theirs, ownScratch, theirScratch, theirStrayScratch], views: [], configs: [])
-
-        placer.place(restore)
-
-        #expect(window.placed.map(\.address) == [ownFloat.address], "the relaunch took the other instance's terminal")
-        #expect(window.adoptedScratch == [ownScratch.address], "the relaunch left its own tab's Scratch unadopted")
-        #expect(!server.isWithheld(theirScratch.address), "the relaunch ended the other instance's Scratch")
-        #expect(!server.isWithheld(theirStrayScratch.address), "the relaunch ended the other instance's stray Scratch")
-
-        isOnlyInstance = true
-        placer.place(restore)
-
-        #expect(window.placed.contains { $0.address == theirs.address }, "the only instance left a terminal unplaced")
-        #expect(server.isWithheld(theirScratch.address), "the only instance kept a Scratch no tab takes")
-        #expect(server.isWithheld(theirStrayScratch.address), "the only instance kept a stray Scratch")
     }
 }

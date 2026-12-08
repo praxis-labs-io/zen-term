@@ -646,7 +646,7 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   (`showPane`, with Scratch's card and no spec): hiding or another float opening keeps it running,
   `prune` skips it, and its tab ends it. Its presentation events reach the slot through
   `PaneFloats.presenter`, whose own guard drops a hidden one's. It runs hidden, started at the
-  card's size (`ToolFloatController.paneContentSize`), since a view never in a window has no frame
+  card's size (`ToolFloat.paneContentSize`), since a view never in a window has no frame
   to size its grid by. `WindowController.focus(_:in:)` shows it, so `pane.focus`, a card's Switch and a jump to
   a waiting agent reveal its tab and show it, and while shown it is the window's focused surface.
   Its Agents row toggles it instead (`toggleAgentRow`). `close_pane` over any shown float hides
@@ -1530,7 +1530,10 @@ terminals, never the protocol.
 - **A live Scratch terminal reattaches as its tab's hidden Scratch.** The window holding the
   tab its `zen.tab` label names attaches it at the Scratch card's size, so it counts as a
   running float in that tab like any hidden Scratch, and the next toggle shows it. One with no
-  tab label, a second one for a tab, or one whose tab did not come back is ended.
+  tab label, a second one for a tab, or one whose tab did not come back is ended. A Scratch
+  the tab opened while the load ran late gives way to it, as the fresh launch window does, and
+  the restored one shows in its place if it was showing. One that has taken input stays, and
+  the restored one counts as a second one for the tab.
 - **A dev build has a server of its own.** `ServerIdentity` derives the session from
   `SocketFlavor`: the release app takes the default session, any other flavor a session of
   its name. An app runs the server in its `Contents/Library/LoginItems`, a bare build its

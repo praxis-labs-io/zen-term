@@ -475,7 +475,7 @@ final class SidebarView: NSView, ThemeReapplying {
             ) { [weak self] in self?.onNewWorktree(id) })
     }
 
-    private func menuItems(for row: SidebarRowID) -> [[SidebarRowMenu.Item]] {
+    func menuItems(for row: SidebarRowID) -> [[SidebarRowMenu.Item]] {
         let create = SidebarRowMenu.Item(title: "New Worktree…", action: .createWorktree) { [weak self] in
             self?.onNewWorktree(row)
         }

@@ -47,6 +47,15 @@ extension ToolFloat {
     static let builtInIDs: Set<String> = [scratch.id]
 
     static func isBuiltIn(_ id: String) -> Bool { builtInIDs.contains(id) }
+
+    static var paneCard: ToolFloat { .scratch }
+
+    static func paneContentSize(in area: NSSize) -> NSSize {
+        let inset = 2 * ChromeMetrics.Spacing.s10
+        return NSSize(
+            width: max(0, area.width * paneCard.widthFraction - inset),
+            height: max(0, area.height * paneCard.heightFraction - inset - ModeChrome.headerRoom))
+    }
 }
 
 enum ToolFloatCatalog {
