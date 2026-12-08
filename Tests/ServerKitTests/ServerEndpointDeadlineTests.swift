@@ -71,7 +71,13 @@ struct ServerEndpointDeadlineTests {
                 }
             }
         }
-        #expect(failures.allSatisfy { $0 is ServerError }, "every command must fail at its deadline")
+        for failure in failures {
+            guard case .commandFailed(_, let detail) = failure as? ServerError else {
+                Issue.record("\(String(describing: failure))")
+                continue
+            }
+            #expect(detail.contains("kept its output open"), "the child must hold the pipe: \(detail)")
+        }
 
         let started = ContinuousClock.now
         await withCheckedContinuation { ran in DispatchQueue.global().async { ran.resume() } }

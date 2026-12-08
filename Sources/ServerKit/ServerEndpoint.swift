@@ -5,7 +5,7 @@ public struct ServerEndpoint: Sendable, Equatable {
     public var executable: URL
     public var session: String?
     public var environment: [String: String]
-    var queryTimeout = ServerEndpoint.queryTimeout
+    var queryTimeout = ServerEndpoint.defaultQueryTimeout
 
     public init(executable: URL, session: String? = nil, environment: [String: String] = [:]) {
         self.executable = executable
@@ -94,7 +94,7 @@ public struct ServerEndpoint: Sendable, Equatable {
     static let commandTimeout: TimeInterval = 60
 
     // `hc` waits on a core that accepts and never answers for as long as it is let, and every pane waits behind it.
-    static let queryTimeout: TimeInterval = 5
+    static let defaultQueryTimeout: TimeInterval = 5
 
     func run(
         _ arguments: [String], within timeout: TimeInterval = ServerEndpoint.commandTimeout,
