@@ -33,7 +33,7 @@ enum GitRepoStatus {
         // Weak, because each probe's block holds its token: a strong list would keep both alive forever.
         fileprivate let operations = NSHashTable<Operation>.weakObjects()
 
-        var isCancelled: Bool { cancelled.withLock { $0 } }
+        nonisolated var isCancelled: Bool { cancelled.withLock { $0 } }
 
         func cancel() {
             cancelled.withLock { $0 = true }
