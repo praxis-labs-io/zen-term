@@ -67,7 +67,11 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   line with a one-line why. An entry the tree no longer violates fails too
   (`bin/lint --prune <rule>`), and `bin/lint --move <old> <new>` keeps a moved file's
   entries. A whole-tree run greps `docs/` and `README.md` for the copy rules. `bin/check`
-  also runs `bin/test-lint`, the baseline handling's test, and `bin/test-check-warnings`. A whole-tree run also
+  also runs `bin/test-lint`, `bin/lint`'s own test, `bin/test-check-warnings` and
+  `bin/test-check-test-times`. After the tests, `bin/check-test-times` fails any test that ran
+  past its limit, in `bin/check` and `bin/ci-test`. `bin/slow-tests.txt` holds the tests older than
+  the limit, and nothing adds one: make the test faster. Both run tests with `--no-parallel`, so a
+  test's duration is its own. A whole-tree run also
   fails a branch that makes a type listed in `bin/oversized-types.txt` longer than on its
   merge base with `origin/main`: move code out of the type first. It also fails a listed
   type that has dropped to the file's threshold: delete its line. It also counts the
@@ -113,6 +117,8 @@ screen goes in the runbook.
   invisibly, so measure that. A tooltip's text that names a shortcut read from the
   keymap is tested too, because a hardcoded shortcut only shows after a rebind. Read
   the text directly, never by hovering.
+
+**No test waits on real time or runs past the limit in `bin/check-test-times`.**
 
 The failures behind each of these are in `docs/swift-conventions.md`.
 
