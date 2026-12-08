@@ -8,7 +8,7 @@ final class ControlServerTests: XCTestCase {
     private var server: ControlServer?
     private var path = ""
     private var appliedOnMain: [Bool] = []
-    private var lateReplyLanded: XCTestExpectation?
+    private var held: [ControlCommand: (ControlReply) -> Void] = [:]
     private var hungUp: XCTestExpectation?
     private static let answerTimeout: TimeInterval = 1
     private static let hugeReply = String(repeating: "x", count: 4 << 20)
@@ -17,6 +17,7 @@ final class ControlServerTests: XCTestCase {
         super.setUp()
         path = "/tmp/zt-control-\(getpid())-\(name.hashValue & 0xFFFF).sock"
         appliedOnMain = []
+        held = [:]
         let server = ControlServer(placement: .fixed(path), idleTimeout: 1, answerTimeout: Self.answerTimeout) {
             [unowned self] request, hangup, reply in
             appliedOnMain.append(Thread.isMainThread)
@@ -24,20 +25,12 @@ final class ControlServerTests: XCTestCase {
             case .paneWait where request.args.timeout == nil:
                 let hungUp = hungUp
                 hangup.onHangup { hungUp?.fulfill() }
-            case .paneWait:
-                DispatchQueue.main.asyncAfter(deadline: .now() + Self.answerTimeout + 0.5) {
-                    reply(.success(HelloResult(app: "held-\(request.id)")))
-                }
+            case .paneWait, .tabNew:
+                held[request.cmd] = reply
             case .list:
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                DispatchQueue.main.async {
                     reply(.success(HelloResult(app: "later-\(request.id)")))
                     reply(.success(HelloResult(app: "twice-\(request.id)")))
-                }
-            case .tabNew:
-                let landed = lateReplyLanded
-                DispatchQueue.main.asyncAfter(deadline: .now() + Self.answerTimeout + 0.5) {
-                    reply(.success(HelloResult(app: "too-late-\(request.id)")))
-                    landed?.fulfill()
                 }
             case .paneRead:
                 reply(.success(HelloResult(app: Self.hugeReply)))
@@ -56,6 +49,10 @@ final class ControlServerTests: XCTestCase {
     }
 
     private func exchange(_ lines: [String], expecting count: Int) throws -> [String] {
+        try start(lines, expecting: count)()
+    }
+
+    private func start(_ lines: [String], expecting count: Int) throws -> () -> [String] {
         let fd = try UnixSocket.connect(to: path)
         let done = expectation(description: "replies read")
         var replies: [String] = []
@@ -78,8 +75,20 @@ final class ControlServerTests: XCTestCase {
                 }
             }
         }
-        wait(for: [done], timeout: 5)
-        return replies
+        return { [self] in
+            wait(for: [done], timeout: 5)
+            return replies
+        }
+    }
+
+    // A request nobody answers fails only once the server's fixed deadline has passed since it was sent.
+    private func passTheFixedDeadline() throws {
+        let replies = try exchange([#"{"v":1,"id":9,"cmd":"tab.new"}"#], expecting: 1)
+        XCTAssertEqual(try decode(XCTUnwrap(replies.first), as: NoPayload.self).error?.code, .failed)
+    }
+
+    private func answerTheHeldWait() throws {
+        try XCTUnwrap(held[.paneWait])(.success(HelloResult(app: "held-1")))
     }
 
     private func decode<P>(_ line: String, as: P.Type) throws -> ControlResponse<P> {
@@ -104,8 +113,6 @@ final class ControlServerTests: XCTestCase {
     }
 
     func test_aRequestNobodyAnswersFailsAndTheConnectionStaysUsable() throws {
-        let landed = expectation(description: "the late reply lands")
-        lateReplyLanded = landed
         let replies = try exchange(
             [#"{"v":1,"id":1,"cmd":"tab.new"}"#, #"{"v":1,"id":2,"cmd":"hello"}"#], expecting: 2)
         guard replies.count == 2 else { return XCTFail("expected two replies, got \(replies)") }
@@ -114,7 +121,7 @@ final class ControlServerTests: XCTestCase {
         XCTAssertEqual(unanswered.error?.code, .failed)
         XCTAssertEqual(unanswered.error?.message, "ZenTerm did not answer.")
         XCTAssertEqual(try decode(replies[1], as: HelloResult.self).result, HelloResult(app: "test-2"))
-        wait(for: [landed], timeout: 3)
+        try XCTUnwrap(held[.tabNew])(.success(HelloResult(app: "too-late-1")))
     }
 
     func test_aClientThatStopsReadingIsDroppedMidReply() throws {
@@ -151,7 +158,13 @@ final class ControlServerTests: XCTestCase {
     }
 
     func test_aWaitIsAnsweredPastTheFixedDeadline_sinceItsOwnTimeoutSetsIt() throws {
-        let replies = try exchange([#"{"v":1,"id":1,"cmd":"pane.wait","args":{"pane":3,"timeout":1}}"#], expecting: 1)
+        let answered = try start([#"{"v":1,"id":1,"cmd":"pane.wait","args":{"pane":3,"timeout":1}}"#], expecting: 1)
+        waitUntil(held[.paneWait] != nil, "the held wait to reach the responder")
+
+        try passTheFixedDeadline()
+        try answerTheHeldWait()
+
+        let replies = answered()
         XCTAssertEqual(try decode(XCTUnwrap(replies.first), as: HelloResult.self).result, HelloResult(app: "held-1"))
     }
 
@@ -184,6 +197,9 @@ final class ControlServerTests: XCTestCase {
                 reply.append(contentsOf: chunk[0..<n])
             }
         }
+        waitUntil(held[.paneWait] != nil, "the held wait to reach the responder")
+        try passTheFixedDeadline()
+        try answerTheHeldWait()
         wait(for: [done], timeout: 6)
         let line = try XCTUnwrap(String(decoding: reply, as: UTF8.self).split(separator: "\n").first)
         XCTAssertEqual(try decode(String(line), as: HelloResult.self).result, HelloResult(app: "held-1"))

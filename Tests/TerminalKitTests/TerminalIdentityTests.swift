@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -49,10 +50,7 @@ final class TerminalIdentityTests: XCTestCase {
         }
         try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed")
 
-        let deadline = Date().addingTimeInterval(30)
-        while Date() < deadline, !recorder.titles.contains(where: { $0.contains("|") }) {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        }
+        waitUntil(recorder.titles.contains { $0.contains("|") }, "the child's report", timeout: 30)
 
         let colors = try XCTUnwrap(TerminalIdentity.environment["COLORTERM"])
         let program = try XCTUnwrap(TerminalIdentity.environment["TERM_PROGRAM"])

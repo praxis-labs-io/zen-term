@@ -1,8 +1,8 @@
 import AppKit
-import TerminalKit
 import XCTest
 import ZenTermTestSupport
 
+@testable import TerminalKit
 @testable import ZenTerm
 
 final class QuitTeardownTests: WindowTestCase {
@@ -60,6 +60,10 @@ final class QuitTeardownTests: WindowTestCase {
         XCTAssertFalse(spawned.isEmpty, "no surface was created")
         XCTAssertFalse(spawned.contains { $0.terminated }, "surfaces died before the quit")
 
+        let clock = ManualClock()
+        let original = ShellSessionReaper.shared.expireDrain
+        ShellSessionReaper.shared.expireDrain = { _ = clock.schedule(after: $0, $1) }
+        defer { ShellSessionReaper.shared.expireDrain = original }
         var completions = 0
         let done = expectation(description: "quit teardown completed")
         delegate.quitTeardownForTesting {
@@ -70,11 +74,8 @@ final class QuitTeardownTests: WindowTestCase {
 
         XCTAssertTrue(spawned.allSatisfy { $0.terminated }, "quit left surfaces running")
 
-        let settled = expectation(description: "past the drain cap")
-        DispatchQueue.main.asyncAfter(deadline: .now() + ShellSessionReaper.quitSweepBudget + 0.3) {
-            settled.fulfill()
-        }
-        wait(for: [settled], timeout: 10)
+        clock.advance(by: ShellSessionReaper.quitSweepBudget)
+        drainMainQueue()
         XCTAssertEqual(completions, 1, "quit must complete exactly once")
     }
 

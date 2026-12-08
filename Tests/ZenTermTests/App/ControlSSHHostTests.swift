@@ -580,8 +580,7 @@ final class ControlSSHHostTests: WindowTestCase {
             line = String(decoding: bytes, as: UTF8.self)
         }
         let connection = try XCTUnwrap(c.connectionForTesting(of: host))
-        let deadline = Date().addingTimeInterval(5)
-        while connection.question == nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        waitUntil(connection.question != nil, "the login question", timeout: 5)
         XCTAssertEqual(
             connection.question, SSHLoginQuestion(prompt: .secret(headline: "Enter your password"), isRetry: false))
         connection.answer(AskpassAnswer(secret))

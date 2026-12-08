@@ -1,9 +1,11 @@
 import XCTest
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
 final class WorktreeRemovalTrackerTests: XCTestCase {
-    private let tracker = WorktreeRemovalTracker()
+    private let clock = ManualClock()
+    private lazy var tracker = WorktreeRemovalTracker(clock: clock)
     private let path = URL(fileURLWithPath: "/tmp/zenterm-worktrees/app-abc/feature-x")
 
     func test_aPathIsNotRemovingUntilItBegins() {
@@ -97,21 +99,25 @@ final class WorktreeRemovalTrackerTests: XCTestCase {
 
     func test_whenIdleGivesUpAfterItsBudget() {
         tracker.begin(path)
-        let ran = expectation(description: "the wait gives up")
-        tracker.whenIdle(within: 0.05) { ran.fulfill() }
-        wait(for: [ran], timeout: 5)
+        var ran = false
+        tracker.whenIdle(within: 5) { ran = true }
+
+        clock.advance(by: 4)
+        XCTAssertFalse(ran, "the budget has not passed")
+        clock.advance(by: 1)
+
+        XCTAssertTrue(ran)
     }
 
     func test_whenIdleRunsOnceWhenBothTheFinishAndTheBudgetLand() {
         tracker.begin(path)
         var runs = 0
-        tracker.whenIdle(within: 0.05) { runs += 1 }
+        tracker.whenIdle(within: 5) { runs += 1 }
         tracker.finish(path)
         XCTAssertEqual(runs, 1)
 
-        let settled = expectation(description: "the budget passes")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { settled.fulfill() }
-        wait(for: [settled], timeout: 5)
+        clock.advance(by: 5)
+
         XCTAssertEqual(runs, 1)
     }
 }

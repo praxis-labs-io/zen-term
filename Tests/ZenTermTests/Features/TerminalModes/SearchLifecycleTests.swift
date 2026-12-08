@@ -607,9 +607,7 @@ final class SearchLifecycleTests: WindowTestCase {
         controller.handle(.toggleSearch)
         controller.search.typeForTesting("ls")
 
-        let sent = expectation(description: "the debounce fires on its own")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { sent.fulfill() }
-        wait(for: [sent], timeout: 2)
+        clock.advance(by: SearchController.debounceDelay)
         XCTAssertEqual(surface.searches, ["ls"], "precondition: the timer sent it")
 
         controller.search.report(total: 3, from: surface)

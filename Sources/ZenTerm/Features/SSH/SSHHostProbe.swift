@@ -307,7 +307,9 @@ final class SSHHostProbe {
     // Blocking: reads only the server's greeting, which sshd sends before any authentication.
     nonisolated static func answersSSH(
         _ hostname: String, port: UInt16, connectTimeout: Int = connectTimeout,
-        bannerTimeout: TimeInterval = bannerTimeout
+        bannerTimeout: TimeInterval = bannerTimeout,
+        // swiftlint:disable:next dispatch_semaphore - the wait a test replaces to read each step's budget
+        await wait: (DispatchSemaphore, TimeInterval) -> Void = { _ = $0.wait(timeout: .now() + $1) }
     ) -> Answer {
         guard let port = NWEndpoint.Port(rawValue: port) else { return .connectFailed }
         let tcp = NWProtocolTCP.Options()
@@ -361,10 +363,10 @@ final class SSHHostProbe {
             }
         }
         connection.start(queue: DispatchQueue(label: "ZenTerm.SSHHostProbe.connection"))
-        _ = connected.wait(timeout: .now() + .seconds(connectTimeout))
+        wait(connected, TimeInterval(connectTimeout))
         guard progress.isReady else { return .connectFailed }
         read(after: Data())
-        _ = answered.wait(timeout: .now() + bannerTimeout)
+        wait(answered, bannerTimeout)
         return progress.isSSH ? .reachable : .bannerMissing
     }
 

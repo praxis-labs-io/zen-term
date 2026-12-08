@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -31,12 +32,8 @@ final class GhosttyBusyTrackingTests: XCTestCase {
             }
         }
 
-        let deadline = Date().addingTimeInterval(5)
-        while Date() < deadline, !tracked.isBusy {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        }
+        waitUntil(tracked.isBusy, "a program with no prompt marks to read busy, or this proves nothing", timeout: 5)
 
-        XCTAssertTrue(tracked.isBusy, "a program with no prompt marks reads busy, or this test proves nothing")
         XCTAssertFalse(untracked.isBusy, "a session that never emits prompt marks must not read busy")
     }
 }

@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -25,7 +26,7 @@ final class GhosttyLaidOutSizeTests: XCTestCase {
     private func started(_ surface: GhosttySurface) throws {
         surface.start(TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", "exec sleep 100"]))
         try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed")
-        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        drainMainQueue()
     }
 
     func test_aViewLaidOutAtTheBirthSize_reportsItsGrid() throws {

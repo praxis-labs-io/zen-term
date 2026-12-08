@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -129,22 +130,16 @@ final class ColorSchemeReportTests: XCTestCase {
         }
         try XCTSkipIf(surface.surfacePtr == nil, "ghostty_surface_new failed")
 
-        let deadline = Date().addingTimeInterval(30)
-        while Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-            let data = outputs.map { FileManager.default.contents(atPath: $0) ?? Data() }
-            guard data.allSatisfy({ $0.count >= 9 }) else { continue }
-            if alsoQueryGrid, data[data.count - 1].last != UInt8(ascii: "t") { continue }
-            if alsoQueryGrid, !FileManager.default.fileExists(atPath: gridSettled) { continue }
-            if repaintTo != nil, String(decoding: data[data.count - 1], as: UTF8.self) != Self.lightReply,
-                Date() < deadline.addingTimeInterval(-1)
+        var data: [Data] = []
+        waitUntil(
             {
-                continue
-            }
-            return data.map { String(decoding: $0, as: UTF8.self) }
-        }
-        XCTFail("no color-scheme reply within 30s")
-        return []
+                data = outputs.map { FileManager.default.contents(atPath: $0) ?? Data() }
+                guard data.allSatisfy({ $0.count >= 9 }) else { return false }
+                if alsoQueryGrid, data[data.count - 1].last != UInt8(ascii: "t") { return false }
+                if alsoQueryGrid, !FileManager.default.fileExists(atPath: gridSettled) { return false }
+                return repaintTo == nil || String(decoding: data[data.count - 1], as: UTF8.self) == Self.lightReply
+            }(), "the color-scheme replies", timeout: 30)
+        return data.map { String(decoding: $0, as: UTF8.self) }
     }
 
     private static func theme(background: TerminalColor) -> TerminalTheme {

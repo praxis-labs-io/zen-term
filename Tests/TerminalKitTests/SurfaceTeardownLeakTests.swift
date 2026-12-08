@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -14,10 +15,6 @@ final class SurfaceTeardownLeakTests: XCTestCase {
         try XCTSkipIf(
             surfaces.contains { $0.surfacePtr == nil },
             "\(what) did not start: no window server, which a locked or sleeping screen does")
-    }
-
-    private func pump(_ seconds: TimeInterval) {
-        RunLoop.current.run(until: Date().addingTimeInterval(seconds))
     }
 
     private func pids(matching marker: String) -> [pid_t] {
@@ -40,22 +37,17 @@ final class SurfaceTeardownLeakTests: XCTestCase {
 
     private static let markerTimeout: TimeInterval = 15
 
-    private static let pollFloor: TimeInterval = 0.05
-    private static let pollCeiling: TimeInterval = 0.25
-
     private static let drainTimeout: TimeInterval = 15
 
     private func waitForPids(
         matching marker: String, timeout: TimeInterval = markerTimeout
     ) -> [pid_t] {
-        let deadline = Date().addingTimeInterval(timeout)
-        var interval = Self.pollFloor
-        var found = pids(matching: marker)
-        while found.isEmpty, Date() < deadline {
-            pump(interval)
-            interval = min(interval * 1.5, Self.pollCeiling)
-            found = pids(matching: marker)
-        }
+        var found: [pid_t] = []
+        waitUntil(
+            {
+                found = pids(matching: marker)
+                return !found.isEmpty
+            }(), "\(marker) to spawn", timeout: timeout)
         return found
     }
 
