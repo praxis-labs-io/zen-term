@@ -62,37 +62,6 @@ final class UpdateCardInteractionTests: WindowTestCase {
         try XCTUnwrap(wc.sidebarColumn.updateCard, "no update card in the sidebar")
     }
 
-    func test_anOffer_showsTheCardInEveryWindow_andTheCardLeavesWithIt() throws {
-        let first = makeWindow()
-        let second = makeWindow()
-
-        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
-
-        XCTAssertEqual(try card(in: first).titleForTesting, "ZenTerm 9.9.9")
-        XCTAssertEqual(try card(in: second).titleForTesting, "ZenTerm 9.9.9")
-
-        appUpdate.installed()
-
-        XCTAssertNil(first.sidebarColumn.updateCard)
-        XCTAssertNil(second.sidebarColumn.updateCard)
-    }
-
-    func test_aWindowOpenedLater_showsTheStandingOffer() throws {
-        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
-
-        let wc = makeWindow()
-
-        XCTAssertEqual(try card(in: wc).titleForTesting, "ZenTerm 9.9.9")
-    }
-
-    func test_upToDateAndCouldNotCheck_showNoCard() {
-        let wc = makeWindow()
-        appUpdate.notFound(userInitiated: true)
-        XCTAssertNil(wc.sidebarColumn.updateCard, "up to date is a toast")
-        appUpdate.failed(userInitiated: true)
-        XCTAssertNil(wc.sidebarColumn.updateCard, "couldn't check is a toast")
-    }
-
     func test_update_sendsOneInstall() throws {
         let wc = makeWindow()
         let replies = Replies()

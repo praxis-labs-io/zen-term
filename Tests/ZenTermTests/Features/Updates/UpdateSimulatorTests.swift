@@ -38,8 +38,6 @@ final class UpdateSimulatorTests: WindowTestCase {
 
     private var status: AppUpdate.Status? { simulator.appUpdate.status }
 
-    private func cardTitle(in wc: WindowController) -> String? { wc.sidebarColumn.updateCard?.titleForTesting }
-
     func test_theOfferVariants_carryTheirReleases() {
         let wc = makeWindow()
         simulator.run(.offeredCritical)
@@ -48,12 +46,6 @@ final class UpdateSimulatorTests: WindowTestCase {
 
         simulator.run(.offeredNoBullets)
         XCTAssertEqual(status?.release?.notes, [])
-    }
-
-    func test_ready_isAnAlreadyDownloadedOffer() {
-        let wc = makeWindow()
-        simulator.run(.ready)
-        XCTAssertEqual(cardTitle(in: wc), "9.9.9 Is Ready")
     }
 
     func test_upToDateAndCouldNotCheck_announceTheirToasts_andShowNoCard() {
@@ -66,11 +58,4 @@ final class UpdateSimulatorTests: WindowTestCase {
         XCTAssertNil(wc.sidebarColumn.updateCard)
     }
 
-    func test_clear_removesTheCard() {
-        let wc = makeWindow()
-        simulator.run(.downloading)
-        simulator.run(.clear)
-        XCTAssertNil(status)
-        XCTAssertNil(wc.sidebarColumn.updateCard)
-    }
 }

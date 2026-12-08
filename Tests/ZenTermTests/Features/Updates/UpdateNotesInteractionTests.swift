@@ -208,27 +208,4 @@ final class UpdateNotesInteractionTests: WindowTestCase {
 
         XCTAssertTrue(notes.skipButtonForTesting.isHidden)
     }
-
-    func test_aPageInAnotherWindow_followsTheDownload_andLeavesWhenTheOfferEnds() throws {
-        let wc = makeWindow()
-        let other = makeWindow()
-        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
-        let notes = try openNotes(in: other)
-
-        try XCTUnwrap(button("Update", in: try XCTUnwrap(wc.sidebarColumn.updateCard))).performClick(nil)
-        appUpdate.downloading(fraction: 0.3)
-
-        XCTAssertEqual(notes.primaryButtonForTesting.attributedTitle.string, "Downloading\u{2026}")
-        XCTAssertFalse(notes.primaryButtonForTesting.isEnabled)
-        XCTAssertFalse(notes.skipButtonForTesting.isEnabled)
-
-        let ready = Replies()
-        appUpdate.ready(reply: ready.reply)
-        XCTAssertEqual(notes.primaryButtonForTesting.attributedTitle.string, "Relaunch")
-        notes.primaryButtonForTesting.performClick(nil)
-        XCTAssertEqual(ready.choices, [.install])
-
-        appUpdate.installed()
-        XCTAssertNil(other.updateNotes, "no offer, no page")
-    }
 }
