@@ -10,7 +10,8 @@ public enum ServerError: Error, Equatable, Sendable {
     case disconnected
     /// The connection was closed by its owner.
     case closed
-    /// The server gave no reply to `method` within `seconds`. A reply that comes later is dropped.
+    /// The server gave no reply to `method` within `seconds`, so whether it took effect is unknown. A reply that comes
+    /// later is dropped.
     case timedOut(method: String, seconds: TimeInterval)
     /// The request is over the protocol's 16 MiB frame limit.
     case oversized(bytes: Int)

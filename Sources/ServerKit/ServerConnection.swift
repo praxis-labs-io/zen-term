@@ -579,6 +579,7 @@ public final class ServerConnection: @unchecked Sendable {
                 if watchedLink === link { watchedLink = nil }
             }
             Log.warning("terminal watch did not start: \(error)", category: .server)
+            if case ServerError.timedOut = error { await self.watch(on: link) }
         }
     }
 
@@ -617,7 +618,7 @@ public final class ServerConnection: @unchecked Sendable {
 
     private func receive(_ frame: ServerFrame, on link: ServerLink) {
         guard frame.channel != 0 else {
-            if frame.kind == ServerFrame.Kind.data.rawValue { reply(frame.payload) }
+            if frame.kind == ServerFrame.Kind.data.rawValue { reply(frame.payload, on: link) }
             return
         }
         let isClose = frame.kind == ServerFrame.Kind.close.rawValue
@@ -634,11 +635,13 @@ public final class ServerConnection: @unchecked Sendable {
         if let watch { deliver(frame, to: watch, on: link) }
     }
 
-    private func reply(_ payload: Data) {
+    private func reply(_ payload: Data, on link: ServerLink) {
         guard let message = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],
-            let id = (message["id"] as? NSNumber)?.intValue,
-            let call = lock.withLock({ pending.removeValue(forKey: id) })
+            let id = (message["id"] as? NSNumber)?.intValue
         else { return }
+        guard let call = lock.withLock({ pending.removeValue(forKey: id) }) else {
+            return closeLateChannel(message, on: link)
+        }
         if let error = message["error"] as? [String: Any] {
             call.continuation.resume(throwing: Self.refusal(error))
             return
@@ -652,6 +655,14 @@ public final class ServerConnection: @unchecked Sendable {
         }
         call.onResult?(result)
         call.continuation.resume(returning: result)
+    }
+
+    // A call that timed out before its channel opened leaves the server streaming to a channel nothing reads.
+    private func closeLateChannel(_ message: [String: Any], on link: ServerLink) {
+        guard let result = message["result"] as? [String: Any],
+            let channel = (result["channel"] as? NSNumber)?.uint32Value
+        else { return }
+        link.send(ServerFrame(channel: channel, kind: .close))
     }
 
     private func linkEnded(_ link: ServerLink) {
@@ -727,7 +738,7 @@ public final class ServerConnection: @unchecked Sendable {
             guard lock.withLock({ self.link === link }) else { return }
             do {
                 try await openChannel(for: attachment, history: 0, announce: true, on: link)
-            } catch ServerError.refused("unavailable", _, _) {
+            } catch ServerError.refused("unavailable", _, _), ServerError.timedOut {
                 Task { [weak self] in await self?.awaitRestart(attachment) }
             } catch ServerError.refused(let kind, _, _) {
                 await endRefused(attachment, kind)

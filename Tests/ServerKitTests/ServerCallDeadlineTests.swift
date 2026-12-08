@@ -5,7 +5,8 @@ import os
 
 @testable import ServerKit
 
-// An `hc` stand-in whose core answers hello, then sends only the frames the test writes to its FIFO.
+// An `hc` stand-in whose core answers hello, records what it is sent, and sends only the frames the test writes to its
+// FIFO.
 struct ServerCallDeadlineTests {
     private struct Armed {
         let seconds: TimeInterval
@@ -16,6 +17,7 @@ struct ServerCallDeadlineTests {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("zs-silent-\(UUID().uuidString)")
         var endpoint: ServerEndpoint { ServerEndpoint(executable: folder.appendingPathComponent("hc")) }
         var replies: URL { folder.appendingPathComponent("replies") }
+        var received: URL { folder.appendingPathComponent("received") }
 
         init() throws {
             let status = #"{"version":"1.0.0","pid":1,"uptime_ms":5,"live":0,"holders":[]}"#
@@ -25,7 +27,7 @@ struct ServerCallDeadlineTests {
                 case "$*" in
                 --version) echo "hc 1.0.0" ;;
                 "server status --json") echo '\(status)' ;;
-                connect*) read hello; echo '\(hello)'; exec cat '\(replies.path)' ;;
+                connect*) read hello; echo '\(hello)'; cat <&0 > '\(received.path)' & exec cat '\(replies.path)' ;;
                 esac
                 """
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -43,7 +45,7 @@ struct ServerCallDeadlineTests {
         }
     }
 
-    @Test func aCallTheCoreNeverAnswers_failsAtItsDeadline_andItsLateReplyIsDropped() async throws {
+    @Test func aCoreSilentAfterHello_timesEachCallOut_closesALateChannel_andResubscribes() async throws {
         let core = try Core()
         let armed = OSAllocatedUnfairLock<[Armed]>(initialState: [])
         let bundled = RunningExecutable(
@@ -68,10 +70,19 @@ struct ServerCallDeadlineTests {
 
         let answered = Task { try await connection.terminals() }
         await waitUntil("the second listing to arm its deadline") { armed.withLock { $0.count == 2 } }
-        try replies.write(contentsOf: Core.reply(1, #""error":{"code":-32000,"message":"late"}"#))
+        try replies.write(contentsOf: Core.reply(1, #""result":{"channel":5}"#))
         try replies.write(contentsOf: Core.reply(2, #""result":{"terminals":[]}"#))
 
         #expect(try await answered.value.isEmpty)
+        let close = ServerFrame(channel: 5, kind: .close).encoded
+        await waitUntil("the late reply's channel to close") {
+            (try? Data(contentsOf: core.received))?.range(of: close) != nil
+        }
+
+        connection.watchTerminals(.init())
+        await waitUntil("the watch to arm its subscribe's deadline") { armed.withLock { $0.count == 3 } }
+        armed.withLock { $0[2] }.fire()
+        await waitUntil("a timed-out subscribe to subscribe again") { armed.withLock { $0.count == 4 } }
     }
 
     @Test func eachCallsDeadline_coversWhatTheServerMaySpendOnIt() {
@@ -81,6 +92,7 @@ struct ServerCallDeadlineTests {
         #expect(ServerCallDeadline.seconds(for: "terminal.kill", ["terminal": "t1"]) == onThisServer)
         #expect(ServerCallDeadline.seconds(for: "doc.get", ["name": "layout"]) == onThisServer)
         #expect(ServerCallDeadline.seconds(for: "doc.set", ["name": "layout", "on": "box"]) == onAMachine)
+        #expect(ServerCallDeadline.seconds(for: "terminal.kill", ["terminal": "box/t1"]) == onAMachine)
         #expect(ServerCallDeadline.seconds(for: "machine.exec", ["argv": ["true"], "timeout": 120.0]) == 200)
     }
 }
