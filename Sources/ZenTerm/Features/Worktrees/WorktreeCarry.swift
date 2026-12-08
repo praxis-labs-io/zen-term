@@ -97,10 +97,12 @@ nonisolated enum WorktreeCarry {
         return CarryReport(carried: carried, skipped: skipped)
     }
 
-    /// The entries still in `worktree`, a folder's name ending in `/`.
+    // A check that could not run lists every entry: the removal confirm may overstate what it deletes, never hide it.
     static func carried(_ entries: [String], in worktree: URL, on machine: Machine) -> [String] {
         let present = entries.compactMap { entry in containedPath(entry, under: worktree).map { (entry, $0) } }
-        guard case .success(let facts) = CarryScript.facts(of: present.map(\.1), on: machine) else { return [] }
+        guard case .success(let facts) = CarryScript.facts(of: present.map(\.1), on: machine) else {
+            return present.map(\.0)
+        }
         return zip(present, facts).compactMap { entry, facts in
             switch facts.kind {
             case .directory: return entry.0 + "/"
@@ -200,19 +202,20 @@ nonisolated enum WorktreeCarry {
                 guard pairs.allSatisfy(check.reads) else { return (.leavesTheWorkspace, []) }
                 let fresh = pairs.filter { check.facts[$0.to]?.isEntry == false }
                 guard !fresh.isEmpty else { return (nil, []) }
-                if let failed = CarryScript.copy(fresh.map { ($0.from, $0.to) }, on: machine) {
-                    return (.copyFailed(failed.reason), [])
+                switch CarryScript.copy(fresh.map { ($0.from, $0.to) }, on: machine) {
+                case .failure(let failed): return (.copyFailed(failed.reason), [])
+                case .success(let found): return (nil, fresh.map(\.to.path).filter { !found.contains($0) })
                 }
-                return (nil, fresh.map(\.to.path))
             }
         case .untracked:
             break
         }
         guard !to.isEntry, !overlaps(pair.to.path, written) else { return (.alreadyInTheWorktree, []) }
-        if let failed = CarryScript.copy([(pair.from, pair.to)], on: machine) {
-            return (.copyFailed(failed.reason), [])
+        switch CarryScript.copy([(pair.from, pair.to)], on: machine) {
+        case .failure(let failed): return (.copyFailed(failed.reason), [])
+        case .success(let found) where found.contains(pair.to.path): return (.alreadyInTheWorktree, [])
+        case .success: return (nil, [pair.to.path])
         }
-        return (nil, [pair.to.path])
     }
 
     // The facts were read before the first copy, so an earlier entry of this carry may have written this path since.

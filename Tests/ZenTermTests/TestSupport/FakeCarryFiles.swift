@@ -14,6 +14,9 @@ nonisolated final class FakeCarryFiles: Sendable {
         var entries: [String: CarryScript.Facts] = [:]
         var copies: [[Copy]] = []
         var copyFailure: String?
+        var copyRunFailure: Error?
+        var factsFail = false
+        var appearing: Set<String> = []
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
@@ -43,6 +46,18 @@ nonisolated final class FakeCarryFiles: Sendable {
         state.withLock { $0.copyFailure = stderr }
     }
 
+    func failCopyRuns(_ error: Error) {
+        state.withLock { $0.copyRunFailure = error }
+    }
+
+    func failFacts() {
+        state.withLock { $0.factsFail = true }
+    }
+
+    func appearsAfterTheCheck(_ url: URL) {
+        state.withLock { _ = $0.appearing.insert(url.standardizedFileURL.path) }
+    }
+
     private func add(_ url: URL, _ kind: CarryScript.Facts.Kind, resolved: URL?) {
         let path = url.standardizedFileURL.path
         state.withLock {
@@ -50,8 +65,9 @@ nonisolated final class FakeCarryFiles: Sendable {
         }
     }
 
-    private func facts(of paths: [String]) -> Subprocess.Output {
-        let entries = state.withLock { $0.entries }
+    private func facts(of paths: [String]) -> Result<Subprocess.Output, Error> {
+        let (entries, fails) = state.withLock { ($0.entries, $0.factsFail) }
+        guard !fails else { return .success(Subprocess.Output(status: 1, stdout: "", stderr: "")) }
         let fields = paths.flatMap { path -> [String] in
             if let known = entries[path] { return [code(known.kind), known.resolved] }
             var ancestor = (path as NSString).deletingLastPathComponent
@@ -60,16 +76,18 @@ nonisolated final class FakeCarryFiles: Sendable {
             }
             return ["-", entries[ancestor]?.resolved ?? "/"]
         }
-        return Subprocess.Output(status: 0, stdout: fields.map { $0 + "\0" }.joined(), stderr: "")
+        return .success(Subprocess.Output(status: 0, stdout: fields.map { $0 + "\0" }.joined(), stderr: ""))
     }
 
-    private func copy(_ args: [String]) -> Subprocess.Output {
+    private func copy(_ args: [String]) -> Result<Subprocess.Output, Error> {
         let pairs = stride(from: 0, to: args.count - 1, by: 2).map { Copy(from: args[$0], to: args[$0 + 1]) }
-        let failure = state.withLock { state -> String? in
+        let (failure, runFailure, appearing) = state.withLock { state in
             state.copies.append(pairs)
-            return state.copyFailure
+            return (state.copyFailure, state.copyRunFailure, state.appearing)
         }
-        return Subprocess.Output(status: failure == nil ? 0 : 1, stdout: "", stderr: failure ?? "")
+        if let runFailure { return .failure(runFailure) }
+        let found = pairs.map(\.to).filter(appearing.contains).map { $0 + "\0" }.joined()
+        return .success(Subprocess.Output(status: failure == nil ? 0 : 1, stdout: found, stderr: failure ?? ""))
     }
 
     private func code(_ kind: CarryScript.Facts.Kind) -> String {

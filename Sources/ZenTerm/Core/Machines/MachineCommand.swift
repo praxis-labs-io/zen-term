@@ -36,6 +36,8 @@ nonisolated enum MachineCommand {
     private static let state = OSAllocatedUnfairLock(initialState: State())
     private static let homeTimeout: TimeInterval = 30
     private static let fileCheckTimeout: TimeInterval = 30
+    // Past the server's own deadline at the default `machine_timeout` (30 s to dial, 30 s plus the exec's to answer).
+    private static let wedgedServerGuard: TimeInterval = 300
 
     #if DEBUG
         static var runOverrideForTesting: Runner? {
@@ -118,7 +120,7 @@ nonisolated enum MachineCommand {
         }
     }
 
-    // No deadline of its own: the server's is `machine_timeout` plus the exec's, and a lost connection fails the call.
+    // The server's answer is the deadline: it ends the program at the exec's timeout, and a lost connection fails the call.
     private static func wait(for invocation: Invocation, through transport: @escaping RemoteTransport)
         -> Result<Subprocess.Output, Error>
     {
@@ -135,7 +137,9 @@ nonisolated enum MachineCommand {
             answer.withLock { $0 = result }
             answered.signal()
         }
-        answered.wait()
+        guard answered.wait(timeout: .now() + invocation.timeout + wedgedServerGuard) == .success else {
+            return .failure(Subprocess.TimedOut())
+        }
         return answer.withLock { $0 } ?? .failure(NoServer(machine: invocation.machine.name))
     }
 }

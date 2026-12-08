@@ -19,7 +19,7 @@ nonisolated final class FakeRunner: Sendable {
         var repos: [String: String] = [:]
         var holds: [[String]: Hold] = [:]
         var folderReplies: [FolderReply: Result<Subprocess.Output, Error>] = [:]
-        var scripts: [String: @Sendable ([String]) -> Subprocess.Output] = [:]
+        var scripts: [String: @Sendable ([String]) -> Result<Subprocess.Output, Error>] = [:]
     }
 
     private struct FolderReply: Hashable {
@@ -85,7 +85,7 @@ nonisolated final class FakeRunner: Sendable {
     }
 
     // Answers `sh -c <script> sh <args>` from the args, for a script whose answer depends on every path it is given.
-    func answerScript(_ script: String, _ answer: @escaping @Sendable ([String]) -> Subprocess.Output) {
+    func answerScript(_ script: String, _ answer: @escaping @Sendable ([String]) -> Result<Subprocess.Output, Error>) {
         state.withLock { $0.scripts[script] = answer }
     }
 
@@ -98,7 +98,7 @@ nonisolated final class FakeRunner: Sendable {
             state.ran.append(Ran(machine: invocation.machine, argv: invocation.argv, folder: invocation.folder))
             let asked = FolderReply(argv: invocation.argv, folder: invocation.folder?.standardizedFileURL.path ?? "")
             if let script = Self.script(invocation.argv, in: state.scripts) {
-                return (.success(script), nil)
+                return (script, nil)
             }
             let answer =
                 state.folderReplies[asked] ?? state.replies[invocation.argv] ?? Self.git(invocation, repos: state.repos)
@@ -109,9 +109,9 @@ nonisolated final class FakeRunner: Sendable {
         return answer
     }
 
-    private static func script(_ argv: [String], in scripts: [String: @Sendable ([String]) -> Subprocess.Output])
-        -> Subprocess.Output?
-    {
+    private static func script(
+        _ argv: [String], in scripts: [String: @Sendable ([String]) -> Result<Subprocess.Output, Error>]
+    ) -> Result<Subprocess.Output, Error>? {
         guard argv.count >= 4, argv[0] == "sh", argv[1] == "-c", let answer = scripts[argv[2]] else { return nil }
         return answer(Array(argv.dropFirst(4)))
     }

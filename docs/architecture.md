@@ -1161,10 +1161,13 @@ The workspace `carry` key names ignored files to copy into a new worktree.
 - **Refusals:** tracked files (a tracked folder copies only its ignored contents), unreadable
   repos, entries that resolve outside the workspace or land through a link outside the
   worktree (checked on `realpath`), and destinations that exist, also when an earlier entry
-  of the same carry wrote them. Parents are created first; a failed copy removes everything
-  that run wrote, and its reason is `cp`'s cause.
+  of the same carry wrote them, or that appear between the check and the copy. Parents are
+  created first; a failed copy removes everything that run wrote, and its reason is `cp`'s
+  cause. A copy run that times out or loses its server is undone with `rm -rf` on its
+  destinations.
 - **The removal confirm lists what is still carried** with `WorktreeCarry.carried`, the same
-  facts run.
+  facts run. When that run fails it lists every entry, so the confirm may overstate what it
+  deletes and never hides it.
 
 ### Removing
 
@@ -1200,9 +1203,10 @@ The workspace `carry` key names ignored files to copy into a new worktree.
 
 `MachineCommand` runs one program in a folder on a `Machine`, and every git and worktree call
 goes through it. For this Mac it runs `Subprocess`; for another machine it sends the server's
-`machine.exec` with `on` and blocks its caller's thread on the answer. It sets no deadline of its
-own: the server ends the program at its timeout and the call at `machine_timeout` past it, and a
-lost connection fails the call, so a rollback never runs beside a program still running. Two transports, because an exec through the server costs far more than git itself,
+`machine.exec` with `on` and blocks its caller's thread on the answer. The server's answer is the
+deadline: it ends the program at its timeout and the call at `machine_timeout` past it, and a lost
+connection fails the call, so a rollback never runs beside a program still running. The client's
+own guard is 300 s past the program's timeout, for a server that never answers. Two transports, because an exec through the server costs far more than git itself,
 and the server refuses a 17th concurrent exec. `MachineCommand.fileExists` is a `stat` on this Mac
 and `test -e` elsewhere, and answers nil when the check could not run, which no caller reads as
 missing. A remote machine's home comes from a command run there with no folder, cached until the

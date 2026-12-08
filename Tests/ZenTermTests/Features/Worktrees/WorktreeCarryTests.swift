@@ -352,6 +352,30 @@ final class WorktreeCarryTests: XCTestCase {
             report.skipped, [CarryReport.Skipped(name: "node_modules", reason: .copyFailed("Permission denied"))])
     }
 
+    func test_copy_reportsAnEntryThatAppearedBetweenTheCheckAndTheCopy() {
+        files.file(source(".env"))
+        files.appearsAfterTheCheck(target(".env"))
+        untracked(".env")
+
+        let report = WorktreeCarry.copy([".env"], from: repo, into: worktree, on: .thisMac)
+
+        XCTAssertEqual(report.carried, [])
+        XCTAssertEqual(report.skipped, [CarryReport.Skipped(name: ".env", reason: .alreadyInTheWorktree)])
+    }
+
+    func test_copy_takesBackAnEntryWhoseRunTimedOut() {
+        files.directory(source("node_modules"))
+        files.failCopyRuns(Subprocess.TimedOut())
+        untracked("node_modules")
+
+        let report = WorktreeCarry.copy(["node_modules"], from: repo, into: worktree, on: .thisMac)
+
+        XCTAssertEqual(
+            report.skipped,
+            [CarryReport.Skipped(name: "node_modules", reason: .copyFailed("it ran past 10 minutes"))])
+        XCTAssertEqual(runner.ran.last?.argv, ["rm", "-rf", "--", target("node_modules").path])
+    }
+
     func test_carried_namesWhatIsStillInTheWorktree_aFolderWithItsSlash() {
         files.file(target(".env"))
         files.directory(target("node_modules"))
@@ -361,6 +385,14 @@ final class WorktreeCarryTests: XCTestCase {
             WorktreeCarry.carried(
                 [".env", "node_modules", "gone", "dangling", "../outside"], in: worktree, on: .thisMac),
             [".env", "node_modules/"])
+    }
+
+    func test_carried_listsEveryEntryWhenTheCheckCannotRun() {
+        files.failFacts()
+
+        XCTAssertEqual(
+            WorktreeCarry.carried([".env", "node_modules", "../outside"], in: worktree, on: .thisMac),
+            [".env", "node_modules"], "the confirm may overstate what it deletes, never hide it")
     }
 
     func test_carried_asksTheWorktreesMachine() {

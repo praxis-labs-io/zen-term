@@ -24,9 +24,10 @@ nonisolated enum CarryScript {
         var errorDescription: String? { reason }
     }
 
-    static let factsTimeout: TimeInterval = 30
     // `machine.exec`'s ceiling: a cloned `node_modules` takes seconds, a copied one on Linux can take minutes.
-    static let copyTimeout: TimeInterval = 600
+    static let longestRun: TimeInterval = 600
+    // Each path costs a `realpath` subshell, and a tracked folder adds two paths per ignored file.
+    private static let factsTimeoutPerPath: TimeInterval = 0.05
 
     static let factsScript = """
         for p do
@@ -38,13 +39,13 @@ nonisolated enum CarryScript {
         done
         """
 
-    // Pairs of source and destination; a destination already there is left alone, and a failure takes back the rest.
+    // Pairs of source and destination; a destination already there is left alone and printed, and a failure takes back the rest.
     static let copyScript = """
         clone=; [ "$(uname)" = Darwin ] && clone=-c
         left=$(($# / 2))
         while [ "$left" -gt 0 ]; do
           from=$1 to=$2; shift 2; left=$((left - 1))
-          if [ -e "$to" ] || [ -L "$to" ]; then continue; fi
+          if [ -e "$to" ] || [ -L "$to" ]; then printf '%s\\0' "$to"; continue; fi
           set -- "$@" "$to"
           if ! mkdir -p -- "$(dirname -- "$to")" || ! cp $clone -pR -- "$from" "$to"; then
             shift $((left * 2))
@@ -57,7 +58,8 @@ nonisolated enum CarryScript {
     static func facts(of paths: [URL], on machine: Machine) -> Result<[Facts], Failed> {
         guard !paths.isEmpty else { return .success([]) }
         let argv = ["sh", "-c", factsScript, "sh"] + paths.map(\.path)
-        switch MachineCommand.run(argv, in: nil, on: machine, timeout: factsTimeout) {
+        let timeout = min(longestRun, 30 + Double(paths.count) * factsTimeoutPerPath)
+        switch MachineCommand.run(argv, in: nil, on: machine, timeout: timeout) {
         case .failure(let error):
             return .failure(Failed(reason: error.localizedDescription))
         case .success(let output):
@@ -68,14 +70,20 @@ nonisolated enum CarryScript {
         }
     }
 
-    static func copy(_ pairs: [(from: URL, to: URL)], on machine: Machine) -> Failed? {
+    // Answers the destinations it found already there; a run ended from outside skips the script's own undo, so undo here.
+    static func copy(_ pairs: [(from: URL, to: URL)], on machine: Machine) -> Result<Set<String>, Failed> {
         let argv = ["sh", "-c", copyScript, "sh"] + pairs.flatMap { [$0.from.path, $0.to.path] }
-        switch MachineCommand.run(argv, in: nil, on: machine, timeout: copyTimeout) {
+        switch MachineCommand.run(argv, in: nil, on: machine, timeout: longestRun) {
         case .failure(let error):
-            return Failed(reason: error.localizedDescription)
+            _ = MachineCommand.run(
+                ["rm", "-rf", "--"] + pairs.map(\.to.path), in: nil, on: machine, timeout: longestRun)
+            let reason =
+                error is Subprocess.TimedOut
+                ? "it ran past \(Int(longestRun / 60)) minutes" : error.localizedDescription
+            return .failure(Failed(reason: reason))
         case .success(let output):
-            guard output.status != 0 else { return nil }
-            return Failed(reason: reason(from: output.stderr))
+            guard output.status == 0 else { return .failure(Failed(reason: reason(from: output.stderr))) }
+            return .success(Set(output.stdout.split(separator: "\0").map(String.init)))
         }
     }
 
