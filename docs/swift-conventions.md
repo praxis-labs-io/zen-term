@@ -344,10 +344,17 @@ The rules are in `CLAUDE.md`. These are the AppKit mechanics behind them.
 and focus it needs, and never relies on what an earlier test left. It must pass alone and in any
 order.
 
-**A new window test never waits on real time.** It lands motion with `landings.land()`, and drives a
-delay through `MainClock`: `WindowTestCase` hands every window its `ManualClock`, so the title poll, the
-idle hold, the sidebar's edge hold and toast countdowns move only when the test calls `clock.advance(by:)`. `HostConnectView`
-keeps its own `after:` seam.
+**No test waits on real time: never `Task.sleep`, and never a fixed delay.** A product delay goes
+through an injected `MainClock`, and the test hands it a `ManualClock`, which moves only on
+`clock.advance(by:)`. `WindowTestCase` hands every window one, so the title poll, the idle hold, the
+sidebar's edge hold and toast countdowns wait for the test. `HostConnectView` keeps its own `after:` seam,
+and motion lands with `landings.land()`. What no clock drives, such as a server or a process, is awaited on
+its event with `waitUntil` from `ZenTermTestSupport`.
+
+**Wait for an async state before asserting it.** Never read it straight after the event that causes it.
+
+**A test that runs past the limit in `bin/check-test-times` fails the gate.** The gate runs tests with
+`--no-parallel`, because a parallel Swift Testing duration includes time spent behind other tests.
 
 **Synthetic mouse events are not hit-tested in an off-screen window.** Drive the control's
 `mouseDown` / `mouseUp` with real `NSEvent`s and leave click routing to the runbook.
