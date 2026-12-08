@@ -1,14 +1,29 @@
 import Foundation
 
-/// What runs in a server terminal now, as zen-server reads it about twice a second.
+/// What runs in a server terminal now, as zen-server reads it about twice a second on the terminal's machine.
 public struct TerminalForeground: Equatable, Sendable {
-    /// The foreground process group's leader, which is also the group's id.
+    /// The foreground process group's leader on the terminal's machine, which is also the group's id.
     public let pid: Int32
+    /// The program's name as its machine's OS has it (`node`, `vim`, `sh`).
+    public let name: String
+    /// Its arguments, empty when its machine would not show them.
+    public let argv: [String]
+    /// Its working directory on its machine, empty when unknown.
+    public let cwd: String
+    /// The terminal's own shell is in front: not a job it runs, not a `-c` wrapper.
+    public let shell: Bool
     /// The program reads with canonical input and echo off, as a password prompt does.
     public let passwordInput: Bool
 
-    public init(pid: Int32, passwordInput: Bool = false) {
+    public init(
+        pid: Int32, name: String = "", argv: [String] = [], cwd: String = "", shell: Bool = false,
+        passwordInput: Bool = false
+    ) {
         self.pid = pid
+        self.name = name
+        self.argv = argv
+        self.cwd = cwd
+        self.shell = shell
         self.passwordInput = passwordInput
     }
 
@@ -16,6 +31,9 @@ public struct TerminalForeground: Equatable, Sendable {
         guard let fields = json as? [String: Any], let pid = (fields["pid"] as? NSNumber)?.int32Value, pid > 0 else {
             return nil
         }
-        self.init(pid: pid, passwordInput: (fields["password_input"] as? Bool) ?? false)
+        self.init(
+            pid: pid, name: (fields["name"] as? String) ?? "", argv: (fields["argv"] as? [String]) ?? [],
+            cwd: (fields["cwd"] as? String) ?? "", shell: (fields["shell"] as? Bool) ?? false,
+            passwordInput: (fields["password_input"] as? Bool) ?? false)
     }
 }

@@ -9,7 +9,6 @@ import ZenTermTestSupport
 final class PaneCanvasControllerTests: WindowTestCase {
     private var window: NSWindow!
     private var controller: PaneCanvasController!
-    private let jobs = ProgramJobs()
 
     override func setUp() {
         super.setUp()
@@ -25,7 +24,6 @@ final class PaneCanvasControllerTests: WindowTestCase {
     }
 
     override func tearDown() {
-        jobs.stopAll()
         controller.shutdown()
         controller = nil
         window = nil
@@ -295,12 +293,7 @@ final class PaneCanvasControllerTests: WindowTestCase {
         defer { host.shutdown() }
         let surface = try XCTUnwrap(host.surface(for: host.focusedLeafID) as? RecordingSurface)
         surface.currentDirectory = URL(fileURLWithPath: "/tmp/api", isDirectory: true)
-        let ssh = Process()
-        ssh.executableURL = URL(fileURLWithPath: "/bin/sleep")
-        ssh.arguments = ["30"]
-        try ssh.run()
-        defer { ssh.terminate() }
-        surface.foregroundProcessGroupID = ssh.processIdentifier
+        surface.foreground = .job("sleep", "30")
 
         XCTAssertEqual(host.title, "api")
     }
@@ -308,7 +301,7 @@ final class PaneCanvasControllerTests: WindowTestCase {
     func test_aTab_readsWhatThePaneReports_andLeavesAPaneRunNameToTheHeader() throws {
         let token = try XCTUnwrap(controller.focusedPaneToken)
         let surface = try XCTUnwrap(controller.surface(for: controller.focusedLeafID) as? RecordingSurface)
-        surface.foregroundProcessGroupID = try jobs.start(named: "python3")
+        surface.foreground = .job("python3", "30")
         surface.title = "python3 server.py"
         controller.updateRecord(token: token) { $0.name = "server" }
 
@@ -318,14 +311,14 @@ final class PaneCanvasControllerTests: WindowTestCase {
     func test_aShellStartedAtThePrompt_readsAsTheFolder() throws {
         let surface = try XCTUnwrap(controller.surface(for: controller.focusedLeafID) as? RecordingSurface)
         surface.currentDirectory = URL(fileURLWithPath: "/tmp/api", isDirectory: true)
-        surface.foregroundProcessGroupID = try jobs.startWithoutArguments(named: "zsh")
+        surface.foreground = .job("zsh")
 
         XCTAssertEqual(controller.title, "api")
     }
 
     func test_aShellStartedInsideThePanesShell_namesItselfInTheHeader() throws {
         let surface = try XCTUnwrap(controller.surface(for: controller.focusedLeafID) as? RecordingSurface)
-        surface.foregroundProcessGroupID = try jobs.startWithoutArguments(named: "bash")
+        surface.foreground = .job("bash")
 
         controller.refreshHeaders()
 

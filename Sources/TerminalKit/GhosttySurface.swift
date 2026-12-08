@@ -16,8 +16,9 @@ final class GhosttySurface: NSObject, TerminalSurface {
     private var tracksBusy = true
     private(set) var isTerminated = false
     private var externalIO: GhosttyExternalIO?
-    private var reportedForegroundGroup: pid_t?
-    private var reportedPasswordInput = false
+    private var reportedForeground: ForegroundProgram?
+    // libghostty passes on only this Mac's OSC 7, so a served pane on another machine takes its server's cwd.
+    private var reportsOSC7 = false
 
     private(set) var backgroundOverride: TerminalColor?
     var linkState = TerminalLinkState.connected
@@ -83,12 +84,14 @@ final class GhosttySurface: NSObject, TerminalSurface {
         return ghostty_surface_needs_confirm_quit(surfacePtr)
     }
 
-    // libghostty answers 0 when the pty cannot say.
-    var foregroundProcessGroupID: pid_t? {
-        guard let surfacePtr else { return nil }
-        if externalIO != nil { return reportedForegroundGroup }
-        let group = ghostty_surface_foreground_pid(surfacePtr)
-        return group > 0 && group <= UInt64(pid_t.max) ? pid_t(group) : nil
+    var foreground: ForegroundProgram? {
+        if externalIO != nil { return surfacePtr == nil ? nil : reportedForeground }
+        return surfacePtr.flatMap { LocalForeground.read($0, passwordInput: wantsSecureInput) }
+    }
+
+    func interrupt(_ done: @escaping (Bool) -> Void) {
+        guard let surfacePtr else { return done(false) }
+        if let externalIO { externalIO.interrupt(done) } else { done(LocalForeground.interrupt(surfacePtr)) }
     }
 
     override init() {
@@ -639,6 +642,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
             guard let cStr = action.action.pwd.pwd else { return false }
             let path = String(cString: cStr)
             let url = OSC7.fileURL(from: path) ?? URL(fileURLWithPath: path)
+            reportsOSC7 = true
             lastCwd = url
             delegate?.surface(self, cwdDidChange: url)
             return true
@@ -653,7 +657,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
                 self, didPostNotification: TerminalNotification(title: title, body: body))
             return true
         case GHOSTTY_ACTION_PROGRESS_REPORT:
-            delegate?.surface(self, progressDidChange: Self.progress(action.action.progress_report))
+            delegate?.surface(self, progressDidChange: TerminalProgress(action.action.progress_report))
             return true
         case GHOSTTY_ACTION_PROGRAM_STATUS:
             delegate?.surface(self, programStatusDidChange: Self.programStatus(action.action.program_status))
@@ -785,10 +789,14 @@ final class GhosttySurface: NSObject, TerminalSurface {
     }
 
     // The external backend has no pty to read, so its terminal reports what the exec backend reads from one.
-    func reportForeground(group: pid_t?, passwordInput: Bool) {
-        reportedForegroundGroup = group
-        guard passwordInput != reportedPasswordInput else { return }
-        reportedPasswordInput = passwordInput
+    func reportForeground(_ foreground: ForegroundProgram?) {
+        reportedForeground = foreground
+        if !reportsOSC7, let cwd = foreground?.folderChange(from: lastCwd) {
+            lastCwd = cwd
+            delegate?.surface(self, cwdDidChange: cwd)
+        }
+        let passwordInput = foreground?.passwordInput ?? false
+        guard passwordInput != wantsSecureInput else { return }
         setSecureInput(for: passwordInput ? GHOSTTY_SECURE_INPUT_ON : GHOSTTY_SECURE_INPUT_OFF)
     }
 
@@ -833,17 +841,6 @@ final class GhosttySurface: NSObject, TerminalSurface {
         guard let cString else { return nil }
         return TerminalProgramStatus.displayable(
             String(decoding: Data(bytes: cString, count: strlen(cString)), as: UTF8.self))
-    }
-
-    private static func progress(_ report: ghostty_action_progress_report_s) -> TerminalProgress? {
-        let fraction = report.progress >= 0 ? Double(report.progress) / 100.0 : nil
-        switch report.state {
-        case GHOSTTY_PROGRESS_STATE_REMOVE: return nil
-        case GHOSTTY_PROGRESS_STATE_SET: return TerminalProgress(state: .running, fraction: fraction)
-        case GHOSTTY_PROGRESS_STATE_ERROR: return TerminalProgress(state: .error, fraction: fraction)
-        case GHOSTTY_PROGRESS_STATE_PAUSE: return TerminalProgress(state: .paused, fraction: fraction)
-        default: return TerminalProgress(state: .indeterminate)
-        }
     }
 }
 

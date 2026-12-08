@@ -627,7 +627,19 @@ public final class TerminalServer {
     }
 
     private func report(_ foreground: TerminalForeground?, to surface: GhosttySurface) {
-        surface.reportForeground(group: foreground?.pid, passwordInput: foreground?.passwordInput ?? false)
+        surface.reportForeground(foreground.map(ForegroundProgram.init))
+    }
+
+    func interrupt(_ address: String, _ done: @escaping (Bool) -> Void) {
+        Task { [connection] in
+            do {
+                try await connection.interrupt(address)
+                done(true)
+            } catch {
+                Log.warning("server terminal \(address) not interrupted: \(error)", category: .surface)
+                done(false)
+            }
+        }
     }
 
     private static func pane(_ labels: [String: String]) -> String {

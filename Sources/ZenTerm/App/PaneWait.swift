@@ -98,13 +98,13 @@ final class PaneWait {
     private func check() {
         if let pane = watched.pane() { lastPane = pane }
         if sawOutput() { return answer(.output) }
-        guard watched.readsForeground, !watched.closesOnExit, let group = watched.surface?.foregroundProcessGroupID
+        guard watched.readsForeground, !watched.closesOnExit, let foreground = watched.surface?.foreground
         else { return }
-        if backAtShell, ForegroundGroup.isShell(group) {
+        if backAtShell, foreground.atShell {
             return answer(.exited, text: Self.lastLines(of: watched.surface))
         }
-        backAtShell = ranJob && ForegroundGroup.isShell(group)
-        if !ForegroundGroup.isShell(group) { ranJob = true }
+        backAtShell = ranJob && foreground.atShell
+        if !foreground.atShell { ranJob = true }
     }
 
     // A program that prints the text and exits before the next check still answers with the text.
@@ -129,8 +129,8 @@ final class PaneWait {
     }
 
     private static func foregroundIsJob(_ watched: Watched) -> Bool {
-        guard watched.readsForeground, let group = watched.surface?.foregroundProcessGroupID else { return false }
-        return !ForegroundGroup.isShell(group)
+        guard watched.readsForeground, let foreground = watched.surface?.foreground else { return false }
+        return !foreground.atShell
     }
 
     private static func lastLines(of surface: TerminalSurface?) -> String? {
