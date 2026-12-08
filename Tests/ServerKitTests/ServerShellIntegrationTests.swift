@@ -61,7 +61,7 @@ final class ServerShellIntegrationTests: ServedSurfaceSuite {
     private func detachAll() {
         for attachment in attachments { attachment.detach() }
         attachments = []
-        for surface in surfaces { dispose(surface) }
+        for surface in host.surfaces { host.dispose(surface) }
     }
 
     private func type(_ text: String) {
