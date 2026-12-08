@@ -97,6 +97,10 @@ final class SidebarUpdateButtonTests: XCTestCase {
         XCTAssertEqual(button.activityDotForTesting.state, .warning)
         XCTAssertEqual(button.accessibilityValue() as? String, "Security update")
 
+        sidebar.setUpdateStatus(.downloading(critical, fraction: 0.4))
+        XCTAssertEqual(button.activityDotForTesting.state, .warning, "a critical download stays critical")
+        XCTAssertEqual(button.accessibilityValue() as? String, "Security update")
+
         sidebar.setUpdateStatus(.ready(critical))
         XCTAssertEqual(button.activityDotForTesting.state, .live, "ready takes the card's accent, critical or not")
         XCTAssertNil(button.accessibilityValue() as? String)

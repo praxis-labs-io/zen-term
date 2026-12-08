@@ -46,5 +46,8 @@ final class CollapsedUpdateButtonTests: WindowTestCase {
         try sendClick(to: update)
 
         XCTAssertNotNil(controller.updateNotes, "the click opens the notes page, as the card's Full Notes does")
+
+        appUpdate.installed()
+        XCTAssertTrue(update.isHidden, "the update leaving puts the button away")
     }
 }

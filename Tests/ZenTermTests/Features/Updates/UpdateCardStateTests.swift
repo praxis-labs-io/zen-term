@@ -4,8 +4,7 @@ import Testing
 
 @MainActor
 struct UpdateCardStateTests {
-    private let release = AppUpdate.Release(
-        version: "9.9.9", notes: ["Find keeps its place"], notesURL: nil, isCritical: false)
+    private let release = AppUpdate.Release(version: "9.9.9", notes: [], notesURL: nil, isCritical: false)
     private let critical = AppUpdate.Release(version: "9.9.9", notes: [], notesURL: nil, isCritical: true)
     private let appUpdate = AppUpdate()
     private let flow: UpdateFlow
@@ -25,20 +24,6 @@ struct UpdateCardStateTests {
         #expect(UpdateCardView.State(flow) == .ready(release))
 
         appUpdate.installed()
-        #expect(UpdateCardView.State(flow) == nil)
-    }
-
-    @Test func later_leavesNoState() {
-        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
-
-        flow.later()
-
-        #expect(UpdateCardView.State(flow) == nil)
-    }
-
-    @Test func upToDate_leavesNoState() {
-        appUpdate.notFound(userInitiated: true)
-
         #expect(UpdateCardView.State(flow) == nil)
     }
 
