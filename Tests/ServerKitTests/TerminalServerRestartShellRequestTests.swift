@@ -1,10 +1,11 @@
 import Testing
+import ZenTermTestSupport
 
 @testable import ServerKit
 @testable import TerminalKit
 
 @MainActor
-@Suite(.enabled(if: TerminalKitResources.ghosttyResourcesPath != nil, "ghostty resources are not staged"))
+@Suite(.leakChecked, .enabled(if: TerminalKitResources.ghosttyResourcesPath != nil, "ghostty resources are not staged"))
 struct TerminalServerRestartShellRequestTests {
     private let inherited = ["HOME": "/Users/nobody", "PATH": "/usr/bin:/bin"]
     private let bash = ["/opt/homebrew/bin/bash", "-l", "-i"]

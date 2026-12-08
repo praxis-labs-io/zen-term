@@ -7,6 +7,7 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 @Suite(
+    .leakChecked,
     .enabled(
         if: FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path),
         "build ZenTerm Server with bin/build-zenterm-server to run the server tests"))

@@ -1,9 +1,11 @@
 import AppKit
 import ControlProtocol
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 @MainActor
 struct WindowlessAppTests {
     @Test func closingTheLastWindowLeavesTheAppRunning() {

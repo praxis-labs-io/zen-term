@@ -98,6 +98,9 @@ final class GhosttySurface: NSObject, TerminalSurface {
         super.init()
         hostView.owner = self
         observeAppActive()
+        #if DEBUG
+            SurfaceRegistry.add(self)
+        #endif
     }
 
     func startExternal(
@@ -426,6 +429,9 @@ final class GhosttySurface: NSObject, TerminalSurface {
         removeAppActiveObservers()
         guard let surfacePtr else { return }
         ShellSessionLedger.shared.record(ShellSession.leaderChildren())
+        #if DEBUG
+            SurfaceRegistry.record(shellSession: LocalForeground.session(of: surfacePtr), of: self)
+        #endif
         ghosttyGrid?.releaseMarks(surfacePtr)
         externalIO?.detach()
         ghostty_surface_free(surfacePtr)
@@ -441,6 +447,9 @@ final class GhosttySurface: NSObject, TerminalSurface {
         removeAppActiveObservers()
         if let surfacePtr {
             ShellSessionLedger.shared.record(ShellSession.leaderChildren())
+            #if DEBUG
+                SurfaceRegistry.record(shellSession: LocalForeground.session(of: surfacePtr), of: self)
+            #endif
             ghosttyGrid?.releaseMarks(surfacePtr)
             externalIO?.detach()
             ghostty_surface_free(surfacePtr)
@@ -841,20 +850,5 @@ final class GhosttySurface: NSObject, TerminalSurface {
         guard let cString else { return nil }
         return TerminalProgramStatus.displayable(
             String(decoding: Data(bytes: cString, count: strlen(cString)), as: UTF8.self))
-    }
-}
-
-private func withOptionalCString<T>(_ string: String?, _ body: (UnsafePointer<CChar>?) -> T) -> T {
-    guard let string else { return body(nil) }
-    return string.withCString { body($0) }
-}
-
-extension Array where Element == String {
-    fileprivate func withCStrings<T>(_ body: ([UnsafePointer<CChar>?]) -> T) -> T {
-        func recurse(_ index: Int, _ acc: [UnsafePointer<CChar>?], _ body: ([UnsafePointer<CChar>?]) -> T) -> T {
-            if index == count { return body(acc) }
-            return self[index].withCString { recurse(index + 1, acc + [$0], body) }
-        }
-        return recurse(0, [], body)
     }
 }

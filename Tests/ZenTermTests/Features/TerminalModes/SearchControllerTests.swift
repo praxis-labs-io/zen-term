@@ -6,6 +6,7 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 // Find's needle, steps, count and hand-off to scroll mode over a recording surface, with no window.
+@Suite(.leakChecked)
 @MainActor
 struct SearchControllerTests {
     private let clock = ManualClock()

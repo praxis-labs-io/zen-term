@@ -240,6 +240,12 @@ custom_rules:
     excluded_match_kinds: [comment, doccomment, string]
     message: "A test never waits on real time, which fails under load: drive an injected clock or an after: seam, land motion with landings.land(), land main-queue work with drainMainQueue(), or await the event with waitUntil."
     severity: error
+  suite_without_leak_check:
+    name: "Suite without the leak check"
+    included: "Tests/.*\\.swift"
+    regex: "@Suite\\b(?!\\s*\\((?:[^()]|\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))*\\.leakChecked\\b)|\\A(?![\\s\\S]*@Suite\\b)[\\s\\S]*?(?<![\\w`])@Test\\b"
+    message: "Declare every Swift Testing suite @Suite(.leakChecked): a test that leaves a surface or a child process behind passes without it, and the leak fails another test later."
+    severity: error
   open_panel_in_tests:
     name: "Open panel in a test"
     included: "Tests/.*\\.swift"

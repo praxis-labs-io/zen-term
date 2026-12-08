@@ -6,6 +6,7 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 // Scroll mode's motions, finds and selections over a grid built from text, with no shell and no window.
+@Suite(.leakChecked)
 @MainActor
 struct ScrollModeControllerTests {
     private let mode = ScrollModeController()

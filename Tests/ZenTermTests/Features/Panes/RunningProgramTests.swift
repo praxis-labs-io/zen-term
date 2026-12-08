@@ -6,6 +6,7 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 // Which program a pane names from the foreground its terminal reports, on whichever machine it runs.
+@Suite(.leakChecked)
 @MainActor
 struct RunningProgramTests {
     @Test func aJobInTheForegroundReadsAsItsProgram() {

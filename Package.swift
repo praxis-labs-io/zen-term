@@ -162,7 +162,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ControlProtocolTests",
-            dependencies: ["ControlProtocol", "TestProcessDefaults"],
+            dependencies: ["ControlProtocol", "TestProcessDefaults", "ZenTermTestSupport"],
             swiftSettings: warningsAsErrors
         ),
         .testTarget(

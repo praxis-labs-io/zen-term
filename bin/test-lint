@@ -114,6 +114,17 @@ SWIFT
 flagged_lines() { { bin/lint "$waits" 2>&1 || true; } | sed -nE 's/^.*Waits\.swift:([0-9]+):.*\(real_time_wait_in_tests\)$/\1/p' | tr '\n' ' '; }
 check "every real-time wait fails, and a fake clock or a shell sleep does not" test "$(flagged_lines)" == "2 3 4 5 6 7 8 9 10 11 12 13 14 15 "
 
+suites=Tests/ZenTermTests/Suites.swift
+suite_flagged() { printf '%s\n' "$1" >"$suites"; ! bin/lint "$suites" >"$fixture/lint-output" 2>&1 && grep -qF "(suite_without_leak_check)" "$fixture/lint-output"; }
+suite_passes() { printf '%s\n' "$1" >"$suites"; bin/lint "$suites"; }
+check "a suite without the leak check fails" suite_flagged $'@Suite(.serialized)\nstruct Suites {\n    @Test func runs() {}\n}'
+check "a bare @Suite fails" suite_flagged $'@Suite\nstruct Suites {\n    @Test func runs() {}\n}'
+check "tests in a type with no @Suite fail" suite_flagged $'struct Suites {\n    @Test func runs() {}\n}'
+check "a suite with the leak check passes" suite_passes $'@Suite(.leakChecked)\nstruct Suites {\n    @Test func runs() {}\n}'
+check "the leak check after a trait that takes arguments passes" suite_passes $'@Suite(\n    .enabled(if: ready(at: path())),\n    .leakChecked\n)\nstruct Suites {\n    @Test func runs() {}\n}'
+check "a file with no test passes" suite_passes $'struct Suites {\n    func runs() {}\n}'
+rm -f "$suites"
+
 echo "▸ bin/check-live-tests"
 live="$ROOT/.build/live-test"
 rm -rf "$live"
