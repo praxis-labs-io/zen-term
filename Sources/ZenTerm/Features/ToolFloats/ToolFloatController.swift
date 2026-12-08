@@ -395,17 +395,21 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         return placeholder.frame.size
     }
 
-    // Starts hidden, sized to the card it shows in, so its first attach and its first show agree on the grid.
-    // A tab that shows its own Scratch already keeps it, so a late restore never gives it a second surface.
+    // Like the fresh launch window, a Scratch opened before the restore landed gives way unless it took input.
     func adoptScratch(in tab: TabID, cwd: URL?, backingScale: CGFloat, start: @escaping SurfaceStart) -> Bool {
         let key = registryKey(ToolFloat.scratch.id, in: tab)
-        guard liveFloats[key] == nil else { return false }
+        let opened = liveFloats[key]?.surface
+        if opened?.hasTakenInput == true { return false }
+        let wasShown = opened != nil && activeFloat?.surface === opened
+        if wasShown { close() }
+        discard(key)
         let size = contentSize(of: .scratch)
         let surface = spawn(
             .scratch, cwd: cwd, tab: tab, size: size.width > 0 && size.height > 0 ? size : nil,
             backingScale: backingScale, start: start)
         liveFloats[key] = (surface, nil, .scratch, tab)
         onStateChanged?()
+        if wasShown { toggle(.scratch) }
         return true
     }
 

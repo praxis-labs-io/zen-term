@@ -1526,7 +1526,9 @@ terminals, never the protocol.
 - **A live Scratch terminal reattaches as its tab's hidden Scratch.** The window holding the
   tab its `zen.tab` label names attaches it at the Scratch card's size, so it counts as a
   running float in that tab like any hidden Scratch, and the next toggle shows it. One with no
-  tab label, a second one for a tab, or one whose tab did not come back is ended.
+  tab label, a second one for a tab, or one whose tab did not come back is ended. A Scratch
+  the tab opened while the load ran late gives way to it, as the fresh launch window does,
+  unless it has taken input: then it stays and the restored one is ended.
 - **A dev build has a server of its own.** `ServerIdentity` derives the session from
   `SocketFlavor`: the release app takes the default session, any other flavor a session of
   its name. An app runs the server in its `Contents/Library/LoginItems`, a bare build its

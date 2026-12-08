@@ -24,24 +24,38 @@ final class ScratchAdoptionTests {
         floats.adoptScratch(in: tab, cwd: nil, backingScale: 2, start: { _, _, _ in })
     }
 
+    private var held: TerminalSurface? {
+        floats.surfaceID(ToolFloat.scratch.id).flatMap(floats.surface)
+    }
+
     @Test func aTabWithNoScratch_adoptsTheRestoredOne() {
         #expect(adopt())
         #expect(spawned.count == 1)
+        #expect(held === spawned.first)
     }
 
-    @Test func aLateRestore_leavesTheScratchTheTabAlreadyShows() throws {
+    @Test func anUntouchedShownScratch_givesWayToTheRestoredOne_whichShowsInItsPlace() throws {
         floats.toggle(.scratch)
-        let shown = try #require(floats.shownSurface)
+        let opened = try #require(spawned.first)
+
+        #expect(adopt())
+
+        let restored = try #require(spawned.last)
+        #expect(spawned.count == 2)
+        #expect(opened.terminated, "the untouched Scratch outlived the restore that replaced it")
+        #expect(held === restored)
+        #expect(floats.shownSurface === restored)
+    }
+
+    @Test func aShownScratchThatTookInput_staysAlone_andTheRestoredOneIsRefused() throws {
+        floats.toggle(.scratch)
+        let opened = try #require(spawned.first)
+        opened.hasTakenInput = true
 
         #expect(!adopt(), "the late restore gave the shown Scratch a second surface")
         #expect(spawned.count == 1)
-        let held = floats.surfaceID(ToolFloat.scratch.id).flatMap(floats.surface)
-        #expect(held === shown)
-    }
-
-    @Test func aTabThatAdoptedItsScratch_refusesASecond() {
-        #expect(adopt())
-        #expect(!adopt())
-        #expect(spawned.count == 1)
+        #expect(!opened.terminated)
+        #expect(held === opened)
+        #expect(floats.shownSurface === opened)
     }
 }

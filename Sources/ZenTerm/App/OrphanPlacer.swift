@@ -107,7 +107,7 @@ final class OrphanPlacer {
         guard endsUnclaimed else { return }
         let server = server()
         for address in ending where server?.isShowing(address) == false {
-            Log.info("ending scratch terminal \(address), which no tab takes after a relaunch", category: .workspace)
+            Log.info("ending scratch terminal \(address), which no tab took", category: .workspace)
             server?.end(address)
         }
     }
