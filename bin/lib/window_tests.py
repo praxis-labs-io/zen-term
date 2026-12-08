@@ -2,34 +2,19 @@
 """Counts the tests that build a window in two copies of Tests, and fails when the second has more. bin/check-window-tests runs it."""
 import re
 import sys
-from pathlib import Path
+
+from test_sources import sources as read_sources
+from test_sources import test_count
 
 BUILDS_WINDOW = re.compile(
     r"\b(NSWindow|NSPanel|HostWindow|WindowController)\(|\bwithBareWindow\b|\bclass \w+: *(NSWindow|NSPanel)\b"
 )
 CLASS = re.compile(r"\bclass (\w+): *(\w+)")
-ATTRIBUTE = re.compile(r"@Test\b")
-FUNCTION = re.compile(r"\bfunc (\w+)")
-
-
-def test_count(text):
-    count, attributed = 0, False
-    for line in text.splitlines():
-        if ATTRIBUTE.search(line):
-            count += 1
-            attributed = True
-        function = FUNCTION.search(line)
-        if function:
-            if not attributed and function.group(1).startswith("test"):
-                count += 1
-            attributed = False
-    return count
 
 
 def window_tests(tests_dir):
-    sources = {
-        str(path.relative_to(tests_dir)): path.read_text(encoding="utf-8") for path in Path(tests_dir).rglob("*.swift")
-    }
+    """The tests in each file under tests_dir that builds a window, keyed by its path relative to tests_dir."""
+    sources = read_sources(tests_dir)
     window_files = {name for name, text in sources.items() if BUILDS_WINDOW.search(text)}
     window_classes = {"WindowTestCase"}
     grew = True

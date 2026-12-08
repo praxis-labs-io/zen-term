@@ -141,7 +141,7 @@ let package = Package(
         ),
         .testTarget(
             name: "PaneKitTests",
-            dependencies: ["PaneKit", "TerminalKit"],
+            dependencies: ["PaneKit", "TerminalKit", "TestProcessDefaults"],
             swiftSettings: warningsAsErrors
         ),
         .target(
@@ -157,27 +157,27 @@ let package = Package(
         ),
         .testTarget(
             name: "TabKitTests",
-            dependencies: ["TabKit"],
+            dependencies: ["TabKit", "TestProcessDefaults"],
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
             name: "ControlProtocolTests",
-            dependencies: ["ControlProtocol"],
+            dependencies: ["ControlProtocol", "TestProcessDefaults"],
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
             name: "AgentSetupTests",
-            dependencies: ["AgentSetup"],
+            dependencies: ["AgentSetup", "TestProcessDefaults"],
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
             name: "zenTests",
-            dependencies: ["zen", "ControlProtocol"],
+            dependencies: ["zen", "ControlProtocol", "TestProcessDefaults"],
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
             name: "AppLogTests",
-            dependencies: ["AppLog"],
+            dependencies: ["AppLog", "TestProcessDefaults"],
             swiftSettings: warningsAsErrors
         ),
         .testTarget(

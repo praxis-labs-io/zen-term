@@ -1,6 +1,7 @@
 import Darwin
 import ServerTestSupport
 import XCTest
+import ZenTermTestSupport
 
 @testable import ServerKit
 
@@ -204,14 +205,13 @@ final class ServerRestartLimitTests: XCTestCase {
         try await connection.connect()
 
         var refusal: ServerError?
-        let deadline = Date().addingTimeInterval(10)
-        while refusal == nil, Date() < deadline {
+        await waitUntil("a reconnect to meet the moved core", timeout: .seconds(10)) {
             do {
                 try await connection.connect()
             } catch {
                 refusal = error as? ServerError
             }
-            try await Task.sleep(nanoseconds: 50_000_000)
+            return refusal != nil
         }
 
         XCTAssertEqual(refusal, .unsupportedGeneration(app: 1, server: 2))

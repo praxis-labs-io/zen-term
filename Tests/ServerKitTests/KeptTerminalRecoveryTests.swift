@@ -1,5 +1,6 @@
 import ServerTestSupport
 import XCTest
+import ZenTermTestSupport
 
 @testable import ServerKit
 
@@ -44,13 +45,17 @@ final class KeptTerminalRecoveryTests: ServerTestCase {
             TerminalRunRequest(
                 argv: ["/bin/sh", "-c", "echo run >> '\(runs.path)'; exec sleep 300"], cwd: folder.path,
                 labels: ["owner": "keep-tests"], keep: true))
-        await eventually("the program to run") { (try? String(contentsOf: runs, encoding: .utf8)) == "run\n" }
+        await waitUntil("the program to run", timeout: Self.serverTimeout) {
+            (try? String(contentsOf: runs, encoding: .utf8)) == "run\n"
+        }
 
         let lost = pid(of: kept.address)
         try await loseProgram(of: kept.address)
-        await eventually("a new shell") { self.pid(of: kept.address).map { $0 != lost } == true }
+        await waitUntil("a new shell", timeout: Self.serverTimeout) {
+            self.pid(of: kept.address).map { $0 != lost } == true
+        }
         _ = try await root.hc(["send", kept.address, "echo IN-$(pwd)-$((20 + 22))"])
-        await eventually("the new shell to answer") { self.answer(in: kept.address) != nil }
+        await waitUntil("the new shell to answer", timeout: Self.serverTimeout) { self.answer(in: kept.address) != nil }
 
         let answer = try XCTUnwrap(answer(in: kept.address), text(of: kept.address))
         let shellFolder = URL(fileURLWithPath: String(answer.dropFirst("IN-".count).dropLast("-42".count)))
@@ -67,13 +72,15 @@ final class KeptTerminalRecoveryTests: ServerTestCase {
             TerminalRunRequest(
                 argv: ["/bin/sh", script.path, "first"], cwd: root.scratch.path,
                 environment: ["KEEP_TEST_PROOF": proof.path], labels: ["owner": "keep-tests"], keep: true))
-        await eventually("the server to save the resume command") {
+        await waitUntil("the server to save the resume command", timeout: Self.serverTimeout) {
             (try? self.terminalsFile().contains("two words")) == true
         }
 
         try await loseProgram(of: kept.address)
 
-        await eventually("the program to resume") { self.text(of: kept.address).contains("RESUMED-42") }
+        await waitUntil("the program to resume", timeout: Self.serverTimeout) {
+            self.text(of: kept.address).contains("RESUMED-42")
+        }
         XCTAssertEqual(try? String(contentsOf: proof, encoding: .utf8), "two words\n")
     }
 }

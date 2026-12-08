@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Prints, per kind and per file, the tests that start a zen-server, a live ghostty surface or another process.
+# Usage: bin/live-tests                 what the code says, the counts bin/check-live-tests holds to
+#        bin/live-tests --run [filter]  runs the tests one at a time with LiveTestRecorder and prints what each started,
+#                                       the processes the app starts on its own included, and the launches after a test ended
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if [[ "${1:-}" != "--run" ]]; then
+    exec python3 bin/lib/live_tests.py report Tests Sources
+fi
+shift
+
+bin/build-stamp verify
+mkdir -p .build
+log=.build/live-tests.log
+events=.build/live-tests-events.jsonl
+rm -f "$log" "$events" && touch "$log" "$events"
+filter=()
+[[ -n "${1:-}" ]] && filter=(--filter "$1")
+status=0
+swift build --build-tests --jobs "${SWIFT_BUILD_JOBS:-4}" 2>&1 | { grep --line-buffered -vE 'could not find symbol .* in object file' || true; }
+ZEN_LIVE_TESTS_LOG="$PWD/$log" SWIFT_TESTING_XCTEST_INTEROP_MODE=complete swift test --skip-build --no-parallel \
+    --experimental-event-stream-output "$events" --experimental-event-stream-version 0 ${filter[@]+"${filter[@]}"} 2>&1 | tee .build/live-tests-run.log || status=$?
+python3 bin/lib/live_tests.py recorded Tests "$log" "$events"
+((status == 0)) || echo "✗ swift test exited $status: see .build/live-tests-run.log" >&2
+exit "$status"
