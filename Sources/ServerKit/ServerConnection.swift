@@ -218,6 +218,12 @@ public final class ServerConnection: @unchecked Sendable {
         try await call("terminal.kill", ["terminal": address], as: ServerTerminal.self)
     }
 
+    /// Sends the terminal's program the server's stop key: Esc to one that reports status, else Ctrl-C. Answers
+    /// at once instead of watching for an effect.
+    public func interrupt(_ address: String) async throws {
+        _ = try await call("terminal.interrupt", ["terminal": address, "timeout": 0])
+    }
+
     @concurrent
     public func document(named name: String) async throws -> ServerDocument {
         let data = try await call("doc.get", ["name": name])

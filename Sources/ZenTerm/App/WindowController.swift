@@ -2712,10 +2712,9 @@ final class WindowController: NSObject, KeyTarget {
     }
 
     private static func processListing(of surface: TerminalSurface) -> ListResult.Process? {
-        guard let group = surface.foregroundProcessGroupID,
-            let program = ProcessArguments.programName(of: group)
-        else { return nil }
-        return ListResult.Process(pid: group, program: program)
+        guard let foreground = surface.foreground else { return nil }
+        let program = foreground.argv.first.flatMap(ProcessArguments.programName(from:)) ?? foreground.name
+        return program.isEmpty ? nil : ListResult.Process(pid: foreground.pid, program: program)
     }
 
     private static func agentListing(name: String?, state: ListResult.AgentState, report: TerminalProgramStatus?)

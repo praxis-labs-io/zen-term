@@ -30,7 +30,7 @@ final class ServerTerminalReportTests: ServedSurfaceTestCase {
         let exited = await waitFor { !spy.exits.isEmpty }
         XCTAssertTrue(exited, "the program's exit never reached the surface")
         XCTAssertEqual(spy.exits, [7])
-        XCTAssertNil(surface.foregroundProcessGroupID, "an ended terminal still reports a foreground")
+        XCTAssertNil(surface.foreground, "an ended terminal still reports a foreground")
     }
 
     @MainActor
@@ -56,9 +56,9 @@ final class ServerTerminalReportTests: ServedSurfaceTestCase {
         let terminal = try XCTUnwrap(terminals.first)
         let pid = try XCTUnwrap(terminal.pid)
 
-        let reported = await waitFor { surface.foregroundProcessGroupID == pid_t(pid) }
+        let reported = await waitFor { surface.foreground?.pid == pid_t(pid) }
 
-        XCTAssertTrue(reported, "foreground \(String(describing: surface.foregroundProcessGroupID)), program \(pid)")
+        XCTAssertTrue(reported, "foreground \(String(describing: surface.foreground)), program \(pid)")
     }
 
     @MainActor
@@ -66,7 +66,7 @@ final class ServerTerminalReportTests: ServedSurfaceTestCase {
         let (surface, grid) = try await served(Self.prompt)
         let ready = await awaitLine(grid) { $0 == "READY" }
         XCTAssertNotNil(ready, "\(screen(grid))")
-        let reported = await waitFor { surface.foregroundProcessGroupID != nil }
+        let reported = await waitFor { surface.foreground != nil }
         XCTAssertTrue(reported, "the terminal never reported its foreground")
         XCTAssertFalse(surface.wantsSecureInput, "echo on read as a password prompt")
 

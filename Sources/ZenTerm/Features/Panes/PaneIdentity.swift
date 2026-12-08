@@ -28,11 +28,9 @@ enum PaneIdentity {
 
     private static func programName(in surface: TerminalSurface) -> String {
         if let program = PaneCanvasController.runningProgram(in: surface) { return program }
-        guard let group = surface.foregroundProcessGroupID else { return "shell" }
-        if let name = ProcessArguments.arguments(of: group)?.first.flatMap(ProcessArguments.programName(from:)) {
-            return name
-        }
-        return ForegroundGroup.isShell(group) ? "shell" : "program"
+        guard let foreground = surface.foreground else { return "shell" }
+        if let name = foreground.argv.first.flatMap(ProcessArguments.programName(from:)) { return name }
+        return foreground.atShell ? "shell" : "program"
     }
 
     // An agent leads its title with a word of bare symbols (`✳`, a spinner frame) or a bracketed mark; a command's `./` is its own.

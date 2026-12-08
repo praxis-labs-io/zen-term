@@ -13,7 +13,6 @@ final class ControlPaneTests: WindowTestCase {
     private var controllers: [WindowController] = []
     private var spawned: [RecordingSurface] = []
     private var raised: [WindowController] = []
-    private var interrupted: [pid_t] = []
     private let originalPresence = WindowController.isPresent
 
     override func setUpWithError() throws {
@@ -56,10 +55,6 @@ final class ControlPaneTests: WindowTestCase {
         var responder = ControlResponder(
             windows: { [unowned self] in controllers }, keyWindow: { [unowned self] in controllers.first })
         responder.bringForward = { [unowned self] in raised.append($0) }
-        responder.interruptGroup = { [unowned self] in
-            interrupted.append($0)
-            return true
-        }
         return responder
     }
 
@@ -359,34 +354,34 @@ final class ControlPaneTests: WindowTestCase {
         let caller = try token(of: XCTUnwrap(spawned.first))
         let opened = try result(
             send(.paneSplit, ControlArgs(cmd: "claude", dir: .right), from: caller), as: PaneResult.self)
-        try surface(opened.pane).foregroundProcessGroupID = 4242
+        try surface(opened.pane).foreground = .job("claude")
 
         XCTAssertEqual(try send(.paneInterrupt, ControlArgs(pane: .token(opened.pane))).isSuccess, true)
 
         XCTAssertEqual(try surface(opened.pane).inputs, [.press(.escape)])
-        XCTAssertEqual(interrupted, [])
+        XCTAssertEqual(try surface(opened.pane).interruptCount, 0)
     }
 
-    func test_interruptingAPlainProgramSignalsItsForegroundGroupAndPressesNothing() throws {
+    func test_interruptingAPlainProgramAsksItsTerminalToInterruptItAndPressesNothing() throws {
         _ = makeWindow()
         let target = try XCTUnwrap(spawned.first)
-        target.foregroundProcessGroupID = 4242
+        target.foreground = .job("sleep", "30")
 
         XCTAssertEqual(try send(.paneInterrupt, from: token(of: target)).isSuccess, true)
 
-        XCTAssertEqual(interrupted, [4242])
+        XCTAssertEqual(target.interruptCount, 1)
         XCTAssertEqual(target.inputs, [])
     }
 
-    func test_interruptingAPaneWhoseForegroundIsUnknownFails() throws {
+    func test_interruptingAPaneWhoseTerminalCannotBeInterruptedFails() throws {
         _ = makeWindow()
         let target = try XCTUnwrap(spawned.first)
+        target.interruptSucceeds = false
 
         let failure = try error(send(.paneInterrupt, from: token(of: target)))
 
         XCTAssertEqual(failure.code, .failed)
         XCTAssertEqual(failure.message, "Pane \(try token(of: target))'s foreground process could not be interrupted.")
-        XCTAssertEqual(interrupted, [])
     }
 
     func test_readReturnsTheViewportWithoutTrailingBlankRows() throws {
@@ -533,21 +528,12 @@ final class ControlPaneTests: WindowTestCase {
     func test_getNamesTheForegroundProgramByWhatItWasRunAs() throws {
         _ = makeWindow()
         let pane = try XCTUnwrap(spawned.first)
-        let program = Process()
-        program.executableURL = URL(fileURLWithPath: "/bin/bash")
-        program.arguments = ["-c", "exec -a -zen-probe /bin/sleep 30"]
-        try program.run()
-        defer { program.terminate() }
-        let exec = Date().addingTimeInterval(5)
-        while Date() < exec, ProcessArguments.programName(of: program.processIdentifier) == "bash" {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
-        }
         XCTAssertNil(try result(send(.paneGet, from: try token(of: pane)), as: ListResult.Pane.self).process)
 
-        pane.foregroundProcessGroupID = program.processIdentifier
+        pane.foreground = ForegroundProgram(pid: 99_999, name: "sleep", argv: ["-zen-probe", "30"])
         let got = try result(send(.paneGet, from: try token(of: pane)), as: ListResult.Pane.self)
 
-        XCTAssertEqual(got.process, ListResult.Process(pid: program.processIdentifier, program: "zen-probe"))
+        XCTAssertEqual(got.process, ListResult.Process(pid: 99_999, program: "zen-probe"))
     }
 }
 

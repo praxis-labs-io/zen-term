@@ -4,7 +4,7 @@ import XCTest
 @testable import TerminalKit
 
 final class GhosttyForegroundProcessTests: XCTestCase {
-    func test_theForegroundGroupIsTheRunningProgramsGroup() throws {
+    func test_aDirectPanesForeground_isItsProgramReadFromThePty() throws {
         _ = NSApplication.shared
         let window = NSWindow(
             contentRect: NSRect(x: 100, y: 100, width: 800, height: 600),
@@ -16,7 +16,7 @@ final class GhosttyForegroundProcessTests: XCTestCase {
         let pidFile = FileManager.default.temporaryDirectory.appendingPathComponent("zen-fg-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: pidFile) }
         let surface = GhosttySurface()
-        XCTAssertNil(surface.foregroundProcessGroupID, "a surface that has not started has no foreground")
+        XCTAssertNil(surface.foreground, "a surface that has not started has no foreground")
         surface.view.frame = NSRect(x: 0, y: 0, width: 780, height: 560)
         window.contentView?.addSubview(surface.view)
         surface.start(
@@ -36,6 +36,8 @@ final class GhosttyForegroundProcessTests: XCTestCase {
         }
         let pid = try XCTUnwrap(program, "the program never started")
 
-        XCTAssertEqual(surface.foregroundProcessGroupID, getpgid(pid))
+        let group = getpgid(pid)
+        XCTAssertEqual(surface.foreground, LocalForeground.read(group: group, passwordInput: false))
+        XCTAssertEqual(surface.foreground?.pid, group)
     }
 }

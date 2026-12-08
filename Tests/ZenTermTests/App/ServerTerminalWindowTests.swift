@@ -631,7 +631,7 @@ final class ServerTerminalWindowTests: WindowTestCase {
         let c = try XCTUnwrap(delegate.windowsForTesting.first)
         let surface = try XCTUnwrap(c.anyTerminalSurface)
         await eventually("the shell's foreground") {
-            surface.foregroundProcessGroupID.map { ForegroundGroup.isShell($0) } ?? false
+            surface.foreground?.atShell ?? false
         }
         surface.paste("sleep 300")
         surface.submit()

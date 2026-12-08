@@ -261,6 +261,13 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
         target?.focus(focused)
     }
 
+    func surfaceInterrupted() -> Bool {
+        MainActor.assumeIsolated {
+            guard let address, let server else { return false }
+            return server.interrupt(address)
+        }
+    }
+
     func surfaceThemed(_ theme: TerminalTheme) {
         updateDisplay {
             $0.background = theme.background.hex

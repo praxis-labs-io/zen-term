@@ -1,4 +1,5 @@
 import AppKit
+import ControlProtocol
 import TerminalKit
 import XCTest
 import ZenTermTestSupport
@@ -10,7 +11,6 @@ final class TabProcessChipTests: WindowTestCase {
     private var originalConfig: GeneralConfig!
     private var controller: WindowController?
     private var spawned: [RecordingSurface] = []
-    private let jobs = ProgramJobs()
     private let originalPresence = WindowController.isPresent
 
     override func setUpWithError() throws {
@@ -27,7 +27,6 @@ final class TabProcessChipTests: WindowTestCase {
     }
 
     override func tearDownWithError() throws {
-        jobs.stopAll()
         controller?.windowWillClose(Notification(name: NSWindow.willCloseNotification))
         controller.map { AttentionCenter.shared.forget(windowID: $0.windowID) }
         controller = nil
@@ -71,40 +70,27 @@ final class TabProcessChipTests: WindowTestCase {
     func test_aScriptsTab_showsTheScript_notItsInterpreter() throws {
         let c = makeWindow()
         let pane = try XCTUnwrap(spawned.first)
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let script = dir.appendingPathComponent("brew")
-        try "#!/bin/bash\nsleep 30\n".write(to: script, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
-        let job = Process()
-        job.executableURL = script
-        try job.run()
-        jobs.track(job)
-        let deadline = Date().addingTimeInterval(5)
-        while ProcessArguments.arguments(of: job.processIdentifier)?.last != script.path, Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
-        }
-        XCTAssertEqual(ProcessArguments.programName(of: job.processIdentifier), "bash", "precondition: it runs as bash")
 
-        pane.foregroundProcessGroupID = job.processIdentifier
+        pane.foreground = .job("/bin/bash", "/opt/homebrew/bin/brew")
         c.pollTitlesForTesting()
 
         XCTAssertEqual(try chipProcess(in: c)?.name, "Homebrew")
     }
 
-    func test_aProgramWhoseArgumentsCannotBeRead_readsAsTheShell() throws {
+    func test_aProgramOnAnotherMachine_namesTheChipHeaderAndListing() throws {
         let c = makeWindow()
         let pane = try XCTUnwrap(spawned.first)
-        XCTAssertNil(ProcessArguments.arguments(of: 1), "precondition: launchd's arguments are not readable")
+        let remote = ForegroundProgram(pid: 999_999, name: "nvim", argv: ["nvim", "notes.md"])
+        XCTAssertNotEqual(kill(remote.pid, 0), 0, "precondition: no process on this Mac holds the pid")
 
-        pane.foregroundProcessGroupID = try jobs.start(named: "nvim")
+        pane.foreground = remote
         c.pollTitlesForTesting()
-        XCTAssertEqual(try chipProcess(in: c)?.name, "Neovim", "precondition")
 
-        pane.foregroundProcessGroupID = 1
-        c.pollTitlesForTesting()
-        XCTAssertEqual(try chipProcess(in: c), .shell)
+        XCTAssertEqual(try chipProcess(in: c)?.name, "Neovim")
+        let host = try XCTUnwrap(descendants(of: c.containerForTesting).compactMap { $0 as? PanelHostView }.first)
+        XCTAssertEqual(host.shownHeaderForTesting?.nameForTesting, "nvim")
+        let listed = c.listing().workspaces.flatMap(\.tabs).flatMap(\.panes).first
+        XCTAssertEqual(listed?.process, ListResult.Process(pid: 999_999, program: "nvim"))
     }
 
     func test_aTabsChip_followsTheProgramInItsFocusedPane() throws {
@@ -112,15 +98,15 @@ final class TabProcessChipTests: WindowTestCase {
         let pane = try XCTUnwrap(spawned.first)
         XCTAssertEqual(try chipProcess(in: c), .shell, "a pane at its prompt shows the shell chip")
 
-        pane.foregroundProcessGroupID = try jobs.start(named: "nvim")
+        pane.foreground = .job("nvim", "30")
         c.pollTitlesForTesting()
         XCTAssertEqual(try chipProcess(in: c)?.name, "Neovim")
 
-        pane.foregroundProcessGroupID = try jobs.start(named: "fooctl")
+        pane.foreground = .job("fooctl", "30")
         c.pollTitlesForTesting()
         XCTAssertEqual(try chipProcess(in: c), .shell, "an unknown program gets the shell chip")
 
-        pane.foregroundProcessGroupID = nil
+        pane.foreground = nil
         c.pollTitlesForTesting()
         XCTAssertEqual(try chipProcess(in: c), .shell, "back at the prompt, the shell chip returns")
     }
@@ -133,12 +119,12 @@ final class TabProcessChipTests: WindowTestCase {
         c.pollTitlesForTesting()
         XCTAssertEqual(c.tabTitlesForTesting.first, "api", "a path title reads as its folder, never the full path")
 
-        pane.foregroundProcessGroupID = try jobs.start(named: "nvim")
+        pane.foreground = .job("nvim", "30")
         pane.title = "nvim Sources/App.swift"
         c.pollTitlesForTesting()
         XCTAssertEqual(c.tabTitlesForTesting.first, "nvim Sources/App.swift", "a job reads as the title it runs under")
 
-        pane.foregroundProcessGroupID = nil
+        pane.foreground = nil
         pane.title = "~/tmp/api"
         c.pollTitlesForTesting()
         XCTAssertEqual(c.tabTitlesForTesting.first, "api")
@@ -150,7 +136,7 @@ final class TabProcessChipTests: WindowTestCase {
         let id = try XCTUnwrap(c.activeTabIDForTesting)
         c.renameTab(id, to: "api server")
 
-        pane.foregroundProcessGroupID = try jobs.start(named: "htop")
+        pane.foreground = .job("htop", "30")
         c.pollTitlesForTesting()
 
         XCTAssertEqual(c.tabTitlesForTesting.first, "api server")

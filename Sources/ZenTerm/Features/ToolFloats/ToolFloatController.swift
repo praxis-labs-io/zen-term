@@ -343,7 +343,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
 
     // The launch shell is in front until it starts the command; a prompt in front means the command is done.
     private static func launchingProgram(_ spec: ToolFloat, _ surface: TerminalSurface) -> ProcessIcon {
-        let front = surface.foregroundProcessGroupID.flatMap(ProcessArguments.arguments(of:))
+        let front = surface.foreground.flatMap { $0.argv.isEmpty ? nil : $0.argv }
         guard front.map(ProcessArguments.isInteractiveShell) != true else { return .shell }
         return ProcessIcon.forProgram(AgentRoster.program(of: spec.command))
     }

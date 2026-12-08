@@ -191,9 +191,10 @@ is listed while it is open, shown or hidden.
 - `cwd`: absent when it is not known.
 - `busy`: always false in a host's workspace, since a remote shell reports no prompts.
 - `process`: the pane's foreground program: the shell at a prompt, else the job it runs.
-  `pid` is its process group, which is also its leader's pid, and `program` is the name
-  that process was run as (`claude`, `zsh`). Absent in a host's workspace, where it would
-  be the local ssh, and when it cannot be read.
+  `pid` is its process group, which is also its leader's pid, on the machine the pane's
+  terminal runs on, and `program` is the name that process was run as (`claude`, `zsh`), or
+  its OS name when its arguments cannot be read. Absent in a host's workspace, where it would
+  be the local ssh, and when the terminal has not reported one.
 - `agent`: present when the pane runs an agent. `state` is `working`, `waiting` or
   `idle`; `name` is absent for an agent that has not been named.
 - `agent.status`: the agent's own OSC 7501 state word, as it sent it: `idle`, `working`,
@@ -487,10 +488,12 @@ refused, and a `permission` or `auth` block refuses everyone. Nothing is pressed
 `args`: `pane`.
 
 Stops what the pane is doing without ending it. A pane running an agent gets Escape, which
-ends Claude's or Codex's turn and leaves the agent running. Otherwise the terminal's
-foreground process group gets SIGINT, as Ctrl-C would: the program, or the shell at a
-prompt. A remote host's pane gets Ctrl-C as a key, so the host's terminal sends the signal.
-`failed` when the pane has not started or its foreground process is not known.
+ends Claude's or Codex's turn and leaves the agent running. Otherwise the pane's server
+terminal is asked to interrupt its program (`terminal.interrupt`), which types Esc to a
+program that reports its status and Ctrl-C to any other, on whichever machine it runs. A
+pane the server does not run signals its foreground process group with SIGINT. A remote
+host's pane gets Ctrl-C as a key, so the host's terminal sends the signal. `failed` when the
+pane has not started or nothing could be sent.
 
 ### `pane.read`
 

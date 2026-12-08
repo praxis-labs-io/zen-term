@@ -16,8 +16,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
     private var tracksBusy = true
     private(set) var isTerminated = false
     private var externalIO: GhosttyExternalIO?
-    private var reportedForegroundGroup: pid_t?
-    private var reportedPasswordInput = false
+    private var reportedForeground: ForegroundProgram?
 
     private(set) var backgroundOverride: TerminalColor?
     var linkState = TerminalLinkState.connected
@@ -49,7 +48,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
     var view: NSView { hostView }
     var title: String { lastTitle }
     var isFocused: Bool { hostView.window?.firstResponder === hostView }
-    var currentDirectory: URL? { lastCwd }
+    var currentDirectory: URL? { externalIO == nil ? lastCwd : reportedForeground?.cwd }
     var isStarted: Bool { surfacePtr != nil }
 
     var hasTakenInput: Bool { tookInput || externalIO?.hasWritten == true }
@@ -83,13 +82,12 @@ final class GhosttySurface: NSObject, TerminalSurface {
         return ghostty_surface_needs_confirm_quit(surfacePtr)
     }
 
-    // libghostty answers 0 when the pty cannot say.
-    var foregroundProcessGroupID: pid_t? {
-        guard let surfacePtr else { return nil }
-        if externalIO != nil { return reportedForegroundGroup }
-        let group = ghostty_surface_foreground_pid(surfacePtr)
-        return group > 0 && group <= UInt64(pid_t.max) ? pid_t(group) : nil
+    var foreground: ForegroundProgram? {
+        if externalIO != nil { return surfacePtr == nil ? nil : reportedForeground }
+        return surfacePtr.flatMap { LocalForeground.read($0, passwordInput: wantsSecureInput) }
     }
+
+    func interrupt() -> Bool { surfacePtr.map { externalIO?.interrupt() ?? LocalForeground.interrupt($0) } ?? false }
 
     override init() {
         super.init()
@@ -636,7 +634,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
             delegate?.surface(self, titleDidChange: lastTitle)
             return true
         case GHOSTTY_ACTION_PWD:
-            guard let cStr = action.action.pwd.pwd else { return false }
+            guard externalIO == nil, let cStr = action.action.pwd.pwd else { return externalIO != nil }
             let path = String(cString: cStr)
             let url = OSC7.fileURL(from: path) ?? URL(fileURLWithPath: path)
             lastCwd = url
@@ -785,10 +783,12 @@ final class GhosttySurface: NSObject, TerminalSurface {
     }
 
     // The external backend has no pty to read, so its terminal reports what the exec backend reads from one.
-    func reportForeground(group: pid_t?, passwordInput: Bool) {
-        reportedForegroundGroup = group
-        guard passwordInput != reportedPasswordInput else { return }
-        reportedPasswordInput = passwordInput
+    func reportForeground(_ foreground: ForegroundProgram?) {
+        let reported = reportedForeground
+        reportedForeground = foreground
+        if let cwd = foreground?.cwd, cwd != reported?.cwd { delegate?.surface(self, cwdDidChange: cwd) }
+        let passwordInput = foreground?.passwordInput ?? false
+        guard passwordInput != reported?.passwordInput ?? false else { return }
         setSecureInput(for: passwordInput ? GHOSTTY_SECURE_INPUT_ON : GHOSTTY_SECURE_INPUT_OFF)
     }
 

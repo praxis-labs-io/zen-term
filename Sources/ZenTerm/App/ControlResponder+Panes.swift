@@ -345,14 +345,12 @@ extension ControlResponder {
                 surface.press(controlC)
                 return .success(NoPayload())
             }
-            guard let group = surface.foregroundProcessGroupID, interruptGroup(group) else {
+            guard surface.interrupt() else {
                 return .failure(ControlError(.failed, "Pane \(token)'s foreground process could not be interrupted."))
             }
             return .success(NoPayload())
         }
     }
-
-    static func interrupt(group: pid_t) -> Bool { killpg(group, SIGINT) == 0 }
 
     func readPane(_ request: ControlRequest) -> ControlReply {
         if let lines = request.args.lines, lines < 1 {

@@ -21,7 +21,13 @@ public final class RecordingSurface: NSObject, TerminalSurface {
     public var currentDirectory: URL?
     public var isBusy = false
     public var hasTakenInput = false
-    public var foregroundProcessGroupID: pid_t?
+    public var foreground: ForegroundProgram?
+    public private(set) var interruptCount = 0
+    public var interruptSucceeds = true
+    public func interrupt() -> Bool {
+        interruptCount += 1
+        return interruptSucceeds
+    }
     public var backgroundOverride: TerminalColor?
     public var linkState = TerminalLinkState.connected
     public var terminated = false

@@ -252,49 +252,18 @@ final class ControlPaneWaitTests: WindowTestCase {
     func test_aJobGivingTheForegroundBackToTheShellAnswersExited_withoutShellIntegration() throws {
         makeWindow()
         let pane = try XCTUnwrap(spawned.first)
-        let job = try spawn("/bin/sleep", ["30"])
-        let shell = try sessionLeader()
-        defer {
-            job.terminate()
-            kill(shell, SIGTERM)
-        }
-        XCTAssertFalse(ForegroundGroup.isShell(job.processIdentifier))
-        XCTAssertTrue(ForegroundGroup.isShell(shell))
-        pane.foregroundProcessGroupID = shell
+        pane.foreground = .shell
         let answer = wait(on: try token(of: pane))
 
-        pane.foregroundProcessGroupID = job.processIdentifier
+        pane.foreground = .job("sleep", "30")
         clock.advance(by: PaneWait.checkInterval * 2)
         XCTAssertNil(answer.reply, "a job starting is not an exit")
-        pane.foregroundProcessGroupID = shell
+        pane.foreground = .shell
         clock.advance(by: PaneWait.checkInterval * 2)
 
         let got = try result(answer)
         XCTAssertEqual(got.reason, .exited)
         XCTAssertNil(got.exitCode)
-    }
-
-    private func sessionLeader() throws -> pid_t {
-        let pipe = Pipe()
-        let launcher = Process()
-        launcher.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
-        launcher.arguments = [
-            "-MPOSIX", "-e", "exit 0 if fork; POSIX::setsid(); print \"$$\\n\"; close STDOUT; sleep 30",
-        ]
-        launcher.standardOutput = pipe
-        try launcher.run()
-        let line = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        let pid = try XCTUnwrap(pid_t(line.trimmingCharacters(in: .whitespacesAndNewlines)), line)
-        XCTAssertEqual(getsid(pid), pid)
-        return pid
-    }
-
-    private func spawn(_ path: String, _ arguments: [String]) throws -> Process {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: path)
-        process.arguments = arguments
-        try process.run()
-        return process
     }
 
     func test_aHangupDropsTheWaitWithoutAnswering() throws {

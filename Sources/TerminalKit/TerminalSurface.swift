@@ -322,9 +322,9 @@ public protocol TerminalSurface: AnyObject {
     /// Whether the shell is running a foreground command.
     var isBusy: Bool { get }
 
-    /// The terminal's foreground process group, which is also its leader's pid: the shell at a prompt, else the job
-    /// it runs. Nil while `isStarted` is false or when the backend cannot say.
-    var foregroundProcessGroupID: pid_t? { get }
+    /// The program in front: the shell at a prompt, else the job it runs. A served terminal's comes from its server, on
+    /// whichever machine it runs. Nil while `isStarted` is false or when the backend cannot say.
+    var foreground: ForegroundProgram? { get }
 
     /// False until `start(_:)` brings the terminal up, after a failed start, and after `terminate()`.
     var isStarted: Bool { get }
@@ -412,6 +412,11 @@ public protocol TerminalSurface: AnyObject {
     /// What the backend would do with `key` under the current config. Do not cache across reloads.
     func disposition(of key: TerminalKey) -> ChordDisposition
 
+    /// Interrupts the program in front. A served terminal asks its server (`terminal.interrupt`), which sends Esc to
+    /// a program that reports status and Ctrl-C otherwise; a direct one signals its process group with SIGINT. False
+    /// when nothing could be sent.
+    func interrupt() -> Bool
+
     /// Tells a surface a modifier moved anywhere in the app. Only a surface on screen in the key window
     /// reports a press; any surface reports the release of a press it reported. Idempotent, so send it
     /// to every surface, the first responder included.
@@ -427,7 +432,9 @@ extension TerminalSurface {
 
     public var isBusy: Bool { false }
 
-    public var foregroundProcessGroupID: pid_t? { nil }
+    public var foreground: ForegroundProgram? { nil }
+
+    public func interrupt() -> Bool { false }
 
     public var backgroundOverride: TerminalColor? { nil }
 

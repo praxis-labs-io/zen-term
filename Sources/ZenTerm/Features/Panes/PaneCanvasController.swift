@@ -134,14 +134,15 @@ final class PaneCanvasController: NSObject {
             title: surface?.title, directory: surface?.currentDirectory ?? cwdByLeaf[tree.focusedLeaf])
     }
 
-    // `p_comm` names a program whose arguments the app cannot read (`sudo`).
+    // The OS's name for a program names one whose arguments its machine would not show (`sudo`).
     static func runningProgram(in surface: TerminalSurface) -> String? {
-        guard let group = surface.foregroundProcessGroupID, !ForegroundGroup.isShell(group) else { return nil }
-        if let arguments = ProcessArguments.arguments(of: group) {
+        guard let foreground = surface.foreground, !foreground.atShell else { return nil }
+        let arguments = foreground.argv
+        if !arguments.isEmpty {
             if ProcessArguments.isInteractiveShell(arguments) { return nil }
             if let name = ProcessArguments.commandName(from: arguments) { return name }
         }
-        return ForegroundGroup.system.command(group).flatMap { jobName(fromCommand: $0) }
+        return jobName(fromCommand: foreground.name)
     }
 
     static func jobName(fromCommand command: String) -> String? {

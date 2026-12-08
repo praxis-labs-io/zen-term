@@ -6,8 +6,8 @@ history, rejected designs, measurements or copy reasoning. Shortcuts live in `do
 ## The seam (load-bearing)
 
 `TerminalSurface` (`Sources/TerminalKit/TerminalSurface.swift`) is the
-contract. A surface vends an `NSView`, a title, a cwd, a busy flag, whether it has
-started, and the background its program last reported. It takes `start`, `focus`,
+contract. A surface vends an `NSView`, a title, a cwd, a busy flag, its foreground program,
+whether it has started, and the background its program last reported. It takes `start`, `focus`,
 `terminate`, `paste`, `submit`, `copySelection`, `applyAppearance`, `setFontSize` and
 `scroll`, reports its grid as `cellMetrics`, and reads its own screen back a row at a time (`text(viewportRow:)`,
 wrapped rows split) or as its last lines, scrollback included (`text(lastLines:)`).
@@ -34,6 +34,13 @@ Contract details that are not decoration:
   an absolute value, never a delta, so the chrome owns the number.
 - **`setFocused` is not `focus()`.** Cursor focus follows the chrome's single-focus
   model, not the responder chain, which is unreliable while many panes reparent.
+- **`foreground` is read on the terminal's own machine.** A served surface takes it from the
+  server's `foreground` event: `name`, `argv`, `cwd`, `atShell` (the server's `shell`: its own
+  shell in front, not a job or a `-c` wrapper) and `passwordInput`. Its `pid` may belong to
+  another machine, so the chrome never reads a pid. A served surface's cwd is the event's,
+  since libghostty drops an OSC 7 from another host; the server polls it every 500 ms. A direct
+  surface reads its pty's foreground group on this Mac (`LocalForeground`) and keeps OSC 7.
+  `interrupt()` asks the server (`terminal.interrupt`) or signals the direct pty's group.
 - **`surfaceDidFailToStart` is delivered asynchronously**, never inside `start`, so a
   consumer has finished wiring the surface first.
 - **`disposition(of:)` asks the backend what it would do with a chord.** It takes a
@@ -369,9 +376,9 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   a lookup belongs fails silently.
 - **A tab leads with its focused pane's process chip.** `ProcessIcon` maps an agent by its
   own name, since some run under a runtime (`gemini` is `node`), and anything else by its
-  argv[0] (`ProcessArguments.arguments` of the foreground group), or for a script by the first
-  non-flag argument after its interpreter (`brew` runs as `bash`). A group whose arguments cannot
-  be read (a setuid program) is an unknown program, never the resting shell. A focused drawer does not
+  argv[0] (the surface's `foreground`), or for a script by the first non-flag argument after
+  its interpreter (`brew` runs as `bash`). A program whose arguments cannot be read (a setuid
+  program) wears the shell chip, and its header names it by its OS name. A focused drawer does not
   change it, as it does not change the title. The title poll re-renders the tab bar when a
   tab's chip changes.
 - **A tab reads what its focused pane reports** (`PaneIdentity.tabTitle`): the terminal title,
@@ -814,7 +821,7 @@ feeds it the 7501 status leaving `working`, the OSC 133 finish and the surface's
 `pane.send` a message for the caller with its sender, which answers only a wait on that sender or on children it is
 one of. libghostty reports no output, so output and a job's exit
 without OSC 133 are checked on a timer while a wait holds: the text from a grid mark, kept per screen, at the screen
-the last check read down to the bottom row, or from the primary screen's cursor for a wait begun under a full-screen program (`OutputWatch`), and the foreground group returning to the shell (`ForegroundGroup`). A task or message sent with `enter` drops a grid mark at the start of the cursor's row, one per pane and replaced by the
+the last check read down to the bottom row, or from the primary screen's cursor for a wait begun under a full-screen program (`OutputWatch`), and the foreground returning to the terminal's own shell (`foreground.atShell`). A task or message sent with `enter` drops a grid mark at the start of the cursor's row, one per pane and replaced by the
 next (`TaskMarks`), which `pane.read` with `since` reads from. The
 connection's thread checks for a hangup while it waits and drops the hold. A hangup is the write
 side's EOF (`kqueue`), since a read EOF and `POLLHUP` both fire on a client's `shutdown(SHUT_WR)`.

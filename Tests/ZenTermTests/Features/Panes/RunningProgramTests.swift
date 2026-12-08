@@ -1,29 +1,32 @@
 import Foundation
+import TerminalKit
 import Testing
 import ZenTermTestSupport
 
 @testable import ZenTerm
 
-// Which program a pane names from the foreground group its terminal reports, however that terminal runs.
+// Which program a pane names from the foreground its terminal reports, on whichever machine it runs.
 @MainActor
 struct RunningProgramTests {
-    @Test func aJobInTheForegroundReadsAsItsProgram() throws {
-        let job = Process()
-        job.executableURL = URL(fileURLWithPath: "/bin/sleep")
-        job.arguments = ["30"]
-        try job.run()
-        defer { job.terminate() }
+    @Test func aJobInTheForegroundReadsAsItsProgram() {
         let surface = RecordingSurface()
-        surface.foregroundProcessGroupID = job.processIdentifier
+        surface.foreground = .job("sleep", "30")
 
         #expect(PaneCanvasController.runningProgram(in: surface) == "sleep")
     }
 
-    @Test func aShellLeadingItsSessionReadsAsNoProgram() {
+    @Test func theTerminalsOwnShellReadsAsNoProgram() {
         let surface = RecordingSurface()
-        surface.foregroundProcessGroupID = getsid(0)
+        surface.foreground = .shell
 
         #expect(PaneCanvasController.runningProgram(in: surface) == nil)
+    }
+
+    @Test func aProgramWhoseArgumentsAreHidden_readsAsItsName() {
+        let surface = RecordingSurface()
+        surface.foreground = ForegroundProgram(pid: 99_999, name: "sudo")
+
+        #expect(PaneCanvasController.runningProgram(in: surface) == "sudo")
     }
 
     @Test func noForegroundReadsAsNoProgram() {

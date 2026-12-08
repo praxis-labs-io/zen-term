@@ -47,10 +47,10 @@ final class ControlInterruptSignalTests: WindowTestCase {
         surface.view.frame = NSRect(x: 0, y: 0, width: 780, height: 560)
         window.contentView?.addSubview(surface.view)
         XCTAssertTrue(screen(of: surface) { $0.contains("TICK") }.contains("TICK"), "the loop never started")
-        let group = try XCTUnwrap(surface.foregroundProcessGroupID)
+        let group = try XCTUnwrap(surface.foreground?.pid)
         guard group != getpgrp() else { return XCTFail("a signal to the test's own group would end the test run") }
 
-        XCTAssertTrue(ControlResponder.interrupt(group: group))
+        XCTAssertTrue(surface.interrupt())
 
         let screen = screen(of: surface) { lines in
             lines.drop { $0 != "INTERRUPTED" }.contains("TICK")

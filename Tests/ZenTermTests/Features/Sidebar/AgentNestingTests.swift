@@ -13,7 +13,6 @@ final class AgentNestingTests: WindowTestCase {
     private let originalPresence = WindowController.isPresent
     private var controllers: [WindowController] = []
     private var spawned: [RecordingSurface] = []
-    private let jobs = ProgramJobs()
 
     private struct Pane {
         let token: Int
@@ -42,7 +41,6 @@ final class AgentNestingTests: WindowTestCase {
         }
         controllers = []
         spawned = []
-        jobs.stopAll()
         TerminalSurfaceFactory.makeOverride = originalOverride
         GeneralConfig.setCurrentForTesting(originalConfig)
         WindowController.isPresent = originalPresence
@@ -177,16 +175,16 @@ final class AgentNestingTests: WindowTestCase {
         XCTAssertEqual(try XCTUnwrap(c.pane(token: process.token)).tab, place.tab, "precondition: one tab")
         XCTAssertEqual(try row(of: process, in: c).processBadgeForTesting?.process, .shell, "precondition")
 
-        process.surface.foregroundProcessGroupID = try jobs.start(named: "htop")
+        process.surface.foreground = .job("htop", "30")
         c.pollTitlesForTesting()
 
         XCTAssertEqual(try row(of: process, in: c).processBadgeForTesting?.process?.name, "htop")
 
-        process.surface.foregroundProcessGroupID = 1
+        process.surface.foreground = ForegroundProgram(pid: 1, name: "launchd")
         c.pollTitlesForTesting()
         XCTAssertEqual(
             try row(of: process, in: c).processBadgeForTesting?.process, .shell,
-            "a program whose arguments cannot be read reads as the shell")
+            "a program whose machine would not show its arguments reads as the shell")
     }
 
     func test_theDetailLine_namesTheWorkspace_andOnlyAnUnmarkedAgentAddsItsName() throws {
@@ -225,7 +223,7 @@ final class AgentNestingTests: WindowTestCase {
         let c = makeWindow()
         let root = try rootAgent(c)
         let editor = try run("nvim", from: root, in: c)
-        editor.surface.foregroundProcessGroupID = try jobs.start(named: "nvim")
+        editor.surface.foreground = .job("nvim", "30")
         c.pollTitlesForTesting()
         let spoken = try row(of: editor, in: c).accessibilityValue() as? String
         XCTAssertEqual(spoken?.hasPrefix("Neovim"), true, "VoiceOver hears the program, got \(spoken ?? "nothing")")
