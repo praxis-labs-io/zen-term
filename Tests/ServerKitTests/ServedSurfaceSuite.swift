@@ -65,7 +65,8 @@ class ServedSurfaceSuite: ServerSuite {
                 restartsWhenLost: restartsWhenLost),
             labels: ["owner": tag])
         await waitUntil("the surface to start", timeout: Self.serverTimeout) { surface.surfacePtr != nil }
-        return (surface, try #require(surface.grid))
+        let grid = surface.grid
+        return (surface, try #require(grid))
     }
 
     func screen(_ grid: TerminalGrid) -> [String] {
