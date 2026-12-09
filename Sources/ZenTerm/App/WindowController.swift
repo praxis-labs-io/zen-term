@@ -2327,7 +2327,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func pane(surface: SurfaceID) -> PaneHandle? { pane { $0.surfaceID == surface }?.pane }
 
-    private func pane(where matches: (PaneHandle) -> Bool) -> (tab: TabID, pane: PaneHandle)? {
+    func pane(where matches: (PaneHandle) -> Bool) -> (tab: TabID, pane: PaneHandle)? {
         for workspace in workspaces {
             for id in workspace.tabIDs {
                 if let pane = workspace.controller(id)?.paneHandles.first(where: matches) { return (id, pane) }

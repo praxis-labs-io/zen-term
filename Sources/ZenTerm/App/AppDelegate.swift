@@ -449,7 +449,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             isInFront: { NSApp.isActive && $0.window.isKeyWindow }, worktreeRemovals: worktreeRemovals,
             runAction: { [weak self] in self?.route($0, in: self?.controlTarget()) }, paneWaits: paneWaits,
             paneDrafts: paneDrafts, launchedPaneExits: launchedPaneExits, keepAwake: keepAwake,
-            machineLogins: machineLogins)
+            machineLogins: machineLogins, terminalAddress: { [weak self] in self?.terminalServer?.address(of: $0) })
     }
 
     private func reportBackendShadow() {

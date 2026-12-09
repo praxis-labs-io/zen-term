@@ -32,7 +32,7 @@ extension ControlResponder {
             guard found.count < 2 else {
                 return .failure(ControlError(.ambiguous, "\(found.count) panes are named \(name)."))
             }
-            guard let only = found.first else {
+            guard let only = found.first ?? locate(paneShowing: name) else {
                 return .failure(ControlError(.notFound, "There is no pane named \(name)."))
             }
             return .success(PanePlace(window: only.window, tab: only.tab, pane: only.pane))
