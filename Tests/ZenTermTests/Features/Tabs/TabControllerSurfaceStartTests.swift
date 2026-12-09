@@ -104,7 +104,6 @@ final class TabControllerSurfaceStartTests {
         let addressOf = { (surface: TerminalSurface) -> String? in
             surface === tree.surface ? "air/t1" : surface === float.surface ? "air/t9" : nil
         }
-        let restored = 9_500_000 + Int.random(in: 0..<100_000)
         let split = LayoutDocument.Tab(
             key: controller.key, name: nil,
             panes: .split(
@@ -113,20 +112,21 @@ final class TabControllerSurfaceStartTests {
             drawers: LayoutDocument.Drawers(bottom: nil, right: nil), floats: [])
         var detached: [TerminalSurface] = []
         var reattached: [String?] = []
+        var tokens: [Int?] = []
 
         controller.apply(
             split, address: addressOf, detach: { detached += $0 },
             reattaching: { terminal in
                 reattached.append(terminal.terminal)
-                var terminal = terminal
-                terminal.pane = restored
+                tokens.append(terminal.pane)
                 return terminal
             })
 
         #expect(detached.count == 1 && detached.first === float.surface, "the float's terminal stayed attached to it")
         #expect(!controller.paneHandles.contains { $0.location == .float }, "the float stayed open beside the split")
         #expect(reattached == ["air/t9"], "the split's pane started a fresh shell, or the kept pane reattached")
-        #expect(controller.paneHandles.filter { $0.location == .tree }.map(\.token).contains(restored))
+        #expect(tokens == [float.token], "the pane the float handed over took a new id")
+        #expect(controller.paneHandles.filter { $0.location == .tree }.map(\.token).contains(float.token))
     }
 
     @Test func anAdoptedSplit_findsItsPaneOnlyInTheTabItsZenTabNames() throws {

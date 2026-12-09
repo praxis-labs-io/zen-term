@@ -431,10 +431,18 @@ final class TabController: NSObject {
         pinnedTitle = tab.name
         let inTree = Set(tab.panes.terminals.compactMap(\.terminal))
         let moving = paneFloats.handles.filter { address($0.surface).map(inTree.contains) == true }
+        let movedTokens = Dictionary(moving.compactMap { float in address(float.surface).map { ($0, float.token) } }) {
+            first, _ in first
+        }
         if !moving.isEmpty { detach(moving.map(\.surface)) }
         for float in moving { paneFloats.close(token: float.token) }
         let attached = Set(paneCanvas.allSurfaces.compactMap(address))
-        let panes = tab.panes.mapTerminals { $0.terminal.map(attached.contains) == true ? $0 : reattaching($0) }
+        let panes = tab.panes.mapTerminals { terminal in
+            guard terminal.terminal.map(attached.contains) != true else { return terminal }
+            var moved = terminal
+            if moved.pane == nil { moved.pane = terminal.terminal.flatMap { movedTokens[$0] } }
+            return reattaching(moved)
+        }
         paneCanvas.apply(panes, address: address, detach: detach)
     }
 
