@@ -4,7 +4,6 @@
 {"file":"Tests/TerminalKitTests/GhosttyInputForwardingTests.swift","text":"        window.makeKeyAndOrderFront(nil)","character":16},
 {"file":"Tests/TerminalKitTests/GhosttyKeyEquivalentTests.swift","text":"        window.makeKeyAndOrderFront(nil)","character":16},
 {"file":"Tests/TerminalKitTests/GhosttyModifierFanOutTests.swift","text":"        window.makeKeyAndOrderFront(nil)","character":16},
-{"file":"Tests/TerminalKitTests/GhosttyMouseReportGateTests.swift","text":"        window.makeKeyAndOrderFront(nil)","character":16},
 {"file":"Tests/ZenTermTests/App/BackgroundTabTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
 {"file":"Tests/ZenTermTests/App/CloseCommandTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
 {"file":"Tests/ZenTermTests/App/CloseConfirmCardTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
