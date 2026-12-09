@@ -44,3 +44,19 @@ bin/check-test-times test.log 9 >output 2>&1 || fail "a log with the expected nu
 : >test.log
 ! bin/check-test-times test.log >output 2>&1 || fail "a log with no durations fails"
 echo "  ✓ slow tests fail, listed ones pass, a wrong result count fails, an empty log fails"
+
+cat >running.log <<'LOG'
+Test Case '-[ServerKitTests.Cases test_quick]' started.
+Test Case '-[ServerKitTests.Cases test_quick]' passed (0.040 seconds).
+Test Case '-[ServerKitTests.Cases test_running]' started.
+◇ Test parameterized(_:) started.
+◇ Test case passing 1 argument value → 1 to parameterized(_:) started.
+✔ Test parameterized(_:) with 1 test case passed after 0.010 seconds.
+◇ Test listed() started.
+◇ Test running() started.
+LOG
+printf '%s\n' "listed()" >bin/slow-tests.txt
+sleep 1 &
+bin/check-test-times --running-past running.log $! 0 >output 2>&1 || fail "the watch ends with the process"
+diff output <(printf '%s\n' "ServerKitTests.Cases test_running" "running()") >/dev/null || fail "names the running tests and no other"
+echo "  ✓ --running-past names each test still running past the limit, and no finished, listed or per-case one"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CI's test run, or with CI_TEST_SHARD=K/N its Kth of N shards: fails on a compiler warning or a test over the time limit, prints each test's line as it ends, and samples then stops a test process that goes silent.
+# CI's test run, or with CI_TEST_SHARD=K/N its Kth of N shards: fails on a compiler warning or a test over the time limit, prints each test's line as it ends, samples a test still running past the time limit, and samples then stops a test process that goes silent.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -7,8 +7,9 @@ source bin/lib/unfinished-cases.sh
 stall="${CI_TEST_STALL_SECONDS:-180}"
 out="${CI_TEST_LOG_DIR:-$ROOT/.build/test-log}"
 mkdir -p "$out"
-rm -f "$out"/swift-test.log "$out"/*.sample.txt
+rm -f "$out"/swift-test.log "$out"/*.sample.txt "$out"/over-limit-samples.tsv
 log="$out/swift-test.log"
+over_limit="$out/over-limit-samples.tsv"
 
 descendants() {
   local child
@@ -16,6 +17,34 @@ descendants() {
     echo "$child"
     descendants "$child"
   done
+}
+
+test_processes() {
+  local pid command
+  for pid in $(descendants "$1"); do
+    command=$(ps -o command= -p "$pid")
+    [[ "$command" == *xctest* || "$command" == *swiftpm-testing-helper* ]] && echo "$pid"
+  done
+}
+
+sample_over_limit() {
+  local name pid file
+  while IFS= read -r name; do
+    for pid in $(test_processes "$tests"); do
+      file="$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '_').$pid.sample.txt"
+      sample "$pid" 3 -file "$out/$file" >/dev/null 2>&1 || continue
+      printf '%s\t%s\n' "$name" "$file" >>"$over_limit"
+      echo "Sampled $pid while $name ran past the time limit: $file"
+    done
+  done
+}
+
+report_over_limit() {
+  [[ -s "$over_limit" ]] || return 0
+  local name file
+  while IFS=$'\t' read -r name file; do
+    echo "::error::$name ran past the time limit. Its sample is $file in the test-log artifact."
+  done <"$over_limit"
 }
 
 within() {
@@ -41,6 +70,8 @@ NSUnbufferedIO=YES swift test --skip-build --no-parallel ${selection[@]+"${selec
 tests=$!
 tail -n +1 -f "$log" &
 printer=$!
+bin/check-test-times --running-past "$log" "$tests" ${CI_TEST_SAMPLE_AFTER_SECONDS:+"$CI_TEST_SAMPLE_AFTER_SECONDS"} | sample_over_limit &
+sampler=$!
 
 stalled=0
 last_size=-1
@@ -65,9 +96,8 @@ if ((stalled)); then
   scratch=$(mktemp -d)
   counter="$scratch/server-windows"
   within 120 swiftc -O bin/lib/server-windows.swift -o "$counter" 2>"$out/server-windows-build.txt" || rm -f "$counter"
-  for pid in $family; do
+  for pid in $(test_processes "$tests"); do
     command=$(ps -o command= -p "$pid")
-    [[ "$command" == *xctest* || "$command" == *swiftpm-testing-helper* ]] || continue
     sample "$pid" 10 -file "$out/$pid.sample.txt" >/dev/null 2>&1
     echo "Sampled $pid: $command"
     if windows=$(within 20 "$counter" "$pid" 2>/dev/null); then
@@ -87,8 +117,18 @@ fi
 
 wait "$tests"
 status=$?
+wait "$sampler"
 sleep 1
 kill "$printer" 2>/dev/null
-((stalled)) && exit 1
-((status)) && exit "$status"
-bin/check-test-times "$log" ${expected[@]+"${expected[@]}"}
+if ((stalled)); then
+  report_over_limit
+  exit 1
+fi
+if ((status)); then
+  report_over_limit
+  exit "$status"
+fi
+bin/check-test-times "$log" ${expected[@]+"${expected[@]}"} || {
+  report_over_limit
+  exit 1
+}

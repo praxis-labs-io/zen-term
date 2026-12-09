@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Tests that bin/ci-test samples a test still running past the time limit, over a fake swift whose test process holds one test. bin/check and CI run it.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+fixture="$ROOT/.build/ci-test-test"
+rm -rf "$fixture"
+mkdir -p "$fixture/bin/lib" "$fixture/fake"
+trap 'rm -rf "$fixture"' EXIT
+cp "$ROOT/bin/ci-test" "$ROOT/bin/check-test-times" "$fixture/bin/"
+cp "$ROOT/bin/lib/unfinished-cases.sh" "$fixture/bin/lib/"
+: >"$fixture/bin/slow-tests.txt"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$fixture/bin/check-warnings"
+chmod +x "$fixture/bin/check-warnings"
+
+cat >"$fixture/fake/swift" <<'SWIFT'
+#!/usr/bin/env bash
+[[ "$1" == test ]] || exit 0
+bash "$(dirname "$0")/Fake.xctest"
+SWIFT
+chmod +x "$fixture/fake/swift"
+
+# The held test's result line claims 12 seconds, so bin/check-test-times fails it without the run waiting that long.
+cat >"$fixture/fake/Fake.xctest" <<'TESTS'
+echo "Test Case '-[FakeTests.Cases test_fast]' started."
+echo "Test Case '-[FakeTests.Cases test_fast]' passed (0.001 seconds)."
+echo "Test Case '-[FakeTests.Cases test_held]' started."
+sleep 3
+echo "Test Case '-[FakeTests.Cases test_held]' passed (12.000 seconds)."
+TESTS
+
+fail() {
+    echo "  ✗ $1" >&2
+    sed 's/^/      /' "$fixture/output" >&2
+    exit 1
+}
+
+echo "▸ bin/ci-test"
+cd "$fixture"
+! PATH="$fixture/fake:$PATH" CI_TEST_LOG_DIR="$fixture/log" CI_TEST_SAMPLE_AFTER_SECONDS=1 \
+    bin/ci-test >output 2>&1 || fail "a test over the limit fails the run"
+
+samples=("$fixture"/log/*.sample.txt)
+[[ ${#samples[@]} == 1 && -f "${samples[0]}" ]] || fail "one sample, for the held test alone: found ${samples[*]}"
+sample=$(basename "${samples[0]}")
+[[ "$sample" == FakeTests.Cases_test_held.*.sample.txt ]] || fail "the sample is named for the held test: $sample"
+grep -q '^Analysis of sampling bash' "${samples[0]}" || fail "the sample is of the test process"
+grep -qF "::error::FakeTests.Cases test_held ran past the time limit. Its sample is $sample in the test-log artifact." output ||
+    fail "the failure message names the sample's file"
+echo "  ✓ a test held past the limit is sampled and its failure names the sample, a fast test is not sampled"

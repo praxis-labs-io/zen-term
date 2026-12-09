@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 # Fails on a test that ran longer than the limit and is not in bin/slow-tests.txt, or, given a count, on a log with another number of results. Takes the log of a `swift test --no-parallel` run.
+# With --running-past, follows a log while a process lives and prints each test still running past the limit, or past the seconds given.
 import os
 import re
 import sys
+import time
 
 LIMIT = 10
 ALLOWLIST = os.path.join(os.path.dirname(os.path.realpath(__file__)), "slow-tests.txt")
@@ -10,6 +12,9 @@ XCTEST = re.compile(r"^Test Case '-\[(?P<name>[^\]]+)\]' (?:passed|failed|skippe
 # The leading symbol differs by terminal. A parameterized test's line counts its cases after the name.
 SWIFT_TESTING = re.compile(r"^\S+ +Test (?!run with )(?P<name>.+?)(?: with \d+ test cases?)? (?:passed|failed) after (?P<seconds>[\d.]+) seconds")
 SWIFT_TESTING_SKIP = re.compile(r"^\S+ +Test (?!run with ).+? skipped")
+XCTEST_START = re.compile(r"^Test Case '-\[(?P<name>[^\]]+)\]' started\.")
+# A parameterized test also prints a "Test case passing" line per case, which never gets a result of its own.
+SWIFT_TESTING_START = re.compile(r"^\S+ +Test (?!run |case )(?P<name>.+?) started\.")
 
 ADVICE = f"""  Every push waits on every test, and a test that waits on real time or a real process fails under load.
   Make it faster: drive an injected clock or await the event with waitUntil, test the logic below the
@@ -21,9 +26,48 @@ def allowed():
         return {line.strip() for line in handle if line.strip() and not line.startswith("#")}
 
 
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+    return True
+
+
+def watch(log, pid, seconds):
+    listed = allowed()
+    started = {}
+    reported = set()
+    partial = ""
+    with open(log, encoding="utf-8", errors="replace") as handle:
+        while alive(pid):
+            partial += handle.read()
+            *lines, partial = partial.split("\n")
+            now = time.monotonic()
+            for line in lines:
+                match = XCTEST_START.match(line) or SWIFT_TESTING_START.match(line)
+                if match:
+                    started[match["name"]] = now
+                    continue
+                match = XCTEST.match(line) or SWIFT_TESTING.match(line)
+                if match:
+                    started.pop(match["name"], None)
+            for name, since in started.items():
+                if now - since >= seconds and name not in listed and name not in reported:
+                    reported.add(name)
+                    print(name, flush=True)
+            time.sleep(0.5)
+
+
 def main():
+    if len(sys.argv) in (4, 5) and sys.argv[1] == "--running-past":
+        watch(sys.argv[2], int(sys.argv[3]), float(sys.argv[4]) if len(sys.argv) == 5 else LIMIT)
+        return
     if len(sys.argv) not in (2, 3):
-        sys.exit("✗ usage: bin/check-test-times <swift test log> [expected result count]")
+        sys.exit("✗ usage: bin/check-test-times <swift test log> [expected result count]\n"
+                 "         bin/check-test-times --running-past <swift test log> <pid> [seconds]")
     results = []
     skipped = 0
     with open(sys.argv[1], encoding="utf-8", errors="replace") as handle:
