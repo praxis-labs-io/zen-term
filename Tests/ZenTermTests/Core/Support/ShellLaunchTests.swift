@@ -80,6 +80,15 @@ final class ShellLaunchTests: XCTestCase {
         XCTAssertEqual(ShellMachine.named("box", among: listed).shellArgv, ShellMachine.unreportedShell)
     }
 
+    func test_aMachineWhoseServerReportsNoShell_startsCshAndTcshWithTheLoginFlagAlone() {
+        XCTAssertEqual(
+            ShellMachine.unreportedShell,
+            [
+                "/bin/sh", "-c",
+                #"case "${SHELL##*/}" in csh|tcsh) exec "$SHELL" -l;; *) exec "${SHELL:-/bin/sh}" -l -i;; esac"#,
+            ])
+    }
+
     func test_aMachineWhoseServerReportsNoShell_runsTheAccountsOwnLoginShell() {
         let machine = ShellMachine.machine("box", MachineFacts(home: nil, shell: nil, integration: nil))
 

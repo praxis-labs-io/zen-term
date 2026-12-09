@@ -281,12 +281,17 @@ final class ToolFloatMachineTests {
 
     @Test func aMachineThatNamesNoShell_runsTheCheckAndTheFloatInItsSHELL() {
         let unreported = ShellMachine.machine("box", MachineFacts(home: nil, shell: nil, integration: nil))
-        let exec = #"exec "${SHELL:-/bin/sh}" -l -i -c "#
+        let login = "if ( -r /etc/csh.login ) source /etc/csh.login; if ( -r ~/.login ) source ~/.login; "
+        let exec = { (csh: String, other: String) in
+            #"case "${SHELL##*/}" in csh|tcsh) exec "$SHELL" -c '"# + login + csh
+                + #"';; *) exec "${SHELL:-/bin/sh}" -l -i -c '"# + other + "';; esac"
+        }
 
         #expect(
-            ToolFloatLaunch.lookup("lazygit", on: unreported) == ["/bin/sh", "-c", exec + "'command -v lazygit'"])
+            ToolFloatLaunch.lookup("lazygit", on: unreported)
+                == ["/bin/sh", "-c", exec("which lazygit", "command -v lazygit")])
         let config = ToolFloatLaunch.config(lazygit(), cwd: nil, on: unreported)
-        #expect([config.command ?? ""] + config.args == ["/bin/sh", "-c", exec + "'lazygit --debug'"])
+        #expect([config.command ?? ""] + config.args == ["/bin/sh", "-c", exec("lazygit --debug", "lazygit --debug")])
     }
 
     @Test func aMachineWhoseShellIsTcsh_runsTheCheckWithWhich_andBothReadTheLoginFilesWithoutTheLoginFlag() {

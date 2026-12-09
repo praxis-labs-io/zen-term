@@ -7,7 +7,7 @@ enum ToolFloatLaunch {
 
     static func config(_ spec: ToolFloat, cwd: URL?, on machine: ShellMachine) -> TerminalSurfaceConfig {
         guard !spec.command.isEmpty else { return ShellLaunch.shell(cwd: cwd, on: machine) }
-        let argv = loginShell(running: spec.command, on: machine)
+        let argv = loginShell(running: { _ in spec.command }, on: machine)
         return TerminalSurfaceConfig(
             command: argv[0], args: Array(argv.dropFirst()),
             workingDirectory: cwd ?? machine.home, fontSize: SessionFontSize.points, theme: Theme.current.terminal,
@@ -49,8 +49,9 @@ enum ToolFloatLaunch {
 
     // The check runs in the same login shell as the float, so both read the files that set PATH. tcsh has no `command`.
     static func lookup(_ command: String, on machine: ShellMachine) -> [String]? {
-        let find = ShellLaunch.isCsh(machine.shellArgv[0]) ? "which" : "command -v"
-        return program(in: command).map { loginShell(running: "\(find) \($0)", on: machine) }
+        program(in: command).map { program in
+            loginShell(running: { csh in "\(csh ? "which" : "command -v") \(program)" }, on: machine)
+        }
     }
 
     // A word the shell would expand, such as `~/bin/x`, is left to the run, which shows its own error.
@@ -58,11 +59,20 @@ enum ToolFloatLaunch {
         character.isASCII && (character.isLetter || character.isNumber || "-_./+@%:,".contains(character))
     }
 
-    private static func loginShell(running command: String, on machine: ShellMachine) -> [String] {
+    // The command is per shell family, since a machine that reports no shell is known only once `$SHELL` is read there.
+    private static func loginShell(running command: (_ csh: Bool) -> String, on machine: ShellMachine) -> [String] {
         let argv = machine.shellArgv
-        guard argv == ShellMachine.unreportedShell else { return ShellLaunch.loginArgv(argv[0], running: command) }
-        let exec = #"exec "${SHELL:-/bin/sh}" -l -i -c "# + ShellLaunch.singleQuoted(command, for: "/bin/sh")
-        return ["/bin/sh", "-c", exec]
+        guard argv == ShellMachine.unreportedShell else {
+            return ShellLaunch.loginArgv(argv[0], running: command(ShellLaunch.isCsh(argv[0])))
+        }
+        let csh = ShellLaunch.loginArgv("csh", running: command(true))
+        let other = ShellLaunch.loginArgv("sh", running: command(false))
+        return ["/bin/sh", "-c", ShellMachine.bySHELL(csh: arguments(csh), other: arguments(other))]
+    }
+
+    private static func arguments(_ argv: [String]) -> String {
+        (argv.dropFirst().dropLast() + [ShellLaunch.singleQuoted(argv.last ?? "", for: "/bin/sh")])
+            .joined(separator: " ")
     }
 
     // Checked only on another machine, in the float's folder; a command the shell must read is left to the run.
