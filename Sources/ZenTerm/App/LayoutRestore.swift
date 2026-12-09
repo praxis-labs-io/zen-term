@@ -1,5 +1,6 @@
 import AppLog
 import Foundation
+import LayoutKit
 import TerminalKit
 
 // The windows a launch opens from the layout document, this Mac's view state and the workspaces file.

@@ -91,6 +91,11 @@ let package = Package(
             swiftSettings: swift6
         ),
         .target(
+            name: "LayoutKit",
+            dependencies: ["AppLog"],
+            swiftSettings: swift6
+        ),
+        .target(
             name: "ControlProtocol",
             swiftSettings: swift6
         ),
@@ -102,7 +107,7 @@ let package = Package(
         .executableTarget(
             name: "ZenTerm",
             dependencies: [
-                "TerminalKit", "PaneKit", "TabKit", "AppLog", "ControlProtocol", "AgentSetup",
+                "TerminalKit", "PaneKit", "TabKit", "LayoutKit", "AppLog", "ControlProtocol", "AgentSetup",
                 .product(name: "Sparkle", package: "Sparkle"),
             ],
             resources: [
@@ -118,7 +123,7 @@ let package = Package(
         .executableTarget(
             name: "zen",
             dependencies: [
-                "ControlProtocol", "AgentSetup", "ServerKit",
+                "ControlProtocol", "AgentSetup", "ServerKit", "LayoutKit",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ],
             swiftSettings: warningsAsErrors
@@ -183,7 +188,7 @@ let package = Package(
         .testTarget(
             name: "ZenTermTests",
             dependencies: [
-                "ZenTerm", "TabKit", "ControlProtocol", "AgentSetup", "ServerKit", "ServerTestSupport",
+                "ZenTerm", "TabKit", "LayoutKit", "ControlProtocol", "AgentSetup", "ServerKit", "ServerTestSupport",
                 "ZenTermTestSupport",
             ],
             swiftSettings: warningsAsErrors + [.defaultIsolation(MainActor.self)]

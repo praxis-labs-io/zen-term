@@ -1,4 +1,5 @@
 import AppKit
+import LayoutKit
 import PaneKit
 import TerminalKit
 import Testing

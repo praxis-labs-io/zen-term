@@ -1,5 +1,6 @@
 import AppKit
 import AppLog
+import LayoutKit
 import PaneKit
 import TerminalKit
 

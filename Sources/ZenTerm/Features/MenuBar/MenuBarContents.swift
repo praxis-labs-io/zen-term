@@ -1,4 +1,5 @@
 import Foundation
+import LayoutKit
 import TerminalKit
 
 // What the menu bar menu lists: agents by what they need, and the workspaces still running.

@@ -1,4 +1,5 @@
 import Foundation
+import LayoutKit
 import TerminalKit
 
 // The layout document on its server, and the write that merges this Mac's change onto another writer's on a conflict.
