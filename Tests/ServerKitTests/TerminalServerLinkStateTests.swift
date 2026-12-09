@@ -38,23 +38,28 @@ final class TerminalServerLinkStateTests: XCTestCase {
         try await super.tearDown()
     }
 
-    func test_aNewPaneThatCannotReachTheServer_runsDirectly_andSaysSo() {
+    func test_aNewPaneThatCannotReachTheServer_runsDirectly_saysSo_andIsCountedWithItsReason() {
+        XCTAssertEqual(server.directStartsReport, "- Panes run directly since launch: 0")
+
         server.start(surface, TerminalSurfaceConfig(command: "/bin/sh"), labels: [:])
 
         waitUntil(!recorder.states.isEmpty, "the pane's link state", timeout: 10)
         XCTAssertEqual(recorder.states, [.direct])
         XCTAssertEqual(surface.linkState, .direct)
         XCTAssertTrue(surface.isStarted)
-    }
-
-    func test_aPaneRunDirectly_isCountedForDiagnosticsWithItsReason() {
-        XCTAssertEqual(server.directStartsReport, "- Panes run directly since launch: 0")
-
-        server.start(surface, TerminalSurfaceConfig(command: "/bin/sh"), labels: [:])
-
-        waitUntil(!recorder.states.isEmpty, "the pane's link state", timeout: 10)
         let report = server.directStartsReport
         XCTAssertTrue(report.hasPrefix("- Panes run directly since launch: 1 (last: zen-server did not start:"), report)
+    }
+
+    func test_aPaneOnAnotherMachineThatCannotStart_staysOpenWithTheError() {
+        server.start(surface, TerminalSurfaceConfig(command: "/bin/sh", machine: "air"), labels: [:])
+
+        waitUntil(!server.serves(surface), "the failed run to let go of its pane", timeout: 10)
+        XCTAssertTrue(
+            surface.text(lastLines: 5)?.contains("No terminal started on air: zen-server did not start:") == true,
+            surface.text(lastLines: 5) ?? "no text")
+        XCTAssertFalse(recorder.exited, "a failed run closed its pane")
+        XCTAssertTrue(surface.isStarted)
     }
 
     func test_aRestoredPaneWhoseServerIsDown_reconnectsThenWaits_andNeverEnds() throws {

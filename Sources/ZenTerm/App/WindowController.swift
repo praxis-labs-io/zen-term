@@ -142,16 +142,19 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let controller = ToolFloatController(
             presentOverlay: { [weak self] overlay in self?.presentWindowFloat(overlay) },
             sessionCWD: { [weak self] in self?.activeController?.sessionCWD },
+            sessionMachine: { [weak self] in self?.activeController?.machine() ?? .thisMac },
+            servesSurface: { [weak self] in self?.terminalServer?.serves($0) == true },
             yieldFocus: { [weak self] in
                 self?.endModes()
                 self?.activeController?.yieldFocusToFloat()
             },
             restoreFocus: { [weak self] in self?.focusActive() },
             currentTabID: { [weak self] in self?.activeWorkspace.activeID },
-            startShell: { [weak self] surface, id, launch in
+            startShell: { [weak self] tool, surface, id, launch in
                 guard let self else { return surface.start(launch) }
                 self.surfaceStart(
-                    labels: ServerLabel.forScratch(tab: self.activeController?.key, workspace: self.activeWorkspace.key)
+                    labels: ServerLabel.forTool(
+                        tool, tab: self.activeController?.key, workspace: self.activeWorkspace.key)
                 )(surface, id, launch)
             })
         controller.onStateChanged = { [weak self] in
@@ -162,6 +165,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
         controller.onFocusChanged = { [weak self] in self?.syncWindowFocus() }
         controller.onRequestToast = { [weak self] content in self?.toasts.show(content) }
+        controller.onToolMissing = { [weak self] in self?.toasts.showDismissible($0) }
         controller.onProgress = { [weak self] surface, progress in
             self?.progressChanged(surface: surface, progress: progress)
         }
@@ -201,7 +205,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func requestCloseFloat() {
-        if let pane = floats.shownPaneSurface { return requestClose(agent: pane) }
+        if let pane = floats.shownPaneSurface { return requestClose(agent: pane, refusing: .closeFloat) }
         guard floats.activeFloatIsBusy else { return floats.endActive() }
         presentConfirm(CloseWarning.prompt(closing: .float, naming: [])) { [weak self] in self?.floats.endActive() }
     }
@@ -1250,7 +1254,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func addTab(cwd: URL?) {
         let workspace = activeWorkspace
-        guard !offline.refuses(workspace) else { return }
+        guard !offline.refuses(workspace, .openTab) else { return }
         closeModal()
         closeFloatForTabChange()
         select(openTab(in: workspace, cwd: cwd, command: nil), slideFrom: .fromRight)
@@ -1383,7 +1387,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func moveActiveTab(_ delta: Int) {
         let workspace = activeWorkspace
-        guard !offline.refuses(workspace), let id = workspace.activeID, workspace.move(id, by: delta) else {
+        guard !offline.refuses(workspace, .move), let id = workspace.activeID, workspace.move(id, by: delta) else {
             return
         }
         Log.info("tab moved", category: .tabs)
@@ -1392,7 +1396,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func openRenameTab(_ id: TabID) {
-        guard let controller = controller(id), !offline.refuses(workspace(of: id)) else { return }
+        guard let controller = controller(id), !offline.refuses(workspace(of: id), .rename) else { return }
         cancelConfirm()
         if modal?.kind == .renameTab {
             closeModal()
@@ -1403,7 +1407,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             title: "Rename Tab", current: controller.title, placeholder: controller.liveTitle,
             onSubmit: { [weak self] name in
                 guard let self else { return }
-                if !offline.refuses(workspace(of: id)) { renameTab(id, to: name) }
+                if !offline.refuses(workspace(of: id), .rename) { renameTab(id, to: name) }
                 closeModal()
             },
             onCancel: { [weak self] in self?.closeModal() })
@@ -1419,14 +1423,15 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func openRenameWorkspace(_ id: WorkspaceID) {
-        guard let workspace = workspaces.first(where: { $0.id == id }), !offline.refuses(workspace) else { return }
+        guard let workspace = workspaces.first(where: { $0.id == id }), !offline.refuses(workspace, .rename)
+        else { return }
         cancelConfirm()
         if modal != nil { closeModal() }
         let overlay = RenameOverlay(
             title: "Rename Workspace", current: workspace.name, placeholder: workspace.givenName,
             onSubmit: { [weak self, weak workspace] name in
                 guard let self else { return }
-                if !offline.refuses(workspace) { renameWorkspace(id, to: name) }
+                if !offline.refuses(workspace, .rename) { renameWorkspace(id, to: name) }
                 closeModal()
             },
             onCancel: { [weak self] in self?.closeModal() })
@@ -1880,36 +1885,30 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     func showConfigDiagnosticsToast(_ content: ToastContent, landingScope: ConfigDiagnostic.Scope) {
-        weak var toast: ToastView?
-        let actions = Self.configDiagnosticsActions(
-            dismiss: { [weak self] in toast.map { self?.toasts.dismiss($0) } },
-            openSettings: { [weak self] in
-                toast.map { self?.toasts.dismiss($0) }
-                self?.openSettings(for: landingScope)
-            })
-        let shown = toasts.showSticky(content, actions: actions)
-        shown.onClose = { [weak self, weak shown] in shown.map { self?.toasts.dismiss($0) } }
-        toast = shown
-        configDiagnosticsToast = shown
+        configDiagnosticsToast = toasts.showDismissible(content) { [weak self] dismiss in
+            Self.configDiagnosticsActions(
+                dismiss: dismiss,
+                openSettings: {
+                    dismiss()
+                    self?.openSettings(for: landingScope)
+                })
+        }
     }
 
     private weak var configDiagnosticsToast: ToastView?
 
     // With no server to add a machine, the toast still says what changed.
     func offerAddMachine(_ content: ToastContent) {
-        weak var toast: ToastView?
-        let dismiss: () -> Void = { [weak self] in
-            if let toast { self?.toasts.dismiss(toast) }
-        }
-        let addMachine = machineCardHost().map { host in
-            {
-                dismiss()
-                host.present(MachineCards.setup(running: nil, host: host))
+        let host = machineCardHost()
+        toasts.showDismissible(content) { dismiss in
+            let addMachine = host.map { host in
+                {
+                    dismiss()
+                    host.present(MachineCards.setup(running: nil, host: host))
+                }
             }
+            return Self.addMachineActions(dismiss: dismiss, add: addMachine)
         }
-        let shown = toasts.showSticky(content, actions: Self.addMachineActions(dismiss: dismiss, add: addMachine))
-        shown.onClose = dismiss
-        toast = shown
     }
 
     // Swift has no weak array element.
@@ -2835,10 +2834,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         guard let id = allTabIDs.first(where: { controller($0)?.key == key }), let workspace = workspace(of: id)
         else { return false }
         return floats.adoptScratch(
-            in: id, cwd: controller(id)?.sessionCWD,
+            in: id, cwd: controller(id)?.sessionCWD, on: controller(id)?.machine() ?? .thisMac,
             backingScale: window.backingScaleFactor,
             start: surfaceStart(
-                labels: ServerLabel.forScratch(tab: key, workspace: workspace.key), reattaching: address))
+                labels: ServerLabel.forTool(tab: key, workspace: workspace.key), reattaching: address))
     }
 
     private func adopting(_ terminal: LayoutDocument.Terminal) -> LayoutDocument.Terminal {
@@ -2991,10 +2990,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         switch chord {
         case .splitVertical:
             Log.info("pane split (vertical)", category: .panes)
-            if !offline.refuses(activeWorkspace) { active?.split(.vertical) }
+            if !offline.refuses(activeWorkspace, .split) { active?.split(.vertical) }
         case .splitHorizontal:
             Log.info("pane split (horizontal)", category: .panes)
-            if !offline.refuses(activeWorkspace) { active?.split(.horizontal) }
+            if !offline.refuses(activeWorkspace, .split) { active?.split(.horizontal) }
         case .prevPane: active?.cyclePane(-1)
         case .nextPane: active?.cyclePane(1)
         case .navLeft: navigate(.left)
@@ -3030,11 +3029,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour, .keepAwakeWithDisplay:
             onAppGlobalCommand?(chord)
         case .toggleBottomDrawer:
-            if active?.drawerStartsTerminal(.bottom) == true, offline.refuses(activeWorkspace) { break }
+            if active?.drawerStartsTerminal(.bottom) == true, offline.refuses(activeWorkspace, .openDrawer) { break }
             Log.info("bottom drawer toggled", category: .drawers)
             active?.toggleBottomDrawer()
         case .toggleRightDrawer:
-            if active?.drawerStartsTerminal(.right) == true, offline.refuses(activeWorkspace) { break }
+            if active?.drawerStartsTerminal(.right) == true, offline.refuses(activeWorkspace, .openDrawer) { break }
             Log.info("right drawer toggled", category: .drawers)
             active?.toggleRightDrawer()
         case .toggleZoom:
@@ -3098,7 +3097,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .toggleAgentPicker: toggleAgentPicker()
         case .closeWorkspace:
             Log.info("close workspace", category: .workspace)
-            if !offline.refuses(activeWorkspace) { requestCloseWorkspace(activeWorkspace) }
+            requestCloseWorkspace(activeWorkspace)
         case .newWorkspace: newWorkspace()
         }
     }
@@ -3199,33 +3198,29 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func requestClosePane() {
-        guard let active = activeController, !offline.refuses(activeWorkspace) else { return }
-
+        guard let active = activeController, let tab = activeWorkspace.activeID else { return }
         if active.isDrawerFocused {
-            guard active.focusedDrawerIsBusy else {
-                active.closeFocusedDrawer()
-                return
-            }
-            let close = offline.rechecking(activeWorkspace) { [weak self] in
+            guard !offline.refuses(activeWorkspace, .close) else { return }
+            guard active.focusedDrawerIsBusy else { return active.closeFocusedDrawer() }
+            let close = offline.rechecking(activeWorkspace, .close) { [weak self] in
                 self?.activeController?.closeFocusedDrawer()
             }
             presentConfirm(CloseWarning.prompt(closing: .drawer, naming: []), onConfirm: close)
             return
         }
-
-        guard let tab = activeWorkspace.activeID else { return }
-        confirmClosing(focusedPane(of: tab), in: tab, lastPane: active.isSinglePane) { [weak self] in
+        let pane = focusedPane(of: tab)
+        confirmClosing(pane, in: tab, lastPane: active.isSinglePane, refusing: .closing(pane)) { [weak self] in
             guard let self, let active = self.activeController else { return }
             if active.closeFocused() == false { self.activeWorkspace.activeID.map { self.closeTab($0) } }
         }
     }
 
-    private func requestClose(agent surface: SurfaceID) {
+    private func requestClose(agent surface: SurfaceID, refusing action: OfflineMachineGate.Action = .closeAgent) {
         guard let found = pane(where: { $0.surfaceID == surface }), found.pane.drawer == nil,
             let c = controller(found.tab)
         else { return }
         let lastPane = c.isSinglePane && found.pane.location == .tree
-        confirmClosing(found.pane, in: found.tab, lastPane: lastPane) { [weak self] in
+        confirmClosing(found.pane, in: found.tab, lastPane: lastPane, refusing: action) { [weak self] in
             guard let self, let live = self.pane(where: { $0.surfaceID == surface }), live.tab == found.tab
             else { return }
             self.removePane(live.pane.token, in: live.tab)
@@ -3233,10 +3228,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func confirmClosing(
-        _ pane: PaneHandle?, in tab: TabID, lastPane: Bool, close unchecked: @escaping () -> Void
+        _ pane: PaneHandle?, in tab: TabID, lastPane: Bool, refusing action: OfflineMachineGate.Action,
+        close unchecked: @escaping () -> Void
     ) {
-        guard let workspace = workspace(of: tab), !offline.refuses(workspace) else { return }
-        let close = offline.rechecking(workspace, unchecked)
+        guard let workspace = workspace(of: tab), !offline.refuses(workspace, action) else { return }
+        let close = offline.rechecking(workspace, action, unchecked)
         let children =
             lastPane
             ? childStakes(closing: [tab])
@@ -3263,7 +3259,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func requestCloseTab(_ id: TabID) {
-        guard let workspace = workspace(of: id), !offline.refuses(workspace) else { return }
+        guard let workspace = workspace(of: id), !offline.refuses(workspace, .close) else { return }
         let children = childStakes(closing: [id])
         let closesWindow = workspace.tabIDs.count == 1 && holdsOneWorkspace || children.closesWindow
         guard closesWindow || isRunning(tab: id) || children.isRunning || !children.otherWindows.isEmpty else {
@@ -3277,15 +3273,16 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             ? runningNamesInWindow() + children.names(outside: self) : hiddenRunningNames(inTab: id) + children.names
         presentConfirm(
             CloseWarning.prompt(closing: subject, naming: names, closingOtherWindows: children.otherWindows.count),
-            scope: .tab(id), onConfirm: offline.rechecking(workspace) { [weak self] in self?.closeTab(id) })
+            scope: .tab(id), onConfirm: offline.rechecking(workspace, .close) { [weak self] in self?.closeTab(id) })
     }
 
     func requestCloseWorkspace(id: WorkspaceID) {
-        guard let workspace = workspaces.first(where: { $0.id == id }), !offline.refuses(workspace) else { return }
+        guard let workspace = workspaces.first(where: { $0.id == id }) else { return }
         requestCloseWorkspace(workspace)
     }
 
     private func requestCloseWorkspace(_ workspace: WorkspaceController) {
+        guard !offline.refuses(workspace, .close) else { return }
         let children = childStakes(closing: Set(workspace.tabIDs))
         let closesWindow = holdsOneWorkspace || children.closesWindow
         guard closesWindow || isRunning(workspace: workspace) || children.isRunning || !children.otherWindows.isEmpty
@@ -3299,7 +3296,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             closesWindow
             ? runningNamesInWindow() + children.names(outside: self)
             : runningTabNames(in: workspace) + children.names
-        let close = offline.rechecking(workspace) { [weak self] in
+        let close = offline.rechecking(workspace, .close) { [weak self] in
             self?.closeTabs(of: workspace) { self?.closeTab($0) }
         }
         presentConfirm(
@@ -4310,12 +4307,13 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             let title = agentStates.status(of: id)?.title ?? paneTitle ?? agent.name ?? AgentRoster.unnamed
             let name = agent.name.flatMap { $0.isEmpty ? nil : $0 }
             let process = name.map(ProcessIcon.forAgent) ?? .unknownAgent
-            let label = Self.agentLabel(name: name, title: title, process: process)
+            let label = SidebarAgentItem.agentLabel(name: name, title: title, process: process)
             var item = SidebarAgentItem(
                 id: id, state: state, summary: title,
                 detail: [label, place.name].compactMap { $0 }.joined(separator: " · "), message: message)
             item.process = process
             item.place = place.listed
+            item.offlineState = place.offlineState
             item.agentLabel = label
             let pane = panes[id]
             item.canClose = pane.map { $0.drawer == nil } ?? false
@@ -4328,11 +4326,13 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 pane.location == .float || !exitedProcesses.contains(pane.surfaceID),
                 let place = agentPlace(pane.surfaceID)
             else { return nil }
-            let title = pane.record.name ?? (pane.surface.title.isEmpty ? Self.unnamedProcess : pane.surface.title)
+            let title =
+                pane.record.name ?? (pane.surface.title.isEmpty ? SidebarAgentItem.unnamedProcess : pane.surface.title)
             var item = SidebarAgentItem(
                 id: pane.surfaceID, state: .idle, summary: title, detail: place.name, message: nil)
             item.process = ProcessIcon.running(in: pane.surface)
             item.place = place.listed
+            item.offlineState = place.offlineState
             item.canClose = pane.drawer == nil
             return AgentFamilies.Member(
                 item: item, since: nil, position: place.position, token: pane.token, parent: pane.record.parent,
@@ -4342,14 +4342,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             panes.values.compactMap { pane in pane.record.parent.map { (pane.token, $0) } },
             uniquingKeysWith: { first, _ in first })
         return AgentFamilies.arrange(agentRows + processRows, parents: parents)
-    }
-
-    private static let unnamedProcess = "process"
-
-    // The generic chip cannot say which agent it is, so its name stays in words unless the title already is it.
-    private static func agentLabel(name: String?, title: String, process: ProcessIcon) -> String? {
-        guard let name, process == .unknownAgent, name != title else { return nil }
-        return name
     }
 
     private func panesBySurface() -> [SurfaceID: PaneHandle] {
@@ -4364,24 +4356,20 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return panes
     }
 
-    private struct AgentPlace {
-        let name: String
-        // Sidebar position, so rows sharing a state keep still: workspace, tab, then the surface within it.
-        let position: [Int]
-
-        var listed: SidebarAgentItem.Place { SidebarAgentItem.Place(name: name, order: position[0]) }
-    }
-
     private func agentPlace(_ id: SurfaceID) -> AgentPlace? {
         if let float = floats.float(of: id) {
             let tab = float.tab.flatMap { tab in workspace(of: tab).map { (tab, $0) } }
             guard let (tab, workspace) = tab else { return AgentPlace(name: float.spec.title, position: [Int.max]) }
-            return AgentPlace(name: workspace.name, position: place(of: tab, in: workspace) + [Int.max])
+            return AgentPlace(
+                name: workspace.name, position: place(of: tab, in: workspace) + [Int.max],
+                offlineState: offline.offlineState(workspace))
         }
         for workspace in workspaces {
             for tab in workspace.tabIDs {
                 guard let index = workspace.controller(tab)?.surfaceIDs.firstIndex(of: id) else { continue }
-                return AgentPlace(name: workspace.name, position: place(of: tab, in: workspace) + [index])
+                return AgentPlace(
+                    name: workspace.name, position: place(of: tab, in: workspace) + [index],
+                    offlineState: offline.offlineState(workspace))
             }
         }
         return nil
@@ -4734,6 +4722,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func machinesChanged() {
         renderTabBar()
+        renderAgents()
         MachineRecipes.take(
             into: workspaces, among: listMachines?() ?? [], load: MachineRecipes.loading(through: terminalServer))
     }
@@ -4865,4 +4854,6 @@ extension WindowController: NSWindowDelegate {
 
     // Quit never fires `windowWillClose`, so without this every shell is orphaned.
     func tearDownForQuit() { tearDown() }
+
+    func endToolFloats() { floats.endToolFloats() }
 }

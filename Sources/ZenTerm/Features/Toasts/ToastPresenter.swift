@@ -143,6 +143,21 @@ final class ToastPresenter {
         return toast
     }
 
+    @discardableResult
+    func showDismissible(
+        _ content: ToastContent,
+        actions: (@escaping () -> Void) -> [ToastAction] = { [ToastAction(title: "Dismiss", kind: .cancel, run: $0)] }
+    ) -> ToastView {
+        weak var toast: ToastView?
+        let dismiss: () -> Void = { [weak self] in
+            if let toast { self?.dismiss(toast) }
+        }
+        let shown = showSticky(content, actions: actions(dismiss))
+        shown.onClose = dismiss
+        toast = shown
+        return shown
+    }
+
     func present(card: ShadowCardView) {
         dispatchPrecondition(condition: .onQueue(.main))
         pile.add(card)

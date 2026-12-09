@@ -1,7 +1,7 @@
 import AppKit
 
-// One machine's caption, fold chevron and trailing button over its workspace rows, which fold away under the caption.
-final class SidebarMachineSection: NSView, ThemeReapplying {
+// One machine's caption, fold chevron and trailing button over its workspace rows, which fold to the active one.
+final class SidebarMachineSection: NSView {
     let machine: String?
     let rowStack = NSStackView()
     private let caption = SectionCaption(SidebarSectionItem.workspacesTitle)
@@ -12,12 +12,12 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
     private let addButton: IconButton?
     private let actionButton = AppButton(variant: .quietLink)
     private let clip = NSView()
-    // A folded section holding the active workspace takes its current fill, so you can see where you are.
-    private let captionFill = NSView()
     private let notice = EmptyStateLabel("")
     private let noticeRow = NSView()
     private var openHeight: NSLayoutConstraint?
     private var foldHeight: NSLayoutConstraint?
+    private var lift: NSLayoutConstraint?
+    private weak var foldTarget: NavRow?
     private var foldGeneration = 0
     private var item: SidebarSectionItem?
     private(set) var isFolded = false
@@ -32,7 +32,7 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
             pointSize: ChromeMetrics.Icon.xs, accessibilityLabel: "", restInk: .faint, onClick: {})
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        chevron.onClick = { [weak self] in self?.toggleFold() }
+        chevron.onClick = { [weak self] in self?.toggleFold(animated: self?.window != nil) }
         actionButton.onTap = { [weak self] in self?.item?.action.map { self?.onAction($0) } }
         actionButton.isHidden = true
         rowStack.orientation = .vertical
@@ -54,19 +54,10 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
         noticeRow.translatesAutoresizingMaskIntoConstraints = false
         noticeRow.addSubview(notice)
         clip.addSubview(rowStack)
-        captionFill.translatesAutoresizingMaskIntoConstraints = false
-        captionFill.wantsLayer = true
-        captionFill.layer?.cornerRadius = ChromeMetrics.Radius.control
-        captionFill.isHidden = true
-        for view in [captionFill, captionRow, chevron, clip, actionButton] + (addButton.map { [$0] } ?? []) {
+        for view in [captionRow, chevron, clip, actionButton] + (addButton.map { [$0] } ?? []) {
             addSubview(view)
         }
         installConstraints()
-        reapplyTheme()
-    }
-
-    func reapplyTheme() {
-        captionFill.layer?.backgroundColor = Theme.current.chrome.fill(.active).cgColor
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -75,15 +66,13 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
         let openHeight = clip.heightAnchor.constraint(equalTo: rowStack.heightAnchor)
         let foldHeight = clip.heightAnchor.constraint(equalToConstant: 0)
         foldHeight.priority = .defaultHigh + 249
+        let lift = rowStack.topAnchor.constraint(equalTo: clip.topAnchor)
         self.openHeight = openHeight
         self.foldHeight = foldHeight
+        self.lift = lift
         let captionCenter = SidebarView.captionHeight / 2
         let trailingInset = SidebarView.trailingColumnInset + ChromeMetrics.Height.xs / 2
         NSLayoutConstraint.activate([
-            captionFill.topAnchor.constraint(equalTo: topAnchor),
-            captionFill.heightAnchor.constraint(equalToConstant: SidebarView.captionHeight),
-            captionFill.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SidebarView.padding),
-            captionFill.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -SidebarView.padding),
             captionRow.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SidebarView.captionLeading),
             captionRow.centerYAnchor.constraint(equalTo: topAnchor, constant: captionCenter),
             chevron.leadingAnchor.constraint(equalTo: captionRow.trailingAnchor),
@@ -98,7 +87,7 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
             clip.bottomAnchor.constraint(equalTo: bottomAnchor),
             clip.heightAnchor.constraint(greaterThanOrEqualToConstant: 0),
             openHeight,
-            rowStack.topAnchor.constraint(equalTo: clip.topAnchor),
+            lift,
             rowStack.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
             rowStack.trailingAnchor.constraint(equalTo: clip.trailingAnchor),
             noticeRow.heightAnchor.constraint(greaterThanOrEqualToConstant: ChromeMetrics.Height.control),
@@ -124,7 +113,7 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
         caption.text = item.title
         caption.isFaint = item.isOffline
         stateCaption.text = item.state?.word ?? ""
-        stateCaption.isHidden = !item.isOffline
+        stateCaption.isHidden = !item.isOffline || Self.logsIn(item.action)
         chevron.isHidden = item.foldKey == nil
         chevron.setLabel(item.isFolded ? "Unfold \(item.title)" : "Fold \(item.title)")
         addButton?.isHidden = !item.addsWorkspace
@@ -139,7 +128,10 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
             noticeRow.widthAnchor.constraint(equalTo: rowStack.widthAnchor).isActive = true
         }
         if item.isFolded != isFolded { fold(item.isFolded, animated: false) }
-        captionFill.isHidden = !(item.isFolded && item.rows.contains(where: \.isActive))
+        if isFolded, foldHeight?.isActive == true, rows.first(where: \.isCurrent) !== foldTarget {
+            fold(true, animated: false)
+        }
+        if foldHeight?.isActive != true { showRows() }
     }
 
     override func layout() {
@@ -153,31 +145,61 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
 
     var rows: [NavRow] { rowStack.arrangedSubviews.compactMap { $0 as? NavRow } }
 
-    private func toggleFold() {
+    private func toggleFold(animated: Bool) {
         guard let key = item?.foldKey else { return }
-        fold(!isFolded, animated: window != nil)
+        fold(!isFolded, animated: animated)
         onFold(key, isFolded)
     }
 
-    // At rest open, the clip follows the rows as they change; only a fold in flight or at rest holds a height.
+    // In flight every row stays laid out, so the rows close under the caption and the clip around the active row.
     private func fold(_ folded: Bool, animated: Bool) {
-        guard let openHeight, let foldHeight else { return }
-        isFolded = folded
+        guard let openHeight, let foldHeight, let lift else { return }
         chevron.setLabel(folded ? "Unfold \(caption.text)" : "Fold \(caption.text)")
         foldGeneration &+= 1
         let generation = foldGeneration
-        if openHeight.isActive {
+        let atRest = openHeight.isActive
+        if atRest {
             layoutSubtreeIfNeeded()
             foldHeight.constant = clip.frame.height
             openHeight.isActive = false
             foldHeight.isActive = true
         }
-        let target = folded ? 0 : rowStack.fittingSize.height
-        Motion.fold(foldHeight, to: target, turning: chevron, folded: folded, animated: animated) { [weak self] in
-            guard let self, self.foldGeneration == generation, !self.isFolded else { return }
+        isFolded = folded
+        let active = rows.first { $0.isCurrent }
+        foldTarget = active
+        if !folded {
+            showRows()
+            layoutSubtreeIfNeeded()
+            if atRest { lift.constant = -offset(of: active) }
+        }
+        let target = folded ? active?.frame.height ?? 0 : rowStack.fittingSize.height
+        Motion.fold(
+            foldHeight, to: target, lifting: lift, by: folded ? -offset(of: active) : 0, turning: chevron,
+            folded: folded, animated: animated
+        ) { [weak self] in
+            guard let self, self.foldGeneration == generation else { return }
+            showRows()
+            lift.constant = 0
             foldHeight.isActive = false
             openHeight.isActive = true
         }
+    }
+
+    private func offset(of row: NavRow?) -> CGFloat {
+        guard let row else { return 0 }
+        return rowStack.isFlipped ? row.frame.minY : rowStack.bounds.height - row.frame.maxY
+    }
+
+    func shows(_ row: NavRow) -> Bool { !isFolded || row.isCurrent }
+
+    private func showRows() {
+        for row in rows { row.isHidden = !shows(row) }
+        noticeRow.isHidden = isFolded
+    }
+
+    private static func logsIn(_ action: MachineAction?) -> Bool {
+        if case .logIn = action { return true }
+        return false
     }
 
     // The caption names the machine, so the action drops it.
@@ -194,7 +216,8 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
     var addButtonForTesting: IconButton? { addButton }
     var captionForTesting: String { caption.text }
     var stateWordForTesting: String? { stateCaption.isHidden ? nil : stateCaption.text }
-    var holdsActiveForTesting: Bool { !captionFill.isHidden }
     var noticeForTesting: String? { noticeRow.superview == nil ? nil : notice.stringValue }
     var clipHeightForTesting: CGFloat { clip.frame.height }
+    var foldIsInFlightForTesting: Bool { foldHeight?.isActive == true }
+    func toggleFoldAnimatedForTesting() { toggleFold(animated: true) }
 }

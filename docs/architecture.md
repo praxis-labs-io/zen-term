@@ -607,8 +607,8 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   below it.
 - **With one machine the sidebar is one Workspaces section. Once a second machine exists, each
   machine gets a `SidebarMachineSection`**, captioned with its name. This Mac's caption is its host
-  name up to the first dot, the name zen-server gives its core. A chevron folds a section's rows away under its caption, on the spring; a folded
-  section's rows leave the arrow walk but keep their numbers. `SidebarFolds` remembers folds on this
+  name up to the first dot, the name zen-server gives its core. A chevron folds a section, on the spring, to its caption and the active workspace's row, or the
+  caption alone when the active workspace is elsewhere. The hidden rows leave the arrow walk but keep their numbers. `SidebarFolds` remembers folds on this
   Mac by machine id, so every window follows and a renamed machine stays folded. A machine the
   server has not listed has no id and no chevron. Each section has its own add button. Another
   machine's shows while that machine is connected and its layout is one this app writes, and opens
@@ -616,12 +616,13 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   Update in that slot instead (`MachineAction.offered`), which runs the palette's action. A machine `LayoutSync.newerLayouts` holds shows one
   row asking to update the app, below any of its workspaces still open from before. Another
   machine's closed parent is a label over its worktrees: no hover, no focus, no collapsed-picker row.
-  The selection fill snaps instead of sliding when either end is in a folded section, and a folded
-  section holding the active workspace fills its caption. A machine that is unreachable, needs login
-  or needs update dims its rows to faint ink, and its caption names the state with no add button.
+  The selection fill snaps instead of sliding when either end is in a folded section. A machine that is unreachable, needs login
+  or needs update dims its rows to faint ink, and its caption names the state with no add button,
+  except beside Log In, which says it.
   Its section folds without changing the remembered fold, and an unfold by hand there lasts until
   the machine's state changes. The window's split, new tab, rename, move and close on its workspaces
-  are refused by `OfflineMachineGate` with a toast that names the machine. A close confirm or a rename
+  are refused by `OfflineMachineGate` with a toast whose title names the refused action
+  (`OfflineMachineGate.Action`) and whose message names the machine. A close confirm or a rename
   checks again when it is accepted. A drawer is refused only when opening it would start a terminal. The `zen` control verbs are not gated.
 - **Collapsed, the workspace name that leads the tab bar switches workspaces.**
   `CollapsedSidebarLead` is a `PopoverPicker` whose frame is the name's box, so the toggle and
@@ -1323,18 +1324,24 @@ terminals, never the protocol.
   be read costs one restart per launch. Two app copies at different paths that share a session restart its core
   on each one's launch. A reconnect never restarts.
 - **A pane runs on its workspace's machine.** `TerminalSurfaceConfig.machine` names it, so a
-  split, tab, drawer or pane float in another machine's workspace runs there. Tool floats and
-  Scratch always run on this Mac. Another machine's pane has no direct fallback, so its surface
-  starts first, waits for its laid-out size, and the run carries that size: the first prompt
-  draws at the pane's grid, never the server's 200x120 default. A run that fails closes the
-  pane. A machine whose server reports no shell runs `$SHELL -l -i`, else `/bin/sh`, and a new
+  split, tab, drawer, pane float, tool float or Scratch in another machine's workspace runs
+  there. Another machine's pane has no direct fallback, so its surface starts first, waits for
+  its laid-out size, and the run carries that size: the first prompt draws at the pane's grid,
+  never the server's 200x120 default. A run that fails leaves the pane open with the error.
+  Before a tool float opens on another machine, `ToolFloatLaunch` asks that machine's
+  interactive login shell for `command -v` through `MachineCommand`, and a missing tool opens no
+  pane, though a command that sets its own environment or that the shell must read is left to its run, and a machine the check cannot
+  reach skips the Git probe. There a float runs in the workspace's folder, since its `dir` is
+  this Mac's path. A tool float ends with the app: quit and a last-window close end it before
+  the detach, and quit waits up to 1.5 seconds for those ends and any run still starting. A machine whose server reports no shell runs `$SHELL -l -i`, else `/bin/sh`, and a new
   workspace there with no reported home starts in the folder a `pwd` with no folder prints
   there, else `/`.
-- **Local panes start through it, tool floats never do.**
-  `WindowController.surfaceStart` hands shells, workspace programs, drawers, pane floats and
-  Scratch to `TerminalServer.start` with `ServerLabel`s: `zen.workspace` and `zen.tab` hold the
-  workspace's and tab's document keys, and `zen.pane` the pane's `$ZEN_PANE` token. Scratch's
-  shell carries `zen.tool: scratch` and no token.
+- **Local panes start through it, local tool floats never do.**
+  `WindowController.surfaceStart` hands shells, workspace programs, drawers, pane floats,
+  Scratch and another machine's tool floats to `TerminalServer.start` with `ServerLabel`s:
+  `zen.workspace` and `zen.tab` hold the workspace's and tab's document keys, and `zen.pane` the
+  pane's `$ZEN_PANE` token. Scratch and a tool float carry `zen.tool` with the float's id
+  (`scratch` for Scratch) and no token.
   It runs the terminal first, then starts the surface on the external backend and attaches,
   so a server that cannot run it leaves the pane to start directly, and the surface reports
   `TerminalLinkState.direct`. The server reflows the
@@ -1373,7 +1380,8 @@ terminals, never the protocol.
   is open. Closing the last window does the same for that window once the layout is being
   recorded: `AppDelegate` writes the layout with the window still in it, stops recording, and
   calls `TerminalServer.detach` on the window's surfaces before its teardown. A detached link
-  never ends its terminal, even from an attach still in flight. That close asks while a
+  never ends its terminal, even from an attach still in flight. A surface closed before the
+  detach still ends the terminal its run starts after it. That close asks while a
   surface the server does not serve is open, and once ever (`LastWindowNotice`) when a served
   program is busy, to say ZenTerm stays in the menu bar. Closing any other window ends its
   terminals. A server shell is not the app's child, so `ShellSessionLedger` never records it.
@@ -1392,15 +1400,21 @@ terminals, never the protocol.
   launch's restore path, after the last window's layout write lands, and record again once it
   finishes. Without a server, or in a second instance of the flavor, they open one fresh window.
 - **The status item's menu reads the server, never a window's agent store.** Every per-window
-  agent store goes with the last window, so `MenuBarContents` joins the server's live terminals,
-  by their `zen.workspace`, `zen.tab` and `zen.pane` labels, with the open windows' workspaces,
+  agent store goes with the last window, so `MenuBarContents` joins the server's live terminals
+  on every machine, by their `zen.workspace`, `zen.tab` and `zen.pane` labels, with the open windows' workspaces,
   or the workspaces the last window held as it closed, which name them, and reads each agent's
-  state from `ServerAgents`. Only an agent that reports OSC 7501 has a state there. A turn that
+  state from `ServerAgents`. Its workspace rows and Quit's subtitle count only this Mac's
+  terminals, which are the ones Quit and End Programs ends. `terminal.list` leaves out an offline
+  machine's terminals, so its agents take their workspace from the layout's terminal addresses,
+  or the machine's name, and their detail names the machine's state. Only an agent that reports
+  OSC 7501 has a state there. A turn that
   ended after the last window closed went unseen, so an idle agent whose turn counter rose since
   then reads Done; one that ended with a window open showed there, so it does not. `MenuBarMenu`
-  reads again when it opens and on each status change, and rebuilds while closed; while open it updates each agent row in place and
+  reads again when it opens and on each status or machine change, and rebuilds while closed; while open it updates each agent row in place and
   disables one whose terminal ended, so no row moves under the pointer. An agent row lands on its
-  pane by terminal address, as its notification does. A workspace row reopens the layout when no
+  pane by terminal address, as its notification does. An agent on another machine whose
+  terminal no pane or saved layout holds shows disabled, since nothing places that machine's
+  terminals in a window. A workspace row reopens the layout when no
   window is open, then activates the workspace holding its `zen.pane` token. Open ZenTerm brings
   the key or first window forward when one is open.
 - **A pane tells its terminal how it looks.** `ServerTerminalLink` sends the theme's
@@ -1419,9 +1433,16 @@ terminals, never the protocol.
 - **An agent with no pane is read from the server.** The same subscription carries each
   terminal's OSC 7501 report and finished-turn count, which zen-server keeps with no viewer.
   `TerminalServer.programStatuses` holds them by address, and the app-level `ServerAgents` is
-  their one reader, so they outlast the last window's close. Only a program that reports 7501
-  is there: Codex and the screen-reading fallbacks need a pane. `ServerAgents.waiting` reads
-  a report as the sidebar does, so `error` waits as `blocked` does.
+  their one reader, so they outlast the last window's close. The server relays every added
+  machine's reports as `machine/t7`, and keeps an offline machine's last one until it
+  reconnects, so the status item and banners cover agents on every machine. Only a program that
+  reports 7501 is there: Codex and the screen-reading fallbacks need a pane. `ServerAgents.waiting`
+  reads a report as the sidebar does, so `error` waits as `blocked` does.
+- **An Agents row on an offline machine keeps its last state in faint ink.** A pane on another
+  machine reads its agent from the 7501 reports the relay passes through, as a pane here does.
+  While its workspace's machine is offline, by `OfflineMachineGate.offlineState`, the row takes
+  the faint treatment that machine's workspace rows take, `NavRow`'s faint ink with a muted chip
+  faded, and speaks the machine's state word. A machine change renders the Agents list again.
 - **The same subscription carries documents and machines.** A `doc` event reaches
   `TerminalServer.onDocumentChanged` with the document's name, version and, for an added
   machine's document, that machine's name. A `missed` notification and every subscribe reach
@@ -1544,7 +1565,8 @@ terminals, never the protocol.
 - **A live Scratch terminal reattaches as its tab's hidden Scratch.** The window holding the
   tab its `zen.tab` label names attaches it at the Scratch card's size, so it counts as a
   running float in that tab like any hidden Scratch, and the next toggle shows it. One with no
-  tab label, a second one for a tab, or one whose tab did not come back is ended. A Scratch
+  tab label, a second one for a tab, or one whose tab did not come back is ended, as is any
+  other tool float's terminal a crash left, since no pane holds it. A Scratch
   the tab opened while the load ran late gives way to it, as the fresh launch window does, and
   the restored one shows in its place if it was showing. One that has taken input stays, and
   the restored one counts as a second one for the tab.
@@ -1558,7 +1580,8 @@ terminals, never the protocol.
   reattach. A direct pane keeps ghostty's own limit.
 - **`bin/measure-server-budgets` holds a server pane to its budgets**: throughput, keystroke
   echo, attach time, replay size and server memory. Throughput and echo are measured beside
-  a direct pane in the same run. `ServerTerminalBudgetTests` holds the budgets and runs in
+  a direct pane in the same run. Echo alternates keystrokes between the two panes over three
+  rounds and holds the median round to its budget. `ServerTerminalBudgetTests` holds the budgets and runs in
   every `swift test`, so `bin/check` and CI fail on a missed budget. The script runs only those
   tests and prints each measurement beside its budget.
 - **Its tests run the ZenTerm Server build** (`Server/zenterm-server`, or the binary

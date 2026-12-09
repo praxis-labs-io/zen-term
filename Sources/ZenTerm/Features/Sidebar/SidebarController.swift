@@ -528,7 +528,7 @@ final class SidebarController {
     }
 
     func focusActiveRow() {
-        let visible = entries.filter { view.isUnfolded($0.row) }
+        let visible = entries.filter { view.isShown($0.row) }
         guard let row = (visible.first(where: \.isActive) ?? visible.first)?.row else { return }
         view.focusRow(row)
     }
