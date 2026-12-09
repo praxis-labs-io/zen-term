@@ -352,7 +352,7 @@ final class AgentNotificationTests: WindowTestCase {
 
         XCTAssertFalse(cardCopy(c).contains("done"), "a shell's news never covers the crash waiting on you")
         XCTAssertEqual(
-            c.agentRowForTesting(pane.id)?.message, WindowController.commandResultMessage(failure),
+            c.agentRowForTesting(pane.id)?.message, CommandResultMessage.text(for: failure),
             "the exited row keeps its own words")
     }
 

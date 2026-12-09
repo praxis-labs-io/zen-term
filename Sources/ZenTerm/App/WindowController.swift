@@ -3754,7 +3754,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             surface.map { self.attention.record($0, .completed, seen: false) }
             self.presentAttentionCard(
                 .completed(result.exitCode.map { $0 == 0 ? .positive : .warning } ?? .positive), for: id,
-                address: self.paneCardAddress(surface, in: id), message: Self.commandResultMessage(result),
+                address: self.paneCardAddress(surface, in: id), message: CommandResultMessage.text(for: result),
                 surface: surface)
             self.renderAttention()
         }
@@ -3923,26 +3923,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     // Never minted: a float asking while its workspace has no active tab still needs a key for its card.
     private static let untabbedCardSlot = TabID(0)
-
-    // A shell reports a signal death as 128+n. SIGINT and SIGTERM are someone stopping the agent, not it failing.
-    private static let deliberateStopCodes: Set<Int> = [130, 143]
-
-    static func commandResultMessage(_ result: TerminalCommandResult) -> String {
-        let elapsed = elapsedDescription(result.duration)
-        guard let code = result.exitCode, code != 0 else { return "Finished in \(elapsed)." }
-        if deliberateStopCodes.contains(code) { return "Stopped after \(elapsed)." }
-        return "Exited \(code) after \(elapsed)."
-    }
-
-    private static func elapsedDescription(_ duration: TimeInterval) -> String {
-        let seconds = max(0, Int(duration.rounded()))
-        let hours = seconds / 3_600
-        let minutes = (seconds % 3_600) / 60
-        let remainder = seconds % 60
-        if hours > 0 { return "\(hours)h \(minutes)m \(remainder)s" }
-        if minutes > 0 { return "\(minutes)m \(remainder)s" }
-        return "\(remainder)s"
-    }
 
     /// A card whose Switch opens something other than a tab, with that thing's own shortcut.
     private struct CardDestination {
@@ -4122,11 +4102,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     // Only a named agent's crash asks; any other exit lands as a command finishing.
     private func agentExited(_ surface: SurfaceID, in id: TabID, result: TerminalCommandResult) -> Bool {
         guard let agent = agents.agents[surface] else { return false }
-        let message = Self.commandResultMessage(result)
+        let message = CommandResultMessage.text(for: result)
         exitsAwaitingResult.remove(surface)
         taskPickups.release(surface)
         agents.markExited(surface, message: message)
-        let crashed = agent.name != nil && Self.isCrash(result)
+        let crashed = agent.name != nil && CommandResultMessage.isCrash(result)
         if crashed {
             let seen = isSeen(surface, in: id)
             takeDownTurnEndNotice(of: surface)
@@ -4139,10 +4119,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         renderAgents()
         closeFloatsOutlivingTheirAgents()
         return crashed
-    }
-
-    private static func isCrash(_ result: TerminalCommandResult) -> Bool {
-        result.exitCode.map { $0 != 0 && !deliberateStopCodes.contains($0) } ?? false
     }
 
     private func endAgent(_ surface: SurfaceID) {

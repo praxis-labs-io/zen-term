@@ -356,15 +356,17 @@ final class WindowControllerToastSeamTests: WindowTestCase {
 
     func test_failedCommandMessageCarriesExitAndElapsed() {
         XCTAssertEqual(
-            WindowController.commandResultMessage(
-                TerminalCommandResult(exitCode: 1, duration: 3_661)),
+            CommandResultMessage.text(
+                for:
+                    TerminalCommandResult(exitCode: 1, duration: 3_661)),
             "Exited 1 after 1h 1m 1s.")
     }
 
     func test_stoppedCommandMessageSaysStopped() {
         XCTAssertEqual(
-            WindowController.commandResultMessage(
-                TerminalCommandResult(exitCode: 130, duration: 3_661)),
+            CommandResultMessage.text(
+                for:
+                    TerminalCommandResult(exitCode: 130, duration: 3_661)),
             "Stopped after 1h 1m 1s.")
     }
 
