@@ -59,7 +59,7 @@ final class SidebarMachineSectionsTests {
         #expect(only.rows.count == 1)
     }
 
-    @Test func aSecondMachine_givesEachMachineASection_namedForIt_withTheAddButtonOnThisMacOnly() {
+    @Test func aSecondMachine_givesEachMachineASection_namedForIt_eachWithItsOwnAddButton() throws {
         render([Self.workspace(1, on: nil), Self.workspace(2, on: "air")], machines: [air])
 
         #expect(sections.map(\.machine) == [nil, "air"])
@@ -68,6 +68,34 @@ final class SidebarMachineSectionsTests {
         #expect(sections.map { $0.rows.map { $0.titleForTesting } } == [["repo 1"], ["repo 2"]])
         #expect(sidebar.view.addButtonForTesting.superview === sections[0])
         #expect(!sidebar.view.addButtonForTesting.isHidden)
+        let airAdd = try #require(sections[1].addButtonForTesting)
+        #expect(airAdd !== sidebar.view.addButtonForTesting)
+        #expect(airAdd.superview === sections[1])
+        #expect(!airAdd.isHidden)
+    }
+
+    @Test(arguments: [TerminalKit.Machine.State.connecting, .unreachable, .needsLogin, .needsUpdate])
+    func aMachineThatIsNotConnected_hidesItsAddButton(_ state: TerminalKit.Machine.State) throws {
+        render(
+            [Self.workspace(1, on: nil), Self.workspace(2, on: "air")],
+            machines: [Machine(id: "id-air", name: "air", state: state)])
+
+        #expect(try #require(sections[1].addButtonForTesting).isHidden)
+        #expect(!sidebar.view.addButtonForTesting.isHidden)
+    }
+
+    @Test func aMachineWhoseLayoutANewerAppWrote_hidesItsAddButton() throws {
+        render([Self.workspace(1, on: nil)], machines: [air], newerLayout: ["air"])
+
+        #expect(try #require(sections[1].addButtonForTesting).isHidden)
+    }
+
+    @Test func rowTooltips_nameTheShortcutForTheirPlaceInTheSidebar() {
+        render([Self.workspace(1, on: nil), Self.workspace(2, on: nil)], machines: [])
+
+        let tooltips = sidebar.view.rowsForTesting.compactMap(\.tooltip)
+        #expect(tooltips.map(\.label) == ["Switch workspace", "Switch workspace"])
+        #expect(tooltips.map(\.shortcutForTesting) == ["⌘⌃1", "⌘⌃2"])
     }
 
     @Test func aMachinesHeader_offersWhatItNeeds_andRunsThePalettesAction() throws {
@@ -86,6 +114,7 @@ final class SidebarMachineSectionsTests {
         try #require(sections.map(\.machine) == [nil, "air", "pro", "mini"])
 
         #expect(sections.map(\.actionForTesting.isHidden) == [true, false, false, true])
+        #expect(sections.map { $0.addButtonForTesting?.isHidden } == [false, true, true, false], "one per slot")
         #expect(sections[1].actionForTesting.title == "Log In")
         #expect(sections[2].actionForTesting.title == "Update")
 

@@ -13,4 +13,11 @@ extension TerminalServer {
             code: result.code, stdout: result.stdout, stderr: result.stderr, timedOut: result.timedOut,
             truncated: result.truncated)
     }
+
+    /// The text of the file at `path` on the machine named `machine` through `file.read`, a relative path starting in
+    /// that machine's home. Throws when the server cannot be reached or refuses the call, such as for a missing file.
+    public nonisolated func readFile(_ path: String, on machine: String) async throws -> String {
+        try await connection.connect()
+        return try await connection.readFile(path, on: machine)
+    }
 }

@@ -1238,13 +1238,18 @@ final class SidebarInteractionTests: WindowTestCase {
         XCTAssertTrue(SidebarFolds.shared.isFolded(SidebarFolds.thisMac))
     }
 
-    func test_rowTooltips_nameTheShortcutForTheirPlaceInTheSidebar() throws {
+    func test_aMachinesAddButton_opensAWorkspaceOnIt_inItsHomeFolder() throws {
         let controller = makeController()
-        let other = controller.addWorkspaceForTesting(name: "api", folder: root)
-        controller.activateWorkspaceForTesting(other)
+        let facts = MachineFacts(home: root.path, shell: ["/bin/sh"], integration: nil)
+        controller.listMachines = { [Machine(id: "id-air", name: "air", state: .connected, facts: facts)] }
+        controller.machinesChanged()
+        let air = try XCTUnwrap(controller.sidebarForTesting.view.sectionsForTesting.last)
 
-        let tooltips = controller.sidebarForTesting.view.rowsForTesting.compactMap(\.tooltip)
-        XCTAssertEqual(tooltips.map(\.label), ["Switch workspace", "Switch workspace"])
-        XCTAssertEqual(tooltips.map(\.shortcutForTesting), ["⌘⌃1", "⌘⌃2"])
+        try click(try XCTUnwrap(air.addButtonForTesting))
+
+        let opened = try XCTUnwrap(controller.runningWorkspaces().last)
+        XCTAssertEqual(opened.machine, "air")
+        XCTAssertEqual(opened.folder.standardizedFileURL.path, root.standardizedFileURL.path)
+        XCTAssertEqual(controller.activeWorkspaceIDForTesting, opened.id)
     }
 }

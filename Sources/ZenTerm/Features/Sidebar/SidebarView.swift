@@ -75,6 +75,7 @@ final class SidebarView: NSView, ThemeReapplying {
     var onCloseAgent: ((SurfaceID) -> Void)?
     var onFold: (_ key: String, _ folded: Bool) -> Void = { _, _ in }
     var onMachineAction: (MachineAction) -> Void = { _ in }
+    var onAddOnMachine: (String) -> Void = { _ in }
     private let onActivate: (SidebarRowID) -> Void
     private let onNewWorktree: (SidebarRowID) -> Void
     private let onRenameWorkspace: (WorkspaceID) -> Void
@@ -329,7 +330,12 @@ final class SidebarView: NSView, ThemeReapplying {
     }
 
     private func makeSection(for machine: String?) -> SidebarMachineSection {
-        let section = SidebarMachineSection(machine: machine, addButton: machine == nil ? addButton : nil)
+        let add = machine.map { name in
+            IconButton(
+                symbol: "plus", size: SidebarFooter.buttonSize, accessibilityLabel: "New workspace on \(name)"
+            ) { [weak self] in self?.onAddOnMachine(name) }
+        }
+        let section = SidebarMachineSection(machine: machine, addButton: add ?? addButton)
         section.onFold = { [weak self] in self?.onFold($0, $1) }
         section.onAction = { [weak self] in self?.onMachineAction($0) }
         return section

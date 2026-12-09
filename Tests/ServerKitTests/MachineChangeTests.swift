@@ -90,6 +90,23 @@ struct MachineChangeTests {
         #expect(ServerMachine(json: ["id": "c2", "name": "box", "state": "connected"])?.build == nil)
     }
 
+    @Test func aListedMachinesFacts_reachTheChrome_andAnOlderServersAreNil() throws {
+        let json: [String: Any] = [
+            "id": "c1", "name": "air", "state": "connected", "home": "/Users/drew", "shell": ["/bin/zsh", "-l"],
+            "integration": "/Users/drew/.local/share/zenterm-server", "os": "macos",
+        ]
+        let listed = TerminalKit.Machine(try #require(ServerMachine(json: json)))
+        let older = TerminalKit.Machine(
+            try #require(ServerMachine(json: ["id": "c2", "name": "box", "state": "connected", "home": NSNull()])))
+
+        #expect(
+            listed.facts
+                == MachineFacts(
+                    home: "/Users/drew", shell: ["/bin/zsh", "-l"],
+                    integration: "/Users/drew/.local/share/zenterm-server"))
+        #expect(older.facts == MachineFacts(home: nil, shell: nil, integration: nil))
+    }
+
     @Test func aLogIn_thatLeavesTheMachineUnconnected_isRefused_withWhy() {
         let login = MachineChange.logIn(askpass: nil)
         func printed(_ json: String) -> Data { Data(json.utf8) }

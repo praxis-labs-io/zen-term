@@ -2,6 +2,15 @@ import ControlProtocol
 import TerminalKit
 
 extension ListResult {
+    static func agent(name: String?, state: AgentState, report: TerminalProgramStatus?) -> Agent {
+        guard let report else { return Agent(name: name, state: state) }
+        var kind: AgentNeed?
+        if case .blocked(let need) = report.state { kind = need.map(agentNeed) }
+        return Agent(
+            name: name, state: state, status: agentStatus(report.state), kind: kind, msg: report.message,
+            title: report.title)
+    }
+
     static func agentStatus(_ state: TerminalProgramStatus.State) -> AgentStatus {
         switch state {
         case .idle: return .idle
