@@ -78,7 +78,7 @@ final class LayoutRecorder {
     // Runs `change`, which shows another writer's document, and returns what the app then shows, now taken as written.
     // A change of this Mac's not yet written skips it and writes instead, and that write's merge is shown in its place.
     func applying(duringItsOwnSave: Bool = false, _ change: () -> Void) -> LayoutDocument? {
-        guard !isFinished, cancelSettling == nil, unsaved <= (duringItsOwnSave ? 1 : 0), capture() == written else {
+        guard !isFinished, unsaved <= (duringItsOwnSave ? 1 : 0), capture() == written else {
             layoutChanged()
             return nil
         }

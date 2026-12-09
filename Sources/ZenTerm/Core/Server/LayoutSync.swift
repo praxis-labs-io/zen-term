@@ -236,7 +236,7 @@ final class LayoutSync {
         }
     }
 
-    // The slot's stored copy, which holds another writer's change, reaches the app, and is never written back.
+    // The slot's stored copy reaches the app, never written back. A copy that moved on while readied waits for its own show.
     private func show(_ machine: String?, duringItsOwnSave: Bool = false) async {
         let previous = showing
         let shown = Task { [weak self] in
@@ -246,7 +246,7 @@ final class LayoutSync {
             }
             let document = machine.map { stored.qualified(by: self.names[$0] ?? $0) } ?? stored
             let show = await self.apply(machine, document)
-            guard !self.isFinished else { return }
+            guard !self.isFinished, self.syncs[machine]?.slot === sync.slot, sync.slot.stored == stored else { return }
             let applied = sync.recorder.applying(duringItsOwnSave: duringItsOwnSave, show)
             if let applied { sync.slot.shown(applied) }
         }
