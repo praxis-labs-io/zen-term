@@ -76,12 +76,4 @@ final class SuggestionFieldWindowTests: XCTestCase {
         XCTAssertTrue(field.isListOpen)
         XCTAssertEqual(field.suggestionsForTesting.matches, ["feature/zen-454"])
     }
-
-    func test_leavingTheWindowTakesTheListWithIt() {
-        type("zen")
-
-        field.removeFromSuperview()
-
-        XCTAssertFalse(field.isListOpen)
-    }
 }

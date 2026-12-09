@@ -43,15 +43,10 @@ final class AddMachineWindowTests: WindowTestCase {
         card.cancelButtonForTesting.onTap()
     }
 
-    func test_thePalettesAddMachine_opensTheCard_onTheTargetField() throws {
-        try withAddMachineCard { content, card, _ in
-            let editor = try XCTUnwrap(content.window?.firstResponder as? NSText)
-            XCTAssertTrue(editor.delegate === card.targetFieldForTesting.field)
-        }
-    }
-
-    func test_aClickOnAdd_runsTheAdd() throws {
+    func test_thePalettesAddMachine_opensTheCardOnTheTarget_andAClickOnAddRunsIt() throws {
         try withAddMachineCard { content, card, cli in
+            let editor = try XCTUnwrap(content.window?.firstResponder as? NSText)
+            XCTAssertTrue(editor.delegate === card.targetFieldForTesting.field, "the card opens on the target")
             let target = card.targetFieldForTesting.box
             target.setText("me@box")
             target.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: target.field))
