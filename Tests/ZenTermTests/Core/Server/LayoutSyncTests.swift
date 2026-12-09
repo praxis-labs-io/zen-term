@@ -168,6 +168,28 @@ struct LayoutSyncTests {
         #expect(shows == 2, "a terminal waiting on a tab got no pass once its document loaded")
     }
 
+    @Test func aKeptCopyIsNotLoadedUntilARead_whichRunsTheShownHookEvenWhenItChangesNothing() async throws {
+        let air = Self.workspace("/air", terminal: "t1")
+        try server.store(LayoutDocument(workspaces: [air]), on: "id-air")
+        let mac = Self.workspace("/mac")
+        try server.store(LayoutDocument(workspaces: [mac]), on: nil)
+        let stored = try #require(server.documents[nil])
+        let launch = LayoutSync.launch(
+            local: StoredDocument(json: stored.json, version: stored.version), copies: [try copy(of: "air")],
+            machines: nil)
+        let sync = sync(launch) { _ in LayoutDocument(workspaces: []) }
+        var shows = 0
+        sync.onShown = { shows += 1 }
+
+        #expect(sync.loadedTabs(of: nil) == Set(mac.tabs.map(\.key)), "the launch's own read did not count")
+        #expect(sync.loadedTabs(of: "id-air") == nil, "a copy kept from an earlier session read as current")
+
+        await sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .connected)])?.value
+
+        #expect(sync.loadedTabs(of: "id-air") == Set(air.tabs.map(\.key)))
+        #expect(shows == 1, "a read that left the copy unchanged ran no pass for a terminal waiting on its tab")
+    }
+
     @Test func anotherWritersChangeArrivingWhileNothingIsUnwrittenShows_evenWithASettleTimerPending() async throws {
         let kept = Self.workspace("/kept")
         let theirs = Self.workspace("/theirs")
