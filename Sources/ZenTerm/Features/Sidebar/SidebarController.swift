@@ -100,10 +100,7 @@ final class SidebarController {
             SidebarFolds.shared.setFolded(folded, key, state: self?.heads.first { $0.foldKey == key }?.state)
         }
         view.onMachineAction = { [weak self] in self?.onMachineAction($0) }
-        view.onAddOnMachine = { [weak self] id in
-            guard let self, let name = self.heads.first(where: { $0.machine == id })?.title else { return }
-            self.onAddOnMachine(name)
-        }
+        view.onAddOnMachine = { [weak self] in self?.onAddOnMachine($0) }
         foldObserver = NotificationCenter.default.addObserver(
             forName: .sidebarFoldsDidChange, object: nil, queue: .main
         ) { [weak self] _ in

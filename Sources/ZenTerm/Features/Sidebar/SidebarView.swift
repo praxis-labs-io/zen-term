@@ -49,7 +49,7 @@ final class SidebarView: NSView, ThemeReapplying {
     private let addButton: IconButton
     private let sectionStack = NSStackView()
     private var sections: [SidebarMachineSection] = []
-    private var sectionTitles: [ObjectIdentifier: String] = [:]
+    private var addButtons: [String: IconButton] = [:]
     private let settingsButton: IconButton
     private var hidesSettingsButton = false
     private var rows: [SidebarRowID: NavRow] = [:]
@@ -321,32 +321,28 @@ final class SidebarView: NSView, ThemeReapplying {
         if removedFocusedRow { onLeave?() }
     }
 
-    // A renamed machine's section is made again, so its + button says the new name.
     private func arrangeSections(_ items: [SidebarSectionItem]) {
-        let kept = sections.filter { section in
-            items.contains {
-                $0.machine == section.machine
-                    && (section.machine == nil || $0.title == sectionTitles[ObjectIdentifier(section)])
-            }
-        }
-        for section in sections where !kept.contains(where: { $0 === section }) {
+        let machines = items.map(\.machine)
+        for section in sections where !machines.contains(section.machine) {
             section.removeFromSuperview()
-            sectionTitles[ObjectIdentifier(section)] = nil
+            section.machine.map { addButtons[$0] = nil }
         }
         sections = items.map { item in
-            kept.first { $0.machine == item.machine } ?? makeSection(for: item)
+            sections.first { $0.machine == item.machine } ?? makeSection(for: item.machine)
         }
+        for item in items { item.machine.map { addButtons[$0]?.setLabel("New workspace on \(item.title)") } }
         for (index, section) in sections.enumerated() { place(section, at: index, in: sectionStack) }
     }
 
-    private func makeSection(for item: SidebarSectionItem) -> SidebarMachineSection {
-        let add = item.machine.map { id in
-            IconButton(
-                symbol: "plus", size: SidebarFooter.buttonSize, accessibilityLabel: "New workspace on \(item.title)"
-            ) { [weak self] in self?.onAddOnMachine(id) }
+    // `arrangeSections` labels the +, so a rename relabels it and the section keeps its rows and their focus.
+    private func makeSection(for machine: String?) -> SidebarMachineSection {
+        let add = machine.map { id in
+            IconButton(symbol: "plus", size: SidebarFooter.buttonSize, accessibilityLabel: "") { [weak self] in
+                self?.onAddOnMachine(id)
+            }
         }
-        let section = SidebarMachineSection(machine: item.machine, addButton: add ?? addButton)
-        sectionTitles[ObjectIdentifier(section)] = item.title
+        if let machine, let add { addButtons[machine] = add }
+        let section = SidebarMachineSection(machine: machine, addButton: add ?? addButton)
         section.onFold = { [weak self] in self?.onFold($0, $1) }
         section.onAction = { [weak self] in self?.onMachineAction($0) }
         return section

@@ -48,7 +48,8 @@ public final class TerminalServer {
     /// load just before may have raced, and when the server reports it dropped events.
     public var onDocumentsMissed: (() -> Void)?
 
-    /// Every machine the server added, in the order added. Filled once the connection starts watching.
+    /// Every machine the server added, in the order added. Filled by `relaunchTerminals` or once the connection starts
+    /// watching.
     public private(set) var machines: [Machine] = []
 
     /// Whether the server has listed its machines yet, so an empty `machines` means it has none.
@@ -186,7 +187,13 @@ public final class TerminalServer {
     public func relaunchTerminals() async throws -> RelaunchTerminals {
         try await connection.connect()
         let listed = try await connection.terminals(includingFinished: true)
-        let machines = try? await connection.machines()
+        var machines: [ServerMachine]?
+        do {
+            machines = try await connection.machines()
+        } catch {
+            Log.warning(
+                "machines not listed at relaunch, so their copies keep their saved names: \(error)", category: .surface)
+        }
         if let machines { machinesChanged(machines, at: connection.streamPosition) }
         return RelaunchTerminals(
             live: Self.liveHere(listed),
@@ -718,7 +725,6 @@ public final class TerminalServer {
             if let address = link.address.flatMap(renames.renamed) { link.address = address }
         }
         foregrounds = renames.renamingKeys(foregrounds)
-        programStatuses = renames.renamingKeys(programStatuses)
         withheld = Set(withheld.map { renames.renamed($0) ?? $0 })
     }
 

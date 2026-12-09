@@ -1610,7 +1610,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                     MachineWorkspaces.configured(
                         on: machine, among: self.listMachines?() ?? [], through: server, then: done)
                 },
-                onOpenOnMachine: { [weak self] in self?.openWorkspace(on: $0, config: $1) },
+                onOpenOnMachine: { [weak self] name, config in
+                    self?.openWorkspace(on: self?.listMachines?().first { $0.name == name }?.id ?? name, config: config)
+                },
                 onDismiss: { [weak self] in self?.closeModal() }
             )
             self.presentModal(picker, kind: .repoPicker)
@@ -2739,21 +2741,19 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     // A machine's home folder is asked of it when its server reports none, so the workspace opens once it answers.
-    func openWorkspace(on machine: String, config: Workspace?) {
+    func openWorkspace(on id: String, config: Workspace?) {
         closeModal()
         let open: (URL) -> Void = { [weak self] folder in
             guard let self else { return }
-            let listed = listMachines?() ?? []
             if let refusal = MachineWorkspaces.refusal(
-                on: machine, among: listed, newerLayout: newerLayoutMachines?() ?? [])
+                on: id, among: listMachines?() ?? [], newerLayout: newerLayoutMachines?() ?? [])
             {
                 return showToast(refusal)
             }
-            let id = listed.first { $0.name == machine }?.id
             activate(appendWorkspace(named: config?.title, at: folder, config: config, on: id).id, transition: .instant)
         }
         if let config { return open(config.path) }
-        MachineWorkspaces.home(of: machine, among: listMachines?() ?? [], then: open)
+        MachineWorkspaces.home(of: id, among: listMachines?() ?? [], then: open)
     }
 
     private func appendWorkspace(

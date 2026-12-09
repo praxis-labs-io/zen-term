@@ -252,6 +252,7 @@ final class SidebarMachineSectionsTests {
 
     @Test func aRenamedMachine_keepsItsWorkspacesInItsSection_underTheNewName() throws {
         render([Self.workspace(1, on: nil), Self.workspace(2, on: "air")], machines: [air])
+        let before = sections[1]
         var added: [String] = []
         sidebar.onAddOnMachine = { added.append($0) }
 
@@ -264,7 +265,8 @@ final class SidebarMachineSectionsTests {
         let add = try #require(sections[1].addButtonForTesting)
         #expect(add.accessibilityLabel() == "New workspace on laptop")
         add.onClick()
-        #expect(added == ["laptop"])
+        #expect(added == ["id-air"])
+        #expect(sections[1] === before, "the section and its rows stay, so a focused row keeps its focus")
     }
 
     @Test func backToOneMachine_theSidebarIsTheWorkspacesSectionAgain() {

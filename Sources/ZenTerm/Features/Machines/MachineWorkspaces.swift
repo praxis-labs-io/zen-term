@@ -10,21 +10,24 @@ enum MachineWorkspaces {
     static let unknownHome = URL(fileURLWithPath: "/", isDirectory: true)
 
     // On main: at once when the machine's server reported its home, else after asking it off-main.
-    static func home(of machine: String, among machines: [TerminalKit.Machine], then done: @escaping (URL) -> Void) {
-        if let known = ShellMachine.named(machine, among: machines).home { return done(known) }
+    static func home(of machineID: String, among machines: [TerminalKit.Machine], then done: @escaping (URL) -> Void) {
+        let machine = ShellMachine.on(machineID, among: machines)
+        if let known = machine.home { return done(known) }
+        let name = machine.name ?? machineID
         DispatchQueue.global(qos: .userInitiated).async {
-            let asked = MachineCommand.home(of: .remote(machine))
+            let asked = MachineCommand.home(of: .remote(name))
             DispatchQueue.main.async { done(asked ?? unknownHome) }
         }
     }
 
     // A machine with no workspaces file, or one that cannot be read, configures none.
     // The machine can change while the picker is up or its home is asked for, so an opening checks it again.
-    static func refusal(on machine: String, among machines: [TerminalKit.Machine], newerLayout: Set<String>)
+    static func refusal(on machineID: String, among machines: [TerminalKit.Machine], newerLayout: Set<String>)
         -> ToastContent?
     {
-        let listed = machines.first { $0.name == machine }
-        if let listed, newerLayout.contains(listed.id) {
+        let listed = machines.first { $0.id == machineID }
+        let machine = listed?.name ?? MachineNames.name(machineID)
+        if newerLayout.contains(machineID) {
             return ToastContent(
                 variant: .warning, title: "Workspace Not Opened",
                 message: "Update ZenTerm to open workspaces on \(machine).")
@@ -42,7 +45,7 @@ enum MachineWorkspaces {
         on machine: String, among machines: [TerminalKit.Machine], through server: TerminalServer,
         then done: @escaping ([Workspace]) -> Void
     ) {
-        home(of: machine, among: machines) { home in
+        home(of: machines.first { $0.name == machine }?.id ?? machine, among: machines) { home in
             guard home != unknownHome else { return done([]) }
             Task {
                 do {
