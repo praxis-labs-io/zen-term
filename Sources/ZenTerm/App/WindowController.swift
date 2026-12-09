@@ -3437,9 +3437,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour, .keepAwakeWithDisplay:
             onAppGlobalCommand?(chord)
         case .toggleBottomDrawer:
+            if active?.drawerStartsTerminal(.bottom) == true, offline.refuses(activeWorkspace) { break }
             Log.info("bottom drawer toggled", category: .drawers)
             active?.toggleBottomDrawer()
         case .toggleRightDrawer:
+            if active?.drawerStartsTerminal(.right) == true, offline.refuses(activeWorkspace) { break }
             Log.info("right drawer toggled", category: .drawers)
             active?.toggleRightDrawer()
         case .toggleZoom:
