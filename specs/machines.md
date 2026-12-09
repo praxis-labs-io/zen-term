@@ -197,7 +197,7 @@ The merge works on keys:
 - **One side removed what the other changed.** The removal wins, and the change goes with it.
 - **A workspace whose tabs the two sides removed between them** goes, since a workspace with no tabs is unreadable.
 
-`TerminalServer.saveDocument` takes the version and throws `DocumentConflict` to its caller, because only the chrome knows the schema it would merge. `LayoutSyncSlot` holds the version, the stored copy and the base, and `LayoutMerge` is the pure merge. A reread that finds a newer schema never writes. Until the app applies another writer's change live, the slot's base is this Mac's last capture, not the merge it wrote, so the next write merges again and keeps the change this Mac does not show. Step 4 lands with the live apply ticket. zen's rename writes use the same reread and retry, one field at a time.
+`TerminalServer.saveDocument` takes the version and throws `DocumentConflict` to its caller, because only the chrome knows the schema it would merge. `LayoutSyncSlot` holds the version, the stored copy and the base, and `LayoutMerge` is the pure merge. A reread that finds a newer schema never writes. The slot's base is this Mac's last capture, or what the app shows after it applies another writer's change, never the merge. zen's rename writes use the same reread and retry, one field at a time.
 
 ### Applying another writer's change live
 
@@ -206,8 +206,8 @@ A reread that differs from what the app shows is merged with the current capture
 - **A new workspace** builds the way restore builds one, and its panes attach by address. It opens in the window holding that machine's other workspaces, else the key window, else a new window.
 - **A removed workspace or tab** closes here by detaching its surfaces, never ending their terminals. The Mac that removed it already ended or kept them.
 - **A new or changed tab** rebuilds its pane tree. Each pane whose address is still in the tree keeps its surface. A new address attaches. A pane that left detaches.
-- **Order, names and pinned names** update in place.
-- After applying, the recorder treats the applied document as written, so the change is never written back.
+- **Tab order and pinned names** update in place. Workspace order does not move a row, since the sidebar orders a machine's workspaces by seat. A tab's drawers and pane floats from another writer are not applied, only its pane tree and name.
+- After applying, the recorder treats the applied document as written, so the change is never written back. A change of this Mac's not yet written when another writer's arrives is written after the apply, merged onto it.
 
 ### View state when its target goes
 
@@ -236,7 +236,7 @@ The live path closes things through the same code a local close uses, so the vie
 - **You can't** type, split, open a tab, rename, move or close. Each needs that machine's server or document. The command shows a toast whose title names the refused action, "Can't Split", and whose message names the machine. In this stage the window's controls refuse; the `zen` control verbs do not yet. A `zen pane split` or `zen tab new` there opens a pane whose run on the machine fails, and the pane closes again.
 - **Coming back.** The machine's state turns connected. The app rereads its document, merges it onto the copy it showed, and applies changes made there while it was away. Each pane reattaches in place.
 - **The line.** The app says `quiet_loss` in `hello`, so a relayed attach stream gets no loss text and stays open, and the server resumes it with a repaint when the line comes back. The machine's state, not the stream, marks each pane unreachable. A pane comes back once the machine is connected and its repaint arrives: the server lists the machine connected before it reattaches each viewer, and sends a viewer no other signal. A stream that closes while the machine is down gets `unavailable` from `terminal.get`, and `ServerConnection` waits on it instead of ending the pane.
-- **Coming back, in this stage,** is the pane's screen: the server repaints each resumed pane, so output made there while it was away shows. A layout change made there shows once live apply lands (ticket 14).
+- **Coming back** shows the pane's screen: the server repaints each resumed pane, so output made there while it was away shows. A layout change made there shows through the live apply, from the reread the machine's return starts.
 
 ### A workspace on another machine
 

@@ -1472,8 +1472,8 @@ terminals, never the protocol.
   moved the document past it. `LayoutSyncSlot` keeps the version, the stored copy and this Mac's
   last capture as the base. On a conflict it rereads, `LayoutMerge` reapplies this Mac's change
   since the base onto the stored copy by workspace and tab key, and it writes again, up to five
-  times. The base stays this Mac's capture, so a later write keeps another writer's change the
-  app does not show. Any field change bumps
+  times. The base is this Mac's capture, never the merge, so a merge reads only this Mac's own
+  edits as its change. Any field change bumps
   `LayoutDocument.currentSchema`, since apps of several versions write the same document. A
   schema 1 document migrates on read: its SSH host workspaces drop and a tab with no key gets
   one. A document of a newer schema is never written, so the recorder skips every write that
@@ -1490,7 +1490,16 @@ terminals, never the protocol.
   addresses to the new name, and launch lists the machines before it restores, so a copy kept
   under an old name shows under the new one. A `doc` event above a slot's version, a `missed` and a machine turning
   connected reread that slot, and a machine coming back then writes what changed here while it
-  was away. An event at the slot's version is the echo of its own write. Each readable document
+  was away. An event at the slot's version is the echo of its own write. A reread that changes the
+  stored copy, or a write that merged onto another writer's change, shows that copy live through
+  `AppDelegate.applyLayout`, one document at a time. A new workspace builds as a restore builds
+  it, in the window holding its machine's others, else the key window. A workspace or tab the
+  document lost closes through the local close path, its surfaces detached first so no terminal
+  ends. A kept tab takes the document's pane tree: `PaneCanvasController.apply` keeps the pane and
+  surface of each address that stays, attaches each new address, and detaches each pane that left.
+  `LayoutRecorder.applying` then takes what the app shows as written and the slot takes it as its
+  base, so the change is never written back. A change of this Mac's not yet written stays
+  unwritten through the apply and writes merged onto it. Each readable document
   read from or written to a listed machine replaces its entry in `LayoutCopies`, this Mac's copy
   in defaults, keyed by machine id. A machine the server stops listing loses its copy and its
   slot, and a renamed one's copy takes the new name. Another machine's workspace keeps its document's configured flag and

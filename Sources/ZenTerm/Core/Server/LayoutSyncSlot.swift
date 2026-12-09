@@ -76,18 +76,25 @@ final class LayoutSyncSlot {
     }
 
     // A write in flight rereads on its own conflict, and a write or a later read that lands during the read is newer.
-    func refresh(above heard: UInt64? = nil) async throws {
-        guard !isRetired else { return }
+    // True when the reread changed the stored copy.
+    @discardableResult
+    func refresh(above heard: UInt64? = nil) async throws -> Bool {
+        guard !isRetired else { return false }
         guard !isSaving else {
             rereadAfterSave = max(rereadAfterSave ?? 0, heard ?? .max)
-            return
+            return false
         }
         refreshes += 1
         let (savesBefore, refresh) = (saves, refreshes)
-        try await reread { [weak self] in
+        return try await reread { [weak self] in
             self?.isSaving == false && self?.saves == savesBefore && self?.refreshes == refresh
                 && self?.isRetired == false
         }
+    }
+
+    // The app now shows the stored copy, so a later merge reads only what changes after this as this Mac's.
+    func shown(_ capture: LayoutDocument) {
+        base = capture
     }
 
     func retire() {
@@ -110,11 +117,13 @@ final class LayoutSyncSlot {
         }
     }
 
-    private func reread(stillCurrent: () -> Bool = { true }) async throws {
+    @discardableResult
+    private func reread(stillCurrent: () -> Bool = { true }) async throws -> Bool {
         rereadAfterSave = nil
         let document = try await read()
         let decoded = await Self.decoded(document.json)
-        guard stillCurrent() else { return }
+        guard stillCurrent() else { return false }
+        let before = stored
         switch decoded {
         case .document(let layout)?: stored = layout
         case .newer(let schema)?: throw Refusal.newerSchema(schema)
@@ -123,6 +132,7 @@ final class LayoutSyncSlot {
         version = document.version
         if base == nil { base = stored ?? LayoutDocument(workspaces: []) }
         if let json = document.json, stored != nil, !isRetired { onStored(json, document.version) }
+        return stored != before
     }
 
     @concurrent

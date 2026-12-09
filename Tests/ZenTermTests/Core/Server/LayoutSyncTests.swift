@@ -69,11 +69,82 @@ struct LayoutSyncTests {
     }
 
     private func sync(
-        _ launch: LayoutSync.Launch, capture: @escaping (String?) -> LayoutDocument
+        _ launch: LayoutSync.Launch, capture: @escaping (String?) -> LayoutDocument,
+        apply: @escaping (String?, LayoutDocument) async -> Void = { _, _ in }
     ) -> LayoutSync {
         LayoutSync(
-            documents: server.documentsAPI, restored: launch.restored, clock: clock, capture: capture,
+            documents: server.documentsAPI, restored: launch.restored, clock: clock, capture: capture, apply: apply,
             keepCopy: { self.server.copies[$0.machineID] = ($0.json, $0.version) })
+    }
+
+    // The app's workspaces per machine, which an applied document replaces as the app's own change would.
+    private final class Shown {
+        var workspaces: [String?: [LayoutDocument.Workspace]] = [:]
+        weak var sync: LayoutSync?
+
+        func capture(_ machine: String?) -> LayoutDocument {
+            LayoutDocument(workspaces: workspaces[machine] ?? [])
+        }
+
+        func apply(_ machine: String?, _ document: LayoutDocument) {
+            workspaces[machine] = document.workspaces
+            sync?.layoutChanged()
+        }
+    }
+
+    private static func tab(_ terminal: String) -> LayoutDocument.Tab {
+        LayoutDocument.Tab(
+            key: UUID(), name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: "/air", terminal: terminal)),
+            drawers: LayoutDocument.Drawers(), floats: [], recipe: nil)
+    }
+
+    @Test func aTabAddedOnAnotherMacShowsHere_andApplyingItNeverWritesItBack() async throws {
+        var air = Self.workspace("/air", terminal: "t1")
+        try server.store(LayoutDocument(workspaces: [air]), on: "id-air")
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: nil)
+        let shown = Shown()
+        shown.workspaces["id-air"] = launch.elsewhere.first?.workspaces
+        let sync = sync(launch, capture: shown.capture, apply: { shown.apply($0, $1) })
+        shown.sync = sync
+        await sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .connected)])?.value
+        sync.layoutChanged()
+        await settle(sync)
+        let writes = server.writes.count
+
+        air.tabs.append(Self.tab("t2"))
+        try server.store(LayoutDocument(workspaces: [air]), on: "id-air")
+        await sync.documentChanged(DocumentChange(name: LayoutDocument.name, machine: "air", version: 2))?.value
+        await settle(sync)
+
+        let tabs = try #require(shown.workspaces["id-air"]?.first?.tabs)
+        #expect(tabs.flatMap(\.terminals).map(\.terminal) == ["air/t1", "air/t2"])
+        #expect(server.writes.count == writes)
+    }
+
+    @Test func aMergeOntoAnotherWritersChangeShowsThatChange_andIsWrittenOnce() async throws {
+        let mine = Self.workspace("/mine")
+        let theirs = Self.workspace("/theirs")
+        let kept = Self.workspace("/kept")
+        try server.store(LayoutDocument(workspaces: [kept]), on: nil)
+        let stored = try #require(server.documents[nil])
+        let launch = LayoutSync.launch(
+            local: StoredDocument(json: stored.json, version: stored.version), copies: [], machines: nil)
+        let shown = Shown()
+        shown.workspaces[nil] = [kept]
+        let sync = sync(launch, capture: shown.capture, apply: { shown.apply($0, $1) })
+        shown.sync = sync
+        await settle(sync)
+        let writes = server.writes.count
+
+        shown.workspaces[nil] = [kept, mine]
+        sync.layoutChanged()
+        try server.store(LayoutDocument(workspaces: [kept, theirs]), on: nil)
+        await settle(sync)
+        await settle(sync)
+
+        #expect(Set(try #require(shown.workspaces[nil]).map(\.key)) == [kept.key, mine.key, theirs.key])
+        #expect(Set(try #require(server.stored(nil)).workspaces.map(\.key)) == [kept.key, mine.key, theirs.key])
+        #expect(server.writes.count == writes + 2, "one write that conflicted, and the merge")
     }
 
     private func settle(_ sync: LayoutSync) async {

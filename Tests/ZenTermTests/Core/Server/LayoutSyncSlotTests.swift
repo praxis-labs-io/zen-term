@@ -205,7 +205,7 @@ struct LayoutSyncSlotTests {
 
         try await slot.refresh()
         release.finish()
-        try await older.value
+        _ = try await older.value
 
         #expect(slot.version == 2)
         #expect(slot.stored?.workspaces.map(\.key) == [a.key, b.key])

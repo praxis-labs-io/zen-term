@@ -2890,29 +2890,88 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         workspaces.append(workspace)
         for (index, id) in tabs.enumerated() {
             if index > 0 { workspace.append(id) }
-            let tab = layout.tabs[index].mapTerminals(reattaching)
-            let c = makeController(
-                cwd: restored.folder, key: tab.key, in: workspace, config: restored.config,
-                tab: tab.recipe?.tab, restoring: tab.panes, focusedPane: restored.focusedPane(of: tab),
-                mainPane: tab.recipe?.mainPane)
-            c.pinnedTitle = tab.name
-            workspace.setController(c, for: id)
-            wire(c, id: id)
-            c.start()
-            c.restoreDrawers(tab.drawers, view: restored.view(of: tab))
-            for float in tab.floats {
-                _ = c.openFloatPane(
-                    running: nil, cwd: float.pane.cwd.map { URL(fileURLWithPath: $0) }, in: floatArea.frame.size,
-                    restoring: float.pane.pane)
-            }
-            for terminal in tab.panes.terminals + tab.floats.map(\.pane) {
-                guard let token = terminal.pane, let record = terminal.record else { continue }
-                c.updateRecord(pane: token) { record.apply(to: &$0) }
-            }
-            layOutUnmounted(c)
+            let tab = layout.tabs[index]
+            restoreTab(
+                tab, as: id, in: workspace, config: restored.config, focusedPane: restored.focusedPane(of: tab),
+                view: restored.view(of: tab))
         }
         workspace.select(tabs[restored.activeTab])
         return workspace
+    }
+
+    private func restoreTab(
+        _ layout: LayoutDocument.Tab, as id: TabID, in workspace: WorkspaceController, config: Workspace?,
+        focusedPane: Int = 0, view: LayoutViewMemory.Tab? = nil
+    ) {
+        let tab = layout.mapTerminals(reattaching)
+        let c = makeController(
+            cwd: workspace.folder, key: tab.key, in: workspace, config: config, tab: tab.recipe?.tab,
+            restoring: tab.panes, focusedPane: focusedPane, mainPane: tab.recipe?.mainPane)
+        c.pinnedTitle = tab.name
+        workspace.setController(c, for: id)
+        wire(c, id: id)
+        c.start()
+        c.restoreDrawers(tab.drawers, view: view)
+        for float in tab.floats {
+            _ = c.openFloatPane(
+                running: nil, cwd: float.pane.cwd.map { URL(fileURLWithPath: $0) }, in: floatArea.frame.size,
+                restoring: float.pane.pane)
+        }
+        for terminal in tab.panes.terminals + tab.floats.map(\.pane) {
+            guard let token = terminal.pane, let record = terminal.record else { continue }
+            c.updateRecord(pane: token) { record.apply(to: &$0) }
+        }
+        layOutUnmounted(c)
+    }
+
+    // Workspaces another writer added, built as a restore builds them, and shown without taking the window's focus.
+    func open(_ restored: [LayoutRestore.RestoredWorkspace]) {
+        for workspace in restored { _ = restoreWorkspace(workspace) }
+        renderTabBar()
+    }
+
+    // Another writer's workspaces on `machine`. What it closed closes here as a local close does, its terminals detached.
+    func apply(
+        _ layouts: [LayoutDocument.Workspace], on machine: String?, address: (TerminalSurface) -> String?,
+        detach: ([TerminalSurface]) -> Void
+    ) {
+        let byKey = Dictionary(layouts.map { ($0.key, $0) }) { first, _ in first }
+        for workspace in workspaces where workspace.machineID == machine && workspace.isRecordedInLayout {
+            guard let layout = byKey[workspace.key] else {
+                detach(workspace.allSurfaces)
+                removeWorkspace(workspace.id)
+                continue
+            }
+            workspace.pinnedName = layout.pinnedName
+            apply(layout.tabs, to: workspace, address: address, detach: detach)
+        }
+        renderTabBar()
+    }
+
+    // New tabs open first, so a workspace whose every tab another writer replaced never closes on the way.
+    private func apply(
+        _ tabs: [LayoutDocument.Tab], to workspace: WorkspaceController, address: (TerminalSurface) -> String?,
+        detach: ([TerminalSurface]) -> Void
+    ) {
+        let shown = workspace.tabIDs.compactMap { id in workspace.controller(id).map { (id, $0) } }
+        let shownKeys = Set(shown.map(\.1.key))
+        for tab in tabs where !shownKeys.contains(tab.key) {
+            let id = mintTabID()
+            workspace.append(id)
+            restoreTab(tab, as: id, in: workspace, config: nil)
+        }
+        let byKey = Dictionary(tabs.map { ($0.key, $0) }) { first, _ in first }
+        for (id, c) in shown {
+            guard let tab = byKey[c.key] else {
+                detach(c.allSurfaces)
+                removeTab(id)
+                continue
+            }
+            let attached = Set(c.allSurfaces.compactMap(address))
+            let attaching = tab.mapTerminals { $0.terminal.map(attached.contains) == true ? $0 : reattaching($0) }
+            c.apply(attaching, address: address, detach: detach)
+        }
+        workspace.arrange(tabs.map(\.key))
     }
 
     func layoutView(address: (TerminalSurface) -> String?) -> LayoutViewMemory.Window {
