@@ -1586,8 +1586,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let overlay = RenameOverlay(
             title: "Rename Tab", current: controller.title, placeholder: controller.liveTitle,
             onSubmit: { [weak self] name in
-                self?.renameTab(id, to: name)
-                self?.closeModal()
+                guard let self else { return }
+                if !offline.refuses(workspace(of: id)) { renameTab(id, to: name) }
+                closeModal()
             },
             onCancel: { [weak self] in self?.closeModal() })
         presentModal(overlay, kind: .renameTab, answering: id)
@@ -1609,9 +1610,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         if modal != nil { closeModal() }
         let overlay = RenameOverlay(
             title: "Rename Workspace", current: workspace.name, placeholder: workspace.givenName,
-            onSubmit: { [weak self] name in
-                self?.renameWorkspace(id, to: name)
-                self?.closeModal()
+            onSubmit: { [weak self, weak workspace] name in
+                guard let self else { return }
+                if !offline.refuses(workspace) { renameWorkspace(id, to: name) }
+                closeModal()
             },
             onCancel: { [weak self] in self?.closeModal() })
         presentModal(overlay, kind: .renameWorkspace)
@@ -3626,11 +3628,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
 
         guard let tab = activeWorkspace?.activeID else { return }
-        let close = offline.rechecking(activeWorkspace) { [weak self] in
+        confirmClosing(focusedPane(of: tab), in: tab, lastPane: active.isSinglePane) { [weak self] in
             guard let self, let active = self.activeController else { return }
             if active.closeFocused() == false { self.activeWorkspace?.activeID.map { self.closeTab($0) } }
         }
-        confirmClosing(focusedPane(of: tab), in: tab, lastPane: active.isSinglePane, close: close)
     }
 
     private func requestClose(agent surface: SurfaceID) {
@@ -3649,9 +3650,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func confirmClosing(
-        _ pane: PaneHandle?, in tab: TabID, lastPane: Bool, close: @escaping () -> Void
+        _ pane: PaneHandle?, in tab: TabID, lastPane: Bool, close unchecked: @escaping () -> Void
     ) {
-        guard let workspace = workspace(of: tab) else { return }
+        guard let workspace = workspace(of: tab), !offline.refuses(workspace) else { return }
+        let close = offline.rechecking(workspace, unchecked)
         if lastPane, holdsAwaitingLogin(tab: tab) { return confirmAbandoningLogin(of: workspace, closing: .tab) }
         let children =
             lastPane
