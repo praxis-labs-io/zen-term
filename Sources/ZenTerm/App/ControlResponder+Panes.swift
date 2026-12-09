@@ -71,7 +71,7 @@ extension ControlResponder {
             return .failure(ControlError(.badRequest, "Pane \(token) is a float, and a float does not split."))
         case .tree: break
         }
-        switch place.window.splitPane(token, in: place.tab, axis: Self.axis(direction), command: command, cwd: cwd) {
+        switch place.window.splitPane(token, in: place.tab, axis: direction.axis, command: command, cwd: cwd) {
         case nil:
             return .failure(ControlError(.notFound, "There is no pane \(token)."))
         case .focusMode:
@@ -84,13 +84,6 @@ extension ControlResponder {
                 raise(place.window)
             }
             return .success(opened)
-        }
-    }
-
-    private static func axis(_ direction: PaneDirection) -> SplitAxis {
-        switch direction {
-        case .right: return .vertical
-        case .down: return .horizontal
         }
     }
 

@@ -2821,8 +2821,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let local = workspaces.filter(\.isOnThisMac)
         let found: WorkspaceController?
         switch placement {
-        case .itsTab: found = nil
-        case .itsWorkspace: found = orphan.workspace.flatMap { key in local.first { $0.key == key } }
+        case .besidePane, .itsTab: found = nil
+        case .itsWorkspace:
+            found = orphan.workspace.flatMap { key in
+                workspaces.first { $0.key == key && $0.machineID == orphan.machineID }
+            }
         case .activeWorkspace: found = local.first { $0 === activeWorkspace } ?? local.first
         case .recoveredWorkspace: found = local.first(where: \.isRecovered)
         }
@@ -2854,9 +2857,29 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     func adopt(_ orphan: LayoutRestore.Orphan, into placement: OrphanPlacement) -> Bool {
+        let tabs = workspaces.filter { $0.machineID == orphan.machineID }.flatMap {
+            $0.tabIDs.compactMap($0.controller)
+        }
         switch placement {
+        case .besidePane:
+            let addressOf = { [terminalServer] in terminalServer?.address(of: $0) }
+            guard case .beside(let target, let direction)? = orphan.placement,
+                let (c, pane) = tabs.lazy.compactMap({ c in c.treePane(showing: target, of: addressOf).map { (c, $0) } }
+                )
+                .first
+            else { return false }
+            let terminal = adopting(orphan.terminal)
+            let cwd = terminal.cwd.map { URL(fileURLWithPath: $0) }
+            guard
+                case .opened = c.split(
+                    pane: pane.token, axis: direction.axis, command: nil, cwd: cwd, restoring: terminal.pane)
+            else {
+                if let token = terminal.pane { reattachments[token] = nil }
+                if let address = terminal.terminal { adoptions.remove(address) }
+                return false
+            }
         case .itsTab:
-            guard let key = orphan.tab, let c = allTabControllers.first(where: { $0.key == key }) else { return false }
+            guard let key = orphan.tab, let c = tabs.first(where: { $0.key == key }) else { return false }
             let terminal = adopting(orphan.terminal)
             _ = c.openFloatPane(
                 running: nil, cwd: terminal.cwd.map { URL(fileURLWithPath: $0) }, in: floatArea.frame.size,

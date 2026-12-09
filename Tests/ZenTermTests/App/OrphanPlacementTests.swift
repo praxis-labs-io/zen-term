@@ -1,0 +1,92 @@
+import ControlProtocol
+import Foundation
+import PaneKit
+import ServerKit
+import Testing
+import ZenTermTestSupport
+
+@testable import TerminalKit
+@testable import ZenTerm
+
+@Suite(.leakChecked)
+@MainActor
+struct OrphanPlacementTests {
+    private let server = TerminalServer(executable: URL(fileURLWithPath: "/nonexistent/zenterm-server"), session: nil)
+
+    private func place(_ live: [LiveTerminal], in window: RecordingOrphanAdopter) {
+        let placer = OrphanPlacer(
+            server: { [server] in server }, adopters: { [window] }, isOnlyInstance: { true },
+            mayPlaceAppeared: { true })
+        placer.place(LayoutRestore(document: LayoutDocument(workspaces: []), live: live, views: [], configs: []))
+    }
+
+    private func labels(place: String, tab: UUID? = nil, workspace: UUID? = nil) -> [String: String] {
+        ServerLabel.forPane(tab: tab, workspace: workspace).merging([ServerLabel.place: place]) { $1 }
+    }
+
+    @Test func aPlaceLabelReadsAsAFloatATabOrASplitBesideAnAddress() {
+        #expect(PanePlacement(label: "float") == .float)
+        #expect(PanePlacement(label: "tab") == .tab)
+        #expect(PanePlacement(label: "right:t3") == .beside("t3", .right))
+        #expect(PanePlacement(label: "down:core-1/t3") == .beside("core-1/t3", .down))
+        #expect(PanePlacement(label: "right:") == nil)
+        #expect(PanePlacement(label: "left:t3") == nil)
+        #expect(PanePlacement(label: "") == nil)
+        #expect(PaneDirection.right.axis == .vertical)
+        #expect(PaneDirection.down.axis == .horizontal)
+    }
+
+    @Test func aSplitPlacement_opensBesideItsPane_andAsAFloatInItsTabWhenNoWindowShowsThatPane() {
+        let tab = UUID()
+        let window = RecordingOrphanAdopter()
+        window.tabs = [tab]
+        window.splittable = ["t3"]
+
+        place(
+            [
+                LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "right:t3", tab: tab)),
+                LiveTerminal(address: "t10", cwd: "/", labels: labels(place: "down:t4", tab: tab)),
+            ], in: window)
+
+        #expect(window.placed.map(\.address) == ["t9", "t10"])
+        #expect(window.placed.map(\.placement) == [.besidePane, .itsTab])
+        #expect(window.placed.first?.beside == "t3")
+    }
+
+    @Test func aTabPlacement_opensANewTabInItsWorkspace_evenWhenAWindowHoldsATabWithItsKey() {
+        let (tab, workspace) = (UUID(), UUID())
+        let window = RecordingOrphanAdopter()
+        window.tabs = [tab]
+        window.workspaces = [workspace]
+
+        place(
+            [LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "tab", tab: tab, workspace: workspace))],
+            in: window)
+
+        #expect(window.placed.map(\.placement) == [.itsWorkspace])
+    }
+
+    @Test func anotherMachinesTerminal_isPlacedOnItsMachine_onlyWhenItAsksForAPlace_whatever_itsTokenIsHere() {
+        server.machinesChanged([ServerMachine(id: "air-core", name: "air", state: "connected")], at: 0)
+        let tab = UUID()
+        let window = RecordingOrphanAdopter()
+        window.tabs = [tab]
+        window.holdsRecoveredWorkspace = true
+        let token = NavRegistry.shared.mintToken()
+        NavRegistry.shared.register(token: token) { _ in }
+        defer { NavRegistry.shared.unregister(token: token) }
+        var asking = labels(place: "float", tab: tab)
+        asking[ServerLabel.pane] = String(token)
+
+        place(
+            [
+                LiveTerminal(address: "air/t9", cwd: "/", labels: asking),
+                LiveTerminal(address: "air/t10", cwd: "/", labels: ServerLabel.forPane(tab: tab, workspace: nil)),
+                LiveTerminal(address: "pro/t11", cwd: "/", labels: labels(place: "float", tab: tab)),
+            ], in: window)
+
+        #expect(window.placed.map(\.address) == ["air/t9"], "another Mac's pane or an unknown machine's was taken")
+        #expect(window.placed.first?.machineID == "air-core")
+        #expect(window.placed.first?.placement == .itsTab)
+    }
+}

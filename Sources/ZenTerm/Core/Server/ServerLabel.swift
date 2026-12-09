@@ -5,6 +5,7 @@ import TerminalKit
 nonisolated enum ServerLabel {
     static let workspace = "zen.workspace"
     static let tab = "zen.tab"
+    static let place = "zen.place"
     static let pane = TerminalServer.paneLabel
     static let name = "zen.name"
     static let parent = TerminalServer.parentLabel

@@ -78,6 +78,22 @@ final class TabControllerSurfaceStartTests {
         #expect(configs.map(\.command) == ["/bin/zsh", "/bin/zsh", "/bin/zsh"])
     }
 
+    @Test func aSplitBesideThePaneShowingAnAddress_startsWithTheTokenItRestores() throws {
+        let controller = makeController()
+        controller.start()
+        controller.view.layoutSubtreeIfNeeded()
+        let first = try #require(controller.paneHandles.first)
+        let addressOf = { (surface: TerminalSurface) in surface === first.surface ? "air/t3" : nil }
+        let shown = try #require(controller.treePane(showing: "air/t3", of: addressOf))
+        let restored = 9_400_000 + Int.random(in: 0..<100_000)
+
+        let result = controller.split(pane: shown.token, axis: .vertical, command: nil, cwd: nil, restoring: restored)
+
+        #expect(result == .opened(token: restored))
+        #expect(starts.count == 2)
+        #expect(controller.treePane(showing: "air/t4", of: addressOf) == nil)
+    }
+
     @Test func aDrawersLinkState_reachesItsHeader() throws {
         let controller = makeController()
         controller.start()

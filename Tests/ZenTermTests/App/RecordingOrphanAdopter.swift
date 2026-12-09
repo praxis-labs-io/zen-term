@@ -7,9 +7,13 @@ final class RecordingOrphanAdopter: OrphanAdopter {
         let address: String?
         let placement: OrphanPlacement
         let workspace: UUID?
+        var beside: String?
+        var machineID: String?
     }
 
     var tabs: Set<UUID> = []
+    // Addresses this window shows in a pane it can split.
+    var splittable: Set<String> = []
     var workspaces: Set<UUID> = []
     var holdsRecoveredWorkspace = false
     var configuredFolders: [(UUID, URL)] = []
@@ -20,12 +24,19 @@ final class RecordingOrphanAdopter: OrphanAdopter {
     func awaitsReattach(to address: String) -> Bool { reattaching.contains(address) }
 
     func adopt(_ orphan: LayoutRestore.Orphan, into placement: OrphanPlacement) -> Bool {
+        var beside: String?
         switch placement {
+        case .besidePane:
+            guard case .beside(let address, _)? = orphan.placement, splittable.contains(address) else { return false }
+            beside = address
         case .itsTab: guard let tab = orphan.tab, tabs.contains(tab) else { return false }
         case .itsWorkspace: guard let key = orphan.workspace, workspaces.contains(key) else { return false }
         case .activeWorkspace, .recoveredWorkspace: break
         }
-        placed.append(Placed(address: orphan.terminal.terminal, placement: placement, workspace: orphan.workspace))
+        placed.append(
+            Placed(
+                address: orphan.terminal.terminal, placement: placement, workspace: orphan.workspace, beside: beside,
+                machineID: orphan.machineID))
         return true
     }
 

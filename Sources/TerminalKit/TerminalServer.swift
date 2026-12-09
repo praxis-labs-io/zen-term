@@ -652,6 +652,12 @@ public final class TerminalServer {
         return machine.map { "\($0)/\(terminal)" } ?? String(terminal)
     }
 
+    /// The address here of the terminal a `zen.parent` or `zen.place` label on the terminal at `child` names: bare
+    /// beside it, or its machine's server id and its terminal across machines. Nil for a server id no machine has here.
+    public func address(labeled label: String, besideTerminalAt child: String) -> String? {
+        Self.parentAddress(label, ofChildAt: child, name: machineName(ofServer:))
+    }
+
     private func serverID(of machine: String?) -> String? {
         guard let machine else { return connection.coreID }
         return listed(machine)?.id
@@ -668,9 +674,7 @@ public final class TerminalServer {
     ) -> [String: String] {
         guard let surface = link.surface, let delegate = surface.delegate else { return [:] }
         var shown = labels
-        let parent = labels[Self.parentLabel].flatMap {
-            Self.parentAddress($0, ofChildAt: address, name: machineName(ofServer:))
-        }
+        let parent = labels[Self.parentLabel].flatMap { self.address(labeled: $0, besideTerminalAt: address) }
         shown[Self.parentLabel] = parent.flatMap { parent in links.values.first { $0.address == parent }?.token }
         awaitingParent.set(link, waitingOn: shown[Self.parentLabel] == nil ? parent : nil, labels: labels)
         var missing = delegate.surface(surface, reattachedWithLabels: shown)

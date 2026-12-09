@@ -48,9 +48,12 @@ nonisolated struct LayoutRestore {
 
     // A running terminal no pane shows. `workspace` is its label's, or for one with no label the workspace its folder is in.
     struct Orphan: Equatable {
-        let terminal: LayoutDocument.Terminal
+        var terminal: LayoutDocument.Terminal
         let workspace: UUID?
         let tab: UUID?
+        var placement: PanePlacement?
+        // Nil for this Mac's own terminal.
+        var machineID: String?
     }
 
     let windows: [Window]
@@ -200,7 +203,8 @@ nonisolated struct LayoutRestore {
             return Orphan(
                 terminal: LayoutDocument.Terminal(cwd: terminal.cwd, terminal: terminal.address, pane: token),
                 workspace: labeled ?? (token == nil ? workspace(holding: terminal.cwd) : nil),
-                tab: terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)))
+                tab: terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)),
+                placement: terminal.labels[ServerLabel.place].flatMap(PanePlacement.init(label:)))
         }
     }
 

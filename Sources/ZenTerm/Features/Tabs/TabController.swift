@@ -451,10 +451,17 @@ final class TabController: NSObject {
         }
         paneCanvas.split(axis)
     }
-    func split(pane token: Int, axis: SplitAxis, command: PaneProgram?, cwd: URL?) -> PaneSplitResult {
+    func split(
+        pane token: Int, axis: SplitAxis, command: PaneProgram?, cwd: URL?, restoring restored: Int? = nil
+    ) -> PaneSplitResult {
         if isZoomed { return .focusMode }
-        return paneCanvas.split(token: token, axis: axis, command: command, cwd: cwd).map { .opened(token: $0) }
-            ?? .tooSmall
+        return paneCanvas.split(token: token, axis: axis, command: command, cwd: cwd, restoring: restored).map {
+            .opened(token: $0)
+        } ?? .tooSmall
+    }
+
+    func treePane(showing address: String, of addressOf: (TerminalSurface) -> String?) -> PaneHandle? {
+        paneCanvas.paneHandles.first { addressOf($0.surface) == address }
     }
 
     func close(pane token: Int) {
