@@ -89,9 +89,8 @@ final class InFlightAdds {
 
     private func sweep() {
         for machine in machines() {
-            let key = MachineAdd.storedTarget(machine.target)
-            guard let entry = abandoned[key], !entry.existing.contains(machine.id) else { continue }
-            abandoned[key] = nil
+            guard let entry = abandoned[machine.target], !entry.existing.contains(machine.id) else { continue }
+            abandoned[machine.target] = nil
             let name = machine.name
             Task { [remove] in
                 do {
