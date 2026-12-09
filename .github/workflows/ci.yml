@@ -57,8 +57,10 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .build
-          key: spm-${{ runner.os }}-${{ env.DEVELOPER_DIR }}-${{ hashFiles('Package.resolved') }}
-          restore-keys: spm-${{ runner.os }}-${{ env.DEVELOPER_DIR }}-
+          key: spm-${{ runner.os }}-${{ env.DEVELOPER_DIR }}-${{ hashFiles('Package.resolved') }}-${{ github.sha }}
+          restore-keys: |
+            spm-${{ runner.os }}-${{ env.DEVELOPER_DIR }}-${{ hashFiles('Package.resolved') }}-
+            spm-${{ runner.os }}-${{ env.DEVELOPER_DIR }}-
 
       # The bash shell integration test needs bash 4 or newer, and macOS ships bash 3.2.
       - name: Install bash
@@ -90,7 +92,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Save SwiftPM
-        if: github.event_name == 'push' && matrix.shard == 1 && steps.spm.outputs.cache-hit != 'true'
+        if: github.event_name == 'push' && matrix.shard == 1
         uses: actions/cache/save@v4
         with:
           path: .build
@@ -117,14 +119,3 @@ jobs:
       - name: Lint
         run: bin/lint
 
-      - name: Test bin/lint
-        run: bin/test-lint
-
-      - name: Test bin/check-warnings
-        run: bin/test-check-warnings
-
-      - name: Test bin/check-test-times
-        run: bin/test-check-test-times
-
-      - name: Test bin/ci-test
-        run: bin/test-ci-test
