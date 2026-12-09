@@ -50,7 +50,7 @@ struct MachineSetupDisplay: Equatable {
             display.editsFields = true
         case .running(let step):
             display.line = .progress(progress(of: step, job: job))
-            display.cancelEnabled = false
+            display.cancelEnabled = step == .logIn
         case .asking(let question, _):
             display.line = .message(question.prompt.headline, .muted)
             display.primaryEnabled = true

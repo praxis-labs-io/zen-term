@@ -15,6 +15,14 @@ final class FakeMachineCLI {
 
     private(set) var calls: [Call] = []
     private(set) var deadlines: [MachineDeadline] = []
+    private(set) var started: [String] = []
+    private(set) var abandoned: [Abandoned] = []
+    var existing: Set<String> = []
+
+    struct Abandoned: Equatable {
+        let target: String
+        let existing: Set<String>
+    }
     private var waiting: [CheckedContinuation<Result<AddedMachine, Error>, Never>] = []
 
     var isWaiting: Bool { !waiting.isEmpty }
@@ -30,7 +38,12 @@ final class FakeMachineCLI {
                 deadlines.append(deadline)
                 calls.append(.change(change, machine: machine))
                 _ = try await next().get()
-            })
+            },
+            startAdding: { [self] target in
+                started.append(target)
+                return existing
+            },
+            abandon: { [self] target, existing in abandoned.append(Abandoned(target: target, existing: existing)) })
     }
 
     private func next() async -> Result<AddedMachine, Error> {
@@ -51,7 +64,8 @@ extension MachineSetup {
         MachineSetup(
             job: job,
             runner: Runner(
-                add: { _, _, _ in throw CancellationError() }, change: { _, _, _ in throw CancellationError() }),
+                add: { _, _, _ in throw CancellationError() }, change: { _, _, _ in throw CancellationError() },
+                startAdding: { _ in [] }, abandon: { _, _ in }),
             logins: MachineLogins(after: { _, _ in }), loginAskpass: { _ in nil })
     }
 }

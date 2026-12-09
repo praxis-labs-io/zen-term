@@ -146,7 +146,8 @@ public struct ServerEndpoint: Sendable, Equatable {
         let (output, detail, reachedEnd) = Self.drain(printed, failed, until: deadline)
         guard reachedEnd, Self.wait(for: exited, until: deadline) else {
             let hasExited = !process.isRunning
-            if !hasExited { process.terminate() }
+            if !hasExited { Self.stop(process) }
+            if moving?.isCancelled == true { throw CancellationError() }
             let said = String(decoding: detail, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             let reason =
                 hasExited
@@ -189,6 +190,12 @@ public struct ServerEndpoint: Sendable, Equatable {
             if ready == 0, DispatchTime.now() >= deadline() { isPastDeadline = true }
         }
         return (read[0], read[1], pipes.allSatisfy { $0.fd < 0 })
+    }
+
+    // `hc` leads its own process group, as `Process` starts it, so the signal also ends the ssh it is waiting on.
+    private static func stop(_ process: Process) {
+        let pid = process.processIdentifier
+        if getpgid(pid) == pid { killpg(pid, SIGTERM) } else { process.terminate() }
     }
 
     // A deadline can move while the command runs, so a wait wakes this often to read it again.

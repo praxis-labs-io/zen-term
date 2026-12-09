@@ -88,8 +88,9 @@ struct MachineSetupOverlayTests {
         #expect(added == box)
     }
 
-    @Test func aPassword_isAnsweredFromTheCard_andCancelDeclinesTheQuestion_keepingTheCard() async throws {
+    @Test func aPassword_isAnsweredFromTheCard_andCancelStopsTheAdd_andClosesTheCard() async throws {
         var cancelled = false
+        cli.existing = ["c1"]
         let card = card(onCancel: { cancelled = true })
         type("me@box", into: card.targetFieldForTesting.box)
         card.primaryButtonForTesting.onTap()
@@ -106,16 +107,53 @@ struct MachineSetupOverlayTests {
 
         _ = logins.ask("me@box's password: ", sshPID: 9, token: token, hangup: ControlHangup()) { answered = $0 }
         #expect(card.messageForTesting == MachineSetupDisplay.retry)
+        #expect(card.cancelButtonForTesting.isEnabled)
         card.cancelButtonForTesting.onTap()
-        #expect(throws: ControlError.self) { try answered?.get() }
-        #expect(!cancelled, "Cancel backs out of the question, not the card")
-        #expect(!card.cancelButtonForTesting.isEnabled, "the run cannot be stopped mid-step")
-        card.cancel()
-        #expect(!cancelled, "Esc waits for the step to end too")
 
-        cli.finish(.failure(MachineRefused(kind: "needs_login", message: "logging in to me@box failed")))
-        await waitUntil("the failure") { card.messageForTesting?.hasPrefix("Couldn't add me@box") == true }
-        #expect(card.targetFieldForTesting.field.isEditable)
+        #expect(throws: ControlError.self) { try answered?.get() }
+        #expect(cancelled, "Cancel ends the add and closes the card")
+        #expect(cli.deadlines.first?.isCancelled == true, "the CLI and its ssh are stopped")
+        #expect(cli.abandoned == [.init(target: "me@box", existing: ["c1"])], "an add the server finishes is removed")
+        #expect(!logins.ask("Password: ", sshPID: 9, token: token, hangup: ControlHangup()) { _ in })
+        cli.finish(.failure(CancellationError()))
+    }
+
+    @Test func escDuringAConnect_stopsItToo() async throws {
+        var cancelled = false
+        let card = card(onCancel: { cancelled = true })
+        type("me@box", into: card.targetFieldForTesting.box)
+        card.primaryButtonForTesting.onTap()
+        await waitUntil("add to run") { cli.isWaiting }
+
+        card.cancel()
+
+        #expect(cancelled)
+        #expect(cli.deadlines.first?.isCancelled == true)
+        #expect(cli.abandoned.map(\.target) == ["me@box"])
+        cli.finish(.failure(CancellationError()))
+    }
+
+    @Test func anInstall_holdsTheCard_untilItEnds() async throws {
+        var cancelled = false
+        var added: AddedMachine?
+        let card = card(onAdded: { added = $0 }, onCancel: { cancelled = true })
+        type("me@box", into: card.targetFieldForTesting.box)
+        card.primaryButtonForTesting.onTap()
+        await waitUntil("add to run") { cli.isWaiting }
+        cli.finish(.failure(MachineRefused(kind: "hc_missing", message: "me@box has no hc")))
+        await waitUntil("the install offer") { card.confirm.card != nil }
+        try #require(button("Install", in: card)).onTap()
+        await waitUntil("the install to run") { cli.isWaiting }
+
+        #expect(!card.cancelButtonForTesting.isEnabled)
+        card.cancel()
+        card.cancelButtonForTesting.onTap()
+
+        #expect(!cancelled, "an install cannot be stopped mid-copy")
+        #expect(cli.deadlines.last?.isCancelled == false)
+        #expect(cli.abandoned.isEmpty)
+        cli.finish(.success(AddedMachine(name: "box", target: "me@box")))
+        await waitUntil("the add to end") { added != nil }
     }
 
     private func texts(in view: NSView) -> [String] {
@@ -162,12 +200,10 @@ struct MachineSetupOverlayTests {
             answered = $0
         }
         card.answerFieldForTesting.setText("half-typed")
-        card.cancelButtonForTesting.onTap()
-        #expect(throws: ControlError.self) { try answered?.get() }
 
-        _ = logins.ask("me@box's password: ", sshPID: 9, token: token, hangup: ControlHangup()) { answered = $0 }
+        _ = logins.ask("me@box's password: ", sshPID: 9, token: token, hangup: ControlHangup()) { _ in }
+        #expect(throws: ControlError.self) { try answered?.get() }
         #expect(card.answerFieldForTesting.text.isEmpty, "the next question opens empty")
-        card.cancelButtonForTesting.onTap()
         cli.finish(.failure(MachineRefused(kind: "needs_login", message: "logging in to me@box failed")))
         await waitUntil("the failure") { card.messageForTesting?.hasPrefix("Couldn't add me@box") == true }
     }
@@ -204,10 +240,11 @@ struct MachineSetupOverlayTests {
         }
         #expect(!card.answerFieldForTesting.isHidden)
         card.cancel()
-        #expect(throws: ControlError.self) { try answered?.get() }
-        #expect(!closed, "Esc declines the question and keeps the card")
 
-        cli.finish(.success(AddedMachine(name: "air", target: "air")))
-        await waitUntil("the card to close") { closed }
+        #expect(throws: ControlError.self) { try answered?.get() }
+        #expect(closed, "Esc ends the login and closes the card")
+        #expect(cli.deadlines.first?.isCancelled == true)
+        #expect(cli.abandoned.isEmpty, "a login adds nothing to remove")
+        cli.finish(.failure(CancellationError()))
     }
 }

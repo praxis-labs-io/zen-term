@@ -97,10 +97,12 @@ struct MachineSetupDisplayTests {
         #expect(Display.of(.done(.updated), job: update).closes)
     }
 
-    @Test func aRunningStep_cannotBeCancelled_butAQuestionCan() {
+    @Test func aLoginOrConnect_canBeCancelled_butAnInstallOrUpdateCannot() {
         let job = MachineSetup.Job.add(target: "box", name: nil)
         let question = MachineLoginQuestion(prompt: .confirm(question: "Continue (yes/no)?"), isRetry: false)
-        #expect(!Display.of(.running(.logIn), job: job).cancelEnabled)
+        #expect(Display.of(.running(.logIn), job: job).cancelEnabled)
+        #expect(!Display.of(.running(.install), job: job).cancelEnabled)
+        #expect(!Display.of(.running(.update), job: .update(machine: "box")).cancelEnabled)
         #expect(Display.of(.asking(question, during: .logIn), job: job).cancelEnabled)
         #expect(!Display.of(.asking(question, during: .logIn), job: job).primary.takesReturn)
     }

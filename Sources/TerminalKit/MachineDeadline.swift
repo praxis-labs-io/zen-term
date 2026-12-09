@@ -10,6 +10,7 @@ public final class MachineDeadline: CommandDeadline {
         var start: UInt64
         var pausedAt: UInt64?
         var paused: UInt64 = 0
+        var cancelled = false
     }
 
     let seconds: TimeInterval
@@ -42,8 +43,16 @@ public final class MachineDeadline: CommandDeadline {
         }
     }
 
+    /// Calls the run off: its time is up now, and the CLI ends with the ssh it started.
+    public func cancel() {
+        clock.withLock { $0.cancelled = true }
+    }
+
+    public var isCancelled: Bool { clock.withLock(\.cancelled) }
+
     public func ends() -> DispatchTime {
         clock.withLock { clock in
+            guard !clock.cancelled else { return DispatchTime(uptimeNanoseconds: 0) }
             guard clock.pausedAt == nil else { return .distantFuture }
             return DispatchTime(uptimeNanoseconds: clock.start + clock.paused + clock.limit)
         }
