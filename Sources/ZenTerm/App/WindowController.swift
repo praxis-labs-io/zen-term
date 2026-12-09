@@ -596,6 +596,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         onRenameWorkspace = { [weak self] in self?.openRenameWorkspace($0) }
         sidebar.onJump = { [weak self] in self?.toggleAgentRow($0) }
         sidebar.onOpenUpdate = { [weak self] in self?.updatePresenter?.openNotes() }
+        sidebar.onMachineAction = { [weak self] in self?.runPaletteAction(.machine($0)) }
         sidebar.onCloseAgent = { [weak self] in self?.requestClose(agent: $0) }
         onNewWorkspace = { [weak self] in self?.handle(.newWorkspace) }
         onBottom = { [weak self] in self?.handle(.toggleBottomDrawer) }

@@ -13,12 +13,14 @@ struct SidebarSectionItem: Equatable {
     let addsWorkspace: Bool
     // Shown below any rows still open when the machine's document is newer than this app reads.
     let notice: String?
+    // What the machine needs a person to start, the same action the palette lists.
+    let action: MachineAction?
     let rows: [SidebarRowItem]
 
     static func thisMacAlone(rows: [SidebarRowItem]) -> SidebarSectionItem {
         SidebarSectionItem(
             machine: nil, title: workspacesTitle, foldKey: nil, isFolded: false, addsWorkspace: true, notice: nil,
-            rows: rows)
+            action: nil, rows: rows)
     }
 
     static func newerLayoutNotice(_ machine: String) -> String { "Update ZenTerm to show \(machine)'s workspaces" }

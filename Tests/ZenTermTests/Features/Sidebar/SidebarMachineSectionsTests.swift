@@ -70,6 +70,31 @@ final class SidebarMachineSectionsTests {
         #expect(!sidebar.view.addButtonForTesting.isHidden)
     }
 
+    @Test func aMachinesHeader_offersWhatItNeeds_andRunsThePalettesAction() throws {
+        var ran: [MachineAction] = []
+        sidebar.onMachineAction = { ran.append($0) }
+        let machines = [
+            TerminalKit.Machine(id: "id-air", name: "air", state: .needsLogin),
+            TerminalKit.Machine(id: "id-pro", name: "pro", state: .needsUpdate),
+            TerminalKit.Machine(id: "id-mini", name: "mini", state: .connected),
+        ]
+        render(
+            [
+                Self.workspace(1, on: nil), Self.workspace(2, on: "air"), Self.workspace(3, on: "pro"),
+                Self.workspace(4, on: "mini"),
+            ], machines: machines)
+        try #require(sections.map(\.machine) == [nil, "air", "pro", "mini"])
+
+        #expect(sections.map(\.actionForTesting.isHidden) == [true, false, false, true])
+        #expect(sections[1].actionForTesting.title == "Log In")
+        #expect(sections[2].actionForTesting.title == "Update")
+
+        sections[1].actionForTesting.performClick(nil)
+        sections[2].actionForTesting.performClick(nil)
+
+        #expect(ran == [.logIn(machine: "air"), .update(machine: "pro")])
+    }
+
     @Test func aMachineTheServerHasNotListed_hasNoChevron() throws {
         render([Self.workspace(1, on: nil), Self.workspace(2, on: "mini")], machines: [])
 

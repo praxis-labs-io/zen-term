@@ -46,18 +46,13 @@ final class MachinesSettingsWindowTests: WindowTestCase {
         try body(content, form)
     }
 
-    func test_aClickOnAMachineRow_opensThatMachinesForm() throws {
-        try withMachinesForm { _, form in
-            XCTAssertEqual(descendants(of: form).compactMap { $0 as? FieldBox }.last?.text, "box")
-            XCTAssertEqual(form.connectionForTesting.address, "me@box")
-        }
-    }
-
-    func test_aClickOnReconnect_dialsThatMachine() throws {
+    func test_aClickOnAMachineRow_opensThatMachinesForm_whereAClickOnReconnectDialsIt() throws {
         var dialed: [String] = []
         try withMachinesForm(
             reconnect: { dialed.append($0) },
             { content, form in
+                XCTAssertEqual(descendants(of: form).compactMap { $0 as? FieldBox }.last?.text, "box")
+                XCTAssertEqual(form.connectionForTesting.address, "me@box")
                 content.layoutSubtreeIfNeeded()
                 let reconnect = try XCTUnwrap(
                     descendants(of: form).compactMap { $0 as? AppButton }.first { $0.title == "Reconnect" })
