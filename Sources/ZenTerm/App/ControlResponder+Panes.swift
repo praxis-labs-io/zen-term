@@ -5,12 +5,6 @@ import PaneKit
 import TabKit
 import TerminalKit
 
-struct PanePlace {
-    let window: WindowController
-    let tab: TabID
-    let pane: PaneHandle
-}
-
 extension ControlResponder {
     func pane(_ address: ControlAddress.Pane?, for request: ControlRequest) -> Result<PanePlace, ControlError> {
         switch address {
@@ -20,9 +14,10 @@ extension ControlResponder {
             }
             return .success(PanePlace(window: found.window, tab: found.tab, pane: found.pane))
         case .name(let name):
+            let addressed = locate(paneShowing: name)
             if let parent = request.caller?.pane {
                 if let own = locate(paneNamed: name, startedBy: parent) {
-                    return .success(PanePlace(window: own.window, tab: own.tab, pane: own.pane))
+                    return PanePlace.named(name, own, unlessAddressing: addressed)
                 }
                 if let exit = launchedPaneExits.latestExit(named: name, startedBy: parent) {
                     return .failure(ControlError(.notFound, "Pane \(exit.token), named \(name), exited."))
@@ -32,10 +27,10 @@ extension ControlResponder {
             guard found.count < 2 else {
                 return .failure(ControlError(.ambiguous, "\(found.count) panes are named \(name)."))
             }
-            guard let only = found.first ?? locate(paneShowing: name) else {
+            guard let only = found.first ?? addressed else {
                 return .failure(ControlError(.notFound, "There is no pane named \(name)."))
             }
-            return .success(PanePlace(window: only.window, tab: only.tab, pane: only.pane))
+            return PanePlace.named(name, only, unlessAddressing: addressed)
         case nil: break
         }
         return caller(request).flatMap { context in
