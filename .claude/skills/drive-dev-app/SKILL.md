@@ -125,15 +125,18 @@ forever. So grant them one at a time, before anything is driven:
 1. **Check both** with `zt-drive.sh preflight`. If both are granted, go on to the flow.
 2. **Accessibility first**, if missing: run `zt-drive.sh grant accessibility`, which opens its
    Settings pane. Tell Drew to turn on `ZenTerm Server`, the copy inside the app
-   hosting this pane, that no dialog is coming, and to reply **done**. Then stop and
+   hosting this pane, that no dialog is coming, and to reply **done**. A pane hosted by
+   a bare `bin/run` build has no bundled server: its server is that worktree's
+   `Server/zenterm-server`, so grant that one. Then stop and
    wait for that reply. Granting the host app itself does nothing.
 3. **Screen Recording next**, if missing: run `zt-drive.sh grant screen-recording` and do the
    same, waiting for **done** again.
-4. **Re-run `zt-drive.sh preflight`.** If Accessibility still reads denied, call
+4. **Re-run `zt-drive.sh preflight`.** If Accessibility still reads denied, first call
    `AXIsProcessTrustedWithOptions` with `kAXTrustedCheckOptionPrompt` from a small
    compiled Swift program run in this shell. In one run, preflight read granted right
-   after this call, with no server restart. A restart ends every pane's session, so try
-   this first. Then re-run preflight.
+   after this call, with no server restart. If either grant still reads denied after that,
+   the server hosting this pane needs a restart before it applies. A restart ends every
+   pane's session, so say so to Drew and wait for his call, then re-run preflight.
 5. Do not drive anything, and do not fall back to a partial run, until both read
    granted. If he would rather not grant them, hand the runbook over as a checklist
    and say which steps a machine would have checked.
