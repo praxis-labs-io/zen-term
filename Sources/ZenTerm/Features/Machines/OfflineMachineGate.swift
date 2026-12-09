@@ -31,10 +31,15 @@ final class OfflineMachineGate {
         self.show = show
     }
 
+    func offlineState(_ workspace: WorkspaceController?) -> TerminalKit.Machine.State? {
+        guard let name = workspace?.machine, let state = machines().first(where: { $0.name == name })?.state,
+            state.isOffline
+        else { return nil }
+        return state
+    }
+
     func refuses(_ workspace: WorkspaceController?, _ action: Action, at now: Date = Date()) -> Bool {
-        guard let name = workspace?.machine,
-            machines().first(where: { $0.name == name })?.state.isOffline == true
-        else { return false }
+        guard offlineState(workspace) != nil, let name = workspace?.machine else { return false }
         if toasts[Refusal(machine: name, action: action), default: .init()].allows(at: now) {
             show(Self.toast(name, refusing: action))
         }
