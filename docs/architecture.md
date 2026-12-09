@@ -1602,9 +1602,11 @@ terminals, never the protocol.
   under the key would replace the real one's panes when the document merges. The tab is gone
   once its machine's layout document, read or written this session (`LayoutSync.loadedTabs`),
   lacks it `LayoutRecorder.longestWait` after the terminal was first seen, since another Mac
-  records a new tab that late. Only then, and only when its own placements fail, the terminal
-  opens as a new tab in its `zen.workspace`, else in the active workspace, else the first one, of
-  its own machine. That tab's key is hashed from the gone one's (`Orphan.reopeningItsGoneTab`),
+  records a new tab that late. Another machine's terminal waits twice that, so the Mac it runs on
+  reopens it first. Only then, and only when its own placements fail, the terminal opens as a new
+  tab in its `zen.workspace`, else in this Mac's active workspace for its own terminal, else in
+  the first workspace of its machine, which every Mac showing that machine picks alike. A machine
+  with no document holds no tabs once read, and an unreadable one never says a tab is gone. That tab's key is hashed from the gone one's (`Orphan.reopeningItsGoneTab`),
   so every Mac opens the same tab and a late copy of the gone tab never merges over it. `workspace` opens as a new tab in
   the workspace its `zen.workspace` key names when one is open, else as a new unconfigured
   workspace under that key, at the terminal's folder and named by its `zen.title` label, with the

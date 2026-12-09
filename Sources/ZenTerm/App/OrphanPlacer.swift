@@ -56,7 +56,7 @@ final class OrphanPlacer {
         isListing = true
         let folders = Dictionary(adopters().flatMap(\.configuredFolders)) { first, _ in first }
         Task { [weak self] in
-            var orphans: [LayoutRestore.Orphan] = []
+            var orphans: [LayoutRestore.Orphan]?
             do {
                 let live = try await server.liveTerminals(onEveryMachine: true)
                 orphans = await Self.orphans(among: live, configuredFolders: folders)
@@ -65,7 +65,7 @@ final class OrphanPlacer {
             }
             guard let self else { return }
             self.isListing = false
-            if self.mayPlace() { self.placeOrphans(orphans) }
+            if self.mayPlace(), let orphans { self.placeOrphans(orphans) }
             guard self.listsAgain else { return }
             self.listsAgain = false
             self.placeAppeared()
@@ -136,10 +136,15 @@ final class OrphanPlacer {
         guard let key = orphan.tab, let loaded = loadedTabs(orphan.machineID), !loaded.contains(key),
             let address = orphan.terminal.terminal, let since = firstSeen[address]
         else { return false }
-        let due = since.addingTimeInterval(LayoutRecorder.longestWait)
+        let due = since.addingTimeInterval(Self.goneAfter(orphan))
         guard clock.now < due else { return true }
         recheck(at: due)
         return false
+    }
+
+    // Another machine's terminal waits longer, so the Mac it runs on reopens its tab first and this Mac joins that tab.
+    private static func goneAfter(_ orphan: LayoutRestore.Orphan) -> TimeInterval {
+        LayoutRecorder.longestWait * (orphan.machineID == nil ? 1 : 2)
     }
 
     private func recheck(at due: Date) {

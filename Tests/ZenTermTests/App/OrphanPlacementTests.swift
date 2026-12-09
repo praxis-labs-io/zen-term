@@ -34,7 +34,7 @@ struct OrphanPlacementTests {
         let restore = LayoutRestore(document: LayoutDocument(workspaces: []), live: live, views: [], configs: [])
         placer.place(restore)
         guard afterTheWait else { return }
-        clock.advance(by: LayoutRecorder.longestWait)
+        clock.advance(by: LayoutRecorder.longestWait * 2)
         placer.place(restore)
     }
 
@@ -170,17 +170,20 @@ struct OrphanPlacementTests {
     }
 
     @Test func aTabIsGoneOnlyOnceAnotherMacHasHadTimeToRecordIt_andARecheckIsScheduledForThen() {
+        server.machinesChanged([ServerMachine(id: "air-core", name: "air", state: "connected")], at: 0)
         let gone = UUID()
         let window = RecordingOrphanAdopter()
         var passesAsked = 0
-        let placer = placer(in: window, loadedTabs: [nil: [UUID()]]) {
+        let placer = placer(in: window, loadedTabs: [nil: [UUID()], "air-core": [UUID()]]) {
             passesAsked += 1
             return false
         }
         let restore = LayoutRestore(
             document: LayoutDocument(workspaces: []),
-            live: [LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "float", tab: gone))], views: [],
-            configs: [])
+            live: [
+                LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "float", tab: gone)),
+                LiveTerminal(address: "air/t9", cwd: "/", labels: labels(place: "float", tab: gone)),
+            ], views: [], configs: [])
 
         placer.place(restore)
         clock.advance(by: LayoutRecorder.longestWait - 0.5)
@@ -191,7 +194,31 @@ struct OrphanPlacementTests {
         clock.advance(by: 0.5)
         #expect(passesAsked == 1, "no pass ran once the wait ran out, so the terminal stays unshown")
         placer.place(restore)
-        #expect(window.placed.map(\.placement) == [.activeWorkspace])
+        #expect(window.placed.map(\.address) == ["t9"], "another machine's tab reopened before its own Mac's could")
+
+        clock.advance(by: LayoutRecorder.longestWait)
+        #expect(passesAsked == 2)
+        placer.place(restore)
+        #expect(window.placed.last?.address == "air/t9", "another machine's terminal whose tab is gone stayed unshown")
+    }
+
+    @Test func aFailedListing_keepsHowLongATerminalHasWaitedOnItsGoneTab() async {
+        let gone = UUID()
+        let window = RecordingOrphanAdopter()
+        let placer = placer(in: window, loadedTabs: [nil: [UUID()]]) { true }
+        let restore = LayoutRestore(
+            document: LayoutDocument(workspaces: []),
+            live: [LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "float", tab: gone))], views: [],
+            configs: [])
+
+        placer.place(restore)
+        clock.advance(by: LayoutRecorder.longestWait - 1)
+        placer.placeAppeared()
+        await waitUntil("the failed listing to finish", timeout: .seconds(5)) { !placer.isPlacing }
+        clock.advance(by: 1)
+        placer.place(restore)
+
+        #expect(window.placed.map(\.address) == ["t9"], "a failed listing restarted the wait")
     }
 
     @Test func aReopenedTabsKeyIsTheSameOnEveryMac_andNeverLeadsBackToTheGoneKey() {
@@ -219,7 +246,7 @@ struct OrphanPlacementTests {
         #expect(found.map(\.workspace) == [nil, configured], "zen's new workspace joined a configured one")
     }
 
-    @Test func anOrphansTabOpensInAWorkspaceOfItsOwnMachine_theActiveOneWhenItIsThere_elseTheFirst() {
+    @Test func anOrphansTabOpensInAWorkspaceOfItsOwnMachine_thisMacsActiveOne_elseThatMachinesFirst() {
         func workspace(_ raw: Int, on machine: String?) -> WorkspaceController {
             WorkspaceController(
                 id: WorkspaceID(raw: raw), isConfigured: false, name: nil, folder: URL(fileURLWithPath: "/"),
@@ -237,7 +264,7 @@ struct OrphanPlacementTests {
         #expect(fromAir === air, "another machine's terminal went into this Mac's active workspace")
         #expect(
             OrphanPlacement.activeWorkspace.workspace(for: orphan(on: "air-core"), among: all, active: airActive)
-                === airActive)
+                === air, "two Macs focused on different workspaces of one machine would open the tab in both")
         #expect(OrphanPlacement.activeWorkspace.workspace(for: orphan(on: nil), among: all, active: airActive) === mac)
         #expect(
             OrphanPlacement.itsWorkspace.workspace(for: orphan(on: nil, workspace: air.key), among: all, active: mac)
