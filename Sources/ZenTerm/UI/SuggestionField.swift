@@ -1,8 +1,8 @@
 import AppKit
 
 /// A `ListPopover`, not a `Dropdown`, so the text field keeps first responder while the list is up.
-final class BranchField: NSView, ThemeReapplying {
-    let box = FieldBox(placeholder: "feature/name")
+final class SuggestionField: NSView, ThemeReapplying {
+    let box: FieldBox
     var field: NSTextField { box.field }
 
     var onChange: (() -> Void)?
@@ -13,7 +13,7 @@ final class BranchField: NSView, ThemeReapplying {
     var onEnter: (() -> Void)?
     var onSubmit: (() -> Void)?
 
-    private var suggestions = BranchSuggestions()
+    private var suggestions: FieldSuggestions
     private lazy var popover = ListPopover(anchor: box)
     private var rowViews: [ListRow] = []
 
@@ -24,11 +24,17 @@ final class BranchField: NSView, ThemeReapplying {
 
     #if DEBUG
         func listFilterForTesting(_ event: NSEvent) -> NSEvent? { popover.filterForTesting(event) }
-        var suggestionsForTesting: BranchSuggestions { suggestions }
+        var suggestionsForTesting: FieldSuggestions { suggestions }
     #endif
 
-    init() {
+    init(placeholder: String, leading: ListRow.Leading, font: NSFont? = nil) {
+        box = FieldBox(placeholder: placeholder)
+        suggestions = FieldSuggestions(leading: leading)
         super.init(frame: .zero)
+        if let font {
+            box.field.font = font
+            box.setPlaceholder(placeholder)
+        }
         translatesAutoresizingMaskIntoConstraints = false
         addSubview(box)
         NSLayoutConstraint.activate([
@@ -68,8 +74,8 @@ final class BranchField: NSView, ThemeReapplying {
         if window == nil { closeList() }
     }
 
-    func setBranches(_ branches: Set<String>, notes: [String: String]) {
-        suggestions.setBranches(branches, notes: notes)
+    func setSuggestions(_ items: [String], notes: [String: String] = [:]) {
+        suggestions.setSuggestions(items, notes: notes)
     }
 
     func setText(_ value: String) {
@@ -103,15 +109,15 @@ final class BranchField: NSView, ThemeReapplying {
     }
 
     private func enter() {
-        guard let branch = suggestions.pick else {
+        guard let pick = suggestions.pick else {
             onEnter?()
             return
         }
-        commit(branch)
+        commit(pick)
     }
 
-    private func commit(_ branch: String) {
-        box.setText(branch)
+    private func commit(_ suggestion: String) {
+        box.setText(suggestion)
         closeList()
         onChange?()
     }

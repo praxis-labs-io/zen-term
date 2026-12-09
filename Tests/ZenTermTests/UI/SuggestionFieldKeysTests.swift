@@ -6,10 +6,10 @@ import ZenTermTestSupport
 
 @Suite(.leakChecked)
 @MainActor
-struct BranchFieldKeysTests {
-    private let field: BranchField = {
-        let field = BranchField()
-        field.setBranches(["main", "feature/zen-454", "feature/zen-481"], notes: [:])
+struct SuggestionFieldKeysTests {
+    private let field: SuggestionField = {
+        let field = SuggestionField(placeholder: "feature/name", leading: .symbol("arrow.branch"))
+        field.setSuggestions(["feature/zen-454", "feature/zen-481", "main"])
         return field
     }()
 
@@ -63,7 +63,7 @@ struct BranchFieldKeysTests {
             options: WorktreeStore.CreateOptions(
                 branches: ["main", "main-ish"], defaultBase: "origin/main", currentBranch: nil, holders: [:]),
             onSubmit: { _ in }, onCancel: {}, onDismiss: {}, onEditWorkspace: nil)
-        let branchField = try #require(Self.descendants(of: overlay).compactMap { $0 as? BranchField }.first)
+        let branchField = try #require(Self.descendants(of: overlay).compactMap { $0 as? SuggestionField }.first)
         branchField.box.setText("main")
         branchField.box.controlTextDidChange(
             Notification(name: NSControl.textDidChangeNotification, object: branchField.field))

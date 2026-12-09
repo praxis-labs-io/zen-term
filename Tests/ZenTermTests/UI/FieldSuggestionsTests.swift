@@ -6,13 +6,13 @@ import ZenTermTestSupport
 
 @Suite(.leakChecked)
 @MainActor
-struct BranchSuggestionsTests {
+struct FieldSuggestionsTests {
     private func suggestions(
         _ branches: Set<String> = ["main", "feature/zen-454", "feature/zen-481", "refactor/flags"],
         notes: [String: String] = [:]
-    ) -> BranchSuggestions {
-        var suggestions = BranchSuggestions()
-        suggestions.setBranches(branches, notes: notes)
+    ) -> FieldSuggestions {
+        var suggestions = FieldSuggestions(leading: .symbol("arrow.branch"))
+        suggestions.setSuggestions(branches.sorted(), notes: notes)
         return suggestions
     }
 
@@ -23,6 +23,17 @@ struct BranchSuggestionsTests {
 
         #expect(list.isOpen)
         #expect(list.matches == ["feature/zen-454", "feature/zen-481"])
+    }
+
+    @Test func anEmptyQuery_andATiedScore_keepTheOrderTheyWereGiven() {
+        var list = FieldSuggestions(leading: .process(.host))
+        list.setSuggestions(["pro-box", "air", "old-box"])
+
+        list.query("")
+        #expect(list.matches == ["pro-box", "air", "old-box"])
+
+        list.query("box")
+        #expect(list.matches == ["pro-box", "old-box"])
     }
 
     @Test func anExactMatch_leadsTheList_overAnEqualScoreThatSortsFirst() {
@@ -66,11 +77,11 @@ struct BranchSuggestionsTests {
 
         let upStayed = list.keepsArrow(-1, query: "zen")
         #expect(upStayed)
-        #expect(list.highlightedBranch == "feature/zen-454", "Up wrapped from the first branch")
+        #expect(list.highlightedSuggestion == "feature/zen-454", "Up wrapped from the first branch")
         _ = list.keepsArrow(1, query: "zen")
         let downStayed = list.keepsArrow(1, query: "zen")
         #expect(downStayed)
-        #expect(list.highlightedBranch == "feature/zen-481", "Down wrapped from the last branch")
+        #expect(list.highlightedSuggestion == "feature/zen-481", "Down wrapped from the last branch")
         #expect(list.isOpen)
     }
 
@@ -106,7 +117,7 @@ struct BranchSuggestionsTests {
 
         #expect(!list.isOpen)
         #expect(list.pick == nil, "a closed list has nothing to pick")
-        #expect(list.highlightedBranch == nil, "a closed list keeps no branches")
+        #expect(list.highlightedSuggestion == nil, "a closed list keeps no branches")
     }
 
     @Test func aHeldBranch_keepsItsRowAndItsNote() {

@@ -102,7 +102,7 @@
 {"file":"Tests/ZenTermTests/Features/Worktrees/NewWorktreeOverlayTests.swift","text":"        let esc = NSEvent.keyEvent(","character":19},
 {"file":"Tests/ZenTermTests/Features/Worktrees/SidebarNewWorktreeTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/ZenTermTests/Features/Worktrees/SidebarNewWorktreeTests.swift","text":"            NSEvent.keyEvent(","character":13},
-{"file":"Tests/ZenTermTests/UI/BranchFieldTests.swift","text":"            NSEvent.keyEvent(","character":13},
+{"file":"Tests/ZenTermTests/UI/SuggestionFieldTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/ZenTermTests/UI/CheckboxDropdownTests.swift","text":"        let event = NSEvent.keyEvent(","character":21},
 {"file":"Tests/ZenTermTests/UI/ChromeTextViewEscapeTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/ZenTermTests/UI/ConfirmCardTests.swift","text":"            NSEvent.keyEvent(","character":13},

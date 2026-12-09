@@ -697,7 +697,7 @@ New modal surfaces compose the existing primitives.
   `ModalShell.submitButton` is the primary button, bound to ⌘Return. A failed submit
   or delete (a config write, git, the browser) shows in a `FormErrorLabel` above the action
   bar, never a toast.
-- **Popovers:** `ListPopover` is every anchored list (dropdowns, the collapsed lead, `BranchField`, the sidebar
+- **Popovers:** `ListPopover` is every anchored list (dropdowns, the collapsed lead, `SuggestionField`, the sidebar
   row menu, the icon grid) and owns its dismissal: a local event monitor closes it on Esc
   or a click outside the card, and when the window resizes, resigns key or closes. A click
   outside still lands, except on a toggle's own anchor (`anchorToggles`), where it would reopen
@@ -1151,7 +1151,7 @@ workspace's entry fresh for the card. Settings does not list them.
   (unreadable counts as dirty, via `holders(in:)`), and one with no local default to move to.
   A clean main checkout moves to the local default after the folder claim, and back on failure.
 
-The create card replaces the picker and reopens it on cancel. `BranchField` is a `FieldBox`
+The create card replaces the picker and reopens it on cancel. Its branch field is a `SuggestionField`, a `FieldBox`
 plus `ListPopover`. `CreateTarget` carries the repo to
 branch in and the workspace to carry from. `WorktreeCreation` is the one create pipeline
 (create, mirror the entry, carry), run off-main: the card passes its phase line and opens the

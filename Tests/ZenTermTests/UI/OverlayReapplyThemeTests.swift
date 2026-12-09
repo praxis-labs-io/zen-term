@@ -113,11 +113,11 @@ final class OverlayReapplyThemeTests: WindowTestCase {
     }
 
     func test_reapplyTheme_keepsTheOpenBranchListAndTheQuery() throws {
-        let field = BranchField()
+        let field = SuggestionField(placeholder: "feature/name", leading: .symbol("arrow.branch"))
         let window = makeWindow()
         window.contentView?.addSubview(field)
         field.frame = NSRect(x: 20, y: 200, width: 400, height: ChromeMetrics.Height.control)
-        field.setBranches(["feature/zen-454"], notes: [:])
+        field.setSuggestions(["feature/zen-454"])
         field.box.setText("zen")
         field.box.controlTextDidChange(
             Notification(name: NSControl.textDidChangeNotification, object: field.box.field))

@@ -2,21 +2,20 @@ import XCTest
 
 @testable import ZenTerm
 
-final class BranchFieldTests: XCTestCase {
+final class SuggestionFieldTests: XCTestCase {
     private var window: NSWindow!
-    private var field: BranchField!
+    private var field: SuggestionField!
 
     override func setUp() {
         super.setUp()
-        field = BranchField()
+        field = SuggestionField(placeholder: "feature/name", leading: .symbol("arrow.branch"))
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 460, height: 400),
             styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView?.addSubview(field)
         field.frame = NSRect(x: 20, y: 300, width: 420, height: ChromeMetrics.Height.control)
         window.contentView?.layoutSubtreeIfNeeded()
-        field.setBranches(
-            ["main", "feature/zen-454", "feature/zen-481", "refactor/flags"], notes: [:])
+        field.setSuggestions(["feature/zen-454", "feature/zen-481", "main", "refactor/flags"])
     }
 
     override func tearDown() {
