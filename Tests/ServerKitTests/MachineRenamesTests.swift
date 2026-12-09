@@ -77,7 +77,7 @@ struct MachineRenamesTests {
     @Test func aRenameBetweenTheRelaunchReads_listsTheTerminalsAgain_underTheNameTheServerAnswersToNow() async throws {
         var name = "air"
         var reads: [String] = []
-        let (listed, machines) = try await TerminalServer.listedTogether(
+        let (listed, machines, renames) = try await TerminalServer.listedTogether(
             terminals: {
                 reads.append("\(name)/t7")
                 if reads.count == 1 { name = "laptop" }
@@ -88,6 +88,49 @@ struct MachineRenamesTests {
         #expect(listed == "laptop/t7")
         #expect(machines?.map(\.name) == ["laptop"])
         #expect(reads == ["air/t7", "laptop/t7"])
+        #expect(renames.isEmpty)
+    }
+
+    @Test func aRenameAtEveryRelaunchRead_movesTheLastListingToTheFinalNames_ratherThanFailing() async throws {
+        var reads = 0
+        let (listed, machines, renames) = try await TerminalServer.listedTogether(
+            terminals: { "m\(reads)/t7" },
+            machines: {
+                reads += 1
+                return [ServerMachine(id: "1", name: "m\(reads)", state: "connected")]
+            })
+
+        #expect(machines?.map(\.name) == ["m4"])
+        #expect(renames.renamed(listed) == "m4/t7")
+    }
+
+    @Test func aRenameMovesTheNewAddresssCachedForeground_overTheOldOne() {
+        let server = TerminalServer(executable: URL(fileURLWithPath: "/usr/bin/false"), session: nil)
+        server.machinesChanged([ServerMachine(id: "1", name: "air", state: "connected")], at: 0)
+        let prompt = TerminalForeground(
+            pid: 7, name: "sudo", argv: ["sudo"], cwd: "/", shell: false, passwordInput: true)
+        server.foregroundChanged(
+            "air/t7",
+            TerminalForeground(
+                pid: 6, name: "zsh", argv: ["zsh"], cwd: "/", shell: true, passwordInput: false))
+        server.foregroundChanged("laptop/t7", prompt)
+
+        server.machinesChanged([ServerMachine(id: "1", name: "laptop", state: "connected")], at: 0)
+
+        #expect(server.foregroundForTesting("laptop/t7") == prompt)
+    }
+
+    @Test func aRunNamingItsMachineByID_runsOnTheID_andTakesTheFactsItsServerListsForIt_throughARename() {
+        let server = TerminalServer(executable: URL(fileURLWithPath: "/usr/bin/false"), session: nil)
+        let facts = ServerMachineFacts(home: "/home/deploy", shell: ["/usr/bin/zsh"], integration: "/home/deploy/zs")
+        server.machinesChanged([ServerMachine(id: "1", name: "air", state: "connected", facts: facts)], at: 0)
+        let config = TerminalSurfaceConfig(command: "/bin/zsh", workingDirectory: nil, machine: "1")
+        server.machinesChanged([ServerMachine(id: "1", name: "laptop", state: "connected", facts: facts)], at: 0)
+
+        let request = server.runRequest(running: "/bin/zsh", for: config, labels: [:])
+
+        #expect(request.on == "1")
+        #expect(request.environment["ZDOTDIR"] == "/home/deploy/zs/shell-integration/zsh")
     }
 
 }

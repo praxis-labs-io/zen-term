@@ -25,7 +25,9 @@ enum ToolFloatLaunch {
         -> Outcome
     {
         if installed == false, let name = machine.name, let program = program(in: spec.command) {
-            return .missingTool(missingToast(program: URL(fileURLWithPath: program).lastPathComponent, machine: name))
+            return .missingTool(
+                missingToast(program: URL(fileURLWithPath: program).lastPathComponent, machine: MachineNames.name(name))
+            )
         }
         if spec.requiresGitRepo, repoRoot == nil, installed != nil {
             return .notRepo(spec.gitGuardToast(pinned: machine.name == nil))

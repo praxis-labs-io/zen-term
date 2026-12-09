@@ -11,7 +11,7 @@ import ZenTermTestSupport
 struct ShellMachineTests {
     private let facts = MachineFacts(home: "/home/deploy", shell: ["/usr/bin/zsh"], integration: nil)
 
-    @Test func aNewPaneInAWorkspaceOnARenamedMachine_runsOnItUnderItsNewName() {
+    @Test func aNewPaneInAWorkspaceOnARenamedMachine_runsOnItsID_withTheFactsListedForIt() {
         let workspace = WorkspaceController(
             id: WorkspaceID(raw: 1), isConfigured: false, name: nil, folder: URL(fileURLWithPath: "/home/deploy"),
             firstTab: TabID(1), machineID: "id-air")
@@ -19,7 +19,7 @@ struct ShellMachineTests {
 
         let shell = ShellLaunch.shell(cwd: nil, on: .on(workspace.machineID, among: renamed))
 
-        #expect(shell.machine == "laptop")
+        #expect(shell.machine == "id-air")
         #expect(shell.workingDirectory?.path == "/home/deploy")
         #expect(shell.command == "/usr/bin/zsh")
     }

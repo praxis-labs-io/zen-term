@@ -20,7 +20,13 @@ struct MachineRenames: Equatable {
         return name + address[slash...]
     }
 
+    // An entry already under the new name came from the server after the rename, so it wins over the moved one.
     func renamingKeys<Value>(_ byAddress: [String: Value]) -> [String: Value] {
-        Dictionary(byAddress.map { (renamed($0.key) ?? $0.key, $0.value) }) { first, _ in first }
+        var moved: [String: Value] = [:]
+        for (address, value) in byAddress {
+            if let renamed = renamed(address) { moved[renamed] = value }
+        }
+        for (address, value) in byAddress where renamed(address) == nil { moved[address] = value }
+        return moved
     }
 }

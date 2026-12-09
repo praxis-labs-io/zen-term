@@ -192,7 +192,7 @@ public final class TerminalServer {
     /// The session's running terminals and the ones that ended for good, read in one listing, and its machines.
     public func relaunchTerminals() async throws -> RelaunchTerminals {
         try await connection.connect()
-        let (listed, machines) = try await Self.listedTogether(
+        let (listed, machines, renames) = try await Self.listedTogether(
             terminals: { [connection] in try await connection.terminals(includingFinished: true) },
             machines: { [connection] in
                 do {
@@ -207,21 +207,27 @@ public final class TerminalServer {
         if let machines { machinesChanged(machines, at: connection.streamPosition) }
         return RelaunchTerminals(
             live: Self.liveHere(listed),
-            endedForGood: Set(listed.filter(\.endedForGood).map(\.address)), core: connection.coreID,
+            endedForGood: Set(listed.filter(\.endedForGood).map { renames.renamed($0.address) ?? $0.address }),
+            core: connection.coreID,
             machines: machines.map { _ in self.machines })
     }
 
-    // A rename between the two reads would name an ended terminal by a name its machine no longer answers to.
+    // A rename between the two reads would name an ended terminal by a name its machine no longer answers to. Past the
+    // last relist, the renames still unsettled move the listing's addresses to the final names.
     static func listedTogether<Listing>(
         terminals: () async throws -> Listing, machines: () async -> [ServerMachine]?
-    ) async throws -> (Listing, [ServerMachine]?) {
+    ) async throws -> (Listing, [ServerMachine]?, MachineRenames) {
         let names = { (listed: [ServerMachine]?) in listed.map { $0.map { [$0.id, $0.name] } } }
         var before = await machines()
         var attempt = 1
         while true {
             let listed = try await terminals()
             let after = await machines()
-            guard attempt < relistLimit, names(after) != names(before) else { return (listed, after) }
+            guard attempt < relistLimit, names(after) != names(before) else {
+                let renames = MachineRenames(
+                    from: (before ?? []).map(Machine.init), to: (after ?? []).map(Machine.init))
+                return (listed, after, renames)
+            }
             before = after
             attempt += 1
         }
@@ -367,8 +373,7 @@ public final class TerminalServer {
                 running: command, for: config, labels: labels, on: .thisMac(reported: connection.facts),
                 thisMac: ProcessInfo.processInfo.environment)
         }
-        let facts =
-            machines.first { $0.name == machine }?.facts ?? MachineFacts(home: nil, shell: nil, integration: nil)
+        let facts = listed(machine)?.facts ?? MachineFacts(home: nil, shell: nil, integration: nil)
         var request = Self.request(running: command, for: config, labels: labels, on: facts, thisMac: nil)
         request.on = machine
         return request
@@ -396,7 +401,7 @@ public final class TerminalServer {
             do {
                 try await connection.connect()
                 watchTerminals()
-                if !machines.contains(where: { $0.name == machine }) {
+                if listed(machine) == nil {
                     machinesChanged(try await connection.machines(), at: connection.streamPosition)
                 }
                 var sized = runRequest(running: command, for: config, labels: labels)
@@ -406,10 +411,11 @@ public final class TerminalServer {
                 request = sized
                 terminal = try await connection.run(sized)
             } catch {
-                Log.error("\(link.pane): no terminal started on \(machine): \(error)", category: .surface)
+                let name = listed(machine)?.name ?? machine
+                Log.error("\(link.pane): no terminal started on \(name): \(error)", category: .surface)
                 if let request { await endStrandedRun(of: request) }
-                settle(link, .failed, detail: "no terminal started on \(machine)")
-                await unstarted(link, on: machine, error)
+                settle(link, .failed, detail: "no terminal started on \(name)")
+                await unstarted(link, on: name, error)
                 return settled()
             }
             defer { settled() }
@@ -765,13 +771,19 @@ public final class TerminalServer {
         if !renames.isEmpty { onAddressesChanged?() }
     }
 
+    // The server ends the old address and announces the new one before the rename, so the new one's foreground is
+    // cached but never reached the link, which still had the old address.
     private func follow(_ renames: MachineRenames) {
         guard !renames.isEmpty else { return }
-        for link in links.values {
-            if let address = link.address.flatMap(renames.renamed) { link.address = address }
-        }
         foregrounds = renames.renamingKeys(foregrounds)
+        for link in links.values {
+            guard let address = link.address.flatMap(renames.renamed) else { continue }
+            link.address = address
+            if let surface = link.surface { report(foregrounds[address], to: surface) }
+        }
     }
+
+    func foregroundForTesting(_ address: String) -> TerminalForeground? { foregrounds[address] }
 
     private func applyMachineState(to link: ServerTerminalLink) {
         switch link.address.flatMap({ Self.paneMachineState(for: $0, in: machines) }) {
@@ -805,7 +817,7 @@ public final class TerminalServer {
         onProgramStatusesChanged?()
     }
 
-    private func foregroundChanged(_ address: String, _ foreground: TerminalForeground?) {
+    func foregroundChanged(_ address: String, _ foreground: TerminalForeground?) {
         foregrounds[address] = foreground
         for link in links.values where link.address == address {
             if let surface = link.surface { report(foreground, to: surface) }
@@ -900,6 +912,9 @@ public final class TerminalServer {
     }
 
     var killForTesting: ((String) async -> Bool)?
+
+    // A run names its machine by id, or by name from a caller that has only the name.
+    private func listed(_ machine: String) -> Machine? { machines.first { $0.id == machine || $0.name == machine } }
 
     // Another machine's terminal by that machine's id, which a rename keeps and the server takes in place of its name.
     func terminalKey(_ address: String) -> String {
