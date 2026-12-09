@@ -50,6 +50,21 @@ struct MenuBarMenuTests {
         #expect(quit(in: menu)?.subtitle == nil)
     }
 
+    @Test func anAgentOnlyOnAnotherMachine_isListed_andQuitClaimsNothingRunsHere() {
+        let menu = MenuBarMenu(choose: { _ in }, refresh: {})
+        menu.show(
+            MenuBarContents(
+                layout: [workspace(craftwork, named: "Craftwork")],
+                live: [terminal("air/t4", in: craftwork, tab: "b", pane: 9)],
+                reports: [report("air/t4", .blocked(.question))]))
+
+        #expect(
+            menu.menu.items.map(\.title) == [
+                "Waiting", "claude", "", "Open ZenTerm", "Settings…", "", "Quit ZenTerm", "Quit and End Programs",
+            ])
+        #expect(quit(in: menu)?.subtitle == nil)
+    }
+
     @Test func beforeTheFirstReadTheMenuClaimsNothing() {
         let menu = MenuBarMenu(choose: { _ in }, refresh: {})
 

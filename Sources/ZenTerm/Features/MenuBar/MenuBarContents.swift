@@ -100,7 +100,7 @@ struct MenuBarContents: Equatable {
             return lhs.0.address < rhs.0.address
         }
         .map(\.0)
-        isRunning = !live.isEmpty
+        isRunning = !here.isEmpty
     }
 
     private static func pane(_ terminal: LiveTerminal) -> Int? {

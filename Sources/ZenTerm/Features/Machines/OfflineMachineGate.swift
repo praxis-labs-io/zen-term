@@ -11,13 +11,15 @@ final class OfflineMachineGate {
         self.show = show
     }
 
-    func isOffline(_ workspace: WorkspaceController?) -> Bool {
-        guard let name = workspace?.machine else { return false }
-        return machines().first(where: { $0.name == name })?.state.isOffline == true
+    func offlineState(_ workspace: WorkspaceController?) -> TerminalKit.Machine.State? {
+        guard let name = workspace?.machine, let state = machines().first(where: { $0.name == name })?.state,
+            state.isOffline
+        else { return nil }
+        return state
     }
 
     func refuses(_ workspace: WorkspaceController?) -> Bool {
-        guard isOffline(workspace), let name = workspace?.machine else { return false }
+        guard offlineState(workspace) != nil, let name = workspace?.machine else { return false }
         if toasts.allows(name) { show(Self.toast(name)) }
         return true
     }

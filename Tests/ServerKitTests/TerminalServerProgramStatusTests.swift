@@ -47,6 +47,12 @@ struct TerminalServerProgramStatusTests {
         #expect(server.programStatuses[here.address]?.turn == 1)
         #expect(server.programStatuses[there.address]?.status?.app == "claude-code")
         #expect(changes > 0)
+        let pane = StreamLog()
+        let viewer = try await connection.attach(there.address, columns: 80, rows: 24) { pane.record($0) }
+        defer { viewer.detach() }
+        await waitUntil("the stand-in's blocked report in a pane's stream", timeout: .seconds(15)) {
+            pane.text.contains("\u{1b}]7501;state=blocked:kind=question:app=claude-code")
+        }
 
         try line.drop()
         await waitUntil("the stand-in to go offline", timeout: .seconds(15)) {
@@ -64,6 +70,9 @@ struct TerminalServerProgramStatusTests {
         _ = try await connection.connectMachine(named: "standin")
         await waitUntil("the stand-in's report after it reconnects", timeout: .seconds(15)) {
             server.programStatuses[there.address]?.status?.state == .working
+        }
+        await waitUntil("the working report in the pane's stream after it reattaches", timeout: .seconds(15)) {
+            pane.text.contains("\u{1b}]7501;state=working:app=claude-code")
         }
 
         server.end(here.address)

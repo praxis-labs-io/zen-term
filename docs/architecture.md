@@ -1391,10 +1391,11 @@ terminals, never the protocol.
   finishes. Without a server, or in a second instance of the flavor, they open one fresh window.
 - **The status item's menu reads the server, never a window's agent store.** Every per-window
   agent store goes with the last window, so `MenuBarContents` joins the server's live terminals
-  on every machine (its workspace rows only this Mac's),
-  by their `zen.workspace`, `zen.tab` and `zen.pane` labels, with the open windows' workspaces,
+  on every machine, by their `zen.workspace`, `zen.tab` and `zen.pane` labels, with the open windows' workspaces,
   or the workspaces the last window held as it closed, which name them, and reads each agent's
-  state from `ServerAgents`. Only an agent that reports OSC 7501 has a state there. A turn that
+  state from `ServerAgents`. Its workspace rows and Quit's subtitle count only this Mac's
+  terminals, which are the ones Quit and End Programs ends. Only an agent that reports OSC 7501
+  has a state there. A turn that
   ended after the last window closed went unseen, so an idle agent whose turn counter rose since
   then reads Done; one that ended with a window open showed there, so it does not. `MenuBarMenu`
   reads again when it opens and on each status change, and rebuilds while closed; while open it updates each agent row in place and
@@ -1425,8 +1426,9 @@ terminals, never the protocol.
   reads a report as the sidebar does, so `error` waits as `blocked` does.
 - **An Agents row on an offline machine keeps its last state in faint ink.** A pane on another
   machine reads its agent from the 7501 reports the relay passes through, as a pane here does.
-  While its workspace's machine is offline (`OfflineMachineGate.isOffline`) the row's title and
-  chip go faint, and a machine change renders the Agents list again.
+  While its workspace's machine is offline, by `OfflineMachineGate.offlineState`, the row takes
+  the faint treatment that machine's workspace rows take, `NavRow`'s faint ink with a muted chip
+  faded, and speaks the machine's state word. A machine change renders the Agents list again.
 - **The same subscription carries documents and machines.** A `doc` event reaches
   `TerminalServer.onDocumentChanged` with the document's name, version and, for an added
   machine's document, that machine's name. A `missed` notification and every subscribe reach

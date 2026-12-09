@@ -46,7 +46,7 @@ final class MenuBarMenu: NSObject, NSMenuDelegate {
 
     private func rebuild() {
         menu.removeAllItems()
-        if let contents, contents.isRunning {
+        if let contents, contents.isRunning || !contents.agents.isEmpty {
             addAgentRows(contents)
             addWorkspaces(contents)
         } else if contents != nil {

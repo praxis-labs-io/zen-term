@@ -26,8 +26,8 @@ struct SidebarAgentItem: Equatable {
     var canClose = false
     var place = Place(name: "", order: Int.max)
     var agentLabel: String?
-    // Its pane's machine is offline, so the row keeps its last state in faint ink until the machine reconnects.
-    var isOffline = false
+    // Set while its pane's machine is offline: the row keeps its last state in faint ink until the machine reconnects.
+    var offlineState: TerminalKit.Machine.State?
 }
 
 // The Agents list's own ordering, and the state a row speaks since its title never names it.
@@ -81,7 +81,6 @@ final class SidebarAgentRow: SidebarJumpRow {
     static let height: CGFloat = ChromeMetrics.Height.xl
     private static let jumpHint = "Jump to agent"
     private static let processJumpHint = "Jump to process"
-    static let offlineWord = TerminalKit.Machine.State.unreachable.word
 
     init(onActivate: @escaping () -> Void) {
         let glyph = AgentStateGlyph()
@@ -105,7 +104,7 @@ final class SidebarAgentRow: SidebarJumpRow {
         announce(item)
         let speaks = [
             Self.spokenProgram(item), item.showsState ? item.state.accessibilityName : nil, item.detail,
-            item.isOffline ? Self.offlineWord : nil, item.startedBy.map { "started by \($0)" },
+            item.offlineState?.word, item.startedBy.map { "started by \($0)" },
         ]
         setAccessibilityValue(speaks.compactMap { $0 }.joined(separator: ", "))
         stateGlyph.show(item.state)
@@ -113,8 +112,8 @@ final class SidebarAgentRow: SidebarJumpRow {
 
     private func renderContent(_ item: SidebarAgentItem) {
         stateGlyph.isHidden = !item.showsState
-        let ink: ChromeTheme.InkLevel = item.isOffline ? .faint : isShown ? .normal : .subtle
-        let process = item.isOffline ? item.process.faded : item.process
+        let ink: ChromeTheme.InkLevel = item.offlineState != nil ? .faint : isShown ? .normal : .subtle
+        let process = ink == .faint ? item.process.faded : item.process
         switch item.role {
         case .agent:
             render(

@@ -59,7 +59,7 @@ struct MenuBarContentsTests {
         #expect(contents.agents.map(\.address) == ["air/t4"])
         #expect(contents.agents.map(\.detail) == ["Craftwork · Waiting for your answer."])
         #expect(contents.workspaces.isEmpty)
-        #expect(contents.isRunning)
+        #expect(!contents.isRunning, "Quit leaves nothing running on this Mac")
     }
 
     @Test func anAgentIsNamedByItsReportedApp() {

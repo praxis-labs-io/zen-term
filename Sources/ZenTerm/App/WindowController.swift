@@ -4320,7 +4320,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 detail: [label, place.name].compactMap { $0 }.joined(separator: " · "), message: message)
             item.process = process
             item.place = place.listed
-            item.isOffline = place.isOffline
+            item.offlineState = place.offlineState
             item.agentLabel = label
             let pane = panes[id]
             item.canClose = pane.map { $0.drawer == nil } ?? false
@@ -4339,7 +4339,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 id: pane.surfaceID, state: .idle, summary: title, detail: place.name, message: nil)
             item.process = ProcessIcon.running(in: pane.surface)
             item.place = place.listed
-            item.isOffline = place.isOffline
+            item.offlineState = place.offlineState
             item.canClose = pane.drawer == nil
             return AgentFamilies.Member(
                 item: item, since: nil, position: place.position, token: pane.token, parent: pane.record.parent,
@@ -4369,14 +4369,14 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             guard let (tab, workspace) = tab else { return AgentPlace(name: float.spec.title, position: [Int.max]) }
             return AgentPlace(
                 name: workspace.name, position: place(of: tab, in: workspace) + [Int.max],
-                isOffline: offline.isOffline(workspace))
+                offlineState: offline.offlineState(workspace))
         }
         for workspace in workspaces {
             for tab in workspace.tabIDs {
                 guard let index = workspace.controller(tab)?.surfaceIDs.firstIndex(of: id) else { continue }
                 return AgentPlace(
                     name: workspace.name, position: place(of: tab, in: workspace) + [index],
-                    isOffline: offline.isOffline(workspace))
+                    offlineState: offline.offlineState(workspace))
             }
         }
         return nil
