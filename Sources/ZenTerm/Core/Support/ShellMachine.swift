@@ -1,13 +1,22 @@
 import Foundation
 import TerminalKit
 
-// The machine a shell launch runs on: this Mac, or another by its server's name and the facts it reports.
+// The machine a shell launch runs on: this Mac, or another by what its server calls it and the facts it reports.
 enum ShellMachine: Equatable {
     case thisMac
     case machine(String, MachineFacts)
 
     // A server too old to report its shell starts the account's own login shell, which `$SHELL` names there.
     static let unreportedShell = ["/bin/sh", "-c", #"exec "${SHELL:-/bin/sh}" -l -i"#]
+
+    // By its id, which the server takes in place of a name, so a rename while the pane starts still reaches it.
+    static func on(_ machineID: String?, among machines: [TerminalKit.Machine]) -> ShellMachine {
+        guard let machineID else { return .thisMac }
+        var facts =
+            machines.first { $0.id == machineID }?.facts ?? MachineFacts(home: nil, shell: nil, integration: nil)
+        if facts.home == nil { facts.home = MachineCommand.knownHome(of: machineID)?.path }
+        return .machine(machineID, facts)
+    }
 
     // A server too old to report its home has it asked by `MachineCommand.home`, which runs in that home.
     static func named(_ name: String?, among machines: [TerminalKit.Machine]) -> ShellMachine {
@@ -17,7 +26,7 @@ enum ShellMachine: Equatable {
         return .machine(name, facts)
     }
 
-    // Nil runs on this Mac.
+    // What the server calls the machine, its id or its name. Nil runs on this Mac.
     var name: String? {
         guard case .machine(let name, _) = self else { return nil }
         return name

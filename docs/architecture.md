@@ -1495,16 +1495,19 @@ terminals, never the protocol.
 - **This Mac reads and writes every added machine's document.** The local server relays it with
   `on: <machine>`. Its addresses are stored as that machine's server names them, `t7`, and the
   app qualifies them as `air/t7` on read and strips them on write. A pane this Mac runs in the
-  Air's workspace is written with no address. `WorkspaceController.machine` names the machine
-  whose document holds a workspace. `LayoutSync` keeps one `LayoutSyncSlot` and `LayoutRecorder`
-  per machine, each capturing only that machine's workspaces, so an edit writes only its
-  machine's document. A `doc` event above a slot's version, a `missed` and a machine turning
+  Air's workspace is written with no address. `WorkspaceController.machineID` is the id of the
+  machine whose document holds a workspace, which a rename keeps. `LayoutSync` keeps one
+  `LayoutSyncSlot` and `LayoutRecorder` per machine id, each capturing only that machine's
+  workspaces, so an edit writes only its machine's document. The server takes an id wherever it
+  takes a machine's name, and answers with addresses under the current name, so the app resolves
+  a name only to qualify an address, start a pane or show it. A rename moves `TerminalServer`'s
+  addresses to the new name, and launch lists the machines before it restores, so a copy kept
+  under an old name shows under the new one. A `doc` event above a slot's version, a `missed` and a machine turning
   connected reread that slot, and a machine coming back then writes what changed here while it
   was away. An event at the slot's version is the echo of its own write. Each readable document
   read from or written to a listed machine replaces its entry in `LayoutCopies`, this Mac's copy
   in defaults, keyed by machine id. A machine the server stops listing loses its copy and its
-  slot, a renamed one's copy takes the new name, and a machine that takes a removed one's name
-  gets a slot of its own. Another machine's workspace keeps its document's configured flag and
+  slot, and a renamed one's copy takes the new name. Another machine's workspace keeps its document's configured flag and
   worktree, since this Mac's workspaces file and repos are not that machine's. A machine whose
   document, or copy, has a newer schema is in `newerLayouts` until it is removed, and
   `AppDelegate` renders every window's sidebar when that set changes.

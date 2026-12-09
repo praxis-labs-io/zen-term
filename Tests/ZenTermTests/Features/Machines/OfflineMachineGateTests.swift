@@ -17,7 +17,7 @@ final class OfflineMachineGateTests {
     private static func workspace(on machine: String?) -> WorkspaceController {
         WorkspaceController(
             id: WorkspaceID(raw: 1), isConfigured: true, name: "repo", folder: URL(fileURLWithPath: "/tmp/zen-1"),
-            firstTab: TabID(1), machine: machine)
+            firstTab: TabID(1), machineID: machine.map { "id-\($0)" })
     }
 
     @Test func anOfflineMachinesWorkspace_isRefused_withAToastNamingTheMachine() {
@@ -35,8 +35,8 @@ final class OfflineMachineGateTests {
 
     @Test func thisMacs_aConnectedMachines_andAConnectingMachinesWorkspaces_change() {
         machines = [
-            TerminalKit.Machine(id: "1", name: "air", state: .connected),
-            TerminalKit.Machine(id: "2", name: "pro", state: .connecting),
+            TerminalKit.Machine(id: "id-air", name: "air", state: .connected),
+            TerminalKit.Machine(id: "id-pro", name: "pro", state: .connecting),
         ]
 
         #expect(!gate.refuses(Self.workspace(on: nil), .split))
@@ -44,6 +44,14 @@ final class OfflineMachineGateTests {
         #expect(!gate.refuses(Self.workspace(on: "pro"), .split))
         #expect(!gate.refuses(nil, .split))
         #expect(shown.isEmpty)
+    }
+
+    @Test func aRenamedMachinesWorkspace_isRefusedWhileOffline_andItsAgentRowsDim_withAToastNamingItsNewName() {
+        machines = [TerminalKit.Machine(id: "id-air", name: "laptop", state: .unreachable)]
+
+        #expect(gate.offlineState(Self.workspace(on: "air")) == .unreachable, "the state an agent row dims for")
+        #expect(gate.refuses(Self.workspace(on: "air"), .split))
+        #expect(shown.first?.message?.hasPrefix("laptop is not connected") == true)
     }
 
     @Test func anOfflineMachinesWorkspace_readsItsState_withNoToast_untilItsMachineConnects() {

@@ -49,6 +49,7 @@ final class SidebarView: NSView, ThemeReapplying {
     private let addButton: IconButton
     private let sectionStack = NSStackView()
     private var sections: [SidebarMachineSection] = []
+    private var addButtons: [String: IconButton] = [:]
     private let settingsButton: IconButton
     private var hidesSettingsButton = false
     private var rows: [SidebarRowID: NavRow] = [:]
@@ -322,19 +323,25 @@ final class SidebarView: NSView, ThemeReapplying {
 
     private func arrangeSections(_ items: [SidebarSectionItem]) {
         let machines = items.map(\.machine)
-        for section in sections where !machines.contains(section.machine) { section.removeFromSuperview() }
+        for section in sections where !machines.contains(section.machine) {
+            section.removeFromSuperview()
+            section.machine.map { addButtons[$0] = nil }
+        }
         sections = items.map { item in
             sections.first { $0.machine == item.machine } ?? makeSection(for: item.machine)
         }
+        for item in items { item.machine.map { addButtons[$0]?.setLabel("New workspace on \(item.title)") } }
         for (index, section) in sections.enumerated() { place(section, at: index, in: sectionStack) }
     }
 
+    // `arrangeSections` labels the +, so a rename relabels it and the section keeps its rows and their focus.
     private func makeSection(for machine: String?) -> SidebarMachineSection {
-        let add = machine.map { name in
-            IconButton(
-                symbol: "plus", size: SidebarFooter.buttonSize, accessibilityLabel: "New workspace on \(name)"
-            ) { [weak self] in self?.onAddOnMachine(name) }
+        let add = machine.map { id in
+            IconButton(symbol: "plus", size: SidebarFooter.buttonSize, accessibilityLabel: "") { [weak self] in
+                self?.onAddOnMachine(id)
+            }
         }
+        if let machine, let add { addButtons[machine] = add }
         let section = SidebarMachineSection(machine: machine, addButton: add ?? addButton)
         section.onFold = { [weak self] in self?.onFold($0, $1) }
         section.onAction = { [weak self] in self?.onMachineAction($0) }

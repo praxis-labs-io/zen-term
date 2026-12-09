@@ -287,7 +287,7 @@ final class LayoutRestoreTests: WindowTestCase {
         await waitUntil("the recorder", timeout: .seconds(5)) { d.isRecordingLayoutForTesting }
 
         let sections = try XCTUnwrap(d.windowsForTesting.first).sidebarForTesting.view.sectionsForTesting
-        XCTAssertEqual(sections.map(\.machine), [nil, "air"])
+        XCTAssertEqual(sections.map(\.machine), [nil, "id-air"])
         XCTAssertEqual(sections.last?.noticeForTesting, "Update ZenTerm to show air's workspaces")
     }
 
@@ -307,7 +307,7 @@ final class LayoutRestoreTests: WindowTestCase {
         c.restore(
             [
                 LayoutRestore.RestoredWorkspace(
-                    layout: layout, machine: nil, config: config, origin: nil, view: nil, focusedPanes: [:])
+                    layout: layout, machineID: nil, config: config, origin: nil, view: nil, focusedPanes: [:])
             ], active: 0)
         c.mountAndStart()
 

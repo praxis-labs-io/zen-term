@@ -7,10 +7,15 @@ public struct RelaunchTerminals: Equatable, Sendable {
     public let endedForGood: Set<String>
     /// The id of the server's state store the listing came from.
     public let core: String?
+    /// The machines the server added, by their current names, or nil when it could not list them.
+    public let machines: [Machine]?
 
-    public init(live: [LiveTerminal] = [], endedForGood: Set<String> = [], core: String? = nil) {
+    public init(
+        live: [LiveTerminal] = [], endedForGood: Set<String> = [], core: String? = nil, machines: [Machine]? = nil
+    ) {
         self.live = live
         self.endedForGood = endedForGood
         self.core = core
+        self.machines = machines
     }
 }
