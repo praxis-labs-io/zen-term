@@ -2,7 +2,6 @@ import ControlProtocol
 import Foundation
 
 /// Picks the control socket: `--socket`, then a live `$ZEN_CONTROL_SOCK`, then the one live socket in the app's folder.
-/// Nil when no ZenTerm is running.
 enum SocketDiscovery {
     static func resolve(
         explicit: String?, environment: [String: String], directory: URL = ControlEndpoint.directory

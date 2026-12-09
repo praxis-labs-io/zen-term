@@ -100,7 +100,7 @@ struct ServerLayout {
             )
         }
         guard let key = UUID(uuidString: address) else {
-            throw Self.failure(.badRequest, "\(address) is not a tab address like w1.t3.")
+            throw Self.failure(.badRequest, "\(address) is not a tab address like w1.t3, or a tab key.")
         }
         guard let place = place(ofTab: key) else {
             try refuseUnread()

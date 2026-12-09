@@ -21,6 +21,22 @@ extension LayoutDocument {
             },
             core: core)
     }
+
+    /// The document without tab `key`, and without its workspace when that was its only tab.
+    public func removingTab(_ key: UUID) -> LayoutDocument {
+        LayoutDocument(
+            workspaces: workspaces.compactMap { workspace in
+                var workspace = workspace
+                workspace.tabs.removeAll { $0.key == key }
+                return workspace.tabs.isEmpty ? nil : workspace
+            },
+            core: core)
+    }
+
+    /// The document without workspace `key`.
+    public func removingWorkspace(_ key: UUID) -> LayoutDocument {
+        LayoutDocument(workspaces: workspaces.filter { $0.key != key }, core: core)
+    }
 }
 
 extension LayoutDocument.Pane {

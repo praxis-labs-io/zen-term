@@ -6,6 +6,28 @@ import XCTest
 @testable import zen
 
 final class ServerCloseTests: XCTestCase {
+    private actor Effects {
+        var document: LayoutDocument
+        var log: [String] = []
+
+        init(_ document: LayoutDocument) { self.document = document }
+
+        func read() throws -> ServerDocument { ServerDocument(json: try document.encoded(), version: 1) }
+
+        func write(_ json: Data) throws {
+            document = try LayoutDocument.decode(json)
+            log.append("write")
+        }
+
+        func kill(_ address: String) { log.append("kill \(address)") }
+    }
+
+    private func run(_ close: ServerClose, in layout: ServerLayout) async throws -> Effects {
+        let effects = Effects(layout.documents[0].document)
+        let store = LayoutStore(read: { try await effects.read() }, write: { json, _ in try await effects.write(json) })
+        try await close.run(in: layout, force: true, store: { _ in store }, kill: { await effects.kill($0) })
+        return effects
+    }
     private let workspaceKey = UUID()
     private let firstTab = UUID()
     private let secondTab = UUID()
@@ -132,6 +154,43 @@ final class ServerCloseTests: XCTestCase {
         XCTAssertThrowsError(try layout([]).tab(key)) { error in
             XCTAssertEqual(error as? ZenFailure, .app("There is no tab \(key). (not_found)"))
         }
+    }
+
+    func test_theCallersOwnPane_endsLast_afterTheDocumentDropsIt() async throws {
+        let layout = layout(try family(), caller: "t1")
+
+        let effects = try await run(try ServerClose.pane(try layout.pane(nil), in: layout), in: layout)
+
+        let log = await effects.log
+        XCTAssertEqual(log.first, "write")
+        XCTAssertEqual(log.last, "kill t1")
+        XCTAssertEqual(log.count, 4, "\(log)")
+    }
+
+    func test_aTabsLastPane_closesItsTab_withTheTabsToolFloat() throws {
+        let terminals = [
+            try pane("t4", 34),
+            try ServerTerminal.fixture([
+                "address": "t7", "title": "", "labels": ["zen.tool": "scratch", "zen.tab": secondTab.uuidString],
+                "foreground": ["pid": 52, "name": "make", "argv": [], "cwd": "/", "shell": false],
+            ]),
+        ]
+        let layout = layout(terminals)
+
+        let close = try ServerClose.pane(try layout.pane(34), in: layout)
+
+        XCTAssertEqual(Set(close.ending.map(\.address)), ["t4", "t7"])
+        XCTAssertEqual(close.keyed?.key, .tab(secondTab))
+        XCTAssertEqual(close.refusal?.message, "Closing pane 34 would stop scratch.")
+    }
+
+    func test_aClosedTab_leavesTheDocumentByItsKey_whenItsPaneHasNoLiveTerminal() async throws {
+        let layout = layout([])
+
+        let effects = try await run(ServerClose.tab(try layout.tab(secondTab.uuidString), in: layout), in: layout)
+
+        let tabs = await effects.document.workspaces.flatMap(\.tabs).map(\.key)
+        XCTAssertEqual(tabs, [firstTab])
     }
 
     func test_aTokenIsThisMacs_soAnotherMachinesPaneAndHelpersOfTheSameTokenStay() throws {

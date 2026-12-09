@@ -777,9 +777,10 @@ never restarts that server.
 
 - A close ends the terminals with `terminal.kill`: the pane's, or every terminal its tab or
   workspace holds in the machine's layout document or labels `zen.tab` or `zen.workspace`
-  with, and the helpers that close with them, and removes their panes from the layout
-  document as a rename writes it. A tab left with no pane goes, and a workspace left with no
-  tab. It is `refused` in the words above when any of them runs something other than its
+  with, and the helpers that close with them. A pane that is its tab's last closes the tab. It
+  first removes their panes from the layout document as a rename writes it, and a closed tab or
+  workspace by its key. A tab left with no pane goes, and a workspace left with no tab. The
+  caller's own pane ends last. It is `refused` in the words above when any of them runs something other than its
   shell, except a helper its own parent closes. A drawer is not closed. There is no window, so
   nothing refuses as a window's last tab or workspace. A tool float is named by its title.
 - A rename writes the name into the layout document of the machine that holds the workspace,
