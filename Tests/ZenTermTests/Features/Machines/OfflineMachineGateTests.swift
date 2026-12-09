@@ -54,6 +54,22 @@ final class OfflineMachineGateTests {
         #expect(shown.count == 1)
     }
 
+    @Test func alternatingTwoRefusedActions_showsEachToastOnce_untilItsThrottleEnds() {
+        machines = [TerminalKit.Machine(id: "id-air", name: "air", state: .unreachable)]
+        let start = Date()
+        let air = Self.workspace(on: "air")
+
+        for second in 0..<3 {
+            let now = start.addingTimeInterval(TimeInterval(second))
+            #expect(gate.refuses(air, .split, at: now))
+            #expect(gate.refuses(air, .openTab, at: now))
+        }
+        #expect(shown.map(\.title) == ["Can't Split", "Can't Open a Tab"])
+
+        #expect(gate.refuses(air, .split, at: start.addingTimeInterval(ToastThrottle<Bool>.interval)))
+        #expect(shown.map(\.title) == ["Can't Split", "Can't Open a Tab", "Can't Split"])
+    }
+
     @Test func eachRefusedAction_isNamedInTheToastsTitle() {
         machines = [TerminalKit.Machine(id: "id-air", name: "air", state: .unreachable)]
 

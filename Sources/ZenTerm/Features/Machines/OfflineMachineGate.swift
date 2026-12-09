@@ -1,3 +1,4 @@
+import Foundation
 import TerminalKit
 
 // Refuses a change to an offline machine's workspace, which needs that machine's server or document.
@@ -16,25 +17,27 @@ final class OfflineMachineGate {
         static func closing(_ pane: PaneHandle?) -> Action { pane?.location == .float ? .closeFloat : .close }
     }
 
-    private struct Refusal: Equatable {
+    private struct Refusal: Hashable {
         let machine: String
         let action: Action
     }
 
     private let machines: () -> [TerminalKit.Machine]
     private let show: (ToastContent) -> Void
-    private var toasts = ToastThrottle<Refusal>()
+    private var toasts: [Refusal: ToastThrottle<Bool>] = [:]
 
     init(machines: @escaping () -> [TerminalKit.Machine], show: @escaping (ToastContent) -> Void) {
         self.machines = machines
         self.show = show
     }
 
-    func refuses(_ workspace: WorkspaceController?, _ action: Action) -> Bool {
+    func refuses(_ workspace: WorkspaceController?, _ action: Action, at now: Date = Date()) -> Bool {
         guard let name = workspace?.machine,
             machines().first(where: { $0.name == name })?.state.isOffline == true
         else { return false }
-        if toasts.allows(Refusal(machine: name, action: action)) { show(Self.toast(name, refusing: action)) }
+        if toasts[Refusal(machine: name, action: action), default: .init()].allows(at: now) {
+            show(Self.toast(name, refusing: action))
+        }
         return true
     }
 
