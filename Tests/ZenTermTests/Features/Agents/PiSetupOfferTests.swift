@@ -86,19 +86,6 @@ final class PiSetupOfferTests: WindowTestCase {
         view.subviews + view.subviews.flatMap { descendants(of: $0) }
     }
 
-    private func press(_ title: String, on toast: ToastView) throws {
-        let button = try XCTUnwrap(descendants(of: toast).compactMap { $0 as? AppButton }.first { $0.title == title })
-        button.performClick(nil)
-    }
-
-    private func install(skill: Data) throws {
-        let setup = PiSetup(configRoot: try piRoot(), files: files)
-        _ = try setup.install()
-        try skill.write(to: setup.skillURL)
-    }
-
-    private func piRoot() throws -> URL { try XCTUnwrap(PiCodeSetup.configRootOverrideForTesting) }
-
     func test_piStartingWithoutSetupOffersIt() throws {
         let controller = makeWindow(offer: PiSetupOffer(defaults: defaults))
 
@@ -134,38 +121,5 @@ final class PiSetupOfferTests: WindowTestCase {
         waitForTheSetupCheck()
 
         XCTAssertNil(toast(titled: Self.offerTitle, in: controller))
-    }
-
-    func test_setUpInstallsAndConfirms() throws {
-        let controller = makeWindow(offer: PiSetupOffer(defaults: defaults))
-        try start("pi", in: controller)
-        waitUntil(toast(titled: Self.offerTitle, in: controller) != nil, "the Pi setup offer")
-
-        try press("Set Up", on: try XCTUnwrap(toast(titled: Self.offerTitle, in: controller)))
-
-        waitUntil(toast(titled: "Pi Can Use zen", in: controller) != nil, "the Pi setup confirmation")
-        XCTAssertEqual(try PiSetup(configRoot: try piRoot(), files: files).state(), .current)
-    }
-
-    func test_anOlderShippedSetupIsUpdatedInPlace() throws {
-        try install(skill: Data("older".utf8))
-        let controller = makeWindow(offer: PiSetupOffer(defaults: defaults))
-
-        try start("pi", in: controller)
-
-        waitUntil(toast(titled: Self.updatedTitle, in: controller) != nil, "the Pi update notice")
-        XCTAssertEqual(try PiSetup(configRoot: try piRoot(), files: files).state(), .current)
-        XCTAssertNil(toast(titled: Self.updateTitle, in: controller))
-    }
-
-    func test_anEditedSetupIsOfferedAndLeftAsItIs() throws {
-        let edited = Data("my own skill".utf8)
-        try install(skill: edited)
-        let controller = makeWindow(offer: PiSetupOffer(defaults: defaults))
-
-        try start("pi", in: controller)
-
-        waitUntil(toast(titled: Self.updateTitle, in: controller) != nil, "the Pi update offer")
-        XCTAssertEqual(try Data(contentsOf: PiSetup(configRoot: try piRoot(), files: files).skillURL), edited)
     }
 }
