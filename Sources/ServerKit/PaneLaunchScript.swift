@@ -30,7 +30,7 @@ public enum PaneLaunchScript {
         """
 
     /// The argv that runs `command` in a login shell of `shellArgv[0]`, titled with it, then `exec`s `shellArgv` unless
-    /// `closesOnExit`. Either flag reports the command's exit status as an OSC 133 mark.
+    /// `closesOnExit`. Either flag reports the command's exit status as an OSC 133 mark. `shellArgv` must not be empty.
     public static func argv(running command: String, in shellArgv: [String], closesOnExit: Bool, marksExit: Bool)
         -> [String]
     {

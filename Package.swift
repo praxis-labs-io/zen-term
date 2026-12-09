@@ -136,7 +136,7 @@ let package = Package(
         ),
         .testTarget(
             name: "TerminalKitTests",
-            dependencies: ["TerminalKit", "ZenTermTestSupport"],
+            dependencies: ["TerminalKit", "ServerKit", "ZenTermTestSupport"],
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
