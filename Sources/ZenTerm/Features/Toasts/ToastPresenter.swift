@@ -143,7 +143,6 @@ final class ToastPresenter {
         return toast
     }
 
-    // Its actions and its close each get `dismiss`, which takes this toast away.
     @discardableResult
     func showDismissible(
         _ content: ToastContent,

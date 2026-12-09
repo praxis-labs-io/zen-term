@@ -818,6 +818,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         layoutSync = nil
         windowlessLayout = wc.layout(address: { server.address(of: $0) })
         menuBarAgentAges.lastWindowClosed(serverAgents.records)
+        wc.endToolFloats()
         server.detach(wc.allTerminalSurfaces)
     }
 
@@ -887,6 +888,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func tearDownAllWindows(then completion: @escaping () -> Void) {
         isQuitting = true
         let written = finishLayout()
+        for wc in windows { wc.endToolFloats() }
         terminalServer?.detachAll()
         for wc in windows { wc.tearDownForQuit() }
         drainSessionSweeps { written.notify(queue: .main, execute: completion) }

@@ -10,7 +10,7 @@ import ZenTermTestSupport
 final class ToolFloatMachineTests {
     private static let air = ShellMachine.machine(
         "air", MachineFacts(home: "/Users/drew", shell: ["/bin/zsh"], integration: nil))
-    private static let lookup = ["/bin/zsh", "-l", "-c", "command -v 'lazygit'"]
+    private static let lookup = ["/bin/zsh", "-l", "-i", "-c", "command -v lazygit"]
 
     private let root = NSView(frame: NSRect(x: 0, y: 0, width: 1200, height: 700))
     private let folder = URL(fileURLWithPath: "/Users/drew/code/app", isDirectory: true)
@@ -19,6 +19,7 @@ final class ToolFloatMachineTests {
     private var spawned: [RecordingSurface] = []
     private var started: [(tool: String, config: TerminalSurfaceConfig)] = []
     private var missing: [ToastContent] = []
+    private var serves = true
     private var floats: ToolFloatController!
 
     init() {
@@ -30,6 +31,7 @@ final class ToolFloatMachineTests {
             },
             sessionCWD: { [weak self] in self?.folder },
             sessionMachine: { [weak self] in self?.machine ?? .thisMac },
+            servesSurface: { [weak self] _ in self?.serves ?? false },
             yieldFocus: {}, restoreFocus: {},
             makeSurface: { [weak self] in
                 let surface = RecordingSurface()
@@ -46,10 +48,12 @@ final class ToolFloatMachineTests {
         MachineCommand.runOverrideForTesting = nil
     }
 
-    private func lazygit(persist: ToolFloat.Persistence = .window) -> ToolFloat {
+    private func lazygit(
+        persist: ToolFloat.Persistence = .window, command: String = "lazygit --debug", dir: URL? = nil
+    ) -> ToolFloat {
         ToolFloat(
-            id: "lazygit", order: 1, title: "Lazygit", icon: "arrow.triangle.branch", command: "lazygit --debug",
-            dir: nil, widthFraction: 0.8, heightFraction: 0.8, requiresGitRepo: false, persist: persist,
+            id: "lazygit", order: 1, title: "Lazygit", icon: "arrow.triangle.branch", command: command,
+            dir: dir, widthFraction: 0.8, heightFraction: 0.8, requiresGitRepo: false, persist: persist,
             toggle: Chord(command: true, shift: true, key: "g"))
     }
 
@@ -135,16 +139,83 @@ final class ToolFloatMachineTests {
         #expect(spawned.last?.lastConfig?.machine == nil)
     }
 
-    @Test func theCheckRunsTheMachinesLoginShell_orItsSHELLWhenTheServerNamesNone() {
-        let unreported = ShellMachine.machine("box", MachineFacts(home: nil, shell: nil, integration: nil))
-        let fish = ShellMachine.machine("fishy", MachineFacts(home: nil, shell: ["/usr/bin/fish"], integration: nil))
+    @Test func aShownAgainFloatStillServed_opensAtOnce_withNoSecondCheck() async {
+        runner.reply(Self.lookup)
+        floats.toggle(lazygit())
+        await waitUntil("the float to start on air") { !self.started.isEmpty }
+        floats.close()
 
-        #expect(ToolFloatLaunch.lookup("lazygit --debug", on: Self.air) == Self.lookup)
-        #expect(ToolFloatLaunch.lookup("it's", on: fish) == ["/usr/bin/fish", "-l", "-c", #"command -v 'it\'s'"#])
+        floats.toggle(lazygit())
+
+        #expect(floats.activeID == "lazygit", "a live float waited on the machine before showing")
+        #expect(runner.ran.count == 1)
+        #expect(spawned.count == 1)
+    }
+
+    @Test func aFloatWhoseRunFailedOnTheMachine_startsAfreshWhenCalledAgain() async throws {
+        runner.reply(Self.lookup)
+        floats.toggle(lazygit())
+        await waitUntil("the float to start on air") { !self.started.isEmpty }
+        floats.close()
+        let failed = try #require(spawned.first)
+
+        serves = false
+        floats.toggle(lazygit())
+
+        await waitUntil("a fresh start on air") { self.started.count == 2 }
+        #expect(failed.terminated, "the float came back with its failed run")
+    }
+
+    @Test func aFloatPinnedToAFolder_runsInTheWorkspacesFolderOnAnotherMachine() async throws {
+        runner.reply(Self.lookup)
+
+        floats.toggle(lazygit(dir: URL(fileURLWithPath: "/Users/me/notes", isDirectory: true)))
+
+        await waitUntil("the float to start on air") { !self.started.isEmpty }
+        #expect(started.first?.config.workingDirectory == folder, "this Mac's pinned folder was used on air")
+    }
+
+    @Test func endingToolFloats_endsEachOneButScratch() async throws {
+        floats.toggle(.scratch)
+        floats.close()
+        runner.reply(Self.lookup)
+        floats.toggle(lazygit())
+        await waitUntil("the float to start on air") { self.started.count == 2 }
+        let (scratch, tool) = (try #require(spawned.first), try #require(spawned.last))
+
+        floats.endToolFloats()
+
+        #expect(tool.terminated, "a tool float outlived the app's quit")
+        #expect(!scratch.terminated, "Scratch, which its tab keeps, ended at quit")
+    }
+
+    @Test func theCheckReadsTheProgramPastEnvironmentWords_andLeavesAnExpandedWordToTheRun() {
+        #expect(ToolFloatLaunch.program(in: "EDITOR=nvim TERM=xterm lazygit -p .") == "lazygit")
         #expect(
-            ToolFloatLaunch.lookup("lazygit", on: unreported) == [
-                "/bin/sh", "-c", #"exec "${SHELL:-/bin/sh}" -l -c 'command -v '\''lazygit'\'''"#,
-            ])
+            ToolFloatLaunch.lookup("EDITOR=nvim lazygit", on: Self.air)
+                == ["/bin/zsh", "-l", "-i", "-c", "command -v lazygit"])
+        #expect(ToolFloatLaunch.lookup("~/bin/tool", on: Self.air) == nil)
+        #expect(ToolFloatLaunch.lookup("$HOME/bin/tool", on: Self.air) == nil)
+    }
+
+    @Test func aMissingToolIsNamedByItsProgram_notItsEnvironmentOrPath() {
+        let spec = lazygit(command: "EDITOR=nvim /opt/bin/lazygit")
+        let outcome = ToolFloatLaunch.outcome(spec, cwd: folder, on: Self.air, repoRoot: nil, installed: false)
+        guard case .missingTool(let toast) = outcome else {
+            Issue.record("expected a missing tool, got \(outcome)")
+            return
+        }
+        #expect(toast.title == "lazygit Isn't on air")
+    }
+
+    @Test func aMachineThatNamesNoShell_runsTheCheckAndTheFloatInItsSHELL() {
+        let unreported = ShellMachine.machine("box", MachineFacts(home: nil, shell: nil, integration: nil))
+        let exec = #"exec "${SHELL:-/bin/sh}" -l -i -c "#
+
+        #expect(
+            ToolFloatLaunch.lookup("lazygit", on: unreported) == ["/bin/sh", "-c", exec + "'command -v lazygit'"])
+        let config = ToolFloatLaunch.config(lazygit(), cwd: nil, on: unreported)
+        #expect([config.command ?? ""] + config.args == ["/bin/sh", "-c", exec + "'lazygit --debug'"])
     }
 
     @Test func scratchsLabelIsItsToolFloatID() {

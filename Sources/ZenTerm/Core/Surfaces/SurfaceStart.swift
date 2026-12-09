@@ -5,5 +5,5 @@ typealias SurfaceStart = (TerminalSurface, SurfaceID, TerminalSurfaceConfig) -> 
 
 let startSurfaceNow: SurfaceStart = { surface, _, config in surface.start(config) }
 
-// Takes a tool float's id first, which labels its server terminal.
+// The float's id labels its server terminal, so a relaunch tells a tool float from a pane.
 typealias ToolFloatStart = (String, TerminalSurface, SurfaceID, TerminalSurfaceConfig) -> Void

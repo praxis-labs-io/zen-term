@@ -1325,8 +1325,10 @@ terminals, never the protocol.
   there. Another machine's pane has no direct fallback, so its surface starts first, waits for
   its laid-out size, and the run carries that size: the first prompt draws at the pane's grid,
   never the server's 200x120 default. A run that fails leaves the pane open with the error.
-  Before a tool float opens on another machine, `ToolFloatLaunch` asks that machine's login
-  shell for `command -v` through `MachineCommand`, and a missing tool opens no pane. A machine whose server reports no shell runs `$SHELL -l -i`, else `/bin/sh`, and a new
+  Before a tool float opens on another machine, `ToolFloatLaunch` asks that machine's
+  interactive login shell for `command -v` through `MachineCommand`, and a missing tool opens no
+  pane. There a float runs in the workspace's folder, since its `dir` is this Mac's path. A tool
+  float ends with the app: quit and a last-window close end it before the detach. A machine whose server reports no shell runs `$SHELL -l -i`, else `/bin/sh`, and a new
   workspace there with no reported home starts in the folder a `pwd` with no folder prints
   there, else `/`.
 - **Local panes start through it, local tool floats never do.**
@@ -1541,7 +1543,7 @@ terminals, never the protocol.
   tab its `zen.tab` label names attaches it at the Scratch card's size, so it counts as a
   running float in that tab like any hidden Scratch, and the next toggle shows it. One with no
   tab label, a second one for a tab, or one whose tab did not come back is ended, as is any
-  other tool float's terminal, since no pane holds it. A Scratch
+  other tool float's terminal a crash left, since no pane holds it. A Scratch
   the tab opened while the load ran late gives way to it, as the fresh launch window does, and
   the restored one shows in its place if it was showing. One that has taken input stays, and
   the restored one counts as a second one for the tab.

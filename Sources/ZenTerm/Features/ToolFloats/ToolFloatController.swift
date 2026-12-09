@@ -7,6 +7,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     private let presentOverlay: (SurfaceFloatOverlay) -> Void
     private let sessionCWD: () -> URL?
     private let sessionMachine: () -> ShellMachine
+    private let servesSurface: (TerminalSurface) -> Bool
     private let yieldFocus: () -> Void
     private let restoreFocus: () -> Void
     /// Optional: `TabList.activeID` traps on an empty list, and `closeTab` empties it before teardown reads this.
@@ -70,6 +71,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         presentOverlay: @escaping (SurfaceFloatOverlay) -> Void,
         sessionCWD: @escaping () -> URL?,
         sessionMachine: @escaping () -> ShellMachine = { .thisMac },
+        servesSurface: @escaping (TerminalSurface) -> Bool = { _ in true },
         yieldFocus: @escaping () -> Void,
         restoreFocus: @escaping () -> Void,
         currentTabID: @escaping () -> TabID? = { nil },
@@ -82,6 +84,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         self.presentOverlay = presentOverlay
         self.sessionCWD = sessionCWD
         self.sessionMachine = sessionMachine
+        self.servesSurface = servesSurface
         self.yieldFocus = yieldFocus
         self.restoreFocus = restoreFocus
         self.currentTabID = currentTabID
@@ -200,8 +203,6 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
 
     func reapplyTerminalBehavior() { activeFloat?.overlay.reapplyTerminalBehavior() }
 
-    private func floatCWD(_ spec: ToolFloat) -> URL? { spec.dir ?? sessionCWD() }
-
     func toggle(_ spec: ToolFloat) {
         if pendingOpen?.id == spec.id {
             cancelPendingOpen()
@@ -215,10 +216,11 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         pendingOpen = nil
         toggleGeneration += 1
 
-        let cwd = floatCWD(spec)
         let machine = sessionMachine()
+        let cwd = machine.name == nil ? spec.dir ?? sessionCWD() : sessionCWD()
         let resolves = spec.requiresGitRepo || spec.persist == .directory
-        let checks = machine.name != nil && !spec.command.isEmpty
+        let checks =
+            machine.name != nil && !spec.command.isEmpty && !runHolds(registryKey(for: spec), spec, on: machine)
         guard resolves || checks else {
             holdsCover = false
             if activeFloat != nil { close() }
@@ -298,7 +300,9 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             })
         header.isActive = true
         if pane != nil { header.linkState = surface.linkState }
-        let overlay = makeOverlay(card, content: surface.view, header: header)
+        let overlay = SurfaceFloatOverlay(card: card, content: surface.view, header: header) { [weak self] in
+            self?.close()
+        }
         overlay.backgroundOverride = surface.backgroundOverride
         presentOverlay(overlay)
         activeFloat = (spec, surface, overlay, tab)
@@ -351,8 +355,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         let key = registryKey(for: spec)
         if let live = liveFloats[key] {
             let anchorHolds = spec.persist != .directory || live.anchor?.path == anchor?.path
-            let spawnHolds = live.spec.command == spec.command && live.spec.dir == spec.dir && live.machine == machine
-            if spec.persist != .ephemeral, anchorHolds, spawnHolds { return live.surface }
+            if spec.persist != .ephemeral, anchorHolds, runHolds(key, spec, on: machine) { return live.surface }
             discard(key)
         }
         let surface = spawn(
@@ -361,6 +364,14 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             liveFloats[key] = (surface, anchor, spec, scopedTab(for: spec), machine)
         }
         return surface
+    }
+
+    // A run that failed on another machine leaves its float showing the error with no terminal behind it.
+    private func runHolds(_ key: String, _ spec: ToolFloat, on machine: ShellMachine) -> Bool {
+        guard let live = liveFloats[key], live.machine == machine, live.spec.command == spec.command else {
+            return false
+        }
+        return live.spec.dir == spec.dir && (machine.name == nil || servesSurface(live.surface))
     }
 
     /// Matches the stored spec's id, not the key: a `.tab` key carries a tab prefix the catalog does not.
@@ -373,29 +384,6 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         }
     }
 
-    private func makeOverlay(_ card: ToolFloat, content: NSView, header: PaneHeader) -> SurfaceFloatOverlay {
-        SurfaceFloatOverlay(
-            content: content,
-            widthFraction: card.widthFraction,
-            heightFraction: card.heightFraction,
-            contentInset: ChromeMetrics.Spacing.s10,
-            cornerRadius: ChromeMetrics.Radius.surface,
-            header: header,
-            onDismiss: { [weak self] in self?.close() })
-    }
-
-    // Lays a card out rather than computing it: the card's edges round to the backing scale, which moves a row.
-    private func contentSize(of card: ToolFloat) -> NSSize {
-        let placeholder = NSView()
-        let header = PaneHeader(
-            content: PaneHeader.Content(process: .shell, name: "", path: nil), controls: [], onControl: { _ in })
-        let overlay = makeOverlay(card, content: placeholder, header: header)
-        presentOverlay(overlay)
-        overlay.superview?.layoutSubtreeIfNeeded()
-        defer { overlay.removeFromSuperview() }
-        return placeholder.frame.size
-    }
-
     // Like the fresh launch window, a Scratch opened before the restore landed gives way unless it took input.
     func adoptScratch(
         in tab: TabID, cwd: URL?, on machine: ShellMachine, backingScale: CGFloat, start: @escaping SurfaceStart
@@ -406,7 +394,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         let wasShown = opened != nil && activeFloat?.surface === opened
         if wasShown { close() }
         discard(key)
-        let size = contentSize(of: .scratch)
+        let size = SurfaceFloatOverlay.contentSize(of: .scratch, presentedBy: presentOverlay)
         let surface = spawn(
             .scratch, cwd: cwd, tab: tab, size: size.width > 0 && size.height > 0 ? size : nil,
             backingScale: backingScale, on: machine, start: start)
@@ -489,6 +477,12 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             liveFloats.removeValue(forKey: key).map { release($0.surface) }
         }
         onStateChanged?()
+    }
+
+    // Scratch is kept for its tab, but a tool float ends with the app, and a detach would leave a served one running.
+    func endToolFloats() {
+        for key in Array(liveFloats.keys) where liveFloats[key]?.spec.id != ToolFloat.scratch.id { discard(key) }
+        if let active = activeFloat, active.spec?.persist == .ephemeral { release(active.surface) }
     }
 
     func shutdown() {

@@ -143,6 +143,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             presentOverlay: { [weak self] overlay in self?.presentWindowFloat(overlay) },
             sessionCWD: { [weak self] in self?.activeController?.sessionCWD },
             sessionMachine: { [weak self] in self?.activeController?.machine() ?? .thisMac },
+            servesSurface: { [weak self] in self?.terminalServer?.serves($0) == true },
             yieldFocus: { [weak self] in
                 self?.endModes()
                 self?.activeController?.yieldFocusToFloat()
@@ -1885,17 +1886,14 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     func showConfigDiagnosticsToast(_ content: ToastContent, landingScope: ConfigDiagnostic.Scope) {
-        weak var toast: ToastView?
-        let actions = Self.configDiagnosticsActions(
-            dismiss: { [weak self] in toast.map { self?.toasts.dismiss($0) } },
-            openSettings: { [weak self] in
-                toast.map { self?.toasts.dismiss($0) }
-                self?.openSettings(for: landingScope)
-            })
-        let shown = toasts.showSticky(content, actions: actions)
-        shown.onClose = { [weak self, weak shown] in shown.map { self?.toasts.dismiss($0) } }
-        toast = shown
-        configDiagnosticsToast = shown
+        configDiagnosticsToast = toasts.showDismissible(content) { [weak self] dismiss in
+            Self.configDiagnosticsActions(
+                dismiss: dismiss,
+                openSettings: {
+                    dismiss()
+                    self?.openSettings(for: landingScope)
+                })
+        }
     }
 
     private weak var configDiagnosticsToast: ToastView?
@@ -4865,4 +4863,6 @@ extension WindowController: NSWindowDelegate {
 
     // Quit never fires `windowWillClose`, so without this every shell is orphaned.
     func tearDownForQuit() { tearDown() }
+
+    func endToolFloats() { floats.endToolFloats() }
 }
