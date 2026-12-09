@@ -101,7 +101,7 @@ enum ShellLaunch {
     }
 
     // fish reads `\\` and `\'` as escapes inside single quotes, where a POSIX shell takes every byte literally.
-    private static func singleQuoted(_ text: String, for shell: String) -> String {
+    static func singleQuoted(_ text: String, for shell: String) -> String {
         guard URL(fileURLWithPath: shell).lastPathComponent == "fish" else {
             return "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
         }

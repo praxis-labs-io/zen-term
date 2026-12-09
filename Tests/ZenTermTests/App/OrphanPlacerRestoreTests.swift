@@ -30,9 +30,11 @@ struct OrphanPlacerRestoreTests {
         let ownScratch = scratch("own-scratch", tab: ownTab)
         let theirScratch = scratch("their-scratch", tab: UUID())
         let theirStrayScratch = scratch("their-stray-scratch", tab: nil)
+        let toolFloat = LiveTerminal(
+            address: "tool-float", cwd: "/", labels: ServerLabel.forTool("lazygit", tab: ownTab, workspace: nil))
         let restore = LayoutRestore(
             document: LayoutDocument(workspaces: []),
-            live: [ownFloat, theirs, ownScratch, theirScratch, theirStrayScratch], views: [], configs: [])
+            live: [ownFloat, theirs, ownScratch, theirScratch, theirStrayScratch, toolFloat], views: [], configs: [])
 
         placer.place(restore)
 
@@ -47,6 +49,8 @@ struct OrphanPlacerRestoreTests {
         #expect(window.placed.contains { $0.address == theirs.address }, "the only instance left a terminal unplaced")
         #expect(server.isWithheld(theirScratch.address), "the only instance kept a Scratch no tab takes")
         #expect(server.isWithheld(theirStrayScratch.address), "the only instance kept a stray Scratch")
+        #expect(!window.placed.contains { $0.address == toolFloat.address }, "a tool float came back as a pane")
+        #expect(server.isWithheld(toolFloat.address), "the only instance kept a tool float's terminal")
     }
 
     @Test func aLateRestore_leavesAScratchTheWindowHoldsAlready_neitherAdoptedNorEnded() {

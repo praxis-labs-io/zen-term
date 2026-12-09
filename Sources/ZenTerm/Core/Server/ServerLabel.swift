@@ -21,7 +21,7 @@ nonisolated enum ServerLabel {
         return labels
     }
 
-    static func forScratch(tab: UUID?, workspace: UUID?) -> [String: String] {
-        forPane(tab: tab, workspace: workspace).merging([tool: scratchTool]) { $1 }
+    static func forTool(_ id: String = scratchTool, tab: UUID?, workspace: UUID?) -> [String: String] {
+        forPane(tab: tab, workspace: workspace).merging([tool: id]) { $1 }
     }
 }

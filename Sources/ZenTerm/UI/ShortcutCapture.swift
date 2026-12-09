@@ -22,7 +22,7 @@ final class ShortcutCapture {
 
     var isAvailable: Bool { capturer != nil }
 
-    /// Forward-delete always clears: `Chord` has no name for ⌦, so a recorded one could not reach the config.
+    // Forward-delete always clears: `Chord` has no name for ⌦, so a recorded one could not reach the config.
     static func judge(
         _ event: NSEvent, ownAction: KeyInterceptor.ReservedChord?, keymap: [Chord: KeyInterceptor.ReservedChord]
     ) -> Verdict? {

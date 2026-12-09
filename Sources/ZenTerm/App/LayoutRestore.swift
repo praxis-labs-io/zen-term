@@ -48,6 +48,7 @@ nonisolated struct LayoutRestore {
     let windows: [Window]
     let orphans: [Orphan]
     let scratchByTab: [UUID: String]
+    // A tool float is no pane and only a tab's one Scratch is kept, so every other tool float's terminal is stray too.
     let strayScratch: [String]
     // Running drawer and float pane terminals of a tab that closed with its last pane.
     let closedWithTab: [String]
@@ -133,8 +134,9 @@ nonisolated struct LayoutRestore {
         let unnamed = live.filter { !named.contains($0.address) }
         var scratchByTab: [UUID: String] = [:]
         var strayScratch: [String] = []
-        for terminal in unnamed where terminal.labels[ServerLabel.tool] == ServerLabel.scratchTool {
-            guard let tab = terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)), scratchByTab[tab] == nil
+        for terminal in unnamed where terminal.labels[ServerLabel.tool] != nil {
+            guard terminal.labels[ServerLabel.tool] == ServerLabel.scratchTool,
+                let tab = terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)), scratchByTab[tab] == nil
             else {
                 strayScratch.append(terminal.address)
                 continue
@@ -177,14 +179,14 @@ nonisolated struct LayoutRestore {
         return LayoutDocument(workspaces: workspaces, core: document.core)
     }
 
-    // Scratch belongs to its tab, so it is never an orphan. Resolves symlinks, so it runs off main.
+    // Neither Scratch nor a tool float is a pane, so neither is an orphan. Resolves symlinks, so it runs off main.
     static func orphans(among terminals: [LiveTerminal], configuredFolders: [UUID: URL]) -> [Orphan] {
         let folders = configuredFolders.mapValues { $0.resolvingSymlinksInPath().pathComponents }
         func workspace(holding cwd: String) -> UUID? {
             let path = URL(fileURLWithPath: cwd).resolvingSymlinksInPath().pathComponents
             return folders.filter { path.starts(with: $0.value) }.max { $0.value.count < $1.value.count }?.key
         }
-        return terminals.filter { $0.labels[ServerLabel.tool] != ServerLabel.scratchTool }.map { terminal in
+        return terminals.filter { $0.labels[ServerLabel.tool] == nil }.map { terminal in
             let token = token(of: terminal)
             let labeled = terminal.labels[ServerLabel.workspace].flatMap(UUID.init(uuidString:))
             return Orphan(

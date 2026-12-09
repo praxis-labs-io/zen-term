@@ -53,6 +53,31 @@ final class TabControllerSurfaceStartTests {
         #expect(spawned.allSatisfy { $0.startCount == 0 }, "nothing may start a surface behind the tab's back")
     }
 
+    @Test func panesAndDrawers_startOnTheWorkspacesMachine_inTheTabsFolder() {
+        let folder = URL(fileURLWithPath: "/Users/drew/code/app", isDirectory: true)
+        let air = ShellMachine.machine("air", MachineFacts(home: "/Users/drew", shell: ["/bin/zsh"], integration: nil))
+        var configs: [TerminalSurfaceConfig] = []
+        let controller = TabController(
+            initialCWD: folder, machine: { air },
+            makeSurface: { [weak self] in
+                let surface = RecordingSurface()
+                self?.spawned.append(surface)
+                return surface
+            },
+            startSurface: { _, _, config, _ in configs.append(config) })
+        self.controller = controller
+        controller.view.frame = NSRect(x: 0, y: 0, width: 900, height: 600)
+        controller.view.layoutSubtreeIfNeeded()
+
+        controller.start()
+        controller.toggleBottomDrawer()
+        controller.toggleRightDrawer()
+
+        #expect(configs.map(\.machine) == ["air", "air", "air"])
+        #expect(configs.map(\.workingDirectory) == [folder, folder, folder])
+        #expect(configs.map(\.command) == ["/bin/zsh", "/bin/zsh", "/bin/zsh"])
+    }
+
     @Test func aDrawersLinkState_reachesItsHeader() throws {
         let controller = makeController()
         controller.start()
