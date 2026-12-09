@@ -1599,15 +1599,17 @@ terminals, never the protocol.
   `zen.tab` label names, read as `zen.parent` is read, then falls back to a float. Without a
   `zen.tab` it splits nothing. Only `tab` makes a tab under its `zen.tab` key: a float or split
   whose tab is not here waits, unplaced, until a layout brings that tab, since a tab made here
-  under the key would replace the real one's panes when the document merges. The tab is gone
-  once its machine's layout document, read or written this session (`LayoutSync.loadedTabs`),
-  lacks it `LayoutRecorder.longestWait` after the terminal was first seen, since another Mac
-  records a new tab that late. Another machine's terminal waits twice that, so the Mac it runs on
-  reopens it first. Only then, and only when its own placements fail, the terminal opens as a new
-  tab in its `zen.workspace`, else in this Mac's active workspace for its own terminal, else in
-  the first workspace of its machine, which every Mac showing that machine picks alike. A machine
-  with no document holds no tabs once read, and an unreadable one never says a tab is gone. That tab's key is hashed from the gone one's (`Orphan.reopeningItsGoneTab`),
-  so every Mac opens the same tab and a late copy of the gone tab never merges over it. `workspace` opens as a new tab in
+  under the key would replace the real one's panes when the document merges. Only the Mac the
+  terminal runs on decides its tab is gone (`OrphanPlacer.reopening`): its own placements failed,
+  its own layout document is current and holds no change this Mac has not written
+  (`LayoutSync.settledLayout`), that document lacks the tab, and `LayoutRecorder.longestWait` has
+  passed since the terminal was first seen, since another Mac's write of a new tab lands that
+  late. It then opens as a new tab in its `zen.workspace` when the document holds it, else in the
+  document's first workspace, else in Recovered. A missing document holds no tabs, and an
+  unreadable one, or one a newer app wrote, decides nothing. That tab's key is hashed from the gone one's
+  (`Orphan.reopeningItsGoneTab`), so a late copy of the gone tab never merges over it, and every
+  other Mac joins the reopened tab under that key. A terminal on a machine where no app runs never
+  has its tab decided gone, so it stays unshown. `workspace` opens as a new tab in
   the workspace its `zen.workspace` key names when one is open, else as a new unconfigured
   workspace under that key, at the terminal's folder and named by its `zen.title` label, with the
   tab keyed by `zen.tab`. It never joins a configured workspace by its folder. Another machine's

@@ -10,11 +10,12 @@ final class OrphanPlacer {
     // Another instance's panes run in this session too, so then only a terminal labeled with this app's tab is taken.
     private let isOnlyInstance: () -> Bool
     private let mayPlaceAppeared: () -> Bool
-    private let loadedTabs: (String?) -> Set<UUID>?
+    // This Mac's own layout document once current and holding nothing this Mac has not written.
+    private let settledLayout: () -> LayoutDocument?
     private let clock: MainClock
     private var isListing = false
     private var listsAgain = false
-    // Another Mac records a new tab up to `LayoutRecorder.longestWait` after its terminal starts.
+    // Another Mac's write of a new tab is invisible here until it lands, up to `LayoutRecorder.longestWait` later.
     private var firstSeen: [String: Date] = [:]
     private var recheckDue: Date?
     private var cancelRecheck: MainClock.Cancel?
@@ -24,13 +25,13 @@ final class OrphanPlacer {
     init(
         server: @escaping () -> TerminalServer?, adopters: @escaping () -> [any OrphanAdopter],
         isOnlyInstance: @escaping () -> Bool, mayPlaceAppeared: @escaping () -> Bool,
-        loadedTabs: @escaping (String?) -> Set<UUID>?, clock: MainClock = TimerClock()
+        settledLayout: @escaping () -> LayoutDocument?, clock: MainClock = TimerClock()
     ) {
         self.server = server
         self.adopters = adopters
         self.isOnlyInstance = isOnlyInstance
         self.mayPlaceAppeared = mayPlaceAppeared
-        self.loadedTabs = loadedTabs
+        self.settledLayout = settledLayout
         self.clock = clock
     }
 
@@ -96,17 +97,20 @@ final class OrphanPlacer {
                 placements.contains { placement in adopters.contains { $0.adopt(orphan, into: placement) } }
             }
             if adopt(found, Self.placements(of: found, intoItsTabOnly: intoItsTabOnly)) { continue }
-            var orphan = found
             if Self.waitsForItsTab(found) {
-                guard !intoItsTabOnly, isGone(tabOf: found) else { continue }
-                orphan = found.reopeningItsGoneTab()
-                if adopt(orphan, Self.placements(of: orphan, intoItsTabOnly: false) + [.activeWorkspace]) { continue }
+                if adopt(found.reopeningItsGoneTab(into: found.workspace), [.itsTab]) { continue }
+                guard !intoItsTabOnly, let reopened = reopening(found) else { continue }
+                if adopt(reopened, [.itsWorkspace]) || recovered?.adopt(reopened, into: .recoveredWorkspace) == true {
+                    continue
+                }
+                Log.warning("no window to reopen a running terminal's gone tab in", category: .workspace)
+                continue
             }
-            if intoItsTabOnly || orphan.machineID != nil { continue }
+            if intoItsTabOnly || found.machineID != nil { continue }
             let placed =
-                orphan.terminal.pane == nil
-                ? recovered?.adopt(orphan, into: .recoveredWorkspace) == true
-                : adopters.first?.adopt(orphan, into: .activeWorkspace) == true
+                found.terminal.pane == nil
+                ? recovered?.adopt(found, into: .recoveredWorkspace) == true
+                : adopters.first?.adopt(found, into: .activeWorkspace) == true
             if !placed { Log.warning("no window to place a running terminal in", category: .workspace) }
         }
     }
@@ -131,20 +135,23 @@ final class OrphanPlacer {
         }
     }
 
-    // A document not read this session may still bring the tab, and so may another Mac's next write.
-    private func isGone(tabOf orphan: LayoutRestore.Orphan) -> Bool {
-        guard let key = orphan.tab, let loaded = loadedTabs(orphan.machineID), !loaded.contains(key),
-            let address = orphan.terminal.terminal, let since = firstSeen[address]
-        else { return false }
-        let due = since.addingTimeInterval(Self.goneAfter(orphan))
-        guard clock.now < due else { return true }
-        recheck(at: due)
-        return false
-    }
-
-    // Another machine's terminal waits longer, so the Mac it runs on reopens its tab first and this Mac joins that tab.
-    private static func goneAfter(_ orphan: LayoutRestore.Orphan) -> TimeInterval {
-        LayoutRecorder.longestWait * (orphan.machineID == nil ? 1 : 2)
+    // Only the Mac a terminal runs on decides its tab is gone, so one Mac picks the workspace and the others join it.
+    private func reopening(_ orphan: LayoutRestore.Orphan) -> LayoutRestore.Orphan? {
+        guard orphan.machineID == nil, let key = orphan.tab, let address = orphan.terminal.terminal,
+            let since = firstSeen[address]
+        else { return nil }
+        guard let layout = settledLayout() else {
+            recheck(at: clock.now.addingTimeInterval(LayoutRecorder.settleDelay))
+            return nil
+        }
+        guard !layout.workspaces.contains(where: { $0.tabs.contains { $0.key == key } }) else { return nil }
+        let due = since.addingTimeInterval(LayoutRecorder.longestWait)
+        guard clock.now >= due else {
+            recheck(at: due)
+            return nil
+        }
+        let into = layout.workspaces.first { $0.key == orphan.workspace } ?? layout.workspaces.first
+        return orphan.reopeningItsGoneTab(into: into?.key)
     }
 
     private func recheck(at due: Date) {

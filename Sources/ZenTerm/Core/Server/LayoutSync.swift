@@ -106,9 +106,14 @@ final class LayoutSync {
         return launch
     }
 
-    func loadedTabs(of machine: String?) -> Set<UUID>? {
+    func currentLayout(of machine: String?) -> LayoutDocument? {
         guard let slot = syncs[machine]?.slot, slot.isCurrent else { return nil }
-        return Set(slot.stored?.workspaces.flatMap { $0.tabs.map(\.key) } ?? [])
+        return slot.stored ?? LayoutDocument(workspaces: [])
+    }
+
+    // A change this Mac has not written yet may hold a tab the document lacks.
+    func settledLayout(of machine: String?) -> LayoutDocument? {
+        syncs[machine]?.recorder.isSettled == true ? currentLayout(of: machine) : nil
     }
 
     func layoutChanged() {

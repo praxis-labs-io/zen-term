@@ -57,7 +57,7 @@ nonisolated struct LayoutRestore {
         var machineID: String?
         var title: String?
 
-        func reopeningItsGoneTab() -> Orphan {
+        func reopeningItsGoneTab(into workspace: UUID?) -> Orphan {
             Orphan(
                 terminal: terminal, workspace: workspace, tab: tab.map(Self.reopenedKey) ?? UUID(), placement: .tab,
                 machineID: machineID, title: title)

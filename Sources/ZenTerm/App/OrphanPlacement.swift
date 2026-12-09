@@ -3,7 +3,6 @@ import Foundation
 enum OrphanPlacement {
     case besidePane, itsTab, itsWorkspace, activeWorkspace, recoveredWorkspace, newWorkspace
 
-    // Another machine's terminal takes its first workspace, so every Mac showing that machine picks the same one.
     @MainActor
     func workspace(
         for orphan: LayoutRestore.Orphan, among workspaces: [WorkspaceController], active: WorkspaceController?
@@ -12,9 +11,7 @@ enum OrphanPlacement {
         switch self {
         case .besidePane, .itsTab, .newWorkspace: return nil
         case .itsWorkspace: return orphan.workspace.flatMap { key in own.first { $0.key == key } }
-        case .activeWorkspace:
-            guard orphan.machineID == nil else { return own.first }
-            return own.first { $0 === active } ?? own.first
+        case .activeWorkspace: return own.first { $0 === active } ?? own.first
         case .recoveredWorkspace: return own.first(where: \.isRecovered)
         }
     }

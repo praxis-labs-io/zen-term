@@ -137,7 +137,9 @@ final class LayoutSyncSlot {
         let before = stored
         switch decoded {
         case .document(let layout)?: stored = layout
-        case .newer(let schema)?: throw Refusal.newerSchema(schema)
+        case .newer(let schema)?:
+            isCurrent = false
+            throw Refusal.newerSchema(schema)
         case .unreadable?, nil: stored = nil
         }
         version = document.version

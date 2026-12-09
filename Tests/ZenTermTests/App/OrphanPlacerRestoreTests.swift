@@ -17,7 +17,7 @@ struct OrphanPlacerRestoreTests {
         var isOnlyInstance = false
         let placer = OrphanPlacer(
             server: { server }, adopters: { [window] }, isOnlyInstance: { isOnlyInstance }, mayPlaceAppeared: { true },
-            loadedTabs: { _ in nil })
+            settledLayout: { nil })
         let workspace = UUID().uuidString
         func scratch(_ address: String, tab: UUID?) -> LiveTerminal {
             var labels = [ServerLabel.workspace: workspace, ServerLabel.tool: ServerLabel.scratchTool]
@@ -62,7 +62,7 @@ struct OrphanPlacerRestoreTests {
         window.reattaching = ["held-scratch"]
         let placer = OrphanPlacer(
             server: { server }, adopters: { [window] }, isOnlyInstance: { true }, mayPlaceAppeared: { true },
-            loadedTabs: { _ in nil })
+            settledLayout: { nil })
         let held = LiveTerminal(
             address: "held-scratch", cwd: "/",
             labels: [ServerLabel.tab: tab.uuidString, ServerLabel.tool: ServerLabel.scratchTool])

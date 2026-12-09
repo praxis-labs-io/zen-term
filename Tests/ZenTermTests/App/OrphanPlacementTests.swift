@@ -17,25 +17,38 @@ struct OrphanPlacementTests {
     private let clock = ManualClock()
 
     private func placer(
-        in window: RecordingOrphanAdopter, isOnlyInstance: Bool = true, loadedTabs: [String?: Set<UUID>] = [:],
-        mayPlaceAppeared: @escaping () -> Bool = { false }
+        in window: RecordingOrphanAdopter, isOnlyInstance: Bool = true,
+        settledLayout: @escaping () -> LayoutDocument? = { nil }, mayPlaceAppeared: @escaping () -> Bool = { false }
     ) -> OrphanPlacer {
         OrphanPlacer(
             server: { [server] in server }, adopters: { [window] }, isOnlyInstance: { isOnlyInstance },
-            mayPlaceAppeared: mayPlaceAppeared, loadedTabs: { loadedTabs[$0] }, clock: clock)
+            mayPlaceAppeared: mayPlaceAppeared, settledLayout: settledLayout, clock: clock)
     }
 
     // A pass after the wait is the scheduled recheck's, once another Mac has had time to record a new tab.
     private func place(
         _ live: [LiveTerminal], in window: RecordingOrphanAdopter, isOnlyInstance: Bool = true,
-        loadedTabs: [String?: Set<UUID>] = [:], afterTheWait: Bool = false
+        settledLayout: LayoutDocument? = nil, afterTheWait: Bool = false
     ) {
-        let placer = placer(in: window, isOnlyInstance: isOnlyInstance, loadedTabs: loadedTabs)
+        let placer = placer(in: window, isOnlyInstance: isOnlyInstance) { settledLayout }
         let restore = LayoutRestore(document: LayoutDocument(workspaces: []), live: live, views: [], configs: [])
         placer.place(restore)
         guard afterTheWait else { return }
-        clock.advance(by: LayoutRecorder.longestWait * 2)
+        clock.advance(by: LayoutRecorder.longestWait)
         placer.place(restore)
+    }
+
+    private static func layout(_ workspaces: [(key: UUID, tabs: [UUID])]) -> LayoutDocument {
+        LayoutDocument(
+            workspaces: workspaces.map { workspace in
+                LayoutDocument.Workspace(
+                    key: workspace.key, folder: "/", configured: false, name: nil, pinnedName: nil, worktree: nil,
+                    tabs: workspace.tabs.map {
+                        LayoutDocument.Tab(
+                            key: $0, name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: "/", terminal: nil)),
+                            drawers: LayoutDocument.Drawers(), floats: [], recipe: nil)
+                    })
+            })
     }
 
     private func labels(place: String, tab: UUID? = nil, workspace: UUID? = nil) -> [String: String] {
@@ -112,49 +125,66 @@ struct OrphanPlacementTests {
         #expect(window.placed.map(\.placement) == [.itsWorkspace])
     }
 
-    @Test func aFloatOrSplitWhoseTabIsGoneFromItsLoadedDocument_opensATabInItsWorkspace_elseTheActiveOne() {
-        let (gone, workspace) = (UUID(), UUID())
+    @Test func aFloatOrSplitWhoseTabIsGone_opensATabInItsWorkspace_elseTheDocumentsFirstWorkspace() {
+        let (gone, first, workspace, active) = (UUID(), UUID(), UUID(), UUID())
         let window = RecordingOrphanAdopter()
-        window.workspaces = [workspace]
+        window.workspaces = [first, workspace, active]
 
         place(
             [
                 LiveTerminal(
                     address: "t9", cwd: "/", labels: labels(place: "float", tab: gone, workspace: workspace)),
                 LiveTerminal(address: "t10", cwd: "/", labels: labels(place: "right:t3", tab: gone)),
-            ], in: window, loadedTabs: [nil: [UUID()]], afterTheWait: true)
+            ], in: window,
+            settledLayout: Self.layout([(first, [UUID()]), (workspace, [UUID()]), (active, [UUID()])]),
+            afterTheWait: true)
 
         #expect(window.placed.map(\.address) == ["t9", "t10"], "a float or split whose tab is gone was left unshown")
-        #expect(window.placed.map(\.placement) == [.itsWorkspace, .activeWorkspace])
+        #expect(window.placed.map(\.placement) == [.itsWorkspace, .itsWorkspace])
+        #expect(
+            window.placed.map(\.workspace) == [workspace, first], "a Mac's focus or window order picked the workspace")
         let key = window.placed.first?.tab
         #expect(key != nil && key != gone, "the tab took the gone tab's key, so a late copy of it would merge over it")
         #expect(window.placed.map(\.tab) == [key, key], "two Macs, or two terminals, would key the tab apart")
     }
 
-    @Test func aFloatWhoseTabIsGone_staysOnItsMachine_andOneWhoseTabTheDocumentHolds_waits() {
-        server.machinesChanged([ServerMachine(id: "air-core", name: "air", state: "connected")], at: 0)
-        let (gone, held, workspace) = (UUID(), UUID(), UUID())
+    @Test func aFloatWhoseTabIsGoneFromAnEmptyDocument_opensInRecovered() {
         let window = RecordingOrphanAdopter()
         window.holdsRecoveredWorkspace = true
 
         place(
+            [LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "float", tab: UUID()))], in: window,
+            settledLayout: LayoutDocument(workspaces: []), afterTheWait: true)
+
+        #expect(window.placed.map(\.placement) == [.recoveredWorkspace])
+    }
+
+    @Test func anotherMachinesTerminal_neverDecidesItsTabIsGone_butJoinsTheTabItsOwnMacReopened() {
+        server.machinesChanged([ServerMachine(id: "air-core", name: "air", state: "connected")], at: 0)
+        let (gone, other) = (UUID(), UUID())
+        let window = RecordingOrphanAdopter()
+        window.holdsRecoveredWorkspace = true
+        let reopened = LayoutRestore.Orphan(
+            terminal: LayoutDocument.Terminal(cwd: "/", terminal: "air/t9", pane: nil), workspace: nil, tab: gone,
+            placement: .float, machineID: "air-core"
+        ).reopeningItsGoneTab(into: nil).tab
+        window.tabs = Set([reopened].compactMap { $0 })
+
+        place(
             [
                 LiveTerminal(address: "air/t9", cwd: "/", labels: labels(place: "float", tab: gone)),
-                LiveTerminal(
-                    address: "air/t10", cwd: "/", labels: labels(place: "float", tab: held, workspace: workspace)),
-                LiveTerminal(address: "t11", cwd: "/", labels: labels(place: "down:t3", tab: gone)),
-            ], in: window, loadedTabs: ["air-core": [held]], afterTheWait: true)
+                LiveTerminal(address: "air/t10", cwd: "/", labels: labels(place: "float", tab: other)),
+            ], in: window, settledLayout: LayoutDocument(workspaces: []), afterTheWait: true)
 
-        #expect(
-            window.placed.map(\.address) == ["air/t9"], "a tab the loaded document holds, or one not loaded, opened")
-        #expect(window.placed.first?.placement == .activeWorkspace)
-        #expect(window.placed.first?.machineID == "air-core")
+        #expect(Set(window.placed.map(\.address)) == ["air/t9"], "this Mac decided another machine's tab was gone")
+        #expect(window.placed.first?.placement == .itsTab)
+        #expect(window.placed.first?.tab == reopened)
     }
 
     @Test func aFloatWhoseTabTheDocumentLacks_opensInThatTabOnceTheAppShowsIt_ratherThanReopeningIt() {
         let tab = UUID()
         let window = RecordingOrphanAdopter()
-        let placer = placer(in: window, loadedTabs: [nil: [UUID()]])
+        let placer = placer(in: window) { Self.layout([(UUID(), [UUID()])]) }
         let restore = LayoutRestore(
             document: LayoutDocument(workspaces: []),
             live: [LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "float", tab: tab))], views: [],
@@ -169,21 +199,50 @@ struct OrphanPlacementTests {
         #expect(window.placed.first?.tab == tab)
     }
 
-    @Test func aTabIsGoneOnlyOnceAnotherMacHasHadTimeToRecordIt_andARecheckIsScheduledForThen() {
-        server.machinesChanged([ServerMachine(id: "air-core", name: "air", state: "connected")], at: 0)
-        let gone = UUID()
+    @Test func aTabIsGoneOnlyWhileNothingIsUnwritten_andOnceAnotherMacHasHadTimeToRecordIt() {
+        let (gone, workspace) = (UUID(), UUID())
         let window = RecordingOrphanAdopter()
+        window.workspaces = [workspace]
+        var unwritten = true
         var passesAsked = 0
-        let placer = placer(in: window, loadedTabs: [nil: [UUID()], "air-core": [UUID()]]) {
-            passesAsked += 1
-            return false
-        }
+        let placer = placer(
+            in: window, settledLayout: { unwritten ? nil : Self.layout([(workspace, [UUID()])]) },
+            mayPlaceAppeared: {
+                passesAsked += 1
+                return false
+            })
         let restore = LayoutRestore(
             document: LayoutDocument(workspaces: []),
-            live: [
-                LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "float", tab: gone)),
-                LiveTerminal(address: "air/t9", cwd: "/", labels: labels(place: "float", tab: gone)),
-            ], views: [], configs: [])
+            live: [LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "float", tab: gone))], views: [],
+            configs: [])
+
+        placer.place(restore)
+        clock.advance(by: LayoutRecorder.settleDelay)
+        #expect(passesAsked == 1, "no pass ran once the unwritten change could have landed")
+        clock.advance(by: LayoutRecorder.longestWait)
+        placer.place(restore)
+        #expect(window.placed.isEmpty, "a tab this Mac had not yet written read as gone")
+
+        unwritten = false
+        placer.place(restore)
+        #expect(window.placed.map(\.placement) == [.itsWorkspace])
+    }
+
+    @Test func aTabIsGoneOnlyOnceAnotherMacHasHadTimeToRecordIt_andARecheckIsScheduledForThen() {
+        let (gone, workspace) = (UUID(), UUID())
+        let window = RecordingOrphanAdopter()
+        window.workspaces = [workspace]
+        var passesAsked = 0
+        let placer = placer(
+            in: window, settledLayout: { Self.layout([(workspace, [UUID()])]) },
+            mayPlaceAppeared: {
+                passesAsked += 1
+                return false
+            })
+        let restore = LayoutRestore(
+            document: LayoutDocument(workspaces: []),
+            live: [LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "float", tab: gone))], views: [],
+            configs: [])
 
         placer.place(restore)
         clock.advance(by: LayoutRecorder.longestWait - 0.5)
@@ -194,18 +253,15 @@ struct OrphanPlacementTests {
         clock.advance(by: 0.5)
         #expect(passesAsked == 1, "no pass ran once the wait ran out, so the terminal stays unshown")
         placer.place(restore)
-        #expect(window.placed.map(\.address) == ["t9"], "another machine's tab reopened before its own Mac's could")
-
-        clock.advance(by: LayoutRecorder.longestWait)
-        #expect(passesAsked == 2)
-        placer.place(restore)
-        #expect(window.placed.last?.address == "air/t9", "another machine's terminal whose tab is gone stayed unshown")
+        #expect(window.placed.map(\.placement) == [.itsWorkspace])
     }
 
     @Test func aFailedListing_keepsHowLongATerminalHasWaitedOnItsGoneTab() async {
-        let gone = UUID()
+        let (gone, workspace) = (UUID(), UUID())
         let window = RecordingOrphanAdopter()
-        let placer = placer(in: window, loadedTabs: [nil: [UUID()]]) { true }
+        window.workspaces = [workspace]
+        let placer = placer(
+            in: window, settledLayout: { Self.layout([(workspace, [UUID()])]) }, mayPlaceAppeared: { true })
         let restore = LayoutRestore(
             document: LayoutDocument(workspaces: []),
             live: [LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "float", tab: gone))], views: [],
@@ -228,11 +284,13 @@ struct OrphanPlacementTests {
                 terminal: LayoutDocument.Terminal(cwd: "/", terminal: "t9", pane: nil), workspace: nil, tab: tab,
                 placement: .float, machineID: nil)
         }
-        let reopened = orphan(tab: gone).reopeningItsGoneTab().tab
+        let reopened = orphan(tab: gone).reopeningItsGoneTab(into: nil).tab
 
-        #expect(reopened == orphan(tab: gone).reopeningItsGoneTab().tab)
+        #expect(reopened == orphan(tab: gone).reopeningItsGoneTab(into: nil).tab)
         #expect(reopened != gone)
-        #expect(orphan(tab: reopened).reopeningItsGoneTab().tab != gone, "reopening a reopened tab gave the gone key")
+        #expect(
+            orphan(tab: reopened).reopeningItsGoneTab(into: nil).tab != gone,
+            "reopening a reopened tab gave the gone key")
     }
 
     @Test func aWorkspacePlacement_neverTakesTheConfiguredWorkspaceHoldingItsFolder() throws {
@@ -246,7 +304,7 @@ struct OrphanPlacementTests {
         #expect(found.map(\.workspace) == [nil, configured], "zen's new workspace joined a configured one")
     }
 
-    @Test func anOrphansTabOpensInAWorkspaceOfItsOwnMachine_thisMacsActiveOne_elseThatMachinesFirst() {
+    @Test func anOrphansTabOpensInAWorkspaceOfItsOwnMachine_theActiveOneWhenItIsThere_elseTheFirst() {
         func workspace(_ raw: Int, on machine: String?) -> WorkspaceController {
             WorkspaceController(
                 id: WorkspaceID(raw: raw), isConfigured: false, name: nil, folder: URL(fileURLWithPath: "/"),
@@ -264,7 +322,7 @@ struct OrphanPlacementTests {
         #expect(fromAir === air, "another machine's terminal went into this Mac's active workspace")
         #expect(
             OrphanPlacement.activeWorkspace.workspace(for: orphan(on: "air-core"), among: all, active: airActive)
-                === air, "two Macs focused on different workspaces of one machine would open the tab in both")
+                === airActive)
         #expect(OrphanPlacement.activeWorkspace.workspace(for: orphan(on: nil), among: all, active: airActive) === mac)
         #expect(
             OrphanPlacement.itsWorkspace.workspace(for: orphan(on: nil, workspace: air.key), among: all, active: mac)
