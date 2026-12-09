@@ -16,6 +16,7 @@ final class SidebarMachineSection: NSView {
     private let noticeRow = NSView()
     private var openHeight: NSLayoutConstraint?
     private var foldHeight: NSLayoutConstraint?
+    private var lift: NSLayoutConstraint?
     private var foldGeneration = 0
     private var item: SidebarSectionItem?
     private(set) var isFolded = false
@@ -64,8 +65,10 @@ final class SidebarMachineSection: NSView {
         let openHeight = clip.heightAnchor.constraint(equalTo: rowStack.heightAnchor)
         let foldHeight = clip.heightAnchor.constraint(equalToConstant: 0)
         foldHeight.priority = .defaultHigh + 249
+        let lift = rowStack.topAnchor.constraint(equalTo: clip.topAnchor)
         self.openHeight = openHeight
         self.foldHeight = foldHeight
+        self.lift = lift
         let captionCenter = SidebarView.captionHeight / 2
         let trailingInset = SidebarView.trailingColumnInset + ChromeMetrics.Height.xs / 2
         NSLayoutConstraint.activate([
@@ -83,7 +86,7 @@ final class SidebarMachineSection: NSView {
             clip.bottomAnchor.constraint(equalTo: bottomAnchor),
             clip.heightAnchor.constraint(greaterThanOrEqualToConstant: 0),
             openHeight,
-            rowStack.topAnchor.constraint(equalTo: clip.topAnchor),
+            lift,
             rowStack.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
             rowStack.trailingAnchor.constraint(equalTo: clip.trailingAnchor),
             noticeRow.heightAnchor.constraint(greaterThanOrEqualToConstant: ChromeMetrics.Height.control),
@@ -124,7 +127,7 @@ final class SidebarMachineSection: NSView {
             noticeRow.widthAnchor.constraint(equalTo: rowStack.widthAnchor).isActive = true
         }
         if item.isFolded != isFolded { fold(item.isFolded, animated: false) }
-        showRows()
+        if foldHeight?.isActive != true { showRows() }
     }
 
     override func layout() {
@@ -144,30 +147,48 @@ final class SidebarMachineSection: NSView {
         onFold(key, isFolded)
     }
 
-    // At rest the clip follows the rows still shown; only a fold in flight holds a height.
+    // In flight every row stays laid out, so the rows close under the caption and the clip around the active row.
     private func fold(_ folded: Bool, animated: Bool) {
-        guard let openHeight, let foldHeight else { return }
+        guard let openHeight, let foldHeight, let lift else { return }
         chevron.setLabel(folded ? "Unfold \(caption.text)" : "Fold \(caption.text)")
         foldGeneration &+= 1
         let generation = foldGeneration
-        if openHeight.isActive {
+        let atRest = openHeight.isActive
+        if atRest {
             layoutSubtreeIfNeeded()
             foldHeight.constant = clip.frame.height
             openHeight.isActive = false
             foldHeight.isActive = true
         }
         isFolded = folded
-        showRows()
-        let target = rowStack.fittingSize.height
-        Motion.fold(foldHeight, to: target, turning: chevron, folded: folded, animated: animated) { [weak self] in
+        let active = rows.first { $0.isCurrent }
+        if !folded {
+            showRows()
+            layoutSubtreeIfNeeded()
+            if atRest { lift.constant = -offset(of: active) }
+        }
+        let target = folded ? active?.frame.height ?? 0 : rowStack.fittingSize.height
+        Motion.fold(
+            foldHeight, to: target, lifting: lift, by: folded ? -offset(of: active) : 0, turning: chevron,
+            folded: folded, animated: animated
+        ) { [weak self] in
             guard let self, self.foldGeneration == generation else { return }
+            showRows()
+            lift.constant = 0
             foldHeight.isActive = false
             openHeight.isActive = true
         }
     }
 
+    private func offset(of row: NavRow?) -> CGFloat {
+        guard let row else { return 0 }
+        return rowStack.isFlipped ? row.frame.minY : rowStack.bounds.height - row.frame.maxY
+    }
+
+    func shows(_ row: NavRow) -> Bool { !isFolded || row.isCurrent }
+
     private func showRows() {
-        for row in rows { row.isHidden = isFolded && !row.isCurrent }
+        for row in rows { row.isHidden = !shows(row) }
         noticeRow.isHidden = isFolded
     }
 

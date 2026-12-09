@@ -309,8 +309,8 @@ final class SidebarView: NSView, ThemeReapplying {
         }
         if crossesAFold { fillSlide.placeInPlace(apply) } else { apply() }
         if activeRow != previouslyActive { revealActiveRow() }
-        let foldedFocus = sections.contains {
-            $0.rows.contains { $0.isHidden && KeyboardFocus.isFocused($0, in: window) }
+        let foldedFocus = sections.contains { section in
+            section.rows.contains { !section.shows($0) && KeyboardFocus.isFocused($0, in: window) }
         }
         if foldedFocus {
             window?.makeFirstResponder(nil)
@@ -462,7 +462,10 @@ final class SidebarView: NSView, ThemeReapplying {
         agentStack.arrangedSubviews.contains { KeyboardFocus.isFocused($0, in: window) }
     }
 
-    func isShown(_ id: SidebarRowID) -> Bool { rows[id].map { !$0.isHidden } ?? false }
+    func isShown(_ id: SidebarRowID) -> Bool {
+        guard let row = rows[id] else { return false }
+        return sections.contains { $0.rows.contains(row) && $0.shows(row) }
+    }
 
     var focusedRow: SidebarRowID? { rows.first { KeyboardFocus.isFocused($0.value, in: window) }?.key }
 
@@ -515,7 +518,7 @@ final class SidebarView: NSView, ThemeReapplying {
         }
     }
 
-    private var orderedRows: [NavRow] { sections.flatMap(\.rows).filter { !$0.isHidden } }
+    private var orderedRows: [NavRow] { sections.flatMap { section in section.rows.filter(section.shows) } }
 
     func reapplyTheme() {
         rowMenu.close()
