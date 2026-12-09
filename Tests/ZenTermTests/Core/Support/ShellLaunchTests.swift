@@ -294,6 +294,7 @@ final class ShellLaunchTests: XCTestCase {
     }
 
     private let cshLogin = """
+        set loginsh
         if ( -r /etc/csh.cshrc ) source /etc/csh.cshrc
         if ( -r /etc/csh.login ) source /etc/csh.login
         if ( $?tcsh && -r ~/.tcshrc ) then

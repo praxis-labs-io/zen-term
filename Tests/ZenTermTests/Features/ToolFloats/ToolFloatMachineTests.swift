@@ -12,6 +12,7 @@ final class ToolFloatMachineTests {
         "air", MachineFacts(home: "/Users/drew", shell: ["/bin/zsh"], integration: nil))
     private static let lookup = ["/bin/zsh", "-l", "-i", "-c", "command -v lazygit"]
     private static let cshLogin = """
+        set loginsh
         if ( -r /etc/csh.cshrc ) source /etc/csh.cshrc
         if ( -r /etc/csh.login ) source /etc/csh.login
         if ( $?tcsh && -r ~/.tcshrc ) then

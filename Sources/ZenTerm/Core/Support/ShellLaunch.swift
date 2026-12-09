@@ -19,8 +19,9 @@ enum ShellLaunch {
         ["csh", "tcsh"].contains(URL(fileURLWithPath: shell).lastPathComponent)
     }
 
-    // csh expands a line's aliases before it runs, so the script starts on a line after `.login` defines them.
+    // `loginsh` is what a `.login` tests for a login, and csh expands a line's aliases before the line runs.
     private static let cshLogin = """
+        set loginsh
         if ( -r /etc/csh.cshrc ) source /etc/csh.cshrc
         if ( -r /etc/csh.login ) source /etc/csh.login
         if ( $?tcsh && -r ~/.tcshrc ) then
