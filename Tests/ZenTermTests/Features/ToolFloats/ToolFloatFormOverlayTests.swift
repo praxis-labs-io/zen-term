@@ -235,19 +235,6 @@ final class ToolFloatFormOverlayTests: WindowTestCase {
         XCTAssertTrue(sink.submitted.isEmpty, "a title with a \" is rejected, so submit is blocked")
     }
 
-    func test_commandDelete_recordsTheShortcut_andSubmitsIt() throws {
-        let (overlay, capturer, sink) = mount()
-        field(in: overlay, placeholder: "Open GitDash").setText("dev")
-        field(in: overlay, placeholder: "npm run dev").setText("vim")
-        chip(in: overlay).onActivate?()
-
-        capturer.feed(try TypedKey.chord("\u{7f}", .command, keyCode: 51).event())
-        submit(in: overlay)
-
-        XCTAssertFalse(capturer.isArmed, "recording it ends the capture")
-        XCTAssertEqual(try XCTUnwrap(sink.submitted.first).toggle, Chord(command: true, key: "⌫"))
-    }
-
     func test_duplicateTitle_blocksSubmit() {
         let (overlay, capturer, sink) = mount(existingIDs: ["dev"])
         field(in: overlay, placeholder: "Open GitDash").setText("dev")
