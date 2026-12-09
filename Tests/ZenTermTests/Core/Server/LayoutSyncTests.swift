@@ -15,6 +15,7 @@ struct LayoutSyncTests {
         var copies: [String: (json: Data, version: UInt64)] = [:]
         var down: Set<String> = []
         var readGate: AsyncStream<Void>?
+        var afterWrite: (() -> Void)?
 
         func stored(_ machine: String?) -> LayoutDocument? {
             documents[machine]?.json.flatMap { try? LayoutDocument.decode($0) }
@@ -39,6 +40,10 @@ struct LayoutSyncTests {
                         throw DocumentConflict(name: LayoutDocument.name, machine: machine)
                     }
                     self.documents[machine] = (json, version + 1)
+                    if let afterWrite = self.afterWrite {
+                        afterWrite()
+                        for _ in 0..<10 { await Task.yield() }
+                    }
                     return version + 1
                 })
         }
@@ -364,5 +369,27 @@ struct LayoutSyncTests {
         await sync.pendingWrite?.value
 
         #expect(sync.newerLayouts.isEmpty)
+    }
+
+    @Test func aNewerDocumentAnEventNamedDuringASave_marksItsMachine_andIsNeverWrittenOver() async throws {
+        try server.store(LayoutDocument(workspaces: [Self.workspace("/air", terminal: "t7")]), on: "air")
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")])
+        var air = launch.elsewhere[0].workspaces
+        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "air" ? air : []) }
+        server.afterWrite = {
+            self.server.afterWrite = nil
+            self.server.documents["air"] = (Self.newer(), 3)
+            _ = sync.documentChanged(DocumentChange(name: LayoutDocument.name, machine: "air", version: 3))
+        }
+        air[0].tabs.append(Self.workspace("/air/b").tabs[0])
+
+        sync.layoutChanged()
+        await settle(sync)
+
+        #expect(sync.newerLayouts == ["air"])
+        air[0].tabs.append(Self.workspace("/air/c").tabs[0])
+        sync.layoutChanged()
+        await settle(sync)
+        #expect(server.documents["air"]?.json == Self.newer())
     }
 }
