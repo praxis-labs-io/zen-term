@@ -146,4 +146,26 @@ final class LayoutApplyWindowTests: WindowTestCase {
         XCTAssertEqual(Set(detached), [ObjectIdentifier(pane), ObjectIdentifier(scratch)])
         XCTAssertEqual(endedBeforeDetach, false, "a terminal ended before its detach ends on its server too")
     }
+
+    func test_aWorkspaceAddedElsewhereOpensAsRestored_neverReattachingAnAddressTheRestoreDropped() throws {
+        let c = makeWindow()
+        let shown = c.layout(address: address)
+        let added = LayoutDocument.Workspace(
+            key: UUID(), folder: "/tmp", configured: false, name: nil, pinnedName: nil, worktree: nil,
+            tabs: [
+                LayoutDocument.Tab(
+                    key: UUID(), name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: "/tmp", terminal: "t9")),
+                    drawers: LayoutDocument.Drawers(), floats: [], recipe: nil)
+            ])
+        let restore = LayoutRestore(
+            document: LayoutDocument(workspaces: [added], core: "another-store"), live: [], core: "this-store",
+            views: [], configs: [])
+
+        c.apply(
+            shown + [added], on: nil, opening: restore.windows.flatMap(\.workspaces), address: address,
+            detach: { XCTAssertTrue($0.isEmpty, "nothing left") })
+
+        XCTAssertEqual(c.layout(address: address).map(\.key), shown.map(\.key) + [added.key])
+        XCTAssertFalse(c.awaitsReattach(to: "t9"), "the restore started this pane fresh")
+    }
 }

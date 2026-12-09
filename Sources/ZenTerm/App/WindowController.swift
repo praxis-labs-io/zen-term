@@ -2921,19 +2921,15 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         layOutUnmounted(c)
     }
 
-    // Workspaces another writer added, built as a restore builds them, and shown without taking the window's focus.
-    func open(_ restored: [LayoutRestore.RestoredWorkspace]) {
-        for workspace in restored { _ = restoreWorkspace(workspace) }
-        renderTabBar()
-    }
-
-    // Another writer's workspaces on `machine`. What it closed closes here as a local close does, its terminals detached.
+    // Another writer's workspaces on `machine`. What it closed closes as a local close does, and what it added opens restored.
     func apply(
-        _ layouts: [LayoutDocument.Workspace], on machine: String?, address: (TerminalSurface) -> String?,
-        detach: ([TerminalSurface]) -> Void
+        _ layouts: [LayoutDocument.Workspace], on machine: String?, opening: [LayoutRestore.RestoredWorkspace] = [],
+        address: (TerminalSurface) -> String?, detach: ([TerminalSurface]) -> Void
     ) {
+        let opened = Set(opening.map { restoreWorkspace($0).key })
         let byKey = Dictionary(layouts.map { ($0.key, $0) }) { first, _ in first }
-        for workspace in workspaces where workspace.machineID == machine && workspace.isRecordedInLayout {
+        for workspace in workspaces
+        where workspace.machineID == machine && workspace.isRecordedInLayout && !opened.contains(workspace.key) {
             guard let layout = byKey[workspace.key] else {
                 detach(workspace.allSurfaces + workspace.tabIDs.flatMap(floats.surfaces(in:)))
                 removeWorkspace(workspace.id)

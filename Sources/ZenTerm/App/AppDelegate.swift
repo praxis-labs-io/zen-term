@@ -964,16 +964,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         return { [weak self] in
             guard let self else { return }
-            if let restore {
-                let open = shown()
-                let holding = { (wc: WindowController) in
-                    !wc.layout(address: address) { $0.machineID == machine }.isEmpty
-                }
-                let target = self.windows.first(where: holding) ?? self.keyController() ?? self.windows.first
-                target?.open(restore.windows.flatMap(\.workspaces).filter { !open.contains($0.layout.key) })
-            }
+            let open = shown()
+            let opening = restore?.windows.flatMap(\.workspaces).filter { !open.contains($0.layout.key) } ?? []
+            let holding = { (wc: WindowController) in !wc.layout(address: address) { $0.machineID == machine }.isEmpty }
+            let target = self.windows.first(where: holding) ?? self.keyController() ?? self.windows.first
             for wc in self.windows {
-                wc.apply(document.workspaces, on: machine, address: address, detach: { server.detach($0) })
+                wc.apply(
+                    document.workspaces, on: machine, opening: wc === target ? opening : [], address: address,
+                    detach: { server.detach($0) })
             }
         }
     }
