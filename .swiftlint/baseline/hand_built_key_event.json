@@ -3,7 +3,6 @@
 {"file":"Tests/TerminalKitTests/GhosttyInputForwardingTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/TerminalKitTests/GhosttyInputForwardingTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/TerminalKitTests/GhosttyKeyEquivalentTests.swift","text":"            NSEvent.keyEvent(","character":13},
-{"file":"Tests/TerminalKitTests/GhosttyModifierFanOutTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/TerminalKitTests/GhosttySurfaceFocusTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/TerminalKitTests/GhosttySurfaceFocusTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/ZenTermTests/App/CloseCommandTests.swift","text":"            NSEvent.keyEvent(","character":13},

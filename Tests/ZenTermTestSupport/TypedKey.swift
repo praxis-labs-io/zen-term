@@ -5,12 +5,19 @@ import XCTest
 public enum TypedKey {
     case character(String)
     case returnKey, space, escape, tab, arrowUp, arrowDown, arrowLeft, arrowRight, controlU, controlS, backspace,
-        optionBackspace
+        optionBackspace, commandDown, commandUp
     case chord(String, NSEvent.ModifierFlags, keyCode: UInt16)
 
     public func event(in window: NSWindow) throws -> NSEvent { try event(windowNumber: window.windowNumber) }
 
     public func event(windowNumber: Int = 0) throws -> NSEvent {
+        if let (flags, keyCode) = modifierChange {
+            return try XCTUnwrap(
+                NSEvent.keyEvent(
+                    with: .flagsChanged, location: .zero, modifierFlags: flags, timestamp: 0,
+                    windowNumber: windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "",
+                    isARepeat: false, keyCode: keyCode))
+        }
         let (characters, bare, flags, keyCode): (String, String, NSEvent.ModifierFlags, UInt16) =
             switch self {
             case .character(let typed): (typed, typed, [], 12)
@@ -27,11 +34,22 @@ public enum TypedKey {
             case .backspace: ("\u{7f}", "\u{7f}", [], 51)
             case .optionBackspace: ("\u{7f}", "\u{7f}", .option, 51)
             case .chord(let characters, let flags, let keyCode): (characters, characters, flags, keyCode)
+            case .commandDown, .commandUp: preconditionFailure("a modifier key is a flagsChanged event")
             }
         return try XCTUnwrap(
             NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
                 windowNumber: windowNumber, context: nil, characters: characters,
                 charactersIgnoringModifiers: bare, isARepeat: false, keyCode: keyCode))
+    }
+
+    // AppKit sends a modifier key as `flagsChanged`, and a press carries the side's device bit.
+    private var modifierChange: (NSEvent.ModifierFlags, keyCode: UInt16)? {
+        switch self {
+        case .commandDown:
+            (NSEvent.ModifierFlags(rawValue: NSEvent.ModifierFlags.command.rawValue | UInt(NX_DEVICELCMDKEYMASK)), 0x37)
+        case .commandUp: ([], 0x37)
+        default: nil
+        }
     }
 }
