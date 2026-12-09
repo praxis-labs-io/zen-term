@@ -35,7 +35,24 @@ final class ServerTerminalLinkMachineTests {
         link.machineWentOffline("air")
         #expect(link.state == .unreachable(machine: "air"))
         link.machineCameBack()
+        link.surfaceWrote(Data("lost".utf8))
+        #expect(link.state == .unreachable(machine: "air"))
+        #expect(link.unsentForTesting.isEmpty)
 
+        link.receive(.output(Data("repaint".utf8)), from: 1)
+        #expect(link.state == .connected)
+    }
+
+    @Test func aRepaintBeforeTheMachineIsListedBack_connectsWhenItIsListed() {
+        let link = cutoffLink()
+        let bound = attachment(80, 24)
+        _ = bound.bind(1, program: nil, announce: false)
+        _ = link.bind(bound, attachedAt: (80, 24), attempt: link.beginAttempt())
+        link.machineWentOffline("air")
+
+        link.receive(.output(Data("repaint".utf8)), from: 1)
+        #expect(link.state == .unreachable(machine: "air"))
+        link.machineCameBack()
         #expect(link.state == .connected)
     }
 
@@ -65,6 +82,7 @@ final class ServerTerminalLinkMachineTests {
         link.receive(.reattached, from: attempt)
         #expect(link.state == .unreachable(machine: "air"))
         link.machineCameBack()
+        link.receive(.output(Data("repaint".utf8)), from: attempt)
         #expect(link.state == .connected)
     }
 

@@ -25,6 +25,8 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     private let inputCutoff: InputCutoff
     private var linkState = TerminalLinkState.connected
     private var cutoffRun = 0
+    // The server lists a machine connected before it reattaches each viewer, and tells a viewer only by repainting it.
+    private var resume = (listed: false, repainted: false)
 
     @MainActor var address: String?
     // A detached link's surface closing leaves its terminal running.
@@ -73,7 +75,9 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     // The server keeps a relayed stream open while its machine is offline, so the machine's state says it is down.
     func machineWentOffline(_ machine: String) {
         let changed = lock.withLock {
-            guard !isEnded, linkState != .unreachable(machine: machine) else { return false }
+            guard !isEnded else { return false }
+            resume = (false, false)
+            guard linkState != .unreachable(machine: machine) else { return false }
             linkState = .unreachable(machine: machine)
             return true
         }
@@ -81,13 +85,23 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     }
 
     func machineCameBack() {
-        let streamUp: Bool? = lock.withLock {
-            guard !isEnded, case .unreachable = linkState else { return nil }
-            linkState = .connected
-            return attachment?.isStreamUp == true
+        let streamDown: Bool? = lock.withLock {
+            guard !isEnded, case .unreachable = linkState, !resume.listed else { return nil }
+            resume.listed = true
+            guard attachment?.isStreamUp == true else {
+                linkState = .connected
+                return true
+            }
+            return resumed() ? false : nil
         }
-        guard let streamUp else { return }
-        if streamUp { reportState() } else { linkDropped() }
+        guard let streamDown else { return }
+        if streamDown { linkDropped() } else { reportState() }
+    }
+
+    private func resumed() -> Bool {
+        guard resume.listed, resume.repainted else { return false }
+        linkState = .connected
+        return true
     }
 
     private func cutOffInput(_ run: Int) {
@@ -214,8 +228,13 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
         case .output(let bytes):
             feeding.lock()
             defer { feeding.unlock() }
+            var repainted = false
             let target: GhosttyExternalIO? = lock.withLock {
                 guard attempt == self.attempt, !isEnded else { return nil }
+                if case .unreachable = linkState, !resume.repainted {
+                    resume.repainted = true
+                    repainted = resumed()
+                }
                 guard attachment != nil, !isDraining else {
                     heldOutput.append(bytes)
                     return nil
@@ -223,6 +242,7 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
                 return output
             }
             target?.feed(bytes)
+            if repainted { reportState() }
         case .detached:
             guard lock.withLock({ attempt == self.attempt }) else { return }
             linkDropped()
