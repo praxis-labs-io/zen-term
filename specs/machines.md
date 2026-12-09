@@ -485,9 +485,10 @@ _Owner: zen investigator._
 
 - **zen creates the terminal, and an app places it.** This follows herdr-app: a terminal started with `hc` opts into the window with `herdr.space` and `herdr.tab`, and the app adopts it (`reconcile`, `window.rs:2632`). ZenTerm already adopts the same way with `zen.workspace` and `zen.tab` (`AppDelegate.placeOrphans`). zen never edits a pane tree.
 - **Placement travels as one more label, `zen.place`:** `float`, `tab`, `right:<address>` or `down:<address>`. `zen.tab` names the tab for a float or split, `zen.workspace` the workspace for a tab. zen reads both from the caller's own labels when `--pane` is absent, so a helper opens beside its parent. The float-or-tab default stays the one `pane.run` uses today.
-- **Adoption writes the layout document.** Whichever app adopts the terminal writes the pane into that machine's document with a versioned `doc.set`. A second Mac that loses the race rereads, finds the address already placed, and skips it. This depends on the layout section's document subscription and conflict handling.
+- **Adoption writes the layout document.** Whichever app adopts the terminal writes the pane into that machine's document through `LayoutSync`'s versioned `doc.set`. Every attached Mac adopts the same terminal into the same tab, since `zen.tab` names it, and a Mac that loses the race merges by tab key and keeps one Mac's whole tab, so the document holds the terminal once. For `tab`, zen sets `zen.tab` to a key it mints, and the adopting app uses it as the new tab's key; without one, two Macs racing each open a tab.
 - **With no app attached, the terminal runs and zen drives it fully.** `run`, `wait`, `send`, `read` and the parent notes all work. The pane appears when an app next attaches. This departs from "layout commands write the document" for verbs that create a terminal: zen writes only labels, so the app stays the one writer of pane trees. Renames are the only document writes zen makes, because no terminal carries them.
-- **Every app adopts every machine's terminals.** Today the listing skips `machine/t7` addresses (`TerminalServer.isHere`). Workspace and tab keys are UUIDs, so labels need no machine prefix, where herdr-app qualifies its ids (`mirror::qualify`).
+- **Every app adopts every machine's terminals that carry `zen.place`,** into that machine's workspaces only. A terminal another Mac's pane runs carries no `zen.place`, so it reaches this Mac through the document, not adoption. Workspace and tab keys are UUIDs, so labels need no machine prefix, where herdr-app qualifies its ids (`mirror::qualify`).
+- **A pane keeps its id on every Mac.** A pane another Mac adds, by adoption or through the document, takes the token its terminal's `zen.pane` label carries, unless a live pane here holds it. Drawers, pane floats and sidebar order stay per Mac.
 
 ### Parents, names, waits and messages
 
@@ -549,6 +550,7 @@ A shell that outlives the cutover holds `$ZEN_PANE` and `$ZEN_CONTROL_SOCK` from
    - A terminal labeled `zen.place=right:<address>` opens as a split of that pane, and `float` and `tab` open as today.
    - A terminal on `air/` with a `zen.tab` label opens in that tab on every attached Mac, and the document holds it once.
    - An adopted pane shows its name and parent from the terminal record. `LayoutDocument` holds no name, parent or outlive-parent.
+   - A pane another Mac adds keeps the token its terminal's `zen.pane` label carries.
 7. **zen-term: `--machine` and `zen machine ls`.** zen-term, S. Depends on 5.
    - `zen pane run --machine air` opens a helper on `air` whose parent is the caller, and `zen wait` on it answers its exit code.
 8. **zen-term: `zen context`, and the hooks and skill on the server path.** zen-term, M. Depends on 5 and 7.
