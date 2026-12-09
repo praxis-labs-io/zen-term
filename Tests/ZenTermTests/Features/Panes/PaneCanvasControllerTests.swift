@@ -54,6 +54,11 @@ final class PaneCanvasControllerTests {
         #expect(!first.terminated)
         #expect(controller.surface(for: leaves[1]).map { $0 !== first } == true)
         #expect(detached.isEmpty)
+        let added = try #require(controller.surface(for: leaves[1]))
+        _ = added.delegate?.surface(added, reattachedWithLabels: [ServerLabel.name: "review", ServerLabel.parent: "7"])
+        #expect(
+            controller.paneHandles.first { $0.surface === added }?.record == PaneRecord(name: "review", parent: 7),
+            "a pane another writer added takes its name and parent from its terminal's labels")
     }
 
     @Test func aPaneClosedElsewhereDetachesBeforeItsSurfaceEnds_andThePaneThatStayedKeepsItsSurface() throws {
