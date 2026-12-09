@@ -6,8 +6,8 @@ import ZenTermTestSupport
 
 @Suite(.leakChecked)
 @MainActor
-final class RetiredSessionPersistenceNoticeTests {
-    private let suite = "RetiredSessionPersistenceNoticeTests-\(UUID().uuidString)"
+final class RetiredSettingNoticeTests {
+    private let suite = "RetiredSettingNoticeTests-\(UUID().uuidString)"
     private let defaults: UserDefaults
     private var shown: [ToastContent] = []
     private var windowTakesIt = true
@@ -20,8 +20,8 @@ final class RetiredSessionPersistenceNoticeTests {
         defaults.removePersistentDomain(forName: suite)
     }
 
-    private func makeNotice() -> RetiredSessionPersistenceNotice {
-        RetiredSessionPersistenceNotice(defaults: defaults) { [unowned self] toast in
+    private func makeNotice(_ setting: RetiredSettingNotice.Setting = .sessionPersistence) -> RetiredSettingNotice {
+        RetiredSettingNotice(setting, defaults: defaults) { [unowned self] toast in
             guard self.windowTakesIt else { return false }
             self.shown.append(toast)
             return true
@@ -35,7 +35,7 @@ final class RetiredSessionPersistenceNoticeTests {
 
         notice.launchWindowsOpened()
 
-        #expect(shown == [RetiredSessionPersistenceNotice.toast])
+        #expect(shown == [RetiredSettingNotice.Setting.sessionPersistence.toast])
         #expect(shown.first?.message?.contains("ZenTerm Server") == true)
     }
 
@@ -45,7 +45,7 @@ final class RetiredSessionPersistenceNoticeTests {
 
         notice.configRead("session-persistence = false\n")
 
-        #expect(shown == [RetiredSessionPersistenceNotice.toast])
+        #expect(shown == [RetiredSettingNotice.Setting.sessionPersistence.toast])
     }
 
     @Test func theNoticeShowsOnceAcrossLaunches() {
@@ -71,7 +71,7 @@ final class RetiredSessionPersistenceNoticeTests {
         next.configRead("session-persistence = false\n")
         next.launchWindowsOpened()
 
-        #expect(shown == [RetiredSessionPersistenceNotice.toast])
+        #expect(shown == [RetiredSettingNotice.Setting.sessionPersistence.toast])
     }
 
     @Test func itShowsAgainWhenTheWindowHoldingItCloses() {
@@ -100,7 +100,7 @@ final class RetiredSessionPersistenceNoticeTests {
 
         notice.configRead("session-persistence = false\nsession-persistence = maybe\n")
 
-        #expect(shown == [RetiredSessionPersistenceNotice.toast])
+        #expect(shown == [RetiredSettingNotice.Setting.sessionPersistence.toast])
     }
 
     @Test func aConfigThatLeavesItOnOrCommentedOutGetsNone() {
@@ -115,11 +115,48 @@ final class RetiredSessionPersistenceNoticeTests {
         #expect(shown.isEmpty)
     }
 
+    @Test func aConfigWithRemoteHostsGetsTheMachinesNoticeOnce() {
+        let notice = makeNotice(.remoteHosts)
+        notice.configRead("font-size = 14\nssh-host = devbox: Build box  # old\n")
+        notice.launchWindowsOpened()
+
+        let next = makeNotice(.remoteHosts)
+        next.configRead("ssh-host = devbox\n")
+        next.launchWindowsOpened()
+
+        #expect(shown == [RetiredSettingNotice.Setting.remoteHosts.toast])
+    }
+
+    @Test func aConfigWithNoActiveRemoteHostGetsNoMachinesNotice() {
+        let notice = makeNotice(.remoteHosts)
+        notice.launchWindowsOpened()
+
+        notice.configRead("# ssh-host = devbox\n")
+        notice.configRead("ssh-host = -oProxyCommand=x\n")
+        notice.configRead("")
+
+        #expect(shown.isEmpty)
+    }
+
+    @Test func eachSettingKeepsItsOwnShownMark() {
+        let sessionPersistence = makeNotice(.sessionPersistence)
+        sessionPersistence.configRead("session-persistence = false\n")
+        sessionPersistence.launchWindowsOpened()
+
+        let remoteHosts = makeNotice(.remoteHosts)
+        remoteHosts.configRead("ssh-host = devbox\n")
+        remoteHosts.launchWindowsOpened()
+
+        #expect(shown.count == 2)
+    }
+
     @Test func eachMessageLineFitsTheToastWithoutWrapping() throws {
-        let message = try #require(RetiredSessionPersistenceNotice.toast.message)
-        for line in message.split(separator: "\n") {
-            let width = (String(line) as NSString).size(withAttributes: [.font: ToastView.messageFont]).width
-            #expect(width <= ToastView.messageMaxWidth, "wraps at \(Int(width))pt: \(line)")
+        for setting in [RetiredSettingNotice.Setting.sessionPersistence, .remoteHosts] {
+            let message = try #require(setting.toast.message)
+            for line in message.split(separator: "\n") {
+                let width = (String(line) as NSString).size(withAttributes: [.font: ToastView.messageFont]).width
+                #expect(width <= ToastView.messageMaxWidth, "wraps at \(Int(width))pt: \(line)")
+            }
         }
     }
 }

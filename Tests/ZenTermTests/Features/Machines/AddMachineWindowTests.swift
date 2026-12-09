@@ -92,4 +92,23 @@ final class AddMachineWindowTests: WindowTestCase {
             cli.finish(.failure(CancellationError()))
         }
     }
+
+    func test_aClickOnTheRetiredRemoteHostsToastsAddMachine_opensTheSetupCard_andTakesTheToastDown() throws {
+        try withWindow { c, content, _ in
+            c.offerAddMachine(RetiredSettingNotice.Setting.remoteHosts.toast)
+            content.layoutSubtreeIfNeeded()
+            let toast = try XCTUnwrap(descendants(of: content).compactMap { $0 as? ToastView }.first)
+            let add = try XCTUnwrap(
+                descendants(of: toast).compactMap { $0 as? AppButton }.first { $0.title == "Add Machine" })
+            let center = add.convert(NSPoint(x: add.bounds.midX, y: add.bounds.midY), to: nil)
+            let hit = content.hitTest(content.convert(center, from: nil))
+            XCTAssertTrue(hit === add, "the click lands on Add Machine, not \(String(describing: hit))")
+
+            (hit as? NSButton)?.performClick(nil)
+
+            let card = try XCTUnwrap(descendants(of: content).compactMap { $0 as? MachineSetupOverlay }.first)
+            waitUntil(descendants(of: content).allSatisfy { !($0 is ToastView) }, "the toast to come down")
+            card.cancelButtonForTesting.onTap()
+        }
+    }
 }

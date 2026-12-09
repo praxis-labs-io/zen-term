@@ -31,6 +31,13 @@
                     SidebarController.NewWorktreeRefusal.allCases.map(Window.newWorktreeRefusedToast)
                 ),
                 (
+                    "Retired settings",
+                    [
+                        RetiredSettingNotice.Setting.sessionPersistence.toast,
+                        RetiredSettingNotice.Setting.remoteHosts.toast,
+                    ]
+                ),
+                (
                     "Worktrees",
                     [
                         Window.newWorktreeMissingToast(name: "zen-term"),

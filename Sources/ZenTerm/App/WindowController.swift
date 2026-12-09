@@ -1892,6 +1892,23 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private weak var configDiagnosticsToast: ToastView?
 
+    // With no server to add a machine, the toast still says what changed.
+    func offerAddMachine(_ content: ToastContent) {
+        weak var toast: ToastView?
+        let dismiss: () -> Void = { [weak self] in
+            if let toast { self?.toasts.dismiss(toast) }
+        }
+        let addMachine = machineCardHost().map { host in
+            {
+                dismiss()
+                host.present(MachineCards.setup(running: nil, host: host))
+            }
+        }
+        let shown = toasts.showSticky(content, actions: Self.addMachineActions(dismiss: dismiss, add: addMachine))
+        shown.onClose = dismiss
+        toast = shown
+    }
+
     // Swift has no weak array element.
     private struct WeakToast {
         weak var value: ToastView?

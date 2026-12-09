@@ -94,12 +94,12 @@ brand's fill and glyph colors belong to the brand, not the theme, so they stay t
 every theme. They live in `ProcessIcon`'s registry and nowhere else; no call site names
 one. Everything else comes from the system: the shape (`Radius.icon(_:)`, continuous
 corners), the size and mark box (`IconBadge.Size`), the edge (`fill(alpha:)` with `border`,
-at `Border.width`) and the sheen (`ChipSheen`), a fixed alpha mask lit from 12° left of straight above that every chip shares, and an SSH host's emblem tile in a longer, lighter spread.
+at `Border.width`) and the sheen (`ChipSheen`), a fixed alpha mask lit from 12° left of straight above that every chip shares, and a machine emblem's tile in a longer, lighter spread.
 A pane header's link chips (`ProcessIcon.disconnected`, `.reconnecting`, `.waiting`) take a soft `tint(_:alpha:)` of `warning` at `badgeTint` over `chipRaised`, behind the glyph in `warning`. A chip with no brand (a shell, a generic program, a worktree in a tab) takes `chipRaised`, a lift a
 step above the floats solved like the raised fills, and `ink(.normal)`. Brand color means a
 program runs, so a resting shell and a worktree are never branded. A purpose tint names a
 group (`ProcessIcon.Purpose`): a soft `tint(_:alpha:)` of an ANSI hue at `badgeTint` over
-`chipRaised`, behind the glyph in full hue. Workspaces, worktrees and hosts take the accent, or
+`chipRaised`, behind the glyph in full hue. Workspaces, worktrees and machines take the accent, or
 draw neutral on a black or white accent. A pane header's find and scroll mode chips take the accent the same way while the mode runs. Tabs take cyan, Panes yellow, Window blue, each moving to
 its fallback (magenta, green, magenta) when the accent shares its hue family, so no two groups
 match. Terminal, Tools and App are neutral. ANSI red is never a fixed purpose tint: it is
@@ -108,7 +108,7 @@ Symbols, except a tool float's own icon in its palette row and header (`ProcessI
 an icon picker name: a picked symbol draws neutral, a picked brand mark its brand's chip. A
 generic chip's glyph is Lucide, unmodified. In a row, a chip leads it
 (`ListRow.Leading.process`, at `.small`): an Agents row, a sidebar workspace or worktree row, and a
-palette row. A sidebar worktree's chip starts under its workspace's title (`ListRow.Nesting.underTitle`). A worktree's closed parent and an offline host lead with a neutral chip faded to faint opacity like their title (`ProcessIcon.faded`), an offline host's drawing `server-off`. A host online or connecting but not connected leads with the muted `server` chip; only a connected host takes the Workspaces tint.
+palette row. A sidebar worktree's chip starts under its workspace's title (`ListRow.Nesting.underTitle`). A worktree's closed parent leads with a neutral chip faded to faint opacity like its title (`ProcessIcon.faded`).
 
 ## State
 
@@ -129,8 +129,8 @@ continue from the row the pointer chose. A persistent list shows keyboard focus 
 and hover does not move it. In every row list a row activates on mouse up, and ↑/↓ stop at
 the ends. Focus changes a border's color, never its width. The one exception is the focus
 halo: the focused pane or drawer steps up to `Border.paneFocus` in accent only while another pane
-or drawer shares the screen. Nothing else wears it, so a lone or zoomed pane, a float and the SSH
-Connect screen show none.
+or drawer shares the screen. Nothing else wears it, so a lone or zoomed pane and a float show
+none.
 
 ## Type
 
@@ -172,7 +172,6 @@ needs fixing, not a new step.
 | `Icon.slot` | The box an icon sits in beside a label |
 | `ControlWidth.number`, `.text`, `.list` | A Settings or form control's width: a number field, a text field, a dropdown or list |
 | `Modal.compact`, `.standard`, `.wide` | A modal's width. `Modal.settingsHeight` is the Settings card's height |
-| `HostConnect.content`, `.message`, `.answer` | The SSH Connect screen's content column, its wrapped messages and its answer field |
 
 `panelGap`, `windowGutter` and `footerGap` are window layout, set from config,
 not design tokens.
@@ -212,7 +211,7 @@ notes page) dims the whole window behind it, sidebar and footer included, throug
 
 Animation goes through `Motion`. Its helpers check Reduce Motion themselves, except
 `drawerSlide`, whose callers do. Under Reduce Motion a completion runs synchronously, except
-`slideFade`'s and `handOff`'s, which still fade.
+`slideFade`'s, which still fades.
 
 | Token or helper | For |
 |---|---|
@@ -224,14 +223,13 @@ Animation goes through `Motion`. Its helpers check Reduce Motion themselves, exc
 | `springScaleFade` | Modals and floats appearing and leaving, toasts leaving |
 | `fade` | Plain opacity changes, tooltips, the link preview, and find in the header |
 | `crossfade` | A process chip swapping its mark when its program changes, find or scroll mode takes its header, or its link state changes; with `whenReduced`, a dissolve that stands in for movement |
-| `HostConnect` | The SSH host Connect screen's choreography: the emblem's rain and answer, the words after it, and the hand-off to the terminal |
+| `MachineConnect` | A machine emblem's choreography: its rain, and the settle into its answer |
 | `ease` | A hover fill or color change |
 | `loop` | A back-and-forth that repeats until cancelled, like the update progress bar's sweep |
 | `fold` | A sidebar section's rows closing under its caption on the spring as its chevron turns a quarter |
 | `stretch` | The selection pill sliding between tabs |
 | `slideFill` | A row list's current, focus or cursor fill sliding straight to the next row (`RowFillSlide`) |
 | `slideSwap` | Switching workspaces |
-| `handOff` | An SSH host's Connect screen giving way to its terminal |
 | `slideFade` | The collapsed sidebar's hover reveal and toasts arriving from the window's trailing edge |
 | `drawerSlide` | Drawers and docking the sidebar |
 | `zoomPop` | Focus Mode |
@@ -253,9 +251,9 @@ takes keyboard focus and its ring from it too.
 
 A scroll area is a `FadingScrollView`. A vertical one draws a `ChromeScroller`: overlay style whatever the Mac's scroll bar setting, no track, and a capsule knob (`ChromeMetrics.Scroller`) that rests at `fill(alpha:)` with `divider`, widens to `ink(.faint)` under the pointer and takes `ink(.muted)` while dragged. AppKit fades it in on scroll and out after.
 
-A row in a list is a `ListRow`: popover lists, menus, palettes (`SelectableRowView`), Settings lists, the Settings and sidebar nav (`NavRow`), and the sidebar's agent rows (`SidebarJumpRow`). A word about the row's state rides right after its title in muted caption ink (`ListRow.Content.titleSuffix`: the picker's Current, Open, Other window); a `note` sits at the trailing edge. A row's text lines up with its list's heading, and its fill bleeds `Spacing.controlInset` into the gutter: the Settings nav indents its heading, and a Settings list widens its stack (`SettingsDetail.listOutset`). In a persistent list (the sidebar, the Settings nav, a Settings list) and a palette, a `RowFillSlide` carries the current, focus and cursor fills from the row that loses one to the row that gains it; hover fills in place, and a palette's cursor lands in place when its rows rebuild. When an arrow scrolls a palette or a Settings list, the slide's start moves with the scroll (`RowFillSlide.holdInViewport`), so the fill keeps its place on screen while the rows step under it. A sidebar title's ink says where it stands: `ink(.normal)` for what is current (the workspace or worktree you are in, the host you are on, the agent or helper on screen per `WindowController.shownSurface`), `.subtle` for what is here but not current, `.faint` for what is closed or unreachable. Muted ink is the sidebar's secondary text, never a title.
+A row in a list is a `ListRow`: popover lists, menus, palettes (`SelectableRowView`), Settings lists, the Settings and sidebar nav (`NavRow`), and the sidebar's agent rows (`SidebarJumpRow`). A word about the row's state rides right after its title in muted caption ink (`ListRow.Content.titleSuffix`: the picker's Current, Open, Other window); a `note` sits at the trailing edge. A row's text lines up with its list's heading, and its fill bleeds `Spacing.controlInset` into the gutter: the Settings nav indents its heading, and a Settings list widens its stack (`SettingsDetail.listOutset`). In a persistent list (the sidebar, the Settings nav, a Settings list) and a palette, a `RowFillSlide` carries the current, focus and cursor fills from the row that loses one to the row that gains it; hover fills in place, and a palette's cursor lands in place when its rows rebuild. When an arrow scrolls a palette or a Settings list, the slide's start moves with the scroll (`RowFillSlide.holdInViewport`), so the fill keeps its place on screen while the rows step under it. A sidebar title's ink says where it stands: `ink(.normal)` for what is current (the workspace or worktree you are in, the agent or helper on screen per `WindowController.shownSurface`), `.subtle` for what is here but not current, `.faint` for what is closed or unreachable. Muted ink is the sidebar's secondary text, never a title.
 
-The command palette and the workspace picker share one shell, `PaletteOverlay`: its top pinned where it would center at its full height, so only its bottom moves with the results, and a search field. A command palette or workspace picker row leads with a process chip (`ListRow.Leading.process`) in its group's purpose tint. A workspace picker row is in the Workspaces tint while open or an action, and muted (`ProcessIcon.closedWorkspace`, `closedWorktree`) while nothing has opened it; a host's is muted until it connects. A row's detail (the picker's branch, the palette's category while a query filters out the headers) sits in muted ink just left of its shortcut. Every header but the list's first leaves `PaletteSectionHeader.sectionGap` above it. The bar names the selected row's Return action and the shortcuts that act on it, never ↑↓ or esc.
+The command palette and the workspace picker share one shell, `PaletteOverlay`: its top pinned where it would center at its full height, so only its bottom moves with the results, and a search field. A command palette or workspace picker row leads with a process chip (`ListRow.Leading.process`) in its group's purpose tint. A workspace picker row is in the Workspaces tint while open or an action, and muted (`ProcessIcon.closedWorkspace`, `closedWorktree`) while nothing has opened it. A row's detail (the picker's branch, the palette's category while a query filters out the headers) sits in muted ink just left of its shortcut. Every header but the list's first leaves `PaletteSectionHeader.sectionGap` above it. The bar names the selected row's Return action and the shortcuts that act on it, never ↑↓ or esc.
 
 Every terminal pane, drawer and float wears a `PaneHeader` (unless `pane-headers` is off): its process chip at `.small`, its name in `.medium` weight and its path, both in `ink(.muted)` wherever focus sits, a quiet line of context; then its controls as `IconButton`s at `Icon.xs`, resting in `ink(.muted)`. A drawer's header leads its controls with Hide Drawer, and Scratch's with Hide Scratch, each in its toolbar toggle's glyph, which fades with the others. Scratch is named like any pane; a configured tool float is named by its float. A control that could not act there is disabled, never left to fail with a toast: Focus Mode on a lone pane with no drawer open, a split while in Focus Mode or on a pane too small to split. An unfocused header shows its controls only while the pointer is over it. A narrow header truncates the path from its front first, so the folder survives, then the name, then drops every control but close.
 
@@ -265,7 +263,7 @@ A pane whose terminal will not survive a relaunch, or is out of reach, says so i
 
 Scroll mode names itself in the header: the chip turns to `ProcessIcon.scrollMode`, the name reads Scroll mode and its readout (the cursor's position, a selection's count, a copy's confirmation) takes the path's place in its muted ink, in the `.digits` face; the controls stay. A pane with headers off keeps its header hidden. Find open over scroll mode keeps its own chip and field.
 
-A dot is a `StateDot`: blocked reads `blocked`, done `done`, idle muted ink, live `accent`, online (an SSH host's Connect screen) `positive`, warning (Keep Awake near its battery stop on the collapsed sidebar's toggle, and a critical update on its update button) `warning`, working `working`. It is never a ring. Under Reduce Motion a spinning `Spinner` shows a still dot in its role instead: working for an agent, live for loading. An Agents row centers its chip, dot or spinner on the title's line, and its workspace line starts with the title's text (`ListRow.Content.leadingOnTitleLine`). A nested Agents row's chip starts where its parent's title does (`ListRow.Nesting.underTitle`), one step per level.
+A dot is a `StateDot`: blocked reads `blocked`, done `done`, idle muted ink, live `accent`, warning (Keep Awake near its battery stop on the collapsed sidebar's toggle, and a critical update on its update button) `warning`, working `working`. It is never a ring. Under Reduce Motion a spinning `Spinner` shows a still dot in its role instead: working for an agent, live for loading. An Agents row centers its chip, dot or spinner on the title's line, and its workspace line starts with the title's text (`ListRow.Content.leadingOnTitleLine`). A nested Agents row's chip starts where its parent's title does (`ListRow.Nesting.underTitle`), one step per level.
 
 A boxed input (a text field, a text area, a picker) takes its rest fill and border from `FieldChrome`.
 

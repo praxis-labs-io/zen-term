@@ -125,17 +125,19 @@ config, so a rebind shows up here right away.
 Matches highlight as you type and the field counts them. Enter steps to the older
 match and shift+Enter to the newer one.
 
-![The workspace picker listing the current workspace with its worktrees under it, an open workspace, a closed one, and two remote hosts](docs/images/workspaces.png)
+![The workspace picker listing the current workspace with its worktrees under it, an open workspace, a closed one, and the workspaces on an added machine](docs/images/workspaces.png)
 
-The workspaces you named, each one a folder plus a layout, then your remote hosts.
+The workspaces you named, each one a folder plus a layout, then the workspaces on
+each machine you added.
 ZenTerm does not scan directories to fill this list, so it holds only what you put
 there. Several open at once in a window, each holding its own tabs, and the sidebar on ⌘⌃S lists them with
 their worktrees and the agents running in them.
 
-![The sidebar listing workspaces with their branch, a worktree nested under its workspace, remote hosts, and an Agents section with a helper and a command nested under the agent that started them](docs/images/sidebar.png)
+![The sidebar listing workspaces with their branch, a worktree nested under its workspace, a machine's workspaces under its header, and an Agents section with a helper and a command nested under the agent that started them](docs/images/sidebar.png)
 
 The sidebar is the window's list of what is open: a workspace with its branch, its
-worktrees nested under it, your remote hosts, and the agents running in the window.
+worktrees nested under it, grouped under a header per machine, and the agents
+running in the window.
 An agent's helpers and commands nest under it, and a dot marks an agent that waits
 on you or finished its turn.
 

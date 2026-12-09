@@ -162,6 +162,11 @@ extension WindowController {
         ]
     }
 
+    static func addMachineActions(dismiss: @escaping () -> Void, add: (() -> Void)?) -> [ToastAction] {
+        [ToastAction(title: "Dismiss", kind: .cancel, run: dismiss)]
+            + (add.map { [ToastAction(title: "Add Machine", kind: .primary, run: $0)] } ?? [])
+    }
+
     static func conflictToast(_ conflict: KeybindConflict) -> ToastContent {
         ToastContent(variant: .warning, title: conflict.headline, message: conflict.message)
     }

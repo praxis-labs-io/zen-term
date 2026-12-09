@@ -20,11 +20,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let launchedPaneExits = LaunchedPaneExits()
     private let claudeSetupOffer = ClaudeSetupOffer()
     private let piSetupOffer = PiSetupOffer()
-    private lazy var retiredSessionPersistence = RetiredSessionPersistenceNotice { [weak self] toast in
-        guard let window = self?.keyController() else { return false }
-        window.showToast(toast)
-        return true
-    }
+    private lazy var retiredNotices = [
+        RetiredSettingNotice(.sessionPersistence) { [weak self] toast in
+            guard let window = self?.keyController() else { return false }
+            window.showToast(toast)
+            return true
+        },
+        RetiredSettingNotice(.remoteHosts) { [weak self] toast in
+            guard let window = self?.keyController() else { return false }
+            window.offerAddMachine(toast)
+            return true
+        },
+    ]
     private var controlResponder: ControlResponder?
     private let keys = KeyInterceptor()
     private var navSocket: NavSocketServer?
@@ -206,7 +213,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             choose: { [weak self] target in self?.choose(target) })
         openLaunchWindows()
         configApplier.surfaceConfigNotices()
-        retiredSessionPersistence.readConfig(at: ConfigLoader.defaultRoot.appendingPathComponent("config"))
+        let config = ConfigLoader.defaultRoot.appendingPathComponent("config")
+        for notice in retiredNotices { notice.readConfig(at: config) }
         ThemePublisher.publish()
 
         wireKeys()
@@ -432,7 +440,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func openLaunchWindows() {
         guard let server = terminalServer, ownsServerTerminals else {
             newWindow(initialCWD: nil, atLaunch: true)
-            retiredSessionPersistence.launchWindowsOpened()
+            for notice in retiredNotices { notice.launchWindowsOpened() }
             reportBackendShadow()
             return
         }
@@ -510,7 +518,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // The launch's own announcement finds no window to show in, since these open after the load.
     private func launchWindowsOpened() {
         configApplier.surfaceConfigNotices()
-        retiredSessionPersistence.launchWindowsOpened()
+        for notice in retiredNotices { notice.launchWindowsOpened() }
         reportBackendShadow()
     }
 
@@ -528,7 +536,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Log.info("closing the untouched fresh window the late layout replaces", category: .workspace)
         fresh.window.close()
         configApplier.resurfaceConfigNotices()
-        retiredSessionPersistence.windowHoldingItClosed()
+        for notice in retiredNotices { notice.windowHoldingItClosed() }
     }
 
     private static func layoutRestore(

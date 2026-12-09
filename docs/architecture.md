@@ -196,8 +196,7 @@ terminal did not start.
   and only leaderless sessions are swept.
 - **Quit drives teardown by hand.** `windowWillClose` does not fire on termination, so
   `applicationShouldTerminate` tears down every window and waits (capped) on
-  `ShellSessionReaper.drainForQuit` and the worktree removal tracker. An SSH master runs in a
-  session of its own, so the reaper never sees it: each host's teardown ends it itself.
+  `ShellSessionReaper.drainForQuit` and the worktree removal tracker.
 - **Every input event libghostty sees is an explicit `NSView` override.** Nothing
   catches the rest, so a missing override drops events silently. Modifier events carry
   which side moved (`ghosttySidedMods`, key events only; mouse callbacks take unsided
@@ -264,8 +263,8 @@ overlaps most, or centered when it holds none. Every window records its frame th
 resizes or becomes key, skipping full screen and minimized frames, so the record is the last window
 the user touched and survives a crash. A filled window records the frame Fill Screen would restore.
 
-- **A window starts with one workspace, with no config entry**, and shows either a workspace
-  or an SSH host's Connect screen, which has no workspace behind it. A workspace without a
+- **A window starts with one workspace, with no config entry**, and always shows a workspace
+  (`WindowController.activeWorkspace`). A workspace without a
   config entry is named for its active tab's focused pane's folder, live, by the
   `PathDisplay.folderName` its tab's name reads (so at home it reads as the home folder's name),
   or the ⌘P query when New Workspace is chosen with one (its row reads `New Workspace “<query>”`).
@@ -274,8 +273,7 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   way Rename Tab pins a tab's. It is never written to the workspaces file, so a configured
   workspace keeps its config title as its identity, and empty clears it. A renamed worktree
   shows its name where it would show its branch: its sidebar row, the collapsed lead and
-  ⌘P's Open row. A host's name is
-  always its Settings display name, so a host workspace is never renamed.
+  ⌘P's Open row.
   ⌘⌃T opens one at the end of the sidebar, in the home folder: a workspace is a place, and one opened on the focused pane's folder
   would collide with the open workspace already identified by it. A workspace is open when
   one with a config entry is open at its folder, so renaming it in Settings does not open a
@@ -290,17 +288,13 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
 - **The ⌘P picker is one list of groups, with no headings.** This window's `WorkspaceOrder`
   groups come first, then the groups the other windows report through
   `openWorkspacesElsewhere` (so an unconfigured workspace running elsewhere is listed too),
-  then the configured workspaces no window has open, in config order, then every `ssh-host` line
-  in config order, then a group for each connected machine whose layout this app can write:
+  then the configured workspaces no window has open, in config order, then a group for each connected machine whose layout this app can write:
   New Workspace on that machine, then the workspaces its own `~/.config/zen-term/workspaces`
   lists, read with `file.read {on}` and `~` taken as that machine's home, then Add Workspace….
   The open and elsewhere groups hold this Mac's workspaces only; a folder names a workspace on
-  one machine. A query ranks within each of those blocks, so a host
-  never sorts above a workspace, and selects the row it names in full, else its best match. A query matches a
-  row's names: its title, an unopened worktree's folder and branch or short head, a host's display name and alias. `WorkspacePickerList`
-  builds, ranks and names the rows with no view; `RepoPickerOverlay` only renders and acts on them. A host row goes through `activate(_ host:)`,
-  so it switches to a live session wherever it runs and otherwise shows Connect. Its status
-  word redraws in place from `sshHostStatusDidChange`, and its state reads where the session runs.
+  one machine. A query ranks within each of those blocks, and selects the row it names in full, else its best match. A query matches a
+  row's names: its title, and an unopened worktree's folder and branch or short head. `WorkspacePickerList`
+  builds, ranks and names the rows with no view; `RepoPickerOverlay` only renders and acts on them.
   A group is its lead, its open worktrees, and the lead's unopened worktrees, so a workspace
   is listed once. A ghost lead is a selectable row that opens its configured entry, unless that
   entry is already listed, when it stays a label. A row's
@@ -320,17 +314,13 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   parent is closed. A group is a folder on one machine. Its first member mints its `seat` and later members on that machine inherit it,
   so the group holds its place as members close and reopen. A workspace with no config
   entry is never in a group. `navigableWorkspaces` skips ghosts; the sidebar's numbers, ⌘⌃1…9,
-  ⌘⌃[ ] and a close's landing read it. An SSH host is reached only from ⌘P: its workspace carries
-  the host and stays out of the sidebar and the walk, and ⌘⌃[ ] from it lands on the first or last
-  workspace. A removed host's Connect screen lands on the next host in `ssh-host` order with a
-  workspace in this window, else the first workspace.
+  ⌘⌃[ ] and a close's landing read it.
 - **`activate(_:)` is the single path a switch goes through**: a row click, the workspace
   chords, ⌘P, ⌘⌃T, and revealing a background tab. An open workspace slides in on the y axis,
-  from below when it sits lower in the sidebar; a host and a new
-  workspace mount without motion, its tabs already
+  from below when it sits lower in the sidebar; a new
+  workspace mounts without motion, its tabs already
   started with their recipes, on the tab its launch focus names. A close's landing slides the
-  same way. ⌘P selects an SSH host through `activate(_ host:)`, which closes the open card,
-  float and confirm the same way.
+  same way.
 - **Every tab and workspace verb is a headless operation the chrome wraps.** `openTab`,
   `appendWorkspace` and `removeTab` create, start or end without moving the view, and the
   chords and the control socket call the same one. The chrome's wrapper closes the modal and
@@ -449,8 +439,7 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   nothing about workspaces.
   It reports each real change once, from the outermost call, and the window renders from
   that report, so no mutating path chooses its own render. A window float asks from the
-  active tab; over a Connect screen, which has none, its card files under
-  `untabbedCardSlot`, a `TabID` never minted.
+  active tab; with no active tab its card files under `untabbedCardSlot`, a `TabID` never minted.
 - **`seen` means on screen, not focused.** A pane is on screen while its tab is active in
   the active workspace, a drawer while that holds and it is open, a float or float pane
   while it is shown. Coming on screen, or the window becoming key over it,
@@ -489,11 +478,7 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   before its program starts has not been busy yet. A fall settles one poll later, so the
   command's own result lands first and tells a crash from a clean exit. A named agent
   that exits non-zero, other than by SIGINT or SIGTERM, asks; any other exit, and any
-  unnamed agent's, lands as a finished command. A host sends neither a result nor a busy
-  reading, so there an agent leaves when its title clears, which Claude and Codex both send on
-  exit. libghostty turns a cleared title into the pane's pwd, which on a host is the local folder
-  ssh started in, so that path is the signal. Only on a host: locally a cleared title would drop
-  the agent before the result that tells a crash from a clean exit.
+  unnamed agent's, lands as a finished command.
   The Agents rows join it with `agentWait(of:)` and sort blocked and done together (oldest
   first), then working, then idle, ties in sidebar order. Pi reports OSC 7501 itself, so it needs no
   screen-reading state rules. A row's title is its 7501 title,
@@ -637,7 +622,7 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   update button beside it keep their clicks. Its list is the sidebar's own rows, from the
   `SidebarRowItem`s the sidebar renders; the current row
   carries ⌘P's Current suffix. A choice goes through the sidebar's `onActivate`, and closing the
-  list hands focus back to the pane. With an SSH host selected the name is the host's. While the list is open
+  list hands focus back to the pane. While the list is open
   the pane reports unfocused, as it does while the sidebar holds focus. Docking or a reveal
   closes it.
 - **Fill Screen** is a maximize, not native fullscreen.
@@ -652,13 +637,8 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   the first pane header's line. The sidebar's toggle, docked or on the window, centers on the rows' chips.
 - **Tool floats are window-level** because a surface is one `NSView`. `ToolFloatController`
   reaches the active tab through closures. `ToolFloat.Scope.tab` floats are filed under
-  `tabID/id` and shut down with their tab; Scratch is the only one. A host shows no user
-  float button, and the Connect screen hides the whole dock and, while the sidebar is docked, the
-  tab bar's band, so its card reaches the window's bottom; the band snaps when the canvas swaps, so a
-  slide resizes the terminal once. It slides with docking, and stays while the sidebar is collapsed
-  because it holds the sidebar's toggle. There a float's card, shortcut
-  or palette row opens or closes it only while it is open, completed or waiting; any other
-  toggle toasts in a connected host.
+  `tabID/id` and shut down with their tab; Scratch is the only one. The dock slides with docking,
+  and stays while the sidebar is collapsed because it holds the sidebar's toggle.
 - **A float pane is a tab's pane shown in the float slot.** `PaneFloats` owns it the way the tab
   owns a drawer: token, `$ZEN_PANE`, record, exit report and close all go through the tab, and
   `PaneHandle.location` tells it from a split or a drawer. `ToolFloatController` only shows it
@@ -792,18 +772,7 @@ and passes; a chord resolves; whatever is left goes to `modeHandler`, then the P
   the winner to its defaults. A user float that takes a chord gets Accept only; one that
   loses it gets Revert only. Settings rows show the conflict but do not resolve it.
 - **The modal gate** in `WindowController.handle(_:)` runs confirm, modal card, tool
-  float, then dispatch. A window's `WindowSelection` is a workspace or an SSH host's Connect
-  screen (`HostConnectView`), one `PanelHostView` that takes ↵ and focus, and is themed like a
-  lone pane through the same live-apply paths, so it never shows the focus halo. Its left edge
-  leads into the sidebar (or shows the same hint a pane does when the sidebar is hidden); up,
-  down and right do nothing. It has no tab, so dispatch drops any chord that is not
-  `worksWithoutTab`, except ⌘T,
-  which connects, ⌘W, which lands where a close of the last workspace row would (or, with no
-  workspace left, confirms and closes the window as the last pane does), ⌘E (Find Selection),
-  which opens the host's edit form (with no float open) and returns to Connect when it saves or
-  cancels, or to Settings when it removes the host, and a float toggle, which opens or closes only a running
-  float that is open or needs you and is silent otherwise, and a card stays open for a chord it
-  would drop. App-global
+  float, then dispatch. App-global
   chords bypass it in `AppDelegate.route`; a palette pick
   of one returns there through `onAppGlobalCommand`. The sidebar toggle passes through an
   open card, which stays open. A chord that opens another surface (the palette, the workspace
@@ -811,7 +780,7 @@ and passes; a chord resolves; whatever is left goes to `modeHandler`, then the P
   does nothing over a form. A card is offered every other chord first
   (`ModalOverlay.handle`, how the workspace form takes the tab shortcuts) and swallows
   what it declines; a key it `owns` passes `passThroughGuard` to reach it as a key event
-  (⌘↩ in the report, worktree, tool float, workspace and remote host forms, and the workspace form's ⌘L). A float raises a notice for pane commands and passes
+  (⌘↩ in the report, worktree, tool float and workspace forms, and the workspace form's ⌘L). A float raises a notice for pane commands and passes
   reading chords to its own buffer (`modeTarget`).
 - **Picker chords go through `PickerChordGuard`** (⌥⏎, ⌘⇧⌫), because a bound chord is
   otherwise consumed app-wide and those keys belong to shells and TUIs. A focused sidebar
@@ -886,9 +855,7 @@ blocked agent and a draft, as a queued `pane.send` does. Into an agent, `Control
 enveloped text to `AgentPaste`, which splits it into pastes under Claude Code's fold budgets, and a run's first task
 takes the same path through `WindowController.deliverFirstTask`. `pane.send`, `pane.keys` and a held note
 all ask `ControlResponder.refusal` whether a blocked agent's prompt is the caller's to answer. A token resolves to its window, tab and surface by walking the windows
-(`ControlResponder.locate`), not through a second registry. An `ssh:<alias>` address resolves
-through each window's host workspaces, not `runningWorkspaces()`, which feeds the ⌘P picker's
-workspace rows and leaves hosts out. `action` hands its keymap action
+(`ControlResponder.locate`), not through a second registry. `action` hands its keymap action
 to `AppDelegate.route`, the path a reserved chord takes, so it meets the same app-global and
 modal gates a keystroke does; only the keystroke-level pass-through guards are skipped, since
 there is no key to pass through.
@@ -996,8 +963,8 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   fixed for its life.
 - **A theme change recolors by walking the view tree.** `WindowController` calls
   `reapplyThemeTree()` on its content view once, and every `ThemeReapplying` view under it
-  recolors without its parent listing it. No other change walks. Tab hosts and the connect
-  view that have left the window are extra roots. A child a parent removes and keeps
+  recolors without its parent listing it. No other change walks. Tab hosts that have left the
+  window are extra roots. A child a parent removes and keeps
   recolors where the parent re-attaches it.
 - **`AppConfig.reload()` order:** general config, then theme, then post
   `.configDidChange`. `AppConfig.loadAtLaunch()` does the first load; the statics are not
@@ -1030,7 +997,7 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
 - **A machine login asks ssh's questions in the app.** `MachineSetup` runs Add Machine, Log In or
   Update through the bundled CLI with `--askpass`, and `MachineLogins` gives each run a
   `MachineAskpass` whose token `zen`, as `SSH_ASKPASS`, carries back over the control socket.
-  `ssh.askpass` asks the machine logins first, then the host connections. An add refused with
+  `ssh.askpass` answers only a token one of those runs holds. An add refused with
   `hc_missing` or `incompatible` waits for a yes, then reruns with `--install` on the same token;
   the first login's ssh master is still up, so nothing asks twice. `MachineAction` offers Log In
   while a machine needs a login and Update while its server is incompatible.
@@ -1045,92 +1012,16 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   (`MachineAdd.storedTarget`). The server finishes an add whose request reached it, so a cancelled
   add's target stays watched, and the machine that lands with it and was not listed when the add
   began is removed. An install or update holds the card, and Cancel there only declines ssh's
-  question. The add's target is a `SuggestionField` listing the old `ssh-host` aliases,
-  then the ssh config's Hosts (`MachineTargets`, read off-main).
-- **An `ssh-host` line is edited only from its Connect screen.** `~/.ssh/config` is read by the
-  probe and never written. A line holds a Host alias or a typed user@host, each with an optional
-  name. A name is only a label, read through `GeneralConfig.displayName(of:)` with the alias as
-  fallback; ssh, control sockets and `SSHHostID` use the alias. `AddSSHHostOverlay` in edit mode
-  rewrites only that host's name on its line and holds Remove, which asks first while the host is
-  connecting or connected. The workspace picker's host rows show
-  no status word: a host's chip is muted until it connects, and draws `server-off` while offline
-  (`SSHHostStatus.chip`), and VoiceOver reads the word. Connectivity takes no color anywhere.
-- **`SSHHostProbe` keeps each host's reachability in `SSHHostStatusCenter`, and never logs in.**
-  Off-main, at most four at a time, it resolves the host with `ssh -G`, once until the network or the date
-  on `~/.ssh/config` or a file it includes changes, because `Match exec` can prompt (a host that stays
-  listed keeps its resolution across list edits), and reads the greeting on a TCP
-  connection to its port, with separate connect and greeting timeouts: an `SSH-` line, after
-  any preamble lines RFC 4253 allows, is Online, anything else Offline. A
-  `ProxyJump` or `ProxyCommand` host reads Online once `ssh -G` names its proxy, with no TCP check. It runs every minute while the app
-  is active, and on activation, wake and network change (`NWPathMonitor`); an answer from before
-  a network change is dropped and asked again. A connected host is re-resolved the same way, without a
-  probe. A host reads Offline until the probe reaches it,
-  and a connected host takes its status from the connection, not the probe. A first login behind
-  Connect reads Connecting in every window until it ends, or once connected, until Connect says so.
-- **The Connect screen reads its host from `SSHHostStatusCenter`**: the status, and the
-  destination the probe resolved from the same `ssh -G`. It runs no ssh of its own; what it shows
-  of a login comes from that login's connection. Its emblem
-  (`MachineSignature`) is drawn from the ssh alias as its key, never the display name, so renaming a host keeps it.
-  While a first login runs, the emblem rains (`MachineEmblemMotion`, sampled into keyframe tracks a
-  segment at a time, so it never repeats); the answer lands no sooner than `Motion.MachineConnect.minimumRain`
-  after Connect, settles into a check or ×, and the words follow once the glyph has formed. Under
-  Reduce Motion the signature holds still and cross-fades to the answer. A login closed without
-  failing (Cancel, Disconnect, a removed host) puts the signature back.
-- **A connected host is a workspace whose tabs run ssh over one `SSHConnection`.** Every pane
-  and drawer, and Scratch, starts through the tab's injected `SurfaceStart` (a user float
-  never does, since a host's start keeps only the launch's environment and backing scale), which for a host runs
-  `/usr/bin/ssh` with `ControlMaster=auto`, a `ControlPath` under `Application Support/ZenTerm/ssh`
-  (the temp folder when that path passes 86 bytes, since ssh binds a longer temporary name
-  first), `ControlPersist=60` and `ConnectTimeout=30` (which overrides a host's own), as `xterm-256color` with busy tracking off (a remote shell
-  sends no prompt marks). With `-t` it runs `exec env COLORTERM=… TERM_PROGRAM=…
-  TERM_PROGRAM_VERSION=… "$SHELL" -l` on the host, the values from `TerminalIdentity`: Claude
-  reports progress only to a ghostty it recognises, and ssh forwards none of them without the
-  server's `AcceptEnv`. It goes through `env` because csh has no prefix assignment. A host whose ssh config sets its own
-  `RemoteCommand`, or whose config can't be read, launches plain, since ssh refuses both; the
-  connection reads that once with `ssh -G`, off-main, before its first login.
-  Only the first surface, the login, starts until the socket appears;
-  the rest wait, so a host asks for its password once. `ControlSocketWatch` watches the
-  folder rather than polling, `ssh -O check` names the master, and its exit source reports
-  the host disconnected. The check runs before the login launches and again when the socket
-  appears; a socket that refuses the connection is stale and is removed, and anything else is
-  left alone. A login that ends before the socket drops the waiting surfaces and
-  closes the workspace back to Connect, which shows it failed with a plain headline over ssh's
-  reason (`MachineLoginFailure`): the last line the login's terminal showed (the line before
-  ProxyJump's closing one), read when its surface exits, since the surface is freed before the
-  connection hears the login ended. A bare `Connection closed by … port N` says nothing, so
-  Connect reads "Couldn't connect" with no reason beneath. A
-  failure while that host's Connect isn't the screen showing also toasts, since nothing else says it.
-- **A host's first login runs behind its Connect screen, which answers ssh's questions.** The
-  workspace is installed but never selected while `SSHConnection.isLoggingInBehindConnect`, so the
-  login surface starts detached; every path into it (`activate`, `reveal`, `land`, a removed
-  host's landing, the control socket) shows Connect instead, and the first connect mounts it only
-  when Connect for that host is still showing, with `MountTransition.fade` once the answer has settled
-  (`Motion.handOff`: Connect fades and shrinks as the terminal fades in above it). That login's ssh runs `zen` as `SSH_ASKPASS` with
-  `SSH_ASKPASS_REQUIRE=force` and a per-login token, and `ssh.askpass` hands each question to the
-  connection's `MachineAskpass`, which Connect asks in plain words in its one message line (`MachineLoginPrompt`). A new
-  host key gets Trust or Cancel and any other yes/no gets ssh's own words with Continue or Cancel,
-  never free text, since ssh re-asks forever on any other answer. Cancel (⎋) removes the workspace,
-  because a failed askpass only makes ssh ask again; ↵ answers a secret, never says yes (Trust and
-  Continue take a click or Tab), and never cancels. Connect polls the last few lines of the login's terminal while it waits,
-  since a detached surface reports no scroll, and shows the latest one the screen doesn't already
-  say as its detail line (`MachineLoginOutput`). A login
-  after a drop, or with no `zen` beside the app, prompts in its own pane as before. Closing a host's last pane, tab or workspace returns
-  to Connect and never counts as closing the window, even when the host is all the window holds.
-  ⌘⌃W on a host is Disconnect, in the palette too: it never asks, even while connecting, and ↵
-  on Connect reconnects. A host leaving the `ssh-host` lines, from Settings or a hand edit, disconnects in every
-  window and lands the way a removed host's Connect screen does. Settings always confirms in a
-  `ConfirmCard` over the form, naming what ends when the host is open in any window.
-- **A host's workspace ends its master when it shuts down, after its surfaces.** Ending it first
-  makes every live pane exit 255 into the exit flows. `SSHConnection.endMaster` sends `SIGTERM` to
-  the pid the exit source watched (a clean disconnect, and ssh removes its socket), or resolves the
-  socket with `ssh -O check` when none is known yet. It never relies on `ControlPersist`, and it
-  signals only a `/usr/bin/ssh` whose command line names that control path, so a recycled pid is
-  left alone.
-- **Launch sweeps the masters a force quit or crash left behind.** `SSHSocketSweep`, off-main,
-  reads both socket folders and checks only sockets named for a pid that is no longer a running
-  ZenTerm, never this instance's or another running one's (dev and release share the folders). It removes
-  one that refuses and ends a master that answers. Every `ssh -O check` runs with `-F /dev/null`,
-  so it never runs the user's `Match exec`, and the sweep can check a socket whose host it cannot name.
+  question. The add's target is a `SuggestionField` listing the config's leftover `ssh-host`
+  aliases (`FormerRemoteHosts`), then the ssh config's Hosts (`MachineTargets`, read off-main),
+  leaving out targets already added.
+- **A retired setting gets one toast, at the first launch whose config still holds it.**
+  `RetiredSettingNotice` reads the config off-main and shows its toast in the key window once the
+  launch windows are open, then records it in `UserDefaults`. It covers `session-persistence = false`
+  and any `ssh-host` line. The `ssh-host` toast is sticky and, while a server runs, offers Add
+  Machine (`WindowController.offerAddMachine`), which opens the Add Machine card. It installs
+  nothing on its own. The config keeps those lines: an unknown key loads with no diagnostic, and
+  `ConfigWriter` keeps it.
 - **Writers go through `ConfigFileIO`:** never treat an unreadable file as empty, and
   write through symlinks. `ConfigWriter` preserves comments and unknown keys.
 
@@ -1431,7 +1322,7 @@ terminals, never the protocol.
   pane. A machine whose server reports no shell runs `$SHELL -l -i`, else `/bin/sh`, and a new
   workspace there with no reported home starts in the folder a `pwd` with no folder prints
   there, else `/`.
-- **Local panes start through it, SSH host panes and tool floats never do.**
+- **Local panes start through it, tool floats never do.**
   `WindowController.surfaceStart` hands shells, workspace programs, drawers, pane floats and
   Scratch to `TerminalServer.start` with `ServerLabel`s: `zen.workspace` and `zen.tab` hold the
   workspace's and tab's document keys, and `zen.pane` the pane's `$ZEN_PANE` token. Scratch's
@@ -1534,7 +1425,7 @@ terminals, never the protocol.
   that machine's workspaces in order, each with its tabs by key, pane tree, drawers and pane floats,
   and each pane's folder, terminal address, and the name, parent and outlive-parent
   flag `zen` gave it. A pane's token is never stored: its terminal's `zen.pane` label holds it.
-  It holds no SSH host workspace, and no view state: which window shows what,
+  It holds no view state: which window shows what,
   focus, the sidebar and drawer open state stay on this Mac. `LayoutRecorder` captures it on
   main, skips a layout equal to the last one written, and writes it off main one write at a
   time, a second after changes settle or five seconds into changes that never do. A terminal

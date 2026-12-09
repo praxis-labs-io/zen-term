@@ -232,7 +232,7 @@ the arriving canvas landed under the opaque outgoing one and the animation ran i
 pair explicitly.
 
 **Under Reduce Motion a `Motion` completion runs synchronously**, except where a fade stands in for
-movement (`slideFade`, `handOff`). A caller whose remaining work sits
+movement (`slideFade`). A caller whose remaining work sits
 after the call sees completion work run first.
 A call that may or may not animate should report which, and let the caller sequence it.
 
@@ -347,8 +347,7 @@ order.
 **No test waits on real time: never `Task.sleep`, and never a fixed delay.** A product delay goes
 through an injected `MainClock`, and the test hands it a `ManualClock`, which moves only on
 `clock.advance(by:)`. `WindowTestCase` hands every window one, so the title poll, the idle hold, the
-sidebar's edge hold and toast countdowns wait for the test. `HostConnectView` keeps its own `after:` seam,
-and motion lands with `landings.land()`. What no clock drives, such as a server or a process, is awaited on
+sidebar's edge hold and toast countdowns wait for the test. Motion lands with `landings.land()`. What no clock drives, such as a server or a process, is awaited on
 its event with `waitUntil` from `ZenTermTestSupport`. A check that nothing more happens runs after
 `drainMainQueue()`, which lands what is already queued on main.
 
