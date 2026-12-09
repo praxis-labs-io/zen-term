@@ -43,8 +43,9 @@ Instruments; everything else is the terminal.
 ## The gate
 
 `bin/check` is the whole thing, and it runs the same steps CI does. CI runs its tests
-through `bin/ci-test`, which also samples a test still running past the time limit, and
-samples and stops a test that prints nothing for 3 minutes. CI splits the test classes across three runners, so a test can run after a
+through `bin/ci-test`, which also samples a test still running past the time limit,
+samples and stops a test that prints nothing for 3 minutes, and names the test a crashed
+test process was running, with its crash report in the test-log artifact. CI splits the test classes across three runners, so a test can run after a
 different class than it does locally. CI also turns off XCTest's in-process symbolication, so a test
 that fails there by throwing reports `<unknown>:0`; run it locally for its line. Both fail on any compiler warning from `Sources` or `Tests`, including one an
 incremental build does not print again. Both also fail a test that runs past the time limit.
@@ -62,7 +63,7 @@ incremental build does not print again. Both also fail a test that runs past the
 | `bin/test-check-warnings` | tests `bin/check-warnings`. `bin/check` and CI run it |
 | `bin/check-test-times <log>` | fails a test that ran past the time limit, from the log of a `swift test --no-parallel` run. `bin/slow-tests.txt` holds the tests older than the limit, and takes no new ones |
 | `bin/test-check-test-times` | tests `bin/check-test-times`. `bin/check` and CI run it |
-| `bin/test-ci-test` | tests that `bin/ci-test` samples a test running past the time limit. `bin/check` and CI run it |
+| `bin/test-ci-test` | tests that `bin/ci-test` samples a test running past the time limit, and names a crashed test with its crash report. `bin/check` and CI run it |
 | `bin/run` | build and launch |
 | `swift test` | tests alone. `bin/check` and CI also set `SWIFT_TESTING_XCTEST_INTEROP_MODE=complete`, which fails a Swift Testing test on an XCTest assertion |
 | `bin/package-app` | a "ZenTerm Dev.app" in `~/Applications`, signed with your Apple Development identity or ad hoc |

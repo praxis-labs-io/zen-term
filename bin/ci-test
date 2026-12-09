@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CI's test run, or with CI_TEST_SHARD=K/N its Kth of N shards: fails on a compiler warning or a test over the time limit, prints each test's line as it ends, samples a test still running past the time limit, and samples then stops a test process that goes silent.
+# CI's test run, or with CI_TEST_SHARD=K/N its Kth of N shards: fails on a compiler warning or a test over the time limit, prints each test's line as it ends, samples a test still running past the time limit, samples then stops a test process that goes silent, and names the case a test process was running when it died by a signal, keeping its crash report.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -7,9 +7,12 @@ source bin/lib/unfinished-cases.sh
 stall="${CI_TEST_STALL_SECONDS:-180}"
 out="${CI_TEST_LOG_DIR:-$ROOT/.build/test-log}"
 mkdir -p "$out"
-rm -f "$out"/swift-test.log "$out"/*.sample.txt "$out"/over-limit-samples.tsv
+rm -f "$out"/swift-test.log "$out"/*.sample.txt "$out"/over-limit-samples.tsv "$out"/*.ips
 log="$out/swift-test.log"
 over_limit="$out/over-limit-samples.tsv"
+crash_reports=("${CI_TEST_CRASH_REPORTS:-$HOME/Library/Logs/DiagnosticReports}")
+run_start=$(mktemp)
+trap 'rm -f "$run_start"' EXIT
 
 descendants() {
   local child
@@ -32,7 +35,7 @@ sample_while_running() {
   file="$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '_').$start.$pid.sample.txt"
   offset=$(stat -f %z "$log")
   sample "$pid" 3 -file "$out/$file" >/dev/null 2>&1 || return
-  if logged_result_between "$log" "$name" "$start" "$offset"; then
+  if finished_between "$log" "$name" "$start" "$offset"; then
     rm -f "$out/$file"
     return
   fi
@@ -56,6 +59,28 @@ report_over_limit() {
   while IFS=$'\t' read -r name file; do
     echo "::error::$name was sampled while running past the time limit. Its sample is $file in the test-log artifact."
   done <"$over_limit"
+}
+
+# ReportCrash writes a report seconds after the process dies, so this waits for one per crash, up to a minute. Other runs on the machine have other parents.
+collect_crash_reports() {
+  local crashes=$1 found report
+  for _ in {1..60}; do
+    found=$(find "${crash_reports[@]}" -maxdepth 1 \( -name 'xctest*.ips' -o -name 'swiftpm-testing-helper*.ips' -o -name 'swiftpm-xctest-helper*.ips' \) \
+      -newer "$run_start" -exec grep -lF "\"parentPid\" : $tests," {} + 2>/dev/null)
+    (($(grep -c . <<<"$found") >= crashes)) && break
+    sleep 1
+  done
+  [[ -n "$found" ]] || {
+    echo "::error::No crash report appeared in ${crash_reports[*]}."
+    return
+  }
+  while read -r report; do
+    if cp "$report" "$out/"; then
+      echo "::error::The crash report $(basename "$report") is in the test-log artifact."
+    else
+      echo "::error::The crash report $report could not be copied into the test-log artifact."
+    fi
+  done <<<"$found"
 }
 
 within() {
@@ -132,6 +157,12 @@ status=$?
 wait "$sampler"
 sleep 1
 kill "$printer" 2>/dev/null
+crashes=$(report_crashed_cases "$log")
+if [[ -n "$crashes" ]]; then
+  echo "$crashes"
+  reported=$(grep -vc "signal 9 (SIGKILL)" <<<"$crashes")
+  ((reported)) && collect_crash_reports "$reported"
+fi
 if ((stalled)); then
   report_over_limit
   exit 1
