@@ -115,4 +115,10 @@ struct MachineSetupDisplayTests {
         #expect(MachineSetupOverlay.targetProblem("me@box", taken: taken) == "Already added.")
         #expect(MachineSetupOverlay.targetProblem("me@air", taken: taken) == nil)
     }
+
+    @Test func aTargetWithAPort_isAlreadyAdded_inTheFormTheServerStores() {
+        let taken: Set<String> = ["ssh://me@box:2222"]
+        #expect(MachineSetupOverlay.targetProblem("me@box:2222", taken: taken) == "Already added.")
+        #expect(MachineSetupOverlay.targetProblem("me@box:2200", taken: taken) == nil)
+    }
 }

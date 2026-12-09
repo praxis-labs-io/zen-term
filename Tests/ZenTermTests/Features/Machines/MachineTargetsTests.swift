@@ -13,6 +13,13 @@ struct MachineTargetsTests {
         #expect(suggested == ["devbox", "me@air", "work"])
     }
 
+    @Test func anAddedTargetWithAPort_isNotSuggestedAgain() {
+        let suggested = MachineTargets.suggestions(
+            remoteHosts: ["me@box:2222"], configHosts: ["work"], added: ["ssh://me@box:2222"])
+
+        #expect(suggested == ["work"])
+    }
+
     @Test func loading_readsTheHostsOfTheConfigItIsGiven() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("zt-targets-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

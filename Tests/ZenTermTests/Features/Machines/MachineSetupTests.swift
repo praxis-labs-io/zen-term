@@ -243,4 +243,45 @@ struct MachineSetupTests {
         cli.finish(.success(Self.box))
         await waitUntil("the update to end") { update.state == .done(.updated) }
     }
+
+    @Test func anAddOfATargetAnotherWindowIsAdding_failsWithoutRunning() {
+        cli.targetTaken = true
+        let setup = setup(.add(target: "me@box", name: nil))
+
+        setup.start()
+
+        #expect(setup.state == .failed("another window is adding it."))
+        #expect(cli.calls.isEmpty)
+    }
+
+    @Test func anAddThatEnds_letsTheTargetGo_butAnInstallOfferKeepsIt() async {
+        let setup = setup(.add(target: "me@box", name: nil))
+        setup.start()
+        await waitUntil("add to run") { cli.isWaiting }
+
+        cli.finish(.failure(MachineRefused(kind: "hc_missing", message: "me@box has no hc")))
+        await waitUntil("the install offer") {
+            if case .offeringInstall = setup.state { return true }
+            return false
+        }
+        #expect(cli.released.isEmpty, "installing is the same add")
+
+        setup.install()
+        await waitUntil("the install to run") { cli.isWaiting }
+        cli.finish(.failure(MachineRefused(kind: "unreachable", message: "me@box went away")))
+        await waitUntil("the failure") { cli.released == ["me@box"] }
+    }
+
+    @Test func cancellingAnInstallOffer_letsTheTargetGo_withoutCleanup() async {
+        let setup = setup(.add(target: "me@box", name: nil))
+        setup.start()
+        await waitUntil("add to run") { cli.isWaiting }
+        cli.finish(.failure(MachineRefused(kind: "hc_missing", message: "me@box has no hc")))
+        await waitUntil("the install offer") { !cli.isWaiting && setup.state != .running(.logIn) }
+
+        setup.cancel()
+
+        #expect(cli.released == ["me@box"])
+        #expect(cli.abandoned.isEmpty)
+    }
 }

@@ -31,7 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controlSocket: ControlServer?
     private var quitConfirmPending = false
     private var machineRedial: MachineRedial?
-    private var abandonedAdds: AbandonedAdds?
+    private var inFlightAdds: InFlightAdds?
     var terminalServer: TerminalServer? {
         didSet {
             terminalServer?.onAddressesChanged = { [weak self] in
@@ -55,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             terminalServer?.onDocumentsMissed = { [weak self] in self?.layoutSync?.documentsMissed() }
             MachineCommand.useRemoteTransport(terminalServer.map(MachineCommand.remoteTransport(through:)))
             machineRedial = terminalServer.map(MachineRedial.init(server:))
-            abandonedAdds = terminalServer.map(AbandonedAdds.init(server:))
+            inFlightAdds = terminalServer.map(InFlightAdds.init(server:))
         }
     }
     private var flavorInstances: FlavorInstances?
@@ -594,7 +594,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 redial.reconnect(name, ended: ended)
             },
             bundledBuild: { [weak server] in await server?.bundledBuild() },
-            setup: { [weak server, weak abandonedAdds, machineLogins] job in
+            setup: { [weak server, weak inFlightAdds, machineLogins] job in
                 MachineSetup(
                     job: job,
                     runner: MachineSetup.Runner(
@@ -606,8 +606,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                             guard let server else { throw MachineSetup.ServerGone() }
                             try await server.change(change, machine: name, deadline: deadline)
                         },
-                        startAdding: { abandonedAdds?.startAdding($0) ?? [] },
-                        abandon: { abandonedAdds?.abandon($0, existing: $1) }),
+                        claim: { target in inFlightAdds.map { $0.claim(target) } ?? .untracked }),
                     logins: machineLogins)
             })
     }

@@ -118,6 +118,53 @@ struct MachineSetupOverlayTests {
         cli.finish(.failure(CancellationError()))
     }
 
+    @Test func aClickBesideTheCardDuringAConnect_stopsItAsCancelDoes() async throws {
+        var cancelled = false
+        let card = card(onCancel: { cancelled = true })
+        type("me@box", into: card.targetFieldForTesting.box)
+        card.primaryButtonForTesting.onTap()
+        await waitUntil("add to run") { cli.isWaiting }
+
+        card.dismiss()
+
+        #expect(cancelled)
+        #expect(cli.deadlines.first?.isCancelled == true)
+        #expect(cli.abandoned.map(\.target) == ["me@box"])
+        cli.finish(.failure(CancellationError()))
+    }
+
+    @Test func aCardTakenDownByTheWindowDuringAConnect_stopsIt() async throws {
+        let card = card()
+        type("me@box", into: card.targetFieldForTesting.box)
+        card.primaryButtonForTesting.onTap()
+        await waitUntil("add to run") { cli.isWaiting }
+
+        card.viewDidMoveToWindow()
+
+        #expect(cli.deadlines.first?.isCancelled == true)
+        #expect(cli.abandoned.map(\.target) == ["me@box"])
+        cli.finish(.failure(CancellationError()))
+    }
+
+    @Test func aClickBesideTheCardDuringAnInstall_keepsIt() async throws {
+        var cancelled = false
+        let card = card(onCancel: { cancelled = true })
+        type("me@box", into: card.targetFieldForTesting.box)
+        card.primaryButtonForTesting.onTap()
+        await waitUntil("add to run") { cli.isWaiting }
+        cli.finish(.failure(MachineRefused(kind: "hc_missing", message: "me@box has no hc")))
+        await waitUntil("the install offer") { card.confirm.card != nil }
+        try #require(button("Install", in: card)).onTap()
+        await waitUntil("the install to run") { cli.isWaiting }
+
+        card.dismiss()
+        card.viewDidMoveToWindow()
+
+        #expect(!cancelled)
+        #expect(cli.deadlines.last?.isCancelled == false)
+        cli.finish(.failure(CancellationError()))
+    }
+
     @Test func escDuringAConnect_stopsItToo() async throws {
         var cancelled = false
         let card = card(onCancel: { cancelled = true })

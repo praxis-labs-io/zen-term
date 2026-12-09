@@ -32,9 +32,8 @@ final class MachineSetup {
     struct Runner {
         var add: (MachineAdd, LoginAskpass?, MachineDeadline) async throws -> AddedMachine
         var change: (MachineChange, _ machine: String, MachineDeadline) async throws -> Void
-        // The ids of the machines already added, taken as an add of the target starts.
-        var startAdding: (_ target: String) -> Set<String>
-        var abandon: (_ target: String, _ existing: Set<String>) -> Void
+        // Nil while another add of the target runs.
+        var claim: (_ target: String) -> InFlightAdds.Claim?
     }
 
     struct ServerGone: LocalizedError {
@@ -53,7 +52,7 @@ final class MachineSetup {
     private var askpass: MachineAskpass?
     private var running: Task<Void, Never>?
     private var deadline: MachineDeadline?
-    private var existing: Set<String>?
+    private var claim: InFlightAdds.Claim?
     private var step = Step.logIn
 
     init(
@@ -67,6 +66,11 @@ final class MachineSetup {
     }
 
     isolated deinit {
+        if canStop {
+            deadline?.cancel()
+            claim?.abandon()
+        }
+        claim?.release()
         running?.cancel()
         askpass.map(logins.end)
     }
@@ -91,7 +95,12 @@ final class MachineSetup {
         guard state == .idle || isFailed else { return }
         switch job {
         case .add(let target, let name):
-            existing = runner.startAdding(target)
+            claim?.release()
+            guard let claim = runner.claim(target) else {
+                state = .failed("another window is adding it.")
+                return
+            }
+            self.claim = claim
             let add = MachineAdd(target: target, name: name)
             run(.logIn, within: MachineAdd.timeout) { [runner] askpass, deadline in
                 .added(try await runner.add(add, askpass, deadline))
@@ -133,8 +142,10 @@ final class MachineSetup {
         if running != nil {
             guard canStop else { return }
             deadline?.cancel()
-            if case .add(let target, _) = job, let existing { runner.abandon(target, existing) }
+            claim?.abandon()
         }
+        claim?.release()
+        claim = nil
         running?.cancel()
         running = nil
         endAsking()
@@ -168,7 +179,12 @@ final class MachineSetup {
             }
             guard let self, !Task.isCancelled else { return }
             self.running = nil
-            if case .offeringInstall = ended {} else { self.endAsking() }
+            if case .offeringInstall = ended {
+            } else {
+                self.endAsking()
+                self.claim?.release()
+                self.claim = nil
+            }
             self.state = ended
         }
     }

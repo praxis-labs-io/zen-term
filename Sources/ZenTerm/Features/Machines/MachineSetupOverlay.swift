@@ -84,6 +84,18 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
         stopOrDecline()
     }
 
+    // A click beside the card ends a login or connect as Cancel does, and never answers ssh's question.
+    override func dismiss() {
+        guard setup?.isRunning == true else { return super.dismiss() }
+        if setup?.canStop == true { stopOrDecline() }
+    }
+
+    // The window can take the card down another way, such as another card taking its place.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil, setup?.canStop == true { setup?.cancel() }
+    }
+
     func focusInitialResponder() {
         if let card = confirm.card { return card.focusInitialResponder() }
         window?.makeFirstResponder(isAdding ? targetField.field : cancelButton)
@@ -98,7 +110,7 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
         if target.isEmpty { return "Enter a target." }
         if target.contains(where: \.isWhitespace) { return "Can't contain spaces." }
         if target.hasPrefix("-") { return "Can't start with -." }
-        return taken.contains(target) ? "Already added." : nil
+        return taken.contains(MachineAdd.storedTarget(target)) ? "Already added." : nil
     }
 
     private static func job(for purpose: Purpose, target: String, name: String = "") -> MachineSetup.Job {
