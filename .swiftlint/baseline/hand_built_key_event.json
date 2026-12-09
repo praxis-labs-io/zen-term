@@ -29,8 +29,6 @@
 {"file":"Tests/ZenTermTests/Core/Keyboard/KeyInterceptorRouteTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/ZenTermTests/Core/Keyboard/ModalChordTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/ZenTermTests/Core/Keyboard/ModalChordTests.swift","text":"            NSEvent.keyEvent(","character":13},
-{"file":"Tests/ZenTermTests/Features/Palette/PaletteInteractionTests.swift","text":"            NSEvent.keyEvent(","character":13},
-{"file":"Tests/ZenTermTests/Features/Palette/PaletteInteractionTests.swift","text":"        let esc = NSEvent.keyEvent(","character":19},
 {"file":"Tests/ZenTermTests/Features/Palette/RepoPickerPresentationTests.swift","text":"        let esc = NSEvent.keyEvent(","character":19},
 {"file":"Tests/ZenTermTests/Features/Palette/RepoPickerPresentationTests.swift","text":"        let esc = NSEvent.keyEvent(","character":19},
 {"file":"Tests/ZenTermTests/Features/SSH/AddSSHHostOverlayTests.swift","text":"        NSEvent.keyEvent(","character":9},
