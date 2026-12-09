@@ -185,10 +185,26 @@ final class GitRepoStatusCacheTests: XCTestCase {
         XCTAssertEqual(GitRepoStatus.known(dir, on: .thisMac), false)
 
         runner.repo(at: dir, branch: "main")
+        try FileManager.default.createDirectory(
+            at: dir.appendingPathComponent(".git", isDirectory: true), withIntermediateDirectories: false)
         refresh([dir])
 
         XCTAssertEqual(GitRepoStatus.known(dir, on: .thisMac), true, "git init waited out the interval")
         XCTAssertEqual(GitRepoStatus.branch(dir, on: .thisMac), "main")
+    }
+
+    func test_refresh_runsNoGit_forAnUnchangedFolderOnThisMacOutsideARepo() throws {
+        let clock = useManualClock()
+        let dir = try makeDir("plain", git: false)
+        refresh([dir])
+        let probes = runner.ran.count
+
+        refresh([dir])
+        XCTAssertEqual(runner.ran.count, probes, "a folder with no new .git ran git again before the interval")
+
+        clock.advance(by: WindowController.remoteBranchProbeInterval)
+        refresh([dir])
+        XCTAssertGreaterThan(runner.ran.count, probes)
     }
 
     func test_refresh_waitsOutTheInterval_afterAFailedProbeOnThisMac() throws {
