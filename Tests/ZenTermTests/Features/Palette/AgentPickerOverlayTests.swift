@@ -1,0 +1,125 @@
+import AppKit
+import Testing
+import ZenTermTestSupport
+
+@testable import ZenTerm
+
+@MainActor
+@Suite(.leakChecked)
+struct AgentPickerOverlayTests {
+    private let home = SidebarAgentItem.Place(name: "zen-term", order: 0)
+    private let notes = SidebarAgentItem.Place(name: "notes", order: 1)
+
+    private func item(
+        _ raw: Int, _ summary: String, role: SidebarAgentItem.Role = .agent, level: Int = 0,
+        state: AttentionTone = .working, place: SidebarAgentItem.Place
+    ) -> SidebarAgentItem {
+        SidebarAgentItem(
+            id: SurfaceID(raw: raw), state: state, summary: summary, detail: "", message: nil, role: role,
+            level: level, place: place)
+    }
+
+    private var family: [SidebarAgentItem] {
+        [
+            item(1, "Fix the login bug", place: home),
+            item(2, "Review the token store", role: .helper, level: 1, state: .blocked, place: home),
+            item(3, "process", role: .process, level: 1, place: home),
+            item(4, "claude", place: notes),
+        ]
+    }
+
+    private func descendants(of view: NSView) -> [NSView] {
+        view.subviews.flatMap { [$0] + descendants(of: $0) }
+    }
+
+    private func type(_ query: String, into picker: AgentPickerOverlay) throws {
+        let field = try #require(
+            descendants(of: picker).compactMap { $0 as? NSTextField }.first { $0.delegate === picker })
+        field.stringValue = query
+        picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
+    }
+
+    private func emptyState(in picker: AgentPickerOverlay) -> String? {
+        descendants(of: picker).compactMap { $0 as? EmptyStateLabel }.first { !$0.isHidden }?.stringValue
+    }
+
+    @Test func search_narrowsTheRows_andAMatchingHelperKeepsItsParent() throws {
+        let picker = AgentPickerOverlay(items: family, onFocus: { _ in }, onDismiss: {})
+
+        try type("token store", into: picker)
+        #expect(picker.rowsForTesting == ["# zen-term", "Fix the login bug", "  Review the token store"])
+
+        try type("notes", into: picker)
+        #expect(picker.rowsForTesting == ["# notes", "claude"], "a workspace name matches its agents")
+
+        try type("zzzz", into: picker)
+        #expect(picker.rowsForTesting == [])
+    }
+
+    @Test func aHelpersChildListsUnderThatHelper_andAMatchKeepsEveryRowAboveIt() throws {
+        var items = family
+        items.insert(item(5, "unit-tests", role: .process, level: 2, place: home), at: 2)
+        let picker = AgentPickerOverlay(items: items, onFocus: { _ in }, onDismiss: {})
+        let rows = picker.rowViews.compactMap { $0 as? AgentPickerOverlay.AgentRowView }
+        #expect(rows.prefix(3).map(\.surface) == [SurfaceID(raw: 1), SurfaceID(raw: 2), SurfaceID(raw: 5)])
+        #expect(rows.prefix(3).map(\.nestingLevelForTesting) == [0, 1, 2])
+
+        try type("unit-tests", into: picker)
+
+        #expect(
+            picker.rowsForTesting == ["# zen-term", "Fix the login bug", "  Review the token store", "    unit-tests"])
+    }
+
+    @Test func aWindowWithNoAgents_saysNoneAreRunning_andAQueryWithNoMatchSaysSo() throws {
+        let picker = AgentPickerOverlay(items: [], onFocus: { _ in }, onDismiss: {})
+        #expect(emptyState(in: picker) == AgentPickerOverlay.noAgentsText)
+
+        try type("zzzz", into: picker)
+        #expect(emptyState(in: picker) == "No matching agents")
+
+        try type("", into: picker)
+        #expect(emptyState(in: picker) == AgentPickerOverlay.noAgentsText)
+    }
+
+    @Test func theBar_offersFocus_only() {
+        let picker = AgentPickerOverlay(items: family, onFocus: { _ in }, onDismiss: {})
+
+        #expect(picker.barHintsForTesting.map(\.label) == [AgentPickerOverlay.returnAction])
+    }
+
+    @Test func aQuery_selectsTheFirstRowThatMatchesIt_notAnAncestorKeptAboveIt() throws {
+        let place = SidebarAgentItem.Place(name: "Zen Term", order: 0)
+        let family: [(String, SidebarAgentItem.Role, Int)] = [
+            ("Session persistence project ticket sequencing", .agent, 0),
+            ("ZEN-1081 server restart after binary replace", .helper, 1),
+            ("gate", .process, 2),
+            ("gate rerun", .process, 2),
+        ]
+        let items = family.enumerated().map { index, row in
+            item(index + 1, row.0, role: row.1, level: row.2, place: place)
+        }
+        let picker = AgentPickerOverlay(items: items, onFocus: { _ in }, onDismiss: {})
+        #expect(picker.rowsForTesting[picker.selected] == family[0].0, "no query starts on the first agent")
+
+        try type("gate", into: picker)
+
+        #expect(
+            picker.rowsForTesting == ["# Zen Term", family[0].0, "  " + family[1].0, "    gate", "    gate rerun"],
+            "precondition: the ancestors stay")
+        #expect(picker.rowsForTesting[picker.selected] == "    gate")
+    }
+
+    @Test func anAgentsName_showsWithItsTitle_notInTheTrailingColumn() {
+        var item = SidebarAgentItem(
+            id: SurfaceID(raw: 1), state: .working, summary: "Fix the login bug", detail: "zen-term", message: nil)
+        item.agentLabel = "Codex"
+        let row = AgentPickerOverlay.AgentRowView(item)
+        row.frame = NSRect(x: 0, y: 0, width: PaletteOverlay.width, height: ChromeMetrics.Height.lg)
+        row.layoutSubtreeIfNeeded()
+
+        let fields = descendants(of: row).compactMap { $0 as? NSTextField }
+        #expect(fields.contains { $0.stringValue == "Fix the login bug" })
+        #expect(fields.contains { $0.stringValue == "Codex" }, "the agent's name is not shown")
+        #expect(row.detail == "", "the trailing column holds no qualifier")
+    }
+}

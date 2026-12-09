@@ -1,9 +1,12 @@
 import AppKit
-import XCTest
+import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
-final class PaletteShellTests: WindowTestCase {
+@MainActor
+@Suite(.leakChecked)
+struct PaletteShellTests {
     private final class StubPalette: PaletteOverlay {
         struct Entry {
             let title: String
@@ -43,24 +46,18 @@ final class PaletteShellTests: WindowTestCase {
         view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 
-    private func mount(_ overlay: PaletteOverlay) -> NSWindow {
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 700, height: 560), styleMask: [.borderless],
-            backing: .buffered, defer: false)
+    private func mount(_ overlay: PaletteOverlay) {
         overlay.translatesAutoresizingMaskIntoConstraints = true
-        window.contentView?.addSubview(overlay)
-        overlay.frame = window.contentView?.bounds ?? .zero
+        overlay.frame = NSRect(x: 0, y: 0, width: 700, height: 560)
         overlay.layoutSubtreeIfNeeded()
-        return window
     }
 
     private func searchField(in overlay: PaletteOverlay) throws -> NSTextField {
-        try XCTUnwrap(
-            descendants(of: overlay).compactMap { $0 as? NSTextField }.first { $0.delegate === overlay })
+        try #require(descendants(of: overlay).compactMap { $0 as? NSTextField }.first { $0.delegate === overlay })
     }
 
     private func bar(in overlay: PaletteOverlay) throws -> HintFooter {
-        try XCTUnwrap(descendants(of: overlay).compactMap { $0 as? HintFooter }.first)
+        try #require(descendants(of: overlay).compactMap { $0 as? HintFooter }.first)
     }
 
     private func barText(in overlay: PaletteOverlay) throws -> [String] {
@@ -91,64 +88,64 @@ final class PaletteShellTests: WindowTestCase {
         ])
     }
 
-    func test_theBar_namesTheSelectedRowsReturnAction_labelThenKey() throws {
+    @Test func theBar_namesTheSelectedRowsReturnAction_labelThenKey() throws {
         let overlay = makeStub()
-        _ = mount(overlay)
+        mount(overlay)
 
-        XCTAssertEqual(try barText(in: overlay), ["Run", "⏎"])
+        #expect(try barText(in: overlay) == ["Run", "⏎"])
     }
 
-    func test_theBar_followsTheSelection_showingActionsOnlyWhereARowHasMore() throws {
+    @Test func theBar_followsTheSelection_showingActionsOnlyWhereARowHasMore() throws {
         let overlay = makeStub()
-        _ = mount(overlay)
+        mount(overlay)
 
         try press(#selector(NSResponder.moveDown(_:)), in: overlay)
-        XCTAssertEqual(try barText(in: overlay), ["Open", "⏎", "Actions", "⌘K"])
+        #expect(try barText(in: overlay) == ["Open", "⏎", "Actions", "⌘K"])
 
         try press(#selector(NSResponder.moveDown(_:)), in: overlay)
-        XCTAssertEqual(try barText(in: overlay), ["Switch", "⏎"], "Actions leaves with the row that had it")
+        #expect(try barText(in: overlay) == ["Switch", "⏎"], "Actions leaves with the row that had it")
 
         try press(#selector(NSResponder.moveUp(_:)), in: overlay)
-        XCTAssertEqual(try barText(in: overlay), ["Open", "⏎", "Actions", "⌘K"])
+        #expect(try barText(in: overlay) == ["Open", "⏎", "Actions", "⌘K"])
     }
 
-    func test_theBar_followsThePointer() throws {
+    @Test func theBar_followsThePointer() throws {
         let overlay = makeStub()
-        _ = mount(overlay)
+        mount(overlay)
         let rows = descendants(of: overlay).compactMap { $0 as? SelectableRowView }
 
         rows[2].onPointerEnter?()
 
-        XCTAssertEqual(try barText(in: overlay), ["Switch", "⏎"])
+        #expect(try barText(in: overlay) == ["Switch", "⏎"])
     }
 
-    func test_theBar_followsTheFilter_andEmptiesWithNoMatch() throws {
+    @Test func theBar_followsTheFilter_andEmptiesWithNoMatch() throws {
         let overlay = makeStub()
-        _ = mount(overlay)
+        mount(overlay)
 
         try type("gam", into: overlay)
-        XCTAssertEqual(try barText(in: overlay), ["Switch", "⏎"])
+        #expect(try barText(in: overlay) == ["Switch", "⏎"])
 
         try type("zzz", into: overlay)
-        XCTAssertEqual(try barText(in: overlay), [], "nothing to run, so the bar names nothing")
+        #expect(try barText(in: overlay) == [], "nothing to run, so the bar names nothing")
     }
 
     private func emptyState(in overlay: PaletteOverlay) -> String? {
         descendants(of: overlay).compactMap { $0 as? EmptyStateLabel }.first { !$0.isHidden }?.stringValue
     }
 
-    func test_theEmptyState_keepsAPanelsFixedText_forAnyQuery_unlessThePanelSuppliesItsOwn() throws {
+    @Test func theEmptyState_keepsAPanelsFixedText_forAnyQuery_unlessThePanelSuppliesItsOwn() throws {
         let stub = StubPalette([])
-        _ = mount(stub)
-        XCTAssertEqual(emptyState(in: stub), "No stubs", "no rows and no query")
+        mount(stub)
+        #expect(emptyState(in: stub) == "No stubs", "no rows and no query")
         try type("zzz", into: stub)
-        XCTAssertEqual(emptyState(in: stub), "No stubs", "no match")
+        #expect(emptyState(in: stub) == "No stubs", "no match")
 
         let palette = CommandPaletteOverlay(
             commands: { [PaletteCommand(title: "New Tab", shortcut: "", category: .tabs, chord: .newTab)] },
             onRun: { _ in }, onDismiss: {})
-        _ = mount(palette)
+        mount(palette)
         try type("zzz", into: palette)
-        XCTAssertEqual(emptyState(in: palette), "No matching commands")
+        #expect(emptyState(in: palette) == "No matching commands")
     }
 }

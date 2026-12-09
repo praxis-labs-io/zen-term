@@ -1,29 +1,40 @@
 import AppKit
-import XCTest
+import Testing
 import ZenTermTestSupport
 
 @testable import ZenTerm
 
-final class RepoPickerWorktreeRowTests: WindowTestCase {
-    private var window: NSWindow?
+@MainActor
+@Suite(.serialized, .leakChecked)
+final class RepoPickerWorktreeRowTests {
+    private let git = FakeRunner.install()
+    private let originalKeymap = GeneralConfig.current
+    private let originalReduceMotion = Motion.isReduceMotionEnabled
+    private let scratch = FileManager.default.temporaryDirectory
+        .appendingPathComponent("zenterm-picker-rows-\(UUID().uuidString)", isDirectory: true)
+    private let worktreeRoot: URL
+    private let repoRoot: URL
 
-    private var worktreeRoot: URL!
-    private var repoRoot: URL!
-
-    override func setUp() {
-        super.setUp()
-        worktreeRoot = tempDirPath().standardizedFileURL
-        repoRoot = tempDirPath().standardizedFileURL
+    init() {
+        worktreeRoot = scratch.appendingPathComponent("worktrees", isDirectory: true).standardizedFileURL
+        repoRoot = scratch.appendingPathComponent("repos", isDirectory: true).standardizedFileURL
         WorktreeStore.rootOverrideForTesting = worktreeRoot
+        WorktreeStore.isRemovedOverrideForTesting = { _ in false }
+        Motion.isReduceMotionEnabled = { true }
+        GitRepoStatus.resetForTesting()
     }
 
-    override func tearDown() {
-        window = nil
+    isolated deinit {
         WorktreeStore.rootOverrideForTesting = nil
-        super.tearDown()
+        WorktreeStore.isRemovedOverrideForTesting = nil
+        Motion.isReduceMotionEnabled = originalReduceMotion
+        MachineCommand.runOverrideForTesting = nil
+        GitRepoStatus.resetForTesting()
+        GeneralConfig.setCurrentForTesting(originalKeymap)
+        try? FileManager.default.removeItem(at: scratch)
     }
 
-    func test_theList_isOpenHere_thenOtherWindows_thenClosedInConfigOrder_thenAdd() {
+    @Test func theList_isOpenHere_thenOtherWindows_thenClosedInConfigOrder_thenAdd() {
         let overlay = makeRepoPicker(
             entries: [
                 workspace("gamma", path: path("gamma")), workspace("alpha", path: path("alpha")),
@@ -33,16 +44,16 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
             elsewhere: [running(window: 2, name: "beta", folder: path("beta"), isWorktree: false)])
         mount(overlay)
 
-        XCTAssertEqual(
-            shape(of: overlay), ["open:alpha", "open:beta", "workspace:gamma", "workspace:delta", "add"],
+        #expect(
+            shape(of: overlay) == ["open:alpha", "open:beta", "workspace:gamma", "workspace:delta", "add"],
             "no headings, and closed workspaces keep the config's order rather than the alphabet's")
-        XCTAssertFalse(overlay.rowViews.contains { $0 is PaletteSectionHeader })
-        XCTAssertEqual(
-            overlay.rowViews.compactMap { ($0 as? WorkspacePickerRowView)?.state },
-            [.open, .otherWindow], "open rows say where they are open, closed ones say nothing")
+        #expect(!overlay.rowViews.contains { $0 is PaletteSectionHeader })
+        #expect(
+            overlay.rowViews.compactMap { ($0 as? WorkspacePickerRowView)?.state } == [.open, .otherWindow],
+            "open rows say where they are open, closed ones say nothing")
     }
 
-    func test_aListingThatMovesNoRow_stillNamesTheSelectedWorktreesActions() {
+    @Test func aListingThatMovesNoRow_stillNamesTheSelectedWorktreesActions() {
         let repo = path("alpha")
         let tree = worktree(repo, "one")
         let overlay = makeRepoPicker(
@@ -56,19 +67,19 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         _ = overlay.control(NSTextField(), textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
         let before = shape(of: overlay)
         let views = overlay.rowViews
-        XCTAssertEqual(before[overlay.selected], "open:alpha: one")
-        XCTAssertFalse(overlay.barHintsForTesting.contains { $0.label == "Remove Worktree" })
+        #expect(before[overlay.selected] == "open:alpha: one")
+        #expect(!overlay.barHintsForTesting.contains { $0.label == "Remove Worktree" })
 
         overlay.setWorktrees(listing(repo, "one"), for: repo)
 
-        XCTAssertEqual(shape(of: overlay), before, "the open worktree is the only one, so no row moves")
-        XCTAssertTrue(overlay.rowViews.elementsEqual(views, by: ===))
-        XCTAssertTrue(
+        #expect(shape(of: overlay) == before, "the open worktree is the only one, so no row moves")
+        #expect(overlay.rowViews.map(ObjectIdentifier.init) == views.map(ObjectIdentifier.init))
+        #expect(
             overlay.barHintsForTesting.contains { $0.label == "Remove Worktree" },
             "the listing is what makes the selected row a removable worktree")
     }
 
-    func test_aClosedParentOpenInAnotherWindow_isALabel_notASecondCopy() {
+    @Test func aClosedParentOpenInAnotherWindow_isALabel_notASecondCopy() {
         let repo = path("alpha")
         let tree = worktree(repo, "one")
         let overlay = makeRepoPicker(
@@ -81,21 +92,21 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
             ])
         mount(overlay)
 
-        XCTAssertEqual(shape(of: overlay), ["open:alpha", "ghost:alpha", "open:alpha: one", "add"])
-        XCTAssertFalse(overlay.isSelectable(at: 1), "alpha is already listed open, so its label is not a stop")
+        #expect(shape(of: overlay) == ["open:alpha", "ghost:alpha", "open:alpha: one", "add"])
+        #expect(!overlay.isSelectable(at: 1), "alpha is already listed open, so its label is not a stop")
     }
 
-    func test_withOnlyTheCurrentWorkspaceOpen_theSelectionStartsOnAClosedOne() {
+    @Test func withOnlyTheCurrentWorkspaceOpen_theSelectionStartsOnAClosedOne() {
         let overlay = makeRepoPicker(
             entries: [workspace("alpha", path: path("alpha")), workspace("beta", path: path("beta"))],
             open: [running(window: 1, name: "alpha", folder: path("alpha"), isWorktree: false)],
             current: WorkspaceID(raw: 1))
         mount(overlay)
 
-        XCTAssertEqual(shape(of: overlay)[overlay.selected], "workspace:beta", "not the one already showing")
+        #expect(shape(of: overlay)[overlay.selected] == "workspace:beta", "not the one already showing")
     }
 
-    func test_aClosedParent_isFoundByTheTitleItShows_afterAConfigRename() {
+    @Test func aClosedParent_isFoundByTheTitleItShows_afterAConfigRename() {
         let repo = path("alpha")
         let tree = worktree(repo, "one")
         let overlay = makeRepoPicker(
@@ -109,67 +120,67 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
         type("Renamed", into: overlay)
 
-        XCTAssertEqual(shape(of: overlay), ["new", "workspace:Renamed", "open:alpha: one", "add"])
+        #expect(shape(of: overlay) == ["new", "workspace:Renamed", "open:alpha: one", "add"])
     }
 
-    func test_theCreateHint_readsTheChordFromTheLiveKeymap() {
+    @Test func theCreateHint_readsTheChordFromTheLiveKeymap() {
         setKeymap([Chord(command: true, shift: true, key: "n"): .createWorktree])
         let overlay = makeRepoPicker(entries: [workspace("alpha")])
         mount(overlay)
 
         let hint = overlay.barHintsForTesting.first { $0.label == "New Worktree" }
-        XCTAssertEqual(hint?.keys, "⌘⇧N")
+        #expect(hint?.keys == "⌘⇧N")
     }
 
-    func test_withTheActionUnbound_theHintIsGone() {
+    @Test func withTheActionUnbound_theHintIsGone() {
         setKeymap([:])
         let overlay = makeRepoPicker(entries: [workspace("alpha")])
         mount(overlay)
 
-        XCTAssertEqual(overlay.barHintsForTesting.map(\.label), ["Open"])
+        #expect(overlay.barHintsForTesting.map(\.label) == ["Open"])
     }
 
-    func test_theCreateTarget_isNilOnTheActionRows() {
+    @Test func theCreateTarget_isNilOnTheActionRows() {
         let overlay = makeRepoPicker(entries: [workspace("alpha")])
         mount(overlay)
 
-        XCTAssertEqual(shape(of: overlay)[overlay.selected], "workspace:alpha")
-        XCTAssertNotNil(overlay.createTarget)
+        #expect(shape(of: overlay)[overlay.selected] == "workspace:alpha")
+        #expect(overlay.createTarget != nil)
 
         send(#selector(NSResponder.moveDown(_:)), to: overlay)
 
-        XCTAssertEqual(shape(of: overlay)[overlay.selected], "add")
-        XCTAssertNil(overlay.createTarget)
+        #expect(shape(of: overlay)[overlay.selected] == "add")
+        #expect(overlay.createTarget == nil)
 
         type("zz", into: overlay)
 
-        XCTAssertEqual(shape(of: overlay)[overlay.selected], "new")
-        XCTAssertNil(overlay.createTarget)
+        #expect(shape(of: overlay)[overlay.selected] == "new")
+        #expect(overlay.createTarget == nil)
     }
 
-    func test_onAWorkspaceRow_theTargetIsThatWorkspaceAndItsOwnCheckout() throws {
+    @Test func onAWorkspaceRow_theTargetIsThatWorkspaceAndItsOwnCheckout() throws {
         let repo = path("alpha")
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
         mount(overlay)
 
-        let target = try XCTUnwrap(overlay.createTarget)
+        let target = try #require(overlay.createTarget)
 
-        XCTAssertEqual(target.workspace.title, "alpha")
-        XCTAssertEqual(target.repo, repo)
+        #expect(target.workspace.title == "alpha")
+        #expect(target.repo == repo)
     }
 
-    func test_aListingSeenBefore_showsItsWorktreesBeforeTheNextProbeAnswers() {
+    @Test func aListingSeenBefore_showsItsWorktreesBeforeTheNextProbeAnswers() {
         let repo = path("alpha")
         GitRepoStatus.setWorktreesForTesting(listing(repo, "one", "two"), for: repo)
 
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
 
-        XCTAssertEqual(
-            shape(of: overlay).filter { $0.hasPrefix("worktree:") }, ["worktree:one", "worktree:two"],
+        #expect(
+            shape(of: overlay).filter { $0.hasPrefix("worktree:") } == ["worktree:one", "worktree:two"],
             "a reopened picker must not wait on git to list what it already knows")
     }
 
-    func test_onAWorktreeRow_theBranchIsCutFromTheWorktreeAndCarryComesFromTheParent() throws {
+    @Test func onAWorktreeRow_theBranchIsCutFromTheWorktreeAndCarryComesFromTheParent() throws {
         let repo = path("alpha")
         let parent = workspace("alpha", path: repo)
         let overlay = makeRepoPicker(entries: [parent])
@@ -177,37 +188,35 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         overlay.setWorktrees(listing(repo, "feature/zen-455"), for: repo)
         send(#selector(NSResponder.moveDown(_:)), to: overlay)
 
-        XCTAssertEqual(shape(of: overlay)[overlay.selected], "worktree:feature/zen-455")
-        let target = try XCTUnwrap(overlay.createTarget)
-        XCTAssertEqual(target.workspace.path, repo, "carry comes from the parent checkout")
-        XCTAssertEqual(target.repo, worktree(repo, "feature/zen-455").path, "the base is the row")
+        #expect(shape(of: overlay)[overlay.selected] == "worktree:feature/zen-455")
+        let target = try #require(overlay.createTarget)
+        #expect(target.workspace.path == repo, "carry comes from the parent checkout")
+        #expect(target.repo == worktree(repo, "feature/zen-455").path, "the base is the row")
     }
 
-    func test_worktrees_renderUnderTheirWorkspaceInListingOrder() {
+    @Test func worktrees_renderUnderTheirWorkspaceInListingOrder() {
         let repo = path("alpha")
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo), workspace("beta")])
         mount(overlay)
 
         overlay.setWorktrees(listing(repo, "one", "two"), for: repo)
 
-        XCTAssertEqual(
-            shape(of: overlay),
-            ["workspace:alpha", "worktree:one", "worktree:two", "workspace:beta", "add"])
+        #expect(shape(of: overlay) == ["workspace:alpha", "worktree:one", "worktree:two", "workspace:beta", "add"])
     }
 
-    func test_worktreeRow_readsAsAWorktreeOnTheLeftAndItsBranchOnTheRight() throws {
+    @Test func worktreeRow_readsAsAWorktreeOnTheLeftAndItsBranchOnTheRight() throws {
         let repo = path("alpha")
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
         mount(overlay)
 
         overlay.setWorktrees(listing(repo, "feature/zen-455"), for: repo)
 
-        let row = try XCTUnwrap(rowViews(in: overlay)[1] as? WorkspacePickerRowView)
-        XCTAssertNotNil(label(in: row, saying: WorkspacePickerRowView.typeRail))
-        XCTAssertEqual(rightColumn(of: row), "feature/zen-455")
+        let row = try #require(rowViews(in: overlay)[1] as? WorkspacePickerRowView)
+        #expect(label(in: row, saying: WorkspacePickerRowView.typeRail) != nil)
+        #expect(rightColumn(of: row) == "feature/zen-455")
     }
 
-    func test_everyRow_leadsWithALucideChip_mutedUntilItIsOpen() throws {
+    @Test func everyRow_leadsWithALucideChip_mutedUntilItIsOpen() throws {
         let repo = path("alpha")
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
         mount(overlay)
@@ -216,28 +225,27 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         overlay.layoutSubtreeIfNeeded()
 
         let rows = overlay.rowViews.compactMap { $0 as? ListRow }
-        XCTAssertEqual(
-            rows.map(\.content.leading),
-            [
+        #expect(
+            rows.map(\.content.leading) == [
                 .process(.newWorkspace), .process(.closedWorkspace), .process(.closedWorktree),
                 .process(.addWorkspace),
             ], "an action leads in the Workspaces tint, and a row nothing has opened leads muted")
         for row in rows {
-            let badge = try XCTUnwrap(row.processBadgeForTesting, "\(row.title) leads with no chip")
-            XCTAssertNotNil(badge.process?.image, "\(row.title)'s Lucide mark is not in the bundle")
+            let badge = try #require(row.processBadgeForTesting, "\(row.title) leads with no chip")
+            #expect(badge.process?.image != nil, "\(row.title)'s Lucide mark is not in the bundle")
         }
     }
 
-    func test_aRowsChip_isInTheWorkspacesTintOnlyWhileOpen() {
+    @Test func aRowsChip_isInTheWorkspacesTintOnlyWhileOpen() {
         typealias Style = WorkspacePickerRowView.Style
-        XCTAssertEqual(Style.workspace.icon(isOpen: true), .workspace)
-        XCTAssertEqual(Style.workspace.icon(isOpen: false), .closedWorkspace)
-        XCTAssertEqual(Style.openChild.icon(isOpen: true), .workspaceWorktree)
-        XCTAssertEqual(Style.closedChild.icon(isOpen: false), .closedWorktree)
-        XCTAssertEqual(Style.ghost.icon(isOpen: false), .closedWorkspace)
+        #expect(Style.workspace.icon(isOpen: true) == .workspace)
+        #expect(Style.workspace.icon(isOpen: false) == .closedWorkspace)
+        #expect(Style.openChild.icon(isOpen: true) == .workspaceWorktree)
+        #expect(Style.closedChild.icon(isOpen: false) == .closedWorktree)
+        #expect(Style.ghost.icon(isOpen: false) == .closedWorkspace)
     }
 
-    func test_anOpenWorktreeRow_saysOpen_andKeepsItsBranch() throws {
+    @Test func anOpenWorktreeRow_saysOpen_andKeepsItsBranch() throws {
         let repo = path("alpha")
         let tree = worktree(repo, "one")
         let overlay = makeRepoPicker(
@@ -245,26 +253,26 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         mount(overlay)
         overlay.setWorktrees(listing(repo, "one"), for: repo)
 
-        let row = try XCTUnwrap(rowViews(in: overlay)[1] as? WorkspacePickerRowView)
-        XCTAssertEqual(row.state, .open)
-        XCTAssertNotNil(label(in: row, saying: WorkspacePickerRowView.typeRail))
-        XCTAssertNotNil(label(in: row, saying: "Open"))
-        XCTAssertNotNil(label(in: row, saying: "one"))
+        let row = try #require(rowViews(in: overlay)[1] as? WorkspacePickerRowView)
+        #expect(row.state == .open)
+        #expect(label(in: row, saying: WorkspacePickerRowView.typeRail) != nil)
+        #expect(label(in: row, saying: "Open") != nil)
+        #expect(label(in: row, saying: "one") != nil)
     }
 
-    func test_aWorktreeRow_announcesItsBranch_notJustItsTypeRail() throws {
+    @Test func aWorktreeRow_announcesItsBranch_notJustItsTypeRail() throws {
         let repo = path("alpha")
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
         mount(overlay)
 
         overlay.setWorktrees(listing(repo, "one"), for: repo)
 
-        let child = try XCTUnwrap(rowViews(in: overlay)[1] as? WorkspacePickerRowView)
-        XCTAssertEqual(child.accessibilityLabel(), WorkspacePickerRowView.typeRail)
-        XCTAssertEqual(child.accessibilityValue() as? String, "worktree on branch one")
+        let child = try #require(rowViews(in: overlay)[1] as? WorkspacePickerRowView)
+        #expect(child.accessibilityLabel() == WorkspacePickerRowView.typeRail)
+        #expect(child.accessibilityValue() as? String == "worktree on branch one")
     }
 
-    func test_detachedWorktree_showsItsShortHeadInTheBranchColumn() throws {
+    @Test func detachedWorktree_showsItsShortHeadInTheBranchColumn() throws {
         let repo = path("alpha")
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
         mount(overlay)
@@ -274,11 +282,11 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
             head: "abc1234def5678901234567890abcdef12345678", isLocked: false)
         overlay.setWorktrees(WorktreeListing(commonDir: repo, worktrees: [detached]), for: repo)
 
-        let row = try XCTUnwrap(rowViews(in: overlay)[1] as? WorkspacePickerRowView)
-        XCTAssertEqual(rightColumn(of: row), "abc1234", "the same slot a branch would use")
+        let row = try #require(rowViews(in: overlay)[1] as? WorkspacePickerRowView)
+        #expect(rightColumn(of: row) == "abc1234", "the same slot a branch would use")
     }
 
-    func test_detachedWorktree_opensATabNamedByItsHeadNotItsFolder() {
+    @Test func detachedWorktree_opensATabNamedByItsHeadNotItsFolder() {
         let repo = path("alpha")
         var chosen: Workspace?
         let overlay = makeRepoPicker(
@@ -291,24 +299,24 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
         overlay.activate(index: 1, modifiers: [])
 
-        XCTAssertEqual(chosen?.title, "alpha: abc1234")
+        #expect(chosen?.title == "alpha: abc1234")
     }
 
     private func label(in row: NSView, saying text: String) -> NSTextField? {
         descendants(of: row).compactMap { $0 as? NSTextField }.first { $0.stringValue == text }
     }
 
-    func test_worktreeRows_haveTheirOwnIdentityPerPath() {
+    @Test func worktreeRows_haveTheirOwnIdentityPerPath() {
         let repo = path("alpha")
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
         mount(overlay)
         overlay.setWorktrees(listing(repo, "one", "two"), for: repo)
 
         let ids = (0..<overlay.numberOfRows()).map { overlay.rowIdentity(at: $0) }
-        XCTAssertEqual(Set(ids.compactMap { $0 }).count, ids.count, "every row needs a distinct identity")
+        #expect(Set(ids.compactMap { $0 }).count == ids.count, "every row needs a distinct identity")
     }
 
-    func test_worktreeRow_isReusedAcrossARefilter() {
+    @Test func worktreeRow_isReusedAcrossARefilter() {
         let repo = path("alpha")
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo), workspace("beta")])
         mount(overlay)
@@ -317,11 +325,11 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
         type("alpha", into: overlay)
 
-        XCTAssertEqual(shape(of: overlay), ["new", "workspace:alpha", "worktree:one", "add"])
-        XCTAssertTrue(rowViews(in: overlay)[2] === before, "the same worktree row, not a rebuild")
+        #expect(shape(of: overlay) == ["new", "workspace:alpha", "worktree:one", "add"])
+        #expect(rowViews(in: overlay)[2] === before, "the same worktree row, not a rebuild")
     }
 
-    func test_filter_matchingAWorktreeKeepsItsWorkspaceRow() {
+    @Test func filter_matchingAWorktreeKeepsItsWorkspaceRow() {
         let repo = path("alpha")
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo), workspace("beta")])
         mount(overlay)
@@ -329,12 +337,12 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
         type("hotfix", into: overlay)
 
-        XCTAssertEqual(
-            shape(of: overlay), ["new", "workspace:alpha", "worktree:hotfix", "add"],
+        #expect(
+            shape(of: overlay) == ["new", "workspace:alpha", "worktree:hotfix", "add"],
             "a worktree row must never render orphaned")
     }
 
-    func test_filter_matchingAWorkspaceKeepsAllItsWorktrees() {
+    @Test func filter_matchingAWorkspaceKeepsAllItsWorktrees() {
         let repo = path("alpha")
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo), workspace("beta")])
         mount(overlay)
@@ -342,11 +350,10 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
         type("alph", into: overlay)
 
-        XCTAssertEqual(
-            shape(of: overlay), ["new", "workspace:alpha", "worktree:one", "worktree:two", "add"])
+        #expect(shape(of: overlay) == ["new", "workspace:alpha", "worktree:one", "worktree:two", "add"])
     }
 
-    func test_return_onAWorktreeOpensTheParentRecipeAtItsPath() {
+    @Test func return_onAWorktreeOpensTheParentRecipeAtItsPath() {
         let repo = path("alpha")
         var chosen: Workspace?
         let parent = Workspace(
@@ -358,17 +365,17 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
         overlay.activate(index: 1, modifiers: [])
 
-        XCTAssertEqual(chosen?.title, "alpha: feature")
-        XCTAssertEqual(chosen?.path.lastPathComponent, "feature")
-        XCTAssertEqual(chosen?.tabs[0].main, "nvim")
-        XCTAssertEqual(chosen?.tabs[0].right, "claude")
-        XCTAssertEqual(chosen?.tabs[0].bottom, "shell")
-        XCTAssertEqual(chosen?.focus, Workspace.LaunchFocus(tab: 0, region: .right))
-        XCTAssertEqual(chosen?.env, ["A": "1"])
-        XCTAssertEqual(chosen?.carry, [".env"])
+        #expect(chosen?.title == "alpha: feature")
+        #expect(chosen?.path.lastPathComponent == "feature")
+        #expect(chosen?.tabs[0].main == "nvim")
+        #expect(chosen?.tabs[0].right == "claude")
+        #expect(chosen?.tabs[0].bottom == "shell")
+        #expect(chosen?.focus == Workspace.LaunchFocus(tab: 0, region: .right))
+        #expect(chosen?.env == ["A": "1"])
+        #expect(chosen?.carry == [".env"])
     }
 
-    func test_twoWorkspacesOfOneRepo_showTheWorktreesOnce() {
+    @Test func twoWorkspacesOfOneRepo_showTheWorktreesOnce() {
         let main = path("alpha")
         let inside = path("alpha-worktree")
         let shared = main.appendingPathComponent(".git")
@@ -380,12 +387,10 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         overlay.setWorktrees(WorktreeListing(commonDir: shared, worktrees: trees), for: main)
         overlay.setWorktrees(WorktreeListing(commonDir: shared, worktrees: trees), for: inside)
 
-        XCTAssertEqual(
-            shape(of: overlay),
-            ["workspace:alpha", "worktree:one", "workspace:alpha wt", "add"])
+        #expect(shape(of: overlay) == ["workspace:alpha", "worktree:one", "workspace:alpha wt", "add"])
     }
 
-    func test_twoRepos_eachKeepTheirOwnWorktrees() {
+    @Test func twoRepos_eachKeepTheirOwnWorktrees() {
         let alpha = path("alpha")
         let beta = path("beta")
         let overlay = makeRepoPicker(
@@ -395,12 +400,10 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         overlay.setWorktrees(listing(alpha, "one"), for: alpha)
         overlay.setWorktrees(listing(beta, "two"), for: beta)
 
-        XCTAssertEqual(
-            shape(of: overlay),
-            ["workspace:alpha", "worktree:one", "workspace:beta", "worktree:two", "add"])
+        #expect(shape(of: overlay) == ["workspace:alpha", "worktree:one", "workspace:beta", "worktree:two", "add"])
     }
 
-    func test_aWorktreeThatIsAlreadyAWorkspace_isNotRepeated() {
+    @Test func aWorktreeThatIsAlreadyAWorkspace_isNotRepeated() {
         let repo = path("alpha")
         let tree = worktree(repo, "one")
         let overlay = makeRepoPicker(
@@ -409,10 +412,10 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
         overlay.setWorktrees(WorktreeListing(commonDir: repo, worktrees: [tree]), for: repo)
 
-        XCTAssertEqual(shape(of: overlay), ["workspace:alpha", "workspace:one", "add"])
+        #expect(shape(of: overlay) == ["workspace:alpha", "workspace:one", "add"])
     }
 
-    func test_aWorkspaceThatListsNothing_doesNotClaimTheGroup() {
+    @Test func aWorkspaceThatListsNothing_doesNotClaimTheGroup() {
         let docs = path("repo-docs")
         let repo = path("repo")
         let shared = repo.appendingPathComponent(".git")
@@ -424,11 +427,10 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         overlay.setWorktrees(
             WorktreeListing(commonDir: shared, worktrees: [worktree(repo, "one")]), for: repo)
 
-        XCTAssertEqual(
-            shape(of: overlay), ["workspace:Docs", "workspace:Repo", "worktree:one", "add"])
+        #expect(shape(of: overlay) == ["workspace:Docs", "workspace:Repo", "worktree:one", "add"])
     }
 
-    func test_ownership_doesNotMoveWhenAFilterReordersTheList() throws {
+    @Test func ownership_doesNotMoveWhenAFilterReordersTheList() throws {
         let owner = path("owner")
         let other = path("other")
         let shared = owner.appendingPathComponent(".git")
@@ -442,22 +444,19 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         let trees = [worktree(owner, "shared-branch")]
         overlay.setWorktrees(WorktreeListing(commonDir: shared, worktrees: trees), for: owner)
         overlay.setWorktrees(WorktreeListing(commonDir: shared, worktrees: trees), for: other)
-        XCTAssertEqual(
-            shape(of: overlay),
-            ["workspace:b-x", "worktree:shared-branch", "workspace:a-x", "add"])
+        #expect(shape(of: overlay) == ["workspace:b-x", "worktree:shared-branch", "workspace:a-x", "add"])
 
         type("x", into: overlay)
 
-        XCTAssertEqual(
-            shape(of: overlay),
-            ["new", "workspace:a-x", "workspace:b-x", "worktree:shared-branch", "add"],
+        #expect(
+            shape(of: overlay) == ["new", "workspace:a-x", "workspace:b-x", "worktree:shared-branch", "add"],
             "the filter reorders the workspaces, and the worktree stays with b-x")
-        let index = try XCTUnwrap(shape(of: overlay).firstIndex(of: "worktree:shared-branch"))
+        let index = try #require(shape(of: overlay).firstIndex(of: "worktree:shared-branch"))
         overlay.activate(index: index, modifiers: [])
-        XCTAssertEqual(chosen?.tabs[0].main, "nvim", "b-x's recipe, not a-x's")
+        #expect(chosen?.tabs[0].main == "nvim", "b-x's recipe, not a-x's")
     }
 
-    func test_filter_findsADetachedWorktreeByItsShortHead() {
+    @Test func filter_findsADetachedWorktreeByItsShortHead() {
         let repo = path("alpha")
         let overlay = makeRepoPicker(
             entries: [workspace("alpha", path: repo), workspace("beta")])
@@ -469,68 +468,64 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
         type("abc1234", into: overlay)
 
-        XCTAssertEqual(shape(of: overlay), ["new", "workspace:alpha", "worktree:abc1234", "add"])
+        #expect(shape(of: overlay) == ["new", "workspace:alpha", "worktree:abc1234", "add"])
     }
 
-    func test_accessibility_doesNotCallADetachedHeadABranch() {
-        XCTAssertEqual(
-            WorkspacePickerRowView.headDescription("main", nil), "on branch main")
+    @Test func accessibility_doesNotCallADetachedHeadABranch() {
+        #expect(WorkspacePickerRowView.headDescription("main", nil) == "on branch main")
         let onBranch = Worktree(
             path: worktreeRoot, branch: "feature", head: "abc1234", isLocked: false)
-        XCTAssertEqual(
-            WorkspacePickerRowView.headDescription("feature", onBranch),
-            "worktree on branch feature")
+        #expect(WorkspacePickerRowView.headDescription("feature", onBranch) == "worktree on branch feature")
         let detached = Worktree(path: worktreeRoot, branch: nil, head: "abc1234", isLocked: false)
-        XCTAssertEqual(
-            WorkspacePickerRowView.headDescription("abc1234", detached),
-            "worktree with a detached head at abc1234")
+        #expect(
+            WorkspacePickerRowView.headDescription("abc1234", detached) == "worktree with a detached head at abc1234")
     }
 
-    func test_rowsArrivingAfterTheCard_keepTheSelection() {
+    @Test func rowsArrivingAfterTheCard_keepTheSelection() {
         let repo = path("alpha")
         let overlay = makeRepoPicker(
             entries: [workspace("alpha", path: repo), workspace("beta")])
         mount(overlay)
         send(#selector(NSResponder.moveDown(_:)), to: overlay)
-        XCTAssertEqual(overlay.selected, 1, "standing on beta")
+        #expect(overlay.selected == 1, "standing on beta")
 
         overlay.setWorktrees(listing(repo, "one", "two"), for: repo)
 
-        XCTAssertEqual(shape(of: overlay)[overlay.selected], "workspace:beta")
+        #expect(shape(of: overlay)[overlay.selected] == "workspace:beta")
     }
 
-    func test_theSelectedWorktree_isNilOnTheAddRow() {
+    @Test func theSelectedWorktree_isNilOnTheAddRow() {
         let overlay = makeRepoPicker(entries: [workspace("alpha")])
         mount(overlay)
         send(#selector(NSResponder.moveDown(_:)), to: overlay)
 
-        XCTAssertEqual(shape(of: overlay)[overlay.selected], "add")
-        XCTAssertNil(overlay.selectedWorktree)
+        #expect(shape(of: overlay)[overlay.selected] == "add")
+        #expect(overlay.selectedWorktree == nil)
     }
 
-    func test_theSelectedWorktree_isNilOnAWorkspaceRow() {
+    @Test func theSelectedWorktree_isNilOnAWorkspaceRow() {
         let repo = path("alpha")
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
         mount(overlay)
         overlay.setWorktrees(listing(repo, "one"), for: repo)
 
-        XCTAssertEqual(shape(of: overlay)[overlay.selected], "workspace:alpha")
-        XCTAssertNil(overlay.selectedWorktree)
+        #expect(shape(of: overlay)[overlay.selected] == "workspace:alpha")
+        #expect(overlay.selectedWorktree == nil)
     }
 
-    func test_onAWorktreeRow_itNamesTheWorktreeAndItsParent() throws {
+    @Test func onAWorktreeRow_itNamesTheWorktreeAndItsParent() throws {
         let repo = path("alpha")
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
         mount(overlay)
         overlay.setWorktrees(listing(repo, "one", "two"), for: repo)
         send(#selector(NSResponder.moveDown(_:)), to: overlay)
 
-        let selection = try XCTUnwrap(overlay.selectedWorktree)
-        XCTAssertEqual(selection.worktree.branch, "one")
-        XCTAssertEqual(selection.parent.title, "alpha")
+        let selection = try #require(overlay.selectedWorktree)
+        #expect(selection.worktree.branch == "one")
+        #expect(selection.parent.title == "alpha")
     }
 
-    func test_theRemoveHint_readsTheChordFromTheLiveKeymap() {
+    @Test func theRemoveHint_readsTheChordFromTheLiveKeymap() {
         setKeymap([Chord(option: true, key: "⌫"): .removeWorktree])
         let repo = path("alpha")
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
@@ -539,10 +534,10 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         send(#selector(NSResponder.moveDown(_:)), to: overlay)
 
         let hint = overlay.barHintsForTesting.first { $0.label == "Remove Worktree" }
-        XCTAssertEqual(hint?.keys, "⌥⌫")
+        #expect(hint?.keys == "⌥⌫")
     }
 
-    func test_withRemoveUnbound_theHintIsGone() {
+    @Test func withRemoveUnbound_theHintIsGone() {
         setKeymap([:])
         let repo = path("alpha")
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
@@ -550,79 +545,79 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         overlay.setWorktrees(listing(repo, "one"), for: repo)
         send(#selector(NSResponder.moveDown(_:)), to: overlay)
 
-        XCTAssertNotNil(overlay.selectedWorktree, "premise: a worktree is selected")
-        XCTAssertNil(overlay.barHintsForTesting.first { $0.label == "Remove Worktree" })
+        #expect(overlay.selectedWorktree != nil, "premise: a worktree is selected")
+        #expect(!overlay.barHintsForTesting.contains { $0.label == "Remove Worktree" })
     }
 
-    func test_theRemoveHint_showsOnlyOverAWorktreeRow() throws {
+    @Test func theRemoveHint_showsOnlyOverAWorktreeRow() throws {
         setKeymap([Chord(option: true, key: "⌫"): .removeWorktree])
         let repo = path("alpha")
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
         mount(overlay)
         overlay.setWorktrees(listing(repo, "one"), for: repo)
 
-        XCTAssertEqual(shape(of: overlay)[overlay.selected], "workspace:alpha")
-        XCTAssertFalse(hintIsShown("Remove Worktree", in: overlay), "hidden over a workspace")
+        #expect(shape(of: overlay)[overlay.selected] == "workspace:alpha")
+        #expect(!hintIsShown("Remove Worktree", in: overlay), "hidden over a workspace")
 
         send(#selector(NSResponder.moveDown(_:)), to: overlay)
 
-        XCTAssertNotNil(overlay.selectedWorktree)
-        XCTAssertTrue(hintIsShown("Remove Worktree", in: overlay), "shown over a worktree")
+        #expect(overlay.selectedWorktree != nil)
+        #expect(hintIsShown("Remove Worktree", in: overlay), "shown over a worktree")
 
         send(#selector(NSResponder.moveUp(_:)), to: overlay)
 
-        XCTAssertFalse(hintIsShown("Remove Worktree", in: overlay), "and hidden again on the way back")
+        #expect(!hintIsShown("Remove Worktree", in: overlay), "and hidden again on the way back")
     }
 
-    func test_theCreateHint_isHiddenOnTheAddRow() {
+    @Test func theCreateHint_isHiddenOnTheAddRow() {
         setKeymap([Chord(option: true, key: "⏎"): .createWorktree])
         let overlay = makeRepoPicker(entries: [workspace("alpha")])
         mount(overlay)
 
-        XCTAssertTrue(hintIsShown("New Worktree", in: overlay), "shown over a workspace")
+        #expect(hintIsShown("New Worktree", in: overlay), "shown over a workspace")
 
         send(#selector(NSResponder.moveDown(_:)), to: overlay)
 
-        XCTAssertEqual(shape(of: overlay)[overlay.selected], "add")
-        XCTAssertFalse(hintIsShown("New Worktree", in: overlay))
-        XCTAssertTrue(hintIsShown("Add Workspace", in: overlay), "Return on the add row adds, it opens nothing")
-        XCTAssertFalse(hintIsShown("Open", in: overlay))
+        #expect(shape(of: overlay)[overlay.selected] == "add")
+        #expect(!hintIsShown("New Worktree", in: overlay))
+        #expect(hintIsShown("Add Workspace", in: overlay), "Return on the add row adds, it opens nothing")
+        #expect(!hintIsShown("Open", in: overlay))
     }
 
-    func test_theReturnHint_namesWhatTheSelectedRowDoes() {
+    @Test func theReturnHint_namesWhatTheSelectedRowDoes() {
         let repo = path("alpha")
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
         mount(overlay)
         overlay.setWorktrees(listing(repo, "one"), for: repo)
 
-        XCTAssertTrue(hintIsShown("Open", in: overlay))
-        XCTAssertFalse(hintIsShown("New Workspace", in: overlay), "an empty query lists no New Workspace row")
+        #expect(hintIsShown("Open", in: overlay))
+        #expect(!hintIsShown("New Workspace", in: overlay), "an empty query lists no New Workspace row")
 
         send(#selector(NSResponder.moveDown(_:)), to: overlay)
 
-        XCTAssertTrue(hintIsShown("Open", in: overlay), "and on the worktree under it")
+        #expect(hintIsShown("Open", in: overlay), "and on the worktree under it")
 
         type("zz", into: overlay)
 
-        XCTAssertTrue(hintIsShown("New Workspace", in: overlay), "↵ makes one when the query matches nothing")
-        XCTAssertFalse(hintIsShown("Open", in: overlay), "it opens nothing")
+        #expect(hintIsShown("New Workspace", in: overlay), "↵ makes one when the query matches nothing")
+        #expect(!hintIsShown("Open", in: overlay), "it opens nothing")
     }
 
-    func test_overAnOpenWorkspace_theReturnHintSaysSwitch() {
+    @Test func overAnOpenWorkspace_theReturnHintSaysSwitch() {
         let open = path("alpha")
         let overlay = makeRepoPicker(
             entries: [workspace("alpha", path: open), workspace("beta", path: path("beta"))],
             openState: { $0 == open ? .here : .closed })
         mount(overlay)
 
-        XCTAssertTrue(hintIsShown("Switch", in: overlay), "↵ on an open workspace switches to it")
+        #expect(hintIsShown("Switch", in: overlay), "↵ on an open workspace switches to it")
 
         send(#selector(NSResponder.moveDown(_:)), to: overlay)
 
-        XCTAssertFalse(hintIsShown("Switch", in: overlay), "a closed one opens")
+        #expect(!hintIsShown("Switch", in: overlay), "a closed one opens")
     }
 
-    func test_aWorktreeOpenInItsMirroredSubfolder_leavesConfigured_withoutThatFolderOnDisk() throws {
+    @Test func aWorktreeOpenInItsMirroredSubfolder_leavesConfigured_withoutThatFolderOnDisk() async throws {
         let repo = path("mirror-repo").resolvingSymlinksInPath()
         git.repo(at: repo)
         defer { try? FileManager.default.removeItem(at: repo) }
@@ -634,17 +629,19 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
             entries: [workspace("mono", path: package)],
             open: [running(window: 1, name: "mono: feat", folder: opened)])
         mount(overlay)
-        waitUntil(GitRepoStatus.repoRoot(package, on: .thisMac) != nil, "the repo root to be read off the main thread")
+        await waitUntil("the repo root to be read off the main thread") {
+            GitRepoStatus.repoRoot(package, on: .thisMac) != nil
+        }
 
         overlay.setWorktrees(WorktreeListing(commonDir: repo, worktrees: [tree]), for: package)
 
-        XCTAssertFalse(
-            shape(of: overlay).contains("worktree:feat"),
+        #expect(
+            !(shape(of: overlay).contains("worktree:feat")),
             "the open workspace sits at the worktree's copy of pkg, which the picker never reads off disk")
-        XCTAssertTrue(shape(of: overlay).contains("open:mono: feat"), "it is listed as open instead")
+        #expect(shape(of: overlay).contains("open:mono: feat"), "it is listed as open instead")
     }
 
-    func test_aWorktreeOpenHere_andInAnotherWindowAtItsRoot_isListedUnderOpen() throws {
+    @Test func aWorktreeOpenHere_andInAnotherWindowAtItsRoot_isListedUnderOpen() async throws {
         let repo = path("both-repo").resolvingSymlinksInPath()
         git.repo(at: repo)
         defer { try? FileManager.default.removeItem(at: repo) }
@@ -658,18 +655,20 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
             open: [running(window: 1, name: "mono: feat", folder: mirror)],
             elsewhere: [running(window: 2, name: "mono: feat", folder: root)])
         mount(overlay)
-        waitUntil(GitRepoStatus.repoRoot(package, on: .thisMac) != nil, "the repo root to be read off the main thread")
+        await waitUntil("the repo root to be read off the main thread") {
+            GitRepoStatus.repoRoot(package, on: .thisMac) != nil
+        }
 
         overlay.setWorktrees(WorktreeListing(commonDir: repo, worktrees: [tree]), for: package)
 
-        let here = try XCTUnwrap(
+        let here = try #require(
             rowViews(in: overlay).firstIndex {
                 ($0 as? WorkspacePickerRowView)?.running?.window == 1
             })
-        XCTAssertEqual(state(at: here, in: overlay), .open, "this window holds it, so it is switched to")
-        XCTAssertFalse(
-            shape(of: overlay).contains("worktree:feat"),
-            "and it never doubles as a configured row under its parent")
+        #expect(state(at: here, in: overlay) == .open, "this window holds it, so it is switched to")
+        #expect(
+            !(shape(of: overlay).contains("worktree:feat")), "and it never doubles as a configured row under its parent"
+        )
     }
 
     private func hintIsShown(_ label: String, in overlay: NSView) -> Bool {
@@ -680,7 +679,7 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         }
     }
 
-    func test_aWorktreeBeingRemoved_rendersAsRemoving() {
+    @Test func aWorktreeBeingRemoved_rendersAsRemoving() {
         let repo = path("alpha")
         let removals = WorktreeRemovalTracker()
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)], removals: removals)
@@ -689,11 +688,10 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
         overlay.setWorktrees(listing(repo, "one", "two"), for: repo)
 
-        XCTAssertEqual(
-            shape(of: overlay), ["workspace:alpha", "removing:one", "worktree:two", "add"])
+        #expect(shape(of: overlay) == ["workspace:alpha", "removing:one", "worktree:two", "add"])
     }
 
-    func test_aWorktreeBeingRemoved_isSkippedByTheArrows() {
+    @Test func aWorktreeBeingRemoved_isSkippedByTheArrows() {
         let repo = path("alpha")
         let removals = WorktreeRemovalTracker()
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)], removals: removals)
@@ -701,29 +699,27 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         removals.begin(worktree(repo, "one").path)
         overlay.setWorktrees(listing(repo, "one", "two"), for: repo)
 
-        XCTAssertEqual(shape(of: overlay)[overlay.selected], "workspace:alpha")
+        #expect(shape(of: overlay)[overlay.selected] == "workspace:alpha")
         send(#selector(NSResponder.moveDown(_:)), to: overlay)
 
-        XCTAssertEqual(shape(of: overlay)[overlay.selected], "worktree:two")
+        #expect(shape(of: overlay)[overlay.selected] == "worktree:two")
     }
 
-    func test_aRemovalStartingUnderAnOpenPicker_swapsTheRowInPlace() {
+    @Test func aRemovalStartingUnderAnOpenPicker_swapsTheRowInPlace() {
         let repo = path("alpha")
         let removals = WorktreeRemovalTracker()
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)], removals: removals)
         mount(overlay)
         overlay.setWorktrees(listing(repo, "one", "two"), for: repo)
-        XCTAssertEqual(
-            shape(of: overlay), ["workspace:alpha", "worktree:one", "worktree:two", "add"])
+        #expect(shape(of: overlay) == ["workspace:alpha", "worktree:one", "worktree:two", "add"])
 
         removals.begin(worktree(repo, "one").path)
         overlay.refreshRemovalState()
 
-        XCTAssertEqual(
-            shape(of: overlay), ["workspace:alpha", "removing:one", "worktree:two", "add"])
+        #expect(shape(of: overlay) == ["workspace:alpha", "removing:one", "worktree:two", "add"])
     }
 
-    func test_relisting_dropsAWorktreeGitNoLongerReports() {
+    @Test func relisting_dropsAWorktreeGitNoLongerReports() {
         let repo = path("alpha")
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
         mount(overlay)
@@ -731,10 +727,10 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
         overlay.setWorktrees(listing(repo, "two"), for: repo)
 
-        XCTAssertEqual(shape(of: overlay), ["workspace:alpha", "worktree:two", "add"])
+        #expect(shape(of: overlay) == ["workspace:alpha", "worktree:two", "add"])
     }
 
-    func test_aRemovalFailing_putsTheOrdinaryRowBack() {
+    @Test func aRemovalFailing_putsTheOrdinaryRowBack() {
         let repo = path("alpha")
         let removals = WorktreeRemovalTracker()
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)], removals: removals)
@@ -745,11 +741,10 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         removals.finish(worktree(repo, "one").path)
         overlay.refreshRemovalState()
 
-        XCTAssertEqual(
-            shape(of: overlay), ["workspace:alpha", "worktree:one", "worktree:two", "add"])
+        #expect(shape(of: overlay) == ["workspace:alpha", "worktree:one", "worktree:two", "add"])
     }
 
-    func test_aRemovalThatLanded_takesTheRowOutBeforeTheRelist() {
+    @Test func aRemovalThatLanded_takesTheRowOutBeforeTheRelist() {
         let repo = path("alpha")
         let removals = WorktreeRemovalTracker()
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)], removals: removals)
@@ -760,30 +755,30 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         removals.finish(worktree(repo, "one").path)
         overlay.dropWorktree(at: worktree(repo, "one").path, open: [])
 
-        XCTAssertEqual(shape(of: overlay), ["workspace:alpha", "worktree:two", "add"])
+        #expect(shape(of: overlay) == ["workspace:alpha", "worktree:two", "add"])
     }
 
-    func test_aRemovalStartingOnTheSelectedRow_landsOnTheNextRowNotTheTop() {
+    @Test func aRemovalStartingOnTheSelectedRow_landsOnTheNextRowNotTheTop() {
         let repo = path("alpha")
         let removals = WorktreeRemovalTracker()
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)], removals: removals)
         mount(overlay)
         overlay.setWorktrees(listing(repo, "one", "two"), for: repo)
         send(#selector(NSResponder.moveDown(_:)), to: overlay)
-        XCTAssertEqual(shape(of: overlay)[overlay.selected], "worktree:one")
+        #expect(shape(of: overlay)[overlay.selected] == "worktree:one")
 
         removals.begin(worktree(repo, "one").path)
         overlay.refreshRemovalState()
 
-        XCTAssertEqual(shape(of: overlay)[overlay.selected], "worktree:two")
+        #expect(shape(of: overlay)[overlay.selected] == "worktree:two")
 
         removals.finish(worktree(repo, "one").path)
         overlay.dropWorktree(at: worktree(repo, "one").path, open: [])
 
-        XCTAssertEqual(shape(of: overlay)[overlay.selected], "worktree:two")
+        #expect(shape(of: overlay)[overlay.selected] == "worktree:two")
     }
 
-    func test_aSelectedRowThatDisappears_landsOnTheRowThatTookItsPlace() {
+    @Test func aSelectedRowThatDisappears_landsOnTheRowThatTookItsPlace() {
         let repo = path("alpha")
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
         mount(overlay)
@@ -792,10 +787,10 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
         overlay.setWorktrees(listing(repo, "two"), for: repo)
 
-        XCTAssertEqual(shape(of: overlay)[overlay.selected], "worktree:two")
+        #expect(shape(of: overlay)[overlay.selected] == "worktree:two")
     }
 
-    func test_anOpenWorktreeRemovedOutsideZenTerm_saysSoAndStillSwitches() throws {
+    @Test func anOpenWorktreeRemovedOutsideZenTerm_saysSoAndStillSwitches() throws {
         let repo = path("alpha")
         let tree = worktree(repo, "one")
         var switched: WorkspaceID?
@@ -810,17 +805,17 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         overlay.setWorktrees(listing(repo, "one"), for: repo)
         send(#selector(NSResponder.moveDown(_:)), to: overlay)
 
-        XCTAssertEqual(shape(of: overlay)[overlay.selected], "open:alpha: one")
-        XCTAssertEqual(rightColumn(of: overlay.rowViews[overlay.selected]), "one removed")
-        XCTAssertNil(overlay.selectedWorktree, "a listing that still has it does not make ⌘⇧⌫ remove it again")
-        XCTAssertEqual(overlay.selectedRemovedWorkspace?.name, "alpha: one", "⌘⇧⌫ closes it instead")
+        #expect(shape(of: overlay)[overlay.selected] == "open:alpha: one")
+        #expect(rightColumn(of: overlay.rowViews[overlay.selected]) == "one removed")
+        #expect(overlay.selectedWorktree == nil, "a listing that still has it does not make ⌘⇧⌫ remove it again")
+        #expect(overlay.selectedRemovedWorkspace?.name == "alpha: one", "⌘⇧⌫ closes it instead")
 
         send(#selector(NSResponder.insertNewline(_:)), to: overlay)
 
-        XCTAssertEqual(switched, WorkspaceID(raw: 1))
+        #expect(switched == WorkspaceID(raw: 1))
     }
 
-    func test_anOpenWorktreeBeingRemoved_rendersAsRemoving() {
+    @Test func anOpenWorktreeBeingRemoved_rendersAsRemoving() {
         let repo = path("alpha")
         let tree = worktree(repo, "one")
         let removals = WorktreeRemovalTracker()
@@ -834,19 +829,17 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         mount(overlay)
         overlay.setWorktrees(listing(repo, "one"), for: repo)
         send(#selector(NSResponder.moveDown(_:)), to: overlay)
-        XCTAssertEqual(shape(of: overlay)[overlay.selected], "open:alpha: one")
+        #expect(shape(of: overlay)[overlay.selected] == "open:alpha: one")
 
         removals.begin(tree.path)
         overlay.refreshRemovalState()
 
-        XCTAssertEqual(
-            shape(of: overlay),
-            ["open:alpha", "removing:one", "add"])
-        XCTAssertFalse(overlay.isSelectable(at: 1), "a row being removed takes no chord")
-        XCTAssertEqual(shape(of: overlay)[overlay.selected], "add", "the next row down, not the top")
+        #expect(shape(of: overlay) == ["open:alpha", "removing:one", "add"])
+        #expect(!overlay.isSelectable(at: 1), "a row being removed takes no chord")
+        #expect(shape(of: overlay)[overlay.selected] == "add", "the next row down, not the top")
     }
 
-    func test_anOpenWorktreeRemoved_leavesItsOpenGroupWithThePickerUp() {
+    @Test func anOpenWorktreeRemoved_leavesItsOpenGroupWithThePickerUp() {
         let repo = path("alpha")
         let tree = worktree(repo, "one")
         let parent = running(window: 1, name: "alpha", folder: repo, isWorktree: false)
@@ -863,10 +856,10 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         removals.finish(tree.path)
         overlay.dropWorktree(at: tree.path, open: [parent])
 
-        XCTAssertEqual(shape(of: overlay), ["open:alpha", "add"])
+        #expect(shape(of: overlay) == ["open:alpha", "add"])
     }
 
-    func test_aWorktreeRemovedElsewhere_takesItsRow_andItsClosedParentMovesToTheClosedWorkspaces() {
+    @Test func aWorktreeRemovedElsewhere_takesItsRow_andItsClosedParentMovesToTheClosedWorkspaces() {
         let repo = path("alpha")
         let tree = worktree(repo, "one")
         let removals = WorktreeRemovalTracker()
@@ -880,14 +873,13 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
             removals: removals)
         mount(overlay)
         overlay.setWorktrees(listing(repo, "one"), for: repo)
-        XCTAssertEqual(
-            shape(of: overlay),
-            ["workspace:alpha", "open:alpha: one", "add"],
+        #expect(
+            shape(of: overlay) == ["workspace:alpha", "open:alpha: one", "add"],
             "the closed parent leads its open worktree's group, and is not repeated below")
 
         overlay.dropWorktree(at: tree.path, open: [])
 
-        XCTAssertEqual(shape(of: overlay), ["workspace:alpha", "add"])
+        #expect(shape(of: overlay) == ["workspace:alpha", "add"])
     }
 
     private func shape(of overlay: RepoPickerOverlay) -> [String] {
@@ -912,15 +904,14 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         }
     }
 
-    func test_withNothingConfigured_theListIsTheAddRow() {
+    @Test func withNothingConfigured_theListIsTheAddRow() {
         let overlay = makeRepoPicker(entries: [])
         mount(overlay)
 
-        XCTAssertEqual(
-            shape(of: overlay), ["add"], "the first run a new user sees: Add Workspace… and nothing else")
+        #expect(shape(of: overlay) == ["add"], "the first run a new user sees: Add Workspace… and nothing else")
     }
 
-    func test_anOpenWorktreeRow_stillAnswersBothWorktreeChords() throws {
+    @Test func anOpenWorktreeRow_stillAnswersBothWorktreeChords() throws {
         let repo = path("alpha")
         let tree = worktree(repo, "one")
         let overlay = makeRepoPicker(
@@ -933,16 +924,16 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
         overlay.setWorktrees(listing(repo, "one"), for: repo)
         send(#selector(NSResponder.moveDown(_:)), to: overlay)
 
-        XCTAssertEqual(shape(of: overlay)[overlay.selected], "open:alpha: one")
-        let target = try XCTUnwrap(overlay.createTarget, "⌥⏎ still makes a worktree from it")
-        XCTAssertEqual(target.workspace.title, "alpha", "carry comes from the configured parent")
-        XCTAssertEqual(target.repo, tree.path)
-        let selected = try XCTUnwrap(overlay.selectedWorktree, "⌘⇧⌫ still removes it")
-        XCTAssertEqual(selected.worktree.branch, "one")
-        XCTAssertEqual(selected.parent.title, "alpha")
+        #expect(shape(of: overlay)[overlay.selected] == "open:alpha: one")
+        let target = try #require(overlay.createTarget, "⌥⏎ still makes a worktree from it")
+        #expect(target.workspace.title == "alpha", "carry comes from the configured parent")
+        #expect(target.repo == tree.path)
+        let selected = try #require(overlay.selectedWorktree, "⌘⇧⌫ still removes it")
+        #expect(selected.worktree.branch == "one")
+        #expect(selected.parent.title == "alpha")
     }
 
-    func test_aQueryMatchingOnlyAnOpenWorkspacesWorktree_keepsItUnderItsOpenParent() {
+    @Test func aQueryMatchingOnlyAnOpenWorkspacesWorktree_keepsItUnderItsOpenParent() {
         let repo = path("alpha")
         let overlay = makeRepoPicker(
             entries: [workspace("alpha", path: repo)],
@@ -952,12 +943,12 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
         type("one", into: overlay)
 
-        XCTAssertEqual(
-            shape(of: overlay), ["new", "open:alpha", "worktree:one", "add"],
+        #expect(
+            shape(of: overlay) == ["new", "open:alpha", "worktree:one", "add"],
             "a worktree row never renders orphaned, and alpha is never redrawn as closed")
     }
 
-    func test_aQueryOnlyAWorktreeMatched_preselectsThatWorktree() {
+    @Test func aQueryOnlyAWorktreeMatched_preselectsThatWorktree() {
         let repo = path("alpha")
         let overlay = makeRepoPicker(
             entries: [workspace("alpha", path: repo)],
@@ -967,12 +958,12 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
         type("one", into: overlay)
 
-        XCTAssertEqual(
-            shape(of: overlay)[overlay.selected], "worktree:one",
-            "the parent did not match, so ↵ must not land on it")
+        #expect(
+            shape(of: overlay)[overlay.selected] == "worktree:one", "the parent did not match, so ↵ must not land on it"
+        )
     }
 
-    func test_aRevealThatFindsNoWindow_opensTheConfiguredWorkspaceInstead() {
+    @Test func aRevealThatFindsNoWindow_opensTheConfiguredWorkspaceInstead() {
         var chosen: Workspace?
         let repo = path("alpha")
         let overlay = makeRepoPicker(
@@ -983,12 +974,10 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
         send(#selector(NSResponder.insertNewline(_:)), to: overlay)
 
-        XCTAssertEqual(
-            chosen?.title, "alpha",
-            "the window holding it closed, so ⌘P keeps its promise and opens the entry")
+        #expect(chosen?.title == "alpha", "the window holding it closed, so ⌘P keeps its promise and opens the entry")
     }
 
-    func test_aRevealThatFindsNoWindow_andNoEntry_dropsTheRowAndStays() {
+    @Test func aRevealThatFindsNoWindow_andNoEntry_dropsTheRowAndStays() {
         var chosen: Workspace?
         let overlay = makeRepoPicker(
             entries: [workspace("alpha", path: path("alpha"))],
@@ -998,12 +987,11 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
         send(#selector(NSResponder.insertNewline(_:)), to: overlay)
 
-        XCTAssertNil(chosen, "an unconfigured workspace has no entry to fall back to")
-        XCTAssertFalse(
-            shape(of: overlay).contains("open:Workspace 1"), "the stale row goes in front of the person")
+        #expect(chosen == nil, "an unconfigured workspace has no entry to fall back to")
+        #expect(!(shape(of: overlay).contains("open:Workspace 1")), "the stale row goes in front of the person")
     }
 
-    func test_anOpenWorkspacesUnopenedWorktree_joinsItsOpenGroup() {
+    @Test func anOpenWorkspacesUnopenedWorktree_joinsItsOpenGroup() {
         let repo = path("alpha")
         let overlay = makeRepoPicker(
             entries: [workspace("alpha", path: repo)],
@@ -1012,12 +1000,12 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
         overlay.setWorktrees(listing(repo, "one"), for: repo)
 
-        XCTAssertEqual(
-            shape(of: overlay),
-            ["open:alpha", "worktree:one", "add"], "a worktree sits under its parent, open or not")
+        #expect(
+            shape(of: overlay) == ["open:alpha", "worktree:one", "add"], "a worktree sits under its parent, open or not"
+        )
     }
 
-    func test_theClosedParentOfAnOpenWorktree_isAStop_andReturnOpensIt() {
+    @Test func theClosedParentOfAnOpenWorktree_isAStop_andReturnOpensIt() {
         let repo = path("alpha")
         let tree = worktree(repo, "one")
         var chosen: [Workspace] = []
@@ -1031,18 +1019,18 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
             onChoose: { ws, _ in chosen.append(ws) })
         mount(overlay)
         overlay.setWorktrees(listing(repo, "one"), for: repo)
-        XCTAssertEqual(shape(of: overlay), ["workspace:alpha", "open:alpha: one", "add"])
-        XCTAssertEqual(shape(of: overlay)[overlay.selected], "open:alpha: one", "the first open row")
+        #expect(shape(of: overlay) == ["workspace:alpha", "open:alpha: one", "add"])
+        #expect(shape(of: overlay)[overlay.selected] == "open:alpha: one", "the first open row")
 
         send(#selector(NSResponder.moveUp(_:)), to: overlay)
 
-        XCTAssertEqual(shape(of: overlay)[overlay.selected], "workspace:alpha", "the closed parent is a stop")
-        XCTAssertTrue(hintIsShown("Open", in: overlay))
+        #expect(shape(of: overlay)[overlay.selected] == "workspace:alpha", "the closed parent is a stop")
+        #expect(hintIsShown("Open", in: overlay))
         send(#selector(NSResponder.insertNewline(_:)), to: overlay)
-        XCTAssertEqual(chosen.map(\.title), ["alpha"])
+        #expect(chosen.map(\.title) == ["alpha"])
     }
 
-    func test_returnOnAnOpenWorkspacesUnopenedWorktree_opensIt() {
+    @Test func returnOnAnOpenWorkspacesUnopenedWorktree_opensIt() {
         let repo = path("alpha")
         var chosen: Workspace?
         let overlay = makeRepoPicker(
@@ -1055,7 +1043,7 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
 
         send(#selector(NSResponder.insertNewline(_:)), to: overlay)
 
-        XCTAssertEqual(chosen?.title, "alpha: one", "reachable from ⌘P while its parent is open")
+        #expect(chosen?.title == "alpha: one", "reachable from ⌘P while its parent is open")
     }
 
     private func rowViews(in overlay: RepoPickerOverlay) -> [PaletteRowView] { overlay.rowViews }
@@ -1106,11 +1094,9 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
     }
 
     private func setKeymap(_ map: [Chord: KeyInterceptor.ReservedChord]) {
-        let original = GeneralConfig.current
-        var overridden = original
+        var overridden = originalKeymap
         overridden.keymap = map
         GeneralConfig.setCurrentForTesting(overridden)
-        addTeardownBlock { GeneralConfig.setCurrentForTesting(original) }
     }
 
     private func makeRepoPicker(
@@ -1127,20 +1113,9 @@ final class RepoPickerWorktreeRowTests: WindowTestCase {
             onAddWorkspace: {}, onDismiss: {})
     }
 
-    private func makeWindow() -> NSWindow {
-        NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 600, height: 500),
-            styleMask: [.borderless], backing: .buffered, defer: false)
-    }
-
-    @discardableResult
-    private func mount(_ overlay: PaletteOverlay) -> NSWindow {
+    private func mount(_ overlay: PaletteOverlay) {
         overlay.translatesAutoresizingMaskIntoConstraints = true
-        let window = makeWindow()
-        window.contentView?.addSubview(overlay)
         overlay.frame = NSRect(x: 0, y: 0, width: 560, height: 420)
-        self.window = window
-        return window
     }
 
     private func descendants(of view: NSView) -> [NSView] {

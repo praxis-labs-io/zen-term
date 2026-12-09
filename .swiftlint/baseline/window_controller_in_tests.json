@@ -64,7 +64,7 @@
 {"file":"Tests/ZenTermTests/Features/KeepAwake/KeepAwakeWindowTests.swift","text":"        controller = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)","character":22},
 {"file":"Tests/ZenTermTests/Features/Palette/AgentPickerTests.swift","text":"        let c = WindowController(","character":17},
 {"file":"Tests/ZenTermTests/Features/Palette/RepoPickerAcrossWindowsTests.swift","text":"            let c = WindowController(","character":21},
-{"file":"Tests/ZenTermTests/Features/Palette/RepoPickerHostRowTests.swift","text":"        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)","character":17},
+{"file":"Tests/ZenTermTests/Features/Palette/RepoPickerHostWiringTests.swift","text":"        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)","character":17},
 {"file":"Tests/ZenTermTests/Features/Palette/RepoPickerPresentationTests.swift","text":"        let c = WindowController(","character":17},
 {"file":"Tests/ZenTermTests/Features/Panes/PaneCycleTests.swift","text":"        let controller = WindowController(","character":26},
 {"file":"Tests/ZenTermTests/Features/Panes/PaneHeaderInteractionTests.swift","text":"        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 700), initialCWD: root)","character":17},
