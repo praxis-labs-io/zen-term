@@ -56,6 +56,20 @@ final class SettingsWorkspacesProbeTests {
         #expect(gitRuns.isEmpty, "a probe of a hidden section ran \(gitRuns.map(\.argv))")
     }
 
+    @Test func hidingTheSection_beforeItsWorkspacesLoad_startsNoProbe() async throws {
+        try "[Alpha]\npath = \(root.appendingPathComponent("alpha").path)\n"
+            .write(to: root.appendingPathComponent("workspaces"), atomically: true, encoding: .utf8)
+        let section = SettingsWorkspacesSection()
+        _ = section.makeDetailView()
+
+        section.sectionWillHide()
+        var laterLoadLanded = false
+        ConfigLoader.loadWorkspaces { _ in laterLoadLanded = true }
+        await waitUntil("a load queued after the section's to land") { laterLoadLanded }
+
+        #expect(section.gitRefreshForTesting == nil, "a section hidden mid-load probed its workspaces once they landed")
+    }
+
     @Test func dismissingSettings_hidesItsSection() {
         let section = HideCountingSection()
         let overlay = SettingsOverlay(sections: [section], capturer: nil, onClose: {})

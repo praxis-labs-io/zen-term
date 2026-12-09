@@ -43,7 +43,10 @@ final class SettingsWorkspacesSection: SettingsSection {
 
     func detailStops() -> [NSView] { rows + [addButton].compactMap { $0 } }
 
-    func sectionWillHide() { gitRefresh = nil }
+    func sectionWillHide() {
+        mountGeneration += 1
+        gitRefresh = nil
+    }
 
     isolated deinit { gitRefresh?.cancel() }
 

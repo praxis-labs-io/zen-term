@@ -215,6 +215,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         }
         let covering = coversPanes
         pendingOpen = nil
+        pendingProbe = nil
         toggleGeneration += 1
 
         let machine = sessionMachine()
