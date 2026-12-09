@@ -12,8 +12,10 @@ final class SidebarMachineSectionsTests {
     private let suite = "zenterm-sidebar-folds-\(UUID().uuidString)"
     private let originalFolds = SidebarFolds.shared
     private let originalReduceMotion = Motion.isReduceMotionEnabled
-    private let sidebar = SidebarController(
-        onPalette: {}, onSettings: {}, onToggle: {}, onActivate: { _ in }, onNewWorktree: { _ in },
+    private var activated: [SidebarRowID] = []
+    private lazy var sidebar = SidebarController(
+        onPalette: {}, onSettings: {}, onToggle: {}, onActivate: { [unowned self] in self.activated.append($0) },
+        onNewWorktree: { _ in },
         onRenameWorkspace: { _ in }, onCloseWorkspace: { _ in }, onAdd: {}, docked: true, revealClock: ManualClock())
     private let air = TerminalKit.Machine(id: "id-air", name: "air", state: .connected)
 
@@ -116,5 +118,25 @@ final class SidebarMachineSectionsTests {
         #expect(sections.map(\.captionForTesting) == ["Workspaces"])
         #expect(sections.map { $0.isFolded } == [false])
         #expect(sidebar.view.rowsForTesting.map(\.titleForTesting) == ["repo 1"])
+    }
+
+    @Test func anotherMachinesClosedParent_isALabel_thatNoClickFocusOrPickerReaches() throws {
+        let parent = Workspace(title: "repo", path: URL(fileURLWithPath: "/tmp/zen-repo"), tabs: [], env: [:])
+        let path = URL(fileURLWithPath: "/tmp/zen-repo-wt")
+        let worktree = WorkspaceController(
+            id: WorkspaceID(raw: 2), isConfigured: false, name: nil, folder: path, firstTab: TabID(2),
+            origin: WorktreeOrigin(
+                parent: parent, worktree: Worktree(path: path, branch: "wt", head: "", isLocked: false)),
+            machine: "air")
+        render([Self.workspace(1, on: nil), worktree], machines: [air])
+        let ghost = SidebarRowID.ghost("/tmp/zen-repo", machine: "air")
+        let label = try #require(sections[1].rows.first)
+
+        _ = label.accessibilityPerformPress()
+
+        #expect(activated.isEmpty)
+        #expect(!sidebar.view.focusStop(.row(ghost)))
+        #expect(!sidebar.lead.itemsForTesting.map(\.id).contains(ghost))
+        #expect(sidebar.lead.itemsForTesting.map(\.id).contains(.workspace(WorkspaceID(raw: 2))))
     }
 }

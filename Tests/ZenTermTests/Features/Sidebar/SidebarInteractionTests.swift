@@ -279,6 +279,29 @@ final class SidebarInteractionTests: WindowTestCase {
         XCTAssertFalse(controller.window.firstResponder is NavRow, "a saved focus target landed in a folded section")
     }
 
+    func test_aShortcutIntoAFoldedSection_movesTheCurrentFillWithoutASlide() throws {
+        let suite = "zenterm-sidebar-folds-\(UUID().uuidString)"
+        let originalFolds = SidebarFolds.shared
+        SidebarFolds.shared = SidebarFolds(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        defer {
+            SidebarFolds.shared = originalFolds
+            UserDefaults().removePersistentDomain(forName: suite)
+        }
+        let controller = makeController()
+        let first = try XCTUnwrap(controller.activeWorkspaceIDForTesting)
+        let api = controller.addWorkspaceForTesting(name: "api", folder: root)
+        controller.listMachines = { [Machine(id: "id-air", name: "air", state: .connected)] }
+        controller.machinesChanged()
+        controller.activateWorkspaceForTesting(first)
+        controller.window.contentView?.layoutSubtreeIfNeeded()
+        SidebarFolds.shared.setFolded(true, SidebarFolds.thisMac)
+        Motion.isReduceMotionEnabled = { false }
+
+        controller.activateWorkspaceForTesting(api)
+
+        XCTAssertFalse(controller.sidebarForTesting.view.fillSlideForTesting.isSlidingForTesting(.current))
+    }
+
     func test_clickingARow_neverGivesItTheKeyboard() throws {
         let controller = makeController()
         _ = controller.addWorkspaceForTesting(name: "api", folder: root)

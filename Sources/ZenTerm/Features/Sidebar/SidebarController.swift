@@ -570,7 +570,7 @@ final class SidebarController {
                     addsWorkspace: head.addsWorkspace, notice: head.notice,
                     rows: rowsByMachine[head.machine]?.map(\.1) ?? [])
             })
-        lead.setItems(renderedRows)
+        lead.setItems(renderedRows.filter { !$0.isLabel })
         renderLead()
     }
 

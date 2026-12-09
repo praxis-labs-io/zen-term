@@ -19,6 +19,12 @@ struct SidebarRowItem: Equatable {
     let number: Int?
     let isActive: Bool
     let makesWorktrees: Bool
+
+    // Another machine's closed parent heads its worktrees, and this Mac cannot open it there.
+    var isLabel: Bool {
+        if case .ghost(_, machine: _?) = id { return true }
+        return false
+    }
 }
 
 final class SidebarView: NSView, ThemeReapplying {
@@ -48,6 +54,7 @@ final class SidebarView: NSView, ThemeReapplying {
     private var rows: [SidebarRowID: NavRow] = [:]
     private var numbers: [SidebarRowID: Int] = [:]
     private var worktreeParents: Set<SidebarRowID> = []
+    private var labels: Set<SidebarRowID> = []
     private var activeRow: SidebarRowID?
     private var hoverCovers = 0
     private weak var hoverExempt: NSView?
@@ -276,21 +283,29 @@ final class SidebarView: NSView, ThemeReapplying {
         }
         numbers = byID.compactMapValues(\.number)
         worktreeParents = Set(items.filter(\.makesWorktrees).map(\.id))
+        labels = Set(items.filter(\.isLabel).map(\.id))
         let previouslyActive = activeRow
         activeRow = items.first(where: \.isActive)?.id
-        arrangeSections(sectionItems)
-        for sectionItem in sectionItems {
-            guard let section = sections.first(where: { $0.machine == sectionItem.machine }) else { continue }
-            for (index, item) in sectionItem.rows.enumerated() {
-                let row = self.row(for: item)
-                place(row, at: index, in: section.rowStack)
-                row.setTitle(item.name)
-                row.setDetail(item.detail)
-                row.isCurrent = item.isActive
-                setNewWorktreeButton(on: row, for: item)
-            }
-            section.apply(sectionItem)
+        let foldedRows = Set(sectionItems.filter(\.isFolded).flatMap { $0.rows.map(\.id) })
+        let crossesAFold = [previouslyActive, activeRow].contains {
+            $0.map { foldedRows.contains($0) || !isUnfolded($0) } ?? false
         }
+        arrangeSections(sectionItems)
+        let apply = { [self] in
+            for sectionItem in sectionItems {
+                guard let section = sections.first(where: { $0.machine == sectionItem.machine }) else { continue }
+                for (index, item) in sectionItem.rows.enumerated() {
+                    let row = self.row(for: item)
+                    place(row, at: index, in: section.rowStack)
+                    row.setTitle(item.name)
+                    row.setDetail(item.detail)
+                    row.isCurrent = item.isActive
+                    setNewWorktreeButton(on: row, for: item)
+                }
+                section.apply(sectionItem)
+            }
+        }
+        if crossesAFold { fillSlide.placeInPlace(apply) } else { apply() }
         if activeRow != previouslyActive { revealActiveRow() }
         let foldedFocus = sections.contains {
             $0.isFolded && $0.rows.contains { KeyboardFocus.isFocused($0, in: window) }
@@ -338,7 +353,7 @@ final class SidebarView: NSView, ThemeReapplying {
         if let row = rows[item.id] { return row }
         let id = item.id
         let row = NavRow(title: item.name, variant: item.variant, focusesOnClick: false) {
-            [weak self] in self?.onActivate(id)
+            [weak self] in if self?.labels.contains(id) == false { self?.onActivate(id) }
         }
         if case .workspace = id {
             row.tooltip = TooltipHost(label: "Switch workspace") { [weak self] in
@@ -371,7 +386,8 @@ final class SidebarView: NSView, ThemeReapplying {
     // The one place hover is settled, so a row built while a cover is up starts suppressed like the rest.
     @objc private func refreshRowHover() {
         for row in hoverRows {
-            row.setHoverSuppressed(hoverCovers > 0 && row !== hoverExempt)
+            let isLabel = rows.first { $0.value === row }.map { labels.contains($0.key) } ?? false
+            row.setHoverSuppressed(isLabel || (hoverCovers > 0 && row !== hoverExempt))
             row.refreshHover()
         }
     }
@@ -464,7 +480,7 @@ final class SidebarView: NSView, ThemeReapplying {
 
     @discardableResult
     func focusRow(_ id: SidebarRowID) -> Bool {
-        guard isUnfolded(id), let row = rows[id] else { return false }
+        guard isUnfolded(id), !labels.contains(id), let row = rows[id] else { return false }
         row.takeKeyboardFocus()
         scroll.reveal(row)
         return true
@@ -479,7 +495,9 @@ final class SidebarView: NSView, ThemeReapplying {
         scroll.reveal(stops[next])
     }
 
-    private var focusStops: [NSView] { orderedRows + agentStack.arrangedSubviews }
+    private var focusStops: [NSView] {
+        orderedRows.filter { row in !labels.contains { rows[$0] === row } } + agentStack.arrangedSubviews
+    }
 
     private var orderedAgentRows: [SidebarAgentRow] {
         agentStack.arrangedSubviews.compactMap { $0 as? SidebarAgentRow }
@@ -520,6 +538,8 @@ final class SidebarView: NSView, ThemeReapplying {
     var addButtonForTesting: IconButton { addButton }
 
     var sectionsForTesting: [SidebarMachineSection] { sections }
+
+    var fillSlideForTesting: RowFillSlide { fillSlide }
 
     var rowsForTesting: [NavRow] { orderedRows }
 
