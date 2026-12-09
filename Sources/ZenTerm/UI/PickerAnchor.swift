@@ -106,7 +106,7 @@ class PickerAnchor: ControlView {
         case .up: onArrowUp?()
         case .down: onArrowDown?()
         case .left where onArrowLeft != nil: onArrowLeft?()
-        case .tab(let shift): shift ? onBacktab?() : onTab?()
+        case .tab(let shift) where onTab != nil || onBacktab != nil: shift ? onBacktab?() : onTab?()
         default: super.keyDown(with: event)
         }
     }

@@ -23,21 +23,21 @@ struct PickerAnchorTests {
         #expect(!anchor.hasKeyboardFocus)
     }
 
-    @Test func closedArrowsAndTabs_bubbleToTheForm() throws {
-        var heard: [String] = []
-        let anchor = Self.checkboxes()
-        anchor.onArrowUp = { heard.append("up") }
-        anchor.onArrowDown = { heard.append("down") }
-        anchor.onArrowLeft = { heard.append("left") }
-        anchor.onTab = { heard.append("tab") }
-        anchor.onBacktab = { heard.append("backtab") }
+    private final class KeyRecorder: NSView {
+        var keys: [UInt16] = []
+        override func keyDown(with event: NSEvent) { keys.append(event.keyCode) }
+    }
 
-        for key: TypedKey in [.arrowUp, .arrowDown, .arrowLeft, .tab, .chord("\t", .shift, keyCode: 48)] {
-            anchor.keyDown(with: try key.event())
-        }
+    @Test(arguments: [false, true])
+    func aClosedTabWithNoHandler_goesOnToTheNextResponder(iconPicker: Bool) throws {
+        let anchor: PickerAnchor = iconPicker ? IconPickerField(selected: "hammer") : Self.checkboxes()
+        let parent = KeyRecorder()
+        parent.addSubview(anchor)
 
-        #expect(heard == ["up", "down", "left", "tab", "backtab"])
-        #expect(!anchor.isPopoverOpen)
+        anchor.keyDown(with: try TypedKey.tab.event())
+        anchor.keyDown(with: try TypedKey.chord("\t", .shift, keyCode: 48).event())
+
+        #expect(parent.keys == [48, 48])
     }
 
     @Test func aDropdownShowsItsSelectedItem() {

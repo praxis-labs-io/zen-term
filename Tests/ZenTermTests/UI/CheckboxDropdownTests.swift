@@ -129,22 +129,25 @@ final class CheckboxDropdownTests: WindowTestCase {
         XCTAssertTrue(dropdown.isPopoverOpen)
     }
 
-    func test_closedArrows_bubbleToTheForm_openArrowsMoveTheHighlight() {
-        var bubbledUp = 0
-        var bubbledDown = 0
+    func test_closedArrowsAndTabs_bubbleToTheForm_openArrowsMoveTheHighlight() throws {
+        var heard: [String] = []
         let dropdown = makeDropdown()
-        dropdown.onArrowUp = { bubbledUp += 1 }
-        dropdown.onArrowDown = { bubbledDown += 1 }
+        let window = try XCTUnwrap(window)
+        dropdown.onArrowUp = { heard.append("up") }
+        dropdown.onArrowDown = { heard.append("down") }
+        dropdown.onArrowLeft = { heard.append("left") }
+        dropdown.onTab = { heard.append("tab") }
+        dropdown.onBacktab = { heard.append("backtab") }
 
-        press(dropdown, "", code: 126)
-        press(dropdown, "", code: 125)
-        XCTAssertEqual(bubbledUp, 1)
-        XCTAssertEqual(bubbledDown, 1)
+        for key: TypedKey in [.arrowUp, .arrowDown, .arrowLeft, .tab, .chord("\t", .shift, keyCode: 48)] {
+            window.sendEvent(try key.event(in: window))
+        }
+        XCTAssertEqual(heard, ["up", "down", "left", "tab", "backtab"], "the window skipped the closed list")
 
         press(dropdown, " ", code: 49)
         press(dropdown, "", code: 125)
         XCTAssertEqual(dropdown.list.highlighted, 1)
-        XCTAssertEqual(bubbledDown, 1, "an open list owns its arrows")
+        XCTAssertEqual(heard.filter { $0 == "down" }.count, 1, "an open list owns its arrows")
     }
 
     func test_theWindowResigningKey_closesTheList() {
