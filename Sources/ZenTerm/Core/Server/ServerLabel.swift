@@ -6,7 +6,6 @@ nonisolated enum ServerLabel {
     static let workspace = "zen.workspace"
     static let tab = "zen.tab"
     static let place = "zen.place"
-    // The name of the workspace a `workspace` placement opens.
     static let title = "zen.title"
     static let pane = TerminalServer.paneLabel
     static let name = "zen.name"
