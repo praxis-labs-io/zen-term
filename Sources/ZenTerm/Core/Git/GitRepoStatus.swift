@@ -345,6 +345,8 @@ enum GitRepoStatus {
 
         static func suspendProbesForTesting(_ isSuspended: Bool) { branchQueue.isSuspended = isSuspended }
 
+        static var branchProbesIdleForTesting: Bool { branchQueue.operationCount == 0 }
+
         static func walksGitEntryForTesting(_ dir: URL) -> Bool { gitEntryWalks.contains(Key(dir, on: .thisMac)) }
 
         static func resetForTesting() {

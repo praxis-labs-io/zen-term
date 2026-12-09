@@ -132,14 +132,6 @@ final class SettingsWorkspacesSectionTests: WindowTestCase {
         XCTAssertNil(sink.calls.first ?? nil, "the add button adds a new workspace (nil)")
     }
 
-    func test_row_buildsWithItsBadgeHidden_whenNothingHasProbedTheFolder() {
-        let row = WorkspaceRow(
-            workspace: Workspace(
-                title: "Repo", path: tempRoot, tabs: [], env: [:]))
-        let badge = descendants(of: row).compactMap { $0 as? NSImageView }.first
-        XCTAssertEqual(badge?.isHidden, true, "nothing has probed the folder yet")
-    }
-
     func test_gitRepoWorkspace_showsGitBadge_plainDoesNot() throws {
         let repo = tempRoot.appendingPathComponent("repo", isDirectory: true)
         let plain = tempRoot.appendingPathComponent("plain", isDirectory: true)

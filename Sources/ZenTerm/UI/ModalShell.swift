@@ -22,7 +22,6 @@ class ModalShell: NSView, ThemeReapplying {
     private var pinnedTop: NSLayoutConstraint?
     private var pinnedBottom: NSLayoutConstraint?
     private(set) lazy var confirm = ConfirmSlot(over: self)
-    private var windowCloseObserver: NSObjectProtocol?
 
     var isDismissing: Bool { gate.isDismissing }
     // Declared on the class: a protocol-extension default would bind statically in `performKeyEquivalent`.
@@ -92,20 +91,8 @@ class ModalShell: NSView, ThemeReapplying {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    // A closing window keeps its modal in place, so work a modal started stops on the close itself.
-    func hostWindowWillClose() {}
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        windowCloseObserver.map(NotificationCenter.default.removeObserver)
-        windowCloseObserver = window.map {
-            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: $0, queue: .main) {
-                [weak self] _ in MainActor.assumeIsolated { self?.hostWindowWillClose() }
-            }
-        }
-    }
-
-    isolated deinit { windowCloseObserver.map(NotificationCenter.default.removeObserver) }
+    // A closing or quitting window keeps its modal in place, so work a modal started stops on the teardown itself.
+    func windowWillTearDown() {}
 
     static func submitButton(title: String) -> AppButton {
         AppButton(

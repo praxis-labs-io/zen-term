@@ -48,7 +48,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         super.animateOut(completion: completion)
     }
 
-    override func hostWindowWillClose() { hideSelectedSection() }
+    override func windowWillTearDown() { hideSelectedSection() }
 
     private func hideSelectedSection() {
         if sections.indices.contains(selectedIndex) { sections[selectedIndex].sectionWillHide() }

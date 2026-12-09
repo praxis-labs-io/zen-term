@@ -38,6 +38,14 @@ final class SettingsWorkspacesProbeTests {
         try? FileManager.default.removeItem(at: root)
     }
 
+    @Test func aRow_buildsWithItsBadgeHidden_whenNothingHasProbedTheFolder() {
+        let row = WorkspaceRow(workspace: Workspace(title: "Repo", path: root, tabs: [], env: [:]))
+
+        func descendants(of view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + descendants(of: $0) } }
+        let badge = descendants(of: row).compactMap { $0 as? NSImageView }.first
+        #expect(badge?.isHidden == true, "nothing has probed the folder yet")
+    }
+
     @Test func hidingTheSection_stopsItsBranchProbe_fromStartingGit() async throws {
         try "[Alpha]\npath = \(root.appendingPathComponent("alpha").path)\n"
             .write(to: root.appendingPathComponent("workspaces"), atomically: true, encoding: .utf8)
@@ -80,12 +88,12 @@ final class SettingsWorkspacesProbeTests {
         #expect(section.hides == shown + 1)
     }
 
-    @Test func closingTheWindowUnderSettings_hidesItsSection() {
+    @Test func tearingDownTheWindowUnderSettings_hidesItsSection() {
         let section = HideCountingSection()
         let overlay = SettingsOverlay(sections: [section], capturer: nil, onClose: {})
         let shown = section.hides
 
-        overlay.hostWindowWillClose()
+        overlay.windowWillTearDown()
 
         #expect(section.hides == shown + 1)
     }

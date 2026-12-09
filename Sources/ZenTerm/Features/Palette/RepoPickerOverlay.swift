@@ -117,7 +117,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         super.animateOut(completion: completion)
     }
 
-    override func hostWindowWillClose() { stopRefreshing() }
+    override func windowWillTearDown() { stopRefreshing() }
 
     isolated deinit { stopRefreshing() }
 

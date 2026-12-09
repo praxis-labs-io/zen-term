@@ -4670,6 +4670,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         onWillTearDown?()
         AttentionCenter.shared.forget(windowID: windowID)
         pendingModal.kind = nil
+        modal?.overlay.windowWillTearDown()
         cancelConfirm()
         keybindCapturer?.endCapture()
         endModes()
