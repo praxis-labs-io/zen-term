@@ -70,9 +70,10 @@ enum ToolFloatCatalog {
 }
 
 extension ToolFloat {
-    var gitGuardToast: ToastContent {
+    // Another machine's workspace ignores the pin, so only a float run on this Mac names it.
+    func gitGuardToast(pinned: Bool) -> ToastContent {
         let message: String
-        if let dir {
+        if pinned, let dir {
             message =
                 "This tool float is pinned to \(PathDisplay.abbreviatingHome(dir.path)), "
                 + "which isn't a Git repository."

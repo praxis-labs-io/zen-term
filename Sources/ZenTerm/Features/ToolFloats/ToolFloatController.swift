@@ -219,8 +219,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         let machine = sessionMachine()
         let cwd = machine.name == nil ? spec.dir ?? sessionCWD() : sessionCWD()
         let resolves = spec.requiresGitRepo || spec.persist == .directory
-        let checks =
-            machine.name != nil && !spec.command.isEmpty && !runHolds(registryKey(for: spec), spec, on: machine)
+        let checks = machine.name != nil && !spec.command.isEmpty
         guard resolves || checks else {
             holdsCover = false
             if activeFloat != nil { close() }
@@ -243,10 +242,15 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             }
             if held { self.onStateChanged?() }
         }
-        ToolFloatLaunch.isInstalled(spec.command, in: cwd, on: checks ? machine : .thisMac) { [weak self] installed in
-            guard installed == true, resolves else { return settle(nil, installed) }
-            self?.resolveRepoRoot(cwd, machine) { settle($0, true) }
+        let preflight: (URL?) -> Void = { [weak self] repoRoot in
+            let anchor = ToolFloatLaunch.anchor(spec, cwd: cwd, repoRoot: repoRoot)
+            guard checks, self?.reusable(spec, anchor: anchor, on: machine) == nil else {
+                return settle(repoRoot, true)
+            }
+            ToolFloatLaunch.isInstalled(spec.command, in: cwd, on: machine) { settle(repoRoot, $0) }
         }
+        guard resolves else { return preflight(nil) }
+        resolveRepoRoot(cwd, machine, preflight)
     }
 
     func cancelPendingOpen() {
@@ -353,11 +357,8 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         -> TerminalSurface
     {
         let key = registryKey(for: spec)
-        if let live = liveFloats[key] {
-            let anchorHolds = spec.persist != .directory || live.anchor?.path == anchor?.path
-            if spec.persist != .ephemeral, anchorHolds, runHolds(key, spec, on: machine) { return live.surface }
-            discard(key)
-        }
+        if let live = reusable(spec, anchor: anchor, on: machine) { return live }
+        discard(key)
         let surface = spawn(
             spec, cwd: cwd, tab: scopedTab(for: spec), on: machine, start: { self.startShell(spec.id, $0, $1, $2) })
         if spec.persist != .ephemeral {
@@ -367,11 +368,12 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     }
 
     // A run that failed on another machine leaves its float showing the error with no terminal behind it.
-    private func runHolds(_ key: String, _ spec: ToolFloat, on machine: ShellMachine) -> Bool {
-        guard let live = liveFloats[key], live.machine == machine, live.spec.command == spec.command else {
-            return false
-        }
-        return live.spec.dir == spec.dir && (machine.name == nil || servesSurface(live.surface))
+    private func reusable(_ spec: ToolFloat, anchor: URL?, on machine: ShellMachine) -> TerminalSurface? {
+        guard spec.persist != .ephemeral, let live = liveFloats[registryKey(for: spec)], live.machine == machine,
+            live.spec.command == spec.command, live.spec.dir == spec.dir,
+            spec.persist != .directory || live.anchor?.path == anchor?.path
+        else { return nil }
+        return machine.name == nil || servesSurface(live.surface) ? live.surface : nil
     }
 
     /// Matches the stored spec's id, not the key: a `.tab` key carries a tab prefix the catalog does not.

@@ -11,6 +11,9 @@ public final class TerminalServer {
     private var foregrounds: [String: TerminalForeground] = [:]
     private var watchesTerminals = false
     private var withheld: Set<String> = []
+    // Runs not yet landed and ends not yet answered, which a quit waits out so a closed pane's terminal never survives it.
+    private var unsettled = 0
+    private var settleWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     var inputCutoff = InputCutoff()
     private var lastReconnect: Date?
     private var relaunching = 0
@@ -90,7 +93,9 @@ public final class TerminalServer {
         if let machine = config.machine {
             return start(link, on: machine, running: command, for: config, labels: labels)
         }
+        unsettled += 1
         Task {
+            defer { settled() }
             var sentRun: TerminalRunRequest?
             do {
                 try await connection.connect()
@@ -350,6 +355,7 @@ public final class TerminalServer {
         external.command = nil
         external.args = []
         link.feed = surface.startExternal(external, host: link, scrollbackLimitBytes: Self.scrollbackLimitBytes)
+        unsettled += 1
         Task {
             await link.awaitLaidOutSize(within: Self.layoutWait)
             var request: TerminalRunRequest?
@@ -370,8 +376,10 @@ public final class TerminalServer {
                 Log.error("\(link.pane): no terminal started on \(machine): \(error)", category: .surface)
                 if let request { await endStrandedRun(of: request) }
                 settle(link, .failed, detail: "no terminal started on \(machine)")
-                return await unstarted(link, on: machine, error)
+                await unstarted(link, on: machine, error)
+                return settled()
             }
+            defer { settled() }
             guard links[link.key] === link, surface.isStarted, !surface.isTerminated else {
                 settle(link, .failed, detail: "its pane closed before \(terminal.address) attached")
                 forget(link)
@@ -815,8 +823,32 @@ public final class TerminalServer {
     // A pane closed before a detach still owns the terminal its late run starts, so that one ends after the detach too.
     private func endOwned(_ address: String) {
         withheld.insert(address)
+        unsettled += 1
         Task {
             if await kill(address) { withheld.remove(address) }
+            settled()
+        }
+    }
+
+    private func settled() {
+        unsettled -= 1
+        guard unsettled == 0 else { return }
+        let waiters = settleWaiters
+        settleWaiters = [:]
+        for waiter in waiters.values { waiter.resume() }
+    }
+
+    /// Returns once every run this app started has landed and every terminal it is ending has answered, or after
+    /// `timeout`, whichever is first.
+    public func settleEnds(within timeout: TimeInterval) async {
+        guard unsettled > 0 else { return }
+        let id = UUID()
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            settleWaiters[id] = done
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                settleWaiters.removeValue(forKey: id)?.resume()
+            }
         }
     }
 

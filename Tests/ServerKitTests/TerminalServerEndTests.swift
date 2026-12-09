@@ -60,13 +60,12 @@ final class TerminalServerEndTests: ServedSurfaceSuite {
         server.start(closing, TerminalSurfaceConfig(command: "/bin/sleep", args: ["300"]), labels: ["owner": late])
         closing.terminate()
         server.detachAll()
+        await server.settleEnds(within: 30)
 
         let connection = connection
-        await waitUntil("the late run to start", timeout: Self.serverTimeout) {
-            try await !connection.terminals(labels: ["owner": late], includingFinished: true).isEmpty
-        }
         let address = try #require(
             try await connection.terminals(labels: ["owner": late], includingFinished: true).first?.address)
+        #expect(!server.isWithheld(address), "quit stopped waiting before its kill was answered")
         await awaitEnded(address, "the run its closed surface started to end once quit detached")
     }
 

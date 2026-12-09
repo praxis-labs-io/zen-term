@@ -13,7 +13,7 @@ final class ToolFloatMachineTests {
     private static let lookup = ["/bin/zsh", "-l", "-i", "-c", "command -v lazygit"]
 
     private let root = NSView(frame: NSRect(x: 0, y: 0, width: 1200, height: 700))
-    private let folder = URL(fileURLWithPath: "/Users/drew/code/app", isDirectory: true)
+    private var folder = URL(fileURLWithPath: "/Users/drew/code/app", isDirectory: true)
     private let runner = FakeRunner.install()
     private var machine = ToolFloatMachineTests.air
     private var spawned: [RecordingSurface] = []
@@ -201,6 +201,29 @@ final class ToolFloatMachineTests {
         #expect(notRepo.isEmpty, "an unreachable machine read as a folder with no repository")
     }
 
+    @Test func aDirFloatCalledFromAnotherFolder_checksAgainBeforeItStartsAfresh() async {
+        runner.reply(Self.lookup)
+        floats.toggle(lazygit(persist: .directory))
+        await waitUntil("the float to start on air") { !self.started.isEmpty }
+        floats.close()
+
+        folder = URL(fileURLWithPath: "/Users/drew/code/other", isDirectory: true)
+        floats.toggle(lazygit(persist: .directory))
+
+        await waitUntil("the float to start afresh") { self.started.count == 2 }
+        #expect(runner.ran.map(\.folder) == [URL(fileURLWithPath: "/Users/drew/code/app", isDirectory: true), folder])
+    }
+
+    @Test func aPinnedGitFloatOnAnotherMachine_namesNoPinInItsWarning() {
+        let pinned = lazygit(dir: URL(fileURLWithPath: "/Users/me/notes", isDirectory: true), git: true)
+
+        let outcome = ToolFloatLaunch.outcome(pinned, cwd: folder, on: Self.air, repoRoot: nil, installed: true)
+
+        #expect(outcome == .notRepo(pinned.gitGuardToast(pinned: false)))
+        guard case .notRepo(let toast) = outcome else { return }
+        #expect(toast.message?.contains("notes") == false, "the warning named this Mac's pin, which air never probed")
+    }
+
     @Test func aCommandTheShellMustRead_opensWithNoCheck() throws {
         floats.toggle(lazygit(command: #"EDITOR="nvim -f " lazygit"#))
 
@@ -210,19 +233,18 @@ final class ToolFloatMachineTests {
     }
 
     @Test func theCheckReadsTheProgramPastEnvironmentWords_andLeavesAnExpandedWordToTheRun() {
-        #expect(ToolFloatLaunch.program(in: "EDITOR=nvim TERM=xterm lazygit -p .") == "lazygit")
+        #expect(ToolFloatLaunch.program(in: "lazygit -p .") == "lazygit")
+        #expect(ToolFloatLaunch.program(in: "PATH=/opt/tools tool") == nil, "the check would miss its own PATH")
         #expect(ToolFloatLaunch.program(in: #"EDITOR="nvim -f " lazygit"#) == nil)
-        #expect(ToolFloatLaunch.program(in: "EDITOR=nvim -f lazygit") == nil)
+        #expect(ToolFloatLaunch.program(in: "-f lazygit") == nil)
         #expect(ToolFloatLaunch.program(in: "./bin/tool --flag") == "./bin/tool")
-        #expect(
-            ToolFloatLaunch.lookup("EDITOR=nvim lazygit", on: Self.air)
-                == ["/bin/zsh", "-l", "-i", "-c", "command -v lazygit"])
+        #expect(ToolFloatLaunch.lookup("EDITOR=nvim lazygit", on: Self.air) == nil)
         #expect(ToolFloatLaunch.lookup("~/bin/tool", on: Self.air) == nil)
         #expect(ToolFloatLaunch.lookup("$HOME/bin/tool", on: Self.air) == nil)
     }
 
     @Test func aMissingToolIsNamedByItsProgram_notItsEnvironmentOrPath() {
-        let spec = lazygit(command: "EDITOR=nvim /opt/bin/lazygit")
+        let spec = lazygit(command: "/opt/bin/lazygit --debug")
         let outcome = ToolFloatLaunch.outcome(spec, cwd: folder, on: Self.air, repoRoot: nil, installed: false)
         guard case .missingTool(let toast) = outcome else {
             Issue.record("expected a missing tool, got \(outcome)")
