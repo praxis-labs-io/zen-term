@@ -12,7 +12,8 @@ struct WorkspaceControllerMachineTests {
 
     private func workspace(on machine: String?) -> WorkspaceController {
         WorkspaceController(
-            id: WorkspaceID(raw: 1), isConfigured: true, name: nil, folder: folder, firstTab: TabID(1), machine: machine
+            id: WorkspaceID(raw: 1), isConfigured: true, name: nil, folder: folder, firstTab: TabID(1),
+            machineID: machine
         )
     }
 

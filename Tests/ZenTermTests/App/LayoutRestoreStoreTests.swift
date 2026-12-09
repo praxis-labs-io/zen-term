@@ -67,11 +67,11 @@ struct LayoutRestoreStoreTests {
 
         let restore = LayoutRestore(
             document: document(core: "old"),
-            elsewhere: [LayoutRestore.MachineWorkspaces(machine: "air", workspaces: [air])], live: running("t1"),
+            elsewhere: [LayoutRestore.MachineWorkspaces(machineID: "id-air", workspaces: [air])], live: running("t1"),
             core: "new", views: [], configs: [], repoRoot: { _ in nil })
 
         let workspaces = try #require(restore.windows.first?.workspaces)
-        #expect(workspaces.map(\.machine) == [nil, "air"])
+        #expect(workspaces.map(\.machineID) == [nil, "id-air"])
         let restored = try #require(workspaces.last?.layout.tabs.first?.panes.terminals.first)
         #expect(restored.terminal == "air/t7", "another store's core forgot the other machine's terminal")
         #expect(restored.record == airTerminal.record, "the pane's name and parent left the other machine's document")
@@ -86,7 +86,7 @@ struct LayoutRestoreStoreTests {
 
         let restore = LayoutRestore(
             document: Doc(workspaces: []),
-            elsewhere: [LayoutRestore.MachineWorkspaces(machine: "air", workspaces: [air])],
+            elsewhere: [LayoutRestore.MachineWorkspaces(machineID: "id-air", workspaces: [air])],
             live: [LiveTerminal(address: "t1", cwd: folder, labels: [:])], views: [], configs: [],
             repoRoot: { _ in nil })
 
@@ -102,7 +102,7 @@ struct LayoutRestoreStoreTests {
 
         let restore = LayoutRestore(
             document: Doc(workspaces: []),
-            elsewhere: [LayoutRestore.MachineWorkspaces(machine: "air", workspaces: [air])], live: [], views: [],
+            elsewhere: [LayoutRestore.MachineWorkspaces(machineID: "id-air", workspaces: [air])], live: [], views: [],
             configs: [local], repoRoot: { _ in URL(fileURLWithPath: "/elsewhere") })
 
         let restored = try #require(restore.windows.first?.workspaces.first)

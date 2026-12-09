@@ -9,7 +9,7 @@ struct RunningWorkspace: Equatable {
     let isWorktree: Bool
     let removedWorktreeName: String?
     var pinnedName: String?
-    // Nil is this Mac. Another machine's folder is a path there, never one on this Mac.
+    // The machine's current name. Nil is this Mac. Another machine's folder is a path there, never one on this Mac.
     var machine: String?
     var isConfigured = false
 
@@ -24,18 +24,18 @@ struct RunningWorkspace: Equatable {
                     guard let workspace = byID[id] else { return nil }
                     return RunningWorkspace(
                         window: window, id: id, name: workspace.name, folder: workspace.folder,
-                        isWorktree: false, removedWorktreeName: nil, machine: section.machine,
+                        isWorktree: false, removedWorktreeName: nil, machine: section.machineName,
                         isConfigured: workspace.isConfigured)
                 case .worktree(let id):
                     guard let workspace = byID[id] else { return nil }
                     return RunningWorkspace(
                         window: window, id: id, name: workspace.name, folder: workspace.folder, isWorktree: true,
                         removedWorktreeName: workspace.isWorktreeRemoved ? workspace.origin?.name : nil,
-                        pinnedName: workspace.pinnedName, machine: section.machine)
+                        pinnedName: workspace.pinnedName, machine: section.machineName)
                 case .ghost(let parent):
                     return RunningWorkspace(
                         window: window, id: nil, name: parent.title, folder: parent.path, isWorktree: false,
-                        removedWorktreeName: nil, machine: section.machine)
+                        removedWorktreeName: nil, machine: section.machineName)
                 }
             }
         }
