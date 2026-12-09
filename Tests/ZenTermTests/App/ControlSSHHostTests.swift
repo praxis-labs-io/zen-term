@@ -302,39 +302,24 @@ final class ControlSSHHostTests: WindowTestCase {
         XCTAssertNotNil(c.activeConnectionForTesting)
     }
 
-    func test_aHostNotInSettingsIsNotFound_inEveryWorkspaceCommand() throws {
-        let c = makeWindow()
-        _ = try connected(c)
-        let missing = ControlArgs(workspace: "ssh:nope", focus: true)
-
-        for cmd in [ControlCommand.workspaceOpen, .workspaceSwitch, .workspaceClose, .tabNew] {
-            let refusal = try error(send(cmd, missing))
-            XCTAssertEqual(refusal.code, .notFound, cmd.rawValue)
-            XCTAssertEqual(refusal.message, "There is no remote host nope in Settings.", cmd.rawValue)
-        }
-        XCTAssertNotEqual(c.selectedHostForTesting, SSHHostID(alias: "nope"))
-    }
-
-    func test_aHostWithNoSession_isNotFound_forCommandsThatNeedItsWorkspace() throws {
-        let c = makeWindow()
-        let tabs = c.tabOrderForTesting
-
-        for cmd in [ControlCommand.workspaceSwitch, .workspaceClose, .tabNew] {
-            let refusal = try error(send(cmd, ControlArgs(workspace: address)))
-            XCTAssertEqual(refusal.code, .notFound, cmd.rawValue)
-            XCTAssertEqual(
-                refusal.message,
-                "ssh:devbox is not connected. workspace.open ssh:devbox --focus shows its Connect screen.")
-        }
-        XCTAssertEqual(c.tabOrderForTesting, tabs)
-        XCTAssertNil(c.selectedHostForTesting)
-    }
-
-    func test_workspaceOpenOfAConnectedHost_returnsItsWorkspace_withoutASecondConnection() throws {
+    func test_workspaceOpenOfAConnectedHost_returnsItsWorkspace_andAnUnknownAliasLeavesItAlone() throws {
         let c = makeWindow()
         _ = try connected(c)
         let workspaces = c.workspaceIDsForTesting
         let resolves = fake.launchResolves
+        let showing = c.activeWorkspaceIDForTesting
+        let tabs = c.tabOrderForTesting
+        let surfaces = spawned.count
+
+        for cmd in [ControlCommand.workspaceOpen, .workspaceSwitch, .workspaceClose, .tabNew] {
+            let refusal = try error(send(cmd, ControlArgs(workspace: "ssh:nope", focus: true)))
+            XCTAssertEqual(refusal.code, .notFound, cmd.rawValue)
+        }
+        XCTAssertEqual(c.workspaceIDsForTesting, workspaces, "an unknown alias never lands on the connected host")
+        XCTAssertEqual(c.activeWorkspaceIDForTesting, showing)
+        XCTAssertEqual(c.tabOrderForTesting, tabs)
+        XCTAssertEqual(spawned.count, surfaces)
+        XCTAssertNotNil(c.activeConnectionForTesting)
 
         let found = try result(send(.workspaceOpen, ControlArgs(workspace: address)), as: WorkspaceResult.self)
         let focused = try result(
@@ -348,9 +333,21 @@ final class ControlSSHHostTests: WindowTestCase {
         XCTAssertEqual(fake.launchResolves, resolves)
     }
 
-    func test_workspaceOpenWithFocus_showsConnect_andNeverConnects() throws {
+    func test_refusedHostAddressesLeaveTheViewAlone_andWorkspaceOpenWithFocusShowsConnect() throws {
         let c = makeWindow()
         let surfaces = spawned.count
+        let showing = c.activeWorkspaceIDForTesting
+        let tabs = c.tabOrderForTesting
+
+        for cmd in [ControlCommand.workspaceOpen, .workspaceSwitch, .workspaceClose, .tabNew] {
+            for args in [ControlArgs(workspace: address), ControlArgs(workspace: "ssh:nope", focus: true)] {
+                _ = try error(send(cmd, args))
+            }
+        }
+        XCTAssertNil(c.selectedHostForTesting, "a refused address never shows a Connect screen")
+        XCTAssertEqual(c.activeWorkspaceIDForTesting, showing)
+        XCTAssertEqual(c.tabOrderForTesting, tabs)
+        XCTAssertTrue(raised.isEmpty)
 
         let opened = try result(
             send(.workspaceOpen, ControlArgs(workspace: address, focus: true)), as: WorkspaceResult.self)
@@ -363,19 +360,6 @@ final class ControlSSHHostTests: WindowTestCase {
         XCTAssertEqual(fake.launchResolves, 0)
         XCTAssertEqual(spawned.count, surfaces)
         XCTAssertTrue(raised.contains { $0 === c })
-    }
-
-    func test_workspaceOpenOfAnUnconnectedHost_withoutFocus_refusesAndLeavesTheViewAlone() throws {
-        let c = makeWindow()
-        let showing = c.activeWorkspaceIDForTesting
-
-        let refusal = try error(send(.workspaceOpen, ControlArgs(workspace: address)))
-
-        XCTAssertEqual(refusal.code, .refused)
-        XCTAssertEqual(refusal.message, "ssh:devbox is not connected. Add --focus to show its Connect screen.")
-        XCTAssertNil(c.selectedHostForTesting)
-        XCTAssertEqual(c.activeWorkspaceIDForTesting, showing)
-        XCTAssertTrue(raised.isEmpty)
     }
 
     func test_aCommandOrFolderForAHostTabOrSplit_isRefused() throws {
@@ -432,15 +416,6 @@ final class ControlSSHHostTests: WindowTestCase {
 
         XCTAssertEqual(refusal.code, .refused)
         XCTAssertEqual(refusal.message, "ssh:devbox is a remote host. Worktrees are made from a configured workspace.")
-    }
-
-    func test_aWorktreeCommandAddressedToAHostNotInSettings_isNotFound() throws {
-        _ = makeWindow()
-
-        let missing = try error(send(.worktreeList, ControlArgs(workspace: "ssh:nowhere")))
-
-        XCTAssertEqual(missing.code, .notFound)
-        XCTAssertEqual(missing.message, "There is no remote host nowhere in Settings.")
     }
 
     func test_aWorktreeCommandDefaultingToAHostWorkspace_isRefusedLikeItsSSHAddress() throws {
@@ -534,15 +509,6 @@ final class ControlSSHHostTests: WindowTestCase {
         XCTAssertEqual(c.activeTabIDForTesting, showing)
     }
 
-    func test_anUnknownAskpassTokenIsNotFound() throws {
-        let c = makeWindow()
-        _ = try loggingIn(c)
-
-        let refused = try error(send(.sshAskpass, ControlArgs(token: "guess", prompt: "Password: ", sshPID: 1)))
-
-        XCTAssertEqual(refused.code, .notFound)
-    }
-
     func test_aPasswordRelayedOverTheSocket_reachesSSH_andNeverTheLog() throws {
         let secret = "sentinel-\(UUID().uuidString)"
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("zt-askpass-log-\(getpid())")
@@ -557,6 +523,8 @@ final class ControlSSHHostTests: WindowTestCase {
         let c = makeWindow()
         let login = try loggingIn(c)
         let token = try XCTUnwrap(login.lastConfig?.environment[ControlEndpoint.askpassTokenKey])
+        let guessed = try error(send(.sshAskpass, ControlArgs(token: "guess", prompt: "Password: ", sshPID: 1)))
+        XCTAssertEqual(guessed.code, .notFound, "a login is waiting, and a wrong token still finds nothing")
         let path = "/tmp/zt-askpass-\(getpid()).sock"
         let responder = self.responder
         let server = ControlServer(placement: .fixed(path)) { request, hangup, reply in

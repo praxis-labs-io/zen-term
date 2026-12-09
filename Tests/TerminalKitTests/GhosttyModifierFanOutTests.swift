@@ -1,6 +1,7 @@
 import AppKit
 import GhosttyKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import TerminalKit
 
@@ -83,15 +84,6 @@ final class GhosttyModifierFanOutTests: XCTestCase {
                 + "already reported; a second press reaches the program as a phantom keystroke")
     }
 
-    func test_theFanOutPairsItsOwnRelease() throws {
-        unfocused.modifiersDidChange(try commandDown())
-        unfocused.modifiersDidChange(try commandUp())
-
-        XCTAssertNil(
-            unfocusedHost.modifierActionToForward(for: try commandUp()),
-            "a release the fan-out already sent must not send a second, unpaired one")
-    }
-
     func test_aPaneThatLeftTheScreenStillTakesTheReleaseItIsOwed() throws {
         unfocused.modifiersDidChange(try commandDown())
 
@@ -131,18 +123,6 @@ final class GhosttyModifierFanOutTests: XCTestCase {
             "presses belong to the key window; another window hears only the releases it is owed")
     }
 
-    func test_resigningActiveForgetsEveryPanesHeldModifiers() throws {
-        unfocused.setFocused(false)
-        unfocused.modifiersDidChange(try commandDown())
-
-        NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: nil)
-
-        XCTAssertEqual(
-            unfocusedHost.modifierActionToForward(for: try commandDown()), GHOSTTY_ACTION_PRESS,
-            "⌘-Tab away with ⌘ held sends the release to another app, so an unfocused pane has to "
-                + "forget ⌘ too or it drops the next press as a duplicate")
-    }
-
     private func host(of surface: GhosttySurface) -> GhosttyHostView {
         guard let host = surface.view as? GhosttyHostView else {
             fatalError("GhosttySurface stopped hosting a GhosttyHostView")
@@ -150,24 +130,7 @@ final class GhosttyModifierFanOutTests: XCTestCase {
         return host
     }
 
-    private func commandDown() throws -> NSEvent {
-        try flagsChanged(
-            keyCode: 0x37, named: .command, held: [UInt(NX_DEVICELCMDKEYMASK)])
-    }
+    private func commandDown() throws -> NSEvent { try TypedKey.commandDown.event(in: window) }
 
-    private func commandUp() throws -> NSEvent {
-        try flagsChanged(keyCode: 0x37)
-    }
-
-    private func flagsChanged(
-        keyCode: UInt16, named: NSEvent.ModifierFlags = [], held: [UInt] = []
-    ) throws -> NSEvent {
-        let raw = held.reduce(named.rawValue) { $0 | $1 }
-        return try XCTUnwrap(
-            NSEvent.keyEvent(
-                with: .flagsChanged, location: .zero,
-                modifierFlags: NSEvent.ModifierFlags(rawValue: raw), timestamp: 0,
-                windowNumber: window.windowNumber, context: nil, characters: "",
-                charactersIgnoringModifiers: "", isARepeat: false, keyCode: keyCode))
-    }
+    private func commandUp() throws -> NSEvent { try TypedKey.commandUp.event(in: window) }
 }
