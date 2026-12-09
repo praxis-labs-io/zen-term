@@ -27,8 +27,8 @@ final class OfflineMachineGateTests {
             gate = OfflineMachineGate(
                 machines: { [unowned self] in machines }, show: { [unowned self] in shown.append($0) })
 
-            #expect(gate.refuses(Self.workspace(on: "air")))
-            #expect(shown.map(\.title) == ["air Is Not Connected"])
+            #expect(gate.refuses(Self.workspace(on: "air"), .split))
+            #expect(shown.map(\.title) == ["Can't Split: air Is Not Connected"])
         }
     }
 
@@ -38,31 +38,65 @@ final class OfflineMachineGateTests {
             TerminalKit.Machine(id: "2", name: "pro", state: .connecting),
         ]
 
-        #expect(!gate.refuses(Self.workspace(on: nil)))
-        #expect(!gate.refuses(Self.workspace(on: "air")))
-        #expect(!gate.refuses(Self.workspace(on: "pro")))
-        #expect(!gate.refuses(nil))
+        #expect(!gate.refuses(Self.workspace(on: nil), .split))
+        #expect(!gate.refuses(Self.workspace(on: "air"), .split))
+        #expect(!gate.refuses(Self.workspace(on: "pro"), .split))
+        #expect(!gate.refuses(nil, .split))
         #expect(shown.isEmpty)
     }
 
     @Test func aRepeatedRefusal_showsOneToast_andStillRefuses() {
         machines = [TerminalKit.Machine(id: "id-air", name: "air", state: .unreachable)]
 
-        #expect(gate.refuses(Self.workspace(on: "air")))
-        #expect(gate.refuses(Self.workspace(on: "air")))
+        #expect(gate.refuses(Self.workspace(on: "air"), .split))
+        #expect(gate.refuses(Self.workspace(on: "air"), .split))
         #expect(shown.count == 1)
+    }
+
+    @Test func eachRefusedAction_isNamedInTheToastsTitle() {
+        machines = [TerminalKit.Machine(id: "id-air", name: "air", state: .unreachable)]
+
+        for action in OfflineMachineGate.Action.allCases {
+            #expect(gate.refuses(Self.workspace(on: "air"), action))
+        }
+
+        #expect(
+            shown.map(\.title) == [
+                "Can't Split: air Is Not Connected",
+                "Can't Open a Tab: air Is Not Connected",
+                "Can't Rename: air Is Not Connected",
+                "Can't Move: air Is Not Connected",
+                "Can't Close: air Is Not Connected",
+                "Can't Open a Drawer: air Is Not Connected",
+                "Can't Close Float: air Is Not Connected",
+                "Can't Close Agent: air Is Not Connected",
+            ])
+    }
+
+    @Test func closingAFloatsPane_isCloseFloat_andAnAgentsPaneElsewhere_isCloseAgent() {
+        let surface = RecordingSurface()
+        let pane = { (location: PaneHandle.Location) in
+            PaneHandle(token: 1, surfaceID: SurfaceID(raw: 1), surface: surface, location: location, cwd: nil)
+        }
+
+        #expect(OfflineMachineGate.Action.closing(pane(.float), agent: true) == .closeFloat)
+        #expect(OfflineMachineGate.Action.closing(pane(.float), agent: false) == .closeFloat)
+        #expect(OfflineMachineGate.Action.closing(pane(.tree), agent: true) == .closeAgent)
+        #expect(OfflineMachineGate.Action.closing(pane(.tree), agent: false) == .close)
+        #expect(OfflineMachineGate.Action.closing(pane(.drawer(.bottom)), agent: false) == .close)
+        #expect(OfflineMachineGate.Action.closing(nil, agent: false) == .close)
     }
 
     @Test func aConfirmedClose_changesNothing_whenTheMachineWentOfflineWhileTheConfirmWasOpen() {
         machines = [TerminalKit.Machine(id: "id-air", name: "air", state: .connected)]
         let workspace = Self.workspace(on: "air")
         var closed = 0
-        let close = gate.rechecking(workspace) { closed += 1 }
+        let close = gate.rechecking(workspace, .close) { closed += 1 }
 
         machines = [TerminalKit.Machine(id: "id-air", name: "air", state: .unreachable)]
         close()
         #expect(closed == 0)
-        #expect(shown.map(\.title) == ["air Is Not Connected"])
+        #expect(shown.map(\.title) == ["Can't Close: air Is Not Connected"])
 
         machines = [TerminalKit.Machine(id: "id-air", name: "air", state: .connected)]
         close()
@@ -70,7 +104,7 @@ final class OfflineMachineGateTests {
     }
 
     @Test func theToastsMessage_fitsTheToastLineByLine_forALongMachineName() throws {
-        let message = try #require(OfflineMachineGate.toast("omakase-work").message)
+        let message = try #require(OfflineMachineGate.toast("omakase-work", refusing: .split).message)
 
         for line in message.split(separator: "\n") {
             let width = (String(line) as NSString).size(withAttributes: [.font: ToastView.messageFont]).width
