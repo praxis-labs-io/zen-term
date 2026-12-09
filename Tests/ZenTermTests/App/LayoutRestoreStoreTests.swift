@@ -92,4 +92,22 @@ struct LayoutRestoreStoreTests {
 
         #expect(restore.orphans.map(\.workspace) == [nil])
     }
+
+    @Test func anotherMachinesWorkspaceKeepsItsConfiguredFlagAndWorktree_whateverThisMacsConfigsSay() throws {
+        let worktree = Doc.Worktree(parentTitle: "App on air", parentFolder: "/repo", name: "feature")
+        let air = Doc.Workspace(
+            key: UUID(), folder: "/repo-feature", configured: true, name: nil, pinnedName: nil, worktree: worktree,
+            tabs: [Doc.Tab(key: UUID(), name: nil, panes: .leaf(at("air/t7")), drawers: Doc.Drawers(), floats: [])])
+        let local = Workspace(title: "App here", path: URL(fileURLWithPath: "/repo"), tabs: [], env: [:])
+
+        let restore = LayoutRestore(
+            document: Doc(workspaces: []),
+            elsewhere: [LayoutRestore.MachineWorkspaces(machine: "air", workspaces: [air])], live: [], views: [],
+            configs: [local], repoRoot: { _ in URL(fileURLWithPath: "/elsewhere") })
+
+        let restored = try #require(restore.windows.first?.workspaces.first)
+        #expect(restored.isConfigured)
+        #expect(restored.origin?.parent.title == "App on air")
+        #expect(restored.origin?.path == URL(fileURLWithPath: "/repo-feature"))
+    }
 }

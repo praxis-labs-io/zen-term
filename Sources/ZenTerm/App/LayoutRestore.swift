@@ -28,6 +28,9 @@ nonisolated struct LayoutRestore {
 
         var folder: URL { URL(fileURLWithPath: layout.folder) }
 
+        // This Mac's workspaces file does not hold another machine's, so its document keeps the flag.
+        var isConfigured: Bool { machine == nil ? config != nil : layout.configured }
+
         var activeTab: Int { view?.activeTab.flatMap { key in layout.tabs.firstIndex { $0.key == key } } ?? 0 }
 
         func view(of tab: LayoutDocument.Tab) -> LayoutViewMemory.Tab? { view?.tabs.first { $0.key == tab.key } }
@@ -97,7 +100,9 @@ nonisolated struct LayoutRestore {
         let local = open.map(\.workspace).filter { !$0.tabs.isEmpty }.map { Self.reattaching($0, to: liveByAddress) }
         let byKey = Dictionary(uniqueKeysWithValues: local.map { ($0.key, $0) })
         func restored(_ layout: LayoutDocument.Workspace, _ view: LayoutViewMemory.Workspace?) -> RestoredWorkspace {
-            let (config, origin) = Self.config(of: layout, configs: configs, repoRoot: repoRoot)
+            let (config, origin) =
+                machineByKey[layout.key] == nil
+                ? Self.config(of: layout, configs: configs, repoRoot: repoRoot) : (nil, Self.origin(of: layout))
             let survivors = survivorsByKey[layout.key]
             return RestoredWorkspace(
                 layout: layout, machine: machineByKey[layout.key], config: config, origin: origin,
@@ -303,6 +308,17 @@ nonisolated struct LayoutRestore {
         var workspace = workspace
         workspace.tabs = workspace.tabs.map { $0.mapTerminals(resolved) }
         return workspace
+    }
+
+    // Another machine's folders and repos are not on this Mac, so its worktree keeps what its document says.
+    private static func origin(of layout: LayoutDocument.Workspace) -> WorktreeOrigin? {
+        layout.worktree.map { worktree in
+            WorktreeOrigin(
+                parent: Workspace(
+                    title: worktree.parentTitle, path: URL(fileURLWithPath: worktree.parentFolder), tabs: [], env: [:]),
+                worktree: Worktree(
+                    path: URL(fileURLWithPath: layout.folder), branch: worktree.name, head: "", isLocked: false))
+        }
     }
 
     private static func config(

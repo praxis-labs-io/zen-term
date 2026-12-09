@@ -3272,7 +3272,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let layout = restored.layout
         let tabs = layout.tabs.map { _ in mintTabID() }
         let workspace = WorkspaceController(
-            id: mintWorkspaceID(), isConfigured: restored.config != nil, name: layout.name, folder: restored.folder,
+            id: mintWorkspaceID(), isConfigured: restored.isConfigured, name: layout.name, folder: restored.folder,
             firstTab: tabs[0], origin: restored.origin, machine: restored.machine,
             seat: groupSeat(config: restored.config, origin: restored.origin, folder: restored.folder), key: layout.key)
         workspace.pinnedName = layout.pinnedName

@@ -32,6 +32,9 @@ final class LayoutSyncSlot {
     private var base: LayoutDocument?
     private var isSaving = false
     private var saves = 0
+    private var refreshes = 0
+    // Its machine left the server's list, so a write could reach whichever machine takes the name next.
+    private var isRetired = false
 
     init(
         seed: Seed? = nil, read: @escaping () async throws -> StoredDocument,
@@ -50,6 +53,7 @@ final class LayoutSyncSlot {
         defer { isSaving = false }
         if version == nil { try await reread() }
         for attempt in 0...Self.mergeAttempts {
+            guard !isRetired else { throw CancellationError() }
             let document = merging(capture)
             let json = try await Self.encoded(document)
             do {
@@ -58,7 +62,7 @@ final class LayoutSyncSlot {
                 stored = document
                 base = capture
                 saves += 1
-                onStored(json, written)
+                if !isRetired { onStored(json, written) }
                 return
             } catch let conflict as DocumentConflict {
                 version = nil
@@ -68,11 +72,19 @@ final class LayoutSyncSlot {
         }
     }
 
-    // A write in flight rereads on its own conflict, and one that lands during the read is newer than it.
+    // A write in flight rereads on its own conflict, and a write or a later read that lands during the read is newer.
     func refresh() async throws {
-        guard !isSaving else { return }
-        let savesBefore = saves
-        try await reread { [weak self] in self?.isSaving == false && self?.saves == savesBefore }
+        guard !isSaving, !isRetired else { return }
+        refreshes += 1
+        let (savesBefore, refresh) = (saves, refreshes)
+        try await reread { [weak self] in
+            self?.isSaving == false && self?.saves == savesBefore && self?.refreshes == refresh
+                && self?.isRetired == false
+        }
+    }
+
+    func retire() {
+        isRetired = true
     }
 
     private func merging(_ capture: LayoutDocument) -> LayoutDocument {
@@ -91,7 +103,7 @@ final class LayoutSyncSlot {
         }
         version = document.version
         if base == nil { base = stored ?? LayoutDocument(workspaces: []) }
-        if let json = document.json, stored != nil { onStored(json, document.version) }
+        if let json = document.json, stored != nil, !isRetired { onStored(json, document.version) }
     }
 
     @concurrent

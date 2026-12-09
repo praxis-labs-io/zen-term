@@ -181,4 +181,34 @@ struct LayoutSyncSlotTests {
         #expect(made.version == server.version)
         #expect(made.stored?.workspaces.map(\.key) == [a.key, b.key])
     }
+
+    @Test func anOlderRereadThatLandsAfterANewerOneIsDropped() async throws {
+        let server = Server()
+        try server.store(LayoutDocument(workspaces: [a]))
+        let (held, release) = AsyncStream.makeStream(of: Void.self)
+        var reads = 0
+        var kept: [UInt64] = []
+        let slot = LayoutSyncSlot(
+            read: {
+                reads += 1
+                let snapshot = StoredDocument(json: server.json, version: server.version)
+                if reads == 1 {
+                    for await _ in held {}
+                }
+                return snapshot
+            },
+            write: { _, version in version },
+            onStored: { _, version in kept.append(version) })
+        let older = Task { try await slot.refresh() }
+        while reads == 0 { await Task.yield() }
+        try server.store(LayoutDocument(workspaces: [a, b]))
+
+        try await slot.refresh()
+        release.finish()
+        try await older.value
+
+        #expect(slot.version == 2)
+        #expect(slot.stored?.workspaces.map(\.key) == [a.key, b.key])
+        #expect(kept == [2])
+    }
 }

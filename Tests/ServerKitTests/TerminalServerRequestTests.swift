@@ -25,6 +25,20 @@ final class TerminalServerRequestTests: XCTestCase {
         XCTAssertEqual(Array(server.programStatuses.keys), ["t3"])
     }
 
+    func test_theServersFirstMachineListIsReported_evenAnEmptyOne_andAnUnchangedOneIsNot() {
+        let server = TerminalServer(executable: URL(fileURLWithPath: "/usr/bin/false"), session: nil)
+        var reports = 0
+        server.onMachinesChanged = { reports += 1 }
+        XCTAssertFalse(server.hasListedMachines)
+
+        server.machinesChanged([])
+        server.machinesChanged([])
+        server.machinesChanged([ServerMachine(id: "1", name: "air", state: "connected")])
+
+        XCTAssertTrue(server.hasListedMachines)
+        XCTAssertEqual(reports, 2)
+    }
+
     private let config = TerminalSurfaceConfig(
         command: "/bin/zsh", args: ["-l", "-i"], workingDirectory: URL(fileURLWithPath: "/tmp/work"),
         environment: ["ZEN_PANE": "7"])

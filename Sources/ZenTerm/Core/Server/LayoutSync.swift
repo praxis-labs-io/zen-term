@@ -12,6 +12,7 @@ final class LayoutSync {
     nonisolated struct Restored: Sendable {
         let storedSchema: Int?
         let seed: LayoutSyncSlot.Seed?
+        var machineID: String?
     }
 
     nonisolated struct Launch: Sendable {
@@ -31,6 +32,8 @@ final class LayoutSync {
     private let clock: MainClock
     private var syncs: [String?: Sync] = [:]
     private var states: [String: TerminalKit.Machine.State] = [:]
+    // A slot belongs to one machine, so a machine that takes a removed one's name never inherits its version or base.
+    private var ids: [String: String] = [:]
     private var isFinished = false
 
     init(
@@ -63,13 +66,15 @@ final class LayoutSync {
             case .document(let read):
                 let workspaces = read.qualified(by: copy.machine).workspaces.filter { shown.insert($0.key).inserted }
                 let kept = Set(workspaces.map(\.key))
-                let shown = LayoutDocument(
+                let visible = LayoutDocument(
                     workspaces: read.workspaces.filter { kept.contains($0.key) }, core: read.core)
                 launch.elsewhere.append(LayoutRestore.MachineWorkspaces(machine: copy.machine, workspaces: workspaces))
                 launch.restored[copy.machine] = Restored(
                     storedSchema: read.schema,
-                    seed: LayoutSyncSlot.Seed(document: read, version: copy.version, shown: shown))
-            case .newer(let schema): launch.restored[copy.machine] = Restored(storedSchema: schema, seed: nil)
+                    seed: LayoutSyncSlot.Seed(document: read, version: copy.version, shown: visible),
+                    machineID: copy.machineID)
+            case .newer(let schema):
+                launch.restored[copy.machine] = Restored(storedSchema: schema, seed: nil, machineID: copy.machineID)
             case .unreadable: continue
             }
         }
@@ -83,10 +88,17 @@ final class LayoutSync {
     @discardableResult
     func machinesChanged(_ machines: [TerminalKit.Machine]) -> Task<Void, Never>? {
         var rereads: [Task<Void, Never>] = []
+        let listed = Dictionary(machines.map { ($0.name, $0.id) }) { first, _ in first }
+        let gone = syncs.keys.compactMap { $0 }.filter { name in
+            listed[name] == nil || ids[name].map { $0 != listed[name] } == true
+        }
+        for name in gone { retire(name) }
         for machine in machines {
             let was = states[machine.name]
             states[machine.name] = machine.state
-            if syncs[machine.name] == nil { add(machine.name, Restored(storedSchema: nil, seed: nil)) }
+            if syncs[machine.name] == nil {
+                add(machine.name, Restored(storedSchema: nil, seed: seed(showing: machine.name), machineID: machine.id))
+            }
             if machine.state == .connected, was != .connected, let reread = refresh(machine.name, thenRecord: true) {
                 rereads.append(reread)
             }
@@ -125,7 +137,22 @@ final class LayoutSync {
     }
 
     // A machine this Mac showed nothing of starts from an empty base, so its first write never removes what it holds.
+    // What this Mac shows of a machine it has no slot for is already there, never this Mac's addition.
+    private func seed(showing machine: String) -> LayoutSyncSlot.Seed {
+        LayoutSyncSlot.Seed(
+            document: LayoutDocument(workspaces: []), version: nil, shown: capture(machine).bare(on: machine, core: nil)
+        )
+    }
+
+    private func retire(_ machine: String) {
+        syncs[machine]?.slot.retire()
+        syncs[machine] = nil
+        states[machine] = nil
+        ids[machine] = nil
+    }
+
     private func add(_ machine: String?, _ restored: Restored) {
+        if let machine, let id = restored.machineID { ids[machine] = id }
         let documents = documents
         let seed =
             restored.seed

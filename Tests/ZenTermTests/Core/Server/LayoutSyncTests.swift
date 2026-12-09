@@ -276,4 +276,35 @@ struct LayoutSyncTests {
 
         #expect(server.reads == [nil])
     }
+
+    @Test func aRemovedMachineIsNeverWrittenAgain() async throws {
+        try server.store(LayoutDocument(workspaces: [Self.workspace("/air", terminal: "t7")]), on: "air")
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")])
+        var air = launch.elsewhere[0].workspaces
+        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "air" ? air : []) }
+
+        await sync.machinesChanged([])?.value
+        air[0].tabs.append(Self.workspace("/air/b").tabs[0])
+        sync.layoutChanged()
+        await settle(sync)
+
+        #expect(!server.writes.contains("air"))
+    }
+
+    @Test func aMachineThatTakesARemovedOnesNameKeepsItsOwnLayout() async throws {
+        try server.store(LayoutDocument(workspaces: [Self.workspace("/old", terminal: "t7")]), on: "air")
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")])
+        var air = launch.elsewhere[0].workspaces
+        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "air" ? air : []) }
+        await sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .connected)])?.value
+        let theirs = Self.workspace("/new")
+        server.documents["air"] = (try LayoutDocument(workspaces: [theirs]).encoded(), 1)
+
+        await sync.machinesChanged([TerminalKit.Machine(id: "id-other", name: "air", state: .connected)])?.value
+        air[0].tabs.append(Self.workspace("/old/b").tabs[0])
+        sync.layoutChanged()
+        await settle(sync)
+
+        #expect(server.stored("air")?.workspaces.map(\.key) == [theirs.key])
+    }
 }
