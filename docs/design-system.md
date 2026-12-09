@@ -147,8 +147,8 @@ Fonts come from `ChromeType.font(_:weight:face:)`, never `systemFont(ofSize:)`.
 Weights are `.regular`, `.medium` and `.semibold`; each role has a default. Faces are
 `.text`, `.mono` (code, commands, paths, keycaps) and `.digits` (numbers that change in
 place). A section heading or field caption is a `SectionCaption`: a heading in Title Case, a field
-caption in sentence case. A `stateWord`, such as an offline machine's Not Connected, follows the heading,
-and both then take `ink(.faint)`.
+caption in sentence case. `isFaint` takes it to `ink(.faint)`, as an offline machine's heading and the
+state word in its own caption beside it do.
 
 ## Space and shape
 

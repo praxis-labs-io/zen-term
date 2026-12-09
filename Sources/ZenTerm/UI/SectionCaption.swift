@@ -6,8 +6,8 @@ final class SectionCaption: NSTextField, ThemeReapplying {
         didSet { if text != oldValue { reapplyTheme() } }
     }
     private let isRequired: Bool
-    var stateWord: String? {
-        didSet { if stateWord != oldValue { reapplyTheme() } }
+    var isFaint = false {
+        didSet { if isFaint != oldValue { reapplyTheme() } }
     }
 
     init(_ text: String, required: Bool = false) {
@@ -25,18 +25,10 @@ final class SectionCaption: NSTextField, ThemeReapplying {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     func reapplyTheme() {
-        let ink = Theme.current.chrome.ink(stateWord == nil ? .muted : .faint)
-        let caption = NSMutableAttributedString(
+        attributedStringValue = NSAttributedString(
             string: isRequired ? text + " ✳" : text,
-            attributes: [.font: ChromeType.sectionLabel, .foregroundColor: ink])
-        if let stateWord {
-            caption.append(
-                NSAttributedString(
-                    string: " ", attributes: [.font: ChromeType.sectionLabel, .kern: ChromeMetrics.Spacing.s4]))
-            caption.append(
-                NSAttributedString(
-                    string: stateWord, attributes: [.font: ChromeType.sectionLabel, .foregroundColor: ink]))
-        }
-        attributedStringValue = caption
+            attributes: [
+                .font: ChromeType.sectionLabel, .foregroundColor: Theme.current.chrome.ink(isFaint ? .faint : .muted),
+            ])
     }
 }

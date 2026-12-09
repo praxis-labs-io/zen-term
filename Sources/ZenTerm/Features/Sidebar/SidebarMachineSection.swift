@@ -5,6 +5,9 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
     let machine: String?
     let rowStack = NSStackView()
     private let caption = SectionCaption(SidebarSectionItem.workspacesTitle)
+    // The state word sits outside the name's field, so a long name truncates and the state still shows.
+    private let stateCaption = SectionCaption("")
+    private lazy var captionRow = NSStackView(views: [caption, stateCaption])
     private let chevron: IconButton
     private let addButton: IconButton?
     private let clip = NSView()
@@ -37,6 +40,11 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
         clip.layer?.masksToBounds = true
         caption.lineBreakMode = .byTruncatingTail
         caption.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        stateCaption.isFaint = true
+        stateCaption.isHidden = true
+        stateCaption.setContentCompressionResistancePriority(.required, for: .horizontal)
+        captionRow.spacing = ChromeMetrics.Spacing.s4
+        captionRow.translatesAutoresizingMaskIntoConstraints = false
         noticeRow.translatesAutoresizingMaskIntoConstraints = false
         noticeRow.addSubview(notice)
         clip.addSubview(rowStack)
@@ -44,7 +52,7 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
         captionFill.wantsLayer = true
         captionFill.layer?.cornerRadius = ChromeMetrics.Radius.control
         captionFill.isHidden = true
-        for view in [captionFill, caption, chevron, clip] + (addButton.map { [$0] } ?? []) { addSubview(view) }
+        for view in [captionFill, captionRow, chevron, clip] + (addButton.map { [$0] } ?? []) { addSubview(view) }
         installConstraints()
         reapplyTheme()
     }
@@ -68,9 +76,9 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
             captionFill.heightAnchor.constraint(equalToConstant: SidebarView.captionHeight),
             captionFill.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SidebarView.padding),
             captionFill.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -SidebarView.padding),
-            caption.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SidebarView.captionLeading),
-            caption.centerYAnchor.constraint(equalTo: topAnchor, constant: captionCenter),
-            chevron.leadingAnchor.constraint(equalTo: caption.trailingAnchor),
+            captionRow.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SidebarView.captionLeading),
+            captionRow.centerYAnchor.constraint(equalTo: topAnchor, constant: captionCenter),
+            chevron.leadingAnchor.constraint(equalTo: captionRow.trailingAnchor),
             chevron.centerYAnchor.constraint(equalTo: caption.centerYAnchor),
             chevron.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -trailingInset),
             clip.topAnchor.constraint(equalTo: topAnchor, constant: SidebarView.captionHeight),
@@ -103,7 +111,9 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
     func apply(_ item: SidebarSectionItem) {
         self.item = item
         caption.text = item.title
-        caption.stateWord = item.isOffline ? item.state?.word : nil
+        caption.isFaint = item.isOffline
+        stateCaption.text = item.state?.word ?? ""
+        stateCaption.isHidden = !item.isOffline
         chevron.isHidden = item.foldKey == nil
         chevron.setLabel(item.isFolded ? "Unfold \(item.title)" : "Fold \(item.title)")
         addButton?.isHidden = !item.addsWorkspace
@@ -159,7 +169,7 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
 
     var chevronForTesting: IconButton { chevron }
     var captionForTesting: String { caption.text }
-    var stateWordForTesting: String? { caption.stateWord }
+    var stateWordForTesting: String? { stateCaption.isHidden ? nil : stateCaption.text }
     var holdsActiveForTesting: Bool { !captionFill.isHidden }
     var noticeForTesting: String? { noticeRow.superview == nil ? nil : notice.stringValue }
     var clipHeightForTesting: CGFloat { clip.frame.height }
