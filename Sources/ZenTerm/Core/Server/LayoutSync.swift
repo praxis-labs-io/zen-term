@@ -244,8 +244,12 @@ final class LayoutSync {
             guard let self, !self.isFinished, let sync = self.syncs[machine], let stored = sync.slot.stored else {
                 return
             }
-            let document = machine.map { stored.qualified(by: self.names[$0] ?? $0) } ?? stored
-            let show = await self.apply(machine, document)
+            var name: String?
+            var show: () -> Void = {}
+            repeat {
+                name = machine.map { self.names[$0] ?? $0 }
+                show = await self.apply(machine, name.map { stored.qualified(by: $0) } ?? stored)
+            } while machine.map({ self.names[$0] ?? $0 }) != name && !self.isFinished
             guard !self.isFinished, self.syncs[machine]?.slot === sync.slot, sync.slot.stored == stored else { return }
             let applied = sync.recorder.applying(duringItsOwnSave: duringItsOwnSave, show)
             if let applied { sync.slot.shown(applied) }

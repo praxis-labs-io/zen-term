@@ -81,14 +81,15 @@ struct LayoutSyncTests {
     private final class Shown {
         var workspaces: [String?: [LayoutDocument.Workspace]] = [:]
         weak var sync: LayoutSync?
-        var applied: [[UUID]] = []
+        var applied: [LayoutDocument] = []
+        var readied: [LayoutDocument] = []
 
         func capture(_ machine: String?) -> LayoutDocument {
             LayoutDocument(workspaces: workspaces[machine] ?? [])
         }
 
         func apply(_ machine: String?, _ document: LayoutDocument) {
-            applied.append(document.workspaces.flatMap(\.tabs).map(\.key))
+            applied.append(document)
             workspaces[machine] = document.workspaces
             sync?.layoutChanged()
         }
@@ -164,6 +165,7 @@ struct LayoutSyncTests {
         let sync = sync(
             launch, capture: shown.capture,
             apply: { machine, document in
+                shown.readied.append(document)
                 if !readying {
                     readying = true
                     for await _ in ready { break }
@@ -202,6 +204,16 @@ struct LayoutSyncTests {
         #expect(server.writes.count == writes, "the Air's change is never written back")
     }
 
+    @Test func aMachineRenamedWhileItsShowReadiesShowsUnderItsNewName() async throws {
+        let held = try await airShowHeldWhileReadying { sync in
+            _ = sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "laptop", state: .connected)])
+        }
+        let terminals = held.shown.readied.map {
+            $0.workspaces.flatMap(\.tabs).flatMap(\.terminals).compactMap(\.terminal)
+        }
+        #expect(terminals.prefix(2) == [["air/t1", "air/t2"], ["laptop/t1", "laptop/t2"]])
+    }
+
     @Test func aShowReadiedBeforeANewerDocumentArrivedNeverReachesTheApp_andTheNewerOneDoes() async throws {
         var newer: [UUID] = []
         var refresh: Task<Void, Never>?
@@ -214,7 +226,7 @@ struct LayoutSyncTests {
             await waitUntil("the reread of version 3") { server.copies["id-air"]?.version == 3 }
         }
         await refresh?.value
-        #expect(held.shown.applied == [newer])
+        #expect(held.shown.applied.map { $0.workspaces.flatMap(\.tabs).map(\.key) } == [newer])
     }
 
     @Test func aChangeNotYetWrittenSurvivesAnotherWritersChange_andBothShow() async throws {
