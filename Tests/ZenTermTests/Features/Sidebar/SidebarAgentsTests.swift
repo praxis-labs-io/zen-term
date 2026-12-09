@@ -858,7 +858,10 @@ final class SidebarAgentsTests: WindowTestCase {
         ]
         GeneralConfig.setCurrentForTesting(config)
         let c = makeWindow()
-        c.floatsForTesting.probeRepo = { $2(.root($0)) }
+        c.floatsForTesting.probeRepo = {
+            $2(.root($0))
+            return .init()
+        }
         c.openWorkspaceForTesting(recipe("zen-review", right: nil))
         c.handle(.toggleToolFloat("claude"))
         let float = try XCTUnwrap(spawned.first { $0.lastConfig?.args == ["-l", "-i", "-c", "claude"] })

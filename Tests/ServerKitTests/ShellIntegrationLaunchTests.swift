@@ -1,5 +1,6 @@
 import XCTest
 
+@testable import ServerKit
 @testable import TerminalKit
 
 // What ShellIntegrationLaunch sends for this Mac and for another machine, below any surface.

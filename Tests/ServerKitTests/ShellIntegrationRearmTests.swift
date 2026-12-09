@@ -1,4 +1,4 @@
-import TerminalKit
+import ServerKit
 import XCTest
 
 final class ShellIntegrationRearmTests: XCTestCase {

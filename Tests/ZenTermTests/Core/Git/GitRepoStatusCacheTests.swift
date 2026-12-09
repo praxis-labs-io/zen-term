@@ -355,7 +355,7 @@ final class GitRepoStatusCacheTests: XCTestCase {
         var resolved: GitRepo.Probe?
         var onMain = false
         let landed = expectation(description: "walk landed")
-        GitRepoStatus.probe(nested, on: .thisMac) {
+        _ = GitRepoStatus.probe(nested, on: .thisMac) {
             resolved = $0
             onMain = Thread.isMainThread
             landed.fulfill()
@@ -371,7 +371,7 @@ final class GitRepoStatusCacheTests: XCTestCase {
 
         var resolved: GitRepo.Probe?
         let landed = expectation(description: "walk landed")
-        GitRepoStatus.probe(plain, on: .thisMac) {
+        _ = GitRepoStatus.probe(plain, on: .thisMac) {
             resolved = $0
             landed.fulfill()
         }
