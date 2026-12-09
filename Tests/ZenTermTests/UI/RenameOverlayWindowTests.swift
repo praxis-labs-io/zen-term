@@ -1,0 +1,93 @@
+import AppKit
+import XCTest
+
+@testable import ZenTerm
+
+final class RenameOverlayWindowTests: WindowTestCase {
+    private var window: NSWindow?
+    private var submitted: [String] = []
+    private var cancelCount = 0
+
+    override func tearDown() {
+        window = nil
+        submitted = []
+        cancelCount = 0
+        super.tearDown()
+    }
+
+    func test_return_throughTheField_submitsTheName() throws {
+        let host = try mount()
+        let overlay = try overlay(in: host)
+
+        try sendReturnThroughField(of: overlay)
+
+        XCTAssertEqual(submitted, ["build"])
+        XCTAssertFalse(host.performKeyEquivalent(with: try returnKey()), "Return is not a key equivalent")
+        XCTAssertEqual(submitted, ["build"])
+    }
+
+    func test_escape_cancelsWithoutSubmitting() throws {
+        let host = try mount()
+        let overlay = try overlay(in: host)
+        let win = try XCTUnwrap(window)
+        XCTAssertTrue(win.makeFirstResponder(overlay.nameFieldForTesting.field))
+
+        XCTAssertTrue(overlay.performKeyEquivalent(with: try escapeKey()))
+
+        XCTAssertEqual(cancelCount, 1)
+        XCTAssertEqual(submitted, [])
+    }
+
+    private func overlay(in host: NSView) throws -> RenameOverlay {
+        try XCTUnwrap(host.subviews.compactMap { $0 as? RenameOverlay }.first)
+    }
+
+    private func escapeKey() throws -> NSEvent {
+        try XCTUnwrap(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+                context: nil, characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}",
+                isARepeat: false, keyCode: 53))
+    }
+
+    private func sendReturnThroughField(of overlay: RenameOverlay) throws {
+        let win = try XCTUnwrap(window)
+        XCTAssertTrue(win.makeFirstResponder(overlay.nameFieldForTesting.field))
+        let editor = try XCTUnwrap(win.firstResponder as? NSTextView, "the field editor is first responder")
+        let event = try returnKey()
+        NSApp.postEvent(event, atStart: true)
+        _ = NSApp.nextEvent(matching: .keyDown, until: nil, inMode: .default, dequeue: true)
+        XCTAssertEqual(try XCTUnwrap(NSApp.currentEvent).keyCode, 36)
+        editor.keyDown(with: event)
+    }
+
+    private func mount() throws -> NSView {
+        let overlay = RenameOverlay(
+            title: "Rename Workspace", current: "build", placeholder: "zsh",
+            onSubmit: { [weak self] name in self?.submitted.append(name) },
+            onCancel: { [weak self] in self?.cancelCount += 1 })
+        let win = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 520, height: 400),
+            styleMask: [.borderless], backing: .buffered, defer: false)
+        let host = NSView(frame: win.contentRect(forFrameRect: win.frame))
+        win.contentView = host
+        host.addSubview(overlay)
+        NSLayoutConstraint.activate([
+            overlay.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            overlay.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+            overlay.topAnchor.constraint(equalTo: host.topAnchor),
+            overlay.bottomAnchor.constraint(equalTo: host.bottomAnchor),
+        ])
+        host.layoutSubtreeIfNeeded()
+        window = win
+        return host
+    }
+
+    private func returnKey() throws -> NSEvent {
+        try XCTUnwrap(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+                context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false,
+                keyCode: 36))
+    }
+}

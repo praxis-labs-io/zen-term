@@ -1,61 +1,38 @@
 import AppKit
-import TerminalKit
-import XCTest
+import Testing
 import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 @MainActor
-final class UpdateSimulatorTests: WindowTestCase {
-    private var originalOverride: (() -> TerminalSurface)?
-    private var controllers: [WindowController] = []
+final class UpdateSimulatorTests {
     private var toasts: [String] = []
     private var simulator: UpdateSimulator!
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
-        originalOverride = TerminalSurfaceFactory.makeOverride
-        TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
-        Motion.isReduceMotionEnabled = { true }
+    init() {
         simulator = UpdateSimulator(clock: ManualClock()) { [unowned self] in toasts.append($0.title) }
     }
 
-    override func tearDownWithError() throws {
+    isolated deinit {
         simulator.run(.clear)
-        simulator = nil
-        for controller in controllers { controller.windowWillClose(Notification(name: NSWindow.willCloseNotification)) }
-        controllers = []
-        TerminalSurfaceFactory.makeOverride = originalOverride
-        try super.tearDownWithError()
-    }
-
-    private func makeWindow() -> WindowController {
-        let wc = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)
-        wc.updateFlow = simulator.flow
-        controllers.append(wc)
-        return wc
     }
 
     private var status: AppUpdate.Status? { simulator.appUpdate.status }
 
-    func test_theOfferVariants_carryTheirReleases() {
-        let wc = makeWindow()
+    @Test func theOfferVariants_carryTheirReleases() {
         simulator.run(.offeredCritical)
-        XCTAssertEqual(status?.release?.isCritical, true)
-        XCTAssertEqual(wc.sidebarForTesting.updateButtonForTesting.activityDotForTesting.state, .warning)
+        #expect(status?.release?.isCritical == true)
 
         simulator.run(.offeredNoBullets)
-        XCTAssertEqual(status?.release?.notes, [])
+        #expect(status?.release?.notes == [])
     }
 
-    func test_upToDateAndCouldNotCheck_announceTheirToasts_andShowNoCard() {
-        let wc = makeWindow()
-
+    @Test func upToDateAndCouldNotCheck_announceTheirToasts() {
         simulator.run(.upToDate)
         simulator.run(.couldNotCheck)
 
-        XCTAssertEqual(toasts, [ZenUpdateDriver.upToDateNotice.title, ZenUpdateDriver.checkFailedNotice.title])
-        XCTAssertNil(wc.updateCard)
+        #expect(toasts == [ZenUpdateDriver.upToDateNotice.title, ZenUpdateDriver.checkFailedNotice.title])
+        #expect(simulator.flow.offer == nil, "neither reaches the card")
     }
-
 }

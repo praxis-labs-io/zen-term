@@ -927,7 +927,7 @@ final class TabController: NSObject {
         }
         return ToastContent(
             variant: .info,
-            title: CommandCatalog.spec(for: action).title,
+            title: CommandCatalog.title(for: action),
             message: "No pane \(word) to focus\(hint.map { "\n\($0)" } ?? "")")
     }
 

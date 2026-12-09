@@ -43,7 +43,7 @@ struct ConfigDiagnostic: Hashable {
 
     var title: String {
         switch scope {
-        case .keybind(let action): return CommandCatalog.spec(for: action).title
+        case .keybind(let action): return CommandCatalog.title(for: action)
         case .setting(let key): return key
         case .toolFloat(let label): return label
         case .toolFloatField(_, let label): return label

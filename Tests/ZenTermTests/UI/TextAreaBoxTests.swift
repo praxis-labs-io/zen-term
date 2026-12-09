@@ -1,9 +1,12 @@
 import AppKit
-import XCTest
+import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
-final class TextAreaBoxTests: WindowTestCase {
+@Suite(.leakChecked)
+@MainActor
+struct TextAreaBoxTests {
     private func box(_ text: String, caret: Int) -> TextAreaBox {
         let box = TextAreaBox(placeholder: "x")
         box.setText(text)
@@ -16,46 +19,46 @@ final class TextAreaBoxTests: WindowTestCase {
         box.textView(box.textView, doCommandBy: selector)
     }
 
-    func test_up_leavesFromTheStart_butMovesTheCaretMidText() {
+    @Test func up_leavesFromTheStart_butMovesTheCaretMidText() {
         let box = box("line one\nline two", caret: 4)
         var left = 0
         box.onArrowUp = { left += 1 }
 
-        XCTAssertFalse(command(box, #selector(NSResponder.moveUp(_:))), "mid-text Up moves the caret")
-        XCTAssertEqual(left, 0)
+        #expect(!command(box, #selector(NSResponder.moveUp(_:))), "mid-text Up moves the caret")
+        #expect(left == 0)
 
         box.textView.setSelectedRange(NSRange(location: 0, length: 0))
-        XCTAssertTrue(command(box, #selector(NSResponder.moveUp(_:))), "Up from the start leaves")
-        XCTAssertEqual(left, 1)
+        #expect(command(box, #selector(NSResponder.moveUp(_:))), "Up from the start leaves")
+        #expect(left == 1)
     }
 
-    func test_down_leavesFromTheEnd_butMovesTheCaretMidText() {
+    @Test func down_leavesFromTheEnd_butMovesTheCaretMidText() {
         let text = "line one\nline two"
         let box = box(text, caret: 4)
         var left = 0
         box.onArrowDown = { left += 1 }
 
-        XCTAssertFalse(command(box, #selector(NSResponder.moveDown(_:))), "mid-text Down moves the caret")
-        XCTAssertEqual(left, 0)
+        #expect(!command(box, #selector(NSResponder.moveDown(_:))), "mid-text Down moves the caret")
+        #expect(left == 0)
 
         box.textView.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
-        XCTAssertTrue(command(box, #selector(NSResponder.moveDown(_:))), "Down from the end leaves")
-        XCTAssertEqual(left, 1)
+        #expect(command(box, #selector(NSResponder.moveDown(_:))), "Down from the end leaves")
+        #expect(left == 1)
     }
 
-    func test_tab_leaves() {
+    @Test func tab_leaves() {
         let box = box("anything", caret: 0)
         var tabbed = 0
         box.onTab = { tabbed += 1 }
-        XCTAssertTrue(command(box, #selector(NSResponder.insertTab(_:))))
-        XCTAssertEqual(tabbed, 1)
+        #expect(command(box, #selector(NSResponder.insertTab(_:))))
+        #expect(tabbed == 1)
     }
 
-    func test_placeholder_isAnnouncedToVoiceOver() {
+    @Test func placeholder_isAnnouncedToVoiceOver() {
         let box = TextAreaBox(placeholder: "What went wrong")
 
-        XCTAssertEqual(
-            box.textView.accessibilityPlaceholderValue(), "What went wrong",
+        #expect(
+            box.textView.accessibilityPlaceholderValue() == "What went wrong",
             "a placeholder painted in draw is invisible to the accessibility tree on its own")
     }
 }
