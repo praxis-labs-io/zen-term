@@ -12,8 +12,7 @@ final class RecordingOrphanAdopter: OrphanAdopter {
     }
 
     var tabs: Set<UUID> = []
-    // Addresses this window shows in a pane it can split.
-    var splittable: Set<String> = []
+    var splittableAddresses: Set<String> = []
     var workspaces: Set<UUID> = []
     var holdsRecoveredWorkspace = false
     var configuredFolders: [(UUID, URL)] = []
@@ -27,7 +26,9 @@ final class RecordingOrphanAdopter: OrphanAdopter {
         var beside: String?
         switch placement {
         case .besidePane:
-            guard case .beside(let address, _)? = orphan.placement, splittable.contains(address) else { return false }
+            guard case .beside(let address, _)? = orphan.placement, splittableAddresses.contains(address) else {
+                return false
+            }
             beside = address
         case .itsTab: guard let tab = orphan.tab, tabs.contains(tab) else { return false }
         case .itsWorkspace: guard let key = orphan.workspace, workspaces.contains(key) else { return false }

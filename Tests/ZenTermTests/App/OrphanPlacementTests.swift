@@ -40,7 +40,7 @@ struct OrphanPlacementTests {
         let tab = UUID()
         let window = RecordingOrphanAdopter()
         window.tabs = [tab]
-        window.splittable = ["t3"]
+        window.splittableAddresses = ["t3"]
 
         place(
             [
@@ -53,17 +53,35 @@ struct OrphanPlacementTests {
         #expect(window.placed.first?.beside == "t3")
     }
 
-    @Test func aTabPlacement_opensANewTabInItsWorkspace_evenWhenAWindowHoldsATabWithItsKey() {
-        let (tab, workspace) = (UUID(), UUID())
+    @Test func aTabPlacement_opensANewTabInItsWorkspace_andJoinsTheTabItsKeyNamesWhenThatOneIsOpen() {
+        let (open, fresh, workspace) = (UUID(), UUID(), UUID())
         let window = RecordingOrphanAdopter()
-        window.tabs = [tab]
+        window.tabs = [open]
         window.workspaces = [workspace]
 
         place(
-            [LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "tab", tab: tab, workspace: workspace))],
-            in: window)
+            [
+                LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "tab", tab: fresh, workspace: workspace)),
+                LiveTerminal(address: "t10", cwd: "/", labels: labels(place: "tab", tab: open, workspace: workspace)),
+            ], in: window)
 
-        #expect(window.placed.map(\.placement) == [.itsWorkspace])
+        #expect(window.placed.map(\.placement) == [.itsWorkspace, .itsTab])
+    }
+
+    @Test func anotherMachinesTerminal_opensANewTabOnlyWithTheKeyItsZenTabLabelGives() {
+        server.machinesChanged([ServerMachine(id: "air-core", name: "air", state: "connected")], at: 0)
+        let workspace = UUID()
+        let window = RecordingOrphanAdopter()
+        window.workspaces = [workspace]
+
+        place(
+            [
+                LiveTerminal(address: "air/t9", cwd: "/", labels: labels(place: "tab", workspace: workspace)),
+                LiveTerminal(
+                    address: "air/t10", cwd: "/", labels: labels(place: "tab", tab: UUID(), workspace: workspace)),
+            ], in: window)
+
+        #expect(window.placed.map(\.address) == ["air/t10"], "each Mac would key the unlabeled tab its own way")
     }
 
     @Test func anotherMachinesTerminal_isPlacedOnItsMachine_onlyWhenItAsksForAPlace_whatever_itsTokenIsHere() {

@@ -93,12 +93,12 @@ final class OrphanPlacer {
         }
     }
 
+    // A tab another machine's terminal opens is keyed by its `zen.tab`, so every Mac opens the same one.
     static func placements(of orphan: LayoutRestore.Orphan, intoItsTabOnly: Bool) -> [OrphanPlacement] {
-        switch orphan.placement {
-        case .beside?: intoItsTabOnly ? [.besidePane, .itsTab] : [.besidePane, .itsTab, .itsWorkspace]
-        case .tab?: intoItsTabOnly ? [] : [.itsWorkspace]
-        case .float?, nil: intoItsTabOnly ? [.itsTab] : [.itsTab, .itsWorkspace]
-        }
+        let inItsTab: [OrphanPlacement] =
+            if case .beside? = orphan.placement { [.besidePane, .itsTab] } else { [.itsTab] }
+        guard !intoItsTabOnly, orphan.machineID == nil || orphan.tab != nil else { return inItsTab }
+        return inItsTab + [.itsWorkspace]
     }
 
     // Another machine's terminal is placed only when it asks for a place, and only in that machine's workspaces.
