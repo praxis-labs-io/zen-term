@@ -28,19 +28,6 @@ struct GhosttyModifierReleaseTests {
             "a release the fan-out already sent must not send a second, unpaired one")
     }
 
-    @Test func aPaneThatLeftTheScreenStillTakesTheReleaseItIsOwed() throws {
-        let surface = GhosttySurface()
-        defer { surface.terminate() }
-        let host = try host(of: surface)
-        _ = host.modifierActionToForward(for: try TypedKey.commandDown.event())
-
-        surface.modifiersDidChange(try TypedKey.commandUp.event())
-
-        #expect(
-            host.modifierActionToForward(for: try TypedKey.commandDown.event()) == GHOSTTY_ACTION_PRESS,
-            "a pane off screen settles ⌘, or its stale ⌘ drops the next press as a duplicate")
-    }
-
     @Test func resigningActiveForgetsEveryPanesHeldModifiers() throws {
         let surface = GhosttySurface()
         defer {

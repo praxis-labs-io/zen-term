@@ -35,13 +35,13 @@ struct GhosttyHostViewPointerTests {
         view.pressedMouseButtons = { buttonsDown }
 
         buttonsDown = 1 << button.number
-        try send(button.down, number: button.number, to: view)
-        try send(button.dragged, number: button.number, to: view)
+        try send(button.down, to: view)
+        try send(button.dragged, to: view)
         #expect(view.mousePosPushesForTesting == 1, "the drag a press took reports from outside the pane")
         #expect(view.lastPushedMousePosForTesting == CGPoint(x: 120, y: 260))
 
-        try send(button.up, number: button.number, to: view)
-        try send(button.dragged, number: button.number, to: view)
+        try send(button.up, to: view)
+        try send(button.dragged, to: view)
         #expect(view.mousePosPushesForTesting == 2, "the release ended the drag, so the next move retires")
         #expect(view.lastPushedMousePosForTesting == CGPoint(x: -1, y: -1))
     }
@@ -50,8 +50,8 @@ struct GhosttyHostViewPointerTests {
         var buttonsDown = 1
         let view = GhosttyHostView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
         view.pressedMouseButtons = { buttonsDown }
-        try send(.leftMouseDown, number: 0, to: view)
-        try send(.leftMouseDragged, number: 0, to: view)
+        try send(.leftMouseDown, to: view)
+        try send(.leftMouseDragged, to: view)
 
         buttonsDown = 0
         view.mouseExited(
@@ -64,7 +64,7 @@ struct GhosttyHostViewPointerTests {
         #expect(view.lastPushedMousePosForTesting == CGPoint(x: -1, y: -1))
     }
 
-    private func send(_ type: NSEvent.EventType, number: Int, to view: GhosttyHostView) throws {
+    private func send(_ type: NSEvent.EventType, to view: GhosttyHostView) throws {
         let event = try #require(
             NSEvent.mouseEvent(
                 with: type, location: Self.point, modifierFlags: [], timestamp: 0, windowNumber: 0,
@@ -78,7 +78,8 @@ struct GhosttyHostViewPointerTests {
         case .rightMouseUp: view.rightMouseUp(with: event)
         case .otherMouseDown: view.otherMouseDown(with: event)
         case .otherMouseDragged: view.otherMouseDragged(with: event)
-        default: view.otherMouseUp(with: event)
+        case .otherMouseUp: view.otherMouseUp(with: event)
+        default: Issue.record("\(type) is not a button event")
         }
     }
 }

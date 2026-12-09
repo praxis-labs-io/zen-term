@@ -84,6 +84,19 @@ final class GhosttyModifierFanOutTests: XCTestCase {
                 + "already reported; a second press reaches the program as a phantom keystroke")
     }
 
+    func test_aPaneThatLeftTheScreenStillTakesTheReleaseItIsOwed() throws {
+        unfocused.modifiersDidChange(try commandDown())
+
+        unfocused.view.removeFromSuperview()
+        unfocused.modifiersDidChange(try commandUp())
+        content.addSubview(unfocused.view)
+
+        XCTAssertEqual(
+            unfocusedHost.modifierActionToForward(for: try commandDown()), GHOSTTY_ACTION_PRESS,
+            "a tab switched away while ⌘ is held must still settle ⌘, or it holds a stale ⌘ and "
+                + "drops the next press as a duplicate")
+    }
+
     func test_aPaneOffScreenTakesNoPress() throws {
         unfocused.view.removeFromSuperview()
 
