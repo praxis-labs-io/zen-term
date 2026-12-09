@@ -244,9 +244,11 @@ enum GitRepoStatus {
             listingProbes[key, default: 0] += 1
             let asked = listingProbes[key]
             let probe = BlockOperation {
-                let commonDir = WorktreeStore.commonDir(of: key.folder, on: machine)
+                let commonDir = WorktreeStore.commonDir(of: key.folder, on: machine, gate: token.gate)
                 guard !token.isCancelled else { return }
-                let worktrees = Result { try WorktreeStore.list(in: key.folder, on: machine, pruning: false) }
+                let worktrees = Result {
+                    try WorktreeStore.list(in: key.folder, on: machine, pruning: false, gate: token.gate)
+                }
                 DispatchQueue.main.async {
                     let listing: WorktreeListing
                     switch worktrees {

@@ -234,6 +234,24 @@ final class GitRepoStatusCacheTests: XCTestCase {
         XCTAssertEqual(walks.withLock { $0 }, 1, "a second walk joined the stuck one")
     }
 
+    func test_refreshWorktrees_startsNoGit_onceItsTokenIsCancelled() throws {
+        GitCommand.forgetAvailabilityForTesting()
+        addTeardownBlock { GitCommand.forgetAvailabilityForTesting() }
+        let availabilityArgv = ["xcode-select", "-p"]
+        let availability = runner.hold(availabilityArgv)
+        addTeardownBlock { availability.release() }
+        let repo = try makeDir("listed", git: true)
+
+        let token = GitRepoStatus.refreshWorktrees([repo], on: .thisMac) { _, _ in }
+        waitUntil(availability.isWaiting, "the listing to wait on the git availability check")
+        token.cancel()
+        availability.release()
+        waitUntil(token.isSettledForTesting, "the cancelled listing to finish")
+
+        let gitRuns = runner.ran.filter { $0.argv != availabilityArgv }
+        XCTAssertEqual(gitRuns.map(\.argv), [], "a cancelled listing started git")
+    }
+
     func test_refresh_walksAgain_afterAProbeCancelledBeforeItStarted() throws {
         let walks = OSAllocatedUnfairLock(initialState: 0)
         GitRepoStatus.gitEntryWalkOverrideForTesting.withLock {

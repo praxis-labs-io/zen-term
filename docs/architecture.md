@@ -1647,7 +1647,7 @@ terminals, never the protocol.
   folder, resolves the enclosing repo and branch (`GitRepo.probe`), and runs churn
   (`git --no-optional-locks status --porcelain=v2 --branch`, repo-wide) on `churnQueue`
   (width four) with per-caller cancel tokens. A token's cancel and a probe's git launch take one
-  lock (`Subprocess.LaunchGate`), so a cancelled token never starts git; the sidebar cancels its
+  lock (`Subprocess.LaunchGate`), so a cancelled token never starts git on this Mac; the sidebar cancels its
   branch probes in `shutdown()`. No probe fetches. It also remembers each
   workspace's last worktree listing, read once at launch and again on every picker open, so
   the workspace picker opens with its worktrees and re-lays-out only when a listing changed.

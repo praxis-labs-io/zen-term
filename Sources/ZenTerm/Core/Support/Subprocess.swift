@@ -15,7 +15,7 @@ nonisolated enum Subprocess {
 
     private static let killGrace: TimeInterval = 1
 
-    // A launch holds the lock, so once `close()` returns no run through the gate can start a process.
+    // A launch holds the lock across the spawn, so once `close()` returns no run through the gate starts a process.
     final class LaunchGate: Sendable {
         private let isOpen = OSAllocatedUnfairLock(initialState: true)
 
