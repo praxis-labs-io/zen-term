@@ -1563,7 +1563,8 @@ terminals, never the protocol.
   reattach. A direct pane keeps ghostty's own limit.
 - **`bin/measure-server-budgets` holds a server pane to its budgets**: throughput, keystroke
   echo, attach time, replay size and server memory. Throughput and echo are measured beside
-  a direct pane in the same run. `ServerTerminalBudgetTests` holds the budgets and runs in
+  a direct pane in the same run. Echo alternates keystrokes between the two panes over three
+  rounds and holds the median round to its budget. `ServerTerminalBudgetTests` holds the budgets and runs in
   every `swift test`, so `bin/check` and CI fail on a missed budget. The script runs only those
   tests and prints each measurement beside its budget.
 - **Its tests run the ZenTerm Server build** (`Server/zenterm-server`, or the binary

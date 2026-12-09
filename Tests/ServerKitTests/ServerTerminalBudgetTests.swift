@@ -33,6 +33,8 @@ final class ServerTerminalBudgetTests: ServedSurfaceSuite {
     private static let lineBytes = 7 + fixtureLine.utf8.count
     private static let keyCodes: [Character: UInt16] = ["a": 0, "s": 1, "d": 2, "f": 3, "j": 38, "k": 40, "l": 37]
     private static let echoColumns = 40
+    // Runner load slows one round for a moment, while a slower echo path slows every round.
+    private static let echoRounds = 3
 
     @Test func throughputOfALargeCat() async throws {
         let fixture = try writeFixture(bytes: Self.throughputBytes)
@@ -59,16 +61,29 @@ final class ServerTerminalBudgetTests: ServedSurfaceSuite {
     @Test func keystrokeEchoLatency() async throws {
         let server = terminalServer()
         let script = "stty raw -echo; printf 'READY\\r\\n'; exec cat"
-        let direct = try await echoLatencies(directSurface(script), keys: 120)
-        let served = try await echoLatencies(try await servedSurface(script, on: server), keys: 120)
+        let directHost = SurfaceHostSuite()
+        let direct = directSurface(script, in: directHost)
+        let served = try await servedSurface(script, on: server)
+        let directGrid = try await readyGrid(direct)
+        let servedGrid = try await readyGrid(served)
+        direct.focus()
+        served.focus()
+        var addedMedians: [Double] = []
+        var addedP95s: [Double] = []
+        for round in 0..<Self.echoRounds {
+            let (directTimes, servedTimes) = try await echoLatencies(
+                (direct, directGrid), (served, servedGrid), keys: 120, round: round)
+            addedMedians.append(median(servedTimes) - median(directTimes))
+            addedP95s.append(percentile(servedTimes, 0.95) - percentile(directTimes, 0.95))
+            report("echo: round \(round + 1) keystroke to grid, seconds", direct: directTimes, served: servedTimes)
+        }
 
-        let addedMedian = median(served) - median(direct)
-        let addedP95 = percentile(served, 0.95) - percentile(direct, 0.95)
-        report("echo: keystroke to grid, seconds", direct: direct, served: served)
-        report("echo: added median, seconds", addedMedian, budget: "<= \(Self.echoAddedMedian)")
-        report("echo: added p95, seconds", addedP95, budget: "<= \(Self.echoAddedP95)")
-        #expect(addedMedian <= Self.echoAddedMedian, "echo median budget")
-        #expect(addedP95 <= Self.echoAddedP95, "echo p95 budget")
+        report("echo: added median per round, seconds", addedMedians)
+        report("echo: added p95 per round, seconds", addedP95s)
+        report("echo: added median, median of rounds", median(addedMedians), budget: "<= \(Self.echoAddedMedian)")
+        report("echo: added p95, median of rounds", median(addedP95s), budget: "<= \(Self.echoAddedP95)")
+        #expect(median(addedMedians) <= Self.echoAddedMedian, "echo median budget")
+        #expect(median(addedP95s) <= Self.echoAddedP95, "echo p95 budget")
     }
 
     @Test func attachTimeAndReplaySize_withAFullScrollback() async throws {
@@ -149,8 +164,8 @@ final class ServerTerminalBudgetTests: ServedSurfaceSuite {
         return url
     }
 
-    private func directSurface(_ script: String) -> GhosttySurface {
-        let surface = mountedSurface(delegate: nil)
+    private func directSurface(_ script: String, in surfaceHost: SurfaceHostSuite? = nil) -> GhosttySurface {
+        let surface = surfaceHost?.mount(GhosttySurface()) ?? mountedSurface(delegate: nil)
         surface.start(TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", script], workingDirectory: root.scratch))
         return surface
     }
@@ -181,36 +196,40 @@ final class ServerTerminalBudgetTests: ServedSurfaceSuite {
         return try #require(end, "the cat never finished") - start
     }
 
-    private func echoLatencies(_ surface: GhosttySurface, keys: Int) async throws -> [Double] {
-        defer { host.dispose(surface) }
-        let grid = try await readyGrid(surface)
-        surface.focus()
+    private func echoLatencies(
+        _ direct: (GhosttySurface, TerminalGrid), _ served: (GhosttySurface, TerminalGrid), keys: Int, round: Int
+    ) async throws -> (direct: [Double], served: [Double]) {
         let letters = Array(Self.keyCodes.keys)
-        var latencies: [Double] = []
+        var latencies: ([Double], [Double]) = ([], [])
         for index in 0..<keys {
             let column = index % Self.echoColumns
-            if column == 0, index > 0 {
-                try press("\r", keyCode: 36)
-                let returned = await uptimeWhen(every: 0.0002, timeout: 5) { grid.cursorPoint?.column == 0 }
-                _ = try #require(returned, "the carriage return never echoed")
-            }
             let letter = letters[index % letters.count]
-            let start = ProcessInfo.processInfo.systemUptime
-            try press(letter, keyCode: Self.keyCodes[letter] ?? 0)
-            let echoed = await uptimeWhen(every: 0.0002, timeout: 5) { grid.cursorPoint?.column == column + 1 }
-            latencies.append(try #require(echoed, "key \(index) never echoed") - start)
+            let order = (index + round).isMultiple(of: 2) ? [direct, served] : [served, direct]
+            for (surface, grid) in order {
+                let window = try #require(surface.view.window)
+                if column == 0, grid.cursorPoint?.column != 0 {
+                    try press("\r", keyCode: 36, in: window)
+                    let returned = await uptimeWhen(every: 0.0002, timeout: 5) { grid.cursorPoint?.column == 0 }
+                    _ = try #require(returned, "the carriage return never echoed")
+                }
+                let start = ProcessInfo.processInfo.systemUptime
+                try press(letter, keyCode: Self.keyCodes[letter] ?? 0, in: window)
+                let echoed = await uptimeWhen(every: 0.0002, timeout: 5) { grid.cursorPoint?.column == column + 1 }
+                let latency = try #require(echoed, "key \(index) never echoed") - start
+                if surface === direct.0 { latencies.0.append(latency) } else { latencies.1.append(latency) }
+            }
         }
         return latencies
     }
 
-    private func press(_ character: Character, keyCode: UInt16) throws {
+    private func press(_ character: Character, keyCode: UInt16, in window: NSWindow) throws {
         for type: NSEvent.EventType in [.keyDown, .keyUp] {
             let event = try #require(
                 NSEvent.keyEvent(
                     with: type, location: .zero, modifierFlags: [], timestamp: 0,
-                    windowNumber: host.window.windowNumber, context: nil, characters: String(character),
+                    windowNumber: window.windowNumber, context: nil, characters: String(character),
                     charactersIgnoringModifiers: String(character), isARepeat: false, keyCode: keyCode))
-            host.window.sendEvent(event)
+            window.sendEvent(event)
         }
     }
 
