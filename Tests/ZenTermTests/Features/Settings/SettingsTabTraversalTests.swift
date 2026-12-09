@@ -212,7 +212,7 @@ final class SettingsTabTraversalTests: WindowTestCase {
         picker.keyDown(with: tabEvent(shift: false))
         XCTAssertEqual(tabbed, 1, "closed, Tab moves to the next stop")
 
-        picker.openForTesting()
+        picker.openList()
         picker.keyDown(with: tabEvent(shift: false))
         XCTAssertEqual(tabbed, 1, "open, the grid consumes Tab")
         XCTAssertTrue(picker.isPopoverOpen)

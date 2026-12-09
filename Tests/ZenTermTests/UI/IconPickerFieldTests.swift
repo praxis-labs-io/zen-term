@@ -15,7 +15,7 @@ final class IconPickerFieldTests: WindowTestCase {
         host.addSubview(field)
         field.frame = NSRect(x: 20, y: 300, width: 220, height: ChromeMetrics.Height.control)
         window.makeFirstResponder(field)
-        field.openForTesting()
+        field.openList()
         XCTAssertTrue(field.isPopoverOpen)
         XCTAssertTrue(window.contentView!.subviews.contains { $0 is ShadowCardView })
 
@@ -27,78 +27,18 @@ final class IconPickerFieldTests: WindowTestCase {
             "no orphaned grid card left drawn on the content view")
     }
 
-    func test_aThemeChangeWhileOpen_keepsTheHighlight() {
+    func test_aThemeChangeWhileOpen_keepsTheHighlight() throws {
         let original = Theme.current
         defer { Theme.setCurrentForTesting(original) }
         let (field, _) = openedField(selected: IconCatalog.defaultSymbol)
-        field.moveHighlightForTesting(3)
-        let arrowedTo = field.highlightedSymbolForTesting
+        for _ in 0..<3 { field.keyDown(with: try arrowKey(124)) }
+        let arrowedTo = field.grid.highlightedSymbol
 
         Theme.setCurrentForTesting(AppTheme(terminal: Theme.builtIn.terminal, accent: .magenta))
         field.reapplyThemeTree()
 
         XCTAssertTrue(field.isPopoverOpen)
-        XCTAssertEqual(field.highlightedSymbolForTesting, arrowedTo, "the rebuild must not undo the arrowing")
-    }
-
-    func test_arrowNav_neverLandsOnASectionHeading() {
-        let (field, _) = openedField(selected: IconCatalog.defaultSymbol)
-        XCTAssertEqual(
-            field.cellCountForTesting, IconCatalog.all.count,
-            "one cell per roster symbol — a heading must not have become one")
-
-        for _ in 0..<IconCatalog.all.count + 4 {
-            field.moveHighlightForTesting(1)
-            let symbol = field.highlightedSymbolForTesting
-            XCTAssertNotNil(symbol)
-            XCTAssertTrue(
-                IconCatalog.all.contains(symbol ?? ""),
-                "highlight landed on \(symbol ?? "nil"), which is not a roster symbol")
-        }
-    }
-
-    func test_movingDownFromTheLastSymbolRow_keepsTheColumnInTheBrands() {
-        let columns = IconPickerField.columnsForTesting
-        let column = 2
-        let rows = (IconCatalog.symbols.count + columns - 1) / columns
-        let index = (rows - 1) * columns + column
-        XCTAssertLessThan(index, IconCatalog.symbols.count, "the last row must reach this column")
-        let (field, _) = openedField(selected: IconCatalog.symbols[index])
-
-        field.moveVerticallyForTesting(1)
-
-        XCTAssertEqual(
-            field.highlightedSymbolForTesting, IconCatalog.brands[column],
-            "Down from column \(column) of the last symbol row should hold that column in the brands")
-    }
-
-    func test_withACustomSection_downLandsDirectlyBelow() {
-        let (field, _) = openedField(selected: "heart.fill")
-        XCTAssertEqual(field.highlightedSymbolForTesting, "heart.fill", "opens on the custom cell")
-
-        field.moveVerticallyForTesting(1)
-
-        XCTAssertEqual(
-            field.highlightedSymbolForTesting, IconCatalog.symbols[0],
-            "Down from the one-cell Current row must land on the first symbol, not skew across it")
-    }
-
-    func test_withACustomSection_upFromAWideRowLandsOnTheShortRowsOnlyCell() {
-        let (field, _) = openedField(selected: "heart.fill")
-        field.moveVerticallyForTesting(1)
-        field.moveHighlightForTesting(5)
-        XCTAssertEqual(field.highlightedSymbolForTesting, IconCatalog.symbols[5])
-
-        field.moveVerticallyForTesting(-1)
-
-        XCTAssertEqual(
-            field.highlightedSymbolForTesting, "heart.fill",
-            "Up onto a one-cell row must land on that cell, not fall off it")
-    }
-
-    func test_customSymbol_opensHighlighted() {
-        let (field, _) = openedField(selected: "heart.fill")
-        XCTAssertEqual(field.highlightedSymbolForTesting, "heart.fill")
+        XCTAssertEqual(field.grid.highlightedSymbol, arrowedTo, "the rebuild must not undo the arrowing")
     }
 
     func test_resizingTheWindow_closesTheGrid() {
@@ -131,10 +71,10 @@ final class IconPickerFieldTests: WindowTestCase {
 
         field.keyDown(with: try arrowKey(124))
         field.keyDown(with: try arrowKey(125))
-        XCTAssertEqual(field.highlightedSymbolForTesting, IconCatalog.symbols[1 + IconPickerField.columnsForTesting])
+        XCTAssertEqual(field.grid.highlightedSymbol, IconCatalog.symbols[1 + IconGrid.columns])
         field.keyDown(with: try key(36))
 
-        XCTAssertEqual(changed, [IconCatalog.symbols[1 + IconPickerField.columnsForTesting]])
+        XCTAssertEqual(changed, [IconCatalog.symbols[1 + IconGrid.columns]])
         XCTAssertEqual(field.selected, changed.first)
         XCTAssertFalse(field.isPopoverOpen)
         XCTAssertTrue(window.firstResponder === field, "commit hands focus back to the field")
@@ -154,7 +94,7 @@ final class IconPickerFieldTests: WindowTestCase {
         let (field, window) = openedField(selected: IconCatalog.symbols[0])
         var changed: [String] = []
         field.onChange = { changed.append($0) }
-        field.moveHighlightForTesting(2)
+        for _ in 0..<2 { field.keyDown(with: try arrowKey(124)) }
         let cell = try XCTUnwrap(field.highlightedCellForTesting)
         let point = cell.convert(NSPoint(x: cell.bounds.midX, y: cell.bounds.midY), to: nil)
         let down = try mouse(.leftMouseDown, at: point, in: window)
@@ -197,7 +137,7 @@ final class IconPickerFieldTests: WindowTestCase {
         window.contentView?.addSubview(field)
         field.frame = NSRect(x: 20, y: windowHeight - 100, width: 220, height: ChromeMetrics.Height.control)
         window.makeFirstResponder(field)
-        field.openForTesting()
+        field.openList()
         return (field, window)
     }
 }

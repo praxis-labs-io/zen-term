@@ -268,7 +268,7 @@ A dot is a `StateDot`: blocked reads `blocked`, done `done`, idle muted ink, liv
 
 A boxed input (a text field, a text area, a picker) takes its rest fill and border from `FieldChrome`.
 
-A picker that reads as a label at rest takes `PopoverPicker`'s plain anchor (`AnchorStyle.plain`), as the collapsed sidebar's workspace name does: no box or chevron, the mono caption face, clear at rest, `fill(.hover)` under the pointer and `fill(.active)` while its list is open. Its fill bleeds `PopoverPicker.plainBleed` past the text, so the text holds still. A list that names rows of different widths can widen its card to its widest row, capped (`ListPopover`'s `fitsRowsUpTo`).
+A picker that reads as a label at rest takes the plain anchor (`PickerAnchor.Style.plain`), as the collapsed sidebar's workspace name does: no box or chevron, the mono caption face, clear at rest, `fill(.hover)` under the pointer and `fill(.active)` while its list is open. Its fill bleeds `PopoverPicker.plainBleed` past the text, so the text holds still. A list that names rows of different widths can widen its card to its widest row, capped (`ListPopover`'s `fitsRowsUpTo`).
 
 A boolean setting is a `ToggleSwitch`, never On/Off segments: off is a `fill(.active)` track with its knob in the control's ink, on is the accent track. A choice among named values is a `SegmentedControl`.
 
