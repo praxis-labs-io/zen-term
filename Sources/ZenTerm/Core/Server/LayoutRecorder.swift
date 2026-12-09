@@ -22,7 +22,8 @@ final class LayoutRecorder {
 
     init(
         delay: TimeInterval = LayoutRecorder.settleDelay, longestWait: TimeInterval = LayoutRecorder.longestWait,
-        clock: MainClock = TimerClock(), storedSchema: Int? = nil, capture: @escaping () -> LayoutDocument,
+        clock: MainClock = TimerClock(), storedSchema: Int? = nil, written: LayoutDocument? = nil,
+        capture: @escaping () -> LayoutDocument,
         save: @escaping (LayoutDocument) async throws -> Void
     ) {
         self.delay = delay
@@ -30,6 +31,7 @@ final class LayoutRecorder {
         self.clock = clock
         self.capture = capture
         self.save = save
+        self.written = written
         holdsNewerSchema = (storedSchema ?? 0) > LayoutDocument.currentSchema
     }
 

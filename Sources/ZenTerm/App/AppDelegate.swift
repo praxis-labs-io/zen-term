@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         clear: { AgentNotifier.shared.clear(.terminal($0)) })
     private let windowFrames: WindowFrameMemory
     private let layoutViews: LayoutViewMemory
+    private let layoutCopies: LayoutCopies
     private let launchedPaneExits = LaunchedPaneExits()
     private let claudeSetupOffer = ClaudeSetupOffer()
     private let piSetupOffer = PiSetupOffer()
@@ -33,7 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var terminalServer: TerminalServer? {
         didSet {
             terminalServer?.onAddressesChanged = { [weak self] in
-                self?.layoutRecorder?.layoutChanged()
+                self?.layoutSync?.layoutChanged()
                 self?.landWindowlessFocus()
             }
             terminalServer?.onTerminalsAppeared = { [weak self] in self?.orphanPlacer.placeAppeared() }
@@ -42,9 +43,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.serverAgents.update(server.programStatuses)
                 self.menuBar?.refresh()
             }
-            terminalServer?.onMachinesChanged = {
+            terminalServer?.onMachinesChanged = { [weak self] in
                 NotificationCenter.default.post(name: .machinesDidChange, object: nil)
+                guard let self, let server = self.terminalServer else { return }
+                self.layoutCopies.reconcile(
+                    names: Dictionary(server.machines.map { ($0.id, $0.name) }) { first, _ in first })
+                self.layoutSync?.machinesChanged(server.machines)
             }
+            terminalServer?.onDocumentChanged = { [weak self] in self?.layoutSync?.documentChanged($0) }
+            terminalServer?.onDocumentsMissed = { [weak self] in self?.layoutSync?.documentsMissed() }
             MachineCommand.useRemoteTransport(terminalServer.map(MachineCommand.remoteTransport(through:)))
             machineRedial = terminalServer.map(MachineRedial.init(server:))
         }
@@ -55,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         isOnlyInstance: { [weak self] in self?.flavorInstances?.isOnlyInstance ?? true },
         mayPlaceAppeared: { [weak self] in self?.placesAppearedTerminals ?? false })
     // Made once the launch has restored the last layout, so its first write never replaces one not yet read.
-    private var layoutRecorder: LayoutRecorder?
+    private var layoutSync: LayoutSync?
     // The quit write never holds the quit longer than this.
     private static let quitLayoutBudget: TimeInterval = 1
     // Past this the launch opens a fresh window, which a later layout replaces unless it was used.
@@ -74,7 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // A menu bar choice waits for the first window a reopen shows: the restored layout, or the fresh one a failed load opens.
     private var pendingReveal: (() -> Void)?
     // Finished on the last window's close: quit and a reopen wait for its write.
-    private var lastWindowRecorder: LayoutRecorder?
+    private var lastWindowSync: LayoutSync?
     private var menuBar: MenuBarPresence?
     // The last window's workspaces as it closed, which name the menu bar's rows while no window is open.
     private var windowlessLayout: [LayoutDocument.Workspace] = []
@@ -116,9 +123,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             applyMenuBarSetting: { [weak self] in self?.menuBar?.showsWithWindows = $0 },
             publishTheme: { ThemePublisher.publish() }))
 
-    init(windowFrames: WindowFrameMemory = WindowFrameMemory(), layoutViews: LayoutViewMemory = LayoutViewMemory()) {
+    init(
+        windowFrames: WindowFrameMemory = WindowFrameMemory(), layoutViews: LayoutViewMemory = LayoutViewMemory(),
+        layoutCopies: LayoutCopies = LayoutCopies()
+    ) {
         self.windowFrames = windowFrames
         self.layoutViews = layoutViews
+        self.layoutCopies = layoutCopies
         super.init()
         AgentNotifier.shared.onActivate = { [weak self] target in self?.activate(target) }
     }
@@ -429,7 +440,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         restoreLayout(
-            load: { try await server.loadDocument(named: LayoutDocument.name).json },
+            load: { try await server.loadDocument(named: LayoutDocument.name) },
             terminals: { try await server.relaunchTerminals() },
             removed: { await server.removedTerminals(among: $0) },
             budget: Self.layoutLoadSeconds)
@@ -437,11 +448,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private enum LayoutLoad {
         case failed
-        case loaded(LayoutRestore, storedSchema: Int?)
+        case loaded(LayoutRestore, restored: [String?: LayoutSync.Restored])
     }
 
     private func restoreLayout(
-        load: @escaping () async throws -> Data?, terminals: @escaping () async throws -> RelaunchTerminals,
+        load: @escaping () async throws -> StoredDocument?, terminals: @escaping () async throws -> RelaunchTerminals,
         removed: @escaping @Sendable (Set<String>) async -> Set<String>,
         budget: TimeInterval, retryDelays: [TimeInterval] = AppDelegate.layoutLoadRetryDelays,
         then restored: @escaping () -> Void = {}
@@ -457,17 +468,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.launchWindowsOpened()
         }
         let views = layoutViews.saved
+        let copies = { [layoutCopies] in layoutCopies.all }
         Task { [weak self] in
             var attempt = 0
-            var storedSchema: Int?
+            var restored: [String?: LayoutSync.Restored] = [:]
             while true {
                 let outcome = await Self.layoutRestore(
-                    load: load, terminals: terminals, removed: removed, views: views)
+                    load: load, terminals: terminals, removed: removed, views: views, copies: copies)
                 let elapsed = Int(Date().timeIntervalSince(started) * 1000)
                 Log.info("layout document load took \(elapsed) ms", category: .workspace)
                 guard let self, !self.isQuitting else { return }
                 let inTime = self.layoutLoadBudget.answer()
-                if case .loaded(_, let schema) = outcome { storedSchema = schema }
+                if case .loaded(_, let read) = outcome { restored = read }
                 if case .loaded(let restore, _) = outcome, !restore.windows.isEmpty {
                     for window in restore.windows {
                         self.newWindow(initialCWD: nil, atLaunch: inTime, restoring: window)
@@ -487,7 +499,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 attempt += 1
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             }
-            self?.startRecordingLayout(storedSchema: storedSchema)
+            self?.startRecordingLayout(restored: restored)
             self?.asksToEndProgramsOnOpen = false
         }
     }
@@ -523,10 +535,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private static func layoutRestore(
-        load: @escaping () async throws -> Data?, terminals: @escaping () async throws -> RelaunchTerminals,
-        removed: @escaping @Sendable (Set<String>) async -> Set<String>, views: LayoutViewMemory.Saved
+        load: @escaping () async throws -> StoredDocument?, terminals: @escaping () async throws -> RelaunchTerminals,
+        removed: @escaping @Sendable (Set<String>) async -> Set<String>, views: LayoutViewMemory.Saved,
+        copies: () -> [LayoutCopies.Copy]
     ) async -> LayoutLoad {
-        let data: Data?
+        let data: StoredDocument?
         let listed: RelaunchTerminals
         do {
             async let loaded = load()
@@ -536,44 +549,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Log.warning("layout document not loaded, trying again: \(error)", category: .workspace)
             return .failed
         }
-        let (restore, storedSchema) = await restore(
-            from: data, listed: listed, removed: removed, views: views, configRoot: ConfigLoader.defaultRoot)
-        return .loaded(restore, storedSchema: storedSchema)
+        let (restore, restored) = await restore(
+            from: data, copies: copies(), listed: listed, removed: removed, views: views,
+            configRoot: ConfigLoader.defaultRoot)
+        return .loaded(restore, restored: restored)
     }
 
     @concurrent
     private static func restore(
-        from data: Data?, listed: RelaunchTerminals, removed: @escaping @Sendable (Set<String>) async -> Set<String>,
-        views: LayoutViewMemory.Saved, configRoot: URL
-    ) async -> (LayoutRestore, storedSchema: Int?) {
-        var document = LayoutDocument(workspaces: [])
-        var storedSchema: Int?
-        switch data.map(LayoutDocument.read) {
-        case .document(let read)?:
-            document = read
-            storedSchema = read.schema
-            if read.workspaces.isEmpty { Log.info("layout document holds no workspaces", category: .workspace) }
-        case .newer(let schema)?: storedSchema = schema
-        case .unreadable?: break
-        case nil: Log.info("no layout document to restore", category: .workspace)
-        }
-        let gone = await removed(LayoutRestore.addressesMissing(from: listed, in: document))
+        from data: StoredDocument?, copies: [LayoutCopies.Copy], listed: RelaunchTerminals,
+        removed: @escaping @Sendable (Set<String>) async -> Set<String>, views: LayoutViewMemory.Saved, configRoot: URL
+    ) async -> (LayoutRestore, [String?: LayoutSync.Restored]) {
+        let launch = LayoutSync.launch(local: data, copies: copies)
+        let gone = await removed(LayoutRestore.addressesMissing(from: listed, in: launch.local))
         let restore = await LayoutRestore.resolved(
-            document: document, live: listed.live, endedForGood: listed.endedForGood, removed: gone,
-            core: listed.core, views: views.windows(in: document), configRoot: configRoot)
-        return (restore, storedSchema)
+            document: launch.local, elsewhere: launch.elsewhere, live: listed.live, endedForGood: listed.endedForGood,
+            removed: gone, core: listed.core, views: views.windows(in: launch.local), configRoot: configRoot)
+        return (restore, launch.restored)
     }
 
     private var placesAppearedTerminals: Bool {
-        ownsServerTerminals && layoutRecorder != nil && !isQuitting
+        ownsServerTerminals && layoutSync != nil && !isQuitting
     }
 
-    private func startRecordingLayout(storedSchema: Int?) {
+    private func startRecordingLayout(restored: [String?: LayoutSync.Restored]) {
         isRestoringLayout = false
-        guard let terminalServer, layoutRecorder == nil else { return }
-        lastWindowRecorder = nil
-        layoutRecorder = makeLayoutRecorder(terminalServer, storedSchema: storedSchema)
-        layoutRecorder?.layoutChanged()
+        guard let terminalServer, layoutSync == nil else { return }
+        lastWindowSync = nil
+        let sync = makeLayoutSync(terminalServer, restored: restored)
+        layoutSync = sync
+        if terminalServer.hasListedMachines { sync.machinesChanged(terminalServer.machines) }
+        sync.layoutChanged()
         orphanPlacer.placeAppeared()
     }
 
@@ -641,7 +647,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         wc.appWindows = { [weak self] in self?.windows ?? [] }
         wc.onLayoutChanged = { [weak self] in
-            self?.layoutRecorder?.layoutChanged()
+            self?.layoutSync?.layoutChanged()
             self?.menuBar?.refresh()
         }
         wc.isWorkspaceOpenInAnotherWindow = { [weak self, weak wc] path in
@@ -678,7 +684,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.onClosed = { [weak self, weak wc] in
             guard let self, let wc else { return }
             self.windows.removeAll { $0 === wc }
-            self.layoutRecorder?.layoutChanged()
+            self.layoutSync?.layoutChanged()
             self.keepAwake.activityChanged()
             if self.windows.isEmpty, !self.isQuitting {
                 self.menuBar?.windowsChanged(anyOpen: false)
@@ -781,7 +787,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard
             LastWindowClose.keepsWork(
                 closing: wc, open: windows, isQuitting: isQuitting, ownsServerTerminals: ownsServerTerminals,
-                isRecordingLayout: layoutRecorder != nil)
+                isRecordingLayout: layoutSync != nil)
         else { return nil }
         return WorktreeServerSessions.serverKeptByQuit(
             terminalServer, build: ServerIdentity.build, bundleURL: Bundle.main.bundleURL,
@@ -794,9 +800,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let server = serverKeepingWork(closing: wc) else { return }
         LastWindowNotice.shared.closed(
             keepingPrograms: wc.allTerminalSurfaces.contains { $0.isBusy && server.serves($0) })
-        layoutRecorder?.finish(within: Self.quitLayoutBudget) {}
-        lastWindowRecorder = layoutRecorder
-        layoutRecorder = nil
+        layoutSync?.finish(within: Self.quitLayoutBudget) {}
+        lastWindowSync = layoutSync
+        layoutSync = nil
         windowlessLayout = wc.layout(address: { server.address(of: $0) })
         menuBarAgentAges.lastWindowClosed(serverAgents.records)
         server.detach(wc.allTerminalSurfaces)
@@ -843,15 +849,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openFreshLaunchWindow()
             return reopened()
         }
-        guard let server = terminalServer, ownsServerTerminals, layoutRecorder == nil else {
+        guard let server = terminalServer, ownsServerTerminals, layoutSync == nil else {
             newWindow(initialCWD: nil, atLaunch: true)
             return reopened()
         }
-        let written = lastWindowRecorder?.pendingWrite
+        let written = lastWindowSync?.pendingWrite
         restoreLayout(
             load: {
                 await written?.value
-                return try await server.loadDocument(named: LayoutDocument.name).json
+                return try await server.loadDocument(named: LayoutDocument.name)
             },
             terminals: { try await server.relaunchTerminals() },
             removed: { await server.removedTerminals(among: $0) },
@@ -873,34 +879,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         drainSessionSweeps { written.notify(queue: .main, execute: completion) }
     }
 
-    private func makeLayoutRecorder(_ server: TerminalServer, storedSchema: Int?) -> LayoutRecorder {
-        let slot = LayoutSyncSlot(
-            read: { [weak server] in
+    private func makeLayoutSync(_ server: TerminalServer, restored: [String?: LayoutSync.Restored]) -> LayoutSync {
+        let documents = LayoutSync.Documents(
+            read: { [weak server] machine in
                 guard let server else { throw CancellationError() }
-                return try await server.loadDocument(named: LayoutDocument.name)
+                return try await server.loadDocument(named: LayoutDocument.name, on: machine)
             },
-            write: { [weak server] json, version in
+            write: { [weak server] machine, json, version in
                 guard let server else { throw CancellationError() }
-                return try await server.saveDocument(named: LayoutDocument.name, json: json, version: version)
+                return try await server.saveDocument(
+                    named: LayoutDocument.name, json: json, version: version, on: machine)
             })
-        return LayoutRecorder(
-            storedSchema: storedSchema,
-            capture: { [weak self, weak server] in
+        return LayoutSync(
+            documents: documents, restored: restored,
+            capture: { [weak self, weak server] machine in
                 guard let self else { return LayoutDocument(workspaces: []) }
-                self.layoutViews.remember(self.windows.map { $0.layoutView(address: { server?.address(of: $0) }) })
-                return LayoutDocument(
-                    workspaces: self.windows.flatMap { $0.layout(address: { server?.address(of: $0) }) },
-                    core: server?.coreID)
+                let address = { (surface: TerminalSurface) in server?.address(of: surface) }
+                let workspaces = self.windows.flatMap { $0.layout(address: address) { $0.machine == machine } }
+                guard machine == nil else { return LayoutDocument(workspaces: workspaces) }
+                self.layoutViews.remember(self.windows.map { $0.layoutView(address: address) })
+                return LayoutDocument(workspaces: workspaces, core: server?.coreID)
             },
-            save: slot.save)
+            keepCopy: { [weak self, weak server] machine, json, version in
+                guard let id = server?.machines.first(where: { $0.name == machine })?.id else { return }
+                self?.layoutCopies.keep(
+                    LayoutCopies.Copy(machineID: id, machine: machine, version: version, json: json))
+            })
     }
 
     // The teardown empties every window, so the last capture has to come before it.
     private func finishLayout() -> DispatchGroup {
         let written = DispatchGroup()
-        guard let layoutRecorder = layoutRecorder ?? lastWindowRecorder else { return written }
+        guard let layoutSync = layoutSync ?? lastWindowSync else { return written }
         written.enter()
-        layoutRecorder.finish(within: Self.quitLayoutBudget) { written.leave() }
+        layoutSync.finish(within: Self.quitLayoutBudget) { written.leave() }
         return written
     }
 
@@ -1009,11 +1021,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             budget: TimeInterval, retryDelays: [TimeInterval] = [], then restored: @escaping () -> Void = {}
         ) {
             restoreLayout(
-                load: load, terminals: { RelaunchTerminals(live: try await live()) }, removed: { _ in [] },
+                load: { try await load().map { StoredDocument(json: $0, version: 0) } },
+                terminals: { RelaunchTerminals(live: try await live()) }, removed: { _ in [] },
                 budget: budget, retryDelays: retryDelays, then: restored)
         }
 
-        var isRecordingLayoutForTesting: Bool { layoutRecorder != nil }
+        var isRecordingLayoutForTesting: Bool { layoutSync != nil }
 
         func routeForTesting(_ chord: KeyInterceptor.ReservedChord) { route(chord, in: keyController()) }
 

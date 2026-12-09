@@ -152,7 +152,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 let workspace = self.activeWorkspace
                 self.surfaceStart(
                     over: workspace?.connection,
-                    labels: Self.scratchLabels(tab: self.activeController?.key, in: workspace)
+                    labels: ServerLabel.forScratch(tab: self.activeController?.key, workspace: workspace?.key)
                 )(surface, id, launch)
             })
         controller.onStateChanged = { [weak self] in
@@ -314,8 +314,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     var onLayoutChanged: (() -> Void)?
 
-    func layout(address: (TerminalSurface) -> String?) -> [LayoutDocument.Workspace] {
-        workspaces.filter(\.isRecordedInLayout).map { $0.layout(address: address) }
+    func layout(address: (TerminalSurface) -> String?, where included: (WorkspaceController) -> Bool = { _ in true })
+        -> [LayoutDocument.Workspace]
+    {
+        workspaces.filter { $0.isRecordedInLayout && included($0) }.map { $0.layout(address: address) }
     }
 
     var revealWorkspaceElsewhere: ((Int, WorkspaceID) -> Bool)?
@@ -372,7 +374,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func isClosedByRemoval(_ id: TabID, atPath path: URL) -> Bool {
-        GitRepo.isInside(controller(id)?.openedCWD, path) || GitRepo.isInside(workspace(of: id)?.origin?.path, path)
+        workspace(of: id)?.isClosedByRemoval(of: path, tabFolder: controller(id)?.openedCWD) ?? false
     }
 
     // An open card keeps the keyboard: the picker is where the user watches the removal.
@@ -1003,7 +1005,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             key: key, initialCWD: cwd, initialCommand: mainCommand, env: ws?.env ?? [:], restoring: layout,
             focusedPane: focusedPane, mainPane: mainPane ?? 0, backingScale: window.backingScaleFactor,
             isToolFloatOpen: { [weak self] in self?.floats.isOpen ?? false },
-            startSurface: surfaceStart(over: workspace.connection, labels: Self.serverLabels(tab: key, in: workspace)))
+            startSurface: surfaceStart(
+                over: workspace.connection, labels: ServerLabel.forPane(tab: key, workspace: workspace.key)))
         c.recipeTab = tab == nil ? nil : index
         c.rightDrawerCommand = tab?.right
         c.bottomDrawerCommand = tab?.bottom
@@ -1034,17 +1037,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 terminalServer.start(surface, config, labels: labels)
             }
         }
-    }
-
-    private static func scratchLabels(tab: UUID?, in workspace: WorkspaceController?) -> [String: String] {
-        serverLabels(tab: tab, in: workspace).merging([ServerLabel.tool: ServerLabel.scratchTool]) { $1 }
-    }
-
-    private static func serverLabels(tab: UUID?, in workspace: WorkspaceController?) -> [String: String] {
-        var labels: [String: String] = [:]
-        labels[ServerLabel.workspace] = workspace?.key.uuidString
-        labels[ServerLabel.tab] = tab?.uuidString
-        return labels
     }
 
     private func mintTabID() -> TabID {
@@ -2584,8 +2576,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func openWorkspace(at path: URL) -> WorkspaceController? {
-        let target = path.standardizedFileURL.path
-        return workspaces.first { $0.isConfigured && $0.folder.standardizedFileURL.path == target }
+        workspaces.first { $0.isConfiguredHere(at: path) }
     }
 
     func holdsWorkspace(at path: URL) -> Bool { openWorkspace(at: path) != nil }
@@ -3206,13 +3197,13 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     var holdsRecoveredWorkspace: Bool { workspaces.contains(where: \.isRecovered) }
 
     var configuredFolders: [(UUID, URL)] {
-        workspaces.filter { $0.host == nil && $0.isConfigured }.map { ($0.key, $0.folder) }
+        workspaces.filter { $0.isOnThisMac && $0.isConfigured }.map { ($0.key, $0.folder) }
     }
 
     private func tabWorkspace(
         for orphan: LayoutRestore.Orphan, _ placement: OrphanPlacement, taking tab: TabID
     ) -> WorkspaceController? {
-        let local = workspaces.filter { $0.host == nil }
+        let local = workspaces.filter(\.isOnThisMac)
         let found: WorkspaceController?
         switch placement {
         case .itsTab: found = nil
@@ -3239,7 +3230,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             in: id, cwd: controller(id)?.sessionCWD,
             backingScale: window.backingScaleFactor,
             start: surfaceStart(
-                over: workspace.connection, labels: Self.scratchLabels(tab: key, in: workspace), reattaching: address))
+                over: workspace.connection, labels: ServerLabel.forScratch(tab: key, workspace: workspace.key),
+                reattaching: address))
     }
 
     private func adopting(_ terminal: LayoutDocument.Terminal) -> LayoutDocument.Terminal {
@@ -3276,8 +3268,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let layout = restored.layout
         let tabs = layout.tabs.map { _ in mintTabID() }
         let workspace = WorkspaceController(
-            id: mintWorkspaceID(), isConfigured: restored.config != nil, name: layout.name, folder: restored.folder,
-            firstTab: tabs[0], origin: restored.origin,
+            id: mintWorkspaceID(), isConfigured: restored.isConfigured, name: layout.name, folder: restored.folder,
+            firstTab: tabs[0], origin: restored.origin, machine: restored.machine,
             seat: groupSeat(config: restored.config, origin: restored.origin, folder: restored.folder), key: layout.key)
         workspace.pinnedName = layout.pinnedName
         workspaces.append(workspace)

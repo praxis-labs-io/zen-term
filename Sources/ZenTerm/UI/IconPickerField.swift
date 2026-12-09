@@ -1,68 +1,27 @@
 import AppKit
 
-final class IconPickerField: NSView, ThemeReapplying {
+final class IconPickerField: PickerAnchor {
     private(set) var selected: String
     var onChange: ((String) -> Void)?
-    var onArrowUp: (() -> Void)?
-    var onArrowDown: (() -> Void)?
-    var onTab: (() -> Void)?
-    var onBacktab: (() -> Void)?
 
     private let glyph = NSImageView()
     private let nameLabel = NSTextField(labelWithString: "")
-    private var isFocusedStop = false { didSet { restyle() } }
-
-    private lazy var popover: ListPopover = {
-        let popover = ListPopover(anchor: self, anchorToggles: true)
-        popover.onSelfClose = { [weak self] in
-            self?.cells = []
-            self?.restyle()
-        }
-        return popover
-    }()
-    private let sections: [IconCatalog.Section]
-    private let orderedSymbols: [String]
-    /// Vertical nav walks rows, not a column stride, because a "Current" section is a row of one.
-    private let rows: [Range<Int>]
+    private(set) var grid: IconGrid
     private var cells: [IconButton] = []
-    private var highlighted = 0
 
-    private static let columns = 8
-    static var columnsForTesting: Int { columns }
     private static let cellSize = ChromeMetrics.Height.lg
     private static let cellSpacing: CGFloat = ChromeMetrics.Spacing.s4
     private static let headerHeight: CGFloat = ChromeMetrics.Height.xs
     private static let sectionGap: CGFloat = ChromeMetrics.Spacing.s12
 
-    func openForTesting() { openPopover() }
-    var highlightedSymbolForTesting: String? {
-        orderedSymbols.indices.contains(highlighted) ? orderedSymbols[highlighted] : nil
-    }
     var cellCountForTesting: Int { cells.count }
-    var highlightedCellForTesting: NSView? { cells.indices.contains(highlighted) ? cells[highlighted] : nil }
-    func moveHighlightForTesting(_ delta: Int) { moveHighlight(delta) }
-    func moveVerticallyForTesting(_ rows: Int) { moveVertically(rows) }
-    func commitHighlightForTesting() { commitHighlight() }
+    var highlightedCellForTesting: NSView? { cells.indices.contains(grid.highlighted) ? cells[grid.highlighted] : nil }
 
     init(selected: String) {
         let initial = selected.isEmpty ? IconCatalog.defaultSymbol : selected
-        sections = IconCatalog.sections(including: initial)
-        orderedSymbols = sections.flatMap(\.symbols)
-        var bounds: [Range<Int>] = []
-        var start = 0
-        for section in sections {
-            for chunk in stride(from: 0, to: section.symbols.count, by: Self.columns) {
-                let length = min(Self.columns, section.symbols.count - chunk)
-                bounds.append(start..<(start + length))
-                start += length
-            }
-        }
-        rows = bounds
+        grid = IconGrid(including: initial)
         self.selected = initial
-        super.init(frame: .zero)
-        translatesAutoresizingMaskIntoConstraints = false
-        wantsLayer = true
-        layer?.cornerRadius = ChromeMetrics.Radius.control
+        super.init(style: .field)
 
         glyph.translatesAutoresizingMaskIntoConstraints = false
         glyph.setContentHuggingPriority(.required, for: .horizontal)
@@ -70,26 +29,16 @@ final class IconPickerField: NSView, ThemeReapplying {
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        let chevron = NSImageView()
-        chevron.image = NSImage(systemSymbolName: "chevron.up.chevron.down", accessibilityDescription: nil)
-        chevron.symbolConfiguration = .init(pointSize: ChromeMetrics.Icon.xs, weight: .semibold)
-        chevron.contentTintColor = Theme.current.chrome.ink(.muted)
-        chevron.translatesAutoresizingMaskIntoConstraints = false
-
         addSubview(glyph)
         addSubview(nameLabel)
-        addSubview(chevron)
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: ChromeMetrics.Height.control),
             glyph.leadingAnchor.constraint(equalTo: leadingAnchor, constant: ChromeMetrics.Spacing.controlInset),
             glyph.centerYAnchor.constraint(equalTo: centerYAnchor),
             glyph.widthAnchor.constraint(equalToConstant: ChromeMetrics.Icon.slot),
             nameLabel.leadingAnchor.constraint(equalTo: glyph.trailingAnchor, constant: ChromeMetrics.Spacing.s8),
             nameLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            chevron.leadingAnchor.constraint(
+            contentTrailingAnchor.constraint(
                 greaterThanOrEqualTo: nameLabel.trailingAnchor, constant: ChromeMetrics.Spacing.s6),
-            chevron.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -ChromeMetrics.Spacing.controlInset),
-            chevron.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
         renderClosed()
         restyle()
@@ -97,13 +46,13 @@ final class IconPickerField: NSView, ThemeReapplying {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func reapplyTheme() {
-        restyle()
+    override func reapplyTheme() {
+        super.reapplyTheme()
         renderClosed()
         guard popover.isOpen else { return }
         popover.replace(content: buildGrid())
         refreshHighlight()
-        if cells.indices.contains(highlighted) { popover.reveal(cells[highlighted]) }
+        revealHighlight()
     }
 
     private func renderClosed() {
@@ -113,77 +62,39 @@ final class IconPickerField: NSView, ThemeReapplying {
         nameLabel.textColor = Theme.current.chrome.ink(.normal)
     }
 
-    private func restyle() {
-        FieldChrome.apply(to: self, isFocused: isFocusedStop || popover.isOpen)
-    }
-
-    override var acceptsFirstResponder: Bool { true }
-    override func becomeFirstResponder() -> Bool {
-        isFocusedStop = true
-        return true
-    }
     override func resignFirstResponder() -> Bool {
-        isFocusedStop = false
-        closePopover()
+        closeList()
         return super.resignFirstResponder()
     }
-    override func drawFocusRingMask() {}
 
-    #if DEBUG
-        func forceFocusForGallery() { isFocusedStop = true }
-    #endif
-
-    /// The card lives on the content view, so it closes here or a tab switch strands it.
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if window == nil { closePopover() }
-    }
-
-    override func keyDown(with event: NSEvent) {
-        if popover.isOpen {
-            switch KeyboardFocus.key(for: event) {
-            case .left: moveHighlight(-1)
-            case .right: moveHighlight(1)
-            case .up: moveVertically(-1)
-            case .down: moveVertically(1)
-            case .activate: commitHighlight()
-            default: break
-            }
-            return
+    override func listKeyDown(_ key: KeyboardFocus.Key?) {
+        switch key {
+        case .left: grid.move(-1)
+        case .right: grid.move(1)
+        case .up: grid.moveVertically(-1)
+        case .down: grid.moveVertically(1)
+        case .activate: return commit(grid.highlightedSymbol)
+        default: return
         }
-        switch KeyboardFocus.key(for: event) {
-        case .activate: openPopover()
-        case .up: onArrowUp?()
-        case .down: onArrowDown?()
-        case .tab(let shift) where onTab != nil || onBacktab != nil:
-            shift ? onBacktab?() : onTab?()
-        default: super.keyDown(with: event)
-        }
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        window?.makeFirstResponder(self)
-        popover.isOpen ? closePopover() : openPopover()
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        guard !isHidden, alphaValue > 0 else { return nil }
-        return bounds.contains(convert(point, from: superview)) ? self : nil
+        refreshHighlight()
+        revealHighlight()
     }
 
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
 
-    var isPopoverOpen: Bool { popover.isOpen }
-
-    private func closePopover() {
-        popover.close()
+    override func closeList() {
         cells = []
-        restyle()
+        super.closeList()
     }
 
-    private func openPopover() {
+    override func listDidSelfClose() {
+        cells = []
+        super.listDidSelfClose()
+    }
+
+    override func openList() {
         guard !popover.isOpen, window?.contentView != nil else { return }
-        highlighted = max(0, orderedSymbols.firstIndex(of: selected) ?? 0)
+        grid.open(on: selected)
         popover.open(content: buildGrid())
         refreshHighlight()
         restyle()
@@ -192,26 +103,26 @@ final class IconPickerField: NSView, ThemeReapplying {
     private func buildGrid() -> NSStackView {
         cells = []
 
-        let grid = NSStackView()
-        grid.orientation = .vertical
-        grid.alignment = .leading
-        grid.spacing = Self.cellSpacing
-        grid.translatesAutoresizingMaskIntoConstraints = false
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = Self.cellSpacing
+        stack.translatesAutoresizingMaskIntoConstraints = false
 
         var previousRow: NSView?
-        for (sectionIndex, section) in sections.enumerated() {
+        for (sectionIndex, section) in grid.sections.enumerated() {
             let header = Self.sectionHeader(section.title)
-            grid.addArrangedSubview(header)
+            stack.addArrangedSubview(header)
             if sectionIndex > 0, let previousRow {
-                grid.setCustomSpacing(Self.sectionGap, after: previousRow)
+                stack.setCustomSpacing(Self.sectionGap, after: previousRow)
             }
             var row: NSStackView?
             for (index, symbol) in section.symbols.enumerated() {
-                if index % Self.columns == 0 {
+                if index % IconGrid.columns == 0 {
                     let newRow = NSStackView()
                     newRow.orientation = .horizontal
                     newRow.spacing = Self.cellSpacing
-                    grid.addArrangedSubview(newRow)
+                    stack.addArrangedSubview(newRow)
                     row = newRow
                 }
                 let cell = IconButton(
@@ -223,7 +134,7 @@ final class IconPickerField: NSView, ThemeReapplying {
             }
             previousRow = row
         }
-        return grid
+        return stack
     }
 
     private static func sectionHeader(_ title: String) -> NSTextField {
@@ -232,39 +143,23 @@ final class IconPickerField: NSView, ThemeReapplying {
         return label
     }
 
-    private func moveVertically(_ delta: Int) {
-        guard !cells.isEmpty, let row = rows.firstIndex(where: { $0.contains(highlighted) })
-        else { return }
-        let column = highlighted - rows[row].lowerBound
-        let target = rows[min(max(row + delta, 0), rows.count - 1)]
-        highlighted = target.lowerBound + min(column, target.count - 1)
-        refreshHighlight()
-        popover.reveal(cells[highlighted])
-    }
-
-    private func moveHighlight(_ delta: Int) {
-        guard !cells.isEmpty else { return }
-        highlighted = min(max(highlighted + delta, 0), cells.count - 1)
-        refreshHighlight()
-        popover.reveal(cells[highlighted])
-    }
-
     private func refreshHighlight() {
         for (index, cell) in cells.enumerated() {
-            cell.isActive = index == highlighted
+            cell.isActive = index == grid.highlighted
             cell.layer?.cornerRadius = ChromeMetrics.Radius.control
         }
     }
 
-    private func commitHighlight() {
-        guard cells.indices.contains(highlighted) else { return }
-        commit(orderedSymbols[highlighted])
+    private func revealHighlight() {
+        guard cells.indices.contains(grid.highlighted) else { return }
+        popover.reveal(cells[grid.highlighted])
     }
 
-    private func commit(_ symbol: String) {
+    private func commit(_ symbol: String?) {
+        guard let symbol else { return }
         selected = symbol
         renderClosed()
-        closePopover()
+        closeList()
         window?.makeFirstResponder(self)
         onChange?(symbol)
     }

@@ -45,15 +45,14 @@ final class CheckboxDropdown: PopoverPicker {
         renderRows()
     }
 
-    override func itemTitles() -> [String] { items.map(\.title) }
-
-    override func restingOrder() -> [Int] {
-        restingIndices.map { $0.filter(items.indices.contains) } ?? Array(items.indices)
+    override func listCatalog() -> PickerList.Catalog {
+        PickerList.Catalog(
+            titles: items.map(\.title), restingOrder: restingIndices.map { $0.filter(items.indices.contains) })
     }
 
     override func pick(_ index: Int) {
         guard items.indices.contains(index) else { return }
-        highlighted = index
+        highlightPointed(index)
         onToggle(index)
         renderRows()
     }
@@ -66,22 +65,22 @@ final class CheckboxDropdown: PopoverPicker {
     }
 
     override func highlightedRow() -> NSView? {
-        guard let position = visible.firstIndex(of: highlighted), rowViews.indices.contains(position) else {
+        guard let position = list.visible.firstIndex(of: list.highlighted), rowViews.indices.contains(position) else {
             return nil
         }
         return rowViews[position]
     }
 
     override func renderRows() {
-        for (row, index) in zip(rowViews, visible) {
+        for (row, index) in zip(rowViews, list.visible) {
             guard items.indices.contains(index) else { continue }
             row.render(Self.content(items[index]))
-            row.isHighlighted = isPopoverOpen && index == highlighted
+            row.isHighlighted = isPopoverOpen && index == list.highlighted
         }
     }
 
     override func itemRows() -> [ListPopover.Row] {
-        rowViews = visible.map { index in
+        rowViews = list.visible.map { index in
             let content = items.indices.contains(index) ? Self.content(items[index]) : ListRow.Content(title: "")
             let row = ListRow(content) { [weak self] in self?.pick(index) }
             row.onPointerEnter = { [weak self] in self?.highlightPointed(index) }

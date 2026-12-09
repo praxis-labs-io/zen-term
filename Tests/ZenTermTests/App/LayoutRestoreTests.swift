@@ -290,7 +290,7 @@ final class LayoutRestoreTests: WindowTestCase {
         c.restore(
             [
                 LayoutRestore.RestoredWorkspace(
-                    layout: layout, config: config, origin: nil, view: nil, focusedPanes: [:])
+                    layout: layout, machine: nil, config: config, origin: nil, view: nil, focusedPanes: [:])
             ], active: 0)
         c.mountAndStart()
 

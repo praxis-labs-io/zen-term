@@ -131,4 +131,141 @@ struct LayoutSyncSlotTests {
         }
         #expect(server.writes.isEmpty)
     }
+
+    @Test func aSeededSlotWritesAtTheVersionItsRestoreRead_soAWriteSinceThenMerges() async throws {
+        let server = Server()
+        try server.store(LayoutDocument(workspaces: [a]))
+        let read = try #require(server.document)
+        try server.store(LayoutDocument(workspaces: [a, b]))
+        let slot = LayoutSyncSlot(
+            seed: LayoutSyncSlot.Seed(document: read, version: 1),
+            read: { StoredDocument(json: server.json, version: server.version) },
+            write: { json, version in
+                guard version == server.version else { throw DocumentConflict(name: LayoutDocument.name, machine: nil) }
+                server.json = json
+                server.version += 1
+                return server.version
+            })
+
+        try await slot.save(LayoutDocument(workspaces: [a, c]))
+
+        #expect(server.document?.workspaces.map(\.key) == [a.key, c.key, b.key])
+    }
+
+    @Test func aRereadThatASaveOvertookIsDropped() async throws {
+        let server = Server()
+        try server.store(LayoutDocument(workspaces: [a]))
+        var slot: LayoutSyncSlot?
+        var overtaken = false
+        let made = LayoutSyncSlot(
+            read: {
+                let snapshot = StoredDocument(json: server.json, version: server.version)
+                if !overtaken, let slot {
+                    overtaken = true
+                    try await slot.save(LayoutDocument(workspaces: [a, b]))
+                }
+                return snapshot
+            },
+            write: { json, version in
+                guard version == server.version else { throw DocumentConflict(name: LayoutDocument.name, machine: nil) }
+                server.json = json
+                server.version += 1
+                return server.version
+            })
+        slot = made
+        try await made.save(LayoutDocument(workspaces: [a]))
+        overtaken = false
+
+        try await made.refresh()
+
+        #expect(made.version == server.version)
+        #expect(made.stored?.workspaces.map(\.key) == [a.key, b.key])
+    }
+
+    @Test func anOlderRereadThatLandsAfterANewerOneIsDropped() async throws {
+        let server = Server()
+        try server.store(LayoutDocument(workspaces: [a]))
+        let (held, release) = AsyncStream.makeStream(of: Void.self)
+        var reads = 0
+        var kept: [UInt64] = []
+        let slot = LayoutSyncSlot(
+            read: {
+                reads += 1
+                let snapshot = StoredDocument(json: server.json, version: server.version)
+                if reads == 1 {
+                    for await _ in held {}
+                }
+                return snapshot
+            },
+            write: { _, version in version },
+            onStored: { _, version in kept.append(version) })
+        let older = Task { try await slot.refresh() }
+        while reads == 0 { await Task.yield() }
+        try server.store(LayoutDocument(workspaces: [a, b]))
+
+        try await slot.refresh()
+        release.finish()
+        try await older.value
+
+        #expect(slot.version == 2)
+        #expect(slot.stored?.workspaces.map(\.key) == [a.key, b.key])
+        #expect(kept == [2])
+    }
+
+    @Test func aChangeHeardDuringAWriteIsRereadOnceTheWriteLands() async throws {
+        let server = Server()
+        try server.store(LayoutDocument(workspaces: [a]))
+        var slot: LayoutSyncSlot?
+        var heard: UInt64 = 0
+        var kept: [UInt64] = []
+        let made = LayoutSyncSlot(
+            read: { StoredDocument(json: server.json, version: server.version) },
+            write: { json, version in
+                guard version == server.version else { throw DocumentConflict(name: LayoutDocument.name, machine: nil) }
+                server.json = json
+                server.version += 1
+                let mine = server.version
+                if heard > 0 {
+                    try server.store(LayoutDocument(workspaces: [a, b, c]))
+                    try await slot?.refresh(above: heard)
+                }
+                return mine
+            },
+            onStored: { _, version in kept.append(version) })
+        slot = made
+        try await made.save(LayoutDocument(workspaces: [a]))
+        heard = 4
+
+        try await made.save(LayoutDocument(workspaces: [a, b]))
+
+        #expect(made.version == 4)
+        #expect(made.stored?.workspaces.map(\.key) == [a.key, b.key, c.key])
+        #expect(kept.last == 4)
+    }
+
+    @Test func aChangeHeardDuringAWriteThatTheWriteCoversIsNotReread() async throws {
+        let server = Server()
+        try server.store(LayoutDocument(workspaces: [a]))
+        var slot: LayoutSyncSlot?
+        var reads = 0
+        let made = LayoutSyncSlot(
+            read: {
+                reads += 1
+                return StoredDocument(json: server.json, version: server.version)
+            },
+            write: { json, _ in
+                server.json = json
+                server.version += 1
+                try await slot?.refresh(above: server.version)
+                return server.version
+            },
+            onStored: { _, _ in })
+        slot = made
+        try await made.save(LayoutDocument(workspaces: [a]))
+        let readsBefore = reads
+
+        try await made.save(LayoutDocument(workspaces: [a, b]))
+
+        #expect(reads == readsBefore)
+    }
 }

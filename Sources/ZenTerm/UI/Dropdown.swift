@@ -76,9 +76,9 @@ final class Dropdown: PopoverPicker {
         super.reapplyTheme()
     }
 
-    override func itemTitles() -> [String] { items.map(\.title) }
-
-    override func openingHighlight() -> Int { selectedIndex }
+    override func listCatalog() -> PickerList.Catalog {
+        PickerList.Catalog(titles: items.map(\.title), opening: selectedIndex)
+    }
 
     override func pick(_ index: Int) {
         selectedIndex = index
@@ -90,19 +90,19 @@ final class Dropdown: PopoverPicker {
 
     override func listDidClose() { rowViews = [] }
 
-    override func highlightedRow() -> NSView? { rowViews.first { $0.index == highlighted }?.row }
+    override func highlightedRow() -> NSView? { rowViews.first { $0.index == list.highlighted }?.row }
 
     override func renderRows() {
-        for (index, row) in rowViews { row.isHighlighted = index == highlighted }
+        for (index, row) in rowViews { row.isHighlighted = index == list.highlighted }
     }
 
     override func itemRows() -> [ListPopover.Row] {
         rowViews = []
         var lines: [ListPopover.Row] = []
         var previousGroup: String?
-        for index in visible {
+        for index in list.visible {
             let item = items[index]
-            if query.isEmpty, let group = item.group, group != previousGroup {
+            if list.query.isEmpty, let group = item.group, group != previousGroup {
                 lines.append(.header(group))
             }
             previousGroup = item.group
