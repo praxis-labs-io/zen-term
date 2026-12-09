@@ -20,6 +20,7 @@ struct MachineFormOverlayTests {
         var cancels = 0
         var listed: TerminalKit.Machine?
         var bundledBuild: String?
+        var loggedIn: [String] = []
     }
 
     private struct Refusal: LocalizedError {
@@ -47,6 +48,7 @@ struct MachineFormOverlayTests {
                 },
                 bundledBuild: { fake.bundledBuild }, setup: MachineSetup.neverRuns),
             lookUp: { _ in fake.listed },
+            logIn: { fake.loggedIn.append($0.name) },
             onDone: { outcome in
                 switch outcome {
                 case .renamed(let name): fake.outcomes.append("renamed \(name)")
@@ -137,28 +139,17 @@ struct MachineFormOverlayTests {
         #expect(fake.cancels == 1)
     }
 
-    @Test func logIn_runsTheCLIWithAskpass_andARefusalStaysInTheBox() async throws {
+    @Test func logIn_handsTheMachineToTheSetupCard_andRunsNothingHere() {
         let fake = Fake()
-        fake.refusal = Refusal()
         let overlay = form(fake, machine: lockedAir)
         let logIn = action(of: overlay)
         #expect(logIn.title == "Log In")
         #expect(line(of: overlay) == "Log in to reach its workspaces.")
 
         logIn.onTap()
-        #expect(line(of: overlay) == "Logging in to air…")
-        #expect(overlay.connectionForTesting.isWorking)
-        #expect(!logIn.isEnabled, "one change runs at a time")
-        #expect(try !button("Save", in: overlay).isEnabled, "Save waits for the login")
-        await waitUntil("the login to fail") { logIn.isEnabled }
 
-        guard case .logIn = try #require(fake.changes.first) else {
-            Issue.record("\(fake.changes)")
-            return
-        }
-        #expect(line(of: overlay) == "Couldn't log in to air: the password was wrong")
-        #expect(overlay.connectionForTesting.lineTone == .destructive)
-        #expect(fake.outcomes.isEmpty)
+        #expect(fake.loggedIn == ["air"])
+        #expect(fake.changes.isEmpty, "ssh's questions need the setup card")
     }
 
     @Test func reconnect_saysItIsReconnecting_thenHowItEnded_andLeavesSaveLive() throws {
@@ -228,9 +219,9 @@ struct MachineFormOverlayTests {
     @Test func cancel_stillLeaves_whileAChangeRuns() async throws {
         let fake = Fake()
         fake.holds = true
-        let overlay = form(fake, machine: lockedAir)
+        let overlay = form(fake, machine: TerminalKit.Machine(id: "c1", name: "air", state: .needsUpdate))
         action(of: overlay).onTap()
-        await waitUntil("the login to start") { fake.hold != nil }
+        await waitUntil("the update to start") { fake.hold != nil }
 
         try button("Cancel", in: overlay).onTap()
 

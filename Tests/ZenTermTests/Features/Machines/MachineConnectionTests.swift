@@ -17,10 +17,14 @@ struct MachineConnectionTests {
     }
 
     @Test func eachState_offersTheOneActionItNeeds_andSaysWhyAtRest() {
-        #expect(shown(.connected).action == .reconnect)
-        #expect(shown(.connected).line == "Its workspaces are in the sidebar.")
+        #expect(shown(.connected, build: "a").action == .reconnect)
+        #expect(
+            shown(.connected, build: "a").line == "Its workspaces are in the sidebar.", "this Mac's build is unread")
         #expect(shown(.connected, build: "a", bundled: "a").line == "Its server matches this Mac's.")
         #expect(shown(.connected, build: "a", bundled: "b").action == .update)
+        #expect(
+            shown(.connected, build: "a", bundled: "b").line
+                == "Its server differs from this Mac's. Updating keeps its programs running.")
         #expect(shown(.needsLogin).action == .logIn)
         #expect(shown(.needsLogin).line == "Log in to reach its workspaces.")
         #expect(shown(.needsUpdate).action == .update)
@@ -48,5 +52,12 @@ struct MachineConnectionTests {
 
         let failed = shown(.needsLogin, .failed("Couldn't log in to air: no route"))
         #expect(failed.lineIsError && !failed.isWorking)
+    }
+
+    @Test func aServerThatReportsNoBuild_isAnOlderRelease_andIsNotOfferedAnUpdate() {
+        let old = shown(.connected, build: nil, bundled: "b")
+        #expect(old.line == "Its server is an older ZenTerm release.")
+        #expect(old.action == .reconnect, "that server belongs to the ZenTerm.app there")
+        #expect(shown(.connected, build: nil, bundled: nil).line == "Its server is an older ZenTerm release.")
     }
 }

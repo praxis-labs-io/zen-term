@@ -73,6 +73,7 @@ struct MachineConnection: Equatable {
         switch machine.state {
         case .connected where bundledBuild != nil && machine.build == bundledBuild:
             "Its server matches this Mac's."
+        case .connected where machine.build == nil: "Its server is an older ZenTerm release."
         case .connected where action == .update:
             "Its server differs from this Mac's. Updating keeps its programs running."
         case .connected: "Its workspaces are in the sidebar."

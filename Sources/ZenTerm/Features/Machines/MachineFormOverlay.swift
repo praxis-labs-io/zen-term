@@ -17,6 +17,7 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     private var machine: TerminalKit.Machine
     private let actions: Actions
     private let lookUp: (String) -> TerminalKit.Machine?
+    private let logIn: (TerminalKit.Machine) -> Void
     private let onDone: (Outcome) -> Void
     private var bundledBuild: String?
     private var running: Task<Void, Never>?
@@ -35,11 +36,13 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
 
     init(
         machine: TerminalKit.Machine, actions: Actions, lookUp: @escaping (String) -> TerminalKit.Machine?,
-        onDone: @escaping (Outcome) -> Void, onCancel: @escaping () -> Void, onDismiss: @escaping () -> Void
+        logIn: @escaping (TerminalKit.Machine) -> Void, onDone: @escaping (Outcome) -> Void,
+        onCancel: @escaping () -> Void, onDismiss: @escaping () -> Void
     ) {
         self.machine = machine
         self.actions = actions
         self.lookUp = lookUp
+        self.logIn = logIn
         self.onDone = onDone
         super.init(width: ChromeMetrics.Modal.compact, onCancel: onCancel, onDismiss: onDismiss)
         embed(buildContent())
@@ -65,11 +68,6 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     func focusInitialResponder() {
         if let card = confirm.card { return card.focusInitialResponder() }
         window?.makeFirstResponder(nameField.field)
-    }
-
-    // No token, so a login that asks ssh's question fails at once with zen's reason instead of waiting on nobody.
-    private static var unansweredAskpass: LoginAskpass? {
-        MachineLogins.askpassProgram().map { LoginAskpass(program: $0, environment: [:]) }
     }
 
     static func offersUpdate(_ machine: TerminalKit.Machine, bundledBuild: String?) -> Bool {
@@ -184,9 +182,14 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     private func runAction() {
         switch MachineConnection.action(for: machine, bundledBuild: bundledBuild) {
         case .reconnect: reconnect()
-        case .logIn: run(.logIn(askpass: Self.unansweredAskpass))
+        case .logIn: openLogIn()
         case .update: run(.update)
         }
+    }
+
+    private func openLogIn() {
+        guard running == nil, !isBusyWithConnection, !isDismissing else { return }
+        logIn(machine)
     }
 
     private func reconnect() {

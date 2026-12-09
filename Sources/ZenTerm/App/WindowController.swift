@@ -2389,24 +2389,20 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func openMachineForm(_ machine: TerminalKit.Machine) {
-        guard let actions = machineActions?() ?? nil else { return }
-        let machines = listMachines?() ?? []
-        let neighbour = machines.firstIndex { $0.id == machine.id }.flatMap { index in
-            machines.indices.contains(index + 1) ? machines[index + 1] : index > 0 ? machines[index - 1] : nil
-        }
-        closeModal()
-        let overlay = MachineFormOverlay(
-            machine: machine, actions: actions,
-            lookUp: { [weak self] id in self?.listMachines?().first { $0.id == id } },
-            onDone: { [weak self] outcome in
-                switch outcome {
-                case .renamed: self?.reopenSettingsOnMachines(focusing: machine.id)
-                case .removed: self?.reopenSettingsOnMachines(focusing: neighbour?.id)
-                }
+        guard let host = machineCardHost() else { return }
+        host.present(MachineCards.form(machine, host: host))
+    }
+
+    private func machineCardHost() -> MachineCards.Host? {
+        guard let actions = machineActions?() ?? nil else { return nil }
+        return MachineCards.Host(
+            actions: actions, machines: { [weak self] in self?.listMachines?() ?? [] },
+            present: { [weak self] card in
+                self?.closeModal()
+                self?.presentModal(card, kind: .machineForm)
             },
-            onCancel: { [weak self] in self?.reopenSettingsOnMachines(focusing: machine.id) },
-            onDismiss: { [weak self] in self?.closeModal() })
-        presentModal(overlay, kind: .machineForm)
+            close: { [weak self] in self?.closeModal() },
+            openSettings: { [weak self] focus in self?.reopenSettingsOnMachines(focusing: focus) })
     }
 
     private func reopenSettingsOnMachines(focusing focus: String?) {
@@ -2512,12 +2508,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         switch action {
         case .chord(let chord): runCommand(chord)
         case .addMachine, .machine:
-            guard let actions = machineActions?() ?? nil else { return }
-            closeModal()
-            let card = MachineSetupOverlay(
-                actions: actions, machines: listMachines?() ?? [], running: action.machine
-            ) { [weak self] in self?.closeModal() }
-            presentModal(card, kind: .machineForm)
+            guard let host = machineCardHost() else { return }
+            host.present(MachineCards.setup(running: action.machine, host: host))
         }
     }
 
