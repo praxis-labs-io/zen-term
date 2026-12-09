@@ -152,7 +152,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 let workspace = self.activeWorkspace
                 self.surfaceStart(
                     over: workspace?.connection,
-                    labels: Self.scratchLabels(tab: self.activeController?.key, in: workspace)
+                    labels: ServerLabel.forScratch(tab: self.activeController?.key, workspace: workspace?.key)
                 )(surface, id, launch)
             })
         controller.onStateChanged = { [weak self] in
@@ -1003,7 +1003,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             key: key, initialCWD: cwd, initialCommand: mainCommand, env: ws?.env ?? [:], restoring: layout,
             focusedPane: focusedPane, mainPane: mainPane ?? 0, backingScale: window.backingScaleFactor,
             isToolFloatOpen: { [weak self] in self?.floats.isOpen ?? false },
-            startSurface: surfaceStart(over: workspace.connection, labels: Self.serverLabels(tab: key, in: workspace)))
+            startSurface: surfaceStart(
+                over: workspace.connection, labels: ServerLabel.forPane(tab: key, workspace: workspace.key)))
         c.recipeTab = tab == nil ? nil : index
         c.rightDrawerCommand = tab?.right
         c.bottomDrawerCommand = tab?.bottom
@@ -1034,17 +1035,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 terminalServer.start(surface, config, labels: labels)
             }
         }
-    }
-
-    private static func scratchLabels(tab: UUID?, in workspace: WorkspaceController?) -> [String: String] {
-        serverLabels(tab: tab, in: workspace).merging([ServerLabel.tool: ServerLabel.scratchTool]) { $1 }
-    }
-
-    private static func serverLabels(tab: UUID?, in workspace: WorkspaceController?) -> [String: String] {
-        var labels: [String: String] = [:]
-        labels[ServerLabel.workspace] = workspace?.key.uuidString
-        labels[ServerLabel.tab] = tab?.uuidString
-        return labels
     }
 
     private func mintTabID() -> TabID {
@@ -3242,7 +3232,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             in: id, cwd: controller(id)?.sessionCWD,
             backingScale: window.backingScaleFactor,
             start: surfaceStart(
-                over: workspace.connection, labels: Self.scratchLabels(tab: key, in: workspace), reattaching: address))
+                over: workspace.connection, labels: ServerLabel.forScratch(tab: key, workspace: workspace.key),
+                reattaching: address))
     }
 
     private func adopting(_ terminal: LayoutDocument.Terminal) -> LayoutDocument.Terminal {
