@@ -287,6 +287,19 @@ to split.
 {"pane":32}
 ```
 
+### `pane.can_split`
+
+`args`: `pane`, `dir` (required, `right` or `down`).
+
+Answers as `pane.split` would, with the same error, and opens nothing. A caller that starts a
+terminal for an app to place beside the pane asks first, so a pane the app cannot split is
+refused before any terminal runs. An app that adopts such a terminal anyway opens it as a
+float in its tab.
+
+```json
+{}
+```
+
 ### `pane.focus`
 
 `args`: `pane`. Shows its tab and focuses it, opening a drawer that is closed.

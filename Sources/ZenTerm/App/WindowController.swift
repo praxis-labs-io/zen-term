@@ -2518,6 +2518,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         controller(tab)?.split(pane: token, axis: axis, command: command, cwd: cwd)
     }
 
+    func splitRefusal(_ token: Int, in tab: TabID, axis: SplitAxis) -> PaneSplitResult? {
+        controller(tab)?.splitRefusal(pane: token, axis: axis)
+    }
+
     func closeStakes(pane: PaneHandle, in tab: TabID, closedByItsParent: Bool = false) -> CloseStakes? {
         guard let c = controller(tab) else { return nil }
         let spared = closedByItsParent ? pane.token : nil

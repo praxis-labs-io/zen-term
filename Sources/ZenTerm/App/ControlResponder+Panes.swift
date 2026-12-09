@@ -60,31 +60,29 @@ extension ControlResponder {
         }
     }
 
+    func checkSplit(_ request: ControlRequest) -> ControlReply {
+        guard let direction = request.args.dir else {
+            return .failure(ControlError(.badRequest, "pane.can_split needs a dir, right or down."))
+        }
+        return pane(request.args.pane, for: request).flatMap { place in
+            SplitRefusal.refusal(splitting: place, direction).map { .failure($0) } ?? .success(NoPayload())
+        }
+    }
+
     func split(
         _ place: PanePlace, _ direction: PaneDirection, running command: PaneProgram?, cwd: URL?, focus: Bool
     ) -> Result<Int, ControlError> {
+        if let refusal = SplitRefusal.refusal(splitting: place, direction) { return .failure(refusal) }
         let token = place.pane.token
-        switch place.pane.location {
-        case .drawer:
-            return .failure(ControlError(.badRequest, "Pane \(token) is a drawer, and a drawer does not split."))
-        case .float:
-            return .failure(ControlError(.badRequest, "Pane \(token) is a float, and a float does not split."))
-        case .tree: break
+        let result = place.window.splitPane(token, in: place.tab, axis: direction.axis, command: command, cwd: cwd)
+        guard case .opened(let opened)? = result else {
+            return .failure(SplitRefusal.refusal(of: result, splitting: token))
         }
-        switch place.window.splitPane(token, in: place.tab, axis: direction.axis, command: command, cwd: cwd) {
-        case nil:
-            return .failure(ControlError(.notFound, "There is no pane \(token)."))
-        case .focusMode:
-            return .failure(ControlError(.refused, "Pane \(token)'s tab is in Focus Mode. Exit Focus Mode to split."))
-        case .tooSmall:
-            return .failure(ControlError(.failed, "Pane \(token) is too small to split."))
-        case .opened(let opened):
-            if focus, let new = place.window.pane(token: opened) {
-                place.window.focus(new.pane.surfaceID, in: new.tab)
-                raise(place.window)
-            }
-            return .success(opened)
+        if focus, let new = place.window.pane(token: opened) {
+            place.window.focus(new.pane.surfaceID, in: new.tab)
+            raise(place.window)
         }
+        return .success(opened)
     }
 
     func focusPane(_ request: ControlRequest) -> ControlReply {

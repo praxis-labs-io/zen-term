@@ -577,6 +577,11 @@ final class PaneCanvasController: NSObject {
         return newLeaf
     }
 
+    func hasRoomToSplit(token: Int, axis: SplitAxis) -> Bool {
+        guard let host = leafID(token: token).flatMap({ hostByLeaf[$0] }) else { return false }
+        return Self.hasRoomToSplit(host, axis)
+    }
+
     private static func hasRoomToSplit(_ host: PanelHostView, _ axis: SplitAxis) -> Bool {
         let size = host.bounds.size
         return (axis == .vertical ? size.width : size.height) >= minSplitExtent

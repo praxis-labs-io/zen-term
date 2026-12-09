@@ -39,6 +39,7 @@ struct ControlResponder {
         case .tabRename: reply(renameTab(request))
         case .tabClose: reply(closeTab(request))
         case .paneSplit: reply(splitPane(request))
+        case .paneCanSplit: reply(checkSplit(request))
         case .paneFocus: reply(focusPane(request))
         case .paneClose: reply(closePane(request))
         case .paneSend: sendToPane(request, hangup: hangup, reply: Self.reportingCappedTimeout(of: request, reply))

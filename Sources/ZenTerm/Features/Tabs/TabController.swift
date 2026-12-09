@@ -467,10 +467,16 @@ final class TabController: NSObject {
         }
         paneCanvas.split(axis)
     }
+    // Why `split(pane:)` would open nothing, or nil when it would open a pane.
+    func splitRefusal(pane token: Int, axis: SplitAxis) -> PaneSplitResult? {
+        if isZoomed { return .focusMode }
+        return paneCanvas.hasRoomToSplit(token: token, axis: axis) ? nil : .tooSmall
+    }
+
     func split(
         pane token: Int, axis: SplitAxis, command: PaneProgram?, cwd: URL?, restoring restored: Int? = nil
     ) -> PaneSplitResult {
-        if isZoomed { return .focusMode }
+        if let refusal = splitRefusal(pane: token, axis: axis) { return refusal }
         return paneCanvas.split(token: token, axis: axis, command: command, cwd: cwd, restoring: restored).map {
             .opened(token: $0)
         } ?? .tooSmall

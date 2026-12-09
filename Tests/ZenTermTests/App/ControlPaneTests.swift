@@ -203,6 +203,7 @@ final class ControlPaneTests: WindowTestCase {
 
         XCTAssertEqual(refusal.code, .refused)
         XCTAssertTrue(refusal.message.contains("Focus Mode"), refusal.message)
+        XCTAssertEqual(try error(send(.paneCanSplit, ControlArgs(dir: .right), from: caller)), refusal)
         XCTAssertEqual(panes(c).count, before)
     }
 
@@ -215,6 +216,11 @@ final class ControlPaneTests: WindowTestCase {
         XCTAssertEqual(try error(send(.paneSplit, from: caller)).code, .badRequest)
         XCTAssertEqual(try error(send(.paneSplit, ControlArgs(pane: .token(drawer), dir: .right))).code, .badRequest)
         XCTAssertEqual(try error(send(.paneSplit, ControlArgs(pane: 9999, dir: .right))).code, .notFound)
+        for args in [ControlArgs(pane: .token(drawer), dir: .right), ControlArgs(pane: 9999, dir: .right)] {
+            XCTAssertEqual(try error(send(.paneCanSplit, args)), try error(send(.paneSplit, args)))
+        }
+        XCTAssertEqual(try send(.paneCanSplit, ControlArgs(dir: .right), from: caller).isSuccess, true)
+        XCTAssertEqual(spawned.count, 2, "pane.can_split opened a pane")
     }
 
     func test_focusRevealsAPaneInABackgroundTab_byItsTokenOrItsTerminalAddress() throws {
