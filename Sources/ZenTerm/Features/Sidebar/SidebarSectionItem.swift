@@ -1,4 +1,5 @@
 import Darwin
+import TerminalKit
 
 // A machine's part of the sidebar before it renders: its caption, whether it folds, and its rows.
 struct SidebarSectionItem: Equatable {
@@ -10,6 +11,8 @@ struct SidebarSectionItem: Equatable {
     // What `SidebarFolds` remembers it by, and nil while it cannot fold.
     let foldKey: String?
     let isFolded: Bool
+    // Nil for this Mac, and for a machine the server has not listed.
+    let state: TerminalKit.Machine.State?
     let addsWorkspace: Bool
     // Shown below any rows still open when the machine's document is newer than this app reads.
     let notice: String?
@@ -17,9 +20,11 @@ struct SidebarSectionItem: Equatable {
 
     static func thisMacAlone(rows: [SidebarRowItem]) -> SidebarSectionItem {
         SidebarSectionItem(
-            machine: nil, title: workspacesTitle, foldKey: nil, isFolded: false, addsWorkspace: true, notice: nil,
-            rows: rows)
+            machine: nil, title: workspacesTitle, foldKey: nil, isFolded: false, state: nil, addsWorkspace: true,
+            notice: nil, rows: rows)
     }
+
+    var isOffline: Bool { state?.isOffline == true }
 
     static func newerLayoutNotice(_ machine: String) -> String { "Update ZenTerm to show \(machine)'s workspaces" }
 

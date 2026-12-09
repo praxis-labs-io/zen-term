@@ -96,7 +96,9 @@ final class SidebarController {
         view.onFocusChanged = { [weak self] in self?.onFocusChanged() }
         view.onJump = { [weak self] in self?.onJump($0) }
         view.onCloseAgent = { [weak self] in self?.onCloseAgent($0) }
-        view.onFold = { SidebarFolds.shared.setFolded($1, $0) }
+        view.onFold = { [weak self] key, folded in
+            SidebarFolds.shared.setFolded(folded, key, state: self?.heads.first { $0.foldKey == key }?.state)
+        }
         foldObserver = NotificationCenter.default.addObserver(
             forName: .sidebarFoldsDidChange, object: nil, queue: .main
         ) { [weak self] _ in
@@ -432,8 +434,13 @@ final class SidebarController {
         heads = Self.heads(of: order, machines: machines, newerLayout: newerLayout)
         let byID = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
         let numbers = Dictionary(uniqueKeysWithValues: order.navigableWorkspaces.enumerated().map { ($1, $0 + 1) })
+        let offline = Set(machines.filter(\.state.isOffline).map(\.name))
         let next = order.sections.flatMap { section in
-            section.entries.compactMap { entry in self.entry(entry, on: section.machine, byID, numbers, active) }
+            section.entries.compactMap { entry in
+                var row = self.entry(entry, on: section.machine, byID, numbers, active)
+                row?.isOffline = section.machine.map(offline.contains) == true
+                return row
+            }
         }
         let foldersChanged = next.compactMap(\.folder) != entries.compactMap(\.folder)
         entries = next
@@ -547,12 +554,13 @@ final class SidebarController {
         of order: WorkspaceOrder, machines: [TerminalKit.Machine], newerLayout: Set<String>
     ) -> [SidebarSectionItem] {
         guard order.sections.count > 1 else { return [.thisMacAlone(rows: [])] }
-        let ids = Dictionary(machines.map { ($0.name, $0.id) }) { first, _ in first }
+        let byName = Dictionary(machines.map { ($0.name, $0) }) { first, _ in first }
         return order.sections.map { section in
-            let foldKey = section.machine.map { ids[$0] } ?? SidebarFolds.thisMac
+            let listed = section.machine.flatMap { byName[$0] }
+            let foldKey = section.machine.map { _ in listed?.id } ?? SidebarFolds.thisMac
             return SidebarSectionItem(
                 machine: section.machine, title: section.machine ?? SidebarSectionItem.thisMacName, foldKey: foldKey,
-                isFolded: false, addsWorkspace: section.machine == nil,
+                isFolded: false, state: listed?.state, addsWorkspace: section.machine == nil,
                 notice: section.machine.flatMap {
                     newerLayout.contains($0) ? SidebarSectionItem.newerLayoutNotice($0) : nil
                 }, rows: [])
@@ -566,8 +574,8 @@ final class SidebarController {
             heads.map { head in
                 SidebarSectionItem(
                     machine: head.machine, title: head.title, foldKey: head.foldKey,
-                    isFolded: head.foldKey.map(SidebarFolds.shared.isFolded) ?? false,
-                    addsWorkspace: head.addsWorkspace, notice: head.notice,
+                    isFolded: head.foldKey.map { SidebarFolds.shared.isFolded($0, state: head.state) } ?? false,
+                    state: head.state, addsWorkspace: head.addsWorkspace, notice: head.notice,
                     rows: rowsByMachine[head.machine]?.map(\.1) ?? [])
             })
         lead.setItems(renderedRows.filter { !$0.isLabel })

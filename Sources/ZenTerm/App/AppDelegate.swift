@@ -43,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.menuBar?.refresh()
             }
             terminalServer?.onMachinesChanged = { [weak self] in
+                if let server = self?.terminalServer { SidebarFolds.shared.machinesChanged(server.machines) }
                 NotificationCenter.default.post(name: .machinesDidChange, object: nil)
                 guard let self, let server = self.terminalServer else { return }
                 self.layoutCopies.reconcile(
