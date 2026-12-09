@@ -162,6 +162,19 @@ final class GitRepoTests: XCTestCase {
         XCTAssertEqual(Array(invocation?.argv.prefix(3) ?? []), ["git", "-C", "/gone"])
     }
 
+    func test_probe_readsAGitRefusalAsAFailure_notAsNoRepo() {
+        let refusal = "fatal: detected dubious ownership in repository at '/srv/app'"
+        MachineCommand.runOverrideForTesting = { _ in
+            .success(Subprocess.Output(status: 128, stdout: "", stderr: refusal))
+        }
+        defer { MachineCommand.runOverrideForTesting = nil }
+
+        guard case .failed(let error) = GitRepo.probe(at: URL(fileURLWithPath: "/srv/app"), on: .remote("air")) else {
+            return XCTFail("git's refusal read as a folder outside a repo")
+        }
+        XCTAssertEqual(error as? GitCommand.Failure, GitCommand.Failure(status: 128, stderr: refusal))
+    }
+
     private func gitHead(of repo: URL) throws -> URL {
         let gitDir = try GitFixture.run(["rev-parse", "--absolute-git-dir"], in: repo)
         return URL(fileURLWithPath: gitDir, isDirectory: true).appendingPathComponent("HEAD")

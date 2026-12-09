@@ -68,7 +68,9 @@ final class WorktreeCreationTests: XCTestCase {
 
         guard case .failure(let error) = try XCTUnwrap(answer) else { return XCTFail("the create went on") }
         XCTAssertEqual(error as? MachineCommand.NoServer, MachineCommand.NoServer(machine: "air"))
-        XCTAssertEqual(runner.ran.map(\.argv), [FakeRunner.factsArgv], "git ran past the failed probe")
+        XCTAssertEqual(
+            runner.ran.map(\.argv).filter { $0.first == "git" }, [FakeRunner.factsArgv],
+            "git ran past the failed probe")
     }
 
     func test_aGitThatNeverExitsFailsTheCreateWithATimeout() throws {

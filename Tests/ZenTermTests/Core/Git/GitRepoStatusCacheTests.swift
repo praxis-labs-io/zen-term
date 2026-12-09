@@ -313,6 +313,26 @@ final class GitRepoStatusCacheTests: XCTestCase {
         XCTAssertEqual(GitRepoStatus.churn(repo, on: .thisMac), churn, "a failure cleared the change counts")
     }
 
+    func test_refresh_waitsOutTheInterval_afterAFailedProbeOfAKnownRepo() throws {
+        let clock = ManualClock()
+        let originalClock = WindowController.clock
+        WindowController.clock = clock
+        addTeardownBlock { WindowController.clock = originalClock }
+        let repo = try makeRepo("repo", on: "feature")
+        refresh([repo])
+        runner.fail(FakeRunner.factsArgv, with: Subprocess.TimedOut())
+        refresh([repo])
+        let probes = runner.ran.count
+
+        refresh([repo])
+        XCTAssertEqual(runner.ran.count, probes, "a failed probe ran git again before the interval")
+
+        clock.advance(by: WindowController.remoteBranchProbeInterval)
+        refresh([repo])
+        XCTAssertGreaterThan(runner.ran.count, probes)
+        XCTAssertEqual(GitRepoStatus.branch(repo, on: .thisMac), "feature")
+    }
+
     func test_refresh_forgetsARepo_thatGitSaysIsGone() throws {
         let repo = try makeRepo("repo", on: "feature")
         refresh([repo])

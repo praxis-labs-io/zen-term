@@ -1595,7 +1595,8 @@ terminals, never the protocol.
   root wins only when a symlink inside the repo moved the folder. An unborn branch fails that call
   after printing the paths, so only it asks again for the branch. It **refuses the machine's home as an enclosing repo**, or dotfiles at `~` claim every
   folder under it. Its answer has three states: a repo with its facts, not a repo, or a failure
-  that carries the error, such as a timeout or a machine out of reach. A failure is never a
+  that carries the error, such as a timeout, a machine out of reach, or a checkout git will not
+  trust. Only git's "not a git repository" and a folder that is gone read as not a repo. A failure is never a
   folder outside a repo: `GitRepoStatus` keeps the last known state, `WorktreeStore` throws the
   error, and a tool float opens so its run shows why.
 - **The `workspaces` file loads off-main** (`ConfigLoader.loadWorkspaces`). A card that

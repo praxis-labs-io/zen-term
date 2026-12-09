@@ -38,7 +38,12 @@ nonisolated enum GitRepo {
         case .success(let answered): output = answered
         case .failure(let error): return .failed(error)
         }
-        guard output.stdout.hasPrefix("/") else { return .notARepo }
+        guard output.stdout.hasPrefix("/") else {
+            guard isOutsideARepo(output.stderr) else {
+                return .failed(GitCommand.Failure(status: output.status, stderr: output.stderr))
+            }
+            return .notARepo
+        }
         let location: Location
         let branch: String?
         if output.status == 0 {
@@ -66,6 +71,11 @@ nonisolated enum GitRepo {
         }
         let head = URL(fileURLWithPath: location.gitDir, isDirectory: true).appendingPathComponent("HEAD")
         return .repo(Facts(root: root, branch: branch, head: head))
+    }
+
+    // Only these prove a negative: git also refuses a checkout it will not trust, such as one `safe.directory` rejects.
+    private static func isOutsideARepo(_ stderr: String) -> Bool {
+        stderr.contains("not a git repository") || stderr.contains("cannot change to")
     }
 
     // Both paths may hold a newline, so the `../` steps between them, never a path line, mark where they split.

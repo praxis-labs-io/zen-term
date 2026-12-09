@@ -76,8 +76,7 @@ enum GitRepoStatus {
         for key in dirs.map({ Key($0, on: machine) }) {
             let known = cache[key]
             let head = machine == .thisMac ? known?.head : nil
-            let waits = machine != .thisMac || known?.isFailing == true
-            if waits, head == nil, let probedAt = known?.probedAt,
+            if known?.isFailing == true || machine != .thisMac, let probedAt = known?.probedAt,
                 now.timeIntervalSince(probedAt) < WindowController.remoteBranchProbeInterval
             {
                 DispatchQueue.main.async(execute: completion)
