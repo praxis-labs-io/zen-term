@@ -62,13 +62,17 @@ final class LinkPreviewTests: WindowTestCase {
         XCTAssertTrue(shownPreviews().isEmpty, "the closed pane's preview outlived its owner")
     }
 
-    func test_anInputEventWithALiveOwnerKeepsThePreview() throws {
+    func test_anInputEventWithALiveOwnerKeepsThePreview_untilItsLinkClears() throws {
         let surface = try XCTUnwrap(controller.allSurfaces.first)
         controller.surface(surface, hoveredLinkDidChange: "https://example.com/live")
 
         try sendMouseMoved()
 
         XCTAssertEqual(shownPreviews().count, 1)
+
+        controller.surface(surface, hoveredLinkDidChange: nil)
+
+        XCTAssertTrue(shownPreviews().isEmpty, "leaving the link left the preview mounted")
     }
 
     private func sendMouseMoved() throws {

@@ -4098,7 +4098,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return AgentRoster.agentName(notifying: notification.title, listed: GeneralConfig.current.listedAgents) != nil
     }
 
-    // An exited agent stays listed until its latch is answered, and the shell back in its pane is not it.
     private func notificationKind(
         _ surface: SurfaceID?, _ notification: TerminalNotification
     ) -> AgentRules.NotificationKind {
