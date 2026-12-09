@@ -15,12 +15,14 @@ struct SidebarSectionItem: Equatable {
     let addsWorkspace: Bool
     // Shown below any rows still open when the machine's document is newer than this app reads.
     let notice: String?
+    // What the machine needs a person to start, the same action the palette lists.
+    let action: MachineAction?
     let rows: [SidebarRowItem]
 
     static func thisMacAlone(rows: [SidebarRowItem]) -> SidebarSectionItem {
         SidebarSectionItem(
             machine: nil, title: workspacesTitle, foldKey: nil, isFolded: false, state: nil, addsWorkspace: true,
-            notice: nil, rows: rows)
+            notice: nil, action: nil, rows: rows)
     }
 
     var isOffline: Bool { state?.isOffline == true }

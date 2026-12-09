@@ -276,7 +276,7 @@ A boolean setting is a `ToggleSwitch`, never On/Off segments: off is a `fill(.ac
 
 A form that opens beside the control that opened it, rather than in Settings, is a `PopoverForm` in `ListPopover.open(content:)`: a header with a trailing control, a status line, `SectionCaption` sections, and a checklist of `ListRow`s under the transient-list rules. Tab walks the header's control, each section's control, then the checklist.
 
-A form or row's message line is a `FormErrorLabel`, in its destructive, warning or muted tone. A form that works in place leads the line with a `Spinner` while it runs (`FormMessageLine`).
+A form or row's message line is a `FormErrorLabel`, in its destructive, warning or muted tone. A form that works in place leads the line with a `Spinner` while it runs (`FormMessageLine`). A connection a form edits sits in a `ConnectionBox`: a `fill(.rest)` box with its state word, its address in small mono, one muted `AppButton` that stacks its fill over the box's (`sitsOnFill`), and a message line that always holds the state's detail, progress, a result or a failure.
 
 A centered message that wraps is a `BalancedLabel`: its lines come out of similar width, and it never truncates.
 

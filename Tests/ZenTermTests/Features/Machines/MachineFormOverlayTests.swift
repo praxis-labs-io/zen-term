@@ -15,10 +15,13 @@ struct MachineFormOverlayTests {
         var holds = false
         var refusal: Error?
         var reconnects = 0
+        var reconnected: (@MainActor (Error?) -> Void)?
         var outcomes: [String] = []
         var cancels = 0
         var listed: TerminalKit.Machine?
         var bundledBuild: String?
+        var loggedIn: [String] = []
+        let clock = ManualClock()
     }
 
     private struct Refusal: LocalizedError {
@@ -27,6 +30,7 @@ struct MachineFormOverlayTests {
 
     private let air = TerminalKit.Machine(
         id: "c1", name: "air", state: .connected, target: "drew@air.local", build: "abc")
+    private let lockedAir = TerminalKit.Machine(id: "c1", name: "air", state: .needsLogin, target: "drew@air.local")
 
     private func form(_ fake: Fake, machine: TerminalKit.Machine? = nil) -> MachineFormOverlay {
         MachineFormOverlay(
@@ -38,12 +42,14 @@ struct MachineFormOverlayTests {
                     if fake.holds { await withCheckedContinuation { fake.hold = $0 } }
                     if let refusal = fake.refusal { throw refusal }
                 },
-                reconnect: { name in
+                reconnect: { name, ended in
                     fake.reconnects += 1
                     fake.names.append(name)
+                    fake.reconnected = ended
                 },
                 bundledBuild: { fake.bundledBuild }, setup: MachineSetup.neverRuns),
             lookUp: { _ in fake.listed },
+            logIn: { fake.loggedIn.append($0.name) },
             onDone: { outcome in
                 switch outcome {
                 case .renamed(let name): fake.outcomes.append("renamed \(name)")
@@ -51,7 +57,7 @@ struct MachineFormOverlayTests {
                 }
             },
             onCancel: { fake.cancels += 1 },
-            onDismiss: {})
+            onDismiss: {}, clock: fake.clock)
     }
 
     private func descendants(of view: NSView) -> [NSView] {
@@ -66,9 +72,9 @@ struct MachineFormOverlayTests {
         try #require(descendants(of: view).compactMap { $0 as? FieldBox }.last)
     }
 
-    private func message(in view: NSView) -> String? {
-        descendants(of: view).compactMap { $0 as? FormErrorLabel }.first { !$0.isHidden }?.stringValue
-    }
+    private func line(of form: MachineFormOverlay) -> String? { form.connectionForTesting.line }
+
+    private func action(of form: MachineFormOverlay) -> AppButton { form.connectionForTesting.action }
 
     @Test func updateIsOffered_whenTheMachineNeedsIt_orItsBuildDiffersFromThisMacs() {
         func offers(_ state: TerminalKit.Machine.State, build: String?, bundled: String?) -> Bool {
@@ -83,19 +89,21 @@ struct MachineFormOverlayTests {
         #expect(!offers(.connected, build: "old", bundled: nil))
     }
 
-    @Test func theUpdateButton_showsOnceThisMacsBuildIsKnownToDiffer() async throws {
+    @Test func theOneAction_turnsToUpdate_onceThisMacsBuildIsKnownToDiffer() async throws {
         let fake = Fake()
         fake.bundledBuild = "def"
         let overlay = form(fake)
-        let update = try button("Update", in: overlay)
+        #expect(action(of: overlay).title == "Reconnect")
 
-        await waitUntil("Update to show") { !update.isHidden }
+        await waitUntil("Update to take the action") { action(of: overlay).title == "Update" }
+        #expect(line(of: overlay) == "Its server differs from this Mac's. Updating keeps its programs running.")
 
         fake.listed = TerminalKit.Machine(
             id: "c1", name: "air", state: .connected, target: "drew@air.local", build: "def")
         NotificationCenter.default.post(name: .machinesDidChange, object: nil)
 
-        #expect(update.isHidden, "the machine now runs this Mac's build")
+        #expect(action(of: overlay).title == "Reconnect", "the machine now runs this Mac's build")
+        #expect(line(of: overlay) == "Its server matches this Mac's.")
     }
 
     @Test func removeConfirms_withItsConsequence() {
@@ -132,47 +140,158 @@ struct MachineFormOverlayTests {
         #expect(fake.cancels == 1)
     }
 
-    @Test func logIn_runsTheCLIWithAskpass_andARefusalStaysInTheForm() async throws {
+    @Test func logIn_handsTheMachineToTheSetupCard_andRunsNothingHere() {
         let fake = Fake()
-        fake.refusal = Refusal()
-        let overlay = form(fake)
-        let logIn = try button("Log In", in: overlay)
+        fake.listed = lockedAir
+        let overlay = form(fake, machine: lockedAir)
+        let logIn = action(of: overlay)
+        #expect(logIn.title == "Log In")
+        #expect(line(of: overlay) == "Log in to reach its workspaces.")
 
         logIn.onTap()
-        #expect(message(in: overlay) == "Logging in to air…")
-        #expect(!logIn.isEnabled, "one change runs at a time")
-        await waitUntil("the login to fail") { logIn.isEnabled }
 
-        guard case .logIn = try #require(fake.changes.first) else {
-            Issue.record("\(fake.changes)")
-            return
-        }
-        #expect(message(in: overlay) == "Couldn't log in to air: the password was wrong")
-        #expect(fake.outcomes.isEmpty)
+        #expect(fake.loggedIn == ["air"])
+        #expect(fake.changes.isEmpty, "ssh's questions need the setup card")
     }
 
-    @Test func reconnect_asksForADialNow() throws {
+    @Test func logIn_withAnUnsavedName_asksBeforeTheSetupCardTakesTheFormsPlace() async throws {
+        let fake = Fake()
+        fake.listed = lockedAir
+        let overlay = form(fake, machine: lockedAir)
+        try nameField(in: overlay).setText("work-laptop")
+        #expect(overlay.hasUnsavedChanges)
+
+        action(of: overlay).onTap()
+
+        #expect(fake.loggedIn.isEmpty, "the typed name is not dropped unasked")
+        #expect(overlay.confirm.isShowing)
+        try button("Discard Changes", in: overlay).onTap()
+        await waitUntil("the hand-off") { fake.loggedIn == ["air"] }
+    }
+
+    @Test func logIn_afterTheConfirm_handsOverTheMachineAsItIsThen_orLeavesIfItWasRemoved() async throws {
+        let fake = Fake()
+        fake.listed = lockedAir
+        let overlay = form(fake, machine: lockedAir)
+        try nameField(in: overlay).setText("work-laptop")
+        action(of: overlay).onTap()
+        fake.listed = TerminalKit.Machine(id: "c1", name: "laptop", state: .needsLogin, target: "drew@air.local")
+        try button("Discard Changes", in: overlay).onTap()
+        await waitUntil("the hand-off") { !fake.loggedIn.isEmpty }
+        #expect(fake.loggedIn == ["laptop"], "another window renamed it while the confirm was open")
+
+        let gone = Fake()
+        gone.listed = lockedAir
+        let other = form(gone, machine: lockedAir)
+        try nameField(in: other).setText("work-laptop")
+        action(of: other).onTap()
+        gone.listed = nil
+        try button("Discard Changes", in: other).onTap()
+        await waitUntil("the form to leave") { gone.cancels == 1 }
+        #expect(gone.loggedIn.isEmpty)
+    }
+
+    @Test func aFailureLine_staysWhenTheStateEventAfterItAgrees() throws {
+        let fake = Fake()
+        let state = { (state: TerminalKit.Machine.State) in
+            fake.listed = TerminalKit.Machine(id: "c1", name: "air", state: state, target: "drew@air.local")
+            NotificationCenter.default.post(name: .machinesDidChange, object: nil)
+        }
+        let overlay = form(
+            fake,
+            machine: TerminalKit.Machine(
+                id: "c1", name: "air", state: .unreachable, target: "drew@air.local"))
+        action(of: overlay).onTap()
+        state(.connecting)
+        fake.reconnected?(Refusal())
+        let failure = "Couldn't reconnect to air: the password was wrong"
+        try #require(line(of: overlay) == failure)
+
+        state(.unreachable)
+
+        #expect(overlay.connectionForTesting.word == "Not Connected")
+        #expect(line(of: overlay) == failure, "the event that confirms the failed dial keeps its reason")
+    }
+
+    @Test func aResult_givesWayToTheRestingLine_onceItHasLingered() {
         let fake = Fake()
         let overlay = form(fake)
+        let resting = line(of: overlay)
+        action(of: overlay).onTap()
+        fake.reconnected?(nil)
+        #expect(line(of: overlay) == "Reconnected.")
 
-        try button("Reconnect", in: overlay).onTap()
+        fake.clock.advance(by: Motion.Linger.notice - 0.01)
+        #expect(line(of: overlay) == "Reconnected.")
+        fake.clock.advance(by: 0.02)
 
-        #expect(fake.reconnects == 1)
-        #expect(fake.changes.isEmpty)
+        #expect(line(of: overlay) == resting)
     }
 
-    @Test func update_runsTheCLI_andStaysInTheForm() async throws {
+    @Test func aFailureLine_givesWayOnceTheMachinesStateMovesOn() throws {
+        let fake = Fake()
+        let down = TerminalKit.Machine(id: "c1", name: "air", state: .unreachable, target: "drew@air.local")
+        let overlay = form(fake, machine: down)
+        action(of: overlay).onTap()
+        fake.reconnected?(Refusal())
+        try #require(line(of: overlay) == "Couldn't reconnect to air: the password was wrong")
+
+        fake.listed = air
+        NotificationCenter.default.post(name: .machinesDidChange, object: nil)
+
+        #expect(overlay.connectionForTesting.word == "Connected")
+        #expect(line(of: overlay) != "Couldn't reconnect to air: the password was wrong")
+        #expect(overlay.connectionForTesting.lineTone == .muted)
+    }
+
+    @Test func tabbing_walksPastAnActionThatCannotBePressed() {
+        let name = NSTextField()
+        let action = AppButton(title: "Reconnect", variant: .muted)
+        let remove = AppButton(title: "Remove", variant: .destructive)
+        for button in [action, remove] { button.isKeyboardFocusable = true }
+        let stops: [NSView] = [name, action, remove]
+        #expect(MachineFormOverlay.stop(after: name, by: 1, in: stops) === action)
+
+        action.isEnabled = false
+
+        #expect(MachineFormOverlay.stop(after: name, by: 1, in: stops) === remove)
+        #expect(MachineFormOverlay.stop(after: remove, by: -1, in: stops) === name)
+    }
+
+    @Test func reconnect_saysItIsReconnecting_thenHowItEnded_andLeavesSaveLive() throws {
+        let fake = Fake()
+        let overlay = form(fake)
+        let reconnect = action(of: overlay)
+
+        reconnect.onTap()
+        #expect(fake.reconnects == 1)
+        #expect(fake.changes.isEmpty)
+        #expect(line(of: overlay) == "Reconnecting…")
+        #expect(!reconnect.isEnabled)
+        #expect(try button("Save", in: overlay).isEnabled, "a reconnect holds nothing else")
+
+        fake.reconnected?(Refusal())
+        #expect(line(of: overlay) == "Couldn't reconnect to air: the password was wrong")
+        #expect(reconnect.isEnabled)
+
+        reconnect.onTap()
+        fake.reconnected?(nil)
+        #expect(line(of: overlay) == "Reconnected.")
+        #expect(overlay.connectionForTesting.lineTone == .muted)
+    }
+
+    @Test func update_runsTheCLI_andSaysItUpdated() async throws {
         let fake = Fake()
         let overlay = form(fake, machine: TerminalKit.Machine(id: "c1", name: "air", state: .needsUpdate))
-        let update = try button("Update", in: overlay)
-        #expect(!update.isHidden)
+        let update = action(of: overlay)
+        #expect(update.title == "Update")
 
         update.onTap()
-        #expect(message(in: overlay) == "Updating air. Its programs keep running.")
+        #expect(line(of: overlay) == "Updating air. Its programs keep running.")
         await waitUntil("the update to finish") { update.isEnabled }
 
         #expect(fake.changes == [.update])
-        #expect(message(in: overlay) == nil)
+        #expect(line(of: overlay) == "Updated.")
         #expect(fake.outcomes.isEmpty)
     }
 
@@ -196,7 +315,7 @@ struct MachineFormOverlayTests {
         fake.listed = TerminalKit.Machine(id: "c1", name: "laptop", state: .connected, target: "drew@air.local")
 
         NotificationCenter.default.post(name: .machinesDidChange, object: nil)
-        try button("Reconnect", in: overlay).onTap()
+        action(of: overlay).onTap()
 
         #expect(try nameField(in: overlay).text == "laptop")
         #expect(!overlay.hasUnsavedChanges)
@@ -206,9 +325,9 @@ struct MachineFormOverlayTests {
     @Test func cancel_stillLeaves_whileAChangeRuns() async throws {
         let fake = Fake()
         fake.holds = true
-        let overlay = form(fake)
-        try button("Log In", in: overlay).onTap()
-        await waitUntil("the login to start") { fake.hold != nil }
+        let overlay = form(fake, machine: TerminalKit.Machine(id: "c1", name: "air", state: .needsUpdate))
+        action(of: overlay).onTap()
+        await waitUntil("the update to start") { fake.hold != nil }
 
         try button("Cancel", in: overlay).onTap()
 

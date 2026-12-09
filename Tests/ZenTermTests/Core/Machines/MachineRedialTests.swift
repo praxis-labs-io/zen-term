@@ -9,7 +9,7 @@ final class MachineRedialTests: XCTestCase {
     private let wakes = NotificationCenter()
     private var networkUp: (@MainActor () -> Void)?
     private var dialed: [String] = []
-    private var finish: [String: @MainActor () -> Void] = [:]
+    private var finish: [String: @MainActor (Error?) -> Void] = [:]
     private var machines: [TerminalKit.Machine] = [
         .init(id: "1", name: "air", state: .unreachable),
         .init(id: "2", name: "box", state: .connecting),
@@ -72,10 +72,28 @@ final class MachineRedialTests: XCTestCase {
         redial.reconnect("air")
         XCTAssertEqual(dialed, ["air"])
 
-        finish["air"]?()
+        finish["air"]?(nil)
         XCTAssertEqual(dialed, ["air", "air"])
 
-        finish["air"]?()
+        finish["air"]?(nil)
         XCTAssertEqual(dialed, ["air", "air"])
+    }
+
+    private struct Refused: Error {}
+
+    func test_aReconnect_hearsHowTheDialsItJoinedEnded() {
+        var heard: [String] = []
+        redial.reconnect("air") { heard.append($0 == nil ? "ok" : "failed") }
+        redial.reconnect("air") { heard.append($0 == nil ? "second ok" : "second failed") }
+
+        finish["air"]?(nil)
+        XCTAssertEqual(heard, [], "the second ask runs another dial, and both wait for it")
+        finish["air"]?(Refused())
+
+        XCTAssertEqual(heard, ["failed", "second failed"])
+        finish["air"] = nil
+        redial.reconnect("air")
+        finish["air"]?(nil)
+        XCTAssertEqual(heard.count, 2, "a reconnect that heard its end hears nothing more")
     }
 }

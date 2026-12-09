@@ -23,20 +23,7 @@ public enum MachineChange: Sendable, Equatable {
     // `login` exits 0 once ssh lets it in, whatever the dial after it found, and prints the machine's line.
     func unconnected(printed: Data) -> MachineRefused? {
         guard case .logIn = self else { return nil }
-        let object = (try? JSONSerialization.jsonObject(with: printed)) as? [String: Any]
-        let state = object?["state"] as? String
-        guard state != "connected" else { return nil }
-        let why = (object?["why"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        let message =
-            switch state {
-            case "needs_update": "its ZenTerm Server needs an update"
-            case "needs_login": "it still needs a login"
-            case "connecting": "it is still connecting"
-            case "unreachable": why ?? "ZenTerm can't reach it"
-            case let state?: "it is \(state)"
-            case nil: "the login said nothing about the connection"
-            }
-        return MachineRefused(kind: state ?? "unknown", message: message)
+        return MachineRefused.unconnected(reported: printed)
     }
 
     var environment: [String: String] {

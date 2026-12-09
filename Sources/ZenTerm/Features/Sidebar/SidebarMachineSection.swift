@@ -1,6 +1,6 @@
 import AppKit
 
-// One machine's caption, fold chevron and add button over its workspace rows, which fold away under the caption.
+// One machine's caption, fold chevron and trailing button over its workspace rows, which fold away under the caption.
 final class SidebarMachineSection: NSView, ThemeReapplying {
     let machine: String?
     let rowStack = NSStackView()
@@ -10,6 +10,7 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
     private lazy var captionRow = NSStackView(views: [caption, stateCaption])
     private let chevron: IconButton
     private let addButton: IconButton?
+    private let actionButton = AppButton(variant: .quietLink)
     private let clip = NSView()
     // A folded section holding the active workspace takes its current fill, so you can see where you are.
     private let captionFill = NSView()
@@ -21,6 +22,7 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
     private var item: SidebarSectionItem?
     private(set) var isFolded = false
     var onFold: (_ key: String, _ folded: Bool) -> Void = { _, _ in }
+    var onAction: (MachineAction) -> Void = { _ in }
 
     init(machine: String?, addButton: IconButton?) {
         self.machine = machine
@@ -31,6 +33,8 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         chevron.onClick = { [weak self] in self?.toggleFold() }
+        actionButton.onTap = { [weak self] in self?.item?.action.map { self?.onAction($0) } }
+        actionButton.isHidden = true
         rowStack.orientation = .vertical
         rowStack.alignment = .leading
         rowStack.spacing = 0
@@ -54,7 +58,9 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
         captionFill.wantsLayer = true
         captionFill.layer?.cornerRadius = ChromeMetrics.Radius.control
         captionFill.isHidden = true
-        for view in [captionFill, captionRow, chevron, clip] + (addButton.map { [$0] } ?? []) { addSubview(view) }
+        for view in [captionFill, captionRow, chevron, clip, actionButton] + (addButton.map { [$0] } ?? []) {
+            addSubview(view)
+        }
         installConstraints()
         reapplyTheme()
     }
@@ -83,6 +89,9 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
             chevron.leadingAnchor.constraint(equalTo: captionRow.trailingAnchor),
             chevron.centerYAnchor.constraint(equalTo: caption.centerYAnchor),
             chevron.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -trailingInset),
+            actionButton.leadingAnchor.constraint(greaterThanOrEqualTo: chevron.trailingAnchor),
+            actionButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -SidebarView.padding),
+            actionButton.centerYAnchor.constraint(equalTo: caption.centerYAnchor),
             clip.topAnchor.constraint(equalTo: topAnchor, constant: SidebarView.captionHeight),
             clip.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SidebarView.padding),
             clip.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -SidebarView.padding),
@@ -119,6 +128,8 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
         chevron.isHidden = item.foldKey == nil
         chevron.setLabel(item.isFolded ? "Unfold \(item.title)" : "Fold \(item.title)")
         addButton?.isHidden = !item.addsWorkspace
+        actionButton.isHidden = item.action == nil
+        actionButton.setTitle(Self.label(of: item.action))
         notice.stringValue = item.notice ?? ""
         if item.notice == nil {
             if noticeRow.superview != nil { rowStack.removeArrangedSubview(noticeRow) }
@@ -169,7 +180,17 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
         }
     }
 
+    // The caption names the machine, so the action drops it.
+    private static func label(of action: MachineAction?) -> String {
+        switch action {
+        case .logIn: MachineConnection.Action.logIn.title
+        case .update: MachineConnection.Action.update.title
+        case nil: ""
+        }
+    }
+
     var chevronForTesting: IconButton { chevron }
+    var actionForTesting: AppButton { actionButton }
     var addButtonForTesting: IconButton? { addButton }
     var captionForTesting: String { caption.text }
     var stateWordForTesting: String? { stateCaption.isHidden ? nil : stateCaption.text }

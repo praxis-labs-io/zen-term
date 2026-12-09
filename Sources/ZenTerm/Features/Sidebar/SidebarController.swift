@@ -60,6 +60,7 @@ final class SidebarController {
     var onFocusYield: () -> Void = {}
     var onFocusRestore: () -> Void = {}
     var onOpenUpdate: () -> Void = {}
+    var onMachineAction: (MachineAction) -> Void = { _ in }
     var onLeadListOpened: () -> Void = {}
 
     init(
@@ -100,6 +101,7 @@ final class SidebarController {
         view.onFold = { [weak self] key, folded in
             SidebarFolds.shared.setFolded(folded, key, state: self?.heads.first { $0.foldKey == key }?.state)
         }
+        view.onMachineAction = { [weak self] in self?.onMachineAction($0) }
         view.onAddOnMachine = { [weak self] in self?.onAddOnMachine($0) }
         foldObserver = NotificationCenter.default.addObserver(
             forName: .sidebarFoldsDidChange, object: nil, queue: .main
@@ -570,7 +572,7 @@ final class SidebarController {
                 } ?? true,
                 notice: section.machine.flatMap {
                     newerLayout.contains($0) ? SidebarSectionItem.newerLayoutNotice($0) : nil
-                }, rows: [])
+                }, action: listed.flatMap(MachineAction.offered), rows: [])
         }
     }
 
@@ -582,7 +584,7 @@ final class SidebarController {
                 SidebarSectionItem(
                     machine: head.machine, title: head.title, foldKey: head.foldKey,
                     isFolded: head.foldKey.map { SidebarFolds.shared.isFolded($0, state: head.state) } ?? false,
-                    state: head.state, addsWorkspace: head.addsWorkspace, notice: head.notice,
+                    state: head.state, addsWorkspace: head.addsWorkspace, notice: head.notice, action: head.action,
                     rows: rowsByMachine[head.machine]?.map(\.1) ?? [])
             })
         lead.setItems(renderedRows.filter { !$0.isLabel })

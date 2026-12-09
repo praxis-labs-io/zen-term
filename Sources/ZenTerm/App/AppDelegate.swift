@@ -597,7 +597,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let server = terminalServer else { return nil }
         return MachineFormOverlay.Actions(
             change: { [weak server] change, name in try await server?.change(change, machine: name) },
-            reconnect: { [weak self] name in self?.machineRedial?.reconnect(name) },
+            reconnect: { [weak self] name, ended in
+                guard let redial = self?.machineRedial else { return ended(MachineSetup.ServerGone()) }
+                redial.reconnect(name, ended: ended)
+            },
             bundledBuild: { [weak server] in await server?.bundledBuild() },
             setup: { [weak server, weak inFlightAdds, machineLogins] job in
                 MachineSetup(

@@ -627,7 +627,8 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   Mac by machine id, so every window follows and a renamed machine stays folded. A machine the
   server has not listed has no id and no chevron. Each section has its own add button. Another
   machine's shows while that machine is connected and its layout is one this app writes, and opens
-  a workspace on it in its home folder. A machine `LayoutSync.newerLayouts` holds shows one
+  a workspace on it in its home folder. A machine that needs a login or an update has Log In or
+  Update in that slot instead (`MachineAction.offered`), which runs the palette's action. A machine `LayoutSync.newerLayouts` holds shows one
   row asking to update the app, below any of its workspaces still open from before. Another
   machine's closed parent is a label over its worktrees: no hover, no focus, no collapsed-picker row.
   The selection fill snaps instead of sliding when either end is in a folded section, and a folded
@@ -1022,12 +1023,16 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
 - **No file watcher.** Hand edits apply on ⌘⇧,.
 - **Settings > Machines lists `TerminalServer.machines`.** A row shows the machine's name, its
   target and its state word at the trailing edge, in `ink(.muted)` and updated in place when only
-  the state moves. ↩ or a click opens `MachineFormOverlay`, which renames, logs in, updates and
-  removes through the bundled CLI (`hc machine … --json`, `TerminalServer.change`), off-main, one
-  change at a time. Log In passes `zen` as `SSH_ASKPASS` with no token, so a login that asks ssh's
-  question fails at once with zen's reason. Reconnect asks `MachineRedial` for a dial
-  now. Update shows when the machine needs one, or when its `build` differs from the bundled
-  server's. Remove asks first. `AppDelegate` hands each window the list and the form's actions.
+  the state moves. ↩ or a click opens `MachineFormOverlay`: the name, then a `ConnectionBox` with
+  the state word, the target in mono, the one action the state needs and a line that is never
+  empty, as `MachineConnection` reads them. It renames, logs in, updates and removes through the
+  bundled CLI (`hc machine … --json`, `TerminalServer.change`), off-main, one change at a time.
+  Log In opens the setup card, which asks ssh's questions, and `MachineCards` brings the form back
+  after it. Reconnect asks `MachineRedial` for a dial now and hears how it ended:
+  `machine.connect` answers with the machine's line, and one still not connected fails with its reason.
+  That reason stays through the state event that confirms it, and goes once the machine connects.
+  Update takes the action when the machine needs one, or when its `build` differs from the bundled
+  server's. A result holds the line for `Motion.Linger.notice`. Remove asks first. `AppDelegate` hands each window the list and the form's actions.
 - **A machine login asks ssh's questions in the app.** `MachineSetup` runs Add Machine, Log In or
   Update through the bundled CLI with `--askpass`, and `MachineLogins` gives each run a
   `MachineAskpass` whose token `zen`, as `SSH_ASKPASS`, carries back over the control socket.

@@ -122,7 +122,7 @@ class ModalShell: NSView, ThemeReapplying {
         onCancel()
     }
 
-    private func leave(through exit: @escaping () -> Void) {
+    func leave(through exit: @escaping () -> Void) {
         guard !isDismissing, !isBusy, !confirm.isShowing else { return }
         guard hasUnsavedChanges else { return exit() }
         let returnFocus = focusedView

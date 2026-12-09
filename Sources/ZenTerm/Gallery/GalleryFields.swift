@@ -7,7 +7,10 @@
             "That name is already used by another workspace in this window, so pick a different one."
 
         static func sections() -> [GallerySection] {
-            [boxes(), labeledFields(), errors(), keybindChips(), iconPickers(), workspaceDrawing()]
+            [
+                boxes(), labeledFields(), errors(), connectionBoxes(), keybindChips(), iconPickers(),
+                workspaceDrawing(),
+            ]
         }
 
         private static func boxes() -> GallerySection {
@@ -62,9 +65,9 @@
             let wrapping = FormErrorLabel()
             wrapping.show(longError)
             let working = FormMessageLine()
-            working.showProgress("Reaching omakase-work…")
+            working.showProgress("Reaching build-box…")
             let result = FormMessageLine()
-            result.show("Added omakase-work.", tone: .muted)
+            result.show("Added build-box.", tone: .muted)
             return GallerySection(
                 title: "FormErrorLabel and FormMessageLine",
                 rows: [
@@ -72,6 +75,34 @@
                     GallerySection.Row(label: "Wrapping", samples: [sized(wrapping)]),
                     GallerySection.Row(label: "Line working", samples: [sized(working)]),
                     GallerySection.Row(label: "Line with a result", samples: [sized(result)]),
+                ])
+        }
+
+        private static func connectionBoxes() -> GallerySection {
+            let target = "me@build-box.local"
+            let box = { (word: String, action: String, line: String, tone: FormErrorLabel.Tone, working: Bool) in
+                let box = ConnectionBox()
+                box.action.setTitle(action)
+                box.action.isEnabled = !working
+                box.show(word: word, address: target, line: line, tone: tone, working: working)
+                return sized(box)
+            }
+            return GallerySection(
+                title: "ConnectionBox",
+                rows: [
+                    GallerySection.Row(
+                        label: "At rest",
+                        samples: [box("Connected", "Reconnect", "Its server matches this Mac's.", .muted, false)]),
+                    GallerySection.Row(
+                        label: "Working",
+                        samples: [box("Needs Login", "Log In", "Logging in to build-box…", .muted, true)]),
+                    GallerySection.Row(
+                        label: "Failed",
+                        samples: [
+                            box(
+                                "Needs Login", "Log In", "Couldn't log in to build-box: the connection timed out.",
+                                .destructive, false)
+                        ]),
                 ])
         }
 

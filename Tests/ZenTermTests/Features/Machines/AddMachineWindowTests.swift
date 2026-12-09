@@ -10,14 +10,13 @@ final class AddMachineWindowTests: WindowTestCase {
         view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 
-    private func withAddMachineCard(
-        _ body: (_ content: NSView, _ card: MachineSetupOverlay, _ cli: FakeMachineCLI) throws -> Void
-    )
-        throws
-    {
+    private func withWindow(
+        machines: [TerminalKit.Machine] = [],
+        _ body: (_ c: WindowController, _ content: NSView, _ cli: FakeMachineCLI) throws -> Void
+    ) throws {
         let originalSurface = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
-        // swiftlint:disable:next window_controller_in_tests - the wiring tests for the Add Machine card
+        // swiftlint:disable:next window_controller_in_tests - the wiring tests for the machine setup card
         let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)
         defer {
             c.windowWillClose(Notification(name: NSWindow.willCloseNotification))
@@ -25,22 +24,49 @@ final class AddMachineWindowTests: WindowTestCase {
         }
         let cli = FakeMachineCLI()
         let logins = MachineLogins(after: { _, _ in })
-        c.listMachines = { [] }
+        c.listMachines = { machines }
         c.machineActions = {
             MachineFormOverlay.Actions(
-                change: { _, _ in }, reconnect: { _ in }, bundledBuild: { nil },
+                change: { _, _ in }, reconnect: { _, _ in }, bundledBuild: { nil },
                 setup: { MachineSetup(job: $0, runner: cli.runner, logins: logins, loginAskpass: { _ in nil }) })
         }
         c.mountAndStart()
-        let content = try XCTUnwrap(c.window.contentView)
+        try body(c, try XCTUnwrap(c.window.contentView), cli)
+    }
 
-        c.handle(.toggleCommandPalette)
-        try sendKeys(typing: "Add Machine", to: c)
-        try sendKeys([.returnKey], to: c)
+    private func withAddMachineCard(
+        _ body: (_ content: NSView, _ card: MachineSetupOverlay, _ cli: FakeMachineCLI) throws -> Void
+    ) throws {
+        try withWindow { c, content, cli in
+            c.handle(.toggleCommandPalette)
+            try sendKeys(typing: "Add Machine", to: c)
+            try sendKeys([.returnKey], to: c)
 
-        let card = try XCTUnwrap(descendants(of: content).compactMap { $0 as? MachineSetupOverlay }.first)
-        try body(content, card, cli)
-        card.cancelButtonForTesting.onTap()
+            let card = try XCTUnwrap(descendants(of: content).compactMap { $0 as? MachineSetupOverlay }.first)
+            try body(content, card, cli)
+            card.cancelButtonForTesting.onTap()
+        }
+    }
+
+    func test_aClickOnAMachinesHeaderLogIn_runsThePalettesLogInInTheSetupCard() throws {
+        let air = TerminalKit.Machine(id: "id-air", name: "air", state: .needsLogin, target: "drew@air.local")
+        try withWindow(machines: [air]) { c, content, cli in
+            c.machinesChanged()
+            content.layoutSubtreeIfNeeded()
+            let header = try XCTUnwrap(c.sidebarForTesting.view.sectionsForTesting.first { $0.machine == "air" })
+            let logIn = header.actionForTesting
+            let center = logIn.convert(NSPoint(x: logIn.bounds.midX, y: logIn.bounds.midY), to: nil)
+            let hit = content.hitTest(content.convert(center, from: nil))
+            XCTAssertTrue(hit === logIn, "the click lands on Log In, not \(String(describing: hit))")
+
+            (hit as? NSButton)?.performClick(nil)
+
+            let card = try XCTUnwrap(descendants(of: content).compactMap { $0 as? MachineSetupOverlay }.first)
+            waitUntil(cli.isWaiting, "the login to run")
+            XCTAssertEqual(cli.calls.first, .change(.logIn(askpass: nil), machine: "air"))
+            card.cancelButtonForTesting.onTap()
+            cli.finish(.failure(CancellationError()))
+        }
     }
 
     func test_thePalettesAddMachine_opensTheCardOnTheTarget_andAClickOnAddRunsIt() throws {
