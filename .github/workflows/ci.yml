@@ -92,7 +92,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Save SwiftPM
-        if: github.event_name == 'push' && matrix.shard == 1
+        if: github.event_name == 'push' && matrix.shard == 1 && steps.spm.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: .build
