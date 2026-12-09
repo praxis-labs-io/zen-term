@@ -33,8 +33,9 @@ public final class TerminalServer {
     /// Runs when a surface's terminal address appears or goes away.
     public var onAddressesChanged: (() -> Void)?
 
-    /// Every terminal's program status by address, whether or not a surface shows it. Filled once the connection
-    /// starts watching, at the first terminal started, reattached or listed.
+    /// Every terminal's program status by address, on this machine and every added one, whether or not a surface shows
+    /// it. An offline machine's keep their last status. Filled once the connection starts watching, at the first
+    /// terminal started, reattached or listed.
     public private(set) var programStatuses: [String: TerminalStatusRecord] = [:]
 
     /// Runs when `programStatuses` changes.
@@ -173,20 +174,17 @@ public final class TerminalServer {
         }
     }
 
-    /// The live terminals this app's session runs on this machine, with their labels and folders.
-    public func liveTerminals() async throws -> [LiveTerminal] {
+    /// The live terminals this app's session runs on this machine, and with `onEveryMachine` on every added one too,
+    /// with their labels and folders.
+    public func liveTerminals(onEveryMachine: Bool = false) async throws -> [LiveTerminal] {
         try await connection.connect()
         watchTerminals()
-        return Self.liveHere(try await connection.terminals())
+        let live = Self.live(try await connection.terminals())
+        return onEveryMachine ? live : live.filter(\.isOnThisMachine)
     }
 
-    // The server lists an added machine's terminals too, addressed `machine/t7`.
-    private static func isHere(_ address: String) -> Bool { !address.contains("/") }
-
-    static func liveHere(_ terminals: [ServerTerminal]) -> [LiveTerminal] {
-        terminals.filter { $0.isLive && isHere($0.address) }.map {
-            LiveTerminal(address: $0.address, cwd: $0.cwd, labels: $0.labels)
-        }
+    static func live(_ terminals: [ServerTerminal]) -> [LiveTerminal] {
+        terminals.filter(\.isLive).map { LiveTerminal(address: $0.address, cwd: $0.cwd, labels: $0.labels) }
     }
 
     /// The session's running terminals and the ones that ended for good, read in one listing, and its machines.
@@ -206,7 +204,7 @@ public final class TerminalServer {
             })
         if let machines { machinesChanged(machines, at: connection.streamPosition) }
         return RelaunchTerminals(
-            live: Self.liveHere(listed),
+            live: Self.live(listed).filter(\.isOnThisMachine),
             endedForGood: Set(listed.filter(\.endedForGood).map { renames.renamed($0.address) ?? $0.address }),
             core: connection.coreID,
             machines: machines.map { _ in self.machines })
@@ -798,10 +796,14 @@ public final class TerminalServer {
         case cameBack
     }
 
+    /// The added machine a terminal `address` names, as `air` in `air/t7`. Nil for a terminal on this machine.
+    public nonisolated static func machine(of address: String) -> String? {
+        address.firstIndex(of: "/").map { String(address[..<$0]) }
+    }
+
     // Connecting changes nothing: a pane stays offline until its machine connects.
     static func paneMachineState(for address: String, in machines: [Machine]) -> PaneMachineState? {
-        guard let slash = address.firstIndex(of: "/") else { return nil }
-        let name = String(address[..<slash])
+        guard let name = machine(of: address) else { return nil }
         switch machines.first(where: { $0.name == name })?.state {
         case let state? where state.isOffline: return .wentOffline(name)
         case .connected: return .cameBack
@@ -810,7 +812,6 @@ public final class TerminalServer {
     }
 
     func statusChanged(_ address: String, _ status: ServerProgramStatus?) {
-        guard Self.isHere(address) else { return }
         let record = status.map(TerminalStatusRecord.init)
         guard programStatuses[address] != record else { return }
         programStatuses[address] = record

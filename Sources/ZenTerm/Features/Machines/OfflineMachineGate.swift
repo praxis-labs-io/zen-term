@@ -32,11 +32,21 @@ final class OfflineMachineGate {
         self.show = show
     }
 
-    func refuses(_ workspace: WorkspaceController?, _ action: Action, at now: Date = Date()) -> Bool {
+    func offlineState(_ workspace: WorkspaceController?) -> TerminalKit.Machine.State? {
+        offlineMachine(workspace)?.state
+    }
+
+    // By the workspace's machine id, which a rename keeps.
+    private func offlineMachine(_ workspace: WorkspaceController?) -> TerminalKit.Machine? {
         guard let id = workspace?.machineID, let machine = machines().first(where: { $0.id == id }),
             machine.state.isOffline
-        else { return false }
-        if toasts[Refusal(machine: id, action: action), default: .init()].allows(at: now) {
+        else { return nil }
+        return machine
+    }
+
+    func refuses(_ workspace: WorkspaceController?, _ action: Action, at now: Date = Date()) -> Bool {
+        guard let machine = offlineMachine(workspace) else { return false }
+        if toasts[Refusal(machine: machine.id, action: action), default: .init()].allows(at: now) {
             show(Self.toast(machine.name, refusing: action))
         }
         return true

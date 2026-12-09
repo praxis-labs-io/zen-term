@@ -1400,15 +1400,21 @@ terminals, never the protocol.
   launch's restore path, after the last window's layout write lands, and record again once it
   finishes. Without a server, or in a second instance of the flavor, they open one fresh window.
 - **The status item's menu reads the server, never a window's agent store.** Every per-window
-  agent store goes with the last window, so `MenuBarContents` joins the server's live terminals,
-  by their `zen.workspace`, `zen.tab` and `zen.pane` labels, with the open windows' workspaces,
+  agent store goes with the last window, so `MenuBarContents` joins the server's live terminals
+  on every machine, by their `zen.workspace`, `zen.tab` and `zen.pane` labels, with the open windows' workspaces,
   or the workspaces the last window held as it closed, which name them, and reads each agent's
-  state from `ServerAgents`. Only an agent that reports OSC 7501 has a state there. A turn that
+  state from `ServerAgents`. Its workspace rows and Quit's subtitle count only this Mac's
+  terminals, which are the ones Quit and End Programs ends. `terminal.list` leaves out an offline
+  machine's terminals, so its agents take their workspace from the layout's terminal addresses,
+  or the machine's name, and their detail names the machine's state. Only an agent that reports
+  OSC 7501 has a state there. A turn that
   ended after the last window closed went unseen, so an idle agent whose turn counter rose since
   then reads Done; one that ended with a window open showed there, so it does not. `MenuBarMenu`
-  reads again when it opens and on each status change, and rebuilds while closed; while open it updates each agent row in place and
+  reads again when it opens and on each status or machine change, and rebuilds while closed; while open it updates each agent row in place and
   disables one whose terminal ended, so no row moves under the pointer. An agent row lands on its
-  pane by terminal address, as its notification does. A workspace row reopens the layout when no
+  pane by terminal address, as its notification does. An agent on another machine whose
+  terminal no pane or saved layout holds shows disabled, since nothing places that machine's
+  terminals in a window. A workspace row reopens the layout when no
   window is open, then activates the workspace holding its `zen.pane` token. Open ZenTerm brings
   the key or first window forward when one is open.
 - **A pane tells its terminal how it looks.** `ServerTerminalLink` sends the theme's
@@ -1427,9 +1433,16 @@ terminals, never the protocol.
 - **An agent with no pane is read from the server.** The same subscription carries each
   terminal's OSC 7501 report and finished-turn count, which zen-server keeps with no viewer.
   `TerminalServer.programStatuses` holds them by address, and the app-level `ServerAgents` is
-  their one reader, so they outlast the last window's close. Only a program that reports 7501
-  is there: Codex and the screen-reading fallbacks need a pane. `ServerAgents.waiting` reads
-  a report as the sidebar does, so `error` waits as `blocked` does.
+  their one reader, so they outlast the last window's close. The server relays every added
+  machine's reports as `machine/t7`, and keeps an offline machine's last one until it
+  reconnects, so the status item and banners cover agents on every machine. Only a program that
+  reports 7501 is there: Codex and the screen-reading fallbacks need a pane. `ServerAgents.waiting`
+  reads a report as the sidebar does, so `error` waits as `blocked` does.
+- **An Agents row on an offline machine keeps its last state in faint ink.** A pane on another
+  machine reads its agent from the 7501 reports the relay passes through, as a pane here does.
+  While its workspace's machine is offline, by `OfflineMachineGate.offlineState`, the row takes
+  the faint treatment that machine's workspace rows take, `NavRow`'s faint ink with a muted chip
+  faded, and speaks the machine's state word. A machine change renders the Agents list again.
 - **The same subscription carries documents and machines.** A `doc` event reaches
   `TerminalServer.onDocumentChanged` with the document's name, version and, for an added
   machine's document, that machine's name. A `missed` notification and every subscribe reach
@@ -1566,7 +1579,8 @@ terminals, never the protocol.
   reattach. A direct pane keeps ghostty's own limit.
 - **`bin/measure-server-budgets` holds a server pane to its budgets**: throughput, keystroke
   echo, attach time, replay size and server memory. Throughput and echo are measured beside
-  a direct pane in the same run. `ServerTerminalBudgetTests` holds the budgets and runs in
+  a direct pane in the same run. Echo alternates keystrokes between the two panes over three
+  rounds and holds the median round to its budget. `ServerTerminalBudgetTests` holds the budgets and runs in
   every `swift test`, so `bin/check` and CI fail on a missed budget. The script runs only those
   tests and prints each measurement beside its budget.
 - **Its tests run the ZenTerm Server build** (`Server/zenterm-server`, or the binary

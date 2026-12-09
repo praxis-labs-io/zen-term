@@ -46,11 +46,23 @@ final class OfflineMachineGateTests {
         #expect(shown.isEmpty)
     }
 
-    @Test func aRenamedMachinesWorkspace_isRefusedWhileOffline_withAToastNamingItsNewName() {
+    @Test func aRenamedMachinesWorkspace_isRefusedWhileOffline_andItsAgentRowsDim_withAToastNamingItsNewName() {
         machines = [TerminalKit.Machine(id: "id-air", name: "laptop", state: .unreachable)]
 
+        #expect(gate.offlineState(Self.workspace(on: "air")) == .unreachable, "the state an agent row dims for")
         #expect(gate.refuses(Self.workspace(on: "air"), .split))
         #expect(shown.first?.message?.hasPrefix("laptop is not connected") == true)
+    }
+
+    @Test func anOfflineMachinesWorkspace_readsItsState_withNoToast_untilItsMachineConnects() {
+        machines = [TerminalKit.Machine(id: "id-air", name: "air", state: .needsLogin)]
+
+        #expect(gate.offlineState(Self.workspace(on: "air")) == .needsLogin)
+        #expect(gate.offlineState(Self.workspace(on: nil)) == nil)
+        #expect(shown.isEmpty)
+
+        machines = [TerminalKit.Machine(id: "id-air", name: "air", state: .connected)]
+        #expect(gate.offlineState(Self.workspace(on: "air")) == nil)
     }
 
     @Test func aRepeatedRefusal_showsOneToast_andStillRefuses() {

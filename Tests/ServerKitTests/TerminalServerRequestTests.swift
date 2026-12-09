@@ -26,24 +26,26 @@ private final class UnservedSurface: NSObject, TerminalSurface, TerminalSurfaceD
 
 @MainActor
 final class TerminalServerRequestTests: XCTestCase {
-    func test_liveTerminalsLeaveOutFinishedOnes_andOnesOnAnotherMachine() throws {
+    func test_liveTerminalsLeaveOutFinishedOnes_andOnesHereLeaveOutAnotherMachines() throws {
         func record(_ address: String, _ state: String) -> String {
             #"{"address":"\#(address)","state":"\#(state)","argv":[],"cwd":"/w","labels":{},"cols":80,"rows":24}"#
         }
         let json = "[\(record("t1", "live")),\(record("t2", "finished")),\(record("rohan/t7", "live"))]"
         let listed = try JSONDecoder().decode([ServerTerminal].self, from: Data(json.utf8))
 
-        XCTAssertEqual(TerminalServer.liveHere(listed), [LiveTerminal(address: "t1", cwd: "/w", labels: [:])])
+        let live = TerminalServer.live(listed)
+        XCTAssertEqual(live.map(\.address), ["t1", "rohan/t7"])
+        XCTAssertEqual(live.filter(\.isOnThisMachine), [LiveTerminal(address: "t1", cwd: "/w", labels: [:])])
     }
 
-    func test_anAddedMachinesTerminalIsNotAnAgentHere() {
+    func test_anAddedMachinesTerminalIsAnAgentToo_byItsAddressHere() {
         let server = TerminalServer(executable: URL(fileURLWithPath: "/usr/bin/false"), session: nil)
         let blocked = ServerProgramStatus(report: .init(state: "blocked"), turn: 0)
 
         server.statusChanged("laptop/t3", blocked)
         server.statusChanged("t3", blocked)
 
-        XCTAssertEqual(Array(server.programStatuses.keys), ["t3"])
+        XCTAssertEqual(Set(server.programStatuses.keys), ["laptop/t3", "t3"])
     }
 
     func test_theServersFirstMachineListIsReported_evenAnEmptyOne_andAnUnchangedOneIsNot() {

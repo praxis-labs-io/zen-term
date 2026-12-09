@@ -846,11 +846,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // Nil when the server cannot answer, so the menu keeps what it last showed.
     private func menuBarContents() async -> MenuBarContents? {
         guard let server = terminalServer, ownsServerTerminals else { return .nothingRunning }
-        guard let live = try? await server.liveTerminals() else { return nil }
+        guard let live = try? await server.liveTerminals(onEveryMachine: true) else { return nil }
         let reports = menuBarAgentAges.reports(serverAgents.records, now: Date(), windowOpen: !windows.isEmpty)
         let layout =
             windows.isEmpty ? windowlessLayout : windows.flatMap { $0.layout(address: { server.address(of: $0) }) }
-        return MenuBarContents(layout: layout, live: live, reports: reports)
+        return MenuBarContents(layout: layout, live: live, reports: reports, machines: server.machines)
     }
 
     // An agent row lands as its notification does, once the reopened pane reattaches to the agent's terminal.
