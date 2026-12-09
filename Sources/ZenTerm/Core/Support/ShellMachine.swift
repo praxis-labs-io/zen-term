@@ -9,6 +9,13 @@ enum ShellMachine: Equatable {
     // A server too old to report its shell starts the account's own login shell, which `$SHELL` names there.
     static let unreportedShell = ["/bin/sh", "-c", #"exec "${SHELL:-/bin/sh}" -l -i"#]
 
+    // A rename keeps the id, so a pane starts under the name the server answers to now. The server also takes the id
+    // itself, for a machine this app has not listed yet.
+    static func on(_ machineID: String?, among machines: [TerminalKit.Machine]) -> ShellMachine {
+        guard let machineID else { return .thisMac }
+        return named(machines.first { $0.id == machineID }?.name ?? machineID, among: machines)
+    }
+
     // A server too old to report its home has it asked by `MachineCommand.home`, which runs in that home.
     static func named(_ name: String?, among machines: [TerminalKit.Machine]) -> ShellMachine {
         guard let name else { return .thisMac }

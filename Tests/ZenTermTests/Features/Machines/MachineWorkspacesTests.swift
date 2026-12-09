@@ -16,7 +16,7 @@ struct MachineWorkspacesTests {
             MachineWorkspaces.refusal(on: "air", among: dropped, newerLayout: [])?.message == "air isn't connected.")
         #expect(MachineWorkspaces.refusal(on: "air", among: [], newerLayout: [])?.message == "air isn't connected.")
         #expect(
-            MachineWorkspaces.refusal(on: "air", among: connected, newerLayout: ["air"])?.message
+            MachineWorkspaces.refusal(on: "air", among: connected, newerLayout: ["1"])?.message
                 == "Update ZenTerm to open workspaces on air.")
     }
 }

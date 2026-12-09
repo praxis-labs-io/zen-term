@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if let server = self?.terminalServer { SidebarFolds.shared.machinesChanged(server.machines) }
                 NotificationCenter.default.post(name: .machinesDidChange, object: nil)
                 guard let self, let server = self.terminalServer else { return }
+                MachineNames.remember(server.machines)
                 self.layoutCopies.reconcile(
                     names: Dictionary(server.machines.map { ($0.id, $0.name) }) { first, _ in first })
                 self.layoutSync?.machinesChanged(server.machines)
@@ -490,6 +491,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self, !self.isQuitting else { return }
                 let inTime = self.layoutLoadBudget.answer()
                 if case .loaded(_, let read) = outcome { restored = read }
+                for case (let id?, let machine) in restored {
+                    machine.machineName.map { MachineNames.remember($0, for: id) }
+                }
                 if case .loaded(let restore, _) = outcome, !restore.windows.isEmpty {
                     for window in restore.windows {
                         self.newWindow(initialCWD: nil, atLaunch: inTime, restoring: window)
@@ -570,7 +574,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         from data: StoredDocument?, copies: [LayoutCopies.Copy], listed: RelaunchTerminals,
         removed: @escaping @Sendable (Set<String>) async -> Set<String>, views: LayoutViewMemory.Saved, configRoot: URL
     ) async -> (LayoutRestore, [String?: LayoutSync.Restored]) {
-        let launch = LayoutSync.launch(local: data, copies: copies)
+        let launch = LayoutSync.launch(local: data, copies: copies, machines: listed.machines)
         let gone = await removed(LayoutRestore.addressesMissing(from: listed, in: launch.local))
         let restore = await LayoutRestore.resolved(
             document: launch.local, elsewhere: launch.elsewhere, live: listed.live, endedForGood: listed.endedForGood,
@@ -908,16 +912,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             capture: { [weak self, weak server] machine in
                 guard let self else { return LayoutDocument(workspaces: []) }
                 let address = { (surface: TerminalSurface) in server?.address(of: surface) }
-                let workspaces = self.windows.flatMap { $0.layout(address: address) { $0.machine == machine } }
+                let workspaces = self.windows.flatMap { $0.layout(address: address) { $0.machineID == machine } }
                 guard machine == nil else { return LayoutDocument(workspaces: workspaces) }
                 self.layoutViews.remember(self.windows.map { $0.layoutView(address: address) })
                 return LayoutDocument(workspaces: workspaces, core: server?.coreID)
             },
-            keepCopy: { [weak self, weak server] machine, json, version in
-                guard let id = server?.machines.first(where: { $0.name == machine })?.id else { return }
-                self?.layoutCopies.keep(
-                    LayoutCopies.Copy(machineID: id, machine: machine, version: version, json: json))
-            })
+            keepCopy: { [weak self] in self?.layoutCopies.keep($0) })
     }
 
     // The teardown empties every window, so the last capture has to come before it.

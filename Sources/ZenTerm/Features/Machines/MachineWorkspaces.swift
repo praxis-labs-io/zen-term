@@ -23,12 +23,13 @@ enum MachineWorkspaces {
     static func refusal(on machine: String, among machines: [TerminalKit.Machine], newerLayout: Set<String>)
         -> ToastContent?
     {
-        if newerLayout.contains(machine) {
+        let listed = machines.first { $0.name == machine }
+        if let listed, newerLayout.contains(listed.id) {
             return ToastContent(
                 variant: .warning, title: "Workspace Not Opened",
                 message: "Update ZenTerm to open workspaces on \(machine).")
         }
-        guard machines.contains(where: { $0.name == machine && $0.state == .connected }) else {
+        guard listed?.state == .connected else {
             return ToastContent(
                 variant: .warning, title: "Workspace Not Opened", message: "\(machine) isn't connected.")
         }
@@ -57,7 +58,7 @@ enum MachineWorkspaces {
 
     // Only a connected machine runs a new terminal, and one whose layout a newer app wrote is never written here.
     static func opensWorkspaces(_ machine: TerminalKit.Machine, newerLayout: Set<String>) -> Bool {
-        machine.state == .connected && !newerLayout.contains(machine.name)
+        machine.state == .connected && !newerLayout.contains(machine.id)
     }
 
     static func opening(among machines: [TerminalKit.Machine], newerLayout: Set<String>) -> [String] {
