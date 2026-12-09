@@ -3,7 +3,7 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-// A tab laid out in a root view the size of a window's content under Reduce Motion, recording what it spawns and hands up.
+// A tab mounted in a window-sized root view under Reduce Motion, recording what it spawns and hands up.
 @MainActor
 final class MountedTab {
     private final class Spawns {
@@ -66,8 +66,6 @@ final class MountedTab {
     func surface(of host: PanelHostView) -> RecordingSurface? {
         spawned.first { $0.view.isDescendant(of: host) }
     }
-
-    var lastSpawned: RecordingSurface? { spawned.last }
 
     var focusModeToasts: [ToastContent] { toasts.filter { $0.title == "Focus Mode" } }
 

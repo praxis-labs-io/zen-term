@@ -112,11 +112,19 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         try XCTUnwrap(descendants(of: c.window.contentView!).compactMap { $0 as? SurfaceFloatOverlay }.first)
     }
 
-    func test_aBusyFloatsClose_asksFirst() throws {
+    func test_aFloatsClose_endsAnIdleFloat_andAsksFirstForABusyOne() throws {
         let c = makeWindow()
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        let idle = try XCTUnwrap(spawned.last)
+
+        try click(.end, on: try floatCard(c).header, in: c.window)
+
+        XCTAssertTrue(idle.terminated, "an idle float ends without asking")
+        XCTAssertNil(descendants(of: c.window.contentView!).first { $0 is ConfirmCard })
         c.handle(.toggleToolFloat(ToolFloat.scratch.id))
         let card = try floatCard(c)
         let surface = try XCTUnwrap(spawned.last)
+        XCTAssertFalse(surface === idle, "premise: reopening starts a fresh program")
         surface.isBusy = true
 
         try click(.end, on: card.header, in: c.window)

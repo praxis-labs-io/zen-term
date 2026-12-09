@@ -186,7 +186,9 @@ final class PaneCanvasControllerTests {
         }
         mount(failing)
         await waitUntil("the dead surface fires the failure hook") { failureCount == 1 }
+        await withCheckedContinuation { turn in DispatchQueue.main.async { turn.resume() } }
 
+        #expect(failureCount == 1, "the dead surface fired the failure hook once")
         #expect(surface.startCount == 1, "the pane started once")
         #expect(failing.paneCount == 1, "the dead pane stays put until retry/close answers")
         let actions = try #require(captured, "the failure hook must hand up retry/close actions")

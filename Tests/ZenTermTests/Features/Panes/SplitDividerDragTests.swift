@@ -9,11 +9,9 @@ import ZenTermTestSupport
 final class SplitDividerDragTests: WindowTestCase {
     private var window: NSWindow!
     private var controller: PaneCanvasController!
-    private var originalConfig: GeneralConfig!
 
     override func setUp() {
         super.setUp()
-        originalConfig = GeneralConfig.current
         controller = PaneCanvasController(makeSurface: { RecordingSurface() })
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
@@ -29,7 +27,6 @@ final class SplitDividerDragTests: WindowTestCase {
         controller.shutdown()
         controller = nil
         window = nil
-        GeneralConfig.setCurrentForTesting(originalConfig)
         super.tearDown()
     }
 

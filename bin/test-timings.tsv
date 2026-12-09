@@ -174,7 +174,7 @@ ZenTermTests.FlavorInstancesTests	0.00
 ZenTermTests.FloatAttentionTests	2.89
 ZenTermTests.FloatModeInteractionTests	1.10
 ZenTermTests.FloatPaneTests	5.27
-ZenTermTests.FocusModeActionTests	0.95
+ZenTermTests.FocusModeActionTests	0.19
 ZenTermTests.FocusedCWDTests	0.24
 ZenTermTests.FontSizePropagationTests	0.64
 ZenTermTests.FormErrorLabelTests	0.01
@@ -253,9 +253,9 @@ ZenTermTests.NewWorktreeOverlayTests	0.87
 ZenTermTests.OverlayReapplyThemeTests	0.18
 ZenTermTests.PaletteInteractionTests	2.02
 ZenTermTests.PaletteShellTests	0.12
-ZenTermTests.PaneCycleTests	0.56
+ZenTermTests.PaneCycleTests	0.09
 ZenTermTests.PaneDraftsTests	0.01
-ZenTermTests.PaneHeaderInteractionTests	2.17
+ZenTermTests.PaneHeaderInteractionTests	0.39
 ZenTermTests.PaneHeaderLinkStateTests	0.13
 ZenTermTests.PaneHeaderTests	0.08
 ZenTermTests.PaneIdentityTests	0.00
@@ -347,13 +347,13 @@ ZenTermTests.SidebarWorktreeRowTests	5.98
 ZenTermTests.SocketFlavorTests	0.00
 ZenTermTests.SocketListenerTests	0.23
 ZenTermTests.SpinnerTests	0.01
-ZenTermTests.SplitDividerDragTests	0.31
+ZenTermTests.SplitDividerDragTests	0.23
 ZenTermTests.SubprocessTests	0.64
 ZenTermTests.SupportLinksTests	0.00
 ZenTermTests.SurfaceAttentionTests	0.00
 ZenTermTests.SurfaceFailureToastTests	0.13
 ZenTermTests.SystemReportTests	0.00
-ZenTermTests.TabBarViewTests	0.37
+ZenTermTests.TabBarViewTests	0.17
 ZenTermTests.TabProcessChipTests	0.31
 ZenTermTests.TabReorderAndRenameTests	1.47
 ZenTermTests.TerminalConfigWriteTests	0.01
