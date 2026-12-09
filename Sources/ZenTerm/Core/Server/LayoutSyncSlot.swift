@@ -141,7 +141,7 @@ final class LayoutSyncSlot {
         case .unreadable?, nil: stored = nil
         }
         version = document.version
-        isCurrent = true
+        isCurrent = if case .unreadable? = decoded { false } else { true }
         if base == nil { base = stored ?? LayoutDocument(workspaces: []) }
         if let json = document.json, stored != nil, !isRetired { onStored(json, document.version) }
         return stored != before

@@ -107,8 +107,8 @@ final class LayoutSync {
     }
 
     func loadedTabs(of machine: String?) -> Set<UUID>? {
-        guard let slot = syncs[machine]?.slot, slot.isCurrent, let stored = slot.stored else { return nil }
-        return Set(stored.workspaces.flatMap { $0.tabs.map(\.key) })
+        guard let slot = syncs[machine]?.slot, slot.isCurrent else { return nil }
+        return Set(slot.stored?.workspaces.flatMap { $0.tabs.map(\.key) } ?? [])
     }
 
     func layoutChanged() {

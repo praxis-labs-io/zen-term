@@ -190,6 +190,19 @@ struct LayoutSyncTests {
         #expect(shows == 1, "a read that left the copy unchanged ran no pass for a terminal waiting on its tab")
     }
 
+    @Test func aMachineWithNoDocument_holdsNoTabsOnceRead_butAnUnreadableOneStaysUnknown() async throws {
+        server.documents["id-pro"] = (Data("not json".utf8), 1)
+        let sync = sync(LayoutSync.Launch()) { _ in LayoutDocument(workspaces: []) }
+
+        await sync.machinesChanged([
+            TerminalKit.Machine(id: "id-air", name: "air", state: .connected),
+            TerminalKit.Machine(id: "id-pro", name: "pro", state: .connected),
+        ])?.value
+
+        #expect(sync.loadedTabs(of: "id-air") == [], "a machine with no document kept a terminal waiting forever")
+        #expect(sync.loadedTabs(of: "id-pro") == nil, "a document this Mac cannot read said every tab is gone")
+    }
+
     @Test func anotherWritersChangeArrivingWhileNothingIsUnwrittenShows_evenWithASettleTimerPending() async throws {
         let kept = Self.workspace("/kept")
         let theirs = Self.workspace("/theirs")
