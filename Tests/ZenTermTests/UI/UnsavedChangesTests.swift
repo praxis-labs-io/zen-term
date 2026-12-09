@@ -71,22 +71,6 @@ struct UnsavedChangesTests {
         #expect(addingSink.cancelled == 0)
     }
 
-    @Test func workspaceForm_backdropDuringATabRename_asksAboutTheTypedName() throws {
-        let editing = Workspace(
-            title: "api", path: FileManager.default.temporaryDirectory, tabs: [Workspace.Tab(name: "one")], env: [:])
-        let (shell, sink) = makeWorkspaceForm(editing: editing)
-        let form = try #require(shell as? WorkspaceFormOverlay)
-        _ = form.handle(.renameTab)
-        let chip = try #require(form.tabStripForTesting.selectedChip)
-        #expect(chip.isRenaming, "premise: the rename is open")
-        chip.renameFieldForTesting.stringValue = "logs"
-
-        try clickBackdrop(of: form)
-
-        #expect(form.isShowingOverlaidCard)
-        #expect(sink.dismissed == 0)
-    }
-
     @Test func toolFloatForm_changingASegmentIsAChange() throws {
         let (form, sink) = makeToolFloatForm()
         try #require(descendants(of: form).compactMap { $0 as? SegmentedControl }.first).setSelection(1)

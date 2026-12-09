@@ -57,6 +57,20 @@ final class UnsavedChangesWindowTests: WindowTestCase {
         }
     }
 
+    func test_workspaceForm_backdropDuringATabRename_asksAboutTheTypedName() throws {
+        let editing = Workspace(
+            title: "api", path: FileManager.default.temporaryDirectory, tabs: [Workspace.Tab(name: "one")], env: [:])
+        let (form, sink) = makeWorkspaceForm(editing: editing)
+        _ = (form as? WorkspaceFormOverlay)?.handle(.renameTab)
+        let editor = try XCTUnwrap(form.window?.firstResponder as? NSTextView)
+        editor.insertText("logs", replacementRange: editor.selectedRange())
+
+        try clickBackdrop(of: form)
+
+        XCTAssertNotNil(confirmCard(in: form))
+        XCTAssertEqual(sink.dismissed, 0)
+    }
+
     func test_keepEditing_afterTheFocusedDrawerClosed_focusesTheForm() throws {
         let (shell, _) = makeWorkspaceForm()
         let form = try XCTUnwrap(shell as? WorkspaceFormOverlay)
