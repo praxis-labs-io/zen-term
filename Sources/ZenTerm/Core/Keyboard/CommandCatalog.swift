@@ -11,6 +11,11 @@ struct PaletteCommand {
             guard case .chord(let chord) = self else { return nil }
             return chord
         }
+
+        var machine: MachineAction? {
+            guard case .machine(let action) = self else { return nil }
+            return action
+        }
     }
 
     let title: String

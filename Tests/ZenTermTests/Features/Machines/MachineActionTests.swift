@@ -21,7 +21,6 @@ struct MachineActionTests {
     @Test func eachActionNamesItsMachine_andRunsItsSetupJob() {
         #expect(MachineAction.logIn(machine: "air").title == "Log In to air")
         #expect(MachineAction.update(machine: "air").title == "Update air")
-        #expect(MachineAction.logIn(machine: "air").label == "Log In")
         #expect(MachineAction.logIn(machine: "air").job == .logIn(machine: "air"))
         #expect(MachineAction.update(machine: "air").job == .update(machine: "air"))
     }

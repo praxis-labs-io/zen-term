@@ -34,6 +34,10 @@ final class MachineSetup {
         var change: (MachineChange, _ machine: String) async throws -> Void
     }
 
+    struct ServerGone: LocalizedError {
+        var errorDescription: String? { "ZenTerm Server isn't running on this Mac." }
+    }
+
     let job: Job
     private(set) var state = State.idle {
         didSet { if state != oldValue { onChange?(state) } }

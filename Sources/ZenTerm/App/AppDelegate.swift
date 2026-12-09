@@ -588,10 +588,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     job: job,
                     runner: MachineSetup.Runner(
                         add: { add, askpass in
-                            guard let server else { throw CancellationError() }
+                            guard let server else { throw MachineSetup.ServerGone() }
                             return try await server.add(add, askpass: askpass)
                         },
-                        change: { change, name in try await server?.change(change, machine: name) }),
+                        change: { change, name in
+                            guard let server else { throw MachineSetup.ServerGone() }
+                            try await server.change(change, machine: name)
+                        }),
                     logins: machineLogins)
             })
     }

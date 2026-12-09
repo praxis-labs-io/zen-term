@@ -343,7 +343,7 @@ herdr-app's Add a machine dialog lists the Hosts in `~/.ssh/config` beside a typ
 - **Log In** runs `machine login <name> --askpass` with `zen` as `SSH_ASKPASS`. Until Add Machine routes ssh's questions to a card, a login that asks one fails with its message in the machine form. **Reconnect** sits beside it and asks `MachineRedial` for a dial now. **Update** shows when the state is Needs Update, and as an offer when the machine's `build` differs from this Mac's bundled server's. It runs `machine update`, whose restart keeps the machine's terminals running.
 - **State comes from the server.** The machine list and its states arrive on the server's events if the server section adds a machine event; otherwise the app reads `machine.list` every few seconds while a window is open, as herdr-app does.
 - **In the sidebar,** each machine's group header carries its name, its emblem and, when it needs one, a Log In or Update action. Where the group sits and how its workspaces dim belongs to the layout section.
-- **The palette** gains Add Machine…, Log In to <machine> and Update <machine>, listed only while a server runs. Log In to and Update open that machine's form and start the change there.
+- **The palette** gains Add Machine…, Log In to <machine> and Update <machine>, listed only while a server runs. Log In to and Update open the same card, which starts the change as it opens and asks ssh's questions on its message line.
 
 What moves from the SSH host feature into `Features/Machines`, renamed for machines:
 

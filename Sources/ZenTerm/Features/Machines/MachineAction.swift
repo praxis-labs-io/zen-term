@@ -1,6 +1,6 @@
 import TerminalKit
 
-// What a machine needs a person to start, offered by the palette and the machine's sidebar header alike.
+// What a machine needs a person to start, offered by its state.
 enum MachineAction: Equatable {
     case logIn(machine: String)
     case update(machine: String)
@@ -26,13 +26,6 @@ enum MachineAction: Equatable {
     var machine: String {
         switch self {
         case .logIn(let machine), .update(let machine): machine
-        }
-    }
-
-    var label: String {
-        switch self {
-        case .logIn: "Log In"
-        case .update: "Update"
         }
     }
 

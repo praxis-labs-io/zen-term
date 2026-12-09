@@ -74,8 +74,12 @@ final class SuggestionField: NSView, ThemeReapplying {
         if window == nil { closeList() }
     }
 
+    // A list that arrives while the person is typing shows for what they have typed.
     func setSuggestions(_ items: [String], notes: [String: String] = [:]) {
         suggestions.setSuggestions(items, notes: notes)
+        guard !text.isEmpty, (window?.firstResponder as? NSText)?.delegate === box.field else { return }
+        suggestions.query(text)
+        showSuggestions(reload: true)
     }
 
     func setText(_ value: String) {

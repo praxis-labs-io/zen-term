@@ -79,13 +79,6 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
         MachineLogins.askpassProgram().map { LoginAskpass(program: $0, environment: [:]) }
     }
 
-    func start(_ action: MachineAction) {
-        switch action {
-        case .logIn: run(.logIn(askpass: Self.unansweredAskpass))
-        case .update: run(.update)
-        }
-    }
-
     static func offersUpdate(_ machine: TerminalKit.Machine, bundledBuild: String?) -> Bool {
         if machine.state == .needsUpdate { return true }
         guard let bundledBuild, let build = machine.build else { return false }

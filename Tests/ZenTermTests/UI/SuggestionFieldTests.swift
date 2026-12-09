@@ -65,6 +65,18 @@ final class SuggestionFieldTests: XCTestCase {
         XCTAssertFalse(field.isListOpen)
     }
 
+    func test_aListThatArrivesWhileTyping_showsForWhatWasTyped() {
+        field.setSuggestions([])
+        window.makeFirstResponder(field.field)
+        type("zen")
+        XCTAssertFalse(field.isListOpen)
+
+        field.setSuggestions(["feature/zen-454", "main"])
+
+        XCTAssertTrue(field.isListOpen)
+        XCTAssertEqual(field.suggestionsForTesting.matches, ["feature/zen-454"])
+    }
+
     func test_leavingTheWindowTakesTheListWithIt() {
         type("zen")
 

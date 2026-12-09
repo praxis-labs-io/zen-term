@@ -9,17 +9,17 @@ import ZenTermTestSupport
 
 @MainActor
 @Suite(.leakChecked)
-struct AddMachineOverlayTests {
+struct MachineSetupOverlayTests {
     private let cli = FakeMachineCLI()
     private let logins = MachineLogins(after: { _, _ in })
     private static let zen = URL(fileURLWithPath: "/Applications/ZenTerm.app/Contents/MacOS/zen")
 
     private func card(
-        taken: Set<String> = [], suggestions: [String] = [], onAdded: @escaping (AddedMachine) -> Void = { _ in },
-        onCancel: @escaping () -> Void = {}
-    ) -> AddMachineOverlay {
-        AddMachineOverlay(
-            suggestions: { suggestions }, taken: taken,
+        taken: Set<String> = [], suggestions: [String] = [], running action: MachineAction? = nil,
+        onAdded: @escaping (AddedMachine) -> Void = { _ in }, onCancel: @escaping () -> Void = {}
+    ) -> MachineSetupOverlay {
+        MachineSetupOverlay(
+            purpose: action.map { .run($0) } ?? .add(taken: taken) { suggestions },
             makeSetup: { [cli, logins] job in
                 MachineSetup(job: job, runner: cli.runner, logins: logins) {
                     MachineLogins.loginAskpass(for: $0, program: Self.zen, socketPath: "/tmp/c.sock")
@@ -45,7 +45,7 @@ struct AddMachineOverlayTests {
 
     @Test func anAdd_trustsTheHostKey_offersTheInstall_andRerunsWithNoSecondLogin() async throws {
         var added: AddedMachine?
-        let card = card { added = $0 }
+        let card = card(onAdded: { added = $0 })
         type("me@box", into: card.targetFieldForTesting.box)
         type("box", into: card.nameFieldForTesting)
         #expect(card.primaryButtonForTesting.isEnabled)
@@ -64,6 +64,8 @@ struct AddMachineOverlayTests {
         ) { answered = $0 }
         #expect(card.messageForTesting == "New ED25519 host key")
         #expect(card.primaryButtonForTesting.title == "Trust")
+        card.pressReturnForTesting()
+        #expect(answered == nil, "Return never says yes to ssh")
         card.primaryButtonForTesting.onTap()
         #expect(try answered?.get().text == "yes")
 
@@ -103,10 +105,13 @@ struct AddMachineOverlayTests {
         #expect(card.answerFieldForTesting.text.isEmpty)
 
         _ = logins.ask("me@box's password: ", sshPID: 9, token: token, hangup: ControlHangup()) { answered = $0 }
-        #expect(card.messageForTesting == AddMachineDisplay.retry)
+        #expect(card.messageForTesting == MachineSetupDisplay.retry)
         card.cancelButtonForTesting.onTap()
         #expect(throws: ControlError.self) { try answered?.get() }
         #expect(!cancelled, "Cancel backs out of the question, not the card")
+        #expect(!card.cancelButtonForTesting.isEnabled, "the run cannot be stopped mid-step")
+        card.cancel()
+        #expect(!cancelled, "Esc waits for the step to end too")
 
         cli.finish(.failure(MachineRefused(kind: "needs_login", message: "logging in to me@box failed")))
         await waitUntil("the failure") { card.messageForTesting?.hasPrefix("Couldn't add me@box") == true }
@@ -126,5 +131,29 @@ struct AddMachineOverlayTests {
         let card = card(suggestions: ["old-box", "air"])
         await waitUntil("the suggestions") { !card.targetFieldForTesting.suggestionsForTesting.suggestions.isEmpty }
         #expect(card.targetFieldForTesting.suggestionsForTesting.suggestions == ["old-box", "air"])
+    }
+
+    @Test func thePalettesLogIn_startsAsTheCardOpens_andAsksSSHsQuestionInIt() async throws {
+        var closed = false
+        let card = card(running: .logIn(machine: "air"), onCancel: { closed = true })
+        await waitUntil("login to run") { cli.isWaiting }
+        guard case .change(.logIn(let askpass?), "air") = cli.calls.last else {
+            Issue.record("\(cli.calls)")
+            return
+        }
+        #expect(card.messageForTesting == "Logging in to air…")
+        let token = try #require(askpass.environment[ControlEndpoint.askpassTokenKey])
+
+        var answered: Result<AskpassAnswer, ControlError>?
+        _ = logins.ask("Enter passphrase for key '/k/id': ", sshPID: 9, token: token, hangup: ControlHangup()) {
+            answered = $0
+        }
+        #expect(!card.answerFieldForTesting.isHidden)
+        card.cancel()
+        #expect(throws: ControlError.self) { try answered?.get() }
+        #expect(!closed, "Esc declines the question and keeps the card")
+
+        cli.finish(.success(AddedMachine(name: "air", target: "air")))
+        await waitUntil("the card to close") { closed }
     }
 }

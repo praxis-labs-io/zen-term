@@ -11,7 +11,7 @@ final class AddMachineWindowTests: WindowTestCase {
     }
 
     private func withAddMachineCard(
-        _ body: (_ content: NSView, _ card: AddMachineOverlay, _ cli: FakeMachineCLI) throws -> Void
+        _ body: (_ content: NSView, _ card: MachineSetupOverlay, _ cli: FakeMachineCLI) throws -> Void
     )
         throws
     {
@@ -38,7 +38,7 @@ final class AddMachineWindowTests: WindowTestCase {
         try sendKeys(typing: "Add Machine", to: c)
         try sendKeys([.returnKey], to: c)
 
-        let card = try XCTUnwrap(descendants(of: content).compactMap { $0 as? AddMachineOverlay }.first)
+        let card = try XCTUnwrap(descendants(of: content).compactMap { $0 as? MachineSetupOverlay }.first)
         try body(content, card, cli)
         card.cancelButtonForTesting.onTap()
     }

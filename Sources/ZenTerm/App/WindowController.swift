@@ -2395,7 +2395,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return failure
     }
 
-    private func openMachineForm(_ machine: TerminalKit.Machine, starting action: MachineAction? = nil) {
+    private func openMachineForm(_ machine: TerminalKit.Machine) {
         guard let actions = machineActions?() ?? nil else { return }
         let machines = listMachines?() ?? []
         let neighbour = machines.firstIndex { $0.id == machine.id }.flatMap { index in
@@ -2414,7 +2414,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             onCancel: { [weak self] in self?.reopenSettingsOnMachines(focusing: machine.id) },
             onDismiss: { [weak self] in self?.closeModal() })
         presentModal(overlay, kind: .machineForm)
-        action.map(overlay.start)
     }
 
     private func reopenSettingsOnMachines(focusing focus: String?) {
@@ -2519,15 +2518,13 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func runPaletteAction(_ action: PaletteCommand.Action) {
         switch action {
         case .chord(let chord): runCommand(chord)
-        case .addMachine:
+        case .addMachine, .machine:
             guard let actions = machineActions?() ?? nil else { return }
             closeModal()
-            let card = AddMachineOverlay(actions: actions, machines: listMachines?() ?? []) { [weak self] in
-                self?.closeModal()
-            }
+            let card = MachineSetupOverlay(
+                actions: actions, machines: listMachines?() ?? [], running: action.machine
+            ) { [weak self] in self?.closeModal() }
             presentModal(card, kind: .machineForm)
-        case .machine(let action):
-            listMachines?().first { $0.name == action.machine }.map { openMachineForm($0, starting: action) }
         }
     }
 

@@ -1008,12 +1008,13 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   `hc_missing` or `incompatible` waits for a yes, then reruns with `--install` on the same token;
   the first login's ssh master is still up, so nothing asks twice. `MachineAction` offers Log In
   while a machine needs a login and Update while its server is incompatible.
-- **Add Machine is a card the palette opens while a server runs.** `AddMachineOverlay` draws what
-  `AddMachineDisplay` reads from the `MachineSetup` state: the step's progress, ssh's question
-  with its answer, the install confirm, and after the add what the machine still needs. Its target
-  is a `SuggestionField` listing the old `ssh-host` aliases, then the ssh config's Hosts
-  (`MachineTargets`, read off-main). The palette's Log In to and Update open the machine's form and
-  start that change there.
+- **A machine setup runs in a card the palette opens while a server runs.** `MachineSetupOverlay`
+  draws what `MachineSetupDisplay` reads from the `MachineSetup` state: the step's progress, ssh's
+  question with its answer, the install confirm, and after an add what the machine still needs.
+  Add Machine shows its fields first; Log In to and Update start as the card opens. Return never
+  says yes to ssh, Esc declines a question, and a running step holds the card, since the CLI
+  cannot be stopped. The add's target is a `SuggestionField` listing the old `ssh-host` aliases,
+  then the ssh config's Hosts (`MachineTargets`, read off-main).
 - **An `ssh-host` line is edited only from its Connect screen.** `~/.ssh/config` is read by the
   probe and never written. A line holds a Host alias or a typed user@host, each with an optional
   name. A name is only a label, read through `GeneralConfig.displayName(of:)` with the alias as

@@ -2,14 +2,21 @@ import AppKit
 import ControlProtocol
 import TerminalKit
 
-final class AddMachineOverlay: ModalShell, ModalOverlay {
-    private let makeSetup: (MachineSetup.Job) -> MachineSetup
-    private let taken: Set<String>
-    private let onAdded: (AddedMachine) -> Void
-    private var setup: MachineSetup?
-    private var display = AddMachineDisplay.of(.idle, target: "")
+// The card a machine setup runs in: Add Machine with its fields, or a Log In or Update that starts as it opens.
+final class MachineSetupOverlay: ModalShell, ModalOverlay {
+    enum Purpose {
+        case add(taken: Set<String>, suggestions: () async -> [String])
+        case run(MachineAction)
+    }
 
-    private let header = ModalHeader(title: "Add Machine", chip: .host)
+    private let purpose: Purpose
+    private let makeSetup: (MachineSetup.Job) -> MachineSetup
+    private let onAdded: (AddedMachine) -> Void
+    private let onClose: () -> Void
+    private var setup: MachineSetup?
+    private var display = MachineSetupDisplay()
+
+    private let header: ModalHeader
     private let targetField = SuggestionField(
         placeholder: "user@host", leading: .process(.host), font: ChromeType.font(.body, face: .mono))
     private lazy var targetGroup = LabeledField(caption: SectionCaption("Target"), control: targetField)
@@ -27,30 +34,38 @@ final class AddMachineOverlay: ModalShell, ModalOverlay {
     private let primaryButton = ModalShell.submitButton(title: "Add")
 
     init(
-        suggestions: @escaping () async -> [String], taken: Set<String>,
-        makeSetup: @escaping (MachineSetup.Job) -> MachineSetup, onAdded: @escaping (AddedMachine) -> Void,
-        onCancel: @escaping () -> Void
+        purpose: Purpose, makeSetup: @escaping (MachineSetup.Job) -> MachineSetup,
+        onAdded: @escaping (AddedMachine) -> Void, onCancel: @escaping () -> Void
     ) {
+        self.purpose = purpose
         self.makeSetup = makeSetup
-        self.taken = taken
         self.onAdded = onAdded
+        onClose = onCancel
+        header = ModalHeader(title: MachineSetupDisplay.title(of: Self.job(for: purpose, target: "")), chip: .host)
         super.init(width: ChromeMetrics.Modal.compact, onCancel: onCancel, onDismiss: nil)
         embed(buildContent())
-        show(.idle)
-        Task { [weak self] in
-            let found = await suggestions()
-            self?.targetField.setSuggestions(found)
+        switch purpose {
+        case .add(_, let suggestions):
+            show(.idle)
+            Task { [weak self] in
+                let found = await suggestions()
+                self?.targetField.setSuggestions(found)
+            }
+        case .run:
+            start()
         }
     }
 
     convenience init(
-        actions: MachineFormOverlay.Actions, machines: [TerminalKit.Machine], onClose: @escaping () -> Void
+        actions: MachineFormOverlay.Actions, machines: [TerminalKit.Machine], running action: MachineAction? = nil,
+        onClose: @escaping () -> Void
     ) {
         let added = Set(machines.map(\.target))
         let remoteHosts = GeneralConfig.current.sshHosts.map(\.alias)
-        self.init(
-            suggestions: { await MachineTargets.load(remoteHosts: remoteHosts, added: added) }, taken: added,
-            makeSetup: actions.setup, onAdded: { _ in onClose() }, onCancel: onClose)
+        let purpose =
+            action.map(Purpose.run)
+            ?? .add(taken: added) { await MachineTargets.load(remoteHosts: remoteHosts, added: added) }
+        self.init(purpose: purpose, makeSetup: actions.setup, onAdded: { _ in onClose() }, onCancel: onClose)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -58,12 +73,23 @@ final class AddMachineOverlay: ModalShell, ModalOverlay {
     func owns(_ chord: Chord) -> Bool { chord == Self.submitChord }
 
     override var hasUnsavedChanges: Bool {
-        display.editsFields && !(enteredTarget.isEmpty && enteredName.isEmpty)
+        isAdding && display.editsFields && !(enteredTarget.isEmpty && enteredName.isEmpty)
+    }
+
+    // The CLI cannot be stopped mid-step, so the card stays until the step ends.
+    override var isBusy: Bool {
+        if case .running = setup?.state { return true }
+        return false
+    }
+
+    override func cancel() {
+        if case .asking = setup?.state { return decline() }
+        super.cancel()
     }
 
     func focusInitialResponder() {
         if let card = confirm.card { return card.focusInitialResponder() }
-        window?.makeFirstResponder(targetField.field)
+        window?.makeFirstResponder(isAdding ? targetField.field : cancelButton)
     }
 
     override func reapplyTheme() {
@@ -78,11 +104,27 @@ final class AddMachineOverlay: ModalShell, ModalOverlay {
         return taken.contains(target) ? "Already added." : nil
     }
 
+    private static func job(for purpose: Purpose, target: String, name: String = "") -> MachineSetup.Job {
+        switch purpose {
+        case .add: .add(target: target, name: name.isEmpty ? nil : name)
+        case .run(let action): action.job
+        }
+    }
+
+    private var isAdding: Bool {
+        if case .add = purpose { return true }
+        return false
+    }
+
+    private var job: MachineSetup.Job {
+        setup?.job ?? Self.job(for: purpose, target: enteredTarget, name: enteredName)
+    }
+
     private var enteredTarget: String { targetField.text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var enteredName: String { nameField.text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private var stops: [NSView] {
-        var stops: [NSView] = display.editsFields ? [targetField.field, nameField.field] : []
+        var stops: [NSView] = isAdding && display.editsFields ? [targetField.field, nameField.field] : []
         if display.asksSecret { stops.append(answerField.field) }
         if display.lingerCommand != nil { stops.append(copyButton) }
         if display.offersCancel { stops.append(cancelButton) }
@@ -93,23 +135,24 @@ final class AddMachineOverlay: ModalShell, ModalOverlay {
         targetField.onChange = { [weak self] in self?.edited(self?.targetGroup) }
         targetField.onEnter = { [weak self] in self?.focus(self?.nameField.field) }
         targetField.onArrowDown = { [weak self] in self?.focus(self?.nameField.field) }
-        targetField.onSubmit = { [weak self] in self?.primary() }
+        targetField.onSubmit = { [weak self] in self?.primary(byKey: true) }
         targetField.onTab = { [weak self] in self?.step(from: self?.targetField.field, by: 1) }
         targetField.onBacktab = { [weak self] in self?.step(from: self?.targetField.field, by: -1) }
         nameField.onChange = { [weak self] in self?.edited(self?.nameGroup) }
-        nameField.onEnter = { [weak self] in self?.primary() }
-        nameField.onSubmit = { [weak self] in self?.primary() }
+        nameField.onEnter = { [weak self] in self?.primary(byKey: true) }
+        nameField.onSubmit = { [weak self] in self?.primary(byKey: true) }
         nameField.onArrowUp = { [weak self] in self?.focus(self?.targetField.field) }
         nameField.onTab = { [weak self] in self?.step(from: self?.nameField.field, by: 1) }
         nameField.onBacktab = { [weak self] in self?.step(from: self?.nameField.field, by: -1) }
-        answerField.onEnter = { [weak self] in self?.primary() }
-        answerField.onSubmit = { [weak self] in self?.primary() }
+        answerField.onEnter = { [weak self] in self?.primary(byKey: true) }
+        answerField.onSubmit = { [weak self] in self?.primary(byKey: true) }
+        answerField.onEscape = { [weak self] in self?.decline() }
         answerField.onTab = { [weak self] in self?.step(from: self?.answerField.field, by: 1) }
         answerField.onBacktab = { [weak self] in self?.step(from: self?.answerField.field, by: -1) }
 
         copyButton.onTap = { [weak self] in self?.copyLingerCommand() }
         cancelButton.onTap = { [weak self] in self?.cancelOrDecline() }
-        primaryButton.onTap = { [weak self] in self?.primary() }
+        primaryButton.onTap = { [weak self] in self?.primary(byKey: false) }
         for button in [copyButton, cancelButton, primaryButton] {
             button.isKeyboardFocusable = true
             button.onTab = { [weak self, weak button] in self?.step(from: button, by: 1) }
@@ -128,6 +171,8 @@ final class AddMachineOverlay: ModalShell, ModalOverlay {
         lingerRow.alignment = .centerY
         lingerRow.spacing = ChromeMetrics.Spacing.s8
         for note in [lingerNote, folderNote] { note.show("", tone: .muted) }
+        targetGroup.isHidden = !isAdding
+        nameGroup.isHidden = !isAdding
         applyInk()
 
         let footer = ModalActionBar(trailing: [cancelButton, primaryButton])
@@ -170,28 +215,32 @@ final class AddMachineOverlay: ModalShell, ModalOverlay {
         show(.idle)
     }
 
-    private func primary() {
-        guard !isDismissing, !confirm.isShowing, display.primaryEnabled || display.primary == .add else { return }
+    private func primary(byKey: Bool) {
+        guard !isDismissing, !confirm.isShowing, !byKey || display.primary.takesReturn else { return }
         switch display.primary {
-        case .add: add()
+        case .start: start()
         case .trust, .proceed: setup?.trustHostKey()
         case .answer: submitAnswer()
         case .done: finish()
         }
     }
 
-    private func add() {
-        guard display.editsFields, setup?.isRunning != true else { return }
-        let target = enteredTarget
-        if let problem = Self.targetProblem(target, taken: taken) {
+    private func start() {
+        guard display.editsFields || setup == nil, setup?.isRunning != true else { return }
+        if isAdding, let problem = Self.targetProblem(enteredTarget, taken: taken) {
             targetGroup.setMessage(problem)
             return focus(targetField.field)
         }
         targetField.closeList()
-        let setup = makeSetup(.add(target: target, name: enteredName.isEmpty ? nil : enteredName))
+        let setup = makeSetup(job)
         setup.onChange = { [weak self] state in self?.show(state) }
         self.setup = setup
         setup.start()
+    }
+
+    private var taken: Set<String> {
+        guard case .add(let taken, _) = purpose else { return [] }
+        return taken
     }
 
     private func submitAnswer() {
@@ -200,9 +249,12 @@ final class AddMachineOverlay: ModalShell, ModalOverlay {
         setup?.answer(answer)
     }
 
+    private func decline() {
+        setup?.decline()
+    }
+
     private func cancelOrDecline() {
-        if case .asking = setup?.state { return setup?.decline() ?? () }
-        setup?.cancel()
+        if case .asking = setup?.state { return decline() }
         cancelDiscardingChanges()
     }
 
@@ -219,8 +271,11 @@ final class AddMachineOverlay: ModalShell, ModalOverlay {
 
     private func show(_ state: MachineSetup.State) {
         let wasEditing = display.editsFields
-        display = AddMachineDisplay.of(state, target: enteredTarget)
-        if display.closes, case .done(.added(let machine)) = state { return onAdded(machine) }
+        display = MachineSetupDisplay.of(state, job: job)
+        if display.closes, case .done(let outcome) = state {
+            guard case .added(let machine) = outcome else { return onClose() }
+            return onAdded(machine)
+        }
         switch display.line {
         case .none: messageLine.clear()
         case .progress(let text): messageLine.showProgress(text)
@@ -241,18 +296,20 @@ final class AddMachineOverlay: ModalShell, ModalOverlay {
             field.isSelectable = display.editsFields
         }
         cancelButton.isHidden = !display.offersCancel
+        cancelButton.isEnabled = display.cancelEnabled
         primaryButton.setTitle(display.primary.title)
         primaryButton.isEnabled = display.primaryEnabled
+        primaryButton.keyEquivalent = display.primary.takesReturn ? "\r" : ""
         if case .offeringInstall(let refused) = state { offerInstall(refused) }
         refocus(after: state, wasEditing: wasEditing)
     }
 
     private func refocus(after state: MachineSetup.State, wasEditing: Bool) {
         switch state {
-        case .asking: focus(display.asksSecret ? answerField.field : primaryButton)
+        case .asking: focus(display.asksSecret ? answerField.field : cancelButton)
         case .done: focus(primaryButton)
-        case .failed: focus(targetField.field)
-        case .idle where !wasEditing: focus(targetField.field)
+        case .failed: focus(isAdding ? targetField.field : primaryButton)
+        case .idle where !wasEditing: focus(isAdding ? targetField.field : primaryButton)
         default: break
         }
     }
@@ -266,11 +323,12 @@ final class AddMachineOverlay: ModalShell, ModalOverlay {
                 onConfirm: { [weak self] in self?.confirm.dismiss { self?.setup?.install() } }))
     }
 
-    var displayForTesting: AddMachineDisplay { display }
+    var displayForTesting: MachineSetupDisplay { display }
     var targetFieldForTesting: SuggestionField { targetField }
     var nameFieldForTesting: FieldBox { nameField }
     var answerFieldForTesting: FieldBox { answerField }
     var primaryButtonForTesting: AppButton { primaryButton }
     var cancelButtonForTesting: AppButton { cancelButton }
     var messageForTesting: String? { messageLine.message }
+    func pressReturnForTesting() { primary(byKey: true) }
 }
