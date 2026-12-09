@@ -320,9 +320,21 @@ final class ControlSSHHostTests: WindowTestCase {
         XCTAssertEqual(fake.launchResolves, resolves)
     }
 
-    func test_workspaceOpenWithFocus_showsConnect_andNeverConnects() throws {
+    func test_refusedHostAddressesLeaveTheViewAlone_andWorkspaceOpenWithFocusShowsConnect() throws {
         let c = makeWindow()
         let surfaces = spawned.count
+        let showing = c.activeWorkspaceIDForTesting
+        let tabs = c.tabOrderForTesting
+
+        for cmd in [ControlCommand.workspaceOpen, .workspaceSwitch, .workspaceClose, .tabNew] {
+            for args in [ControlArgs(workspace: address), ControlArgs(workspace: "ssh:nope", focus: true)] {
+                _ = try error(send(cmd, args))
+            }
+        }
+        XCTAssertNil(c.selectedHostForTesting, "a refused address never shows a Connect screen")
+        XCTAssertEqual(c.activeWorkspaceIDForTesting, showing)
+        XCTAssertEqual(c.tabOrderForTesting, tabs)
+        XCTAssertTrue(raised.isEmpty)
 
         let opened = try result(
             send(.workspaceOpen, ControlArgs(workspace: address, focus: true)), as: WorkspaceResult.self)
