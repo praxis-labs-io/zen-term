@@ -471,8 +471,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private var noNewWorktreeToasts = ToastThrottle<SidebarController.NewWorktreeRefusal>()
 
     private func toastNoNewWorktree(_ refusal: SidebarController.NewWorktreeRefusal) {
-        guard noNewWorktreeToasts.allows(refusal) else { return }
-        toasts.show(Self.newWorktreeRefusedToast(refusal))
+        guard let toast = Self.newWorktreeRefusedToast(refusal, throttle: &noNewWorktreeToasts) else { return }
+        toasts.show(toast)
     }
 
     private var activeWorkspace: WorkspaceController? { selection.workspace }
@@ -5008,17 +5008,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func presentSurfaceFailureToast(retry: @escaping () -> Void, close: @escaping () -> Void) {
-        weak var toast: ToastView?
-        let actions = Self.surfaceFailureActions(
-            close: { [weak self] in
-                toast.map { self?.toasts.dismiss($0) }
-                close()
-            },
-            retry: { [weak self] in
-                toast.map { self?.toasts.dismiss($0) }
-                retry()
-            })
-        toast = toasts.showSticky(Self.surfaceFailureToast, actions: actions)
+        Self.showSurfaceFailureToast(in: toasts, retry: retry, close: close)
     }
 
     func checkForRemovedWorktreesForTesting() { checkForRemovedWorktrees() }
