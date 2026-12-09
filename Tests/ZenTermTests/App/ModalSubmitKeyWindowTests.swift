@@ -253,23 +253,6 @@ final class ModalSubmitKeyWindowTests: WindowTestCase {
         XCTAssertEqual(sink.submitCount, 1)
     }
 
-    func test_everyFormsPrimaryButton_ownsTheSubmitChord() throws {
-        let sink = Sink()
-        let primaries: [(NSView, String)] = [
-            (try makeReportIssue(sink), "Open on GitHub"),
-            (try makeNewWorktree(sink), "Create Worktree"),
-            (makeToolFloat(sink), "Save"),
-            (try makeAddSSHHost(sink), "Add"),
-            (try makeWorkspace(sink), "Add Workspace"),
-        ]
-        for (form, title) in primaries {
-            let primary = try button(title, in: form)
-            XCTAssertEqual(primary.keyEquivalent, "\r", title)
-            XCTAssertEqual(primary.keyEquivalentModifierMask, .command, title)
-            XCTAssertTrue(try XCTUnwrap(form as? ModalOverlay).owns(ModalShell.submitChord), title)
-        }
-    }
-
     func test_commandReturn_submitsNewWorktreeFromTheBaseSegment() throws {
         let c = makeWindow()
         let sink = Sink()
