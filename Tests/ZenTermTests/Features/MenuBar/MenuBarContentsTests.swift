@@ -62,6 +62,34 @@ struct MenuBarContentsTests {
         #expect(!contents.isRunning, "Quit leaves nothing running on this Mac")
     }
 
+    @Test func anOfflineMachinesAgent_theServerNoLongerLists_staysListed_markedWithTheMachinesState() {
+        var craftworkOnAir = workspace(craftwork, named: "Craftwork")
+        craftworkOnAir.tabs = [
+            LayoutDocument.Tab(
+                key: UUID(), name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: "/home", terminal: "air/t4")),
+                drawers: LayoutDocument.Drawers(), floats: [], recipe: nil)
+        ]
+        let contents = MenuBarContents(
+            layout: [craftworkOnAir], live: [],
+            reports: [report("air/t4", .blocked(.question), at: 1), report("box/t2", .working, at: 2)],
+            machines: [
+                TerminalKit.Machine(id: "1", name: "air", state: .unreachable),
+                TerminalKit.Machine(id: "2", name: "box", state: .needsLogin),
+            ])
+
+        #expect(contents.agents.map(\.address) == ["air/t4", "box/t2"])
+        #expect(contents.agents.map(\.detail) == ["Craftwork · Not Connected", "box · Needs Login"])
+        #expect(!contents.isRunning)
+    }
+
+    @Test func aConnectedMachinesAgent_theServerNoLongerLists_hasEnded() {
+        let contents = MenuBarContents(
+            layout: [], live: [], reports: [report("air/t4", .working)],
+            machines: [TerminalKit.Machine(id: "1", name: "air", state: .connected)])
+
+        #expect(contents.agents.isEmpty)
+    }
+
     @Test func anAgentIsNamedByItsReportedApp() {
         let contents = MenuBarContents(
             layout: [workspace(zenTerm, named: "Zen Term")],

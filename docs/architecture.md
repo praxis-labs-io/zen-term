@@ -1394,8 +1394,10 @@ terminals, never the protocol.
   on every machine, by their `zen.workspace`, `zen.tab` and `zen.pane` labels, with the open windows' workspaces,
   or the workspaces the last window held as it closed, which name them, and reads each agent's
   state from `ServerAgents`. Its workspace rows and Quit's subtitle count only this Mac's
-  terminals, which are the ones Quit and End Programs ends. Only an agent that reports OSC 7501
-  has a state there. A turn that
+  terminals, which are the ones Quit and End Programs ends. `terminal.list` leaves out an offline
+  machine's terminals, so its agents take their workspace from the layout's terminal addresses,
+  or the machine's name, and their detail names the machine's state. Only an agent that reports
+  OSC 7501 has a state there. A turn that
   ended after the last window closed went unseen, so an idle agent whose turn counter rose since
   then reads Done; one that ended with a window open showed there, so it does not. `MenuBarMenu`
   reads again when it opens and on each status change, and rebuilds while closed; while open it updates each agent row in place and

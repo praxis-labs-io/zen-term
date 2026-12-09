@@ -68,7 +68,12 @@ struct MenuBarContents: Equatable {
         self.isRunning = isRunning
     }
 
-    init(layout: [LayoutDocument.Workspace], live: [LiveTerminal], reports: [Report]) {
+    // The server lists no terminal of an offline machine, so its agents are placed by the layout and marked offline.
+    init(
+        layout: [LayoutDocument.Workspace], live: [LiveTerminal], reports: [Report],
+        machines: [TerminalKit.Machine] = []
+    ) {
+        let offline = Dictionary(machines.filter(\.state.isOffline).map { ($0.name, $0.state) }) { first, _ in first }
         let here = live.filter(\.isOnThisMachine)
         let byWorkspace = Dictionary(grouping: here) { $0.labels[ServerLabel.workspace] ?? "" }
         let titles = Dictionary(layout.map { ($0.key.uuidString, Self.title(of: $0)) }) { first, _ in first }
@@ -79,17 +84,33 @@ struct MenuBarContents: Equatable {
                 title: Self.title(of: workspace), tabs: Set(terminals.compactMap { $0.labels[ServerLabel.tab] }).count,
                 pane: terminals.lazy.compactMap { Self.pane($0) }.first)
         }
+        let laidOut = Dictionary(
+            layout.flatMap { workspace in
+                workspace.tabs.flatMap(\.terminals).compactMap { $0.terminal.map { ($0, Self.title(of: workspace)) } }
+            }
+        ) { first, _ in first }
         agents = reports.compactMap { report -> (Agent, Date)? in
-            guard let terminal = liveByAddress[report.address] else { return nil }
+            let machine = TerminalServer.machine(of: report.address)
+            let offState = machine.flatMap { offline[$0] }
+            let place: String
+            if let terminal = liveByAddress[report.address] {
+                place =
+                    terminal.labels[ServerLabel.workspace].flatMap { titles[$0] }
+                    ?? PathDisplay.folderName(URL(fileURLWithPath: terminal.cwd)) ?? terminal.cwd
+            } else if let machine, offState != nil {
+                place = laidOut[report.address] ?? machine
+            } else {
+                return nil
+            }
             let group = report.group
-            let place =
-                terminal.labels[ServerLabel.workspace].flatMap { titles[$0] }
-                ?? PathDisplay.folderName(URL(fileURLWithPath: terminal.cwd)) ?? terminal.cwd
+            let detail =
+                offState.map { "\(place) · \($0.word)" }
+                ?? (group == .waiting ? "\(place) · \(AgentAsk.message(report.status))" : place)
             let agent = Agent(
                 address: report.address,
                 name: report.status.app.map { AgentRules.key(for: $0) ?? $0 }
                     ?? AgentRoster.unnamed,
-                group: group, detail: group == .waiting ? "\(place) · \(AgentAsk.message(report.status))" : place)
+                group: group, detail: detail)
             return (agent, report.since)
         }
         .sorted { lhs, rhs in

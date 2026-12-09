@@ -717,10 +717,14 @@ public final class TerminalServer {
         case cameBack
     }
 
+    /// The added machine a terminal `address` names, as `air` in `air/t7`. Nil for a terminal on this machine.
+    public nonisolated static func machine(of address: String) -> String? {
+        address.firstIndex(of: "/").map { String(address[..<$0]) }
+    }
+
     // Connecting changes nothing: a pane stays offline until its machine connects.
     static func paneMachineState(for address: String, in machines: [Machine]) -> PaneMachineState? {
-        guard let slash = address.firstIndex(of: "/") else { return nil }
-        let name = String(address[..<slash])
+        guard let name = machine(of: address) else { return nil }
         switch machines.first(where: { $0.name == name })?.state {
         case let state? where state.isOffline: return .wentOffline(name)
         case .connected: return .cameBack
