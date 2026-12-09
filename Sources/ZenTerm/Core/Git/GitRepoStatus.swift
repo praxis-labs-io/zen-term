@@ -249,6 +249,7 @@ enum GitRepoStatus {
                 let worktrees = Result {
                     try WorktreeStore.list(in: key.folder, on: machine, pruning: false, gate: token.gate)
                 }
+                if case .failure(let error) = worktrees, error is Subprocess.Cancelled { return }
                 DispatchQueue.main.async {
                     let listing: WorktreeListing
                     switch worktrees {

@@ -15,7 +15,7 @@ nonisolated enum Subprocess {
 
     private static let killGrace: TimeInterval = 1
 
-    // A launch holds the lock across the spawn, so once `close()` returns no run through the gate starts a process.
+    // `close()` runs on the main thread, so it never waits on a spawn: a launch it overtakes stops its own child.
     final class LaunchGate: Sendable {
         private let isOpen = OSAllocatedUnfairLock(initialState: true)
 
@@ -23,12 +23,12 @@ nonisolated enum Subprocess {
 
         func close() { isOpen.withLock { $0 = false } }
 
-        func launch(_ start: () throws -> Void) throws -> Bool {
-            try isOpen.withLockUnchecked { isOpen in
-                guard isOpen else { return false }
-                try start()
-                return true
-            }
+        func launch(_ start: () throws -> Void, stop: () -> Void) throws -> Bool {
+            guard !isClosed else { return false }
+            try start()
+            guard isClosed else { return true }
+            stop()
+            return false
         }
     }
 
@@ -52,7 +52,8 @@ nonisolated enum Subprocess {
 
         do {
             if let gate {
-                guard try gate.launch({ try process.run() }) else { return .failure(Cancelled()) }
+                let started = try gate.launch({ try process.run() }, stop: { stop(process, exited: exited) })
+                guard started else { return .failure(Cancelled()) }
             } else {
                 try process.run()
             }

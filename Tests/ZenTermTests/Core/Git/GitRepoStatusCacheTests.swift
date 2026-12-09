@@ -252,6 +252,23 @@ final class GitRepoStatusCacheTests: XCTestCase {
         XCTAssertEqual(gitRuns.map(\.argv), [], "a cancelled listing started git")
     }
 
+    func test_refreshWorktrees_cachesNoListing_whenItsTokenIsCancelledBetweenItsGitRuns() throws {
+        let repo = try makeDir("closing", git: true)
+        let probe = runner.hold(FakeRunner.factsArgv)
+        addTeardownBlock { probe.release() }
+
+        let token = GitRepoStatus.refreshWorktrees([repo], on: .thisMac) { _, _ in }
+        waitUntil(probe.isWaiting, "the listing's repo check to start")
+        token.cancel()
+        probe.release()
+        waitUntil(token.isSettledForTesting, "the cancelled listing to finish")
+        let drained = expectation(description: "the main queue to run what the listing queued")
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 2)
+
+        XCTAssertNil(GitRepoStatus.worktrees(repo, on: .thisMac), "a cancelled listing cached an empty one")
+    }
+
     func test_refresh_walksAgain_afterAProbeCancelledBeforeItStarted() throws {
         let walks = OSAllocatedUnfairLock(initialState: 0)
         GitRepoStatus.gitEntryWalkOverrideForTesting.withLock {
