@@ -464,7 +464,7 @@ final class SidebarView: NSView, ThemeReapplying {
 
     @discardableResult
     func focusRow(_ id: SidebarRowID) -> Bool {
-        guard let row = rows[id] else { return false }
+        guard isUnfolded(id), let row = rows[id] else { return false }
         row.takeKeyboardFocus()
         scroll.reveal(row)
         return true

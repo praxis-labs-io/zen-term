@@ -273,6 +273,10 @@ final class SidebarInteractionTests: WindowTestCase {
 
         controller.sidebarForTesting.focusActiveRow()
         XCTAssertFalse(controller.window.firstResponder is NavRow, "entry landed in a folded section")
+
+        let active = try XCTUnwrap(controller.activeWorkspaceIDForTesting)
+        XCTAssertFalse(controller.sidebarForTesting.view.focusStop(.row(.workspace(active))))
+        XCTAssertFalse(controller.window.firstResponder is NavRow, "a saved focus target landed in a folded section")
     }
 
     func test_clickingARow_neverGivesItTheKeyboard() throws {
