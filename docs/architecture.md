@@ -621,8 +621,8 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   except beside Log In, which says it.
   Its section folds without changing the remembered fold, and an unfold by hand there lasts until
   the machine's state changes. The window's split, new tab, rename, move and close on its workspaces
-  are refused by `OfflineMachineGate` with a toast that names the refused action and the machine
-  (`OfflineMachineGate.Action`). A close confirm or a rename
+  are refused by `OfflineMachineGate` with a toast whose title names the refused action
+  (`OfflineMachineGate.Action`) and whose message names the machine. A close confirm or a rename
   checks again when it is accepted. A drawer is refused only when opening it would start a terminal. The `zen` control verbs are not gated.
 - **Collapsed, the workspace name that leads the tab bar switches workspaces.**
   `CollapsedSidebarLead` is a `PopoverPicker` whose frame is the name's box, so the toggle and

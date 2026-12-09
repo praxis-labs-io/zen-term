@@ -2,7 +2,7 @@ import TerminalKit
 
 // Refuses a change to an offline machine's workspace, which needs that machine's server or document.
 final class OfflineMachineGate {
-    // What the toast says was refused. The person just did it, so the verb alone names it.
+    // The toast's title. The person just did it, so the verb alone names it, and the title column fits no machine name.
     enum Action: String, CaseIterable {
         case split = "Split"
         case openTab = "Open a Tab"
@@ -13,10 +13,7 @@ final class OfflineMachineGate {
         case closeFloat = "Close Float"
         case closeAgent = "Close Agent"
 
-        static func closing(_ pane: PaneHandle?, agent: Bool) -> Action {
-            if pane?.location == .float { return .closeFloat }
-            return agent ? .closeAgent : .close
-        }
+        static func closing(_ pane: PaneHandle?) -> Action { pane?.location == .float ? .closeFloat : .close }
     }
 
     private struct Refusal: Equatable {
@@ -53,7 +50,7 @@ final class OfflineMachineGate {
 
     static func toast(_ machine: String, refusing action: Action) -> ToastContent {
         ToastContent(
-            variant: .info, title: "Can't \(action.rawValue): \(machine) Is Not Connected",
-            message: "Its workspaces can't change\nuntil \(machine) reconnects.")
+            variant: .info, title: "Can't \(action.rawValue)",
+            message: "\(machine) is not connected, so\nits workspaces can't change.")
     }
 }

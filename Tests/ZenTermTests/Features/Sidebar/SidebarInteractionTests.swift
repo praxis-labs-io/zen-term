@@ -254,7 +254,7 @@ final class SidebarInteractionTests: WindowTestCase {
         }
     }
 
-    func test_foldingTheFocusedRowsSection_handsFocusBack_andEntryNeverLandsInAFoldedSection() throws {
+    func test_foldingAwayTheFocusedRow_handsFocusBack_andEntryLandsOnlyOnTheActiveRow() throws {
         let suite = "zenterm-sidebar-folds-\(UUID().uuidString)"
         let originalFolds = SidebarFolds.shared
         SidebarFolds.shared = SidebarFolds(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
@@ -263,20 +263,22 @@ final class SidebarInteractionTests: WindowTestCase {
             UserDefaults().removePersistentDomain(forName: suite)
         }
         let controller = makeController()
+        let first = try XCTUnwrap(controller.activeWorkspaceIDForTesting)
+        let api = controller.addWorkspaceForTesting(name: "api", folder: root)
         controller.listMachines = { [Machine(id: "id-air", name: "air", state: .connected)] }
         controller.machinesChanged()
-        controller.sidebarForTesting.focusActiveRow()
-        XCTAssertTrue(controller.sidebarForTesting.view.hasFocus)
+        controller.activateWorkspaceForTesting(first)
+        let view = controller.sidebarForTesting.view
+        XCTAssertTrue(view.focusStop(.row(.workspace(api))))
 
         SidebarFolds.shared.setFolded(true, SidebarFolds.thisMac)
         XCTAssertFalse(controller.window.firstResponder is NavRow, "focus stayed on a folded row")
 
-        controller.sidebarForTesting.focusActiveRow()
-        XCTAssertFalse(controller.window.firstResponder is NavRow, "entry landed in a folded section")
+        XCTAssertFalse(view.focusStop(.row(.workspace(api))))
+        XCTAssertFalse(controller.window.firstResponder is NavRow, "a saved focus target landed on a folded row")
 
-        let active = try XCTUnwrap(controller.activeWorkspaceIDForTesting)
-        XCTAssertFalse(controller.sidebarForTesting.view.focusStop(.row(.workspace(active))))
-        XCTAssertFalse(controller.window.firstResponder is NavRow, "a saved focus target landed in a folded section")
+        controller.sidebarForTesting.focusActiveRow()
+        XCTAssertEqual(view.focusedRow, .workspace(first), "the fold keeps the active row")
     }
 
     func test_aShortcutIntoAFoldedSection_movesTheCurrentFillWithoutASlide() throws {

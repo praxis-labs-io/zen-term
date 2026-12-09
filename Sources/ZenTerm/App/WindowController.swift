@@ -201,7 +201,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func requestCloseFloat() {
-        if let pane = floats.shownPaneSurface { return requestClose(agent: pane) }
+        if let pane = floats.shownPaneSurface { return requestClose(agent: pane, refusing: .closeFloat) }
         guard floats.activeFloatIsBusy else { return floats.endActive() }
         presentConfirm(CloseWarning.prompt(closing: .float, naming: [])) { [weak self] in self?.floats.endActive() }
     }
@@ -3214,18 +3214,19 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             presentConfirm(CloseWarning.prompt(closing: .drawer, naming: []), onConfirm: close)
             return
         }
-        confirmClosing(focusedPane(of: tab), in: tab, lastPane: active.isSinglePane, agent: false) { [weak self] in
+        let pane = focusedPane(of: tab)
+        confirmClosing(pane, in: tab, lastPane: active.isSinglePane, refusing: .closing(pane)) { [weak self] in
             guard let self, let active = self.activeController else { return }
             if active.closeFocused() == false { self.activeWorkspace.activeID.map { self.closeTab($0) } }
         }
     }
 
-    private func requestClose(agent surface: SurfaceID) {
+    private func requestClose(agent surface: SurfaceID, refusing action: OfflineMachineGate.Action = .closeAgent) {
         guard let found = pane(where: { $0.surfaceID == surface }), found.pane.drawer == nil,
             let c = controller(found.tab)
         else { return }
         let lastPane = c.isSinglePane && found.pane.location == .tree
-        confirmClosing(found.pane, in: found.tab, lastPane: lastPane, agent: true) { [weak self] in
+        confirmClosing(found.pane, in: found.tab, lastPane: lastPane, refusing: action) { [weak self] in
             guard let self, let live = self.pane(where: { $0.surfaceID == surface }), live.tab == found.tab
             else { return }
             self.removePane(live.pane.token, in: live.tab)
@@ -3233,11 +3234,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func confirmClosing(
-        _ pane: PaneHandle?, in tab: TabID, lastPane: Bool, agent: Bool, close unchecked: @escaping () -> Void
+        _ pane: PaneHandle?, in tab: TabID, lastPane: Bool, refusing action: OfflineMachineGate.Action,
+        close unchecked: @escaping () -> Void
     ) {
-        guard let workspace = workspace(of: tab), !offline.refuses(workspace, .closing(pane, agent: agent))
-        else { return }
-        let close = offline.rechecking(workspace, .closing(pane, agent: agent), unchecked)
+        guard let workspace = workspace(of: tab), !offline.refuses(workspace, action) else { return }
+        let close = offline.rechecking(workspace, action, unchecked)
         let children =
             lastPane
             ? childStakes(closing: [tab])

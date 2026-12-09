@@ -28,7 +28,8 @@ final class OfflineMachineGateTests {
                 machines: { [unowned self] in machines }, show: { [unowned self] in shown.append($0) })
 
             #expect(gate.refuses(Self.workspace(on: "air"), .split))
-            #expect(shown.map(\.title) == ["Can't Split: air Is Not Connected"])
+            #expect(shown.map(\.title) == ["Can't Split"])
+            #expect(shown.first?.message?.hasPrefix("air is not connected") == true)
         }
     }
 
@@ -62,29 +63,29 @@ final class OfflineMachineGateTests {
 
         #expect(
             shown.map(\.title) == [
-                "Can't Split: air Is Not Connected",
-                "Can't Open a Tab: air Is Not Connected",
-                "Can't Rename: air Is Not Connected",
-                "Can't Move: air Is Not Connected",
-                "Can't Close: air Is Not Connected",
-                "Can't Open a Drawer: air Is Not Connected",
-                "Can't Close Float: air Is Not Connected",
-                "Can't Close Agent: air Is Not Connected",
+                "Can't Split", "Can't Open a Tab", "Can't Rename", "Can't Move", "Can't Close", "Can't Open a Drawer",
+                "Can't Close Float", "Can't Close Agent",
             ])
     }
 
-    @Test func closingAFloatsPane_isCloseFloat_andAnAgentsPaneElsewhere_isCloseAgent() {
+    @Test func everyRefusedActionsTitle_fitsTheToastsTitleColumn() {
+        for action in OfflineMachineGate.Action.allCases {
+            let title = OfflineMachineGate.toast("omakase-work", refusing: action).title
+            let width = (title as NSString).size(withAttributes: [.font: ToastView.titleFont]).width
+            #expect(width <= ToastView.titleMaxWidth, "truncates: \(title)")
+        }
+    }
+
+    @Test func closingAFloatsPane_isCloseFloat_andAnyOtherPane_isClose() {
         let surface = RecordingSurface()
         let pane = { (location: PaneHandle.Location) in
             PaneHandle(token: 1, surfaceID: SurfaceID(raw: 1), surface: surface, location: location, cwd: nil)
         }
 
-        #expect(OfflineMachineGate.Action.closing(pane(.float), agent: true) == .closeFloat)
-        #expect(OfflineMachineGate.Action.closing(pane(.float), agent: false) == .closeFloat)
-        #expect(OfflineMachineGate.Action.closing(pane(.tree), agent: true) == .closeAgent)
-        #expect(OfflineMachineGate.Action.closing(pane(.tree), agent: false) == .close)
-        #expect(OfflineMachineGate.Action.closing(pane(.drawer(.bottom)), agent: false) == .close)
-        #expect(OfflineMachineGate.Action.closing(nil, agent: false) == .close)
+        #expect(OfflineMachineGate.Action.closing(pane(.float)) == .closeFloat)
+        #expect(OfflineMachineGate.Action.closing(pane(.tree)) == .close)
+        #expect(OfflineMachineGate.Action.closing(pane(.drawer(.bottom))) == .close)
+        #expect(OfflineMachineGate.Action.closing(nil) == .close)
     }
 
     @Test func aConfirmedClose_changesNothing_whenTheMachineWentOfflineWhileTheConfirmWasOpen() {
@@ -96,7 +97,7 @@ final class OfflineMachineGateTests {
         machines = [TerminalKit.Machine(id: "id-air", name: "air", state: .unreachable)]
         close()
         #expect(closed == 0)
-        #expect(shown.map(\.title) == ["Can't Close: air Is Not Connected"])
+        #expect(shown.map(\.title) == ["Can't Close"])
 
         machines = [TerminalKit.Machine(id: "id-air", name: "air", state: .connected)]
         close()
