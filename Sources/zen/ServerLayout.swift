@@ -95,7 +95,9 @@ struct ServerLayout {
             return place
         }
         if ControlAddress.tab(address) != nil {
-            throw .noInstance("\(address) names a tab in ZenTerm's window, and ZenTerm isn't running. Run it again.")
+            throw .noInstance(
+                "\(address) names a tab in ZenTerm's window, and ZenTerm isn't running. Start it, or run zen in a pane of that tab."
+            )
         }
         guard let key = UUID(uuidString: address) else {
             throw Self.failure(.badRequest, "\(address) is not a tab address like w1.t3.")
