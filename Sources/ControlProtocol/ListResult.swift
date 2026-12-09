@@ -16,23 +16,26 @@ public struct ListResult: ControlPayload, Equatable {
         }
     }
 
-    /// `folder` is absent and `host` is set for an SSH host's workspace.
+    /// `folder` is absent and `host` is set for an SSH host's workspace. `machine` names the added machine a workspace
+    /// runs on, and its `folder` is a path there; it is absent on this Mac.
     public struct Workspace: Codable, Equatable, Sendable {
         public let title: String
         public let folder: String?
         public let host: Host?
+        public let machine: String?
         public let configured: Bool
         public let worktree: Worktree?
         public let active: Bool
         public let tabs: [Tab]
 
         public init(
-            title: String, folder: String?, host: Host? = nil, configured: Bool, worktree: Worktree?, active: Bool,
-            tabs: [Tab]
+            title: String, folder: String?, host: Host? = nil, machine: String? = nil, configured: Bool,
+            worktree: Worktree?, active: Bool, tabs: [Tab]
         ) {
             self.title = title
             self.folder = folder
             self.host = host
+            self.machine = machine
             self.configured = configured
             self.worktree = worktree
             self.active = active

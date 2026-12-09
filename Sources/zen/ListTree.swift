@@ -19,7 +19,8 @@ enum ListTree {
         let head = line(
             1,
             [
-                workspace.title, workspace.folder, host, workspace.active ? "active" : nil,
+                workspace.title, workspace.folder, workspace.machine.map { "on \($0)" }, host,
+                workspace.active ? "active" : nil,
                 workspace.configured ? "configured" : nil, origin,
             ])
         return [head] + workspace.tabs.flatMap { lines(tab: $0, caller: caller) }

@@ -141,6 +141,7 @@ final class SidebarMachineSection: NSView {
     }
 
     var chevronForTesting: IconButton { chevron }
+    var addButtonForTesting: IconButton? { addButton }
     var captionForTesting: String { caption.text }
     var noticeForTesting: String? { noticeRow.superview == nil ? nil : notice.stringValue }
     var clipHeightForTesting: CGFloat { clip.frame.height }

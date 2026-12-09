@@ -20,7 +20,8 @@ enum ShellLaunch {
         return TerminalSurfaceConfig(
             command: named ? argv[0] : nil, args: named ? Array(argv.dropFirst()) : [],
             workingDirectory: cwd ?? machine.home, environment: env, fontSize: SessionFontSize.points,
-            theme: Theme.current.terminal, behavior: GeneralConfig.current.terminalBehavior, restartShell: argv)
+            theme: Theme.current.terminal, behavior: GeneralConfig.current.terminalBehavior, restartShell: argv,
+            machine: machine.name)
     }
 
     // A server terminal needs an argv, so a config left to libghostty's login shell names the user's shell.
@@ -59,7 +60,8 @@ enum ShellLaunch {
             theme: Theme.current.terminal,
             behavior: GeneralConfig.current.terminalBehavior,
             restartsWhenLost: !exitClosesPane,
-            restartShell: exitClosesPane ? nil : argv
+            restartShell: exitClosesPane ? nil : argv,
+            machine: machine.name
         )
     }
 

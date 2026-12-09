@@ -3,13 +3,14 @@ import Foundation
 
 // Best-effort: unknown keys are ignored, bad entries logged and skipped, and nothing throws.
 nonisolated enum WorkspacesParser {
-    static func parse(_ text: String) -> [Workspace] {
+    // Another machine's file spells `~` for that machine's home, never this Mac's.
+    static func parse(_ text: String, home: URL? = nil) -> [Workspace] {
         var workspaces: [Workspace] = []
         var current: Section?
 
         func flush() {
             defer { current = nil }
-            guard let workspace = current?.build() else { return }
+            guard let workspace = current?.build(home: home) else { return }
             workspaces.removeAll { $0.title == workspace.title }
             workspaces.append(workspace)
         }
@@ -132,7 +133,7 @@ nonisolated enum WorkspacesParser {
             focus = Workspace.LaunchFocus(tab: tabs.count - 1, region: region ?? .main)
         }
 
-        func build() -> Workspace? {
+        func build(home: URL?) -> Workspace? {
             guard let path, !path.isEmpty else {
                 Log.warning(
                     "Workspaces: `\(title)` has no `path` — section dropped", category: .workspace)
@@ -142,8 +143,15 @@ nonisolated enum WorkspacesParser {
             for entry in env { envMap[entry.key] = entry.value }
             return Workspace(
                 title: title,
-                path: URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: true),
+                path: Self.folder(path, home: home),
                 tabs: tabs, focus: focus ?? .start, env: envMap, carry: carry)
+        }
+
+        private static func folder(_ path: String, home: URL?) -> URL {
+            guard let home, path == "~" || path.hasPrefix("~/") else {
+                return URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: true)
+            }
+            return URL(fileURLWithPath: home.path + path.dropFirst(), isDirectory: true)
         }
     }
 

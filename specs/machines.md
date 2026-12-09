@@ -241,6 +241,8 @@ The live path closes things through the same code a local close uses, so the vie
 
 - **Choosing the machine:** the + on a machine header, or a "New Workspace on air" row in the workspace picker for each connected machine. This follows herdr's `space.new {machine}`.
 - **Choosing the folder:** it starts in that machine's home folder, as in herdr. The picker has no remote folder browser in this stage.
+- **A machine whose server reports no facts,** such as a Mac on a release older than machine facts, still opens one. Its home is the folder `pwd` prints there with no folder, else `/`. Its shell is `$SHELL -l -i`, else `/bin/sh`.
+- **Every pane in a machine's workspace runs on that machine:** splits, tabs, drawers and pane floats. Tool floats and Scratch run on this Mac.
 - **Configured workspaces for a machine** come from that machine's own `~/.config/zen-term/workspaces`, read with `file.read {on}`. They list under the machine in the picker.
 - **Worktrees and branches on a machine** come from the machine facts section's `MachineCommand` tickets. The layout tickets need nothing more: a worktree is a workspace in its machine's document, with the `worktree` field it has today.
 

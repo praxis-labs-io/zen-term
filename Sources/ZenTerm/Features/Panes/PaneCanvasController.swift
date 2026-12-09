@@ -21,6 +21,7 @@ final class PaneCanvasController: NSObject {
     private var recordByLeaf: [PaneID: PaneRecord] = [:]
     private var exitHold = LaunchedExitHold<PaneID>()
     private let workspaceEnv: [String: String]
+    private let machine: () -> ShellMachine
     private let backingScale: CGFloat?
     private var nextID = 1
 
@@ -154,10 +155,12 @@ final class PaneCanvasController: NSObject {
         restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, mainPane: Int = 0,
         backingScale: CGFloat? = nil,
         isToolFloatOpen: @escaping () -> Bool = { false },
+        machine: @escaping () -> ShellMachine = { .thisMac },
         makeSurface: @escaping () -> TerminalSurface = TerminalSurfaceFactory.make,
         startSurface: @escaping SurfaceStart = startSurfaceNow
     ) {
         let firstLeaf = PaneID(1)
+        self.machine = machine
         self.startSurface = startSurface
         self.tree = PaneTree(singleLeaf: firstLeaf)
         self.registry = PaneSurfaceRegistry(makeSurface: makeSurface)
@@ -243,10 +246,10 @@ final class PaneCanvasController: NSObject {
             if let program = launchedCommand {
                 launch = ShellLaunch.program(
                     program.command, cwd: cwdByLeaf[id], env: navEnv(token: token),
-                    exitClosesPane: program.exitClosesPane, marksExit: program.marksExit)
+                    exitClosesPane: program.exitClosesPane, marksExit: program.marksExit, on: machine())
                 if program.exitClosesPane { exitHold.watch(id) }
             } else {
-                launch = ShellLaunch.shell(cwd: cwdByLeaf[id], env: navEnv(token: token))
+                launch = ShellLaunch.shell(cwd: cwdByLeaf[id], env: navEnv(token: token), on: machine())
             }
             launch.backingScale = backingScale
             launchByLeaf[id] = launch

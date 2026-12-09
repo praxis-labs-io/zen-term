@@ -54,8 +54,8 @@ final class ShellLaunchTests: XCTestCase {
 
     func test_aShellOnAnotherMachineRunsItsLoginShellInItsHome_ignoringTheShellKey() {
         withConfig(shell: "/opt/homebrew/bin/fish", shellArgs: ["--private"])
-        let machine = ShellMachine.reported(
-            MachineFacts(home: "/home/deploy", shell: ["/usr/bin/bash"], integration: nil))
+        let machine = ShellMachine.machine(
+            "air", MachineFacts(home: "/home/deploy", shell: ["/usr/bin/bash"], integration: nil))
 
         let shell = ShellLaunch.shell(cwd: nil, on: machine)
         let program = ShellLaunch.program("htop", cwd: nil, on: machine)
@@ -66,6 +66,29 @@ final class ShellLaunchTests: XCTestCase {
         XCTAssertEqual(shell.workingDirectory?.path, "/home/deploy")
         XCTAssertEqual(program.command, "/usr/bin/bash")
         XCTAssertEqual(program.workingDirectory?.path, "/home/deploy")
+        XCTAssertEqual(shell.machine, "air")
+        XCTAssertEqual(program.machine, "air")
+        XCTAssertNil(ShellLaunch.shell(cwd: nil).machine)
+    }
+
+    func test_aMachineIsNamedWithTheFactsItsServerListed_andNoNameIsThisMac() {
+        let facts = MachineFacts(home: "/home/deploy", shell: ["/usr/bin/bash"], integration: nil)
+        let listed = [TerminalKit.Machine(id: "1", name: "air", state: .connected, facts: facts)]
+
+        XCTAssertEqual(ShellMachine.named(nil, among: listed), .thisMac)
+        XCTAssertEqual(ShellMachine.named("air", among: listed), .machine("air", facts))
+        XCTAssertEqual(ShellMachine.named("box", among: listed).shellArgv, ShellMachine.unreportedShell)
+    }
+
+    func test_aMachineWhoseServerReportsNoShell_runsTheAccountsOwnLoginShell() {
+        let machine = ShellMachine.machine("box", MachineFacts(home: nil, shell: nil, integration: nil))
+
+        let shell = ShellLaunch.shell(cwd: URL(fileURLWithPath: "/home/old"), on: machine)
+
+        XCTAssertEqual([shell.command].compactMap { $0 } + shell.args, ShellMachine.unreportedShell)
+        XCTAssertEqual(shell.restartShell, ShellMachine.unreportedShell)
+        XCTAssertEqual(shell.workingDirectory?.path, "/home/old")
+        XCTAssertNil(ShellLaunch.shell(cwd: nil, on: machine).workingDirectory)
     }
 
     func test_shell_mergesEnv() {

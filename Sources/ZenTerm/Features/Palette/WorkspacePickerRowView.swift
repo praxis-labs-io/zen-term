@@ -69,6 +69,13 @@ final class WorkspacePickerRowView: SelectableRowView {
             statusPath: workspace.path, style: .workspace, state: nil)
     }
 
+    // Another machine's folder has no git status here.
+    convenience init(machineWorkspace workspace: Workspace, state: WorkspacePickerList.State?) {
+        self.init(
+            workspace: workspace, worktree: nil, running: nil, label: workspace.title, statusPath: nil,
+            style: .workspace, state: state)
+    }
+
     convenience init(worktree: Worktree, parent: Workspace, state: WorkspacePickerList.State? = nil) {
         self.init(
             workspace: parent, worktree: worktree, running: nil, label: Self.typeRail,
