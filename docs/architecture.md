@@ -1595,15 +1595,16 @@ terminals, never the protocol.
   root wins only when a symlink inside the repo moved the folder. An unborn branch fails that call
   after printing the paths, so only it asks again for the branch. It **refuses the machine's home as an enclosing repo**, or dotfiles at `~` claim every
   folder under it. Its answer has three states: a repo with its facts, not a repo, or a failure
-  that carries the error, such as a timeout or a machine out of reach. A failure is never a
+  that carries the error, such as a timeout, a machine out of reach, or a checkout git will not
+  trust. Only git's "not a git repository" and a folder that is gone read as not a repo. A failure is never a
   folder outside a repo: `GitRepoStatus` keeps the last known state, `WorktreeStore` throws the
   error, and a tool float opens so its run shows why.
 - **The `workspaces` file loads off-main** (`ConfigLoader.loadWorkspaces`). A card that
   renders it is built after the load; `pendingModal` tracks the press in between.
 - **Interactive git probes go through `GitRepoStatus`.** Its branch probe runs on every title
   poll, so it runs git only when the answer can have changed: on this Mac when the HEAD file's
-  modification time moves, and elsewhere, or for a folder outside a repo, once per
-  `WindowController.remoteBranchProbeInterval`. A folder it has not seen probes at once. It keys its cache by machine and
+  modification time moves, and elsewhere, for a folder outside a repo or after a failed probe,
+  once per `WindowController.remoteBranchProbeInterval`. A folder it has not seen probes at once. It keys its cache by machine and
   folder, resolves the enclosing repo and branch (`GitRepo.probe`), and runs churn
   (`git --no-optional-locks status --porcelain=v2 --branch`, repo-wide) on `churnQueue`
   (width four) with per-caller cancel tokens. No probe fetches. It also remembers each
