@@ -1516,7 +1516,7 @@ terminals, never the protocol.
   it, so the tab takes its config. A pane the document adds, and at launch every pane of another
   machine's workspace, takes the token its terminal's `zen.pane` label carries, the one the Mac that added it gave it, unless a live pane here holds
   it. A kept tab takes the document's pane tree, and a float there whose terminal that tree holds
-  detaches and closes, so the tree's pane reattaches to it: `PaneCanvasController.apply` keeps the pane and
+  detaches and closes, so the tree's pane reattaches to it under the float's token: `PaneCanvasController.apply` keeps the pane and
   surface of each address that stays, attaches each new address, and detaches each pane that left.
   `LayoutRecorder.applying` then takes what the app shows as written and the slot takes it as its
   base, so the change is never written back. A change of this Mac's not yet written stays
@@ -1595,7 +1595,9 @@ terminals, never the protocol.
   shows, since its token is another Mac's. `zen.place` (`PanePlacement`) says where it goes:
   `right:<address>` or `down:<address>` splits the tree pane showing that address in the tab its
   `zen.tab` label names, read as `zen.parent` is read, then falls back to a float. Without a
-  `zen.tab` it splits nothing. `float`, `tab` or no label opens as a float
+  `zen.tab` it splits nothing. Only `tab` makes a tab under its `zen.tab` key: a float or split
+  whose tab is not here waits, unplaced, until a layout brings that tab, since a tab made here
+  under the key would replace the real one's panes when the document merges. `float`, `tab` or no label opens as a float
   pane in the tab its `zen.tab` label names, else as a new tab in its `zen.workspace` keyed by
   that label. Another machine's terminal opens a new tab only with a `zen.tab` key, so every Mac
   adopts it into the same tab, and the tab-level merge of their writes keeps one Mac's whole
