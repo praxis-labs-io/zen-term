@@ -76,6 +76,12 @@ final class WorkspacePickerRowView: SelectableRowView {
             style: .workspace, state: state)
     }
 
+    convenience init(machineOpen running: RunningWorkspace, state: WorkspacePickerList.State?) {
+        self.init(
+            workspace: nil, worktree: nil, running: running, label: running.name, statusPath: nil, style: .workspace,
+            state: state)
+    }
+
     convenience init(worktree: Worktree, parent: Workspace, state: WorkspacePickerList.State? = nil) {
         self.init(
             workspace: parent, worktree: worktree, running: nil, label: Self.typeRail,

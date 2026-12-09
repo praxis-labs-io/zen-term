@@ -229,6 +229,8 @@ final class RepoPickerOverlay: PaletteOverlay {
             case .closed: return nil
             }
         case .machineWorkspace(let workspace, let machine): return running(workspace, on: machine)?.0
+        case .machineOpen(let running, let isHere):
+            return isHere ? (running.id == current ? .current : .open) : .otherWindow
         default: return nil
         }
     }
@@ -267,12 +269,15 @@ final class RepoPickerOverlay: PaletteOverlay {
                 icon: .newWorkspace, title: MachineWorkspaces.newTitle(on: machine), shortcut: nil)
         case .machineWorkspace(let workspace, _):
             return WorkspacePickerRowView(machineWorkspace: workspace, state: state(at: index))
+        case .machineOpen(let running, _):
+            return WorkspacePickerRowView(machineOpen: running, state: state(at: index))
         }
     }
 
     private func openState(row: WorkspacePickerList.Row) -> WorkspaceOpenState {
         switch row {
         case .newWorkspace, .add, .closedParent, .host, .newOnMachine: return .closed
+        case .machineOpen(_, let isHere): return isHere ? .here : .elsewhere
         case .machineWorkspace(let workspace, let machine):
             switch running(workspace, on: machine)?.0 {
             case .current?, .open?: return .here
@@ -292,7 +297,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         case .closedParent(_, let entry): return entry != nil
         case .open(let workspace), .elsewhere(let workspace): return removingWorktree(workspace) == nil
         case .worktree(let worktree, _): return !removals.isRemoving(worktree.path)
-        case .newWorkspace, .add, .workspace, .host, .newOnMachine, .machineWorkspace: return true
+        case .newWorkspace, .add, .workspace, .host, .newOnMachine, .machineWorkspace, .machineOpen: return true
         }
     }
 
@@ -381,6 +386,11 @@ final class RepoPickerOverlay: PaletteOverlay {
         case .newOnMachine(let machine): return ["new on", machine]
         case .machineWorkspace(let workspace, let machine):
             return ["machine workspace", machine, workspace.title, state(at: index)?.rawValue ?? ""]
+        case .machineOpen(let running, _):
+            return [
+                "machine open", "\(running.window)", "\(running.id?.raw ?? -1)", running.name,
+                state(at: index)?.rawValue ?? "",
+            ]
         }
     }
 
@@ -429,7 +439,7 @@ final class RepoPickerOverlay: PaletteOverlay {
     var createTarget: CreateTarget? {
         guard rows.indices.contains(selected) else { return nil }
         switch rows[selected] {
-        case .newWorkspace, .add, .host, .newOnMachine, .machineWorkspace: return nil
+        case .newWorkspace, .add, .host, .newOnMachine, .machineWorkspace, .machineOpen: return nil
         case .closedParent(_, let entry): return entry.map { CreateTarget(workspace: $0, repo: $0.path) }
         case .open(let row), .elsewhere(let row):
             if row.isWorktree {
@@ -496,6 +506,12 @@ final class RepoPickerOverlay: PaletteOverlay {
             case nil: break
             }
             onOpenOnMachine(machine, workspace)
+        case .machineOpen(let running, let isHere):
+            guard let id = running.id else { return }
+            if isHere { return onSwitch(id) }
+            if onReveal(running.window, id) { return }
+            elsewhere.removeAll { $0.window == running.window && $0.id == id }
+            rebuild()
         case .worktree(let worktree, let parent):
             onChoose(
                 Self.workspace(

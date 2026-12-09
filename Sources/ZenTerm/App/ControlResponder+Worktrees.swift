@@ -225,7 +225,7 @@ extension ControlResponder {
                 guard GeneralConfig.current.sshHostAliases.contains(alias) else {
                     return .failure(ControlError(.notFound, "There is no remote host \(alias) in Settings."))
                 }
-                return .failure(Self.hostRefusal(address))
+                return .failure(WorktreeRefusal.host(address))
             }
             switch findOpenWorkspace(address) {
             case .success(let place): open = place
@@ -238,17 +238,11 @@ extension ControlResponder {
             case .failure(let error): return .failure(error)
             }
         }
-        if let host = open.window.host(of: open.id) {
-            return .failure(Self.hostRefusal(ControlAddress.hostPrefix + host.alias))
-        }
+        if let refusal = WorktreeRefusal.of(open) { return .failure(refusal) }
         guard let folder = open.window.worktreeParentFolder(of: open.id) else {
             return .failure(ControlError(.notFound, "That workspace is gone."))
         }
         return .success(folder.standardizedFileURL.path)
-    }
-
-    private static func hostRefusal(_ address: String) -> ControlError {
-        ControlError(.refused, "\(address) is a remote host. Worktrees are made from a configured workspace.")
     }
 
     private nonisolated static func find(_ target: WorktreeTarget, in entry: Workspace)

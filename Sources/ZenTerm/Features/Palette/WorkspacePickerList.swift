@@ -12,6 +12,8 @@ enum WorkspacePickerList {
         case host(SSHHostID)
         case newOnMachine(String)
         case machineWorkspace(Workspace, machine: String)
+        // An open workspace on another machine that no configured row of that machine stands for.
+        case machineOpen(RunningWorkspace, isHere: Bool)
     }
 
     enum State: String {
@@ -52,6 +54,7 @@ enum WorkspacePickerList {
         open: [RunningWorkspace], elsewhere: [RunningWorkspace], entries: [Workspace], hosts: [SSHHostID],
         listings: [URL: WorktreeListing], configured: Set<URL>, owners: [URL: URL], machines: [MachineEntries] = []
     ) -> [Group] {
+        let onMachines = open.map { ($0, true) } + elsewhere.map { ($0, false) }
         let open = open.filter { $0.machine == nil }
         let elsewhere = elsewhere.filter { $0.machine == nil }
         let listed = listed(open, elsewhere)
@@ -96,7 +99,14 @@ enum WorkspacePickerList {
                 Group(
                     placement: .machine,
                     rows: [.newOnMachine(entries.machine)]
-                        + entries.workspaces.map { .machineWorkspace($0, machine: entries.machine) })
+                        + entries.workspaces.map { .machineWorkspace($0, machine: entries.machine) }
+                        + onMachines.filter { running, _ in
+                            running.id != nil && running.machine == entries.machine
+                                && !(running.isConfigured
+                                    && entries.workspaces.contains {
+                                        $0.path.standardizedFileURL.path == running.folder.standardizedFileURL.path
+                                    })
+                        }.map { .machineOpen($0, isHere: $1) })
             }
     }
 
@@ -147,7 +157,8 @@ enum WorkspacePickerList {
         switch row {
         case .closedParent(_, let entry?), .workspace(let entry), .machineWorkspace(let entry, _): return entry.title
         case .newOnMachine(let machine): return machine
-        case .open(let running), .elsewhere(let running), .closedParent(let running, nil): return running.name
+        case .open(let running), .elsewhere(let running), .closedParent(let running, nil), .machineOpen(let running, _):
+            return running.name
         case .worktree(let worktree, _): return worktree.name
         case .host(let host): return GeneralConfig.current.displayName(of: host)
         case .newWorkspace, .add: return ""
@@ -159,7 +170,7 @@ enum WorkspacePickerList {
         case .newWorkspace, .add, .closedParent(_, nil): return []
         case .closedParent(_, let entry?), .workspace(let entry), .machineWorkspace(let entry, _): return [entry.title]
         case .newOnMachine(let machine): return [MachineWorkspaces.newTitle(on: machine)]
-        case .open(let running), .elsewhere(let running): return [running.name]
+        case .open(let running), .elsewhere(let running), .machineOpen(let running, _): return [running.name]
         case .worktree(let worktree, _): return [worktree.path.lastPathComponent, worktree.name]
         case .host(let host): return [GeneralConfig.current.displayName(of: host), host.alias]
         }

@@ -368,7 +368,8 @@ public final class TerminalServer {
             guard links[link.key] === link, surface.isStarted, !surface.isTerminated else {
                 settle(link, .failed, detail: "its pane closed before \(terminal.address) attached")
                 forget(link)
-                return end(terminal.address)
+                if !link.isDetached { end(terminal.address) }
+                return
             }
             link.address = terminal.address
             onAddressesChanged?()
