@@ -2996,12 +2996,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 removeTab(id)
                 continue
             }
-            let attached = Set(c.allSurfaces.compactMap(address))
-            var attaching = tab
-            attaching.panes = tab.panes.mapTerminals {
-                $0.terminal.map(attached.contains) == true ? $0 : reattaching($0)
-            }
-            c.apply(attaching, address: address, detach: detach)
+            c.apply(tab, address: address, detach: detach, reattaching: reattaching)
         }
         workspace.arrange(tabs.map(\.key))
     }

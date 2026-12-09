@@ -94,6 +94,41 @@ final class TabControllerSurfaceStartTests {
         #expect(controller.treePane(showing: "air/t4", of: addressOf) == nil)
     }
 
+    @Test func aTreeTakingTheTerminalAFloatShows_detachesAndClosesTheFloat_andReattachesTheTerminalInTheTree() throws {
+        let controller = makeController()
+        controller.start()
+        controller.view.layoutSubtreeIfNeeded()
+        let tree = try #require(controller.paneHandles.first)
+        _ = controller.openFloatPane(running: nil, cwd: nil, in: NSSize(width: 800, height: 500))
+        let float = try #require(controller.paneHandles.first { $0.location == .float })
+        let addressOf = { (surface: TerminalSurface) -> String? in
+            surface === tree.surface ? "air/t1" : surface === float.surface ? "air/t9" : nil
+        }
+        let restored = 9_500_000 + Int.random(in: 0..<100_000)
+        let split = LayoutDocument.Tab(
+            key: controller.key, name: nil,
+            panes: .split(
+                axis: .vertical, ratio: 0.5, a: .leaf(LayoutDocument.Terminal(cwd: nil, terminal: "air/t1")),
+                b: .leaf(LayoutDocument.Terminal(cwd: nil, terminal: "air/t9"))),
+            drawers: LayoutDocument.Drawers(bottom: nil, right: nil), floats: [])
+        var detached: [TerminalSurface] = []
+        var reattached: [String?] = []
+
+        controller.apply(
+            split, address: addressOf, detach: { detached += $0 },
+            reattaching: { terminal in
+                reattached.append(terminal.terminal)
+                var terminal = terminal
+                terminal.pane = restored
+                return terminal
+            })
+
+        #expect(detached.count == 1 && detached.first === float.surface, "the float's terminal stayed attached to it")
+        #expect(!controller.paneHandles.contains { $0.location == .float }, "the float stayed open beside the split")
+        #expect(reattached == ["air/t9"], "the split's pane started a fresh shell, or the kept pane reattached")
+        #expect(controller.paneHandles.filter { $0.location == .tree }.map(\.token).contains(restored))
+    }
+
     @Test func anAdoptedSplit_findsItsPaneOnlyInTheTabItsZenTabNames() throws {
         let named = makeController()
         named.start()

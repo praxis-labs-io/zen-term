@@ -423,11 +423,19 @@ final class TabController: NSObject {
 
     func start() { paneCanvas.start() }
 
+    // A float showing a terminal the tree now holds, as another Mac placed it, hands that terminal to the tree.
     func apply(
-        _ tab: LayoutDocument.Tab, address: (TerminalSurface) -> String?, detach: ([TerminalSurface]) -> Void
+        _ tab: LayoutDocument.Tab, address: (TerminalSurface) -> String?, detach: ([TerminalSurface]) -> Void,
+        reattaching: (LayoutDocument.Terminal) -> LayoutDocument.Terminal
     ) {
         pinnedTitle = tab.name
-        paneCanvas.apply(tab.panes, address: address, detach: detach)
+        let inTree = Set(tab.panes.terminals.compactMap(\.terminal))
+        let moving = paneFloats.handles.filter { address($0.surface).map(inTree.contains) == true }
+        if !moving.isEmpty { detach(moving.map(\.surface)) }
+        for float in moving { paneFloats.close(token: float.token) }
+        let attached = Set(paneCanvas.allSurfaces.compactMap(address))
+        let panes = tab.panes.mapTerminals { $0.terminal.map(attached.contains) == true ? $0 : reattaching($0) }
+        paneCanvas.apply(panes, address: address, detach: detach)
     }
 
     func layout(address: (TerminalSurface) -> String?) -> LayoutDocument.Tab {
