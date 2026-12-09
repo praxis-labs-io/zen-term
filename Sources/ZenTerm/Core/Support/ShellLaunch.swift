@@ -8,6 +8,13 @@ enum ShellLaunch {
 
     static var defaultCWD: URL { FileManager.default.homeDirectoryForCurrentUser }
 
+    // csh and tcsh refuse `-l` with any other flag and read `.login` only under `-l` alone, so a script runs unlogged.
+    static func loginArgv(_ shell: String, running script: String? = nil) -> [String] {
+        let isCsh = ["csh", "tcsh"].contains(URL(fileURLWithPath: shell).lastPathComponent)
+        guard let script else { return [shell, "-l"] + (isCsh ? [] : ["-i"]) }
+        return [shell] + (isCsh ? [] : ["-l", "-i"]) + ["-c", script]
+    }
+
     static func newSessionCWD(focused: URL?) -> URL? {
         GeneralConfig.current.tabInheritCWD ? focused : nil
     }
@@ -53,7 +60,7 @@ enum ShellLaunch {
         }
         return TerminalSurfaceConfig(
             command: sh,
-            args: ["-l", "-i", "-c", script],
+            args: Array(loginArgv(sh, running: script).dropFirst()),
             workingDirectory: cwd ?? machine.home,
             environment: env,
             fontSize: SessionFontSize.points,

@@ -249,7 +249,7 @@ final class ShellLaunchTests: XCTestCase {
 
     func test_restartShell_isTheLoginShellWhenNoneIsConfigured() {
         withConfig(shell: nil)
-        let argv = [ShellLaunch.userShell, "-l", "-i"]
+        let argv = ShellLaunch.loginArgv(ShellLaunch.userShell)
         XCTAssertEqual(ShellLaunch.shell(cwd: nil).restartShell, argv)
         XCTAssertEqual(ShellLaunch.resolvingShell(ShellLaunch.shell(cwd: nil)).restartShell, argv)
         XCTAssertEqual(ShellLaunch.program("nvim .", cwd: nil).restartShell, argv)
@@ -282,6 +282,41 @@ final class ShellLaunchTests: XCTestCase {
         withConfig(shell: "/usr/local/bin/fish")
         let resolved = ShellLaunch.resolvingShell(built)
         XCTAssertEqual([resolved.command ?? ""] + resolved.args, built.restartShell)
+    }
+
+    func test_loginArgv_startsCshAndTcshWithTheLoginFlagAlone_andOtherShellsLoginAndInteractive() {
+        XCTAssertEqual(ShellLaunch.loginArgv("/bin/csh"), ["/bin/csh", "-l"])
+        XCTAssertEqual(ShellLaunch.loginArgv("/opt/local/bin/tcsh"), ["/opt/local/bin/tcsh", "-l"])
+        XCTAssertEqual(ShellLaunch.loginArgv("/bin/zsh"), ["/bin/zsh", "-l", "-i"])
+        XCTAssertEqual(ShellLaunch.loginArgv("/bin/csh", running: "make"), ["/bin/csh", "-c", "make"])
+        XCTAssertEqual(ShellLaunch.loginArgv("/bin/tcsh", running: "make"), ["/bin/tcsh", "-c", "make"])
+        XCTAssertEqual(ShellLaunch.loginArgv("/bin/zsh", running: "make"), ["/bin/zsh", "-l", "-i", "-c", "make"])
+    }
+
+    func test_aConfiguredTcshWithNoShellArgs_startsWithTheLoginFlagAlone_andShellArgsStillWin() {
+        withConfig(shell: "/bin/tcsh")
+        let shell = ShellLaunch.shell(cwd: nil)
+        XCTAssertEqual(shell.command, "/bin/tcsh")
+        XCTAssertEqual(shell.args, ["-l"])
+        XCTAssertEqual(shell.restartShell, ["/bin/tcsh", "-l"])
+
+        withConfig(shell: "/bin/tcsh", shellArgs: ["-f"])
+        XCTAssertEqual(ShellLaunch.shell(cwd: nil).restartShell, ["/bin/tcsh", "-f"])
+    }
+
+    func test_aMachineWhoseShellIsCsh_startsItWithTheLoginFlagAlone() {
+        let machine = ShellMachine.machine("box", MachineFacts(home: nil, shell: ["/bin/csh"], integration: nil))
+        let shell = ShellLaunch.shell(cwd: nil, on: machine)
+        XCTAssertEqual([shell.command ?? ""] + shell.args, ["/bin/csh", "-l"])
+        XCTAssertEqual(shell.restartShell, ["/bin/csh", "-l"])
+    }
+
+    func test_aProgramUnderCsh_runsWithoutTheLoginFlag_andExecsTheShellItRestartsWith() {
+        withConfig(shell: "/bin/csh")
+        let config = ShellLaunch.program("nvim .", cwd: nil)
+        XCTAssertEqual(config.command, "/bin/csh")
+        XCTAssertEqual(config.args, ["-c", "printf '\\033]2;%s\\007' 'nvim .'; nvim .; exec /bin/csh -l"])
+        XCTAssertEqual(config.restartShell, ["/bin/csh", "-l"])
     }
 
     func test_userShell_prefersConfiguredShell() {

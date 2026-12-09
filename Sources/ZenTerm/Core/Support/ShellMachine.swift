@@ -44,11 +44,11 @@ enum ShellMachine: Equatable {
     var shellArgv: [String] {
         switch self {
         case .thisMac:
-            guard let custom = GeneralConfig.current.shell else { return [ShellLaunch.userShell, "-l", "-i"] }
+            guard let custom = GeneralConfig.current.shell else { return ShellLaunch.loginArgv(ShellLaunch.userShell) }
             let args = GeneralConfig.current.shellArgs
-            return [custom] + (args.isEmpty ? ["-l", "-i"] : args)
+            return args.isEmpty ? ShellLaunch.loginArgv(custom) : [custom] + args
         case .machine(_, let facts):
-            return facts.shell?.first.map { [$0, "-l", "-i"] } ?? Self.unreportedShell
+            return facts.shell?.first.map { ShellLaunch.loginArgv($0) } ?? Self.unreportedShell
         }
     }
 

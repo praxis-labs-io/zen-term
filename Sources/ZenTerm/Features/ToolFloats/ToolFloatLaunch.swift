@@ -59,7 +59,7 @@ enum ToolFloatLaunch {
 
     private static func loginShell(running command: String, on machine: ShellMachine) -> [String] {
         let argv = machine.shellArgv
-        guard argv == ShellMachine.unreportedShell else { return [argv[0], "-l", "-i", "-c", command] }
+        guard argv == ShellMachine.unreportedShell else { return ShellLaunch.loginArgv(argv[0], running: command) }
         let exec = #"exec "${SHELL:-/bin/sh}" -l -i -c "# + ShellLaunch.singleQuoted(command, for: "/bin/sh")
         return ["/bin/sh", "-c", exec]
     }

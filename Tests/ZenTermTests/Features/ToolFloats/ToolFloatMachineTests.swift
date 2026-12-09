@@ -289,6 +289,14 @@ final class ToolFloatMachineTests {
         #expect([config.command ?? ""] + config.args == ["/bin/sh", "-c", exec + "'lazygit --debug'"])
     }
 
+    @Test func aMachineWhoseShellIsTcsh_runsTheCheckAndTheFloatWithoutTheLoginFlag() {
+        let tcsh = ShellMachine.machine("box", MachineFacts(home: nil, shell: ["/bin/tcsh"], integration: nil))
+
+        #expect(ToolFloatLaunch.lookup("lazygit", on: tcsh) == ["/bin/tcsh", "-c", "command -v lazygit"])
+        let config = ToolFloatLaunch.config(lazygit(), cwd: nil, on: tcsh)
+        #expect([config.command ?? ""] + config.args == ["/bin/tcsh", "-c", "lazygit --debug"])
+    }
+
     @Test func scratchsLabelIsItsToolFloatID() {
         #expect(ToolFloat.scratch.id == ServerLabel.scratchTool)
     }
