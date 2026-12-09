@@ -118,7 +118,7 @@ let package = Package(
         .executableTarget(
             name: "zen",
             dependencies: [
-                "ControlProtocol", "AgentSetup",
+                "ControlProtocol", "AgentSetup", "ServerKit",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ],
             swiftSettings: warningsAsErrors

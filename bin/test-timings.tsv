@@ -291,7 +291,7 @@ ZenTermTests.ScrollWordMotionTests	0.00
 ZenTermTests.SearchKeyTests	0.00
 ZenTermTests.SearchLifecycleTests	5.09
 ZenTermTests.SegmentedControlTests	0.05
-ZenTermTests.ServerIdentityTests	0.00
+ServerKitTests.ServerIdentityTests	0.00
 ZenTermTests.ServerTerminalWindowTests	23.83
 ZenTermTests.SessionFontSizeTests	0.00
 ZenTermTests.SessionWorkspaceNameTests	1.10
@@ -322,7 +322,7 @@ ZenTermTests.SidebarInteractionTests	8.18
 ZenTermTests.SidebarNewWorktreeTests	10.08
 ZenTermTests.SidebarRevealTests	0.77
 ZenTermTests.SidebarWorktreeRowTests	5.98
-ZenTermTests.SocketFlavorTests	0.00
+ServerKitTests.SocketFlavorTests	0.00
 ZenTermTests.SocketListenerTests	0.23
 ZenTermTests.SpinnerTests	0.01
 ZenTermTests.SplitDividerDragTests	0.23

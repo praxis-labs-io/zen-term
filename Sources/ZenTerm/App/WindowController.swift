@@ -3,6 +3,7 @@ import AppKit
 import AppLog
 import ControlProtocol
 import PaneKit
+import ServerKit
 import TabKit
 import TerminalKit
 import UniformTypeIdentifiers

@@ -2,6 +2,7 @@ import AppLog
 import ControlProtocol
 import Darwin
 import Foundation
+import ServerKit
 import TerminalKit
 
 // The zen-server sessions a worktree's own builds start, ended when its folder and server binary go.

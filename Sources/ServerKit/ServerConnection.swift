@@ -14,6 +14,7 @@ public final class ServerConnection: @unchecked Sendable {
     /// Where the server this connection reaches lives.
     public let endpoint: ServerEndpoint
     private let generation: UInt32
+    private let restartsServer: Bool
     private let reconnectDelays: [TimeInterval]
     private let opens = DispatchQueue(label: "zenterm.server.connection.open")
     private let lock = NSLock()
@@ -48,12 +49,15 @@ public final class ServerConnection: @unchecked Sendable {
 
     typealias CallTimer = @Sendable (TimeInterval, @escaping @Sendable () -> Void) -> Void
 
-    public convenience init(endpoint: ServerEndpoint) {
-        self.init(endpoint: endpoint, generation: Self.generation)
+    /// With `restartsServer` false, `connect` never restarts the session's server: a one-shot client must not end the
+    /// panes of an app that runs another build.
+    public convenience init(endpoint: ServerEndpoint, restartsServer: Bool = true) {
+        self.init(endpoint: endpoint, generation: Self.generation, restartsServer: restartsServer)
     }
 
     init(
-        endpoint: ServerEndpoint, generation: UInt32, reconnectDelays: [TimeInterval] = [0.1, 0.25, 0.5, 1, 2, 5],
+        endpoint: ServerEndpoint, generation: UInt32, restartsServer: Bool = true,
+        reconnectDelays: [TimeInterval] = [0.1, 0.25, 0.5, 1, 2, 5],
         executableOf: @escaping @Sendable (Int32) -> RunningExecutable = { RunningExecutable(of: $0) },
         machinePoll: MachinePoll = MachinePoll(),
         callTimer: @escaping CallTimer = { seconds, fire in
@@ -62,6 +66,7 @@ public final class ServerConnection: @unchecked Sendable {
     ) {
         self.endpoint = endpoint
         self.generation = generation
+        self.restartsServer = restartsServer
         self.reconnectDelays = reconnectDelays
         self.executableOf = executableOf
         self.machinePoll = machinePoll
@@ -88,18 +93,18 @@ public final class ServerConnection: @unchecked Sendable {
         lock.withLock { machineFacts }
     }
 
-    /// Says hello, starting the session's server if none runs and restarting one that is not `endpoint.executable`'s
-    /// or speaks another generation; does nothing while connected. Throws `unsupportedGeneration` for a server it
-    /// still cannot speak to, and `launchFailed` when `hc connect` ends or gives no hello in `ServerLink.helloTimeout`.
+    /// Says hello, starting the session's server if none runs; does nothing while connected. Unless `restartsServer` is
+    /// false, restarts a server that is not `endpoint.executable`'s or speaks another generation. Throws
+    /// `unsupportedGeneration` for a server it cannot speak to, and `launchFailed` when `hc connect` gives no hello in time.
     public func connect() async throws {
         let (connected, stored) = lock.withLock { (link != nil, failure) }
         if let stored { throw stored }
         if connected { return }
-        await onOpens { self.restartIfSkewed() }
+        if restartsServer { await onOpens { self.restartIfSkewed() } }
         do {
             _ = try install(try await openLink())
         } catch let error as ServerError {
-            guard case .unsupportedGeneration = error else { throw error }
+            guard restartsServer, case .unsupportedGeneration = error else { throw error }
             let restarted = await onOpens { self.restartForGeneration(because: error.localizedDescription) }
             if lock.withLock({ link != nil }) { return }
             guard restarted else { throw error }

@@ -455,9 +455,8 @@ _Owner: zen investigator._
 
 ### How zen finds its server
 
-- **Inside a pane, zen uses `$HC_TERMINAL_SOCKET` and sends `$HC_TERMINAL_ID` as the caller.** The server sets both in every terminal it runs, on every machine, and `HC_SESSION` when the core has one. This follows hc (`client::terminal_id`). `$ZEN_PANE` and `$ZEN_CONTROL_SOCK` stop being how zen finds anything except the app.
-- **Outside a pane, zen runs the machine's `zenterm-server connect`,** as `ServerConnection` does: the bundled one on a Mac with the flavor's session, `~/.local/bin/zenterm-server` elsewhere. zen reuses `ServerKit` for this, never a second socket-path resolver.
-- **zen speaks plain JSON-RPC to the server,** one call per line, as `hc` does. No hello is needed for a call.
+- **zen reaches its server through `ServerConnection`, which runs the machine's `zenterm-server connect`.** Inside a pane the session is `$HC_SESSION`, which hc resolves to the same socket as `$HC_TERMINAL_SOCKET`, and zen sends `$HC_TERMINAL_ID` as the caller. The server sets `HC_TERMINAL_ID` and `HC_TERMINAL_SOCKET` in every terminal it runs, on every machine, and `HC_SESSION` when the core has one. Outside a pane the session is the flavor's of the ZenTerm build zen ships in. The executable is the one bundled with that build on a Mac, `~/.local/bin/zenterm-server` elsewhere. `$ZEN_PANE` and `$ZEN_CONTROL_SOCK` stop being how zen finds anything except the app.
+- **zen's connection never restarts the server.** The app restarts a core that runs another build or generation. zen makes its `ServerConnection` with `restartsServer: false`, so a call never ends an app's panes, and a server it cannot speak to fails the call.
 
 ### Where each verb goes
 
