@@ -378,16 +378,34 @@ public final class ServerConnection: @unchecked Sendable {
         }
         Task { [weak self] in
             guard let self else { return }
+            let lookup: Result<Bool, Error>
             do {
-                if try await terminal(attachment.address).isLive {
-                    attachment.announceDetached()
-                    await awaitRestart(attachment)
-                    return
-                }
-            } catch ServerError.disconnected, ServerError.closed {
+                lookup = .success(try await terminal(attachment.address).isLive)
+            } catch {
+                lookup = .failure(error)
+            }
+            switch Self.course(afterStreamClosed: lookup) {
+            case .reattach:
+                attachment.announceDetached()
+                await awaitRestart(attachment)
+            case .leave:
                 return
-            } catch {}
-            end(attachment, ending)
+            case .end:
+                end(attachment, ending)
+            }
+        }
+    }
+
+    enum StreamClosedCourse: Equatable { case reattach, leave, end }
+
+    // An offline machine answers `unavailable` for its terminals, which still run there and come back with its line.
+    static func course(afterStreamClosed lookup: Result<Bool, Error>) -> StreamClosedCourse {
+        switch lookup {
+        case .success(true): .reattach
+        case .success(false): .end
+        case .failure(ServerError.disconnected), .failure(ServerError.closed): .leave
+        case .failure(ServerError.refused("unavailable", _, _)): .reattach
+        case .failure: .end
         }
     }
 
