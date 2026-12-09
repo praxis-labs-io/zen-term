@@ -965,15 +965,13 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             mainPane == nil ? nil : command ?? tab?.main.flatMap { $0 == "shell" ? nil : PaneProgram(command: $0) }
         let c = TabController(
             key: key, initialCWD: cwd, initialCommand: mainCommand, env: ws?.env ?? [:], restoring: layout,
-            focusedPane: focusedPane, mainPane: mainPane ?? 0, backingScale: window.backingScaleFactor,
+            focusedPane: focusedPane, mainPane: mainPane, backingScale: window.backingScaleFactor,
             isToolFloatOpen: { [weak self] in self?.floats.isOpen ?? false },
             machine: { [weak self, id = workspace.machineID] in
                 ShellMachine.on(id, among: self?.listMachines?() ?? [])
             },
             startSurface: surfaceStart(labels: ServerLabel.forPane(tab: key, workspace: workspace.key)))
-        c.recipeTab = tab == nil ? nil : index
-        c.rightDrawerCommand = tab?.right
-        c.bottomDrawerCommand = tab?.bottom
+        c.takeRecipe(tab, at: index)
         c.pinnedTitle = tab?.name
         return c
     }
@@ -1613,9 +1611,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 machines: MachineWorkspaces.opening(
                     among: self.listMachines?() ?? [], newerLayout: self.newerLayoutMachines?() ?? []),
                 loadMachineWorkspaces: { [weak self] machine, done in
-                    guard let self, let server = self.terminalServer else { return done([]) }
                     MachineWorkspaces.configured(
-                        on: machine, among: self.listMachines?() ?? [], through: server, then: done)
+                        on: machine, among: self?.listMachines?() ?? [], through: self?.terminalServer
+                    ) { done($0 ?? []) }
                 },
                 onOpenOnMachine: { [weak self] in self?.openWorkspace(on: $0, config: $1) },
                 onDismiss: { [weak self] in self?.closeModal() }
@@ -2742,7 +2740,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     // A machine's home folder is asked of it when its server reports none, so the workspace opens once it answers.
     func openWorkspace(on id: String, config: Workspace?) {
         closeModal()
-        let open: (URL) -> Void = { [weak self] folder in
+        MachineWorkspaces.folder(of: config, on: id, among: listMachines?() ?? []) { [weak self] folder in
             guard let self else { return }
             if let refusal = MachineWorkspaces.refusal(
                 on: id, among: listMachines?() ?? [], newerLayout: newerLayoutMachines?() ?? [])
@@ -2751,8 +2749,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             }
             activate(appendWorkspace(named: config?.title, at: folder, config: config, on: id).id, transition: .instant)
         }
-        if let config { return open(config.path) }
-        MachineWorkspaces.home(of: id, among: listMachines?() ?? [], then: open)
     }
 
     private func appendWorkspace(
@@ -2789,7 +2785,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         workspaces.removeAll { workspace in blank.contains { $0 === workspace } }
         for workspace in blank { workspace.shutdown() }
         activeWorkspace = opened[min(max(active, 0), opened.count - 1)]
-        renderTabBar()
+        machinesChanged()
     }
 
     // Each running terminal's pane reattaches by its token, so one without a free token gets a fresh one to carry.
@@ -2883,7 +2879,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             firstTab: tabs[0], origin: restored.origin, machineID: restored.machineID,
             seat: groupSeat(
                 config: restored.config, origin: restored.origin, folder: restored.folder, on: restored.machineID),
-            key: layout.key)
+            key: layout.key, recipeWait: restored.recipeWait)
         workspace.pinnedName = layout.pinnedName
         workspaces.append(workspace)
         for (index, id) in tabs.enumerated() {
@@ -2893,6 +2889,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 cwd: restored.folder, key: tab.key, in: workspace, config: restored.config,
                 tab: tab.recipe?.tab, restoring: tab.panes, focusedPane: restored.focusedPane(of: tab),
                 mainPane: tab.recipe?.mainPane)
+            c.recipeTab = restored.recipeTab(of: tab)
             c.pinnedTitle = tab.name
             workspace.setController(c, for: id)
             wire(c, id: id)
@@ -4723,6 +4720,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func machinesChanged() {
         renderTabBar()
         renderAgents()
+        MachineRecipes.take(
+            into: workspaces, among: listMachines?() ?? [], load: MachineRecipes.loading(through: terminalServer))
     }
 
     private func renderTabBar() {

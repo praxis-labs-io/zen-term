@@ -337,7 +337,7 @@ final class TabController: NSObject {
 
     init(
         key: UUID = UUID(), initialCWD: URL?, initialCommand: PaneProgram? = nil, env: [String: String] = [:],
-        restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, mainPane: Int = 0,
+        restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, mainPane: Int? = 0,
         backingScale: CGFloat? = nil,
         isToolFloatOpen: @escaping () -> Bool = { false },
         machine: @escaping () -> ShellMachine = { .thisMac },
@@ -481,6 +481,12 @@ final class TabController: NSObject {
         }
     }
     func focusActivePane() { paneCanvas.focusActivePane() }
+
+    func takeRecipe(_ tab: Workspace.Tab?, at index: Int?) {
+        recipeTab = tab == nil ? nil : index
+        rightDrawerCommand = tab?.right
+        bottomDrawerCommand = tab?.bottom
+    }
 
     func applyRecipe(_ tab: Workspace.Tab, focus: Workspace.Region) {
         if tab.right != nil, !isRightOpen { toggleRightDrawer() }

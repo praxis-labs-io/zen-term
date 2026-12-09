@@ -152,7 +152,7 @@ final class PaneCanvasController: NSObject {
 
     init(
         initialCWD: URL? = nil, initialCommand: PaneProgram? = nil, env: [String: String] = [:],
-        restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, mainPane: Int = 0,
+        restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, mainPane: Int? = 0,
         backingScale: CGFloat? = nil,
         isToolFloatOpen: @escaping () -> Bool = { false },
         machine: @escaping () -> ShellMachine = { .thisMac },
@@ -179,7 +179,7 @@ final class PaneCanvasController: NSObject {
             cwdByLeaf[firstLeaf] = initialCWD
         }
         let leaves = tree.leafIDs
-        if let initialCommand, leaves.indices.contains(mainPane) {
+        if let mainPane, leaves.indices.contains(mainPane), initialCommand != nil || layout != nil {
             mainLeaf = leaves[mainPane]
             startupCommandByLeaf[leaves[mainPane]] = initialCommand
         }

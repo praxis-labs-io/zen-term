@@ -1,0 +1,57 @@
+import Foundation
+import TerminalKit
+
+// Another machine's configured workspace restores before that machine connects, so its tabs take their recipes later.
+enum MachineRecipes {
+    nonisolated enum Wait: Equatable, Sendable {
+        case connect
+        // The read a drop orphans still answers, so only the read that matches its token is taken.
+        case reading(UUID)
+        // A read that failed tries again once the machine drops and connects again, never on every machine event.
+        case reconnect
+    }
+
+    typealias Load = (_ machine: TerminalKit.Machine, _ done: @escaping ([Workspace]?) -> Void) -> Void
+
+    static func loading(through server: TerminalServer?) -> Load {
+        { machine, done in
+            MachineWorkspaces.configured(on: machine.name, among: [machine], through: server, then: done)
+        }
+    }
+
+    static func take(into workspaces: [WorkspaceController], among machines: [TerminalKit.Machine], load: Load) {
+        let connected = machines.filter { $0.state == .connected }
+        let reachable = Set(connected.map(\.id))
+        for workspace in workspaces where workspace.machineID.map({ !reachable.contains($0) }) == true {
+            if workspace.recipeWait.map({ $0 != .connect }) == true { workspace.recipeWait = .connect }
+        }
+        for machine in connected {
+            let waiting = workspaces.filter { $0.machineID == machine.id && $0.recipeWait == .connect }
+            guard !waiting.isEmpty else { continue }
+            let read = UUID()
+            for workspace in waiting { workspace.recipeWait = .reading(read) }
+            load(machine) { configs in
+                for workspace in waiting where workspace.recipeWait == .reading(read) {
+                    take(into: workspace, from: configs)
+                }
+            }
+        }
+    }
+
+    // A file that no longer lists the workspace drops its recipes, as one on this Mac does.
+    static func take(into workspace: WorkspaceController, from configs: [Workspace]?) {
+        guard let configs else {
+            workspace.recipeWait = .reconnect
+            return
+        }
+        workspace.recipeWait = nil
+        let layout = workspace.layout { _ in nil }
+        let config = LayoutRestore.config(of: layout, configs: configs, repoRoot: { _ in nil }).0
+        for tab in workspace.controllers {
+            let saved = tab.recipeTab
+            let index = saved.flatMap { config?.tabs.indices.contains($0) == true ? $0 : nil }
+            tab.takeRecipe(index.flatMap { config?.tabs[$0] }, at: index)
+            if tab.recipeTab != saved { tab.onLayoutChanged?() }
+        }
+    }
+}
