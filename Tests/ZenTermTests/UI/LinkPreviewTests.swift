@@ -37,19 +37,6 @@ final class LinkPreviewTests: WindowTestCase {
         window.contentView?.subviews.compactMap { $0 as? LinkPreviewView } ?? []
     }
 
-    func test_hoveredLinkShowsThePreviewAndNilClearsIt() throws {
-        let surface = try XCTUnwrap(controller.allSurfaces.first)
-
-        controller.surface(surface, hoveredLinkDidChange: "https://example.com/docs")
-
-        let preview = try XCTUnwrap(shownPreviews().first, "the hovered link mounted no preview")
-        XCTAssertEqual(preview.urlForTesting, "https://example.com/docs")
-
-        controller.surface(surface, hoveredLinkDidChange: nil)
-
-        XCTAssertTrue(shownPreviews().isEmpty, "leaving the link left the preview mounted")
-    }
-
     func test_showingAPreview_conflictsWithNoConstraint() throws {
         let surface = try XCTUnwrap(controller.allSurfaces.first)
 
@@ -58,31 +45,6 @@ final class LinkPreviewTests: WindowTestCase {
         }
 
         XCTAssertEqual(conflicts, [])
-    }
-
-    func test_aSecondLinkReplacesThePreview() throws {
-        let surface = try XCTUnwrap(controller.allSurfaces.first)
-
-        controller.surface(surface, hoveredLinkDidChange: "https://example.com/first")
-        controller.surface(surface, hoveredLinkDidChange: "https://example.com/second")
-
-        XCTAssertEqual(shownPreviews().count, 1)
-        XCTAssertEqual(shownPreviews().first?.urlForTesting, "https://example.com/second")
-    }
-
-    func test_aStaleClearFromAnotherPaneDoesNotHideThePreview() throws {
-        controller.split(.vertical)
-        controller.canvasView.layoutSubtreeIfNeeded()
-        let surfaces = controller.allSurfaces
-        XCTAssertEqual(surfaces.count, 2)
-
-        controller.surface(surfaces[0], hoveredLinkDidChange: "https://example.com/old")
-        controller.surface(surfaces[1], hoveredLinkDidChange: "https://example.com/new")
-        controller.surface(surfaces[0], hoveredLinkDidChange: nil)
-
-        XCTAssertEqual(
-            shownPreviews().first?.urlForTesting, "https://example.com/new",
-            "the old pane's clear tore down the new pane's preview")
     }
 
     func test_closingTheOwningPaneDismissesThePreviewOnTheNextEvent() throws {

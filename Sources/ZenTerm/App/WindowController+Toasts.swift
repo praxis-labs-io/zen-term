@@ -1,4 +1,5 @@
 import Foundation
+import PaneKit
 
 // The window's toast copy, built here so the Component Gallery shows what the app shows.
 extension WindowController {
@@ -21,6 +22,12 @@ extension WindowController {
             : ToastContent(
                 variant: .info, title: "Tool Float",
                 message: "\(name ?? "This tool") is open. Close it to get back to your panes.")
+    }
+
+    static func sidebarHint(for direction: Direction, sidebarDocked: Bool) -> String? {
+        guard direction == .left, !sidebarDocked else { return nil }
+        let chord = CommandCatalog.spec(for: .toggleSidebar).shortcut
+        return chord.isEmpty ? nil : "Press \(chord) to show the sidebar."
     }
 
     static func newWorktreeRefusedToast(_ refusal: SidebarController.NewWorktreeRefusal) -> ToastContent {
