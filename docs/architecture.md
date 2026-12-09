@@ -1015,8 +1015,12 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   draws what `MachineSetupDisplay` reads from the `MachineSetup` state: the step's progress, ssh's
   question with its answer, the install confirm, and after an add what the machine still needs.
   Add Machine shows its fields first; Log In to and Update start as the card opens. Return never
-  says yes to ssh, Esc declines a question, and a running step holds the card, since the CLI
-  cannot be stopped. The add's target is a `SuggestionField` listing the old `ssh-host` aliases,
+  says yes to ssh. Cancel and Esc during a login or an add's connect close the card: the run's
+  `MachineDeadline` is cancelled, and `ServerEndpoint` ends `hc`'s process group, which `Process`
+  makes `hc` lead, so its ssh ends too. The server finishes an add whose request reached it, so
+  `AbandonedAdds` removes the machine that lands with that target and was not listed when the add
+  began, unless another add of the target starts first. An install or update holds the card, and
+  Cancel there only declines ssh's question. The add's target is a `SuggestionField` listing the old `ssh-host` aliases,
   then the ssh config's Hosts (`MachineTargets`, read off-main).
 - **An `ssh-host` line is edited only from its Connect screen.** `~/.ssh/config` is read by the
   probe and never written. A line holds a Host alias or a typed user@host, each with an optional
