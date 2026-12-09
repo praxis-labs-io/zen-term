@@ -117,6 +117,7 @@ public struct ServerEndpoint: Sendable, Equatable {
 
     func run(
         _ arguments: [String], within timeout: TimeInterval = ServerEndpoint.commandTimeout,
+        until moving: (any CommandDeadline)? = nil,
         adding added: [String: String] = [:], onLaunch: ((Process) -> Void)? = nil
     ) throws -> Data {
         let command = arguments.joined(separator: " ")
@@ -140,11 +141,13 @@ public struct ServerEndpoint: Sendable, Equatable {
             throw ServerError.commandFailed(command: command, detail: error.localizedDescription)
         }
         onLaunch?(process)
-        let deadline = DispatchTime.now() + timeout
+        let fixed = DispatchTime.now() + timeout
+        let deadline = { moving?.ends() ?? fixed }
         let (output, detail, reachedEnd) = Self.drain(printed, failed, until: deadline)
-        guard reachedEnd, exited.wait(timeout: deadline) == .success else {
+        guard reachedEnd, Self.wait(for: exited, until: deadline) else {
             let hasExited = !process.isRunning
-            if !hasExited { process.terminate() }
+            if !hasExited { Self.stop(process) }
+            if moving?.isCancelled == true { throw CancellationError() }
             let said = String(decoding: detail, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             let reason =
                 hasExited
@@ -162,7 +165,7 @@ public struct ServerEndpoint: Sendable, Equatable {
 
     // The calling thread reads both pipes, so no worker blocks on them and output written before the deadline is kept.
     private static func drain(
-        _ printed: Pipe, _ failed: Pipe, until deadline: DispatchTime
+        _ printed: Pipe, _ failed: Pipe, until deadline: () -> DispatchTime
     ) -> (output: Data, detail: Data, reachedEnd: Bool) {
         var pipes = [printed, failed].map {
             pollfd(fd: $0.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
@@ -171,7 +174,8 @@ public struct ServerEndpoint: Sendable, Equatable {
         var buffer = [UInt8](repeating: 0, count: 65_536)
         var isPastDeadline = false
         while pipes.contains(where: { $0.fd >= 0 }) {
-            let ready = poll(&pipes, nfds_t(pipes.count), isPastDeadline ? 0 : milliseconds(until: deadline))
+            let wait = isPastDeadline ? 0 : min(milliseconds(until: deadline()), Self.deadlineCheck)
+            let ready = poll(&pipes, nfds_t(pipes.count), wait)
             if ready < 0, errno == EINTR { continue }
             if ready < 0 { break }
             for index in pipes.indices where pipes[index].fd >= 0 && pipes[index].revents != 0 {
@@ -183,9 +187,27 @@ public struct ServerEndpoint: Sendable, Equatable {
                 }
             }
             if isPastDeadline { break }
-            if ready == 0 { isPastDeadline = true }
+            if ready == 0, DispatchTime.now() >= deadline() { isPastDeadline = true }
         }
         return (read[0], read[1], pipes.allSatisfy { $0.fd < 0 })
+    }
+
+    // `hc` leads its own process group, as `Process` starts it, so the signal also ends the ssh it is waiting on.
+    private static func stop(_ process: Process) {
+        let pid = process.processIdentifier
+        if getpgid(pid) == pid { killpg(pid, SIGTERM) } else { process.terminate() }
+    }
+
+    // A deadline can move while the command runs, so a wait wakes this often to read it again.
+    private static let deadlineCheck: Int32 = 1000
+
+    private static func wait(for exited: DispatchGroup, until deadline: () -> DispatchTime) -> Bool {
+        while true {
+            let end = deadline()
+            let step = DispatchTime.now() + .milliseconds(Int(deadlineCheck))
+            if exited.wait(timeout: min(end, step)) == .success { return true }
+            if DispatchTime.now() >= deadline() { return false }
+        }
     }
 
     private static func milliseconds(until deadline: DispatchTime) -> Int32 {

@@ -1,14 +1,18 @@
 import Foundation
 import Testing
 import ZenTermTestSupport
+import os
 
 @testable import ServerKit
 @testable import TerminalKit
 
 @Suite(.leakChecked)
 struct MachineChangeTests {
+    private let askpass = LoginAskpass(
+        program: URL(fileURLWithPath: "/Applications/ZenTerm.app/Contents/MacOS/zen"),
+        environment: ["ZEN_ASKPASS_TOKEN": "t1", "ZEN_CONTROL_SOCK": "/tmp/zen.sock"])
+
     @Test func eachChange_runsItsMachineVerb_onTheNamedMachine_withJSON() {
-        let askpass = URL(fileURLWithPath: "/Applications/ZenTerm.app/Contents/MacOS/zen")
 
         #expect(MachineChange.rename(to: "laptop").arguments(machine: "air") == ["rename", "air", "laptop", "--json"])
         #expect(
@@ -17,12 +21,43 @@ struct MachineChangeTests {
         #expect(MachineChange.remove.arguments(machine: "air") == ["rm", "air", "--json"])
     }
 
-    @Test func onlyALogIn_namesTheAskpassProgram() {
-        let askpass = URL(fileURLWithPath: "/Applications/ZenTerm.app/Contents/MacOS/zen")
-
-        #expect(MachineChange.logIn(askpass: askpass).environment == ["SSH_ASKPASS": askpass.path])
+    @Test func onlyALogIn_namesTheAskpassProgram_andWhatItNeedsToReachTheAsker() {
+        #expect(
+            MachineChange.logIn(askpass: askpass).environment == [
+                "SSH_ASKPASS": "/Applications/ZenTerm.app/Contents/MacOS/zen", "ZEN_ASKPASS_TOKEN": "t1",
+                "ZEN_CONTROL_SOCK": "/tmp/zen.sock",
+            ])
         #expect(MachineChange.logIn(askpass: nil).environment.isEmpty)
         #expect(MachineChange.update.environment.isEmpty)
+    }
+
+    @Test func anAdd_alwaysLogsInThroughAskpass_andInstallsOnlyWhenAsked() {
+        #expect(MachineAdd(target: "drew@air.local").arguments() == ["add", "drew@air.local", "--askpass", "--json"])
+        #expect(
+            MachineAdd(target: "air", name: "laptop", installs: true).arguments() == [
+                "add", "air", "--name", "laptop", "--askpass", "--install", "--json",
+            ])
+    }
+
+    @Test func anAddedMachine_readsWhatItStillNeeds_fromThePrintedRecord() {
+        let printed = Data(
+            #"{"name":"box","target":"me@box","os":"linux","keeps_running_after_logout":false,"logout_linger_user":"me","version":"0.1"}"#
+                .utf8)
+
+        #expect(
+            AddedMachine(printed: printed)
+                == AddedMachine(
+                    name: "box", target: "me@box", os: "linux", keepsRunningAfterLogout: false, lingerUser: "me"))
+        #expect(
+            AddedMachine(printed: Data(#"{"name":"air","target":"air","keeps_running_after_logout":null}"#.utf8))
+                == AddedMachine(name: "air", target: "air"))
+        #expect(AddedMachine(printed: Data("added air".utf8)) == nil)
+    }
+
+    @Test func onlyAMissingOrOldServer_needsAnInstall() {
+        #expect(MachineRefused(kind: "hc_missing", message: "").needsInstall)
+        #expect(MachineRefused(kind: "incompatible", message: "").needsInstall)
+        #expect(!MachineRefused(kind: "needs_login", message: "").needsInstall)
     }
 
     @Test func aRefusalPrintedAsJSON_carriesItsKindAndMessage_pastOtherLines() {
@@ -53,5 +88,57 @@ struct MachineChangeTests {
                 == TerminalKit.Machine(
                     id: "c1", name: "air", state: .needsUpdate, target: "drew@air.local", build: "abc123"))
         #expect(ServerMachine(json: ["id": "c2", "name": "box", "state": "connected"])?.build == nil)
+    }
+
+    @Test func aLogIn_thatLeavesTheMachineUnconnected_isRefused_withWhy() {
+        let login = MachineChange.logIn(askpass: nil)
+        func printed(_ json: String) -> Data { Data(json.utf8) }
+
+        #expect(login.unconnected(printed: printed(#"{"name":"air","state":"connected"}"#)) == nil)
+        #expect(
+            login.unconnected(printed: printed(#"{"name":"air","state":"needs_update","since_ms":1}"#))
+                == MachineRefused(kind: "needs_update", message: "its ZenTerm Server needs an update"))
+        #expect(
+            login.unconnected(printed: printed(#"{"name":"air","state":"unreachable","why":"no route to host"}"#))
+                == MachineRefused(kind: "unreachable", message: "no route to host"))
+        #expect(login.unconnected(printed: printed("logged in"))?.kind == "unknown")
+        #expect(MachineChange.update.unconnected(printed: printed(#"{"machine":"air"}"#)) == nil)
+    }
+
+    @Test func aMachineDeadline_spendsNoTimeWhilePaused() {
+        let clock = OSAllocatedUnfairLock<UInt64>(initialState: 0)
+        let deadline = MachineDeadline(unattended: 10) { clock.withLock { $0 } }
+        let second: UInt64 = 1_000_000_000
+        #expect(deadline.ends().uptimeNanoseconds == 10 * second)
+
+        clock.withLock { $0 = 4 * second }
+        deadline.pause()
+        deadline.pause()
+        #expect(deadline.ends() == .distantFuture)
+        clock.withLock { $0 = 700 * second }
+        deadline.resume()
+
+        #expect(deadline.ends().uptimeNanoseconds == 706 * second, "the 696 seconds paused do not count")
+    }
+
+    @Test func aCancelledMachineDeadline_isUpNow_evenWhilePaused() {
+        let deadline = MachineDeadline(unattended: 600) { 5_000_000_000 }
+        deadline.pause()
+        #expect(!deadline.isCancelled)
+
+        deadline.cancel()
+
+        #expect(deadline.isCancelled)
+        #expect(deadline.ends().uptimeNanoseconds == 0)
+    }
+
+    @Test func aTargetWithAPort_isStoredAsTheServerWritesIt() {
+        #expect(MachineAdd.storedTarget("can@10.0.0.7:4396") == "ssh://can@10.0.0.7:4396")
+        #expect(MachineAdd.storedTarget("rohan:2222") == "ssh://rohan:2222")
+        for unchanged in [
+            "rohan", "can@rohan", "ssh://can@rohan:2222", "can@fe80::1", "[::1]:22x", "can@rohan:", "can@:2222",
+        ] {
+            #expect(MachineAdd.storedTarget(unchanged) == unchanged)
+        }
     }
 }

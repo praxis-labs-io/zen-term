@@ -4,7 +4,7 @@ import ControlProtocol
 // The canvas for an SSH host that isn't connected, and for its first login's questions while that runs behind it.
 final class HostConnectView: NSView, ThemeReapplying {
     struct Login: Equatable {
-        var question: SSHLoginQuestion?
+        var question: MachineLoginQuestion?
         var output: [String]
     }
 
@@ -47,7 +47,7 @@ final class HostConnectView: NSView, ThemeReapplying {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
     private var status: SSHHostStatus
-    private let emblem: HostEmblemView
+    private let emblem: MachineEmblemView
     private let nameLine = NSTextField(labelWithString: "")
     private let addressLine = NSTextField(labelWithString: "")
     private let onlineDot = StateDot(.online)
@@ -85,7 +85,7 @@ final class HostConnectView: NSView, ThemeReapplying {
         self.onTrust = onTrust
         trustButton = AppButton(title: "Trust", variant: .primary, onTap: onTrust)
         cancelButton = AppButton(title: "Cancel", variant: .muted, onTap: onCancel)
-        emblem = HostEmblemView(host: host)
+        emblem = MachineEmblemView(key: host.alias)
         connectButton = AppButton(
             title: "Connect", variant: .primary, onTap: onConnect)
         connectAnywayButton = AppButton(
@@ -208,7 +208,7 @@ final class HostConnectView: NSView, ThemeReapplying {
         guard let outcome else { return stopRain() }
         let answer = answers
         let now = Self.now()
-        let lands = max(now, (rainStartedAt ?? now) + Motion.HostConnect.minimumRain)
+        let lands = max(now, (rainStartedAt ?? now) + Motion.MachineConnect.minimumRain)
         Self.after(lands - now) { [weak self] in self?.land(outcome, answer: answer) }
     }
 
@@ -354,10 +354,10 @@ final class HostConnectView: NSView, ThemeReapplying {
         let now = Self.now()
         let settles = emblem.resolve(to: Self.glyph(for: outcome), at: now)
         rainStartedAt = nil
-        let wordsAfter = Motion.isReduceMotionEnabled() ? 0 : Motion.HostConnect.answerDelay
+        let wordsAfter = Motion.isReduceMotionEnabled() ? 0 : Motion.MachineConnect.answerDelay
         Self.after(wordsAfter) { [weak self] in self?.showAnswer(outcome, answer: answer) }
         guard outcome == .connected else { return }
-        Self.after(settles - now + Motion.HostConnect.settledToHandOff) { [weak self] in
+        Self.after(settles - now + Motion.MachineConnect.settledToHandOff) { [weak self] in
             guard let self, answer == self.answers else { return }
             self.onHandOff?()
         }
@@ -370,12 +370,12 @@ final class HostConnectView: NSView, ThemeReapplying {
         for line in [statusLine, detailLine] where !line.isHidden {
             Motion.slideFade(
                 line, appearing: true, from: CGVector(dx: 0, dy: -ChromeMetrics.Spacing.s4),
-                duration: Motion.HostConnect.statusEntrance)
+                duration: Motion.MachineConnect.statusEntrance)
         }
         if isFailed(outcome) {
             retryButton.wantsLayer = true
             retryButton.layer?.opacity = 0
-            Self.after(Motion.HostConnect.actionDelay) { [weak self] in
+            Self.after(Motion.MachineConnect.actionDelay) { [weak self] in
                 guard let self, answer == self.answers else { return }
                 Motion.springScaleFade(self.retryButton, appearing: true)
             }
@@ -402,7 +402,7 @@ final class HostConnectView: NSView, ThemeReapplying {
         trustButton.isHidden = !isAskingYesNo
         trustButton.setTitle(isAskingConfirm ? "Continue" : "Trust")
         applyQuestion()
-        let detail = login.flatMap { SSHLoginOutput.detail(of: $0.output) } ?? failureReason(outcome)
+        let detail = login.flatMap { MachineLoginOutput.detail(of: $0.output) } ?? failureReason(outcome)
         detailLine.stringValue = detail ?? ""
         detailLine.isHidden = detail == nil
         applySpacing()
@@ -413,7 +413,7 @@ final class HostConnectView: NSView, ThemeReapplying {
         if connecting { return "Connecting…" }
         switch outcome {
         case .connected: return SSHHostStatus.connected.word
-        case .failed(let reason): return SSHFailureReason.headline(for: reason)
+        case .failed(let reason): return MachineLoginFailure.headline(for: reason)
         case nil: return isOffline ? SSHHostStatus.offline.word : SSHHostStatus.online.word
         }
     }
@@ -433,19 +433,20 @@ final class HostConnectView: NSView, ThemeReapplying {
         return false
     }
 
-    private static func glyph(for outcome: Outcome) -> HostEmblemGlyph {
+    private static func glyph(for outcome: Outcome) -> MachineEmblemGlyph {
         outcome == .connected ? .check : .cross
     }
 
     private func applyQuestion() {
         let fingerprint: String?
         if case .hostKey(_, let value?) = login?.question?.prompt { fingerprint = value } else { fingerprint = nil }
-        fingerprintLine.stringValue = fingerprint.map { SSHLoginPrompt.fingerprintLines($0) } ?? ""
+        fingerprintLine.stringValue = fingerprint.map { MachineLoginPrompt.fingerprintLines($0) } ?? ""
         fingerprintLine.isHidden = fingerprint == nil
         answerBox.isHidden = secretHeadline == nil
         answerField.field.setAccessibilityLabel(secretHeadline)
         if secretHeadline != nil, login?.question?.isRetry == true {
-            retryLine.show(SSHLoginOutput.saysDenied(login?.output ?? []) ? SSHLoginOutput.denied : Self.retryMessage)
+            retryLine.show(
+                MachineLoginOutput.saysDenied(login?.output ?? []) ? MachineLoginOutput.denied : Self.retryMessage)
         } else {
             retryLine.clear()
         }
@@ -456,7 +457,7 @@ final class HostConnectView: NSView, ThemeReapplying {
     var statusForTesting: String { statusWord.stringValue }
     var showsOnlineDotForTesting: Bool { !onlineDot.isHidden }
     var destinationForTesting: String? { addressLine.isHidden ? nil : addressLine.stringValue }
-    var emblemForTesting: HostEmblemView { emblem }
+    var emblemForTesting: MachineEmblemView { emblem }
     var panelForTesting: PanelHostView { panel }
     var actionButtonForTesting: AppButton {
         isFailed(shownOutcome) ? retryButton : isOffline ? connectAnywayButton : connectButton

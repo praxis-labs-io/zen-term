@@ -95,7 +95,7 @@ final class SSHHostNameTests: WindowTestCase {
         XCTAssertEqual(screen.nameForTesting, "Build box")
         XCTAssertEqual(screen.actionButtonForTesting.accessibilityLabel(), "Connect to Build box")
         XCTAssertEqual(
-            screen.emblemForTesting.litForTesting, HostSignature.cells(of: SSHHostID(alias: "devbox")),
+            screen.emblemForTesting.litForTesting, MachineSignature.cells(of: "devbox"),
             "the emblem comes from the alias ssh connects with, not the name")
         XCTAssertEqual(screen.destinationForTesting, "drew@10.0.1.12", "the address line keeps the real address")
         XCTAssertEqual(c.window.title, "Build box")

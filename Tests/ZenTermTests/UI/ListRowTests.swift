@@ -62,10 +62,10 @@ final class ListRowTests: WindowTestCase {
     }
 
     func test_branchField_highlightsWithTheArrow_andAClickedRowCommitsItsBranch() throws {
-        let field = BranchField()
+        let field = SuggestionField(placeholder: "feature/name", leading: .symbol("arrow.branch"))
         window.contentView?.addSubview(field)
         field.frame = NSRect(x: 20, y: 300, width: 420, height: ChromeMetrics.Height.control)
-        field.setBranches(["feature/zen-454", "feature/zen-481"], notes: [:])
+        field.setSuggestions(["feature/zen-454", "feature/zen-481"])
         field.box.setText("zen")
         field.box.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field.field))
         _ = field.box.control(field.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))

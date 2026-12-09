@@ -120,7 +120,7 @@ ZenTermTests.AttentionStoreTests	0.00
 ZenTermTests.BackendShadowSweepTests	0.33
 ZenTermTests.BackendShadowTests	0.20
 ZenTermTests.BackgroundTabTests	1.44
-ZenTermTests.BranchFieldTests	0.34
+ZenTermTests.SuggestionFieldWindowTests	0.34
 ZenTermTests.BrandMarkTests	0.01
 ZenTermTests.CarryPickerSettleTests	0.00
 ZenTermTests.CarryPickerTests	0.70
@@ -198,7 +198,7 @@ ZenTermTests.HostConnectEditHostTests	1.14
 ZenTermTests.HostConnectInteractionTests	15.13
 ZenTermTests.HostConnectLoginTests	4.97
 ZenTermTests.HostConnectTimingTests	0.06
-ZenTermTests.HostSignatureTests	0.00
+ZenTermTests.MachineSignatureTests	0.00
 ZenTermTests.IconButtonTests	0.03
 ZenTermTests.IconCatalogTests	0.16
 ZenTermTests.IconPickerFieldTests	1.28
@@ -287,7 +287,7 @@ ZenTermTests.RuleMatcherTests	0.00
 ZenTermTests.SSHConfigFilesTests	0.03
 ZenTermTests.SSHConnectionAskpassTests	0.01
 ZenTermTests.SSHConnectionTests	0.09
-ZenTermTests.SSHFailureReasonTests	0.00
+ZenTermTests.MachineLoginFailureTests	0.00
 ZenTermTests.SSHGreetingTests	0.67
 ZenTermTests.SSHHostChordTests	1.93
 ZenTermTests.SSHHostNameTests	0.48
@@ -295,8 +295,8 @@ ZenTermTests.SSHHostProbeTests	0.25
 ZenTermTests.SSHHostRemovalTests	2.11
 ZenTermTests.SSHHostStatusCenterTests	0.00
 ZenTermTests.SSHLaunchTests	0.01
-ZenTermTests.SSHLoginOutputTests	0.00
-ZenTermTests.SSHLoginPromptTests	0.01
+ZenTermTests.MachineLoginOutputTests	0.00
+ZenTermTests.MachineLoginPromptTests	0.01
 ZenTermTests.SSHSocketSweepTests	0.06
 ZenTermTests.ScratchFloatInteractionTests	1.20
 ZenTermTests.ScratchFloatTests	0.01

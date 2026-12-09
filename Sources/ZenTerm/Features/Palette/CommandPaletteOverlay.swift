@@ -6,7 +6,7 @@ final class CommandPaletteOverlay: PaletteOverlay {
         case command(PaletteCommand)
     }
 
-    private let onRun: (KeyInterceptor.ReservedChord) -> Void
+    private let onRun: (PaletteCommand.Action) -> Void
 
     /// Re-resolved rather than snapshotted: a `PaletteCommand` bakes in its shortcut glyph when built.
     private let resolveCommands: () -> [PaletteCommand]
@@ -17,7 +17,7 @@ final class CommandPaletteOverlay: PaletteOverlay {
 
     init(
         commands: @escaping () -> [PaletteCommand],
-        onRun: @escaping (KeyInterceptor.ReservedChord) -> Void, onDismiss: @escaping () -> Void
+        onRun: @escaping (PaletteCommand.Action) -> Void, onDismiss: @escaping () -> Void
     ) {
         self.resolveCommands = commands
         let resolved = commands()
@@ -105,7 +105,7 @@ final class CommandPaletteOverlay: PaletteOverlay {
 
     override func activate(index: Int, modifiers: NSEvent.ModifierFlags) {
         guard rows.indices.contains(index), case .command(let command) = rows[index] else { return }
-        onRun(command.chord)
+        onRun(command.action)
     }
 
     private static func grouped(_ commands: [PaletteCommand]) -> [Row] {
