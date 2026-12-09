@@ -309,7 +309,7 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
 - **`WorkspaceOrder` is the sidebar's order, derived from open order at every read.** It is one
   section per machine: this Mac's first, then each machine the server lists in the order it was
   added, then any machine only a restored workspace names. A listed machine with no workspace
-  still has its section, and one whose document has a newer schema keeps its section with no rows.
+  still has its section, and so does one whose document has a newer schema, though none of its workspaces restore.
   Inside a section, a
   worktree workspace keeps the `WorktreeOrigin` it opened from and nests under the open
   workspace at its parent's folder, or under a ghost row built from that origin when the
@@ -623,7 +623,7 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   section's rows leave the arrow walk but keep their numbers. `SidebarFolds` remembers folds on this
   Mac by machine id, so every window follows and a renamed machine stays folded. A machine the
   server has not listed has no id and no chevron. A machine `LayoutSync.newerLayouts` holds shows one
-  row asking to update the app in place of its workspaces.
+  row asking to update the app, below any of its workspaces still open from before.
 - **Collapsed, the workspace name that leads the tab bar switches workspaces.**
   `CollapsedSidebarLead` is a `PopoverPicker` whose frame is the name's box, so the toggle and
   update button beside it keep their clicks. Its list is the sidebar's own rows, from the
