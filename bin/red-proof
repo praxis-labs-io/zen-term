@@ -17,6 +17,10 @@ else
     while IFS= read -r path; do paths+=("$path"); done < <(git diff --name-only --diff-filter=M "$base" HEAD -- Sources)
 fi
 ((${#paths[@]})) || { echo "✗ no changed Sources file to revert: name the paths" >&2; exit 2; }
+for path in "${paths[@]}"; do
+    git cat-file -e "HEAD:$path" 2>/dev/null && git cat-file -e "$base:$path" 2>/dev/null ||
+        { echo "✗ $path is not in both HEAD and the merge base: name only files the fix modified" >&2; exit 2; }
+done
 
 trap 'git checkout HEAD -- "${paths[@]}"' EXIT
 git checkout "$base" -- "${paths[@]}"
@@ -29,8 +33,11 @@ if ! swift build --build-tests --jobs "${SWIFT_BUILD_JOBS:-4}"; then
 fi
 
 echo "▸ swift test --filter $filter"
-if SWIFT_TESTING_XCTEST_INTEROP_MODE=complete swift test --skip-build --no-parallel --filter "$filter"; then
-    echo "✗ $filter passed without the fix: it cannot catch the bug" >&2
-    exit 1
+log=$(mktemp -t zen-red-proof)
+SWIFT_TESTING_XCTEST_INTEROP_MODE=complete swift test --skip-build --no-parallel --filter "$filter" 2>&1 | tee "$log" || true
+if grep -qE "^Test Case '-\[.*\]' failed \(|^[^ ]+ +Test .* failed after " "$log"; then
+    echo "✓ $filter fails without the fix"
+    exit 0
 fi
-echo "✓ $filter fails without the fix"
+echo "✗ no test in $filter failed without the fix: it cannot catch the bug, or the filter matched nothing" >&2
+exit 1

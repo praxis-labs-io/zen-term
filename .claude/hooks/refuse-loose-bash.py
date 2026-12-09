@@ -2,6 +2,7 @@
 # Claude Code PreToolUse hook on Bash: refuses loose kills of ZenTerm, commits that skip hooks, reruns of CI with no
 # ticket, and pushes to a branch whose pull request has auto-merge on.
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -47,14 +48,15 @@ PUSH_REFUSAL = (
     "Refused: this branch's pull request has auto-merge on, so the push would merge commits nobody read.\n"
     "Turn it off with gh pr merge --disable-auto, push, and tell your parent the PR needs reading again."
 )
-TICKET = re.compile(r"\bZEN-\d+\b")
+FLAKE_TICKET = re.compile(r"ZEN_FLAKE=ZEN-\d+")
 GIT_PUSH_OPTIONS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 
 
-def auto_merge_on(cwd):
+def auto_merge_on(cwd, branch):
     try:
         result = subprocess.run(
-            ["gh", "pr", "view", "--json", "autoMergeRequest", "--jq", ".autoMergeRequest != null"],
+            ["gh", "pr", "view", *([branch] if branch else []), "--json", "autoMergeRequest", "--jq",
+             ".autoMergeRequest != null"],
             cwd=cwd, capture_output=True, text=True, timeout=10,
         )
     except (OSError, subprocess.TimeoutExpired):
@@ -62,11 +64,22 @@ def auto_merge_on(cwd):
     return result.returncode == 0 and result.stdout.strip() == "true"
 
 
-def git_subcommand(tokens):
+def git_subcommand(tokens, cwd):
     index = 0
     while index < len(tokens) and tokens[index].startswith("-"):
+        if tokens[index] == "-C" and index + 1 < len(tokens):
+            cwd = os.path.join(cwd or ".", os.path.expanduser(tokens[index + 1]))
         index += 2 if tokens[index] in GIT_PUSH_OPTIONS_WITH_VALUE else 1
-    return tokens[index] if index < len(tokens) else None
+    return (tokens[index] if index < len(tokens) else None), tokens[index + 1 :], cwd
+
+
+def push_destination(arguments):
+    positional = [token for token in arguments if not token.startswith("-")]
+    if len(positional) < 2:
+        return None
+    destination = positional[-1].lstrip("+").split(":")[-1]
+    destination = destination.removeprefix("refs/heads/")
+    return None if destination in ("", "HEAD") else destination
 
 
 def quote_state_after(text, state):
@@ -208,7 +221,7 @@ def collect_segments(command, depth=0):
         tokens = strip_prefixes(raw)
         if not tokens:
             continue
-        collected.append(tokens)
+        collected.append((tokens, raw))
         if depth >= 3:
             continue
         name = tokens[0].rsplit("/", 1)[-1]
@@ -223,17 +236,22 @@ def collect_segments(command, depth=0):
 
 def refusal(command, cwd=None):
     segments = collect_segments(command)
-    names = [tokens[0].rsplit("/", 1)[-1] for tokens in segments]
+    names = [tokens[0].rsplit("/", 1)[-1] for tokens, _ in segments]
     kills = any(name in KILL_COMMANDS for name in names)
-    for name, tokens in zip(names, segments):
+    for name, (tokens, raw) in zip(names, segments):
+        if name == "cd" and len(tokens) > 1:
+            cwd = os.path.join(cwd or ".", os.path.expanduser(tokens[1]))
         if kills and name in PATTERN_COMMANDS and unanchored_zenterm(tokens[1:]):
             return KILL_REFUSAL
         if name == "git" and skips_commit_hooks(tokens[1:]):
             return COMMIT_REFUSAL
-        if name == "gh" and tokens[1:3] == ["run", "rerun"] and not TICKET.search(command):
-            return RERUN_REFUSAL
-        if name == "git" and git_subcommand(tokens[1:]) == "push" and auto_merge_on(cwd):
-            return PUSH_REFUSAL
+        if name == "gh" and tokens[1:3] == ["run", "rerun"]:
+            if not any(FLAKE_TICKET.fullmatch(token) for token in raw[: len(raw) - len(tokens)]):
+                return RERUN_REFUSAL
+        if name == "git":
+            subcommand, arguments, git_cwd = git_subcommand(tokens[1:], cwd)
+            if subcommand == "push" and auto_merge_on(git_cwd, push_destination(arguments)):
+                return PUSH_REFUSAL
     return None
 
 
