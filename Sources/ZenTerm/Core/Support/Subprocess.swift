@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 // Blocking by design: callers own the hop off the main thread.
 nonisolated enum Subprocess {
@@ -10,11 +11,31 @@ nonisolated enum Subprocess {
 
     struct TimedOut: Error {}
 
+    struct Cancelled: Error {}
+
     private static let killGrace: TimeInterval = 1
+
+    // `close()` runs on the main thread, so it never waits on a spawn: a launch it overtakes stops its own child.
+    final class LaunchGate: Sendable {
+        private let isOpen = OSAllocatedUnfairLock(initialState: true)
+
+        var isClosed: Bool { !isOpen.withLock { $0 } }
+
+        func close() { isOpen.withLock { $0 = false } }
+
+        func launch(_ start: () throws -> Void, stop: () -> Void) throws -> Bool {
+            guard !isClosed else { return false }
+            try start()
+            guard isClosed else { return true }
+            stop()
+            return false
+        }
+    }
 
     // Drains both pipes before waiting, or a child filling the 64K stderr buffer deadlocks.
     static func run(
-        _ executable: URL, _ args: [String], in dir: URL? = nil, timeout: TimeInterval? = nil
+        _ executable: URL, _ args: [String], in dir: URL? = nil, timeout: TimeInterval? = nil,
+        gate: LaunchGate? = nil
     ) -> Result<Output, Error> {
         let process = Process()
         process.executableURL = executable
@@ -30,7 +51,12 @@ nonisolated enum Subprocess {
         process.terminationHandler = { _ in exited.signal() }
 
         do {
-            try process.run()
+            if let gate {
+                let started = try gate.launch({ try process.run() }, stop: { stop(process, exited: exited) })
+                guard started else { return .failure(Cancelled()) }
+            } else {
+                try process.run()
+            }
         } catch {
             return .failure(error)
         }

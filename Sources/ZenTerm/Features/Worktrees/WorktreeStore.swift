@@ -127,8 +127,8 @@ nonisolated enum WorktreeStore {
     }
 
     // A git failure throws its own error, so a timeout or an unreachable machine never reads as no repository.
-    private static func requireRepo(_ repo: URL, on machine: Machine) throws {
-        switch GitRepo.probe(at: repo, on: machine) {
+    private static func requireRepo(_ repo: URL, on machine: Machine, gate: Subprocess.LaunchGate? = nil) throws {
+        switch GitRepo.probe(at: repo, on: machine, gate: gate) {
         case .repo: return
         case .notARepo: throw WorktreeError.notARepo(repo)
         case .failed(let error): throw error
@@ -136,10 +136,14 @@ nonisolated enum WorktreeStore {
     }
 
     /// The picker passes `pruning: false`: a prune is final, and a moved worktree loses `git worktree repair`.
-    static func list(in repo: URL, on machine: Machine, pruning: Bool = true) throws -> [Worktree] {
-        try requireRepo(repo, on: machine)
-        let listing = try porcelain(in: repo, on: machine)
-        if pruning, shouldPrune(listing, on: machine) { _ = try? git(["worktree", "prune"], in: repo, on: machine) }
+    static func list(
+        in repo: URL, on machine: Machine, pruning: Bool = true, gate: Subprocess.LaunchGate? = nil
+    ) throws -> [Worktree] {
+        try requireRepo(repo, on: machine, gate: gate)
+        let listing = try porcelain(in: repo, on: machine, gate: gate)
+        if pruning, shouldPrune(listing, on: machine) {
+            _ = try? git(["worktree", "prune"], in: repo, on: machine, gate: gate)
+        }
         let main = mainPath(in: listing)
         return parse(listing).filter { $0.path != main }
     }
@@ -171,8 +175,9 @@ nonisolated enum WorktreeStore {
 
     private static let untrackedStatus = ["status", "--porcelain=v2", "--untracked-files=all", "-z"]
 
-    static func commonDir(of repo: URL, on machine: Machine) -> URL? {
-        guard let answer = try? git(["rev-parse", "--git-common-dir"], in: repo, on: machine), !answer.isEmpty
+    static func commonDir(of repo: URL, on machine: Machine, gate: Subprocess.LaunchGate? = nil) -> URL? {
+        guard let answer = try? git(["rev-parse", "--git-common-dir"], in: repo, on: machine, gate: gate),
+            !answer.isEmpty
         else { return nil }
         let url = answer.hasPrefix("/") ? URL(fileURLWithPath: answer) : repo.appendingPathComponent(answer)
         return url.resolvingSymlinksInPath().standardizedFileURL
@@ -438,8 +443,10 @@ nonisolated enum WorktreeStore {
     }
 
     /// `-z`: git escapes a lock reason but never the path, so a newline would split a record.
-    private static func porcelain(in repo: URL, on machine: Machine) throws -> String {
-        try git(["worktree", "list", "--porcelain", "-z"], in: repo, on: machine)
+    private static func porcelain(in repo: URL, on machine: Machine, gate: Subprocess.LaunchGate? = nil) throws
+        -> String
+    {
+        try git(["worktree", "list", "--porcelain", "-z"], in: repo, on: machine, gate: gate)
     }
 
     private static func records(in listing: String) -> [[Substring]] {
@@ -532,10 +539,11 @@ nonisolated enum WorktreeStore {
     }
 
     @discardableResult
-    private static func git(_ args: [String], in dir: URL, on machine: Machine, bound: GitCommand.Bound = .read) throws
-        -> String
-    {
-        switch GitCommand.run(args, in: dir, on: machine, bound: bound) {
+    private static func git(
+        _ args: [String], in dir: URL, on machine: Machine, bound: GitCommand.Bound = .read,
+        gate: Subprocess.LaunchGate? = nil
+    ) throws -> String {
+        switch GitCommand.run(args, in: dir, on: machine, bound: bound, gate: gate) {
         case .success(let output): return output
         case .failure(let error):
             throw (error as? GitCommand.Failure).map(WorktreeError.gitFailed) ?? error

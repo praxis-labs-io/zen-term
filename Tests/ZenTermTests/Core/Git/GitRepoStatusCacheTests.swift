@@ -234,6 +234,62 @@ final class GitRepoStatusCacheTests: XCTestCase {
         XCTAssertEqual(walks.withLock { $0 }, 1, "a second walk joined the stuck one")
     }
 
+    func test_refreshWorktrees_startsNoGit_onceItsTokenIsCancelled() throws {
+        GitCommand.forgetAvailabilityForTesting()
+        addTeardownBlock { GitCommand.forgetAvailabilityForTesting() }
+        let availabilityArgv = ["xcode-select", "-p"]
+        let availability = runner.hold(availabilityArgv)
+        addTeardownBlock { availability.release() }
+        let repo = try makeDir("listed", git: true)
+
+        let token = GitRepoStatus.refreshWorktrees([repo], on: .thisMac) { _, _ in }
+        waitUntil(availability.isWaiting, "the listing to wait on the git availability check")
+        token.cancel()
+        availability.release()
+        waitUntil(token.isSettledForTesting, "the cancelled listing to finish")
+
+        let gitRuns = runner.ran.filter { $0.argv != availabilityArgv }
+        XCTAssertEqual(gitRuns.map(\.argv), [], "a cancelled listing started git")
+    }
+
+    func test_refreshWorktrees_cachesNoListing_whenItsTokenIsCancelledBetweenItsGitRuns() throws {
+        let repo = try makeDir("closing", git: true)
+        let probe = runner.hold(FakeRunner.factsArgv)
+        addTeardownBlock { probe.release() }
+
+        let token = GitRepoStatus.refreshWorktrees([repo], on: .thisMac) { _, _ in }
+        waitUntil(probe.isWaiting, "the listing's repo check to start")
+        token.cancel()
+        probe.release()
+        waitUntil(token.isSettledForTesting, "the cancelled listing to finish")
+        let drained = expectation(description: "the main queue to run what the listing queued")
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 2)
+
+        XCTAssertNil(GitRepoStatus.worktrees(repo, on: .thisMac), "a cancelled listing cached an empty one")
+    }
+
+    func test_refresh_walksAgain_afterAProbeCancelledBeforeItStarted() throws {
+        let walks = OSAllocatedUnfairLock(initialState: 0)
+        GitRepoStatus.gitEntryWalkOverrideForTesting.withLock {
+            $0.find = { _ in
+                walks.withLock { $0 += 1 }
+                return nil
+            }
+        }
+        let dir = try makeDir("cancelled", git: false)
+        GitRepoStatus.suspendProbesForTesting(true)
+        addTeardownBlock { GitRepoStatus.suspendProbesForTesting(false) }
+
+        let token = GitRepoStatus.refresh([dir], on: .thisMac) {}
+        token.cancel()
+        GitRepoStatus.suspendProbesForTesting(false)
+        waitUntil(!GitRepoStatus.walksGitEntryForTesting(dir), "the cancelled probe to give up its walk")
+        refresh([dir])
+
+        XCTAssertEqual(walks.withLock { $0 }, 1, "the folder never walked again after a cancelled probe")
+    }
+
     func test_refresh_runsNoGit_forAnUnchangedFolderOnThisMacOutsideARepo() throws {
         let clock = useManualClock()
         let dir = try makeDir("plain", git: false)

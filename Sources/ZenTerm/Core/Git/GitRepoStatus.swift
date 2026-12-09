@@ -34,14 +34,14 @@ enum GitRepoStatus {
 
     /// Per caller, because two windows' pickers share the queue and a global cancel drops the other's answers.
     final class RefreshToken {
-        private let cancelled = OSAllocatedUnfairLock(initialState: false)
+        nonisolated let gate = Subprocess.LaunchGate()
         // Weak, because each probe's block holds its token: a strong list would keep both alive forever.
         fileprivate let operations = NSHashTable<Operation>.weakObjects()
 
-        nonisolated var isCancelled: Bool { cancelled.withLock { $0 } }
+        nonisolated var isCancelled: Bool { gate.isClosed }
 
         func cancel() {
-            cancelled.withLock { $0 = true }
+            gate.close()
             for operation in operations.allObjects { operation.cancel() }
         }
 
@@ -94,18 +94,21 @@ enum GitRepoStatus {
             }
             if walks { gitEntryWalks.insert(key) }
             let walked: @Sendable () -> Void = { DispatchQueue.main.async { gitEntryWalks.remove(key) } }
+            let walkStarted = OSAllocatedUnfairLock(initialState: false)
             let probe = BlockOperation {
                 let before = head.flatMap(modificationDate)
                 if let before, before == known?.headStamp {
                     return DispatchQueue.main.async { if !token.isCancelled { completion() } }
                 }
+                guard !token.isCancelled else { return }
+                walkStarted.withLock { $0 = true }
                 let walk = walks ? nearestGitEntry(at: key.folder, then: walked) : nil
                 if isFresh, let walk, walk.entry == known?.gitEntry {
                     return DispatchQueue.main.async { if !token.isCancelled { completion() } }
                 }
                 let gitEntry = walk.map(\.entry) ?? known?.gitEntry
                 guard !token.isCancelled else { return }
-                let probe = GitRepo.probe(at: key.folder, on: machine)
+                let probe = GitRepo.probe(at: key.folder, on: machine, gate: token.gate)
                 let facts = probe.facts
                 let after = machine == .thisMac ? facts.flatMap { modificationDate(of: $0.head) } : nil
                 DispatchQueue.main.async {
@@ -132,6 +135,7 @@ enum GitRepoStatus {
                     completion()
                 }
             }
+            if walks { probe.completionBlock = { if !walkStarted.withLock({ $0 }) { walked() } } }
             token.operations.add(probe)
             branchQueue.addOperation(probe)
         }
@@ -240,9 +244,12 @@ enum GitRepoStatus {
             listingProbes[key, default: 0] += 1
             let asked = listingProbes[key]
             let probe = BlockOperation {
-                let commonDir = WorktreeStore.commonDir(of: key.folder, on: machine)
+                let commonDir = WorktreeStore.commonDir(of: key.folder, on: machine, gate: token.gate)
                 guard !token.isCancelled else { return }
-                let worktrees = Result { try WorktreeStore.list(in: key.folder, on: machine, pruning: false) }
+                let worktrees = Result {
+                    try WorktreeStore.list(in: key.folder, on: machine, pruning: false, gate: token.gate)
+                }
+                if case .failure(let error) = worktrees, error is Subprocess.Cancelled { return }
                 DispatchQueue.main.async {
                     let listing: WorktreeListing
                     switch worktrees {
@@ -269,14 +276,15 @@ enum GitRepoStatus {
         -> Result<GitChurn?, Error>
     {
         guard !token.isCancelled else { return .success(nil) }
-        switch GitRepo.probe(at: dir, on: machine) {
+        switch GitRepo.probe(at: dir, on: machine, gate: token.gate) {
         case .notARepo: return .success(nil)
         case .failed(let error): return .failure(error)
         case .repo: break
         }
         guard !token.isCancelled else { return .success(nil) }
-        return GitCommand.run(["--no-optional-locks", "status", "--porcelain=v2", "--branch"], in: dir, on: machine)
-            .map { GitChurn.parse($0) }
+        return GitCommand.run(
+            ["--no-optional-locks", "status", "--porcelain=v2", "--branch"], in: dir, on: machine, gate: token.gate
+        ).map { GitChurn.parse($0) }
     }
 
     /// Serial so a hung mount holds one thread across every window, and never a churn probe's slot.
@@ -321,6 +329,10 @@ enum GitRepoStatus {
         static func setWorktreesForTesting(_ listing: WorktreeListing, for dir: URL, on machine: Machine = .thisMac) {
             listings[Key(dir, on: machine)] = listing
         }
+
+        static func suspendProbesForTesting(_ isSuspended: Bool) { branchQueue.isSuspended = isSuspended }
+
+        static func walksGitEntryForTesting(_ dir: URL) -> Bool { gitEntryWalks.contains(Key(dir, on: .thisMac)) }
 
         static func resetForTesting() {
             cache = [:]
