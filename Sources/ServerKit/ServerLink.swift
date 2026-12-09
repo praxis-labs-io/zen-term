@@ -53,11 +53,7 @@ final class ServerLink: @unchecked Sendable {
         }
         DispatchQueue.global().asyncAfter(deadline: .now() + Self.helloTimeout, execute: deadline)
         defer { deadline.cancel() }
-        let hello: [String: Any] = [
-            "jsonrpc": "2.0", "id": 0, "method": "hello",
-            "params": ["framed": true, "generation": generation],
-        ]
-        var line = try JSONSerialization.data(withJSONObject: hello)
+        var line = try JSONSerialization.data(withJSONObject: Self.hello(generation: generation))
         line.append(0x0A)
         guard (try? toServer.fileHandleForWriting.write(contentsOf: line)) != nil else {
             throw launchFailure()
@@ -129,6 +125,14 @@ final class ServerLink: @unchecked Sendable {
         if expired { return .launchFailed(detail: "no hello within \(Int(Self.helloTimeout)) seconds") }
         let printed = detail.trimmingCharacters(in: .whitespacesAndNewlines)
         return .launchFailed(detail: printed.isEmpty ? "hc connect exited with \(process.terminationStatus)" : printed)
+    }
+
+    // Quiet loss keeps the server's line-lost text out of a pane: the pane header says the machine is offline instead.
+    static func hello(generation: UInt32) -> [String: Any] {
+        [
+            "jsonrpc": "2.0", "id": 0, "method": "hello",
+            "params": ["framed": true, "generation": generation, "quiet_loss": true],
+        ]
     }
 
     static func helloResult(_ line: Data, generation: UInt32) throws -> [String: Any] {
