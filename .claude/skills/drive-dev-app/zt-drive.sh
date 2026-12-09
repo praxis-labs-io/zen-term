@@ -23,7 +23,7 @@ note() { echo "▸ $*"; }
 # stops dangerous input reaching ANY window.
 #
 # TCC attributes Accessibility and Screen Recording to the responsible process,
-# which for a shell in a pane is ZenTerm Dev.app itself. So these grants outlive
+# which for a shell in a pane is the host app's bundled ZenTerm Server.app. So these grants outlive
 # this script and apply to anything running in any pane. Keep the boundary narrow.
 
 [ "$(id -u)" -eq 0 ] && die "refusing to run as root"
@@ -210,7 +210,7 @@ cmd_grant() {
     open "x-apple.systempreferences:com.apple.preference.security?$pane"
     note "opened System Settings > Privacy & Security for $1."
     note "if it lands elsewhere (macOS moves these panes), search Settings for the permission's name."
-    note "turn on the app hosting this pane (ZenTerm Dev), then reply done. A toggle may need off and on again."
+    note "turn on ZenTerm Server, the copy inside the app hosting this pane (a bin/run host: that worktree's Server/zenterm-server), then reply done. A toggle may need off and on again."
 }
 
 # A pane closes on any exit, and `zen wait <token>` still reads how it ended; a zen without `pane run` gets a tab.
