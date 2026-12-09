@@ -25,6 +25,7 @@ final class LayoutSyncSlot {
 
     private let read: () async throws -> StoredDocument
     private let write: (Data, UInt64) async throws -> UInt64
+    private let encode: (LayoutDocument) async throws -> Data
     private let onStored: (Data, UInt64) -> Void
     private(set) var version: UInt64?
     private(set) var stored: LayoutDocument?
@@ -40,10 +41,13 @@ final class LayoutSyncSlot {
 
     init(
         seed: Seed? = nil, read: @escaping () async throws -> StoredDocument,
-        write: @escaping (Data, UInt64) async throws -> UInt64, onStored: @escaping (Data, UInt64) -> Void = { _, _ in }
+        write: @escaping (Data, UInt64) async throws -> UInt64,
+        onStored: @escaping (Data, UInt64) -> Void = { _, _ in },
+        encode: @escaping (LayoutDocument) async throws -> Data = { try await LayoutSyncSlot.encoded($0) }
     ) {
         self.read = read
         self.write = write
+        self.encode = encode
         self.onStored = onStored
         version = seed?.version
         stored = seed?.version == nil ? nil : seed?.document
@@ -56,7 +60,7 @@ final class LayoutSyncSlot {
         if version == nil { try await reread() }
         for attempt in 0...Self.mergeAttempts {
             let document = merging(capture)
-            let json = try await Self.encoded(document)
+            let json = try await encode(document)
             guard !isRetired else { throw CancellationError() }
             do {
                 let written = try await write(json, version ?? 0)
@@ -136,7 +140,7 @@ final class LayoutSyncSlot {
     }
 
     @concurrent
-    private static func encoded(_ document: LayoutDocument) async throws -> Data {
+    static func encoded(_ document: LayoutDocument) async throws -> Data {
         try document.encoded()
     }
 
