@@ -594,8 +594,12 @@ the `path` of a `worktree.remove`, else `caller.cwd`, else the caller pane's fol
 in a linked worktree counts as the same folder in its repo's main checkout. The deepest entry
 inside the main checkout that holds the folder wins, however case or a symlink spells either.
 Two entries at that depth are `ambiguous`. With no such entry it is the caller's workspace. A
-workspace with no entry is `refused`, and so is a workspace on another machine, since every
-worktree command runs git on this Mac.
+workspace with no entry is `refused`.
+
+Every worktree command runs git on this Mac, so it is `refused` when `workspace` names a
+workspace open on another machine, or, with no `workspace`, when the caller's workspace is on
+another machine. That refusal comes before a folder decides, so a `path` on this Mac is refused
+too when the caller runs on another machine.
 
 ```json
 {"worktrees":[{"path":"/Users/me/.zenterm/worktrees/zen-term-1a2b3c4d/feat-x","branch":"feat/x",
