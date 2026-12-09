@@ -733,9 +733,9 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
         guard let id = leafID(of: s), let host = hostByLeaf[id] else { return }
         LinkPreviewPresenter.shared.update(url, near: host)
     }
-    func surface(_ s: TerminalSurface, terminalLabelsDidLoad labels: [String: String]) {
-        guard let id = leafID(of: s) else { return }
-        recordByLeaf[id, default: PaneRecord()].load(labels)
+    func surface(_ s: TerminalSurface, reattachedWithLabels labels: [String: String]) -> [String: String] {
+        guard let id = leafID(of: s) else { return [:] }
+        return recordByLeaf[id, default: PaneRecord()].load(labels)
     }
     func surfaceDidExit(_ s: TerminalSurface, code: Int32?) {
         guard let id = leafID(of: s) else { return }

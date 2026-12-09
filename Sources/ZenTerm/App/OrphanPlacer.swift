@@ -31,7 +31,6 @@ final class OrphanPlacer {
         placeOrphans(restore.orphans, intoItsTabOnly: !isOnlyInstance)
         adoptScratch(restore.scratchByTab, endingStray: restore.strayScratch, endsUnclaimed: isOnlyInstance)
         let server = server()
-        for (address, labels) in restore.relabels { server?.label(address, labels) }
         for address in restore.closedWithTab where server?.isShowing(address) == false {
             Log.info("ending terminal \(address), whose tab closed with its last pane", category: .workspace)
             server?.end(address)

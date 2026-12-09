@@ -163,7 +163,6 @@ public final class TerminalServer {
                 }
                 return start(surface, config, labels: labels, relaunching: true)
             }
-            if let recorded { surface.delegate?.surface(surface, terminalLabelsDidLoad: recorded.labels) }
             let fresh =
                 startingFreshWhenGone
                 ? config.command.map { runRequest(running: $0, for: config, labels: labels) } : nil
@@ -196,19 +195,6 @@ public final class TerminalServer {
         return RelaunchTerminals(
             live: Self.liveHere(listed),
             endedForGood: Set(listed.filter(\.endedForGood).map(\.address)), core: connection.coreID)
-    }
-
-    /// Sets `labels` on the terminal at `address`, keeping its other labels. A failure is logged and changes nothing.
-    public func label(_ address: String, _ labels: [String: String]) {
-        let connection = connection
-        Task {
-            do {
-                try await connection.connect()
-                try await connection.label(address, labels)
-            } catch {
-                Log.warning("labels not set on \(address): \(error)", category: .surface)
-            }
-        }
     }
 
     /// Which of `addresses` the server ran and has since dropped, so their programs ended. One it cannot check is left
@@ -519,7 +505,9 @@ public final class TerminalServer {
                         + (sizeWaitTimedOut ? ", size wait timed out" : "")
                         + ", in \(Int(Date().timeIntervalSince(began) * 1000)) ms"
                     Log.info(line, category: .surface)
-                    return settle(link, isReattach ? .reattached : .fresh, detail: address)
+                    settle(link, isReattach ? .reattached : .fresh, detail: address)
+                    if isReattach { await reloadLabels(of: address, in: link) }
+                    return
                 case .ended:
                     settle(link, .failed, detail: "its pane closed while \(address) attached")
                     return attachment.detach()
@@ -570,6 +558,20 @@ public final class TerminalServer {
     }
 
     private static let goneKinds: Set<String> = ["finished", "not_found"]
+
+    // After the attach, since another machine's terminal can be out of reach until long after the relaunch.
+    private func reloadLabels(of address: String, in link: ServerTerminalLink) async {
+        do {
+            let labels = try await connection.terminal(address).labels
+            guard let surface = link.surface, let delegate = surface.delegate else { return }
+            let missing = delegate.surface(surface, reattachedWithLabels: labels)
+            guard !missing.isEmpty else { return }
+            try await connection.label(address, missing)
+            _ = link.surface?.delegate?.surface(surface, reattachedWithLabels: labels.merging(missing) { $1 })
+        } catch {
+            Log.warning("labels of \(address) not read or set: \(error)", category: .surface)
+        }
+    }
 
     // The pane's surface already started on the external backend, so it cannot fall back to running directly.
     private func run(_ request: TerminalRunRequest, inPlaceOf gone: String, in link: ServerTerminalLink) async

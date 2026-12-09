@@ -145,14 +145,14 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         }
     }
 
-    @Test func aRelaunchReattachesThePane_withItsScreenScrollbackModesAndLabels() async throws {
+    @Test func aRelaunchReattachesThePane_withItsScreenScrollbackModesLabels_andTheLabelsItAsksFor() async throws {
         let config = sh("seq 1 300; printf 'zen-%s\\n' ready; printf '\\033[?2004h'; exec cat -v")
         let (surface, address) = try await started(config)
         await waitUntil("the program's ready line", timeout: Self.serverTimeout) {
             surface.text(lastLines: 400)?.contains("zen-ready") == true
         }
         let before = try await connection.terminal(address)
-        let labels = LabelSpy()
+        let labels = LabelSpy(missing: [TerminalServer.parentLabel: "41"])
 
         let shown = try await relaunched(surface, at: address, config, delegate: labels)
 
@@ -163,7 +163,9 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         let after = try await connection.terminal(address)
         #expect(after.pid == before.pid)
         #expect(lines(shown, last: 400).contains("1"), "the scrollback did not come back")
-        #expect(labels.loaded == [["owner": tag]], "the pane never heard its terminal's labels")
+        await waitUntil("the labels the pane asked for", timeout: Self.serverTimeout) { labels.loaded.count == 2 }
+        #expect(labels.loaded == [["owner": tag], ["owner": tag, TerminalServer.parentLabel: "41"]])
+        #expect(try await connection.terminal(address).labels[TerminalServer.parentLabel] == "41")
         shown.paste("pasted")
         await waitUntil("bracketed paste to survive the relaunch", timeout: Self.serverTimeout) {
             shown.text(lastLines: 5)?.contains("[200~pasted") == true
@@ -271,7 +273,13 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
 }
 
 private final class LabelSpy: TerminalSurfaceDelegate {
+    let missing: [String: String]
     var loaded: [[String: String]] = []
 
-    func surface(_ s: TerminalSurface, terminalLabelsDidLoad labels: [String: String]) { loaded.append(labels) }
+    init(missing: [String: String]) { self.missing = missing }
+
+    func surface(_ s: TerminalSurface, reattachedWithLabels labels: [String: String]) -> [String: String] {
+        loaded.append(labels)
+        return missing.filter { labels[$0.key] != $0.value }
+    }
 }

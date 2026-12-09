@@ -1447,8 +1447,10 @@ terminals, never the protocol.
   flag `zen` gave it, are never stored: its terminal's `zen.pane`, `zen.name`, `zen.parent` and
   `zen.outlive-parent` labels hold them, so every Mac reads the same, and a reattach loads them into the
   pane's `PaneRecord`. A record an older app wrote stays in the document until the pane's terminal is seen
-  carrying those labels: `LayoutRestore.relabels` copies it onto a running terminal that has none of the
-  three, and a terminal already labeled keeps its own.
+  carrying those labels. Once a pane attaches, which for another machine's terminal may be when that machine
+  connects, a terminal with none of the three takes them from the record, and one already labeled keeps its
+  own. The field goes when no document still holds a record: every Mac has run this app with each machine
+  reachable, and no older app still writes the document.
   It holds no view state: which window shows what,
   focus, the sidebar and drawer open state stay on this Mac. `LayoutRecorder` captures it on
   main, skips a layout equal to the last one written, and writes it off main one write at a

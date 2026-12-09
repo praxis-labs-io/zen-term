@@ -18,13 +18,14 @@ nonisolated struct PaneRecord: Equatable {
         return labels
     }
 
-    // A terminal labeled by none of them is one no `zen pane run` started, or one an older app did, so the record keeps
-    // what it holds.
-    mutating func load(_ labels: [String: String]) {
-        guard !Set(labels.keys).isDisjoint(with: ServerLabel.record) else { return }
+    // A terminal labeled by none of them is one no `zen pane run` started, or one an older app did. The record keeps
+    // what it holds, and one an older app wrote returns the labels its terminal is missing.
+    mutating func load(_ labels: [String: String]) -> [String: String] {
+        guard !Set(labels.keys).isDisjoint(with: ServerLabel.record) else { return labelsPending ? serverLabels : [:] }
         name = labels[ServerLabel.name]
         parent = labels[ServerLabel.parent].flatMap(Int.init)
         outlivesParent = labels[ServerLabel.outlivesParent] == "true"
         labelsPending = false
+        return [:]
     }
 }

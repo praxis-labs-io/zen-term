@@ -48,7 +48,8 @@ final class PaneCanvasControllerTests {
             started.last
                 == [ServerLabel.name: "review", ServerLabel.parent: "7", ServerLabel.outlivesParent: "true"])
         let pane = try #require(labeled.paneHandles.first { $0.token == token })
-        pane.surface.delegate?.surface(pane.surface, terminalLabelsDidLoad: [ServerLabel.name: "lead"])
+        let missing = pane.surface.delegate?.surface(pane.surface, reattachedWithLabels: [ServerLabel.name: "lead"])
+        #expect(missing == [:])
         #expect(labeled.paneHandles.first { $0.token == token }?.record == PaneRecord(name: "lead"))
     }
 

@@ -153,24 +153,48 @@ final class LayoutDocumentTests: XCTestCase {
             "a helper restored from the layout lost its name or parent")
         let written = LayoutDocument.Terminal(cwd: "/repo", terminal: "t2", record: record)
         XCTAssertEqual(written.record, float.record, "a write dropped the record before its terminal had the labels")
-        record.load([ServerLabel.pane: "8"])
+        XCTAssertEqual(record.load([ServerLabel.pane: "8"]), record.serverLabels)
         XCTAssertNotNil(LayoutDocument.Terminal(cwd: "/repo", record: record).record, "a label of another kind counted")
-        record.load(record.serverLabels)
+        XCTAssertEqual(record.load(record.serverLabels), [:])
         XCTAssertFalse(record.labelsPending)
         XCTAssertNil(LayoutDocument.Terminal(cwd: "/repo", record: record).record, "a labeled terminal's record stayed")
+    }
+
+    func test_aRecordThisAppWrites_isTheSchemaTwoRecordAnOlderAppReads() throws {
+        let float = LayoutDocument.Terminal(
+            cwd: "/repo", terminal: "t2",
+            record: PaneRecord(name: "review", parent: 1, outlivesParent: true, labelsPending: true))
+        let document = LayoutDocument(workspaces: [
+            LayoutDocument.Workspace(
+                key: UUID(), folder: "/repo", configured: true, name: "Repo", pinnedName: nil, worktree: nil,
+                tabs: [
+                    LayoutDocument.Tab(
+                        key: UUID(), name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: "/repo", terminal: "t1")),
+                        drawers: .init(bottom: nil, right: nil), floats: [LayoutDocument.Float(pane: float)])
+                ])
+        ])
+
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: document.encoded()) as? [String: Any])
+
+        XCTAssertEqual(object["schema"] as? Int, 2, "an older app reads this document as newer and never writes it")
+        let workspace = try XCTUnwrap((object["workspaces"] as? [[String: Any]])?.first)
+        let tab = try XCTUnwrap((workspace["tabs"] as? [[String: Any]])?.first)
+        let pane = try XCTUnwrap((tab["floats"] as? [[String: Any]])?.first?["pane"] as? [String: Any])
+        let record = try XCTUnwrap(pane["record"] as? [String: Any])
+        XCTAssertEqual(record as NSDictionary, ["name": "review", "parent": 1, "outlivesParent": true])
     }
 
     func test_aPanesLabelsCarryItsNameParentAndOutliveParent_andLoadBackWhole() {
         let record = PaneRecord(name: "review", parent: 7, outlivesParent: true)
         var loaded = PaneRecord(name: "stale", parent: 2, labelsPending: true)
 
-        loaded.load(record.serverLabels.merging([ServerLabel.pane: "9"]) { $1 })
+        _ = loaded.load(record.serverLabels.merging([ServerLabel.pane: "9"]) { $1 })
 
         XCTAssertEqual(
             record.serverLabels,
             [ServerLabel.name: "review", ServerLabel.parent: "7", ServerLabel.outlivesParent: "true"])
         XCTAssertEqual(loaded, record)
-        loaded.load([ServerLabel.parent: "3"])
+        _ = loaded.load([ServerLabel.parent: "3"])
         XCTAssertEqual(loaded, PaneRecord(parent: 3), "a label left out kept the old value")
         XCTAssertEqual(PaneRecord().serverLabels, [:])
     }

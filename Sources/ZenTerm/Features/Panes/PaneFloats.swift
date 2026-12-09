@@ -139,9 +139,9 @@ final class PaneFloats: NSObject {
 }
 
 extension PaneFloats: TerminalSurfaceDelegate {
-    func surface(_ s: TerminalSurface, terminalLabelsDidLoad labels: [String: String]) {
-        guard let index = entries.firstIndex(where: { $0.surface === s }) else { return }
-        entries[index].record.load(labels)
+    func surface(_ s: TerminalSurface, reattachedWithLabels labels: [String: String]) -> [String: String] {
+        guard let index = entries.firstIndex(where: { $0.surface === s }) else { return [:] }
+        return entries[index].record.load(labels)
     }
 
     func surface(_ s: TerminalSurface, titleDidChange title: String) {
