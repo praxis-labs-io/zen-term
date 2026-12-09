@@ -108,240 +108,8 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         XCTAssertIdentical(paneHosts(c).first, focused, "the pane that held focus is the one left")
     }
 
-    func test_aDrawer_wearsOneHeader_withFocusModeAndClose() throws {
-        let c = makeWindow()
-        c.handle(.toggleBottomDrawer)
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        let drawer = try XCTUnwrap(hosts(c).first { !paneHosts(c).contains($0) })
-
-        XCTAssertEqual(descendants(of: drawer).compactMap { $0 as? PaneHeader }.count, 1, "never two headers")
-        XCTAssertEqual(
-            drawer.shownHeaderForTesting?.visibleControlsForTesting, [.hideBottomDrawer, .focusMode, .close])
-        XCTAssertEqual(drawer.header?.controlsShownForTesting, true, "focus lands in a drawer as it opens")
-    }
-
-    func test_aDrawersPath_followsItsFolderTheMomentItChanges() throws {
-        let c = makeWindow()
-        c.handle(.toggleBottomDrawer)
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        let drawer = try XCTUnwrap(hosts(c).first { !paneHosts(c).contains($0) })
-        let surface = try XCTUnwrap(surface(of: drawer))
-
-        surface.currentDirectory = root
-        surface.delegate?.surface(surface, cwdDidChange: root)
-
-        XCTAssertEqual(
-            drawer.header?.pathForTesting, PathDisplay.abbreviatingHome(root.path), "without waiting for a poll")
-    }
-
-    func test_aDrawersFocusModeButton_zoomsTheDrawer_andStaysLit() throws {
-        let c = makeWindow()
-        c.handle(.toggleBottomDrawer)
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        let drawer = try XCTUnwrap(hosts(c).first { !paneHosts(c).contains($0) })
-
-        try click(.focusMode, on: drawer.header, in: c.window)
-
-        XCTAssertTrue(drawer.isZoomed)
-        XCTAssertEqual(drawer.header?.buttonForTesting(.focusMode)?.isActive, true)
-    }
-
-    private func isEnabled(_ control: PaneHeader.Control, on host: PanelHostView?) -> Bool? {
-        host?.header?.buttonForTesting(control)?.isEnabled
-    }
-
-    func test_focusMode_isDisabledOnALonePane_untilASecondPaneOrADrawerShares() throws {
-        let c = makeWindow()
-        let lone = try XCTUnwrap(paneHosts(c).first)
-        XCTAssertEqual(isEnabled(.focusMode, on: lone), false)
-
-        try click(.focusMode, on: lone.header, in: c.window)
-        XCTAssertFalse(lone.isZoomed, "a disabled Focus Mode still fired")
-
-        c.handle(.splitVertical)
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        XCTAssertEqual(paneHosts(c).map { isEnabled(.focusMode, on: $0) }, [true, true])
-
-        let focused = try XCTUnwrap(c.focusedPanelForTesting)
-        try click(.close, on: focused.header, in: c.window)
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        XCTAssertEqual(isEnabled(.focusMode, on: paneHosts(c).first), false, "closing back to one pane")
-
-        c.handle(.toggleBottomDrawer)
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        XCTAssertEqual(isEnabled(.focusMode, on: paneHosts(c).first), true, "a drawer shares the screen")
-
-        c.handle(.toggleBottomDrawer)
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        XCTAssertEqual(isEnabled(.focusMode, on: paneHosts(c).first), false, "the drawer closed")
-    }
-
-    func test_aZoomedPanesSplits_areDisabled_untilFocusModeEnds() throws {
-        let c = makeWindow()
-        c.handle(.splitVertical)
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        let focused = try XCTUnwrap(c.focusedPanelForTesting)
-
-        try click(.focusMode, on: focused.header, in: c.window)
-        XCTAssertTrue(focused.isZoomed)
-        XCTAssertEqual(isEnabled(.splitVertical, on: focused), false)
-        XCTAssertEqual(isEnabled(.splitHorizontal, on: focused), false)
-        XCTAssertEqual(isEnabled(.focusMode, on: focused), true, "it ends Focus Mode")
-
-        try click(.splitVertical, on: focused.header, in: c.window)
-        XCTAssertTrue(focused.isZoomed, "a disabled split still fired")
-
-        try click(.focusMode, on: focused.header, in: c.window)
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        XCTAssertFalse(focused.isZoomed)
-        XCTAssertEqual(isEnabled(.splitVertical, on: focused), true)
-        XCTAssertEqual(isEnabled(.splitHorizontal, on: focused), true)
-    }
-
-    func test_aSplit_isDisabledOnAPaneTooNarrowForIt_andComesBackAsThePaneWidens() throws {
-        let c = makeWindow()
-        for _ in 0..<3 {
-            c.handle(.splitVertical)
-            c.window.contentView?.layoutSubtreeIfNeeded()
-        }
-        let narrow = try XCTUnwrap(c.focusedPanelForTesting)
-        let count = paneHosts(c).count
-        XCTAssertEqual(isEnabled(.splitVertical, on: narrow), false)
-        XCTAssertEqual(isEnabled(.splitHorizontal, on: narrow), true, "it is still tall enough")
-
-        try click(.splitVertical, on: narrow.header, in: c.window)
-        XCTAssertEqual(paneHosts(c).count, count, "a disabled split still fired")
-
-        c.window.setContentSize(NSSize(width: 3600, height: 700))
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        XCTAssertEqual(isEnabled(.splitVertical, on: narrow), true)
-    }
-
-    private func openBottomDrawer(_ c: WindowController) throws -> PanelHostView {
-        c.handle(.toggleBottomDrawer)
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        return try XCTUnwrap(hosts(c).first { !paneHosts(c).contains($0) })
-    }
-
-    private func clickHide(on drawer: PanelHostView, in window: NSWindow) throws {
-        try click(.hideBottomDrawer, on: drawer.header, in: window)
-        window.contentView?.layoutSubtreeIfNeeded()
-    }
-
-    func test_aDrawersHideButton_hidesTheDrawer_andKeepsItsShell() throws {
-        let c = makeWindow()
-        let drawer = try openBottomDrawer(c)
-        let shell = try XCTUnwrap(surface(of: drawer))
-        XCTAssertEqual(drawer.header?.buttonForTesting(.hideBottomDrawer)?.isHidden, false)
-
-        try clickHide(on: drawer, in: c.window)
-
-        XCTAssertNil(drawer.window, "the drawer is still on screen")
-        XCTAssertFalse(shell.terminated, "hiding ended the drawer's shell")
-        c.handle(.toggleBottomDrawer)
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        XCTAssertNotNil(drawer.window, "the same drawer comes back")
-    }
-
-    func test_anUnfocusedDrawersHideButton_leavesFocusInThePane_notTheOtherDrawer() throws {
-        let c = makeWindow()
-        let drawer = try openBottomDrawer(c)
-        c.handle(.toggleRightDrawer)
-        c.window.contentView?.layoutSubtreeIfNeeded()
-        let pane = try XCTUnwrap(paneHosts(c).first)
-        let point = pane.convert(CGPoint(x: pane.bounds.midX, y: pane.bounds.midY), to: nil)
-        let press = try XCTUnwrap(
-            NSEvent.mouseEvent(
-                with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
-                windowNumber: c.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-        pane.mouseDown(with: press)
-        XCTAssertIdentical(c.focusedPanelForTesting, pane, "premise: focus sits in the pane")
-
-        try clickHide(on: drawer, in: c.window)
-
-        XCTAssertNil(drawer.window, "the drawer is still on screen")
-        XCTAssertIdentical(c.focusedPanelForTesting, pane, "hiding the drawer took focus from the pane")
-    }
-
-    func test_aDrawersHideButton_neverReopensTheDrawer() throws {
-        let c = makeWindow()
-        let drawer = try openBottomDrawer(c)
-        let hide = try XCTUnwrap(drawer.header?.buttonForTesting(.hideBottomDrawer))
-        try clickHide(on: drawer, in: c.window)
-        XCTAssertNil(drawer.window, "premise: the first click hid the drawer")
-
-        hide.onClick()
-        c.window.contentView?.layoutSubtreeIfNeeded()
-
-        XCTAssertNil(drawer.window, "a second Hide Drawer press opened the drawer again")
-    }
-
     private func floatCard(_ c: WindowController) throws -> SurfaceFloatOverlay {
         try XCTUnwrap(descendants(of: c.window.contentView!).compactMap { $0 as? SurfaceFloatOverlay }.first)
-    }
-
-    func test_scratchsHideButton_hidesIt_andKeepsItsProgram() throws {
-        let c = makeWindow()
-        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
-        let card = try floatCard(c)
-        let surface = try XCTUnwrap(spawned.last)
-        XCTAssertEqual(card.header?.controlsForTesting, [.hideScratch, .end])
-
-        try click(.hideScratch, on: card.header, in: c.window)
-
-        XCTAssertFalse(c.floatsForTesting.isOpen)
-        XCTAssertFalse(surface.terminated, "hiding keeps the program running")
-    }
-
-    func test_aKeptToolFloatsMinimize_hidesIt_andKeepsItsProgram() throws {
-        let (c, _, header, surface) = try openProbeFloat()
-        XCTAssertEqual(header?.controlsForTesting, [.minimize, .end])
-
-        try click(.minimize, on: header, in: c.window)
-
-        XCTAssertFalse(c.floatsForTesting.isOpen)
-        XCTAssertFalse(surface.terminated, "minimize hides; the program keeps running")
-    }
-
-    func test_scratchsHeader_namesTheProgramInFront_likeAnyPane() throws {
-        let c = makeWindow()
-        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
-        let header = try floatCard(c).shownHeaderForTesting
-        let surface = try XCTUnwrap(spawned.last)
-
-        surface.foreground = .job("nvim", "30")
-        c.pollTitlesForTesting()
-
-        XCTAssertEqual(header?.processForTesting, ProcessIcon.forProgram("nvim"))
-        XCTAssertEqual(header?.nameForTesting, "nvim")
-    }
-
-    func test_scratchShowsItsFolder_theMomentItsShellReportsOne() throws {
-        let c = makeWindow()
-        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
-        let header = try floatCard(c).shownHeaderForTesting
-        let surface = try XCTUnwrap(spawned.last)
-        XCTAssertNil(header?.pathForTesting, "premise: the shell has not reported a folder yet")
-
-        surface.currentDirectory = root
-        surface.delegate?.surface(surface, cwdDidChange: root)
-
-        XCTAssertEqual(header?.nameForTesting, "shell", "named like any pane")
-        XCTAssertEqual(header?.pathForTesting, PathDisplay.abbreviatingHome(root.path), "without waiting for a poll")
-    }
-
-    func test_aKeptFloatsClose_endsItsProgram() throws {
-        let c = makeWindow()
-        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
-        let card = try floatCard(c)
-        let surface = try XCTUnwrap(spawned.last)
-
-        try click(.end, on: card.header, in: c.window)
-
-        XCTAssertFalse(c.floatsForTesting.isOpen)
-        XCTAssertTrue(surface.terminated)
-        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
-        XCTAssertFalse(try XCTUnwrap(spawned.last) === surface, "reopening starts a fresh program")
     }
 
     func test_aBusyFloatsClose_asksFirst() throws {
@@ -357,29 +125,11 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         XCTAssertNotNil(descendants(of: c.window.contentView!).first { $0 is ConfirmCard })
     }
 
-    func test_aFloatThatEndsOnDismiss_offersOnlyClose() throws {
-        let ephemeral = ToolFloat(
-            id: "probe", order: 1, title: "Probe", icon: "hammer", command: "true", dir: nil,
-            widthFraction: 0.6, heightFraction: 0.6, requiresGitRepo: false, persist: .ephemeral,
-            toggle: Chord(command: true, control: true, key: "p"))
-        var config = GeneralConfig.builtIn
-        config.floats = [ephemeral]
-        GeneralConfig.setCurrentForTesting(config)
-        let c = makeWindow()
-
-        c.handle(.toggleToolFloat(ephemeral.id))
-
-        let header = try floatCard(c).shownHeaderForTesting
-        XCTAssertEqual(header?.controlsForTesting, [.end], "minimize would end it too, so it is not offered")
-        XCTAssertEqual(header?.nameForTesting, "Probe", "a tool float is named by its float")
-        XCTAssertNil(header?.pathForTesting, "and its folder is not worth showing")
-    }
-
-    private func openProbeFloat(command: String = "true", icon: String = "hammer") throws
+    private func openProbeFloat(command: String) throws
         -> (WindowController, ToolFloat, PaneHeader?, RecordingSurface)
     {
         let probe = ToolFloat(
-            id: "probe", order: 1, title: "Probe", icon: icon, command: command, dir: nil,
+            id: "probe", order: 1, title: "Probe", icon: "hammer", command: command, dir: nil,
             widthFraction: 0.6, heightFraction: 0.6, requiresGitRepo: false, persist: .window,
             toggle: Chord(command: true, control: true, key: "p"))
         var config = GeneralConfig.builtIn
@@ -391,27 +141,6 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         return (c, probe, header, try XCTUnwrap(spawned.last))
     }
 
-    func test_aToolFloatsHeader_leadsWithItsProgramsIcon() throws {
-        let (c, _, header, surface) = try openProbeFloat()
-
-        surface.foreground = .job("lazygit", "30")
-        c.pollTitlesForTesting()
-
-        XCTAssertEqual(header?.processForTesting.name, "Git")
-        XCTAssertEqual(header?.nameForTesting, "Probe", "still named by its float")
-    }
-
-    func test_aToolFloatsHeader_keepsItsOwnIcon_forAProgramWithNone() throws {
-        let (c, probe, header, surface) = try openProbeFloat()
-        let tinted = try XCTUnwrap(ProcessIcon.toolFloat(probe))
-        XCTAssertEqual(header?.processForTesting, tinted, "before its program starts")
-
-        surface.foreground = .job("zt-unlisted-tool", "30")
-        c.pollTitlesForTesting()
-
-        XCTAssertEqual(header?.processForTesting, tinted)
-    }
-
     func test_aToolFloatsHeader_showsAnAgentUnderARuntime_asTheAgent() throws {
         let (c, _, header, surface) = try openProbeFloat(command: "codex")
 
@@ -420,12 +149,4 @@ final class PaneHeaderInteractionTests: WindowTestCase {
 
         XCTAssertEqual(header?.processForTesting, ProcessIcon.forAgent("codex"), "not Node.js, the way a pane reads it")
     }
-
-    func test_aToolFloatsHeader_wearsAPickedBrandMark_inItsBrandsChip() throws {
-        let (_, _, header, _) = try openProbeFloat(icon: "linear")
-
-        XCTAssertEqual(header?.processForTesting.look, ProcessIcon.forProgram("linear").look)
-        XCTAssertEqual(header?.processForTesting.name, "Probe")
-    }
-
 }

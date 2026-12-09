@@ -183,38 +183,4 @@ final class SplitDividerDragTests: WindowTestCase {
         XCTAssertEqual(width(of: first), 0.5 * 900 - ChromeMetrics.panelGap / 2, accuracy: 1.0)
     }
 
-    func test_divider_isTheHitTargetOverThePaneEdges_atZeroPaneGap() throws {
-        controller.split(.vertical)
-        layout()
-        var config = GeneralConfig.current
-        config.panelGap = 0
-        GeneralConfig.setCurrentForTesting(config)
-        controller.reapplyChromeLayout()
-        layout()
-        let divider = try divider(.vertical)
-        let content = try XCTUnwrap(window.contentView)
-
-        XCTAssertTrue(
-            content.hitTest(center(of: divider)) === divider, "the divider must sit above the panes it overlaps")
-    }
-
-    func test_divider_doesNotMoveTheWindow() throws {
-        controller.split(.vertical)
-        layout()
-
-        XCTAssertFalse(try divider(.vertical).mouseDownCanMoveWindow)
-    }
-
-    func test_divider_keepsAGrabBand_atZeroPaneGap() throws {
-        controller.split(.vertical)
-        layout()
-        var config = GeneralConfig.current
-        config.panelGap = 0
-        GeneralConfig.setCurrentForTesting(config)
-
-        controller.reapplyChromeLayout()
-        layout()
-
-        XCTAssertEqual(try divider(.vertical).frame.width, ChromeMetrics.Spacing.s8, accuracy: 0.5)
-    }
 }

@@ -1,60 +1,59 @@
 import AppKit
 import PaneKit
-import XCTest
+import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
+@Suite(.leakChecked)
 @MainActor
-final class SplitGridHoldTests: WindowTestCase {
-    private func makeSplit() -> (window: NSWindow, container: SplitContainerView) {
+struct SplitGridHoldTests {
+    private func makeSplit() -> (root: NSView, container: SplitContainerView) {
         let node = PaneNode.split(
             id: SplitID(1), axis: .vertical, ratio: 0.5, a: .leaf(PaneID(1)), b: .leaf(PaneID(2)))
         let container = SplitContainerView(node: node) { _ in NSView() }
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
-            styleMask: [.titled], backing: .buffered, defer: false)
-        window.contentView?.addSubview(container)
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        root.addSubview(container)
         container.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            container.leadingAnchor.constraint(equalTo: window.contentView!.leadingAnchor),
-            container.trailingAnchor.constraint(equalTo: window.contentView!.trailingAnchor),
-            container.topAnchor.constraint(equalTo: window.contentView!.topAnchor),
-            container.bottomAnchor.constraint(equalTo: window.contentView!.bottomAnchor),
+            container.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            container.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            container.topAnchor.constraint(equalTo: root.topAnchor),
+            container.bottomAnchor.constraint(equalTo: root.bottomAnchor),
         ])
-        window.contentView?.layoutSubtreeIfNeeded()
-        return (window, container)
+        root.layoutSubtreeIfNeeded()
+        return (root, container)
     }
 
-    func test_containerTornOutMidSlide_releasesTheGridHold() {
-        let (window, container) = makeSplit()
+    @Test func containerTornOutMidSlide_releasesTheGridHold() {
+        let (root, container) = makeSplit()
         var holds: [Bool] = []
         container.animateSplitIn(
             duration: 0.28, timing: CAMediaTimingFunction(name: .easeOut),
             suspendGrids: { holds.append($0) })
-        XCTAssertEqual(holds, [true], "the slide should have taken the hold")
+        #expect(holds == [true], "the slide should have taken the hold")
 
         container.removeFromSuperview()
 
-        XCTAssertEqual(
-            holds, [true, false],
-            "torn out mid-slide, the container must release its hold — its animation completion "
-                + "captures self weakly and will never run once the rebuild drops the last reference")
-        withExtendedLifetime(window) {}
+        #expect(
+            holds == [true, false],
+            "torn out mid-slide, the container releases its hold: its weak animation completion never runs")
+        withExtendedLifetime(root) {}
     }
 
-    func test_settledSlide_doesNotReleaseAgainOnTeardown() {
-        let (window, container) = makeSplit()
+    @Test func settledSlide_doesNotReleaseAgainOnTeardown() {
+        let (root, container) = makeSplit()
         var holds: [Bool] = []
         container.animateSplitIn(
             duration: 0.28, timing: CAMediaTimingFunction(name: .easeOut),
             suspendGrids: { holds.append($0) })
 
         container.setRatio(0.5)
-        XCTAssertEqual(holds, [true, false])
+        #expect(holds == [true, false])
 
         container.removeFromSuperview()
 
-        XCTAssertEqual(holds, [true, false], "an already-settled slide has no hold left to release")
-        withExtendedLifetime(window) {}
+        #expect(holds == [true, false], "an already-settled slide has no hold left to release")
+        withExtendedLifetime(root) {}
     }
 }

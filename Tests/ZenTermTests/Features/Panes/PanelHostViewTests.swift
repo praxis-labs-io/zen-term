@@ -1,30 +1,27 @@
 import AppKit
-import XCTest
+import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
-final class PanelHostViewTests: WindowTestCase {
-    private var originalConfig: GeneralConfig!
-    private var window: NSWindow!
+@Suite(.leakChecked, .serialized)
+@MainActor
+final class PanelHostViewTests {
+    private let originalConfig = GeneralConfig.current
+    private let root = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 200))
 
-    override func setUp() {
-        super.setUp()
-        originalConfig = GeneralConfig.current
+    init() {
         GeneralConfig.setCurrentForTesting(.builtIn)
     }
 
-    override func tearDown() {
+    isolated deinit {
         GeneralConfig.setCurrentForTesting(originalConfig)
-        super.tearDown()
     }
 
     private func mount(_ panel: PanelHostView) {
         panel.translatesAutoresizingMaskIntoConstraints = true
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 300, height: 200),
-            styleMask: [.borderless], backing: .buffered, defer: false)
-        window.contentView?.addSubview(panel)
-        panel.frame = NSRect(x: 0, y: 0, width: 300, height: 200)
+        root.addSubview(panel)
+        panel.frame = root.bounds
         panel.layoutSubtreeIfNeeded()
     }
 
@@ -36,9 +33,8 @@ final class PanelHostViewTests: WindowTestCase {
             onControl: { _ in })
     }
 
-    func test_paneHeadersOff_appliedLive_removesAndRestoresTheHeader() throws {
-        let content = NSView()
-        let panel = PanelHostView(content: content, header: header(), onFocusRequest: {})
+    @Test func paneHeadersOff_appliedLive_removesAndRestoresTheHeader() {
+        let panel = PanelHostView(content: NSView(), header: header(), onFocusRequest: {})
         mount(panel)
 
         var config = GeneralConfig.builtIn
@@ -47,37 +43,37 @@ final class PanelHostViewTests: WindowTestCase {
         panel.reapplyChromeLayout()
         panel.layoutSubtreeIfNeeded()
 
-        XCTAssertNil(panel.shownHeaderForTesting)
+        #expect(panel.shownHeaderForTesting == nil)
 
         config.paneHeaders = true
         GeneralConfig.setCurrentForTesting(config)
         panel.reapplyChromeLayout()
         panel.layoutSubtreeIfNeeded()
 
-        XCTAssertNotNil(panel.shownHeaderForTesting)
+        #expect(panel.shownHeaderForTesting != nil)
     }
 
-    func test_noHeader_neverShowsOne() {
+    @Test func noHeader_neverShowsOne() {
         let panel = PanelHostView(content: NSView(), onFocusRequest: {})
         mount(panel)
-        XCTAssertNil(panel.shownHeaderForTesting)
+        #expect(panel.shownHeaderForTesting == nil)
         panel.isZoomed = true
-        XCTAssertNil(panel.shownHeaderForTesting)
+        #expect(panel.shownHeaderForTesting == nil)
     }
 
-    func test_aRaisedVeil_leavesThePaneTakingClicks() {
+    @Test func aRaisedVeil_leavesThePaneTakingClicks() {
         let content = NSView()
         let panel = PanelHostView(content: content, onFocusRequest: {})
         mount(panel)
         let center = NSPoint(x: 150, y: 100)
 
-        XCTAssertTrue(panel.window?.contentView?.hitTest(center) === content, "at rest")
+        #expect(root.hitTest(center) === content, "at rest")
 
         panel.floatCoverDidChange(true)
 
-        XCTAssertTrue(panel.isVeiledForTesting)
-        XCTAssertTrue(
-            panel.window?.contentView?.hitTest(center) === content,
+        #expect(panel.isVeiledForTesting)
+        #expect(
+            root.hitTest(center) === content,
             "the veil sits frontmost, so taking the hit would kill clicks, drags and scroll in every pane")
     }
 }

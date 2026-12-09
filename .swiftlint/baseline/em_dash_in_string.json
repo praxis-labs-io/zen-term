@@ -49,7 +49,6 @@
 {"file":"Tests/ZenTermTests/Core/Config/ConfigFanOutDifferentialTests.swift","text":"            The gate skipped work the ungated fan-out does. The diff said \\(diffed.rawValue) — \\","character":94},
 {"file":"Tests/ZenTermTests/Core/Config/ConfigWriterTests.swift","text":"            \"the rename drops the old id, leaving exactly one float — not a duplicate\")","character":69},
 {"file":"Tests/ZenTermTests/Features/Diagnostics/IssueReportTests.swift","text":"        XCTAssertFalse(issue.body.contains(\"—\"), \"no em-dash in the issue body's own copy\")","character":45},
-{"file":"Tests/ZenTermTests/Features/Panes/SplitGridHoldTests.swift","text":"            \"torn out mid-slide, the container must release its hold — its animation completion \"","character":70},
 {"file":"Tests/ZenTermTests/Features/Settings/SettingsNavFooterTests.swift","text":"            \"the footer shows the bare version — \\(SettingsOverlay.versionText)\")","character":48},
 {"file":"Tests/ZenTermTests/Features/Settings/SettingsTabTraversalTests.swift","text":"            entered, 1, \"Shift-Tab must not enter the detail pane — the shift payload was discarded\")","character":67},
 {"file":"Tests/ZenTermTests/Features/Settings/SettingsTabTraversalTests.swift","text":"        XCTAssertEqual(uped, 0, \"Shift-Tab is no longer aliased to Up — Up clamps, Shift-Tab wraps\")","character":71},
