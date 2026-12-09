@@ -60,5 +60,30 @@ LOG
 printf '%s\n' "listed()" >bin/slow-tests.txt
 sleep 1 &
 bin/check-test-times --running-past running.log $! 0 >output 2>&1 || fail "the watch ends with the process"
-diff output <(printf '%s\n' "ServerKitTests.Cases test_running" "running()") >/dev/null || fail "names the running tests and no other"
+start_of() { grep -bF "$1" running.log | cut -d: -f1; }
+diff output <(printf '%s\t%s\n' "$(start_of "test_running]' started")" "ServerKitTests.Cases test_running" \
+    "$(start_of "Test running() started")" "running()") >/dev/null || fail "names the running tests at their start offsets, and no other"
 echo "  ✓ --running-past names each test still running past the limit, and no finished, listed or per-case one"
+
+: >again.log
+: >output
+sleep 30 &
+holder=$!
+bin/check-test-times --running-past again.log $holder 0 >output 2>&1 &
+watcher=$!
+reported() {
+    for _ in {1..50}; do
+        (($(wc -l <output) >= $1)) && return 0
+        sleep 0.1
+    done
+    kill $holder
+    fail "reports $1 invocations of again()"
+}
+echo "◇ Test again() started." >>again.log
+reported 1
+printf '%s\n' "✔ Test again() passed after 0.500 seconds." "◇ Test again() started." >>again.log
+reported 2
+kill $holder
+wait $holder 2>/dev/null || true
+wait $watcher || true
+echo "  ✓ --running-past reports a later invocation of a test it already reported"

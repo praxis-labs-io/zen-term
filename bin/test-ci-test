@@ -22,6 +22,8 @@ chmod +x "$fixture/fake/swift"
 
 # The held test runs until its sample lands, and its result line claims 12 seconds, so bin/check-test-times fails it without the run waiting that long.
 cat >"$fixture/fake/Fake.xctest" <<'TESTS'
+echo "Test Case '-[FakeTests.Cases test_held]' started."
+echo "Test Case '-[FakeTests.Cases test_held]' passed (0.001 seconds)."
 echo "Test Case '-[FakeTests.Cases test_fast]' started."
 echo "Test Case '-[FakeTests.Cases test_fast]' passed (0.001 seconds)."
 echo "Test Case '-[FakeTests.Cases test_held]' started."
@@ -51,3 +53,20 @@ grep -q '^Analysis of sampling bash' "${samples[0]}" || fail "the sample is of t
 grep -qF "::error::FakeTests.Cases test_held was sampled while running past the time limit. Its sample is $sample in the test-log artifact." output ||
     fail "the failure message names the sample's file"
 echo "  ✓ a test held past the limit is sampled and its failure names the sample, a fast test is not sampled"
+
+source "$ROOT/bin/lib/unfinished-cases.sh"
+results="$fixture/results.log"
+{
+    echo "Test Case '-[FakeTests.Cases test_done]' started."
+    echo "Test Case '-[FakeTests.Cases test_done]' passed (0.001 seconds)."
+    echo "◇ Test done() started."
+    echo "✔ Test done() passed after 0.001 seconds."
+} >"$results"
+after=$(stat -f %z "$results")
+awk 'BEGIN { for (i = 0; i < 40000; i++) print "a line printed after the results" }' >>"$results"
+end=$(stat -f %z "$results")
+echo "logged_result_between over $results" >"$fixture/output"
+logged_result_between "$results" "FakeTests.Cases test_done" 0 "$end" || fail "finds an XCTest result followed by a long log"
+logged_result_between "$results" "done()" 0 "$end" || fail "finds a Swift Testing result followed by a long log"
+! logged_result_between "$results" "FakeTests.Cases test_done" "$after" "$end" || fail "ignores a result before the invocation's start"
+echo "  ✓ a test's result is found however much output follows it, and only after the invocation's start"

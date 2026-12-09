@@ -27,17 +27,12 @@ test_processes() {
   done
 }
 
-logged_result_before() {
-  head -c "$2" "$log" | grep -qF -e "'-[$1]' passed" -e "'-[$1]' failed" -e "'-[$1]' skipped" \
-    -e "Test $1 passed" -e "Test $1 failed" -e "Test $1 skipped" -e "Test $1 with "
-}
-
 sample_while_running() {
-  local name=$1 pid=$2 file offset
+  local start=$1 name=$2 pid=$3 file offset
   file="$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '_').$pid.sample.txt"
   offset=$(stat -f %z "$log")
   sample "$pid" 3 -file "$out/$file" >/dev/null 2>&1 || return
-  if logged_result_before "$name" "$offset"; then
+  if logged_result_between "$log" "$name" "$start" "$offset"; then
     rm -f "$out/$file"
     return
   fi
@@ -46,10 +41,10 @@ sample_while_running() {
 }
 
 sample_over_limit() {
-  local name pid
-  while IFS= read -r name; do
+  local start name pid
+  while IFS=$'\t' read -r start name; do
     for pid in $(test_processes "$tests"); do
-      sample_while_running "$name" "$pid" &
+      sample_while_running "$start" "$name" "$pid" &
     done
   done
   wait
