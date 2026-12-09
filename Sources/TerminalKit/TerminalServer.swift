@@ -182,13 +182,16 @@ public final class TerminalServer {
         }
     }
 
-    /// The session's running terminals and the ones that ended for good, read in one listing.
+    /// The session's running terminals and the ones that ended for good, read in one listing, and its machines.
     public func relaunchTerminals() async throws -> RelaunchTerminals {
         try await connection.connect()
         let listed = try await connection.terminals(includingFinished: true)
+        let machines = try? await connection.machines()
+        if let machines { machinesChanged(machines, at: connection.streamPosition) }
         return RelaunchTerminals(
             live: Self.liveHere(listed),
-            endedForGood: Set(listed.filter(\.endedForGood).map(\.address)), core: connection.coreID)
+            endedForGood: Set(listed.filter(\.endedForGood).map(\.address)), core: connection.coreID,
+            machines: machines.map { _ in self.machines })
     }
 
     /// Which of `addresses` the server ran and has since dropped, so their programs ended. One it cannot check is left
@@ -700,10 +703,23 @@ public final class TerminalServer {
         let machines = listed.map(Machine.init)
         guard self.machines != machines || !hasListedMachines else { return }
         hasListedMachines = true
+        let renames = MachineRenames(from: self.machines, to: machines)
         self.machines = machines
         machinesListedAt = position
+        follow(renames)
         for link in links.values { applyMachineState(to: link) }
         onMachinesChanged?()
+        if !renames.isEmpty { onAddressesChanged?() }
+    }
+
+    private func follow(_ renames: MachineRenames) {
+        guard !renames.isEmpty else { return }
+        for link in links.values {
+            if let address = link.address.flatMap(renames.renamed) { link.address = address }
+        }
+        foregrounds = renames.renamingKeys(foregrounds)
+        programStatuses = renames.renamingKeys(programStatuses)
+        withheld = Set(withheld.map { renames.renamed($0) ?? $0 })
     }
 
     private func applyMachineState(to link: ServerTerminalLink) {
