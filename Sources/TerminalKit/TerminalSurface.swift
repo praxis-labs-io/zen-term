@@ -16,6 +16,8 @@ public struct TerminalSurfaceConfig {
     public var restartsWhenLost: Bool
     /// The shell argv a terminal server brings the terminal back in after losing its program. Nil: the server's own.
     public var restartShell: [String]?
+    /// The added machine whose server runs it, by the local server's name for it. Nil: this Mac.
+    public var machine: String?
 
     public init(
         command: String? = nil,
@@ -28,7 +30,8 @@ public struct TerminalSurfaceConfig {
         tracksBusy: Bool = true,
         backingScale: CGFloat? = nil,
         restartsWhenLost: Bool = true,
-        restartShell: [String]? = nil
+        restartShell: [String]? = nil,
+        machine: String? = nil
     ) {
         self.command = command
         self.args = args
@@ -41,6 +44,7 @@ public struct TerminalSurfaceConfig {
         self.backingScale = backingScale
         self.restartsWhenLost = restartsWhenLost
         self.restartShell = restartShell
+        self.machine = machine
     }
 }
 

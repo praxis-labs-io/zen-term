@@ -85,6 +85,28 @@ final class TerminalServerRequestTests: XCTestCase {
         XCTAssertEqual(request.environment["ZEN_PANE"], "7")
     }
 
+    func test_aConfigNamingAMachine_runsOnIt_withItsListedFacts_andNoneOfTheAppsVariables() {
+        let server = TerminalServer(executable: URL(fileURLWithPath: "/usr/bin/false"), session: nil)
+        let facts = ServerMachineFacts(
+            home: "/home/deploy", shell: ["/usr/bin/zsh", "-l"], integration: "/home/deploy/.local/share/zenterm-server"
+        )
+        server.machinesChanged([ServerMachine(id: "1", name: "air", state: "connected", facts: facts)])
+        var config = config
+        config.machine = "air"
+
+        let request = server.runRequest(running: "/bin/zsh", for: config, labels: [:])
+
+        XCTAssertEqual(request.on, "air")
+        XCTAssertEqual(request.params["on"] as? String, "air")
+        XCTAssertNil(request.environment["PATH"])
+        XCTAssertEqual(request.environment["ZDOTDIR"], "/home/deploy/.local/share/zenterm-server/shell-integration/zsh")
+        XCTAssertEqual(request.cwd, "/tmp/work")
+        config.machine = nil
+        let here = server.runRequest(running: "/bin/zsh", for: config, labels: [:])
+        XCTAssertNil(here.on)
+        XCTAssertNil(here.params["on"])
+    }
+
     func test_thePanesOwnVariablesGoOverTheIntegrations() {
         var config = config
         config.environment = ["TERM": "xterm-256color"]

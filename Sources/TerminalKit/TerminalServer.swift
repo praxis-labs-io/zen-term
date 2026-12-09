@@ -86,12 +86,15 @@ public final class TerminalServer {
             surface: ghostty, server: self, pane: pane, awaitsRelaunchOutcome: relaunching,
             inputCutoff: inputCutoff)
         links[ObjectIdentifier(surface)] = link
+        if let machine = config.machine {
+            return start(link, on: machine, running: command, for: config, labels: labels)
+        }
         Task {
             var sentRun: TerminalRunRequest?
             do {
                 try await connection.connect()
                 watchTerminals()
-                let request = thisMacRequest(running: command, for: config, labels: labels)
+                let request = runRequest(running: command, for: config, labels: labels)
                 sentRun = request
                 let terminal = try await connection.run(request)
                 launched(
@@ -154,7 +157,7 @@ public final class TerminalServer {
             }
             let fresh =
                 startingFreshWhenGone
-                ? config.command.map { thisMacRequest(running: $0, for: config, labels: labels) } : nil
+                ? config.command.map { runRequest(running: $0, for: config, labels: labels) } : nil
             launched(
                 address, size: recorded.map { ($0.columns, $0.rows) }, in: link, config: config, isReattach: true,
                 fresh: fresh)
@@ -311,12 +314,59 @@ public final class TerminalServer {
     }
 
     // This Mac's server inherited the app's environment when the app started it, so the app's environment is this Mac's.
-    private func thisMacRequest(running command: String, for config: TerminalSurfaceConfig, labels: [String: String])
+    func runRequest(running command: String, for config: TerminalSurfaceConfig, labels: [String: String])
         -> TerminalRunRequest
     {
-        Self.request(
-            running: command, for: config, labels: labels, on: .thisMac(reported: connection.facts),
-            thisMac: ProcessInfo.processInfo.environment)
+        guard let machine = config.machine else {
+            return Self.request(
+                running: command, for: config, labels: labels, on: .thisMac(reported: connection.facts),
+                thisMac: ProcessInfo.processInfo.environment)
+        }
+        let facts =
+            machines.first { $0.name == machine }?.facts ?? MachineFacts(home: nil, shell: nil, integration: nil)
+        var request = Self.request(running: command, for: config, labels: labels, on: facts, thisMac: nil)
+        request.on = machine
+        return request
+    }
+
+    // Another machine's shell cannot run here, so its pane has no direct fallback and its surface can start first:
+    // the run then carries the laid-out size, and the first prompt never draws at the server's default grid.
+    private func start(
+        _ link: ServerTerminalLink, on machine: String, running command: String, for config: TerminalSurfaceConfig,
+        labels: [String: String]
+    ) {
+        guard let surface = link.surface else { return }
+        var external = config
+        external.command = nil
+        external.args = []
+        link.feed = surface.startExternal(external, host: link, scrollbackLimitBytes: Self.scrollbackLimitBytes)
+        Task {
+            await link.awaitLaidOutSize(within: Self.layoutWait)
+            var request = runRequest(running: command, for: config, labels: labels)
+            if let size = link.size ?? surface.laidOutGridSize {
+                (request.columns, request.rows) = (size.columns, size.rows)
+            }
+            let terminal: ServerTerminal
+            do {
+                try await connection.connect()
+                watchTerminals()
+                terminal = try await connection.run(request)
+            } catch {
+                Log.error("\(link.pane): no terminal started on \(machine): \(error)", category: .surface)
+                settle(link, .failed, detail: "no terminal started on \(machine)")
+                return ended(link, TerminalEnding(reason: "unstarted"))
+            }
+            guard links[link.key] === link, surface.isStarted, !surface.isTerminated else {
+                settle(link, .failed, detail: "its pane closed before \(terminal.address) attached")
+                forget(link)
+                return end(terminal.address)
+            }
+            link.address = terminal.address
+            onAddressesChanged?()
+            report(foregrounds[terminal.address], to: surface)
+            await attach(
+                terminal.address, to: link, recorded: (terminal.columns, terminal.rows), isReattach: false, fresh: nil)
+        }
     }
 
     // Only a pane that runs its own restart shell saves that shell's integration variables for the restart.

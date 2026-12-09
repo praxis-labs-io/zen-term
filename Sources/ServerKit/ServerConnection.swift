@@ -235,6 +235,16 @@ public final class ServerConnection: @unchecked Sendable {
         try await call("terminal.kill", ["terminal": address], as: ServerTerminal.self)
     }
 
+    /// The text of the file at `path` on machine `machine` (nil: the server's own). A relative path starts in that
+    /// machine's home when it is another, else in the server's folder.
+    @concurrent
+    public func readFile(_ path: String, on machine: String?) async throws -> String {
+        struct Read: Decodable { let text: String }
+        var params: [String: Any] = ["path": path]
+        if let machine { params["on"] = machine }
+        return try await call("file.read", params, as: Read.self).text
+    }
+
     /// Runs `argv` without a terminal in `folder` (nil: that machine's home) on machine `machine` (nil: the server's
     /// own), ending it after `timeout` seconds. A nonzero exit or a timeout is a result, not a throw.
     @concurrent
