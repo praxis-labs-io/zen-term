@@ -3145,7 +3145,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let tabs = (0..<(config?.tabs.count ?? 1)).map { _ in mintTabID() }
         let workspace = WorkspaceController(
             id: mintWorkspaceID(), isConfigured: config != nil, name: name, folder: folder, firstTab: tabs[0],
-            origin: origin, seat: groupSeat(config: config, origin: origin, folder: folder))
+            origin: origin, seat: groupSeat(config: config, origin: origin, folder: folder, on: nil))
         workspaces.append(workspace)
         for (index, tab) in tabs.enumerated() {
             if index > 0 { workspace.append(tab) }
@@ -3156,9 +3156,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return workspace
     }
 
-    private func groupSeat(config: Workspace?, origin: WorktreeOrigin?, folder: URL) -> Int? {
+    private func groupSeat(config: Workspace?, origin: WorktreeOrigin?, folder: URL, on machine: String?) -> Int? {
         let group = config.map { _ in (origin?.parent.path ?? folder).standardizedFileURL.path }
-        return group.flatMap { group in workspaces.first { WorkspaceOrder.groupFolder(of: $0) == group }?.seat }
+        return group.flatMap { WorkspaceOrder.seat(joining: $0, on: machine, among: workspaces) }
     }
 
     // Before `mountAndStart`, so the first workspace it replaces has started nothing.
@@ -3263,7 +3263,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let workspace = WorkspaceController(
             id: mintWorkspaceID(), isConfigured: restored.isConfigured, name: layout.name, folder: restored.folder,
             firstTab: tabs[0], origin: restored.origin, machine: restored.machine,
-            seat: groupSeat(config: restored.config, origin: restored.origin, folder: restored.folder), key: layout.key)
+            seat: groupSeat(
+                config: restored.config, origin: restored.origin, folder: restored.folder, on: restored.machine),
+            key: layout.key)
         workspace.pinnedName = layout.pinnedName
         workspaces.append(workspace)
         for (index, id) in tabs.enumerated() {

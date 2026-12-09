@@ -313,7 +313,7 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   Inside a section, a
   worktree workspace keeps the `WorktreeOrigin` it opened from and nests under the open
   workspace at its parent's folder, or under a ghost row built from that origin when the
-  parent is closed. A group's first member mints its `seat` and later members inherit it,
+  parent is closed. A group is a folder on one machine. Its first member mints its `seat` and later members on that machine inherit it,
   so the group holds its place as members close and reopen. A workspace with no config
   entry is never in a group. `navigableWorkspaces` skips ghosts; the sidebar's numbers, ⌘⌃1…9,
   ⌘⌃[ ] and a close's landing read it. An SSH host is reached only from ⌘P: its workspace carries
@@ -623,7 +623,9 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   section's rows leave the arrow walk but keep their numbers. `SidebarFolds` remembers folds on this
   Mac by machine id, so every window follows and a renamed machine stays folded. A machine the
   server has not listed has no id and no chevron. A machine `LayoutSync.newerLayouts` holds shows one
-  row asking to update the app, below any of its workspaces still open from before.
+  row asking to update the app, below any of its workspaces still open from before. Another
+  machine's closed parent is a label over its worktrees: no hover, no focus, no collapsed-picker row.
+  The selection fill snaps instead of sliding when either end is in a folded section.
 - **Collapsed, the workspace name that leads the tab bar switches workspaces.**
   `CollapsedSidebarLead` is a `PopoverPicker` whose frame is the name's box, so the toggle and
   update button beside it keep their clicks. Its list is the sidebar's own rows, from the

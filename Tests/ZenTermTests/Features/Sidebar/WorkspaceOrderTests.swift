@@ -114,4 +114,17 @@ final class WorkspaceOrderTests: XCTestCase {
 
         XCTAssertEqual(order.navigableWorkspaces, [id(1), id(2)])
     }
+
+    func test_aWorkspaceOpeningAtAFolder_takesTheSeatOfThatFolderOnItsOwnMachineOnly() {
+        let remote = repo(1, on: "air", at: "/repo")
+        let other = repo(2, on: nil, at: "/other")
+        let seat = WorkspaceOrder.seat(joining: "/repo", on: nil, among: [remote, other])
+        let local = WorkspaceController(
+            id: id(3), isConfigured: true, name: "repo", folder: URL(fileURLWithPath: "/repo"), firstTab: TabID(3),
+            seat: seat)
+
+        XCTAssertEqual(WorkspaceOrder.seat(joining: "/repo", on: "air", among: [remote, other]), remote.seat)
+        XCTAssertEqual(
+            WorkspaceOrder([remote, other, local]).sections[0].entries, [.workspace(id(2)), .workspace(id(3))])
+    }
 }

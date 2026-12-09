@@ -28,6 +28,11 @@ struct WorkspaceOrder {
         return workspace.isConfigured ? workspace.folder.standardizedFileURL.path : nil
     }
 
+    // A group is a folder on one machine, so a workspace opening there takes the seat of that machine's group alone.
+    static func seat(joining folder: String, on machine: String?, among workspaces: [WorkspaceController]) -> Int? {
+        workspaces.first { $0.machine == machine && groupFolder(of: $0) == folder }?.seat
+    }
+
     // A machine only a workspace or a newer document names comes after the listed ones.
     init(_ workspaces: [WorkspaceController], machines: [String] = [], newerLayout: Set<String> = []) {
         var names: [String] = machines
