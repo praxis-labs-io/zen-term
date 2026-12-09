@@ -204,10 +204,10 @@ The merge works on keys:
 A reread that differs from what the app shows is merged with the current capture, and the result is applied:
 
 - **A new workspace** builds the way restore builds one, and its panes attach by address. It opens in the window holding that machine's other workspaces, else the key window. With no window open the sync has stopped, so nothing applies until a reopen restores.
-- **A removed workspace or tab** closes here by detaching its surfaces and its tab-scoped tool floats, never ending their terminals. The Mac that removed it already ended or kept them.
+- **A removed workspace or tab** closes here by detaching its surfaces and its tab-scoped tool floats, never ending their terminals. The Mac that removed it already ended or kept them. The document decides which panes leave, so a parent it removes never closes a child it keeps.
 - **A new or changed tab** rebuilds its pane tree. Each pane whose address is still in the tree keeps its surface. A new address attaches. A pane that left detaches. A new tab builds the way restore builds one, so a recipe tab in a configured workspace on this Mac takes its config. A pane's name and parent come from its terminal's labels on attach.
 - **Tab order and pinned names** update in place. Workspace order does not move a row, since the sidebar orders a machine's workspaces by seat. A tab's drawers and pane floats from another writer are not applied, only its pane tree and name.
-- After applying, the recorder treats the applied document as written, so the change is never written back. A change of this Mac's not yet written when another writer's arrives is written after the apply, merged onto it. A document readied for a slot that was retired or reread meanwhile is never applied; the later reread shows its own.
+- After applying, the recorder treats the applied document as written, so the change is never written back. A change of this Mac's not yet written when another writer's arrives is written after the apply, merged onto it. A document readied for a slot that was retired or reread meanwhile is never applied, and the later reread shows its own. A machine renamed meanwhile readies again under its new name.
 
 ### View state when its target goes
 
