@@ -951,27 +951,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func applyLayout(_ document: LayoutDocument, on machine: String?) async -> () -> Void {
         guard let server = terminalServer else { return {} }
         let address = { (surface: TerminalSurface) in server.address(of: surface) }
-        let shown = { [weak self] in Set((self?.windows ?? []).flatMap { $0.layout(address: address) }.map(\.key)) }
-        let added = document.workspaces.filter { !shown().contains($0.key) }
+        let showing = { [weak self] in (self?.windows ?? []).flatMap { $0.layout(address: address) } }
+        let shownTabs = Dictionary(showing().map { ($0.key, Set($0.tabs.map(\.key))) }) { first, _ in first }
+        let added = document.workspaces.filter { shownTabs[$0.key] == nil }
+        let gaining = document.workspaces.filter { workspace in
+            shownTabs[workspace.key].map { shown in !workspace.tabs.allSatisfy { shown.contains($0.key) } } == true
+        }
         var restore: LayoutRestore?
-        if !added.isEmpty {
-            let live = machine == nil ? (try? await server.relaunchTerminals().live) ?? [] : []
+        if !(added + gaining).isEmpty {
+            let live = machine == nil && !added.isEmpty ? (try? await server.relaunchTerminals().live) ?? [] : []
             restore = await LayoutRestore.resolved(
-                document: LayoutDocument(workspaces: machine == nil ? added : [], core: document.core),
-                elsewhere: machine.map { [LayoutRestore.MachineWorkspaces(machineID: $0, workspaces: added)] } ?? [],
+                document: LayoutDocument(workspaces: machine == nil ? added + gaining : [], core: document.core),
+                elsewhere: machine.map { [LayoutRestore.MachineWorkspaces(machineID: $0, workspaces: added + gaining)] }
+                    ?? [],
                 live: live, endedForGood: [], removed: [], core: server.coreID, views: [],
                 configRoot: ConfigLoader.defaultRoot)
         }
         return { [weak self] in
             guard let self else { return }
-            let open = shown()
-            let opening = restore?.windows.flatMap(\.workspaces).filter { !open.contains($0.layout.key) } ?? []
+            let open = Set(showing().map(\.key))
+            let restored = restore?.windows.flatMap(\.workspaces) ?? []
+            let opening = restored.filter { !open.contains($0.layout.key) }
+            let gained = Dictionary(restored.map { ($0.layout.key, $0) }) { first, _ in first }
             let holding = { (wc: WindowController) in !wc.layout(address: address) { $0.machineID == machine }.isEmpty }
             let target = self.windows.first(where: holding) ?? self.keyController() ?? self.windows.first
             for wc in self.windows {
                 wc.apply(
-                    document.workspaces, on: machine, opening: wc === target ? opening : [], address: address,
-                    detach: { server.detach($0) })
+                    document.workspaces, on: machine, opening: wc === target ? opening : [], gaining: gained,
+                    address: address, detach: { server.detach($0) })
             }
         }
     }

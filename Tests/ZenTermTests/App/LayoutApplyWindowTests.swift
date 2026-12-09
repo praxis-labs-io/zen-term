@@ -168,4 +168,34 @@ final class LayoutApplyWindowTests: WindowTestCase {
         XCTAssertEqual(c.layout(address: address).map(\.key), shown.map(\.key) + [added.key])
         XCTAssertFalse(c.awaitsReattach(to: "t9"), "the restore started this pane fresh")
     }
+
+    func test_aRecipeTabAddedElsewhereToAConfiguredWorkspaceTakesItsConfig() throws {
+        let c = makeWindow()
+        let folder = FileManager.default.temporaryDirectory
+        let configured = c.addWorkspaceForTesting(name: "configured", folder: folder)
+        let config = Workspace(
+            title: "configured", path: folder, tabs: [.init(bottom: "btop")], env: ["ZEN_APPLY_TEST": "1"])
+        var workspace = try XCTUnwrap(c.layout(address: address).first { $0.folder == folder.path })
+        let added = LayoutDocument.Tab(
+            key: UUID(), name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: folder.path, terminal: nil)),
+            drawers: LayoutDocument.Drawers(), floats: [], recipe: LayoutDocument.Recipe(tab: 0, mainPane: 0))
+        workspace.tabs.append(added)
+        let restore = LayoutRestore(
+            document: LayoutDocument(workspaces: [workspace]), live: [], views: [], configs: [config],
+            repoRoot: { _ in nil })
+        let gaining = try XCTUnwrap(restore.windows.flatMap(\.workspaces).first)
+        let before = spawned.count
+
+        c.apply(
+            c.layout(address: address).filter { $0.key != workspace.key } + [workspace], on: nil,
+            gaining: [workspace.key: gaining], address: address, detach: { XCTAssertTrue($0.isEmpty, "nothing left") })
+
+        let tab = try XCTUnwrap(c.tabIDsForTesting(workspace: configured).last)
+        let opened = try XCTUnwrap(c.controllerForTesting(tab: tab))
+        XCTAssertEqual(opened.key, added.key)
+        XCTAssertEqual(opened.recipeTab, 0)
+        XCTAssertEqual(opened.bottomDrawerCommand, "btop")
+        let pane = try XCTUnwrap(spawned.dropFirst(before).first)
+        XCTAssertEqual(pane.lastConfig?.environment["ZEN_APPLY_TEST"], "1")
+    }
 }

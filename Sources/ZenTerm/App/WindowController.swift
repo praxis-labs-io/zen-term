@@ -2926,7 +2926,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     // Another writer's workspaces on `machine`. What it closed closes as a local close does, and what it added opens restored.
     func apply(
         _ layouts: [LayoutDocument.Workspace], on machine: String?, opening: [LayoutRestore.RestoredWorkspace] = [],
-        address: (TerminalSurface) -> String?, detach: ([TerminalSurface]) -> Void
+        gaining: [UUID: LayoutRestore.RestoredWorkspace] = [:], address: (TerminalSurface) -> String?,
+        detach: ([TerminalSurface]) -> Void
     ) {
         let opened = Set(opening.map { restoreWorkspace($0).key })
         let byKey = Dictionary(layouts.map { ($0.key, $0) }) { first, _ in first }
@@ -2938,24 +2939,22 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 continue
             }
             workspace.pinnedName = layout.pinnedName
-            apply(layout.tabs, to: workspace, address: address, detach: detach)
+            apply(layout.tabs, to: workspace, as: gaining[workspace.key], address: address, detach: detach)
         }
         renderTabBar()
     }
 
     // New tabs open first, so a workspace whose every tab another writer replaced never closes on the way.
     private func apply(
-        _ tabs: [LayoutDocument.Tab], to workspace: WorkspaceController, address: (TerminalSurface) -> String?,
-        detach: ([TerminalSurface]) -> Void
+        _ tabs: [LayoutDocument.Tab], to workspace: WorkspaceController, as restored: LayoutRestore.RestoredWorkspace?,
+        address: (TerminalSurface) -> String?, detach: ([TerminalSurface]) -> Void
     ) {
         let shown = workspace.tabIDs.compactMap { id in workspace.controller(id).map { (id, $0) } }
         let shownKeys = Set(shown.map(\.1.key))
         for tab in tabs where !shownKeys.contains(tab.key) {
             let id = mintTabID()
             workspace.append(id)
-            restoreTab(
-                tab, as: id, in: workspace, config: nil,
-                recipeTab: workspace.recipeWait == nil ? nil : tab.recipe?.tab)
+            restoreTab(tab, as: id, in: workspace, config: restored?.config, recipeTab: restored?.recipeTab(of: tab))
         }
         let byKey = Dictionary(tabs.map { ($0.key, $0) }) { first, _ in first }
         for (id, c) in shown {
