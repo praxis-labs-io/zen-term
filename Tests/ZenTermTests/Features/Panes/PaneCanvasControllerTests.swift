@@ -79,6 +79,37 @@ final class PaneCanvasControllerTests {
         #expect(!second.terminated)
     }
 
+    @Test func aRunSplitStartsWithItsRecordsLabels_andTakesItsTerminalsLabelsOnReattach() throws {
+        var started: [[String: String]] = []
+        let labeled = PaneCanvasController(
+            makeSurface: { RecordingSurface() }, startSurface: { _, _, _, labels in started.append(labels) })
+        mount(labeled)
+        defer { labeled.shutdown() }
+        var program = PaneProgram(command: "claude")
+        program.record = PaneRecord(name: "review", parent: 7, outlivesParent: true)
+
+        let first = try #require(labeled.paneHandles.first?.token)
+        let token = try #require(labeled.split(token: first, axis: .vertical, command: program, cwd: nil))
+        labeled.canvasView.layoutSubtreeIfNeeded()
+
+        #expect(
+            started.last
+                == [ServerLabel.name: "review", ServerLabel.parent: "7", ServerLabel.outlivesParent: "true"])
+        let pane = try #require(labeled.paneHandles.first { $0.token == token })
+        var loads = 0
+        labeled.onSurfaceEvent = { _, event in if case .recordLoaded = event { loads += 1 } }
+        let missing = pane.surface.delegate?.surface(pane.surface, reattachedWithLabels: [ServerLabel.name: "lead"])
+        #expect(missing == [:])
+        #expect(loads == 1, "the Agents list never heard the loaded record")
+        labeled.updateRecord(token: token) { $0.labelsPending = true }
+        var layoutChanges = 0
+        labeled.onLayoutChanged = { layoutChanges += 1 }
+        _ = pane.surface.delegate?.surface(pane.surface, reattachedWithLabels: [ServerLabel.name: "lead"])
+        _ = pane.surface.delegate?.surface(pane.surface, reattachedWithLabels: [ServerLabel.name: "lead"])
+        #expect(layoutChanges == 1, "the layout recorder never heard a migrated record leave, or heard it twice")
+        #expect(labeled.paneHandles.first { $0.token == token }?.record == PaneRecord(name: "lead"))
+    }
+
     @Test func commandCompletionRelaysFromPaneToTabOwner() throws {
         var received: TerminalCommandResult?
         controller.onCommandFinished = { received = $1 }

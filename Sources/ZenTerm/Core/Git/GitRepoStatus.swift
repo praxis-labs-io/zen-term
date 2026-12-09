@@ -12,6 +12,7 @@ enum GitRepoStatus {
         var head: URL?
         var headStamp: Date?
         var probedAt: Date?
+        var gitEntry: URL?
     }
 
     private struct Key: Hashable {
@@ -28,6 +29,8 @@ enum GitRepoStatus {
     private static var listings: [Key: WorktreeListing] = [:]
     // Probes run four at a time, so an older one can answer after the probe or removal that superseded it.
     private static var listingProbes: [Key: Int] = [:]
+    // A walk a stalled mount holds stays here, so a folder never has two stuck at once.
+    private static var gitEntryWalks: Set<Key> = []
 
     /// Per caller, because two windows' pickers share the queue and a global cancel drops the other's answers.
     final class RefreshToken {
@@ -67,8 +70,8 @@ enum GitRepoStatus {
         for dir in Set(listings.keys).union(listingProbes.keys) { listingProbes[dir, default: 0] += 1 }
     }
 
-    // Git runs only when its answer can have changed: this Mac's HEAD file moved, or another machine's answer aged.
-    // A failure waits out the interval too, so a hung mount never queues a probe per poll.
+    // Git runs only when its answer can have changed: this Mac's HEAD file moved, a `.git` appeared above a folder outside
+    // a repo, or the answer aged. A failure waits out the interval too, so a hung mount never queues a probe per poll.
     @discardableResult
     static func refresh(_ dirs: [URL], on machine: Machine, completion: @escaping () -> Void) -> RefreshToken {
         let token = RefreshToken()
@@ -76,17 +79,31 @@ enum GitRepoStatus {
         for key in dirs.map({ Key($0, on: machine) }) {
             let known = cache[key]
             let head = machine == .thisMac ? known?.head : nil
-            if head == nil || known?.isFailing == true, let probedAt = known?.probedAt,
-                now.timeIntervalSince(probedAt) < WindowController.remoteBranchProbeInterval
-            {
+            let isFresh =
+                known?.probedAt.map {
+                    now.timeIntervalSince($0) < WindowController.remoteBranchProbeInterval
+                } ?? false
+            if isFresh, known?.isFailing == true || machine != .thisMac {
                 DispatchQueue.main.async(execute: completion)
                 continue
             }
+            let walks = machine == .thisMac && known?.isRepo != true && !gitEntryWalks.contains(key)
+            if isFresh, known?.isRepo == false, !walks {
+                DispatchQueue.main.async(execute: completion)
+                continue
+            }
+            if walks { gitEntryWalks.insert(key) }
+            let walked: @Sendable () -> Void = { DispatchQueue.main.async { gitEntryWalks.remove(key) } }
             let probe = BlockOperation {
                 let before = head.flatMap(modificationDate)
                 if let before, before == known?.headStamp {
                     return DispatchQueue.main.async { if !token.isCancelled { completion() } }
                 }
+                let walk = walks ? nearestGitEntry(at: key.folder, then: walked) : nil
+                if isFresh, let walk, walk.entry == known?.gitEntry {
+                    return DispatchQueue.main.async { if !token.isCancelled { completion() } }
+                }
+                let gitEntry = walk.map(\.entry) ?? known?.gitEntry
                 guard !token.isCancelled else { return }
                 let probe = GitRepo.probe(at: key.folder, on: machine)
                 let facts = probe.facts
@@ -110,6 +127,7 @@ enum GitRepoStatus {
                     cache[key, default: Status()].head = machine == .thisMac ? facts?.head : nil
                     cache[key, default: Status()].headStamp = before == after || head != facts?.head ? after : nil
                     cache[key, default: Status()].probedAt = now
+                    cache[key, default: Status()].gitEntry = gitEntry
                     if facts == nil { cache[key, default: Status()].churn = nil }
                     completion()
                 }
@@ -125,6 +143,56 @@ enum GitRepoStatus {
         queue.qualityOfService = .userInitiated
         return queue
     }()
+
+    private struct GitEntryWalk: Sendable {
+        let entry: URL?
+    }
+
+    #if DEBUG
+        nonisolated struct GitEntryWalkOverride: Sendable {
+            var find: (@Sendable (URL) -> URL?)?
+            var deadline: TimeInterval?
+        }
+
+        nonisolated static let gitEntryWalkOverrideForTesting = OSAllocatedUnfairLock(
+            initialState: GitEntryWalkOverride())
+    #endif
+
+    // Nil when the walk outlives its deadline, as on a stalled mount; it then ends on its own thread and calls `then`.
+    nonisolated private static func nearestGitEntry(at folder: URL, then walked: @escaping @Sendable () -> Void)
+        -> GitEntryWalk?
+    {
+        var deadline: TimeInterval = 1
+        var find: @Sendable (URL) -> URL? = { nearestGitEntry(at: $0.resolvingSymlinksInPath()) }
+        #if DEBUG
+            let override = gitEntryWalkOverrideForTesting.withLock { $0 }
+            deadline = override.deadline ?? deadline
+            find = override.find ?? find
+        #endif
+        let found = OSAllocatedUnfairLock<GitEntryWalk?>(initialState: nil)
+        // swiftlint:disable:next dispatch_semaphore - it runs on branchQueue, an OperationQueue, never the cooperative pool.
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let walk = GitEntryWalk(entry: find(folder))
+            found.withLock { $0 = walk }
+            done.signal()
+            walked()
+        }
+        guard done.wait(timeout: .now() + deadline) == .success else { return nil }
+        return found.withLock { $0 }
+    }
+
+    // A file too, since a worktree's `.git` is one.
+    nonisolated private static func nearestGitEntry(at folder: URL) -> URL? {
+        var dir = folder.standardizedFileURL.path as NSString
+        while true {
+            let entry = dir.appendingPathComponent(".git")
+            if FileManager.default.fileExists(atPath: entry) { return URL(fileURLWithPath: entry) }
+            let parent = dir.deletingLastPathComponent as NSString
+            guard parent != dir else { return nil }
+            dir = parent
+        }
+    }
 
     nonisolated private static func modificationDate(of file: URL) -> Date? {
         (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
@@ -258,6 +326,7 @@ enum GitRepoStatus {
             cache = [:]
             listings = [:]
             listingProbes = [:]
+            gitEntryWalks = []
         }
     #endif
 }

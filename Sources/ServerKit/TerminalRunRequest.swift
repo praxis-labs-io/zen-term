@@ -21,6 +21,15 @@ public struct TerminalRunRequest: Sendable, Equatable {
     public var restartShell: [String]?
     /// The added machine whose server runs it, by this server's name for it. Nil: this server.
     public var on: String?
+    /// The terminal that starts it, as this server calls it, which the server records as its parent. Set by
+    /// `setParent(_:)`.
+    public private(set) var caller: String?
+    /// The parent as the machine `on` names calls it, for a parent on that same machine. Set by `setParent(_:)`.
+    public private(set) var parent: String?
+    /// Whether it keeps running after its parent's program ends. False: it ends with its parent.
+    public var outlivesParent = false
+    /// Whether the server types notes about it into its parent. False when something else tells the parent.
+    public var notifiesParent = true
 
     public init(
         argv: [String], cwd: String? = nil, environment: [String: String] = [:], labels: [String: String] = [:],
@@ -37,12 +46,30 @@ public struct TerminalRunRequest: Sendable, Equatable {
         self.restartShell = restartShell
     }
 
+    /// Names the terminal at `address`, as this server calls it, as the run's parent, when it runs on the same machine
+    /// as the run. A parent on another machine is left out, since the server can only end a child with a parent beside it.
+    public mutating func setParent(_ address: String) {
+        caller = nil
+        parent = nil
+        if let on, address.hasPrefix("\(on)/") {
+            parent = String(address.dropFirst(on.count + 1))
+        } else if on == nil, !address.contains("/") {
+            caller = address
+        }
+    }
+
     var params: [String: Any] {
         var params: [String: Any] = ["argv": argv, "env": environment, "labels": labels, "keep": keep]
         params["cwd"] = cwd
         params["name"] = name
         params["restart_shell"] = restartShell
         params["on"] = on
+        params["caller"] = caller
+        params["parent"] = parent
+        if caller != nil || parent != nil {
+            params["outlive_parent"] = outlivesParent
+            params["no_notify"] = !notifiesParent
+        }
         if let columns, let rows { params["size"] = ["cols": columns, "rows": rows] }
         return params
     }

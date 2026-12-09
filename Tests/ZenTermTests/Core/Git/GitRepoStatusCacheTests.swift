@@ -1,5 +1,6 @@
 import XCTest
 import ZenTermTestSupport
+import os
 
 @testable import ZenTerm
 
@@ -20,6 +21,7 @@ final class GitRepoStatusCacheTests: XCTestCase {
     override func tearDownWithError() throws {
         MachineCommand.runOverrideForTesting = nil
         MachineCommand.homeOverrideForTesting = nil
+        GitRepoStatus.gitEntryWalkOverrideForTesting.withLock { $0 = .init() }
         GitRepoStatus.resetForTesting()
         try? FileManager.default.removeItem(at: root)
         try super.tearDownWithError()
@@ -153,23 +155,113 @@ final class GitRepoStatusCacheTests: XCTestCase {
         XCTAssertNil(GitRepoStatus.churn(plain, on: .thisMac), "a non-repo has no counts")
     }
 
-    func test_refresh_picksUpAFolderThatBecameARepoOnceTheIntervalPasses() throws {
+    private func useManualClock() -> ManualClock {
         let clock = ManualClock()
         let originalClock = WindowController.clock
         WindowController.clock = clock
         addTeardownBlock { WindowController.clock = originalClock }
+        return clock
+    }
+
+    func test_refresh_picksUpAFolderOnAnotherMachineThatBecameARepoOnceTheIntervalPasses() throws {
+        let clock = useManualClock()
+        let air = Machine.remote("air")
+        let dir = try makeDir("later", git: false)
+        refresh([dir], on: air)
+        XCTAssertEqual(GitRepoStatus.known(dir, on: air), false)
+
+        runner.repo(at: dir)
+        refresh([dir], on: air)
+        XCTAssertEqual(GitRepoStatus.known(dir, on: air), false, "a folder elsewhere waits out the interval")
+
+        clock.advance(by: WindowController.remoteBranchProbeInterval)
+        refresh([dir], on: air)
+
+        XCTAssertEqual(GitRepoStatus.known(dir, on: air), true)
+    }
+
+    func test_refresh_picksUpAFolderOnThisMacThatBecameARepo_atOnce() throws {
+        _ = useManualClock()
         let dir = try makeDir("later", git: false)
         refresh([dir])
         XCTAssertEqual(GitRepoStatus.known(dir, on: .thisMac), false)
 
-        runner.repo(at: dir)
+        runner.repo(at: dir, branch: "main")
+        try FileManager.default.createDirectory(
+            at: dir.appendingPathComponent(".git", isDirectory: true), withIntermediateDirectories: false)
         refresh([dir])
-        XCTAssertEqual(GitRepoStatus.known(dir, on: .thisMac), false, "a folder outside a repo waits out the interval")
+
+        XCTAssertEqual(GitRepoStatus.known(dir, on: .thisMac), true, "git init waited out the interval")
+        XCTAssertEqual(GitRepoStatus.branch(dir, on: .thisMac), "main")
+    }
+
+    func test_refresh_seesAGitInitAboveASymlinkedFolder_atOnce() throws {
+        _ = useManualClock()
+        let src = root.appendingPathComponent("projects/app/src", isDirectory: true)
+        try FileManager.default.createDirectory(at: src, withIntermediateDirectories: true)
+        let shortcut = root.appendingPathComponent("shortcut", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: shortcut, withDestinationURL: src)
+        refresh([shortcut])
+        XCTAssertEqual(GitRepoStatus.known(shortcut, on: .thisMac), false)
+
+        runner.repo(at: shortcut)
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent("projects/app/.git", isDirectory: true), withIntermediateDirectories: false)
+        refresh([shortcut])
+
+        XCTAssertEqual(GitRepoStatus.known(shortcut, on: .thisMac), true, "git init above the link's target was missed")
+    }
+
+    func test_refresh_runsGit_whenTheGitEntryWalkStalls_andStartsNoSecondWalk() throws {
+        _ = useManualClock()
+        let stalled = DispatchSemaphore(value: 0)
+        addTeardownBlock { stalled.signal() }
+        let walks = OSAllocatedUnfairLock(initialState: 0)
+        GitRepoStatus.gitEntryWalkOverrideForTesting.withLock {
+            $0.deadline = 0
+            $0.find = { _ in
+                walks.withLock { $0 += 1 }
+                stalled.wait()
+                return nil
+            }
+        }
+        let dir = try makeDir("mount", git: false)
+
+        refresh([dir])
+        XCTAssertEqual(GitRepoStatus.known(dir, on: .thisMac), false, "the stalled walk held the probe")
+        refresh([dir])
+
+        XCTAssertEqual(walks.withLock { $0 }, 1, "a second walk joined the stuck one")
+    }
+
+    func test_refresh_runsNoGit_forAnUnchangedFolderOnThisMacOutsideARepo() throws {
+        let clock = useManualClock()
+        let dir = try makeDir("plain", git: false)
+        refresh([dir])
+        let probes = runner.ran.count
+
+        refresh([dir])
+        XCTAssertEqual(runner.ran.count, probes, "a folder with no new .git ran git again before the interval")
+
+        clock.advance(by: WindowController.remoteBranchProbeInterval)
+        refresh([dir])
+        XCTAssertGreaterThan(runner.ran.count, probes)
+    }
+
+    func test_refresh_waitsOutTheInterval_afterAFailedProbeOnThisMac() throws {
+        let clock = useManualClock()
+        let dir = try makeDir("hung", git: false)
+        runner.fail(FakeRunner.factsArgv, with: Subprocess.TimedOut())
+        refresh([dir])
+        let probes = runner.ran.count
+
+        refresh([dir])
+        XCTAssertEqual(runner.ran.count, probes, "a failed probe ran git again before the interval")
 
         clock.advance(by: WindowController.remoteBranchProbeInterval)
         refresh([dir])
 
-        XCTAssertEqual(GitRepoStatus.known(dir, on: .thisMac), true)
+        XCTAssertGreaterThan(runner.ran.count, probes)
     }
 
     func test_known_matchesRegardlessOfPathSpelling() throws {

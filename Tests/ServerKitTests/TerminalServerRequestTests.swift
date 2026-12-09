@@ -38,6 +38,80 @@ final class TerminalServerRequestTests: XCTestCase {
         XCTAssertEqual(live.filter(\.isOnThisMachine), [LiveTerminal(address: "t1", cwd: "/w", labels: [:])])
     }
 
+    func test_aParentLabel_isItsAddressBesideItsChild_andItsMachinesServerIdElsewhere_andReadsBackAsThisMacNamesIt() {
+        let ids = [nil: "mac", "air": "AIR", "pro": "PRO"] as [String?: String]
+        let names: (String) -> String?? = { id in
+            switch id {
+            case "mac": return .some(nil)
+            case "AIR": return .some("air")
+            case "PRO": return .some("pro")
+            default: return nil
+            }
+        }
+        let cases: [(parent: String, child: String?, label: String, childAt: String)] = [
+            ("t1", nil, "t1", "t3"),
+            ("air/t1", "air", "t1", "air/t3"),
+            ("t1", "air", "mac/t1", "air/t3"),
+            ("air/t1", nil, "AIR/t1", "t3"),
+            ("pro/t1", "air", "PRO/t1", "air/t3"),
+        ]
+        for (parent, child, label, childAt) in cases {
+            XCTAssertEqual(TerminalServer.parentLabel(of: parent, forChildOn: child, id: { ids[$0] }), label, parent)
+            XCTAssertEqual(TerminalServer.parentAddress(label, ofChildAt: childAt, name: names), parent, label)
+        }
+        XCTAssertEqual(
+            TerminalServer.parentAddress("AIR/t1", ofChildAt: "t3", name: { $0 == "AIR" ? .some("air2") : nil }),
+            "air2/t1", "a renamed machine lost its child's parent")
+        XCTAssertNil(TerminalServer.parentAddress("GONE/t1", ofChildAt: "t3", name: names))
+        XCTAssertNil(TerminalServer.parentLabel(of: "t1", forChildOn: "air", id: { _ in nil }))
+    }
+
+    func test_aChildWaitsOnTheParentItsLatestLabelsName_only() {
+        final class Child {}
+        let child = Child()
+        var waits = ParentWaits<Child>()
+
+        waits.set(child, waitingOn: "t1", labels: ["zen.parent": "t1"])
+        waits.set(child, waitingOn: "t2", labels: ["zen.parent": "t2"])
+
+        XCTAssertTrue(waits.take("t1").isEmpty, "a child came back under a parent its labels no longer name")
+        waits.set(child, waitingOn: nil, labels: [:])
+        XCTAssertTrue(waits.take("t2").isEmpty, "a child whose labels name no parent still waited")
+        waits.set(child, waitingOn: "t3", labels: ["zen.parent": "t3"])
+        XCTAssertEqual(waits.take("t3").map(\.labels), [["zen.parent": "t3"]])
+        XCTAssertTrue(waits.take("t3").isEmpty)
+        waits.set(child, waitingOn: "air/t4", labels: ["zen.parent": "AIR/t4"])
+        waits.renameParents { $0 == "air/t4" ? "air2/t4" : nil }
+        XCTAssertEqual(waits.take("air2/t4").count, 1, "a renamed machine's parent never woke its child")
+    }
+
+    func test_aRunsParent_goesOnlyWhenOnItsMachine_asCallerHereOrAsThatMachinesOwnAddress() {
+        var request = TerminalRunRequest(argv: ["/bin/sh"])
+        XCTAssertTrue(
+            Set(request.params.keys).isDisjoint(with: ["caller", "parent", "outlive_parent", "no_notify"]))
+
+        request.setParent("t3")
+        request.outlivesParent = true
+        request.notifiesParent = false
+
+        XCTAssertEqual(request.params["caller"] as? String, "t3")
+        XCTAssertNil(request.params["parent"])
+        XCTAssertEqual(request.params["outlive_parent"] as? Bool, true)
+        XCTAssertEqual(request.params["no_notify"] as? Bool, true)
+        request.on = "air"
+        request.setParent("air/t3")
+        XCTAssertNil(request.params["caller"], "a parent on the run's own machine went as a relayed caller")
+        XCTAssertEqual(request.params["parent"] as? String, "t3")
+        request.on = "pro"
+        request.setParent("air/t3")
+        XCTAssertTrue(Set(request.params.keys).isDisjoint(with: ["caller", "parent"]), "a parent on another machine")
+        request.setParent("t1")
+        XCTAssertTrue(Set(request.params.keys).isDisjoint(with: ["caller", "parent"]), "a parent here, a run on pro")
+        request.on = nil
+        request.setParent("air/t3")
+        XCTAssertTrue(Set(request.params.keys).isDisjoint(with: ["caller", "parent"]), "a run here, a parent on air")
+    }
+
     func test_anAddedMachinesTerminalIsAnAgentToo_byItsAddressHere() {
         let server = TerminalServer(executable: URL(fileURLWithPath: "/usr/bin/false"), session: nil)
         let blocked = ServerProgramStatus(report: .init(state: "blocked"), turn: 0)

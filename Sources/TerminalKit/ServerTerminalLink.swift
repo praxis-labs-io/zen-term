@@ -35,16 +35,19 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     // A detached link's surface closing leaves its terminal running.
     @MainActor var isDetached = false
     let pane: String
+    // The pane's token, which a child's run names as its parent.
+    let token: String?
     @MainActor var awaitsRelaunchOutcome: Bool
 
     init(
-        surface: GhosttySurface, server: TerminalServer, pane: String, awaitsRelaunchOutcome: Bool,
+        surface: GhosttySurface, server: TerminalServer, pane: String, token: String?, awaitsRelaunchOutcome: Bool,
         inputCutoff: InputCutoff
     ) {
         key = ObjectIdentifier(surface)
         self.surface = surface
         self.server = server
         self.pane = pane
+        self.token = token
         self.awaitsRelaunchOutcome = awaitsRelaunchOutcome
         self.inputCutoff = inputCutoff
     }

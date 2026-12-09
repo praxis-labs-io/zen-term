@@ -76,7 +76,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         restoreFocus: @escaping () -> Void,
         currentTabID: @escaping () -> TabID? = { nil },
         makeSurface: @escaping () -> TerminalSurface = TerminalSurfaceFactory.make,
-        startShell: @escaping ToolFloatStart = { startSurfaceNow($1, $2, $3) },
+        startShell: @escaping ToolFloatStart = { startSurfaceNow($1, $2, $3, [:]) },
         probeRepo: @escaping (URL?, ShellMachine, @escaping (GitRepo.Probe) -> Void) -> Void = {
             GitRepoStatus.probe($0, on: $1.name.map(Machine.remote) ?? .thisMac, completion: $2)
         }
@@ -399,7 +399,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         let size = SurfaceFloatOverlay.contentSize(of: .scratch, presentedBy: presentOverlay)
         let surface = spawn(
             .scratch, cwd: cwd, tab: tab, size: size.width > 0 && size.height > 0 ? size : nil,
-            backingScale: backingScale, on: machine, start: start)
+            backingScale: backingScale, on: machine, start: { start($0, $1, $2, [:]) })
         liveFloats[key] = (surface, nil, .scratch, tab, machine)
         onStateChanged?()
         if wasShown { toggle(.scratch) }
@@ -409,7 +409,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     // A tool float on this Mac starts directly; another machine's runs only through the server, as Scratch does.
     private func spawn(
         _ spec: ToolFloat, cwd: URL?, tab: TabID?, size: NSSize? = nil, backingScale: CGFloat? = nil,
-        on machine: ShellMachine, start: SurfaceStart
+        on machine: ShellMachine, start: @escaping (TerminalSurface, SurfaceID, TerminalSurfaceConfig) -> Void
     ) -> TerminalSurface {
         let surface = makeSurface()
         surface.delegate = self

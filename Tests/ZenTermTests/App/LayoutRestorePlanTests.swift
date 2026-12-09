@@ -92,11 +92,11 @@ final class LayoutRestorePlanTests: XCTestCase {
         let app = try folder("app")
         var running = terminal(app)
         running.terminal = "t1"
-        running.record = Doc.Record(PaneRecord(name: "tests", parent: 3))
+        running.record = Doc.Record(PaneRecord(name: "tests", parent: 3, labelsPending: true))
         var gone = terminal(app)
         gone.terminal = "t2"
         gone.pane = 5
-        gone.record = Doc.Record(PaneRecord(name: "dev", parent: 3))
+        gone.record = Doc.Record(PaneRecord(name: "dev", parent: 3, labelsPending: true))
         let saved = workspace(app, tabs: [tab(.split(axis: .vertical, ratio: 0.5, a: .leaf(running), b: .leaf(gone)))])
         let live = [LiveTerminal(address: "t1", cwd: app.path, labels: [ServerLabel.pane: "77"])]
 

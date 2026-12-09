@@ -230,6 +230,11 @@ public final class ServerConnection: @unchecked Sendable {
         try await call("terminal.get", ["terminal": address], as: ServerTerminal.self)
     }
 
+    /// Sets `labels` on the terminal at `address`, keeping its other labels. An empty value removes that label.
+    public func label(_ address: String, _ labels: [String: String]) async throws {
+        _ = try await call("terminal.label", ["terminal": address, "labels": labels])
+    }
+
     /// The terminal's screen and up to `lines` of history above it as plain text, also after its program ended.
     public func read(_ address: String, lines: Int) async throws -> String {
         struct Read: Decodable { let text: String }
