@@ -84,7 +84,7 @@ final class OrphanPlacer {
             if tried.contains(where: { placement in adopters.contains { $0.adopt(orphan, into: placement) } }) {
                 continue
             }
-            if intoItsTabOnly || orphan.machineID != nil { continue }
+            if intoItsTabOnly || orphan.machineID != nil || Self.waitsForItsTab(orphan) { continue }
             let placed =
                 orphan.terminal.pane == nil
                 ? recovered?.adopt(orphan, into: .recoveredWorkspace) == true
@@ -97,8 +97,20 @@ final class OrphanPlacer {
     static func placements(of orphan: LayoutRestore.Orphan, intoItsTabOnly: Bool) -> [OrphanPlacement] {
         let splits = if case .beside? = orphan.placement, orphan.tab != nil { true } else { false }
         let inItsTab: [OrphanPlacement] = splits ? [.besidePane, .itsTab] : [.itsTab]
-        guard !intoItsTabOnly, orphan.machineID == nil || orphan.tab != nil else { return inItsTab }
+        guard !intoItsTabOnly, orphan.machineID == nil || orphan.tab != nil, !waitsForItsTab(orphan) else {
+            return inItsTab
+        }
         return inItsTab + [.itsWorkspace]
+    }
+
+    // Only `tab` makes a tab under its key. A float or split waits for the tab its key names to arrive in a layout, since
+    // a tab made here under that key would replace the real one's panes when the document merges.
+    private static func waitsForItsTab(_ orphan: LayoutRestore.Orphan) -> Bool {
+        guard orphan.tab != nil else { return false }
+        switch orphan.placement {
+        case .float?, .beside?: return true
+        case .tab?, nil: return false
+        }
     }
 
     // Another machine's terminal is placed only when it asks for a place, and only in that machine's workspaces.

@@ -69,6 +69,30 @@ struct OrphanPlacementTests {
         #expect(window.placed.map(\.placement) == [.besidePane])
     }
 
+    @Test func aFloatOrSplitWhoseTabIsNotHereYet_waitsForIt_whileATabPlacementOpensItsTab() {
+        server.machinesChanged([ServerMachine(id: "air-core", name: "air", state: "connected")], at: 0)
+        let (missing, workspace) = (UUID(), UUID())
+        let window = RecordingOrphanAdopter()
+        window.workspaces = [workspace]
+        window.holdsRecoveredWorkspace = true
+
+        place(
+            [
+                LiveTerminal(
+                    address: "air/t9", cwd: "/", labels: labels(place: "float", tab: missing, workspace: workspace)),
+                LiveTerminal(
+                    address: "air/t10", cwd: "/", labels: labels(place: "right:t3", tab: missing, workspace: workspace)),
+                LiveTerminal(
+                    address: "t11", cwd: "/", labels: labels(place: "float", tab: missing, workspace: workspace)),
+                LiveTerminal(address: "t12", cwd: "/", labels: labels(place: "down:t3", tab: missing)),
+                LiveTerminal(
+                    address: "t13", cwd: "/", labels: labels(place: "tab", tab: missing, workspace: workspace)),
+            ], in: window)
+
+        #expect(window.placed.map(\.address) == ["t13"], "a float or split made a tab under a key another Mac holds")
+        #expect(window.placed.map(\.placement) == [.itsWorkspace])
+    }
+
     @Test func aTabPlacement_opensANewTabInItsWorkspace_andJoinsTheTabItsKeyNamesWhenThatOneIsOpen() {
         let (open, fresh, workspace) = (UUID(), UUID(), UUID())
         let window = RecordingOrphanAdopter()
