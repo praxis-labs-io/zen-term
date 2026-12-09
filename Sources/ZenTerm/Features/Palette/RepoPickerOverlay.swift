@@ -26,7 +26,7 @@ final class RepoPickerOverlay: PaletteOverlay {
 
     /// Cancelled per picker, not queue-wide: another window's picker shares the queue.
     private var refreshes: [GitRepoStatus.RefreshToken] = []
-    private var churnProbed: Set<URL>
+    private(set) var churnProbed: Set<URL>
     private var worktreeRefresh: GitRepoStatus.RefreshToken?
     private var windowCloseObserver: NSObjectProtocol?
     private var worktreeOwners: [URL: URL] = [:]
@@ -82,7 +82,8 @@ final class RepoPickerOverlay: PaletteOverlay {
             emptyText: "",
             onDismiss: onDismiss)
 
-        let probes = configuredPaths.union((open + elsewhere).map { $0.folder.standardizedFileURL })
+        let probes = configuredPaths.union(
+            (open + elsewhere).filter { $0.machine == nil }.map { $0.folder.standardizedFileURL })
         churnProbed = probes.union(listings.values.flatMap { $0.worktrees.map(\.path.standardizedFileURL) })
         refreshes.append(GitRepoStatus.refresh(Array(probes), on: .thisMac) { [weak self] in self?.rebuild() })
         refreshChurn(Array(churnProbed))

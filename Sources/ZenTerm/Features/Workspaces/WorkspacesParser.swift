@@ -139,19 +139,26 @@ nonisolated enum WorkspacesParser {
                     "Workspaces: `\(title)` has no `path` — section dropped", category: .workspace)
                 return nil
             }
+            guard let folder = Self.folder(path, home: home) else {
+                Log.warning(
+                    "Workspaces: `\(title)` path `\(path)` is neither absolute nor under ~ on its machine: section dropped",
+                    category: .workspace)
+                return nil
+            }
             var envMap: [String: String] = [:]
             for entry in env { envMap[entry.key] = entry.value }
-            return Workspace(
-                title: title,
-                path: Self.folder(path, home: home),
-                tabs: tabs, focus: focus ?? .start, env: envMap, carry: carry)
+            return Workspace(title: title, path: folder, tabs: tabs, focus: focus ?? .start, env: envMap, carry: carry)
         }
 
-        private static func folder(_ path: String, home: URL?) -> URL {
-            guard let home, path == "~" || path.hasPrefix("~/") else {
+        // Another machine's `~user` and relative paths resolve there, never against this Mac's accounts or folder.
+        private static func folder(_ path: String, home: URL?) -> URL? {
+            guard let home else {
                 return URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: true)
             }
-            return URL(fileURLWithPath: home.path + path.dropFirst(), isDirectory: true)
+            if path == "~" || path.hasPrefix("~/") {
+                return URL(fileURLWithPath: home.path + path.dropFirst(), isDirectory: true)
+            }
+            return path.hasPrefix("/") ? URL(fileURLWithPath: path, isDirectory: true) : nil
         }
     }
 

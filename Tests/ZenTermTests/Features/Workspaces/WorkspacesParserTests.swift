@@ -61,6 +61,15 @@ final class WorkspacesParserTests: XCTestCase {
         XCTAssertEqual(workspaces.map(\.path.path), ["/home/deploy/projects/site", "/home/deploy", "/srv/app"])
     }
 
+    func test_anotherMachinesFile_dropsAPathOnlyThatMachineCouldResolve() {
+        let home = URL(fileURLWithPath: "/home/deploy", isDirectory: true)
+
+        let workspaces = WorkspacesParser.parse(
+            "[Other]\npath = ~root/app\n[Relative]\npath = code/app\n[Abs]\npath = /srv/app\n", home: home)
+
+        XCTAssertEqual(workspaces.map(\.title), ["Abs"])
+    }
+
     func test_tildeExpansion() {
         let ws = WorkspacesParser.parse("[Home]\npath = ~/some/dir\n").first
         XCTAssertFalse(ws?.path.path.hasPrefix("~") ?? true)

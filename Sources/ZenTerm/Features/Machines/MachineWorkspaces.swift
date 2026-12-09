@@ -19,6 +19,22 @@ enum MachineWorkspaces {
     }
 
     // A machine with no workspaces file, or one that cannot be read, configures none.
+    // The machine can change while the picker is up or its home is asked for, so an opening checks it again.
+    static func refusal(on machine: String, among machines: [TerminalKit.Machine], newerLayout: Set<String>)
+        -> ToastContent?
+    {
+        if newerLayout.contains(machine) {
+            return ToastContent(
+                variant: .warning, title: "Workspace Not Opened",
+                message: "Update ZenTerm to open workspaces on \(machine).")
+        }
+        guard machines.contains(where: { $0.name == machine && $0.state == .connected }) else {
+            return ToastContent(
+                variant: .warning, title: "Workspace Not Opened", message: "\(machine) isn't connected.")
+        }
+        return nil
+    }
+
     static func newTitle(on machine: String) -> String { "New Workspace on \(machine)" }
 
     static func configured(

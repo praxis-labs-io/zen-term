@@ -161,4 +161,21 @@ final class RepoPickerStatusRefreshTests {
         #expect(held.isSelected)
         withExtendedLifetime(container) {}
     }
+
+    @Test func anotherMachinesOpenWorkspace_isNeverProbedWithThisMacsGit() {
+        let here = URL(fileURLWithPath: "/zenterm-status-refresh/here", isDirectory: true)
+        let there = URL(fileURLWithPath: "/zenterm-status-refresh/there", isDirectory: true)
+        var onAir = RunningWorkspace(
+            window: 2, id: WorkspaceID(raw: 2), name: "there", folder: there, isWorktree: false,
+            removedWorktreeName: nil)
+        onAir.machine = "air"
+        let local = RunningWorkspace(
+            window: 1, id: WorkspaceID(raw: 1), name: "here", folder: here, isWorktree: false,
+            removedWorktreeName: nil)
+
+        let overlay = RepoPickerOverlay(
+            entries: [], open: [local], elsewhere: [onAir], onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
+
+        #expect(overlay.churnProbed == [here.standardizedFileURL])
+    }
 }

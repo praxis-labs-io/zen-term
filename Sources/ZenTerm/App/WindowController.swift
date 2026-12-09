@@ -3118,6 +3118,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         closeModal()
         let open: (URL) -> Void = { [weak self] folder in
             guard let self else { return }
+            let listed = listMachines?() ?? []
+            if let refusal = MachineWorkspaces.refusal(
+                on: machine, among: listed, newerLayout: newerLayoutMachines?() ?? [])
+            {
+                return showToast(refusal)
+            }
             activate(
                 appendWorkspace(named: config?.title, at: folder, config: config, on: machine).id, transition: .instant)
         }
