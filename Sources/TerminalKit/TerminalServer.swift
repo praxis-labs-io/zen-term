@@ -51,7 +51,10 @@ public final class TerminalServer {
     /// Every machine the server added, in the order added. Filled once the connection starts watching.
     public private(set) var machines: [Machine] = []
 
-    /// Runs when `machines` changes.
+    /// Whether the server has listed its machines yet, so an empty `machines` means it has none.
+    public private(set) var hasListedMachines = false
+
+    /// Runs when `machines` changes, and on the server's first list, even an empty one.
     public var onMachinesChanged: (() -> Void)?
 
     /// `session` nil is the server's default session; `environment` goes to the server process it starts.
@@ -621,7 +624,8 @@ public final class TerminalServer {
 
     func machinesChanged(_ listed: [ServerMachine]) {
         let machines = listed.map(Machine.init)
-        guard self.machines != machines else { return }
+        guard self.machines != machines || !hasListedMachines else { return }
+        hasListedMachines = true
         self.machines = machines
         onMachinesChanged?()
     }

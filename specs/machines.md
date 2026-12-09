@@ -277,6 +277,7 @@ The live path closes things through the same code a local close uses, so the vie
    - A header per machine shows its state, a + and a fold chevron once a second machine exists. A window test drives the + once.
 9. **Show an offline machine in place, and bring it back live.** zen-term, M. Depends on 1, 2, 6 and 8.
    - Rows dim and the header says Not Connected. Each pane's header shows the unreachable link state and drops typing.
+   - At launch, another machine's workspaces restored from this Mac's copy show Connecting until the machine connects. Ticket 6 restores them unmarked.
    - Split, new tab, rename, move and close show a toast naming the machine, and change nothing.
    - When the machine comes back, each pane reattaches in place, and a change made there while it was away shows. `ServerConnection` waits on `unavailable` instead of ending the pane, with a test.
 10. **Make a workspace on another machine.** zen-term, M. Depends on 6 and 8.
