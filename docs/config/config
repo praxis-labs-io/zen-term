@@ -294,18 +294,22 @@
 #   order    (optional)  position in the toolbar, palette, and Settings (low to high)
 #                        (default: the order the `float =` lines appear in here).
 #                        Settings writes these for you when you reorder with ⌥↑/⌥↓
-#   command  (required)  runs as `$SHELL -l -i -c <command>` at the focused cwd
+#   command  (required)  runs as `$SHELL -l -i -c <command>` at the focused cwd. In a
+#                        workspace on another machine it runs on that machine, and opens
+#                        only when that machine has the command
 #   dir      (optional)  pinned working directory, ~ expanded   (default: focused pane's cwd)
 #                        for tools that aren't about the directory you're in (a music
-#                        player) or that mean a specific one (a notes scratchpad)
+#                        player) or that mean a specific one (a notes scratchpad).
+#                        It is a folder on this Mac, so a workspace on another machine
+#                        ignores it and uses the focused pane's cwd
 #   key      (required)  toggle chord, e.g. cmd+shift+g (see "Chord syntax" below)
 #   git      (optional)  true = only open inside a git repo         (default false)
 #   persist  (optional)  process lifetime                           (default none)
 #                        none   = terminate on dismiss, fresh every open
 #                        dir    = keep alive per directory (repo root if in a repo, else
 #                                 the cwd); reopening elsewhere discards it and respawns.
-#                                 With a pinned `dir:` the anchor is constant, so the
-#                                 instance never re-anchors
+#                                 With a pinned `dir:` on this Mac the anchor is constant,
+#                                 so the instance never re-anchors
 #                        window = keep alive for the window, anchored where it first
 #                                 opened and never re-anchored, for tools that aren't
 #                                 about the directory you're in at all

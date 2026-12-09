@@ -49,11 +49,12 @@ final class ToolFloatMachineTests {
     }
 
     private func lazygit(
-        persist: ToolFloat.Persistence = .window, command: String = "lazygit --debug", dir: URL? = nil
+        persist: ToolFloat.Persistence = .window, command: String = "lazygit --debug", dir: URL? = nil,
+        git: Bool = false
     ) -> ToolFloat {
         ToolFloat(
             id: "lazygit", order: 1, title: "Lazygit", icon: "arrow.triangle.branch", command: command,
-            dir: dir, widthFraction: 0.8, heightFraction: 0.8, requiresGitRepo: false, persist: persist,
+            dir: dir, widthFraction: 0.8, heightFraction: 0.8, requiresGitRepo: git, persist: persist,
             toggle: Chord(command: true, shift: true, key: "g"))
     }
 
@@ -74,7 +75,7 @@ final class ToolFloatMachineTests {
         floats.toggle(lazygit())
 
         await waitUntil("the float to start") { !self.started.isEmpty }
-        #expect(runner.ran == [Ran(machine: .remote("air"), argv: Self.lookup, folder: nil)])
+        #expect(runner.ran == [Ran(machine: .remote("air"), argv: Self.lookup, folder: folder)])
         let start = try #require(started.first)
         #expect(start.tool == "lazygit")
         #expect(start.config.machine == "air")
@@ -189,8 +190,30 @@ final class ToolFloatMachineTests {
         #expect(!scratch.terminated, "Scratch, which its tab keeps, ended at quit")
     }
 
+    @Test func aGitFloatOnAMachineTheCheckCannotReach_opens_soItsRunShowsWhy() async {
+        runner.fail(Self.lookup)
+        var notRepo: [ToastContent] = []
+        floats.onRequestToast = { notRepo.append($0) }
+
+        floats.toggle(lazygit(git: true))
+
+        await waitUntil("the float to start") { !self.started.isEmpty }
+        #expect(notRepo.isEmpty, "an unreachable machine read as a folder with no repository")
+    }
+
+    @Test func aCommandTheShellMustRead_opensWithNoCheck() throws {
+        floats.toggle(lazygit(command: #"EDITOR="nvim -f " lazygit"#))
+
+        #expect(runner.ran.isEmpty)
+        #expect(missing.isEmpty)
+        #expect(try #require(started.first).config.args.last == #"EDITOR="nvim -f " lazygit"#)
+    }
+
     @Test func theCheckReadsTheProgramPastEnvironmentWords_andLeavesAnExpandedWordToTheRun() {
         #expect(ToolFloatLaunch.program(in: "EDITOR=nvim TERM=xterm lazygit -p .") == "lazygit")
+        #expect(ToolFloatLaunch.program(in: #"EDITOR="nvim -f " lazygit"#) == nil)
+        #expect(ToolFloatLaunch.program(in: "EDITOR=nvim -f lazygit") == nil)
+        #expect(ToolFloatLaunch.program(in: "./bin/tool --flag") == "./bin/tool")
         #expect(
             ToolFloatLaunch.lookup("EDITOR=nvim lazygit", on: Self.air)
                 == ["/bin/zsh", "-l", "-i", "-c", "command -v lazygit"])

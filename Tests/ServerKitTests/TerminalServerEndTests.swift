@@ -46,13 +46,28 @@ final class TerminalServerEndTests: ServedSurfaceSuite {
         await awaitEnded(address, "the closed surface's terminal to end")
     }
 
-    @Test func aSurfaceClosedBeforeItsReattachLands_endsItsTerminal() async throws {
+    @Test func aSurfaceClosedBeforeItsReattachOrRunLands_endsItsTerminal_evenOnceQuitDetaches() async throws {
         let running = try await sleeper()
         let surface = reattached(to: running)
 
         surface.terminate()
 
         await awaitEnded(running.address, "the closed surface's terminal to end")
+
+        let late = "late-\(tag)"
+        let server = try #require(server)
+        let closing = host.hold(GhosttySurface())
+        server.start(closing, TerminalSurfaceConfig(command: "/bin/sleep", args: ["300"]), labels: ["owner": late])
+        closing.terminate()
+        server.detachAll()
+
+        let connection = connection
+        await waitUntil("the late run to start", timeout: Self.serverTimeout) {
+            try await !connection.terminals(labels: ["owner": late], includingFinished: true).isEmpty
+        }
+        let address = try #require(
+            try await connection.terminals(labels: ["owner": late], includingFinished: true).first?.address)
+        await awaitEnded(address, "the run its closed surface started to end once quit detached")
     }
 
     @Test func aSurfaceClosedWhileTheServerLinkIsDown_endsItsTerminalOnceTheLinkReturns() async throws {

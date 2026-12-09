@@ -1327,8 +1327,10 @@ terminals, never the protocol.
   never the server's 200x120 default. A run that fails leaves the pane open with the error.
   Before a tool float opens on another machine, `ToolFloatLaunch` asks that machine's
   interactive login shell for `command -v` through `MachineCommand`, and a missing tool opens no
-  pane. There a float runs in the workspace's folder, since its `dir` is this Mac's path. A tool
-  float ends with the app: quit and a last-window close end it before the detach. A machine whose server reports no shell runs `$SHELL -l -i`, else `/bin/sh`, and a new
+  pane, though a command the shell must read is left to its run, and a machine the check cannot
+  reach skips the Git probe. There a float runs in the workspace's folder, since its `dir` is
+  this Mac's path. A tool float ends with the app: quit and a last-window close end it before
+  the detach. A machine whose server reports no shell runs `$SHELL -l -i`, else `/bin/sh`, and a new
   workspace there with no reported home starts in the folder a `pwd` with no folder prints
   there, else `/`.
 - **Local panes start through it, local tool floats never do.**
@@ -1375,7 +1377,8 @@ terminals, never the protocol.
   is open. Closing the last window does the same for that window once the layout is being
   recorded: `AppDelegate` writes the layout with the window still in it, stops recording, and
   calls `TerminalServer.detach` on the window's surfaces before its teardown. A detached link
-  never ends its terminal, even from an attach still in flight. That close asks while a
+  never ends its terminal, even from an attach still in flight. A surface closed before the
+  detach still ends the terminal its run starts after it. That close asks while a
   surface the server does not serve is open, and once ever (`LastWindowNotice`) when a served
   program is busy, to say ZenTerm stays in the menu bar. Closing any other window ends its
   terminals. A server shell is not the app's child, so `ShellSessionLedger` never records it.

@@ -275,7 +275,10 @@ public final class TerminalServer {
     /// Stops every stream and leaves every terminal running. A surface terminated after this detaches, never ends.
     public func detachAll() {
         isDetaching = true
-        for link in links.values { link.end()?.detach() }
+        for link in links.values {
+            link.isDetached = link.surface.map { !$0.isTerminated } ?? false
+            link.end()?.detach()
+        }
         links = [:]
     }
 
@@ -372,7 +375,7 @@ public final class TerminalServer {
             guard links[link.key] === link, surface.isStarted, !surface.isTerminated else {
                 settle(link, .failed, detail: "its pane closed before \(terminal.address) attached")
                 forget(link)
-                if !link.isDetached { end(terminal.address) }
+                if !link.isDetached { endOwned(terminal.address) }
                 return
             }
             link.address = terminal.address
@@ -433,7 +436,7 @@ public final class TerminalServer {
         guard links[link.key] === link, let surface = link.surface, !surface.isTerminated else {
             settle(link, .failed, detail: "its pane closed before \(address) attached")
             forget(link)
-            if !link.isDetached { end(address) }
+            if !link.isDetached { endOwned(address) }
             return
         }
         link.address = address
@@ -574,7 +577,7 @@ public final class TerminalServer {
                 }
                 guard links[link.key] === link, let surface = link.surface else {
                     settle(link, .failed, detail: "its pane closed before \(terminal.address) attached")
-                    if !link.isDetached { end(terminal.address) }
+                    if !link.isDetached { endOwned(terminal.address) }
                     return nil
                 }
                 link.dropUnsentInput()
@@ -806,6 +809,11 @@ public final class TerminalServer {
     /// Ends the program of the terminal at `address`. Does nothing after `detachAll`.
     public func end(_ address: String) {
         guard !isDetaching else { return }
+        endOwned(address)
+    }
+
+    // A pane closed before a detach still owns the terminal its late run starts, so that one ends after the detach too.
+    private func endOwned(_ address: String) {
         withheld.insert(address)
         Task {
             if await kill(address) { withheld.remove(address) }

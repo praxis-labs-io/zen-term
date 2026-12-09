@@ -243,9 +243,9 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             }
             if held { self.onStateChanged?() }
         }
-        ToolFloatLaunch.isInstalled(spec.command, on: checks ? machine : .thisMac) { [weak self] installed in
-            guard installed != false, resolves else { return settle(nil, installed) }
-            self?.resolveRepoRoot(cwd, machine) { settle($0, installed) }
+        ToolFloatLaunch.isInstalled(spec.command, in: cwd, on: checks ? machine : .thisMac) { [weak self] installed in
+            guard installed == true, resolves else { return settle(nil, installed) }
+            self?.resolveRepoRoot(cwd, machine) { settle($0, true) }
         }
     }
 
