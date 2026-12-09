@@ -29,6 +29,8 @@ enum GitRepoStatus {
     private static var listings: [Key: WorktreeListing] = [:]
     // Probes run four at a time, so an older one can answer after the probe or removal that superseded it.
     private static var listingProbes: [Key: Int] = [:]
+    // A walk a stalled mount holds stays here, so a folder never has two stuck at once.
+    private static var gitEntryWalks: Set<Key> = []
 
     /// Per caller, because two windows' pickers share the queue and a global cancel drops the other's answers.
     final class RefreshToken {
@@ -85,16 +87,23 @@ enum GitRepoStatus {
                 DispatchQueue.main.async(execute: completion)
                 continue
             }
-            let watchesGitEntry = isFresh && known?.isRepo == false
+            let walks = machine == .thisMac && known?.isRepo != true && !gitEntryWalks.contains(key)
+            if isFresh, known?.isRepo == false, !walks {
+                DispatchQueue.main.async(execute: completion)
+                continue
+            }
+            if walks { gitEntryWalks.insert(key) }
+            let walked: @Sendable () -> Void = { DispatchQueue.main.async { gitEntryWalks.remove(key) } }
             let probe = BlockOperation {
                 let before = head.flatMap(modificationDate)
                 if let before, before == known?.headStamp {
                     return DispatchQueue.main.async { if !token.isCancelled { completion() } }
                 }
-                let gitEntry = machine == .thisMac ? nearestGitEntry(at: key.folder) : nil
-                if watchesGitEntry, gitEntry == known?.gitEntry {
+                let walk = walks ? nearestGitEntry(at: key.folder, then: walked) : nil
+                if isFresh, let walk, walk.entry == known?.gitEntry {
                     return DispatchQueue.main.async { if !token.isCancelled { completion() } }
                 }
+                let gitEntry = walk.map(\.entry) ?? known?.gitEntry
                 guard !token.isCancelled else { return }
                 let probe = GitRepo.probe(at: key.folder, on: machine)
                 let facts = probe.facts
@@ -134,6 +143,44 @@ enum GitRepoStatus {
         queue.qualityOfService = .userInitiated
         return queue
     }()
+
+    private struct GitEntryWalk: Sendable {
+        let entry: URL?
+    }
+
+    #if DEBUG
+        nonisolated struct GitEntryWalkOverride: Sendable {
+            var find: (@Sendable (URL) -> URL?)?
+            var deadline: TimeInterval?
+        }
+
+        nonisolated static let gitEntryWalkOverrideForTesting = OSAllocatedUnfairLock(
+            initialState: GitEntryWalkOverride())
+    #endif
+
+    // Nil when the walk outlives its deadline, as on a stalled mount; it then ends on its own thread and calls `then`.
+    nonisolated private static func nearestGitEntry(at folder: URL, then walked: @escaping @Sendable () -> Void)
+        -> GitEntryWalk?
+    {
+        var deadline: TimeInterval = 1
+        var find: @Sendable (URL) -> URL? = { nearestGitEntry(at: $0.resolvingSymlinksInPath()) }
+        #if DEBUG
+            let override = gitEntryWalkOverrideForTesting.withLock { $0 }
+            deadline = override.deadline ?? deadline
+            find = override.find ?? find
+        #endif
+        let found = OSAllocatedUnfairLock<GitEntryWalk?>(initialState: nil)
+        // swiftlint:disable:next dispatch_semaphore - it runs on branchQueue, an OperationQueue, never the cooperative pool.
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let walk = GitEntryWalk(entry: find(folder))
+            found.withLock { $0 = walk }
+            done.signal()
+            walked()
+        }
+        guard done.wait(timeout: .now() + deadline) == .success else { return nil }
+        return found.withLock { $0 }
+    }
 
     // A file too, since a worktree's `.git` is one.
     nonisolated private static func nearestGitEntry(at folder: URL) -> URL? {
@@ -279,6 +326,7 @@ enum GitRepoStatus {
             cache = [:]
             listings = [:]
             listingProbes = [:]
+            gitEntryWalks = []
         }
     #endif
 }

@@ -1624,8 +1624,8 @@ terminals, never the protocol.
   renders it is built after the load; `pendingModal` tracks the press in between.
 - **Interactive git probes go through `GitRepoStatus`.** Its branch probe runs on every title
   poll, so it runs git only when the answer can have changed: on this Mac when the HEAD file's
-  modification time moves, or for a folder outside a repo when the nearest `.git` at or above it
-  changes, and elsewhere, or after a failed probe, once per
+  modification time moves, or for a folder outside a repo when the nearest `.git` at or above its
+  resolved path changes, a walk given one second and one at a time per folder, and elsewhere, or after a failed probe, once per
   `WindowController.remoteBranchProbeInterval`. A folder it has not seen probes at once. It keys its cache by machine and
   folder, resolves the enclosing repo and branch (`GitRepo.probe`), and runs churn
   (`git --no-optional-locks status --porcelain=v2 --branch`, repo-wide) on `churnQueue`
