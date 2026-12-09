@@ -27,7 +27,6 @@ final class WorkspaceController {
     let origin: WorktreeOrigin?
     let connection: SSHConnection?
     var host: SSHHostID? { connection?.host }
-    // The machine whose document holds this workspace, nil for this Mac.
     let machine: String?
     var isOnThisMac: Bool { host == nil && machine == nil }
     var isWorktreeRemoved = false

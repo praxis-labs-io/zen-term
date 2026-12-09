@@ -19,7 +19,6 @@ nonisolated struct LayoutRestore {
 
     struct RestoredWorkspace {
         let layout: LayoutDocument.Workspace
-        // Nil for this Mac.
         let machine: String?
         let config: Workspace?
         let origin: WorktreeOrigin?

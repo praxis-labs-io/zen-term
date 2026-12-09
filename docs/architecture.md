@@ -1502,9 +1502,11 @@ terminals, never the protocol.
   whose document holds a workspace. `LayoutSync` keeps one `LayoutSyncSlot` and `LayoutRecorder`
   per machine, each capturing only that machine's workspaces, so an edit writes only its
   machine's document. A `doc` event above a slot's version, a `missed` and a machine turning
-  connected reread that slot. An event at the slot's version is the echo of its own write. Each
-  read or write of another machine's document replaces its entry in `LayoutCopies`, this Mac's
-  copy in defaults, keyed by machine id.
+  connected reread that slot, and a machine coming back then writes what changed here while it
+  was away. An event at the slot's version is the echo of its own write. Each readable document
+  read from or written to a listed machine replaces its entry in `LayoutCopies`, this Mac's copy
+  in defaults, keyed by machine id. A machine the server stops listing loses its copy, and a
+  renamed one's copy takes the new name.
 - **Launch restores the layout before it records one.** A second instance of the flavor, which holds no flavor socket path, opens one fresh window
   and never reads or writes the document. Otherwise `AppDelegate` opens no window until `TerminalServer.loadDocument` answers, and makes the
   `LayoutSync` only after the restore, so its first write never replaces a layout it has

@@ -5,14 +5,13 @@ import Foundation
 nonisolated extension LayoutDocument {
     static func qualified(_ address: String, by machine: String) -> String { "\(machine)/\(address)" }
 
-    // Nil for an address on any other machine, which the owning machine's server has no name for.
     static func bare(_ address: String, on machine: String) -> String? {
         let prefix = "\(machine)/"
         guard address.hasPrefix(prefix) else { return nil }
         return String(address.dropFirst(prefix.count))
     }
 
-    // As this Mac shows it. The core is the owning machine's, so it goes.
+    // The core is the owning machine's, so this Mac's view of the document has none.
     func qualified(by machine: String) -> LayoutDocument {
         mappingTerminals(core: nil) { terminal in
             var terminal = terminal
@@ -21,7 +20,7 @@ nonisolated extension LayoutDocument {
         }
     }
 
-    // As `machine` stores it. A pane token is this Mac's, so it never goes into another machine's document.
+    // A pane token is this Mac's, so it never goes into another machine's document.
     func bare(on machine: String, core: String?) -> LayoutDocument {
         mappingTerminals(core: core) { terminal in
             var terminal = terminal
