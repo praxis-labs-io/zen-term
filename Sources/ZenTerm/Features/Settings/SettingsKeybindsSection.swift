@@ -227,7 +227,7 @@ final class SettingsKeybindsSection: SettingsSection {
             endCapture(row)
             return
         }
-        capture.acknowledge(chord) { [weak self, weak row] in
+        capture.acknowledge(chord, note: "Shortcut saved.") { [weak self, weak row] in
             self?.releaseCapture()
             row?.setCapturing(false)
         }

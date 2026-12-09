@@ -261,7 +261,7 @@ final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
         capturedChord = chord
         capture.stopListening()
         chordChip.render(shortcut: chord.displayGlyph)
-        capture.acknowledge(chord) { [weak self] in self?.chordChip.setCapturing(false) }
+        capture.acknowledge(chord, note: "Shortcut recorded.") { [weak self] in self?.chordChip.setCapturing(false) }
         refreshValidity()
     }
 

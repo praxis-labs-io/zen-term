@@ -93,9 +93,9 @@ final class ShortcutCapture {
         hideHint()
     }
 
-    func acknowledge(_ chord: Chord, onClose: @escaping () -> Void) {
+    func acknowledge(_ chord: Chord, note: String, onClose: @escaping () -> Void) {
         bubble?.setPreview(chord.displayGlyph)
-        bubble?.showSuccess("Shortcut saved.")
+        bubble?.showSuccess(note)
         let close = DispatchWorkItem { [weak self] in
             self?.hideHint()
             onClose()
