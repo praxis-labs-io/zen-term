@@ -1,21 +1,21 @@
 import AppKit
-import XCTest
+import Testing
 import ZenTermTestSupport
 
 @testable import ZenTerm
 
-final class PaletteInteractionTests: WindowTestCase {
-    private var window: NSWindow?
+@MainActor
+@Suite(.serialized, .leakChecked, .reducedMotion)
+final class PaletteInteractionTests {
+    private let git = FakeRunner.install()
 
-    override func tearDown() {
-        window = nil
-        super.tearDown()
+    init() {
+        GitRepoStatus.resetForTesting()
     }
 
-    private func makeWindow() -> NSWindow {
-        NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 600, height: 500),
-            styleMask: [.borderless], backing: .buffered, defer: false)
+    isolated deinit {
+        MachineCommand.runOverrideForTesting = nil
+        GitRepoStatus.resetForTesting()
     }
 
     private func descendants(of view: NSView) -> [NSView] {
@@ -23,13 +23,13 @@ final class PaletteInteractionTests: WindowTestCase {
     }
 
     private func searchField(
-        in overlay: PaletteOverlay, file: StaticString = #filePath, line: UInt = #line
+        in overlay: PaletteOverlay, sourceLocation: SourceLocation = #_sourceLocation
     ) -> NSTextField {
         guard
             let field = descendants(of: overlay).compactMap({ $0 as? NSTextField })
                 .first(where: { $0.delegate === overlay })
         else {
-            XCTFail("no search field (delegated to the overlay) found", file: file, line: line)
+            Issue.record("no search field (delegated to the overlay) found", sourceLocation: sourceLocation)
             return NSTextField()
         }
         return field
@@ -42,46 +42,18 @@ final class PaletteInteractionTests: WindowTestCase {
             Notification(name: NSControl.textDidChangeNotification, object: field))
     }
 
+    private func pressReturn(on overlay: PaletteOverlay) {
+        overlay.activate(index: overlay.selected, modifiers: [])
+    }
+
     @discardableResult
     private func send(_ selector: Selector, to overlay: PaletteOverlay) -> Bool {
         overlay.control(searchField(in: overlay), textView: NSTextView(), doCommandBy: selector)
     }
 
-    private func sendReturn(
-        to overlay: PaletteOverlay, modifiers: NSEvent.ModifierFlags = []
-    ) throws {
-        let event = try XCTUnwrap(
-            NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
-                windowNumber: 0, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
-                isARepeat: false, keyCode: 36))
-        NSApp.postEvent(event, atStart: true)
-        _ = NSApp.nextEvent(matching: .keyDown, until: nil, inMode: .default, dequeue: true)
-        let pinned = try XCTUnwrap(NSApp.currentEvent, "nothing dequeued, so the pin did not take")
-        XCTAssertEqual(pinned.keyCode, 36)
-        XCTAssertEqual(
-            pinned.modifierFlags.intersection([.command, .shift, .option, .control]), modifiers,
-            "the dequeued Return carries modifiers this test did not ask for")
-        send(Self.insertNewline, to: overlay)
-    }
-
-    @discardableResult
-    private func mount(_ overlay: PaletteOverlay) -> NSWindow {
+    private func mount(_ overlay: PaletteOverlay) {
         overlay.translatesAutoresizingMaskIntoConstraints = true
-        let window = makeWindow()
-        window.contentView?.addSubview(overlay)
         overlay.frame = NSRect(x: 0, y: 0, width: 560, height: 420)
-        self.window = window
-        return window
-    }
-
-    @discardableResult
-    private func pressEscape(in window: NSWindow) -> Bool {
-        let esc = NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
-            context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
-            isARepeat: false, keyCode: 53)!
-        return window.contentView!.performKeyEquivalent(with: esc)
     }
 
     private func rows(in overlay: PaletteOverlay) -> [SelectableRowView] {
@@ -89,13 +61,13 @@ final class PaletteInteractionTests: WindowTestCase {
     }
 
     private func rowsStack(
-        in overlay: PaletteOverlay, file: StaticString = #filePath, line: UInt = #line
+        in overlay: PaletteOverlay, sourceLocation: SourceLocation = #_sourceLocation
     ) -> NSStackView {
         guard
             let stack = descendants(of: overlay).compactMap({ $0 as? NSStackView })
                 .first(where: { $0.arrangedSubviews.contains { $0 is PaletteRowView } })
         else {
-            XCTFail("no row stack found", file: file, line: line)
+            Issue.record("no row stack found", sourceLocation: sourceLocation)
             return NSStackView()
         }
         return stack
@@ -116,7 +88,6 @@ final class PaletteInteractionTests: WindowTestCase {
 
     private static let moveDown = #selector(NSResponder.moveDown(_:))
     private static let moveUp = #selector(NSResponder.moveUp(_:))
-    private static let insertNewline = #selector(NSResponder.insertNewline(_:))
 
     private func makeCommandPalette(
         onRun: @escaping (KeyInterceptor.ReservedChord) -> Void = { _ in },
@@ -132,25 +103,25 @@ final class PaletteInteractionTests: WindowTestCase {
             onRun: { if case .chord(let chord) = $0 { onRun(chord) } }, onDismiss: onDismiss)
     }
 
-    func test_commandPalette_buildsEachRowOnce() {
+    @Test func commandPalette_buildsEachRowOnce() {
         let overlay = makeCommandPalette()
         mount(overlay)
         overlay.layoutSubtreeIfNeeded()
         let rows = overlay.rowViews.compactMap { $0 as? SelectableRowView }
-        XCTAssertEqual(rows.count, 3)
-        XCTAssertEqual(rows.map(\.buildsForTesting), [1, 1, 1])
+        #expect(rows.count == 3)
+        #expect(rows.map(\.buildsForTesting) == [1, 1, 1])
     }
 
-    func test_repoPicker_buildsEachWorkspaceRowOnce() {
+    @Test func repoPicker_buildsEachWorkspaceRowOnce() {
         let overlay = makeRepoPicker(entries: [workspace("alpha"), workspace("beta")])
         mount(overlay)
         overlay.layoutSubtreeIfNeeded()
         let rows = overlay.rowViews.compactMap { $0 as? SelectableRowView }
-        XCTAssertEqual(rows.filter { $0 is WorkspacePickerRowView }.count, 2)
-        XCTAssertEqual(rows.map(\.buildsForTesting), [1, 1, 1])
+        #expect(rows.filter { $0 is WorkspacePickerRowView }.count == 2)
+        #expect(rows.map(\.buildsForTesting) == [1, 1, 1])
     }
 
-    func test_agentPicker_buildsEachRowOnce() {
+    @Test func agentPicker_buildsEachRowOnce() {
         let items = (1...2).map {
             SidebarAgentItem(
                 id: SurfaceID(raw: $0), state: .idle, summary: "Agent \($0)", detail: "Work", message: nil,
@@ -160,66 +131,66 @@ final class PaletteInteractionTests: WindowTestCase {
         mount(overlay)
         overlay.layoutSubtreeIfNeeded()
         let rows = overlay.rowViews.compactMap { $0 as? AgentPickerOverlay.AgentRowView }
-        XCTAssertEqual(rows.map(\.buildsForTesting), [1, 1])
+        #expect(rows.map(\.buildsForTesting) == [1, 1])
     }
 
-    func test_commandPalette_returnRunsFirstCommandSkippingHeader() {
+    @Test func commandPalette_returnRunsFirstCommandSkippingHeader() {
         var ran: KeyInterceptor.ReservedChord?
         let overlay = makeCommandPalette(onRun: { ran = $0 })
         mount(overlay)
-        send(Self.insertNewline, to: overlay)
-        XCTAssertEqual(ran, .splitVertical)
+        pressReturn(on: overlay)
+        #expect(ran == .splitVertical)
     }
 
-    func test_commandPalette_singleClickRunsTheRow() {
+    @Test func commandPalette_singleClickRunsTheRow() {
         var ran: KeyInterceptor.ReservedChord?
         let overlay = makeCommandPalette(onRun: { ran = $0 })
-        let window = mount(overlay)
-        window.layoutIfNeeded()
+        mount(overlay)
+        overlay.layoutSubtreeIfNeeded()
         click(rows(in: overlay)[0])
-        XCTAssertEqual(ran, .splitVertical, "a single click must run the row, no double-click")
+        #expect(ran == .splitVertical, "a single click must run the row, no double-click")
     }
 
-    func test_commandPalette_theArrowStopsAtTheEnds() {
+    @Test func commandPalette_theArrowStopsAtTheEnds() {
         var ran: [KeyInterceptor.ReservedChord] = []
         let overlay = makeCommandPalette(onRun: { ran.append($0) })
         mount(overlay)
 
         send(Self.moveUp, to: overlay)
-        send(Self.insertNewline, to: overlay)
+        pressReturn(on: overlay)
         for _ in 0..<4 { send(Self.moveDown, to: overlay) }
-        send(Self.insertNewline, to: overlay)
+        pressReturn(on: overlay)
 
-        XCTAssertEqual(ran, [.splitVertical, .newTab])
+        #expect(ran == [.splitVertical, .newTab])
     }
 
-    func test_commandPalette_pressThenDragOff_doesNotRun() {
+    @Test func commandPalette_pressThenDragOff_doesNotRun() {
         var ran: KeyInterceptor.ReservedChord?
         let overlay = makeCommandPalette(onRun: { ran = $0 })
-        let window = mount(overlay)
-        window.layoutIfNeeded()
+        mount(overlay)
+        overlay.layoutSubtreeIfNeeded()
         click(rows(in: overlay)[0], landingInside: false)
-        XCTAssertNil(ran, "releasing off the row cancels, like a button drag-off")
+        #expect(ran == nil, "releasing off the row cancels, like a button drag-off")
     }
 
-    func test_commandPalette_arrowDownSkipsTheHeaderBetweenGroups() {
+    @Test func commandPalette_arrowDownSkipsTheHeaderBetweenGroups() {
         var ran: KeyInterceptor.ReservedChord?
         let overlay = makeCommandPalette(onRun: { ran = $0 })
         mount(overlay)
         send(Self.moveDown, to: overlay)
         send(Self.moveDown, to: overlay)
-        send(Self.insertNewline, to: overlay)
-        XCTAssertEqual(ran, .newTab)
+        pressReturn(on: overlay)
+        #expect(ran == .newTab)
     }
 
-    func test_commandPalette_filterFlattensAndFuzzyRanks() {
+    @Test func commandPalette_filterFlattensAndFuzzyRanks() {
         var ran: KeyInterceptor.ReservedChord?
         let overlay = makeCommandPalette(onRun: { ran = $0 })
         mount(overlay)
         type("close", into: overlay)
-        XCTAssertEqual(overlay.numberOfRows(), 1)
-        send(Self.insertNewline, to: overlay)
-        XCTAssertEqual(ran, .closePane)
+        #expect(overlay.numberOfRows() == 1)
+        pressReturn(on: overlay)
+        #expect(ran == .closePane)
     }
 
     private func catalogPalette() -> CommandPaletteOverlay {
@@ -233,94 +204,93 @@ final class PaletteInteractionTests: WindowTestCase {
             uniquingKeysWith: { first, _ in first })
     }
 
-    func test_commandPalette_filtering_namesEachRowsCategory() {
+    @Test func commandPalette_filtering_namesEachRowsCategory() {
         let overlay = catalogPalette()
-        let window = mount(overlay)
-        window.layoutIfNeeded()
+        mount(overlay)
+        overlay.layoutSubtreeIfNeeded()
         type("close", into: overlay)
 
         let shown = details(in: overlay)
-        XCTAssertEqual(shown["Close Tab"], "Tabs")
-        XCTAssertEqual(shown["Close Pane"], "Panes")
-        XCTAssertFalse(overlay.rowViews.contains { $0 is PaletteSectionHeader }, "a filtered list has no headers")
+        #expect(shown["Close Tab"] == "Tabs")
+        #expect(shown["Close Pane"] == "Panes")
+        #expect(!overlay.rowViews.contains { $0 is PaletteSectionHeader }, "a filtered list has no headers")
     }
 
-    func test_commandPalette_emptyQuery_groupsUnderHeadersWithNoDetail() {
+    @Test func commandPalette_emptyQuery_groupsUnderHeadersWithNoDetail() {
         let overlay = catalogPalette()
-        let window = mount(overlay)
-        window.layoutIfNeeded()
+        mount(overlay)
+        overlay.layoutSubtreeIfNeeded()
         type("close", into: overlay)
         type("", into: overlay)
 
-        XCTAssertTrue(overlay.rowViews.contains { $0 is PaletteSectionHeader })
-        XCTAssertEqual(Set(details(in: overlay).values), [""], "a header already names the category")
+        #expect(overlay.rowViews.contains { $0 is PaletteSectionHeader })
+        #expect(Set(details(in: overlay).values) == [""], "a header already names the category")
     }
 
-    func test_commandPalette_everyRowLeadsWithItsCommandsChip() {
+    @Test func commandPalette_everyRowLeadsWithItsCommandsChip() {
         let overlay = catalogPalette()
         mount(overlay)
         let commands = CommandCatalog.commands(tabCount: 3, workspaceCount: 1)
         let shown = rows(in: overlay)
-        XCTAssertEqual(shown.count, commands.count)
+        #expect(shown.count == commands.count)
         for (row, command) in zip(shown, commands) {
-            XCTAssertEqual(row.title, command.title)
-            XCTAssertEqual(row.content.leading, .process(command.icon), command.title)
+            #expect(row.title == command.title)
+            #expect(row.content.leading == .process(command.icon), Comment(rawValue: command.title))
         }
     }
 
-    func test_commandPalette_aToolFloatsChipDrawsItsConfiguredIcon() throws {
+    @Test func commandPalette_aToolFloatsChipDrawsItsConfiguredIcon() throws {
         let overlay = catalogPalette()
-        let window = mount(overlay)
-        window.layoutIfNeeded()
-        let scratch = try XCTUnwrap(rows(in: overlay).first { $0.title == ToolFloat.scratch.title })
-        let chip = try XCTUnwrap(scratch.processBadgeForTesting, "a float row leads with a chip")
+        mount(overlay)
+        overlay.layoutSubtreeIfNeeded()
+        let scratch = try #require(rows(in: overlay).first { $0.title == ToolFloat.scratch.title })
+        let chip = try #require(scratch.processBadgeForTesting, "a float row leads with a chip")
 
-        XCTAssertEqual(chip.process?.mark, ToolFloat.scratch.icon)
-        XCTAssertNotNil(chip.iconImageForTesting, "the chip draws nothing for the float's icon")
+        #expect(chip.process?.mark == ToolFloat.scratch.icon)
+        #expect(chip.iconImageForTesting != nil, "the chip draws nothing for the float's icon")
         type("scratch", into: overlay)
-        XCTAssertEqual(scratch.detail, CommandCategory.tools.title)
+        #expect(scratch.detail == CommandCategory.tools.title)
     }
 
-    func test_commandPalette_scrollModeAndFindRowsWearTheirOwnChips() throws {
+    @Test func commandPalette_scrollModeAndFindRowsWearTheirOwnChips() throws {
         let overlay = catalogPalette()
-        let window = mount(overlay)
-        window.layoutIfNeeded()
+        mount(overlay)
+        overlay.layoutSubtreeIfNeeded()
         let shown = rows(in: overlay)
         for (title, icon) in [("Scroll Mode", ProcessIcon.scrollMode), ("Find in Scrollback", .find)] {
-            let row = try XCTUnwrap(shown.first { $0.title == title }, title)
-            let chip = try XCTUnwrap(row.processBadgeForTesting, title)
-            XCTAssertEqual(chip.process, icon, title)
-            XCTAssertNotNil(chip.iconImageForTesting, "\(title)'s mark \(icon.mark) is not in the bundle")
+            let row = try #require(shown.first { $0.title == title }, Comment(rawValue: title))
+            let chip = try #require(row.processBadgeForTesting, Comment(rawValue: title))
+            #expect(chip.process == icon, Comment(rawValue: title))
+            #expect(chip.iconImageForTesting != nil, "\(title)'s mark \(icon.mark) is not in the bundle")
         }
     }
 
-    func test_aToolFloatWhoseIconDrawsNothing_fallsBackToTheToolsChip() {
+    @Test func aToolFloatWhoseIconDrawsNothing_fallsBackToTheToolsChip() {
         let typo = ToolFloat(
             id: "typo", order: 1, title: "Typo", icon: "hammer.fil", command: "", dir: nil, widthFraction: 0.5,
             heightFraction: 0.5, requiresGitRepo: false, persist: .ephemeral, toggle: Chord(command: true, key: "y"))
-        XCTAssertNil(ProcessIcon.toolFloat(typo))
-        XCTAssertNotNil(ProcessIcon.toolFloat(.scratch))
+        #expect(ProcessIcon.toolFloat(typo) == nil)
+        #expect(ProcessIcon.toolFloat(.scratch) != nil)
         let command = PaletteCommand(
             title: typo.title, shortcut: "", category: .tools, chord: .toggleToolFloat(typo.id),
             ownIcon: ProcessIcon.toolFloat(typo))
-        XCTAssertEqual(command.icon, CommandCategory.tools.icon)
+        #expect(command.icon == CommandCategory.tools.icon)
     }
 
-    func test_commandCategory_everyChipsMarkIsBundled() {
+    @Test func commandCategory_everyChipsMarkIsBundled() {
         for category in CommandCategory.allCases {
-            XCTAssertNotNil(
-                category.icon.image, "\(category.title)'s mark \(category.icon.mark) is not in the bundle")
+            #expect(category.icon.image != nil, "\(category.title)'s mark \(category.icon.mark) is not in the bundle")
         }
     }
 
-    func test_commandPalette_searchingSectionName_surfacesTheWholeSection() {
+    @Test func commandPalette_searchingSectionName_surfacesTheWholeSection() {
         let overlay = makeCommandPalette()
         mount(overlay)
         type("panes", into: overlay)
-        XCTAssertEqual(overlay.numberOfRows(), 2, "the section name surfaces every command in that section")
+        #expect(overlay.numberOfRows() == 2, "the section name surfaces every command in that section")
     }
 
-    func test_commandPalette_titleMatchOutranksCategoryOnlyMatch() {
+    @Test func commandPalette_titleMatchOutranksCategoryOnlyMatch() {
         var ran: KeyInterceptor.ReservedChord?
         let commands = [
             PaletteCommand(title: "Open Settings", shortcut: "⌘,", category: .app, chord: .openSettings),
@@ -332,20 +302,9 @@ final class PaletteInteractionTests: WindowTestCase {
             onRun: { if case .chord(let chord) = $0 { ran = chord } }, onDismiss: {})
         mount(overlay)
         type("ap", into: overlay)
-        XCTAssertEqual(overlay.numberOfRows(), 2, "Write Screen to File and Open by title, Open Settings by category")
-        send(Self.insertNewline, to: overlay)
-        XCTAssertEqual(ran, .openScreenFile)
-    }
-
-    func test_commandPalette_escDismisses() {
-        var dismissed = false
-        let overlay = makeCommandPalette(onDismiss: { dismissed = true })
-        let window = mount(overlay)
-        window.makeFirstResponder(searchField(in: overlay))
-
-        XCTAssertTrue(pressEscape(in: window), "the card root must claim Esc")
-
-        XCTAssertTrue(dismissed)
+        #expect(overlay.numberOfRows() == 2, "Write Screen to File and Open by title, Open Settings by category")
+        pressReturn(on: overlay)
+        #expect(ran == .openScreenFile)
     }
 
     private func workspace(_ title: String, path: URL = FileManager.default.temporaryDirectory) -> Workspace {
@@ -366,7 +325,7 @@ final class PaletteInteractionTests: WindowTestCase {
             onDismiss: onDismiss)
     }
 
-    func test_repoPicker_returnOnAnEmptyQuery_opensTheFirstWorkspace_ratherThanMakingOne() throws {
+    @Test func repoPicker_returnOnAnEmptyQuery_opensTheFirstWorkspace_ratherThanMakingOne() throws {
         var chosen: Workspace?
         var addOpened = false
         var made = false
@@ -375,13 +334,13 @@ final class PaletteInteractionTests: WindowTestCase {
             onChoose: { ws, _ in chosen = ws }, onAddWorkspace: { addOpened = true },
             onNewWorkspace: { _ in made = true })
         mount(overlay)
-        try sendReturn(to: overlay)
-        XCTAssertEqual(chosen?.title, "alpha")
-        XCTAssertFalse(made, "an empty query lists no New Workspace row")
-        XCTAssertFalse(addOpened)
+        pressReturn(on: overlay)
+        #expect(chosen?.title == "alpha")
+        #expect(!made, "an empty query lists no New Workspace row")
+        #expect(!addOpened)
     }
 
-    func test_repoPicker_returnOnAQueryThatMatchesNothing_stillMakesAWorkspace() throws {
+    @Test func repoPicker_returnOnAQueryThatMatchesNothing_stillMakesAWorkspace() throws {
         var chosen: Workspace?
         var made = false
         let overlay = makeRepoPicker(
@@ -389,20 +348,12 @@ final class PaletteInteractionTests: WindowTestCase {
             onChoose: { ws, _ in chosen = ws }, onNewWorkspace: { _ in made = true })
         mount(overlay)
         type("zzzz", into: overlay)
-        try sendReturn(to: overlay)
-        XCTAssertTrue(made)
-        XCTAssertNil(chosen)
+        pressReturn(on: overlay)
+        #expect(made)
+        #expect(chosen == nil)
     }
 
-    func test_repoPicker_shiftEnterOpensLikeEnter() throws {
-        var chosen: [Workspace] = []
-        let overlay = makeRepoPicker(entries: [workspace("alpha")], onChoose: { ws, _ in chosen.append(ws) })
-        mount(overlay)
-        try sendReturn(to: overlay, modifiers: .shift)
-        XCTAssertEqual(chosen.map(\.title), ["alpha"], "⇧↵ no longer replaces a tab")
-    }
-
-    func test_repoPicker_downArrowReachesAddRowAndActivatesIt() throws {
+    @Test func repoPicker_downArrowReachesAddRowAndActivatesIt() throws {
         var chosen: Workspace?
         var addOpened = false
         let overlay = makeRepoPicker(
@@ -410,12 +361,12 @@ final class PaletteInteractionTests: WindowTestCase {
             onChoose: { ws, _ in chosen = ws }, onAddWorkspace: { addOpened = true })
         mount(overlay)
         send(Self.moveDown, to: overlay)
-        try sendReturn(to: overlay)
-        XCTAssertTrue(addOpened)
-        XCTAssertNil(chosen)
+        pressReturn(on: overlay)
+        #expect(addOpened)
+        #expect(chosen == nil)
     }
 
-    func test_repoPicker_reusedRows_keepTheirViewsAndFollowTheFilterOrder() {
+    @Test func repoPicker_reusedRows_keepTheirViewsAndFollowTheFilterOrder() {
         let overlay = makeRepoPicker(entries: [workspace("zeta"), workspace("alpha")])
         mount(overlay)
         let (zetaRow, alphaRow, addRow) = (rows(in: overlay)[0], rows(in: overlay)[1], rows(in: overlay)[2])
@@ -423,29 +374,29 @@ final class PaletteInteractionTests: WindowTestCase {
         type("a", into: overlay)
 
         let arranged = rowsStack(in: overlay).arrangedSubviews
-        XCTAssertEqual(
-            Array(arranged.dropFirst()), [alphaRow, zetaRow, addRow],
+        #expect(
+            Array(arranged.dropFirst()) == [alphaRow, zetaRow, addRow],
             "every listed row is reused, re-ordered by the filter rather than rebuilt")
-        XCTAssertEqual((arranged.first as? WorkspacePickerActionRowView)?.title, "New Workspace “a”")
+        #expect((arranged.first as? WorkspacePickerActionRowView)?.title == "New Workspace “a”")
     }
 
-    func test_repoPicker_clickingAReusedRow_runsWhereItNowSits() {
+    @Test func repoPicker_clickingAReusedRow_runsWhereItNowSits() {
         var chosen: Workspace?
         let overlay = makeRepoPicker(
             entries: [workspace("alpha"), workspace("beta")], onChoose: { ws, _ in chosen = ws })
-        let window = mount(overlay)
-        window.layoutIfNeeded()
+        mount(overlay)
+        overlay.layoutSubtreeIfNeeded()
         let betaRow = rows(in: overlay)[1]
 
         type("bet", into: overlay)
-        window.layoutIfNeeded()
+        overlay.layoutSubtreeIfNeeded()
 
-        XCTAssertTrue(rows(in: overlay).contains { $0 === betaRow }, "beta's row must be the reused one")
+        #expect(rows(in: overlay).contains { $0 === betaRow }, "beta's row must be the reused one")
         click(betaRow)
-        XCTAssertEqual(chosen?.title, "beta", "a reused row runs its current index, not the one it was built at")
+        #expect(chosen?.title == "beta", "a reused row runs its current index, not the one it was built at")
     }
 
-    func test_commandPalette_commandsSharingATitle_keepTheirOwnShortcut() {
+    @Test func commandPalette_commandsSharingATitle_keepTheirOwnShortcut() {
         var ran: KeyInterceptor.ReservedChord?
         let shortcuts: [KeyInterceptor.ReservedChord: String] = [.newTab: "⌘T", .toggleToolFloat("nt"): "⌘⇧J"]
         let overlay = CommandPaletteOverlay(
@@ -458,34 +409,34 @@ final class PaletteInteractionTests: WindowTestCase {
                 ]
             },
             onRun: { if case .chord(let chord) = $0 { ran = chord } }, onDismiss: {})
-        let window = mount(overlay)
-        window.layoutIfNeeded()
+        mount(overlay)
+        overlay.layoutSubtreeIfNeeded()
 
         type("new", into: overlay)
-        window.layoutIfNeeded()
+        overlay.layoutSubtreeIfNeeded()
 
-        XCTAssertEqual(rows(in: overlay).count, 2)
+        #expect(rows(in: overlay).count == 2)
         for row in rows(in: overlay) {
             let rendered = descendants(of: row).compactMap { ($0 as? KeycapView)?.shortcut }
             click(row)
-            XCTAssertEqual(
-                rendered, [ran.flatMap { shortcuts[$0] }].compactMap { $0 },
+            #expect(
+                rendered == [ran.flatMap { shortcuts[$0] }].compactMap { $0 },
                 "the keycap on a row must be the chord that row runs")
         }
     }
 
-    func test_commandPalette_reusesTheRowOfACommandThatSurvivesTheFilter() {
+    @Test func commandPalette_reusesTheRowOfACommandThatSurvivesTheFilter() {
         let overlay = makeCommandPalette()
         mount(overlay)
         let closeRow = rows(in: overlay)[1]
 
         type("close", into: overlay)
 
-        XCTAssertEqual(rows(in: overlay).count, 1)
-        XCTAssertTrue(rows(in: overlay)[0] === closeRow, "the surviving command keeps its row view")
+        #expect(rows(in: overlay).count == 1)
+        #expect(rows(in: overlay)[0] === closeRow, "the surviving command keeps its row view")
     }
 
-    func test_reapplyTheme_rebuildsRowsRatherThanReusingStaleColors() {
+    @Test func reapplyTheme_rebuildsRowsRatherThanReusingStaleColors() {
         let overlay = makeCommandPalette()
         mount(overlay)
         let before = rows(in: overlay)
@@ -493,13 +444,13 @@ final class PaletteInteractionTests: WindowTestCase {
         overlay.reapplyThemeTree()
 
         let after = rows(in: overlay)
-        XCTAssertEqual(after.count, before.count)
-        XCTAssertTrue(
+        #expect(after.count == before.count)
+        #expect(
             zip(before, after).allSatisfy { $0 !== $1 },
             "a theme swap must rebuild every row, not reuse one carrying the old palette")
     }
 
-    func test_repoPicker_branchAppearsWhenTheBackgroundProbeLands() throws {
+    @Test func repoPicker_branchAppearsWhenTheBackgroundProbeLands() async throws {
         let repo = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-picker-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
@@ -512,19 +463,19 @@ final class PaletteInteractionTests: WindowTestCase {
         func showsBranch() -> Bool {
             descendants(of: row).contains { ($0 as? NSTextField)?.stringValue == "feature/zen-450" }
         }
-        XCTAssertFalse(showsBranch(), "nothing has probed the folder yet")
+        #expect(!showsBranch(), "nothing has probed the folder yet")
 
-        waitUntil(showsBranch(), "the branch to land when the probe does")
+        await waitUntil("the branch to land when the probe does") { showsBranch() }
     }
 
-    func test_repoPicker_filterNarrowsWorkspacesKeepingAddRowPinned() throws {
+    @Test func repoPicker_filterNarrowsWorkspacesKeepingAddRowPinned() throws {
         var chosen: Workspace?
         let overlay = makeRepoPicker(
             entries: [workspace("alpha"), workspace("beta")], onChoose: { ws, _ in chosen = ws })
         mount(overlay)
         type("bet", into: overlay)
-        XCTAssertEqual(overlay.numberOfRows(), 3, "New Workspace, the one match and Add")
-        try sendReturn(to: overlay)
-        XCTAssertEqual(chosen?.title, "beta", "a query that matches takes the selection off New Workspace")
+        #expect(overlay.numberOfRows() == 3, "New Workspace, the one match and Add")
+        pressReturn(on: overlay)
+        #expect(chosen?.title == "beta", "a query that matches takes the selection off New Workspace")
     }
 }

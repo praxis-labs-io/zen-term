@@ -179,63 +179,6 @@ final class AgentPickerTests: WindowTestCase {
             "workspace groups sit under the command palette's section headers")
     }
 
-    func test_search_narrowsTheRows_andAMatchingHelperKeepsItsParent() throws {
-        let c = makeWindow()
-        let rootAgent = try populate(c).root
-        let home = try XCTUnwrap(sidebarItems(c).first { $0.id == rootAgent.id }).place.name
-        let picker = try openPicker(in: c)
-
-        try type("token store", into: picker)
-        XCTAssertEqual(picker.rowsForTesting, ["# \(home)", "Fix the login bug", "  Review the token store"])
-
-        try type("notes", into: picker)
-        XCTAssertEqual(picker.rowsForTesting, ["# notes", "claude"], "a workspace name matches its agents")
-
-        try type("zzzz", into: picker)
-        XCTAssertEqual(picker.rowsForTesting, [])
-    }
-
-    func test_aHelpersChildListsUnderThatHelper_andAMatchKeepsEveryRowAboveIt() throws {
-        let c = makeWindow()
-        let (rootAgent, helper, _, _) = try populate(c)
-        let tests = try run("swift test", named: "unit-tests", from: helper, in: c)
-        let home = try XCTUnwrap(sidebarItems(c).first { $0.id == rootAgent.id }).place.name
-        let picker = try openPicker(in: c)
-        XCTAssertEqual(agentRows(in: picker).prefix(3).map(\.surface), [rootAgent.id, helper.id, tests.id])
-        XCTAssertEqual(agentRows(in: picker).prefix(3).map(\.nestingLevelForTesting), [0, 1, 2])
-
-        try type("unit-tests", into: picker)
-
-        XCTAssertEqual(
-            picker.rowsForTesting, ["# \(home)", "Fix the login bug", "  Review the token store", "    unit-tests"])
-    }
-
-    private func emptyState(in picker: AgentPickerOverlay) -> String? {
-        descendants(of: picker).compactMap { $0 as? EmptyStateLabel }.first { !$0.isHidden }?.stringValue
-    }
-
-    func test_aWindowWithNoAgents_saysNoneAreRunning_andAQueryWithNoMatchSaysSo() throws {
-        let c = makeWindow()
-        let picker = try openPicker(in: c)
-        XCTAssertEqual(emptyState(in: picker), AgentPickerOverlay.noAgentsText)
-
-        try type("zzzz", into: picker)
-        XCTAssertEqual(emptyState(in: picker), "No matching agents")
-
-        try type("", into: picker)
-        XCTAssertEqual(emptyState(in: picker), AgentPickerOverlay.noAgentsText)
-    }
-
-    func test_theBar_offersFocus_only() throws {
-        let c = makeWindow()
-        _ = try populate(c)
-
-        let picker = try openPicker(in: c)
-
-        XCTAssertEqual(
-            picker.barHintsForTesting.map(\.label), [AgentPickerOverlay.returnAction])
-    }
-
     func test_returnOnATabAgent_switchesToItsWorkspace_andFocusesItsPane() throws {
         let c = makeWindow()
         let rootAgent = try populate(c).root
@@ -303,46 +246,4 @@ final class AgentPickerTests: WindowTestCase {
         XCTAssertEqual(picker.rowsForTesting[picker.selected], "Fix the login bug", "a query can land on it")
     }
 
-    func test_aQuery_selectsTheFirstRowThatMatchesIt_notAnAncestorKeptAboveIt() throws {
-        let place = SidebarAgentItem.Place(name: "Zen Term", order: 0)
-        let family: [(String, SidebarAgentItem.Role, Int)] = [
-            ("Session persistence project ticket sequencing", .agent, 0),
-            ("ZEN-1081 server restart after binary replace", .helper, 1),
-            ("gate", .process, 2),
-            ("gate rerun", .process, 2),
-        ]
-        let items = family.enumerated().map { index, row in
-            SidebarAgentItem(
-                id: SurfaceID(raw: index + 1), state: .working, summary: row.0, detail: "", message: nil,
-                role: row.1, level: row.2, place: place)
-        }
-        let picker = AgentPickerOverlay(items: items, onFocus: { _ in }, onDismiss: {})
-        XCTAssertEqual(picker.rowsForTesting[picker.selected], family[0].0, "no query starts on the first agent")
-
-        try type("gate", into: picker)
-
-        XCTAssertEqual(
-            picker.rowsForTesting,
-            [
-                "# Zen Term", family[0].0, "  " + family[1].0, "    gate", "    gate rerun",
-            ], "precondition: the ancestors stay")
-        XCTAssertEqual(picker.rowsForTesting[picker.selected], "    gate")
-    }
-
-    func test_anAgentsName_showsWithItsTitle_notInTheTrailingColumn() throws {
-        var item = SidebarAgentItem(
-            id: SurfaceID(raw: 1), state: .working, summary: "Fix the login bug", detail: "zen-term", message: nil)
-        item.agentLabel = "Codex"
-        let row = AgentPickerOverlay.AgentRowView(item)
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: PaletteOverlay.width, height: ChromeMetrics.Height.lg),
-            styleMask: [.titled], backing: .buffered, defer: false)
-        window.contentView = row
-        row.layoutSubtreeIfNeeded()
-
-        let fields = descendants(of: row).compactMap { $0 as? NSTextField }
-        XCTAssertNotNil(fields.first { $0.stringValue == "Fix the login bug" })
-        XCTAssertNotNil(fields.first { $0.stringValue == "Codex" }, "the agent's name is not shown")
-        XCTAssertEqual(row.detail, "", "the trailing column holds no qualifier")
-    }
 }

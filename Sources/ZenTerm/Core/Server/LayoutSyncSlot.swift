@@ -65,7 +65,7 @@ final class LayoutSyncSlot {
                 base = capture
                 saves += 1
                 if !isRetired { onStored(json, written) }
-                if let heard = rereadAfterSave, heard > written { try? await reread() }
+                if let heard = rereadAfterSave, heard > written { try await rereadKeepingOnlyARefusal() }
                 return
             } catch let conflict as DocumentConflict {
                 version = nil
@@ -97,6 +97,17 @@ final class LayoutSyncSlot {
     private func merging(_ capture: LayoutDocument) -> LayoutDocument {
         guard let stored, let base, stored != base else { return capture }
         return LayoutMerge.merged(base: base, mine: capture, stored: stored)
+    }
+
+    // The write already landed, so only a newer document stops the save; a failed read is retried by the next event.
+    private func rereadKeepingOnlyARefusal() async throws {
+        do {
+            try await reread()
+        } catch let refusal as Refusal {
+            throw refusal
+        } catch {
+            return
+        }
     }
 
     private func reread(stillCurrent: () -> Bool = { true }) async throws {

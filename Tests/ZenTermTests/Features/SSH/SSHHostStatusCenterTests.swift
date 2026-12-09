@@ -87,6 +87,5 @@ final class SSHHostStatusCenterTests: XCTestCase {
 
         center.setConnecting(false, host: devbox)
         XCTAssertEqual(center.status(of: devbox), .connected)
-        XCTAssertFalse(SSHHostStatus.connecting.isNavigable)
     }
 }

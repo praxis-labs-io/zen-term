@@ -2,21 +2,13 @@ import AppKit
 
 enum SidebarRowID: Hashable {
     case workspace(WorkspaceID)
-    case ghost(String)
+    // Another machine's folder can share a path with one here.
+    case ghost(String, machine: String? = nil)
 }
 
 enum SidebarFocusStop: Equatable {
     case row(SidebarRowID)
-    case host(String)
     case agent(SurfaceID)
-}
-
-struct SidebarHostItem: Equatable {
-    let id: SSHHostID
-    let name: String
-    let status: SSHHostStatus
-    let number: Int?
-    let isActive: Bool
 }
 
 struct SidebarRowItem: Equatable {
@@ -27,19 +19,25 @@ struct SidebarRowItem: Equatable {
     let number: Int?
     let isActive: Bool
     let makesWorktrees: Bool
+
+    // Another machine's closed parent heads its worktrees, and this Mac cannot open it there.
+    var isLabel: Bool {
+        if case .ghost(_, machine: _?) = id { return true }
+        return false
+    }
 }
 
 final class SidebarView: NSView, ThemeReapplying {
     static let width: CGFloat = 240
     static let padding: CGFloat = ChromeMetrics.Spacing.s8
-    private static let captionHeight: CGFloat = ChromeMetrics.Height.control
+    static let captionHeight: CGFloat = ChromeMetrics.Height.control
     private static let captionInset: CGFloat = ChromeMetrics.Spacing.controlInset
     static let captionLeading = padding + captionInset
     // The sidebar and the panes start one window gutter down, so the strip centers on the pane headers' line.
     static var windowButtonCenterY: CGFloat { ModeChrome.headerCenterY }
     static var windowButtonStripHeight: CGFloat { windowButtonCenterY * 2 }
     // The add and settings buttons center on the agent rows' state marks, so the right edge reads as one column.
-    private static let trailingColumnInset =
+    static let trailingColumnInset =
         padding + ChromeMetrics.Spacing.controlInset + AgentStateGlyph.size.width / 2
     // Without window buttons the caption centers on the first pane header's line, across the gap.
     private static let chromelessTop = ModeChrome.headerCenterY - captionHeight / 2
@@ -48,27 +46,19 @@ final class SidebarView: NSView, ThemeReapplying {
     private static let contentBottomGap: CGFloat = ChromeMetrics.Spacing.s8
 
     private var scrollTop: NSLayoutConstraint?
-    private let caption = SectionCaption("Workspaces")
     private let addButton: IconButton
+    private let sectionStack = NSStackView()
+    private var sections: [SidebarMachineSection] = []
     private let settingsButton: IconButton
     private var hidesSettingsButton = false
-    private let rowStack = NSStackView()
     private var rows: [SidebarRowID: NavRow] = [:]
     private var numbers: [SidebarRowID: Int] = [:]
     private var worktreeParents: Set<SidebarRowID> = []
+    private var labels: Set<SidebarRowID> = []
     private var activeRow: SidebarRowID?
     private var hoverCovers = 0
     private weak var hoverExempt: NSView?
     let rowMenu = SidebarRowMenu()
-    static let hostsTitle = "Remote Hosts"
-    private let hostsCaption = SectionCaption(hostsTitle)
-    private let hostStack = NSStackView()
-    private var hostRows: [String: NavRow] = [:]
-    private var hostNumbers: [String: Int] = [:]
-    private var hostsBelowRows: [NSLayoutConstraint] = []
-    private var agentsBelowRows: [NSLayoutConstraint] = []
-    private var agentsBelowHosts: [NSLayoutConstraint] = []
-    private var contentEndsAtHosts: NSLayoutConstraint?
     private let agentsCaption = SectionCaption("Agents")
     private let agentStack = NSStackView()
     private let scroll = FadingScrollView()
@@ -83,7 +73,7 @@ final class SidebarView: NSView, ThemeReapplying {
     var onFocusChanged: (() -> Void)?
     var onJump: ((SurfaceID) -> Void)?
     var onCloseAgent: ((SurfaceID) -> Void)?
-    var onActivateHost: ((SSHHostID) -> Void)?
+    var onFold: (_ key: String, _ folded: Bool) -> Void = { _, _ in }
     private let onActivate: (SidebarRowID) -> Void
     private let onNewWorktree: (SidebarRowID) -> Void
     private let onRenameWorkspace: (WorkspaceID) -> Void
@@ -104,33 +94,28 @@ final class SidebarView: NSView, ThemeReapplying {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
 
-        rowStack.orientation = .vertical
-        rowStack.alignment = .leading
-        rowStack.spacing = 0
-        rowStack.translatesAutoresizingMaskIntoConstraints = false
+        sectionStack.orientation = .vertical
+        sectionStack.alignment = .leading
+        sectionStack.spacing = Self.sectionGap
+        sectionStack.translatesAutoresizingMaskIntoConstraints = false
         rowMenu.onOpenChanged = { [weak self] isOpen in
             self?.setHoverCovered(isOpen, exempting: isOpen ? self?.rowMenu.anchor : nil)
         }
         installScroll()
         addSubview(settingsButton)
         reapplyWindowButtonStrip()
-        for view in [caption, addButton, rowStack] { content.addSubview(view) }
-        installHosts()
+        content.addSubview(sectionStack)
         installAgents()
 
         NSLayoutConstraint.activate([
             widthAnchor.constraint(equalToConstant: Self.width),
-            caption.leadingAnchor.constraint(
-                equalTo: content.leadingAnchor, constant: Self.captionLeading),
-            caption.centerYAnchor.constraint(equalTo: content.topAnchor, constant: Self.captionHeight / 2),
-            addButton.centerXAnchor.constraint(equalTo: content.trailingAnchor, constant: -Self.trailingColumnInset),
-            addButton.centerYAnchor.constraint(equalTo: caption.centerYAnchor),
+            sectionStack.topAnchor.constraint(equalTo: content.topAnchor),
+            sectionStack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            sectionStack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             settingsButton.centerXAnchor.constraint(equalTo: trailingAnchor, constant: -Self.trailingColumnInset),
             settingsButton.centerYAnchor.constraint(equalTo: topAnchor, constant: Self.windowButtonCenterY),
-            rowStack.topAnchor.constraint(equalTo: content.topAnchor, constant: Self.captionHeight),
-            rowStack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Self.padding),
-            rowStack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -Self.padding),
         ])
+        render([.thisMacAlone(rows: [])])
     }
 
     private func installScroll() {
@@ -160,23 +145,6 @@ final class SidebarView: NSView, ThemeReapplying {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    private func installHosts() {
-        hostStack.orientation = .vertical
-        hostStack.alignment = .leading
-        hostStack.spacing = 0
-        hostStack.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(hostsCaption)
-        content.addSubview(hostStack)
-        contentEndsAtHosts = content.bottomAnchor.constraint(equalTo: hostStack.bottomAnchor)
-        hostsBelowRows = section(hostsCaption, hostStack, below: rowStack.bottomAnchor)
-        NSLayoutConstraint.activate(
-            hostsBelowRows + [
-                hostsCaption.leadingAnchor.constraint(equalTo: caption.leadingAnchor),
-                hostStack.leadingAnchor.constraint(equalTo: rowStack.leadingAnchor),
-                hostStack.trailingAnchor.constraint(equalTo: rowStack.trailingAnchor),
-            ])
-    }
-
     private func installAgents() {
         agentStack.orientation = .vertical
         agentStack.alignment = .leading
@@ -185,25 +153,17 @@ final class SidebarView: NSView, ThemeReapplying {
         agentsCaption.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(agentsCaption)
         content.addSubview(agentStack)
-        contentEndsAtRows = content.bottomAnchor.constraint(equalTo: rowStack.bottomAnchor)
+        contentEndsAtRows = content.bottomAnchor.constraint(equalTo: sectionStack.bottomAnchor)
         contentEndsAtAgents = content.bottomAnchor.constraint(equalTo: agentStack.bottomAnchor)
-        agentsBelowRows = section(agentsCaption, agentStack, below: rowStack.bottomAnchor)
-        agentsBelowHosts = section(agentsCaption, agentStack, below: hostStack.bottomAnchor)
+        let below = sectionStack.bottomAnchor
         NSLayoutConstraint.activate([
-            agentsCaption.leadingAnchor.constraint(equalTo: caption.leadingAnchor),
-            agentStack.leadingAnchor.constraint(equalTo: rowStack.leadingAnchor),
-            agentStack.trailingAnchor.constraint(equalTo: rowStack.trailingAnchor),
+            agentsCaption.centerYAnchor.constraint(equalTo: below, constant: Self.sectionGap + Self.captionHeight / 2),
+            agentStack.topAnchor.constraint(equalTo: below, constant: Self.sectionGap + Self.captionHeight),
+            agentsCaption.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Self.captionLeading),
+            agentStack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Self.padding),
+            agentStack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -Self.padding),
         ])
         refreshSections()
-    }
-
-    private func section(
-        _ caption: NSView, _ stack: NSView, below anchor: NSLayoutYAxisAnchor
-    ) -> [NSLayoutConstraint] {
-        [
-            caption.centerYAnchor.constraint(equalTo: anchor, constant: Self.sectionGap + Self.captionHeight / 2),
-            stack.topAnchor.constraint(equalTo: anchor, constant: Self.sectionGap + Self.captionHeight),
-        ]
     }
 
     func limitContent(above anchor: NSLayoutYAxisAnchor) {
@@ -215,77 +175,19 @@ final class SidebarView: NSView, ThemeReapplying {
         refreshSections()
     }
 
-    // A hidden section takes its gap with it, so each visible one hangs off the last visible one above it.
+    // A hidden section takes its gap with it, so the content ends at the last visible one.
     private func refreshSections() {
-        let showsHosts = !hostRows.isEmpty
         let showsAgents = !agentViews.isEmpty
-        hostsCaption.isHidden = !showsHosts
-        hostStack.isHidden = !showsHosts
         agentsCaption.isHidden = !showsAgents
         agentStack.isHidden = !showsAgents
-        NSLayoutConstraint.deactivate(
-            (showsHosts ? agentsBelowRows : agentsBelowHosts)
-                + [contentEndsAtRows, contentEndsAtHosts, contentEndsAtAgents].compactMap { $0 })
-        NSLayoutConstraint.activate(showsHosts ? agentsBelowHosts : agentsBelowRows)
-        let end = showsAgents ? contentEndsAtAgents : showsHosts ? contentEndsAtHosts : contentEndsAtRows
-        end?.isActive = true
-    }
-
-    func renderHosts(_ items: [SidebarHostItem]) {
-        let byName = Dictionary(uniqueKeysWithValues: items.map { ($0.id.alias, $0) })
-        var removedFocusedRow = false
-        for (host, row) in hostRows where byName[host] == nil {
-            removedFocusedRow = removedFocusedRow || KeyboardFocus.isFocused(row, in: window)
-            row.removeFromSuperview()
-            hostRows[host] = nil
-        }
-        hostNumbers = byName.compactMapValues(\.number)
-        for (index, item) in items.enumerated() {
-            let row = hostRow(for: item)
-            row.setTitle(item.name)
-            row.isCurrent = item.isActive
-            row.variant = .leading(item.status.chip)
-            row.spokenStatus = item.status.word
-            row.setTitleInk(Self.titleInk(of: item.status))
-            guard hostStack.arrangedSubviews.firstIndex(of: row) != index else { continue }
-            let isNew = row.superview == nil
-            if !isNew { hostStack.removeArrangedSubview(row) }
-            hostStack.insertArrangedSubview(row, at: index)
-            if isNew { row.widthAnchor.constraint(equalTo: hostStack.widthAnchor).isActive = true }
-        }
-        refreshSections()
-        refreshRowHover()
-        if removedFocusedRow { onLeave?() }
+        contentEndsAtRows?.isActive = !showsAgents
+        contentEndsAtAgents?.isActive = showsAgents
     }
 
     // Only ⌘⌃1…9 exist, so a row numbered past nine has no shortcut to show.
     private static func selectShortcut(_ number: Int?) -> String? {
         guard let number, number <= 9 else { return nil }
         return CommandCatalog.spec(for: .selectWorkspace(number)).shortcut
-    }
-
-    private static func titleInk(of status: SSHHostStatus) -> ChromeTheme.InkLevel? {
-        status == .offline ? .faint : nil
-    }
-
-    private func hostRow(for item: SidebarHostItem) -> NavRow {
-        let host = item.id.alias
-        if let row = hostRows[host] { return row }
-        let id = item.id
-        let row = NavRow(title: item.name, variant: .leading(item.status.chip), focusesOnClick: false) {
-            [weak self] in self?.onActivateHost?(id)
-        }
-        row.tooltip = TooltipHost(label: "Open host") { [weak self] in
-            Self.selectShortcut(self?.hostNumbers[host])
-        }
-        row.onArrowUp = { [weak self] in self?.moveFocus(-1) }
-        row.onArrowDown = { [weak self] in self?.moveFocus(1) }
-        row.onFocusChanged = { [weak self] in self?.onFocusChanged?() }
-        row.onReturn = { [weak self] in self?.onActivateHost?(id) }
-        row.onEscape = { [weak self] in self?.onLeave?() }
-        fillSlide.adopt(row)
-        hostRows[host] = row
-        return row
     }
 
     private func arrangeAgents() {
@@ -368,8 +270,9 @@ final class SidebarView: NSView, ThemeReapplying {
         row.onFocusChanged = { [weak self] in self?.onFocusChanged?() }
     }
 
-    func render(_ items: [SidebarRowItem]) {
+    func render(_ sectionItems: [SidebarSectionItem]) {
         rendersForTesting += 1
+        let items = sectionItems.flatMap(\.rows)
         let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
         var removedFocusedRow = false
         for (id, row) in rows where byID[id]?.variant != row.variant {
@@ -380,29 +283,68 @@ final class SidebarView: NSView, ThemeReapplying {
         }
         numbers = byID.compactMapValues(\.number)
         worktreeParents = Set(items.filter(\.makesWorktrees).map(\.id))
+        labels = Set(items.filter(\.isLabel).map(\.id))
         let previouslyActive = activeRow
         activeRow = items.first(where: \.isActive)?.id
-        for (index, item) in items.enumerated() {
-            let row = self.row(for: item)
-            if rowStack.arrangedSubviews.firstIndex(of: row) != index {
-                let isNew = row.superview == nil
-                if !isNew { rowStack.removeArrangedSubview(row) }
-                rowStack.insertArrangedSubview(row, at: index)
-                if isNew { row.widthAnchor.constraint(equalTo: rowStack.widthAnchor).isActive = true }
-            }
-            row.setTitle(item.name)
-            row.setDetail(item.detail)
-            row.isCurrent = item.isActive
-            setNewWorktreeButton(on: row, for: item)
+        let foldedRows = Set(sectionItems.filter(\.isFolded).flatMap { $0.rows.map(\.id) })
+        let crossesAFold = [previouslyActive, activeRow].contains {
+            $0.map { foldedRows.contains($0) || !isUnfolded($0) } ?? false
         }
+        arrangeSections(sectionItems)
+        let apply = { [self] in
+            for sectionItem in sectionItems {
+                guard let section = sections.first(where: { $0.machine == sectionItem.machine }) else { continue }
+                for (index, item) in sectionItem.rows.enumerated() {
+                    let row = self.row(for: item)
+                    place(row, at: index, in: section.rowStack)
+                    row.setTitle(item.name)
+                    row.setDetail(item.detail)
+                    row.isCurrent = item.isActive
+                    setNewWorktreeButton(on: row, for: item)
+                }
+                section.apply(sectionItem)
+            }
+        }
+        if crossesAFold { fillSlide.placeInPlace(apply) } else { apply() }
         if activeRow != previouslyActive { revealActiveRow() }
+        let foldedFocus = sections.contains {
+            $0.isFolded && $0.rows.contains { KeyboardFocus.isFocused($0, in: window) }
+        }
+        if foldedFocus {
+            window?.makeFirstResponder(nil)
+            removedFocusedRow = true
+        }
         refreshRowHover()
         if removedFocusedRow { onLeave?() }
     }
 
+    private func arrangeSections(_ items: [SidebarSectionItem]) {
+        let machines = items.map(\.machine)
+        for section in sections where !machines.contains(section.machine) { section.removeFromSuperview() }
+        sections = items.map { item in
+            sections.first { $0.machine == item.machine } ?? makeSection(for: item.machine)
+        }
+        for (index, section) in sections.enumerated() { place(section, at: index, in: sectionStack) }
+    }
+
+    private func makeSection(for machine: String?) -> SidebarMachineSection {
+        let section = SidebarMachineSection(machine: machine, addButton: machine == nil ? addButton : nil)
+        section.onFold = { [weak self] in self?.onFold($0, $1) }
+        return section
+    }
+
+    // A view moving between stacks leaves its width pin behind with the stack it left.
+    private func place(_ view: NSView, at index: Int, in stack: NSStackView) {
+        guard stack.arrangedSubviews.firstIndex(of: view) != index else { return }
+        if view.superview !== stack { view.removeFromSuperview() } else { stack.removeArrangedSubview(view) }
+        let isNew = view.superview == nil
+        stack.insertArrangedSubview(view, at: min(index, stack.arrangedSubviews.count))
+        if isNew { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
+    }
+
     // The keyboard scrolls to the row it focuses, and that wins while the sidebar holds focus.
     private func revealActiveRow() {
-        guard !hasFocus, let id = activeRow, let row = rows[id] else { return }
+        guard !hasFocus, let id = activeRow, isUnfolded(id), let row = rows[id] else { return }
         layoutSubtreeIfNeeded()
         scroll.reveal(row)
     }
@@ -411,7 +353,7 @@ final class SidebarView: NSView, ThemeReapplying {
         if let row = rows[item.id] { return row }
         let id = item.id
         let row = NavRow(title: item.name, variant: item.variant, focusesOnClick: false) {
-            [weak self] in self?.onActivate(id)
+            [weak self] in if self?.labels.contains(id) == false { self?.onActivate(id) }
         }
         if case .workspace = id {
             row.tooltip = TooltipHost(label: "Switch workspace") { [weak self] in
@@ -444,7 +386,8 @@ final class SidebarView: NSView, ThemeReapplying {
     // The one place hover is settled, so a row built while a cover is up starts suppressed like the rest.
     @objc private func refreshRowHover() {
         for row in hoverRows {
-            row.setHoverSuppressed(hoverCovers > 0 && row !== hoverExempt)
+            let isLabel = rows.first { $0.value === row }.map { labels.contains($0.key) } ?? false
+            row.setHoverSuppressed(isLabel || (hoverCovers > 0 && row !== hoverExempt))
             row.refreshHover()
         }
     }
@@ -460,7 +403,7 @@ final class SidebarView: NSView, ThemeReapplying {
     var isHoverCovered: Bool { hoverCovers > 0 }
 
     private var hoverRows: [any HoverSuppressing] {
-        Array(rows.values) + Array(hostRows.values) + Array(agentRows.values)
+        Array(rows.values) + Array(agentRows.values)
     }
 
     private func setNewWorktreeButton(on row: NavRow, for item: SidebarRowItem) {
@@ -511,17 +454,15 @@ final class SidebarView: NSView, ThemeReapplying {
         agentStack.arrangedSubviews.contains { KeyboardFocus.isFocused($0, in: window) }
     }
 
-    var hostsSectionHasFocus: Bool {
-        hostStack.arrangedSubviews.contains { KeyboardFocus.isFocused($0, in: window) }
+    func isUnfolded(_ id: SidebarRowID) -> Bool {
+        guard let row = rows[id] else { return false }
+        return !sections.contains { $0.isFolded && $0.rows.contains(row) }
     }
 
     var focusedRow: SidebarRowID? { rows.first { KeyboardFocus.isFocused($0.value, in: window) }?.key }
 
     var focusedStop: SidebarFocusStop? {
         if let id = focusedRow { return .row(id) }
-        if let host = hostRows.first(where: { KeyboardFocus.isFocused($0.value, in: window) })?.key {
-            return .host(host)
-        }
         return agentRows.first { KeyboardFocus.isFocused($0.value, in: window) }.map { .agent($0.key) }
     }
 
@@ -529,11 +470,6 @@ final class SidebarView: NSView, ThemeReapplying {
     func focusStop(_ stop: SidebarFocusStop) -> Bool {
         switch stop {
         case .row(let id): return focusRow(id)
-        case .host(let host):
-            guard let row = hostRows[host] else { return false }
-            row.takeKeyboardFocus()
-            scroll.reveal(row)
-            return true
         case .agent(let id):
             guard let row = agentRows[id] else { return false }
             row.takeKeyboardFocus()
@@ -544,7 +480,7 @@ final class SidebarView: NSView, ThemeReapplying {
 
     @discardableResult
     func focusRow(_ id: SidebarRowID) -> Bool {
-        guard let row = rows[id] else { return false }
+        guard isUnfolded(id), !labels.contains(id), let row = rows[id] else { return false }
         row.takeKeyboardFocus()
         scroll.reveal(row)
         return true
@@ -559,7 +495,9 @@ final class SidebarView: NSView, ThemeReapplying {
         scroll.reveal(stops[next])
     }
 
-    private var focusStops: [NSView] { orderedRows + hostStack.arrangedSubviews + agentStack.arrangedSubviews }
+    private var focusStops: [NSView] {
+        orderedRows.filter { row in !labels.contains { rows[$0] === row } } + agentStack.arrangedSubviews
+    }
 
     private var orderedAgentRows: [SidebarAgentRow] {
         agentStack.arrangedSubviews.compactMap { $0 as? SidebarAgentRow }
@@ -572,9 +510,7 @@ final class SidebarView: NSView, ThemeReapplying {
         }
     }
 
-    private var orderedRows: [NavRow] {
-        rowStack.arrangedSubviews.compactMap { $0 as? NavRow }
-    }
+    private var orderedRows: [NavRow] { sections.filter { !$0.isFolded }.flatMap(\.rows) }
 
     func reapplyTheme() {
         rowMenu.close()
@@ -601,15 +537,15 @@ final class SidebarView: NSView, ThemeReapplying {
 
     var addButtonForTesting: IconButton { addButton }
 
+    var sectionsForTesting: [SidebarMachineSection] { sections }
+
+    var fillSlideForTesting: RowFillSlide { fillSlide }
+
     var rowsForTesting: [NavRow] { orderedRows }
 
     private(set) var rendersForTesting = 0
 
     var agentRowsForTesting: [SidebarAgentRow] { orderedAgentRows }
-
-    var hostRowsForTesting: [NavRow] { hostStack.arrangedSubviews.compactMap { $0 as? NavRow } }
-
-    var hostsAreHiddenForTesting: Bool { hostStack.isHidden && hostsCaption.isHidden }
 
     var agentsAreHiddenForTesting: Bool { agentStack.isHidden && agentsCaption.isHidden }
 

@@ -20,7 +20,7 @@ struct CollapsedSidebarLeadListTests {
         var list = PickerList()
 
         init(_ rows: [SidebarRowItem]) {
-            lead.setItems(rows: rows, hosts: [])
+            lead.setItems(rows)
             list.open(lead.listCatalog())
         }
 

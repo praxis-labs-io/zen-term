@@ -98,7 +98,7 @@ final class CollapsedWorkspacePickerTests: WindowTestCase {
         lead.translatesAutoresizingMaskIntoConstraints = true
         window.contentView?.addSubview(lead)
         lead.setWorkspaceName("alpha")
-        lead.setItems(rows: rows, hosts: [])
+        lead.setItems(rows)
         lead.frame = NSRect(x: 20, y: 40, width: lead.contentWidth, height: ChromeMetrics.Height.sm)
         return lead
     }
@@ -167,7 +167,7 @@ final class CollapsedWorkspacePickerTests: WindowTestCase {
         lead.moveHighlightForTesting(1)
         XCTAssertEqual(lead.highlightedTitleForTesting, "gamma")
 
-        lead.setItems(rows: [rows[0], Self.row("beta", detail: "main"), rows[2]], hosts: [])
+        lead.setItems([rows[0], Self.row("beta", detail: "main"), rows[2]])
 
         XCTAssertEqual(lead.highlightedTitleForTesting, "gamma")
     }
@@ -195,28 +195,6 @@ final class CollapsedWorkspacePickerTests: WindowTestCase {
         }
 
         XCTAssertEqual(conflicts, [], "a docked lead is zero wide, and its pins must give way")
-    }
-
-    func test_onlyConnectedHostsList_underTheirHeading() throws {
-        var config = GeneralConfig.builtIn
-        config.sshHosts = [SSHHostEntry(alias: "prod"), SSHHostEntry(alias: "stage")]
-        GeneralConfig.setCurrentForTesting(config)
-        let (c, _) = try collapsedWindow(workspaces: ["alpha"])
-        let lead = c.sidebarForTesting.lead
-        SSHHostStatusCenter.shared.setReachable(true, host: SSHHostID(alias: "stage"))
-
-        try press(lead)
-        XCTAssertFalse(titles(lead).contains("stage"), "a host that is online but not connected stays out")
-        XCTAssertFalse(titles(lead).contains("prod"))
-        XCTAssertFalse(listedText(in: c).contains(SidebarView.hostsTitle), "no heading without a host")
-        lead.closeList()
-
-        SSHHostStatusCenter.shared.setConnected(true, host: SSHHostID(alias: "prod"))
-        try press(lead)
-
-        XCTAssertEqual(titles(lead).last, "prod")
-        XCTAssertFalse(titles(lead).contains("stage"))
-        XCTAssertTrue(listedText(in: c).contains(SidebarView.hostsTitle))
     }
 
     func test_anOpenList_keepsTheEdgeRevealAway_andDockingClosesIt() throws {

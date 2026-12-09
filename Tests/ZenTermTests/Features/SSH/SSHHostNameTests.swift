@@ -91,7 +91,6 @@ final class SSHHostNameTests: WindowTestCase {
         let c = onConnectScreen()
         let screen = try XCTUnwrap(c.connectViewForTesting)
 
-        XCTAssertEqual(c.sidebarForTesting.view.hostRowsForTesting.map(\.titleForTesting), ["Build box"])
         XCTAssertEqual(c.sidebarForTesting.lead.workspaceNameForTesting, "Build box:")
         XCTAssertEqual(screen.nameForTesting, "Build box")
         XCTAssertEqual(screen.actionButtonForTesting.accessibilityLabel(), "Connect to Build box")
@@ -120,14 +119,12 @@ final class SSHHostNameTests: WindowTestCase {
         XCTAssertEqual(screen.nameForTesting, "Builder")
         XCTAssertEqual(screen.actionButtonForTesting.accessibilityLabel(), "Connect to Builder")
         XCTAssertEqual(screen.emblemForTesting.litForTesting, emblem, "renaming keeps the emblem")
-        XCTAssertEqual(c.sidebarForTesting.view.hostRowsForTesting.map(\.titleForTesting), ["Builder"])
         XCTAssertEqual(c.sidebarForTesting.lead.workspaceNameForTesting, "Builder:")
         XCTAssertEqual(c.window.title, "Builder")
 
         rename(nil)
 
         XCTAssertEqual(screen.nameForTesting, "devbox")
-        XCTAssertEqual(c.sidebarForTesting.view.hostRowsForTesting.map(\.titleForTesting), ["devbox"])
         XCTAssertEqual(c.window.title, "devbox")
     }
 

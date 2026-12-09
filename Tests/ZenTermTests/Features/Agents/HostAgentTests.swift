@@ -112,33 +112,6 @@ final class HostAgentTests: WindowTestCase {
         XCTAssertNil(host.c.agentWaitForTesting(host.loginID), "landing on it answers the turn end")
     }
 
-    private func hostRow(_ c: WindowController) throws -> NavRow {
-        try XCTUnwrap(c.sidebarForTesting.view.hostRowsForTesting.first { $0.titleForTesting == "devbox" })
-    }
-
-    func test_aHostRow_showsNoAgentState_whateverItsAgentDoes() throws {
-        let host = try connected()
-        claudeWorking(on: host.login)
-        host.c.activateWorkspaceForTesting(host.local)
-        func shownStates() throws -> [StateDot.State] {
-            func descendants(_ view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + descendants($0) } }
-            return descendants(try hostRow(host.c)).compactMap { ($0 as? StateDot)?.state }
-        }
-        XCTAssertEqual(try shownStates(), [])
-
-        progress(nil, from: host.login)
-        XCTAssertEqual(host.c.agentStateForTesting(host.loginID), .done, "precondition: its turn ended")
-        XCTAssertEqual(try shownStates(), [])
-
-        host.login.delegate?.surface(
-            host.login, didPostNotification: TerminalNotification(title: "claude", body: "Wants to run make"))
-        drainMainQueue()
-
-        XCTAssertEqual(host.c.agentStateForTesting(host.loginID), .blocked, "precondition: it asks")
-        XCTAssertEqual(try shownStates(), [])
-        XCTAssertEqual(try hostRow(host.c).accessibilityValue() as? String, "Connected", "and says none")
-    }
-
     func test_aHostAgentClearingItsTitle_endsItsRow_andTakesDownItsWait() throws {
         let host = try connected()
         claudeWorking(on: host.login)

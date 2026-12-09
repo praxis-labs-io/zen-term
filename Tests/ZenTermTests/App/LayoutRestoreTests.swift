@@ -43,10 +43,13 @@ final class LayoutRestoreTests: WindowTestCase {
         return url.standardizedFileURL
     }
 
-    private func makeDelegate(views: [LayoutViewMemory.Window] = []) -> AppDelegate {
+    private func makeDelegate(views: [LayoutViewMemory.Window] = [], copies: [LayoutCopies.Copy] = []) -> AppDelegate {
         let layoutViews = LayoutViewMemory(defaults: defaults)
         layoutViews.remember(views)
-        let d = AppDelegate(windowFrames: WindowFrameMemory(defaults: defaults), layoutViews: layoutViews)
+        let layoutCopies = LayoutCopies(defaults: defaults)
+        for copy in copies { layoutCopies.keep(copy) }
+        let d = AppDelegate(
+            windowFrames: WindowFrameMemory(defaults: defaults), layoutViews: layoutViews, layoutCopies: layoutCopies)
         delegate = d
         return d
     }
@@ -272,6 +275,20 @@ final class LayoutRestoreTests: WindowTestCase {
         XCTAssertEqual(d.windowsForTesting.map(captured), [[notes]])
         await waitUntil("the recorder", timeout: .seconds(5)) { d.isRecordingLayoutForTesting }
         XCTAssertEqual(revealed, 1, "the restore that answered later ran the menu bar choice again")
+    }
+
+    func test_aMachineANewerAppWroteFor_keepsItsUpdateRow_whileTheServerHasListedNoMachines() async throws {
+        let newer = LayoutCopies.Copy(
+            machineID: "id-air", machine: "air", version: 4, json: Data(#"{"schema": 99, "workspaces": []}"#.utf8))
+        let d = makeDelegate(copies: [newer])
+        d.terminalServer = unstartedServer()
+
+        await restore(try Doc(workspaces: []).encoded(), in: d)
+        await waitUntil("the recorder", timeout: .seconds(5)) { d.isRecordingLayoutForTesting }
+
+        let sections = try XCTUnwrap(d.windowsForTesting.first).sidebarForTesting.view.sectionsForTesting
+        XCTAssertEqual(sections.map(\.machine), [nil, "air"])
+        XCTAssertEqual(sections.last?.noticeForTesting, "Update ZenTerm to show air's workspaces")
     }
 
     func test_aConfiguredTabRerunsItsOwnMainCommandInItsOwnPane() async throws {

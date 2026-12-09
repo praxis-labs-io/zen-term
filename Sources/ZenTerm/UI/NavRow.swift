@@ -20,10 +20,6 @@ final class NavRow: ListRow {
         didSet { if variant != oldValue { refreshContent() } }
     }
     private var detail: String?
-    var spokenStatus: String? {
-        didSet { if spokenStatus != oldValue { refreshContent() } }
-    }
-    private var titleInk: ChromeTheme.InkLevel?
     private(set) var hoverAccessory: NSView?
 
     override var isCurrent: Bool {
@@ -55,11 +51,6 @@ final class NavRow: ListRow {
         refreshContent()
     }
 
-    func setTitleInk(_ ink: ChromeTheme.InkLevel?) {
-        titleInk = ink
-        refreshContent()
-    }
-
     func setHoverAccessory(_ accessory: NSView?) {
         guard accessory !== hoverAccessory else { return }
         hoverAccessory = accessory
@@ -74,11 +65,10 @@ final class NavRow: ListRow {
         var next = variant.content(title: content.title, ink: titleInkLevel)
         next.note = showsHoverAccessory ? nil : detail
         render(next, accessories: shown)
-        setAccessibilityValue(detail?.isEmpty == false ? detail : spokenStatus)
+        setAccessibilityValue(detail?.isEmpty == false ? detail : nil)
     }
 
     private var titleInkLevel: ChromeTheme.InkLevel {
-        if let titleInk { return titleInk }
         switch variant {
         case .standard: return .normal
         case .leading, .nested: return isCurrent ? .normal : .subtle

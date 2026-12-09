@@ -363,7 +363,6 @@ final class HostConnectInteractionTests: WindowTestCase {
         XCTAssertEqual(fake.ended, [42])
         XCTAssertTrue(login.terminated)
         XCTAssertNotEqual(SSHHostStatusCenter.shared.status(of: host), .connected)
-        XCTAssertEqual(c.sidebarForTesting.hostIDs, [host], "the row stays")
     }
 
     func test_returnAfterDisconnecting_reconnects() throws {

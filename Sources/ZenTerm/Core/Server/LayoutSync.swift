@@ -35,6 +35,11 @@ final class LayoutSync {
     // A slot belongs to one machine, so a machine that takes a removed one's name never inherits its version or base.
     private var ids: [String: String] = [:]
     private var isFinished = false
+    // Machines whose document a newer app wrote, which this Mac neither shows nor writes.
+    private(set) var newerLayouts: Set<String> = [] {
+        didSet { if newerLayouts != oldValue { onNewerLayoutsChanged() } }
+    }
+    var onNewerLayoutsChanged: () -> Void = {}
 
     init(
         documents: Documents, restored: [String?: Restored], clock: MainClock = TimerClock(),
@@ -145,6 +150,7 @@ final class LayoutSync {
     }
 
     private func retire(_ machine: String) {
+        newerLayouts.remove(machine)
         syncs[machine]?.slot.retire()
         syncs[machine] = nil
         states[machine] = nil
@@ -153,6 +159,7 @@ final class LayoutSync {
 
     private func add(_ machine: String?, _ restored: Restored) {
         if let machine, let id = restored.machineID { ids[machine] = id }
+        if let machine, (restored.storedSchema ?? 0) > LayoutDocument.currentSchema { newerLayouts.insert(machine) }
         let documents = documents
         let seed =
             restored.seed
@@ -172,7 +179,14 @@ final class LayoutSync {
                 guard let machine else { return shown }
                 return shown.bare(on: machine, core: slot?.stored?.core ?? seedCore)
             },
-            save: slot.save)
+            save: { [weak self] document in
+                do {
+                    try await slot.save(document)
+                } catch LayoutSyncSlot.Refusal.newerSchema(let schema) {
+                    if let machine, self?.syncs[machine]?.slot === slot { self?.newerLayouts.insert(machine) }
+                    throw LayoutSyncSlot.Refusal.newerSchema(schema)
+                }
+            })
         syncs[machine] = Sync(slot: slot, recorder: recorder)
     }
 
@@ -184,6 +198,8 @@ final class LayoutSync {
         return Task {
             do {
                 try await sync.slot.refresh(above: heard)
+            } catch LayoutSyncSlot.Refusal.newerSchema {
+                if let machine { newerLayouts.insert(machine) }
             } catch {
                 Log.info("layout document of \(machine ?? "this Mac") not reread: \(error)", category: .workspace)
             }
