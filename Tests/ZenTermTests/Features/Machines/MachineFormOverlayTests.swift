@@ -21,6 +21,7 @@ struct MachineFormOverlayTests {
         var listed: TerminalKit.Machine?
         var bundledBuild: String?
         var loggedIn: [String] = []
+        let clock = ManualClock()
     }
 
     private struct Refusal: LocalizedError {
@@ -56,7 +57,7 @@ struct MachineFormOverlayTests {
                 }
             },
             onCancel: { fake.cancels += 1 },
-            onDismiss: {})
+            onDismiss: {}, clock: fake.clock)
     }
 
     private func descendants(of view: NSView) -> [NSView] {
@@ -141,6 +142,7 @@ struct MachineFormOverlayTests {
 
     @Test func logIn_handsTheMachineToTheSetupCard_andRunsNothingHere() {
         let fake = Fake()
+        fake.listed = lockedAir
         let overlay = form(fake, machine: lockedAir)
         let logIn = action(of: overlay)
         #expect(logIn.title == "Log In")
@@ -154,6 +156,7 @@ struct MachineFormOverlayTests {
 
     @Test func logIn_withAnUnsavedName_asksBeforeTheSetupCardTakesTheFormsPlace() async throws {
         let fake = Fake()
+        fake.listed = lockedAir
         let overlay = form(fake, machine: lockedAir)
         try nameField(in: overlay).setText("work-laptop")
         #expect(overlay.hasUnsavedChanges)
@@ -164,6 +167,65 @@ struct MachineFormOverlayTests {
         #expect(overlay.confirm.isShowing)
         try button("Discard Changes", in: overlay).onTap()
         await waitUntil("the hand-off") { fake.loggedIn == ["air"] }
+    }
+
+    @Test func logIn_afterTheConfirm_handsOverTheMachineAsItIsThen_orLeavesIfItWasRemoved() async throws {
+        let fake = Fake()
+        fake.listed = lockedAir
+        let overlay = form(fake, machine: lockedAir)
+        try nameField(in: overlay).setText("work-laptop")
+        action(of: overlay).onTap()
+        fake.listed = TerminalKit.Machine(id: "c1", name: "laptop", state: .needsLogin, target: "drew@air.local")
+        try button("Discard Changes", in: overlay).onTap()
+        await waitUntil("the hand-off") { !fake.loggedIn.isEmpty }
+        #expect(fake.loggedIn == ["laptop"], "another window renamed it while the confirm was open")
+
+        let gone = Fake()
+        gone.listed = lockedAir
+        let other = form(gone, machine: lockedAir)
+        try nameField(in: other).setText("work-laptop")
+        action(of: other).onTap()
+        gone.listed = nil
+        try button("Discard Changes", in: other).onTap()
+        await waitUntil("the form to leave") { gone.cancels == 1 }
+        #expect(gone.loggedIn.isEmpty)
+    }
+
+    @Test func aFailureLine_staysWhenTheStateEventAfterItAgrees() throws {
+        let fake = Fake()
+        let state = { (state: TerminalKit.Machine.State) in
+            fake.listed = TerminalKit.Machine(id: "c1", name: "air", state: state, target: "drew@air.local")
+            NotificationCenter.default.post(name: .machinesDidChange, object: nil)
+        }
+        let overlay = form(
+            fake,
+            machine: TerminalKit.Machine(
+                id: "c1", name: "air", state: .unreachable, target: "drew@air.local"))
+        action(of: overlay).onTap()
+        state(.connecting)
+        fake.reconnected?(Refusal())
+        let failure = "Couldn't reconnect to air: the password was wrong"
+        try #require(line(of: overlay) == failure)
+
+        state(.unreachable)
+
+        #expect(overlay.connectionForTesting.word == "Not Connected")
+        #expect(line(of: overlay) == failure, "the event that confirms the failed dial keeps its reason")
+    }
+
+    @Test func aResult_givesWayToTheRestingLine_onceItHasLingered() {
+        let fake = Fake()
+        let overlay = form(fake)
+        let resting = line(of: overlay)
+        action(of: overlay).onTap()
+        fake.reconnected?(nil)
+        #expect(line(of: overlay) == "Reconnected.")
+
+        fake.clock.advance(by: Motion.Linger.notice - 0.01)
+        #expect(line(of: overlay) == "Reconnected.")
+        fake.clock.advance(by: 0.02)
+
+        #expect(line(of: overlay) == resting)
     }
 
     @Test func aFailureLine_givesWayOnceTheMachinesStateMovesOn() throws {

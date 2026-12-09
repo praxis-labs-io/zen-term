@@ -23,7 +23,8 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     private var running: Task<Void, Never>?
     private var observer: NSObjectProtocol?
     private var activity = MachineConnection.Activity.resting
-    private var shownResult = 0
+    private var lingering: MainClock.Cancel?
+    private let clock: MainClock
 
     private let header = ModalHeader(title: "Edit Machine", chip: .host)
     private let nameField = FieldBox(placeholder: "Its name on this Mac")
@@ -37,9 +38,10 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     init(
         machine: TerminalKit.Machine, actions: Actions, lookUp: @escaping (String) -> TerminalKit.Machine?,
         logIn: @escaping (TerminalKit.Machine) -> Void, onDone: @escaping (Outcome) -> Void,
-        onCancel: @escaping () -> Void, onDismiss: @escaping () -> Void
+        onCancel: @escaping () -> Void, onDismiss: @escaping () -> Void, clock: MainClock = TimerClock()
     ) {
         self.machine = machine
+        self.clock = clock
         self.actions = actions
         self.lookUp = lookUp
         self.logIn = logIn
@@ -154,7 +156,9 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
                 if machine.name != self.machine.name, self.enteredName == self.machine.name {
                     self.nameField.setText(machine.name)
                 }
-                if machine.state != self.machine.state, case .failed = self.activity { self.activity = .resting }
+                if machine.state == .connected, self.machine.state != .connected, case .failed = self.activity {
+                    self.activity = .resting
+                }
                 self.machine = machine
                 self.showMachine()
             }
@@ -174,11 +178,11 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     private func show(_ activity: MachineConnection.Activity) {
         self.activity = activity
         showMachine()
+        lingering?()
+        lingering = nil
         guard case .succeeded = activity else { return }
-        shownResult += 1
-        let result = shownResult
-        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.Linger.notice) { [weak self] in
-            guard let self, self.shownResult == result, case .succeeded = self.activity else { return }
+        lingering = clock.schedule(after: Motion.Linger.notice) { [weak self] in
+            guard let self, case .succeeded = self.activity else { return }
             self.show(.resting)
         }
     }
@@ -196,11 +200,15 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
         }
     }
 
-    // The setup card takes the form's place, so an unsaved name asks first.
+    // The setup card takes the form's place, so an unsaved name asks first, and the machine may change meanwhile.
     private func openLogIn() {
         guard running == nil, !isBusyWithConnection, !isDismissing else { return }
-        let machine = machine
-        leave(through: { [logIn] in logIn(machine) })
+        let id = machine.id
+        leave(through: { [weak self] in
+            guard let self else { return }
+            guard let current = self.lookUp(id) else { return self.cancelDiscardingChanges() }
+            self.logIn(current)
+        })
     }
 
     private func reconnect() {
