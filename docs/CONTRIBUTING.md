@@ -104,7 +104,7 @@ Sources/
   TabKit/        the tab list
   AppLog/        the logging facade
   ControlProtocol/  the control socket's wire types
-  ServerKit/     the zen-server client
+  ServerKit/     the zen-server client and the pane launch script
   AgentSetup/    the zen skills, agent integrations and their installers
   zen/           the control CLI
 ```

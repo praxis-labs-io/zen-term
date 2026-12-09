@@ -80,7 +80,7 @@ TerminalKit          the only source target that imports GhosttyKit
   TabKit             pure leaf used by ZenTerm: imports nothing
   AppLog             Foundation + os leaf used by TerminalKit and ZenTerm
   ControlProtocol    Foundation leaf: the control socket's wire types, used by ZenTerm and zen
-  ServerKit          Foundation leaf: the zen-server client, used by TerminalKit
+  ServerKit          Foundation leaf: the zen-server client and the pane launch script, used by TerminalKit and ZenTerm
   AgentSetup         Foundation + CryptoKit leaf: the zen skills, agent integrations and their installers, used by ZenTerm and zen
   zen                the control CLI: ControlProtocol + AgentSetup + swift-argument-parser, nothing else
 ```
@@ -1234,7 +1234,9 @@ window through `ModalShell.dimsWindow`.
 ## zen-server
 
 `ServerKit` is the client for zen-server. It sits below the seam: the chrome sees
-terminals, never the protocol.
+terminals, never the protocol. The chrome imports it only for the launch types
+`PaneLaunchScript` and `MachineFacts`, which need no app state. The app still decides which
+programs mark their exit and the shell of a machine that reports none.
 
 - **One `hc connect` child is the connection.** `ServerConnection` says `hello` in plain
   mode with `framed: true` and the protocol generation, then speaks frames
@@ -1287,7 +1289,7 @@ terminals, never the protocol.
   `ShellLaunch.program` does for a `zen pane run` job that closes on exit, so a signal that
   ends the job ends its pane. The server recovers a kept terminal it loses to a reboot, its holder, a server stop or a signal, in place and
   at the same address: with the resume command the program reported over OSC 7577, else the
-  run request's `restart_shell` in the terminal's last folder. That is `ShellLaunch.shellArgv`,
+  run request's `restart_shell` in the terminal's last folder. That is `ShellMachine.shellArgv`,
   the config's `shell` and `shell-args` when the pane opened, and a shell pane gets its own
   integrated launch because only its saved environment carries that shell's integration. No other program reruns. The server
   recovers at its own start, with the environment the run request carried, so a shell
@@ -1299,7 +1301,7 @@ terminals, never the protocol.
   the restarted program. Input written for the lost program is dropped, never replayed into
   its replacement. An attach the server refuses as `unavailable`, which is how a kept terminal
   answers until its new program runs, is waited out like a lost link.
-- **zen-server injects no shell integration.** `ShellIntegrationLaunch` (TerminalKit) builds
+- **zen-server injects no shell integration.** `ShellIntegrationLaunch` (ServerKit) builds
   the argv and environment libghostty gives a shell it starts: terminfo, `GHOSTTY_*`, and per
   shell `ZDOTDIR`, bash's `--posix` and `ENV`, or `XDG_DATA_DIRS`. It takes the machine's
   `MachineFacts`: its home and the integration folder its server reports in `hello`. This Mac
