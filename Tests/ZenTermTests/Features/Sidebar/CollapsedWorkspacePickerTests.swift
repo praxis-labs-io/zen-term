@@ -159,6 +159,19 @@ final class CollapsedWorkspacePickerTests: WindowTestCase {
         XCTAssertTrue(responder.isDescendant(of: pane), "focus is back in the pane, not on the name")
     }
 
+    func test_rowsChangingUnderAnOpenList_keepTheCursorOnItsRow() throws {
+        let rows = [Self.row("alpha", current: true), Self.row("beta"), Self.row("gamma")]
+        let lead = standaloneLead(rows)
+        try press(lead)
+        lead.moveHighlightForTesting(1)
+        lead.moveHighlightForTesting(1)
+        XCTAssertEqual(lead.highlightedTitleForTesting, "gamma")
+
+        lead.setItems(rows: [rows[0], Self.row("beta", detail: "main"), rows[2]], hosts: [])
+
+        XCTAssertEqual(lead.highlightedTitleForTesting, "gamma")
+    }
+
     func test_openingFromTheKeyboard_reportsTheListOpen() throws {
         let lead = standaloneLead([Self.row("alpha", current: true)])
         var opened = false

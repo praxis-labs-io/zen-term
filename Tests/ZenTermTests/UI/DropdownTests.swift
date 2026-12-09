@@ -20,7 +20,7 @@ final class DropdownTests: WindowTestCase {
         window.contentView?.addSubview(dropdown)
         dropdown.frame = NSRect(x: 20, y: 200, width: 220, height: ChromeMetrics.Height.control)
         window.makeFirstResponder(dropdown)
-        dropdown.openListForTesting()
+        dropdown.openList()
         XCTAssertTrue(dropdown.isPopoverOpen)
 
         NSApp.sendEvent(Self.escape(in: window))
@@ -45,7 +45,7 @@ final class DropdownTests: WindowTestCase {
         host.addSubview(dropdown)
         dropdown.frame = NSRect(x: 20, y: 200, width: 220, height: ChromeMetrics.Height.control)
         window.makeFirstResponder(dropdown)
-        dropdown.openListForTesting()
+        dropdown.openList()
         XCTAssertTrue(dropdown.isPopoverOpen)
         XCTAssertTrue(window.contentView!.subviews.contains { $0 is ShadowCardView })
 
@@ -70,7 +70,7 @@ final class DropdownTests: WindowTestCase {
         window.contentView?.addSubview(dropdown)
         dropdown.frame = NSRect(x: 20, y: 400, width: 220, height: ChromeMetrics.Height.control)
         window.makeFirstResponder(dropdown)
-        dropdown.openListForTesting()
+        dropdown.openList()
         return dropdown
     }
 
@@ -159,7 +159,7 @@ final class DropdownTests: WindowTestCase {
         let window = Self.window(height: 400)
         window.contentView?.addSubview(dropdown)
         dropdown.frame = NSRect(x: 20, y: 300, width: 220, height: ChromeMetrics.Height.control)
-        dropdown.openListForTesting()
+        dropdown.openList()
         XCTAssertTrue(dropdown.isPopoverOpen, "precondition: the list is up before the resize")
 
         window.setFrame(NSRect(x: 0, y: 0, width: 520, height: 300), display: false)

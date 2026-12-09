@@ -15,7 +15,6 @@ class PopoverPicker: PickerAnchor {
     var buttonTitleForTesting: String { titleLabel.stringValue }
     var isEditingForTesting: Bool { !queryField.isHidden }
     var listCardFrameForTesting: NSRect { popover.cardFrame }
-    func openListForTesting() { openList() }
     func listFilterForTesting(_ event: NSEvent) -> NSEvent? { popover.filterForTesting(event) }
     func moveHighlightForTesting(_ delta: Int) { moveHighlight(delta) }
 

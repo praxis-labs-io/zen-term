@@ -161,7 +161,7 @@ final class CheckboxDropdownTests: WindowTestCase {
     func test_clickTogglesTheClickedRow_andKeepsTheListOpen() throws {
         var toggled: [Int] = []
         let dropdown = makeDropdown(onToggle: { toggled.append($0) })
-        dropdown.openListForTesting()
+        dropdown.openList()
         let row = dropdown.rowViewsForTesting[2]
         try sendClick(to: row)
         XCTAssertEqual(toggled, [2])
@@ -171,8 +171,8 @@ final class CheckboxDropdownTests: WindowTestCase {
     func test_openingTwice_leavesTheMountedRowsInPlace() {
         let dropdown = makeDropdown()
 
-        dropdown.openListForTesting()
-        dropdown.openListForTesting()
+        dropdown.openList()
+        dropdown.openList()
 
         XCTAssertTrue(dropdown.isPopoverOpen)
         for row in dropdown.rowViewsForTesting {
@@ -183,7 +183,7 @@ final class CheckboxDropdownTests: WindowTestCase {
     func test_setItems_updatesTitleAndRows_withoutFiringOnToggle() {
         var toggled: [Int] = []
         let dropdown = makeDropdown(onToggle: { toggled.append($0) })
-        dropdown.openListForTesting()
+        dropdown.openList()
         dropdown.setItems(
             [
                 CheckboxDropdownItem(title: "One", isChecked: false),

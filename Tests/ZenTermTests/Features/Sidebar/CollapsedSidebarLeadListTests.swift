@@ -61,19 +61,6 @@ struct CollapsedSidebarLeadListTests {
         #expect(opened.highlightedTitle == "beta-fix")
     }
 
-    @Test func rowsChangingUnderAnOpenList_keepTheHighlightOnItsRow() {
-        let rows = [Self.row("alpha", current: true), Self.row("beta"), Self.row("gamma")]
-        var opened = Opened(rows)
-        _ = opened.list.move(1)
-        _ = opened.list.move(1)
-        #expect(opened.highlightedTitle == "gamma")
-
-        opened.lead.setItems(rows: [rows[0], Self.row("beta", detail: "main"), rows[2]], hosts: [])
-        opened.list.reload(opened.lead.listCatalog(), keeping: 2)
-
-        #expect(opened.highlightedTitle == "gamma")
-    }
-
     @Test func noMatch_listsNothing_andSaysSo() {
         var opened = Opened([Self.row("alpha", current: true)])
 
