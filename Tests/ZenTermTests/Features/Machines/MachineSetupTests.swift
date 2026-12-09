@@ -201,4 +201,46 @@ struct MachineSetupTests {
         cli.finish(.failure(MachineRefused(kind: "needs_login", message: "logging in to me@box failed")))
         await waitUntil("the second failure") { !setup.isRunning }
     }
+
+    @Test func cancellingAnAdd_stopsTheCLI_andHandsWhatItMayHaveAddedToTheSweep() async throws {
+        cli.existing = ["c1", "c2"]
+        let setup = setup(.add(target: "me@box", name: nil))
+        setup.start()
+        await waitUntil("add to run") { cli.isWaiting }
+        #expect(cli.started == ["me@box"])
+        #expect(setup.canStop)
+
+        setup.cancel()
+
+        #expect(cli.deadlines.first?.isCancelled == true)
+        #expect(cli.abandoned == [.init(target: "me@box", existing: ["c1", "c2"])])
+        #expect(setup.state == .idle)
+        cli.finish(.failure(CancellationError()))
+    }
+
+    @Test func cancellingALogIn_stopsTheCLI_andRemovesNothing() async throws {
+        let setup = setup(.logIn(machine: "air"))
+        setup.start()
+        await waitUntil("login to run") { cli.isWaiting }
+
+        setup.cancel()
+
+        #expect(cli.deadlines.first?.isCancelled == true)
+        #expect(cli.abandoned.isEmpty)
+        cli.finish(.failure(CancellationError()))
+    }
+
+    @Test func anInstallOrUpdate_cannotBeStopped() async throws {
+        let update = setup(.update(machine: "air"))
+        update.start()
+        await waitUntil("update to run") { cli.isWaiting }
+        #expect(!update.canStop)
+
+        update.cancel()
+
+        #expect(cli.deadlines.first?.isCancelled == false)
+        #expect(update.state == .running(.update))
+        cli.finish(.success(Self.box))
+        await waitUntil("the update to end") { update.state == .done(.updated) }
+    }
 }

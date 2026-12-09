@@ -120,4 +120,15 @@ struct MachineChangeTests {
 
         #expect(deadline.ends().uptimeNanoseconds == 706 * second, "the 696 seconds paused do not count")
     }
+
+    @Test func aCancelledMachineDeadline_isUpNow_evenWhilePaused() {
+        let deadline = MachineDeadline(unattended: 600) { 5_000_000_000 }
+        deadline.pause()
+        #expect(!deadline.isCancelled)
+
+        deadline.cancel()
+
+        #expect(deadline.isCancelled)
+        #expect(deadline.ends().uptimeNanoseconds == 0)
+    }
 }

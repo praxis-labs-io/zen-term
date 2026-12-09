@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controlSocket: ControlServer?
     private var quitConfirmPending = false
     private var machineRedial: MachineRedial?
+    private var abandonedAdds: AbandonedAdds?
     var terminalServer: TerminalServer? {
         didSet {
             terminalServer?.onAddressesChanged = { [weak self] in
@@ -54,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             terminalServer?.onDocumentsMissed = { [weak self] in self?.layoutSync?.documentsMissed() }
             MachineCommand.useRemoteTransport(terminalServer.map(MachineCommand.remoteTransport(through:)))
             machineRedial = terminalServer.map(MachineRedial.init(server:))
+            abandonedAdds = terminalServer.map(AbandonedAdds.init(server:))
         }
     }
     private var flavorInstances: FlavorInstances?
@@ -589,7 +591,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             change: { [weak server] change, name in try await server?.change(change, machine: name) },
             reconnect: { [weak self] name in self?.machineRedial?.reconnect(name) },
             bundledBuild: { [weak server] in await server?.bundledBuild() },
-            setup: { [weak server, machineLogins] job in
+            setup: { [weak server, weak abandonedAdds, machineLogins] job in
                 MachineSetup(
                     job: job,
                     runner: MachineSetup.Runner(
@@ -600,7 +602,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         change: { change, name, deadline in
                             guard let server else { throw MachineSetup.ServerGone() }
                             try await server.change(change, machine: name, deadline: deadline)
-                        }),
+                        },
+                        startAdding: { abandonedAdds?.startAdding($0) ?? [] },
+                        abandon: { abandonedAdds?.abandon($0, existing: $1) }),
                     logins: machineLogins)
             })
     }

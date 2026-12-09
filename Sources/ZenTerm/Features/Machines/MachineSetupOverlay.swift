@@ -76,15 +76,12 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
         isAdding && display.editsFields && !(enteredTarget.isEmpty && enteredName.isEmpty)
     }
 
-    // The CLI cannot be stopped mid-step, so the card stays until the step ends.
-    override var isBusy: Bool {
-        if case .running = setup?.state { return true }
-        return false
-    }
+    // An install or update cannot be stopped mid-step, so the card stays until it ends.
+    override var isBusy: Bool { setup?.isRunning == true && setup?.canStop == false }
 
     override func cancel() {
-        if case .asking = setup?.state { return decline() }
-        super.cancel()
+        guard setup?.isRunning == true else { return super.cancel() }
+        stopOrDecline()
     }
 
     func focusInitialResponder() {
@@ -150,7 +147,7 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
         nameField.onBacktab = { [weak self] in self?.step(from: self?.nameField.field, by: -1) }
         answerField.onEnter = { [weak self] in self?.primary(byKey: true) }
         answerField.onSubmit = { [weak self] in self?.primary(byKey: true) }
-        answerField.onEscape = { [weak self] in self?.decline() }
+        answerField.onEscape = { [weak self] in self?.cancel() }
         answerField.onTab = { [weak self] in self?.step(from: self?.answerField.field, by: 1) }
         answerField.onBacktab = { [weak self] in self?.step(from: self?.answerField.field, by: -1) }
 
@@ -263,7 +260,17 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
     }
 
     private func cancelOrDecline() {
-        if case .asking = setup?.state { return decline() }
+        guard setup?.isRunning == true else { return cancelDiscardingChanges() }
+        stopOrDecline()
+    }
+
+    // A login or connect stops with its ssh and the card closes; an install or update only declines its question.
+    private func stopOrDecline() {
+        guard setup?.canStop == true else {
+            if case .asking = setup?.state { decline() }
+            return
+        }
+        setup?.cancel()
         cancelDiscardingChanges()
     }
 

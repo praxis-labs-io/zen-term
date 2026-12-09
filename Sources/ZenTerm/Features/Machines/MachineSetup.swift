@@ -32,6 +32,9 @@ final class MachineSetup {
     struct Runner {
         var add: (MachineAdd, LoginAskpass?, MachineDeadline) async throws -> AddedMachine
         var change: (MachineChange, _ machine: String, MachineDeadline) async throws -> Void
+        // The ids of the machines already added, taken as an add of the target starts.
+        var startAdding: (_ target: String) -> Set<String>
+        var abandon: (_ target: String, _ existing: Set<String>) -> Void
     }
 
     struct ServerGone: LocalizedError {
@@ -50,6 +53,7 @@ final class MachineSetup {
     private var askpass: MachineAskpass?
     private var running: Task<Void, Never>?
     private var deadline: MachineDeadline?
+    private var existing: Set<String>?
     private var step = Step.logIn
 
     init(
@@ -69,6 +73,9 @@ final class MachineSetup {
 
     var isRunning: Bool { running != nil }
 
+    // A login or an add's connect stops with its ssh; an install or update would leave the machine half-copied.
+    var canStop: Bool { running != nil && step == .logIn }
+
     // The CLI learns the platform only once it installs, and every platform's folder sits in the account's home.
     static func installPrompt(for refused: MachineRefused, target: String) -> ConfirmPrompt {
         let found =
@@ -84,6 +91,7 @@ final class MachineSetup {
         guard state == .idle || isFailed else { return }
         switch job {
         case .add(let target, let name):
+            existing = runner.startAdding(target)
             let add = MachineAdd(target: target, name: name)
             run(.logIn, within: MachineAdd.timeout) { [runner] askpass, deadline in
                 .added(try await runner.add(add, askpass, deadline))
@@ -120,8 +128,13 @@ final class MachineSetup {
         if running != nil { endAsking() }
     }
 
-    // The CLI cannot be stopped mid-run, so a cancel declines ssh's question and drops whatever the run ends with.
+    // A stopped add may already be in the server's hands, which finishes it, so the machine it adds is removed.
     func cancel() {
+        if running != nil {
+            guard canStop else { return }
+            deadline?.cancel()
+            if case .add(let target, _) = job, let existing { runner.abandon(target, existing) }
+        }
         running?.cancel()
         running = nil
         endAsking()
