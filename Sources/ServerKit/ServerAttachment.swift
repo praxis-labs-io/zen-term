@@ -4,8 +4,9 @@ import Foundation
 /// One viewer's stream to a server terminal: its output in, keystrokes, size and display facts out.
 public final class ServerAttachment: @unchecked Sendable {
     public enum Event: Sendable, Equatable {
-        /// Program output. The server gets credit for it once the handler returns.
-        case output(Data)
+        /// Program output, at the connection's `streamPosition` when it arrived. The server gets credit for it once the
+        /// handler returns.
+        case output(Data, at: UInt64)
         /// The stream went down: the connection dropped, or the server cannot reach the terminal for now. Input is
         /// held until `reattached`.
         case detached
@@ -160,12 +161,12 @@ public final class ServerAttachment: @unchecked Sendable {
         if lock.withLock({ !isOver }) { deliver(.detached) }
     }
 
-    func receive(_ frame: ServerFrame, on link: ServerLink) {
+    func receive(_ frame: ServerFrame, at position: UInt64, on link: ServerLink) {
         switch ServerFrame.Kind(rawValue: frame.kind) {
         case .data:
             let onEvent = onEvent
             deliveries.async {
-                onEvent(.output(frame.payload))
+                onEvent(.output(frame.payload, at: position))
                 link.send(.credit(frame.channel, bytes: frame.payload.count))
             }
         case .close:

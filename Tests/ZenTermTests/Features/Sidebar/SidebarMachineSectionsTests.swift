@@ -38,12 +38,13 @@ final class SidebarMachineSectionsTests {
     }
 
     private func render(
-        _ workspaces: [WorkspaceController], machines: [TerminalKit.Machine], newerLayout: Set<String> = []
+        _ workspaces: [WorkspaceController], machines: [TerminalKit.Machine], newerLayout: Set<String> = [],
+        active: WorkspaceController? = nil
     ) {
         let names = machines.map(\.name)
         sidebar.render(
             order: WorkspaceOrder(workspaces, machines: names, newerLayout: newerLayout), workspaces: workspaces,
-            active: nil, machines: machines, newerLayout: newerLayout)
+            active: active, machines: machines, newerLayout: newerLayout)
     }
 
     private var sections: [SidebarMachineSection] { sidebar.view.sectionsForTesting }
@@ -153,6 +154,92 @@ final class SidebarMachineSectionsTests {
 
         #expect(sections.map { $0.isFolded } == [false, false])
         #expect(sidebar.view.rowsForTesting.map(\.titleForTesting) == ["repo 1", "repo 2"])
+    }
+
+    private func air(_ state: TerminalKit.Machine.State) -> TerminalKit.Machine {
+        TerminalKit.Machine(id: "id-air", name: "air", state: state)
+    }
+
+    private func renderBoth(air state: TerminalKit.Machine.State) {
+        let machines = [air(state)]
+        SidebarFolds.shared.machinesChanged(machines)
+        render([Self.workspace(1, on: nil), Self.workspace(2, on: "air")], machines: machines)
+    }
+
+    @Test func anOfflineMachine_dimsItsRows_andItsCaptionSaysItsState_withNoAddButton() throws {
+        renderBoth(air: .unreachable)
+
+        try #require(sections.count == 2)
+        #expect(sections[1].stateWordForTesting == "Not Connected")
+        #expect(sections[0].stateWordForTesting == nil)
+        #expect(sections[1].addButtonForTesting?.isHidden == true)
+        SidebarFolds.shared.setFolded(false, "id-air", state: .unreachable)
+        #expect(sections[1].rows.map(\.variant) == [.faint(.workspace)])
+        #expect(sections[0].rows.map(\.variant) == [.leading(.workspace)])
+
+        renderBoth(air: .needsLogin)
+        #expect(sections[1].stateWordForTesting == "Needs Login")
+        renderBoth(air: .connected)
+        #expect(sections[1].stateWordForTesting == nil)
+        #expect(sections[1].addButtonForTesting?.isHidden == false)
+        #expect(sections[1].rows.map(\.variant) == [.leading(.workspace)])
+    }
+
+    @Test func aMachineGoingOffline_folds_andReturnsToItsRememberedFold_whenItReconnects() {
+        renderBoth(air: .connected)
+        #expect(sections.map(\.isFolded) == [false, false])
+
+        renderBoth(air: .unreachable)
+        #expect(sections.map(\.isFolded) == [false, true])
+        #expect(sidebar.view.rowsForTesting.map(\.titleForTesting) == ["repo 1"])
+
+        renderBoth(air: .connected)
+        #expect(sections.map(\.isFolded) == [false, false])
+
+        SidebarFolds.shared.setFolded(true, "id-air")
+        renderBoth(air: .needsUpdate)
+        renderBoth(air: .connected)
+        #expect(sections.map(\.isFolded) == [false, true])
+        #expect(SidebarFolds.shared.isFolded("id-air"))
+    }
+
+    @Test func aFoldedSectionHoldingTheActiveWorkspace_takesTheCurrentFill_onItsCaption() throws {
+        let here = Self.workspace(1, on: nil)
+        let there = Self.workspace(2, on: "air")
+        render([here, there], machines: [air(.unreachable)], active: there)
+
+        try #require(sections.map(\.isFolded) == [false, true])
+        #expect(sections.map(\.holdsActiveForTesting) == [false, true])
+
+        render([here, there], machines: [air(.unreachable)], active: here)
+        #expect(sections.map(\.holdsActiveForTesting) == [false, false])
+        render([here, there], machines: [air(.connected)], active: there)
+        #expect(sections.map(\.holdsActiveForTesting) == [false, false])
+    }
+
+    @Test func aMachineStillConnecting_neverFolds() {
+        renderBoth(air: .connecting)
+
+        #expect(sections.map(\.isFolded) == [false, false])
+    }
+
+    @Test func anUnfoldByHandWhileOffline_holdsUntilTheStateChanges_andLeavesTheRememberedFold() throws {
+        renderBoth(air: .unreachable)
+        try #require(sections.map(\.isFolded) == [false, true])
+
+        sections[1].chevronForTesting.onClick()
+        #expect(sections.map(\.isFolded) == [false, false])
+        renderBoth(air: .unreachable)
+        #expect(sections.map(\.isFolded) == [false, false])
+        #expect(!SidebarFolds.shared.isFolded("id-air"))
+
+        renderBoth(air: .needsLogin)
+        #expect(sections.map(\.isFolded) == [false, true])
+
+        sections[1].chevronForTesting.onClick()
+        renderBoth(air: .connected)
+        renderBoth(air: .needsLogin)
+        #expect(sections.map(\.isFolded) == [false, true])
     }
 
     @Test func aFold_isKeptByMachineID_soARenamedMachineStaysFolded() {

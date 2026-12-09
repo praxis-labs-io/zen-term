@@ -95,7 +95,7 @@ every theme. They live in `ProcessIcon`'s registry and nowhere else; no call sit
 one. Everything else comes from the system: the shape (`Radius.icon(_:)`, continuous
 corners), the size and mark box (`IconBadge.Size`), the edge (`fill(alpha:)` with `border`,
 at `Border.width`) and the sheen (`ChipSheen`), a fixed alpha mask lit from 12° left of straight above that every chip shares, and a machine emblem's tile in a longer, lighter spread.
-A pane header's link chips (`ProcessIcon.disconnected`, `.reconnecting`, `.waiting`) take a soft `tint(_:alpha:)` of `warning` at `badgeTint` over `chipRaised`, behind the glyph in `warning`. A chip with no brand (a shell, a generic program, a worktree in a tab) takes `chipRaised`, a lift a
+A pane header's link chips (`ProcessIcon.disconnected`, `.reconnecting`, `.waiting`, `.notConnected`) take a soft `tint(_:alpha:)` of `warning` at `badgeTint` over `chipRaised`, behind the glyph in `warning`. A chip with no brand (a shell, a generic program, a worktree in a tab) takes `chipRaised`, a lift a
 step above the floats solved like the raised fills, and `ink(.normal)`. Brand color means a
 program runs, so a resting shell and a worktree are never branded. A purpose tint names a
 group (`ProcessIcon.Purpose`): a soft `tint(_:alpha:)` of an ANSI hue at `badgeTint` over
@@ -147,7 +147,8 @@ Fonts come from `ChromeType.font(_:weight:face:)`, never `systemFont(ofSize:)`.
 Weights are `.regular`, `.medium` and `.semibold`; each role has a default. Faces are
 `.text`, `.mono` (code, commands, paths, keycaps) and `.digits` (numbers that change in
 place). A section heading or field caption is a `SectionCaption`: a heading in Title Case, a field
-caption in sentence case.
+caption in sentence case. `isFaint` takes it to `ink(.faint)`, as an offline machine's heading and the
+state word in its own caption beside it do.
 
 ## Space and shape
 
@@ -259,7 +260,7 @@ Every terminal pane, drawer and float wears a `PaneHeader` (unless `pane-headers
 
 Find takes the header's row: the chip turns to `ProcessIcon.find`, the name, path and controls step aside, and a flat `FindField` (no fill, edge or shadow) fills the row after the chip. A pane with headers off shows its header while find is open. The field's buttons match the header's (`Icon.xs`, resting in `ink(.muted)`), close is `escape`, not the pane's `xmark`, and the steppers are disabled while there is no match. A query wider than the field fades on the side its hidden text is on (`EdgeFade`).
 
-A pane whose terminal will not survive a relaunch, or is out of reach, says so in the header (`PaneHeader.linkState`): the chip turns to a link chip and the name reads Disconnected, Reconnecting or Waiting, the path and controls staying. Its tooltip explains the state after `Motion.hoverIntent`. A pane with headers off shows its header for it, with no controls. Waiting fades the terminal below the header through a `PaneVeilView` at `paneVeil`, since the chrome cannot recolor a terminal's text. Find and scroll mode take the header over it. Scratch and tool floats never show it.
+A pane whose terminal will not survive a relaunch, or is out of reach, says so in the header (`PaneHeader.linkState`): the chip turns to a link chip and the name reads Disconnected, Reconnecting, Waiting or Not Connected, the path and controls staying. Its tooltip explains the state after `Motion.hoverIntent`. A pane with headers off shows its header for it, with no controls. Waiting fades the terminal below the header through a `PaneVeilView` at `paneVeil`, since the chrome cannot recolor a terminal's text. Find and scroll mode take the header over it. Scratch and tool floats never show it.
 
 Scroll mode names itself in the header: the chip turns to `ProcessIcon.scrollMode`, the name reads Scroll mode and its readout (the cursor's position, a selection's count, a copy's confirmation) takes the path's place in its muted ink, in the `.digits` face; the controls stay. A pane with headers off keeps its header hidden. Find open over scroll mode keeps its own chip and field.
 

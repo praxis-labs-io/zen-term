@@ -4,7 +4,8 @@ final class NavRow: ListRow {
     enum Variant: Equatable {
         case standard
         case leading(ProcessIcon)
-        case nested(ProcessIcon)
+        // Faint keeps the nested indent, which plain .faint drops, so an offline worktree stays under its workspace.
+        case nested(ProcessIcon, faint: Bool = false)
         case faint(ProcessIcon)
     }
 
@@ -71,8 +72,8 @@ final class NavRow: ListRow {
     private var titleInkLevel: ChromeTheme.InkLevel {
         switch variant {
         case .standard: return .normal
-        case .leading, .nested: return isCurrent ? .normal : .subtle
-        case .faint: return .faint
+        case .leading, .nested(_, faint: false): return isCurrent ? .normal : .subtle
+        case .faint, .nested(_, faint: true): return .faint
         }
     }
 
@@ -124,8 +125,8 @@ extension NavRow.Variant {
         switch self {
         case .leading(let process), .faint(let process):
             content.leading = .process(ink == .faint ? process.faded : process)
-        case .nested(let process):
-            content.leading = .process(process)
+        case .nested(let process, _):
+            content.leading = .process(ink == .faint ? process.faded : process)
             content.nesting = .underTitle(levels: 1)
         case .standard:
             break

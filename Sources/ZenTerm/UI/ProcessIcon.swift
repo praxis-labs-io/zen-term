@@ -87,6 +87,7 @@ struct ProcessIcon: Equatable {
     static let disconnected = warning("Disconnected", "unlink-2")
     static let reconnecting = warning("Reconnecting", "rotate-cw")
     static let waiting = warning("Waiting", "hourglass")
+    static let notConnected = warning("Not Connected", "server-off")
 
     // Nil for an icon name nothing draws, such as a typo in config, so the row falls back to its group's chip.
     static func toolFloat(_ float: ToolFloat) -> ProcessIcon? {

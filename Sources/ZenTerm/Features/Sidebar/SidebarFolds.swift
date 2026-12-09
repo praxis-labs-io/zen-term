@@ -1,4 +1,5 @@
 import Foundation
+import TerminalKit
 
 extension Notification.Name {
     static let sidebarFoldsDidChange = Notification.Name("ZenTerm.sidebarFoldsDidChange")
@@ -15,14 +16,31 @@ final class SidebarFolds {
         self.defaults = defaults
     }
 
-    func isFolded(_ machine: String) -> Bool { folded.contains(machine) }
+    // An offline machine folds without touching the remembered fold, and a fold by hand there lasts while its state does.
+    private var whileOffline: [String: (state: TerminalKit.Machine.State, isFolded: Bool)] = [:]
 
-    func setFolded(_ isFolded: Bool, _ machine: String) {
+    func isFolded(_ machine: String, state: TerminalKit.Machine.State? = nil) -> Bool {
+        guard let state, state.isOffline else { return folded.contains(machine) }
+        guard let held = whileOffline[machine], held.state == state else { return true }
+        return held.isFolded
+    }
+
+    func setFolded(_ isFolded: Bool, _ machine: String, state: TerminalKit.Machine.State? = nil) {
+        if let state, state.isOffline {
+            whileOffline[machine] = (state, isFolded)
+            NotificationCenter.default.post(name: .sidebarFoldsDidChange, object: self)
+            return
+        }
         var next = folded
         if isFolded { next.insert(machine) } else { next.remove(machine) }
         guard next != folded else { return }
         defaults.set(next.sorted(), forKey: Self.key)
         NotificationCenter.default.post(name: .sidebarFoldsDidChange, object: self)
+    }
+
+    func machinesChanged(_ machines: [TerminalKit.Machine]) {
+        let states = Dictionary(machines.map { ($0.id, $0.state) }) { first, _ in first }
+        whileOffline = whileOffline.filter { states[$0.key] == $0.value.state }
     }
 
     private var folded: Set<String> { Set(defaults.stringArray(forKey: Self.key) ?? []) }

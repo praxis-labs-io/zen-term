@@ -16,14 +16,16 @@ struct TerminalWatchDocumentAndMachineTests {
             .init(
                 onDocument: { self.append("doc \($0.machine ?? "here")/\($0.name)@\($0.version)") },
                 onMissed: { self.append("missed") },
-                onMachines: { self.append("machines " + $0.map { "\($0.name)=\($0.state)" }.joined(separator: ",")) })
+                onMachines: { machines, _ in
+                    self.append("machines " + machines.map { "\($0.name)=\($0.state)" }.joined(separator: ","))
+                })
         }
     }
 
     private func line(_ json: String) -> Data { Data((json + "\n").utf8) }
 
     private func drain(_ watch: TerminalWatch) async {
-        await withCheckedContinuation { done in watch.receive(Data()) { done.resume() } }
+        await withCheckedContinuation { done in watch.receive(Data(), at: 0) { done.resume() } }
     }
 
     private func doc(_ seq: Int, version: Int, machine: String = "") -> Data {
@@ -38,10 +40,10 @@ struct TerminalWatchDocumentAndMachineTests {
     @Test func aDocEventHereOrFromAMachineDeliversItsNameMachineAndVersion_andAStaleOneIsDropped() async {
         let heard = Heard()
         let watch = TerminalWatch(heard.handlers)
-        watch.subscribed(Data(#"{"seq":4,"terminals":[]}"#.utf8))
-        watch.receive(doc(4, version: 1)) {}
-        watch.receive(doc(5, version: 2)) {}
-        watch.receive(doc(6, version: 9, machine: #","machine":"air""#)) {}
+        watch.subscribed(Data(#"{"seq":4,"terminals":[]}"#.utf8), at: 0)
+        watch.receive(doc(4, version: 1), at: 0) {}
+        watch.receive(doc(5, version: 2), at: 0) {}
+        watch.receive(doc(6, version: 9, machine: #","machine":"air""#), at: 0) {}
         await drain(watch)
 
         #expect(heard.all == ["missed", "doc here/zenterm@2", "doc air/zenterm@9"])
@@ -50,12 +52,12 @@ struct TerminalWatchDocumentAndMachineTests {
     @Test func everySubscribeAndEveryMissedAskForAReread() async {
         let heard = Heard()
         let watch = TerminalWatch(heard.handlers)
-        watch.subscribed(Data(#"{"seq":0,"terminals":[]}"#.utf8))
+        watch.subscribed(Data(#"{"seq":0,"terminals":[]}"#.utf8), at: 0)
         await drain(watch)
         #expect(heard.all == ["missed"])
 
-        watch.receive(line(#"{"method":"missed","params":{"seq":3,"terminals":[]}}"#)) {}
-        watch.subscribed(Data(#"{"seq":7,"terminals":[]}"#.utf8))
+        watch.receive(line(#"{"method":"missed","params":{"seq":3,"terminals":[]}}"#), at: 0) {}
+        watch.subscribed(Data(#"{"seq":7,"terminals":[]}"#.utf8), at: 0)
         await drain(watch)
 
         #expect(heard.all == ["missed", "missed", "missed"])
@@ -64,13 +66,15 @@ struct TerminalWatchDocumentAndMachineTests {
     @Test func machinesComeFromTheSnapshot_thenEachMachineEventByIdThroughARenameAndARemoval() async {
         let heard = Heard()
         let watch = TerminalWatch(heard.handlers)
-        watch.subscribed(Data(#"{"seq":1,"terminals":[],"machines":[\#(machine("c1", "air", "connecting"))]}"#.utf8))
+        watch.subscribed(
+            Data(#"{"seq":1,"terminals":[],"machines":[\#(machine("c1", "air", "connecting"))]}"#.utf8), at: 0)
         for (seq, data) in [
             (2, machine("c1", "air", "connected")), (3, machine("c2", "box", "needs_login")),
             (4, machine("c1", "laptop", "unreachable")), (5, machine("c2", "box", "removed")),
             (6, machine("c9", "gone", "removed")),
         ] {
-            watch.receive(line(#"{"method":"event","params":{"seq":\#(seq),"type":"machine","data":\#(data)}}"#)) {}
+            watch.receive(line(#"{"method":"event","params":{"seq":\#(seq),"type":"machine","data":\#(data)}}"#), at: 0)
+            {}
         }
         await drain(watch)
 
@@ -84,8 +88,8 @@ struct TerminalWatchDocumentAndMachineTests {
     @Test func aSnapshotThatListsNoMachinesDeliversNone_andAPolledListDeliversEveryMachine() async {
         let heard = Heard()
         let watch = TerminalWatch(heard.handlers)
-        watch.subscribed(Data(#"{"seq":0,"terminals":[]}"#.utf8))
-        watch.polled(Data(#"{"machines":[\#(machine("c1", "air", "connected"))]}"#.utf8))
+        watch.subscribed(Data(#"{"seq":0,"terminals":[]}"#.utf8), at: 0)
+        watch.polled(Data(#"{"machines":[\#(machine("c1", "air", "connected"))]}"#.utf8), at: 0)
         await drain(watch)
 
         #expect(heard.all == ["missed", "machines air=connected"])

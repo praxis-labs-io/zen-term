@@ -145,6 +145,11 @@ final class PaneHeader: ControlView, ThemeReapplying {
                 "The ZenTerm server has not answered for 2 minutes. What you type now is not sent. "
                     + "This pane reconnects when the server answers."
             )
+        case .unreachable(let machine):
+            return (
+                .notConnected,
+                "\(machine) is not connected. What you type is not sent. This pane comes back when \(machine) reconnects."
+            )
         }
     }
 

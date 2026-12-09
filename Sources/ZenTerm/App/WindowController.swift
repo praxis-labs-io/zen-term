@@ -293,6 +293,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     var revealWorkspaceInAnotherWindow: ((URL) -> Bool)?
 
     var listMachines: (() -> [TerminalKit.Machine])?
+    private lazy var offline = OfflineMachineGate(
+        machines: { [weak self] in self?.listMachines?() ?? [] }, show: { [weak self] in self?.toasts.show($0) })
     var newerLayoutMachines: (() -> Set<String>)?
 
     var machineActions: (() -> MachineFormOverlay.Actions?)?
@@ -1250,6 +1252,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func addTab(cwd: URL?) {
         let workspace = activeWorkspace
+        guard !offline.refuses(workspace) else { return }
         closeModal()
         closeFloatForTabChange()
         select(openTab(in: workspace, cwd: cwd, command: nil), slideFrom: .fromRight)
@@ -1382,7 +1385,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func moveActiveTab(_ delta: Int) {
         let workspace = activeWorkspace
-        guard let id = workspace.activeID, workspace.move(id, by: delta) else {
+        guard !offline.refuses(workspace), let id = workspace.activeID, workspace.move(id, by: delta) else {
             return
         }
         Log.info("tab moved", category: .tabs)
@@ -1391,7 +1394,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func openRenameTab(_ id: TabID) {
-        guard let controller = controller(id) else { return }
+        guard let controller = controller(id), !offline.refuses(workspace(of: id)) else { return }
         cancelConfirm()
         if modal?.kind == .renameTab {
             closeModal()
@@ -1401,8 +1404,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let overlay = RenameOverlay(
             title: "Rename Tab", current: controller.title, placeholder: controller.liveTitle,
             onSubmit: { [weak self] name in
-                self?.renameTab(id, to: name)
-                self?.closeModal()
+                guard let self else { return }
+                if !offline.refuses(workspace(of: id)) { renameTab(id, to: name) }
+                closeModal()
             },
             onCancel: { [weak self] in self?.closeModal() })
         presentModal(overlay, kind: .renameTab, answering: id)
@@ -1417,14 +1421,15 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func openRenameWorkspace(_ id: WorkspaceID) {
-        guard let workspace = workspaces.first(where: { $0.id == id }) else { return }
+        guard let workspace = workspaces.first(where: { $0.id == id }), !offline.refuses(workspace) else { return }
         cancelConfirm()
         if modal != nil { closeModal() }
         let overlay = RenameOverlay(
             title: "Rename Workspace", current: workspace.name, placeholder: workspace.givenName,
-            onSubmit: { [weak self] name in
-                self?.renameWorkspace(id, to: name)
-                self?.closeModal()
+            onSubmit: { [weak self, weak workspace] name in
+                guard let self else { return }
+                if !offline.refuses(workspace) { renameWorkspace(id, to: name) }
+                closeModal()
             },
             onCancel: { [weak self] in self?.closeModal() })
         presentModal(overlay, kind: .renameWorkspace)
@@ -2990,10 +2995,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         switch chord {
         case .splitVertical:
             Log.info("pane split (vertical)", category: .panes)
-            active?.split(.vertical)
+            if !offline.refuses(activeWorkspace) { active?.split(.vertical) }
         case .splitHorizontal:
             Log.info("pane split (horizontal)", category: .panes)
-            active?.split(.horizontal)
+            if !offline.refuses(activeWorkspace) { active?.split(.horizontal) }
         case .prevPane: active?.cyclePane(-1)
         case .nextPane: active?.cyclePane(1)
         case .navLeft: navigate(.left)
@@ -3029,9 +3034,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour, .keepAwakeWithDisplay:
             onAppGlobalCommand?(chord)
         case .toggleBottomDrawer:
+            if active?.drawerStartsTerminal(.bottom) == true, offline.refuses(activeWorkspace) { break }
             Log.info("bottom drawer toggled", category: .drawers)
             active?.toggleBottomDrawer()
         case .toggleRightDrawer:
+            if active?.drawerStartsTerminal(.right) == true, offline.refuses(activeWorkspace) { break }
             Log.info("right drawer toggled", category: .drawers)
             active?.toggleRightDrawer()
         case .toggleZoom:
@@ -3095,7 +3102,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .toggleAgentPicker: toggleAgentPicker()
         case .closeWorkspace:
             Log.info("close workspace", category: .workspace)
-            requestCloseWorkspace(activeWorkspace)
+            if !offline.refuses(activeWorkspace) { requestCloseWorkspace(activeWorkspace) }
         case .newWorkspace: newWorkspace()
         }
     }
@@ -3196,16 +3203,17 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func requestClosePane() {
-        guard let active = activeController else { return }
+        guard let active = activeController, !offline.refuses(activeWorkspace) else { return }
 
         if active.isDrawerFocused {
             guard active.focusedDrawerIsBusy else {
                 active.closeFocusedDrawer()
                 return
             }
-            presentConfirm(CloseWarning.prompt(closing: .drawer, naming: [])) { [weak self] in
+            let close = offline.rechecking(activeWorkspace) { [weak self] in
                 self?.activeController?.closeFocusedDrawer()
             }
+            presentConfirm(CloseWarning.prompt(closing: .drawer, naming: []), onConfirm: close)
             return
         }
 
@@ -3229,9 +3237,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func confirmClosing(
-        _ pane: PaneHandle?, in tab: TabID, lastPane: Bool, close: @escaping () -> Void
+        _ pane: PaneHandle?, in tab: TabID, lastPane: Bool, close unchecked: @escaping () -> Void
     ) {
-        guard let workspace = workspace(of: tab) else { return }
+        guard let workspace = workspace(of: tab), !offline.refuses(workspace) else { return }
+        let close = offline.rechecking(workspace, unchecked)
         let children =
             lastPane
             ? childStakes(closing: [tab])
@@ -3258,7 +3267,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func requestCloseTab(_ id: TabID) {
-        guard let workspace = workspace(of: id) else { return }
+        guard let workspace = workspace(of: id), !offline.refuses(workspace) else { return }
         let children = childStakes(closing: [id])
         let closesWindow = workspace.tabIDs.count == 1 && holdsOneWorkspace || children.closesWindow
         guard closesWindow || isRunning(tab: id) || children.isRunning || !children.otherWindows.isEmpty else {
@@ -3272,12 +3281,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             ? runningNamesInWindow() + children.names(outside: self) : hiddenRunningNames(inTab: id) + children.names
         presentConfirm(
             CloseWarning.prompt(closing: subject, naming: names, closingOtherWindows: children.otherWindows.count),
-            scope: .tab(id)
-        ) { [weak self] in self?.closeTab(id) }
+            scope: .tab(id), onConfirm: offline.rechecking(workspace) { [weak self] in self?.closeTab(id) })
     }
 
     func requestCloseWorkspace(id: WorkspaceID) {
-        guard let workspace = workspaces.first(where: { $0.id == id }) else { return }
+        guard let workspace = workspaces.first(where: { $0.id == id }), !offline.refuses(workspace) else { return }
         requestCloseWorkspace(workspace)
     }
 
@@ -3295,9 +3303,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             closesWindow
             ? runningNamesInWindow() + children.names(outside: self)
             : runningTabNames(in: workspace) + children.names
+        let close = offline.rechecking(workspace) { [weak self] in
+            self?.closeTabs(of: workspace) { self?.closeTab($0) }
+        }
         presentConfirm(
-            CloseWarning.prompt(closing: subject, naming: names, closingOtherWindows: children.otherWindows.count)
-        ) { [weak self] in self?.closeTabs(of: workspace) { self?.closeTab($0) } }
+            CloseWarning.prompt(closing: subject, naming: names, closingOtherWindows: children.otherWindows.count),
+            onConfirm: close)
     }
 
     private var holdsOneWorkspace: Bool { workspaces.count == 1 }
@@ -3756,48 +3767,17 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             self.agentStates.noteStatus(status, of: surface)
             let moved = self.deriveAgentState(surface)
             if let status { self.agents.setMessage(surface, status.message) }
-            if !moved, let status, let previous, Self.asks(previous), Self.asks(status), previous != status {
-                self.raiseAsk(surface)
-            }
+            let step = AgentStatusStep(previous: previous, status: status)
+            if !moved, step.asksAgain { self.raiseAsk(surface) }
             self.renderAgents()
             let stopped = previous?.state == .working && status?.state != .working
-            if Self.startsTurn(from: previous, to: status) { self.helpersReported.remove(surface) }
-            let answeredByParent =
-                Self.leavesBlock(from: previous, to: status)
-                && self.blocksParentsAnswered.remove(surface) != nil
-            if !settlesFirstTask, !answeredByParent, let change = Self.helperChange(from: previous, to: status) {
+            if step.startsTurn { self.helpersReported.remove(surface) }
+            let answeredByParent = step.leavesBlock && self.blocksParentsAnswered.remove(surface) != nil
+            if !settlesFirstTask, !answeredByParent, let change = step.helperChange {
                 self.noteHelper(surface, change, answering: stopped ? .stopped : nil)
             }
             if stopped { self.paneWaits.agentStopped(surface) }
         }
-    }
-
-    // Leaving a block resumes the turn the agent was in, so only a start from rest begins a new one.
-    private static func startsTurn(from previous: TerminalProgramStatus?, to status: TerminalProgramStatus?) -> Bool {
-        guard status?.state == .working else { return false }
-        switch previous?.state {
-        case nil, .idle, .done, .failed: return true
-        case .working, .blocked: return false
-        }
-    }
-
-    private static func leavesBlock(from previous: TerminalProgramStatus?, to status: TerminalProgramStatus?) -> Bool {
-        guard case .blocked = previous?.state else { return false }
-        if case .blocked = status?.state { return false }
-        return true
-    }
-
-    // Entering `blocked` is its own note, so a helper that stops to ask sends one note, not two.
-    private static func helperChange(from previous: TerminalProgramStatus?, to status: TerminalProgramStatus?)
-        -> HelperNote.Change?
-    {
-        if case .blocked(let need) = status?.state {
-            if case .blocked = previous?.state { return nil }
-            return .blocked(need.map(ListResult.agentNeed))
-        }
-        if case .blocked = previous?.state, status?.state == .working { return .resumed }
-        guard previous?.state == .working, status?.state != .working else { return nil }
-        return .stopped(status.map { ListResult.agentStatus($0.state) })
     }
 
     // Read before the change reaches `paneWaits`, which drops the waits it answers.
@@ -3812,13 +3792,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 answeredWaits: change == .resumed
                     ? paneWaits.callers(watching: surface)
                     : reason.map { paneWaits.callers(answeredBy: $0, on: surface) } ?? []))
-    }
-
-    private static func asks(_ status: TerminalProgramStatus) -> Bool {
-        switch status.state {
-        case .blocked, .failed: return true
-        case .idle, .working, .done: return false
-        }
     }
 
     @discardableResult

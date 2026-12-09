@@ -49,7 +49,7 @@ final class ServerShellIntegrationTests: ServedSurfaceSuite {
         let attachment = try await connection.attach(
             terminal.address, columns: metrics.columns, rows: metrics.rows, history: 200
         ) { event in
-            if case .output(let bytes) = event { feed.feed(bytes) }
+            if case .output(let bytes, _) = event { feed.feed(bytes) }
         }
         link.attachment = attachment
         attachments.append(attachment)

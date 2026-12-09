@@ -3,6 +3,14 @@ import XCTest
 @testable import ServerKit
 
 final class ServerHelloTests: XCTestCase {
+    func test_theHelloAsksForQuietLoss_soNoLineLostTextReachesAPane() throws {
+        let params = try XCTUnwrap(ServerLink.hello(generation: 1)["params"] as? [String: Any])
+
+        XCTAssertEqual(params["quiet_loss"] as? Bool, true)
+        XCTAssertEqual(params["framed"] as? Bool, true)
+        XCTAssertEqual(params["generation"] as? UInt32, 1)
+    }
+
     func test_aHelloReplyNamingAnotherGenerationIsRefused() {
         let reply = Data(#"{"jsonrpc":"2.0","id":0,"result":{"generation":2,"framed":true}}"#.utf8)
         XCTAssertThrowsError(try ServerLink.helloResult(reply, generation: 1)) {

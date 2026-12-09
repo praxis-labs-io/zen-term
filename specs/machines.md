@@ -233,9 +233,10 @@ The live path closes things through the same code a local close uses, so the vie
 - **Rows** use the faint ink `NavRow` already has for a closed workspace. The header says Not Connected, or Needs Login, or Needs Update.
 - **Panes** keep their last screen. Their header shows a new `TerminalLinkState` case for an unreachable machine, beside `.reconnecting` and `.waiting`. It says "air is not connected. What you type is not sent. This pane comes back when air reconnects." Typing is dropped, not held. An hours-long hold would land as a surprise, the reason `inputCutoff` exists.
 - **You can** switch to its workspaces and tabs, scroll, search, select and copy.
-- **You can't** type, split, open a tab, rename, move or close. Each needs that machine's server or document. The command shows a toast that names the machine.
+- **You can't** type, split, open a tab, rename, move or close. Each needs that machine's server or document. The command shows a toast that names the machine. In this stage the window's controls refuse; the `zen` control verbs do not yet. A `zen pane split` or `zen tab new` there opens a pane whose run on the machine fails, and the pane closes again.
 - **Coming back.** The machine's state turns connected. The app rereads its document, merges it onto the copy it showed, and applies changes made there while it was away. Each pane reattaches in place.
-- Today a relayed attach stream gets an in-band "[line to air lost; reconnecting...]" text and is left open with no close, so the pane would never learn it went down. The server ticket below closes it with a reason instead. `ServerConnection` then has to treat the `unavailable` answer to its `terminal.get` as "wait", not "end". Today it ends the pane.
+- **The line.** The app says `quiet_loss` in `hello`, so a relayed attach stream gets no loss text and stays open, and the server resumes it with a repaint when the line comes back. The machine's state, not the stream, marks each pane unreachable. A pane comes back once the machine is connected and its repaint arrives: the server lists the machine connected before it reattaches each viewer, and sends a viewer no other signal. A stream that closes while the machine is down gets `unavailable` from `terminal.get`, and `ServerConnection` waits on it instead of ending the pane.
+- **Coming back, in this stage,** is the pane's screen: the server repaints each resumed pane, so output made there while it was away shows. A layout change made there shows once live apply lands (ticket 14).
 
 ### A workspace on another machine
 
