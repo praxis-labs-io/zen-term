@@ -4311,12 +4311,13 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             let title = agentStates.status(of: id)?.title ?? paneTitle ?? agent.name ?? AgentRoster.unnamed
             let name = agent.name.flatMap { $0.isEmpty ? nil : $0 }
             let process = name.map(ProcessIcon.forAgent) ?? .unknownAgent
-            let label = Self.agentLabel(name: name, title: title, process: process)
+            let label = SidebarAgentItem.agentLabel(name: name, title: title, process: process)
             var item = SidebarAgentItem(
                 id: id, state: state, summary: title,
                 detail: [label, place.name].compactMap { $0 }.joined(separator: " · "), message: message)
             item.process = process
             item.place = place.listed
+            item.offlineState = place.offlineState
             item.agentLabel = label
             let pane = panes[id]
             item.canClose = pane.map { $0.drawer == nil } ?? false
@@ -4329,11 +4330,13 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 pane.location == .float || !exitedProcesses.contains(pane.surfaceID),
                 let place = agentPlace(pane.surfaceID)
             else { return nil }
-            let title = pane.record.name ?? (pane.surface.title.isEmpty ? Self.unnamedProcess : pane.surface.title)
+            let title =
+                pane.record.name ?? (pane.surface.title.isEmpty ? SidebarAgentItem.unnamedProcess : pane.surface.title)
             var item = SidebarAgentItem(
                 id: pane.surfaceID, state: .idle, summary: title, detail: place.name, message: nil)
             item.process = ProcessIcon.running(in: pane.surface)
             item.place = place.listed
+            item.offlineState = place.offlineState
             item.canClose = pane.drawer == nil
             return AgentFamilies.Member(
                 item: item, since: nil, position: place.position, token: pane.token, parent: pane.record.parent,
@@ -4343,14 +4346,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             panes.values.compactMap { pane in pane.record.parent.map { (pane.token, $0) } },
             uniquingKeysWith: { first, _ in first })
         return AgentFamilies.arrange(agentRows + processRows, parents: parents)
-    }
-
-    private static let unnamedProcess = "process"
-
-    // The generic chip cannot say which agent it is, so its name stays in words unless the title already is it.
-    private static func agentLabel(name: String?, title: String, process: ProcessIcon) -> String? {
-        guard let name, process == .unknownAgent, name != title else { return nil }
-        return name
     }
 
     private func panesBySurface() -> [SurfaceID: PaneHandle] {
@@ -4365,24 +4360,20 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return panes
     }
 
-    private struct AgentPlace {
-        let name: String
-        // Sidebar position, so rows sharing a state keep still: workspace, tab, then the surface within it.
-        let position: [Int]
-
-        var listed: SidebarAgentItem.Place { SidebarAgentItem.Place(name: name, order: position[0]) }
-    }
-
     private func agentPlace(_ id: SurfaceID) -> AgentPlace? {
         if let float = floats.float(of: id) {
             let tab = float.tab.flatMap { tab in workspace(of: tab).map { (tab, $0) } }
             guard let (tab, workspace) = tab else { return AgentPlace(name: float.spec.title, position: [Int.max]) }
-            return AgentPlace(name: workspace.name, position: place(of: tab, in: workspace) + [Int.max])
+            return AgentPlace(
+                name: workspace.name, position: place(of: tab, in: workspace) + [Int.max],
+                offlineState: offline.offlineState(workspace))
         }
         for workspace in workspaces {
             for tab in workspace.tabIDs {
                 guard let index = workspace.controller(tab)?.surfaceIDs.firstIndex(of: id) else { continue }
-                return AgentPlace(name: workspace.name, position: place(of: tab, in: workspace) + [index])
+                return AgentPlace(
+                    name: workspace.name, position: place(of: tab, in: workspace) + [index],
+                    offlineState: offline.offlineState(workspace))
             }
         }
         return nil
@@ -4733,7 +4724,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return tones.contains(.working) ? .spinner : nil
     }
 
-    func machinesChanged() { renderTabBar() }
+    func machinesChanged() {
+        renderTabBar()
+        renderAgents()
+    }
 
     private func renderTabBar() {
         window.title = activeWorkspace.name
