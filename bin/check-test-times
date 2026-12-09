@@ -11,7 +11,7 @@ ALLOWLIST = os.path.join(os.path.dirname(os.path.realpath(__file__)), "slow-test
 XCTEST = re.compile(r"^Test Case '-\[(?P<name>[^\]]+)\]' (?:passed|failed|skipped) \((?P<seconds>[\d.]+) seconds\)")
 # The leading symbol differs by terminal. A parameterized test's line counts its cases after the name.
 SWIFT_TESTING = re.compile(r"^\S+ +Test (?!run with )(?P<name>.+?)(?: with \d+ test cases?)? (?:passed|failed) after (?P<seconds>[\d.]+) seconds")
-SWIFT_TESTING_SKIP = re.compile(r"^\S+ +Test (?!run with ).+? skipped")
+SWIFT_TESTING_SKIP = re.compile(r"^\S+ +Test (?!run with )(?P<name>.+?) skipped")
 XCTEST_START = re.compile(r"^Test Case '-\[(?P<name>[^\]]+)\]' started\.")
 # A parameterized test also prints a "Test case passing" line per case, which never gets a result of its own.
 SWIFT_TESTING_START = re.compile(r"^\S+ +Test (?!run |case )(?P<name>.+?) started\.")
@@ -51,7 +51,7 @@ def watch(log, pid, seconds):
                 if match:
                     started[match["name"]] = now
                     continue
-                match = XCTEST.match(line) or SWIFT_TESTING.match(line)
+                match = XCTEST.match(line) or SWIFT_TESTING.match(line) or SWIFT_TESTING_SKIP.match(line)
                 if match:
                     started.pop(match["name"], None)
             for name, since in started.items():

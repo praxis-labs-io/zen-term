@@ -27,23 +27,39 @@ test_processes() {
   done
 }
 
+logged_result_before() {
+  head -c "$2" "$log" | grep -qF -e "'-[$1]' passed" -e "'-[$1]' failed" -e "'-[$1]' skipped" \
+    -e "Test $1 passed" -e "Test $1 failed" -e "Test $1 skipped" -e "Test $1 with "
+}
+
+sample_while_running() {
+  local name=$1 pid=$2 file offset
+  file="$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '_').$pid.sample.txt"
+  offset=$(stat -f %z "$log")
+  sample "$pid" 3 -file "$out/$file" >/dev/null 2>&1 || return
+  if logged_result_before "$name" "$offset"; then
+    rm -f "$out/$file"
+    return
+  fi
+  printf '%s\t%s\n' "$name" "$file" >>"$over_limit"
+  echo "Sampled $pid while $name ran past the time limit: $file"
+}
+
 sample_over_limit() {
-  local name pid file
+  local name pid
   while IFS= read -r name; do
     for pid in $(test_processes "$tests"); do
-      file="$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '_').$pid.sample.txt"
-      sample "$pid" 3 -file "$out/$file" >/dev/null 2>&1 || continue
-      printf '%s\t%s\n' "$name" "$file" >>"$over_limit"
-      echo "Sampled $pid while $name ran past the time limit: $file"
+      sample_while_running "$name" "$pid" &
     done
   done
+  wait
 }
 
 report_over_limit() {
   [[ -s "$over_limit" ]] || return 0
   local name file
   while IFS=$'\t' read -r name file; do
-    echo "::error::$name ran past the time limit. Its sample is $file in the test-log artifact."
+    echo "::error::$name was sampled while running past the time limit. Its sample is $file in the test-log artifact."
   done <"$over_limit"
 }
 
@@ -65,6 +81,7 @@ if [[ -n "${CI_TEST_SHARD:-}" ]]; then
   expected=("$count")
 fi
 
+: >"$log"
 # Parallel Swift Testing durations include time spent behind other tests, which the time limit would count.
 NSUnbufferedIO=YES swift test --skip-build --no-parallel ${selection[@]+"${selection[@]}"} "$@" >"$log" 2>&1 &
 tests=$!
