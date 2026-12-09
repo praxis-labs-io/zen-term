@@ -127,7 +127,10 @@ forever. So grant them one at a time, before anything is driven:
    Settings pane. Tell Drew to turn on `ZenTerm Server`, the copy inside the app
    hosting this pane, that no dialog is coming, and to reply **done**. A pane hosted by
    a bare `bin/run` build has no bundled server: its server is that worktree's
-   `Server/zenterm-server`, so grant that one. Then stop and
+   `Server/zenterm-server`, so grant that one. If the server is not in the list, Drew adds
+   it with the list's + button: the `ZenTerm Server.app` under the host app's
+   `Contents/Library/LoginItems`, or the worktree's `Server/zenterm-server`. The same holds
+   for Screen Recording. Then stop and
    wait for that reply. Granting the host app itself does nothing.
 3. **Screen Recording next**, if missing: run `zt-drive.sh grant screen-recording` and do the
    same, waiting for **done** again.
