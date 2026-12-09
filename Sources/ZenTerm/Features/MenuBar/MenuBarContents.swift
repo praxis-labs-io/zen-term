@@ -48,6 +48,8 @@ struct MenuBarContents: Equatable {
         let name: String
         let group: Group
         let detail: String
+        // Nothing places another machine's unlaid terminal in a window, so its row has no pane to land on.
+        var lands = true
     }
 
     struct Workspace: Equatable {
@@ -110,7 +112,7 @@ struct MenuBarContents: Equatable {
                 address: report.address,
                 name: report.status.app.map { AgentRules.key(for: $0) ?? $0 }
                     ?? AgentRoster.unnamed,
-                group: group, detail: detail)
+                group: group, detail: detail, lands: machine == nil || laidOut[report.address] != nil)
             return (agent, report.since)
         }
         .sorted { lhs, rhs in

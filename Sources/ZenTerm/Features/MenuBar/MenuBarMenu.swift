@@ -122,7 +122,7 @@ final class MenuBarMenu: NSObject, NSMenuDelegate {
     private static func dress(_ item: NSMenuItem, as agent: MenuBarContents.Agent) {
         item.title = agent.name
         item.image = StateDot.image(agent.group.dot)
-        item.isEnabled = true
+        item.isEnabled = agent.lands
         (item.representedObject as? Choice)?.agent = agent.address
         item.subtitle = agent.detail
     }

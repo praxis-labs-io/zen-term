@@ -105,6 +105,25 @@ struct WindowlessAppTests {
         #expect(dock == [false, true])
     }
 
+    @Test func aMachineChangeAlone_readsTheMenuBarMenuAgain() async {
+        let center = NotificationCenter()
+        var reads = 0
+        let presence = MenuBarPresence(
+            showsWithWindows: true,
+            load: {
+                reads += 1
+                return nil
+            }, choose: { _ in }, showDock: { _ in }, center: center)
+        presence.windowsChanged(anyOpen: true)
+        await waitUntil("the first read") { reads == 1 }
+
+        center.post(name: .machinesDidChange, object: nil)
+
+        await waitUntil("a read after the machine change") { reads == 2 }
+        presence.showsWithWindows = false
+        presence.windowsChanged(anyOpen: true)
+    }
+
     @Test func withTheSettingOffTheMenuBarItemShowsOnlyWithNoWindowOpen() {
         var dock: [Bool] = []
         let presence = MenuBarPresence(

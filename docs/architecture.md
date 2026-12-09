@@ -1403,9 +1403,11 @@ terminals, never the protocol.
   OSC 7501 has a state there. A turn that
   ended after the last window closed went unseen, so an idle agent whose turn counter rose since
   then reads Done; one that ended with a window open showed there, so it does not. `MenuBarMenu`
-  reads again when it opens and on each status change, and rebuilds while closed; while open it updates each agent row in place and
+  reads again when it opens and on each status or machine change, and rebuilds while closed; while open it updates each agent row in place and
   disables one whose terminal ended, so no row moves under the pointer. An agent row lands on its
-  pane by terminal address, as its notification does. A workspace row reopens the layout when no
+  pane by terminal address, as its notification does. An agent on another machine whose
+  terminal no pane or saved layout holds shows disabled, since nothing places that machine's
+  terminals in a window. A workspace row reopens the layout when no
   window is open, then activates the workspace holding its `zen.pane` token. Open ZenTerm brings
   the key or first window forward when one is open.
 - **A pane tells its terminal how it looks.** `ServerTerminalLink` sends the theme's
