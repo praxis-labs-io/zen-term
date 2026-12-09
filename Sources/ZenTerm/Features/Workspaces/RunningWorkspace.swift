@@ -9,4 +9,38 @@ struct RunningWorkspace: Equatable {
     let isWorktree: Bool
     let removedWorktreeName: String?
     var pinnedName: String?
+    // Nil is this Mac. Another machine's folder is a path there, never one on this Mac.
+    var machine: String?
+    var isConfigured = false
+
+    static func listed(in order: WorkspaceOrder, of workspaces: [WorkspaceController], window: Int)
+        -> [RunningWorkspace]
+    {
+        let byID = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
+        return order.sections.flatMap { section in
+            section.entries.compactMap { entry in
+                switch entry {
+                case .workspace(let id):
+                    guard let workspace = byID[id] else { return nil }
+                    return RunningWorkspace(
+                        window: window, id: id, name: workspace.name, folder: workspace.folder,
+                        isWorktree: false, removedWorktreeName: nil, machine: section.machine,
+                        isConfigured: workspace.isConfigured)
+                case .worktree(let id):
+                    guard let workspace = byID[id] else { return nil }
+                    return RunningWorkspace(
+                        window: window, id: id, name: workspace.name, folder: workspace.folder, isWorktree: true,
+                        removedWorktreeName: workspace.isWorktreeRemoved ? workspace.origin?.name : nil,
+                        pinnedName: workspace.pinnedName, machine: section.machine)
+                case .ghost(let parent):
+                    return RunningWorkspace(
+                        window: window, id: nil, name: parent.title, folder: parent.path, isWorktree: false,
+                        removedWorktreeName: nil, machine: section.machine)
+                }
+            }
+        }
+    }
+
+    // A folder address names a workspace on this Mac.
+    func sits(at path: String) -> Bool { machine == nil && folder.standardizedFileURL.path == path }
 }

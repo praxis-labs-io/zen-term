@@ -291,7 +291,11 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   groups come first, then the groups the other windows report through
   `openWorkspacesElsewhere` (so an unconfigured workspace running elsewhere is listed too),
   then the configured workspaces no window has open, in config order, then every `ssh-host` line
-  in config order, then Add Workspace…. A query ranks within each of those blocks, so a host
+  in config order, then a group for each connected machine whose layout this app can write:
+  New Workspace on that machine, then the workspaces its own `~/.config/zen-term/workspaces`
+  lists, read with `file.read {on}` and `~` taken as that machine's home, then Add Workspace….
+  The open and elsewhere groups hold this Mac's workspaces only; a folder names a workspace on
+  one machine. A query ranks within each of those blocks, so a host
   never sorts above a workspace, and selects the row it names in full, else its best match. A query matches a
   row's names: its title, an unopened worktree's folder and branch or short head, a host's display name and alias. `WorkspacePickerList`
   builds, ranks and names the rows with no view; `RepoPickerOverlay` only renders and acts on them. A host row goes through `activate(_ host:)`,
@@ -618,11 +622,12 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   below it.
 - **With one machine the sidebar is one Workspaces section. Once a second machine exists, each
   machine gets a `SidebarMachineSection`**, captioned with its name. This Mac's caption is its host
-  name up to the first dot, the name zen-server gives its core. Only this Mac's section has the add
-  button. A chevron folds a section's rows away under its caption, on the spring; a folded
+  name up to the first dot, the name zen-server gives its core. A chevron folds a section's rows away under its caption, on the spring; a folded
   section's rows leave the arrow walk but keep their numbers. `SidebarFolds` remembers folds on this
   Mac by machine id, so every window follows and a renamed machine stays folded. A machine the
-  server has not listed has no id and no chevron. A machine `LayoutSync.newerLayouts` holds shows one
+  server has not listed has no id and no chevron. Each section has its own add button. Another
+  machine's shows while that machine is connected and its layout is one this app writes, and opens
+  a workspace on it in its home folder. A machine `LayoutSync.newerLayouts` holds shows one
   row asking to update the app, below any of its workspaces still open from before. Another
   machine's closed parent is a label over its worktrees: no hover, no focus, no collapsed-picker row.
   The selection fill snaps instead of sliding when either end is in a folded section.
@@ -1413,6 +1418,14 @@ terminals, never the protocol.
   restarts at most once, so a core whose file cannot
   be read costs one restart per launch. Two app copies at different paths that share a session restart its core
   on each one's launch. A reconnect never restarts.
+- **A pane runs on its workspace's machine.** `TerminalSurfaceConfig.machine` names it, so a
+  split, tab, drawer or pane float in another machine's workspace runs there. Tool floats and
+  Scratch always run on this Mac. Another machine's pane has no direct fallback, so its surface
+  starts first, waits for its laid-out size, and the run carries that size: the first prompt
+  draws at the pane's grid, never the server's 200x120 default. A run that fails closes the
+  pane. A machine whose server reports no shell runs `$SHELL -l -i`, else `/bin/sh`, and a new
+  workspace there with no reported home starts in the folder a `pwd` with no folder prints
+  there, else `/`.
 - **Local panes start through it, SSH host panes and tool floats never do.**
   `WindowController.surfaceStart` hands shells, workspace programs, drawers, pane floats and
   Scratch to `TerminalServer.start` with `ServerLabel`s: `zen.workspace` and `zen.tab` hold the

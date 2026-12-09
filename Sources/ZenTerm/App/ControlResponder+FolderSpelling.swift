@@ -6,7 +6,7 @@ extension ControlResponder {
         guard let address = request.args.workspace, case .folder(let path) = ControlAddress.Workspace(address) else {
             return body(request)
         }
-        let open = windows().flatMap { $0.runningWorkspaces().map(\.folder) }
+        let open = windows().flatMap { $0.runningWorkspaces().filter { $0.machine == nil }.map(\.folder) }
         if Self.spellsExactly(path, oneOf: open) { return body(request) }
         loadWorkspaces { entries in
             respell(address, among: [open, entries.map(\.path)]) { spelled in

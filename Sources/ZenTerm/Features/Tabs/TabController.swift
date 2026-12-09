@@ -324,6 +324,8 @@ final class TabController: NSObject {
 
     private let workspaceEnv: [String: String]
 
+    private let machine: () -> ShellMachine
+
     private let makeSurface: () -> TerminalSurface
 
     private let startSurface: SurfaceStart
@@ -338,11 +340,13 @@ final class TabController: NSObject {
         restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, mainPane: Int = 0,
         backingScale: CGFloat? = nil,
         isToolFloatOpen: @escaping () -> Bool = { false },
+        machine: @escaping () -> ShellMachine = { .thisMac },
         makeSurface: @escaping () -> TerminalSurface = TerminalSurfaceFactory.make,
         startSurface: @escaping SurfaceStart = startSurfaceNow
     ) {
         self.key = key
         workspaceEnv = env
+        self.machine = machine
         self.startSurface = startSurface
         openedCWD = initialCWD
         self.backingScale = backingScale
@@ -351,10 +355,10 @@ final class TabController: NSObject {
         paneCanvas = PaneCanvasController(
             initialCWD: initialCWD, initialCommand: initialCommand, env: env, restoring: layout,
             focusedPane: focusedPane, mainPane: mainPane, backingScale: backingScale, isToolFloatOpen: isToolFloatOpen,
-            makeSurface: makeSurface,
-            startSurface: startSurface)
+            machine: machine, makeSurface: makeSurface, startSurface: startSurface)
         paneFloats = PaneFloats(
-            env: env, backingScale: backingScale, makeSurface: makeSurface, startSurface: startSurface)
+            env: env, backingScale: backingScale, machine: machine, makeSurface: makeSurface,
+            startSurface: startSurface)
         canvas = paneCanvas.canvasView
         canvas.translatesAutoresizingMaskIntoConstraints = false
         super.init()
@@ -583,9 +587,9 @@ final class TabController: NSObject {
         let env = PaneEnvironment.variables(base: workspaceEnv, token: token)
         var config =
             if let command, command != "shell" {
-                ShellLaunch.program(command, cwd: cwd, env: env)
+                ShellLaunch.program(command, cwd: cwd, env: env, on: machine())
             } else {
-                ShellLaunch.shell(cwd: cwd, env: env)
+                ShellLaunch.shell(cwd: cwd, env: env, on: machine())
             }
         config.backingScale = backingScale
         return config

@@ -149,6 +149,57 @@ struct WorkspacePickerListTests {
         #expect(WorkspacePickerList.droppingOrphanedGhosts([ghost, otherWindow]) == [otherWindow])
     }
 
+    @Test func anotherMachinesOpenWorkspace_atTheSamePath_neverMarksThisMacsEntryOpen() {
+        let app = workspace("app")
+        var onAir = running("app")
+        onAir.machine = "air"
+        var ghostOnAir = running("app", id: nil)
+        ghostOnAir.machine = "air"
+
+        let groups = WorkspacePickerList.groups(
+            open: [onAir], elsewhere: [ghostOnAir], entries: [app], hosts: [], listings: [:], configured: [app.path],
+            owners: [:])
+
+        #expect(shape(WorkspacePickerList.list(groups, query: nil)) == ["workspace:app", "add"])
+    }
+
+    @Test func eachMachine_listsANewWorkspaceRow_thenItsConfiguredWorkspaces_afterThisMacs() {
+        let groups = WorkspacePickerList.groups(
+            open: [], elsewhere: [], entries: [workspace("app")], hosts: [], listings: [:], configured: [],
+            owners: [:],
+            machines: [
+                WorkspacePickerList.MachineEntries(machine: "air", workspaces: [workspace("site")]),
+                WorkspacePickerList.MachineEntries(machine: "mini", workspaces: []),
+            ])
+
+        #expect(
+            shape(WorkspacePickerList.list(groups, query: nil)) == [
+                "workspace:app", "new on:air", "air:site", "new on:mini", "add",
+            ])
+        #expect(shape(WorkspacePickerList.list(groups, query: "air")) == ["new", "new on:air", "air:site", "add"])
+        #expect(!WorkspacePickerList.isNamed(.newOnMachine("air"), "air"))
+    }
+
+    @Test func anOpenWorkspaceOnAMachine_listsUnderIt_unlessAConfiguredRowStandsForIt() {
+        var home = running("home")
+        home.machine = "air"
+        var site = running("site", id: WorkspaceID(raw: 2))
+        site.machine = "air"
+        site.isConfigured = true
+        var elsewhere = running("box", id: WorkspaceID(raw: 3))
+        elsewhere.machine = "air"
+
+        let groups = WorkspacePickerList.groups(
+            open: [home, site], elsewhere: [elsewhere], entries: [], hosts: [], listings: [:], configured: [],
+            owners: [:],
+            machines: [WorkspacePickerList.MachineEntries(machine: "air", workspaces: [workspace("site")])])
+
+        #expect(
+            shape(WorkspacePickerList.list(groups, query: nil)) == [
+                "new on:air", "air:site", "air:open:home", "air:elsewhere:box", "add",
+            ])
+    }
+
     private func shape(_ rows: [WorkspacePickerList.Row]) -> [String] {
         rows.map { row in
             switch row {
@@ -160,6 +211,10 @@ struct WorkspacePickerListTests {
             case .workspace(let workspace): return "workspace:\(workspace.title)"
             case .worktree(let worktree, _): return "worktree:\(worktree.name)"
             case .host(let host): return "host:\(host.alias)"
+            case .newOnMachine(let machine): return "new on:\(machine)"
+            case .machineWorkspace(let workspace, let machine): return "\(machine):\(workspace.title)"
+            case .machineOpen(let running, let isHere):
+                return "\(running.machine ?? ""):\(isHere ? "open" : "elsewhere"):\(running.name)"
             }
         }
     }

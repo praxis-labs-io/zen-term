@@ -19,6 +19,8 @@ public struct TerminalRunRequest: Sendable, Equatable {
     /// With `keep`, the shell argv the server brings the terminal back in when its program reported no resume
     /// command. Nil: the server's configured shell.
     public var restartShell: [String]?
+    /// The added machine whose server runs it, by this server's name for it. Nil: this server.
+    public var on: String?
 
     public init(
         argv: [String], cwd: String? = nil, environment: [String: String] = [:], labels: [String: String] = [:],
@@ -40,6 +42,7 @@ public struct TerminalRunRequest: Sendable, Equatable {
         params["cwd"] = cwd
         params["name"] = name
         params["restart_shell"] = restartShell
+        params["on"] = on
         if let columns, let rows { params["size"] = ["cols": columns, "rows": rows] }
         return params
     }
