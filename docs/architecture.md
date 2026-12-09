@@ -294,7 +294,7 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   in config order, then Add Workspace…. A query ranks within each of those blocks, so a host
   never sorts above a workspace, and selects the row it names in full, else its best match. A query matches a
   row's names: its title, an unopened worktree's folder and branch or short head, a host's display name and alias. `WorkspacePickerList`
-  builds, ranks and names the rows with no view; `RepoPickerOverlay` only renders and acts on them. A host row goes through `activate(_ host:)`, the sidebar's path,
+  builds, ranks and names the rows with no view; `RepoPickerOverlay` only renders and acts on them. A host row goes through `activate(_ host:)`,
   so it switches to a live session wherever it runs and otherwise shows Connect. Its status
   word redraws in place from `sshHostStatusDidChange`, and its state reads where the session runs.
   A group is its lead, its open worktrees, and the lead's unopened worktrees, so a workspace
@@ -311,18 +311,17 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   workspace at its parent's folder, or under a ghost row built from that origin when the
   parent is closed. A group's first member mints its `seat` and later members inherit it,
   so the group holds its place as members close and reopen. A workspace with no config
-  entry is never in a group. `navigable` skips ghosts and SSH hosts that are not Connected, and
-  lists connected hosts after the workspaces in `ssh-host` order; the sidebar's numbers, ⌘⌃1…9 and
-  ⌘⌃[ ] read it, and a close's landing reads its workspaces alone. ⌘⌃[ ] from a host that is not
-  connected step to the nearest stop by sidebar position. A removed host's Connect screen lands on
-  the nearest host row with a workspace in this window, else the first workspace. A connected
-  host's workspace carries the host and stays out of the workspace rows.
+  entry is never in a group. `navigableWorkspaces` skips ghosts; the sidebar's numbers, ⌘⌃1…9,
+  ⌘⌃[ ] and a close's landing read it. An SSH host is reached only from ⌘P: its workspace carries
+  the host and stays out of the sidebar and the walk, and ⌘⌃[ ] from it lands on the first or last
+  workspace. A removed host's Connect screen lands on the next host in `ssh-host` order with a
+  workspace in this window, else the first workspace.
 - **`activate(_:)` is the single path a switch goes through**: a row click, the workspace
-  chords, ⌘P, ⌘⌃T, and revealing a background tab. An open workspace or a host slides in on the y axis,
-  from below when it sits lower in `WorkspaceOrder.line` (the workspaces, then every host); a new
-  workspace mounts without motion, its tabs already
+  chords, ⌘P, ⌘⌃T, and revealing a background tab. An open workspace slides in on the y axis,
+  from below when it sits lower in the sidebar; a host and a new
+  workspace mount without motion, its tabs already
   started with their recipes, on the tab its launch focus names. A close's landing slides the
-  same way. An SSH host's row selects it through `activate(_ host:)`, which closes the open card,
+  same way. ⌘P selects an SSH host through `activate(_ host:)`, which closes the open card,
   float and confirm the same way.
 - **Every tab and workspace verb is a headless operation the chrome wraps.** `openTab`,
   `appendWorkspace` and `removeTab` create, start or end without moving the view, and the
@@ -536,7 +535,7 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   change together: a blocked or done `StateDot` or a `working` `Spinner` in its close slot,
   and nothing when idle. A tab with several agents shows blocked over done over working; a
   tab with no agent shows nothing.
-  The workspace, worktree and host rows show no agent state. The store latches an unseen ask
+  The workspace and worktree rows show no agent state. The store latches an unseen ask
   on its surface for the count other windows read, so an ask answered while unseen counts
   until you look, and a closed pane's ask folds into its tab's residual. A finished command latches `completed`
   for its card and draws no dot. A toolbar button's dot says only that its drawer or float
@@ -616,9 +615,9 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
 - **Collapsed, the workspace name that leads the tab bar switches workspaces.**
   `CollapsedSidebarLead` is a `PopoverPicker` whose frame is the name's box, so the toggle and
   update button beside it keep their clicks. Its list is the sidebar's own rows, from the
-  `SidebarRowItem`s the sidebar renders, plus the hosts that are connected; the current row
-  carries ⌘P's Current suffix. A choice goes through the sidebar's paths (`onActivate`,
-  `onActivateHost`), and closing the list hands focus back to the pane. While the list is open
+  `SidebarRowItem`s the sidebar renders; the current row
+  carries ⌘P's Current suffix. A choice goes through the sidebar's `onActivate`, and closing the
+  list hands focus back to the pane. With an SSH host selected the name is the host's. While the list is open
   the pane reports unfocused, as it does while the sidebar holds focus. Docking or a reveal
   closes it.
 - **Fill Screen** is a maximize, not native fullscreen.
@@ -1008,7 +1007,7 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   name. A name is only a label, read through `GeneralConfig.displayName(of:)` with the alias as
   fallback; ssh, control sockets and `SSHHostID` use the alias. `AddSSHHostOverlay` in edit mode
   rewrites only that host's name on its line and holds Remove, which asks first while the host is
-  connecting or connected. The sidebar's Remote Hosts rows and the workspace picker's host rows show
+  connecting or connected. The workspace picker's host rows show
   no status word: a host's chip is muted until it connects, and draws `server-off` while offline
   (`SSHHostStatus.chip`), and VoiceOver reads the word. Connectivity takes no color anywhere.
 - **`SSHHostProbe` keeps each host's reachability in `SSHHostStatusCenter`, and never logs in.**

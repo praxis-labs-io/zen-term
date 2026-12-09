@@ -4,50 +4,13 @@ import AppKit
 final class CollapsedSidebarLead: PopoverPicker {
     static let tabGap: CGFloat = ChromeMetrics.Spacing.s4
 
-    private enum Item: Equatable {
-        enum Key: Equatable {
-            case row(SidebarRowID)
-            case host(SSHHostID)
-        }
-
-        case row(SidebarRowItem)
-        case host(SidebarHostItem)
-
-        var key: Key {
-            switch self {
-            case .row(let row): return .row(row.id)
-            case .host(let host): return .host(host.id)
-            }
-        }
-
-        var title: String {
-            switch self {
-            case .row(let row): return row.name
-            case .host(let host): return host.name
-            }
-        }
-
-        var isCurrent: Bool {
-            switch self {
-            case .row(let row): return row.isActive
-            case .host(let host): return host.isActive
-            }
-        }
-
-        var isNested: Bool {
-            guard case .row(let row) = self, case .nested = row.variant else { return false }
-            return true
-        }
-    }
-
     var onActivate: (SidebarRowID) -> Void = { _ in }
-    var onActivateHost: (SSHHostID) -> Void = { _ in }
     var onListOpened: () -> Void = {}
     var onListClosed: () -> Void = {}
 
     private var workspaceName = ""
     private var worktreeName: String?
-    private var items: [Item] = []
+    private var items: [SidebarRowItem] = []
     private var rowViews: [(index: Int, row: ListRow)] = []
     private let tooltip = TooltipHost(label: "Switch workspace")
 
@@ -76,12 +39,11 @@ final class CollapsedSidebarLead: PopoverPicker {
         setAccessibilityValue(title)
     }
 
-    func setItems(rows: [SidebarRowItem], hosts: [SidebarHostItem]) {
-        let next = rows.map(Item.row) + hosts.filter(\.status.isNavigable).map(Item.host)
-        guard next != items else { return }
-        let kept = items.indices.contains(list.highlighted) ? items[list.highlighted].key : nil
-        items = next
-        reloadOpenList(keeping: kept.flatMap { key in items.firstIndex { $0.key == key } })
+    func setItems(_ rows: [SidebarRowItem]) {
+        guard rows != items else { return }
+        let kept = items.indices.contains(list.highlighted) ? items[list.highlighted].id : nil
+        items = rows
+        reloadOpenList(keeping: kept.flatMap { id in items.firstIndex { $0.id == id } })
     }
 
     override func styledTitle(isEditing: Bool, isEmphasized: Bool) -> NSAttributedString? {
@@ -151,25 +113,22 @@ final class CollapsedSidebarLead: PopoverPicker {
         var parents: [Int: Int] = [:]
         var parent: Int?
         for (index, item) in items.enumerated() {
-            guard item.isNested else {
+            guard case .nested = item.variant else {
                 parent = index
                 continue
             }
             parents[index] = parent
         }
-        let current = items.firstIndex(where: \.isCurrent)
+        let current = items.firstIndex(where: \.isActive)
         return PickerList.Catalog(
-            titles: items.map(\.title), opening: current ?? 0, current: current, keepsRestingOrder: true,
+            titles: items.map(\.name), opening: current ?? 0, current: current, keepsRestingOrder: true,
             parents: parents)
     }
 
     override func pick(_ index: Int) {
         let item = items[index]
         closeList()
-        switch item {
-        case .row(let row): onActivate(row.id)
-        case .host(let host): onActivateHost(host.id)
-        }
+        onActivate(item.id)
     }
 
     override func listDidOpen() { onListOpened() }
@@ -188,15 +147,10 @@ final class CollapsedSidebarLead: PopoverPicker {
     override func itemRows() -> [ListPopover.Row] {
         rowViews = []
         var lines: [ListPopover.Row] = []
-        var listsHosts = false
         for index in list.visible {
             let item = items[index]
-            if case .host = item, list.query.isEmpty, !listsHosts {
-                lines.append(.header(SidebarView.hostsTitle))
-                listsHosts = true
-            }
             let row = ListRow(Self.content(of: item)) { [weak self] in self?.pick(index) }
-            row.setAccessibilityValue(Self.spokenValue(of: item))
+            row.setAccessibilityValue(item.isActive ? WorkspacePickerList.State.current.rawValue : nil)
             row.onPointerEnter = { [weak self] in self?.highlightPointed(index) }
             rowViews.append((index, row))
             lines.append(ListPopover.Row(view: row, height: Self.rowHeight))
@@ -206,26 +160,12 @@ final class CollapsedSidebarLead: PopoverPicker {
 
     override func noMatchesText() -> String { "No open workspace matches" }
 
-    private static func content(of item: Item) -> ListRow.Content {
-        let current = item.isCurrent ? WorkspacePickerList.State.current.rawValue : nil
-        switch item {
-        case .row(let row):
-            var ink = ChromeTheme.InkLevel.normal
-            if case .faint = row.variant { ink = .faint }
-            var content = row.variant.content(title: row.name, ink: ink)
-            content.titleSuffix = current
-            return content
-        case .host(let host):
-            var content = NavRow.Variant.leading(host.status.chip).content(title: host.name, ink: .normal)
-            content.titleSuffix = current
-            return content
-        }
-    }
-
-    private static func spokenValue(of item: Item) -> String? {
-        let current = item.isCurrent ? WorkspacePickerList.State.current.rawValue : nil
-        guard case .host(let host) = item else { return current }
-        return [host.status.word, current].compactMap { $0 }.joined(separator: ", ")
+    private static func content(of row: SidebarRowItem) -> ListRow.Content {
+        var ink = ChromeTheme.InkLevel.normal
+        if case .faint = row.variant { ink = .faint }
+        var content = row.variant.content(title: row.name, ink: ink)
+        content.titleSuffix = row.isActive ? WorkspacePickerList.State.current.rawValue : nil
+        return content
     }
 
     var workspaceNameForTesting: String { titleLabel.stringValue }

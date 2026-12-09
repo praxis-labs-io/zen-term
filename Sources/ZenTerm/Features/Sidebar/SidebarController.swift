@@ -42,14 +42,13 @@ final class SidebarController {
     private var revealID = 0
     private var isSliding = false
     private var entries: [SidebarEntry] = []
+    private var activeHostName: String?
     private var renderedRows: [SidebarRowItem] = []
-    private var hosts: [SidebarHostItem] = []
     private var branchProbesInFlight: Set<URL> = []
     var onLeave: () -> Void = {}
     var onFocusChanged: () -> Void = {}
     var onJump: (SurfaceID) -> Void = { _ in }
     var onCloseAgent: (SurfaceID) -> Void = { _ in }
-    var onActivateHost: (SSHHostID) -> Void = { _ in }
     var onRevealChanged: () -> Void = {}
     var slidesWithDocking: () -> [(constraint: NSLayoutConstraint, to: CGFloat)] = { [] }
     var onMoveWindowButtons: (_ to: HostWindow.WindowButtonPlacement, _ visible: Bool, _ animated: Bool) -> Void = {
@@ -95,8 +94,6 @@ final class SidebarController {
         view.onFocusChanged = { [weak self] in self?.onFocusChanged() }
         view.onJump = { [weak self] in self?.onJump($0) }
         view.onCloseAgent = { [weak self] in self?.onCloseAgent($0) }
-        view.onActivateHost = { [weak self] in self?.onActivateHost($0) }
-        lead.onActivateHost = { [weak self] in self?.onActivateHost($0) }
         lead.onListOpened = { [weak self] in self?.onLeadListOpened() }
         lead.onListClosed = { [weak self] in self?.onFocusRestore() }
     }
@@ -419,13 +416,9 @@ final class SidebarController {
         order: WorkspaceOrder, workspaces: [WorkspaceController], active: WorkspaceController?,
         activeHost: SSHHostID?
     ) {
+        activeHostName = activeHost.map(GeneralConfig.current.displayName(of:))
         let byID = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
-        let numbers = Dictionary(uniqueKeysWithValues: order.navigable.enumerated().map { ($1, $0 + 1) })
-        let nextHosts = order.hosts.map {
-            SidebarHostItem(
-                id: $0.id, name: GeneralConfig.current.displayName(of: $0.id), status: $0.status,
-                number: numbers[.host($0.id)], isActive: $0.id == activeHost)
-        }
+        let numbers = Dictionary(uniqueKeysWithValues: order.navigableWorkspaces.enumerated().map { ($1, $0 + 1) })
         let next = order.entries.compactMap { entry -> SidebarEntry? in
             switch entry {
             case .workspace(let id), .worktree(let id):
@@ -434,7 +427,7 @@ final class SidebarController {
                 return SidebarEntry(
                     row: .workspace(id), kind: kind, name: workspace.name, pinnedName: workspace.pinnedName,
                     folder: workspace.folder,
-                    number: numbers[.workspace(id)], isActive: workspace === active,
+                    number: numbers[id], isActive: workspace === active,
                     isConfigured: workspace.isConfigured, isWorktreeRemoved: workspace.isWorktreeRemoved)
             case .ghost(let parent):
                 return SidebarEntry(
@@ -445,10 +438,6 @@ final class SidebarController {
         }
         let foldersChanged = next.compactMap(\.folder) != entries.compactMap(\.folder)
         entries = next
-        if nextHosts != hosts {
-            hosts = nextHosts
-            view.renderHosts(hosts)
-        }
         renderRows()
         if foldersChanged { refreshBranches() }
     }
@@ -468,7 +457,7 @@ final class SidebarController {
     func focusStop(_ stop: SidebarFocusStop) -> Bool { isShown && view.focusStop(stop) }
 
     enum NewWorktreeRefusal: CaseIterable {
-        case worktree, unconfigured, notARepo, agent, host
+        case worktree, unconfigured, notARepo, agent
 
         var message: String {
             let chord = CommandCatalog.spec(for: .createWorktree).shortcut
@@ -478,7 +467,6 @@ final class SidebarController {
             case .unconfigured: return "This workspace isn't configured.\nSet one up with Add Workspace… in \(picker)."
             case .notARepo: return "This workspace isn't a git repository.\nWorktrees need a git repository."
             case .agent: return "Agents don't start worktrees.\nPress \(chord) on a workspace row."
-            case .host: return "Remote hosts don't start worktrees.\nPress \(chord) on a workspace row."
             }
         }
     }
@@ -492,7 +480,6 @@ final class SidebarController {
 
     var focusedWorktreeRefusal: NewWorktreeRefusal? {
         if view.agentsSectionHasFocus { return .agent }
-        if view.hostsSectionHasFocus { return .host }
         guard let row = view.focusedRow, let entry = entries.first(where: { $0.row == row }),
             !entry.rowItem().makesWorktrees
         else { return nil }
@@ -503,13 +490,7 @@ final class SidebarController {
         }
     }
 
-    var hostIDs: [SSHHostID] { hosts.map(\.id) }
-
     func focusActiveRow() {
-        if let host = hosts.first(where: \.isActive) {
-            view.focusStop(.host(host.id.alias))
-            return
-        }
         guard let row = (entries.first(where: \.isActive) ?? entries.first)?.row else { return }
         view.focusRow(row)
     }
@@ -532,13 +513,13 @@ final class SidebarController {
     private func renderRows() {
         renderedRows = entries.map { $0.rowItem() }
         view.render(renderedRows)
-        lead.setItems(rows: renderedRows, hosts: hosts)
+        lead.setItems(renderedRows)
         renderLead()
     }
 
     private func renderLead() {
-        if let host = hosts.first(where: \.isActive) {
-            lead.setWorkspaceName(host.name)
+        if let activeHostName {
+            lead.setWorkspaceName(activeHostName)
             return applyLeadWidth()
         }
         guard let active = entries.first(where: \.isActive) else { return }

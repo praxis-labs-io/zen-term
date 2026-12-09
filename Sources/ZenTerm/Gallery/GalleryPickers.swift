@@ -142,15 +142,14 @@
             let lead = { (worktree: String?) -> CollapsedSidebarLead in
                 let lead = CollapsedSidebarLead()
                 lead.setWorkspaceName("zen-term", worktree: worktree)
-                lead.setItems(
-                    rows: [
-                        SidebarRowItem(
-                            id: .ghost("zen-term"), variant: .leading(.workspace), name: "zen-term", detail: nil,
-                            number: 1, isActive: true, makesWorktrees: true),
-                        SidebarRowItem(
-                            id: .ghost("polish-pass"), variant: .nested(.workspaceWorktree), name: "polish-pass",
-                            detail: nil, number: 2, isActive: false, makesWorktrees: false),
-                    ], hosts: [])
+                lead.setItems([
+                    SidebarRowItem(
+                        id: .ghost("zen-term"), variant: .leading(.workspace), name: "zen-term", detail: nil,
+                        number: 1, isActive: true, makesWorktrees: true),
+                    SidebarRowItem(
+                        id: .ghost("polish-pass"), variant: .nested(.workspaceWorktree), name: "polish-pass",
+                        detail: nil, number: 2, isActive: false, makesWorktrees: false),
+                ])
                 lead.widthAnchor.constraint(equalToConstant: lead.contentWidth).isActive = true
                 return lead
             }

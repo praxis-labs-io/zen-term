@@ -595,10 +595,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         sidebar.onJump = { [weak self] in self?.toggleAgentRow($0) }
         sidebar.onOpenUpdate = { [weak self] in self?.updatePresenter?.openNotes() }
         sidebar.onCloseAgent = { [weak self] in self?.requestClose(agent: $0) }
-        sidebar.onActivateHost = { [weak self] host in
-            self?.sidebar.hideReveal()
-            self?.activate(host)
-        }
         onNewWorkspace = { [weak self] in self?.handle(.newWorkspace) }
         onBottom = { [weak self] in self?.handle(.toggleBottomDrawer) }
         onRight = { [weak self] in self?.handle(.toggleRightDrawer) }
@@ -1477,7 +1473,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         closeModal()
         closeFloatForTabChange()
         cancelConfirm(navigating: true)
-        let transition = transition ?? slide(to: workspace.host.map(WorkspaceOrder.Target.host) ?? .workspace(id))
+        let transition = transition ?? slide(to: id)
         selection = .workspace(workspace)
         mount(transition, then: finished)
         if let tab = workspace.activeID { visit(tab) }
@@ -1495,9 +1491,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         closeFloatForTabChange()
         cancelConfirm(navigating: true)
         endModes()
-        let transition = slide(to: .host(host))
         selection = .host(host)
-        mount(transition)
+        mount(.instant)
         renderAttention()
     }
 
@@ -1517,9 +1512,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         renderAttention()
     }
 
-    private func slide(to new: WorkspaceOrder.Target) -> MountTransition {
-        let line = order.line
-        guard let old = selectedTarget, let from = line.firstIndex(of: old), let to = line.firstIndex(of: new),
+    private func slide(to new: WorkspaceID) -> MountTransition {
+        let line = order.navigableWorkspaces
+        guard let old = activeWorkspace?.id, let from = line.firstIndex(of: old), let to = line.firstIndex(of: new),
             from != to
         else { return .instant }
         return .slide(from: to > from ? .fromBottom : .fromTop)
@@ -1554,26 +1549,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         workspaces.lazy.compactMap(\.origin?.parent).first { $0.path.standardizedFileURL.path == path }
     }
 
-    private var order: WorkspaceOrder {
-        let hosts = GeneralConfig.current.sshHostAliases.map(SSHHostID.init).map {
-            WorkspaceOrder.Host(id: $0, status: SSHHostStatusCenter.shared.status(of: $0))
-        }
-        return WorkspaceOrder(workspaces, hosts: hosts)
-    }
-
-    private var selectedTarget: WorkspaceOrder.Target? {
-        selection.host.map(WorkspaceOrder.Target.host) ?? activeWorkspace.map { .workspace($0.id) }
-    }
-
-    private func activate(_ target: WorkspaceOrder.Target) {
-        switch target {
-        case .workspace(let id): activate(id)
-        case .host(let host): activate(host)
-        }
-    }
+    private var order: WorkspaceOrder { WorkspaceOrder(workspaces) }
 
     private func cycleWorkspace(_ delta: Int) {
-        guard let current = selectedTarget, let next = order.stop(after: current, delta) else { return }
+        guard let next = order.stop(after: activeWorkspace?.id, delta) else { return }
         activate(next)
     }
 
@@ -2618,7 +2597,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func listing() -> ListResult.Window {
         let order = order
         let byID = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
-        let hosts = order.hosts.compactMap { host in workspaces.first { $0.host == host.id } }
+        let hosts = GeneralConfig.current.sshHostAliases.compactMap { alias in
+            workspaces.first { $0.host?.alias == alias }
+        }
         return ListResult.Window(
             id: ControlAddress.window(windowID), key: window.isKeyWindow,
             workspaces: (order.navigableWorkspaces.compactMap { byID[$0] } + hosts.filter(Self.isListed))
@@ -3503,7 +3484,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .reportIssue: openReportIssue()
         case .newTool: openToolFloatForm(editing: nil, returnTo: toolFormReturnForNewTool())
         case .selectWorkspace(let n):
-            let stops = order.navigable
+            let stops = order.navigableWorkspaces
             if stops.indices.contains(n - 1) { activate(stops[n - 1]) }
         case .prevWorkspace: cycleWorkspace(-1)
         case .nextWorkspace: cycleWorkspace(1)

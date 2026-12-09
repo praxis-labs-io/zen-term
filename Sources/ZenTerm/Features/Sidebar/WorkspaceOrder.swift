@@ -1,21 +1,11 @@
 import Foundation
 
-// The sidebar's order: groups by seat, a workspace leading its worktrees, each group in open order, then SSH hosts.
+// The sidebar's order: groups by seat, a workspace leading its worktrees, each group in open order.
 struct WorkspaceOrder {
     enum Entry: Equatable {
         case workspace(WorkspaceID)
         case worktree(WorkspaceID)
         case ghost(Workspace)
-    }
-
-    enum Target: Hashable {
-        case workspace(WorkspaceID)
-        case host(SSHHostID)
-    }
-
-    struct Host: Equatable {
-        let id: SSHHostID
-        let status: SSHHostStatus
     }
 
     private enum GroupKey: Hashable {
@@ -24,15 +14,13 @@ struct WorkspaceOrder {
     }
 
     let entries: [Entry]
-    let hosts: [Host]
 
     static func groupFolder(of workspace: WorkspaceController) -> String? {
         if let origin = workspace.origin { return origin.parent.path.standardizedFileURL.path }
         return workspace.isConfigured ? workspace.folder.standardizedFileURL.path : nil
     }
 
-    init(_ workspaces: [WorkspaceController], hosts: [Host] = []) {
-        self.hosts = hosts
+    init(_ workspaces: [WorkspaceController]) {
         var seats: [(key: GroupKey, seat: Int)] = []
         var leads: [GroupKey: WorkspaceID] = [:]
         var ghosts: [GroupKey: Workspace] = [:]
@@ -58,20 +46,13 @@ struct WorkspaceOrder {
 
     func position(of id: WorkspaceID) -> Int? { navigableWorkspaces.firstIndex(of: id) }
 
-    var navigable: [Target] {
-        navigableWorkspaces.map(Target.workspace) + hosts.filter(\.status.isNavigable).map { .host($0.id) }
-    }
-
-    var line: [Target] { navigableWorkspaces.map(Target.workspace) + hosts.map { .host($0.id) } }
-
-    func stop(after current: Target, _ delta: Int) -> Target? {
-        let line = self.line
-        guard delta != 0, let start = line.firstIndex(of: current) else { return nil }
-        let stops = Set(navigable)
-        let step = delta > 0 ? 1 : -1
-        return (1..<max(line.count, 1)).lazy
-            .map { line[(start + $0 * step + line.count) % line.count] }
-            .first { stops.contains($0) }
+    // From no workspace, such as an SSH host's screen, the first step lands on the first or the last one.
+    func stop(after current: WorkspaceID?, _ delta: Int) -> WorkspaceID? {
+        let line = navigableWorkspaces
+        guard delta != 0, !line.isEmpty else { return nil }
+        guard let current, let start = line.firstIndex(of: current) else { return delta > 0 ? line.first : line.last }
+        guard line.count > 1 else { return nil }
+        return line[(start + (delta > 0 ? 1 : -1) + line.count) % line.count]
     }
 
     var navigableWorkspaces: [WorkspaceID] {
