@@ -166,7 +166,7 @@ struct MachineChangeTests {
         #expect(
             view(#"{"state": "unreachable", "why": "ssh: connect to host air port 22: Connection refused"}"#)
                 == MachineRefused(kind: "unreachable", message: "ssh: connect to host air port 22: Connection refused"))
-        #expect(view(#"{"state": "needs_login"}"#)?.message == "it still needs a login")
+        #expect(view(#"{"state": "needs_login"}"#)?.message == "it needs a login")
         #expect(view("{}")?.message == "the server said nothing about the connection")
     }
 }

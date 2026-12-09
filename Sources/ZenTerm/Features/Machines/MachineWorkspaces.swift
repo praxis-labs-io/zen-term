@@ -20,7 +20,6 @@ enum MachineWorkspaces {
         }
     }
 
-    // A machine with no workspaces file, or one that cannot be read, configures none.
     // The machine can change while the picker is up or its home is asked for, so an opening checks it again.
     static func refusal(on machineID: String, among machines: [TerminalKit.Machine], newerLayout: Set<String>)
         -> ToastContent?

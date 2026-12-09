@@ -291,7 +291,7 @@ final class SidebarView: NSView, ThemeReapplying {
         activeRow = items.first(where: \.isActive)?.id
         let foldedRows = Set(sectionItems.filter(\.isFolded).flatMap { $0.rows.map(\.id) })
         let crossesAFold = [previouslyActive, activeRow].contains {
-            $0.map { foldedRows.contains($0) || !isUnfolded($0) } ?? false
+            $0.map { foldedRows.contains($0) || !isShown($0) } ?? false
         }
         arrangeSections(sectionItems)
         let apply = { [self] in
@@ -310,8 +310,8 @@ final class SidebarView: NSView, ThemeReapplying {
         }
         if crossesAFold { fillSlide.placeInPlace(apply) } else { apply() }
         if activeRow != previouslyActive { revealActiveRow() }
-        let foldedFocus = sections.contains {
-            $0.isFolded && $0.rows.contains { KeyboardFocus.isFocused($0, in: window) }
+        let foldedFocus = sections.contains { section in
+            section.rows.contains { !section.shows($0) && KeyboardFocus.isFocused($0, in: window) }
         }
         if foldedFocus {
             window?.makeFirstResponder(nil)
@@ -359,7 +359,7 @@ final class SidebarView: NSView, ThemeReapplying {
 
     // The keyboard scrolls to the row it focuses, and that wins while the sidebar holds focus.
     private func revealActiveRow() {
-        guard !hasFocus, let id = activeRow, isUnfolded(id), let row = rows[id] else { return }
+        guard !hasFocus, let id = activeRow, isShown(id), let row = rows[id] else { return }
         layoutSubtreeIfNeeded()
         scroll.reveal(row)
     }
@@ -469,9 +469,9 @@ final class SidebarView: NSView, ThemeReapplying {
         agentStack.arrangedSubviews.contains { KeyboardFocus.isFocused($0, in: window) }
     }
 
-    func isUnfolded(_ id: SidebarRowID) -> Bool {
+    func isShown(_ id: SidebarRowID) -> Bool {
         guard let row = rows[id] else { return false }
-        return !sections.contains { $0.isFolded && $0.rows.contains(row) }
+        return sections.contains { $0.rows.contains(row) && $0.shows(row) }
     }
 
     var focusedRow: SidebarRowID? { rows.first { KeyboardFocus.isFocused($0.value, in: window) }?.key }
@@ -495,7 +495,7 @@ final class SidebarView: NSView, ThemeReapplying {
 
     @discardableResult
     func focusRow(_ id: SidebarRowID) -> Bool {
-        guard isUnfolded(id), !labels.contains(id), let row = rows[id] else { return false }
+        guard isShown(id), !labels.contains(id), let row = rows[id] else { return false }
         row.takeKeyboardFocus()
         scroll.reveal(row)
         return true
@@ -525,7 +525,7 @@ final class SidebarView: NSView, ThemeReapplying {
         }
     }
 
-    private var orderedRows: [NavRow] { sections.filter { !$0.isFolded }.flatMap(\.rows) }
+    private var orderedRows: [NavRow] { sections.flatMap { section in section.rows.filter(section.shows) } }
 
     func reapplyTheme() {
         rowMenu.close()
