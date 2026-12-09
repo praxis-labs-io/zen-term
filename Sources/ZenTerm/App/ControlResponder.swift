@@ -53,7 +53,7 @@ struct ControlResponder {
         case .awakeOn: reply(holdAwake(request))
         case .awakeOff: reply(endAwake(request))
         case .awakeStatus: reply(awakeStatus(request))
-        case .sshAskpass: askLogin(request, hangup: hangup, reply: reply)
+        case .sshAskpass: machineLogins.answer(request, windows: windows(), hangup: hangup, reply: reply)
         }
     }
 

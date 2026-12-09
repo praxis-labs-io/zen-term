@@ -34,6 +34,23 @@ final class MachineLogins {
         return true
     }
 
+    // The token, never `caller.pane`, picks the login: any process of this user can claim a pane. A machine login
+    // answers first, then a host connection in any window.
+    func answer(
+        _ request: ControlRequest, windows: [WindowController], hangup: ControlHangup,
+        reply: @escaping (ControlReply) -> Void
+    ) {
+        guard let token = request.args.token, let prompt = request.args.prompt else {
+            return reply(.failure(ControlError(.badRequest, "ssh.askpass needs a token and a prompt.")))
+        }
+        let answer: MachineAskpass.Reply = { reply($0.map { AskpassResult(answer: $0) }) }
+        let sshPID = request.args.sshPID
+        let asked =
+            ask(prompt, sshPID: sshPID, token: token, hangup: hangup, reply: answer)
+            || windows.contains { $0.askLogin(prompt, sshPID: sshPID, token: token, hangup: hangup, reply: answer) }
+        if !asked { reply(.failure(ControlError(.notFound, "No ssh login is waiting for an answer."))) }
+    }
+
     static func loginAskpass(
         for askpass: MachineAskpass, program: URL? = askpassProgram(), socketPath: String = ControlServer.socketPath
     ) -> LoginAskpass? {
