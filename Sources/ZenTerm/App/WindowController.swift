@@ -3207,7 +3207,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func tabWorkspace(
         for orphan: LayoutRestore.Orphan, _ placement: OrphanPlacement, taking tab: TabID
     ) -> WorkspaceController? {
-        let local = workspaces.filter { $0.host == nil }
+        let local = workspaces.filter(\.isOnThisMac)
         let found: WorkspaceController?
         switch placement {
         case .itsTab: found = nil

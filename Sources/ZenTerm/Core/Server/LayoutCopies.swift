@@ -18,7 +18,6 @@ final class LayoutCopies {
         self.defaults = defaults
     }
 
-    // In the order each machine's first copy was kept.
     var all: [Copy] {
         guard let data = defaults.data(forKey: Self.key) else { return [] }
         do {
@@ -36,6 +35,21 @@ final class LayoutCopies {
         } else {
             copies.append(copy)
         }
+        store(copies)
+    }
+
+    // A removed machine's workspaces never show again, and a renamed one's show under the name its server answers to.
+    func reconcile(names byID: [String: String]) {
+        let current = all
+        let kept = current.compactMap { copy in
+            byID[copy.machineID].map {
+                Copy(machineID: copy.machineID, machine: $0, version: copy.version, json: copy.json)
+            }
+        }
+        if kept != current { store(kept) }
+    }
+
+    private func store(_ copies: [Copy]) {
         guard let data = try? JSONEncoder().encode(copies) else { return }
         defaults.set(data, forKey: Self.key)
     }

@@ -14,7 +14,6 @@ final class LayoutSync {
         let seed: LayoutSyncSlot.Seed?
     }
 
-    // What a launch shows: this Mac's document, and each other machine's from this Mac's copy.
     nonisolated struct Launch: Sendable {
         var local = LayoutDocument(workspaces: [])
         var elsewhere: [LayoutRestore.MachineWorkspaces] = []
@@ -34,7 +33,6 @@ final class LayoutSync {
     private var states: [String: TerminalKit.Machine.State] = [:]
     private var isFinished = false
 
-    // `capture` gives a machine's workspaces, nil for this Mac's, with addresses as this Mac's server names them.
     init(
         documents: Documents, restored: [String?: Restored], clock: MainClock = TimerClock(),
         capture: @escaping (String?) -> LayoutDocument, keepCopy: @escaping (String, Data, UInt64) -> Void
@@ -60,13 +58,17 @@ final class LayoutSync {
         case nil: Log.info("no layout document to restore", category: .workspace)
         }
         var shown = Set(launch.local.workspaces.map(\.key))
-        for copy in copies {
+        for copy in copies where launch.restored[copy.machine] == nil {
             switch LayoutDocument.read(copy.json) {
             case .document(let read):
                 let workspaces = read.qualified(by: copy.machine).workspaces.filter { shown.insert($0.key).inserted }
+                let kept = Set(workspaces.map(\.key))
+                let shown = LayoutDocument(
+                    workspaces: read.workspaces.filter { kept.contains($0.key) }, core: read.core)
                 launch.elsewhere.append(LayoutRestore.MachineWorkspaces(machine: copy.machine, workspaces: workspaces))
                 launch.restored[copy.machine] = Restored(
-                    storedSchema: read.schema, seed: LayoutSyncSlot.Seed(document: read, version: copy.version))
+                    storedSchema: read.schema,
+                    seed: LayoutSyncSlot.Seed(document: read, version: copy.version, shown: shown))
             case .newer(let schema): launch.restored[copy.machine] = Restored(storedSchema: schema, seed: nil)
             case .unreadable: continue
             }
@@ -85,7 +87,7 @@ final class LayoutSync {
             let was = states[machine.name]
             states[machine.name] = machine.state
             if syncs[machine.name] == nil { add(machine.name, Restored(storedSchema: nil, seed: nil)) }
-            if machine.state == .connected, was != .connected, let reread = refresh(machine.name) {
+            if machine.state == .connected, was != .connected, let reread = refresh(machine.name, thenRecord: true) {
                 rereads.append(reread)
             }
         }
@@ -103,9 +105,9 @@ final class LayoutSync {
     @discardableResult
     func documentsMissed() -> Task<Void, Never>? {
         let reachable = syncs.keys.filter { machine in
-            machine.map { states[$0] ?? .connected } ?? .connected == .connected
+            machine.map { states[$0] == .connected } ?? true
         }
-        return Self.all(reachable.compactMap(refresh))
+        return Self.all(reachable.compactMap { refresh($0) })
     }
 
     var pendingWrite: Task<Void, Never>? {
@@ -137,7 +139,7 @@ final class LayoutSync {
         let capture = capture
         let seedCore = seed?.document.core
         let recorder = LayoutRecorder(
-            clock: clock, storedSchema: restored.storedSchema, written: machine == nil ? nil : seed?.document,
+            clock: clock, storedSchema: restored.storedSchema, written: machine == nil ? nil : seed?.shown,
             capture: { [weak slot] in
                 let shown = capture(machine)
                 guard let machine else { return shown }
@@ -147,14 +149,16 @@ final class LayoutSync {
         syncs[machine] = Sync(slot: slot, recorder: recorder)
     }
 
-    private func refresh(_ machine: String?) -> Task<Void, Never>? {
-        guard !isFinished, let slot = syncs[machine]?.slot else { return nil }
+    // A change made while the machine was away is written once it is back, onto what it holds now.
+    private func refresh(_ machine: String?, thenRecord: Bool = false) -> Task<Void, Never>? {
+        guard !isFinished, let sync = syncs[machine] else { return nil }
         return Task {
             do {
-                try await slot.refresh()
+                try await sync.slot.refresh()
             } catch {
                 Log.info("layout document of \(machine ?? "this Mac") not reread: \(error)", category: .workspace)
             }
+            if thenRecord, !isFinished { sync.recorder.layoutChanged() }
         }
     }
 

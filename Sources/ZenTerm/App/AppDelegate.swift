@@ -45,6 +45,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             terminalServer?.onMachinesChanged = { [weak self] in
                 NotificationCenter.default.post(name: .machinesDidChange, object: nil)
                 guard let self, let server = self.terminalServer else { return }
+                self.layoutCopies.reconcile(
+                    names: Dictionary(server.machines.map { ($0.id, $0.name) }) { first, _ in first })
                 self.layoutSync?.machinesChanged(server.machines)
             }
             terminalServer?.onDocumentChanged = { [weak self] in self?.layoutSync?.documentChanged($0) }

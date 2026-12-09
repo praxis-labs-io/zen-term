@@ -27,4 +27,14 @@ struct LayoutCopiesTests {
 
         #expect(LayoutCopies(defaults: defaults).all == [copy("1", "air2", version: 2), copy("2", "pro", version: 4)])
     }
+
+    @Test func aRemovedMachinesCopyGoes_andARenamedOneTakesItsCurrentName() {
+        let copies = LayoutCopies(defaults: defaults)
+        copies.keep(copy("1", "air", version: 1))
+        copies.keep(copy("2", "pro", version: 4))
+
+        copies.reconcile(names: ["1": "laptop"])
+
+        #expect(copies.all == [copy("1", "laptop", version: 1)])
+    }
 }

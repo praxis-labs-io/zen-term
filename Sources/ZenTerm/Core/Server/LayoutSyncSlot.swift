@@ -13,6 +13,14 @@ final class LayoutSyncSlot {
     nonisolated struct Seed: Sendable {
         let document: LayoutDocument
         let version: UInt64?
+        // The part of the document this Mac showed, so a workspace it hid never reads as this Mac's removal.
+        let shown: LayoutDocument
+
+        init(document: LayoutDocument, version: UInt64?, shown: LayoutDocument? = nil) {
+            self.document = document
+            self.version = version
+            self.shown = shown ?? document
+        }
     }
 
     private let read: () async throws -> StoredDocument
@@ -23,6 +31,7 @@ final class LayoutSyncSlot {
     // This Mac's capture, never the merge, so a change the app does not show yet never reads as this Mac's removal.
     private var base: LayoutDocument?
     private var isSaving = false
+    private var saves = 0
 
     init(
         seed: Seed? = nil, read: @escaping () async throws -> StoredDocument,
@@ -33,7 +42,7 @@ final class LayoutSyncSlot {
         self.onStored = onStored
         version = seed?.version
         stored = seed?.version == nil ? nil : seed?.document
-        base = seed?.document
+        base = seed?.shown
     }
 
     func save(_ capture: LayoutDocument) async throws {
@@ -48,6 +57,7 @@ final class LayoutSyncSlot {
                 version = written
                 stored = document
                 base = capture
+                saves += 1
                 onStored(json, written)
                 return
             } catch let conflict as DocumentConflict {
@@ -58,10 +68,11 @@ final class LayoutSyncSlot {
         }
     }
 
-    // A write in flight rereads on its own conflict.
+    // A write in flight rereads on its own conflict, and one that lands during the read is newer than it.
     func refresh() async throws {
         guard !isSaving else { return }
-        try await reread()
+        let savesBefore = saves
+        try await reread { [weak self] in self?.isSaving == false && self?.saves == savesBefore }
     }
 
     private func merging(_ capture: LayoutDocument) -> LayoutDocument {
@@ -69,9 +80,11 @@ final class LayoutSyncSlot {
         return LayoutMerge.merged(base: base, mine: capture, stored: stored)
     }
 
-    private func reread() async throws {
+    private func reread(stillCurrent: () -> Bool = { true }) async throws {
         let document = try await read()
-        switch await Self.decoded(document.json) {
+        let decoded = await Self.decoded(document.json)
+        guard stillCurrent() else { return }
+        switch decoded {
         case .document(let layout)?: stored = layout
         case .newer(let schema)?: throw Refusal.newerSchema(schema)
         case .unreadable?, nil: stored = nil

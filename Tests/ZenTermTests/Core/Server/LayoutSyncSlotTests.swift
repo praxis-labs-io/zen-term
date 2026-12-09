@@ -151,4 +151,34 @@ struct LayoutSyncSlotTests {
 
         #expect(server.document?.workspaces.map(\.key) == [a.key, c.key, b.key])
     }
+
+    @Test func aRereadThatASaveOvertookIsDropped() async throws {
+        let server = Server()
+        try server.store(LayoutDocument(workspaces: [a]))
+        var slot: LayoutSyncSlot?
+        var overtaken = false
+        let made = LayoutSyncSlot(
+            read: {
+                let snapshot = StoredDocument(json: server.json, version: server.version)
+                if !overtaken, let slot {
+                    overtaken = true
+                    try await slot.save(LayoutDocument(workspaces: [a, b]))
+                }
+                return snapshot
+            },
+            write: { json, version in
+                guard version == server.version else { throw DocumentConflict(name: LayoutDocument.name, machine: nil) }
+                server.json = json
+                server.version += 1
+                return server.version
+            })
+        slot = made
+        try await made.save(LayoutDocument(workspaces: [a]))
+        overtaken = false
+
+        try await made.refresh()
+
+        #expect(made.version == server.version)
+        #expect(made.stored?.workspaces.map(\.key) == [a.key, b.key])
+    }
 }
