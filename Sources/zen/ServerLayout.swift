@@ -102,7 +102,10 @@ struct ServerLayout {
         guard let key = UUID(uuidString: address) else {
             throw Self.failure(.badRequest, "\(address) is not a tab address like w1.t3.")
         }
-        guard let place = place(ofTab: key) else { throw Self.failure(.notFound, "There is no tab \(address).") }
+        guard let place = place(ofTab: key) else {
+            try refuseUnread()
+            throw Self.failure(.notFound, "There is no tab \(address).")
+        }
         return place
     }
 
@@ -120,7 +123,9 @@ struct ServerLayout {
             }
         }
         switch matches.count {
-        case 0: throw Self.failure(.notFound, "No workspace is open at \(address).")
+        case 0:
+            try refuseUnread()
+            throw Self.failure(.notFound, "No workspace is open at \(address).")
         case 1: return matches[0]
         default: throw Self.failure(.ambiguous, "\(address) names \(matches.count) open workspaces.")
         }
@@ -157,6 +162,14 @@ struct ServerLayout {
     func offlineMachine(holding address: String) -> ServerMachine? {
         let name = Self.machine(of: address)
         return machines.first { $0.name == name && ServerMachine.offlineStates.contains($0.state) }
+    }
+
+    // An address no readable document holds may be an offline machine's, whose document can't be read until it connects.
+    private func refuseUnread() throws(ZenFailure) {
+        let held = Set(documents.compactMap(\.machine))
+        let unread = machines.filter { ServerMachine.offlineStates.contains($0.state) && !held.contains($0.name) }
+        guard !unread.isEmpty else { return }
+        throw .app(OfflineRefusal.message(unread.map(\.name)))
     }
 
     static func failure(_ code: ControlErrorCode, _ message: String) -> ZenFailure {

@@ -4,4 +4,10 @@ public enum OfflineRefusal {
     public static func message(_ machine: String, breakingAt separator: String = " ") -> String {
         "\(machine) is not connected, so\(separator)its workspaces can't change."
     }
+
+    /// The same refusal for one or more `machines`: `air and pro are not connected, so their workspaces can't change.`
+    public static func message(_ machines: [String]) -> String {
+        if machines.count == 1 { return message(machines[0]) }
+        return "\(SpokenList.joined(machines)) are not connected, so their workspaces can't change."
+    }
 }

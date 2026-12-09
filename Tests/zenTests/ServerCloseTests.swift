@@ -14,7 +14,7 @@ final class ServerCloseTests: XCTestCase {
         .leaf(LayoutDocument.Terminal(cwd: "/src/app", terminal: address, pane: token))
     }
 
-    private func layout(_ terminals: [ServerTerminal], caller: String? = nil, offline: String? = nil) -> ServerLayout {
+    private func layout(_ terminals: [ServerTerminal], caller: String? = nil, offline: [String] = []) -> ServerLayout {
         let tabs = [
             LayoutDocument.Tab(
                 key: firstTab, name: nil,
@@ -29,7 +29,7 @@ final class ServerCloseTests: XCTestCase {
             tabs: tabs)
         return ServerLayout(
             terminals: terminals,
-            machines: offline.map { [ServerMachine(id: "m1", name: $0, state: "unreachable")] } ?? [],
+            machines: offline.map { ServerMachine(id: "id-\($0)", name: $0, state: "unreachable") },
             documents: [ServerLayout.Held(machine: nil, document: LayoutDocument(workspaces: [workspace]))],
             caller: caller)
     }
@@ -106,8 +106,31 @@ final class ServerCloseTests: XCTestCase {
     }
 
     func test_aPaneOnAnOfflineMachine_isRefusedInTheGatesWords() throws {
-        XCTAssertThrowsError(try layout([], offline: "air").pane(.name("air/t9"))) { error in
+        XCTAssertThrowsError(try layout([], offline: ["air"]).pane(.name("air/t9"))) { error in
             XCTAssertEqual(error as? ZenFailure, .app("air is not connected, so its workspaces can't change."))
+        }
+    }
+
+    func test_aTabOrWorkspaceNoDocumentHolds_whileAMachineIsOffline_isRefusedInTheGatesWords() throws {
+        let offline = layout([], offline: ["air"])
+
+        XCTAssertThrowsError(try offline.tab(UUID().uuidString)) { error in
+            XCTAssertEqual(error as? ZenFailure, .app("air is not connected, so its workspaces can't change."))
+        }
+        XCTAssertThrowsError(try offline.workspace("/src/api")) { error in
+            XCTAssertEqual(error as? ZenFailure, .app("air is not connected, so its workspaces can't change."))
+        }
+        XCTAssertThrowsError(try layout([], offline: ["air", "pro"]).workspace("api")) { error in
+            XCTAssertEqual(
+                error as? ZenFailure, .app("air and pro are not connected, so their workspaces can't change."))
+        }
+        XCTAssertEqual(try offline.workspace("/src/app").workspace.key, workspaceKey)
+    }
+
+    func test_aTabOrWorkspaceNoDocumentHolds_withNoMachineOffline_isNotFound() throws {
+        let key = UUID().uuidString
+        XCTAssertThrowsError(try layout([]).tab(key)) { error in
+            XCTAssertEqual(error as? ZenFailure, .app("There is no tab \(key). (not_found)"))
         }
     }
 

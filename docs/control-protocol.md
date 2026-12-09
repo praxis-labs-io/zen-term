@@ -791,7 +791,8 @@ never restarts that server.
   name it was given or the name it opened with, matched against the layout documents of this
   machine and each connected machine.
 - A close of a pane addressed on a machine that is not connected, `air/t7`, is refused with
-  "<machine> is not connected, so its workspaces can't change." A tab or workspace on such a
-  machine is `not_found`, because its layout document can't be read.
+  "<machine> is not connected, so its workspaces can't change." Its layout document can't be
+  read, so a tab or workspace no readable document holds gets the same refusal, naming every
+  machine that is not connected, and is `not_found` only when every machine is connected.
 - With no server running, `zen` starts this machine's, as the app would. A server it can't
   start exits 3.
