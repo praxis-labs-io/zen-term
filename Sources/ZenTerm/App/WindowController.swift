@@ -3909,7 +3909,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         c.onLayoutChanged = { [weak self] in self?.onLayoutChanged?() }
         c.onRequestToast = { [weak self] content in self?.toasts.show(content) }
         c.onPaneStartFailed = { [weak self] retry, close in
-            self?.presentSurfaceFailureToast(retry: retry, close: close)
+            guard let self else { return }
+            SurfaceFailureToast.show(in: toasts, retry: retry, close: close)
         }
         c.onFocusChanged = { [weak self, weak c] in
             guard let self, c === self.activeController else { return }
@@ -5007,10 +5008,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return toast
     }
 
-    private func presentSurfaceFailureToast(retry: @escaping () -> Void, close: @escaping () -> Void) {
-        Self.showSurfaceFailureToast(in: toasts, retry: retry, close: close)
-    }
-
     func checkForRemovedWorktreesForTesting() { checkForRemovedWorktrees() }
 
     func pollTitlesForTesting() { refreshTitlesFromCWD() }
@@ -5033,7 +5030,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     var anyTerminalSurface: TerminalSurface? { activeController?.allSurfaces.first }
 
     func presentSurfaceFailureToastForTesting(retry: @escaping () -> Void, close: @escaping () -> Void) {
-        presentSurfaceFailureToast(retry: retry, close: close)
+        SurfaceFailureToast.show(in: toasts, retry: retry, close: close)
     }
 
     func notifyAgentForTesting(tabIndex: Int, message: String) {

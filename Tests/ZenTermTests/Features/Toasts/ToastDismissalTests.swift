@@ -44,7 +44,7 @@ final class ToastDismissalTests {
     func bothDismissalsLeaveTheSurfaceFailureCard_whoseExitsAreRetryAndClose(reduceMotion: Bool) throws {
         try withReduceMotion(reduceMotion) {
             var answered: [String] = []
-            let failure = WindowController.showSurfaceFailureToast(
+            let failure = SurfaceFailureToast.show(
                 in: presenter, retry: { answered.append("retry") }, close: { answered.append("close") })
             let info = try #require(show("Info"))
 

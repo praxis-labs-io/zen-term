@@ -220,36 +220,6 @@ extension WindowController {
         title: "Update zen for Pi?", message: piUpdateOfferMessage, confirm: "Update",
         decline: "Skip This Version")
 
-    static let surfaceFailureToast = ToastContent(
-        variant: .warning, title: "Terminal Didn't Start", message: "The terminal surface failed to launch.")
-
-    // Its only exits are Retry and Close Pane, so it sets no onClose and the dismiss chords pass it by.
-    @discardableResult
-    static func showSurfaceFailureToast(
-        in toasts: ToastPresenter, retry: @escaping () -> Void, close: @escaping () -> Void
-    ) -> ToastView {
-        weak var toast: ToastView?
-        let actions = surfaceFailureActions(
-            close: { [weak toasts] in
-                toast.map { toasts?.dismiss($0) }
-                close()
-            },
-            retry: { [weak toasts] in
-                toast.map { toasts?.dismiss($0) }
-                retry()
-            })
-        let shown = toasts.showSticky(surfaceFailureToast, actions: actions)
-        toast = shown
-        return shown
-    }
-
-    static func surfaceFailureActions(close: @escaping () -> Void, retry: @escaping () -> Void) -> [ToastAction] {
-        [
-            ToastAction(title: "Close Pane", kind: .destructive, run: close),
-            ToastAction(title: "Retry", kind: .primary, run: retry),
-        ]
-    }
-
     static func waitingCardToast(title: String, titleTail: String?, message: String) -> ToastContent {
         ToastContent(variant: .info, title: title, titleTail: titleTail, message: message, icon: "bell.fill")
     }

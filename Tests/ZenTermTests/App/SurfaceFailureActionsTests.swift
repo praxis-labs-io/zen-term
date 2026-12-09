@@ -8,7 +8,7 @@ import ZenTermTestSupport
 struct SurfaceFailureActionsTests {
     @Test func aSurfaceThatFailedToStartOffersCloseAndRetry_eachRunningItsOwnAction() {
         var ran: [String] = []
-        let actions = WindowController.surfaceFailureActions(
+        let actions = SurfaceFailureToast.actions(
             close: { ran.append("close") }, retry: { ran.append("retry") })
 
         #expect(actions.map(\.title) == ["Close Pane", "Retry"])
