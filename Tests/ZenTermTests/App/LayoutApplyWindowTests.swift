@@ -87,4 +87,22 @@ final class LayoutApplyWindowTests: WindowTestCase {
         XCTAssertTrue(try surface(of: c, tab: shown) === kept)
         XCTAssertFalse(kept.terminated)
     }
+
+    func test_aPaneSplitElsewhereKeepsKeyFocusOnThePaneThatStayed() throws {
+        let c = makeWindow()
+        let tab = c.tabOrderForTesting[0]
+        let kept = try surface(of: c, tab: tab)
+        addresses = [ObjectIdentifier(kept): "t1"]
+        XCTAssertTrue(c.window.firstResponder === kept.view)
+        var workspace = try XCTUnwrap(c.layout(address: address).first)
+        let stayed = try XCTUnwrap(workspace.tabs.first?.panes.terminals.first)
+        workspace.tabs[0].panes = .split(
+            axis: .vertical, ratio: 0.5, a: .leaf(stayed),
+            b: .leaf(LayoutDocument.Terminal(cwd: "/tmp", terminal: "t2")))
+
+        c.apply([workspace], on: nil, address: address, detach: { XCTAssertTrue($0.isEmpty, "nothing left") })
+
+        XCTAssertEqual(c.controllerForTesting(tab: tab)?.allSurfaces.count, 2)
+        XCTAssertTrue(c.window.firstResponder === kept.view, "the rebuild dropped the pane's keyboard focus")
+    }
 }

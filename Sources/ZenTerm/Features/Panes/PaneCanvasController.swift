@@ -484,6 +484,7 @@ final class PaneCanvasController: NSObject {
         _ layout: LayoutDocument.Pane, address: (TerminalSurface) -> String?, detach: ([TerminalSurface]) -> Void
     ) {
         guard Self.shape(of: layout) != Self.shape(of: self.layout(address: address)) else { return }
+        let keepsKeyFocus = holdsKeyFocusInCanvas
         var kept: [String: PaneID] = [:]
         for id in tree.leafIDs.reversed() {
             if let shown = registry.surface(for: id).flatMap(address) { kept[shown] = id }
@@ -499,7 +500,7 @@ final class PaneCanvasController: NSObject {
             root: root, focusedLeaf: stays.contains(closed.focusedLeaf) ? closed.focusedLeaf : root.leafIDs[0])
         clearZoomIfLeafGone()
         reconcileAndRender()
-        if holdsKeyFocusInCanvas { focusActivePane() }
+        if keepsKeyFocus { focusActivePane() }
     }
 
     private static func shape(of layout: LayoutDocument.Pane) -> LayoutDocument.Pane {
