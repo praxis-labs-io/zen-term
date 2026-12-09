@@ -43,4 +43,51 @@ struct MachineRenamesTests {
         server.machinesChanged([ServerMachine(id: "1", name: "laptop", state: "unreachable")], at: 0)
         #expect(reports == 1)
     }
+
+    @Test func aRemoteTerminalsKey_isItsMachinesID_andAnyOtherAddressIsItsOwnKey() {
+        let server = TerminalServer(executable: URL(fileURLWithPath: "/usr/bin/false"), session: nil)
+        server.machinesChanged([ServerMachine(id: "1", name: "air", state: "connected")], at: 0)
+
+        #expect(server.terminalKey("air/t7") == "1/t7")
+        #expect(server.terminalKey("t7") == "t7")
+        #expect(server.terminalKey("pro/t7") == "pro/t7")
+    }
+
+    @Test func aRenameWhileAKillWaits_killsByTheMachinesID_andClearsTheNewAddressWhenItEnds() async {
+        let server = TerminalServer(executable: URL(fileURLWithPath: "/usr/bin/false"), session: nil)
+        server.machinesChanged([ServerMachine(id: "1", name: "air", state: "connected")], at: 0)
+        var killed: [String] = []
+        var release: CheckedContinuation<Void, Never>?
+        server.killForTesting = { key in
+            killed.append(key)
+            await withCheckedContinuation { release = $0 }
+            return true
+        }
+
+        server.end("air/t7")
+        await waitUntil("the kill to start") { release != nil }
+        server.machinesChanged([ServerMachine(id: "1", name: "laptop", state: "connected")], at: 0)
+        #expect(server.isWithheld("laptop/t7"))
+        release?.resume()
+
+        await waitUntil("the kill to clear its entry") { !server.isWithheld("laptop/t7") }
+        #expect(killed == ["1/t7"])
+    }
+
+    @Test func aRenameBetweenTheRelaunchReads_listsTheTerminalsAgain_underTheNameTheServerAnswersToNow() async throws {
+        var name = "air"
+        var reads: [String] = []
+        let (listed, machines) = try await TerminalServer.listedTogether(
+            terminals: {
+                reads.append("\(name)/t7")
+                if reads.count == 1 { name = "laptop" }
+                return reads.last!
+            },
+            machines: { [ServerMachine(id: "1", name: name, state: "connected")] })
+
+        #expect(listed == "laptop/t7")
+        #expect(machines?.map(\.name) == ["laptop"])
+        #expect(reads == ["air/t7", "laptop/t7"])
+    }
+
 }
