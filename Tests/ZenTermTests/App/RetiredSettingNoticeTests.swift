@@ -48,6 +48,32 @@ final class RetiredSettingNoticeTests {
         #expect(shown == [RetiredSettingNotice.Setting.sessionPersistence.toast])
     }
 
+    @Test func aNoticeReadWithNoWindowOpen_showsInTheNextWindow_once() {
+        for setting in [RetiredSettingNotice.Setting.sessionPersistence, .remoteHosts] {
+            shown = []
+            let notice = makeNotice(setting)
+            notice.launchWindowsOpened()
+            windowTakesIt = false
+            notice.configRead("session-persistence = false\nssh-host = devbox\n")
+            #expect(shown.isEmpty)
+
+            windowTakesIt = true
+            notice.windowOpened()
+            notice.windowOpened()
+
+            #expect(shown == [setting.toast], "\(setting.shownKey)")
+        }
+    }
+
+    @Test func aWindowOpeningBeforeTheLaunchWindowsAreUp_showsNothing() {
+        let notice = makeNotice()
+        notice.configRead("session-persistence = false\n")
+
+        notice.windowOpened()
+
+        #expect(shown.isEmpty)
+    }
+
     @Test func theNoticeShowsOnceAcrossLaunches() {
         let first = makeNotice()
         first.configRead("session-persistence = false\n")

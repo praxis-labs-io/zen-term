@@ -706,6 +706,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.mountAndStart()
         wc.window.makeKeyAndOrderFront(nil)
         if endsWindowless { configApplier.resurfaceConfigNotices() }
+        for notice in retiredNotices { notice.windowOpened() }
         if asksToEndProgramsOnOpen {
             asksToEndProgramsOnOpen = false
             DispatchQueue.main.async { self.quitAndEndPrograms(nil) }

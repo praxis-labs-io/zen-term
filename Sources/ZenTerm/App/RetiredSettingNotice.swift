@@ -43,6 +43,11 @@ final class RetiredSettingNotice {
         if !shownThisLaunch { surface() }
     }
 
+    // A config read while no window was open found nowhere to show its toast.
+    func windowOpened() {
+        if launchWindowsOpen, !shownThisLaunch { surface() }
+    }
+
     func windowHoldingItClosed() {
         surface()
     }

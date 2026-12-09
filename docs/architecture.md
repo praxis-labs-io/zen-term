@@ -1023,7 +1023,7 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   leaving out targets already added.
 - **A retired setting gets one toast, at the first launch whose config still holds it.**
   `RetiredSettingNotice` reads the config off-main and shows its toast in the key window once the
-  launch windows are open, then records it in `UserDefaults`. It covers `session-persistence = false`
+  launch windows are open, or in the next window to open when none is, then records it in `UserDefaults`. It covers `session-persistence = false`
   and any `ssh-host` line. The `ssh-host` toast is sticky and, while a server runs, offers Add
   Machine (`WindowController.offerAddMachine`), which opens the Add Machine card. It installs
   nothing on its own. The config keeps those lines: an unknown key loads with no diagnostic, and
