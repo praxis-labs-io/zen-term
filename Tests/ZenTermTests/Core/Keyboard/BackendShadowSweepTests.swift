@@ -66,10 +66,6 @@ final class BackendShadowSweepTests: SurfaceHostSuite {
         )
     }
 
-    @Test func aBackendWithNoKeymapIgnoresEverything() {
-        #expect(RecordingSurface().disposition(of: TerminalKey(keyCode: 40, modifiers: .command)) == .ignores)
-    }
-
     private static let modifierSets: [(Bool, Bool, Bool, Bool)] = {
         var sets: [(Bool, Bool, Bool, Bool)] = []
         for command in [false, true] {

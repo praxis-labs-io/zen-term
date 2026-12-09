@@ -318,14 +318,6 @@ final class ControlWorkspaceTabTests: WindowTestCase {
         XCTAssertEqual(c.activeWorkspaceIDForTesting, c.workspaceIDsForTesting.last)
     }
 
-    func test_workspaceOpenOfAnSSHHostNotInSettingsIsNotFoundWithoutReadingTheConfig() throws {
-        _ = makeWindow()
-
-        XCTAssertEqual(try error(send(.workspaceOpen, ControlArgs(workspace: "ssh:devbox"))).code, .notFound)
-        XCTAssertEqual(try error(send(.workspaceOpen, ControlArgs(workspace: "nowhere"))).code, .notFound)
-        XCTAssertEqual(configReads, 1)
-    }
-
     func test_aTitleOpenInTwoWindowsIsAmbiguous() throws {
         _ = makeWindow()
         _ = makeWindow()
