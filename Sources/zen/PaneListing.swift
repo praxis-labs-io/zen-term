@@ -1,7 +1,7 @@
 import ControlProtocol
 import ServerKit
 
-// A server terminal as `list`, `pane get` and `wait` print a pane, in the shape the app prints its own.
+// A server terminal as a pane, in the shape the app lists its own.
 enum PaneListing {
     struct Placement: Equatable {
         var drawer: ListResult.Drawer?

@@ -17,8 +17,7 @@ struct ServerClose {
         {
             throw ServerLayout.failure(.badRequest, "Pane \(argument) is a drawer, which pane.close leaves open.")
         }
-        let caller = layout.callerTerminal.flatMap(PaneListing.token(of:))
-        let byParent = caller.map { pane.labels[ServerLabel.parent] == String($0) } == true
+        let byParent = layout.callerTerminal.map { ServerLayout.isChild(pane, of: $0) } == true
         return ServerClose(
             name: "pane \(argument)", ending: helpers(of: [pane], in: layout) + [pane],
             spared: byParent ? pane.address : nil)
@@ -55,7 +54,31 @@ struct ServerClose {
 
     func run(on connection: ServerConnection, in layout: ServerLayout, force: Bool) async throws {
         try check(in: layout, force: force)
-        for terminal in ending { _ = try await connection.kill(terminal.address) }
+        for terminal in ending {
+            do {
+                _ = try await connection.kill(terminal.address)
+            } catch ServerError.refused(kind: "not_found", _, _) {
+                continue
+            }
+        }
+        for (machine, addresses) in closedAddresses(in: layout) {
+            try await LayoutStore.on(machine, connection).change(gone: "") { $0.removingTerminals(addresses) }
+        }
+    }
+
+    // A closed pane leaves its machine's document too, or an app that attaches after the server forgets the ended
+    // terminal would start it again. Each document holds its own machine's addresses bare.
+    func closedAddresses(in layout: ServerLayout) -> [String?: Set<String>] {
+        let ended = Set(ending.map(\.address))
+        var closed: [String?: Set<String>] = [:]
+        for held in layout.documents {
+            let recorded = held.document.workspaces.flatMap { $0.tabs.flatMap(\.terminals) }.compactMap(\.terminal)
+            let addresses = recorded.filter(ended.contains).map { address in
+                held.machine.flatMap { LayoutDocument.bare(address, on: $0) } ?? address
+            }
+            if !addresses.isEmpty { closed[held.machine] = Set(addresses) }
+        }
+        return closed
     }
 
     private static func members(of tabs: [LayoutDocument.Tab], workspace: UUID?, in layout: ServerLayout)
@@ -73,15 +96,15 @@ struct ServerClose {
     private static func helpers(of closing: [ServerTerminal], in layout: ServerLayout) -> [ServerTerminal] {
         var ending = Set(closing.map(\.address))
         var found: [ServerTerminal] = []
-        var parents = Set(closing.compactMap(PaneListing.token(of:)).map(String.init))
+        var parents = closing
         while !parents.isEmpty {
             let children = layout.terminals.filter { terminal in
                 !ending.contains(terminal.address) && terminal.labels[ServerLabel.outlivesParent] != "true"
-                    && terminal.labels[ServerLabel.parent].map(parents.contains) == true
+                    && parents.contains { ServerLayout.isChild(terminal, of: $0) }
             }
             ending.formUnion(children.map(\.address))
             found = children + found
-            parents = Set(children.compactMap(PaneListing.token(of:)).map(String.init))
+            parents = children
         }
         return found
     }

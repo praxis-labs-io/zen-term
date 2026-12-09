@@ -5,7 +5,7 @@ import XCTest
 
 @testable import zen
 
-final class ServerRenameTests: XCTestCase {
+final class LayoutStoreTests: XCTestCase {
     private actor Stored {
         var document: LayoutDocument
         var version: UInt64 = 1
@@ -48,8 +48,8 @@ final class ServerRenameTests: XCTestCase {
         ])
     }
 
-    private func store(_ stored: Stored) -> ServerRename.Store {
-        ServerRename.Store(read: { try await stored.read() }, write: { try await stored.write($0, $1) })
+    private func store(_ stored: Stored) -> LayoutStore {
+        LayoutStore(read: { try await stored.read() }, write: { try await stored.write($0, $1) })
     }
 
     func test_aLostRace_rereadsAndWritesOnlyTheName_keepingTheOtherWritersChange() async throws {
@@ -61,7 +61,7 @@ final class ServerRenameTests: XCTestCase {
             return LayoutDocument(workspaces: [workspace])
         }
 
-        try await ServerRename.write(to: store(stored), gone: "gone") { $0.renamingTab(renamed.key, to: "mine") }
+        try await store(stored).change(gone: "gone") { $0.renamingTab(renamed.key, to: "mine") }
 
         let tabs = await stored.document.workspaces[0].tabs
         XCTAssertEqual(tabs.map(\.name), ["mine", "theirs"])
@@ -74,7 +74,7 @@ final class ServerRenameTests: XCTestCase {
         let stored = Stored(document([renamed]), conflicts: .max) { $0 }
 
         do {
-            try await ServerRename.write(to: store(stored), gone: "gone") { $0.renamingTab(renamed.key, to: "mine") }
+            try await store(stored).change(gone: "gone") { $0.renamingTab(renamed.key, to: "mine") }
             XCTFail("a write that never lands must fail")
         } catch ServerError.refused(kind: "conflict", _, _) {}
         let writes = await stored.writes
@@ -85,7 +85,7 @@ final class ServerRenameTests: XCTestCase {
         let stored = Stored(document([tab(nil)]), conflicts: 0) { $0 }
 
         do {
-            try await ServerRename.write(to: store(stored), gone: "That tab is gone.") {
+            try await store(stored).change(gone: "That tab is gone.") {
                 $0.renamingTab(UUID(), to: "x")
             }
             XCTFail("a rename of a missing tab must fail")

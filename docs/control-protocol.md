@@ -777,17 +777,21 @@ never restarts that server.
 
 - A close ends the terminals with `terminal.kill`: the pane's, or every terminal its tab or
   workspace holds in the machine's layout document or labels `zen.tab` or `zen.workspace`
-  with, and the helpers that close with them. The app closes those panes when it next
-  attaches. It is `refused` in the words above when any of them runs something other than its
+  with, and the helpers that close with them, and removes their panes from the layout
+  document as a rename writes it. A tab left with no pane goes, and a workspace left with no
+  tab. It is `refused` in the words above when any of them runs something other than its
   shell, except a helper its own parent closes. A drawer is not closed. There is no window, so
   nothing refuses as a window's last tab or workspace. A tool float is named by its title.
 - A rename writes the name into the layout document of the machine that holds the workspace,
   at the version it read. When another writer moved the document first, `zen` reads it again
   and writes only the name, at most 6 times. A document a newer ZenTerm wrote is `refused`.
-- A pane is its token, by the `zen.pane` label, a name, which reaches the caller's own pane
-  of that name first, or a terminal address. A tab is the caller's, or a tab key from the
-  layout document; a `w1.t3` address needs the app and exits 3. A workspace is a folder or a
-  title, matched against the layout documents of this machine and each connected machine.
-- A close or rename of a pane on a machine that is not connected is refused with
-  "<machine> is not connected, so its workspaces can't change."
-- With no server reachable either, `zen` exits 3.
+- A pane is its token, by the `zen.pane` label of a terminal on this machine, a name, which
+  reaches the caller's own pane of that name first, or a terminal address. A tab is the caller's, or a tab key from the
+  layout document; a `w1.t3` address needs the app and exits 3. A workspace is a folder, the
+  name it was given or the name it opened with, matched against the layout documents of this
+  machine and each connected machine.
+- A close of a pane addressed on a machine that is not connected, `air/t7`, is refused with
+  "<machine> is not connected, so its workspaces can't change." A tab or workspace on such a
+  machine is `not_found`, because its layout document can't be read.
+- With no server running, `zen` starts this machine's, as the app would. A server it can't
+  start exits 3.

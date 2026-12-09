@@ -28,7 +28,7 @@ struct ServerLayout {
         var documents: [Held] = []
         let connected: [String?] = machines.filter { $0.state == "connected" }.map(\.name)
         for machine in [nil] + connected {
-            guard let json = try await connection.document(named: LayoutDocument.name, on: machine).json,
+            guard let json = try? await connection.document(named: LayoutDocument.name, on: machine).json,
                 let document = try? LayoutDocument.decode(json)
             else { continue }
             documents.append(Held(machine: machine, document: machine.map { document.qualified(by: $0) } ?? document))
@@ -41,15 +41,15 @@ struct ServerLayout {
     func pane(_ address: ControlAddress.Pane?) throws(ZenFailure) -> ServerTerminal {
         switch address {
         case .token(let token):
-            guard let found = terminals.first(where: { PaneListing.token(of: $0) == token }) else {
+            let found = terminals.first { Self.machine(of: $0.address) == nil && PaneListing.token(of: $0) == token }
+            guard let found else {
                 throw Self.failure(.notFound, "There is no pane \(token).")
             }
             return found
         case .name(let name):
+            if let machine = offlineMachine(holding: name) { throw .app(OfflineRefusal.message(machine.name)) }
             let named = terminals.filter { $0.labels[ServerLabel.name] == name }
-            if let parent = callerTerminal.flatMap(PaneListing.token(of:)),
-                let own = named.first(where: { $0.labels[ServerLabel.parent] == String(parent) })
-            {
+            if let callerTerminal, let own = named.first(where: { Self.isChild($0, of: callerTerminal) }) {
                 return own
             }
             guard named.count < 2 else { throw Self.failure(.ambiguous, "\(named.count) panes are named \(name).") }
@@ -107,7 +107,13 @@ struct ServerLayout {
     }
 
     func workspace(_ address: String?) throws(ZenFailure) -> Place {
-        guard let address else { return try tab(nil) }
+        guard let address else {
+            do {
+                return try tab(nil)
+            } catch {
+                throw Self.failure(.notFound, "No workspace is open.")
+            }
+        }
         let matches = documents.flatMap { held in
             held.document.workspaces.filter { Self.names($0, address) }.compactMap { workspace in
                 workspace.tabs.first.map { Place(machine: held.machine, workspace: workspace, tab: $0) }
@@ -121,7 +127,22 @@ struct ServerLayout {
     }
 
     static func title(of workspace: LayoutDocument.Workspace) -> String {
-        workspace.pinnedName ?? workspace.name ?? URL(fileURLWithPath: workspace.folder).lastPathComponent
+        given(workspace) ?? URL(fileURLWithPath: workspace.folder).lastPathComponent
+    }
+
+    // The app titles an unnamed workspace by its active tab's folder, which only the app knows.
+    private static func given(_ workspace: LayoutDocument.Workspace) -> String? {
+        workspace.pinnedName ?? workspace.name
+    }
+
+    static func machine(of address: String) -> String? {
+        address.firstIndex(of: "/").map { String(address[..<$0]) }
+    }
+
+    // A token is its own Mac's, so a parent's token names it only on the child's machine.
+    static func isChild(_ terminal: ServerTerminal, of parent: ServerTerminal) -> Bool {
+        machine(of: terminal.address) == machine(of: parent.address)
+            && PaneListing.token(of: parent).map { terminal.labels[ServerLabel.parent] == String($0) } == true
     }
 
     private static func names(_ workspace: LayoutDocument.Workspace, _ address: String) -> Bool {
@@ -129,15 +150,13 @@ struct ServerLayout {
         case .folder(let path):
             return URL(fileURLWithPath: workspace.folder).standardizedFileURL.path
                 == URL(fileURLWithPath: path).standardizedFileURL.path
-        case .title(let title): return title == Self.title(of: workspace)
+        case .title(let title): return title == given(workspace)
         }
     }
 
     func offlineMachine(holding address: String) -> ServerMachine? {
-        machines.first { machine in
-            LayoutDocument.bare(address, on: machine.name) != nil
-                && ServerMachine.offlineStates.contains(machine.state)
-        }
+        let name = Self.machine(of: address)
+        return machines.first { $0.name == name && ServerMachine.offlineStates.contains($0.state) }
     }
 
     static func failure(_ code: ControlErrorCode, _ message: String) -> ZenFailure {

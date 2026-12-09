@@ -105,14 +105,40 @@ final class ServerCloseTests: XCTestCase {
         XCTAssertTrue(close.refusal?.message.hasPrefix("Closing workspace app would stop") == true)
     }
 
-    func test_aCloseOnAnOfflineMachine_isRefusedInTheGatesWords_evenWithForce() throws {
-        let layout = layout([try pane("air/t9", 40)], offline: "air")
-
-        let close = try ServerClose.pane(try layout.pane(40), in: layout)
-
-        XCTAssertThrowsError(try close.check(in: layout, force: true)) { error in
+    func test_aPaneOnAnOfflineMachine_isRefusedInTheGatesWords() throws {
+        XCTAssertThrowsError(try layout([], offline: "air").pane(.name("air/t9"))) { error in
             XCTAssertEqual(error as? ZenFailure, .app("air is not connected, so its workspaces can't change."))
         }
+    }
+
+    func test_aTokenIsThisMacs_soAnotherMachinesPaneAndHelpersOfTheSameTokenStay() throws {
+        let terminals = [
+            try pane("air/t9", 31), try pane("t1", 31),
+            try pane("air/t12", 36, busy: true, labels: ["zen.parent": "31"]),
+        ]
+        let layout = layout(terminals)
+
+        let close = try ServerClose.pane(try layout.pane(31), in: layout)
+
+        XCTAssertEqual(close.ending.map(\.address), ["t1"])
+    }
+
+    func test_aClosedTabLeavesTheDocument_soAnAppAttachingLaterDoesNotStartItAgain() throws {
+        let layout = layout(try family())
+        let close = ServerClose.tab(try layout.tab(firstTab.uuidString), in: layout)
+
+        let closed = close.closedAddresses(in: layout)
+        let left = layout.documents[0].document.removingTerminals(closed[nil] ?? [])
+
+        XCTAssertEqual(closed[nil], ["t1", "t2", "t3", "t4"])
+        XCTAssertTrue(left.workspaces.isEmpty, "the helper in the second tab closed with its parent, emptying it")
+    }
+
+    func test_aClosedPaneCollapsesItsSplit_andKeepsItsTab() {
+        let tree = LayoutDocument.Pane.split(axis: .horizontal, ratio: 0.5, a: leaf("t1", 31), b: leaf("t2", 32))
+
+        XCTAssertEqual(tree.removing(["t2"]), leaf("t1", 31))
+        XCTAssertNil(tree.removing(["t1", "t2"]))
     }
 
     func test_aNameReachesTheCallersOwnHelperFirst_elseItIsAmbiguous() throws {
