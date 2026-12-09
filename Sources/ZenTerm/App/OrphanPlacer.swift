@@ -93,10 +93,10 @@ final class OrphanPlacer {
         }
     }
 
-    // A tab another machine's terminal opens is keyed by its `zen.tab`, so every Mac opens the same one.
+    // A split or another machine's new tab is the one `zen.tab` names, so every Mac uses the same tab key.
     static func placements(of orphan: LayoutRestore.Orphan, intoItsTabOnly: Bool) -> [OrphanPlacement] {
-        let inItsTab: [OrphanPlacement] =
-            if case .beside? = orphan.placement { [.besidePane, .itsTab] } else { [.itsTab] }
+        let splits = if case .beside? = orphan.placement, orphan.tab != nil { true } else { false }
+        let inItsTab: [OrphanPlacement] = splits ? [.besidePane, .itsTab] : [.itsTab]
         guard !intoItsTabOnly, orphan.machineID == nil || orphan.tab != nil else { return inItsTab }
         return inItsTab + [.itsWorkspace]
     }

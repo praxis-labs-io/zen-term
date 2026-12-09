@@ -13,9 +13,9 @@ import ZenTermTestSupport
 struct OrphanPlacementTests {
     private let server = TerminalServer(executable: URL(fileURLWithPath: "/nonexistent/zenterm-server"), session: nil)
 
-    private func place(_ live: [LiveTerminal], in window: RecordingOrphanAdopter) {
+    private func place(_ live: [LiveTerminal], in window: RecordingOrphanAdopter, isOnlyInstance: Bool = true) {
         let placer = OrphanPlacer(
-            server: { [server] in server }, adopters: { [window] }, isOnlyInstance: { true },
+            server: { [server] in server }, adopters: { [window] }, isOnlyInstance: { isOnlyInstance },
             mayPlaceAppeared: { true })
         placer.place(LayoutRestore(document: LayoutDocument(workspaces: []), live: live, views: [], configs: []))
     }
@@ -51,6 +51,22 @@ struct OrphanPlacementTests {
         #expect(window.placed.map(\.address) == ["t9", "t10"])
         #expect(window.placed.map(\.placement) == [.besidePane, .itsTab])
         #expect(window.placed.first?.beside == "t3")
+    }
+
+    @Test func aSplitIsOfferedOnlyUnderTheTabKeyItsZenTabGives_evenBesideAnotherInstance() {
+        let tab = UUID()
+        let window = RecordingOrphanAdopter()
+        window.tabs = [tab]
+        window.splittableAddresses = ["t3"]
+
+        place(
+            [
+                LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "right:t3")),
+                LiveTerminal(address: "t10", cwd: "/", labels: labels(place: "right:t3", tab: tab)),
+            ], in: window, isOnlyInstance: false)
+
+        #expect(window.placed.map(\.address) == ["t10"], "a split went past the tab-only safeguard")
+        #expect(window.placed.map(\.placement) == [.besidePane])
     }
 
     @Test func aTabPlacement_opensANewTabInItsWorkspace_andJoinsTheTabItsKeyNamesWhenThatOneIsOpen() {
