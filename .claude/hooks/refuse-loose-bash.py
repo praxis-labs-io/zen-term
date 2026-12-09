@@ -73,13 +73,13 @@ def git_subcommand(tokens, cwd):
     return (tokens[index] if index < len(tokens) else None), tokens[index + 1 :], cwd
 
 
-def push_destination(arguments):
+def push_destinations(arguments):
     positional = [token for token in arguments if not token.startswith("-")]
-    if len(positional) < 2:
-        return None
-    destination = positional[-1].lstrip("+").split(":")[-1]
-    destination = destination.removeprefix("refs/heads/")
-    return None if destination in ("", "HEAD") else destination
+    destinations = []
+    for refspec in positional[1:]:
+        destination = refspec.lstrip("+").split(":")[-1].removeprefix("refs/heads/")
+        destinations.append(None if destination in ("", "HEAD") else destination)
+    return destinations or [None]
 
 
 def quote_state_after(text, state):
@@ -221,7 +221,7 @@ def collect_segments(command, depth=0):
         tokens = strip_prefixes(raw)
         if not tokens:
             continue
-        collected.append((tokens, raw))
+        collected.append((tokens, raw, depth))
         if depth >= 3:
             continue
         name = tokens[0].rsplit("/", 1)[-1]
@@ -236,10 +236,10 @@ def collect_segments(command, depth=0):
 
 def refusal(command, cwd=None):
     segments = collect_segments(command)
-    names = [tokens[0].rsplit("/", 1)[-1] for tokens, _ in segments]
+    names = [tokens[0].rsplit("/", 1)[-1] for tokens, _, _ in segments]
     kills = any(name in KILL_COMMANDS for name in names)
-    for name, (tokens, raw) in zip(names, segments):
-        if name == "cd" and len(tokens) > 1:
+    for name, (tokens, raw, depth) in zip(names, segments):
+        if name == "cd" and len(tokens) > 1 and depth == 0:
             cwd = os.path.join(cwd or ".", os.path.expanduser(tokens[1]))
         if kills and name in PATTERN_COMMANDS and unanchored_zenterm(tokens[1:]):
             return KILL_REFUSAL
@@ -250,7 +250,7 @@ def refusal(command, cwd=None):
                 return RERUN_REFUSAL
         if name == "git":
             subcommand, arguments, git_cwd = git_subcommand(tokens[1:], cwd)
-            if subcommand == "push" and auto_merge_on(git_cwd, push_destination(arguments)):
+            if subcommand == "push" and any(auto_merge_on(git_cwd, branch) for branch in push_destinations(arguments)):
                 return PUSH_REFUSAL
     return None
 

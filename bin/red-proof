@@ -35,7 +35,7 @@ fi
 echo "▸ swift test --filter $filter"
 log=$(mktemp -t zen-red-proof)
 SWIFT_TESTING_XCTEST_INTEROP_MODE=complete swift test --skip-build --no-parallel --filter "$filter" 2>&1 | tee "$log" || true
-if grep -qE "^Test Case '-\[.*\]' failed \(|^[^ ]+ +Test .* failed after " "$log"; then
+if grep -E "^Test Case '-\[.*\]' failed \(|^[^ ]+ +Test .* failed after " "$log" | grep -qvE "^[^ ]+ +Test run with "; then
     echo "✓ $filter fails without the fix"
     exit 0
 fi
