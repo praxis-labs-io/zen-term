@@ -764,6 +764,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             scrollMode.reportSelectionChange(from: surface)
         case .search(let event):
             search.handle(event, from: surface, panel: modeTarget?.host)
+        case .recordLoaded:
+            renderAgents()
         }
     }
 
@@ -3448,15 +3450,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             self.flatMap { Self.sidebarHint(for: direction, sidebarDocked: $0.sidebar.isDocked) }
         }
         c.onSurfaceEvent = { [weak self] surface, event in self?.report(surface, event) }
-        c.onProgress = { [weak self] surface, progress in
-            self?.progressChanged(surface: surface, progress: progress)
-        }
+        c.onProgress = { [weak self] surface, progress in self?.progressChanged(surface: surface, progress: progress) }
         c.onProgramStatus = { [weak self] surface, status in
             self?.programStatusChanged(surface: surface, status: status)
         }
-        c.onTitle = { [weak self] surface, title in
-            self?.titleChanged(surface: surface, title: title)
-        }
+        c.onTitle = { [weak self] surface, title in self?.titleChanged(surface: surface, title: title) }
         c.onSurfaceShown = { [weak self] surface in self?.surfaceShown(surface) }
         c.onSurfacesRegistered = { [weak self] ids in
             for pane in ids { self?.attention.register(pane, tab: id) }
@@ -4285,7 +4283,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return floats.surface(id)
     }
 
-    private func renderAgents() {
+    func renderAgents() {
         for (id, agent) in agents.agents
         where agent.hasExited && !exitsAwaitingResult.contains(id) && attention.agentWait(of: id) == nil
             && !attention.isWorking(id)

@@ -35,6 +35,7 @@ final class PaneFloats: NSObject {
     var onProgress: ((SurfaceID, TerminalProgress?) -> Void)?
     var onProgramStatus: ((SurfaceID, TerminalProgramStatus?) -> Void)?
     var onTitle: ((SurfaceID, String) -> Void)?
+    var onRecordLoaded: ((TerminalSurface) -> Void)?
     var onFolderChanged: (() -> Void)?
     var onSurfaceStartFailed: ((@escaping () -> Void, @escaping () -> Void) -> Void)?
 
@@ -141,6 +142,7 @@ final class PaneFloats: NSObject {
 extension PaneFloats: TerminalSurfaceDelegate {
     func surface(_ s: TerminalSurface, reattachedWithLabels labels: [String: String]) -> [String: String] {
         guard let index = entries.firstIndex(where: { $0.surface === s }) else { return [:] }
+        defer { onRecordLoaded?(s) }
         return entries[index].record.load(labels)
     }
 

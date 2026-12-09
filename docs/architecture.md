@@ -336,8 +336,10 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   per leaf in `PaneCanvasController`, beside its surface and not in `AgentRoster`, so it
   outlives the agent leaving the roster. Its `PaneProgram` hands the record to the pane before the
   program starts, so the terminal starts with its labels. `TerminalServer` names the parent pane's
-  terminal as the run's `caller`, with `outlive_parent`, so the server's parent tree holds the child,
-  and with `no_notify`, since the app sends the parent its notes. The app reads a pane's name and
+  terminal as the run's parent, with `outlive_parent`, so the server's parent tree holds the child,
+  and with `no_notify`, since the app sends the parent its notes. It names one only while that pane is
+  connected and on the run's machine: as `caller` here, or as `parent` on another machine, since the
+  server reads a relayed caller as one of its own terminals. The app reads a pane's name and
   parent only from the labels, never from the server's parent field. It opens through the same `openTab` and `split` as
   `tab.new` and `pane.split`, or as a float pane (`TabController.openFloatPane`) when an agent
   runs in the caller (`ControlResponder.opensFloat`), with a `PaneProgram` whose `exitClosesPane` drops the shell that
@@ -1449,8 +1451,7 @@ terminals, never the protocol.
   pane's `PaneRecord`. A record an older app wrote stays in the document until the pane's terminal is seen
   carrying those labels. Once a pane attaches, which for another machine's terminal may be when that machine
   connects, a terminal with none of the three takes them from the record, and one already labeled keeps its
-  own. The field goes when no document still holds a record: every Mac has run this app with each machine
-  reachable, and no older app still writes the document.
+  own.
   It holds no view state: which window shows what,
   focus, the sidebar and drawer open state stay on this Mac. `LayoutRecorder` captures it on
   main, skips a layout equal to the last one written, and writes it off main one write at a

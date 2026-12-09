@@ -20,10 +20,13 @@ struct PaneFloatsRecordTests {
 
         #expect(started == [[ServerLabel.name: "review", ServerLabel.parent: "7"]])
         let surface = try #require(labeled.surfaces.first)
+        var loads = 0
+        labeled.onRecordLoaded = { _ in loads += 1 }
         let missing = surface.delegate?.surface(
             surface, reattachedWithLabels: [ServerLabel.name: "lead", ServerLabel.outlivesParent: "true"])
         #expect(missing == [:])
         #expect(labeled.handles.first?.record == PaneRecord(name: "lead", outlivesParent: true))
+        #expect(loads == 1, "the Agents list never heard the loaded record")
     }
 
     @Test func anOlderAppsRecord_staysInTheLayoutWhileItsMachineIsOffline_andLabelsItsTerminalWhenItConnects() throws {
@@ -34,6 +37,7 @@ struct PaneFloatsRecordTests {
         let legacy = try #require(
             LayoutDocument.Record(PaneRecord(name: "review", parent: 7, outlivesParent: true, labelsPending: true)))
         floats.updateRecord(token: token) { legacy.apply(to: &$0) }
+        let labels = [ServerLabel.name: "review", ServerLabel.parent: "7", ServerLabel.outlivesParent: "true"]
 
         let saved = try #require(floats.handles.first.flatMap { LayoutDocument.Record($0.record) })
         #expect(saved == legacy, "a save before the machine connected dropped the record")
@@ -41,10 +45,10 @@ struct PaneFloatsRecordTests {
         let surface = try #require(floats.surfaces.first)
         let unlabeled = [ServerLabel.pane: "\(token)"]
         let missing = surface.delegate?.surface(surface, reattachedWithLabels: unlabeled)
-        #expect(missing == legacy.labels)
+        #expect(missing == labels)
         #expect(floats.handles.first.flatMap { LayoutDocument.Record($0.record) } != nil)
         let again = surface.delegate?.surface(
-            surface, reattachedWithLabels: unlabeled.merging(legacy.labels) { $1 })
+            surface, reattachedWithLabels: unlabeled.merging(labels) { $1 })
         #expect(again == [:], "a second run wrote the labels again")
         #expect(floats.handles.first.flatMap { LayoutDocument.Record($0.record) } == nil)
         #expect(floats.handles.first?.record == PaneRecord(name: "review", parent: 7, outlivesParent: true))

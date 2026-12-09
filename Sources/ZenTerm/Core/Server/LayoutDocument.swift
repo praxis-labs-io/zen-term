@@ -80,8 +80,7 @@ nonisolated struct LayoutDocument: Codable, Equatable, Sendable {
         }
     }
 
-    // A pane's name, parent and outlive-parent as an older app wrote them, before they moved to its terminal's labels.
-    // Kept until the terminal is seen carrying them, so a Mac that stops first loses nothing.
+    // Kept until the pane's terminal carries these as labels, so a Mac that stops first loses nothing.
     struct Record: Codable, Equatable, Sendable {
         let name: String?
         let parent: Int?
@@ -101,11 +100,6 @@ nonisolated struct LayoutDocument: Codable, Equatable, Sendable {
             record.labelsPending = true
         }
 
-        var labels: [String: String] {
-            var record = PaneRecord()
-            apply(to: &record)
-            return record.serverLabels
-        }
     }
 
     enum Axis: String, Codable, Sendable {

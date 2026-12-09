@@ -4,4 +4,5 @@ enum SurfaceEvent {
     case scrollPosition(TerminalScrollPosition)
     case selectionChanged
     case search(SearchController.Event)
+    case recordLoaded
 }

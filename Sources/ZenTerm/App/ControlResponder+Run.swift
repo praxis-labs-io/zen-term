@@ -66,6 +66,7 @@ extension ControlResponder {
             reply(.failure(error))
         case .success(let (window, token)):
             if let replacing { replacing.window.removePane(replacing.pane.token, in: replacing.tab) }
+            window.renderAgents()
             guard let task = request.args.task, !task.isEmpty else {
                 return answer(PaneRunResult(pane: token, firstTask: nil), for: request, hangup: hangup, reply: reply)
             }
