@@ -1024,6 +1024,7 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   Log In opens the setup card, which asks ssh's questions, and `MachineCards` brings the form back
   after it. Reconnect asks `MachineRedial` for a dial now and hears how it ended:
   `machine.connect` answers with the machine's line, and one still not connected fails with its reason.
+  That reason stays through the state event that confirms it, and goes once the machine connects.
   Update takes the action when the machine needs one, or when its `build` differs from the bundled
   server's. A result holds the line for `Motion.Linger.notice`. Remove asks first. `AppDelegate` hands each window the list and the form's actions.
 - **A machine login asks ssh's questions in the app.** `MachineSetup` runs Add Machine, Log In or
