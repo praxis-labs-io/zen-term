@@ -1,5 +1,5 @@
 import AppKit
-import XCTest
+import Testing
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -8,21 +8,11 @@ private func descendants(of view: NSView) -> [NSView] {
     view.subviews.flatMap { [$0] + descendants(of: $0) }
 }
 
+@Suite(.leakChecked, .reducedMotion)
 @MainActor
-final class ToastPresenterTests: WindowTestCase {
-    private func makeHost() -> NSView {
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 600, height: 400),
-            styleMask: [.borderless], backing: .buffered, defer: false)
-        hostWindow = window
-        return window.contentView!
-    }
-    private var hostWindow: NSWindow?
-
-    override func tearDown() {
-        hostWindow = nil
-        super.tearDown()
-    }
+final class ToastPresenterTests {
+    private let host = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+    private let clock = ManualClock()
 
     private func content() -> ToastContent {
         ToastContent(variant: .destructive, title: "Close pane?", message: "It's still running.")
@@ -35,104 +25,85 @@ final class ToastPresenterTests: WindowTestCase {
         ]
     }
 
-    private func buttons(in toast: ToastView) -> [AppButton] {
-        return descendants(of: toast).compactMap { $0 as? AppButton }
+    private func arrangedToasts() -> [ToastView] {
+        descendants(of: host).compactMap { $0 as? ToastView }
     }
 
-    private func arrangedToasts(in host: NSView) -> [ToastView] {
-        return descendants(of: host).compactMap { $0 as? ToastView }
-    }
-
-    private func keyEvent(_ keyCode: UInt16, _ characters: String) -> NSEvent {
-        NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
-            context: nil, characters: characters, charactersIgnoringModifiers: characters,
-            isARepeat: false, keyCode: keyCode)!
-    }
-
-    func test_stickyToast_claimsNeitherReturnNorEsc() {
-        let presenter = ToastPresenter(host: makeHost(), topInset: 12, trailingInset: 12)
+    @Test func stickyToast_claimsNeitherReturnNorEsc() throws {
+        let presenter = ToastPresenter(host: host, topInset: 12, trailingInset: 12)
         let toast = presenter.showSticky(content(), actions: actions())
 
-        XCTAssertFalse(
-            toast.performKeyEquivalent(with: keyEvent(36, "\r")),
+        #expect(
+            !toast.performKeyEquivalent(with: try TypedKey.returnKey.event()),
             "a non-modal sticky toast must not take Return from the terminal")
-        XCTAssertFalse(
-            toast.performKeyEquivalent(with: keyEvent(53, "\u{1b}")), "nor Esc, which vim wants")
-        XCTAssertFalse(toast.performKeyEquivalent(with: keyEvent(51, "\u{7f}")), "nor Delete")
-        XCTAssertFalse(toast.performKeyEquivalent(with: keyEvent(49, " ")), "nor Space")
-        XCTAssertFalse(toast.acceptsFirstResponder, "and it never takes focus from the terminal")
+        #expect(!toast.performKeyEquivalent(with: try TypedKey.escape.event()), "nor Esc, which vim wants")
+        #expect(!toast.performKeyEquivalent(with: try TypedKey.backspace.event()), "nor Delete")
+        #expect(!toast.performKeyEquivalent(with: try TypedKey.space.event()), "nor Space")
+        #expect(!toast.acceptsFirstResponder, "and it never takes focus from the terminal")
     }
 
-    func test_show_mountsToastThenAutoDismisses() {
-        let host = makeHost()
+    @Test func show_mountsToastThenAutoDismisses() async {
         let presenter = ToastPresenter(host: host, topInset: 12, trailingInset: 12, dismissAfter: 5, clock: clock)
         presenter.show(content())
-        XCTAssertEqual(arrangedToasts(in: host).count, 1, "the toast mounts immediately")
+        #expect(arrangedToasts().count == 1, "the toast mounts immediately")
 
         clock.advance(by: 5)
-        waitUntil(arrangedToasts(in: host).isEmpty, "the toast to auto-dismiss and be removed")
+        await waitUntil("the toast to auto-dismiss and be removed") { self.arrangedToasts().isEmpty }
     }
 
-    func test_aToastRaisedWhereNobodyIsLooking_waitsRatherThanExpiring() {
-        let host = makeHost()
+    @Test func aToastRaisedWhereNobodyIsLooking_waitsRatherThanExpiring() async {
         var isPresent = false
         let presenter = ToastPresenter(
             host: host, topInset: 12, trailingInset: 12, dismissAfter: 5,
             isPresent: { isPresent }, clock: clock)
 
         presenter.show(content())
-        XCTAssertEqual(arrangedToasts(in: host).count, 1, "precondition: it was raised at all")
+        #expect(arrangedToasts().count == 1, "precondition: it was raised at all")
 
         clock.advance(by: 10)
-        XCTAssertEqual(
-            arrangedToasts(in: host).count, 1, "well past its duration, and nobody has been there yet")
+        #expect(arrangedToasts().count == 1, "well past its duration, and nobody has been there yet")
 
         isPresent = true
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
 
         clock.advance(by: 5)
-        waitUntil(arrangedToasts(in: host).isEmpty, "the countdown to start once you arrive")
+        await waitUntil("the countdown to start once you arrive") { self.arrangedToasts().isEmpty }
     }
 
-    func test_leavingPartWayThroughTheCountdown_handsTheToastBack() {
-        let host = makeHost()
+    @Test func leavingPartWayThroughTheCountdown_handsTheToastBack() async {
         var isPresent = true
         let presenter = ToastPresenter(
             host: host, topInset: 12, trailingInset: 12, dismissAfter: 5,
             isPresent: { isPresent }, clock: clock)
 
         presenter.show(content())
-        XCTAssertEqual(arrangedToasts(in: host).count, 1, "precondition: it was raised, and counting")
+        #expect(arrangedToasts().count == 1, "precondition: it was raised, and counting")
 
         isPresent = false
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: nil)
 
         clock.advance(by: 10)
-        XCTAssertEqual(
-            arrangedToasts(in: host).count, 1, "you walked away, so it stopped counting where it was")
+        #expect(arrangedToasts().count == 1, "you walked away, so it stopped counting where it was")
 
         isPresent = true
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
 
         clock.advance(by: 5)
-        waitUntil(arrangedToasts(in: host).isEmpty, "the countdown to resume once you are back")
+        await waitUntil("the countdown to resume once you are back") { self.arrangedToasts().isEmpty }
     }
 
-    func test_dismiss_isIdempotent_removesExactlyOnce() {
-        let host = makeHost()
+    @Test func dismiss_isIdempotent_removesExactlyOnce() async {
         let presenter = ToastPresenter(host: host, topInset: 12, trailingInset: 12)
         let toast = presenter.showSticky(content(), actions: actions())
-        XCTAssertEqual(arrangedToasts(in: host).count, 1)
+        #expect(arrangedToasts().count == 1)
 
         presenter.dismiss(toast)
         presenter.dismiss(toast)
 
-        waitUntil(arrangedToasts(in: host).isEmpty, "exactly one removal, no crash on the second dismiss")
+        await waitUntil("exactly one removal, no crash on the second dismiss") { self.arrangedToasts().isEmpty }
     }
 
-    func test_aToastWithActions_outlivesTheCountdown() {
-        let host = makeHost()
+    @Test func aToastWithActions_outlivesTheCountdown() async {
         let presenter = ToastPresenter(host: host, topInset: 12, trailingInset: 12, dismissAfter: 5, clock: clock)
         presenter.show(ToastContent(variant: .info, title: "Plain", message: nil))
         presenter.showSticky(
@@ -140,16 +111,15 @@ final class ToastPresenterTests: WindowTestCase {
             actions: [ToastAction(title: "Retry", kind: .primary) {}])
 
         clock.advance(by: 5)
-        waitUntil(arrangedToasts(in: host).count == 1, "the plain toast to run out its countdown")
+        await waitUntil("the plain toast to run out its countdown") { self.arrangedToasts().count == 1 }
         clock.advance(by: 10)
 
-        XCTAssertEqual(
-            arrangedToasts(in: host).map(\.titleForTesting), ["Terminal Didn't Start"],
+        #expect(
+            arrangedToasts().map(\.titleForTesting) == ["Terminal Didn't Start"],
             "a toast that offers an action stays until you answer it")
     }
 
-    func test_eachLinkAction_takesItsOwnClick_andRunsItsAction() throws {
-        let host = makeHost()
+    @Test func eachLinkAction_takesItsOwnClick_andRunsItsAction() {
         let presenter = ToastPresenter(host: host, topInset: 12, trailingInset: 12)
         var ran: [String] = []
         let toast = presenter.showSticky(
@@ -159,14 +129,14 @@ final class ToastPresenterTests: WindowTestCase {
             })
         host.layoutSubtreeIfNeeded()
 
-        for link in buttons(in: toast) {
+        for link in descendants(of: toast).compactMap({ $0 as? AppButton }) {
             for x in [link.bounds.minX + 1, link.bounds.midX, link.bounds.maxX - 1] {
-                let point = host.convert(link.convert(NSPoint(x: x, y: link.bounds.midY), to: nil), from: nil)
-                XCTAssertTrue(host.hitTest(point) === link, "something covers \(link.title) at x \(x)")
+                let point = host.convert(NSPoint(x: x, y: link.bounds.midY), from: link)
+                #expect(host.hitTest(point) === link, "something covers \(link.title) at x \(x)")
             }
             link.performClick(nil)
         }
 
-        XCTAssertEqual(ran, ["Close Pane", "Retry"])
+        #expect(ran == ["Close Pane", "Retry"])
     }
 }

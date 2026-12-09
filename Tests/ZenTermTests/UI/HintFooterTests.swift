@@ -1,9 +1,12 @@
 import AppKit
-import XCTest
+import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
-final class HintFooterTests: WindowTestCase {
+@Suite(.leakChecked)
+@MainActor
+struct HintFooterTests {
     private func descendants(of view: NSView) -> [NSView] {
         view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
@@ -20,14 +23,14 @@ final class HintFooterTests: WindowTestCase {
         return footer
     }
 
-    func test_showsAKeycapAndLabelPerHint() {
+    @Test func showsAKeycapAndLabelPerHint() {
         let footer = makeFooter()
 
-        XCTAssertEqual(labels(in: footer).map(\.stringValue), ["Save", "Cancel"])
-        XCTAssertEqual(descendants(of: footer).compactMap { $0 as? KeycapView }.map(\.shortcut), ["⏎", "⎋"])
+        #expect(labels(in: footer).map(\.stringValue) == ["Save", "Cancel"])
+        #expect(descendants(of: footer).compactMap { $0 as? KeycapView }.map(\.shortcut) == ["⏎", "⎋"])
     }
 
-    func test_thePalette_showsItsHintsThroughTheSharedFooter() throws {
+    @Test func thePalette_showsItsHintsThroughTheSharedFooter() throws {
         let overlay = CommandPaletteOverlay(
             commands: { [PaletteCommand(title: "New Tab", shortcut: "⌘T", category: .tabs, chord: .newTab)] },
             onRun: { _ in }, onDismiss: {})
@@ -35,8 +38,8 @@ final class HintFooterTests: WindowTestCase {
         overlay.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
         overlay.layoutSubtreeIfNeeded()
 
-        let footer = try XCTUnwrap(descendants(of: overlay).compactMap { $0 as? HintFooter }.first)
+        let footer = try #require(descendants(of: overlay).compactMap { $0 as? HintFooter }.first)
 
-        XCTAssertEqual(footer.hints, [HintFooter.Hint(keys: "⏎", label: "Run")], "no move or close hints")
+        #expect(footer.hints == [HintFooter.Hint(keys: "⏎", label: "Run")], "no move or close hints")
     }
 }

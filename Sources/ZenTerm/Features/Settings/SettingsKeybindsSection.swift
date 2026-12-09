@@ -55,20 +55,18 @@ final class SettingsKeybindsSection: SettingsSection {
         ),
     ]
 
-    private let capturer: KeybindCapturing?
+    private let capture: ShortcutCapture
     private var desired = KeymapOverrides()
     private var rows: [KeybindRow] = []
     private weak var resetAllButton: AppButton?
     private weak var detailScroll: NSScrollView?
-    private let hint = KeybindHintHost()
     private weak var capturingRow: KeybindRow?
-    private var captureCloseTimer: DispatchWorkItem?
     private weak var resetAllMessage: ResetFlashLabel?
     private var configObserver: NSObjectProtocol?
     private var hasMissedConfigReload = false
 
     init(capturer: KeybindCapturing?) {
-        self.capturer = capturer
+        capture = ShortcutCapture(capturer: capturer)
         configObserver = NotificationCenter.default.addObserver(
             forName: .configDidChange, object: nil, queue: .main
         ) { [weak self] note in
@@ -94,7 +92,7 @@ final class SettingsKeybindsSection: SettingsSection {
         refreshRows()
     }
 
-    /// Runs before an edit: `commitRebind` writes 0.7s before `hideHint` replays the deferred reload.
+    /// Runs before an edit: `commitRebind` writes 0.7s before `releaseCapture` replays the deferred reload.
     private func rebaseIfReloadDeferred() {
         guard hasMissedConfigReload else { return }
         hasMissedConfigReload = false
@@ -118,7 +116,7 @@ final class SettingsKeybindsSection: SettingsSection {
             if let previous { rowsStack.setCustomSpacing(SettingsDetail.groupGap, after: previous) }
             var isFirstRow = true
             for action in actions {
-                let row = KeybindRow(action: action, title: CommandCatalog.spec(for: action).title)
+                let row = KeybindRow(action: action, title: CommandCatalog.title(for: action))
                 row.chip.onActivate = { [weak self, weak row] in row.map { self?.beginCapture(for: $0) } }
                 row.chip.onRemove = { [weak self, weak row] in row.map { self?.remove($0) } }
                 row.chip.onArrowUp = { [weak self, weak row] in row.map { self?.moveFocus(from: $0.chip, delta: -1) } }
@@ -177,62 +175,43 @@ final class SettingsKeybindsSection: SettingsSection {
     }
 
     private func beginCapture(for row: KeybindRow) {
-        guard let capturer else {
-            row.showMessage("Shortcut capture is unavailable.")
+        guard capture.isAvailable else {
+            row.showMessage(ShortcutCapture.unavailableMessage)
             return
         }
-        captureCloseTimer?.cancel()
         capturingRow?.setCapturing(false)
         row.setCapturing(true)
         row.showMessage(nil)
-        showHint(for: row)
+        releaseCapture()
+        let conflict = KeybindConflict.all(in: GeneralConfig.current).first { $0.loser == row.action }
+        let canReset = conflict.map(\.isRevertable) ?? !isAtDefault(row.action)
+        capture.begin(
+            over: detailScroll?.superview, near: row.chip, ownAction: row.action,
+            configure: { bubble in
+                bubble.setCanResetToDefault(canReset)
+                bubble.onResetToDefault = { [weak self, weak row] in
+                    guard let self, let row else { return }
+                    self.endCapture(row)
+                    self.reset(row)
+                }
+            },
+            onDismiss: { [weak self] in self?.cancelCapture() },
+            onVerdict: { [weak self, weak row] verdict in
+                guard let self, let row else { return }
+                switch verdict {
+                case .cancel:
+                    self.endCapture(row)
+                    self.refreshRows()
+                case .clear:
+                    self.endCapture(row)
+                    self.remove(row)
+                case .accept(let chord):
+                    self.commitRebind(row, to: chord)
+                case .preview, .refuse:
+                    break
+                }
+            })
         capturingRow = row
-        capturer.beginCapture { [weak self, weak row] event in
-            guard let self, let row else { return }
-            self.handleCaptureEvent(event, for: row)
-        }
-    }
-
-    private func handleCaptureEvent(_ event: NSEvent, for row: KeybindRow) {
-        if event.type == .flagsChanged {
-            hint.bubble?.setPreview(Self.modifierGlyph(event.modifierFlags))
-            return
-        }
-        let isRecordable = event.keyCode == 51 && !KeyboardFocus.isUnmodified(event)
-        switch KeyboardFocus.key(for: event) {
-        case .escape:
-            endCapture(row)
-            refreshRows()
-            return
-        case .delete where !isRecordable:
-            endCapture(row)
-            remove(row)
-            return
-        default: break
-        }
-        guard let chord = Chord(event: event) else { return }
-        hint.bubble?.setPreview(chord.displayGlyph)
-        hint.bubble?.clearError()
-        guard chord.command || chord.shift || chord.option || chord.control else {
-            refuse("Add at least one modifier (⌘ ⇧ ⌥ ⌃).", for: row)
-            return
-        }
-        if let menuItem = MenuShortcuts.owner(of: chord) {
-            refuse("\(chord.displayGlyph) is the \(menuItem) menu shortcut.", for: row)
-            return
-        }
-        if let owner = GeneralConfig.current.keymap[chord], owner != row.action {
-            refuse(
-                "\(chord.displayGlyph) is already bound to \(CommandCatalog.spec(for: owner).title).",
-                for: row)
-            return
-        }
-        commitRebind(row, to: chord)
-    }
-
-    private func refuse(_ reason: String, for row: KeybindRow) {
-        hint.bubble?.setPreview("")
-        hint.bubble?.showError(reason)
     }
 
     private func isAtDefault(_ action: KeyInterceptor.ReservedChord) -> Bool {
@@ -241,27 +220,22 @@ final class SettingsKeybindsSection: SettingsSection {
     }
 
     private func commitRebind(_ row: KeybindRow, to chord: Chord) {
-        capturer?.endCapture()
+        capture.stopListening()
         rebaseIfReloadDeferred()
         desired.bind(row.action, to: [chord])
         guard persist(reportingRow: row) else {
             endCapture(row)
             return
         }
-        hint.bubble?.setPreview(chord.displayGlyph)
-        hint.bubble?.showSuccess("Shortcut saved.")
-        let close = DispatchWorkItem { [weak self, weak row] in
-            self?.hideHint()
+        capture.acknowledge(chord, note: "Shortcut saved.") { [weak self, weak row] in
+            self?.releaseCapture()
             row?.setCapturing(false)
         }
-        captureCloseTimer = close
-        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.Linger.ack, execute: close)
     }
 
     private func endCapture(_ row: KeybindRow) {
-        captureCloseTimer?.cancel()
-        capturer?.endCapture()
-        hideHint()
+        capture.end()
+        releaseCapture()
         row.setCapturing(false)
     }
 
@@ -287,7 +261,7 @@ final class SettingsKeybindsSection: SettingsSection {
         of owner: KeyInterceptor.ReservedChord, losing chord: Chord, to winner: KeyInterceptor.ReservedChord
     ) {
         guard let ownerRow = rows.first(where: { $0.action == owner }) else { return }
-        let winnerTitle = CommandCatalog.spec(for: winner).title
+        let winnerTitle = CommandCatalog.title(for: winner)
         let landed = displayedChord(for: owner)?.displayGlyph
         ownerRow.showMessage(
             landed.map { "\(chord.displayGlyph) went back to \(winnerTitle). This is \($0) now." }
@@ -344,41 +318,19 @@ final class SettingsKeybindsSection: SettingsSection {
         }
     }
 
-    private func showHint(for row: KeybindRow) {
-        hideHint()
-        guard let host = detailScroll?.superview else { return }
-        let conflict = KeybindConflict.all(in: GeneralConfig.current).first { $0.loser == row.action }
-        let canReset = conflict.map(\.isRevertable) ?? !isAtDefault(row.action)
-        hint.show(
-            over: host, near: row.chip,
-            configure: { bubble in
-                bubble.setCanResetToDefault(canReset)
-                bubble.onResetToDefault = { [weak self, weak row] in
-                    guard let self, let row else { return }
-                    self.endCapture(row)
-                    self.reset(row)
-                }
-            },
-            onDismiss: { [weak self] in self?.cancelCapture() })
-    }
-
     private func cancelCapture() {
         guard let row = capturingRow else {
-            hideHint()
+            capture.end()
+            releaseCapture()
             return
         }
         endCapture(row)
         refreshRows()
     }
 
-    private func hideHint() {
-        hint.hide()
+    private func releaseCapture() {
         capturingRow = nil
         if hasMissedConfigReload { refreshFromConfig() }
-    }
-
-    private static func modifierGlyph(_ flags: NSEvent.ModifierFlags) -> String {
-        Chord.modifierGlyph(flags)
     }
 
     private func displayedChord(for action: KeyInterceptor.ReservedChord) -> Chord? {

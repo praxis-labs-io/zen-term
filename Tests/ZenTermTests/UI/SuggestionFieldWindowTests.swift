@@ -2,7 +2,7 @@ import XCTest
 
 @testable import ZenTerm
 
-final class SuggestionFieldTests: XCTestCase {
+final class SuggestionFieldWindowTests: XCTestCase {
     private var window: NSWindow!
     private var field: SuggestionField!
 

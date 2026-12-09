@@ -120,7 +120,7 @@ ZenTermTests.AttentionStoreTests	0.00
 ZenTermTests.BackendShadowSweepTests	0.33
 ZenTermTests.BackendShadowTests	0.20
 ZenTermTests.BackgroundTabTests	1.44
-ZenTermTests.SuggestionFieldTests	0.34
+ZenTermTests.SuggestionFieldWindowTests	0.34
 ZenTermTests.BrandMarkTests	0.01
 ZenTermTests.CarryPickerSettleTests	0.00
 ZenTermTests.CarryPickerTests	0.70

@@ -46,7 +46,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             case .end: return "Close"
             case .hideBottomDrawer, .hideRightDrawer: return "Hide Drawer"
             case .hideScratch: return "Hide \(ToolFloat.scratch.title)"
-            default: return chord.map { CommandCatalog.spec(for: $0).title } ?? ""
+            default: return chord.map { CommandCatalog.title(for: $0) } ?? ""
             }
         }
 
