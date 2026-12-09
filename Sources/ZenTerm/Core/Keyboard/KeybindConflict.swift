@@ -41,7 +41,7 @@ struct KeybindConflict: Equatable {
         return result
     }
 
-    var headline: String { "\(CommandCatalog.spec(for: loser).title) Has No Shortcut" }
+    var headline: String { "\(CommandCatalog.title(for: loser)) Has No Shortcut" }
 
     var message: String { "\(chord.displayGlyph) goes to \(winner.actionToken)." }
 }

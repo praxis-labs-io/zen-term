@@ -16,6 +16,15 @@ final class CommandCatalogTests: XCTestCase {
         super.tearDown()
     }
 
+    func test_title_matchesTheSpecsTitle_forEveryShortcutRow() {
+        let actions = SettingsKeybindsSection.groups.flatMap(\.1)
+        XCTAssertTrue(actions.contains(.toggleToolFloat(ToolFloat.scratch.id)), "a tool float is among them")
+        for action in actions {
+            XCTAssertEqual(
+                CommandCatalog.title(for: action), CommandCatalog.spec(for: action).title, action.actionToken)
+        }
+    }
+
     func test_aConnectedHost_listsDisconnect_inPlaceOfCloseWorkspace() {
         let titles = CommandCatalog.commands(tabCount: 1, workspaceCount: 1, onHost: true).map(\.title)
 
