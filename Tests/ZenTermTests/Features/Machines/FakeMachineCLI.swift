@@ -17,7 +17,9 @@ final class FakeMachineCLI {
     private(set) var deadlines: [MachineDeadline] = []
     private(set) var started: [String] = []
     private(set) var abandoned: [Abandoned] = []
+    private(set) var released: [String] = []
     var existing: Set<String> = []
+    var targetTaken = false
 
     struct Abandoned: Equatable {
         let target: String
@@ -39,11 +41,14 @@ final class FakeMachineCLI {
                 calls.append(.change(change, machine: machine))
                 _ = try await next().get()
             },
-            startAdding: { [self] target in
+            claim: { [self] target in
+                guard !targetTaken else { return nil }
                 started.append(target)
-                return existing
-            },
-            abandon: { [self] target, existing in abandoned.append(Abandoned(target: target, existing: existing)) })
+                return InFlightAdds.Claim(
+                    existing: existing,
+                    abandon: { [self] in abandoned.append(Abandoned(target: target, existing: existing)) },
+                    release: { [self] in released.append(target) })
+            })
     }
 
     private func next() async -> Result<AddedMachine, Error> {
@@ -65,7 +70,7 @@ extension MachineSetup {
             job: job,
             runner: Runner(
                 add: { _, _, _ in throw CancellationError() }, change: { _, _, _ in throw CancellationError() },
-                startAdding: { _ in [] }, abandon: { _, _ in }),
+                claim: { _ in .untracked }),
             logins: MachineLogins(after: { _, _ in }), loginAskpass: { _ in nil })
     }
 }

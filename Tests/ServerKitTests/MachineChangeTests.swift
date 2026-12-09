@@ -131,4 +131,12 @@ struct MachineChangeTests {
         #expect(deadline.isCancelled)
         #expect(deadline.ends().uptimeNanoseconds == 0)
     }
+
+    @Test func aTargetWithAPort_isStoredAsTheServerWritesIt() {
+        #expect(MachineAdd.storedTarget("can@10.0.0.7:4396") == "ssh://can@10.0.0.7:4396")
+        #expect(MachineAdd.storedTarget("rohan:2222") == "ssh://rohan:2222")
+        for unchanged in ["rohan", "can@rohan", "ssh://can@rohan:2222", "can@fe80::1", "[::1]:22x", "can@rohan:"] {
+            #expect(MachineAdd.storedTarget(unchanged) == unchanged)
+        }
+    }
 }

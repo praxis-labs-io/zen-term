@@ -2,11 +2,22 @@ import AppLog
 import Foundation
 import TerminalKit
 
-// Removes a machine whose add was cancelled after its request reached the server, which finishes an add it has begun.
+// The adds running in every window, one per target, and the cleanup of one cancelled after its request reached the
+// server, which finishes an add it has begun. hc says nothing between its login and the request, so a cancelled add
+// is cleaned up even when it stopped at the login; holding the target keeps that from taking another add's machine.
 @MainActor
-final class AbandonedAdds {
+final class InFlightAdds {
     typealias Remove = @MainActor (_ machine: String) async throws -> Void
     typealias After = (_ delay: TimeInterval, _ work: @escaping @MainActor () -> Void) -> Void
+
+    struct Claim {
+        // The ids of the machines already added as the claim was taken.
+        let existing: Set<String>
+        let abandon: () -> Void
+        let release: () -> Void
+
+        static let untracked = Claim(existing: [], abandon: {}, release: {})
+    }
 
     private struct Abandoned {
         let existing: Set<String>
@@ -17,6 +28,7 @@ final class AbandonedAdds {
     private let remove: Remove
     private let after: After
     private let center: NotificationCenter
+    private var claimed: [String: Int] = [:]
     private var abandoned: [String: Abandoned] = [:]
     private var tickets = 0
     private var observer: NSObjectProtocol?
@@ -47,29 +59,39 @@ final class AbandonedAdds {
         observer.map(center.removeObserver)
     }
 
-    // A new add of the target owns it from here, so a retry is never taken for the one it replaced.
-    func startAdding(_ target: String) -> Set<String> {
-        abandoned[target] = nil
-        return Set(machines().map(\.id))
-    }
-
-    // Waits as long as an add may run, then lets the target go.
-    func abandon(_ target: String, existing: Set<String>) {
+    // Nil while another add of the target runs. A new add owns the target from here, so a cancelled one's cleanup
+    // never takes the machine it adds.
+    func claim(_ target: String) -> Claim? {
+        let key = MachineAdd.storedTarget(target)
+        guard claimed[key] == nil else { return nil }
         tickets += 1
         let ticket = tickets
-        abandoned[target] = Abandoned(existing: existing, ticket: ticket)
+        claimed[key] = ticket
+        abandoned[key] = nil
+        let existing = Set(machines().map(\.id))
+        return Claim(
+            existing: existing,
+            abandon: { [weak self] in self?.end(key, ticket, abandoning: existing) },
+            release: { [weak self] in self?.end(key, ticket, abandoning: nil) })
+    }
+
+    // An abandoned target waits as long as an add may run, then is let go.
+    private func end(_ key: String, _ ticket: Int, abandoning existing: Set<String>?) {
+        guard claimed[key] == ticket else { return }
+        claimed[key] = nil
+        guard let existing else { return }
+        abandoned[key] = Abandoned(existing: existing, ticket: ticket)
         sweep()
         after(MachineAdd.timeout) { [weak self] in
-            if self?.abandoned[target]?.ticket == ticket { self?.abandoned[target] = nil }
+            if self?.abandoned[key]?.ticket == ticket { self?.abandoned[key] = nil }
         }
     }
 
     private func sweep() {
         for machine in machines() {
-            guard let target = Self.target(of: machine, in: abandoned.keys),
-                let entry = abandoned[target], !entry.existing.contains(machine.id)
-            else { continue }
-            abandoned[target] = nil
+            let key = MachineAdd.storedTarget(machine.target)
+            guard let entry = abandoned[key], !entry.existing.contains(machine.id) else { continue }
+            abandoned[key] = nil
             let name = machine.name
             Task { [remove] in
                 do {
@@ -79,10 +101,5 @@ final class AbandonedAdds {
                 }
             }
         }
-    }
-
-    // The server stores `user@host:port` as `ssh://user@host:port`.
-    private static func target(of machine: TerminalKit.Machine, in targets: some Sequence<String>) -> String? {
-        targets.first { machine.target == $0 || machine.target == "ssh://\($0)" }
     }
 }
