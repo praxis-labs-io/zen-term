@@ -33,6 +33,8 @@ final class LayoutSyncSlot {
     private var isSaving = false
     private var saves = 0
     private var refreshes = 0
+    // A change heard while a write was out, reread once that write lands unless the write is newer.
+    private var rereadAfterSave: UInt64?
     // Its machine left the server's list, so a write could reach whichever machine takes the name next.
     private var isRetired = false
 
@@ -53,9 +55,9 @@ final class LayoutSyncSlot {
         defer { isSaving = false }
         if version == nil { try await reread() }
         for attempt in 0...Self.mergeAttempts {
-            guard !isRetired else { throw CancellationError() }
             let document = merging(capture)
             let json = try await Self.encoded(document)
+            guard !isRetired else { throw CancellationError() }
             do {
                 let written = try await write(json, version ?? 0)
                 version = written
@@ -63,6 +65,7 @@ final class LayoutSyncSlot {
                 base = capture
                 saves += 1
                 if !isRetired { onStored(json, written) }
+                if let heard = rereadAfterSave, heard > written { try? await reread() }
                 return
             } catch let conflict as DocumentConflict {
                 version = nil
@@ -73,8 +76,12 @@ final class LayoutSyncSlot {
     }
 
     // A write in flight rereads on its own conflict, and a write or a later read that lands during the read is newer.
-    func refresh() async throws {
-        guard !isSaving, !isRetired else { return }
+    func refresh(above heard: UInt64? = nil) async throws {
+        guard !isRetired else { return }
+        guard !isSaving else {
+            rereadAfterSave = max(rereadAfterSave ?? 0, heard ?? .max)
+            return
+        }
         refreshes += 1
         let (savesBefore, refresh) = (saves, refreshes)
         try await reread { [weak self] in
@@ -93,6 +100,7 @@ final class LayoutSyncSlot {
     }
 
     private func reread(stillCurrent: () -> Bool = { true }) async throws {
+        rereadAfterSave = nil
         let document = try await read()
         let decoded = await Self.decoded(document.json)
         guard stillCurrent() else { return }

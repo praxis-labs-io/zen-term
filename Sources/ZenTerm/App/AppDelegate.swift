@@ -576,7 +576,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         lastWindowSync = nil
         let sync = makeLayoutSync(terminalServer, restored: restored)
         layoutSync = sync
-        sync.machinesChanged(terminalServer.machines)
+        if terminalServer.hasListedMachines { sync.machinesChanged(terminalServer.machines) }
         sync.layoutChanged()
         orphanPlacer.placeAppeared()
     }

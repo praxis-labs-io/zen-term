@@ -111,7 +111,7 @@ final class LayoutSync {
     func documentChanged(_ change: DocumentChange) -> Task<Void, Never>? {
         guard change.name == LayoutDocument.name, let sync = syncs[change.machine] else { return nil }
         guard sync.slot.version.map({ change.version > $0 }) ?? true else { return nil }
-        return refresh(change.machine)
+        return refresh(change.machine, above: change.version)
     }
 
     @discardableResult
@@ -177,11 +177,13 @@ final class LayoutSync {
     }
 
     // A change made while the machine was away is written once it is back, onto what it holds now.
-    private func refresh(_ machine: String?, thenRecord: Bool = false) -> Task<Void, Never>? {
+    private func refresh(_ machine: String?, above heard: UInt64? = nil, thenRecord: Bool = false)
+        -> Task<Void, Never>?
+    {
         guard !isFinished, let sync = syncs[machine] else { return nil }
         return Task {
             do {
-                try await sync.slot.refresh()
+                try await sync.slot.refresh(above: heard)
             } catch {
                 Log.info("layout document of \(machine ?? "this Mac") not reread: \(error)", category: .workspace)
             }

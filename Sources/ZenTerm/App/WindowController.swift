@@ -374,7 +374,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func isClosedByRemoval(_ id: TabID, atPath path: URL) -> Bool {
-        GitRepo.isInside(controller(id)?.openedCWD, path) || GitRepo.isInside(workspace(of: id)?.origin?.path, path)
+        workspace(of: id)?.isClosedByRemoval(of: path, tabFolder: controller(id)?.openedCWD) ?? false
     }
 
     // An open card keeps the keyboard: the picker is where the user watches the removal.
@@ -2579,8 +2579,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func openWorkspace(at path: URL) -> WorkspaceController? {
-        let target = path.standardizedFileURL.path
-        return workspaces.first { $0.isConfigured && $0.folder.standardizedFileURL.path == target }
+        workspaces.first { $0.isConfiguredHere(at: path) }
     }
 
     func holdsWorkspace(at path: URL) -> Bool { openWorkspace(at: path) != nil }

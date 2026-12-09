@@ -211,4 +211,61 @@ struct LayoutSyncSlotTests {
         #expect(slot.stored?.workspaces.map(\.key) == [a.key, b.key])
         #expect(kept == [2])
     }
+
+    @Test func aChangeHeardDuringAWriteIsRereadOnceTheWriteLands() async throws {
+        let server = Server()
+        try server.store(LayoutDocument(workspaces: [a]))
+        var slot: LayoutSyncSlot?
+        var heard: UInt64 = 0
+        var kept: [UInt64] = []
+        let made = LayoutSyncSlot(
+            read: { StoredDocument(json: server.json, version: server.version) },
+            write: { json, version in
+                guard version == server.version else { throw DocumentConflict(name: LayoutDocument.name, machine: nil) }
+                server.json = json
+                server.version += 1
+                let mine = server.version
+                if heard > 0 {
+                    try server.store(LayoutDocument(workspaces: [a, b, c]))
+                    try await slot?.refresh(above: heard)
+                }
+                return mine
+            },
+            onStored: { _, version in kept.append(version) })
+        slot = made
+        try await made.save(LayoutDocument(workspaces: [a]))
+        heard = 4
+
+        try await made.save(LayoutDocument(workspaces: [a, b]))
+
+        #expect(made.version == 4)
+        #expect(made.stored?.workspaces.map(\.key) == [a.key, b.key, c.key])
+        #expect(kept.last == 4)
+    }
+
+    @Test func aChangeHeardDuringAWriteThatTheWriteCoversIsNotReread() async throws {
+        let server = Server()
+        try server.store(LayoutDocument(workspaces: [a]))
+        var slot: LayoutSyncSlot?
+        var reads = 0
+        let made = LayoutSyncSlot(
+            read: {
+                reads += 1
+                return StoredDocument(json: server.json, version: server.version)
+            },
+            write: { json, _ in
+                server.json = json
+                server.version += 1
+                try await slot?.refresh(above: server.version)
+                return server.version
+            },
+            onStored: { _, _ in })
+        slot = made
+        try await made.save(LayoutDocument(workspaces: [a]))
+        let readsBefore = reads
+
+        try await made.save(LayoutDocument(workspaces: [a, b]))
+
+        #expect(reads == readsBefore)
+    }
 }
