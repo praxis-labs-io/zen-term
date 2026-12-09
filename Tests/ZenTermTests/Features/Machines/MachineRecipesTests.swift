@@ -125,6 +125,18 @@ final class MachineRecipesTests {
         #expect(workspace.recipeWait == nil)
     }
 
+    @Test func aMachineThatLeavesTheListAfterAFailedRead_readsOnceMoreWhenItReturnsConnected() async throws {
+        let workspace = try restored([tab(recipe: 0)])
+        air.failsNextRead = true
+        take(into: workspace, .connected)
+        await waitUntil("the read failed") { workspace.recipeWait == .reconnect }
+
+        MachineRecipes.take(into: [workspace], among: [], load: air.load)
+        take(into: workspace, .connected)
+        await waitUntil("the recipe taken") { tabs[0].rightDrawerCommand == "lazygit" }
+        #expect(air.reads == 2)
+    }
+
     @Test func aFileThatNoLongerListsTheWorkspace_dropsItsRecipes() async throws {
         let workspace = try restored([tab(recipe: 0)])
         air.file = "[Other]\npath = /Users/drew/other\nright = lazygit\n"
