@@ -367,7 +367,7 @@ public final class TerminalServer {
                 Log.error("\(link.pane): no terminal started on \(machine): \(error)", category: .surface)
                 if let request { await endStrandedRun(of: request) }
                 settle(link, .failed, detail: "no terminal started on \(machine)")
-                return ended(link, TerminalEnding(reason: "unstarted"))
+                return await unstarted(link, on: machine, error)
             }
             guard links[link.key] === link, surface.isStarted, !surface.isTerminated else {
                 settle(link, .failed, detail: "its pane closed before \(terminal.address) attached")
@@ -381,6 +381,16 @@ public final class TerminalServer {
             await attach(
                 terminal.address, to: link, recorded: (terminal.columns, terminal.rows), isReattach: false, fresh: nil)
         }
+    }
+
+    // A closed pane would hide why, so the pane stays open with the error, as a program that ended early leaves its text.
+    private func unstarted(_ link: ServerTerminalLink, on machine: String, _ error: Error) async {
+        guard links[link.key] === link, let surface = link.surface else { return }
+        await link.show(Data("No terminal started on \(machine): \(error.localizedDescription)\r\n".utf8))
+        guard links[link.key] === link else { return }
+        link.end()
+        forget(link)
+        if surface.linkState != .connected { report(.connected, to: surface) }
     }
 
     // Another machine's shell cannot run on this Mac, so its pane ends instead of starting here.
