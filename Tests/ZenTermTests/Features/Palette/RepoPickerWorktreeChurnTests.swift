@@ -1,27 +1,26 @@
 import AppKit
-import XCTest
+import Testing
 import ZenTermTestSupport
 
 @testable import ZenTerm
 
-final class RepoPickerWorktreeChurnTests: WindowTestCase {
-    private var root: URL!
-    private var window: NSWindow?
+@MainActor
+@Suite(.serialized, .leakChecked, .reducedMotion)
+final class RepoPickerWorktreeChurnTests {
+    private let git = FakeRunner.install()
+    private let root = URL(fileURLWithPath: "/zenterm-wt-churn", isDirectory: true)
+    private let sha = "9fceb02d0ae598e95dc970b74767f19372d61af8"
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
-        root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("zenterm-wt-churn-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
+    init() {
+        GitRepoStatus.resetForTesting()
     }
 
-    override func tearDownWithError() throws {
-        window = nil
-        try? FileManager.default.removeItem(at: root)
-        try super.tearDownWithError()
+    isolated deinit {
+        MachineCommand.runOverrideForTesting = nil
+        GitRepoStatus.resetForTesting()
     }
 
-    func test_aWorktreeRow_showsItsOwnCounts_notItsParents() throws {
+    @Test func aWorktreeRow_showsItsOwnCounts_notItsParents() async throws {
         let repo = root.appendingPathComponent("work", isDirectory: true)
         let linked = root.appendingPathComponent("linked", isDirectory: true)
         git.repo(at: repo)
@@ -36,26 +35,18 @@ final class RepoPickerWorktreeChurnTests: WindowTestCase {
         git.reply(status, "? untracked.txt", in: linked)
 
         let overlay = RepoPickerOverlay(
-            entries: [
-                Workspace(
-                    title: "work", path: repo, tabs: [],
-                    env: [:])
-            ],
+            entries: [Workspace(title: "work", path: repo, tabs: [], env: [:])],
             onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
-        mount(overlay)
 
-        waitUntil(
-            worktreeRow(in: overlay).map { counts(on: $0) == "?1" } ?? false,
-            "the worktree row to show its untracked file")
-        let parent = try XCTUnwrap(
+        await waitUntil("the worktree row to show its untracked file") {
+            worktreeRow(in: overlay).map { counts(on: $0) == "?1" } ?? false
+        }
+        let parent = try #require(
             overlay.rowViews.compactMap { $0 as? WorkspacePickerRowView }
                 .first { $0.worktree == nil })
-        waitUntil(
-            GitRepoStatus.churn(repo, on: .thisMac) != nil, "the parent's counts to land")
-        XCTAssertEqual(counts(on: parent), "", "the untracked file is the worktree's, not the parent's")
+        await waitUntil("the parent's counts to land") { GitRepoStatus.churn(repo, on: .thisMac) != nil }
+        #expect(counts(on: parent) == "", "the untracked file is the worktree's, not the parent's")
     }
-
-    private let sha = "9fceb02d0ae598e95dc970b74767f19372d61af8"
 
     private func worktreeRow(in overlay: RepoPickerOverlay) -> WorkspacePickerRowView? {
         overlay.rowViews.compactMap { $0 as? WorkspacePickerRowView }
@@ -65,16 +56,6 @@ final class RepoPickerWorktreeChurnTests: WindowTestCase {
     private func counts(on row: NSView) -> String? {
         descendants(of: row).compactMap { $0 as? NSTextField }
             .first { $0.lineBreakMode == .byClipping }?.stringValue
-    }
-
-    private func mount(_ overlay: PaletteOverlay) {
-        overlay.translatesAutoresizingMaskIntoConstraints = true
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 600, height: 500),
-            styleMask: [.borderless], backing: .buffered, defer: false)
-        window.contentView?.addSubview(overlay)
-        overlay.frame = NSRect(x: 0, y: 0, width: 560, height: 420)
-        self.window = window
     }
 
     private func descendants(of view: NSView) -> [NSView] {
