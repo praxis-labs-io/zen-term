@@ -45,4 +45,25 @@ final class ToastStackTests {
         #expect(second.superview == nil, "precondition: gone at once without motion")
         #expect(!pile.isUnfolded, "one toast left is not a stack")
     }
+
+    @Test func dismissingDownToOneToast_foldsTheStackAsItLeaves() throws {
+        let landings = MotionLandings()
+        let originalLanding = Motion.landing
+        Motion.landing = landings.hold
+        defer {
+            landings.discard()
+            Motion.landing = originalLanding
+        }
+        Motion.isReduceMotionEnabled = { false }
+        _ = try show("First")
+        let second = try show("Second")
+        let pile = presenter.pileForTesting
+        pile.unfold()
+        #expect(pile.isUnfolded, "precondition")
+
+        presenter.dismiss(second)
+
+        #expect(second.superview != nil, "precondition: still on its way out")
+        #expect(!pile.isUnfolded, "one toast left is not a stack")
+    }
 }

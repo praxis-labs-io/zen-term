@@ -192,21 +192,6 @@ final class ToastStackWindowTests: WindowTestCase {
         waitUntil(pile.cards.isEmpty, "every toast to leave")
     }
 
-    func test_dismissingDownToOneToast_foldsTheStackAsItLeaves() throws {
-        Motion.isReduceMotionEnabled = { false }
-        let presenter = presenter()
-        presenter.show(notice("First"))
-        presenter.show(notice("Second"))
-        let pile = presenter.pileForTesting
-        click(try XCTUnwrap(toast(titled: "Second")))
-        XCTAssertTrue(pile.isUnfolded, "precondition")
-
-        click(try XCTUnwrap(toast(titled: "Second")))
-
-        XCTAssertNotNil(toast(titled: "Second"), "precondition: still on its way out")
-        XCTAssertFalse(pile.isUnfolded, "one toast left is not a stack")
-    }
-
     func test_theFrontToastsActionAndClose_workWhileFolded() throws {
         let presenter = presenter()
         presenter.show(notice("First"))
