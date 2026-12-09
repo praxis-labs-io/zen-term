@@ -16,11 +16,14 @@ final class AddMachineWindowTests: WindowTestCase {
     ) throws {
         let originalSurface = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
+        let configRoot = try makeTempDir()
+        ConfigLoader.defaultRootOverrideForTesting = configRoot
         // swiftlint:disable:next window_controller_in_tests - the wiring tests for the machine setup card
         let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)
         defer {
             c.windowWillClose(Notification(name: NSWindow.willCloseNotification))
             TerminalSurfaceFactory.makeOverride = originalSurface
+            ConfigLoader.defaultRootOverrideForTesting = nil
         }
         let cli = FakeMachineCLI()
         let logins = MachineLogins(after: { _, _ in })

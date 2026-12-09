@@ -57,7 +57,7 @@ struct ForegroundNamingTests {
         let listed = ListResult.Pane(token: 1, drawer: nil, title: "", cwd: nil, busy: false, agent: nil)
         var answer: PaneWait.Answer?
         let watched = PaneWait.Watched(
-            token: 1, surfaceID: SurfaceID(raw: 1), surface: pane, readsForeground: true, closesOnExit: false,
+            token: 1, surfaceID: SurfaceID(raw: 1), surface: pane, closesOnExit: false,
             pane: { listed }, exit: { nil }, awaitsQueuedTask: { false })
         let wait = try #require(PaneWait(watched, caller: nil, output: nil) { answer = $0 })
         wait.start(timeout: nil, clock: clock)

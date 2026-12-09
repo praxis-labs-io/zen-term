@@ -62,7 +62,6 @@ struct GeneralConfig: Equatable {
 
     var ai: String?
     var agents: [String] = []
-    var sshHosts: [SSHHostEntry] = []
 
     var floats: [ToolFloat]
     var keymap: [Chord: KeyInterceptor.ReservedChord]
@@ -118,14 +117,6 @@ struct GeneralConfig: Equatable {
         let legacy = ai.flatMap { AgentRoster.program(of: $0) }?.lowercased()
         return legacy.map { agents.contains($0) ? agents : agents + [$0] } ?? agents
     }
-
-    var sshHostAliases: [String] { sshHosts.map(\.alias) }
-
-    func sshHost(_ host: SSHHostID) -> SSHHostEntry {
-        sshHosts.first { $0.alias == host.alias } ?? SSHHostEntry(alias: host.alias)
-    }
-
-    func displayName(of host: SSHHostID) -> String { sshHost(host).displayName }
 
     var terminalBehavior: TerminalBehavior {
         TerminalBehavior(

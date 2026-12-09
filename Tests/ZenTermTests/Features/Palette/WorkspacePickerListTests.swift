@@ -27,19 +27,6 @@ struct WorkspacePickerListTests {
         #expect(WorkspacePickerList.isNamed(row, "abcdef0"))
     }
 
-    @Test func aNamedHostIsFoundByItsNameAndItsAlias() {
-        let saved = GeneralConfig.current
-        defer { GeneralConfig.setCurrentForTesting(saved) }
-        var config = saved
-        config.sshHosts = [SSHHostEntry(alias: "prod-box", name: "Production")]
-        GeneralConfig.setCurrentForTesting(config)
-        let row = WorkspacePickerList.Row.host(SSHHostID(alias: "prod-box"))
-
-        #expect(WorkspacePickerList.names(of: row) == ["Production", "prod-box"])
-        #expect(WorkspacePickerList.isNamed(row, "production"))
-        #expect(WorkspacePickerList.isNamed(row, "prod-box"))
-    }
-
     @Test func theActionRowsAndAnUnconfiguredParentMatchNoQuery() {
         let ghost = running("app", id: nil)
         for row in [WorkspacePickerList.Row.newWorkspace, .add, .closedParent(ghost, entry: nil)] {
@@ -58,17 +45,17 @@ struct WorkspacePickerListTests {
     @Test func withNoQuery_theListIsEveryGroupInOrder_thenAdd() {
         let entries = [workspace("gamma"), workspace("alpha")]
         let groups = WorkspacePickerList.groups(
-            open: [running("alpha")], elsewhere: [], entries: entries, hosts: [SSHHostID(alias: "box")],
+            open: [running("alpha")], elsewhere: [], entries: entries,
             listings: [:], configured: [], owners: [:])
 
         #expect(
-            shape(WorkspacePickerList.list(groups, query: nil)) == ["open:alpha", "workspace:gamma", "host:box", "add"])
+            shape(WorkspacePickerList.list(groups, query: nil)) == ["open:alpha", "workspace:gamma", "add"])
     }
 
     @Test func withAQuery_newWorkspaceLeads_andAnOpenMatchStaysAboveABetterClosedOne() {
         let entries = [workspace("apple"), workspace("app")]
         let groups = WorkspacePickerList.groups(
-            open: [running("apple")], elsewhere: [], entries: entries, hosts: [], listings: [:], configured: [],
+            open: [running("apple")], elsewhere: [], entries: entries, listings: [:], configured: [],
             owners: [:])
 
         #expect(
@@ -78,7 +65,7 @@ struct WorkspacePickerListTests {
     @Test func closedWorkspacesThatScoreTheSame_sortByTitle() {
         let entries = [workspace("web-b"), workspace("web-a")]
         let groups = WorkspacePickerList.groups(
-            open: [], elsewhere: [], entries: entries, hosts: [], listings: [:], configured: [], owners: [:])
+            open: [], elsewhere: [], entries: entries, listings: [:], configured: [], owners: [:])
 
         #expect(
             shape(WorkspacePickerList.list(groups, query: "web"))
@@ -90,7 +77,7 @@ struct WorkspacePickerListTests {
         let other = workspace("other")
         let listings = [app.path: listing(worktree("feature-x", branch: "fix/login"), worktree("misc", branch: "misc"))]
         let groups = WorkspacePickerList.groups(
-            open: [], elsewhere: [], entries: [other, app], hosts: [], listings: listings, configured: [app.path],
+            open: [], elsewhere: [], entries: [other, app], listings: listings, configured: [app.path],
             owners: WorkspacePickerList.owners(among: [other, app], listings: listings))
 
         #expect(
@@ -105,7 +92,7 @@ struct WorkspacePickerListTests {
         let listings = [first.path: shared, second.path: shared]
         let owners = WorkspacePickerList.owners(among: [first, second], listings: listings)
         let groups = WorkspacePickerList.groups(
-            open: [], elsewhere: [], entries: [first, second], hosts: [], listings: listings,
+            open: [], elsewhere: [], entries: [first, second], listings: listings,
             configured: [first.path, second.path], owners: owners)
 
         #expect(
@@ -120,7 +107,7 @@ struct WorkspacePickerListTests {
         let listings = [app.path: listing(opened, closed)]
         let groups = WorkspacePickerList.groups(
             open: [running("app"), running("opened", folder: opened.path, isWorktree: true)], elsewhere: [],
-            entries: [app], hosts: [], listings: listings, configured: [app.path],
+            entries: [app], listings: listings, configured: [app.path],
             owners: WorkspacePickerList.owners(among: [app], listings: listings))
 
         #expect(groups.map(\.placement) == [.here])
@@ -132,7 +119,7 @@ struct WorkspacePickerListTests {
         let ghost = running("app", id: nil)
         let groups = WorkspacePickerList.groups(
             open: [ghost, running("wt", folder: root.appendingPathComponent("wt"), isWorktree: true)],
-            elsewhere: [], entries: [app], hosts: [], listings: [:], configured: [app.path], owners: [:])
+            elsewhere: [], entries: [app], listings: [:], configured: [app.path], owners: [:])
 
         #expect(shape(WorkspacePickerList.list(groups, query: nil)) == ["parent:app", "open:wt", "add"])
     }
@@ -157,7 +144,7 @@ struct WorkspacePickerListTests {
         ghostOnAir.machine = "air"
 
         let groups = WorkspacePickerList.groups(
-            open: [onAir], elsewhere: [ghostOnAir], entries: [app], hosts: [], listings: [:], configured: [app.path],
+            open: [onAir], elsewhere: [ghostOnAir], entries: [app], listings: [:], configured: [app.path],
             owners: [:])
 
         #expect(shape(WorkspacePickerList.list(groups, query: nil)) == ["workspace:app", "add"])
@@ -165,7 +152,7 @@ struct WorkspacePickerListTests {
 
     @Test func eachMachine_listsANewWorkspaceRow_thenItsConfiguredWorkspaces_afterThisMacs() {
         let groups = WorkspacePickerList.groups(
-            open: [], elsewhere: [], entries: [workspace("app")], hosts: [], listings: [:], configured: [],
+            open: [], elsewhere: [], entries: [workspace("app")], listings: [:], configured: [],
             owners: [:],
             machines: [
                 WorkspacePickerList.MachineEntries(machine: "air", workspaces: [workspace("site")]),
@@ -190,7 +177,7 @@ struct WorkspacePickerListTests {
         elsewhere.machine = "air"
 
         let groups = WorkspacePickerList.groups(
-            open: [home, site], elsewhere: [elsewhere], entries: [], hosts: [], listings: [:], configured: [],
+            open: [home, site], elsewhere: [elsewhere], entries: [], listings: [:], configured: [],
             owners: [:],
             machines: [WorkspacePickerList.MachineEntries(machine: "air", workspaces: [workspace("site")])])
 
@@ -210,7 +197,6 @@ struct WorkspacePickerListTests {
             case .closedParent(_, let entry): return "parent:\(entry?.title ?? "")"
             case .workspace(let workspace): return "workspace:\(workspace.title)"
             case .worktree(let worktree, _): return "worktree:\(worktree.name)"
-            case .host(let host): return "host:\(host.alias)"
             case .newOnMachine(let machine): return "new on:\(machine)"
             case .machineWorkspace(let workspace, let machine): return "\(machine):\(workspace.title)"
             case .machineOpen(let running, let isHere):

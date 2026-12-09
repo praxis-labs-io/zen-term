@@ -12,7 +12,6 @@ final class PaneWait {
         let token: Int
         let surfaceID: SurfaceID
         weak var surface: TerminalSurface?
-        let readsForeground: Bool
         let closesOnExit: Bool
         let pane: () -> ListResult.Pane?
         let exit: () -> LaunchedPaneExit?
@@ -98,7 +97,7 @@ final class PaneWait {
     private func check() {
         if let pane = watched.pane() { lastPane = pane }
         if sawOutput() { return answer(.output) }
-        guard watched.readsForeground, !watched.closesOnExit, let foreground = watched.surface?.foreground
+        guard !watched.closesOnExit, let foreground = watched.surface?.foreground
         else { return }
         if backAtShell, foreground.atShell {
             return answer(.exited, text: Self.lastLines(of: watched.surface))
@@ -129,7 +128,7 @@ final class PaneWait {
     }
 
     private static func foregroundIsJob(_ watched: Watched) -> Bool {
-        guard watched.readsForeground, let foreground = watched.surface?.foreground else { return false }
+        guard let foreground = watched.surface?.foreground else { return false }
         return !foreground.atShell
     }
 

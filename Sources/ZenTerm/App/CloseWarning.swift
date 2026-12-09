@@ -1,13 +1,10 @@
 enum CloseWarning {
-    enum LoginTarget: String { case pane, drawer, tab }
-
     enum Subject: Equatable {
         case pane, drawer, float, tab, window
         case workspace(String)
         case lastPane(running: Bool)
         case lastTab(running: Bool)
         case lastWorkspace(running: Bool)
-        case login(host: String, closing: LoginTarget)
 
         var title: String {
             switch self {
@@ -17,7 +14,6 @@ enum CloseWarning {
             case .tab: return "Close Tab"
             case .workspace: return "Close Workspace"
             case .window, .lastPane, .lastTab, .lastWorkspace: return "Close Window"
-            case .login(_, let target): return "Close \(target.rawValue.capitalized)"
             }
         }
 
@@ -38,8 +34,6 @@ enum CloseWarning {
             case .lastWorkspace(let running):
                 return "Closing this workspace will close the window"
                     + (running ? " and stop everything running in it" : "")
-            case .login(let host, let target):
-                return "Closing this \(target.rawValue) will stop connecting to \(host) and close its tabs"
             }
         }
     }
@@ -73,7 +67,7 @@ enum CloseWarning {
             start: .onConfirm)
     }
 
-    // Only SSH host panes and tool floats run outside ZenTerm Server, so they are all a persistent quit stops.
+    // Only tool floats run outside ZenTerm Server, so they are all a persistent quit stops.
     static let quitKeepingServerPanes = ConfirmPrompt(
         title: "Quit ZenTerm",
         body: .message(stopsOutsideServer("Quitting") + " " + keepsRunning),
@@ -101,7 +95,7 @@ enum CloseWarning {
     private static let findThem = "Open ZenTerm from the menu bar to get back to them."
 
     private static func stopsOutsideServer(_ action: String) -> String {
-        action + " will stop everything running in SSH host panes and tool floats."
+        action + " will stop everything running in tool floats."
     }
 
     private static let keepsRunning = "Your other programs keep running in ZenTerm Server."

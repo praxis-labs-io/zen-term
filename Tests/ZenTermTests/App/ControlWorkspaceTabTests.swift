@@ -283,7 +283,7 @@ final class ControlWorkspaceTabTests: WindowTestCase {
             send(.workspaceOpen, ControlArgs(workspace: folder.path), from: caller), as: WorkspaceResult.self)
 
         XCTAssertEqual(found.window, ControlAddress.window(there.windowID))
-        XCTAssertEqual(found.workspace?.title, "alpha")
+        XCTAssertEqual(found.workspace.title, "alpha")
         XCTAssertEqual(here.workspaceIDsForTesting.count, 1)
         XCTAssertEqual(there.workspaceIDsForTesting.count, 2)
         XCTAssertEqual(configReads, 0, "an open workspace is found without reading the config")
@@ -296,13 +296,13 @@ final class ControlWorkspaceTabTests: WindowTestCase {
 
         let opened = try result(send(.workspaceOpen, ControlArgs(workspace: "alpha")), as: WorkspaceResult.self)
 
-        XCTAssertEqual(opened.workspace?.tabs.map(\.title), ["one", "two"])
-        XCTAssertEqual(opened.workspace?.configured, true)
-        XCTAssertEqual(opened.workspace?.active, false)
+        XCTAssertEqual(opened.workspace.tabs.map(\.title), ["one", "two"])
+        XCTAssertEqual(opened.workspace.configured, true)
+        XCTAssertEqual(opened.workspace.active, false)
         XCTAssertEqual(c.activeWorkspaceIDForTesting, showing)
 
         let again = try result(send(.workspaceOpen, ControlArgs(workspace: folder.path)), as: WorkspaceResult.self)
-        XCTAssertEqual(again.workspace?.tabs.map(\.id), opened.workspace?.tabs.map(\.id), "returned, not duplicated")
+        XCTAssertEqual(again.workspace.tabs.map(\.id), opened.workspace.tabs.map(\.id), "returned, not duplicated")
         XCTAssertEqual(c.workspaceIDsForTesting.count, 2)
     }
 
@@ -313,7 +313,7 @@ final class ControlWorkspaceTabTests: WindowTestCase {
         let opened = try result(
             send(.workspaceOpen, ControlArgs(workspace: "alpha", focus: true)), as: WorkspaceResult.self)
 
-        XCTAssertEqual(opened.workspace?.active, true)
+        XCTAssertEqual(opened.workspace.active, true)
         XCTAssertEqual(c.workspaceNamesForTesting.last, "alpha")
         XCTAssertEqual(c.activeWorkspaceIDForTesting, c.workspaceIDsForTesting.last)
     }
@@ -331,9 +331,9 @@ final class ControlWorkspaceTabTests: WindowTestCase {
 
         let made = try result(send(.workspaceNew, ControlArgs(path: folder.path)), as: WorkspaceResult.self)
 
-        XCTAssertEqual(made.workspace?.title, PathDisplay.folderName(folder))
-        XCTAssertEqual(made.workspace?.folder, folder.path)
-        XCTAssertEqual(made.workspace?.configured, false)
+        XCTAssertEqual(made.workspace.title, PathDisplay.folderName(folder))
+        XCTAssertEqual(made.workspace.folder, folder.path)
+        XCTAssertEqual(made.workspace.configured, false)
         XCTAssertEqual(c.activeWorkspaceIDForTesting, showing)
         XCTAssertEqual(try error(send(.workspaceNew, ControlArgs(path: "relative"))).code, .badRequest)
     }
@@ -345,9 +345,9 @@ final class ControlWorkspaceTabTests: WindowTestCase {
         let plain = try result(send(.workspaceNew, ControlArgs(title: "")), as: WorkspaceResult.self)
         let blank = try result(send(.workspaceNew, ControlArgs(title: "   ")), as: WorkspaceResult.self)
 
-        XCTAssertEqual(named.workspace?.title, "scratch")
-        XCTAssertEqual(plain.workspace?.title, PathDisplay.homeName)
-        XCTAssertEqual(blank.workspace?.title, PathDisplay.homeName)
+        XCTAssertEqual(named.workspace.title, "scratch")
+        XCTAssertEqual(plain.workspace.title, PathDisplay.homeName)
+        XCTAssertEqual(blank.workspace.title, PathDisplay.homeName)
     }
 
     private func listedTitles() throws -> [String] {
@@ -392,7 +392,7 @@ final class ControlWorkspaceTabTests: WindowTestCase {
 
         let opened = try result(send(.workspaceOpen, ControlArgs(workspace: "alpha")), as: WorkspaceResult.self)
 
-        XCTAssertEqual(opened.workspace?.title, "api")
+        XCTAssertEqual(opened.workspace.title, "api")
         XCTAssertEqual(c.workspaceIDsForTesting.count, 2, "its folder still identifies it, so no second copy")
     }
 

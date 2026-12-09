@@ -42,7 +42,6 @@ final class SidebarController {
     private var revealID = 0
     private var isSliding = false
     private var entries: [SidebarEntry] = []
-    private var activeHostName: String?
     private var heads: [SidebarSectionItem] = []
     private var foldObserver: NSObjectProtocol?
     private var renderedRows: [SidebarRowItem] = []
@@ -53,7 +52,6 @@ final class SidebarController {
     var onCloseAgent: (SurfaceID) -> Void = { _ in }
     var onAddOnMachine: (String) -> Void = { _ in }
     var onRevealChanged: () -> Void = {}
-    var slidesWithDocking: () -> [(constraint: NSLayoutConstraint, to: CGFloat)] = { [] }
     var onMoveWindowButtons: (_ to: HostWindow.WindowButtonPlacement, _ visible: Bool, _ animated: Bool) -> Void = {
         _, _, _ in
     }
@@ -212,7 +210,7 @@ final class SidebarController {
                 (edgeLeading, edgeOffset), (canvasOffset, canvasGap), (leadLeading, leadLeadingOffset),
                 (leadWidth, leadOffset),
                 (tabBarLeading, tabBarPull), (columnLeading, 0), (columnBottom, 0), (contentTop, 0),
-            ] + slidesWithDocking()
+            ]
         guard !Motion.isReduceMotionEnabled() else {
             for (constraint, target) in animate { constraint.constant = target }
             stopFloating()
@@ -279,7 +277,6 @@ final class SidebarController {
         leadLeading.constant = leadLeadingOffset
         leadWidth.constant = leadOffset
         tabBarLeading.constant = tabBarPull
-        for (constraint, target) in slidesWithDocking() { constraint.constant = target }
         view.layer?.transform = CATransform3DIdentity
         settle()
         applyLeadWidth()
@@ -430,9 +427,8 @@ final class SidebarController {
 
     func render(
         order: WorkspaceOrder, workspaces: [WorkspaceController], active: WorkspaceController?,
-        activeHost: SSHHostID?, machines: [TerminalKit.Machine] = [], newerLayout: Set<String> = []
+        machines: [TerminalKit.Machine] = [], newerLayout: Set<String> = []
     ) {
-        activeHostName = activeHost.map(GeneralConfig.current.displayName(of:))
         heads = Self.heads(of: order, machines: machines, newerLayout: newerLayout)
         let byID = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
         let numbers = Dictionary(uniqueKeysWithValues: order.navigableWorkspaces.enumerated().map { ($1, $0 + 1) })
@@ -585,10 +581,6 @@ final class SidebarController {
     }
 
     private func renderLead() {
-        if let activeHostName {
-            lead.setWorkspaceName(activeHostName)
-            return applyLeadWidth()
-        }
         guard let active = entries.first(where: \.isActive) else { return }
         if case .worktree(let origin) = active.kind {
             let branch = active.pinnedName ?? active.folder.flatMap { GitRepoStatus.branch($0, on: .thisMac) }

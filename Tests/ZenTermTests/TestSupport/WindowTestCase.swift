@@ -11,8 +11,6 @@ class WindowTestCase: XCTestCase {
     let landings = MotionLandings()
     let clock = ManualClock()
     private let originalClock = MainActor.assumeIsolated { WindowController.clock }
-    private let originalConnectAfter = MainActor.assumeIsolated { HostConnectView.after }
-    private let originalConnectNow = MainActor.assumeIsolated { HostConnectView.now }
     private let originalTooltipClock = TooltipPresenter.shared.clock
     // A window probes git for its sidebar on its own, so git answers from a stand-in unless a test opts out.
     private(set) var git: FakeRunner!
@@ -30,7 +28,6 @@ class WindowTestCase: XCTestCase {
         PointerRest.resetForTesting()
         MainActor.assumeIsolated {
             SidebarController.resetLastChoiceForTesting()
-            HostConnectView.after = { _, work in work() }
         }
         ClaudeCodeSetup.configRootOverrideForTesting = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-claude-\(UUID().uuidString)")
@@ -58,8 +55,6 @@ class WindowTestCase: XCTestCase {
         Motion.landing = originalLanding
         MainActor.assumeIsolated {
             WindowController.clock = originalClock
-            HostConnectView.after = originalConnectAfter
-            HostConnectView.now = originalConnectNow
             SidebarController.resetLastChoiceForTesting()
         }
         WorktreeStore.isRemovedOverrideForTesting = nil

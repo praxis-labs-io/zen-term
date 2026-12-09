@@ -1,15 +1,10 @@
 import ControlProtocol
 
-// zen's worktree verbs run git on this Mac, so a remote host's or another machine's workspace never names their checkout.
+// zen's worktree verbs run git on this Mac, so another machine's workspace never names its checkout.
 @MainActor
 enum WorktreeRefusal {
     static func of(_ place: WorkspacePlace) -> ControlError? {
-        if let host = place.window.host(of: place.id) { return Self.host(ControlAddress.hostPrefix + host.alias) }
-        return machine(place.window.runningWorkspaces().first { $0.id == place.id })
-    }
-
-    static func host(_ address: String) -> ControlError {
-        ControlError(.refused, "\(address) is a remote host. Worktrees are made from a configured workspace.")
+        machine(place.window.runningWorkspaces().first { $0.id == place.id })
     }
 
     static func machine(_ workspace: RunningWorkspace?) -> ControlError? {

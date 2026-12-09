@@ -25,8 +25,10 @@ struct UnsavedChangesTests {
     }
 
     @Test(arguments: Exit.allCases)
-    func sshHostForm_asksBeforeDroppingChanges(exit: Exit) throws {
-        try expectAsksBeforeDroppingChanges(by: exit, makeSSHHostForm) { try typeIntoFirstField("deploy@box", of: $0) }
+    func addMachineCard_asksBeforeDroppingChanges(exit: Exit) throws {
+        try expectAsksBeforeDroppingChanges(by: exit, makeAddMachineCard) {
+            try typeIntoFirstField("deploy@box", of: $0)
+        }
     }
 
     @Test(arguments: Exit.allCases)
@@ -44,7 +46,7 @@ struct UnsavedChangesTests {
     }
 
     @Test func typingAndErasingBackToTheOpeningText_closesWithoutAsking() throws {
-        let (form, sink) = makeSSHHostForm()
+        let (form, sink) = makeAddMachineCard()
         try typeIntoFirstField("x", of: form)
         try typeIntoFirstField("", of: form)
 
@@ -135,11 +137,10 @@ struct UnsavedChangesTests {
         return (form, sink)
     }
 
-    private func makeSSHHostForm() -> (ModalShell, Sink) {
+    private func makeAddMachineCard() -> (ModalShell, Sink) {
         let sink = Sink()
-        let form = AddSSHHostOverlay(
-            mode: .add(taken: []), onSubmit: { _ in nil },
-            onCancel: { sink.cancelled += 1 }, onDismiss: { sink.dismissed += 1 })
+        sink.backdropCancels = true
+        let form = SubmitForms.addMachine { sink.cancelled += 1 }
         return (form, sink)
     }
 

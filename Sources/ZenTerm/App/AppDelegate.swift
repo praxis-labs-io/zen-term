@@ -94,7 +94,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         private var updateSimulator: UpdateSimulator?
         private weak var keyTargetForTesting: (any KeyTarget)?
     #endif
-    private let hostProbe = SSHHostProbe(center: .shared)
     private lazy var keepAwake = KeepAwake(
         power: IOKitPowerAssertions(), battery: IOKitBatterySource(), clock: TimerClock(),
         settings: { KeepAwake.Settings(GeneralConfig.current) },
@@ -154,9 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         terminalServer = ServerIdentity.current()
         flavorInstances = FlavorInstances.forCurrentFlavor()
         MotionConfig.apply(GeneralConfig.current.reduceMotion)
-        hostProbe.start(hosts: GeneralConfig.current.sshHostAliases)
         ConfigLoader.loadWorkspaces { GitRepoStatus.refreshWorktrees($0.map(\.path), on: .thisMac) { _, _ in } }
-        SSHSocketSweep.start()
         WorktreeServerSessions.sweepAtLaunch(recording: ServerIdentity.session(flavor: SocketFlavor.current))
 
         if GeneralConfig.current.debug { Log.isVerbose = true }
@@ -235,9 +232,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self else { return }
                 let change = ConfigChange.from(note)
                 self.configApplier.apply(change)
-                if change.contains(.sshHosts) {
-                    self.hostProbe.setHosts(GeneralConfig.current.sshHostAliases)
-                }
                 if change.contains(.keepAwake) { self.keepAwake.settingsChanged() }
             }
         }
@@ -672,15 +666,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             other.activateWorkspace(at: path)
             return true
         }
-        wc.revealHostInAnotherWindow = { [weak self, weak wc] host in
-            guard let other = self?.windows.first(where: { $0 !== wc && $0.holdsHost(host) }) else { return false }
-            Self.bringForward(other)
-            other.activate(host)
-            return true
-        }
-        wc.hostSessionInAnyWindow = { [weak self] host in
-            self?.windows.lazy.compactMap { $0.session(of: host) }.first
-        }
         wc.listMachines = { [weak self] in self?.terminalServer?.machines ?? [] }
         wc.newerLayoutMachines = { [weak self] in self?.layoutSync?.newerLayouts ?? [] }
         wc.machineActions = { [weak self] in self?.machineActions() }
@@ -988,7 +973,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let prompt =
             kept == nil
             ? CloseWarning.quit(
-                tabCount: tabCount, windowCount: windows.count, naming: windows.count == 1 ? quitNames(in: key) : [])
+                tabCount: tabCount, windowCount: windows.count,
+                naming: windows.count == 1 ? key.runningNamesInWindow() : [])
             : CloseWarning.quitKeepingServerPanes
         key.window.makeKeyAndOrderFront(nil)
         key.presentConfirm(
@@ -1020,11 +1006,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 environment: WorktreeServerSessions.environment)
             NSApp.reply(toApplicationShouldTerminate: true)
         }
-    }
-
-    private func quitNames(in window: WindowController) -> [String] {
-        let running = window.runningNamesInWindow()
-        return running + window.connectedHostNames.filter { !running.contains($0) }
     }
 
     #if DEBUG

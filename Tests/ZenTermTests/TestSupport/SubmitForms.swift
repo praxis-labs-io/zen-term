@@ -38,13 +38,15 @@ enum SubmitForms {
             }, onCancel: {}, onDismiss: {})
     }
 
-    static func addSSHHost(onSubmit: @escaping () -> Void = {}) -> AddSSHHostOverlay {
-        AddSSHHostOverlay(
-            mode: .add(taken: []), removal: nil,
-            onSubmit: { _ in
-                onSubmit()
-                return nil
-            }, onCancel: {}, onDismiss: {})
+    static func addMachine(onCancel: @escaping () -> Void = {}) -> MachineSetupOverlay {
+        MachineSetupOverlay(
+            purpose: .add(taken: []) { [] },
+            makeSetup: { job in
+                MachineSetup(
+                    job: job, runner: FakeMachineCLI().runner, logins: MachineLogins(after: { _, _ in }),
+                    loginAskpass: { _ in nil })
+            },
+            onAdded: { _ in }, onCancel: onCancel)
     }
 
     static func workspace(onSubmit: @escaping () -> Void = {}) -> WorkspaceFormOverlay {

@@ -12,7 +12,7 @@ struct TabCommands: ParsableCommand {
 
         @OptionGroup var connection: ConnectionOptions
 
-        @Option(help: "A folder, ssh:<host>, or a title. This pane's workspace by default.")
+        @Option(help: "A folder, or a title. This pane's workspace by default.")
         var workspace: String?
 
         @Option(help: "The folder it starts in. This pane's folder by default.")

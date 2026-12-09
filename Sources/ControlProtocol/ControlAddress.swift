@@ -1,7 +1,5 @@
 /// The text forms of window, tab, workspace and pane addresses. Ids are minted per window, so a tab address carries both.
 public enum ControlAddress {
-    public static let hostPrefix = "ssh:"
-
     public static func window(_ window: Int) -> String { "w\(window)" }
 
     public static func tab(window: Int, tab: Int) -> String { "w\(window).t\(tab)" }
@@ -15,20 +13,13 @@ public enum ControlAddress {
         return (window, tab)
     }
 
-    /// What a workspace address names: an absolute folder path, an SSH host, or otherwise a title.
+    /// What a workspace address names: an absolute folder path, or otherwise a title.
     public enum Workspace: Equatable, Sendable {
         case folder(String)
-        case host(String)
         case title(String)
 
         public init(_ address: String) {
-            if address.hasPrefix("/") {
-                self = .folder(address)
-            } else if address.hasPrefix(ControlAddress.hostPrefix) {
-                self = .host(String(address.dropFirst(ControlAddress.hostPrefix.count)))
-            } else {
-                self = .title(address)
-            }
+            self = address.hasPrefix("/") ? .folder(address) : .title(address)
         }
     }
 

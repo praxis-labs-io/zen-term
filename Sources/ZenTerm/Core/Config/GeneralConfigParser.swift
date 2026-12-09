@@ -9,7 +9,6 @@ enum GeneralConfigParser {
         var floats: [ToolFloat] = []
         var floatLineIndex = 0
         var keybinds: [KeybindParser.Line] = []
-        var sshHosts: [SSHHostEntry] = []
         var diagnostics: [ConfigDiagnostic] = []
 
         for rawLine in text.split(whereSeparator: \.isNewline) {
@@ -126,12 +125,6 @@ enum GeneralConfigParser {
                 if !value.isEmpty { config.ai = value }
             case "agents":
                 config.agents = parseAgents(value)
-            case SSHHostsWriter.key:
-                if let host = parseSSHHost(value, &diagnostics),
-                    !sshHosts.contains(where: { $0.alias == host.alias })
-                {
-                    sshHosts.append(host)
-                }
             case "float":
                 let (float, floatDiagnostics) = ToolFloatParser.parseLine(value, fallbackOrder: floatLineIndex)
                 if let float, ToolFloat.isBuiltIn(float.id) {
@@ -159,7 +152,6 @@ enum GeneralConfigParser {
             }
         }
 
-        config.sshHosts = sshHosts
         let ordered = sortedByOrder(floats)
         config.floats = ordered
         let assembled = KeymapAssembler.assemble(floats: ordered, keybinds: keybinds)
@@ -296,15 +288,6 @@ enum GeneralConfigParser {
             agents.append(program)
         }
         return agents
-    }
-
-    private static func parseSSHHost(_ value: String, _ diagnostics: inout [ConfigDiagnostic]) -> SSHHostEntry? {
-        guard let host = SSHHostEntry(configValue: value) else {
-            Log.warning("GeneralConfig: unreadable `ssh-host` line `\(value)`: ignored", category: .config)
-            diagnostics.append(invalid("ssh-host", got: value, expected: "host, or host: name"))
-            return nil
-        }
-        return host
     }
 
     private static func parseReduceMotion(

@@ -9,7 +9,6 @@ enum WorkspacePickerList {
         case add
         case workspace(Workspace)
         case worktree(Worktree, parent: Workspace)
-        case host(SSHHostID)
         case newOnMachine(String)
         case machineWorkspace(Workspace, machine: String)
         // An open workspace on another machine that no configured row of that machine stands for.
@@ -22,7 +21,7 @@ enum WorkspacePickerList {
         case otherWindow = "Other window"
     }
 
-    enum Placement { case here, elsewhere, closed, host, machine }
+    enum Placement { case here, elsewhere, closed, machine }
 
     // Another machine's configured workspaces list under its New Workspace row.
     struct MachineEntries {
@@ -51,8 +50,8 @@ enum WorkspacePickerList {
 
     // A worktree mirrors its parent's configuration, so its unopened siblings join the first group its parent leads.
     static func groups(
-        open: [RunningWorkspace], elsewhere: [RunningWorkspace], entries: [Workspace], hosts: [SSHHostID],
-        listings: [URL: WorktreeListing], configured: Set<URL>, owners: [URL: URL], machines: [MachineEntries] = []
+        open: [RunningWorkspace], elsewhere: [RunningWorkspace], entries: [Workspace], listings: [URL: WorktreeListing],
+        configured: Set<URL>, owners: [URL: URL], machines: [MachineEntries] = []
     ) -> [Group] {
         let onMachines = open.map { ($0, true) } + elsewhere.map { ($0, false) }
         let open = open.filter { $0.machine == nil }
@@ -94,7 +93,7 @@ enum WorkspacePickerList {
         for workspace in entries where !leads.contains(workspace.path.standardizedFileURL) {
             groups.append(Group(placement: .closed, rows: [.workspace(workspace)] + closedWorktrees(of: workspace)))
         }
-        return groups + hosts.map { Group(placement: .host, rows: [.host($0)]) }
+        return groups
             + machines.map { entries in
                 Group(
                     placement: .machine,
@@ -141,7 +140,7 @@ enum WorkspacePickerList {
             guard let best = leadScore ?? hits.compactMap({ score($0, query) }).max() else { return nil }
             return (group.placement, best, title(of: lead), [lead] + hits)
         }
-        return [Placement.here, .elsewhere, .closed, .host, .machine].flatMap { placement in
+        return [Placement.here, .elsewhere, .closed, .machine].flatMap { placement in
             scored.filter { $0.placement == placement }
                 .enumerated()
                 .sorted { a, b in
@@ -160,7 +159,6 @@ enum WorkspacePickerList {
         case .open(let running), .elsewhere(let running), .closedParent(let running, nil), .machineOpen(let running, _):
             return running.name
         case .worktree(let worktree, _): return worktree.name
-        case .host(let host): return GeneralConfig.current.displayName(of: host)
         case .newWorkspace, .add: return ""
         }
     }
@@ -172,7 +170,6 @@ enum WorkspacePickerList {
         case .newOnMachine(let machine): return [MachineWorkspaces.newTitle(on: machine)]
         case .open(let running), .elsewhere(let running), .machineOpen(let running, _): return [running.name]
         case .worktree(let worktree, _): return [worktree.path.lastPathComponent, worktree.name]
-        case .host(let host): return [GeneralConfig.current.displayName(of: host), host.alias]
         }
     }
 

@@ -61,10 +61,10 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
         onClose: @escaping () -> Void
     ) {
         let added = Set(machines.map(\.target))
-        let remoteHosts = GeneralConfig.current.sshHosts.map(\.alias)
+        let configRoot = ConfigLoader.defaultRoot
         let purpose =
             action.map(Purpose.run)
-            ?? .add(taken: added) { await MachineTargets.load(remoteHosts: remoteHosts, added: added) }
+            ?? .add(taken: added) { await MachineTargets.load(added: added, configRoot: configRoot) }
         self.init(purpose: purpose, makeSetup: actions.setup, onAdded: { _ in onClose() }, onCancel: onClose)
     }
 

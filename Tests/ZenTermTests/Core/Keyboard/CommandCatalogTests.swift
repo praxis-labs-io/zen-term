@@ -26,42 +26,11 @@ final class CommandCatalogTests: XCTestCase {
         }
     }
 
-    func test_aConnectedHost_listsDisconnect_inPlaceOfCloseWorkspace() {
-        let titles = CommandCatalog.commands(tabCount: 1, workspaceCount: 1, onHost: true).map(\.title)
-
-        XCTAssertTrue(titles.contains("Disconnect"))
-        XCTAssertFalse(titles.contains("Close Workspace"))
-        let disconnect = CommandCatalog.commands(tabCount: 1, workspaceCount: 1, onHost: true)
-            .first { $0.title == "Disconnect" }
-        XCTAssertEqual(disconnect?.chord, .closeWorkspace)
-        XCTAssertEqual(disconnect?.shortcut, CommandCatalog.spec(for: .closeWorkspace).shortcut)
-    }
-
-    func test_renameWorkspace_isListedUnbound_andAbsentOnAHost() {
+    func test_renameWorkspace_isListedUnbound() {
         let entry = CommandCatalog.commands(tabCount: 1, workspaceCount: 1).first { $0.chord == .renameWorkspace }
 
         XCTAssertEqual(entry?.title, "Rename Workspace…")
         XCTAssertEqual(entry?.shortcut, "", "Rename Workspace has no default binding")
-        for tabCount in [0, 1] {
-            let onHost = CommandCatalog.commands(tabCount: tabCount, workspaceCount: 1, onHost: true)
-            XCTAssertFalse(onHost.contains { $0.chord == .renameWorkspace }, "a host's name is its Settings name")
-        }
-    }
-
-    func test_aHostsConnectScreen_listsEditHost_inPlaceOfFindSelection() {
-        let connect = CommandCatalog.commands(tabCount: 0, workspaceCount: 0, onHost: true)
-        let terminal = CommandCatalog.commands(tabCount: 1, workspaceCount: 1, onHost: true)
-
-        XCTAssertEqual(connect.first { $0.chord == .searchSelection }?.title, "Edit Host…")
-        XCTAssertEqual(
-            terminal.first { $0.chord == .searchSelection }?.title, CommandCatalog.spec(for: .searchSelection).title)
-    }
-
-    func test_aHostsConnectScreen_listsNeitherDisconnectNorCloseWorkspace() {
-        let titles = CommandCatalog.commands(tabCount: 0, workspaceCount: 0, onHost: true).map(\.title)
-
-        XCTAssertFalse(titles.contains("Disconnect"), "there is nothing to disconnect")
-        XCTAssertFalse(titles.contains("Close Workspace"))
     }
 
     func test_baseCommands_orderAndCount() {

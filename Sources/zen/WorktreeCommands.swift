@@ -16,7 +16,7 @@ struct WorktreeCommands: ParsableCommand {
         @OptionGroup var connection: ConnectionOptions
 
         @Option(
-            help: "A folder, ssh:<host>, or a title. By default, the workspace this folder is in, else this pane's.")
+            help: "A folder, or a title. By default, the workspace this folder is in, else this pane's.")
         var workspace: String?
 
         func run() throws {
@@ -38,7 +38,7 @@ struct WorktreeCommands: ParsableCommand {
         var branch: String
 
         @Option(
-            help: "A folder, ssh:<host>, or a title. By default, the workspace this folder is in, else this pane's.")
+            help: "A folder, or a title. By default, the workspace this folder is in, else this pane's.")
         var workspace: String?
 
         @Option(
@@ -86,7 +86,7 @@ struct WorktreeCommands: ParsableCommand {
         var worktree: String
 
         @Option(
-            help: "A folder, ssh:<host>, or a title. By default, the workspace this folder is in, else this pane's.")
+            help: "A folder, or a title. By default, the workspace this folder is in, else this pane's.")
         var workspace: String?
 
         @Flag(help: "Remove it anyway.")

@@ -122,16 +122,14 @@ final class RepoPickerStatusRefreshTests {
 
     @Test func aStatusRefresh_keepsADefaultSelectionOnItsRow() async throws {
         let overlay = RepoPickerOverlay(
-            entries: entries, hosts: [SSHHostID(alias: "devbox")], hostOpenState: { _ in .here },
-            onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
+            entries: entries, onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
         let container = present(overlay)
-        let host = try #require(overlay.rowViews[overlay.selected] as? WorkspacePickerHostRowView)
-        #expect(overlay.selected == Self.rowCount, "the open host is the default selection")
+        let held = try #require(overlay.rowViews[overlay.selected] as? WorkspacePickerRowView)
 
         await waitForEveryStatus(in: overlay, showing: everyBranch)
 
-        #expect(overlay.rowViews[overlay.selected] === host, "the selection left the host row")
-        #expect(host.isSelected)
+        #expect(overlay.rowViews[overlay.selected] === held, "the selection left its row")
+        #expect(held.isSelected)
         withExtendedLifetime(container) {}
     }
 

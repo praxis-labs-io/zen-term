@@ -48,7 +48,6 @@ extension ControlResponder {
     }
 
     func findOpenWorkspace(_ address: String) -> Result<WorkspacePlace, ControlError> {
-        if case .host(let alias) = ControlAddress.Workspace(address) { return findHostWorkspace(alias) }
         let matches = windows().flatMap { window in
             window.runningWorkspaces().compactMap { running -> WorkspacePlace? in
                 guard let id = running.id, Self.names(running, address) else { return nil }
@@ -62,24 +61,9 @@ extension ControlResponder {
         }
     }
 
-    private func findHostWorkspace(_ alias: String) -> Result<WorkspacePlace, ControlError> {
-        guard GeneralConfig.current.sshHostAliases.contains(alias) else {
-            return .failure(ControlError(.notFound, "There is no remote host \(alias) in Settings."))
-        }
-        let host = SSHHostID(alias: alias)
-        for window in windows() {
-            if let id = window.workspaceID(of: host) { return .success(WorkspacePlace(window: window, id: id)) }
-        }
-        let address = ControlAddress.hostPrefix + alias
-        return .failure(
-            ControlError(
-                .notFound, "\(address) is not connected. workspace.open \(address) --focus shows its Connect screen."))
-    }
-
     private static func names(_ running: RunningWorkspace, _ address: String) -> Bool {
         switch ControlAddress.Workspace(address) {
         case .folder(let path): return running.sits(at: standardized(path))
-        case .host: return false
         case .title(let title): return running.name == title
         }
     }

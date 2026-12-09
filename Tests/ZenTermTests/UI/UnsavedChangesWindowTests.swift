@@ -58,7 +58,7 @@ final class UnsavedChangesWindowTests: WindowTestCase {
     }
 
     func test_typingAndErasingInTheFieldEditor_closesWithoutAsking() throws {
-        let (form, sink) = makeSSHHostForm()
+        let (form, sink) = makeAddMachineCard()
         try type("x", intoFieldAt: 0, of: form)
         try XCTUnwrap(form.window?.firstResponder as? NSTextView).deleteBackward(nil)
 
@@ -168,11 +168,10 @@ final class UnsavedChangesWindowTests: WindowTestCase {
         return (mount(form), sink)
     }
 
-    private func makeSSHHostForm() -> (ModalShell, Sink) {
+    private func makeAddMachineCard() -> (ModalShell, Sink) {
         let sink = Sink()
-        let form = AddSSHHostOverlay(
-            mode: .add(taken: []), onSubmit: { _ in nil },
-            onCancel: { sink.cancelled += 1 }, onDismiss: { sink.dismissed += 1 })
+        sink.backdropCancels = true
+        let form = SubmitForms.addMachine { sink.cancelled += 1 }
         return (mount(form), sink)
     }
 
