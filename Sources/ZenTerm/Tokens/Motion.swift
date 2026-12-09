@@ -384,8 +384,8 @@ enum Motion {
     }
 
     static func fold(
-        _ height: NSLayoutConstraint, to target: CGFloat, turning chevron: NSView, folded: Bool, animated: Bool,
-        completion: @escaping () -> Void
+        _ height: NSLayoutConstraint, to target: CGFloat, lifting lift: NSLayoutConstraint, by liftTarget: CGFloat,
+        turning chevron: NSView, folded: Bool, animated: Bool, completion: @escaping () -> Void
     ) {
         chevron.wantsLayer = true
         guard let layer = chevron.layer else { return completion() }
@@ -399,6 +399,8 @@ enum Motion {
             layer.removeAnimation(forKey: key("transform"))
             height.animations = [:]
             height.constant = target
+            lift.animations = [:]
+            lift.constant = liftTarget
             return completion()
         }
         let spin = Spring.make(keyPath: "transform")
@@ -407,10 +409,12 @@ enum Motion {
         layer.add(spin, forKey: key("transform"))
         let grow = Spring.make(keyPath: "constant")
         height.animations = ["constant": grow]
+        lift.animations = ["constant": Spring.make(keyPath: "constant")]
         NSAnimationContext.runAnimationGroup(
             { context in
                 context.duration = grow.duration
                 height.animator().constant = target
+                lift.animator().constant = liftTarget
             }, completionHandler: landing(completion))
     }
 
