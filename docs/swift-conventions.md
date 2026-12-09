@@ -376,7 +376,8 @@ any other test that dequeues an event calls it too. A key test still must hold w
 event: use a key that types nothing (Escape, or an arrow with its real flags).
 Code reading `currentEvent` for modifiers needs the event pinned first, and only an XCTest test can pin
 it: `NSApp.nextEvent` inside a Swift Testing test ends the test process with exit code 0 and no failure.
-Below the window, pass the modifiers to the method that reads them (`activate(index:modifiers:)`).
+Below the window, call `activate(index:modifiers:)` with the modifiers: `PaletteOverlay`'s Return handler is
+what reads `currentEvent`, and no `activate` reads modifiers today.
 
 **A run-loop wait also lands work dispatched from the block it waited on.** Assert pre-async state
 before anything turns the run loop, usually by building the view without mounting it.

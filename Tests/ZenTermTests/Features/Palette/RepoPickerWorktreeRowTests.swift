@@ -19,14 +19,12 @@ final class RepoPickerWorktreeRowTests {
         worktreeRoot = scratch.appendingPathComponent("worktrees", isDirectory: true).standardizedFileURL
         repoRoot = scratch.appendingPathComponent("repos", isDirectory: true).standardizedFileURL
         WorktreeStore.rootOverrideForTesting = worktreeRoot
-        WorktreeStore.isRemovedOverrideForTesting = { _ in false }
         Motion.isReduceMotionEnabled = { true }
         GitRepoStatus.resetForTesting()
     }
 
     isolated deinit {
         WorktreeStore.rootOverrideForTesting = nil
-        WorktreeStore.isRemovedOverrideForTesting = nil
         Motion.isReduceMotionEnabled = originalReduceMotion
         MachineCommand.runOverrideForTesting = nil
         GitRepoStatus.resetForTesting()

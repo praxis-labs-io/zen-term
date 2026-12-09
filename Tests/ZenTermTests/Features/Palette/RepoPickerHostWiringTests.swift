@@ -96,10 +96,16 @@ final class RepoPickerHostWiringTests: WindowTestCase {
         XCTAssertNil(pickerIn(c), "the picker closes")
         XCTAssertEqual(c.selectedHostForTesting, build)
         XCTAssertEqual(c.connectViewForTesting?.host, build)
+        let reopened = try openPicker(in: c)
+        XCTAssertEqual(
+            hostRows(of: reopened).first { $0.host == build }?.accessibilityValue() as? String, "Offline, Current",
+            "the controller hands the picker the host on screen")
     }
 
     func test_aStatusChange_whileOpen_updatesTheRowInPlace() throws {
         let picker = try openPicker(in: makeWindow())
+        XCTAssertEqual(
+            hostRows(of: picker).map(\.title), ["Dev Box", "build"], "the configured hosts, in config order")
         let row = try XCTUnwrap(hostRows(of: picker).first)
         XCTAssertEqual(row.processBadgeForTesting?.process, .offlineHost)
 

@@ -6,7 +6,17 @@ import ZenTermTestSupport
 
 @MainActor
 @Suite(.leakChecked)
-struct PaletteShellTests {
+final class PaletteShellTests {
+    private let originalReduceMotion = Motion.isReduceMotionEnabled
+
+    init() {
+        Motion.isReduceMotionEnabled = { true }
+    }
+
+    isolated deinit {
+        Motion.isReduceMotionEnabled = originalReduceMotion
+    }
+
     private final class StubPalette: PaletteOverlay {
         struct Entry {
             let title: String

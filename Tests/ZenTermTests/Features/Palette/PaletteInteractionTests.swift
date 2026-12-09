@@ -8,12 +8,15 @@ import ZenTermTestSupport
 @Suite(.serialized, .leakChecked)
 final class PaletteInteractionTests {
     private let git = FakeRunner.install()
+    private let originalReduceMotion = Motion.isReduceMotionEnabled
 
     init() {
+        Motion.isReduceMotionEnabled = { true }
         GitRepoStatus.resetForTesting()
     }
 
     isolated deinit {
+        Motion.isReduceMotionEnabled = originalReduceMotion
         MachineCommand.runOverrideForTesting = nil
         GitRepoStatus.resetForTesting()
     }

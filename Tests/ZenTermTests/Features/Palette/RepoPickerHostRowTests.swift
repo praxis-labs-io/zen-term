@@ -8,12 +8,14 @@ import ZenTermTestSupport
 @Suite(.serialized, .leakChecked)
 final class RepoPickerHostRowTests {
     private let git = FakeRunner.install()
+    private let originalReduceMotion = Motion.isReduceMotionEnabled
     private let originalConfig = GeneralConfig.current
     private let devbox = SSHHostID(alias: "devbox")
     private let build = SSHHostID(alias: "build")
     private let root = URL(fileURLWithPath: "/zenterm-picker-hosts", isDirectory: true)
 
     init() {
+        Motion.isReduceMotionEnabled = { true }
         GitRepoStatus.resetForTesting()
         var config = GeneralConfig.builtIn
         config.sshHosts = [SSHHostEntry(alias: devbox.alias, name: "Dev Box"), SSHHostEntry(alias: build.alias)]
@@ -21,6 +23,7 @@ final class RepoPickerHostRowTests {
     }
 
     isolated deinit {
+        Motion.isReduceMotionEnabled = originalReduceMotion
         for host in [devbox, build] { SSHHostStatusCenter.shared.setReachable(false, host: host) }
         GeneralConfig.setCurrentForTesting(originalConfig)
         MachineCommand.runOverrideForTesting = nil
