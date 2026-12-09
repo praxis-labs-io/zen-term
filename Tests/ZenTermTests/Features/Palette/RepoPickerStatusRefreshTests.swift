@@ -5,17 +5,15 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 @MainActor
-@Suite(.serialized, .leakChecked)
+@Suite(.serialized, .leakChecked, .reducedMotion)
 final class RepoPickerStatusRefreshTests {
     private static let rowCount = 30
     private static let repoIndices = [0, 14, 29]
 
-    private let originalReduceMotion = Motion.isReduceMotionEnabled
     private let git = FakeRunner.install()
     private let entries: [Workspace]
 
     init() {
-        Motion.isReduceMotionEnabled = { true }
         GitRepoStatus.resetForTesting()
         git.reply(["git", "--no-optional-locks", "status", "--porcelain=v2", "--branch"])
         let root = URL(fileURLWithPath: "/zenterm-status-refresh", isDirectory: true)
@@ -29,7 +27,6 @@ final class RepoPickerStatusRefreshTests {
     isolated deinit {
         MachineCommand.runOverrideForTesting = nil
         GitRepoStatus.resetForTesting()
-        Motion.isReduceMotionEnabled = originalReduceMotion
     }
 
     private func present(_ overlay: RepoPickerOverlay) -> NSView {

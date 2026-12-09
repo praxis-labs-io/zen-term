@@ -5,18 +5,8 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 @MainActor
-@Suite(.leakChecked)
-final class AgentPickerOverlayTests {
-    private let originalReduceMotion = Motion.isReduceMotionEnabled
-
-    init() {
-        Motion.isReduceMotionEnabled = { true }
-    }
-
-    isolated deinit {
-        Motion.isReduceMotionEnabled = originalReduceMotion
-    }
-
+@Suite(.leakChecked, .reducedMotion)
+struct AgentPickerOverlayTests {
     private let home = SidebarAgentItem.Place(name: "zen-term", order: 0)
     private let notes = SidebarAgentItem.Place(name: "notes", order: 1)
 

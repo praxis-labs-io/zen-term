@@ -5,11 +5,10 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 @MainActor
-@Suite(.serialized, .leakChecked)
+@Suite(.serialized, .leakChecked, .reducedMotion)
 final class RepoPickerWorktreeRowTests {
     private let git = FakeRunner.install()
     private let originalKeymap = GeneralConfig.current
-    private let originalReduceMotion = Motion.isReduceMotionEnabled
     private let scratch = FileManager.default.temporaryDirectory
         .appendingPathComponent("zenterm-picker-rows-\(UUID().uuidString)", isDirectory: true)
     private let worktreeRoot: URL
@@ -19,13 +18,11 @@ final class RepoPickerWorktreeRowTests {
         worktreeRoot = scratch.appendingPathComponent("worktrees", isDirectory: true).standardizedFileURL
         repoRoot = scratch.appendingPathComponent("repos", isDirectory: true).standardizedFileURL
         WorktreeStore.rootOverrideForTesting = worktreeRoot
-        Motion.isReduceMotionEnabled = { true }
         GitRepoStatus.resetForTesting()
     }
 
     isolated deinit {
         WorktreeStore.rootOverrideForTesting = nil
-        Motion.isReduceMotionEnabled = originalReduceMotion
         MachineCommand.runOverrideForTesting = nil
         GitRepoStatus.resetForTesting()
         GeneralConfig.setCurrentForTesting(originalKeymap)

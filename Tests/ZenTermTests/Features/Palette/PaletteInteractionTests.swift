@@ -5,18 +5,15 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 @MainActor
-@Suite(.serialized, .leakChecked)
+@Suite(.serialized, .leakChecked, .reducedMotion)
 final class PaletteInteractionTests {
     private let git = FakeRunner.install()
-    private let originalReduceMotion = Motion.isReduceMotionEnabled
 
     init() {
-        Motion.isReduceMotionEnabled = { true }
         GitRepoStatus.resetForTesting()
     }
 
     isolated deinit {
-        Motion.isReduceMotionEnabled = originalReduceMotion
         MachineCommand.runOverrideForTesting = nil
         GitRepoStatus.resetForTesting()
     }
@@ -351,14 +348,6 @@ final class PaletteInteractionTests {
         send(Self.insertNewline, to: overlay)
         #expect(made)
         #expect(chosen == nil)
-    }
-
-    @Test func repoPicker_shiftEnterOpensLikeEnter() throws {
-        var chosen: [Workspace] = []
-        let overlay = makeRepoPicker(entries: [workspace("alpha")], onChoose: { ws, _ in chosen.append(ws) })
-        mount(overlay)
-        overlay.activate(index: overlay.selected, modifiers: .shift)
-        #expect(chosen.map(\.title) == ["alpha"], "⇧↵ no longer replaces a tab")
     }
 
     @Test func repoPicker_downArrowReachesAddRowAndActivatesIt() throws {

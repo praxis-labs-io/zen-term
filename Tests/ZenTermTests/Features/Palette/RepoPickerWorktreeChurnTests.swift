@@ -5,20 +5,17 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 @MainActor
-@Suite(.serialized, .leakChecked)
+@Suite(.serialized, .leakChecked, .reducedMotion)
 final class RepoPickerWorktreeChurnTests {
     private let git = FakeRunner.install()
-    private let originalReduceMotion = Motion.isReduceMotionEnabled
     private let root = URL(fileURLWithPath: "/zenterm-wt-churn", isDirectory: true)
     private let sha = "9fceb02d0ae598e95dc970b74767f19372d61af8"
 
     init() {
-        Motion.isReduceMotionEnabled = { true }
         GitRepoStatus.resetForTesting()
     }
 
     isolated deinit {
-        Motion.isReduceMotionEnabled = originalReduceMotion
         MachineCommand.runOverrideForTesting = nil
         GitRepoStatus.resetForTesting()
     }
