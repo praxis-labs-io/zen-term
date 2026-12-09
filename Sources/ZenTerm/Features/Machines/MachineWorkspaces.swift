@@ -18,6 +18,14 @@ enum MachineWorkspaces {
         }
     }
 
+    static func folder(
+        of config: Workspace?, on machine: String, among machines: [TerminalKit.Machine],
+        then done: @escaping (URL) -> Void
+    ) {
+        if let config { return done(config.path) }
+        home(of: machine, among: machines, then: done)
+    }
+
     // A machine with no workspaces file, or one that cannot be read, configures none.
     // The machine can change while the picker is up or its home is asked for, so an opening checks it again.
     static func refusal(on machine: String, among machines: [TerminalKit.Machine], newerLayout: Set<String>)
@@ -37,15 +45,17 @@ enum MachineWorkspaces {
 
     static func newTitle(on machine: String) -> String { "New Workspace on \(machine)" }
 
+    typealias FileRead = (_ path: String, _ machine: String) async throws -> String
+
     static func configured(
-        on machine: String, among machines: [TerminalKit.Machine], through server: TerminalServer,
+        on machine: String, among machines: [TerminalKit.Machine], through read: @escaping FileRead,
         then done: @escaping ([Workspace]) -> Void
     ) {
         home(of: machine, among: machines) { home in
             guard home != unknownHome else { return done([]) }
             Task {
                 do {
-                    let text = try await server.readFile(configuredPath, on: machine)
+                    let text = try await read(configuredPath, machine)
                     done(WorkspacesParser.parse(text, home: home))
                 } catch {
                     Log.info("no configured workspaces read from \(machine): \(error)", category: .workspace)

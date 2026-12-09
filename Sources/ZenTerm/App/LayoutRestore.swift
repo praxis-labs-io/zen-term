@@ -31,6 +31,14 @@ nonisolated struct LayoutRestore {
         // This Mac's workspaces file does not hold another machine's, so its document keeps the flag.
         var isConfigured: Bool { machine == nil ? config != nil : layout.configured }
 
+        var awaitsRecipe: Bool { machine != nil && layout.configured }
+
+        // Another machine's tab keeps its document's recipe until that machine's workspaces file can be read.
+        func recipeTab(of tab: LayoutDocument.Tab) -> Int? {
+            guard !awaitsRecipe else { return tab.recipe?.tab }
+            return tab.recipe.flatMap { config?.tabs.indices.contains($0.tab) == true ? $0.tab : nil }
+        }
+
         var activeTab: Int { view?.activeTab.flatMap { key in layout.tabs.firstIndex { $0.key == key } } ?? 0 }
 
         func view(of tab: LayoutDocument.Tab) -> LayoutViewMemory.Tab? { view?.tabs.first { $0.key == tab.key } }
@@ -321,17 +329,17 @@ nonisolated struct LayoutRestore {
         }
     }
 
-    private static func config(
+    static func config(
         of layout: LayoutDocument.Workspace, configs: [Workspace], repoRoot: (URL) -> URL?
     ) -> (Workspace?, WorktreeOrigin?) {
         let folder = URL(fileURLWithPath: layout.folder).standardizedFileURL
         guard let worktree = layout.worktree else {
             guard layout.configured else { return (nil, nil) }
-            return (configs.first { $0.path.standardizedFileURL == folder }, nil)
+            return (configs.first { $0.path.standardizedFileURL.path == folder.path }, nil)
         }
         let parentFolder = URL(fileURLWithPath: worktree.parentFolder).standardizedFileURL
         let parent =
-            configs.first { $0.path.standardizedFileURL == parentFolder }
+            configs.first { $0.path.standardizedFileURL.path == parentFolder.path }
             ?? Workspace(title: worktree.parentTitle, path: parentFolder, tabs: [], env: [:])
         let checkout = Worktree(
             path: repoRoot(folder) ?? folder, branch: worktree.name, head: "", isLocked: false)

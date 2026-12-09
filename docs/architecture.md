@@ -1468,7 +1468,10 @@ terminals, never the protocol.
   in defaults, keyed by machine id. A machine the server stops listing loses its copy and its
   slot, a renamed one's copy takes the new name, and a machine that takes a removed one's name
   gets a slot of its own. Another machine's workspace keeps its document's configured flag and
-  worktree, since this Mac's workspaces file and repos are not that machine's. A machine whose
+  worktree, since this Mac's workspaces file and repos are not that machine's. Its tabs keep
+  their document's recipe, and take their drawer commands from that machine's workspaces file
+  the first time it connects after the restore (`MachineRecipes`). A read that fails waits for
+  the next connect. A machine whose
   document, or copy, has a newer schema is in `newerLayouts` until it is removed, and
   `AppDelegate` renders every window's sidebar when that set changes.
 - **Launch restores the layout before it records one.** A second instance of the flavor, which holds no flavor socket path, opens one fresh window

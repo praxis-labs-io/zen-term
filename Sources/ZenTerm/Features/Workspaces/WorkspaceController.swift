@@ -38,6 +38,8 @@ final class WorkspaceController {
         isConfigured && machine == nil && folder.standardizedFileURL.path == path.standardizedFileURL.path
     }
     var isWorktreeRemoved = false
+    // Another machine's workspace restores before its workspaces file can be read, so its tabs take their recipes later.
+    var awaitsRecipe = false
 
     var removedWorktree: WorktreeOrigin? { isWorktreeRemoved ? origin : nil }
     // Shared by a folder's workspace and its worktrees, so the group keeps its place as members close.

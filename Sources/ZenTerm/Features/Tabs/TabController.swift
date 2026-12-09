@@ -478,6 +478,12 @@ final class TabController: NSObject {
     }
     func focusActivePane() { paneCanvas.focusActivePane() }
 
+    func takeRecipe(_ tab: Workspace.Tab?, at index: Int?) {
+        recipeTab = tab == nil ? nil : index
+        rightDrawerCommand = tab?.right
+        bottomDrawerCommand = tab?.bottom
+    }
+
     func applyRecipe(_ tab: Workspace.Tab, focus: Workspace.Region) {
         if tab.right != nil, !isRightOpen { toggleRightDrawer() }
         if tab.bottom != nil, !isBottomOpen { toggleBottomDrawer() }
