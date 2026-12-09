@@ -346,6 +346,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     var piSetupOffer: PiSetupOffer?
 
+    // Another writer's document says which panes leave, so a parent it removes never closes the children it keeps.
+    private var appliesElsewhere = false
+
     private lazy var agentSetupToasts = AgentSetupToasts(
         toasts: { [weak self] in self?.toasts }, claudeOffer: { [weak self] in self?.claudeSetupOffer },
         piOffer: { [weak self] in self?.piSetupOffer })
@@ -2929,6 +2932,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         gaining: [UUID: LayoutRestore.RestoredWorkspace] = [:], address: (TerminalSurface) -> String?,
         detach: ([TerminalSurface]) -> Void
     ) {
+        appliesElsewhere = true
+        defer { appliesElsewhere = false }
         let opened = Set(opening.map { restoreWorkspace($0).key })
         let byKey = Dictionary(layouts.map { ($0.key, $0) }) { first, _ in first }
         for workspace in workspaces
@@ -2954,9 +2959,16 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         for tab in tabs where !shownKeys.contains(tab.key) {
             let id = mintTabID()
             workspace.append(id)
-            restoreTab(tab, as: id, in: workspace, config: restored?.config, recipeTab: restored?.recipeTab(of: tab))
+            let resolved = restored?.layout.tabs.first { $0.key == tab.key } ?? tab
+            restoreTab(
+                resolved, as: id, in: workspace, config: restored?.config, recipeTab: restored?.recipeTab(of: tab))
         }
         let byKey = Dictionary(tabs.map { ($0.key, $0) }) { first, _ in first }
+        var order = tabs.map(\.key)
+        for (index, (_, c)) in shown.enumerated() where byKey[c.key] == nil {
+            order.insert(c.key, at: min(index, order.count))
+        }
+        workspace.arrange(order)
         for (id, c) in shown {
             guard let tab = byKey[c.key] else {
                 detach(c.allSurfaces + floats.surfaces(in: id))
@@ -3474,7 +3486,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             self?.recordExit(exit, in: id)
             self?.helperExited(exit)
         }
-        c.onPaneTokensReleased = { [weak self] in for peer in self?.familyWindows ?? [] { peer.closeChildren(of: $0) } }
+        c.onPaneTokensReleased = { [weak self] tokens in
+            guard let self, !self.appliesElsewhere else { return }
+            for peer in self.familyWindows { peer.closeChildren(of: tokens) }
+        }
         c.running = { [weak self] id, surface in self?.program(id, surface) ?? PaneIdentity.running(in: surface) }
         c.onHeaderControl = { [weak self, weak c] chord in
             guard let self, c === self.activeController else { return }

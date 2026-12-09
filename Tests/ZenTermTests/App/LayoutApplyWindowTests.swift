@@ -198,4 +198,59 @@ final class LayoutApplyWindowTests: WindowTestCase {
         let pane = try XCTUnwrap(spawned.dropFirst(before).first)
         XCTAssertEqual(pane.lastConfig?.environment["ZEN_APPLY_TEST"], "1")
     }
+
+    func test_aParentPaneClosedElsewhereLeavesTheChildTheDocumentKeeps() throws {
+        let c = makeWindow()
+        c.newTabForTesting()
+        let (closing, staying) = (c.tabOrderForTesting[0], c.tabOrderForTesting[1])
+        let parent = try XCTUnwrap(c.controllerForTesting(tab: closing)?.paneHandles.first?.token)
+        let child = try XCTUnwrap(c.controllerForTesting(tab: staying)?.paneHandles.first)
+        c.updateRecord(pane: child.token) { $0.parent = parent }
+        addresses = [ObjectIdentifier(try surface(of: c, tab: closing)): "t1", ObjectIdentifier(child.surface): "t2"]
+        var workspace = try XCTUnwrap(c.layout(address: address).first)
+        workspace.tabs.removeFirst()
+
+        c.apply([workspace], on: nil, address: address, detach: { _ in })
+        drainMainQueue()
+
+        XCTAssertEqual(c.tabOrderForTesting, [staying], "the child's tab closed with its parent")
+        XCTAssertFalse((child.surface as? RecordingSurface)?.terminated ?? true)
+    }
+
+    func test_aTabAddedElsewhereFromAnotherStoreStartsFresh_neverReattachingAnAddressTheRestoreDropped() throws {
+        let c = makeWindow()
+        var workspace = try XCTUnwrap(c.layout(address: address).first)
+        workspace.tabs.append(
+            LayoutDocument.Tab(
+                key: UUID(), name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: "/tmp", terminal: "t9")),
+                drawers: LayoutDocument.Drawers(), floats: [], recipe: nil))
+        let restore = LayoutRestore(
+            document: LayoutDocument(workspaces: [workspace], core: "another-store"), live: [], core: "this-store",
+            views: [], configs: [])
+        let gaining = try XCTUnwrap(restore.windows.flatMap(\.workspaces).first)
+
+        c.apply([workspace], on: nil, gaining: [workspace.key: gaining], address: address, detach: { _ in })
+
+        XCTAssertEqual(c.tabOrderForTesting.count, 2)
+        XCTAssertFalse(c.awaitsReattach(to: "t9"), "the restore started this pane fresh")
+    }
+
+    func test_anActiveTabReplacedElsewhereHandsTheSelectionToTheTabThatTookItsPlace() throws {
+        let c = makeWindow()
+        c.newTabForTesting()
+        c.selectTabForTesting(index: 0)
+        let replaced = c.tabOrderForTesting[0]
+        var workspace = try XCTUnwrap(c.layout(address: address).first)
+        let arriving = LayoutDocument.Tab(
+            key: UUID(), name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: "/tmp", terminal: nil)),
+            drawers: LayoutDocument.Drawers(), floats: [], recipe: nil)
+        workspace.tabs[0] = arriving
+
+        c.apply([workspace], on: nil, address: address, detach: { _ in })
+
+        XCTAssertFalse(c.tabOrderForTesting.contains(replaced))
+        let active = try XCTUnwrap(c.activeTabIDForTesting)
+        XCTAssertEqual(c.controllerForTesting(tab: active)?.key, arriving.key)
+        XCTAssertEqual(c.tabOrderForTesting.first, active)
+    }
 }

@@ -959,7 +959,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         var restore: LayoutRestore?
         if !(added + gaining).isEmpty {
-            let live = machine == nil && !added.isEmpty ? (try? await server.relaunchTerminals().live) ?? [] : []
+            let live = machine == nil ? (try? await server.relaunchTerminals().live) ?? [] : []
             restore = await LayoutRestore.resolved(
                 document: LayoutDocument(workspaces: machine == nil ? added + gaining : [], core: document.core),
                 elsewhere: machine.map { [LayoutRestore.MachineWorkspaces(machineID: $0, workspaces: added + gaining)] }
