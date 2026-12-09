@@ -1234,7 +1234,9 @@ final class SidebarInteractionTests: WindowTestCase {
         controller.window.contentView?.layoutSubtreeIfNeeded()
 
         XCTAssertTrue(here.isFolded)
-        XCTAssertEqual(here.clipHeightForTesting, 0)
+        let shown = here.rows.filter { !$0.isHidden }
+        XCTAssertEqual(shown.count, 1, "the active workspace stays")
+        XCTAssertEqual(here.clipHeightForTesting, try XCTUnwrap(shown.first).frame.height)
         XCTAssertTrue(SidebarFolds.shared.isFolded(SidebarFolds.thisMac))
     }
 

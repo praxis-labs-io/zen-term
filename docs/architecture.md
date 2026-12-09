@@ -607,8 +607,8 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   below it.
 - **With one machine the sidebar is one Workspaces section. Once a second machine exists, each
   machine gets a `SidebarMachineSection`**, captioned with its name. This Mac's caption is its host
-  name up to the first dot, the name zen-server gives its core. A chevron folds a section's rows away under its caption, on the spring; a folded
-  section's rows leave the arrow walk but keep their numbers. `SidebarFolds` remembers folds on this
+  name up to the first dot, the name zen-server gives its core. A chevron folds a section, on the spring, to its caption and the active workspace's row, or the
+  caption alone when the active workspace is elsewhere. The hidden rows leave the arrow walk but keep their numbers. `SidebarFolds` remembers folds on this
   Mac by machine id, so every window follows and a renamed machine stays folded. A machine the
   server has not listed has no id and no chevron. Each section has its own add button. Another
   machine's shows while that machine is connected and its layout is one this app writes, and opens
@@ -616,12 +616,13 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   Update in that slot instead (`MachineAction.offered`), which runs the palette's action. A machine `LayoutSync.newerLayouts` holds shows one
   row asking to update the app, below any of its workspaces still open from before. Another
   machine's closed parent is a label over its worktrees: no hover, no focus, no collapsed-picker row.
-  The selection fill snaps instead of sliding when either end is in a folded section, and a folded
-  section holding the active workspace fills its caption. A machine that is unreachable, needs login
-  or needs update dims its rows to faint ink, and its caption names the state with no add button.
+  The selection fill snaps instead of sliding when either end is in a folded section. A machine that is unreachable, needs login
+  or needs update dims its rows to faint ink, and its caption names the state with no add button,
+  except beside Log In, which says it.
   Its section folds without changing the remembered fold, and an unfold by hand there lasts until
   the machine's state changes. The window's split, new tab, rename, move and close on its workspaces
-  are refused by `OfflineMachineGate` with a toast that names the machine. A close confirm or a rename
+  are refused by `OfflineMachineGate` with a toast that names the refused action and the machine
+  (`OfflineMachineGate.Action`). A close confirm or a rename
   checks again when it is accepted. A drawer is refused only when opening it would start a terminal. The `zen` control verbs are not gated.
 - **Collapsed, the workspace name that leads the tab bar switches workspaces.**
   `CollapsedSidebarLead` is a `PopoverPicker` whose frame is the name's box, so the toggle and
