@@ -149,8 +149,13 @@ final class CollapsedSidebarLead: PopoverPicker {
     // Matches keep the sidebar's order, and a matching worktree keeps its workspace above it.
     override func listCatalog() -> PickerList.Catalog {
         var parents: [Int: Int] = [:]
-        for index in items.indices where items[index].isNested {
-            parents[index] = items[..<index].lastIndex { !$0.isNested }
+        var parent: Int?
+        for (index, item) in items.enumerated() {
+            guard item.isNested else {
+                parent = index
+                continue
+            }
+            parents[index] = parent
         }
         let current = items.firstIndex(where: \.isCurrent)
         return PickerList.Catalog(
