@@ -5,9 +5,21 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-@Suite(.leakChecked)
+@Suite(.leakChecked, .serialized)
 @MainActor
-struct SplitGridHoldTests {
+final class SplitGridHoldTests {
+    private let originalLanding = Motion.landing
+    private let landings = MotionLandings()
+
+    init() {
+        Motion.landing = landings.hold
+    }
+
+    isolated deinit {
+        landings.discard()
+        Motion.landing = originalLanding
+    }
+
     private func makeSplit() -> (root: NSView, container: SplitContainerView) {
         let node = PaneNode.split(
             id: SplitID(1), axis: .vertical, ratio: 0.5, a: .leaf(PaneID(1)), b: .leaf(PaneID(2)))

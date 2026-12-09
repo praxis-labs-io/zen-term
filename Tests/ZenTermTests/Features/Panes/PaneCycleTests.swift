@@ -54,23 +54,40 @@ final class PaneCycleTests: WindowTestCase {
         ObjectIdentifier(try XCTUnwrap(controller.focusedPanelForTesting))
     }
 
+    private func keyDown(for action: KeyInterceptor.ReservedChord, in window: NSWindow) throws -> NSEvent {
+        let chord = try XCTUnwrap(
+            Chord.displayed(action, in: GeneralConfig.current.keymap), "no shortcut for \(action)")
+        let typed = try XCTUnwrap(KeyboardLayout.resolve(chord), "this layout cannot type \(chord.configToken)")
+        var flags: NSEvent.ModifierFlags = []
+        if chord.command { flags.insert(.command) }
+        if chord.shift { flags.insert(.shift) }
+        if chord.option { flags.insert(.option) }
+        if chord.control { flags.insert(.control) }
+        return try TypedKey.chord(typed.text ?? chord.key, flags, keyCode: typed.keyCode).event(in: window)
+    }
+
     private func walk(
-        _ controller: WindowController, _ chord: KeyInterceptor.ReservedChord, _ count: Int
+        _ controller: WindowController, through keys: KeyInterceptor, _ action: KeyInterceptor.ReservedChord,
+        _ count: Int
     ) throws -> [ObjectIdentifier] {
+        let event = try keyDown(for: action, in: controller.window)
         var stops: [ObjectIdentifier] = [try focused(controller)]
         for _ in 0..<count {
-            controller.handle(chord)
+            XCTAssertNil(keys.route(event), "the chrome did not claim the \(action) shortcut")
             stops.append(try focused(controller))
         }
         return stops
     }
 
-    func test_theNextAndPreviousPaneChords_walkTheRingInOppositeDirections() throws {
+    func test_theNextAndPreviousPaneShortcuts_walkTheRingInOppositeDirections() throws {
         let controller = makeWindow()
         threePanes(controller)
+        let delegate = AppDelegate()
+        let keys = delegate.wireKeysForTesting(to: controller)
 
-        let forward = try walk(controller, .nextPane, 3)
-        let backward = try walk(controller, .prevPane, 3)
+        let forward = try walk(controller, through: keys, .nextPane, 3)
+        let backward = try walk(controller, through: keys, .prevPane, 3)
+        withExtendedLifetime(delegate) {}
 
         XCTAssertEqual(Set(forward.dropLast()).count, 3, "three panes, three distinct stops: \(forward)")
         XCTAssertEqual(backward, forward.reversed())
