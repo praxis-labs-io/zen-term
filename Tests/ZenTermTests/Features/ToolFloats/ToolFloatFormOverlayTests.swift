@@ -57,12 +57,13 @@ final class ToolFloatFormOverlayTests: WindowTestCase {
     }
 
     private func mount(
-        editing: ToolFloat? = nil, existingIDs: Set<String> = [], withDelete: Bool = false
+        editing: ToolFloat? = nil, existingIDs: Set<String> = [], withDelete: Bool = false,
+        keys: KeyInterceptor? = nil
     ) -> (overlay: ToolFloatFormOverlay, capturer: FakeKeybindCapturer, sink: Sink) {
         let capturer = FakeKeybindCapturer()
         let sink = Sink()
         let overlay = ToolFloatFormOverlay(
-            editing: editing, existingIDs: existingIDs, capturer: capturer,
+            editing: editing, existingIDs: existingIDs, capturer: keys ?? capturer,
             onSubmit: {
                 sink.submitted.append($0)
                 return sink.failure
@@ -155,12 +156,15 @@ final class ToolFloatFormOverlayTests: WindowTestCase {
     }
 
     func test_fillAndSubmit_buildsFloatFromControls() throws {
-        let (overlay, capturer, sink) = mount()
+        let keys = KeyInterceptor()
+        let (overlay, _, sink) = mount(keys: keys)
         field(in: overlay, placeholder: "Open GitDash").setText("dev")
         field(in: overlay, placeholder: "npm run dev").setText("npm run dev")
-        chip(in: overlay).keyDown(with: try TypedKey.returnKey.event())
-        XCTAssertTrue(capturer.isArmed, "Return on the chip arms the capture")
-        capturer.feed(try TypedKey.chord("\u{7f}", .command, keyCode: 51).event())
+        let window = try XCTUnwrap(self.window)
+        XCTAssertTrue(window.makeFirstResponder(chip(in: overlay)))
+        for key: TypedKey in [.returnKey, .chord("\u{7f}", .command, keyCode: 51)] {
+            if let passed = keys.route(try key.event(in: window)) { window.sendEvent(passed) }
+        }
 
         submit(in: overlay)
 
