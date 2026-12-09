@@ -25,12 +25,13 @@ final class MachinesSettingsWindowTests: WindowTestCase {
         c.listMachines = {
             [
                 TerminalKit.Machine(id: "c1", name: "air", state: .connected, target: "drew@air.local"),
-                TerminalKit.Machine(id: "c2", name: "box", state: .needsLogin, target: "box"),
+                TerminalKit.Machine(id: "c2", name: "box", state: .unreachable, target: "me@box"),
             ]
         }
         c.machineActions = {
             MachineFormOverlay.Actions(
-                change: { _, _ in }, reconnect: reconnect, bundledBuild: { nil }, setup: MachineSetup.neverRuns)
+                change: { _, _ in }, reconnect: { name, _ in reconnect(name) }, bundledBuild: { nil },
+                setup: MachineSetup.neverRuns)
         }
         c.mountAndStart()
         let content = try XCTUnwrap(c.window.contentView)
@@ -47,9 +48,8 @@ final class MachinesSettingsWindowTests: WindowTestCase {
 
     func test_aClickOnAMachineRow_opensThatMachinesForm() throws {
         try withMachinesForm { _, form in
-            let fields = descendants(of: form).compactMap { $0 as? FieldBox }
-            XCTAssertEqual(fields.last?.text, "box")
-            XCTAssertTrue(fields.first?.field.stringValue.hasPrefix("box") == true)
+            XCTAssertEqual(descendants(of: form).compactMap { $0 as? FieldBox }.last?.text, "box")
+            XCTAssertEqual(form.connectionForTesting.address, "me@box")
         }
     }
 

@@ -4,7 +4,7 @@ import TerminalKit
 final class MachineFormOverlay: ModalShell, ModalOverlay {
     struct Actions {
         let change: (_ change: MachineChange, _ machine: String) async throws -> Void
-        let reconnect: (_ machine: String) -> Void
+        let reconnect: (_ machine: String, _ ended: @escaping @MainActor (_ failure: Error?) -> Void) -> Void
         let bundledBuild: () async -> String?
         let setup: (MachineSetup.Job) -> MachineSetup
     }
@@ -21,16 +21,14 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     private var bundledBuild: String?
     private var running: Task<Void, Never>?
     private var observer: NSObjectProtocol?
+    private var activity = MachineConnection.Activity.resting
+    private var shownResult = 0
 
     private let header = ModalHeader(title: "Edit Machine", chip: .host)
-    private let targetField = FieldBox(placeholder: "")
-    private lazy var targetGroup = LabeledField(caption: SectionCaption("Target"), control: targetField)
     private let nameField = FieldBox(placeholder: "Its name on this Mac")
     private lazy var nameGroup = LabeledField(caption: SectionCaption("Name"), control: nameField)
-    private let messageLabel = FormErrorLabel()
-    private let logInButton = AppButton(title: "Log In", variant: .secondary)
-    private let reconnectButton = AppButton(title: "Reconnect", variant: .secondary)
-    private let updateButton = AppButton(title: "Update", variant: .secondary)
+    private let connection = ConnectionBox()
+    private lazy var connectionGroup = LabeledField(caption: SectionCaption("Connection"), control: connection)
     private let removeButton = AppButton(title: "Remove", variant: .destructive)
     private let cancelButton = AppButton(title: "Cancel", variant: .secondary)
     private let saveButton = ModalShell.submitButton(title: "Save")
@@ -69,11 +67,6 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
         window?.makeFirstResponder(nameField.field)
     }
 
-    override func reapplyTheme() {
-        super.reapplyTheme()
-        showTarget()
-    }
-
     // No token, so a login that asks ssh's question fails at once with zen's reason instead of waiting on nobody.
     private static var unansweredAskpass: LoginAskpass? {
         MachineLogins.askpassProgram().map { LoginAskpass(program: $0, environment: [:]) }
@@ -94,29 +87,24 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
 
     private var enteredName: String { nameField.text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    private var stops: [NSView] {
-        [nameField.field, logInButton, reconnectButton]
-            + (updateButton.isHidden ? [] : [updateButton]) + [removeButton, cancelButton, saveButton]
-    }
+    var connectionForTesting: ConnectionBox { connection }
+
+    private var stops: [NSView] { [nameField.field, connection.action, removeButton, cancelButton, saveButton] }
 
     private func buildContent() -> NSStackView {
-        targetField.field.isEditable = false
-        targetField.field.isSelectable = false
         nameField.setText(machine.name)
         nameField.onSubmit = { [weak self] in self?.save() }
         nameField.onEnter = { [weak self] in self?.save() }
         nameField.onChange = { [weak self] in
             self?.nameGroup.setMessage(nil)
-            self?.messageLabel.clear()
+            if case .failed = self?.activity { self?.show(.resting) }
         }
 
-        logInButton.onTap = { [weak self] in self?.run(.logIn(askpass: Self.unansweredAskpass)) }
-        reconnectButton.onTap = { [weak self] in self?.reconnect() }
-        updateButton.onTap = { [weak self] in self?.run(.update) }
+        connection.action.onTap = { [weak self] in self?.runAction() }
         removeButton.onTap = { [weak self] in self?.remove() }
         cancelButton.onTap = { [weak self] in self?.cancelDiscardingChanges() }
         saveButton.onTap = { [weak self] in self?.save() }
-        for button in [logInButton, reconnectButton, updateButton, removeButton, cancelButton, saveButton] {
+        for button in [connection.action, removeButton, cancelButton, saveButton] {
             button.isKeyboardFocusable = true
             button.onTab = { [weak self, weak button] in self?.step(from: button, by: 1) }
             button.onBacktab = { [weak self, weak button] in self?.step(from: button, by: -1) }
@@ -125,24 +113,17 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
         }
         nameField.onTab = { [weak self] in self?.step(from: self?.nameField.field, by: 1) }
         nameField.onBacktab = { [weak self] in self?.step(from: self?.nameField.field, by: -1) }
-        nameField.onArrowDown = { [weak self] in self?.focus(self?.logInButton) }
-        for button in [logInButton, reconnectButton, updateButton] {
-            button.onArrowUp = { [weak self] in self?.focus(self?.nameField.field) }
-        }
+        nameField.onArrowDown = { [weak self] in self?.focus(self?.connection.action) }
+        connection.action.onArrowUp = { [weak self] in self?.focus(self?.nameField.field) }
 
-        let machineActions = NSStackView(views: [logInButton, reconnectButton, updateButton])
-        machineActions.orientation = .horizontal
-        machineActions.spacing = ChromeMetrics.Spacing.s8
         let footer = ModalActionBar(leading: [removeButton], trailing: [cancelButton, saveButton])
-
-        let content = NSStackView(
-            views: [header, targetGroup, nameGroup, machineActions, messageLabel, footer])
+        let content = NSStackView(views: [header, nameGroup, connectionGroup, footer])
         content.orientation = .vertical
         content.alignment = .leading
         content.spacing = ChromeMetrics.Spacing.modalSectionGap
         content.edgeInsets = ChromeMetrics.Spacing.modalInsets
         content.translatesAutoresizingMaskIntoConstraints = false
-        for view in content.arrangedSubviews where view !== machineActions {
+        for view in content.arrangedSubviews {
             view.widthAnchor.constraint(
                 equalTo: content.widthAnchor,
                 constant: -(ChromeMetrics.Spacing.modalInsets.left + ChromeMetrics.Spacing.modalInsets.right)
@@ -174,32 +155,52 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     }
 
     private func showMachine() {
-        showTarget()
-        let hidesUpdate = !Self.offersUpdate(machine, bundledBuild: bundledBuild)
-        if hidesUpdate, KeyboardFocus.isFocused(updateButton, in: window) { focus(logInButton) }
-        updateButton.isHidden = hidesUpdate
+        let shown = MachineConnection.of(machine, bundledBuild: bundledBuild, activity: activity)
+        connection.action.setTitle(shown.action.title)
+        connection.action.isEnabled = shown.actionEnabled
+        connection.show(
+            word: shown.word, address: shown.address, line: shown.line,
+            tone: shown.lineIsError ? .destructive : .muted, working: shown.isWorking)
+        for button in [removeButton, saveButton] { button.isEnabled = !shown.holdsForm }
     }
 
-    private func showTarget() {
-        let chrome = Theme.current.chrome
-        let line = NSMutableParagraphStyle()
-        line.lineBreakMode = .byTruncatingTail
-        let font = targetField.field.font ?? ChromeType.font(.body)
-        let text = NSMutableAttributedString(
-            string: machine.target,
-            attributes: [.font: font, .foregroundColor: chrome.ink(.normal), .paragraphStyle: line])
-        text.append(
-            NSAttributedString(
-                string: "  \(machine.state.word)",
-                attributes: [.font: font, .foregroundColor: chrome.ink(.muted), .paragraphStyle: line]))
-        targetField.field.maximumNumberOfLines = 1
-        targetField.field.attributedStringValue = text
+    private func show(_ activity: MachineConnection.Activity) {
+        self.activity = activity
+        showMachine()
+        guard case .succeeded = activity else { return }
+        shownResult += 1
+        let result = shownResult
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.Linger.notice) { [weak self] in
+            guard let self, self.shownResult == result, case .succeeded = self.activity else { return }
+            self.show(.resting)
+        }
+    }
+
+    private var isBusyWithConnection: Bool {
+        if case .working = activity { return true }
+        return false
+    }
+
+    private func runAction() {
+        switch MachineConnection.action(for: machine, bundledBuild: bundledBuild) {
+        case .reconnect: reconnect()
+        case .logIn: run(.logIn(askpass: Self.unansweredAskpass))
+        case .update: run(.update)
+        }
     }
 
     private func reconnect() {
-        guard running == nil, !isDismissing else { return }
-        messageLabel.clear()
-        actions.reconnect(machine.name)
+        guard running == nil, !isBusyWithConnection, !isDismissing else { return }
+        let name = machine.name
+        show(.working("Reconnecting…", holdsForm: false))
+        actions.reconnect(name) { [weak self] failure in
+            guard let self, case .working = self.activity, self.running == nil else { return }
+            if let failure {
+                self.show(.failed("Couldn't reconnect to \(name): \(failure.localizedDescription)"))
+                return self.focus(self.connection.action)
+            }
+            self.show(.succeeded("Reconnected."))
+        }
     }
 
     private func save() {
@@ -215,7 +216,6 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
 
     private func remove() {
         guard running == nil, !isDismissing, confirm.card == nil else { return }
-        messageLabel.clear()
         confirm.present(
             ConfirmCard(
                 Self.removePrompt(named: machine.name),
@@ -229,8 +229,7 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
         guard running == nil, !isDismissing else { return }
         let name = machine.name
         let button = button(for: change)
-        messageLabel.show(Self.progress(of: change, name: name), tone: .muted)
-        setRunning(true)
+        show(.working(Self.progress(of: change, name: name), holdsForm: true))
         running = Task { [weak self, actions] in
             let failure: String?
             do {
@@ -241,12 +240,11 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
             }
             guard let self, !Task.isCancelled else { return }
             self.running = nil
-            self.setRunning(false)
             if let failure {
-                self.messageLabel.show(Self.failed(change, name: name, because: failure))
+                self.show(.failed(Self.failed(change, name: name, because: failure)))
                 return self.focus(button)
             }
-            self.messageLabel.clear()
+            self.show(Self.result(of: change).map { .succeeded($0) } ?? .resting)
             done?()
         }
     }
@@ -254,15 +252,16 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     private func button(for change: MachineChange) -> AppButton {
         switch change {
         case .rename: saveButton
-        case .logIn: logInButton
-        case .update: updateButton
+        case .logIn, .update: connection.action
         case .remove: removeButton
         }
     }
 
-    private func setRunning(_ isRunning: Bool) {
-        for button in [logInButton, reconnectButton, updateButton, removeButton, saveButton] {
-            button.isEnabled = !isRunning
+    static func result(of change: MachineChange) -> String? {
+        switch change {
+        case .logIn: "Logged in."
+        case .update: "Updated."
+        case .rename, .remove: nil
         }
     }
 

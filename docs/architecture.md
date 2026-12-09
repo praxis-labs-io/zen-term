@@ -998,12 +998,14 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
 - **No file watcher.** Hand edits apply on ⌘⇧,.
 - **Settings > Machines lists `TerminalServer.machines`.** A row shows the machine's name, its
   target and its state word at the trailing edge, in `ink(.muted)` and updated in place when only
-  the state moves. ↩ or a click opens `MachineFormOverlay`, which renames, logs in, updates and
-  removes through the bundled CLI (`hc machine … --json`, `TerminalServer.change`), off-main, one
-  change at a time. Log In passes `zen` as `SSH_ASKPASS` with no token, so a login that asks ssh's
-  question fails at once with zen's reason. Reconnect asks `MachineRedial` for a dial
-  now. Update shows when the machine needs one, or when its `build` differs from the bundled
-  server's. Remove asks first. `AppDelegate` hands each window the list and the form's actions.
+  the state moves. ↩ or a click opens `MachineFormOverlay`: the name, then a `ConnectionBox` with
+  the state word, the target in mono, the one action the state needs and a line that is never
+  empty, as `MachineConnection` reads them. It renames, logs in, updates and removes through the
+  bundled CLI (`hc machine … --json`, `TerminalServer.change`), off-main, one change at a time.
+  Log In passes `zen` as `SSH_ASKPASS` with no token, so a login that asks ssh's question fails at
+  once with zen's reason. Reconnect asks `MachineRedial` for a dial now and hears how it ended.
+  Update takes the action when the machine needs one, or when its `build` differs from the bundled
+  server's. A result holds the line for `Motion.Linger.notice`. Remove asks first. `AppDelegate` hands each window the list and the form's actions.
 - **A machine login asks ssh's questions in the app.** `MachineSetup` runs Add Machine, Log In or
   Update through the bundled CLI with `--askpass`, and `MachineLogins` gives each run a
   `MachineAskpass` whose token `zen`, as `SSH_ASKPASS`, carries back over the control socket.

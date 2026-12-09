@@ -40,6 +40,11 @@ final class AppButton: NSButton, HoverSuppressing {
         didSet { restyle() }
     }
 
+    // A muted button on a filled box stacks its fill over the box's, or it reads as no button at all.
+    var sitsOnFill = false {
+        didSet { restyle() }
+    }
+
     // Layout lines the title up with the text around it, and the padding stays a click target outside the column.
     var alignsByTitle = false {
         didSet { invalidateIntrinsicContentSize() }
@@ -240,7 +245,7 @@ final class AppButton: NSButton, HoverSuppressing {
         case .secondary:
             return (chrome.ink(.subtle), isHovered ? chrome.fill(.hover) : .clear)
         case .muted:
-            return (chrome.ink(.subtle), chrome.fill(isHovered ? .hover : .rest))
+            return (chrome.ink(.subtle), mutedFill(chrome, isHovered ? .hover : .rest))
         case .destructive:
             return (chrome.destructive.nsColor, chrome.fill(isHovered ? .hover : .rest))
         case .link:
@@ -252,9 +257,14 @@ final class AppButton: NSButton, HoverSuppressing {
 
     private func disabledColors(_ chrome: ChromeTheme) -> (text: NSColor, background: NSColor) {
         switch variant {
-        case .primary, .muted, .destructive: return (chrome.ink(.faint), chrome.fill(.rest))
+        case .muted: return (chrome.ink(.faint), mutedFill(chrome, .rest))
+        case .primary, .destructive: return (chrome.ink(.faint), chrome.fill(.rest))
         case .secondary, .link, .quietLink: return (chrome.ink(.faint), .clear)
         }
+    }
+
+    private func mutedFill(_ chrome: ChromeTheme, _ level: ChromeTheme.FillLevel) -> NSColor {
+        sitsOnFill ? chrome.fill(level, over: .rest) : chrome.fill(level)
     }
 
     // Away from `onAccent`: blending toward it narrows the label's contrast.

@@ -28,7 +28,7 @@ final class AddMachineWindowTests: WindowTestCase {
         c.listMachines = { [] }
         c.machineActions = {
             MachineFormOverlay.Actions(
-                change: { _, _ in }, reconnect: { _ in }, bundledBuild: { nil },
+                change: { _, _ in }, reconnect: { _, _ in }, bundledBuild: { nil },
                 setup: { MachineSetup(job: $0, runner: cli.runner, logins: logins, loginAskpass: { _ in nil }) })
         }
         c.mountAndStart()
