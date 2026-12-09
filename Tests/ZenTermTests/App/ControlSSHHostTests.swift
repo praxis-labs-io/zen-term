@@ -498,6 +498,8 @@ final class ControlSSHHostTests: WindowTestCase {
         let c = makeWindow()
         let login = try loggingIn(c)
         let token = try XCTUnwrap(login.lastConfig?.environment[ControlEndpoint.askpassTokenKey])
+        let guessed = try error(send(.sshAskpass, ControlArgs(token: "guess", prompt: "Password: ", sshPID: 1)))
+        XCTAssertEqual(guessed.code, .notFound, "a login is waiting, and a wrong token still finds nothing")
         let path = "/tmp/zt-askpass-\(getpid()).sock"
         let responder = self.responder
         let server = ControlServer(placement: .fixed(path)) { request, hangup, reply in

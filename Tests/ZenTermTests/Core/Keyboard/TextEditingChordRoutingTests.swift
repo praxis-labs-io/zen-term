@@ -12,13 +12,7 @@ final class TextEditingChordRoutingTests {
     private var fired: [KeyInterceptor.ReservedChord] = []
 
     private func interceptor(inRepoPicker: Bool = false) -> KeyInterceptor {
-        let keys = KeyInterceptor()
-        keys.passThroughGuard = { [unowned self] chord, action in
-            TextEditingChords.owns(chord, firstResponder: firstResponder)
-                || inRepoPicker
-                    && PickerChordGuard.shouldPassThrough(
-                        action: action, repoPickerIsOpen: true, sidebarHasFocus: false)
-        }
+        let keys = KeyInterceptor.passingTextEdits(to: { [unowned self] in firstResponder }, inRepoPicker: inRepoPicker)
         keys.onReservedChord = { [unowned self] in fired.append($0) }
         return keys
     }

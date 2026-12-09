@@ -28,14 +28,7 @@ final class TextEditingChordsTests: WindowTestCase {
     }
 
     private func interceptor(inRepoPicker: Bool = false) -> KeyInterceptor {
-        let keys = KeyInterceptor()
-        keys.passThroughGuard = { [weak self] chord, action in
-            TextEditingChords.owns(chord, firstResponder: self?.window.firstResponder)
-                || inRepoPicker
-                    && PickerChordGuard.shouldPassThrough(
-                        action: action, repoPickerIsOpen: true, sidebarHasFocus: false)
-        }
-        return keys
+        KeyInterceptor.passingTextEdits(to: { [weak self] in self?.window.firstResponder }, inRepoPicker: inRepoPicker)
     }
 
     func test_commandShiftUpExtendsTheSelectionToTheStartOfTheDocument() throws {

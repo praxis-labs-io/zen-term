@@ -22,6 +22,8 @@ final class ControlSSHAddressTests {
         GeneralConfig.setCurrentForTesting(originalConfig)
     }
 
+    private struct AnsweredOK: Error {}
+
     private func respond(_ cmd: ControlCommand, _ args: ControlArgs) throws -> ControlError {
         var responder = ControlResponder(windows: { [] }, keyWindow: { nil })
         responder.bringForward = { [unowned self] _ in raised += 1 }
@@ -33,7 +35,7 @@ final class ControlSSHAddressTests {
         responder.respond(to: ControlRequest(id: 1, cmd: cmd, args: args)) { reply = $0 }
         guard case .failure(let error) = try #require(reply, "\(cmd.rawValue) never answered") else {
             Issue.record("\(cmd.rawValue) succeeded: \(String(describing: reply))")
-            throw CancellationError()
+            throw AnsweredOK()
         }
         return error
     }
