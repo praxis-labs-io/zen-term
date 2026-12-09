@@ -97,6 +97,18 @@ final class WorkspaceController {
     @discardableResult
     func move(_ id: TabID, by delta: Int) -> Bool { tabs.move(id, by: delta) }
 
+    // Tabs in the order of `keys`, by tab key. A tab `keys` does not name keeps its place after them.
+    func arrange(_ keys: [UUID]) {
+        var placed: [TabID] = []
+        for key in keys {
+            guard let id = tabs.order.first(where: { controllerByTab[$0]?.key == key }), !placed.contains(id),
+                let at = tabs.order.firstIndex(of: id)
+            else { continue }
+            tabs.move(id, by: placed.count - at)
+            placed.append(id)
+        }
+    }
+
     /// Returns false when that was the last tab, leaving the workspace empty for the caller to close.
     @discardableResult
     func close(_ id: TabID) -> Bool {

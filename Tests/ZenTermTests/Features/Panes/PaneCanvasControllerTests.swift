@@ -31,6 +31,59 @@ final class PaneCanvasControllerTests {
         try #require(controller.surface(for: controller.focusedLeafID) as? RecordingSurface)
     }
 
+    private var addresses: [ObjectIdentifier: String] = [:]
+
+    private func address(_ surface: TerminalSurface) -> String? { addresses[ObjectIdentifier(surface)] }
+
+    private static func leaf(_ address: String) -> LayoutDocument.Pane {
+        .leaf(LayoutDocument.Terminal(cwd: "/tmp", terminal: address))
+    }
+
+    @Test func aSplitMadeElsewhereKeepsTheSurfaceOfThePaneThatStayed() throws {
+        let first = try focusedSurface()
+        addresses[ObjectIdentifier(first)] = "t1"
+        var detached: [TerminalSurface] = []
+
+        controller.apply(
+            .split(axis: .vertical, ratio: 0.5, a: Self.leaf("t1"), b: Self.leaf("t2")), address: address,
+            detach: { detached += $0 })
+
+        let leaves = controller.orderedLeafIDs
+        #expect(leaves.count == 2)
+        #expect(controller.surface(for: leaves[0]) === first)
+        #expect(!first.terminated)
+        #expect(controller.surface(for: leaves[1]).map { $0 !== first } == true)
+        #expect(detached.isEmpty)
+        let added = try #require(controller.surface(for: leaves[1]))
+        _ = added.delegate?.surface(added, reattachedWithLabels: [ServerLabel.name: "review", ServerLabel.parent: "7"])
+        #expect(
+            controller.paneHandles.first { $0.surface === added }?.record == PaneRecord(name: "review", parent: 7),
+            "a pane another writer added takes its name and parent from its terminal's labels")
+    }
+
+    @Test func aPaneClosedElsewhereDetachesBeforeItsSurfaceEnds_andThePaneThatStayedKeepsItsSurface() throws {
+        let first = try focusedSurface()
+        addresses[ObjectIdentifier(first)] = "t1"
+        controller.apply(
+            .split(axis: .vertical, ratio: 0.5, a: Self.leaf("t1"), b: Self.leaf("t2")), address: address,
+            detach: { _ in })
+        let second = try #require(controller.surface(for: controller.orderedLeafIDs[1]) as? RecordingSurface)
+        addresses[ObjectIdentifier(second)] = "t2"
+        var endedBeforeDetach: Bool?
+
+        controller.apply(
+            Self.leaf("t2"), address: address,
+            detach: { surfaces in
+                #expect(surfaces.map(ObjectIdentifier.init) == [ObjectIdentifier(first)])
+                endedBeforeDetach = first.terminated
+            })
+
+        #expect(endedBeforeDetach == false)
+        #expect(controller.orderedLeafIDs.count == 1)
+        #expect(controller.surface(for: controller.focusedLeafID) === second)
+        #expect(!second.terminated)
+    }
+
     @Test func aRunSplitStartsWithItsRecordsLabels_andTakesItsTerminalsLabelsOnReattach() throws {
         var started: [[String: String]] = []
         let labeled = PaneCanvasController(

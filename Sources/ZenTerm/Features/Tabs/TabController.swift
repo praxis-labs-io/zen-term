@@ -423,6 +423,13 @@ final class TabController: NSObject {
 
     func start() { paneCanvas.start() }
 
+    func apply(
+        _ tab: LayoutDocument.Tab, address: (TerminalSurface) -> String?, detach: ([TerminalSurface]) -> Void
+    ) {
+        pinnedTitle = tab.name
+        paneCanvas.apply(tab.panes, address: address, detach: detach)
+    }
+
     func layout(address: (TerminalSurface) -> String?) -> LayoutDocument.Tab {
         func terminal(_ surface: TerminalSurface?) -> LayoutDocument.Terminal? {
             surface.map { LayoutDocument.Terminal(cwd: $0.currentDirectory?.path, terminal: address($0)) }

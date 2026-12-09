@@ -25,6 +25,7 @@ final class LayoutSyncSlot {
 
     private let read: () async throws -> StoredDocument
     private let write: (Data, UInt64) async throws -> UInt64
+    private let encode: (LayoutDocument) async throws -> Data
     private let onStored: (Data, UInt64) -> Void
     private(set) var version: UInt64?
     private(set) var stored: LayoutDocument?
@@ -40,10 +41,13 @@ final class LayoutSyncSlot {
 
     init(
         seed: Seed? = nil, read: @escaping () async throws -> StoredDocument,
-        write: @escaping (Data, UInt64) async throws -> UInt64, onStored: @escaping (Data, UInt64) -> Void = { _, _ in }
+        write: @escaping (Data, UInt64) async throws -> UInt64,
+        onStored: @escaping (Data, UInt64) -> Void = { _, _ in },
+        encode: @escaping (LayoutDocument) async throws -> Data = { try await LayoutSyncSlot.encoded($0) }
     ) {
         self.read = read
         self.write = write
+        self.encode = encode
         self.onStored = onStored
         version = seed?.version
         stored = seed?.version == nil ? nil : seed?.document
@@ -56,7 +60,7 @@ final class LayoutSyncSlot {
         if version == nil { try await reread() }
         for attempt in 0...Self.mergeAttempts {
             let document = merging(capture)
-            let json = try await Self.encoded(document)
+            let json = try await encode(document)
             guard !isRetired else { throw CancellationError() }
             do {
                 let written = try await write(json, version ?? 0)
@@ -76,18 +80,25 @@ final class LayoutSyncSlot {
     }
 
     // A write in flight rereads on its own conflict, and a write or a later read that lands during the read is newer.
-    func refresh(above heard: UInt64? = nil) async throws {
-        guard !isRetired else { return }
+    // True when the reread changed the stored copy.
+    @discardableResult
+    func refresh(above heard: UInt64? = nil) async throws -> Bool {
+        guard !isRetired else { return false }
         guard !isSaving else {
             rereadAfterSave = max(rereadAfterSave ?? 0, heard ?? .max)
-            return
+            return false
         }
         refreshes += 1
         let (savesBefore, refresh) = (saves, refreshes)
-        try await reread { [weak self] in
+        return try await reread { [weak self] in
             self?.isSaving == false && self?.saves == savesBefore && self?.refreshes == refresh
                 && self?.isRetired == false
         }
+    }
+
+    // The app now shows the stored copy, so a later merge reads only what changes after this as this Mac's.
+    func shown(_ capture: LayoutDocument) {
+        base = capture
     }
 
     func retire() {
@@ -110,11 +121,13 @@ final class LayoutSyncSlot {
         }
     }
 
-    private func reread(stillCurrent: () -> Bool = { true }) async throws {
+    @discardableResult
+    private func reread(stillCurrent: () -> Bool = { true }) async throws -> Bool {
         rereadAfterSave = nil
         let document = try await read()
         let decoded = await Self.decoded(document.json)
-        guard stillCurrent() else { return }
+        guard stillCurrent() else { return false }
+        let before = stored
         switch decoded {
         case .document(let layout)?: stored = layout
         case .newer(let schema)?: throw Refusal.newerSchema(schema)
@@ -123,10 +136,11 @@ final class LayoutSyncSlot {
         version = document.version
         if base == nil { base = stored ?? LayoutDocument(workspaces: []) }
         if let json = document.json, stored != nil, !isRetired { onStored(json, document.version) }
+        return stored != before
     }
 
     @concurrent
-    private static func encoded(_ document: LayoutDocument) async throws -> Data {
+    static func encoded(_ document: LayoutDocument) async throws -> Data {
         try document.encoded()
     }
 

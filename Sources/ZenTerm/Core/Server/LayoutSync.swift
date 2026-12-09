@@ -29,6 +29,8 @@ final class LayoutSync {
 
     private let documents: Documents
     private let capture: (String?) -> LayoutDocument
+    // Readies a machine's document, its addresses as this Mac's server names them, and returns what shows it in the app.
+    private let apply: (String?, LayoutDocument) async -> () -> Void
     private let keepCopy: (LayoutCopies.Copy) -> Void
     private let clock: MainClock
     private var syncs: [String?: Sync] = [:]
@@ -36,6 +38,8 @@ final class LayoutSync {
     // Another machine's document holds its addresses bare, and this Mac's server prefixes them with its current name.
     private var names: [String: String] = [:]
     private var isFinished = false
+    // One document shows at a time, since showing one awaits the work a new workspace needs.
+    private var showing: Task<Void, Never>?
     // Machines whose document a newer app wrote, which this Mac neither shows nor writes.
     private(set) var newerLayouts: Set<String> = [] {
         didSet { if newerLayouts != oldValue { onNewerLayoutsChanged() } }
@@ -44,10 +48,12 @@ final class LayoutSync {
 
     init(
         documents: Documents, restored: [String?: Restored], clock: MainClock = TimerClock(),
-        capture: @escaping (String?) -> LayoutDocument, keepCopy: @escaping (LayoutCopies.Copy) -> Void
+        capture: @escaping (String?) -> LayoutDocument, apply: @escaping (String?, LayoutDocument) async -> () -> Void,
+        keepCopy: @escaping (LayoutCopies.Copy) -> Void
     ) {
         self.documents = documents
         self.capture = capture
+        self.apply = apply
         self.keepCopy = keepCopy
         self.clock = clock
         for (machine, restored) in restored { add(machine, restored) }
@@ -204,6 +210,9 @@ final class LayoutSync {
                     if let machine, self?.syncs[machine]?.slot === slot { self?.newerLayouts.insert(machine) }
                     throw LayoutSyncSlot.Refusal.newerSchema(schema)
                 }
+                if slot.stored.map({ $0 != document }) == true {
+                    await self?.show(machine, duringItsOwnSave: true)
+                }
             })
         syncs[machine] = Sync(slot: slot, recorder: recorder)
     }
@@ -215,7 +224,7 @@ final class LayoutSync {
         guard !isFinished, let sync = syncs[machine] else { return nil }
         return Task {
             do {
-                try await sync.slot.refresh(above: heard)
+                if try await sync.slot.refresh(above: heard) { await show(machine) }
             } catch LayoutSyncSlot.Refusal.newerSchema {
                 if let machine { newerLayouts.insert(machine) }
             } catch {
@@ -225,6 +234,28 @@ final class LayoutSync {
             }
             if thenRecord, !isFinished { sync.recorder.layoutChanged() }
         }
+    }
+
+    // The slot's stored copy reaches the app, never written back. A copy that moved on while readied waits for its own show.
+    private func show(_ machine: String?, duringItsOwnSave: Bool = false) async {
+        let previous = showing
+        let shown = Task { [weak self] in
+            await previous?.value
+            guard let self, !self.isFinished, let sync = self.syncs[machine], let stored = sync.slot.stored else {
+                return
+            }
+            var name: String?
+            var show: () -> Void = {}
+            repeat {
+                name = machine.map { self.names[$0] ?? $0 }
+                show = await self.apply(machine, name.map { stored.qualified(by: $0) } ?? stored)
+            } while machine.map({ self.names[$0] ?? $0 }) != name && !self.isFinished
+            guard !self.isFinished, self.syncs[machine]?.slot === sync.slot, sync.slot.stored == stored else { return }
+            let applied = sync.recorder.applying(duringItsOwnSave: duringItsOwnSave, show)
+            if let applied { sync.slot.shown(applied) }
+        }
+        showing = shown
+        await shown.value
     }
 
     private static func all(_ tasks: [Task<Void, Never>]) -> Task<Void, Never>? {

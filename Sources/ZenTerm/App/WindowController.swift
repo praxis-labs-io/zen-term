@@ -346,6 +346,13 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     var piSetupOffer: PiSetupOffer?
 
+    // Another writer's document says which panes leave, so a parent it removes never closes the children it keeps.
+    private var appliesElsewhere = false
+
+    private lazy var agentSetupToasts = AgentSetupToasts(
+        toasts: { [weak self] in self?.toasts }, claudeOffer: { [weak self] in self?.claudeSetupOffer },
+        piOffer: { [weak self] in self?.piSetupOffer })
+
     func tabCount(atPath path: URL) -> Int {
         allTabIDs.filter { isClosedByRemoval($0, atPath: path) }.count
     }
@@ -2884,30 +2891,98 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         workspaces.append(workspace)
         for (index, id) in tabs.enumerated() {
             if index > 0 { workspace.append(id) }
-            let tab = layout.tabs[index].mapTerminals(reattaching)
-            let c = makeController(
-                cwd: restored.folder, key: tab.key, in: workspace, config: restored.config,
-                tab: tab.recipe?.tab, restoring: tab.panes, focusedPane: restored.focusedPane(of: tab),
-                mainPane: tab.recipe?.mainPane)
-            c.recipeTab = restored.recipeTab(of: tab)
-            c.pinnedTitle = tab.name
-            workspace.setController(c, for: id)
-            wire(c, id: id)
-            c.start()
-            c.restoreDrawers(tab.drawers, view: restored.view(of: tab))
-            for float in tab.floats {
-                _ = c.openFloatPane(
-                    running: nil, cwd: float.pane.cwd.map { URL(fileURLWithPath: $0) }, in: floatArea.frame.size,
-                    restoring: float.pane.pane)
-            }
-            for terminal in tab.panes.terminals + tab.floats.map(\.pane) {
-                guard let token = terminal.pane, let record = terminal.record else { continue }
-                c.updateRecord(pane: token) { record.apply(to: &$0) }
-            }
-            layOutUnmounted(c)
+            let tab = layout.tabs[index]
+            restoreTab(
+                tab, as: id, in: workspace, config: restored.config, recipeTab: restored.recipeTab(of: tab),
+                focusedPane: restored.focusedPane(of: tab), view: restored.view(of: tab))
         }
         workspace.select(tabs[restored.activeTab])
         return workspace
+    }
+
+    private func restoreTab(
+        _ layout: LayoutDocument.Tab, as id: TabID, in workspace: WorkspaceController, config: Workspace?,
+        recipeTab: Int?, focusedPane: Int = 0, view: LayoutViewMemory.Tab? = nil
+    ) {
+        let tab = layout.mapTerminals(reattaching)
+        let c = makeController(
+            cwd: workspace.folder, key: tab.key, in: workspace, config: config, tab: tab.recipe?.tab,
+            restoring: tab.panes, focusedPane: focusedPane, mainPane: tab.recipe?.mainPane)
+        c.recipeTab = recipeTab
+        c.pinnedTitle = tab.name
+        workspace.setController(c, for: id)
+        wire(c, id: id)
+        c.start()
+        c.restoreDrawers(tab.drawers, view: view)
+        for float in tab.floats {
+            _ = c.openFloatPane(
+                running: nil, cwd: float.pane.cwd.map { URL(fileURLWithPath: $0) }, in: floatArea.frame.size,
+                restoring: float.pane.pane)
+        }
+        for terminal in tab.panes.terminals + tab.floats.map(\.pane) {
+            guard let token = terminal.pane, let record = terminal.record else { continue }
+            c.updateRecord(pane: token) { record.apply(to: &$0) }
+        }
+        layOutUnmounted(c)
+    }
+
+    // Another writer's workspaces on `machine`. What it closed closes as a local close does, and what it added opens restored.
+    func apply(
+        _ layouts: [LayoutDocument.Workspace], on machine: String?, opening: [LayoutRestore.RestoredWorkspace] = [],
+        gaining: [UUID: LayoutRestore.RestoredWorkspace] = [:], address: (TerminalSurface) -> String?,
+        detach: ([TerminalSurface]) -> Void
+    ) {
+        appliesElsewhere = true
+        defer { appliesElsewhere = false }
+        let opened = Set(opening.map { restoreWorkspace($0).key })
+        let byKey = Dictionary(layouts.map { ($0.key, $0) }) { first, _ in first }
+        for workspace in workspaces
+        where workspace.machineID == machine && workspace.isRecordedInLayout && !opened.contains(workspace.key) {
+            guard let layout = byKey[workspace.key] else {
+                detach(workspace.allSurfaces + workspace.tabIDs.flatMap(floats.surfaces(in:)))
+                removeWorkspace(workspace.id)
+                continue
+            }
+            workspace.pinnedName = layout.pinnedName
+            apply(layout.tabs, to: workspace, as: gaining[workspace.key], address: address, detach: detach)
+        }
+        renderTabBar()
+    }
+
+    // New tabs open first, so a workspace whose every tab another writer replaced never closes on the way.
+    private func apply(
+        _ tabs: [LayoutDocument.Tab], to workspace: WorkspaceController, as restored: LayoutRestore.RestoredWorkspace?,
+        address: (TerminalSurface) -> String?, detach: ([TerminalSurface]) -> Void
+    ) {
+        let shown = workspace.tabIDs.compactMap { id in workspace.controller(id).map { (id, $0) } }
+        let shownKeys = Set(shown.map(\.1.key))
+        for tab in tabs where !shownKeys.contains(tab.key) {
+            let id = mintTabID()
+            workspace.append(id)
+            let resolved = restored?.layout.tabs.first { $0.key == tab.key } ?? tab
+            restoreTab(
+                resolved, as: id, in: workspace, config: restored?.config, recipeTab: restored?.recipeTab(of: tab))
+        }
+        let byKey = Dictionary(tabs.map { ($0.key, $0) }) { first, _ in first }
+        var order = tabs.map(\.key)
+        for (index, (_, c)) in shown.enumerated() where byKey[c.key] == nil {
+            order.insert(c.key, at: min(index, order.count))
+        }
+        workspace.arrange(order)
+        for (id, c) in shown {
+            guard let tab = byKey[c.key] else {
+                detach(c.allSurfaces + floats.surfaces(in: id))
+                removeTab(id)
+                continue
+            }
+            let attached = Set(c.allSurfaces.compactMap(address))
+            var attaching = tab
+            attaching.panes = tab.panes.mapTerminals {
+                $0.terminal.map(attached.contains) == true ? $0 : reattaching($0)
+            }
+            c.apply(attaching, address: address, detach: detach)
+        }
+        workspace.arrange(tabs.map(\.key))
     }
 
     func layoutView(address: (TerminalSurface) -> String?) -> LayoutViewMemory.Window {
@@ -3411,7 +3486,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             self?.recordExit(exit, in: id)
             self?.helperExited(exit)
         }
-        c.onPaneTokensReleased = { [weak self] in for peer in self?.familyWindows ?? [] { peer.closeChildren(of: $0) } }
+        c.onPaneTokensReleased = { [weak self] tokens in
+            guard let self, !self.appliesElsewhere else { return }
+            for peer in self.familyWindows { peer.closeChildren(of: tokens) }
+        }
         c.running = { [weak self] id, surface in self?.program(id, surface) ?? PaneIdentity.running(in: surface) }
         c.onHeaderControl = { [weak self, weak c] chord in
             guard let self, c === self.activeController else { return }
@@ -4030,162 +4108,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         agents.identify(surface, name: name, source: source)
         let name = agents.agents[surface]?.name
         if AgentRules.key(for: name) == "claude" {
-            claudeSetupOffer?.claudeStarted { [weak self] in self?.showClaudeStartup($0) }
+            claudeSetupOffer?.claudeStarted { [weak self] in self?.agentSetupToasts.showClaudeStartup($0) }
         } else if name.flatMap({ AgentRoster.agentName(notifying: $0, listed: []) }) == "pi" {
-            piSetupOffer?.piStarted { [weak self] in self?.showPiStartup($0) }
+            piSetupOffer?.piStarted { [weak self] in self?.agentSetupToasts.showPiStartup($0) }
         }
-    }
-
-    private func showClaudeStartup(_ startup: ClaudeCodeSetup.Startup) {
-        switch startup {
-        case .notInstalled:
-            presentClaudeSetupPrompt(
-                Self.claudeSetupOffer(in: ClaudeCodeSetup.folderName),
-                onConfirmed: { [weak self] in self?.showClaudeSetupResult($0) },
-                onDeclined: { [weak self] in self?.claudeSetupOffer?.declineForGood() })
-        case .edited(let version):
-            presentClaudeSetupPrompt(
-                Self.claudeUpdateOffer,
-                onConfirmed: { [weak self] in self?.showClaudeUpdateResult($0) },
-                onDeclined: { [weak self] in self?.claudeSetupOffer?.skipUpdate(to: version) })
-        case .updated:
-            showClaudeUpdated()
-        case .updateFailed(let error):
-            showClaudeSetupFailure(error, title: Self.claudeUpdateFailedTitle)
-        case .current:
-            break
-        }
-    }
-
-    private func presentClaudeSetupPrompt(
-        _ prompt: AgentSetupPrompt,
-        onConfirmed: @escaping (Result<ClaudeSetup.State, ClaudeSetupError>) -> Void,
-        onDeclined: @escaping () -> Void
-    ) {
-        weak var toast: ToastView?
-        let actions = prompt.actions(
-            confirmed: { [weak self] in
-                toast.map { self?.toasts.dismiss($0) }
-                ClaudeCodeSetup.refresh(applying: .install, completion: onConfirmed)
-            },
-            declined: { [weak self] in
-                toast.map { self?.toasts.dismiss($0) }
-                onDeclined()
-            })
-        let shown = toasts.showSticky(prompt.content, actions: actions, showsClose: true)
-        shown.onClose = { [weak self, weak shown] in shown.map { self?.toasts.dismiss($0) } }
-        toast = shown
-    }
-
-    // Two lines because each has to fit `ToastView.messageMaxWidth` on its own.
-    static func claudeSetupOfferMessage(in folder: String) -> String {
-        "The zen skill and a session hook,\nin \(folder)"
-    }
-
-    // Two lines because each has to fit `ToastView.messageMaxWidth` on its own.
-    static let claudeUpdateOfferMessage = "Your zen setup has changes, and\nupdating replaces them."
-
-    private func showClaudeSetupResult(_ result: Result<ClaudeSetup.State, ClaudeSetupError>) {
-        switch result {
-        case .success:
-            toasts.show(Self.claudeSetUpToast)
-        case .failure(let error):
-            showClaudeSetupFailure(error, title: "Couldn't Set Up Claude Code")
-        }
-    }
-
-    private func showClaudeUpdateResult(_ result: Result<ClaudeSetup.State, ClaudeSetupError>) {
-        switch result {
-        case .success: showClaudeUpdated()
-        case .failure(let error): showClaudeSetupFailure(error, title: Self.claudeUpdateFailedTitle)
-        }
-    }
-
-    static let claudeUpdateFailedTitle = "Couldn't Update zen"
-
-    private func showClaudeUpdated() {
-        toasts.show(Self.claudeUpdatedToast)
-    }
-
-    private func showClaudeSetupFailure(_ error: ClaudeSetupError, title: String) {
-        let shown = toasts.showSticky(
-            Self.claudeSetupFailureToast(title: title, reason: error.message), actions: [], showsClose: true)
-        shown.onClose = { [weak self, weak shown] in shown.map { self?.toasts.dismiss($0) } }
-    }
-
-    private func showPiStartup(_ startup: PiCodeSetup.Startup) {
-        switch startup {
-        case .notInstalled:
-            presentPiSetupPrompt(
-                Self.piSetupOffer(in: PiCodeSetup.folderName),
-                onConfirmed: { [weak self] in self?.showPiSetupResult($0) },
-                onDeclined: { [weak self] in self?.piSetupOffer?.declineForGood() })
-        case .edited(let version):
-            presentPiSetupPrompt(
-                Self.piUpdateOffer,
-                onConfirmed: { [weak self] in self?.showPiUpdateResult($0) },
-                onDeclined: { [weak self] in self?.piSetupOffer?.skipUpdate(to: version) })
-        case .updated:
-            showPiUpdated()
-        case .updateFailed(let error):
-            showPiSetupFailure(error, title: Self.piUpdateFailedTitle)
-        case .current:
-            break
-        }
-    }
-
-    private func presentPiSetupPrompt(
-        _ prompt: AgentSetupPrompt,
-        onConfirmed: @escaping (Result<PiSetup.State, PiSetupError>) -> Void,
-        onDeclined: @escaping () -> Void
-    ) {
-        weak var toast: ToastView?
-        let actions = prompt.actions(
-            confirmed: { [weak self] in
-                toast.map { self?.toasts.dismiss($0) }
-                PiCodeSetup.refresh(applying: .install, completion: onConfirmed)
-            },
-            declined: { [weak self] in
-                toast.map { self?.toasts.dismiss($0) }
-                onDeclined()
-            })
-        let shown = toasts.showSticky(prompt.content, actions: actions, showsClose: true)
-        shown.onClose = { [weak self, weak shown] in shown.map { self?.toasts.dismiss($0) } }
-        toast = shown
-    }
-
-    static func piSetupOfferMessage(in folder: String) -> String {
-        "The zen skill and a Pi extension,\nin \(folder)"
-    }
-
-    static let piUpdateOfferMessage = "Your zen setup has changes, and\nupdating replaces them."
-
-    private func showPiSetupResult(_ result: Result<PiSetup.State, PiSetupError>) {
-        switch result {
-        case .success:
-            toasts.show(Self.piSetUpToast)
-        case .failure(let error):
-            showPiSetupFailure(error, title: "Couldn't Set Up Pi")
-        }
-    }
-
-    private func showPiUpdateResult(_ result: Result<PiSetup.State, PiSetupError>) {
-        switch result {
-        case .success: showPiUpdated()
-        case .failure(let error): showPiSetupFailure(error, title: Self.piUpdateFailedTitle)
-        }
-    }
-
-    static let piUpdateFailedTitle = "Couldn't Update zen for Pi"
-
-    private func showPiUpdated() {
-        toasts.show(Self.piUpdatedToast)
-    }
-
-    private func showPiSetupFailure(_ error: PiSetupError, title: String) {
-        let shown = toasts.showSticky(
-            Self.piSetupFailureToast(title: title, reason: error.message), actions: [], showsClose: true)
-        shown.onClose = { [weak self, weak shown] in shown.map { self?.toasts.dismiss($0) } }
     }
 
     private func agentSignalled(_ surface: SurfaceID, name: String, message: String?) {

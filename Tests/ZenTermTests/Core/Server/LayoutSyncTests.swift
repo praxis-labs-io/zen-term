@@ -69,11 +69,220 @@ struct LayoutSyncTests {
     }
 
     private func sync(
-        _ launch: LayoutSync.Launch, capture: @escaping (String?) -> LayoutDocument
+        _ launch: LayoutSync.Launch, capture: @escaping (String?) -> LayoutDocument,
+        apply: @escaping (String?, LayoutDocument) async -> () -> Void = { _, _ in {} }
     ) -> LayoutSync {
         LayoutSync(
-            documents: server.documentsAPI, restored: launch.restored, clock: clock, capture: capture,
+            documents: server.documentsAPI, restored: launch.restored, clock: clock, capture: capture, apply: apply,
             keepCopy: { self.server.copies[$0.machineID] = ($0.json, $0.version) })
+    }
+
+    // The app's workspaces per machine, which an applied document replaces as the app's own change would.
+    private final class Shown {
+        var workspaces: [String?: [LayoutDocument.Workspace]] = [:]
+        weak var sync: LayoutSync?
+        var applied: [LayoutDocument] = []
+        var readied: [LayoutDocument] = []
+
+        func capture(_ machine: String?) -> LayoutDocument {
+            LayoutDocument(workspaces: workspaces[machine] ?? [])
+        }
+
+        func apply(_ machine: String?, _ document: LayoutDocument) {
+            applied.append(document)
+            workspaces[machine] = document.workspaces
+            sync?.layoutChanged()
+        }
+    }
+
+    private static func tab(_ terminal: String) -> LayoutDocument.Tab {
+        LayoutDocument.Tab(
+            key: UUID(), name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: "/air", terminal: terminal)),
+            drawers: LayoutDocument.Drawers(), floats: [], recipe: nil)
+    }
+
+    @Test func aTabAddedOnAnotherMacShowsHere_andApplyingItNeverWritesItBack() async throws {
+        var air = Self.workspace("/air", terminal: "t1")
+        try server.store(LayoutDocument(workspaces: [air]), on: "id-air")
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: nil)
+        let shown = Shown()
+        shown.workspaces["id-air"] = launch.elsewhere.first?.workspaces
+        let sync = sync(
+            launch, capture: shown.capture, apply: { machine, document in { shown.apply(machine, document) } })
+        shown.sync = sync
+        await sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .connected)])?.value
+        sync.layoutChanged()
+        await settle(sync)
+        let writes = server.writes.count
+
+        air.tabs.append(Self.tab("t2"))
+        try server.store(LayoutDocument(workspaces: [air]), on: "id-air")
+        await sync.documentChanged(DocumentChange(name: LayoutDocument.name, machine: "air", version: 2))?.value
+        await settle(sync)
+
+        let tabs = try #require(shown.workspaces["id-air"]?.first?.tabs)
+        #expect(tabs.flatMap(\.terminals).map(\.terminal) == ["air/t1", "air/t2"])
+        #expect(server.writes.count == writes)
+    }
+
+    @Test func anotherWritersChangeArrivingWhileNothingIsUnwrittenShows_evenWithASettleTimerPending() async throws {
+        let kept = Self.workspace("/kept")
+        let theirs = Self.workspace("/theirs")
+        try server.store(LayoutDocument(workspaces: [kept]), on: nil)
+        let stored = try #require(server.documents[nil])
+        let launch = LayoutSync.launch(
+            local: StoredDocument(json: stored.json, version: stored.version), copies: [], machines: nil)
+        let shown = Shown()
+        shown.workspaces[nil] = [kept]
+        let sync = sync(
+            launch, capture: shown.capture, apply: { machine, document in { shown.apply(machine, document) } })
+        shown.sync = sync
+        sync.layoutChanged()
+        await settle(sync)
+        let writes = server.writes.count
+
+        sync.layoutChanged()
+        try server.store(LayoutDocument(workspaces: [kept, theirs]), on: nil)
+        let version = try #require(server.documents[nil]?.version)
+        await sync.documentChanged(DocumentChange(name: LayoutDocument.name, machine: nil, version: version))?.value
+        await settle(sync)
+
+        #expect(shown.workspaces[nil]?.map(\.key) == [kept.key, theirs.key])
+        #expect(server.writes.count == writes)
+    }
+
+    // A show readied against the Air's version 2 waits on `ready` while the test moves the slot on.
+    private func airShowHeldWhileReadying(
+        _ moveOn: (LayoutSync) async throws -> Void
+    ) async throws -> (shown: Shown, sync: LayoutSync) {
+        var air = Self.workspace("/air", terminal: "t1")
+        try server.store(LayoutDocument(workspaces: [air]), on: "id-air")
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: nil)
+        let shown = Shown()
+        shown.workspaces["id-air"] = launch.elsewhere.first?.workspaces
+        var readying = false
+        let (ready, release) = AsyncStream<Void>.makeStream()
+        let sync = sync(
+            launch, capture: shown.capture,
+            apply: { machine, document in
+                shown.readied.append(document)
+                if !readying {
+                    readying = true
+                    for await _ in ready { break }
+                }
+                return { shown.apply(machine, document) }
+            })
+        shown.sync = sync
+        await sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .connected)])?.value
+        sync.layoutChanged()
+        await settle(sync)
+
+        air.tabs.append(Self.tab("t2"))
+        try server.store(LayoutDocument(workspaces: [air]), on: "id-air")
+        let first = sync.documentChanged(DocumentChange(name: LayoutDocument.name, machine: "air", version: 2))
+        await waitUntil("the show readying") { readying }
+        try await moveOn(sync)
+        release.yield()
+        await first?.value
+        await settle(sync)
+        return (shown, sync)
+    }
+
+    @Test func aShowReadiedForAMachineRemovedAndAddedBackMeanwhileShowsOnlyThroughItsNewSlot_andIsNeverWrittenBack()
+        async throws
+    {
+        var readded: Task<Void, Never>?
+        var writes = 0
+        let held = try await airShowHeldWhileReadying { sync in
+            writes = server.writes.count
+            await sync.machinesChanged([])?.value
+            readded = sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .connected)])
+        }
+        await readded?.value
+        await settle(held.sync)
+        #expect(held.shown.applied.count == 1)
+        #expect(server.writes.count == writes, "the Air's change is never written back")
+    }
+
+    @Test func aMachineRenamedWhileItsShowReadiesShowsUnderItsNewName() async throws {
+        let held = try await airShowHeldWhileReadying { sync in
+            _ = sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "laptop", state: .connected)])
+        }
+        let terminals = held.shown.readied.map {
+            $0.workspaces.flatMap(\.tabs).flatMap(\.terminals).compactMap(\.terminal)
+        }
+        #expect(terminals.prefix(2) == [["air/t1", "air/t2"], ["laptop/t1", "laptop/t2"]])
+    }
+
+    @Test func aShowReadiedBeforeANewerDocumentArrivedNeverReachesTheApp_andTheNewerOneDoes() async throws {
+        var newer: [UUID] = []
+        var refresh: Task<Void, Never>?
+        let held = try await airShowHeldWhileReadying { sync in
+            var air = try #require(server.stored("id-air")?.workspaces.first)
+            air.tabs.append(Self.tab("t3"))
+            newer = air.tabs.map(\.key)
+            try server.store(LayoutDocument(workspaces: [air]), on: "id-air")
+            refresh = sync.documentChanged(DocumentChange(name: LayoutDocument.name, machine: "air", version: 3))
+            await waitUntil("the reread of version 3") { server.copies["id-air"]?.version == 3 }
+        }
+        await refresh?.value
+        #expect(held.shown.applied.map { $0.workspaces.flatMap(\.tabs).map(\.key) } == [newer])
+    }
+
+    @Test func aChangeNotYetWrittenSurvivesAnotherWritersChange_andBothShow() async throws {
+        let mine = Self.workspace("/mine")
+        let theirs = Self.workspace("/theirs")
+        let kept = Self.workspace("/kept")
+        try server.store(LayoutDocument(workspaces: [kept]), on: nil)
+        let stored = try #require(server.documents[nil])
+        let launch = LayoutSync.launch(
+            local: StoredDocument(json: stored.json, version: stored.version), copies: [], machines: nil)
+        let shown = Shown()
+        shown.workspaces[nil] = [kept]
+        let sync = sync(
+            launch, capture: shown.capture, apply: { machine, document in { shown.apply(machine, document) } })
+        shown.sync = sync
+        sync.layoutChanged()
+        await settle(sync)
+
+        shown.workspaces[nil] = [kept, mine]
+        sync.layoutChanged()
+        try server.store(LayoutDocument(workspaces: [kept, theirs]), on: nil)
+        let version = try #require(server.documents[nil]?.version)
+        await sync.documentChanged(DocumentChange(name: LayoutDocument.name, machine: nil, version: version))?.value
+        #expect(shown.workspaces[nil]?.map(\.key) == [kept.key, mine.key], "this Mac's change is never undone")
+        await settle(sync)
+        await settle(sync)
+
+        #expect(Set(try #require(shown.workspaces[nil]).map(\.key)) == [kept.key, mine.key, theirs.key])
+        #expect(Set(try #require(server.stored(nil)).workspaces.map(\.key)) == [kept.key, mine.key, theirs.key])
+    }
+
+    @Test func aMergeOntoAnotherWritersChangeShowsThatChange_andIsWrittenOnce() async throws {
+        let mine = Self.workspace("/mine")
+        let theirs = Self.workspace("/theirs")
+        let kept = Self.workspace("/kept")
+        try server.store(LayoutDocument(workspaces: [kept]), on: nil)
+        let stored = try #require(server.documents[nil])
+        let launch = LayoutSync.launch(
+            local: StoredDocument(json: stored.json, version: stored.version), copies: [], machines: nil)
+        let shown = Shown()
+        shown.workspaces[nil] = [kept]
+        let sync = sync(
+            launch, capture: shown.capture, apply: { machine, document in { shown.apply(machine, document) } })
+        shown.sync = sync
+        await settle(sync)
+        let writes = server.writes.count
+
+        shown.workspaces[nil] = [kept, mine]
+        sync.layoutChanged()
+        try server.store(LayoutDocument(workspaces: [kept, theirs]), on: nil)
+        await settle(sync)
+        await settle(sync)
+
+        #expect(Set(try #require(shown.workspaces[nil]).map(\.key)) == [kept.key, mine.key, theirs.key])
+        #expect(Set(try #require(server.stored(nil)).workspaces.map(\.key)) == [kept.key, mine.key, theirs.key])
+        #expect(server.writes.count == writes + 2, "one write that conflicted, and the merge")
     }
 
     private func settle(_ sync: LayoutSync) async {

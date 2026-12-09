@@ -16,6 +16,8 @@ final class LayoutRecorder {
     private var cancelSettling: MainClock.Cancel?
     private var unsettledSince: Date?
     private var writing: Task<Void, Never>?
+    // Records whose save has not returned.
+    private var unsaved = 0
     private var isFinished = false
     // A newer app wrote the stored document, and writing this app's layout over it would erase that one's.
     private var holdsNewerSchema: Bool
@@ -54,8 +56,10 @@ final class LayoutRecorder {
         guard document != written else { return writing }
         written = document
         let previous = writing
+        unsaved += 1
         let task = Task { [weak self, save] in
             await previous?.value
+            defer { self?.unsaved -= 1 }
             do {
                 try await save(document)
             } catch LayoutSyncSlot.Refusal.newerSchema {
@@ -70,6 +74,19 @@ final class LayoutRecorder {
     }
 
     var pendingWrite: Task<Void, Never>? { writing }
+
+    // Runs `change`, which shows another writer's document, and returns what the app then shows, now taken as written.
+    // A change of this Mac's not yet written skips it and writes instead, and that write's merge is shown in its place.
+    func applying(duringItsOwnSave: Bool = false, _ change: () -> Void) -> LayoutDocument? {
+        guard !isFinished, unsaved <= (duringItsOwnSave ? 1 : 0), capture() == written else {
+            layoutChanged()
+            return nil
+        }
+        change()
+        let shown = capture()
+        written = shown
+        return shown
+    }
 
     func finish(within timeout: TimeInterval, then completion: @escaping () -> Void) {
         let write = isFinished ? writing : record()

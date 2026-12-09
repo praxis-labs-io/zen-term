@@ -474,7 +474,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             budget: Self.layoutLoadSeconds)
     }
 
-    private enum LayoutLoad {
+    enum LayoutLoad {
         case failed
         case loaded(LayoutRestore, restored: [String?: LayoutSync.Restored])
     }
@@ -496,7 +496,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.launchWindowsOpened()
         }
         let views = layoutViews.saved
-        let copies = { [layoutCopies] in layoutCopies.all }
+        let copies = layoutCopies
         Task { [weak self] in
             var attempt = 0
             var restored: [String?: LayoutSync.Restored] = [:]
@@ -565,10 +565,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for notice in retiredNotices { notice.windowHoldingItClosed() }
     }
 
-    private static func layoutRestore(
+    static func layoutRestore(
         load: @escaping () async throws -> StoredDocument?, terminals: @escaping () async throws -> RelaunchTerminals,
         removed: @escaping @Sendable (Set<String>) async -> Set<String>, views: LayoutViewMemory.Saved,
-        copies: () -> [LayoutCopies.Copy]
+        copies: LayoutCopies
     ) async -> LayoutLoad {
         let data: StoredDocument?
         let listed: RelaunchTerminals
@@ -581,7 +581,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return .failed
         }
         let (restore, restored) = await restore(
-            from: data, copies: copies(), listed: listed, removed: removed, views: views,
+            from: data, copies: copies.all, listed: listed, removed: removed, views: views,
             configRoot: ConfigLoader.defaultRoot)
         return .loaded(restore, restored: restored)
     }
@@ -943,7 +943,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.layoutViews.remember(self.windows.map { $0.layoutView(address: address) })
                 return LayoutDocument(workspaces: workspaces, core: server?.coreID)
             },
+            apply: { [weak self] machine, document in await self?.applyLayout(document, on: machine) ?? {} },
             keepCopy: { [weak self] in self?.layoutCopies.keep($0) })
+    }
+
+    // A new workspace opens beside its machine's others, else in the key window. The last window closing stops the sync.
+    private func applyLayout(_ document: LayoutDocument, on machine: String?) async -> () -> Void {
+        guard let server = terminalServer else { return {} }
+        let address = { (surface: TerminalSurface) in server.address(of: surface) }
+        let showing = { [weak self] in (self?.windows ?? []).flatMap { $0.layout(address: address) } }
+        let shownTabs = Dictionary(showing().map { ($0.key, Set($0.tabs.map(\.key))) }) { first, _ in first }
+        let added = document.workspaces.filter { shownTabs[$0.key] == nil }
+        let gaining = document.workspaces.filter { workspace in
+            shownTabs[workspace.key].map { shown in !workspace.tabs.allSatisfy { shown.contains($0.key) } } == true
+        }
+        var restore: LayoutRestore?
+        if !(added + gaining).isEmpty {
+            let live = machine == nil ? (try? await server.relaunchTerminals().live) ?? [] : []
+            restore = await LayoutRestore.resolved(
+                document: LayoutDocument(workspaces: machine == nil ? added + gaining : [], core: document.core),
+                elsewhere: machine.map { [LayoutRestore.MachineWorkspaces(machineID: $0, workspaces: added + gaining)] }
+                    ?? [],
+                live: live, endedForGood: [], removed: [], core: server.coreID, views: [],
+                configRoot: ConfigLoader.defaultRoot)
+        }
+        return { [weak self] in
+            guard let self else { return }
+            let open = Set(showing().map(\.key))
+            let restored = restore?.windows.flatMap(\.workspaces) ?? []
+            let opening = restored.filter { !open.contains($0.layout.key) }
+            let gained = Dictionary(restored.map { ($0.layout.key, $0) }) { first, _ in first }
+            let holding = { (wc: WindowController) in !wc.layout(address: address) { $0.machineID == machine }.isEmpty }
+            let target = self.windows.first(where: holding) ?? self.keyController() ?? self.windows.first
+            for wc in self.windows {
+                wc.apply(
+                    document.workspaces, on: machine, opening: wc === target ? opening : [], gaining: gained,
+                    address: address, detach: { server.detach($0) })
+            }
+        }
     }
 
     // The teardown empties every window, so the last capture has to come before it.

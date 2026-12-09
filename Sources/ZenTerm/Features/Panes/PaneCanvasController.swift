@@ -172,7 +172,8 @@ final class PaneCanvasController: NSObject {
         if let layout {
             nextID = 1
             cwdByLeaf = [:]
-            let root = restoredNode(layout, fallbackCWD: initialCWD)
+            var kept: [String: PaneID] = [:]
+            let root = restoredNode(layout, fallbackCWD: initialCWD, kept: &kept)
             let leaves = root.leafIDs
             tree = PaneTree(root: root, focusedLeaf: leaves[min(max(focusedPane, 0), leaves.count - 1)])
         } else if let initialCWD {
@@ -185,21 +186,6 @@ final class PaneCanvasController: NSObject {
         }
         canvasView.wantsLayer = true
         canvasView.layer?.backgroundColor = NSColor.clear.cgColor
-    }
-
-    private func restoredNode(_ pane: LayoutDocument.Pane, fallbackCWD: URL?) -> PaneNode {
-        switch pane {
-        case .leaf(let terminal):
-            let id = mintPaneID()
-            cwdByLeaf[id] = terminal.cwd.map { URL(fileURLWithPath: $0) } ?? fallbackCWD
-            restoredTokenByLeaf[id] = terminal.pane
-            return .leaf(id)
-        case .split(let axis, let ratio, let a, let b):
-            let id = mintSplitID()
-            return .split(
-                id: id, axis: axis == .vertical ? .vertical : .horizontal, ratio: ratio,
-                a: restoredNode(a, fallbackCWD: fallbackCWD), b: restoredNode(b, fallbackCWD: fallbackCWD))
-        }
     }
 
     private func mintPaneID() -> PaneID {
@@ -491,6 +477,54 @@ final class PaneCanvasController: NSObject {
             return .split(
                 axis: axis == .vertical ? .vertical : .horizontal, ratio: ratio,
                 a: layout(of: a, address: address), b: layout(of: b, address: address))
+        }
+    }
+
+    // Another writer's tree: a pane whose address stays keeps its surface, and one that left detaches before it goes.
+    func apply(
+        _ layout: LayoutDocument.Pane, address: (TerminalSurface) -> String?, detach: ([TerminalSurface]) -> Void
+    ) {
+        guard Self.shape(of: layout) != Self.shape(of: self.layout(address: address)) else { return }
+        let keepsKeyFocus = holdsKeyFocusInCanvas
+        var kept: [String: PaneID] = [:]
+        for id in tree.leafIDs.reversed() {
+            if let shown = registry.surface(for: id).flatMap(address) { kept[shown] = id }
+        }
+        let root = restoredNode(layout, fallbackCWD: nil, kept: &kept)
+        let stays = Set(root.leafIDs)
+        let departed = tree.leafIDs.filter { !stays.contains($0) }
+        detach(departed.compactMap(registry.surface(for:)))
+        var closed = tree
+        for id in departed { closed = closed.closing(id) ?? closed }
+        for id in departed { handOverHeldExit(id) }
+        tree = PaneTree(
+            root: root, focusedLeaf: stays.contains(closed.focusedLeaf) ? closed.focusedLeaf : root.leafIDs[0])
+        clearZoomIfLeafGone()
+        reconcileAndRender()
+        if keepsKeyFocus { focusActivePane() }
+    }
+
+    private static func shape(of layout: LayoutDocument.Pane) -> LayoutDocument.Pane {
+        layout.mapTerminals { LayoutDocument.Terminal(cwd: nil, terminal: $0.terminal) }
+    }
+
+    // A leaf whose address `kept` holds takes that pane, and any other leaf is a new pane.
+    private func restoredNode(
+        _ pane: LayoutDocument.Pane, fallbackCWD: URL?, kept: inout [String: PaneID]
+    ) -> PaneNode {
+        switch pane {
+        case .leaf(let terminal):
+            if let id = terminal.terminal.flatMap({ kept.removeValue(forKey: $0) }) { return .leaf(id) }
+            let id = mintPaneID()
+            cwdByLeaf[id] = terminal.cwd.map { URL(fileURLWithPath: $0) } ?? fallbackCWD
+            restoredTokenByLeaf[id] = terminal.pane
+            return .leaf(id)
+        case .split(let axis, let ratio, let a, let b):
+            let id = mintSplitID()
+            return .split(
+                id: id, axis: axis == .vertical ? .vertical : .horizontal, ratio: ratio,
+                a: restoredNode(a, fallbackCWD: fallbackCWD, kept: &kept),
+                b: restoredNode(b, fallbackCWD: fallbackCWD, kept: &kept))
         }
     }
 

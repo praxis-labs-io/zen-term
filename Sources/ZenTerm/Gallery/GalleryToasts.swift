@@ -59,8 +59,8 @@
                         Window.reorderWorkspacesFailedToast(reason: "The file is read-only."),
                     ]
                 ),
-                ("Claude Code", [Window.claudeSetUpToast, Window.claudeUpdatedToast]),
-                ("Pi", [Window.piSetUpToast, Window.piUpdatedToast]),
+                ("Claude Code", [AgentSetupToasts.claudeSetUpToast, AgentSetupToasts.claudeUpdatedToast]),
+                ("Pi", [AgentSetupToasts.piSetUpToast, AgentSetupToasts.piUpdatedToast]),
                 (
                     "Agents",
                     [Window.nothingWaitingToast(elsewhere: false), Window.nothingWaitingToast(elsewhere: true)]
@@ -124,23 +124,26 @@
                     Window.conflictActions(conflict, revert: {}, accept: {}), showsClose: true),
                 GallerySection.Row(
                     label: "Claude Code offers",
-                    samples: [Window.claudeSetupOffer(in: "~/.claude"), Window.claudeUpdateOffer].map {
-                        sticky($0.content, $0.actions(confirmed: {}, declined: {}), showsClose: true)
-                    }),
+                    samples: [AgentSetupToasts.claudeSetupOffer(in: "~/.claude"), AgentSetupToasts.claudeUpdateOffer]
+                        .map {
+                            sticky($0.content, $0.actions(confirmed: {}, declined: {}), showsClose: true)
+                        }),
                 row(
                     "Claude Code failed",
-                    Window.claudeSetupFailureToast(
-                        title: Window.claudeUpdateFailedTitle, reason: "~/.claude/settings.json isn't valid JSON."),
+                    AgentSetupToasts.claudeSetupFailureToast(
+                        title: AgentSetupToasts.claudeUpdateFailedTitle,
+                        reason: "~/.claude/settings.json isn't valid JSON."),
                     [], showsClose: true),
                 GallerySection.Row(
                     label: "Pi offers",
-                    samples: [Window.piSetupOffer(in: "~/.pi/agent"), Window.piUpdateOffer].map {
+                    samples: [AgentSetupToasts.piSetupOffer(in: "~/.pi/agent"), AgentSetupToasts.piUpdateOffer].map {
                         sticky($0.content, $0.actions(confirmed: {}, declined: {}), showsClose: true)
                     }),
                 row(
                     "Pi failed",
-                    Window.piSetupFailureToast(
-                        title: Window.piUpdateFailedTitle, reason: "~/.pi/agent/extensions cannot be written."),
+                    AgentSetupToasts.piSetupFailureToast(
+                        title: AgentSetupToasts.piUpdateFailedTitle, reason: "~/.pi/agent/extensions cannot be written."
+                    ),
                     [], showsClose: true),
                 row(
                     "Surface failed", SurfaceFailureToast.content,
