@@ -295,8 +295,10 @@
 #   order    (optional)  position in the toolbar, palette, and Settings (low to high)
 #                        (default: the order the `float =` lines appear in here).
 #                        Settings writes these for you when you reorder with ⌥↑/⌥↓
-#   command  (required)  runs as `$SHELL -l -i -c <command>` at the focused cwd. In a
-#                        workspace on another machine it runs on that machine, and opens
+#   command  (required)  runs as `$SHELL -l -i -c <command>` at the focused cwd. csh
+#                        and tcsh refuse -l there, so they run `$SHELL -f -c`, which
+#                        reads the login files in a login's order before the command.
+#                        In a workspace on another machine it runs on that machine, and opens
 #                        only when that machine has the command. A command that starts
 #                        with NAME=value opens without that check
 #   dir      (optional)  pinned working directory, ~ expanded   (default: focused pane's cwd)

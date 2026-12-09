@@ -293,15 +293,25 @@ final class ShellLaunchTests: XCTestCase {
         XCTAssertEqual([resolved.command ?? ""] + resolved.args, built.restartShell)
     }
 
-    private let cshLogin =
-        "if ( -r /etc/csh.login ) source /etc/csh.login; if ( -r ~/.login ) source ~/.login; "
+    private let cshLogin = """
+        if ( -r /etc/csh.cshrc ) source /etc/csh.cshrc
+        if ( -r /etc/csh.login ) source /etc/csh.login
+        if ( $?tcsh && -r ~/.tcshrc ) then
+        source ~/.tcshrc
+        else if ( -r ~/.cshrc ) then
+        source ~/.cshrc
+        endif
+        if ( -r ~/.login ) source ~/.login
+
+        """
 
     func test_loginArgv_startsCshAndTcshWithTheLoginFlagAlone_andOtherShellsLoginAndInteractive() {
         XCTAssertEqual(ShellLaunch.loginArgv("/bin/csh"), ["/bin/csh", "-l"])
         XCTAssertEqual(ShellLaunch.loginArgv("/opt/local/bin/tcsh"), ["/opt/local/bin/tcsh", "-l"])
         XCTAssertEqual(ShellLaunch.loginArgv("/bin/zsh"), ["/bin/zsh", "-l", "-i"])
-        XCTAssertEqual(ShellLaunch.loginArgv("/bin/csh", running: "make"), ["/bin/csh", "-c", cshLogin + "make"])
-        XCTAssertEqual(ShellLaunch.loginArgv("/bin/tcsh", running: "make"), ["/bin/tcsh", "-c", cshLogin + "make"])
+        XCTAssertEqual(ShellLaunch.loginArgv("/bin/csh", running: "make"), ["/bin/csh", "-f", "-c", cshLogin + "make"])
+        XCTAssertEqual(
+            ShellLaunch.loginArgv("/bin/tcsh", running: "make"), ["/bin/tcsh", "-f", "-c", cshLogin + "make"])
         XCTAssertEqual(ShellLaunch.loginArgv("/bin/zsh", running: "make"), ["/bin/zsh", "-l", "-i", "-c", "make"])
     }
 
@@ -328,7 +338,7 @@ final class ShellLaunchTests: XCTestCase {
         let config = ShellLaunch.program("nvim .", cwd: nil)
         XCTAssertEqual(config.command, "/bin/csh")
         XCTAssertEqual(
-            config.args, ["-c", cshLogin + "printf '\\033]2;%s\\007' 'nvim .'; nvim .; exec /bin/csh -l"])
+            config.args, ["-f", "-c", cshLogin + "printf '\\033]2;%s\\007' 'nvim .'; nvim .; exec /bin/csh -l"])
         XCTAssertEqual(config.restartShell, ["/bin/csh", "-l"])
     }
 
