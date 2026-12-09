@@ -1,0 +1,160 @@
+import ControlProtocol
+import Foundation
+import TerminalKit
+
+// One run of Add Machine, Log In or Update: the step it is on, the question ssh is asking, and how it ended.
+@MainActor
+final class MachineSetup {
+    enum Job: Equatable {
+        case add(target: String, name: String?)
+        case logIn(machine: String)
+        case update(machine: String)
+    }
+
+    enum Step: Equatable { case logIn, install, update }
+
+    enum Outcome: Equatable {
+        case added(AddedMachine)
+        case loggedIn
+        case updated
+    }
+
+    enum State: Equatable {
+        case idle
+        case running(Step)
+        case asking(MachineLoginQuestion, during: Step)
+        // The machine has no server, or one too old, and installing waits on a person's yes.
+        case offeringInstall(MachineRefused)
+        case done(Outcome)
+        case failed(String)
+    }
+
+    struct Runner {
+        var add: (MachineAdd, LoginAskpass?) async throws -> AddedMachine
+        var change: (MachineChange, _ machine: String) async throws -> Void
+    }
+
+    let job: Job
+    private(set) var state = State.idle {
+        didSet { if state != oldValue { onChange?(state) } }
+    }
+    var onChange: ((State) -> Void)?
+
+    private let runner: Runner
+    private let logins: MachineLogins
+    private let loginAskpass: (MachineAskpass) -> LoginAskpass?
+    private var askpass: MachineAskpass?
+    private var running: Task<Void, Never>?
+    private var step = Step.logIn
+
+    init(
+        job: Job, runner: Runner, logins: MachineLogins,
+        loginAskpass: @escaping (MachineAskpass) -> LoginAskpass? = { MachineLogins.loginAskpass(for: $0) }
+    ) {
+        self.job = job
+        self.runner = runner
+        self.logins = logins
+        self.loginAskpass = loginAskpass
+    }
+
+    isolated deinit {
+        running?.cancel()
+        askpass.map(logins.end)
+    }
+
+    var isRunning: Bool { running != nil }
+
+    static func installPrompt(for refused: MachineRefused, target: String) -> ConfirmPrompt {
+        let found =
+            refused.kind == "hc_missing"
+            ? "\(target) has no ZenTerm Server." : "\(target)'s ZenTerm Server is too old to connect to."
+        return ConfirmPrompt(
+            title: "Install ZenTerm Server",
+            body: .message("\(found) Installing copies it to ~/.local/bin on \(target) and starts it there."),
+            confirmLabel: "Install")
+    }
+
+    func start() {
+        guard state == .idle || isFailed else { return }
+        switch job {
+        case .add(let target, let name):
+            run(.logIn) { [runner] askpass in
+                .added(try await runner.add(MachineAdd(target: target, name: name), askpass))
+            }
+        case .logIn(let machine):
+            run(.logIn) { [runner] askpass in
+                try await runner.change(.logIn(askpass: askpass), machine)
+                return .loggedIn
+            }
+        case .update(let machine):
+            run(.update) { [runner] _ in
+                try await runner.change(.update, machine)
+                return .updated
+            }
+        }
+    }
+
+    // The ssh master the first login opened is still up, so the rerun asks nothing again.
+    func install() {
+        guard case .offeringInstall = state, case .add(let target, let name) = job else { return }
+        run(.install) { [runner] askpass in
+            .added(try await runner.add(MachineAdd(target: target, name: name, installs: true), askpass))
+        }
+    }
+
+    func answer(_ answer: AskpassAnswer) { askpass?.answer(answer) }
+
+    func trustHostKey() { askpass?.trustHostKey() }
+
+    func decline() { askpass?.decline() }
+
+    // The CLI cannot be stopped mid-run, so a cancel declines ssh's question and drops whatever the run ends with.
+    func cancel() {
+        running?.cancel()
+        running = nil
+        endAsking()
+        state = .idle
+    }
+
+    private var isFailed: Bool {
+        if case .failed = state { return true }
+        return false
+    }
+
+    private func run(_ step: Step, _ work: @escaping (LoginAskpass?) async throws -> Outcome) {
+        guard running == nil else { return }
+        self.step = step
+        state = .running(step)
+        let login = askpass ?? beginAsking()
+        let carried = loginAskpass(login)
+        running = Task { [weak self] in
+            let ended: State
+            do {
+                ended = .done(try await work(carried))
+            } catch let refused as MachineRefused where refused.needsInstall && step == .logIn {
+                ended = .offeringInstall(refused)
+            } catch {
+                ended = .failed(error.localizedDescription)
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.running = nil
+            if case .offeringInstall = ended {} else { self.endAsking() }
+            self.state = ended
+        }
+    }
+
+    private func beginAsking() -> MachineAskpass {
+        let askpass = logins.begin()
+        askpass.onQuestionChange = { [weak self] question in
+            guard let self, self.running != nil else { return }
+            self.state = question.map { .asking($0, during: self.step) } ?? .running(self.step)
+        }
+        self.askpass = askpass
+        return askpass
+    }
+
+    private func endAsking() {
+        askpass.map(logins.end)
+        askpass = nil
+    }
+}

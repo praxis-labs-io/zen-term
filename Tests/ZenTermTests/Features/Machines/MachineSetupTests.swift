@@ -1,0 +1,199 @@
+import ControlProtocol
+import Foundation
+import TerminalKit
+import Testing
+import ZenTermTestSupport
+
+@testable import ZenTerm
+
+@MainActor
+@Suite(.leakChecked)
+struct MachineSetupTests {
+    @MainActor
+    private final class FakeCLI {
+        enum Call: Equatable {
+            case add(MachineAdd, token: String?)
+            case change(MachineChange, machine: String)
+        }
+
+        private(set) var calls: [Call] = []
+        private var waiting: [CheckedContinuation<Result<AddedMachine, Error>, Never>] = []
+
+        var isWaiting: Bool { !waiting.isEmpty }
+
+        var runner: MachineSetup.Runner {
+            MachineSetup.Runner(
+                add: { [self] add, askpass in
+                    calls.append(.add(add, token: askpass?.environment[ControlEndpoint.askpassTokenKey]))
+                    return try await next().get()
+                },
+                change: { [self] change, machine in
+                    calls.append(.change(change, machine: machine))
+                    _ = try await next().get()
+                })
+        }
+
+        private func next() async -> Result<AddedMachine, Error> {
+            await withCheckedContinuation { waiting.append($0) }
+        }
+
+        func finish(_ result: Result<AddedMachine, Error>) {
+            guard !waiting.isEmpty else {
+                Issue.record("nothing is running")
+                return
+            }
+            waiting.removeFirst().resume(returning: result)
+        }
+    }
+
+    private let cli = FakeCLI()
+    private let logins = MachineLogins(after: { _, _ in })
+    private static let zen = URL(fileURLWithPath: "/Applications/ZenTerm.app/Contents/MacOS/zen")
+    private static let box = AddedMachine(name: "box", target: "me@box", os: "linux")
+
+    private func setup(_ job: MachineSetup.Job) -> MachineSetup {
+        MachineSetup(job: job, runner: cli.runner, logins: logins) {
+            MachineLogins.loginAskpass(for: $0, program: Self.zen, socketPath: "/tmp/c.sock")
+        }
+    }
+
+    private func token(of call: FakeCLI.Call?) -> String? {
+        guard case .add(_, let token) = call else { return nil }
+        return token
+    }
+
+    @Test func anAdd_logsInThroughItsOwnAskpass_showsSSHsQuestion_andEndsAdded() async throws {
+        let setup = setup(.add(target: "me@box", name: "box"))
+        setup.start()
+        await waitUntil("add to run") { cli.isWaiting }
+
+        #expect(setup.state == .running(.logIn))
+        let token = try #require(token(of: cli.calls.first))
+        #expect(cli.calls == [.add(MachineAdd(target: "me@box", name: "box"), token: token)])
+
+        var answered: Result<AskpassAnswer, ControlError>?
+        _ = logins.ask("me@box's password: ", sshPID: 9, token: token, hangup: ControlHangup()) { answered = $0 }
+        #expect(
+            setup.state
+                == .asking(
+                    MachineLoginQuestion(prompt: .secret(headline: "Enter your password"), isRetry: false),
+                    during: .logIn))
+        setup.answer(AskpassAnswer("hunter2"))
+        #expect(try answered?.get().text == "hunter2")
+        #expect(setup.state == .running(.logIn))
+
+        cli.finish(.success(Self.box))
+        await waitUntil("the add to end") { setup.state == .done(.added(Self.box)) }
+        #expect(!logins.ask("Password: ", sshPID: 9, token: token, hangup: ControlHangup()) { _ in })
+    }
+
+    @Test func aMissingServer_waitsForAYes_thenReruns_withInstall_onTheSameLogin() async throws {
+        let setup = setup(.add(target: "me@box", name: nil))
+        setup.start()
+        await waitUntil("add to run") { cli.isWaiting }
+        let missing = MachineRefused(kind: "hc_missing", message: "me@box has no hc")
+        cli.finish(.failure(missing))
+        await waitUntil("the offer") { setup.state == .offeringInstall(missing) }
+        #expect(cli.calls.count == 1, "nothing installs before the yes")
+
+        setup.install()
+        await waitUntil("the rerun") { cli.isWaiting }
+        #expect(setup.state == .running(.install))
+        let first = token(of: cli.calls.first)
+        #expect(cli.calls.last == .add(MachineAdd(target: "me@box", installs: true), token: first))
+
+        cli.finish(.success(Self.box))
+        await waitUntil("the add to end") { setup.state == .done(.added(Self.box)) }
+    }
+
+    @Test func anIncompatibleServer_isOfferedAnInstallToo_butAnInstallThatStillFails_endsFailed() async {
+        let setup = setup(.add(target: "box", name: nil))
+        setup.start()
+        await waitUntil("add to run") { cli.isWaiting }
+        let old = MachineRefused(kind: "incompatible", message: "box runs hc 0.0.1")
+        cli.finish(.failure(old))
+        await waitUntil("the offer") { setup.state == .offeringInstall(old) }
+
+        setup.install()
+        await waitUntil("the rerun") { cli.isWaiting }
+        cli.finish(.failure(old))
+        await waitUntil("the failure") { setup.state == .failed("box runs hc 0.0.1") }
+    }
+
+    @Test func anyOtherRefusal_endsFailed_withItsMessage_andOffersNoInstall() async {
+        let setup = setup(.add(target: "box", name: nil))
+        setup.start()
+        await waitUntil("add to run") { cli.isWaiting }
+        cli.finish(.failure(MachineRefused(kind: "needs_login", message: "logging in to box failed")))
+
+        await waitUntil("the failure") { setup.state == .failed("logging in to box failed") }
+        setup.install()
+        #expect(cli.calls.count == 1)
+    }
+
+    @Test func logInAndUpdate_runTheirMachineChange_onTheNamedMachine() async {
+        let logIn = setup(.logIn(machine: "air"))
+        logIn.start()
+        await waitUntil("login to run") { cli.isWaiting }
+        guard case .change(.logIn(let askpass?), "air") = cli.calls.last else {
+            Issue.record("\(cli.calls)")
+            return
+        }
+        #expect(askpass.program == Self.zen)
+        cli.finish(.success(Self.box))
+        await waitUntil("logged in") { logIn.state == .done(.loggedIn) }
+
+        let update = setup(.update(machine: "air"))
+        update.start()
+        await waitUntil("update to run") { cli.isWaiting }
+        #expect(update.state == .running(.update))
+        #expect(cli.calls.last == .change(.update, machine: "air"))
+        cli.finish(.success(Self.box))
+        await waitUntil("updated") { update.state == .done(.updated) }
+    }
+
+    @Test func aCancel_declinesSSHsQuestion_andDropsWhatTheRunEndsWith() async throws {
+        let setup = setup(.add(target: "box", name: nil))
+        setup.start()
+        await waitUntil("add to run") { cli.isWaiting }
+        let token = try #require(token(of: cli.calls.first))
+        var answered: Result<AskpassAnswer, ControlError>?
+        _ = logins.ask("Continue (yes/no)? ", sshPID: 9, token: token, hangup: ControlHangup()) { answered = $0 }
+
+        setup.cancel()
+
+        #expect(throws: ControlError.self) { try answered?.get() }
+        #expect(setup.state == .idle)
+        cli.finish(.success(Self.box))
+        await Task.yield()
+        #expect(setup.state == .idle)
+    }
+
+    @Test func installStatesItsConsequence_forAMissingAndAnOldServer() {
+        let missing = MachineSetup.installPrompt(for: MachineRefused(kind: "hc_missing", message: ""), target: "box")
+        let old = MachineSetup.installPrompt(for: MachineRefused(kind: "incompatible", message: ""), target: "box")
+
+        guard case .message(let missingText) = missing.body, case .message(let oldText) = old.body else {
+            Issue.record("an install prompt is a message")
+            return
+        }
+        #expect(
+            missingText == "box has no ZenTerm Server. Installing copies it to ~/.local/bin on box and starts it there."
+        )
+        #expect(oldText.hasPrefix("box's ZenTerm Server is too old to connect to."))
+        #expect(missing.confirmLabel == "Install")
+    }
+
+    @Test func anAddedMachine_saysWhatItStillNeeds() {
+        let linux = AddedMachine(
+            name: "box", target: "box", os: "linux", keepsRunningAfterLogout: false, lingerUser: "me")
+        let odd = AddedMachine(name: "box", target: "box", keepsRunningAfterLogout: false, lingerUser: "o'brien x")
+        let mac = AddedMachine(name: "air", target: "air", os: "macos", keepsRunningAfterLogout: nil)
+
+        #expect(linux.lingerCommand == "sudo loginctl enable-linger -- me")
+        #expect(odd.lingerCommand == #"sudo loginctl enable-linger -- 'o'\''brien x'"#)
+        #expect(mac.lingerCommand == nil)
+        #expect(mac.asksBeforeReadingFolders)
+        #expect(!linux.asksBeforeReadingFolders)
+    }
+}
