@@ -26,7 +26,10 @@ fingerprint() {
     case "$1" in
         ghosttykit)
             shopt -s nullglob
-            local inputs=("bin/build-ghosttykit" bin/lib/ghostty-patches.sh patches/ghostty-*.patch)
+            local inputs=(
+                "bin/build-ghosttykit" bin/lib/ghostty-patches.sh bin/lib/zenterm-shell-integration.py
+                patches/ghostty-*.patch Sources/TerminalKit/shell-integration/zenterm/*
+            )
             shopt -u nullglob
             printf 'ghostty %s\ninputs %s\n' "$(git rev-parse HEAD:vendor/ghostty)" "$(digest "${inputs[@]}")"
             ;;

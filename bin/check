@@ -21,6 +21,7 @@ mkdir -p .build 2>/dev/null && touch .build/.metadata_never_index 2>/dev/null ||
 
 bin/lint
 bin/test-lint
+bin/test-shell-term
 bin/test-check-warnings
 bin/test-check-test-times
 bin/test-ci-test

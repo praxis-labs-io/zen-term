@@ -62,8 +62,8 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
             + "export ZDOTDIR=\"$GHOSTTY_RESOURCES_DIR/shell-integration/zsh\"; fi; "
     }
 
-    // libghostty's value for the config writer's `shell-integration-features = no-cursor`.
-    static let features = "path,title"
+    // libghostty's value for `shell-integration-features = no-cursor,sudo`. ssh features stay off.
+    static let features = "path,sudo,title"
 
     private init(argv: [String], environment: [String: String], shell: Shell?) {
         self.argv = argv

@@ -34,7 +34,7 @@ final class GhosttyConfigWriterTests: XCTestCase {
     func test_nilThemeStillEmitsBehaviorBaseline() {
         let text = GhosttyConfigWriter.configText(for: nil)
         XCTAssertTrue(text.contains("cursor-style = block\n"))
-        XCTAssertTrue(text.contains("shell-integration-features = no-cursor\n"))
+        XCTAssertTrue(text.contains("shell-integration-features = no-cursor,sudo\n"))
         XCTAssertTrue(text.contains("mouse-hide-while-typing = true\n"))
         XCTAssertFalse(text.contains("font-family"))
         XCTAssertFalse(text.contains("palette"))
@@ -48,6 +48,7 @@ final class GhosttyConfigWriterTests: XCTestCase {
             .flatMap { $0.split(separator: "=", maxSplits: 1).last?.split(separator: ",") ?? [] }
             .map { $0.trimmingCharacters(in: .whitespaces) }
         XCTAssertFalse(features.isEmpty)
+        XCTAssertTrue(features.contains("sudo"), "enabled: \(features)")
         XCTAssertFalse(features.contains { $0.hasPrefix("ssh-") }, "enabled: \(features)")
     }
 

@@ -97,7 +97,8 @@ no backend (`SpySurface`).
 and `Sources/TerminalKit/Resources/ghostty-resources` symlinked from the main
 checkout. The ignore patterns are slashless because git does not treat a symlink as a
 directory. `bin/build-ghosttykit` stamps the xcframework with its inputs (the ghostty pin,
-the patches, `bin/lib/ghostty-patches.sh`, the script), the same inputs as CI's cache key, and `bin/run`, `bin/check`
+the patches, `bin/lib/ghostty-patches.sh`, `bin/lib/zenterm-shell-integration.py`, the scripts in
+`Sources/TerminalKit/shell-integration/zenterm`, and the script), the same inputs as CI's cache key, and `bin/run`, `bin/check`
 and `bin/release` refuse one whose stamp differs, so a worktree that adds a patch rebuilds
 rather than link the main checkout's older build.
 
@@ -1292,8 +1293,14 @@ terminals, never the protocol.
   answers until its new program runs, is waited out like a lost link.
 - **zen-server injects no shell integration.** `ShellIntegrationLaunch` (TerminalKit) builds
   the argv and environment libghostty gives a shell it starts: terminfo, `GHOSTTY_*`, and per
-  shell `ZDOTDIR`, bash's `--posix` and `ENV`, or `XDG_DATA_DIRS`. It takes the machine's
-  `MachineFacts`: its home and the integration folder its server reports in `hello`. This Mac
+  shell `ZDOTDIR`, bash's `--posix` and `ENV`, or `XDG_DATA_DIRS`. `GHOSTTY_SHELL_FEATURES` is
+  `path,sudo,title`, which is what `shell-integration-features = no-cursor,sudo` makes libghostty set.
+  `sudo` keeps `TERMINFO`. The ssh features stay off, because their wrapper runs a `ghostty` binary
+  the app does not ship. Typed `ssh` comes from `Sources/TerminalKit/shell-integration/zenterm`: the
+  GhosttyKit build copies those scripts into the bundled shell integration and sources them from
+  ghostty's bash, zsh and fish integration. The function runs `TERM=xterm-256color command ssh` when
+  `TERM` is `xterm-ghostty`, and `command ssh` for any other `TERM`. `ShellIntegrationLaunch` takes the
+  machine's `MachineFacts`: its home and the integration folder its server reports in `hello`. This Mac
   uses the app's own bundled folder when its server reports none, as a dev build's or a test's
   server outside ZenTerm.app does. A machine with no folder runs its shells plain, with no prompt
   marks. On this Mac it extends the app's own `ZDOTDIR`, `ENV`, `HISTFILE`, `XDG_DATA_DIRS` and

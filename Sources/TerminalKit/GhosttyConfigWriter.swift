@@ -23,7 +23,7 @@ enum GhosttyConfigWriter {
             "theme = light:\(lightSchemeThemePath),dark:\(darkSchemeThemePath)",
             "cursor-style = \(cursorStyle(behavior.cursorStyle))",
             "cursor-style-blink = \(behavior.cursorBlink)",
-            "shell-integration-features = no-cursor",
+            "shell-integration-features = no-cursor,sudo",
             "mouse-hide-while-typing = true",
             "window-padding-x = \(Int(gridInset))",
             "window-padding-y = \(Int(gridInset))",

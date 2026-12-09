@@ -81,6 +81,13 @@ mkdir -p "$RES"
 cp -R "$GHOSTTY/zig-out/share/ghostty" "$RES/ghostty"
 cp -R "$GHOSTTY/zig-out/share/terminfo" "$RES/terminfo"
 
+# zen-term's ssh wrapper, sourced from the staged ghostty integration. Ghostty's own ssh
+# wrapper runs a ghostty binary this app does not ship.
+echo "▸ staging zen-term ssh wrapper"
+python3 "$ROOT/bin/lib/zenterm-shell-integration.py" \
+    "$RES/ghostty" \
+    "$ROOT/Sources/TerminalKit/shell-integration/zenterm"
+
 # 7. Stamp the build with its inputs so bin/run, bin/check and bin/release refuse a stale one.
 "$ROOT/bin/build-stamp" write ghosttykit
 

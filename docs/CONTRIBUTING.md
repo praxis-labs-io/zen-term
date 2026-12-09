@@ -16,7 +16,8 @@ toolchain, and builds `GhosttyKit.xcframework` plus libghostty's runtime
 resources. It applies the ghostty patches ZenTerm carries in `patches/` for the
 build and takes them back off after, and stops if one no longer applies to the
 pin. It takes a few minutes and reruns only when the ghostty pin, a patch,
-`bin/lib/ghostty-patches.sh`, or the script changes. `bin/run` and `bin/check` stop and tell you when one of those
+`bin/lib/ghostty-patches.sh`, `bin/lib/zenterm-shell-integration.py`, the scripts in
+`Sources/TerminalKit/shell-integration/zenterm`, or the script changes. `bin/run` and `bin/check` stop and tell you when one of those
 changed since your last build. Its outputs are gitignored and per-machine, so a fresh git
 worktree needs `Frameworks/GhosttyKit.xcframework` and
 `Sources/TerminalKit/Resources/ghostty-resources` symlinked in from the main
@@ -52,12 +53,13 @@ incremental build does not print again. Both also fail a test that runs past the
 
 | Command | Does |
 | --- | --- |
-| `bin/check` | `bin/lint`, `bin/test-lint`, `bin/test-check-warnings`, `bin/test-check-test-times` and `bin/test-ci-test`, then build, `bin/check-warnings`, test and `bin/check-test-times` |
+| `bin/check` | `bin/lint`, `bin/test-lint`, `bin/test-shell-term`, `bin/test-check-warnings`, `bin/test-check-test-times` and `bin/test-ci-test`, then build, `bin/check-warnings`, test and `bin/check-test-times` |
 | `bin/lint` | `swift format lint --strict` and `swiftlint --strict` over `Sources` and `Tests`, or over the files you name. Without files it also fails a branch that makes a type in `bin/oversized-types.txt` longer than on its merge base with `origin/main`: move code out of the type first. It also fails a listed type that has dropped to the file's threshold: delete its line. It also fails a branch with more tests that build a window than its merge base, or more tests that start a zen-server, a live ghostty surface or another process. It also greps `docs/` and `README.md` for the copy rules |
 | `bin/lint --fix` | applies the formatter and linter fixes, then tells you to re-run |
 | `bin/lint --prune <rule>` | drops the entries you fixed from that rule's baseline |
 | `bin/lint --move <old> <new>` | keeps a moved file's or folder's baseline entries |
 | `bin/test-lint` | tests `bin/lint`'s baseline handling, its real-time wait rule, its leak check rule and its count of tests that start a live process. `bin/check` and CI run it |
+| `bin/test-shell-term` | sources the ssh wrapper in bash, zsh and fish, and checks the GhosttyKit installer inserts it. `bin/check` and CI run it. fish is skipped when it is not installed |
 | `bin/live-tests` | prints, per file, the tests that start a zen-server, a live ghostty surface or another process. The count reads the code, so it misses a process the app starts on its own, such as git. `--run` runs the tests and records what each one starts, those included |
 | `bin/check-warnings` | fails on any compiler warning, and names its file and line. Run it after `swift build --build-tests` |
 | `bin/test-check-warnings` | tests `bin/check-warnings`. `bin/check` and CI run it |

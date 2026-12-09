@@ -28,7 +28,7 @@ runs:
         path: |
           Frameworks/GhosttyKit.xcframework
           Sources/TerminalKit/Resources/ghostty-resources
-        key: ghosttykit-${{ runner.os }}-${{ steps.pin.outputs.sha }}-${{ hashFiles('bin/build-ghosttykit', 'bin/lib/ghostty-patches.sh', 'patches/ghostty-*.patch') }}
+        key: ghosttykit-${{ runner.os }}-${{ steps.pin.outputs.sha }}-${{ hashFiles('bin/build-ghosttykit', 'bin/lib/ghostty-patches.sh', 'bin/lib/zenterm-shell-integration.py', 'patches/ghostty-*.patch', 'Sources/TerminalKit/shell-integration/zenterm/**') }}
 
     - name: Build GhosttyKit (cache miss only)
       if: steps.ghosttykit.outputs.cache-hit != 'true'

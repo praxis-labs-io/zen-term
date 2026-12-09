@@ -16,6 +16,12 @@ final class ShellIntegrationLaunchTests: XCTestCase {
         XCTAssertEqual(launch.environment["PATH"], "/usr/bin:/bin:" + bin)
     }
 
+    func test_featuresArePathSudoTitle() {
+        let launch = ShellIntegrationLaunch(argv: ["/bin/zsh"], on: remote, thisMac: nil)
+
+        XCTAssertEqual(launch.environment["GHOSTTY_SHELL_FEATURES"], "path,sudo,title")
+    }
+
     func test_aShellOnAnotherMachineGetsNoPathAndNoAppBinaries() {
         let launch = ShellIntegrationLaunch(argv: ["/usr/bin/zsh", "-l"], on: remote, thisMac: nil)
 

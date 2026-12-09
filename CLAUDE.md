@@ -47,7 +47,8 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
 (`open Package.swift` only for a debugger or Instruments session).
 
 - `bin/build-ghosttykit` once per machine, and again whenever the ghostty pin, a
-  `patches/ghostty-*.patch`, `bin/lib/ghostty-patches.sh`, or the script changes. `bin/run`, `bin/check` and
+  `patches/ghostty-*.patch`, `bin/lib/ghostty-patches.sh`, `bin/lib/zenterm-shell-integration.py`,
+  `Sources/TerminalKit/shell-integration/zenterm`, or the script changes. `bin/run`, `bin/check` and
   `bin/release` refuse a GhosttyKit built from other inputs (`bin/build-stamp`).
 - `bin/build-zenterm-server` once per machine, and again whenever the zen-server pin,
   the ghostty pin, `mise.toml`, a `patches/ghostty-*.patch`, `bin/lib/ghostty-patches.sh`,
@@ -74,7 +75,7 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   entries. A whole-tree run greps `docs/` and `README.md` for the copy rules. `bin/check`
   also runs `bin/test-lint`, the test of `bin/lint`, its suite rule and its live-test count,
   `bin/test-check-warnings`,
-  `bin/test-check-test-times` and `bin/test-ci-test`. After the tests, `bin/check-test-times` fails any test that ran
+  `bin/test-check-test-times`, `bin/test-ci-test` and `bin/test-shell-term`. After the tests, `bin/check-test-times` fails any test that ran
   past its limit, in `bin/check` and `bin/ci-test`. `bin/slow-tests.txt` holds the tests older than
   the limit, and nothing adds one: make the test faster. Both run tests with `--no-parallel`, so a
   test's duration is its own. A whole-tree run also
