@@ -6,7 +6,6 @@ final class SectionCaption: NSTextField, ThemeReapplying {
         didSet { if text != oldValue { reapplyTheme() } }
     }
     private let isRequired: Bool
-    // A state word after the caption, such as an offline machine's Not Connected. Both then read faint.
     var stateWord: String? {
         didSet { if stateWord != oldValue { reapplyTheme() } }
     }

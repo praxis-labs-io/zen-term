@@ -11,7 +11,6 @@ struct SidebarSectionItem: Equatable {
     // What `SidebarFolds` remembers it by, and nil while it cannot fold.
     let foldKey: String?
     let isFolded: Bool
-    // Nil for this Mac, and for a machine the server has not listed.
     let state: TerminalKit.Machine.State?
     let addsWorkspace: Bool
     // Shown below any rows still open when the machine's document is newer than this app reads.

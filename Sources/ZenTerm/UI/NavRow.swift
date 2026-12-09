@@ -4,7 +4,7 @@ final class NavRow: ListRow {
     enum Variant: Equatable {
         case standard
         case leading(ProcessIcon)
-        // Faint is a worktree of an offline machine, which keeps its place under its workspace.
+        // Faint keeps the nested indent, which plain .faint drops, so an offline worktree stays under its workspace.
         case nested(ProcessIcon, faint: Bool = false)
         case faint(ProcessIcon)
     }
