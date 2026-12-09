@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests that bin/ci-test samples a test still running past the time limit, over a fake swift whose test process holds one test. bin/check and CI run it.
+# Tests that bin/ci-test samples a test still running past the time limit, and names a test whose process died by a signal with its crash report, over a fake swift. bin/check and CI run it.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -73,8 +73,47 @@ results="$fixture/results.log"
 after=$(stat -f %z "$results")
 awk 'BEGIN { for (i = 0; i < 40000; i++) print "a line printed after the results" }' >>"$results"
 end=$(stat -f %z "$results")
-echo "logged_result_between over $results" >"$fixture/output"
-logged_result_between "$results" "FakeTests.Cases test_done" 0 "$end" || fail "finds an XCTest result followed by a long log"
-logged_result_between "$results" "done()" 0 "$end" || fail "finds a Swift Testing result followed by a long log"
-! logged_result_between "$results" "FakeTests.Cases test_done" "$after" "$end" || fail "ignores a result before the invocation's start"
+echo "finished_between over $results" >"$fixture/output"
+finished_between "$results" "FakeTests.Cases test_done" 0 "$end" || fail "finds an XCTest result followed by a long log"
+finished_between "$results" "done()" 0 "$end" || fail "finds a Swift Testing result followed by a long log"
+! finished_between "$results" "FakeTests.Cases test_done" "$after" "$end" || fail "ignores a result before the invocation's start"
 echo "  ✓ a test's result is found however much output follows it, and only after the invocation's start"
+
+# The crashed bundle's test never logs a result, and the next bundle's process lives past the limit's 1 second, so a sample of it is taken.
+cat >"$fixture/fake/swift" <<'SWIFT'
+#!/usr/bin/env bash
+[[ "$1" == test ]] || exit 0
+echo "Test Suite 'Selected tests' started at 2026-12-09 07:14:20.201."
+echo "Test Case '-[FakeTests.Cases test_crashed]' started."
+echo '{"bug_type":"309"}' >"$CI_TEST_CRASH_REPORTS/xctest-2026-12-09-071552.ips"
+echo "error: Process '/usr/bin/xctest -XCTest FakeTests.Cases/test_crashed /tmp/.build/FakeTests.xctest' exited with unexpected signal code 11"
+bash "$(dirname "$0")/Next.xctest"
+exit 1
+SWIFT
+cat >"$fixture/fake/Next.xctest" <<'TESTS'
+echo "Test Suite 'Selected tests' started at 2026-12-09 07:16:01.438."
+sleep 5
+echo "Test Case '-[NextTests.Cases test_passing]' started."
+echo "Test Case '-[NextTests.Cases test_passing]' passed (0.001 seconds)."
+TESTS
+rm -rf "$fixture/log" "$fixture/reports"
+mkdir -p "$fixture/reports"
+echo '{"bug_type":"309"}' >"$fixture/reports/xctest-2026-12-08-000000.ips"
+touch -t 202612080000 "$fixture/reports/xctest-2026-12-08-000000.ips"
+! PATH="$fixture/fake:$PATH" CI_TEST_LOG_DIR="$fixture/log" CI_TEST_SAMPLE_AFTER_SECONDS=1 \
+    CI_TEST_CRASH_REPORTS="$fixture/reports" bin/ci-test >output 2>&1 || fail "a crashed test process fails the run"
+
+grep -qxF "::error::FakeTests.xctest died by signal 11 (SIGSEGV) while running FakeTests.Cases test_crashed." output ||
+    fail "the failure names the case the crashed process was running, and the signal"
+echo "  ✓ a test process that dies by a signal is named with the case it was running and the signal"
+
+crashed_samples=("$fixture"/log/*.sample.txt)
+[[ ! -e "${crashed_samples[0]}" ]] || fail "no sample is kept of the next bundle's process: found ${crashed_samples[*]}"
+! grep -q "was sampled while running past the time limit" output || fail "no over-limit sample is reported for a crashed test"
+echo "  ✓ a crashed test's over-limit sample, which could only be another bundle's process, is neither kept nor reported"
+
+[[ -f "$fixture/log/xctest-2026-12-09-071552.ips" ]] || fail "the crash report is in the test log folder"
+[[ ! -e "$fixture/log/xctest-2026-12-08-000000.ips" ]] || fail "a crash report from before the run stays out"
+grep -qxF "::error::The crash report xctest-2026-12-09-071552.ips is in the test-log artifact." output ||
+    fail "the failure names the crash report"
+echo "  ✓ the crash report of a test process that died joins the test log, and an older one does not"
