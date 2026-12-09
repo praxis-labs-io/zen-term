@@ -45,7 +45,8 @@ final class LayoutSync {
         didSet { if newerLayouts != oldValue { onNewerLayoutsChanged() } }
     }
     var onNewerLayoutsChanged: () -> Void = {}
-    // Runs once another writer's document shows, which can open the workspace or tab a running terminal waits for.
+    // Runs once another writer's document shows, which can open the workspace or tab a running terminal waits for, and
+    // once a machine's document first loads, which tells a tab that is gone from one not here yet.
     var onShown: () -> Void = {}
 
     init(
@@ -103,6 +104,10 @@ final class LayoutSync {
             }
         }
         return launch
+    }
+
+    func loadedTabs(of machine: String?) -> Set<UUID>? {
+        syncs[machine]?.slot.stored.map { Set($0.workspaces.flatMap { $0.tabs.map(\.key) }) }
     }
 
     func layoutChanged() {
@@ -206,6 +211,7 @@ final class LayoutSync {
                 return shown.bare(on: self?.names[machine] ?? machine, core: slot?.stored?.core ?? seedCore)
             },
             save: { [weak self] document in
+                let wasLoaded = slot.stored != nil
                 do {
                     try await slot.save(document)
                 } catch LayoutSyncSlot.Refusal.newerSchema(let schema) {
@@ -214,6 +220,8 @@ final class LayoutSync {
                 }
                 if slot.stored.map({ $0 != document }) == true {
                     await self?.show(machine, duringItsOwnSave: true)
+                } else if !wasLoaded {
+                    self?.onShown()
                 }
             })
         syncs[machine] = Sync(slot: slot, recorder: recorder)

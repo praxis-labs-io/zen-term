@@ -72,7 +72,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var orphanPlacer = OrphanPlacer(
         server: { [weak self] in self?.terminalServer }, adopters: { [weak self] in self?.windows ?? [] },
         isOnlyInstance: { [weak self] in self?.flavorInstances?.isOnlyInstance ?? true },
-        mayPlaceAppeared: { [weak self] in self?.placesAppearedTerminals ?? false })
+        mayPlaceAppeared: { [weak self] in self?.placesAppearedTerminals ?? false },
+        loadedTabs: { [weak self] in self?.layoutSync?.loadedTabs(of: $0) })
     // Made once the launch has restored the last layout, so its first write never replaces one not yet read.
     private var layoutSync: LayoutSync?
     // The quit write never holds the quit longer than this.

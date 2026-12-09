@@ -149,6 +149,25 @@ struct LayoutSyncTests {
         #expect(shows == before + 1, "a document that opened a tab ran no adoption pass")
     }
 
+    @Test func aMachinesTabsAreUnknownUntilItsDocumentLoads_andTheFirstLoadRunsTheShownHook() async throws {
+        let air = Self.workspace("/air", terminal: "t1")
+        try server.store(LayoutDocument(workspaces: [air]), on: "id-air")
+        let local = Self.workspace("/mac")
+        let sync = sync(LayoutSync.Launch()) { machine in LayoutDocument(workspaces: machine == nil ? [local] : []) }
+        var shows = 0
+        sync.onShown = { shows += 1 }
+        #expect(sync.loadedTabs(of: nil) == nil, "a document not yet read read as one without the tab")
+        #expect(sync.loadedTabs(of: "id-air") == nil)
+
+        sync.layoutChanged()
+        await settle(sync)
+        await sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .connected)])?.value
+
+        #expect(sync.loadedTabs(of: nil) == Set(local.tabs.map(\.key)))
+        #expect(sync.loadedTabs(of: "id-air") == Set(air.tabs.map(\.key)))
+        #expect(shows == 2, "a terminal waiting on a tab got no pass once its document loaded")
+    }
+
     @Test func anotherWritersChangeArrivingWhileNothingIsUnwrittenShows_evenWithASettleTimerPending() async throws {
         let kept = Self.workspace("/kept")
         let theirs = Self.workspace("/theirs")

@@ -2,6 +2,7 @@ import ControlProtocol
 import Foundation
 import PaneKit
 import ServerKit
+import TabKit
 import Testing
 import ZenTermTestSupport
 
@@ -13,10 +14,13 @@ import ZenTermTestSupport
 struct OrphanPlacementTests {
     private let server = TerminalServer(executable: URL(fileURLWithPath: "/nonexistent/zenterm-server"), session: nil)
 
-    private func place(_ live: [LiveTerminal], in window: RecordingOrphanAdopter, isOnlyInstance: Bool = true) {
+    private func place(
+        _ live: [LiveTerminal], in window: RecordingOrphanAdopter, isOnlyInstance: Bool = true,
+        loadedTabs: [String?: Set<UUID>] = [:]
+    ) {
         let placer = OrphanPlacer(
             server: { [server] in server }, adopters: { [window] }, isOnlyInstance: { isOnlyInstance },
-            mayPlaceAppeared: { true })
+            mayPlaceAppeared: { true }, loadedTabs: { loadedTabs[$0] })
         placer.place(LayoutRestore(document: LayoutDocument(workspaces: []), live: live, views: [], configs: []))
     }
 
@@ -91,6 +95,70 @@ struct OrphanPlacementTests {
 
         #expect(window.placed.map(\.address) == ["t13"], "a float or split made a tab under a key another Mac holds")
         #expect(window.placed.map(\.placement) == [.itsWorkspace])
+    }
+
+    @Test func aFloatOrSplitWhoseTabIsGoneFromItsLoadedDocument_opensATabInItsWorkspace_elseTheActiveOne() {
+        let (gone, workspace) = (UUID(), UUID())
+        let window = RecordingOrphanAdopter()
+        window.workspaces = [workspace]
+
+        place(
+            [
+                LiveTerminal(
+                    address: "t9", cwd: "/", labels: labels(place: "float", tab: gone, workspace: workspace)),
+                LiveTerminal(address: "t10", cwd: "/", labels: labels(place: "right:t3", tab: gone)),
+            ], in: window, loadedTabs: [nil: [UUID()]])
+
+        #expect(window.placed.map(\.address) == ["t9", "t10"], "a float or split whose tab is gone was left unshown")
+        #expect(window.placed.map(\.placement) == [.itsWorkspace, .activeWorkspace])
+        let key = window.placed.first?.tab
+        #expect(key != nil && key != gone, "the tab took the gone tab's key, so a late copy of it would merge over it")
+        #expect(window.placed.map(\.tab) == [key, key], "two Macs, or two terminals, would key the tab apart")
+    }
+
+    @Test func aFloatWhoseTabIsGone_staysOnItsMachine_andOneWhoseTabTheDocumentHolds_waits() {
+        server.machinesChanged([ServerMachine(id: "air-core", name: "air", state: "connected")], at: 0)
+        let (gone, held, workspace) = (UUID(), UUID(), UUID())
+        let window = RecordingOrphanAdopter()
+        window.holdsRecoveredWorkspace = true
+
+        place(
+            [
+                LiveTerminal(address: "air/t9", cwd: "/", labels: labels(place: "float", tab: gone)),
+                LiveTerminal(
+                    address: "air/t10", cwd: "/", labels: labels(place: "float", tab: held, workspace: workspace)),
+                LiveTerminal(address: "t11", cwd: "/", labels: labels(place: "down:t3", tab: gone)),
+            ], in: window, loadedTabs: ["air-core": [held]])
+
+        #expect(
+            window.placed.map(\.address) == ["air/t9"], "a tab the loaded document holds, or one not loaded, opened")
+        #expect(window.placed.first?.placement == .activeWorkspace)
+        #expect(window.placed.first?.machineID == "air-core")
+    }
+
+    @Test func anOrphansTabOpensInAWorkspaceOfItsOwnMachine_theActiveOneWhenItIsThere_elseTheFirst() {
+        func workspace(_ raw: Int, on machine: String?) -> WorkspaceController {
+            WorkspaceController(
+                id: WorkspaceID(raw: raw), isConfigured: false, name: nil, folder: URL(fileURLWithPath: "/"),
+                firstTab: TabID(raw), machineID: machine)
+        }
+        let (mac, air, airActive) = (workspace(1, on: nil), workspace(2, on: "air-core"), workspace(3, on: "air-core"))
+        let all = [mac, air, airActive]
+        func orphan(on machine: String?, workspace: UUID? = nil) -> LayoutRestore.Orphan {
+            LayoutRestore.Orphan(
+                terminal: LayoutDocument.Terminal(cwd: "/", terminal: "t9", pane: nil), workspace: workspace,
+                tab: UUID(), placement: .tab, machineID: machine)
+        }
+
+        let fromAir = OrphanPlacement.activeWorkspace.workspace(for: orphan(on: "air-core"), among: all, active: mac)
+        #expect(fromAir === air, "another machine's terminal went into this Mac's active workspace")
+        #expect(
+            OrphanPlacement.activeWorkspace.workspace(for: orphan(on: "air-core"), among: all, active: airActive)
+                === airActive)
+        #expect(OrphanPlacement.activeWorkspace.workspace(for: orphan(on: nil), among: all, active: airActive) === mac)
+        #expect(
+            OrphanPlacement.itsWorkspace.workspace(for: orphan(on: nil, workspace: air.key), among: all, active: mac)
+                == nil, "a key of another machine's workspace took this Mac's terminal")
     }
 
     @Test func aTabPlacement_opensANewTabInItsWorkspace_andJoinsTheTabItsKeyNamesWhenThatOneIsOpen() {

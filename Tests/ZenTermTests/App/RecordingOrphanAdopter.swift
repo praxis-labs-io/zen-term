@@ -9,6 +9,7 @@ final class RecordingOrphanAdopter: OrphanAdopter {
         let workspace: UUID?
         var beside: String?
         var machineID: String?
+        var tab: UUID?
     }
 
     var tabs: Set<UUID> = []
@@ -37,7 +38,7 @@ final class RecordingOrphanAdopter: OrphanAdopter {
         placed.append(
             Placed(
                 address: orphan.terminal.terminal, placement: placement, workspace: orphan.workspace, beside: beside,
-                machineID: orphan.machineID))
+                machineID: orphan.machineID, tab: orphan.tab))
         return true
     }
 

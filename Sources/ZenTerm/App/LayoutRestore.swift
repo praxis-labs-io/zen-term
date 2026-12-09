@@ -55,6 +55,15 @@ nonisolated struct LayoutRestore {
         // Nil for this Mac's own terminal.
         var machineID: String?
 
+        // A tab of its own under a key derived from the gone one's, so every Mac opens the same tab, and a late copy of
+        // the gone tab never merges over it.
+        func reopeningItsGoneTab() -> Orphan {
+            var bytes = tab.map { Array(withUnsafeBytes(of: $0.uuid) { $0 }) } ?? []
+            for index in bytes.indices where index != 6 && index != 8 { bytes[index] ^= 0x5A }
+            let key = bytes.count == 16 ? UUID(uuid: bytes.withUnsafeBytes { $0.load(as: uuid_t.self) }) : UUID()
+            return Orphan(terminal: terminal, workspace: workspace, tab: key, placement: .tab, machineID: machineID)
+        }
+
         // Only in the tab `zen.tab` names, so a split lands under the same tab key on every Mac.
         @MainActor
         func splitTarget(among tabs: [TabController], addressOf: (TerminalSurface) -> String?)

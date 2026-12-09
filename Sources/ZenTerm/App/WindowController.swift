@@ -2818,18 +2818,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func tabWorkspace(
         for orphan: LayoutRestore.Orphan, _ placement: OrphanPlacement, taking tab: TabID
     ) -> WorkspaceController? {
-        let local = workspaces.filter(\.isOnThisMac)
-        let found: WorkspaceController?
-        switch placement {
-        case .besidePane, .itsTab: found = nil
-        case .itsWorkspace:
-            found = orphan.workspace.flatMap { key in
-                workspaces.first { $0.key == key && $0.machineID == orphan.machineID }
-            }
-        case .activeWorkspace: found = local.first { $0 === activeWorkspace } ?? local.first
-        case .recoveredWorkspace: found = local.first(where: \.isRecovered)
-        }
-        if let found {
+        if let found = placement.workspace(for: orphan, among: workspaces, active: activeWorkspace) {
             found.append(tab)
             return found
         }
