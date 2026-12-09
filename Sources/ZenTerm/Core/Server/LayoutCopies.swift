@@ -41,12 +41,16 @@ final class LayoutCopies {
     // A removed machine's workspaces never show again, and a renamed one's show under the name its server answers to.
     func reconcile(names byID: [String: String]) {
         let current = all
-        let kept = current.compactMap { copy in
+        let kept = Self.reconciled(current, names: byID)
+        if kept != current { store(kept) }
+    }
+
+    nonisolated static func reconciled(_ copies: [Copy], names byID: [String: String]) -> [Copy] {
+        copies.compactMap { copy in
             byID[copy.machineID].map {
                 Copy(machineID: copy.machineID, machine: $0, version: copy.version, json: copy.json)
             }
         }
-        if kept != current { store(kept) }
     }
 
     private func store(_ copies: [Copy]) {

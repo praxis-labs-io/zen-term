@@ -963,15 +963,13 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             mainPane == nil ? nil : command ?? tab?.main.flatMap { $0 == "shell" ? nil : PaneProgram(command: $0) }
         let c = TabController(
             key: key, initialCWD: cwd, initialCommand: mainCommand, env: ws?.env ?? [:], restoring: layout,
-            focusedPane: focusedPane, mainPane: mainPane ?? 0, backingScale: window.backingScaleFactor,
+            focusedPane: focusedPane, mainPane: mainPane, backingScale: window.backingScaleFactor,
             isToolFloatOpen: { [weak self] in self?.floats.isOpen ?? false },
-            machine: { [weak self, machine = workspace.machine] in
-                ShellMachine.named(machine, among: self?.listMachines?() ?? [])
+            machine: { [weak self, id = workspace.machineID] in
+                ShellMachine.on(id, among: self?.listMachines?() ?? [])
             },
             startSurface: surfaceStart(labels: ServerLabel.forPane(tab: key, workspace: workspace.key)))
-        c.recipeTab = tab == nil ? nil : index
-        c.rightDrawerCommand = tab?.right
-        c.bottomDrawerCommand = tab?.bottom
+        c.takeRecipe(tab, at: index)
         c.pinnedTitle = tab?.name
         return c
     }
@@ -1379,7 +1377,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private var order: WorkspaceOrder {
         WorkspaceOrder(
-            workspaces, machines: listMachines?().map(\.name) ?? [], newerLayout: newerLayoutMachines?() ?? [])
+            workspaces, machines: listMachines?() ?? [], newerLayout: newerLayoutMachines?() ?? [])
     }
 
     private func cycleWorkspace(_ delta: Int) {
@@ -1611,9 +1609,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 machines: MachineWorkspaces.opening(
                     among: self.listMachines?() ?? [], newerLayout: self.newerLayoutMachines?() ?? []),
                 loadMachineWorkspaces: { [weak self] machine, done in
-                    guard let self, let server = self.terminalServer else { return done([]) }
                     MachineWorkspaces.configured(
-                        on: machine, among: self.listMachines?() ?? [], through: server, then: done)
+                        on: machine, among: self?.listMachines?() ?? [], through: self?.terminalServer
+                    ) { done($0 ?? []) }
                 },
                 onOpenOnMachine: { [weak self] in self?.openWorkspace(on: $0, config: $1) },
                 onDismiss: { [weak self] in self?.closeModal() }
@@ -2275,7 +2273,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 panes: tab.paneHandles.map { listing(of: $0, tabNamed: tab.pinnedTitle != nil) })
         }
         return ListResult.Workspace(
-            title: workspace.name, folder: workspace.folder.path, machine: workspace.machine,
+            title: workspace.name, folder: workspace.folder.path, machine: workspace.machineID.map(MachineNames.name),
             configured: workspace.isConfigured,
             worktree: workspace.origin.map { ListResult.Worktree(name: $0.name, parent: $0.parent.path.path) },
             active: workspace === activeWorkspace, tabs: tabs)
@@ -2738,33 +2736,29 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     // A machine's home folder is asked of it when its server reports none, so the workspace opens once it answers.
-    func openWorkspace(on machine: String, config: Workspace?) {
+    func openWorkspace(on id: String, config: Workspace?) {
         closeModal()
-        let open: (URL) -> Void = { [weak self] folder in
+        MachineWorkspaces.folder(of: config, on: id, among: listMachines?() ?? []) { [weak self] folder in
             guard let self else { return }
-            let listed = listMachines?() ?? []
             if let refusal = MachineWorkspaces.refusal(
-                on: machine, among: listed, newerLayout: newerLayoutMachines?() ?? [])
+                on: id, among: listMachines?() ?? [], newerLayout: newerLayoutMachines?() ?? [])
             {
                 return showToast(refusal)
             }
-            activate(
-                appendWorkspace(named: config?.title, at: folder, config: config, on: machine).id, transition: .instant)
+            activate(appendWorkspace(named: config?.title, at: folder, config: config, on: id).id, transition: .instant)
         }
-        if let config { return open(config.path) }
-        MachineWorkspaces.home(of: machine, among: listMachines?() ?? [], then: open)
     }
 
     private func appendWorkspace(
         named name: String?, at folder: URL, config: Workspace?, origin: WorktreeOrigin? = nil,
-        on machine: String? = nil
+        on machineID: String? = nil
     ) -> WorkspaceController {
         Log.info("workspace opened", category: .workspace)
         let tabs = (0..<(config?.tabs.count ?? 1)).map { _ in mintTabID() }
         let workspace = WorkspaceController(
             id: mintWorkspaceID(), isConfigured: config != nil, name: name, folder: folder, firstTab: tabs[0],
-            origin: origin, machine: machine,
-            seat: groupSeat(config: config, origin: origin, folder: folder, on: machine))
+            origin: origin, machineID: machineID,
+            seat: groupSeat(config: config, origin: origin, folder: folder, on: machineID))
         workspaces.append(workspace)
         for (index, tab) in tabs.enumerated() {
             if index > 0 { workspace.append(tab) }
@@ -2775,9 +2769,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return workspace
     }
 
-    private func groupSeat(config: Workspace?, origin: WorktreeOrigin?, folder: URL, on machine: String?) -> Int? {
+    private func groupSeat(config: Workspace?, origin: WorktreeOrigin?, folder: URL, on machineID: String?) -> Int? {
         let group = config.map { _ in (origin?.parent.path ?? folder).standardizedFileURL.path }
-        return group.flatMap { WorkspaceOrder.seat(joining: $0, on: machine, among: workspaces) }
+        return group.flatMap { WorkspaceOrder.seat(joining: $0, on: machineID, among: workspaces) }
     }
 
     // Before `mountAndStart`, so the first workspace it replaces has started nothing.
@@ -2789,7 +2783,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         workspaces.removeAll { workspace in blank.contains { $0 === workspace } }
         for workspace in blank { workspace.shutdown() }
         activeWorkspace = opened[min(max(active, 0), opened.count - 1)]
-        renderTabBar()
+        machinesChanged()
     }
 
     // Each running terminal's pane reattaches by its token, so one without a free token gets a fresh one to carry.
@@ -2880,10 +2874,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let tabs = layout.tabs.map { _ in mintTabID() }
         let workspace = WorkspaceController(
             id: mintWorkspaceID(), isConfigured: restored.isConfigured, name: layout.name, folder: restored.folder,
-            firstTab: tabs[0], origin: restored.origin, machine: restored.machine,
+            firstTab: tabs[0], origin: restored.origin, machineID: restored.machineID,
             seat: groupSeat(
-                config: restored.config, origin: restored.origin, folder: restored.folder, on: restored.machine),
-            key: layout.key)
+                config: restored.config, origin: restored.origin, folder: restored.folder, on: restored.machineID),
+            key: layout.key, recipeWait: restored.recipeWait)
         workspace.pinnedName = layout.pinnedName
         workspaces.append(workspace)
         for (index, id) in tabs.enumerated() {
@@ -2893,6 +2887,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 cwd: restored.folder, key: tab.key, in: workspace, config: restored.config,
                 tab: tab.recipe?.tab, restoring: tab.panes, focusedPane: restored.focusedPane(of: tab),
                 mainPane: tab.recipe?.mainPane)
+            c.recipeTab = restored.recipeTab(of: tab)
             c.pinnedTitle = tab.name
             workspace.setController(c, for: id)
             wire(c, id: id)
@@ -4311,12 +4306,13 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             let title = agentStates.status(of: id)?.title ?? paneTitle ?? agent.name ?? AgentRoster.unnamed
             let name = agent.name.flatMap { $0.isEmpty ? nil : $0 }
             let process = name.map(ProcessIcon.forAgent) ?? .unknownAgent
-            let label = Self.agentLabel(name: name, title: title, process: process)
+            let label = SidebarAgentItem.agentLabel(name: name, title: title, process: process)
             var item = SidebarAgentItem(
                 id: id, state: state, summary: title,
                 detail: [label, place.name].compactMap { $0 }.joined(separator: " · "), message: message)
             item.process = process
             item.place = place.listed
+            item.offlineState = place.offlineState
             item.agentLabel = label
             let pane = panes[id]
             item.canClose = pane.map { $0.drawer == nil } ?? false
@@ -4329,11 +4325,13 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 pane.location == .float || !exitedProcesses.contains(pane.surfaceID),
                 let place = agentPlace(pane.surfaceID)
             else { return nil }
-            let title = pane.record.name ?? (pane.surface.title.isEmpty ? Self.unnamedProcess : pane.surface.title)
+            let title =
+                pane.record.name ?? (pane.surface.title.isEmpty ? SidebarAgentItem.unnamedProcess : pane.surface.title)
             var item = SidebarAgentItem(
                 id: pane.surfaceID, state: .idle, summary: title, detail: place.name, message: nil)
             item.process = ProcessIcon.running(in: pane.surface)
             item.place = place.listed
+            item.offlineState = place.offlineState
             item.canClose = pane.drawer == nil
             return AgentFamilies.Member(
                 item: item, since: nil, position: place.position, token: pane.token, parent: pane.record.parent,
@@ -4343,14 +4341,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             panes.values.compactMap { pane in pane.record.parent.map { (pane.token, $0) } },
             uniquingKeysWith: { first, _ in first })
         return AgentFamilies.arrange(agentRows + processRows, parents: parents)
-    }
-
-    private static let unnamedProcess = "process"
-
-    // The generic chip cannot say which agent it is, so its name stays in words unless the title already is it.
-    private static func agentLabel(name: String?, title: String, process: ProcessIcon) -> String? {
-        guard let name, process == .unknownAgent, name != title else { return nil }
-        return name
     }
 
     private func panesBySurface() -> [SurfaceID: PaneHandle] {
@@ -4365,24 +4355,20 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return panes
     }
 
-    private struct AgentPlace {
-        let name: String
-        // Sidebar position, so rows sharing a state keep still: workspace, tab, then the surface within it.
-        let position: [Int]
-
-        var listed: SidebarAgentItem.Place { SidebarAgentItem.Place(name: name, order: position[0]) }
-    }
-
     private func agentPlace(_ id: SurfaceID) -> AgentPlace? {
         if let float = floats.float(of: id) {
             let tab = float.tab.flatMap { tab in workspace(of: tab).map { (tab, $0) } }
             guard let (tab, workspace) = tab else { return AgentPlace(name: float.spec.title, position: [Int.max]) }
-            return AgentPlace(name: workspace.name, position: place(of: tab, in: workspace) + [Int.max])
+            return AgentPlace(
+                name: workspace.name, position: place(of: tab, in: workspace) + [Int.max],
+                offlineState: offline.offlineState(workspace))
         }
         for workspace in workspaces {
             for tab in workspace.tabIDs {
                 guard let index = workspace.controller(tab)?.surfaceIDs.firstIndex(of: id) else { continue }
-                return AgentPlace(name: workspace.name, position: place(of: tab, in: workspace) + [index])
+                return AgentPlace(
+                    name: workspace.name, position: place(of: tab, in: workspace) + [index],
+                    offlineState: offline.offlineState(workspace))
             }
         }
         return nil
@@ -4733,7 +4719,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return tones.contains(.working) ? .spinner : nil
     }
 
-    func machinesChanged() { renderTabBar() }
+    func machinesChanged() {
+        renderTabBar()
+        renderAgents()
+        MachineRecipes.take(
+            into: workspaces, among: listMachines?() ?? [], load: MachineRecipes.loading(through: terminalServer))
+    }
 
     private func renderTabBar() {
         window.title = activeWorkspace.name

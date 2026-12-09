@@ -13,13 +13,13 @@ nonisolated struct LayoutRestore {
 
     // Another machine's workspaces, addressed as this Mac's server names them.
     struct MachineWorkspaces: Equatable, Sendable {
-        let machine: String
+        let machineID: String
         let workspaces: [LayoutDocument.Workspace]
     }
 
     struct RestoredWorkspace {
         let layout: LayoutDocument.Workspace
-        let machine: String?
+        let machineID: String?
         let config: Workspace?
         let origin: WorktreeOrigin?
         let view: LayoutViewMemory.Workspace?
@@ -29,7 +29,15 @@ nonisolated struct LayoutRestore {
         var folder: URL { URL(fileURLWithPath: layout.folder) }
 
         // This Mac's workspaces file does not hold another machine's, so its document keeps the flag.
-        var isConfigured: Bool { machine == nil ? config != nil : layout.configured }
+        var isConfigured: Bool { machineID == nil ? config != nil : layout.configured }
+
+        var recipeWait: MachineRecipes.Wait? { machineID != nil && layout.configured ? .connect : nil }
+
+        // Another machine's tab keeps its document's recipe until that machine's workspaces file can be read.
+        func recipeTab(of tab: LayoutDocument.Tab) -> Int? {
+            guard recipeWait == nil else { return tab.recipe?.tab }
+            return tab.recipe.flatMap { config?.tabs.indices.contains($0.tab) == true ? $0.tab : nil }
+        }
 
         var activeTab: Int { view?.activeTab.flatMap { key in layout.tabs.firstIndex { $0.key == key } } ?? 0 }
 
@@ -86,7 +94,7 @@ nonisolated struct LayoutRestore {
             endedForGood = []
         }
         let machineByKey = Dictionary(
-            elsewhere.flatMap { machine in machine.workspaces.map { ($0.key, machine.machine) } }
+            elsewhere.flatMap { machine in machine.workspaces.map { ($0.key, machine.machineID) } }
         ) { first, _ in first }
         document = LayoutDocument(
             workspaces: document.workspaces + elsewhere.flatMap(\.workspaces), core: document.core)
@@ -106,7 +114,7 @@ nonisolated struct LayoutRestore {
                 ? Self.config(of: layout, configs: configs, repoRoot: repoRoot) : (nil, Self.origin(of: layout))
             let survivors = survivorsByKey[layout.key]
             return RestoredWorkspace(
-                layout: layout, machine: machineByKey[layout.key], config: config, origin: origin,
+                layout: layout, machineID: machineByKey[layout.key], config: config, origin: origin,
                 view: view.flatMap { survivors?.view(of: $0) },
                 focusedPanes: view.flatMap { survivors?.focusedPanes(in: $0) } ?? [:])
         }
@@ -323,17 +331,17 @@ nonisolated struct LayoutRestore {
         }
     }
 
-    private static func config(
+    static func config(
         of layout: LayoutDocument.Workspace, configs: [Workspace], repoRoot: (URL) -> URL?
     ) -> (Workspace?, WorktreeOrigin?) {
         let folder = URL(fileURLWithPath: layout.folder).standardizedFileURL
         guard let worktree = layout.worktree else {
             guard layout.configured else { return (nil, nil) }
-            return (configs.first { $0.path.standardizedFileURL == folder }, nil)
+            return (configs.first { $0.path.standardizedFileURL.path == folder.path }, nil)
         }
         let parentFolder = URL(fileURLWithPath: worktree.parentFolder).standardizedFileURL
         let parent =
-            configs.first { $0.path.standardizedFileURL == parentFolder }
+            configs.first { $0.path.standardizedFileURL.path == parentFolder.path }
             ?? Workspace(title: worktree.parentTitle, path: parentFolder, tabs: [], env: [:])
         let checkout = Worktree(
             path: repoRoot(folder) ?? folder, branch: worktree.name, head: "", isLocked: false)

@@ -5,7 +5,7 @@ import TerminalKit
 struct SidebarSectionItem: Equatable {
     static let workspacesTitle = "Workspaces"
 
-    // Nil is this Mac.
+    // The machine's id, which a rename keeps. Nil is this Mac.
     let machine: String?
     let title: String
     // What `SidebarFolds` remembers it by, and nil while it cannot fold.

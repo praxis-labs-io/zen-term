@@ -1400,15 +1400,21 @@ terminals, never the protocol.
   launch's restore path, after the last window's layout write lands, and record again once it
   finishes. Without a server, or in a second instance of the flavor, they open one fresh window.
 - **The status item's menu reads the server, never a window's agent store.** Every per-window
-  agent store goes with the last window, so `MenuBarContents` joins the server's live terminals,
-  by their `zen.workspace`, `zen.tab` and `zen.pane` labels, with the open windows' workspaces,
+  agent store goes with the last window, so `MenuBarContents` joins the server's live terminals
+  on every machine, by their `zen.workspace`, `zen.tab` and `zen.pane` labels, with the open windows' workspaces,
   or the workspaces the last window held as it closed, which name them, and reads each agent's
-  state from `ServerAgents`. Only an agent that reports OSC 7501 has a state there. A turn that
+  state from `ServerAgents`. Its workspace rows and Quit's subtitle count only this Mac's
+  terminals, which are the ones Quit and End Programs ends. `terminal.list` leaves out an offline
+  machine's terminals, so its agents take their workspace from the layout's terminal addresses,
+  or the machine's name, and their detail names the machine's state. Only an agent that reports
+  OSC 7501 has a state there. A turn that
   ended after the last window closed went unseen, so an idle agent whose turn counter rose since
   then reads Done; one that ended with a window open showed there, so it does not. `MenuBarMenu`
-  reads again when it opens and on each status change, and rebuilds while closed; while open it updates each agent row in place and
+  reads again when it opens and on each status or machine change, and rebuilds while closed; while open it updates each agent row in place and
   disables one whose terminal ended, so no row moves under the pointer. An agent row lands on its
-  pane by terminal address, as its notification does. A workspace row reopens the layout when no
+  pane by terminal address, as its notification does. An agent on another machine whose
+  terminal no pane or saved layout holds shows disabled, since nothing places that machine's
+  terminals in a window. A workspace row reopens the layout when no
   window is open, then activates the workspace holding its `zen.pane` token. Open ZenTerm brings
   the key or first window forward when one is open.
 - **A pane tells its terminal how it looks.** `ServerTerminalLink` sends the theme's
@@ -1427,9 +1433,16 @@ terminals, never the protocol.
 - **An agent with no pane is read from the server.** The same subscription carries each
   terminal's OSC 7501 report and finished-turn count, which zen-server keeps with no viewer.
   `TerminalServer.programStatuses` holds them by address, and the app-level `ServerAgents` is
-  their one reader, so they outlast the last window's close. Only a program that reports 7501
-  is there: Codex and the screen-reading fallbacks need a pane. `ServerAgents.waiting` reads
-  a report as the sidebar does, so `error` waits as `blocked` does.
+  their one reader, so they outlast the last window's close. The server relays every added
+  machine's reports as `machine/t7`, and keeps an offline machine's last one until it
+  reconnects, so the status item and banners cover agents on every machine. Only a program that
+  reports 7501 is there: Codex and the screen-reading fallbacks need a pane. `ServerAgents.waiting`
+  reads a report as the sidebar does, so `error` waits as `blocked` does.
+- **An Agents row on an offline machine keeps its last state in faint ink.** A pane on another
+  machine reads its agent from the 7501 reports the relay passes through, as a pane here does.
+  While its workspace's machine is offline, by `OfflineMachineGate.offlineState`, the row takes
+  the faint treatment that machine's workspace rows take, `NavRow`'s faint ink with a muted chip
+  faded, and speaks the machine's state word. A machine change renders the Agents list again.
 - **The same subscription carries documents and machines.** A `doc` event reaches
   `TerminalServer.onDocumentChanged` with the document's name, version and, for an added
   machine's document, that machine's name. A `missed` notification and every subscribe reach
@@ -1468,17 +1481,24 @@ terminals, never the protocol.
 - **This Mac reads and writes every added machine's document.** The local server relays it with
   `on: <machine>`. Its addresses are stored as that machine's server names them, `t7`, and the
   app qualifies them as `air/t7` on read and strips them on write. A pane this Mac runs in the
-  Air's workspace is written with no address. `WorkspaceController.machine` names the machine
-  whose document holds a workspace. `LayoutSync` keeps one `LayoutSyncSlot` and `LayoutRecorder`
-  per machine, each capturing only that machine's workspaces, so an edit writes only its
-  machine's document. A `doc` event above a slot's version, a `missed` and a machine turning
+  Air's workspace is written with no address. `WorkspaceController.machineID` is the id of the
+  machine whose document holds a workspace, which a rename keeps. `LayoutSync` keeps one
+  `LayoutSyncSlot` and `LayoutRecorder` per machine id, each capturing only that machine's
+  workspaces, so an edit writes only its machine's document. The server takes an id wherever it
+  takes a machine's name, and answers with addresses under the current name, so the app resolves
+  a name only to qualify an address, start a pane or show it. A rename moves `TerminalServer`'s
+  addresses to the new name, and launch lists the machines before it restores, so a copy kept
+  under an old name shows under the new one. A `doc` event above a slot's version, a `missed` and a machine turning
   connected reread that slot, and a machine coming back then writes what changed here while it
   was away. An event at the slot's version is the echo of its own write. Each readable document
   read from or written to a listed machine replaces its entry in `LayoutCopies`, this Mac's copy
   in defaults, keyed by machine id. A machine the server stops listing loses its copy and its
-  slot, a renamed one's copy takes the new name, and a machine that takes a removed one's name
-  gets a slot of its own. Another machine's workspace keeps its document's configured flag and
-  worktree, since this Mac's workspaces file and repos are not that machine's. A machine whose
+  slot, and a renamed one's copy takes the new name. Another machine's workspace keeps its document's configured flag and
+  worktree, since this Mac's workspaces file and repos are not that machine's. Its tabs keep
+  their document's recipe, and take their drawer commands from that machine's workspaces file
+  the first time it connects after the restore (`MachineRecipes`). A read that fails tries again
+  once the machine drops and connects again. A file that no longer lists the workspace drops its
+  tabs' recipes, as this Mac's does. A machine whose
   document, or copy, has a newer schema is in `newerLayouts` until it is removed, and
   `AppDelegate` renders every window's sidebar when that set changes.
 - **Launch restores the layout before it records one.** A second instance of the flavor, which holds no flavor socket path, opens one fresh window
