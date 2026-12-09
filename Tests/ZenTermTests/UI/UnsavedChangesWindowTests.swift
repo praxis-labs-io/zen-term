@@ -57,6 +57,17 @@ final class UnsavedChangesWindowTests: WindowTestCase {
         }
     }
 
+    func test_typingAndErasingInTheFieldEditor_closesWithoutAsking() throws {
+        let (form, sink) = makeSSHHostForm()
+        try type("x", intoFieldAt: 0, of: form)
+        try XCTUnwrap(form.window?.firstResponder as? NSTextView).deleteBackward(nil)
+
+        _ = form.performKeyEquivalent(with: try escapeKey())
+
+        XCTAssertNil(confirmCard(in: form))
+        XCTAssertEqual(sink.cancelled, 1)
+    }
+
     func test_workspaceForm_backdropDuringATabRename_asksAboutTheTypedName() throws {
         let editing = Workspace(
             title: "api", path: FileManager.default.temporaryDirectory, tabs: [Workspace.Tab(name: "one")], env: [:])
@@ -153,6 +164,14 @@ final class UnsavedChangesWindowTests: WindowTestCase {
         let sink = Sink()
         let form = WorkspaceFormOverlay(
             editing: editing, existingTitles: [], onSubmit: { _ in nil },
+            onCancel: { sink.cancelled += 1 }, onDismiss: { sink.dismissed += 1 })
+        return (mount(form), sink)
+    }
+
+    private func makeSSHHostForm() -> (ModalShell, Sink) {
+        let sink = Sink()
+        let form = AddSSHHostOverlay(
+            mode: .add(taken: []), onSubmit: { _ in nil },
             onCancel: { sink.cancelled += 1 }, onDismiss: { sink.dismissed += 1 })
         return (mount(form), sink)
     }
