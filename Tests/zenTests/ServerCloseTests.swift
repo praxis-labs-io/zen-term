@@ -1,0 +1,135 @@
+import ControlProtocol
+import LayoutKit
+import ServerKit
+import XCTest
+
+@testable import zen
+
+final class ServerCloseTests: XCTestCase {
+    private let workspaceKey = UUID()
+    private let firstTab = UUID()
+    private let secondTab = UUID()
+
+    private func leaf(_ address: String, _ token: Int) -> LayoutDocument.Pane {
+        .leaf(LayoutDocument.Terminal(cwd: "/src/app", terminal: address, pane: token))
+    }
+
+    private func layout(_ terminals: [ServerTerminal], caller: String? = nil, offline: String? = nil) -> ServerLayout {
+        let tabs = [
+            LayoutDocument.Tab(
+                key: firstTab, name: nil,
+                panes: .split(axis: .horizontal, ratio: 0.5, a: leaf("t1", 31), b: leaf("t2", 32)),
+                drawers: LayoutDocument.Drawers(bottom: LayoutDocument.Terminal(cwd: nil, terminal: "t3", pane: 33)),
+                floats: []),
+            LayoutDocument.Tab(
+                key: secondTab, name: nil, panes: leaf("t4", 34), drawers: LayoutDocument.Drawers(), floats: []),
+        ]
+        let workspace = LayoutDocument.Workspace(
+            key: workspaceKey, folder: "/src/app", configured: true, name: "app", pinnedName: nil, worktree: nil,
+            tabs: tabs)
+        return ServerLayout(
+            terminals: terminals,
+            machines: offline.map { [ServerMachine(id: "m1", name: $0, state: "unreachable")] } ?? [],
+            documents: [ServerLayout.Held(machine: nil, document: LayoutDocument(workspaces: [workspace]))],
+            caller: caller)
+    }
+
+    private func pane(
+        _ address: String, _ token: Int, title: String = "", busy: Bool = false, labels: [String: String] = [:]
+    ) throws -> ServerTerminal {
+        try ServerTerminal.fixture([
+            "address": address, "title": title,
+            "labels": labels.merging(["zen.pane": String(token)]) { first, _ in first },
+            "foreground": ["pid": 50, "name": busy ? "npm" : "zsh", "argv": [], "cwd": "/src/app", "shell": !busy],
+        ])
+    }
+
+    private func family() throws -> [ServerTerminal] {
+        [
+            try pane("t1", 31, title: "npm run dev", busy: true),
+            try pane("t2", 32, busy: true, labels: ["zen.name": "review", "zen.parent": "31"]),
+            try pane("t3", 33),
+            try pane("t4", 34, labels: ["zen.parent": "32"]),
+            try pane("t5", 35, labels: ["zen.parent": "31", "zen.outlive-parent": "true"]),
+            try ServerTerminal.fixture([
+                "address": "t6", "title": "Scratch", "labels": ["zen.tool": "scratch", "zen.tab": firstTab.uuidString],
+                "foreground": ["pid": 51, "name": "vim", "argv": [], "cwd": "/", "shell": false],
+            ]),
+        ]
+    }
+
+    func test_aBusyPane_isRefusedInTheAppsWords_withTheHelpersThatCloseWithIt() throws {
+        let layout = layout(try family())
+
+        let close = try ServerClose.pane(try layout.pane(31), in: layout)
+
+        XCTAssertEqual(close.ending.map(\.address), ["t4", "t2", "t1"], "helpers first, and not one run to outlive it")
+        XCTAssertEqual(close.refusal?.message, "Closing pane 31 would stop review and npm run dev.")
+        XCTAssertThrowsError(try close.check(in: layout, force: false))
+        XCTAssertNoThrow(try close.check(in: layout, force: true))
+    }
+
+    func test_aParentClosingItsHelper_isNotRefusedOverTheHelpersWork() throws {
+        let layout = layout(try family(), caller: "t1")
+
+        let close = try ServerClose.pane(try layout.pane(.name("review")), in: layout)
+
+        XCTAssertNil(close.refusal)
+    }
+
+    func test_aDrawer_isLeftOpen() throws {
+        let layout = layout(try family())
+
+        XCTAssertThrowsError(try ServerClose.pane(try layout.pane(33), in: layout)) { error in
+            XCTAssertEqual(
+                error as? ZenFailure, .app("Pane 33 is a drawer, which pane.close leaves open. (bad_request)"))
+        }
+    }
+
+    func test_aTabClose_endsItsPanesDrawerAndToolFloat_andHelpersInOtherTabs() throws {
+        let layout = layout(try family(), caller: "t2")
+
+        let close = ServerClose.tab(try layout.tab(nil), in: layout)
+
+        XCTAssertEqual(Set(close.ending.map(\.address)), ["t1", "t2", "t3", "t4", "t6"])
+        XCTAssertEqual(
+            close.refusal?.message, "Closing tab \(firstTab.uuidString) would stop npm run dev, review and Scratch.")
+    }
+
+    func test_aWorkspaceClose_endsEveryTab_namedByItsTitle() throws {
+        let layout = layout(try family())
+
+        let close = ServerClose.workspace(try layout.workspace("/src/app/"), in: layout)
+
+        XCTAssertEqual(Set(close.ending.map(\.address)), ["t1", "t2", "t3", "t4", "t6"])
+        XCTAssertTrue(close.refusal?.message.hasPrefix("Closing workspace app would stop") == true)
+    }
+
+    func test_aCloseOnAnOfflineMachine_isRefusedInTheGatesWords_evenWithForce() throws {
+        let layout = layout([try pane("air/t9", 40)], offline: "air")
+
+        let close = try ServerClose.pane(try layout.pane(40), in: layout)
+
+        XCTAssertThrowsError(try close.check(in: layout, force: true)) { error in
+            XCTAssertEqual(error as? ZenFailure, .app("air is not connected, so its workspaces can't change."))
+        }
+    }
+
+    func test_aNameReachesTheCallersOwnHelperFirst_elseItIsAmbiguous() throws {
+        let terminals = [
+            try pane("t1", 31), try pane("t2", 32, labels: ["zen.name": "tests", "zen.parent": "31"]),
+            try pane("t8", 38, labels: ["zen.name": "tests", "zen.parent": "36"]),
+        ]
+
+        XCTAssertEqual(try layout(terminals, caller: "t1").pane(.name("tests")).address, "t2")
+        XCTAssertThrowsError(try layout(terminals).pane(.name("tests"))) { error in
+            XCTAssertEqual(error as? ZenFailure, .app("2 panes are named tests. (ambiguous)"))
+        }
+    }
+
+    func test_aWindowTabAddress_needsTheApp() throws {
+        XCTAssertThrowsError(try layout([]).tab("w1.t3")) { error in
+            XCTAssertEqual((error as? ZenFailure)?.exitCode, ZenFailure.noInstanceCode)
+        }
+    }
+}

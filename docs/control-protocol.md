@@ -766,3 +766,28 @@ folders as absolute paths, read against its own folder, and refuses a `--cwd` or
 `workspace new` folder that does not exist. A workspace argument is a folder when it
 starts with `/`, `~` or `.`, and a title otherwise. A refusal prints what it would stop,
 one line each. A worktree refusal lists the files it would lose first.
+
+### With no app running
+
+`zen pane close`, `zen tab close`, `zen workspace close`, `zen tab rename` and
+`zen workspace rename` go to the app while one answers on the socket, and otherwise to this
+machine's ZenTerm Server: the pane's own server inside a pane (`$HC_SESSION`, with
+`$HC_TERMINAL_ID` as the caller), else the server of the ZenTerm build `zen` ships in. `zen`
+never restarts that server.
+
+- A close ends the terminals with `terminal.kill`: the pane's, or every terminal its tab or
+  workspace holds in the machine's layout document or labels `zen.tab` or `zen.workspace`
+  with, and the helpers that close with them. The app closes those panes when it next
+  attaches. It is `refused` in the words above when any of them runs something other than its
+  shell, except a helper its own parent closes. A drawer is not closed. There is no window, so
+  nothing refuses as a window's last tab or workspace. A tool float is named by its title.
+- A rename writes the name into the layout document of the machine that holds the workspace,
+  at the version it read. When another writer moved the document first, `zen` reads it again
+  and writes only the name, at most 6 times. A document a newer ZenTerm wrote is `refused`.
+- A pane is its token, by the `zen.pane` label, a name, which reaches the caller's own pane
+  of that name first, or a terminal address. A tab is the caller's, or a tab key from the
+  layout document; a `w1.t3` address needs the app and exits 3. A workspace is a folder or a
+  title, matched against the layout documents of this machine and each connected machine.
+- A close or rename of a pane on a machine that is not connected is refused with
+  "<machine> is not connected, so its workspaces can't change."
+- With no server reachable either, `zen` exits 3.

@@ -8,6 +8,9 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
     /// The schema this build reads and writes.
     public static let currentSchema = 2
 
+    /// How many times a writer that lost a versioned write's race rereads and writes again before giving up.
+    public static let writeRetries = 5
+
     /// A workspace, keyed by a UUID every Mac shares.
     public struct Workspace: Codable, Equatable, Sendable {
         public let key: UUID
@@ -15,7 +18,7 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
         public let configured: Bool
         public let name: String?
         /// The name someone gave it, which wins over `name`.
-        public let pinnedName: String?
+        public var pinnedName: String?
         public let worktree: Worktree?
         public var tabs: [Tab]
 
@@ -48,7 +51,7 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
     /// A tab, keyed by a UUID every Mac shares. `name` is the name someone gave it.
     public struct Tab: Codable, Equatable, Sendable {
         public var key: UUID
-        public let name: String?
+        public var name: String?
         public var panes: Pane
         public var drawers: Drawers
         public var floats: [Float]

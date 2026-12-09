@@ -4,8 +4,6 @@ import TerminalKit
 
 // The layout document on its server, and the write that merges this Mac's change onto another writer's on a conflict.
 final class LayoutSyncSlot {
-    static let mergeAttempts = 5
-
     enum Refusal: Error, Equatable {
         case newerSchema(Int)
     }
@@ -59,7 +57,7 @@ final class LayoutSyncSlot {
         isSaving = true
         defer { isSaving = false }
         if version == nil { try await reread() }
-        for attempt in 0...Self.mergeAttempts {
+        for attempt in 0...LayoutDocument.writeRetries {
             let document = merging(capture)
             let json = try await encode(document)
             guard !isRetired else { throw CancellationError() }
@@ -74,7 +72,7 @@ final class LayoutSyncSlot {
                 return
             } catch let conflict as DocumentConflict {
                 version = nil
-                if attempt == Self.mergeAttempts { throw conflict }
+                if attempt == LayoutDocument.writeRetries { throw conflict }
                 try await reread()
             }
         }

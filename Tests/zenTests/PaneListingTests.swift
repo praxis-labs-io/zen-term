@@ -6,24 +6,15 @@ import XCTest
 @testable import zen
 
 final class PaneListingTests: XCTestCase {
-    private func terminal(_ fields: [String: Any]) throws -> ServerTerminal {
-        let base: [String: Any] = [
-            "address": "t7", "state": "live", "pid": 41, "argv": ["/bin/zsh", "-l"], "cwd": "/launch",
-            "labels": [:], "cols": 80, "rows": 24, "title": "",
-        ]
-        let json = try JSONSerialization.data(withJSONObject: base.merging(fields) { $1 })
-        return try JSONDecoder().decode(ServerTerminal.self, from: json)
-    }
-
     func test_anAgentAtWork_isListedByItsTokenAndAddress_busy_withItsReportAndNamedParent() throws {
-        let agent = try terminal([
+        let agent = try ServerTerminal.fixture([
             "address": "air/t7", "title": "claude",
             "labels": ["zen.pane": "31", "zen.name": "review"],
             "status": ["state": "blocked", "kind": "permission", "app": "claude", "title": "Edit", "msg": "Allow?"],
             "turn": 3,
             "foreground": ["pid": 52, "name": "2.1.37", "argv": ["claude"], "cwd": "/repo", "shell": false],
         ])
-        let parent = try terminal(["address": "t2", "labels": ["zen.pane": "4"]])
+        let parent = try ServerTerminal.fixture(["address": "t2", "labels": ["zen.pane": "4"]])
 
         let pane = PaneListing.pane(
             of: agent, parent: parent, placement: PaneListing.Placement(float: true, tabNamed: true))
@@ -40,7 +31,7 @@ final class PaneListingTests: XCTestCase {
     }
 
     func test_aShellInFront_isNotBusy_andATerminalWithNoPaneLabel_hasNoToken() throws {
-        let shell = try terminal([
+        let shell = try ServerTerminal.fixture([
             "foreground": ["pid": 41, "name": "zsh", "argv": ["-zsh"], "cwd": "", "shell": true]
         ])
 
@@ -53,12 +44,12 @@ final class PaneListingTests: XCTestCase {
     }
 
     func test_anEndedParent_isNoParent_andAnEndedProgramReportsNothing() throws {
-        let ended = try terminal([
+        let ended = try ServerTerminal.fixture([
             "state": "finished", "reason": "exited", "exit_code": 0,
             "status": ["state": "working"],
             "foreground": ["pid": 52, "name": "node", "argv": [], "cwd": "/repo", "shell": false],
         ])
-        let parent = try terminal(["state": "finished", "labels": ["zen.pane": "4"]])
+        let parent = try ServerTerminal.fixture(["state": "finished", "labels": ["zen.pane": "4"]])
 
         let pane = PaneListing.pane(of: ended, parent: parent)
 
