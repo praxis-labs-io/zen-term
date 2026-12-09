@@ -31,6 +31,7 @@ struct OrphanPlacementTests {
     @Test func aPlaceLabelReadsAsAFloatATabOrASplitBesideAnAddress() {
         #expect(PanePlacement(label: "float") == .float)
         #expect(PanePlacement(label: "tab") == .tab)
+        #expect(PanePlacement(label: "workspace") == .workspace)
         #expect(PanePlacement(label: "right:t3") == .beside("t3", .right))
         #expect(PanePlacement(label: "down:core-1/t3") == .beside("core-1/t3", .down))
         #expect(PanePlacement(label: "right:") == nil)
@@ -159,6 +160,39 @@ struct OrphanPlacementTests {
         #expect(
             OrphanPlacement.itsWorkspace.workspace(for: orphan(on: nil, workspace: air.key), among: all, active: mac)
                 == nil, "a key of another machine's workspace took this Mac's terminal")
+    }
+
+    @Test func aWorkspacePlacement_opensANewWorkspaceAtItsFolder_namedByItsTitle_andJoinsItOnceItIsOpen() throws {
+        server.machinesChanged([ServerMachine(id: "air-core", name: "air", state: "connected")], at: 0)
+        let (fresh, open, tab) = (UUID(), UUID(), UUID())
+        let window = RecordingOrphanAdopter()
+        window.workspaces = [open]
+        var titled = labels(place: "workspace", tab: tab, workspace: fresh)
+        titled[ServerLabel.title] = "Review"
+
+        place(
+            [
+                LiveTerminal(address: "t9", cwd: "/repo/app", labels: titled),
+                LiveTerminal(
+                    address: "t10", cwd: "/", labels: labels(place: "workspace", tab: UUID(), workspace: open)),
+                LiveTerminal(address: "air/t11", cwd: "/air", labels: labels(place: "workspace", tab: UUID())),
+                LiveTerminal(
+                    address: "air/t12", cwd: "/air", labels: labels(place: "workspace", tab: UUID(), workspace: fresh)),
+            ], in: window)
+
+        #expect(
+            window.placed.map(\.address) == ["t9", "t10", "air/t12"], "each Mac would key the workspace its own way")
+        #expect(window.placed.map(\.placement) == [.newWorkspace, .itsWorkspace, .newWorkspace])
+        #expect(window.placed.first?.tab == tab)
+        #expect(window.placed.last?.machineID == "air-core")
+        let orphan = try #require(
+            LayoutRestore.orphans(
+                among: [LiveTerminal(address: "t9", cwd: "/repo/app", labels: titled)], configuredFolders: [:]
+            ).first)
+        let made = try #require(OrphanPlacement.newWorkspace.madeWorkspace(for: orphan))
+        #expect(made.name == "Review")
+        #expect(made.folder.path == "/repo/app")
+        #expect(made.key == fresh)
     }
 
     @Test func aTabPlacement_opensANewTabInItsWorkspace_andJoinsTheTabItsKeyNamesWhenThatOneIsOpen() {

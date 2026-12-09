@@ -34,6 +34,7 @@ final class RecordingOrphanAdopter: OrphanAdopter {
         case .itsTab: guard let tab = orphan.tab, tabs.contains(tab) else { return false }
         case .itsWorkspace: guard let key = orphan.workspace, workspaces.contains(key) else { return false }
         case .activeWorkspace, .recoveredWorkspace: break
+        case .newWorkspace: guard placement.madeWorkspace(for: orphan) != nil else { return false }
         }
         placed.append(
             Placed(

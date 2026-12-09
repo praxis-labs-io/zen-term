@@ -54,6 +54,7 @@ nonisolated struct LayoutRestore {
         var placement: PanePlacement?
         // Nil for this Mac's own terminal.
         var machineID: String?
+        var title: String?
 
         // A tab of its own under a key derived from the gone one's, so every Mac opens the same tab, and a late copy of
         // the gone tab never merges over it.
@@ -61,7 +62,8 @@ nonisolated struct LayoutRestore {
             var bytes = tab.map { Array(withUnsafeBytes(of: $0.uuid) { $0 }) } ?? []
             for index in bytes.indices where index != 6 && index != 8 { bytes[index] ^= 0x5A }
             let key = bytes.count == 16 ? UUID(uuid: bytes.withUnsafeBytes { $0.load(as: uuid_t.self) }) : UUID()
-            return Orphan(terminal: terminal, workspace: workspace, tab: key, placement: .tab, machineID: machineID)
+            return Orphan(
+                terminal: terminal, workspace: workspace, tab: key, placement: .tab, machineID: machineID, title: title)
         }
 
         // Only in the tab `zen.tab` names, so a split lands under the same tab key on every Mac.
@@ -228,7 +230,8 @@ nonisolated struct LayoutRestore {
                 terminal: LayoutDocument.Terminal(cwd: terminal.cwd, terminal: terminal.address, pane: token),
                 workspace: labeled ?? (token == nil ? workspace(holding: terminal.cwd) : nil),
                 tab: terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)),
-                placement: terminal.labels[ServerLabel.place].flatMap(PanePlacement.init(label:)))
+                placement: terminal.labels[ServerLabel.place].flatMap(PanePlacement.init(label:)),
+                title: terminal.labels[ServerLabel.title])
         }
     }
 

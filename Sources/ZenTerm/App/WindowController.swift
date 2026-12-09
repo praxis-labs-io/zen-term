@@ -2822,12 +2822,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             found.append(tab)
             return found
         }
-        guard placement == .recoveredWorkspace else { return nil }
-        let recovered = WorkspaceController(
-            id: mintWorkspaceID(), isConfigured: false, name: WorkspaceController.recoveredName,
-            folder: ShellLaunch.defaultCWD, firstTab: tab, key: WorkspaceController.recoveredKey)
-        workspaces.append(recovered)
-        return recovered
+        guard let made = placement.madeWorkspace(for: orphan) else { return nil }
+        let workspace = WorkspaceController(
+            id: mintWorkspaceID(), isConfigured: false, name: made.name, folder: made.folder, firstTab: tab,
+            machineID: orphan.machineID, key: made.key)
+        workspaces.append(workspace)
+        return workspace
     }
 
     func adoptScratch(_ address: String, forTab key: UUID) -> Bool {
@@ -2871,7 +2871,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             _ = c.openFloatPane(
                 running: nil, cwd: terminal.cwd.map { URL(fileURLWithPath: $0) }, in: floatArea.frame.size,
                 restoring: terminal.pane)
-        case .itsWorkspace, .activeWorkspace, .recoveredWorkspace:
+        case .itsWorkspace, .activeWorkspace, .recoveredWorkspace, .newWorkspace:
             let id = mintTabID()
             guard let workspace = tabWorkspace(for: orphan, placement, taking: id) else { return false }
             let terminal = adopting(orphan.terminal)

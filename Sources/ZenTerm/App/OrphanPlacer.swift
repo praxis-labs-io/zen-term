@@ -100,14 +100,15 @@ final class OrphanPlacer {
         }
     }
 
-    // A split or another machine's new tab is the one `zen.tab` names, so every Mac uses the same tab key.
+    // A split or another machine's new tab is the one `zen.tab` names, so every Mac uses the same tab key. A workspace
+    // placement joins the workspace its key names once one Mac has made it.
     static func placements(of orphan: LayoutRestore.Orphan, intoItsTabOnly: Bool) -> [OrphanPlacement] {
         let splits = if case .beside? = orphan.placement, orphan.tab != nil { true } else { false }
         let inItsTab: [OrphanPlacement] = splits ? [.besidePane, .itsTab] : [.itsTab]
         guard !intoItsTabOnly, orphan.machineID == nil || orphan.tab != nil, !waitsForItsTab(orphan) else {
             return inItsTab
         }
-        return inItsTab + [.itsWorkspace]
+        return inItsTab + [.itsWorkspace] + (orphan.placement == .workspace ? [.newWorkspace] : [])
     }
 
     // Only `tab` makes a tab under its key. A float or split waits for the tab its key names to arrive in a layout, since
@@ -116,7 +117,7 @@ final class OrphanPlacer {
         guard orphan.tab != nil else { return false }
         switch orphan.placement {
         case .float?, .beside?: return true
-        case .tab?, nil: return false
+        case .tab?, .workspace?, nil: return false
         }
     }
 

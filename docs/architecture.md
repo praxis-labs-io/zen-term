@@ -1604,7 +1604,12 @@ terminals, never the protocol.
   loaded without the tab, the tab is gone, and the terminal opens as a new tab in its
   `zen.workspace`, else in the active workspace, else the first one, of its own machine. That tab's
   key is derived from the gone one's (`Orphan.reopeningItsGoneTab`), so every Mac opens the same
-  tab and a late copy of the gone tab never merges over it. `float`, `tab` or no label opens as a float
+  tab and a late copy of the gone tab never merges over it. `workspace` opens as a new tab in
+  the workspace its `zen.workspace` key names when one is open, else as a new unconfigured
+  workspace under that key, at the terminal's folder and named by its `zen.title` label, with the
+  tab keyed by `zen.tab`. Another machine's terminal makes a workspace only with a `zen.workspace`
+  key. The adopting window records it like any change, so the app stays the one writer of pane
+  trees. `float`, `tab` or no label opens as a float
   pane in the tab its `zen.tab` label names, else as a new tab in its `zen.workspace` keyed by
   that label. Another machine's terminal opens a new tab only with a `zen.tab` key, so every Mac
   adopts it into the same tab, and the tab-level merge of their writes keeps one Mac's whole
