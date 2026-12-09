@@ -38,9 +38,9 @@ final class GitRepoStatusCacheTests: XCTestCase {
         return dir
     }
 
-    private func refresh(_ dirs: [URL]) {
+    private func refresh(_ dirs: [URL], on machine: Machine = .thisMac) {
         var landed = 0
-        GitRepoStatus.refresh(dirs, on: .thisMac) { landed += 1 }
+        GitRepoStatus.refresh(dirs, on: machine) { landed += 1 }
         waitUntil(landed == dirs.count, "every probe to land")
     }
 
@@ -296,6 +296,27 @@ final class GitRepoStatusCacheTests: XCTestCase {
         refresh([repo])
         XCTAssertGreaterThan(runner.ran.count, probes)
         XCTAssertEqual(GitRepoStatus.branch(repo, on: .thisMac), "feature")
+    }
+
+    func test_refresh_startsTheIntervalWhenAFailedProbeEnds_notWhenItStarts() throws {
+        let clock = ManualClock()
+        let originalClock = WindowController.clock
+        WindowController.clock = clock
+        addTeardownBlock { WindowController.clock = originalClock }
+        let dir = try makeDir("hung", git: false)
+        runner.fail(FakeRunner.factsArgv, with: Subprocess.TimedOut())
+        let held = runner.hold(FakeRunner.factsArgv)
+        var landed = false
+        GitRepoStatus.refresh([dir], on: .remote("air")) { landed = true }
+        waitUntil(held.isWaiting, "the probe to reach git")
+        clock.advance(by: WindowController.remoteBranchProbeInterval)
+        held.release()
+        waitUntil(landed, "the failure to land")
+        let probes = runner.ran.count
+
+        refresh([dir], on: .remote("air"))
+
+        XCTAssertEqual(runner.ran.count, probes, "a probe slower than the interval ran git again at once")
     }
 
     func test_refresh_forgetsARepo_thatGitSaysIsGone() throws {

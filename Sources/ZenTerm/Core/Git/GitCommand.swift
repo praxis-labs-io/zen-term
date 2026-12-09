@@ -93,6 +93,9 @@ nonisolated enum GitCommand {
         }
     }
 
+    // Callers read git's diagnostics, which a translated locale rewords.
+    static let inCLocale = ["env", "LC_ALL=C"]
+
     // The Xcode check is this Mac's: another machine answers a missing git as a failed run.
     static func output(_ args: [String], in dir: URL?, on machine: Machine, bound: Bound = .read)
         -> Result<Subprocess.Output, Error>
@@ -101,7 +104,7 @@ nonisolated enum GitCommand {
             return .failure(Failure(status: -1, stderr: "git is not available."))
         }
         let timeout = bound.seconds
-        return MachineCommand.run(["git"] + args, in: dir, on: machine, timeout: timeout)
+        return MachineCommand.run(inCLocale + ["git"] + args, in: dir, on: machine, timeout: timeout)
             .mapError { $0 is Subprocess.TimedOut ? TimedOut(after: timeout) : $0 }
     }
 }
