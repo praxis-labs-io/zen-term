@@ -23,8 +23,13 @@ final class UnsavedChangesWindowTests: WindowTestCase {
         super.tearDown()
     }
 
-    func test_toolFloatForm_asksBeforeDroppingChanges() throws {
+    func test_keepEditing_returnsFocusAndTheCaret_toAFieldAndToATextArea() throws {
         try assertAsksBeforeDroppingChanges(makeToolFloatForm) { try self.type("Open GitDash", intoFieldAt: 0, of: $0) }
+        try assertAsksBeforeDroppingChanges(makeReportIssueForm) { form in
+            let area = try XCTUnwrap(self.descendants(of: form).compactMap { $0 as? TextAreaBox }.first)
+            form.window?.makeFirstResponder(area.textView)
+            area.textView.insertText("It hung.", replacementRange: area.textView.selectedRange())
+        }
     }
 
     func test_commandReturnUnderTheCard_doesNotSubmitTheForm() throws {

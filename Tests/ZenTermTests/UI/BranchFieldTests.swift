@@ -23,6 +23,7 @@ struct BranchFieldTests {
         var advanced = 0
         field.onEnter = { advanced += 1 }
         type("qqqq")
+        #expect(field.suggestionsForTesting.pick == nil, "premise: no branch matches")
 
         let enter = try #require(field.box.onEnter)
         enter()
@@ -32,6 +33,7 @@ struct BranchFieldTests {
 
     @Test func escapeWithNoListIsNotConsumed() {
         type("qqqq")
+        #expect(!field.suggestionsForTesting.isOpen, "premise: no branch matches")
 
         let claimed = field.box.control(
             field.box.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.cancelOperation(_:)))
