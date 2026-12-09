@@ -64,7 +64,7 @@ final class TerminalServerStartTests: ServedSurfaceSuite {
         var child: ServerTerminal?
         await waitUntil("the child to end", timeout: Self.serverTimeout) {
             child = try await self.connection.terminals(
-                labels: [TerminalServer.parentLabel: "901"], includingFinished: true
+                labels: [TerminalServer.parentLabel: parent], includingFinished: true
             ).first { !$0.isLive }
             return child != nil
         }

@@ -36,6 +36,21 @@ final class TerminalServerRequestTests: XCTestCase {
         XCTAssertEqual(TerminalServer.liveHere(listed), [LiveTerminal(address: "t1", cwd: "/w", labels: [:])])
     }
 
+    func test_aParentLabel_isTheParentsAddressAsItsChildsMachineNamesIt_andReadsBackAsThisMacNamesIt() {
+        let cases: [(parent: String, on: String?, child: String, label: String?)] = [
+            ("t1", nil, "t3", "t1"),
+            ("air/t1", nil, "t3", "air/t1"),
+            ("air/t1", "air", "air/t3", "t1"),
+            ("pro/t1", "air", "air/t3", "pro/t1"),
+            ("t1", "air", "air/t3", nil),
+        ]
+        for (parent, on, child, label) in cases {
+            XCTAssertEqual(
+                TerminalServer.parentLabel(of: parent, forRunOn: on), label, "\(parent) for a run on \(on ?? "here")")
+            if let label { XCTAssertEqual(TerminalServer.parentAddress(label, ofChildAt: child), parent) }
+        }
+    }
+
     func test_aRunsParent_goesOnlyWhenOnItsMachine_asCallerHereOrAsThatMachinesOwnAddress() {
         var request = TerminalRunRequest(argv: ["/bin/sh"])
         XCTAssertTrue(

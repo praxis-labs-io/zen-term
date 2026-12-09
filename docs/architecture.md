@@ -1456,7 +1456,10 @@ terminals, never the protocol.
   and each pane's folder and terminal address. A pane's token, and the name, parent and outlive-parent
   flag `zen` gave it, are never stored: its terminal's `zen.pane`, `zen.name`, `zen.parent` and
   `zen.outlive-parent` labels hold them, so every Mac reads the same, and a reattach loads them into the
-  pane's `PaneRecord`. A record an older app wrote stays in the document until the pane's terminal is seen
+  pane's `PaneRecord`. `zen.parent` holds the parent's terminal address as the child's machine names it, so
+  it survives a relaunch, and `TerminalServer` turns it into the parent pane's token, for a child that
+  reattaches before its parent once the parent's pane does. A relaunch hands each pane the labels its
+  `relaunchTerminals` listing read, before the attach, for every machine that listing reached. A record an older app wrote stays in the document until the pane's terminal is seen
   carrying those labels. Once a pane attaches, which for another machine's terminal may be when that machine
   connects, a terminal with none of the three takes them from the record, and one already labeled keeps its
   own.

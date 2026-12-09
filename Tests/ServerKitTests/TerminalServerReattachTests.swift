@@ -89,15 +89,18 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
     // What a quit and relaunch do to a pane: the old app lets go of its terminal, and a new one shows it again.
     private func relaunched(
         _ surface: GhosttySurface, at address: String, _ config: TerminalSurfaceConfig,
-        delegate: TerminalSurfaceDelegate? = nil
+        delegate: TerminalSurfaceDelegate? = nil, droppingLabelReads: Int = 0, beforeAttach: () -> Void = {}
     ) async throws -> GhosttySurface {
         server?.detachAll()
         server?.close()
         surface.view.removeFromSuperview()
         surface.terminate()
         let server = terminalServer()
+        server.labelReadsToDropForTesting = droppingLabelReads
         let shown = try await pane(delegate: delegate)
+        _ = try await server.relaunchTerminals()
         server.reattach(shown, to: address, config, labels: ["owner": tag])
+        beforeAttach()
         await assertColumns(shown)
         return shown
     }
@@ -145,16 +148,21 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         }
     }
 
-    @Test func aRelaunchReattachesThePane_withItsScreenScrollbackModesLabels_andTheLabelsItAsksFor() async throws {
+    @Test func aRelaunchReattachesThePane_withItsScreenScrollbackModesLabelsAndParent() async throws {
         let config = sh("seq 1 300; printf 'zen-%s\\n' ready; printf '\\033[?2004h'; exec cat -v")
         let (surface, address) = try await started(config)
         await waitUntil("the program's ready line", timeout: Self.serverTimeout) {
             surface.text(lastLines: 400)?.contains("zen-ready") == true
         }
         let before = try await connection.terminal(address)
-        let labels = LabelSpy(missing: [TerminalServer.parentLabel: "41"])
+        let parent = try await connection.run(TerminalRunRequest(argv: ["/bin/cat"], labels: ["owner": tag]))
+        try await connection.label(address, [TerminalServer.parentLabel: parent.address])
+        let labels = LabelSpy(missing: ["kind": "helper"])
 
-        let shown = try await relaunched(surface, at: address, config, delegate: labels)
+        var listed: [[String: String]] = []
+        let shown = try await relaunched(surface, at: address, config, delegate: labels, droppingLabelReads: 1) {
+            listed = labels.loaded
+        }
 
         await waitUntil("the reattached screen", timeout: Self.serverTimeout) {
             shown.text(lastLines: 400)?.contains("zen-ready") == true
@@ -163,9 +171,19 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         let after = try await connection.terminal(address)
         #expect(after.pid == before.pid)
         #expect(lines(shown, last: 400).contains("1"), "the scrollback did not come back")
-        await waitUntil("the labels the pane asked for", timeout: Self.serverTimeout) { labels.loaded.count == 2 }
-        #expect(labels.loaded == [["owner": tag], ["owner": tag, TerminalServer.parentLabel: "41"]])
-        #expect(try await connection.terminal(address).labels[TerminalServer.parentLabel] == "41")
+        #expect(listed == [["owner": tag]], "the pane waited for its attach, or named a parent no pane shows")
+        await waitUntil("the labels the pane asked for", timeout: Self.serverTimeout) {
+            labels.loaded.last == ["owner": tag, "kind": "helper"]
+        }
+        let held = try await connection.terminal(address).labels
+        #expect(held["kind"] == "helper")
+        #expect(held[TerminalServer.parentLabel] == parent.address, "the parent's address became a pane token")
+        let parentPane = try await pane()
+        server?.reattach(
+            parentPane, to: parent.address, sh("exec cat"), labels: ["owner": tag, TerminalServer.paneLabel: "77"])
+        #expect(
+            labels.loaded.last == ["owner": tag, "kind": "helper", TerminalServer.parentLabel: "77"],
+            "the child never learned its parent pane's new token")
         shown.paste("pasted")
         await waitUntil("bracketed paste to survive the relaunch", timeout: Self.serverTimeout) {
             shown.text(lastLines: 5)?.contains("[200~pasted") == true

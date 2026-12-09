@@ -17,6 +17,11 @@ public final class TerminalServer {
     var inputCutoff = InputCutoff()
     private var lastReconnect: Date?
     private var relaunching = 0
+    // By address, every machine's, so a relaunched pane knows its name and parent before its attach.
+    private var listedLabels: [String: [String: String]] = [:]
+    var labelReadsToDropForTesting = 0
+    // By the parent's address, the panes whose `zen.parent` names a terminal no pane here shows yet.
+    private var awaitingParent: [String: [(child: ServerTerminalLink, labels: [String: String])]] = [:]
     private var relaunched: [RelaunchOutcome: Int] = [:]
     private var directStarts = 0
     private var lastDirectStartReason: String?
@@ -29,7 +34,7 @@ public final class TerminalServer {
     /// The label naming the pane a terminal belongs to, which log lines name it by.
     public nonisolated static let paneLabel = "zen.pane"
     /// The label naming the pane, by its `paneLabel` token, whose program started this one. A run carrying it names that
-    /// pane's terminal as the new terminal's parent.
+    /// pane's terminal as the new terminal's parent. The server holds the parent's address, and a pane reads the token.
     public nonisolated static let parentLabel = "zen.parent"
     /// The label marking a terminal that keeps running after its parent's program ends, as `true`.
     public nonisolated static let outlivesParentLabel = "zen.outlive-parent"
@@ -141,6 +146,8 @@ public final class TerminalServer {
         link.address = address
         links[ObjectIdentifier(surface)] = link
         applyMachineState(to: link)
+        resolveChildren(of: address)
+        if let listed = listedLabels.removeValue(forKey: address) { _ = deliver(listed, at: address, to: link) }
         Task {
             let attaches: Bool
             var recorded: ServerTerminal?
@@ -193,10 +200,12 @@ public final class TerminalServer {
         }
     }
 
-    /// The session's running terminals and the ones that ended for good, read in one listing.
+    /// The session's running terminals and the ones that ended for good, read in one listing. Each live terminal's
+    /// labels, on any reachable machine, go to the pane that reattaches to it, before its attach.
     public func relaunchTerminals() async throws -> RelaunchTerminals {
         try await connection.connect()
         let listed = try await connection.terminals(includingFinished: true)
+        listedLabels = Dictionary(listed.filter(\.isLive).map { ($0.address, $0.labels) }) { first, _ in first }
         return RelaunchTerminals(
             live: Self.liveHere(listed),
             endedForGood: Set(listed.filter(\.endedForGood).map(\.address)), core: connection.coreID)
@@ -347,6 +356,9 @@ public final class TerminalServer {
                 thisMac: ProcessInfo.processInfo.environment)
         }
         let parentLink = labels[Self.parentLabel].flatMap { token in links.values.first { $0.token == token } }
+        request.labels[Self.parentLabel] = parentLink?.address.flatMap {
+            Self.parentLabel(of: $0, forRunOn: request.on)
+        }
         if let parentLink, parentLink.state == .connected, let parent = parentLink.address { request.setParent(parent) }
         request.outlivesParent = labels[Self.outlivesParentLabel] == "true"
         request.notifiesParent = false
@@ -578,17 +590,73 @@ public final class TerminalServer {
 
     private static let goneKinds: Set<String> = ["finished", "not_found"]
 
+    // The app's `zen.parent` is a pane token. The server's is an address as the child's machine names it, which
+    // survives a relaunch and reads the same from every Mac, and none for a parent that machine has no name for.
+    static func parentLabel(of parent: String, forRunOn machine: String?) -> String? {
+        guard let machine else { return parent }
+        if parent.hasPrefix("\(machine)/") { return String(parent.dropFirst(machine.count + 1)) }
+        return parent.contains("/") ? parent : nil
+    }
+
+    static func parentAddress(_ label: String, ofChildAt child: String) -> String {
+        guard !label.contains("/"), let slash = child.firstIndex(of: "/") else { return label }
+        return "\(child[..<slash])/\(label)"
+    }
+
+    private static func machine(of address: String) -> String? {
+        address.firstIndex(of: "/").map { String(address[..<$0]) }
+    }
+
+    // Returns the labels the pane asks its terminal to take, as the server holds them.
+    private func deliver(
+        _ labels: [String: String], at address: String, to link: ServerTerminalLink
+    ) -> [String: String] {
+        guard let surface = link.surface, let delegate = surface.delegate else { return [:] }
+        var shown = labels
+        if let label = labels[Self.parentLabel] {
+            let parent = Self.parentAddress(label, ofChildAt: address)
+            shown[Self.parentLabel] = links.values.first { $0.address == parent }?.token
+            awaitingParent[parent]?.removeAll { $0.child === link }
+            if shown[Self.parentLabel] == nil { awaitingParent[parent, default: []].append((link, labels)) }
+        }
+        var missing = delegate.surface(surface, reattachedWithLabels: shown)
+        if let token = missing[Self.parentLabel] {
+            missing[Self.parentLabel] = links.values.first { $0.token == token }?.address.flatMap {
+                Self.parentLabel(of: $0, forRunOn: Self.machine(of: address))
+            }
+        }
+        return missing
+    }
+
+    private func resolveChildren(of address: String) {
+        for (child, labels) in awaitingParent.removeValue(forKey: address) ?? [] where links[child.key] === child {
+            if let at = child.address { _ = deliver(labels, at: at, to: child) }
+        }
+    }
+
     // After the attach, since another machine's terminal can be out of reach until long after the relaunch.
     private func reloadLabels(of address: String, in link: ServerTerminalLink) async {
-        do {
-            let labels = try await connection.terminal(address).labels
-            guard let surface = link.surface, let delegate = surface.delegate else { return }
-            let missing = delegate.surface(surface, reattachedWithLabels: labels)
-            guard !missing.isEmpty else { return }
-            try await connection.label(address, missing)
-            _ = link.surface?.delegate?.surface(surface, reattachedWithLabels: labels.merging(missing) { $1 })
-        } catch {
-            Log.warning("labels of \(address) not read or set: \(error)", category: .surface)
+        var attempt = 0
+        while links[link.key] === link, link.address == address {
+            do {
+                if labelReadsToDropForTesting > 0 {
+                    labelReadsToDropForTesting -= 1
+                    throw ServerError.disconnected
+                }
+                let labels = try await connection.terminal(address).labels
+                let missing = deliver(labels, at: address, to: link)
+                guard !missing.isEmpty else { return }
+                try await connection.label(address, missing)
+                _ = deliver(labels.merging(missing) { $1 }, at: address, to: link)
+                return
+            } catch let error as ServerError where Self.isWaitedOut(error) {
+                let delay = attachRetryDelays[min(attempt, attachRetryDelays.count - 1)]
+                attempt += 1
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                await reconnect(within: delay)
+            } catch {
+                return Log.warning("labels of \(address) not read or set: \(error)", category: .surface)
+            }
         }
     }
 
