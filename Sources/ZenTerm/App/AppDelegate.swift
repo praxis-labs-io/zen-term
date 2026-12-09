@@ -474,7 +474,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             budget: Self.layoutLoadSeconds)
     }
 
-    private enum LayoutLoad {
+    enum LayoutLoad {
         case failed
         case loaded(LayoutRestore, restored: [String?: LayoutSync.Restored])
     }
@@ -496,7 +496,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.launchWindowsOpened()
         }
         let views = layoutViews.saved
-        let copies = { [layoutCopies] in layoutCopies.all }
+        let copies = layoutCopies
         Task { [weak self] in
             var attempt = 0
             var restored: [String?: LayoutSync.Restored] = [:]
@@ -565,10 +565,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for notice in retiredNotices { notice.windowHoldingItClosed() }
     }
 
-    private static func layoutRestore(
+    static func layoutRestore(
         load: @escaping () async throws -> StoredDocument?, terminals: @escaping () async throws -> RelaunchTerminals,
         removed: @escaping @Sendable (Set<String>) async -> Set<String>, views: LayoutViewMemory.Saved,
-        copies: () -> [LayoutCopies.Copy]
+        copies: LayoutCopies
     ) async -> LayoutLoad {
         let data: StoredDocument?
         let listed: RelaunchTerminals
@@ -581,7 +581,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return .failed
         }
         let (restore, restored) = await restore(
-            from: data, copies: copies(), listed: listed, removed: removed, views: views,
+            from: data, copies: copies.all, listed: listed, removed: removed, views: views,
             configRoot: ConfigLoader.defaultRoot)
         return .loaded(restore, restored: restored)
     }

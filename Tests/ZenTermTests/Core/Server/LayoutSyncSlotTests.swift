@@ -268,4 +268,23 @@ struct LayoutSyncSlotTests {
 
         #expect(reads == readsBefore)
     }
+
+    @Test func aSlotRetiredWhileItsWriteEncodesNeverWrites() async throws {
+        let server = Server()
+        try server.store(LayoutDocument(workspaces: [a]))
+        let slot = LayoutSyncSlot(
+            seed: LayoutSyncSlot.Seed(document: LayoutDocument(workspaces: [a]), version: server.version),
+            read: { StoredDocument(json: server.json, version: server.version) },
+            write: { _, version in
+                server.writes.append(version)
+                return version + 1
+            })
+
+        let saving = Task { try await slot.save(LayoutDocument(workspaces: [a, b])) }
+        await Task.yield()
+        slot.retire()
+
+        await #expect(throws: CancellationError.self) { try await saving.value }
+        #expect(server.writes.isEmpty)
+    }
 }
