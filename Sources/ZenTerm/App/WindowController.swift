@@ -142,16 +142,18 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let controller = ToolFloatController(
             presentOverlay: { [weak self] overlay in self?.presentWindowFloat(overlay) },
             sessionCWD: { [weak self] in self?.activeController?.sessionCWD },
+            sessionMachine: { [weak self] in self?.activeController?.machine() ?? .thisMac },
             yieldFocus: { [weak self] in
                 self?.endModes()
                 self?.activeController?.yieldFocusToFloat()
             },
             restoreFocus: { [weak self] in self?.focusActive() },
             currentTabID: { [weak self] in self?.activeWorkspace.activeID },
-            startShell: { [weak self] surface, id, launch in
+            startShell: { [weak self] tool, surface, id, launch in
                 guard let self else { return surface.start(launch) }
                 self.surfaceStart(
-                    labels: ServerLabel.forScratch(tab: self.activeController?.key, workspace: self.activeWorkspace.key)
+                    labels: ServerLabel.forTool(
+                        tool, tab: self.activeController?.key, workspace: self.activeWorkspace.key)
                 )(surface, id, launch)
             })
         controller.onStateChanged = { [weak self] in
@@ -162,6 +164,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
         controller.onFocusChanged = { [weak self] in self?.syncWindowFocus() }
         controller.onRequestToast = { [weak self] content in self?.toasts.show(content) }
+        controller.onToolMissing = { [weak self] in self?.toasts.showDismissible($0) }
         controller.onProgress = { [weak self] surface, progress in
             self?.progressChanged(surface: surface, progress: progress)
         }
@@ -1899,19 +1902,16 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     // With no server to add a machine, the toast still says what changed.
     func offerAddMachine(_ content: ToastContent) {
-        weak var toast: ToastView?
-        let dismiss: () -> Void = { [weak self] in
-            if let toast { self?.toasts.dismiss(toast) }
-        }
-        let addMachine = machineCardHost().map { host in
-            {
-                dismiss()
-                host.present(MachineCards.setup(running: nil, host: host))
+        let host = machineCardHost()
+        toasts.showDismissible(content) { dismiss in
+            let addMachine = host.map { host in
+                {
+                    dismiss()
+                    host.present(MachineCards.setup(running: nil, host: host))
+                }
             }
+            return Self.addMachineActions(dismiss: dismiss, add: addMachine)
         }
-        let shown = toasts.showSticky(content, actions: Self.addMachineActions(dismiss: dismiss, add: addMachine))
-        shown.onClose = dismiss
-        toast = shown
     }
 
     // Swift has no weak array element.
@@ -2840,10 +2840,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         guard let id = allTabIDs.first(where: { controller($0)?.key == key }), let workspace = workspace(of: id)
         else { return false }
         return floats.adoptScratch(
-            in: id, cwd: controller(id)?.sessionCWD,
+            in: id, cwd: controller(id)?.sessionCWD, on: controller(id)?.machine() ?? .thisMac,
             backingScale: window.backingScaleFactor,
             start: surfaceStart(
-                labels: ServerLabel.forScratch(tab: key, workspace: workspace.key), reattaching: address))
+                labels: ServerLabel.forTool(tab: key, workspace: workspace.key), reattaching: address))
     }
 
     private func adopting(_ terminal: LayoutDocument.Terminal) -> LayoutDocument.Terminal {

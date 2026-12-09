@@ -1321,18 +1321,20 @@ terminals, never the protocol.
   be read costs one restart per launch. Two app copies at different paths that share a session restart its core
   on each one's launch. A reconnect never restarts.
 - **A pane runs on its workspace's machine.** `TerminalSurfaceConfig.machine` names it, so a
-  split, tab, drawer or pane float in another machine's workspace runs there. Tool floats and
-  Scratch always run on this Mac. Another machine's pane has no direct fallback, so its surface
-  starts first, waits for its laid-out size, and the run carries that size: the first prompt
-  draws at the pane's grid, never the server's 200x120 default. A run that fails closes the
-  pane. A machine whose server reports no shell runs `$SHELL -l -i`, else `/bin/sh`, and a new
+  split, tab, drawer, pane float, tool float or Scratch in another machine's workspace runs
+  there. Another machine's pane has no direct fallback, so its surface starts first, waits for
+  its laid-out size, and the run carries that size: the first prompt draws at the pane's grid,
+  never the server's 200x120 default. A run that fails leaves the pane open with the error.
+  Before a tool float opens on another machine, `ToolFloatLaunch` asks that machine's login
+  shell for `command -v` through `MachineCommand`, and a missing tool opens no pane. A machine whose server reports no shell runs `$SHELL -l -i`, else `/bin/sh`, and a new
   workspace there with no reported home starts in the folder a `pwd` with no folder prints
   there, else `/`.
-- **Local panes start through it, tool floats never do.**
-  `WindowController.surfaceStart` hands shells, workspace programs, drawers, pane floats and
-  Scratch to `TerminalServer.start` with `ServerLabel`s: `zen.workspace` and `zen.tab` hold the
-  workspace's and tab's document keys, and `zen.pane` the pane's `$ZEN_PANE` token. Scratch's
-  shell carries `zen.tool: scratch` and no token.
+- **Local panes start through it, local tool floats never do.**
+  `WindowController.surfaceStart` hands shells, workspace programs, drawers, pane floats,
+  Scratch and another machine's tool floats to `TerminalServer.start` with `ServerLabel`s:
+  `zen.workspace` and `zen.tab` hold the workspace's and tab's document keys, and `zen.pane` the
+  pane's `$ZEN_PANE` token. Scratch and a tool float carry `zen.tool` with the float's id
+  (`scratch` for Scratch) and no token.
   It runs the terminal first, then starts the surface on the external backend and attaches,
   so a server that cannot run it leaves the pane to start directly, and the surface reports
   `TerminalLinkState.direct`. The server reflows the
@@ -1538,7 +1540,8 @@ terminals, never the protocol.
 - **A live Scratch terminal reattaches as its tab's hidden Scratch.** The window holding the
   tab its `zen.tab` label names attaches it at the Scratch card's size, so it counts as a
   running float in that tab like any hidden Scratch, and the next toggle shows it. One with no
-  tab label, a second one for a tab, or one whose tab did not come back is ended. A Scratch
+  tab label, a second one for a tab, or one whose tab did not come back is ended, as is any
+  other tool float's terminal, since no pane holds it. A Scratch
   the tab opened while the load ran late gives way to it, as the fresh launch window does, and
   the restored one shows in its place if it was showing. One that has taken input stays, and
   the restored one counts as a second one for the tab.

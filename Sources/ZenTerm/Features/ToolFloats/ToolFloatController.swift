@@ -6,14 +6,15 @@ import TerminalKit
 final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     private let presentOverlay: (SurfaceFloatOverlay) -> Void
     private let sessionCWD: () -> URL?
+    private let sessionMachine: () -> ShellMachine
     private let yieldFocus: () -> Void
     private let restoreFocus: () -> Void
     /// Optional: `TabList.activeID` traps on an empty list, and `closeTab` empties it before teardown reads this.
     private let currentTabID: () -> TabID?
     private let makeSurface: () -> TerminalSurface
-    private let startShell: SurfaceStart
+    private let startShell: ToolFloatStart
     /// Its completion must arrive on the main thread: the continuation mutates state and presents the overlay.
-    var resolveRepoRoot: (URL?, @escaping (URL?) -> Void) -> Void
+    var resolveRepoRoot: (URL?, ShellMachine, @escaping (URL?) -> Void) -> Void
     private var toggleGeneration = 0
 
     private var pendingOpen: ToolFloat?
@@ -26,13 +27,15 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
 
     private var shownPane: SurfaceID?
 
-    private var liveFloats: [String: (surface: TerminalSurface, anchor: URL?, spec: ToolFloat, tab: TabID?)] = [:]
+    private var liveFloats:
+        [String: (surface: TerminalSurface, anchor: URL?, spec: ToolFloat, tab: TabID?, machine: ShellMachine)] = [:]
 
     /// Its constraints can hold a persistent float's shared `surface.view`, so a fast re-show snaps it away first.
     private var dismissingOverlay: SurfaceFloatOverlay?
 
     var onStateChanged: (() -> Void)?
     var onRequestToast: ((ToastContent) -> Void)?
+    var onToolMissing: ((ToastContent) -> Void)?
     var onNotification: ((SurfaceID, TerminalNotification, ToolFloat, TabID?) -> Void)?
 
     var onProgress: ((SurfaceID, TerminalProgress?) -> Void)?
@@ -66,17 +69,19 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     init(
         presentOverlay: @escaping (SurfaceFloatOverlay) -> Void,
         sessionCWD: @escaping () -> URL?,
+        sessionMachine: @escaping () -> ShellMachine = { .thisMac },
         yieldFocus: @escaping () -> Void,
         restoreFocus: @escaping () -> Void,
         currentTabID: @escaping () -> TabID? = { nil },
         makeSurface: @escaping () -> TerminalSurface = TerminalSurfaceFactory.make,
-        startShell: @escaping SurfaceStart = startSurfaceNow,
-        resolveRepoRoot: @escaping (URL?, @escaping (URL?) -> Void) -> Void = {
-            GitRepoStatus.repoRoot(for: $0, on: .thisMac, completion: $1)
+        startShell: @escaping ToolFloatStart = { startSurfaceNow($1, $2, $3) },
+        resolveRepoRoot: @escaping (URL?, ShellMachine, @escaping (URL?) -> Void) -> Void = {
+            GitRepoStatus.repoRoot(for: $0, on: $1.name.map(Machine.remote) ?? .thisMac, completion: $2)
         }
     ) {
         self.presentOverlay = presentOverlay
         self.sessionCWD = sessionCWD
+        self.sessionMachine = sessionMachine
         self.yieldFocus = yieldFocus
         self.restoreFocus = restoreFocus
         self.currentTabID = currentTabID
@@ -211,28 +216,34 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         toggleGeneration += 1
 
         let cwd = floatCWD(spec)
-        guard spec.requiresGitRepo || spec.persist == .directory else {
+        let machine = sessionMachine()
+        let resolves = spec.requiresGitRepo || spec.persist == .directory
+        let checks = machine.name != nil && !spec.command.isEmpty
+        guard resolves || checks else {
             holdsCover = false
             if activeFloat != nil { close() }
-            show(spec, cwd: cwd, anchor: nil)
+            show(spec, cwd: cwd, anchor: nil, on: machine)
             return
         }
         holdsCover = covering
         if activeFloat != nil { close() }
         let generation = toggleGeneration
         pendingOpen = spec
-        resolveRepoRoot(cwd) { [weak self] repoRoot in
+        let settle: (URL?, Bool?) -> Void = { [weak self] repoRoot, installed in
             guard let self, generation == self.toggleGeneration else { return }
             self.pendingOpen = nil
             let held = self.holdsCover
             self.holdsCover = false
-            if spec.requiresGitRepo, repoRoot == nil {
-                self.onRequestToast?(spec.gitGuardToast)
-                if held { self.onStateChanged?() }
-                return
+            switch ToolFloatLaunch.outcome(spec, cwd: cwd, on: machine, repoRoot: repoRoot, installed: installed) {
+            case .open(let anchor): return self.show(spec, cwd: cwd, anchor: anchor, on: machine)
+            case .notRepo(let toast): self.onRequestToast?(toast)
+            case .missingTool(let toast): self.onToolMissing?(toast)
             }
-            let anchor = spec.persist == .directory ? (repoRoot ?? cwd?.standardizedFileURL) : nil
-            self.show(spec, cwd: cwd, anchor: anchor)
+            if held { self.onStateChanged?() }
+        }
+        ToolFloatLaunch.isInstalled(spec.command, on: checks ? machine : .thisMac) { [weak self] installed in
+            guard installed != false, resolves else { return settle(nil, installed) }
+            self?.resolveRepoRoot(cwd, machine) { settle($0, installed) }
         }
     }
 
@@ -269,8 +280,8 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         close()
     }
 
-    private func show(_ spec: ToolFloat, cwd: URL?, anchor: URL?) {
-        present(spec, surfaceForFloat(spec, cwd: cwd, anchor: anchor), tab: scopedTab(for: spec))
+    private func show(_ spec: ToolFloat, cwd: URL?, anchor: URL?, on machine: ShellMachine) {
+        present(spec, surfaceForFloat(spec, cwd: cwd, anchor: anchor, on: machine), tab: scopedTab(for: spec))
     }
 
     private func present(_ spec: ToolFloat?, _ surface: TerminalSurface, tab: TabID?, pane: SurfaceID? = nil) {
@@ -281,7 +292,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         }
         let header = PaneHeader(
             content: headerContent(spec, surface, pane: pane),
-            controls: Self.headerControls(spec),
+            controls: spec?.headerControls ?? ToolFloat.paneHeaderControls,
             onControl: { [weak self] control in
                 if control == .end { self?.onHeaderClose?() } else { self?.close() }
             })
@@ -299,12 +310,6 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         onStateChanged?()
     }
 
-    // Scratch hides with its toolbar toggle's glyph, as a drawer does.
-    private static func headerControls(_ spec: ToolFloat?) -> [PaneHeader.Control] {
-        if spec?.persist == .ephemeral { return [.end] }
-        return spec?.id == ToolFloat.scratch.id ? [.hideScratch, .end] : [.minimize, .end]
-    }
-
     // Scratch reads as a pane; a configured tool is named by its float, its chip the program in front, else its own icon.
     private func headerContent(_ spec: ToolFloat?, _ surface: TerminalSurface, pane: SurfaceID?) -> PaneHeader.Content {
         let place = surface.currentDirectory
@@ -316,17 +321,10 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
                 ?? PaneIdentity.header(named: nil, running: running, directory: place)
         }
         let tool = PaneIdentity.Running(
-            process: [running.process, Self.launchingProgram(spec, surface)].first { $0 != .shell }
+            process: [running.process, spec.launchingProgram(surface)].first { $0 != .shell }
                 ?? ProcessIcon.toolFloat(spec) ?? .tool,
             name: spec.title)
         return PaneIdentity.header(named: nil, running: tool, directory: spec.command.isEmpty ? place : nil)
-    }
-
-    // The launch shell is in front until it starts the command; a prompt in front means the command is done.
-    static func launchingProgram(_ spec: ToolFloat, _ surface: TerminalSurface) -> ProcessIcon {
-        let front = surface.foreground.flatMap { $0.argv.isEmpty ? nil : $0.argv }
-        guard front.map(ProcessArguments.isInteractiveShell) != true else { return .shell }
-        return ProcessIcon.forProgram(AgentRoster.program(of: spec.command))
     }
 
     func refreshHeader() {
@@ -347,17 +345,20 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         onStateChanged?()
     }
 
-    private func surfaceForFloat(_ spec: ToolFloat, cwd: URL?, anchor: URL?) -> TerminalSurface {
+    private func surfaceForFloat(_ spec: ToolFloat, cwd: URL?, anchor: URL?, on machine: ShellMachine)
+        -> TerminalSurface
+    {
         let key = registryKey(for: spec)
         if let live = liveFloats[key] {
             let anchorHolds = spec.persist != .directory || live.anchor?.path == anchor?.path
-            let spawnHolds = live.spec.command == spec.command && live.spec.dir == spec.dir
+            let spawnHolds = live.spec.command == spec.command && live.spec.dir == spec.dir && live.machine == machine
             if spec.persist != .ephemeral, anchorHolds, spawnHolds { return live.surface }
             discard(key)
         }
-        let surface = spawn(spec, cwd: cwd, tab: scopedTab(for: spec), start: startShell)
+        let surface = spawn(
+            spec, cwd: cwd, tab: scopedTab(for: spec), on: machine, start: { self.startShell(spec.id, $0, $1, $2) })
         if spec.persist != .ephemeral {
-            liveFloats[key] = (surface, anchor, spec, scopedTab(for: spec))
+            liveFloats[key] = (surface, anchor, spec, scopedTab(for: spec), machine)
         }
         return surface
     }
@@ -396,7 +397,9 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     }
 
     // Like the fresh launch window, a Scratch opened before the restore landed gives way unless it took input.
-    func adoptScratch(in tab: TabID, cwd: URL?, backingScale: CGFloat, start: @escaping SurfaceStart) -> Bool {
+    func adoptScratch(
+        in tab: TabID, cwd: URL?, on machine: ShellMachine, backingScale: CGFloat, start: @escaping SurfaceStart
+    ) -> Bool {
         let key = registryKey(ToolFloat.scratch.id, in: tab)
         let opened = liveFloats[key]?.surface
         if opened?.hasTakenInput == true { return false }
@@ -406,17 +409,17 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         let size = contentSize(of: .scratch)
         let surface = spawn(
             .scratch, cwd: cwd, tab: tab, size: size.width > 0 && size.height > 0 ? size : nil,
-            backingScale: backingScale, start: start)
-        liveFloats[key] = (surface, nil, .scratch, tab)
+            backingScale: backingScale, on: machine, start: start)
+        liveFloats[key] = (surface, nil, .scratch, tab, machine)
         onStateChanged?()
         if wasShown { toggle(.scratch) }
         return true
     }
 
-    /// An empty command is Scratch, which takes a pane's shell launch; the parser rejects an empty user `command:`.
+    // A tool float on this Mac starts directly; another machine's runs only through the server, as Scratch does.
     private func spawn(
         _ spec: ToolFloat, cwd: URL?, tab: TabID?, size: NSSize? = nil, backingScale: CGFloat? = nil,
-        start: SurfaceStart
+        on machine: ShellMachine, start: SurfaceStart
     ) -> TerminalSurface {
         let surface = makeSurface()
         surface.delegate = self
@@ -424,19 +427,14 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         idBySurface[ObjectIdentifier(surface)] = surfaceID
         onSurfaceRegistered?(surfaceID, tab)
         if let size { surface.view.setFrameSize(size) }
-        if spec.command.isEmpty {
-            var launch = ShellLaunch.shell(cwd: cwd)
-            launch.backingScale = backingScale
+        var launch = ToolFloatLaunch.config(spec, cwd: cwd, on: machine)
+        launch.backingScale = backingScale
+        if spec.command.isEmpty || machine.name != nil {
             start(surface, surfaceID, launch)
         } else {
-            surface.start(
-                TerminalSurfaceConfig(
-                    command: ShellLaunch.userShell, args: ["-l", "-i", "-c", spec.command],
-                    workingDirectory: cwd, fontSize: SessionFontSize.points,
-                    theme: Theme.current.terminal,
-                    behavior: GeneralConfig.current.terminalBehavior))
-            onProgramLaunched?(surfaceID, spec.command)
+            surface.start(launch)
         }
+        if !spec.command.isEmpty { onProgramLaunched?(surfaceID, spec.command) }
         return surface
     }
 
