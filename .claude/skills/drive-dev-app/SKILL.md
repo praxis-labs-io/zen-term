@@ -103,9 +103,10 @@ Until that exists, the guards above are the containment, and they are why the
 denylist is deliberately over-broad.
 
 **TCC grants outlive this script.** Accessibility and Screen Recording attach to
-the *responsible process*, which for a shell in a pane is `ZenTerm Dev.app`. So
-once granted, anything running in any pane of that app can synthesize input and
-capture the screen. Tell Drew when a session is done if he may want to revoke them
+the *responsible process*. Every pane runs in the host app's ZenTerm Server, so
+for a shell in a pane that is `ZenTerm Server.app` inside the host app's bundle
+(`Contents/Library/LoginItems`), not the host app. So once granted, anything running
+in any pane can synthesize input and capture the screen. Tell Drew when a session is done if he may want to revoke them
 in System Settings > Privacy & Security.
 
 ## Prerequisites
@@ -123,12 +124,16 @@ forever. So grant them one at a time, before anything is driven:
 
 1. **Check both** with `zt-drive.sh preflight`. If both are granted, go on to the flow.
 2. **Accessibility first**, if missing: run `zt-drive.sh grant accessibility`, which opens its
-   Settings pane. Tell Drew to turn on `ZenTerm Dev` there, that no dialog is coming,
-   and to reply **done**. Then stop and wait for that reply.
+   Settings pane. Tell Drew to turn on `ZenTerm Server`, the copy inside the app
+   hosting this pane, that no dialog is coming, and to reply **done**. Then stop and
+   wait for that reply. Granting the host app itself does nothing.
 3. **Screen Recording next**, if missing: run `zt-drive.sh grant screen-recording` and do the
    same, waiting for **done** again.
-4. **Re-run `zt-drive.sh preflight`.** If a grant still reads denied, the host app usually
-   needs a restart before it applies: say so and wait again.
+4. **Re-run `zt-drive.sh preflight`.** If Accessibility still reads denied, call
+   `AXIsProcessTrustedWithOptions` with `kAXTrustedCheckOptionPrompt` from a small
+   compiled Swift program run in this shell. In one run, preflight read granted right
+   after this call, with no server restart. A restart ends every pane's session, so try
+   this first. Then re-run preflight.
 5. Do not drive anything, and do not fall back to a partial run, until both read
    granted. If he would rather not grant them, hand the runbook over as a checklist
    and say which steps a machine would have checked.
