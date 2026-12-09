@@ -20,15 +20,15 @@ final class MachineRecipesTests {
 
         func load(_ machine: TerminalKit.Machine, _ done: @escaping ([Workspace]?) -> Void) {
             reads += 1
-            #expect(machine.name == "air")
+            #expect(machine.id == "1")
             if holdsReads { return held.append(done) }
             let read = failsNextRead ? nil : file
             failsNextRead = false
             Task { done(read.map { WorkspacesParser.parse($0, home: URL(fileURLWithPath: "/Users/drew")) }) }
         }
 
-        func listed(_ state: TerminalKit.Machine.State) -> [TerminalKit.Machine] {
-            [TerminalKit.Machine(id: "1", name: "air", state: state)]
+        func listed(_ state: TerminalKit.Machine.State, named name: String = "air") -> [TerminalKit.Machine] {
+            [TerminalKit.Machine(id: "1", name: name, state: state)]
         }
     }
 
@@ -53,13 +53,13 @@ final class MachineRecipesTests {
             tabs: tabs)
         let restore = LayoutRestore(
             document: Doc(workspaces: []),
-            elsewhere: [LayoutRestore.MachineWorkspaces(machine: "air", workspaces: [layout])], live: [],
+            elsewhere: [LayoutRestore.MachineWorkspaces(machineID: "1", workspaces: [layout])], live: [],
             views: [], configs: [], repoRoot: { _ in nil })
         let restored = try #require(restore.windows.first?.workspaces.first)
         let ids = tabs.indices.map { TabID($0 + 1) }
         let workspace = WorkspaceController(
             id: WorkspaceID(raw: 1), isConfigured: restored.isConfigured, name: nil, folder: restored.folder,
-            firstTab: ids[0], machine: restored.machine, key: layout.key, recipeWait: restored.recipeWait)
+            firstTab: ids[0], machineID: restored.machineID, key: layout.key, recipeWait: restored.recipeWait)
         for (id, tab) in zip(ids, restored.layout.tabs) {
             if id != ids[0] { workspace.append(id) }
             let controller = TabController(
@@ -135,6 +135,14 @@ final class MachineRecipesTests {
         take(into: workspace, .connected)
         await waitUntil("the recipe taken") { tabs[0].rightDrawerCommand == "lazygit" }
         #expect(air.reads == 2)
+    }
+
+    @Test func aMachineRenamedWhileTheAppWasClosed_stillGivesItsWorkspaceItsRecipe() async throws {
+        let workspace = try restored([tab(recipe: 0)])
+
+        MachineRecipes.take(into: [workspace], among: air.listed(.connected, named: "studio"), load: air.load)
+        await waitUntil("the recipe taken") { tabs[0].rightDrawerCommand == "lazygit" }
+        #expect(air.reads == 1)
     }
 
     @Test func aFileThatNoLongerListsTheWorkspace_dropsItsRecipes() async throws {

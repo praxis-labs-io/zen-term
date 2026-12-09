@@ -965,8 +965,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             key: key, initialCWD: cwd, initialCommand: mainCommand, env: ws?.env ?? [:], restoring: layout,
             focusedPane: focusedPane, mainPane: mainPane, backingScale: window.backingScaleFactor,
             isToolFloatOpen: { [weak self] in self?.floats.isOpen ?? false },
-            machine: { [weak self, machine = workspace.machine] in
-                ShellMachine.named(machine, among: self?.listMachines?() ?? [])
+            machine: { [weak self, id = workspace.machineID] in
+                ShellMachine.on(id, among: self?.listMachines?() ?? [])
             },
             startSurface: surfaceStart(labels: ServerLabel.forPane(tab: key, workspace: workspace.key)))
         c.takeRecipe(tab, at: index)
@@ -1377,7 +1377,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private var order: WorkspaceOrder {
         WorkspaceOrder(
-            workspaces, machines: listMachines?().map(\.name) ?? [], newerLayout: newerLayoutMachines?() ?? [])
+            workspaces, machines: listMachines?() ?? [], newerLayout: newerLayoutMachines?() ?? [])
     }
 
     private func cycleWorkspace(_ delta: Int) {
@@ -2273,7 +2273,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 panes: tab.paneHandles.map { listing(of: $0, tabNamed: tab.pinnedTitle != nil) })
         }
         return ListResult.Workspace(
-            title: workspace.name, folder: workspace.folder.path, machine: workspace.machine,
+            title: workspace.name, folder: workspace.folder.path, machine: workspace.machineID.map(MachineNames.name),
             configured: workspace.isConfigured,
             worktree: workspace.origin.map { ListResult.Worktree(name: $0.name, parent: $0.parent.path.path) },
             active: workspace === activeWorkspace, tabs: tabs)
@@ -2736,30 +2736,29 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     // A machine's home folder is asked of it when its server reports none, so the workspace opens once it answers.
-    func openWorkspace(on machine: String, config: Workspace?) {
+    func openWorkspace(on id: String, config: Workspace?) {
         closeModal()
-        MachineWorkspaces.folder(of: config, on: machine, among: listMachines?() ?? []) { [weak self] folder in
+        MachineWorkspaces.folder(of: config, on: id, among: listMachines?() ?? []) { [weak self] folder in
             guard let self else { return }
             if let refusal = MachineWorkspaces.refusal(
-                on: machine, among: listMachines?() ?? [], newerLayout: newerLayoutMachines?() ?? [])
+                on: id, among: listMachines?() ?? [], newerLayout: newerLayoutMachines?() ?? [])
             {
                 return showToast(refusal)
             }
-            activate(
-                appendWorkspace(named: config?.title, at: folder, config: config, on: machine).id, transition: .instant)
+            activate(appendWorkspace(named: config?.title, at: folder, config: config, on: id).id, transition: .instant)
         }
     }
 
     private func appendWorkspace(
         named name: String?, at folder: URL, config: Workspace?, origin: WorktreeOrigin? = nil,
-        on machine: String? = nil
+        on machineID: String? = nil
     ) -> WorkspaceController {
         Log.info("workspace opened", category: .workspace)
         let tabs = (0..<(config?.tabs.count ?? 1)).map { _ in mintTabID() }
         let workspace = WorkspaceController(
             id: mintWorkspaceID(), isConfigured: config != nil, name: name, folder: folder, firstTab: tabs[0],
-            origin: origin, machine: machine,
-            seat: groupSeat(config: config, origin: origin, folder: folder, on: machine))
+            origin: origin, machineID: machineID,
+            seat: groupSeat(config: config, origin: origin, folder: folder, on: machineID))
         workspaces.append(workspace)
         for (index, tab) in tabs.enumerated() {
             if index > 0 { workspace.append(tab) }
@@ -2770,9 +2769,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return workspace
     }
 
-    private func groupSeat(config: Workspace?, origin: WorktreeOrigin?, folder: URL, on machine: String?) -> Int? {
+    private func groupSeat(config: Workspace?, origin: WorktreeOrigin?, folder: URL, on machineID: String?) -> Int? {
         let group = config.map { _ in (origin?.parent.path ?? folder).standardizedFileURL.path }
-        return group.flatMap { WorkspaceOrder.seat(joining: $0, on: machine, among: workspaces) }
+        return group.flatMap { WorkspaceOrder.seat(joining: $0, on: machineID, among: workspaces) }
     }
 
     // Before `mountAndStart`, so the first workspace it replaces has started nothing.
@@ -2875,9 +2874,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let tabs = layout.tabs.map { _ in mintTabID() }
         let workspace = WorkspaceController(
             id: mintWorkspaceID(), isConfigured: restored.isConfigured, name: layout.name, folder: restored.folder,
-            firstTab: tabs[0], origin: restored.origin, machine: restored.machine,
+            firstTab: tabs[0], origin: restored.origin, machineID: restored.machineID,
             seat: groupSeat(
-                config: restored.config, origin: restored.origin, folder: restored.folder, on: restored.machine),
+                config: restored.config, origin: restored.origin, folder: restored.folder, on: restored.machineID),
             key: layout.key, recipeWait: restored.recipeWait)
         workspace.pinnedName = layout.pinnedName
         workspaces.append(workspace)

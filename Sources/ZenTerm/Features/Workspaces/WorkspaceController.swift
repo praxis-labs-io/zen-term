@@ -25,17 +25,18 @@ final class WorkspaceController {
     var name: String { pinnedName ?? givenName }
     let folder: URL
     let origin: WorktreeOrigin?
-    let machine: String?
-    var isOnThisMac: Bool { machine == nil }
+    // A rename keeps the id, so the workspace still finds its machine after one.
+    let machineID: String?
+    var isOnThisMac: Bool { machineID == nil }
 
     // A worktree removed on this Mac is not another machine's folder, even at the same path.
     func isClosedByRemoval(of path: URL, tabFolder: URL?) -> Bool {
-        machine == nil && (GitRepo.isInside(tabFolder, path) || GitRepo.isInside(origin?.path, path))
+        machineID == nil && (GitRepo.isInside(tabFolder, path) || GitRepo.isInside(origin?.path, path))
     }
 
     // This Mac's workspaces file names this Mac's folders, never another machine's at the same path.
     func isConfiguredHere(at path: URL) -> Bool {
-        isConfigured && machine == nil && folder.standardizedFileURL.path == path.standardizedFileURL.path
+        isConfigured && machineID == nil && folder.standardizedFileURL.path == path.standardizedFileURL.path
     }
     var isWorktreeRemoved = false
     var recipeWait: MachineRecipes.Wait?
@@ -50,7 +51,7 @@ final class WorkspaceController {
 
     init(
         id: WorkspaceID, isConfigured: Bool, name: String?, folder: URL, firstTab: TabID,
-        origin: WorktreeOrigin? = nil, machine: String? = nil, seat: Int? = nil, key: UUID = UUID(),
+        origin: WorktreeOrigin? = nil, machineID: String? = nil, seat: Int? = nil, key: UUID = UUID(),
         recipeWait: MachineRecipes.Wait? = nil
     ) {
         self.id = id
@@ -59,7 +60,7 @@ final class WorkspaceController {
         self.chosenName = name
         self.folder = folder
         self.origin = origin
-        self.machine = machine
+        self.machineID = machineID
         self.recipeWait = recipeWait
         self.seat = seat ?? id.raw
         tabs = TabList(first: firstTab)

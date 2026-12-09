@@ -63,7 +63,7 @@ struct LayoutSyncTests {
     }
 
     private func copy(of machine: String) throws -> LayoutCopies.Copy {
-        let stored = try #require(server.documents[machine])
+        let stored = try #require(server.documents["id-\(machine)"])
         return LayoutCopies.Copy(
             machineID: "id-\(machine)", machine: machine, version: stored.version, json: try #require(stored.json))
     }
@@ -73,7 +73,7 @@ struct LayoutSyncTests {
     ) -> LayoutSync {
         LayoutSync(
             documents: server.documentsAPI, restored: launch.restored, clock: clock, capture: capture,
-            keepCopy: { machine, json, version in self.server.copies[machine] = (json, version) })
+            keepCopy: { self.server.copies[$0.machineID] = ($0.json, $0.version) })
     }
 
     private func settle(_ sync: LayoutSync) async {
@@ -83,23 +83,23 @@ struct LayoutSyncTests {
 
     @Test func anotherMachinesCopyShowsAtLaunch_withItsAddressesAsThisMacsServerNamesThem() throws {
         let air = Self.workspace("/air", terminal: "t7")
-        try server.store(LayoutDocument(workspaces: [air], core: "air-core"), on: "air")
+        try server.store(LayoutDocument(workspaces: [air], core: "air-core"), on: "id-air")
 
-        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")])
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: nil)
 
-        #expect(launch.elsewhere.map(\.machine) == ["air"])
+        #expect(launch.elsewhere.map(\.machineID) == ["id-air"])
         let shown = try #require(launch.elsewhere.first?.workspaces.first)
         #expect(shown.key == air.key)
         #expect(shown.tabs.flatMap(\.terminals).map(\.terminal) == ["air/t7"])
-        #expect(launch.restored["air"]?.seed?.version == 1)
+        #expect(launch.restored["id-air"]?.seed?.version == 1)
     }
 
     @Test func aCopiedWorkspaceThisMacsDocumentAlsoHoldsShowsOnce() throws {
         let both = Self.workspace("/both")
-        try server.store(LayoutDocument(workspaces: [both]), on: "air")
+        try server.store(LayoutDocument(workspaces: [both]), on: "id-air")
         let local = StoredDocument(json: try LayoutDocument(workspaces: [both]).encoded(), version: 3)
 
-        let launch = LayoutSync.launch(local: local, copies: [try copy(of: "air")])
+        let launch = LayoutSync.launch(local: local, copies: [try copy(of: "air")], machines: nil)
 
         #expect(launch.local.workspaces.map(\.key) == [both.key])
         #expect(launch.elsewhere.flatMap(\.workspaces).isEmpty)
@@ -107,44 +107,44 @@ struct LayoutSyncTests {
 
     @Test func anAddressRoundTripsThroughAWrite_storedBareAndQualifiedOnRead() async throws {
         let air = Self.workspace("/air", terminal: "t7")
-        try server.store(LayoutDocument(workspaces: [air], core: "air-core"), on: "air")
-        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")])
+        try server.store(LayoutDocument(workspaces: [air], core: "air-core"), on: "id-air")
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: nil)
         var shown = try #require(launch.elsewhere.first?.workspaces.first)
         shown.tabs[0].drawers.bottom = LayoutDocument.Terminal(cwd: "/air", terminal: "air/t8")
-        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "air" ? [shown] : []) }
+        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "id-air" ? [shown] : []) }
 
         sync.layoutChanged()
         await settle(sync)
 
-        let written = try #require(server.stored("air"))
+        let written = try #require(server.stored("id-air"))
         #expect(written.workspaces[0].tabs[0].terminals.map(\.terminal) == ["t7", "t8"])
         #expect(written.core == "air-core")
-        let reread = LayoutSync.launch(local: nil, copies: [try copy(of: "air")])
+        let reread = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: nil)
         #expect(reread.elsewhere[0].workspaces[0].tabs[0].terminals.map(\.terminal) == ["air/t7", "air/t8"])
     }
 
     @Test func aPaneThisMacRunsIsNeverWrittenIntoAnotherMachinesDocument() async throws {
-        try server.store(LayoutDocument(workspaces: [Self.workspace("/air", terminal: "t7")]), on: "air")
-        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")])
+        try server.store(LayoutDocument(workspaces: [Self.workspace("/air", terminal: "t7")]), on: "id-air")
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: nil)
         var shown = try #require(launch.elsewhere.first?.workspaces.first)
         shown.tabs[0].drawers.bottom = LayoutDocument.Terminal(cwd: "/air", terminal: "t12")
-        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "air" ? [shown] : []) }
+        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "id-air" ? [shown] : []) }
 
         sync.layoutChanged()
         await settle(sync)
 
-        let written = try #require(server.stored("air"))
+        let written = try #require(server.stored("id-air"))
         #expect(written.workspaces[0].tabs[0].terminals.map(\.terminal) == ["t7", nil])
     }
 
     @Test func editingAnotherMachinesWorkspaceWritesOnlyThatMachinesDocument() async throws {
         let mine = Self.workspace("/mine")
         try server.store(LayoutDocument(workspaces: [mine]), on: nil)
-        try server.store(LayoutDocument(workspaces: [Self.workspace("/air", terminal: "t7")]), on: "air")
+        try server.store(LayoutDocument(workspaces: [Self.workspace("/air", terminal: "t7")]), on: "id-air")
         let local = StoredDocument(json: server.documents[nil]?.json, version: 1)
-        let launch = LayoutSync.launch(local: local, copies: [try copy(of: "air")])
+        let launch = LayoutSync.launch(local: local, copies: [try copy(of: "air")], machines: nil)
         var air = launch.elsewhere[0].workspaces
-        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "air" ? air : [mine]) }
+        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "id-air" ? air : [mine]) }
         sync.layoutChanged()
         await settle(sync)
         server.writes = []
@@ -153,28 +153,28 @@ struct LayoutSyncTests {
         sync.layoutChanged()
         await settle(sync)
 
-        #expect(server.writes == ["air"])
-        #expect(server.stored("air")?.workspaces[0].tabs.count == 2)
+        #expect(server.writes == ["id-air"])
+        #expect(server.stored("id-air")?.workspaces[0].tabs.count == 2)
         #expect(server.stored(nil)?.workspaces.map(\.key) == [mine.key])
     }
 
     @Test func anUnchangedMachineIsNotWrittenAtLaunch() async throws {
-        try server.store(LayoutDocument(workspaces: [Self.workspace("/air", terminal: "t7")]), on: "air")
-        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")])
+        try server.store(LayoutDocument(workspaces: [Self.workspace("/air", terminal: "t7")]), on: "id-air")
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: nil)
         let air = launch.elsewhere[0].workspaces
-        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "air" ? air : []) }
+        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "id-air" ? air : []) }
 
         sync.layoutChanged()
         await settle(sync)
 
-        #expect(!server.writes.contains("air"))
+        #expect(!server.writes.contains("id-air"))
     }
 
     @Test func aMachineThisMacShowedNothingOfKeepsItsWorkspaces_whenThisMacFirstWritesIt() async throws {
         let theirs = Self.workspace("/air", terminal: "t7")
-        try server.store(LayoutDocument(workspaces: [theirs]), on: "air")
+        try server.store(LayoutDocument(workspaces: [theirs]), on: "id-air")
         var air: [LayoutDocument.Workspace] = []
-        let sync = sync(LayoutSync.Launch()) { machine in LayoutDocument(workspaces: machine == "air" ? air : []) }
+        let sync = sync(LayoutSync.Launch()) { machine in LayoutDocument(workspaces: machine == "id-air" ? air : []) }
         await sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .connected)])?.value
 
         let added = Self.workspace("/air/new")
@@ -182,39 +182,39 @@ struct LayoutSyncTests {
         sync.layoutChanged()
         await settle(sync)
 
-        #expect(server.stored("air")?.workspaces.map(\.key) == [added.key, theirs.key])
+        #expect(server.stored("id-air")?.workspaces.map(\.key) == [added.key, theirs.key])
     }
 
     @Test func aWriteAnotherMacMadeSinceTheCopyMergesInsteadOfBeingWrittenOver() async throws {
         let first = Self.workspace("/air/a", terminal: "t1")
-        try server.store(LayoutDocument(workspaces: [first]), on: "air")
-        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")])
+        try server.store(LayoutDocument(workspaces: [first]), on: "id-air")
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: nil)
         let other = Self.workspace("/air/other")
-        try server.store(LayoutDocument(workspaces: [first, other]), on: "air")
+        try server.store(LayoutDocument(workspaces: [first, other]), on: "id-air")
         let mine = Self.workspace("/air/mine")
         let air = launch.elsewhere[0].workspaces + [mine]
-        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "air" ? air : []) }
+        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "id-air" ? air : []) }
 
         sync.layoutChanged()
         await settle(sync)
 
-        #expect(server.stored("air")?.workspaces.map(\.key) == [first.key, mine.key, other.key])
+        #expect(server.stored("id-air")?.workspaces.map(\.key) == [first.key, mine.key, other.key])
     }
 
     @Test func aMachineComingBackIsRereadAndItsCopyKept() async throws {
-        try server.store(LayoutDocument(workspaces: [Self.workspace("/air")]), on: "air")
+        try server.store(LayoutDocument(workspaces: [Self.workspace("/air")]), on: "id-air")
         let sync = sync(LayoutSync.Launch()) { _ in LayoutDocument(workspaces: []) }
 
         await sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .unreachable)])?.value
         #expect(server.reads.isEmpty)
 
         await sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .connected)])?.value
-        #expect(server.reads == ["air"])
-        #expect(server.copies["air"]?.version == 1)
+        #expect(server.reads == ["id-air"])
+        #expect(server.copies["id-air"]?.version == 1)
     }
 
     @Test func aDocumentEventAboveTheHeldVersionRereads_andOneAtItIsTheEchoOfThisMacsWrite() async throws {
-        try server.store(LayoutDocument(workspaces: [Self.workspace("/air")]), on: "air")
+        try server.store(LayoutDocument(workspaces: [Self.workspace("/air")]), on: "id-air")
         let sync = sync(LayoutSync.Launch()) { _ in LayoutDocument(workspaces: []) }
         await sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .connected)])?.value
         server.reads = []
@@ -223,7 +223,7 @@ struct LayoutSyncTests {
         #expect(sync.documentChanged(DocumentChange(name: "other", machine: "air", version: 5)) == nil)
         await sync.documentChanged(DocumentChange(name: LayoutDocument.name, machine: "air", version: 2))?.value
 
-        #expect(server.reads == ["air"])
+        #expect(server.reads == ["id-air"])
     }
 
     @Test func aMissedNotificationRereadsEveryReachableMachine() async throws {
@@ -236,47 +236,47 @@ struct LayoutSyncTests {
 
         await sync.documentsMissed()?.value
 
-        #expect(Set(server.reads) == [nil, "air"])
+        #expect(Set(server.reads) == [nil, "id-air"])
     }
 
     @Test func aCopiedWorkspaceHiddenAsADuplicateStaysInItsMachinesDocument() async throws {
         let both = Self.workspace("/both")
         let air = Self.workspace("/air", terminal: "t7")
-        try server.store(LayoutDocument(workspaces: [both, air]), on: "air")
+        try server.store(LayoutDocument(workspaces: [both, air]), on: "id-air")
         let local = StoredDocument(json: try LayoutDocument(workspaces: [both]).encoded(), version: 0)
-        let launch = LayoutSync.launch(local: local, copies: [try copy(of: "air")])
+        let launch = LayoutSync.launch(local: local, copies: [try copy(of: "air")], machines: nil)
         var shown = launch.elsewhere[0].workspaces
         shown[0].tabs[0].drawers.bottom = LayoutDocument.Terminal(cwd: "/air", terminal: "air/t8")
-        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "air" ? shown : [both]) }
+        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "id-air" ? shown : [both]) }
 
         sync.layoutChanged()
         await settle(sync)
 
-        #expect(server.stored("air")?.workspaces.map(\.key) == [both.key, air.key])
+        #expect(server.stored("id-air")?.workspaces.map(\.key) == [both.key, air.key])
     }
 
     @Test func aChangeMadeWhileAMachineWasAwayIsWrittenWhenItComesBack() async throws {
-        try server.store(LayoutDocument(workspaces: [Self.workspace("/air", terminal: "t7")]), on: "air")
-        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")])
+        try server.store(LayoutDocument(workspaces: [Self.workspace("/air", terminal: "t7")]), on: "id-air")
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: nil)
         var air = launch.elsewhere[0].workspaces
-        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "air" ? air : []) }
-        server.down = ["air"]
+        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "id-air" ? air : []) }
+        server.down = ["id-air"]
         await sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .unreachable)])?.value
         air[0].tabs.append(Self.workspace("/air/b").tabs[0])
         sync.layoutChanged()
         await settle(sync)
-        #expect(server.stored("air")?.workspaces[0].tabs.count == 1)
+        #expect(server.stored("id-air")?.workspaces[0].tabs.count == 1)
 
         server.down = []
         await sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .connected)])?.value
         await settle(sync)
 
-        #expect(server.stored("air")?.workspaces[0].tabs.count == 2)
+        #expect(server.stored("id-air")?.workspaces[0].tabs.count == 2)
     }
 
     @Test func aMachineKnownOnlyFromItsCopyIsNotRereadOnAMissed() async throws {
-        try server.store(LayoutDocument(workspaces: [Self.workspace("/air")]), on: "air")
-        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")])
+        try server.store(LayoutDocument(workspaces: [Self.workspace("/air")]), on: "id-air")
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: nil)
         let sync = sync(launch) { _ in LayoutDocument(workspaces: []) }
 
         await sync.documentsMissed()?.value
@@ -285,47 +285,90 @@ struct LayoutSyncTests {
     }
 
     @Test func aRemovedMachineIsNeverWrittenAgain() async throws {
-        try server.store(LayoutDocument(workspaces: [Self.workspace("/air", terminal: "t7")]), on: "air")
-        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")])
+        try server.store(LayoutDocument(workspaces: [Self.workspace("/air", terminal: "t7")]), on: "id-air")
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: nil)
         var air = launch.elsewhere[0].workspaces
-        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "air" ? air : []) }
+        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "id-air" ? air : []) }
 
         await sync.machinesChanged([])?.value
         air[0].tabs.append(Self.workspace("/air/b").tabs[0])
         sync.layoutChanged()
         await settle(sync)
 
-        #expect(!server.writes.contains("air"))
+        #expect(!server.writes.contains("id-air"))
     }
 
     @Test func aMachineThatTakesARemovedOnesNameKeepsItsOwnLayout() async throws {
-        try server.store(LayoutDocument(workspaces: [Self.workspace("/old", terminal: "t7")]), on: "air")
-        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")])
+        try server.store(LayoutDocument(workspaces: [Self.workspace("/old", terminal: "t7")]), on: "id-air")
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: nil)
         var air = launch.elsewhere[0].workspaces
-        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "air" ? air : []) }
+        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "id-air" ? air : []) }
         await sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .connected)])?.value
         let theirs = Self.workspace("/new")
-        server.documents["air"] = (try LayoutDocument(workspaces: [theirs]).encoded(), 1)
+        server.documents["id-other"] = (try LayoutDocument(workspaces: [theirs]).encoded(), 1)
+        server.writes = []
 
         await sync.machinesChanged([TerminalKit.Machine(id: "id-other", name: "air", state: .connected)])?.value
         air[0].tabs.append(Self.workspace("/old/b").tabs[0])
         sync.layoutChanged()
         await settle(sync)
 
-        #expect(server.stored("air")?.workspaces.map(\.key) == [theirs.key])
+        #expect(server.stored("id-other")?.workspaces.map(\.key) == [theirs.key])
+        #expect(!server.writes.contains("id-air"))
+    }
+
+    @Test func aRenamedMachineKeepsItsSlot_writesItsAddressesBare_andKeepsItsCopyUnderTheNewName() async throws {
+        try server.store(LayoutDocument(workspaces: [Self.workspace("/air", terminal: "t7")]), on: "id-air")
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: nil)
+        var air = launch.elsewhere[0].workspaces
+        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "id-air" ? air : []) }
+        await sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .connected)])?.value
+
+        await sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "laptop", state: .connected)])?.value
+        air[0].tabs[0].drawers.bottom = LayoutDocument.Terminal(cwd: "/air", terminal: "laptop/t8")
+        air[0].tabs[0].panes = .leaf(LayoutDocument.Terminal(cwd: "/air", terminal: "laptop/t7"))
+        sync.layoutChanged()
+        await settle(sync)
+
+        #expect(server.stored("id-air")?.workspaces[0].tabs[0].terminals.map(\.terminal) == ["t7", "t8"])
+        let kept = try #require(server.copies["id-air"])
+        #expect(kept.version == server.documents["id-air"]?.version)
+        server.reads = []
+        await sync.documentChanged(DocumentChange(name: LayoutDocument.name, machine: "laptop", version: 9))?.value
+        #expect(server.reads == ["id-air"])
+    }
+
+    @Test func aCopyOfAMachineRenamedWhileTheAppWasClosed_showsUnderTheNameItsServerAnswersToNow() throws {
+        try server.store(LayoutDocument(workspaces: [Self.workspace("/air", terminal: "t7")]), on: "id-air")
+        let renamed = [TerminalKit.Machine(id: "id-air", name: "laptop", state: .connected)]
+
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: renamed)
+
+        #expect(launch.elsewhere.map(\.machineID) == ["id-air"])
+        #expect(launch.elsewhere[0].workspaces[0].tabs.flatMap(\.terminals).map(\.terminal) == ["laptop/t7"])
+        #expect(launch.restored["id-air"]?.machineName == "laptop")
+    }
+
+    @Test func aCopyOfAMachineRemovedWhileTheAppWasClosed_showsNothing() throws {
+        try server.store(LayoutDocument(workspaces: [Self.workspace("/air", terminal: "t7")]), on: "id-air")
+
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: [])
+
+        #expect(launch.elsewhere.isEmpty)
+        #expect(launch.restored["id-air"] == nil)
     }
 
     private static func newer() -> Data { Data(#"{"schema": 99, "workspaces": []}"#.utf8) }
 
     @Test func aCopyANewerAppWrote_marksItsMachineAtLaunch_andGoesWhenTheMachineIsRemoved() async throws {
         let copy = LayoutCopies.Copy(machineID: "id-air", machine: "air", version: 3, json: Self.newer())
-        let launch = LayoutSync.launch(local: nil, copies: [copy])
+        let launch = LayoutSync.launch(local: nil, copies: [copy], machines: nil)
         let sync = sync(launch) { _ in LayoutDocument(workspaces: []) }
         var heard = 0
         sync.onNewerLayoutsChanged = { heard += 1 }
 
         #expect(launch.elsewhere.isEmpty)
-        #expect(sync.newerLayouts == ["air"])
+        #expect(sync.newerLayouts == ["id-air"])
 
         await sync.machinesChanged([])?.value
 
@@ -334,35 +377,35 @@ struct LayoutSyncTests {
     }
 
     @Test func aRereadThatFindsANewerApp_marksItsMachine_andNeverWritesIt() async throws {
-        try server.store(LayoutDocument(workspaces: [Self.workspace("/air")]), on: "air")
-        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")])
+        try server.store(LayoutDocument(workspaces: [Self.workspace("/air")]), on: "id-air")
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: nil)
         let air = launch.elsewhere[0].workspaces
-        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "air" ? air : []) }
+        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "id-air" ? air : []) }
         var heard = 0
         sync.onNewerLayoutsChanged = { heard += 1 }
-        server.documents["air"] = (Self.newer(), 2)
+        server.documents["id-air"] = (Self.newer(), 2)
 
         await sync.documentChanged(DocumentChange(name: LayoutDocument.name, machine: "air", version: 2))?.value
 
-        #expect(sync.newerLayouts == ["air"])
+        #expect(sync.newerLayouts == ["id-air"])
         #expect(heard == 1)
-        #expect(!server.writes.contains("air"))
+        #expect(!server.writes.contains("id-air"))
     }
 
     @Test func aSaveThatFindsANewerAppAfterItsMachineWasRemoved_marksNothing() async throws {
-        try server.store(LayoutDocument(workspaces: [Self.workspace("/air", terminal: "t7")]), on: "air")
-        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")])
+        try server.store(LayoutDocument(workspaces: [Self.workspace("/air", terminal: "t7")]), on: "id-air")
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: nil)
         var air = launch.elsewhere[0].workspaces
-        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "air" ? air : []) }
-        server.documents["air"] = (Self.newer(), 2)
+        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "id-air" ? air : []) }
+        server.documents["id-air"] = (Self.newer(), 2)
         let (gate, release) = AsyncStream<Void>.makeStream()
         server.readGate = gate
         air[0].tabs.append(Self.workspace("/air/b").tabs[0])
 
         sync.layoutChanged()
         clock.advance(by: LayoutRecorder.settleDelay)
-        for _ in 0..<1000 where !server.reads.contains("air") { await Task.yield() }
-        try #require(server.reads.contains("air"))
+        for _ in 0..<1000 where !server.reads.contains("id-air") { await Task.yield() }
+        try #require(server.reads.contains("id-air"))
         await sync.machinesChanged([])?.value
         release.yield()
         release.finish()
@@ -372,13 +415,13 @@ struct LayoutSyncTests {
     }
 
     @Test func aNewerDocumentAnEventNamedDuringASave_marksItsMachine_andIsNeverWrittenOver() async throws {
-        try server.store(LayoutDocument(workspaces: [Self.workspace("/air", terminal: "t7")]), on: "air")
-        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")])
+        try server.store(LayoutDocument(workspaces: [Self.workspace("/air", terminal: "t7")]), on: "id-air")
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: nil)
         var air = launch.elsewhere[0].workspaces
-        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "air" ? air : []) }
+        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "id-air" ? air : []) }
         server.afterWrite = {
             self.server.afterWrite = nil
-            self.server.documents["air"] = (Self.newer(), 3)
+            self.server.documents["id-air"] = (Self.newer(), 3)
             _ = sync.documentChanged(DocumentChange(name: LayoutDocument.name, machine: "air", version: 3))
         }
         air[0].tabs.append(Self.workspace("/air/b").tabs[0])
@@ -386,10 +429,10 @@ struct LayoutSyncTests {
         sync.layoutChanged()
         await settle(sync)
 
-        #expect(sync.newerLayouts == ["air"])
+        #expect(sync.newerLayouts == ["id-air"])
         air[0].tabs.append(Self.workspace("/air/c").tabs[0])
         sync.layoutChanged()
         await settle(sync)
-        #expect(server.documents["air"]?.json == Self.newer())
+        #expect(server.documents["id-air"]?.json == Self.newer())
     }
 }

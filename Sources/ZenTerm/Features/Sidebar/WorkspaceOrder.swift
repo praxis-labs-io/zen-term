@@ -1,4 +1,5 @@
 import Foundation
+import TerminalKit
 
 // The sidebar's order: a section per machine, this Mac first, each grouped by seat in open order.
 struct WorkspaceOrder {
@@ -14,8 +15,10 @@ struct WorkspaceOrder {
     }
 
     struct Section: Equatable {
-        // Nil is this Mac.
+        // The machine's id, which a rename keeps. Nil is this Mac.
         let machine: String?
+        // Its current name. Nil is this Mac.
+        let machineName: String?
         let entries: [Entry]
     }
 
@@ -30,19 +33,24 @@ struct WorkspaceOrder {
 
     // A group is a folder on one machine, so a workspace opening there takes the seat of that machine's group alone.
     static func seat(joining folder: String, on machine: String?, among workspaces: [WorkspaceController]) -> Int? {
-        workspaces.first { $0.machine == machine && groupFolder(of: $0) == folder }?.seat
+        workspaces.first { $0.machineID == machine && groupFolder(of: $0) == folder }?.seat
     }
 
-    // A machine only a workspace or a newer document names comes after the listed ones.
-    init(_ workspaces: [WorkspaceController], machines: [String] = [], newerLayout: Set<String> = []) {
-        var names: [String] = machines
-        for name in workspaces.compactMap(\.machine) + newerLayout.sorted() where !names.contains(name) {
-            names.append(name)
+    // A machine only a workspace or a newer document names comes after the listed ones, under its last known name.
+    init(
+        _ workspaces: [WorkspaceController], machines: [TerminalKit.Machine] = [], newerLayout: Set<String> = []
+    ) {
+        let listed = Dictionary(machines.map { ($0.id, $0.name) }) { first, _ in first }
+        var ids: [String] = machines.map(\.id)
+        for id in workspaces.compactMap(\.machineID) + newerLayout.sorted() where !ids.contains(id) {
+            ids.append(id)
         }
         sections =
-            [Section(machine: nil, entries: Self.grouped(workspaces.filter { $0.machine == nil }))]
-            + names.map { name in
-                Section(machine: name, entries: Self.grouped(workspaces.filter { $0.machine == name }))
+            [Section(machine: nil, machineName: nil, entries: Self.grouped(workspaces.filter { $0.machineID == nil }))]
+            + ids.map { id in
+                Section(
+                    machine: id, machineName: listed[id] ?? MachineNames.name(id),
+                    entries: Self.grouped(workspaces.filter { $0.machineID == id }))
             }
     }
 

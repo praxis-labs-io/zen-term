@@ -21,12 +21,12 @@ enum MachineRecipes {
 
     static func take(into workspaces: [WorkspaceController], among machines: [TerminalKit.Machine], load: Load) {
         let connected = machines.filter { $0.state == .connected }
-        let reachable = Set(connected.map(\.name))
-        for workspace in workspaces where workspace.machine.map({ !reachable.contains($0) }) == true {
+        let reachable = Set(connected.map(\.id))
+        for workspace in workspaces where workspace.machineID.map({ !reachable.contains($0) }) == true {
             if workspace.recipeWait.map({ $0 != .connect }) == true { workspace.recipeWait = .connect }
         }
         for machine in connected {
-            let waiting = workspaces.filter { $0.machine == machine.name && $0.recipeWait == .connect }
+            let waiting = workspaces.filter { $0.machineID == machine.id && $0.recipeWait == .connect }
             guard !waiting.isEmpty else { continue }
             let read = UUID()
             for workspace in waiting { workspace.recipeWait = .reading(read) }
