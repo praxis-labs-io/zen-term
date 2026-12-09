@@ -781,8 +781,9 @@ never restarts that server.
   first removes their panes from the layout document as a rename writes it, and a closed tab or
   workspace by its key. A tab left with no pane goes, and a workspace left with no tab. The
   caller's own pane ends last. It is `refused` in the words above when any of them runs something other than its
-  shell, except a helper its own parent closes. A drawer is not closed. There is no window, so
-  nothing refuses as a window's last tab or workspace. A tool float is named by its title.
+  shell, except a helper its own parent closes, or when it is the last tab or workspace that the
+  layout documents of this machine and each connected machine hold, the window the app would
+  show. A drawer is not closed. A tool float is named by its title.
 - A rename writes the name into the layout document of the machine that holds the workspace,
   at the version it read. When another writer moved the document first, `zen` reads it again
   and writes only the name, at most 6 times. A document a newer ZenTerm wrote is `refused`.

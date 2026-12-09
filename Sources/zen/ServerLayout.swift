@@ -36,6 +36,9 @@ struct ServerLayout {
         return ServerLayout(terminals: terminals, machines: machines, documents: documents, caller: caller)
     }
 
+    // The window the app would show holds every workspace these documents hold.
+    var holdsOneWorkspace: Bool { documents.map(\.document.workspaces.count).reduce(0, +) == 1 }
+
     var callerTerminal: ServerTerminal? { caller.flatMap { address in terminals.first { $0.address == address } } }
 
     func pane(_ address: ControlAddress.Pane?) throws(ZenFailure) -> ServerTerminal {

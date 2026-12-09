@@ -4,7 +4,7 @@ import LayoutKit
 import ServerKit
 
 // What closing a pane, tab or workspace ends while no app answers: its terminals and the helpers that close with them,
-// refused in the app's words when that would stop work.
+// refused in the app's words when that would stop work or empty the window.
 struct ServerClose {
     // A closed tab or workspace leaves its document by its key, even when a pane of it has no live terminal.
     enum Keyed: Equatable {
@@ -16,6 +16,7 @@ struct ServerClose {
     let ending: [ServerTerminal]
     var spared: String?
     var keyed: (machine: String?, key: Keyed)?
+    var closesWindow = false
 
     static func pane(_ pane: ServerTerminal, in layout: ServerLayout) throws(ZenFailure) -> ServerClose {
         let argument = PaneListing.pane(of: pane).argument
@@ -28,7 +29,9 @@ struct ServerClose {
         let spared = byParent ? pane.address : nil
         if let place = layout.place(of: pane.address), place.tab.panes.terminals.map(\.terminal) == [pane.address] {
             let tab = tab(place, in: layout)
-            return ServerClose(name: "pane \(argument)", ending: tab.ending, spared: spared, keyed: tab.keyed)
+            return ServerClose(
+                name: "pane \(argument)", ending: tab.ending, spared: spared, keyed: tab.keyed,
+                closesWindow: tab.closesWindow)
         }
         return ServerClose(name: "pane \(argument)", ending: helpers(of: [pane], in: layout) + [pane], spared: spared)
     }
@@ -37,7 +40,8 @@ struct ServerClose {
         let members = members(of: [place.tab], workspace: nil, in: layout)
         return ServerClose(
             name: "tab \(place.tab.key.uuidString)", ending: helpers(of: members, in: layout) + members,
-            keyed: (place.machine, .tab(place.tab.key)))
+            keyed: (place.machine, .tab(place.tab.key)),
+            closesWindow: place.workspace.tabs.count == 1 && layout.holdsOneWorkspace)
     }
 
     static func workspace(_ place: ServerLayout.Place, in layout: ServerLayout) -> ServerClose {
@@ -45,15 +49,15 @@ struct ServerClose {
         return ServerClose(
             name: "workspace \(ServerLayout.title(of: place.workspace))",
             ending: helpers(of: members, in: layout) + members,
-            keyed: (place.machine, .workspace(place.workspace.key)))
+            keyed: (place.machine, .workspace(place.workspace.key)), closesWindow: layout.holdsOneWorkspace)
     }
 
     var refusal: ControlError? {
         let busy = ending.filter { $0.isBusy && $0.address != spared }
-        guard !busy.isEmpty else { return nil }
+        guard !busy.isEmpty || closesWindow else { return nil }
         let floats = busy.filter { $0.labels[ServerLabel.tool] != nil }
         return CloseRefusal.error(
-            closing: name, isRunning: true,
+            closing: name, closesWindow: closesWindow, isRunning: !busy.isEmpty,
             panes: busy.filter { $0.labels[ServerLabel.tool] == nil }.map { PaneListing.pane(of: $0) },
             floats: floats.map { terminal in
                 [terminal.title, terminal.labels[ServerLabel.tool]].compactMap { $0 }.first { !$0.isEmpty }

@@ -124,7 +124,7 @@ final class ServerCloseTests: XCTestCase {
         let close = ServerClose.workspace(try layout.workspace("/src/app/"), in: layout)
 
         XCTAssertEqual(Set(close.ending.map(\.address)), ["t1", "t2", "t3", "t4", "t6"])
-        XCTAssertTrue(close.refusal?.message.hasPrefix("Closing workspace app would stop") == true)
+        XCTAssertTrue(close.refusal?.message.hasPrefix("Closing workspace app would close the window and stop") == true)
     }
 
     func test_aPaneOnAnOfflineMachine_isRefusedInTheGatesWords() throws {
@@ -191,6 +191,33 @@ final class ServerCloseTests: XCTestCase {
 
         let tabs = await effects.document.workspaces.flatMap(\.tabs).map(\.key)
         XCTAssertEqual(tabs, [firstTab])
+    }
+
+    func test_theWindowsLastTabOrWorkspace_isRefused_unlessAnotherDocumentHoldsOne() throws {
+        let alone = layout([try pane("t4", 34)])
+        let lastTab = ServerLayout(
+            terminals: alone.terminals, machines: [],
+            documents: [ServerLayout.Held(machine: nil, document: alone.documents[0].document.removingTab(firstTab))],
+            caller: nil)
+
+        let tab = ServerClose.tab(try lastTab.tab(secondTab.uuidString), in: lastTab)
+        let pane = try ServerClose.pane(try lastTab.pane(34), in: lastTab)
+        let workspace = ServerClose.workspace(try alone.workspace("app"), in: alone)
+
+        XCTAssertEqual(tab.refusal?.message, "Closing tab \(secondTab.uuidString) would close the window.")
+        XCTAssertEqual(pane.refusal?.message, "Closing pane 34 would close the window.")
+        XCTAssertEqual(workspace.refusal?.message, "Closing workspace app would close the window.")
+        XCTAssertNil(ServerClose.tab(try alone.tab(secondTab.uuidString), in: alone).refusal)
+        let other = LayoutDocument.Workspace(
+            key: UUID(), folder: "/src/api", configured: false, name: nil, pinnedName: nil, worktree: nil,
+            tabs: [LayoutDocument.Tab(key: UUID(), name: nil, panes: leaf("t9", 39), drawers: .init(), floats: [])])
+        let twoMachines = ServerLayout(
+            terminals: alone.terminals, machines: [],
+            documents: alone.documents + [
+                ServerLayout.Held(machine: "air", document: LayoutDocument(workspaces: [other]))
+            ],
+            caller: nil)
+        XCTAssertNil(ServerClose.workspace(try twoMachines.workspace("app"), in: twoMachines).refusal)
     }
 
     func test_aTokenIsThisMacs_soAnotherMachinesPaneAndHelpersOfTheSameTokenStay() throws {
