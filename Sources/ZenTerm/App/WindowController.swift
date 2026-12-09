@@ -306,6 +306,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     var hostSessionInAnyWindow: ((SSHHostID) -> SSHConnection.State?)?
 
     var listMachines: (() -> [TerminalKit.Machine])?
+    private lazy var offline = OfflineMachineGate(
+        machines: { [weak self] in self?.listMachines?() ?? [] }, show: { [weak self] in self?.toasts.show($0) })
     var newerLayoutMachines: (() -> Set<String>)?
 
     var machineActions: (() -> MachineFormOverlay.Actions?)?
@@ -1398,7 +1400,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func addTab(cwd: URL?) {
-        guard let workspace = activeWorkspace else { return }
+        guard let workspace = activeWorkspace, !offline.refuses(workspace) else { return }
         closeModal()
         closeFloatForTabChange()
         select(openTab(in: workspace, cwd: cwd, command: nil), slideFrom: .fromRight)
@@ -1565,16 +1567,16 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func moveActiveTab(_ delta: Int) {
-        guard let workspace = activeWorkspace, let id = workspace.activeID, workspace.move(id, by: delta) else {
-            return
-        }
+        guard let workspace = activeWorkspace, !offline.refuses(workspace), let id = workspace.activeID,
+            workspace.move(id, by: delta)
+        else { return }
         Log.info("tab moved", category: .tabs)
         renderTabBar()
         onLayoutChanged?()
     }
 
     private func openRenameTab(_ id: TabID) {
-        guard let controller = controller(id) else { return }
+        guard let controller = controller(id), !offline.refuses(workspace(of: id)) else { return }
         cancelConfirm()
         if modal?.kind == .renameTab {
             closeModal()
@@ -1600,7 +1602,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func openRenameWorkspace(_ id: WorkspaceID) {
-        guard let workspace = workspaces.first(where: { $0.id == id }), workspace.host == nil else { return }
+        guard let workspace = workspaces.first(where: { $0.id == id }), workspace.host == nil,
+            !offline.refuses(workspace)
+        else { return }
         cancelConfirm()
         if modal != nil { closeModal() }
         let overlay = RenameOverlay(
@@ -3397,10 +3401,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         switch chord {
         case .splitVertical:
             Log.info("pane split (vertical)", category: .panes)
-            active?.split(.vertical)
+            if !offline.refuses(activeWorkspace) { active?.split(.vertical) }
         case .splitHorizontal:
             Log.info("pane split (horizontal)", category: .panes)
-            active?.split(.horizontal)
+            if !offline.refuses(activeWorkspace) { active?.split(.horizontal) }
         case .prevPane: active?.cyclePane(-1)
         case .nextPane: active?.cyclePane(1)
         case .navLeft: navigate(.left)
@@ -3503,7 +3507,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .toggleAgentPicker: toggleAgentPicker()
         case .closeWorkspace:
             Log.info("close workspace", category: .workspace)
-            if let activeWorkspace { requestCloseWorkspace(activeWorkspace) }
+            if let activeWorkspace, !offline.refuses(activeWorkspace) { requestCloseWorkspace(activeWorkspace) }
         case .newWorkspace: newWorkspace()
         }
     }
@@ -3604,7 +3608,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func requestClosePane() {
-        guard let active = activeController else { return }
+        guard let active = activeController, !offline.refuses(activeWorkspace) else { return }
 
         if let workspace = activeWorkspace, isAwaitingLogin(on: active.focusedSurfaceID) {
             return confirmAbandoningLogin(of: workspace, closing: active.isDrawerFocused ? .drawer : .pane)
@@ -3716,7 +3720,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func requestCloseTab(_ id: TabID) {
-        guard let workspace = workspace(of: id) else { return }
+        guard let workspace = workspace(of: id), !offline.refuses(workspace) else { return }
         if holdsAwaitingLogin(tab: id) { return confirmAbandoningLogin(of: workspace, closing: .tab) }
         let children = childStakes(closing: [id])
         let closesWindow = workspace.tabIDs.count == 1 && closesWindow(closing: workspace) || children.closesWindow
@@ -3736,7 +3740,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     func requestCloseWorkspace(id: WorkspaceID) {
-        guard let workspace = workspaces.first(where: { $0.id == id }) else { return }
+        guard let workspace = workspaces.first(where: { $0.id == id }), !offline.refuses(workspace) else { return }
         requestCloseWorkspace(workspace)
     }
 
