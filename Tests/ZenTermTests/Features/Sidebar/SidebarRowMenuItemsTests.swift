@@ -12,11 +12,12 @@ struct SidebarRowMenuItemsTests {
     private let ghost = SidebarRowID.ghost("/tmp/alpha")
 
     private func entry(
-        _ row: SidebarRowID, kind: SidebarEntry.Kind, isActive: Bool = false, isConfigured: Bool = true
+        _ row: SidebarRowID, kind: SidebarEntry.Kind, isActive: Bool = false, isConfigured: Bool = true,
+        on machine: String? = nil
     ) -> SidebarEntry {
         SidebarEntry(
             row: row, kind: kind, name: "Alpha", pinnedName: nil, folder: URL(fileURLWithPath: "/tmp/alpha"),
-            number: nil, isActive: isActive, isConfigured: isConfigured, isWorktreeRemoved: false)
+            number: nil, isActive: isActive, isConfigured: isConfigured, isWorktreeRemoved: false, machine: machine)
     }
 
     private func item(_ id: SidebarRowID, isActive: Bool = false, makesWorktrees: Bool) -> SidebarRowItem {
@@ -30,7 +31,7 @@ struct SidebarRowMenuItemsTests {
         let view = SidebarView(
             onSettings: {}, onActivate: { _ in }, onNewWorktree: { _ in }, onRenameWorkspace: { _ in },
             onCloseWorkspace: { _ in }, onAdd: {})
-        view.render(items)
+        view.render([.thisMacAlone(rows: items)])
         return view
     }
 
@@ -55,6 +56,24 @@ struct SidebarRowMenuItemsTests {
             !worktreeRow.rowItem(isRepo: aRepo).makesWorktrees,
             "a worktree starts from its workspace")
         #expect(entry(ghost, kind: .ghost).rowItem(isRepo: aRepo).makesWorktrees)
+    }
+
+    @Test func anotherMachinesRow_makesNoWorktree_andReadsNoBranchFromThisMac() {
+        let elsewhere = SidebarRowID.ghost("/tmp/alpha", machine: "air")
+        let aRepo: (URL) -> Bool = { _ in true }
+
+        #expect(!entry(.workspace(alpha), kind: .workspace, on: "air").rowItem(isRepo: aRepo).makesWorktrees)
+        #expect(!entry(elsewhere, kind: .ghost, on: "air").rowItem(isRepo: aRepo).makesWorktrees)
+        #expect(elsewhere != ghost, "the same folder on two machines is two rows")
+    }
+
+    @Test func theWorktreeChordOnAnotherMachinesRow_saysItIsOnAnotherMachine() {
+        let refusal = SidebarController.NewWorktreeRefusal.self
+
+        #expect(refusal.init(entry(.workspace(alpha), kind: .workspace, on: "air")) == .anotherMachine)
+        #expect(
+            refusal.init(entry(.workspace(alpha), kind: .workspace, isConfigured: false, on: "air")) == .anotherMachine)
+        #expect(refusal.init(entry(.workspace(alpha), kind: .workspace, isConfigured: false)) == .unconfigured)
     }
 
     @Test func onlyARowThatMakesWorktrees_carriesThePlusButton() {

@@ -42,14 +42,15 @@ final class SidebarController {
     private var revealID = 0
     private var isSliding = false
     private var entries: [SidebarEntry] = []
+    private var activeHostName: String?
+    private var heads: [SidebarSectionItem] = []
+    private var foldObserver: NSObjectProtocol?
     private var renderedRows: [SidebarRowItem] = []
-    private var hosts: [SidebarHostItem] = []
     private var branchProbesInFlight: Set<URL> = []
     var onLeave: () -> Void = {}
     var onFocusChanged: () -> Void = {}
     var onJump: (SurfaceID) -> Void = { _ in }
     var onCloseAgent: (SurfaceID) -> Void = { _ in }
-    var onActivateHost: (SSHHostID) -> Void = { _ in }
     var onRevealChanged: () -> Void = {}
     var slidesWithDocking: () -> [(constraint: NSLayoutConstraint, to: CGFloat)] = { [] }
     var onMoveWindowButtons: (_ to: HostWindow.WindowButtonPlacement, _ visible: Bool, _ animated: Bool) -> Void = {
@@ -95,10 +96,18 @@ final class SidebarController {
         view.onFocusChanged = { [weak self] in self?.onFocusChanged() }
         view.onJump = { [weak self] in self?.onJump($0) }
         view.onCloseAgent = { [weak self] in self?.onCloseAgent($0) }
-        view.onActivateHost = { [weak self] in self?.onActivateHost($0) }
-        lead.onActivateHost = { [weak self] in self?.onActivateHost($0) }
+        view.onFold = { SidebarFolds.shared.setFolded($1, $0) }
+        foldObserver = NotificationCenter.default.addObserver(
+            forName: .sidebarFoldsDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.renderRows() }
+        }
         lead.onListOpened = { [weak self] in self?.onLeadListOpened() }
         lead.onListClosed = { [weak self] in self?.onFocusRestore() }
+    }
+
+    isolated deinit {
+        foldObserver.map(NotificationCenter.default.removeObserver)
     }
 
     var view: SidebarView { column.rows }
@@ -417,40 +426,41 @@ final class SidebarController {
 
     func render(
         order: WorkspaceOrder, workspaces: [WorkspaceController], active: WorkspaceController?,
-        activeHost: SSHHostID?
+        activeHost: SSHHostID?, machines: [TerminalKit.Machine] = [], newerLayout: Set<String> = []
     ) {
+        activeHostName = activeHost.map(GeneralConfig.current.displayName(of:))
+        heads = Self.heads(of: order, machines: machines, newerLayout: newerLayout)
         let byID = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
-        let numbers = Dictionary(uniqueKeysWithValues: order.navigable.enumerated().map { ($1, $0 + 1) })
-        let nextHosts = order.hosts.map {
-            SidebarHostItem(
-                id: $0.id, name: GeneralConfig.current.displayName(of: $0.id), status: $0.status,
-                number: numbers[.host($0.id)], isActive: $0.id == activeHost)
-        }
-        let next = order.entries.compactMap { entry -> SidebarEntry? in
-            switch entry {
-            case .workspace(let id), .worktree(let id):
-                guard let workspace = byID[id] else { return nil }
-                let kind = workspace.origin.map(SidebarEntry.Kind.worktree) ?? .workspace
-                return SidebarEntry(
-                    row: .workspace(id), kind: kind, name: workspace.name, pinnedName: workspace.pinnedName,
-                    folder: workspace.folder,
-                    number: numbers[.workspace(id)], isActive: workspace === active,
-                    isConfigured: workspace.isConfigured, isWorktreeRemoved: workspace.isWorktreeRemoved)
-            case .ghost(let parent):
-                return SidebarEntry(
-                    row: .ghost(parent.path.standardizedFileURL.path), kind: .ghost, name: parent.title,
-                    pinnedName: nil, folder: nil, number: nil, isActive: false, isConfigured: true,
-                    isWorktreeRemoved: false)
-            }
+        let numbers = Dictionary(uniqueKeysWithValues: order.navigableWorkspaces.enumerated().map { ($1, $0 + 1) })
+        let next = order.sections.flatMap { section in
+            section.entries.compactMap { entry in self.entry(entry, on: section.machine, byID, numbers, active) }
         }
         let foldersChanged = next.compactMap(\.folder) != entries.compactMap(\.folder)
         entries = next
-        if nextHosts != hosts {
-            hosts = nextHosts
-            view.renderHosts(hosts)
-        }
         renderRows()
         if foldersChanged { refreshBranches() }
+    }
+
+    private func entry(
+        _ entry: WorkspaceOrder.Entry, on machine: String?, _ byID: [WorkspaceID: WorkspaceController],
+        _ numbers: [WorkspaceID: Int], _ active: WorkspaceController?
+    ) -> SidebarEntry? {
+        switch entry {
+        case .workspace(let id), .worktree(let id):
+            guard let workspace = byID[id] else { return nil }
+            let kind = workspace.origin.map(SidebarEntry.Kind.worktree) ?? .workspace
+            return SidebarEntry(
+                row: .workspace(id), kind: kind, name: workspace.name, pinnedName: workspace.pinnedName,
+                folder: workspace.folder,
+                number: numbers[id], isActive: workspace === active,
+                isConfigured: workspace.isConfigured, isWorktreeRemoved: workspace.isWorktreeRemoved,
+                machine: machine)
+        case .ghost(let parent):
+            return SidebarEntry(
+                row: .ghost(parent.path.standardizedFileURL.path, machine: machine), kind: .ghost,
+                name: parent.title, pinnedName: nil, folder: nil, number: nil, isActive: false, isConfigured: true,
+                isWorktreeRemoved: false, machine: machine)
+        }
     }
 
     var hasFocus: Bool { view.hasFocus }
@@ -468,7 +478,20 @@ final class SidebarController {
     func focusStop(_ stop: SidebarFocusStop) -> Bool { isShown && view.focusStop(stop) }
 
     enum NewWorktreeRefusal: CaseIterable {
-        case worktree, unconfigured, notARepo, agent, host
+        case worktree, unconfigured, notARepo, anotherMachine, agent
+
+        init?(_ entry: SidebarEntry) {
+            guard !entry.rowItem().makesWorktrees else { return nil }
+            guard entry.machine == nil else {
+                self = .anotherMachine
+                return
+            }
+            switch entry.kind {
+            case .worktree: self = .worktree
+            case .workspace where !entry.isConfigured: self = .unconfigured
+            case .workspace, .ghost: self = .notARepo
+            }
+        }
 
         var message: String {
             let chord = CommandCatalog.spec(for: .createWorktree).shortcut
@@ -477,8 +500,9 @@ final class SidebarController {
             case .worktree: return "A worktree starts from its workspace.\nPress \(chord) on the workspace above it."
             case .unconfigured: return "This workspace isn't configured.\nSet one up with Add Workspace… in \(picker)."
             case .notARepo: return "This workspace isn't a git repository.\nWorktrees need a git repository."
+            case .anotherMachine:
+                return "This workspace is on another machine.\nWorktrees start from workspaces on this Mac."
             case .agent: return "Agents don't start worktrees.\nPress \(chord) on a workspace row."
-            case .host: return "Remote hosts don't start worktrees.\nPress \(chord) on a workspace row."
             }
         }
     }
@@ -492,30 +516,19 @@ final class SidebarController {
 
     var focusedWorktreeRefusal: NewWorktreeRefusal? {
         if view.agentsSectionHasFocus { return .agent }
-        if view.hostsSectionHasFocus { return .host }
-        guard let row = view.focusedRow, let entry = entries.first(where: { $0.row == row }),
-            !entry.rowItem().makesWorktrees
-        else { return nil }
-        switch entry.kind {
-        case .worktree: return .worktree
-        case .workspace where !entry.isConfigured: return .unconfigured
-        case .workspace, .ghost: return .notARepo
-        }
+        guard let row = view.focusedRow, let entry = entries.first(where: { $0.row == row }) else { return nil }
+        return NewWorktreeRefusal(entry)
     }
 
-    var hostIDs: [SSHHostID] { hosts.map(\.id) }
-
     func focusActiveRow() {
-        if let host = hosts.first(where: \.isActive) {
-            view.focusStop(.host(host.id.alias))
-            return
-        }
-        guard let row = (entries.first(where: \.isActive) ?? entries.first)?.row else { return }
+        let visible = entries.filter { view.isUnfolded($0.row) }
+        guard let row = (visible.first(where: \.isActive) ?? visible.first)?.row else { return }
         view.focusRow(row)
     }
 
     func refreshBranches() {
-        let folders = Set(entries.compactMap(\.folder?.standardizedFileURL)).subtracting(branchProbesInFlight)
+        let folders = Set(entries.filter { $0.machine == nil }.compactMap(\.folder?.standardizedFileURL))
+            .subtracting(branchProbesInFlight)
         branchProbesInFlight.formUnion(folders)
         for folder in folders {
             GitRepoStatus.refresh([folder], on: .thisMac) { [weak self] in self?.landBranchProbe(folder) }
@@ -529,16 +542,41 @@ final class SidebarController {
         if rows != renderedRows { renderRows() }
     }
 
+    // Sections show once a second machine exists. With one, the sidebar is the Workspaces section alone.
+    private static func heads(
+        of order: WorkspaceOrder, machines: [TerminalKit.Machine], newerLayout: Set<String>
+    ) -> [SidebarSectionItem] {
+        guard order.sections.count > 1 else { return [.thisMacAlone(rows: [])] }
+        let ids = Dictionary(machines.map { ($0.name, $0.id) }) { first, _ in first }
+        return order.sections.map { section in
+            let foldKey = section.machine.map { ids[$0] } ?? SidebarFolds.thisMac
+            return SidebarSectionItem(
+                machine: section.machine, title: section.machine ?? SidebarSectionItem.thisMacName, foldKey: foldKey,
+                isFolded: false, addsWorkspace: section.machine == nil,
+                notice: section.machine.flatMap {
+                    newerLayout.contains($0) ? SidebarSectionItem.newerLayoutNotice($0) : nil
+                }, rows: [])
+        }
+    }
+
     private func renderRows() {
         renderedRows = entries.map { $0.rowItem() }
-        view.render(renderedRows)
-        lead.setItems(rows: renderedRows, hosts: hosts)
+        let rowsByMachine = Dictionary(grouping: zip(entries, renderedRows)) { $0.0.machine }
+        view.render(
+            heads.map { head in
+                SidebarSectionItem(
+                    machine: head.machine, title: head.title, foldKey: head.foldKey,
+                    isFolded: head.foldKey.map(SidebarFolds.shared.isFolded) ?? false,
+                    addsWorkspace: head.addsWorkspace, notice: head.notice,
+                    rows: rowsByMachine[head.machine]?.map(\.1) ?? [])
+            })
+        lead.setItems(renderedRows.filter { !$0.isLabel })
         renderLead()
     }
 
     private func renderLead() {
-        if let host = hosts.first(where: \.isActive) {
-            lead.setWorkspaceName(host.name)
+        if let activeHostName {
+            lead.setWorkspaceName(activeHostName)
             return applyLeadWidth()
         }
         guard let active = entries.first(where: \.isActive) else { return }

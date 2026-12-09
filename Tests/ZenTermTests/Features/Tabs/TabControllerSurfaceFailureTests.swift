@@ -1,22 +1,20 @@
 import AppKit
 import TerminalKit
-import XCTest
+import Testing
 import ZenTermTestSupport
 
 @testable import ZenTerm
 
-final class TabControllerSurfaceFailureTests: WindowTestCase {
-    private var window: NSWindow?
+@Suite(.leakChecked)
+@MainActor
+final class TabControllerSurfaceFailureTests {
     private var controller: TabController?
 
-    override func tearDown() {
+    isolated deinit {
         controller?.shutdown()
-        controller = nil
-        window = nil
-        super.tearDown()
     }
 
-    func test_commandCompletionRelaysFromDrawerToWindowOwner() throws {
+    @Test func commandCompletionRelaysFromDrawerToWindowOwner() throws {
         var spawned: [RecordingSurface] = []
         let controller = TabController(
             initialCWD: nil,
@@ -28,17 +26,17 @@ final class TabControllerSurfaceFailureTests: WindowTestCase {
         self.controller = controller
         controller.start()
         controller.toggleBottomDrawer()
-        let drawer = try XCTUnwrap(spawned.last)
+        let drawer = try #require(spawned.last)
         var received: TerminalCommandResult?
         controller.onCommandFinished = { received = $1 }
         let result = TerminalCommandResult(exitCode: 2, duration: 18)
 
         drawer.delegate?.surface(drawer, commandDidFinish: result)
 
-        XCTAssertEqual(received, result)
+        #expect(received == result)
     }
 
-    func test_bottomDrawerSurfaceFailsToStart_warnsAndTearsDown() {
+    @Test func bottomDrawerSurfaceFailsToStart_warnsAndTearsDown() async throws {
         var armFailure = false
         var armedDrawer: RecordingSurface?
         let controller = TabController(
@@ -52,30 +50,20 @@ final class TabControllerSurfaceFailureTests: WindowTestCase {
                 return surface
             })
         self.controller = controller
-
         var toasts: [ToastContent] = []
         controller.onRequestToast = { toasts.append($0) }
-
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
-            styleMask: [.borderless], backing: .buffered, defer: false)
         controller.view.frame = NSRect(x: 0, y: 0, width: 900, height: 600)
-        window.contentView?.addSubview(controller.view)
         controller.view.layoutSubtreeIfNeeded()
-        self.window = window
 
         armFailure = true
         controller.toggleBottomDrawer()
         armFailure = false
-        guard let drawer = armedDrawer else {
-            return XCTFail("opening the drawer must spawn its surface")
-        }
+        let drawer = try #require(armedDrawer, "opening the drawer must spawn its surface")
 
-        drainMainQueue()
+        await waitUntil("the dead drawer is torn down") { drawer.terminated }
 
-        XCTAssertTrue(
+        #expect(
             toasts.contains { $0.variant == .warning },
             "a dead drawer surfaces a warning toast (identity dispatch matched)")
-        XCTAssertTrue(drawer.terminated, "the dead drawer is torn down, not left mounted")
     }
 }

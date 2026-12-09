@@ -222,7 +222,7 @@ The live path closes things through the same code a local close uses, so the vie
 ### The sidebar
 
 - **Group by machine.** This Mac's workspaces come first, then each other machine in the order it was added. The group's order is its document's order, so it matches on every Mac. A folder and its worktrees stay together inside the group, as `WorkspaceOrder` groups them today.
-- **One Workspaces section per machine, once a second machine exists.** Each is today's Workspaces section: its caption names the machine, with the + that makes a workspace there and a fold chevron, the one new part. Its state shows when not connected. Folding is per Mac and remembered per machine. With one machine the sidebar is today's.
+- **One Workspaces section per machine, once a second machine exists.** Each is today's Workspaces section: its caption names the machine, with the + that makes a workspace there and a fold chevron, the one new part. Its state shows when not connected. Folding is per Mac and remembered per machine id. With one machine the sidebar is today's. This Mac's caption is its host name up to the first dot, the name its server gives its core. Only this Mac's section has the + until ticket 10 gives another machine's + somewhere to go. A folded section's rows leave the arrow walk and keep their numbers.
 - **The Agents section stays as it is.** The canvas's options for agents by machine are not in this stage.
 - **Numbering runs across groups,** in sidebar order, as it does today.
 - The Remote Hosts section and `WorkspaceOrder.hosts` go with the sidebar grouping, before the SSH host removal.
@@ -274,7 +274,7 @@ The live path closes things through the same code a local close uses, so the vie
    - Applying a change never writes it back. A test counts the writes.
 8. **Group the sidebar by machine.** zen-term, M. Depends on 6. Lands with or after the SSH host removal.
    - `WorkspaceOrder` groups by machine, this Mac first, and keeps worktrees under their folder inside a group.
-   - A header per machine shows its state, a + and a fold chevron once a second machine exists. A window test drives the + once.
+   - A header per machine shows a fold chevron once a second machine exists, and this Mac's shows the +. A window test drives the chevron once. The header's state comes with ticket 9, and its Log In and Update actions with the Machines section below.
 9. **Show an offline machine in place, and bring it back live.** zen-term, M. Depends on 1, 2, 6 and 8.
    - Rows dim and the header says Not Connected. Each pane's header shows the unreachable link state and drops typing.
    - At launch, another machine's workspaces restored from this Mac's copy show Connecting until the machine connects. Ticket 6 restores them unmarked.
