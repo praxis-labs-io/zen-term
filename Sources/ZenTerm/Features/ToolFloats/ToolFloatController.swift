@@ -15,8 +15,9 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     private let makeSurface: () -> TerminalSurface
     private let startShell: ToolFloatStart
     /// Its completion must arrive on the main thread: the continuation mutates state and presents the overlay.
-    var probeRepo: (URL?, ShellMachine, @escaping (GitRepo.Probe) -> Void) -> Void
+    var probeRepo: (URL?, ShellMachine, @escaping (GitRepo.Probe) -> Void) -> GitRepoStatus.RefreshToken
     private var toggleGeneration = 0
+    private var pendingProbe: GitRepoStatus.RefreshToken? { didSet { oldValue?.cancel() } }
 
     private var pendingOpen: ToolFloat?
 
@@ -77,7 +78,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         currentTabID: @escaping () -> TabID? = { nil },
         makeSurface: @escaping () -> TerminalSurface = TerminalSurfaceFactory.make,
         startShell: @escaping ToolFloatStart = { startSurfaceNow($1, $2, $3, [:]) },
-        probeRepo: @escaping (URL?, ShellMachine, @escaping (GitRepo.Probe) -> Void) -> Void = {
+        probeRepo: @escaping (URL?, ShellMachine, @escaping (GitRepo.Probe) -> Void) -> GitRepoStatus.RefreshToken = {
             GitRepoStatus.probe($0, on: $1.name.map(Machine.remote) ?? .thisMac, completion: $2)
         }
     ) {
@@ -250,10 +251,11 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             ToolFloatLaunch.isInstalled(spec.command, in: cwd, on: machine) { settle(repo, $0) }
         }
         guard resolves else { return preflight(.notARepo) }
-        probeRepo(cwd, machine, preflight)
+        pendingProbe = probeRepo(cwd, machine, preflight)
     }
 
     func cancelPendingOpen() {
+        pendingProbe = nil
         guard pendingOpen != nil else { return }
         pendingOpen = nil
         toggleGeneration += 1
@@ -318,7 +320,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         onStateChanged?()
     }
 
-    // Scratch reads as a pane; a configured tool is named by its float, its chip the program in front, else its own icon.
+    // Scratch reads as a pane; a configured tool reads as its float.
     private func headerContent(_ spec: ToolFloat?, _ surface: TerminalSurface, pane: SurfaceID?) -> PaneHeader.Content {
         let place = surface.currentDirectory
         let running =
@@ -328,11 +330,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             return pane.flatMap { paneHeaderContent?($0, surface) }
                 ?? PaneIdentity.header(named: nil, running: running, directory: place)
         }
-        let tool = PaneIdentity.Running(
-            process: [running.process, spec.launchingProgram(surface)].first { $0 != .shell }
-                ?? ProcessIcon.toolFloat(spec) ?? .tool,
-            name: spec.title)
-        return PaneIdentity.header(named: nil, running: tool, directory: spec.command.isEmpty ? place : nil)
+        return spec.header(running: running, on: surface)
     }
 
     func refreshHeader() {

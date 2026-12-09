@@ -308,21 +308,34 @@ enum GitRepoStatus {
         }
     }
 
+    // Unbounded, as the global queue it replaced: a card waits on each read, so none queues behind another's mount.
+    private static let folderReadQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
+
     static func createOptions(
         in dir: URL, on machine: Machine, completion: @escaping (WorktreeStore.CreateOptions) -> Void
-    ) {
-        DispatchQueue.global(qos: .userInitiated).async {
-            let options = WorktreeStore.createOptions(in: dir, on: machine)
-            DispatchQueue.main.async { completion(options) }
-        }
+    ) -> RefreshToken {
+        read({ WorktreeStore.createOptions(in: dir, on: machine, gate: $0) }, then: completion)
     }
 
-    nonisolated static func probe(_ cwd: URL?, on machine: Machine, completion: @escaping (GitRepo.Probe) -> Void) {
-        guard let cwd else { return DispatchQueue.main.async { completion(.notARepo) } }
-        DispatchQueue.global(qos: .userInitiated).async {
-            let probe = GitRepo.probe(at: cwd, on: machine)
-            DispatchQueue.main.async { completion(probe) }
+    static func probe(_ cwd: URL?, on machine: Machine, completion: @escaping (GitRepo.Probe) -> Void) -> RefreshToken {
+        read({ gate in cwd.map { GitRepo.probe(at: $0, on: machine, gate: gate) } ?? .notARepo }, then: completion)
+    }
+
+    private static func read<Answer>(
+        _ work: @escaping (Subprocess.LaunchGate) -> Answer, then completion: @escaping (Answer) -> Void
+    ) -> RefreshToken {
+        let token = RefreshToken()
+        let read = BlockOperation {
+            let answer = work(token.gate)
+            DispatchQueue.main.async { if !token.isCancelled { completion(answer) } }
         }
+        token.operations.add(read)
+        folderReadQueue.addOperation(read)
+        return token
     }
 
     #if DEBUG

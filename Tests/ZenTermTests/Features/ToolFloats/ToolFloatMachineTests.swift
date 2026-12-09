@@ -51,7 +51,10 @@ final class ToolFloatMachineTests {
                 return surface
             },
             startShell: { [weak self] tool, _, _, config in self?.started.append((tool, config)) },
-            probeRepo: { $2(.notARepo) })
+            probeRepo: {
+                $2(.notARepo)
+                return .init()
+            })
         floats.onToolMissing = { [weak self] in self?.missing.append($0) }
     }
 

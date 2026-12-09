@@ -1,0 +1,78 @@
+import AppKit
+import Testing
+import ZenTermTestSupport
+
+@testable import ZenTerm
+
+@Suite(.leakChecked, .serialized)
+@MainActor
+final class SettingsWorkspacesProbeTests {
+    private final class HideCountingSection: SettingsSection {
+        let navTitle = "Counting"
+        var onExitToNav: (() -> Void)?
+        private(set) var hides = 0
+
+        func makeDetailView() -> NSView { NSView() }
+        func detailStops() -> [NSView] { [] }
+        func sectionWillHide() { hides += 1 }
+    }
+
+    private static let availabilityArgv = ["xcode-select", "-p"]
+
+    private let runner = FakeRunner.install()
+    private let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("zenterm-workspaces-probe-\(UUID().uuidString)", isDirectory: true)
+
+    init() throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        ConfigLoader.defaultRootOverrideForTesting = root
+        GitRepoStatus.resetForTesting()
+        GitCommand.forgetAvailabilityForTesting()
+    }
+
+    isolated deinit {
+        ConfigLoader.defaultRootOverrideForTesting = nil
+        MachineCommand.runOverrideForTesting = nil
+        GitCommand.forgetAvailabilityForTesting()
+        GitRepoStatus.resetForTesting()
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    @Test func hidingTheSection_stopsItsBranchProbe_fromStartingGit() async throws {
+        try "[Alpha]\npath = \(root.appendingPathComponent("alpha").path)\n"
+            .write(to: root.appendingPathComponent("workspaces"), atomically: true, encoding: .utf8)
+        let availability = runner.hold(Self.availabilityArgv)
+        defer { availability.release() }
+        let section = SettingsWorkspacesSection()
+        _ = section.makeDetailView()
+        await waitUntil("the probe to wait on the git availability check") { availability.isWaiting }
+        let refresh = try #require(section.gitRefreshForTesting)
+
+        section.sectionWillHide()
+        availability.release()
+        await waitUntil("the cancelled probe to finish") { refresh.isSettledForTesting }
+
+        let gitRuns = runner.ran.filter { $0.argv != Self.availabilityArgv }
+        #expect(gitRuns.isEmpty, "a probe of a hidden section ran \(gitRuns.map(\.argv))")
+    }
+
+    @Test func dismissingSettings_hidesItsSection() {
+        let section = HideCountingSection()
+        let overlay = SettingsOverlay(sections: [section], capturer: nil, onClose: {})
+        let shown = section.hides
+
+        overlay.animateOut {}
+
+        #expect(section.hides == shown + 1)
+    }
+
+    @Test func closingTheWindowUnderSettings_hidesItsSection() {
+        let section = HideCountingSection()
+        let overlay = SettingsOverlay(sections: [section], capturer: nil, onClose: {})
+        let shown = section.hides
+
+        overlay.hostWindowWillClose()
+
+        #expect(section.hides == shown + 1)
+    }
+}

@@ -11,6 +11,7 @@ final class SettingsWorkspacesSection: SettingsSection {
     private weak var reorderHint: NSTextField?
     private var rowsStack: NSStackView?
     private var fillSlide: RowFillSlide?
+    private var gitRefresh: GitRepoStatus.RefreshToken? { didSet { oldValue?.cancel() } }
 
     static var emptyHint: String {
         let chord = CommandCatalog.spec(for: .toggleRepoPicker).shortcut
@@ -41,6 +42,14 @@ final class SettingsWorkspacesSection: SettingsSection {
     }
 
     func detailStops() -> [NSView] { rows + [addButton].compactMap { $0 } }
+
+    func sectionWillHide() { gitRefresh = nil }
+
+    isolated deinit { gitRefresh?.cancel() }
+
+    #if DEBUG
+        var gitRefreshForTesting: GitRepoStatus.RefreshToken? { gitRefresh }
+    #endif
 
     func reapplyTheme() {
         reorderHint?.textColor = Theme.current.chrome.ink(.faint)
@@ -92,7 +101,7 @@ final class SettingsWorkspacesSection: SettingsSection {
                 row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
                 fillSlide?.adopt(row)
             }
-            GitRepoStatus.refresh(workspaces.map(\.path), on: .thisMac) { [weak self] in
+            gitRefresh = GitRepoStatus.refresh(workspaces.map(\.path), on: .thisMac) { [weak self] in
                 for row in self?.rows ?? [] { row.applyGitStatus() }
             }
         }

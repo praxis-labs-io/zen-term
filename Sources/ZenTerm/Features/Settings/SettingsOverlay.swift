@@ -44,7 +44,14 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     override func animateOut(completion: @escaping () -> Void) {
         guard !isDismissing else { return }
         capturer?.endCapture()
+        hideSelectedSection()
         super.animateOut(completion: completion)
+    }
+
+    override func hostWindowWillClose() { hideSelectedSection() }
+
+    private func hideSelectedSection() {
+        if sections.indices.contains(selectedIndex) { sections[selectedIndex].sectionWillHide() }
     }
 
     // In place, not via `selectSection`, which would cancel another window's armed keybind capture.
@@ -192,7 +199,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
 
     private func selectSection(_ index: Int) {
         guard sections.indices.contains(index) else { return }
-        if sections.indices.contains(selectedIndex) { sections[selectedIndex].sectionWillHide() }
+        hideSelectedSection()
         selectedIndex = index
         for (rowIndex, row) in navRows.enumerated() { row.isCurrent = rowIndex == index }
         for subview in detailContainer.subviews { subview.removeFromSuperview() }

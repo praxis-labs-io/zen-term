@@ -1677,7 +1677,9 @@ terminals, never the protocol.
   (`git --no-optional-locks status --porcelain=v2 --branch`, repo-wide) on `churnQueue`
   (width four) with per-caller cancel tokens. A cancelled token's `Subprocess.LaunchGate` refuses
   git on this Mac, and a spawn the cancel overtakes stops its child on the probe's thread, so cancel never waits
-  on a spawn. The sidebar cancels its branch probes in `shutdown()`. No probe fetches. It also remembers each
+  on a spawn. Every view that starts git status work keeps its token and cancels it when it goes: the sidebar in
+  `shutdown()`, the picker and Settings on dismiss or window close, a float's repo probe in `cancelPendingOpen()`,
+  and the worktree card's options read when its load ends (`PendingModal`). No probe fetches. It also remembers each
   workspace's last worktree listing, read once at launch and again on every picker open, so
   the workspace picker opens with its worktrees and re-lays-out only when a listing changed.
 - **A float open is cancellable during its repo-root probe** (`cancelPendingOpen()`).
