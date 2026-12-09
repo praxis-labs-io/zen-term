@@ -103,6 +103,17 @@ final class ToastPresenterTests {
         await waitUntil("exactly one removal, no crash on the second dismiss") { self.arrangedToasts().isEmpty }
     }
 
+    @Test func aDismissibleToast_offersDismiss_whichTakesItDown() async throws {
+        let presenter = ToastPresenter(host: host, topInset: 12, trailingInset: 12)
+        let toast = presenter.showDismissible(ToastContent(variant: .warning, title: "Missing", message: "Why."))
+        let dismiss = try #require(
+            descendants(of: toast).compactMap { $0 as? AppButton }.first { $0.title == "Dismiss" })
+
+        dismiss.performClick(nil)
+
+        await waitUntil("the toast to come down") { self.arrangedToasts().isEmpty }
+    }
+
     @Test func aToastWithActions_outlivesTheCountdown() async {
         let presenter = ToastPresenter(host: host, topInset: 12, trailingInset: 12, dismissAfter: 5, clock: clock)
         presenter.show(ToastContent(variant: .info, title: "Plain", message: nil))

@@ -46,7 +46,7 @@ final class SteppedFontSizeTests {
     @Test func aFloatOpenedAfterAStep_opensAtTheSteppedSize() throws {
         let floats = ToolFloatController(
             presentOverlay: { _ in }, sessionCWD: { nil }, yieldFocus: {}, restoreFocus: {},
-            makeSurface: makeSurface, resolveRepoRoot: { $1(nil) })
+            makeSurface: makeSurface, resolveRepoRoot: { $2(nil) })
         defer { floats.shutdown() }
         let btop = ToolFloat(
             id: "btop", order: 0, title: "btop", icon: ToolFloatParser.defaultIcon, command: "btop", dir: nil,

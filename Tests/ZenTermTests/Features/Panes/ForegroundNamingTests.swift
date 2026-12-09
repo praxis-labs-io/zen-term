@@ -47,8 +47,8 @@ struct ForegroundNamingTests {
             toggle: Chord(command: true, control: true, key: "p"))
         let launching = surface(.job("zsh", "-l", "-i", "-c", "lazygit --path ."))
 
-        #expect(ToolFloatController.launchingProgram(float, launching).name == "Git")
-        #expect(ToolFloatController.launchingProgram(float, surface(.job("zsh"))) == .shell)
+        #expect(float.launchingProgram(launching).name == "Git")
+        #expect(float.launchingProgram(surface(.job("zsh"))) == .shell)
     }
 
     @Test func aJobGivingTheForegroundBackToTheShell_answersExited_withoutShellIntegration() throws {

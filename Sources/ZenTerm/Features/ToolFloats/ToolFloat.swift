@@ -1,4 +1,5 @@
 import AppKit
+import TerminalKit
 
 struct ToolFloat: Equatable {
     /// Derived from the title, not the order: titles change only by rename, order changes routinely.
@@ -69,9 +70,10 @@ enum ToolFloatCatalog {
 }
 
 extension ToolFloat {
-    var gitGuardToast: ToastContent {
+    // Another machine's workspace ignores the pin, so only a float run on this Mac names it.
+    func gitGuardToast(pinned: Bool) -> ToastContent {
         let message: String
-        if let dir {
+        if pinned, let dir {
             message =
                 "This tool float is pinned to \(PathDisplay.abbreviatingHome(dir.path)), "
                 + "which isn't a Git repository."
@@ -79,5 +81,22 @@ extension ToolFloat {
             message = "This needs a Git repository. Run `git init` here, or open a folder that has one."
         }
         return ToastContent(variant: .info, title: title, message: message)
+    }
+}
+
+extension ToolFloat {
+    static let paneHeaderControls: [PaneHeader.Control] = [.minimize, .end]
+
+    // Scratch hides with its toolbar toggle's glyph, as a drawer does.
+    var headerControls: [PaneHeader.Control] {
+        if persist == .ephemeral { return [.end] }
+        return id == Self.scratch.id ? [.hideScratch, .end] : Self.paneHeaderControls
+    }
+
+    // The launch shell is in front until it starts the command; a prompt in front means the command is done.
+    func launchingProgram(_ surface: TerminalSurface) -> ProcessIcon {
+        let front = surface.foreground.flatMap { $0.argv.isEmpty ? nil : $0.argv }
+        guard front.map(ProcessArguments.isInteractiveShell) != true else { return .shell }
+        return ProcessIcon.forProgram(AgentRoster.program(of: command))
     }
 }
