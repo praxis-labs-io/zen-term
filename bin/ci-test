@@ -29,7 +29,7 @@ test_processes() {
 
 sample_while_running() {
   local start=$1 name=$2 pid=$3 file offset
-  file="$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '_').$pid.sample.txt"
+  file="$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '_').$start.$pid.sample.txt"
   offset=$(stat -f %z "$log")
   sample "$pid" 3 -file "$out/$file" >/dev/null 2>&1 || return
   if logged_result_between "$log" "$name" "$start" "$offset"; then

@@ -20,17 +20,23 @@ bash "$(dirname "$0")/Fake.xctest"
 SWIFT
 chmod +x "$fixture/fake/swift"
 
-# The held test runs until its sample lands, and its result line claims 12 seconds, so bin/check-test-times fails it without the run waiting that long.
+# Each held run lasts until its sample lands, and its result line claims 12 seconds, so bin/check-test-times fails it without the run waiting that long.
 cat >"$fixture/fake/Fake.xctest" <<'TESTS'
+hold_until_samples() {
+    for _ in {1..100}; do
+        (($(compgen -G "$CI_TEST_LOG_DIR/*.sample.txt" | wc -l) >= $1)) && return
+        sleep 0.2
+    done
+}
 echo "Test Case '-[FakeTests.Cases test_held]' started."
 echo "Test Case '-[FakeTests.Cases test_held]' passed (0.001 seconds)."
 echo "Test Case '-[FakeTests.Cases test_fast]' started."
 echo "Test Case '-[FakeTests.Cases test_fast]' passed (0.001 seconds)."
 echo "Test Case '-[FakeTests.Cases test_held]' started."
-for _ in {1..100}; do
-    compgen -G "$CI_TEST_LOG_DIR/*.sample.txt" >/dev/null && break
-    sleep 0.2
-done
+hold_until_samples 1
+echo "Test Case '-[FakeTests.Cases test_held]' passed (12.000 seconds)."
+echo "Test Case '-[FakeTests.Cases test_held]' started."
+hold_until_samples 2
 echo "Test Case '-[FakeTests.Cases test_held]' passed (12.000 seconds)."
 TESTS
 
@@ -46,13 +52,15 @@ cd "$fixture"
     bin/ci-test >output 2>&1 || fail "a test over the limit fails the run"
 
 samples=("$fixture"/log/*.sample.txt)
-[[ ${#samples[@]} == 1 && -f "${samples[0]}" ]] || fail "one sample, for the held test alone: found ${samples[*]}"
-sample=$(basename "${samples[0]}")
-[[ "$sample" == FakeTests.Cases_test_held.*.sample.txt ]] || fail "the sample is named for the held test: $sample"
-grep -q '^Analysis of sampling bash' "${samples[0]}" || fail "the sample is of the test process"
-grep -qF "::error::FakeTests.Cases test_held was sampled while running past the time limit. Its sample is $sample in the test-log artifact." output ||
-    fail "the failure message names the sample's file"
-echo "  ✓ a test held past the limit is sampled and its failure names the sample, a fast test is not sampled"
+[[ ${#samples[@]} == 2 && -f "${samples[0]}" ]] || fail "one sample per held run of the held test alone: found ${samples[*]}"
+for path in "${samples[@]}"; do
+    sample=$(basename "$path")
+    [[ "$sample" == FakeTests.Cases_test_held.*.sample.txt ]] || fail "the sample is named for the held test: $sample"
+    grep -q '^Analysis of sampling bash' "$path" || fail "the sample is of the test process"
+    grep -qF "::error::FakeTests.Cases test_held was sampled while running past the time limit. Its sample is $sample in the test-log artifact." output ||
+        fail "the failure message names the sample's file"
+done
+echo "  ✓ each held run of a test past the limit gets its own sample, named in its failure, and a fast test is not sampled"
 
 source "$ROOT/bin/lib/unfinished-cases.sh"
 results="$fixture/results.log"
