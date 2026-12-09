@@ -13,6 +13,64 @@ final class WorkspaceOrderTests: XCTestCase {
 
     private func id(_ raw: Int) -> WorkspaceID { WorkspaceID(raw: raw) }
 
+    private func repo(_ raw: Int, on machine: String?, at folder: String) -> WorkspaceController {
+        WorkspaceController(
+            id: WorkspaceID(raw: raw), isConfigured: true, name: "repo", folder: URL(fileURLWithPath: folder),
+            firstTab: TabID(raw), machine: machine)
+    }
+
+    private func worktree(_ raw: Int, on machine: String?, of folder: String) -> WorkspaceController {
+        let parent = Workspace(title: "repo", path: URL(fileURLWithPath: folder), tabs: [], env: [:])
+        let path = URL(fileURLWithPath: "\(folder)-wt\(raw)")
+        return WorkspaceController(
+            id: WorkspaceID(raw: raw), isConfigured: false, name: nil, folder: path, firstTab: TabID(raw),
+            origin: WorktreeOrigin(
+                parent: parent, worktree: Worktree(path: path, branch: "wt\(raw)", head: "", isLocked: false)),
+            machine: machine)
+    }
+
+    func test_sections_putThisMacFirst_thenEachMachineInTheOrderAdded() {
+        let order = WorkspaceOrder(
+            [
+                repo(1, on: "air", at: "/a"), repo(2, on: nil, at: "/b"), repo(3, on: "mini", at: "/c"),
+                repo(4, on: "air", at: "/d"),
+            ],
+            machines: ["mini", "air", "studio"])
+
+        XCTAssertEqual(order.sections.map(\.machine), [nil, "mini", "air", "studio"])
+        XCTAssertEqual(
+            order.sections.map(\.entries),
+            [[.workspace(id(2))], [.workspace(id(3))], [.workspace(id(1)), .workspace(id(4))], []],
+            "a listed machine with no workspace still gets its section")
+        XCTAssertEqual(order.navigableWorkspaces, [id(2), id(3), id(1), id(4)], "numbers run across sections")
+    }
+
+    func test_aMachineTheServerHasNotListed_comesAfterTheListedOnes() {
+        let order = WorkspaceOrder([repo(1, on: "air", at: "/a"), repo(2, on: "mini", at: "/b")], machines: ["mini"])
+
+        XCTAssertEqual(order.sections.map(\.machine), [nil, "mini", "air"])
+    }
+
+    func test_oneMachine_isOneSection() {
+        let order = WorkspaceOrder([repo(1, on: nil, at: "/a")])
+
+        XCTAssertEqual(order.sections, [WorkspaceOrder.Section(machine: nil, entries: [.workspace(id(1))])])
+    }
+
+    func test_aWorktree_staysUnderItsFolder_insideItsMachine() {
+        let order = WorkspaceOrder(
+            [
+                repo(1, on: nil, at: "/src/app"), worktree(2, on: "air", of: "/src/app"),
+                repo(3, on: "air", at: "/src/app"), worktree(4, on: nil, of: "/src/app"),
+            ],
+            machines: ["air"])
+
+        XCTAssertEqual(order.sections[0].entries, [.workspace(id(1)), .worktree(id(4))])
+        XCTAssertEqual(
+            order.sections[1].entries, [.workspace(id(3)), .worktree(id(2))],
+            "the same folder on another machine is another group")
+    }
+
     func test_aHostsWorkspace_isNoRowAndNoStop() {
         let order = WorkspaceOrder([workspace(1), workspace(2, host: SSHHostID(alias: "devbox")), workspace(3)])
 

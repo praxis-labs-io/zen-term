@@ -306,7 +306,10 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   per window and two windows can hold a workspace at one folder. That is a second pair of
   closures beside the folder-identity two above, not a replacement: folder identity
   deliberately ignores unconfigured workspaces and the enumeration does not.
-- **`WorkspaceOrder` is the sidebar's order, derived from open order at every read.** A
+- **`WorkspaceOrder` is the sidebar's order, derived from open order at every read.** It is one
+  section per machine: this Mac's first, then each machine the server lists in the order it was
+  added, then any machine only a restored workspace names. A listed machine with no workspace
+  still has its section. Inside a section, a
   worktree workspace keeps the `WorktreeOrigin` it opened from and nests under the open
   workspace at its parent's folder, or under a ghost row built from that origin when the
   parent is closed. A group's first member mints its `seat` and later members inherit it,

@@ -419,27 +419,35 @@ final class SidebarController {
         activeHostName = activeHost.map(GeneralConfig.current.displayName(of:))
         let byID = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
         let numbers = Dictionary(uniqueKeysWithValues: order.navigableWorkspaces.enumerated().map { ($1, $0 + 1) })
-        let next = order.entries.compactMap { entry -> SidebarEntry? in
-            switch entry {
-            case .workspace(let id), .worktree(let id):
-                guard let workspace = byID[id] else { return nil }
-                let kind = workspace.origin.map(SidebarEntry.Kind.worktree) ?? .workspace
-                return SidebarEntry(
-                    row: .workspace(id), kind: kind, name: workspace.name, pinnedName: workspace.pinnedName,
-                    folder: workspace.folder,
-                    number: numbers[id], isActive: workspace === active,
-                    isConfigured: workspace.isConfigured, isWorktreeRemoved: workspace.isWorktreeRemoved)
-            case .ghost(let parent):
-                return SidebarEntry(
-                    row: .ghost(parent.path.standardizedFileURL.path), kind: .ghost, name: parent.title,
-                    pinnedName: nil, folder: nil, number: nil, isActive: false, isConfigured: true,
-                    isWorktreeRemoved: false)
-            }
+        let next = order.sections.flatMap { section in
+            section.entries.compactMap { entry in self.entry(entry, on: section.machine, byID, numbers, active) }
         }
         let foldersChanged = next.compactMap(\.folder) != entries.compactMap(\.folder)
         entries = next
         renderRows()
         if foldersChanged { refreshBranches() }
+    }
+
+    private func entry(
+        _ entry: WorkspaceOrder.Entry, on machine: String?, _ byID: [WorkspaceID: WorkspaceController],
+        _ numbers: [WorkspaceID: Int], _ active: WorkspaceController?
+    ) -> SidebarEntry? {
+        switch entry {
+        case .workspace(let id), .worktree(let id):
+            guard let workspace = byID[id] else { return nil }
+            let kind = workspace.origin.map(SidebarEntry.Kind.worktree) ?? .workspace
+            return SidebarEntry(
+                row: .workspace(id), kind: kind, name: workspace.name, pinnedName: workspace.pinnedName,
+                folder: workspace.folder,
+                number: numbers[id], isActive: workspace === active,
+                isConfigured: workspace.isConfigured, isWorktreeRemoved: workspace.isWorktreeRemoved,
+                machine: machine)
+        case .ghost(let parent):
+            return SidebarEntry(
+                row: .ghost(parent.path.standardizedFileURL.path, machine: machine), kind: .ghost,
+                name: parent.title, pinnedName: nil, folder: nil, number: nil, isActive: false, isConfigured: true,
+                isWorktreeRemoved: false, machine: machine)
+        }
     }
 
     var hasFocus: Bool { view.hasFocus }
@@ -496,7 +504,8 @@ final class SidebarController {
     }
 
     func refreshBranches() {
-        let folders = Set(entries.compactMap(\.folder?.standardizedFileURL)).subtracting(branchProbesInFlight)
+        let folders = Set(entries.filter { $0.machine == nil }.compactMap(\.folder?.standardizedFileURL))
+            .subtracting(branchProbesInFlight)
         branchProbesInFlight.formUnion(folders)
         for folder in folders {
             GitRepoStatus.refresh([folder], on: .thisMac) { [weak self] in self?.landBranchProbe(folder) }

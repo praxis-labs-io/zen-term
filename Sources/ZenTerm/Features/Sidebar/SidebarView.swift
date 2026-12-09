@@ -2,7 +2,8 @@ import AppKit
 
 enum SidebarRowID: Hashable {
     case workspace(WorkspaceID)
-    case ghost(String)
+    // Another machine's folder can share a path with one here.
+    case ghost(String, machine: String? = nil)
 }
 
 enum SidebarFocusStop: Equatable {

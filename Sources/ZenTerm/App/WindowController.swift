@@ -1537,7 +1537,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 return
             }
             activate(id)
-        case .ghost(let path):
+        case .ghost(_, machine: _?): return
+        case .ghost(let path, machine: nil):
             guard let parent = ghostParent(at: path) else { return }
             ConfigLoader.loadWorkspaces { [weak self] entries in
                 self?.openWorkspace(entries.first { $0.path.standardizedFileURL.path == path } ?? parent)
@@ -1546,10 +1547,14 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func ghostParent(at path: String) -> Workspace? {
-        workspaces.lazy.compactMap(\.origin?.parent).first { $0.path.standardizedFileURL.path == path }
+        workspaces.lazy.filter(\.isOnThisMac).compactMap(\.origin?.parent).first {
+            $0.path.standardizedFileURL.path == path
+        }
     }
 
-    private var order: WorkspaceOrder { WorkspaceOrder(workspaces) }
+    private var order: WorkspaceOrder {
+        WorkspaceOrder(workspaces, machines: listMachines?().map(\.name) ?? [])
+    }
 
     private func cycleWorkspace(_ delta: Int) {
         guard let next = order.stop(after: activeWorkspace?.id, delta) else { return }
@@ -1968,7 +1973,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .workspace(let id):
             guard let workspace = workspaces.first(where: { $0.id == id }) else { return }
             presentNewWorktree(forEntryAt: workspace.folder, named: workspace.name)
-        case .ghost(let path):
+        case .ghost(_, machine: _?): return
+        case .ghost(let path, machine: nil):
             guard let parent = ghostParent(at: path) else { return }
             presentNewWorktree(forEntryAt: parent.path, named: parent.title)
         }
@@ -5302,6 +5308,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         if tones.contains(.done) { return .dot(.done) }
         return tones.contains(.working) ? .spinner : nil
     }
+
+    func machinesChanged() { renderTabBar() }
 
     private func renderTabBar() {
         switch selection {

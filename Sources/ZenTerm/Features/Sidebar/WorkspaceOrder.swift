@@ -1,6 +1,7 @@
 import Foundation
 
-// The sidebar's order: groups by seat, a workspace leading its worktrees, each group in open order.
+// The sidebar's order: this Mac's workspaces, then each other machine's in the order it was added. Inside a machine,
+// groups by seat, a workspace leading its worktrees, each group in open order.
 struct WorkspaceOrder {
     enum Entry: Equatable {
         case workspace(WorkspaceID)
@@ -13,32 +14,50 @@ struct WorkspaceOrder {
         case alone(WorkspaceID)
     }
 
-    let entries: [Entry]
+    struct Section: Equatable {
+        // Nil is this Mac.
+        let machine: String?
+        let entries: [Entry]
+    }
+
+    let sections: [Section]
+
+    var entries: [Entry] { sections.flatMap(\.entries) }
 
     static func groupFolder(of workspace: WorkspaceController) -> String? {
         if let origin = workspace.origin { return origin.parent.path.standardizedFileURL.path }
         return workspace.isConfigured ? workspace.folder.standardizedFileURL.path : nil
     }
 
-    init(_ workspaces: [WorkspaceController]) {
+    // Every listed machine gets a section, and a machine only a workspace names comes after them.
+    init(_ workspaces: [WorkspaceController], machines: [String] = []) {
+        var names: [String] = machines
+        for name in workspaces.compactMap(\.machine) where !names.contains(name) { names.append(name) }
+        let shown = workspaces.filter { $0.host == nil }
+        sections =
+            [Section(machine: nil, entries: Self.grouped(shown.filter { $0.machine == nil }))]
+            + names.map { name in Section(machine: name, entries: Self.grouped(shown.filter { $0.machine == name })) }
+    }
+
+    private static func grouped(_ workspaces: [WorkspaceController]) -> [Entry] {
         var seats: [(key: GroupKey, seat: Int)] = []
         var leads: [GroupKey: WorkspaceID] = [:]
         var ghosts: [GroupKey: Workspace] = [:]
         var worktrees: [GroupKey: [WorkspaceID]] = [:]
-        for workspace in workspaces where workspace.host == nil {
+        for workspace in workspaces {
             let key: GroupKey
             if let origin = workspace.origin {
                 key = .folder(origin.parent.path.standardizedFileURL.path)
                 worktrees[key, default: []].append(workspace.id)
                 if ghosts[key] == nil { ghosts[key] = origin.parent }
             } else {
-                let folder = Self.groupFolder(of: workspace).map(GroupKey.folder)
+                let folder = groupFolder(of: workspace).map(GroupKey.folder)
                 key = folder.flatMap { leads[$0] == nil ? $0 : nil } ?? .alone(workspace.id)
                 leads[key] = workspace.id
             }
             if !seats.contains(where: { $0.key == key }) { seats.append((key, workspace.seat)) }
         }
-        entries = seats.sorted { $0.seat < $1.seat }.flatMap { key, _ -> [Entry] in
+        return seats.sorted { $0.seat < $1.seat }.flatMap { key, _ -> [Entry] in
             let lead = leads[key].map(Entry.workspace) ?? ghosts[key].map(Entry.ghost)
             return (lead.map { [$0] } ?? []) + (worktrees[key] ?? []).map(Entry.worktree)
         }
