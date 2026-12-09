@@ -1475,8 +1475,8 @@ terminals, never the protocol.
   banner when the agent stops waiting. A wait that began with a window open had that window's
   banner, so closing the window posts nothing. A click reopens the last layout and focuses the
   pane whose surface the server binds to that address, once the reattach lands.
-- **The layout lives in the server's `zenterm` document.** `LayoutDocument` holds every
-  window's workspaces in order, each with its tabs by key, pane tree, drawers and pane floats,
+- **Each machine's layout lives in its server's `zenterm` document.** `LayoutDocument` holds
+  that machine's workspaces in order, each with its tabs by key, pane tree, drawers and pane floats,
   and each pane's folder, terminal address, and the name, parent and outlive-parent
   flag `zen` gave it. A pane's token is never stored: its terminal's `zen.pane` label holds it.
   It holds no SSH host workspace, and no view state: which window shows what,
@@ -1495,10 +1495,23 @@ terminals, never the protocol.
   schema 1 document migrates on read: its SSH host workspaces drop and a tab with no key gets
   one. A document of a newer schema is never written, so the recorder skips every write that
   launch. An older or missing schema, or a damaged document, reads as unreadable and logs why.
+- **This Mac reads and writes every added machine's document.** The local server relays it with
+  `on: <machine>`. Its addresses are stored as that machine's server names them, `t7`, and the
+  app qualifies them as `air/t7` on read and strips them on write. A pane this Mac runs in the
+  Air's workspace is written with no address. `WorkspaceController.machine` names the machine
+  whose document holds a workspace. `LayoutSync` keeps one `LayoutSyncSlot` and `LayoutRecorder`
+  per machine, each capturing only that machine's workspaces, so an edit writes only its
+  machine's document. A `doc` event above a slot's version, a `missed` and a machine turning
+  connected reread that slot. An event at the slot's version is the echo of its own write. Each
+  read or write of another machine's document replaces its entry in `LayoutCopies`, this Mac's
+  copy in defaults, keyed by machine id.
 - **Launch restores the layout before it records one.** A second instance of the flavor, which holds no flavor socket path, opens one fresh window
   and never reads or writes the document. Otherwise `AppDelegate` opens no window until `TerminalServer.loadDocument` answers, and makes the
-  `LayoutRecorder` only after the restore, so its first write never replaces a layout it has
-  not read. A load slower than `layoutLoadSeconds` opens a fresh window. The late layout closes
+  `LayoutSync` only after the restore, so its first write never replaces a layout it has
+  not read. Each slot starts from the document and version the restore read, so a write another
+  Mac made since then merges. Another machine's workspaces restore from `LayoutCopies` with this
+  Mac's, with no wait on that machine. A machine this Mac showed nothing of starts from an empty
+  base, so its first write here never removes its workspaces. A load slower than `layoutLoadSeconds` opens a fresh window. The late layout closes
   that window when `WindowController.isUntouched` holds and its frame is the one it opened at,
   and opens beside it otherwise. A pane counts as touched once `TerminalSurface.hasTakenInput`
   reads true: a served surface learns it from its write callback, and one with its own pty from

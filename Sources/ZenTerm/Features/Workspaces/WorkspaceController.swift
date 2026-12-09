@@ -27,6 +27,9 @@ final class WorkspaceController {
     let origin: WorktreeOrigin?
     let connection: SSHConnection?
     var host: SSHHostID? { connection?.host }
+    // The machine whose document holds this workspace, nil for this Mac.
+    let machine: String?
+    var isOnThisMac: Bool { host == nil && machine == nil }
     var isWorktreeRemoved = false
 
     var removedWorktree: WorktreeOrigin? { isWorktreeRemoved ? origin : nil }
@@ -39,7 +42,8 @@ final class WorkspaceController {
 
     init(
         id: WorkspaceID, isConfigured: Bool, name: String?, folder: URL, firstTab: TabID,
-        origin: WorktreeOrigin? = nil, seat: Int? = nil, connection: SSHConnection? = nil, key: UUID = UUID()
+        origin: WorktreeOrigin? = nil, machine: String? = nil, seat: Int? = nil, connection: SSHConnection? = nil,
+        key: UUID = UUID()
     ) {
         self.id = id
         self.key = key
@@ -47,6 +51,7 @@ final class WorkspaceController {
         self.chosenName = name
         self.folder = folder
         self.origin = origin
+        self.machine = machine
         self.connection = connection
         self.seat = seat ?? id.raw
         tabs = TabList(first: firstTab)

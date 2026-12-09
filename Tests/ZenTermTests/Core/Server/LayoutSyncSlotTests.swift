@@ -131,4 +131,24 @@ struct LayoutSyncSlotTests {
         }
         #expect(server.writes.isEmpty)
     }
+
+    @Test func aSeededSlotWritesAtTheVersionItsRestoreRead_soAWriteSinceThenMerges() async throws {
+        let server = Server()
+        try server.store(LayoutDocument(workspaces: [a]))
+        let read = try #require(server.document)
+        try server.store(LayoutDocument(workspaces: [a, b]))
+        let slot = LayoutSyncSlot(
+            seed: LayoutSyncSlot.Seed(document: read, version: 1),
+            read: { StoredDocument(json: server.json, version: server.version) },
+            write: { json, version in
+                guard version == server.version else { throw DocumentConflict(name: LayoutDocument.name, machine: nil) }
+                server.json = json
+                server.version += 1
+                return server.version
+            })
+
+        try await slot.save(LayoutDocument(workspaces: [a, c]))
+
+        #expect(server.document?.workspaces.map(\.key) == [a.key, c.key, b.key])
+    }
 }

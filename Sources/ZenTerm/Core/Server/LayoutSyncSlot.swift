@@ -9,27 +9,46 @@ final class LayoutSyncSlot {
         case newerSchema(Int)
     }
 
+    // What a restore read and showed, so a write another Mac made since merges instead of being written over.
+    nonisolated struct Seed: Sendable {
+        let document: LayoutDocument
+        let version: UInt64?
+    }
+
     private let read: () async throws -> StoredDocument
     private let write: (Data, UInt64) async throws -> UInt64
+    private let onStored: (Data, UInt64) -> Void
     private(set) var version: UInt64?
     private(set) var stored: LayoutDocument?
     // This Mac's capture, never the merge, so a change the app does not show yet never reads as this Mac's removal.
     private var base: LayoutDocument?
+    private var isSaving = false
 
-    init(read: @escaping () async throws -> StoredDocument, write: @escaping (Data, UInt64) async throws -> UInt64) {
+    init(
+        seed: Seed? = nil, read: @escaping () async throws -> StoredDocument,
+        write: @escaping (Data, UInt64) async throws -> UInt64, onStored: @escaping (Data, UInt64) -> Void = { _, _ in }
+    ) {
         self.read = read
         self.write = write
+        self.onStored = onStored
+        version = seed?.version
+        stored = seed?.version == nil ? nil : seed?.document
+        base = seed?.document
     }
 
     func save(_ capture: LayoutDocument) async throws {
+        isSaving = true
+        defer { isSaving = false }
         if version == nil { try await reread() }
         for attempt in 0...Self.mergeAttempts {
             let document = merging(capture)
             let json = try await Self.encoded(document)
             do {
-                version = try await write(json, version ?? 0)
+                let written = try await write(json, version ?? 0)
+                version = written
                 stored = document
                 base = capture
+                onStored(json, written)
                 return
             } catch let conflict as DocumentConflict {
                 version = nil
@@ -37,6 +56,12 @@ final class LayoutSyncSlot {
                 try await reread()
             }
         }
+    }
+
+    // A write in flight rereads on its own conflict.
+    func refresh() async throws {
+        guard !isSaving else { return }
+        try await reread()
     }
 
     private func merging(_ capture: LayoutDocument) -> LayoutDocument {
@@ -53,6 +78,7 @@ final class LayoutSyncSlot {
         }
         version = document.version
         if base == nil { base = stored ?? LayoutDocument(workspaces: []) }
+        if let json = document.json, stored != nil { onStored(json, document.version) }
     }
 
     @concurrent

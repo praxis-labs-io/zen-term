@@ -314,8 +314,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     var onLayoutChanged: (() -> Void)?
 
-    func layout(address: (TerminalSurface) -> String?) -> [LayoutDocument.Workspace] {
-        workspaces.filter(\.isRecordedInLayout).map { $0.layout(address: address) }
+    func layout(address: (TerminalSurface) -> String?, where included: (WorkspaceController) -> Bool = { _ in true })
+        -> [LayoutDocument.Workspace]
+    {
+        workspaces.filter { $0.isRecordedInLayout && included($0) }.map { $0.layout(address: address) }
     }
 
     var revealWorkspaceElsewhere: ((Int, WorkspaceID) -> Bool)?
@@ -3199,7 +3201,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     var holdsRecoveredWorkspace: Bool { workspaces.contains(where: \.isRecovered) }
 
     var configuredFolders: [(UUID, URL)] {
-        workspaces.filter { $0.host == nil && $0.isConfigured }.map { ($0.key, $0.folder) }
+        workspaces.filter { $0.isOnThisMac && $0.isConfigured }.map { ($0.key, $0.folder) }
     }
 
     private func tabWorkspace(
@@ -3271,7 +3273,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let tabs = layout.tabs.map { _ in mintTabID() }
         let workspace = WorkspaceController(
             id: mintWorkspaceID(), isConfigured: restored.config != nil, name: layout.name, folder: restored.folder,
-            firstTab: tabs[0], origin: restored.origin,
+            firstTab: tabs[0], origin: restored.origin, machine: restored.machine,
             seat: groupSeat(config: restored.config, origin: restored.origin, folder: restored.folder), key: layout.key)
         workspace.pinnedName = layout.pinnedName
         workspaces.append(workspace)

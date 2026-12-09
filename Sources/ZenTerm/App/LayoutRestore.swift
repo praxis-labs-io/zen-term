@@ -11,8 +11,16 @@ nonisolated struct LayoutRestore {
         let activeWorkspace: Int
     }
 
+    // Another machine's workspaces, addressed as this Mac's server names them.
+    struct MachineWorkspaces: Equatable, Sendable {
+        let machine: String
+        let workspaces: [LayoutDocument.Workspace]
+    }
+
     struct RestoredWorkspace {
         let layout: LayoutDocument.Workspace
+        // Nil for this Mac.
+        let machine: String?
         let config: Workspace?
         let origin: WorktreeOrigin?
         let view: LayoutViewMemory.Workspace?
@@ -46,21 +54,23 @@ nonisolated struct LayoutRestore {
     static let queue = DispatchQueue(label: "com.zenterm.layout-restore", qos: .userInitiated)
 
     static func resolved(
-        document: LayoutDocument, live: [LiveTerminal], endedForGood: Set<String>, removed: Set<String>,
-        core: String?, views: [LayoutViewMemory.Window], configRoot: URL
+        document: LayoutDocument, elsewhere: [MachineWorkspaces], live: [LiveTerminal], endedForGood: Set<String>,
+        removed: Set<String>, core: String?, views: [LayoutViewMemory.Window], configRoot: URL
     ) async -> LayoutRestore {
         await withCheckedContinuation { answered in
             queue.async {
                 answered.resume(
                     returning: LayoutRestore(
-                        document: document, live: live, endedForGood: endedForGood, removed: removed, core: core,
+                        document: document, elsewhere: elsewhere, live: live, endedForGood: endedForGood,
+                        removed: removed, core: core,
                         views: views, configs: ConfigLoader.loadWorkspacesBlocking(configRoot: configRoot)))
             }
         }
     }
 
     init(
-        document: LayoutDocument, live: [LiveTerminal], endedForGood: Set<String> = [], removed: Set<String> = [],
+        document: LayoutDocument, elsewhere: [MachineWorkspaces] = [], live: [LiveTerminal],
+        endedForGood: Set<String> = [], removed: Set<String> = [],
         core: String? = nil, views: [LayoutViewMemory.Window], configs: [Workspace],
         repoRoot: (URL) -> URL? = { GitRepo.repoRoot(for: $0, on: .thisMac) }
     ) {
@@ -72,6 +82,11 @@ nonisolated struct LayoutRestore {
             document = Self.forgettingTerminals(document)
             endedForGood = []
         }
+        let machineByKey = Dictionary(
+            elsewhere.flatMap { machine in machine.workspaces.map { ($0.key, machine.machine) } }
+        ) { first, _ in first }
+        document = LayoutDocument(
+            workspaces: document.workspaces + elsewhere.flatMap(\.workspaces), core: document.core)
         let liveByAddress = Dictionary(live.map { ($0.address, $0) }) { first, _ in first }
         let open = document.workspaces.map { Self.closingEnded($0, endedForGood) }
         let closed = open.reduce(0) { $0 + $1.closedPanes }
@@ -86,7 +101,8 @@ nonisolated struct LayoutRestore {
             let (config, origin) = Self.config(of: layout, configs: configs, repoRoot: repoRoot)
             let survivors = survivorsByKey[layout.key]
             return RestoredWorkspace(
-                layout: layout, config: config, origin: origin, view: view.flatMap { survivors?.view(of: $0) },
+                layout: layout, machine: machineByKey[layout.key], config: config, origin: origin,
+                view: view.flatMap { survivors?.view(of: $0) },
                 focusedPanes: view.flatMap { survivors?.focusedPanes(in: $0) } ?? [:])
         }
         var placed = Set<UUID>()
@@ -123,7 +139,9 @@ nonisolated struct LayoutRestore {
         }
         self.scratchByTab = scratchByTab
         self.strayScratch = strayScratch
-        let folders = local.filter(\.configured).map { ($0.key, URL(fileURLWithPath: $0.folder)) }
+        let folders = local.filter { $0.configured && machineByKey[$0.key] == nil }.map {
+            ($0.key, URL(fileURLWithPath: $0.folder))
+        }
         orphans = Self.orphans(among: unnamed, configuredFolders: Dictionary(folders) { first, _ in first })
     }
 
@@ -276,6 +294,7 @@ nonisolated struct LayoutRestore {
             var terminal = terminal
             guard let running = terminal.terminal.flatMap({ live[$0] }) else {
                 terminal.pane = nil
+                if terminal.terminal?.contains("/") == true { return terminal }
                 terminal.record = nil
                 return terminal
             }

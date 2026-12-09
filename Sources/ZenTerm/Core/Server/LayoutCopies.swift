@@ -1,0 +1,42 @@
+import AppLog
+import Foundation
+
+// This Mac's copy of each other machine's last-read layout document, so its workspaces show at launch before it answers.
+final class LayoutCopies {
+    struct Copy: Codable, Equatable, Sendable {
+        // Its server's permanent id, which a rename keeps.
+        let machineID: String
+        let machine: String
+        let version: UInt64
+        let json: Data
+    }
+
+    private static let key = "layoutCopies"
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    // In the order each machine's first copy was kept.
+    var all: [Copy] {
+        guard let data = defaults.data(forKey: Self.key) else { return [] }
+        do {
+            return try JSONDecoder().decode([Copy].self, from: data)
+        } catch {
+            Log.warning("layout copies are unreadable: \(error)", category: .workspace)
+            return []
+        }
+    }
+
+    func keep(_ copy: Copy) {
+        var copies = all
+        if let index = copies.firstIndex(where: { $0.machineID == copy.machineID }) {
+            copies[index] = copy
+        } else {
+            copies.append(copy)
+        }
+        guard let data = try? JSONEncoder().encode(copies) else { return }
+        defaults.set(data, forKey: Self.key)
+    }
+}

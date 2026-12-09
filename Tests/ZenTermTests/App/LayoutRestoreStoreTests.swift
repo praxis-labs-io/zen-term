@@ -57,4 +57,39 @@ struct LayoutRestoreStoreTests {
         let tab = try #require(restore.windows.first?.workspaces.first?.layout.tabs.first)
         #expect(tab.panes == .leaf(at("t1")))
     }
+
+    @Test func anotherMachinesWorkspacesRestoreOnThatMachine_keepingTheirTerminalsAndRecords() throws {
+        let record = PaneRecord(name: "agent", parent: 3)
+        let airTerminal = Doc.Terminal(cwd: "/", terminal: "air/t7", record: record)
+        let air = Doc.Workspace(
+            key: UUID(), folder: "/", configured: false, name: nil, pinnedName: nil, worktree: nil,
+            tabs: [Doc.Tab(key: UUID(), name: nil, panes: .leaf(airTerminal), drawers: Doc.Drawers(), floats: [])])
+
+        let restore = LayoutRestore(
+            document: document(core: "old"),
+            elsewhere: [LayoutRestore.MachineWorkspaces(machine: "air", workspaces: [air])], live: running("t1"),
+            core: "new", views: [], configs: [], repoRoot: { _ in nil })
+
+        let workspaces = try #require(restore.windows.first?.workspaces)
+        #expect(workspaces.map(\.machine) == [nil, "air"])
+        let restored = try #require(workspaces.last?.layout.tabs.first?.panes.terminals.first)
+        #expect(restored.terminal == "air/t7", "another store's core forgot the other machine's terminal")
+        #expect(restored.record == airTerminal.record, "the pane's name and parent left the other machine's document")
+        #expect(restored.pane == nil, "a pane took the other machine's token")
+    }
+
+    @Test func aRunningTerminalHereNeverLandsInAnotherMachinesWorkspace() {
+        let folder = FileManager.default.temporaryDirectory.path
+        let air = Doc.Workspace(
+            key: UUID(), folder: folder, configured: true, name: nil, pinnedName: nil, worktree: nil,
+            tabs: [Doc.Tab(key: UUID(), name: nil, panes: .leaf(at("air/t7")), drawers: Doc.Drawers(), floats: [])])
+
+        let restore = LayoutRestore(
+            document: Doc(workspaces: []),
+            elsewhere: [LayoutRestore.MachineWorkspaces(machine: "air", workspaces: [air])],
+            live: [LiveTerminal(address: "t1", cwd: folder, labels: [:])], views: [], configs: [],
+            repoRoot: { _ in nil })
+
+        #expect(restore.orphans.map(\.workspace) == [nil])
+    }
 }
