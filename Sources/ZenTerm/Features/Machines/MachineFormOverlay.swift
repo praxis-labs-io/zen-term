@@ -146,6 +146,7 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
                 if machine.name != self.machine.name, self.enteredName == self.machine.name {
                     self.nameField.setText(machine.name)
                 }
+                if machine.state != self.machine.state, case .failed = self.activity { self.activity = .resting }
                 self.machine = machine
                 self.showMachine()
             }
@@ -187,9 +188,11 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
         }
     }
 
+    // The setup card takes the form's place, so an unsaved name asks first.
     private func openLogIn() {
         guard running == nil, !isBusyWithConnection, !isDismissing else { return }
-        logIn(machine)
+        let machine = machine
+        leave(through: { [logIn] in logIn(machine) })
     }
 
     private func reconnect() {
@@ -228,7 +231,7 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
                 }))
     }
 
-    private func run(_ change: MachineChange, then done: (() -> Void)? = nil) {
+    private func run(_ change: FormChange, then done: (() -> Void)? = nil) {
         guard running == nil, !isDismissing else { return }
         let name = machine.name
         let button = button(for: change)
@@ -236,7 +239,7 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
         running = Task { [weak self, actions] in
             let failure: String?
             do {
-                try await actions.change(change, name)
+                try await actions.change(change.machineChange, name)
                 failure = nil
             } catch {
                 failure = error.localizedDescription
@@ -252,37 +255,49 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
         }
     }
 
-    private func button(for change: MachineChange) -> AppButton {
+    private func button(for change: FormChange) -> AppButton {
         switch change {
         case .rename: saveButton
-        case .logIn, .update: connection.action
+        case .update: connection.action
         case .remove: removeButton
         }
     }
 
-    static func result(of change: MachineChange) -> String? {
+    static func result(of change: FormChange) -> String? {
         switch change {
-        case .logIn: "Logged in."
         case .update: "Updated."
         case .rename, .remove: nil
         }
     }
 
-    static func progress(of change: MachineChange, name: String) -> String {
+    static func progress(of change: FormChange, name: String) -> String {
         switch change {
         case .rename: "Renaming \(name)…"
-        case .logIn: "Logging in to \(name)…"
         case .update: "Updating \(name). Its programs keep running."
         case .remove: "Removing \(name)…"
         }
     }
 
-    static func failed(_ change: MachineChange, name: String, because reason: String) -> String {
+    static func failed(_ change: FormChange, name: String, because reason: String) -> String {
         switch change {
         case .rename: "Couldn't rename \(name): \(reason)"
-        case .logIn: "Couldn't log in to \(name): \(reason)"
         case .update: "Couldn't update \(name): \(reason)"
         case .remove: "Couldn't remove \(name): \(reason)"
+        }
+    }
+
+    // The form logs in only through the setup card, which asks ssh's questions.
+    enum FormChange {
+        case rename(to: String)
+        case update
+        case remove
+
+        var machineChange: MachineChange {
+            switch self {
+            case .rename(let name): .rename(to: name)
+            case .update: .update
+            case .remove: .remove
+            }
         }
     }
 }

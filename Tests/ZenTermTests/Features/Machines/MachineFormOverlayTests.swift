@@ -152,6 +152,36 @@ struct MachineFormOverlayTests {
         #expect(fake.changes.isEmpty, "ssh's questions need the setup card")
     }
 
+    @Test func logIn_withAnUnsavedName_asksBeforeTheSetupCardTakesTheFormsPlace() async throws {
+        let fake = Fake()
+        let overlay = form(fake, machine: lockedAir)
+        try nameField(in: overlay).setText("work-laptop")
+        #expect(overlay.hasUnsavedChanges)
+
+        action(of: overlay).onTap()
+
+        #expect(fake.loggedIn.isEmpty, "the typed name is not dropped unasked")
+        #expect(overlay.confirm.isShowing)
+        try button("Discard Changes", in: overlay).onTap()
+        await waitUntil("the hand-off") { fake.loggedIn == ["air"] }
+    }
+
+    @Test func aFailureLine_givesWayOnceTheMachinesStateMovesOn() throws {
+        let fake = Fake()
+        let down = TerminalKit.Machine(id: "c1", name: "air", state: .unreachable, target: "drew@air.local")
+        let overlay = form(fake, machine: down)
+        action(of: overlay).onTap()
+        fake.reconnected?(Refusal())
+        try #require(line(of: overlay) == "Couldn't reconnect to air: the password was wrong")
+
+        fake.listed = air
+        NotificationCenter.default.post(name: .machinesDidChange, object: nil)
+
+        #expect(overlay.connectionForTesting.word == "Connected")
+        #expect(line(of: overlay) != "Couldn't reconnect to air: the password was wrong")
+        #expect(overlay.connectionForTesting.lineTone == .muted)
+    }
+
     @Test func reconnect_saysItIsReconnecting_thenHowItEnded_andLeavesSaveLive() throws {
         let fake = Fake()
         let overlay = form(fake)

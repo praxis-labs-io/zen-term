@@ -1,6 +1,6 @@
 import AppKit
 
-// One machine's caption, fold chevron, and add button or the action the machine needs, over its workspace rows, which fold away under the caption.
+// One machine's caption, fold chevron and trailing button over its workspace rows, which fold away under the caption.
 final class SidebarMachineSection: NSView {
     let machine: String?
     let rowStack = NSStackView()
@@ -152,8 +152,8 @@ final class SidebarMachineSection: NSView {
     // The caption names the machine, so the action drops it.
     private static func label(of action: MachineAction?) -> String {
         switch action {
-        case .logIn: "Log In"
-        case .update: "Update"
+        case .logIn: MachineConnection.Action.logIn.title
+        case .update: MachineConnection.Action.update.title
         case nil: ""
         }
     }

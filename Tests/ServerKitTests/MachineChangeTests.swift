@@ -141,4 +141,15 @@ struct MachineChangeTests {
             #expect(MachineAdd.storedTarget(unchanged) == unchanged)
         }
     }
+
+    @Test func aDialThatEndsUnconnected_isRefused_withTheServersReason() throws {
+        let view = { (json: String) in MachineRefused.unconnected(reported: Data(json.utf8)) }
+
+        #expect(view(#"{"state": "connected"}"#) == nil)
+        #expect(
+            view(#"{"state": "unreachable", "why": "ssh: connect to host air port 22: Connection refused"}"#)
+                == MachineRefused(kind: "unreachable", message: "ssh: connect to host air port 22: Connection refused"))
+        #expect(view(#"{"state": "needs_login"}"#)?.message == "it still needs a login")
+        #expect(view("{}")?.message == "the server said nothing about the connection")
+    }
 }

@@ -1,7 +1,6 @@
 import TerminalKit
 
-// What the Edit Machine form's Connection box shows: the machine's state word, the one action that state needs,
-// and a line that always says something.
+// The state word, action and line the Edit Machine form's Connection box shows for a machine.
 struct MachineConnection: Equatable {
     enum Action: Equatable {
         case reconnect, logIn, update

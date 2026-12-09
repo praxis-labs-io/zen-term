@@ -47,8 +47,8 @@ struct MachineConnectionTests {
         #expect(!working.actionEnabled && working.isWorking && working.holdsForm)
         #expect(working.line == "Logging in to air…")
 
-        let done = shown(.connected, .succeeded("Logged in."))
-        #expect(done.line == "Logged in." && !done.lineIsError && done.actionEnabled)
+        let done = shown(.connected, .succeeded("Updated."))
+        #expect(done.line == "Updated." && !done.lineIsError && done.actionEnabled)
 
         let failed = shown(.needsLogin, .failed("Couldn't log in to air: no route"))
         #expect(failed.lineIsError && !failed.isWorking)

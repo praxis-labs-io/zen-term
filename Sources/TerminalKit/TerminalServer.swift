@@ -259,10 +259,12 @@ public final class TerminalServer {
     }
 
     /// Asks the server to dial added machine `name` now, ahead of its own backoff. The dial never logs in or installs, so
-    /// a machine that needs either stays as it is. Throws when the server is unreachable or does not know the name.
+    /// a machine that needs either stays as it is. Throws when the server is unreachable or does not know the name, and
+    /// `MachineRefused` when the dial ends with the machine still not connected.
     public func connectMachine(named name: String) async throws {
         try await connection.connect()
-        try await connection.connectMachine(named: name)
+        let view = try await connection.connectMachine(named: name)
+        if let refused = MachineRefused.unconnected(reported: view) { throw refused }
     }
 
     /// Stops every stream and leaves every terminal running. A surface terminated after this detaches, never ends.

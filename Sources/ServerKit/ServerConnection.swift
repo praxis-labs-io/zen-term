@@ -248,9 +248,10 @@ public final class ServerConnection: @unchecked Sendable {
     }
 
     /// Dials added machine `machine` now unless its line is up, and returns once that dial ends or the server's machine
-    /// timeout passes. The dial is ssh in batch mode: it never logs in or installs. Throws when no machine has the name.
-    public func connectMachine(named machine: String) async throws {
-        _ = try await call("machine.connect", ["machine": machine])
+    /// timeout passes, with the machine's view as JSON: its `state` and the dial's `why`. The dial is ssh in batch mode: it
+    /// never logs in or installs. Throws when no machine has the name.
+    public func connectMachine(named machine: String) async throws -> Data {
+        try await call("machine.connect", ["machine": machine])
     }
 
     /// Sends the terminal's program the server's stop key: Esc to one that reports status, else Ctrl-C. Answers

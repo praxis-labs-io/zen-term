@@ -1,7 +1,6 @@
 import AppKit
 
-// A filled box for one connection: its state word, its address in mono, the one action its state needs, and a
-// line that always says something: the state's detail at rest, progress, a result or a failure.
+// A filled box for one connection: its state word, its address in mono, one action, and a line that is never empty.
 final class ConnectionBox: NSView, ThemeReapplying {
     let action = AppButton(title: "", variant: .muted)
     private let message = FormMessageLine()

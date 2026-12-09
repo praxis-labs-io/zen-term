@@ -1,7 +1,6 @@
 import TerminalKit
 
-// The machine cards a window presents and how they lead to each other: the Edit Machine form, and the setup card that
-// the palette and the form's Log In open.
+// The Edit Machine form and the setup card a window presents, and how each leads to the other.
 @MainActor
 enum MachineCards {
     struct Host {
