@@ -615,6 +615,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let sync = makeLayoutSync(terminalServer, restored: restored)
         layoutSync = sync
         sync.onNewerLayoutsChanged = { [weak self] in self?.machinesChanged() }
+        sync.onShown = { [weak self] in self?.orphanPlacer.placeAppeared() }
         if !sync.newerLayouts.isEmpty { machinesChanged() }
         if terminalServer.hasListedMachines { sync.machinesChanged(terminalServer.machines) }
         sync.layoutChanged()

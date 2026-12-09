@@ -125,6 +125,30 @@ struct LayoutSyncTests {
         #expect(server.writes.count == writes)
     }
 
+    @Test func anotherWritersDocumentShowing_runsTheShownHook_andThisMacsOwnWriteDoesNot() async throws {
+        var air = Self.workspace("/air", terminal: "t1")
+        try server.store(LayoutDocument(workspaces: [air]), on: "id-air")
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: nil)
+        let shown = Shown()
+        shown.workspaces["id-air"] = launch.elsewhere.first?.workspaces
+        let sync = sync(
+            launch, capture: shown.capture, apply: { machine, document in { shown.apply(machine, document) } })
+        shown.sync = sync
+        var shows = 0
+        sync.onShown = { shows += 1 }
+        await sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .connected)])?.value
+        sync.layoutChanged()
+        await settle(sync)
+        let before = shows
+
+        air.tabs.append(Self.tab("t2"))
+        try server.store(LayoutDocument(workspaces: [air]), on: "id-air")
+        await sync.documentChanged(DocumentChange(name: LayoutDocument.name, machine: "air", version: 2))?.value
+        await settle(sync)
+
+        #expect(shows == before + 1, "a document that opened a tab ran no adoption pass")
+    }
+
     @Test func anotherWritersChangeArrivingWhileNothingIsUnwrittenShows_evenWithASettleTimerPending() async throws {
         let kept = Self.workspace("/kept")
         let theirs = Self.workspace("/theirs")
