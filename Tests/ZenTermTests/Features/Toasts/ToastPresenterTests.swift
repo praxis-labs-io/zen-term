@@ -8,20 +8,11 @@ private func descendants(of view: NSView) -> [NSView] {
     view.subviews.flatMap { [$0] + descendants(of: $0) }
 }
 
-@Suite(.leakChecked, .serialized)
+@Suite(.leakChecked, .reducedMotion)
 @MainActor
 final class ToastPresenterTests {
     private let host = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
     private let clock = ManualClock()
-    private let originalReduceMotion = Motion.isReduceMotionEnabled
-
-    init() {
-        Motion.isReduceMotionEnabled = { true }
-    }
-
-    isolated deinit {
-        Motion.isReduceMotionEnabled = originalReduceMotion
-    }
 
     private func content() -> ToastContent {
         ToastContent(variant: .destructive, title: "Close pane?", message: "It's still running.")

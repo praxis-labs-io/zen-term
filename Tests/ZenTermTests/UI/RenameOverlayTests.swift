@@ -4,7 +4,7 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-@Suite(.leakChecked)
+@Suite(.leakChecked, .reducedMotion)
 @MainActor
 final class RenameOverlayTests {
     private var submitted: [String] = []

@@ -4,21 +4,12 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-@Suite(.leakChecked, .serialized)
+@Suite(.leakChecked, .reducedMotion)
 @MainActor
 final class ToastStackTests {
-    private let originalReduceMotion = Motion.isReduceMotionEnabled
     private let presenter = ToastPresenter(
         host: NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 500)), topInset: 12, trailingInset: 12,
         dismissAfter: 60, clock: ManualClock())
-
-    init() {
-        Motion.isReduceMotionEnabled = { true }
-    }
-
-    isolated deinit {
-        Motion.isReduceMotionEnabled = originalReduceMotion
-    }
 
     private func show(_ title: String) throws -> ToastView {
         presenter.show(ToastContent(variant: .info, title: title, message: "Something happened."))
