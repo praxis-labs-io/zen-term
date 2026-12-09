@@ -36,6 +36,28 @@ final class TerminalServerRequestTests: XCTestCase {
         XCTAssertEqual(TerminalServer.liveHere(listed), [LiveTerminal(address: "t1", cwd: "/w", labels: [:])])
     }
 
+    func test_aRunsParent_goesAsCallerOrAsTheRunningMachinesOwnAddress_andOneWithoutNamesNone() {
+        var request = TerminalRunRequest(argv: ["/bin/sh"])
+        XCTAssertTrue(
+            Set(request.params.keys).isDisjoint(with: ["caller", "parent", "outlive_parent", "no_notify"]))
+
+        request.setParent("air/t3")
+        request.outlivesParent = true
+        request.notifiesParent = false
+
+        XCTAssertEqual(request.params["caller"] as? String, "air/t3")
+        XCTAssertNil(request.params["parent"])
+        XCTAssertEqual(request.params["outlive_parent"] as? Bool, true)
+        XCTAssertEqual(request.params["no_notify"] as? Bool, true)
+        request.on = "air"
+        request.setParent("air/t3")
+        XCTAssertNil(request.params["caller"], "a parent on the run's own machine went as a relayed caller")
+        XCTAssertEqual(request.params["parent"] as? String, "t3")
+        request.on = "pro"
+        request.setParent("t1")
+        XCTAssertEqual(request.params["caller"] as? String, "t1")
+    }
+
     func test_anAddedMachinesTerminalIsNotAnAgentHere() {
         let server = TerminalServer(executable: URL(fileURLWithPath: "/usr/bin/false"), session: nil)
         let blocked = ServerProgramStatus(report: .init(state: "blocked"), turn: 0)

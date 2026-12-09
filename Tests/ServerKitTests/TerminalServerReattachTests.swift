@@ -49,7 +49,7 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
     }
 
     // A probe surface measures the cell, so every pane lays out at `columns`.
-    private func pane() async throws -> GhosttySurface {
+    private func pane(delegate: TerminalSurfaceDelegate? = nil) async throws -> GhosttySurface {
         if paneWidth == nil {
             let probe = mountedSurface(delegate: nil)
             probe.start(TerminalSurfaceConfig(command: "/bin/cat"))
@@ -59,7 +59,7 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
             paneWidth = 2 * metrics.gridInset + CGFloat(Self.columns) * metrics.cellWidth + 1
             paneRows = metrics.rows
         }
-        let surface = mountedSurface(delegate: nil)
+        let surface = mountedSurface(delegate: delegate)
         surface.view.frame.size.width = try #require(paneWidth)
         return surface
     }
@@ -87,15 +87,16 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
     }
 
     // What a quit and relaunch do to a pane: the old app lets go of its terminal, and a new one shows it again.
-    private func relaunched(_ surface: GhosttySurface, at address: String, _ config: TerminalSurfaceConfig)
-        async throws -> GhosttySurface
-    {
+    private func relaunched(
+        _ surface: GhosttySurface, at address: String, _ config: TerminalSurfaceConfig,
+        delegate: TerminalSurfaceDelegate? = nil
+    ) async throws -> GhosttySurface {
         server?.detachAll()
         server?.close()
         surface.view.removeFromSuperview()
         surface.terminate()
         let server = terminalServer()
-        let shown = try await pane()
+        let shown = try await pane(delegate: delegate)
         server.reattach(shown, to: address, config, labels: ["owner": tag])
         await assertColumns(shown)
         return shown
@@ -144,15 +145,16 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         }
     }
 
-    @Test func aRelaunchReattachesThePane_withItsScreenScrollbackAndModes() async throws {
+    @Test func aRelaunchReattachesThePane_withItsScreenScrollbackModesAndLabels() async throws {
         let config = sh("seq 1 300; printf 'zen-%s\\n' ready; printf '\\033[?2004h'; exec cat -v")
         let (surface, address) = try await started(config)
         await waitUntil("the program's ready line", timeout: Self.serverTimeout) {
             surface.text(lastLines: 400)?.contains("zen-ready") == true
         }
         let before = try await connection.terminal(address)
+        let labels = LabelSpy()
 
-        let shown = try await relaunched(surface, at: address, config)
+        let shown = try await relaunched(surface, at: address, config, delegate: labels)
 
         await waitUntil("the reattached screen", timeout: Self.serverTimeout) {
             shown.text(lastLines: 400)?.contains("zen-ready") == true
@@ -161,6 +163,7 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         let after = try await connection.terminal(address)
         #expect(after.pid == before.pid)
         #expect(lines(shown, last: 400).contains("1"), "the scrollback did not come back")
+        #expect(labels.loaded == [["owner": tag]], "the pane never heard its terminal's labels")
         shown.paste("pasted")
         await waitUntil("bracketed paste to survive the relaunch", timeout: Self.serverTimeout) {
             shown.text(lastLines: 5)?.contains("[200~pasted") == true
@@ -265,4 +268,10 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         #expect(copies(of: "zen-screen", in: surface) == 1, Comment(rawValue: surface.text(lastLines: 60) ?? ""))
         #expect(copies(of: "zen-restart-1", in: surface) == 1, Comment(rawValue: surface.text(lastLines: 60) ?? ""))
     }
+}
+
+private final class LabelSpy: TerminalSurfaceDelegate {
+    var loaded: [[String: String]] = []
+
+    func surface(_ s: TerminalSurface, terminalLabelsDidLoad labels: [String: String]) { loaded.append(labels) }
 }

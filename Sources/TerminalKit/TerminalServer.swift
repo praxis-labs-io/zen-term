@@ -25,6 +25,11 @@ public final class TerminalServer {
 
     /// The label naming the pane a terminal belongs to, which log lines name it by.
     public nonisolated static let paneLabel = "zen.pane"
+    /// The label naming the pane, by its `paneLabel` token, whose program started this one. A run carrying it names that
+    /// pane's terminal as the new terminal's parent.
+    public nonisolated static let parentLabel = "zen.parent"
+    /// The label marking a terminal that keeps running after its parent's program ends, as `true`.
+    public nonisolated static let outlivesParentLabel = "zen.outlive-parent"
 
     /// Runs when a surface's terminal address appears or goes away.
     public var onAddressesChanged: (() -> Void)?
@@ -84,8 +89,8 @@ public final class TerminalServer {
             return Self.startDirect(surface, config)
         }
         let link = ServerTerminalLink(
-            surface: ghostty, server: self, pane: pane, awaitsRelaunchOutcome: relaunching,
-            inputCutoff: inputCutoff)
+            surface: ghostty, server: self, pane: pane, token: labels[Self.paneLabel],
+            awaitsRelaunchOutcome: relaunching, inputCutoff: inputCutoff)
         links[ObjectIdentifier(surface)] = link
         if let machine = config.machine {
             return start(link, on: machine, running: command, for: config, labels: labels)
@@ -126,7 +131,8 @@ public final class TerminalServer {
         let pane = Self.pane(labels)
         relaunching += 1
         let link = ServerTerminalLink(
-            surface: ghostty, server: self, pane: pane, awaitsRelaunchOutcome: true, inputCutoff: inputCutoff)
+            surface: ghostty, server: self, pane: pane, token: labels[Self.paneLabel], awaitsRelaunchOutcome: true,
+            inputCutoff: inputCutoff)
         link.address = address
         links[ObjectIdentifier(surface)] = link
         applyMachineState(to: link)
@@ -157,6 +163,7 @@ public final class TerminalServer {
                 }
                 return start(surface, config, labels: labels, relaunching: true)
             }
+            if let recorded { surface.delegate?.surface(surface, terminalLabelsDidLoad: recorded.labels) }
             let fresh =
                 startingFreshWhenGone
                 ? config.command.map { runRequest(running: $0, for: config, labels: labels) } : nil
@@ -189,6 +196,19 @@ public final class TerminalServer {
         return RelaunchTerminals(
             live: Self.liveHere(listed),
             endedForGood: Set(listed.filter(\.endedForGood).map(\.address)), core: connection.coreID)
+    }
+
+    /// Sets `labels` on the terminal at `address`, keeping its other labels. A failure is logged and changes nothing.
+    public func label(_ address: String, _ labels: [String: String]) {
+        let connection = connection
+        Task {
+            do {
+                try await connection.connect()
+                try await connection.label(address, labels)
+            } catch {
+                Log.warning("labels not set on \(address): \(error)", category: .surface)
+            }
+        }
     }
 
     /// Which of `addresses` the server ran and has since dropped, so their programs ended. One it cannot check is left
@@ -321,15 +341,23 @@ public final class TerminalServer {
     func runRequest(running command: String, for config: TerminalSurfaceConfig, labels: [String: String])
         -> TerminalRunRequest
     {
-        guard let machine = config.machine else {
-            return Self.request(
+        var request: TerminalRunRequest
+        if let machine = config.machine {
+            let facts =
+                machines.first { $0.name == machine }?.facts ?? MachineFacts(home: nil, shell: nil, integration: nil)
+            request = Self.request(running: command, for: config, labels: labels, on: facts, thisMac: nil)
+            request.on = machine
+        } else {
+            request = Self.request(
                 running: command, for: config, labels: labels, on: .thisMac(reported: connection.facts),
                 thisMac: ProcessInfo.processInfo.environment)
         }
-        let facts =
-            machines.first { $0.name == machine }?.facts ?? MachineFacts(home: nil, shell: nil, integration: nil)
-        var request = Self.request(running: command, for: config, labels: labels, on: facts, thisMac: nil)
-        request.on = machine
+        if let parent = labels[Self.parentLabel].flatMap({ token in links.values.first { $0.token == token }?.address })
+        {
+            request.setParent(parent)
+        }
+        request.outlivesParent = labels[Self.outlivesParentLabel] == "true"
+        request.notifiesParent = false
         return request
     }
 
