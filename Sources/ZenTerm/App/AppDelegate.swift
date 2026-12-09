@@ -284,7 +284,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if case .checkForUpdates = chord {
             guard let updateController else {
-                target?.showToast(UpdateController.inertNotice)
+                announce(UpdateController.inertNotice)
                 return
             }
             updateController.checkForUpdates()
@@ -293,7 +293,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if case .keepAwake = chord, keepAwake.hold != nil { return }
         if let start = Self.keepAwakeStart(for: chord) {
             if let refusal = keepAwake.start(start.until, keepsDisplayOn: start.display) {
-                target?.showToast(WindowController.keepAwakeRefusedToast(refusal))
+                announce(WindowController.keepAwakeRefusedToast(refusal))
             }
             return
         }
@@ -423,7 +423,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    // An app toast lands where a control command does, so a key Settings window does not drop it.
+    // An app toast lands where a control command does, so a key window that is not a terminal does not drop it.
     static func announce<Controller, Window: AnyObject>(
         _ toast: ToastContent, among controllers: [Controller], key: Window?, in ordered: [Window],
         window: (Controller) -> Window, show: (Controller, ToastContent) -> Void

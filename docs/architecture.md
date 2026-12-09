@@ -1022,8 +1022,9 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   aliases (`FormerRemoteHosts`), then the ssh config's Hosts (`MachineTargets`, read off-main),
   leaving out targets already added.
 - **A retired setting gets one toast, at the first launch whose config still holds it.**
-  `RetiredSettingNotice` reads the config off-main and shows its toast in the key terminal window, else the frontmost one, once the
-  launch windows are open, or in the next window to open when none is, then records it in `UserDefaults`. It covers `session-persistence = false`
+  `RetiredSettingNotice` reads the config off-main and shows its toast in the key terminal
+  window, else the frontmost one, once the launch windows are open, or in the next window to open
+  when none is, then records it in `UserDefaults`. It covers `session-persistence = false`
   and any `ssh-host` line. The `ssh-host` toast is sticky and, while a server runs, offers Add
   Machine (`WindowController.offerAddMachine`), which opens the Add Machine card. It installs
   nothing on its own. The config keeps those lines: an unknown key loads with no diagnostic, and
@@ -1198,8 +1199,8 @@ fakes. The battery is read on IOKit's change notification, never polled.
 together with the panes a `zen wait` is pending on (`PaneWaits.waitedSurfaces`). A helper nobody
 waits on, such as a dev server, never counts, or the hold would never end. Each window reports a
 change through `onWorkingAgentsChanged`, `PaneWaits` through `onPendingChanged`, and `KeepAwake`
-recounts on either. A release you did not trigger raises a toast in the key terminal window, else the frontmost one; turning it off
-yourself raises none.
+recounts on either. A release you did not trigger raises a toast in the key terminal window, else
+the frontmost one; turning it off yourself raises none.
 
 ## Updates
 
@@ -1219,8 +1220,9 @@ only up to date and couldn't check stay.
 (available, downloading or ready), and the notes page (`UpdateNotesOverlay`) when the card's Full
 Notes opens it in that window. While the sidebar is collapsed and its card is out of sight, an update
 button beside the window's sidebar toggle shows the offer. Its tooltip is the card's title and its dot
-the card's role (`UpdateCardView.State`), and it opens the notes page. Up to date and couldn't check are toasts in the key terminal window, else the frontmost one. The page
-dims the whole window through `ModalShell.dimsWindow`.
+the card's role (`UpdateCardView.State`), and it opens the notes page. Up to date and couldn't
+check are toasts in the key terminal window, else the frontmost one. The page dims the whole
+window through `ModalShell.dimsWindow`.
 
 ## zen-server
 

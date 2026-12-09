@@ -1955,23 +1955,23 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     static func deliverConflictNotices(
-        _ conflicts: [KeybindConflict], to keyWindow: WindowController?,
+        _ conflicts: [KeybindConflict], to target: WindowController?,
         replacingAcross windows: [WindowController]
     ) -> Bool {
-        guard let keyWindow else { return false }
-        for window in windows.filter({ $0 !== keyWindow }) { window.dismissConflictToasts() }
-        keyWindow.showConflictToasts(conflicts)
+        guard let target else { return false }
+        for window in windows.filter({ $0 !== target }) { window.dismissConflictToasts() }
+        target.showConflictToasts(conflicts)
         return true
     }
 
-    // Sweeps other windows only once the key window resolves, or an accurate notice comes down with nothing replacing it.
+    // Sweeps other windows only once the target window resolves, or an accurate notice comes down with nothing replacing it.
     static func deliverConfigDiagnosticsNotice(
         _ content: ToastContent, landingScope: ConfigDiagnostic.Scope,
-        to keyWindow: WindowController?, replacingAcross windows: [WindowController]
+        to target: WindowController?, replacingAcross windows: [WindowController]
     ) -> Bool {
-        guard let keyWindow else { return false }
+        guard let target else { return false }
         for window in windows { window.dismissConfigDiagnosticsToast() }
-        keyWindow.showConfigDiagnosticsToast(content, landingScope: landingScope)
+        target.showConfigDiagnosticsToast(content, landingScope: landingScope)
         return true
     }
 

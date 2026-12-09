@@ -10,7 +10,7 @@ final class UpdateController {
 
     private let updater: SPUUpdater
     private let driver: ZenUpdateDriver
-    private let announceToast: (ToastContent) -> Void
+    private let announce: (ToastContent) -> Void
 
     /// `start()` can throw on a packaged build with a malformed Sparkle plist, which `isSupported` does not catch.
     private var started = false
@@ -19,13 +19,13 @@ final class UpdateController {
     private(set) lazy var flow = UpdateFlow(appUpdate: appUpdate)
 
     init(announce: @escaping (ToastContent) -> Void) {
-        self.announceToast = announce
+        self.announce = announce
         let driver = ZenUpdateDriver()
         self.driver = driver
         self.updater = SPUUpdater(
             hostBundle: .main, applicationBundle: .main, userDriver: driver, delegate: nil)
         driver.appUpdate = appUpdate
-        driver.announce = { [weak self] in self?.announce($0) }
+        driver.announce = announce
         _ = flow
     }
 
@@ -68,9 +68,5 @@ final class UpdateController {
             return
         }
         updater.checkForUpdates()
-    }
-
-    func announce(_ content: ToastContent) {
-        announceToast(content)
     }
 }
