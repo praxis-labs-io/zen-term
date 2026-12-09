@@ -234,7 +234,7 @@ final class ServerTerminalBudgetTests: ServedSurfaceSuite {
         let attachment = try await connection.attach(
             address, columns: size.columns, rows: size.rows, history: TerminalServer.attachHistory, display: nil
         ) { event in
-            if case .output(let bytes) = event { received.append(bytes) }
+            if case .output(let bytes, _) = event { received.append(bytes) }
         }
         defer { attachment.detach() }
         await waitUntil("the replay to reach the terminal's last line", timeout: .seconds(60)) {

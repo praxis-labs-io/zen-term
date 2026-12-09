@@ -26,7 +26,10 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     private var linkState = TerminalLinkState.connected
     private var cutoffRun = 0
     // The server lists a machine connected before it reattaches each viewer, and tells a viewer only by repainting it.
+    // Output and machine events reach the link on different queues, so the repaint is told by its stream position.
     private var resume = (listed: false, repainted: false)
+    private var offlineAt: UInt64 = 0
+    private var lastOutputAt: UInt64 = 0
 
     @MainActor var address: String?
     // A detached link's surface closing leaves its terminal running.
@@ -73,10 +76,14 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     }
 
     // The server keeps a relayed stream open while its machine is offline, so the machine's state says it is down.
-    func machineWentOffline(_ machine: String) {
+    func machineWentOffline(_ machine: String, at position: UInt64) {
         let changed = lock.withLock {
             guard !isEnded else { return false }
-            resume = (false, false)
+            let isSameOutage = linkState == .unreachable(machine: machine) && !resume.listed
+            if !isSameOutage {
+                offlineAt = position
+                resume = (false, lastOutputAt > position)
+            }
             guard linkState != .unreachable(machine: machine) else { return false }
             linkState = .unreachable(machine: machine)
             return true
@@ -225,13 +232,14 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
 
     func receive(_ event: ServerAttachment.Event, from attempt: Int) {
         switch event {
-        case .output(let bytes):
+        case .output(let bytes, let position):
             feeding.lock()
             defer { feeding.unlock() }
             var repainted = false
             let target: GhosttyExternalIO? = lock.withLock {
                 guard attempt == self.attempt, !isEnded else { return nil }
-                if case .unreachable = linkState, !resume.repainted {
+                lastOutputAt = max(lastOutputAt, position)
+                if case .unreachable = linkState, !resume.repainted, position > offlineAt {
                     resume.repainted = true
                     repainted = resumed()
                 }

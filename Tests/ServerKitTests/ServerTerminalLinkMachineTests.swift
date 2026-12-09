@@ -32,14 +32,14 @@ final class ServerTerminalLinkMachineTests {
         _ = bound.bind(1, program: nil, announce: false)
         _ = link.bind(bound, attachedAt: (80, 24), attempt: link.beginAttempt())
 
-        link.machineWentOffline("air")
+        link.machineWentOffline("air", at: 10)
         #expect(link.state == .unreachable(machine: "air"))
         link.machineCameBack()
         link.surfaceWrote(Data("lost".utf8))
         #expect(link.state == .unreachable(machine: "air"))
         #expect(link.unsentForTesting.isEmpty)
 
-        link.receive(.output(Data("repaint".utf8)), from: 1)
+        link.receive(.output(Data("repaint".utf8), at: 11), from: 1)
         #expect(link.state == .connected)
     }
 
@@ -48,9 +48,9 @@ final class ServerTerminalLinkMachineTests {
         let bound = attachment(80, 24)
         _ = bound.bind(1, program: nil, announce: false)
         _ = link.bind(bound, attachedAt: (80, 24), attempt: link.beginAttempt())
-        link.machineWentOffline("air")
+        link.machineWentOffline("air", at: 10)
 
-        link.receive(.output(Data("repaint".utf8)), from: 1)
+        link.receive(.output(Data("repaint".utf8), at: 11), from: 1)
         #expect(link.state == .unreachable(machine: "air"))
         link.machineCameBack()
         #expect(link.state == .connected)
@@ -59,7 +59,7 @@ final class ServerTerminalLinkMachineTests {
     @Test func aPaneWhoseMachineIsOffline_dropsInput_andReconnectsWhenTheMachineComesBack() {
         let link = cutoffLink()
         let attempt = link.beginAttempt()
-        link.machineWentOffline("air")
+        link.machineWentOffline("air", at: 10)
         link.receive(.detached, from: attempt)
         link.surfaceWrote(Data("lost".utf8))
 
@@ -71,25 +71,52 @@ final class ServerTerminalLinkMachineTests {
         #expect(link.state == .connected)
     }
 
+    @Test func aRepaintHandledBeforeTheOfflineEvent_stillCounts_whenItCameAfterItOnTheStream() {
+        let link = cutoffLink()
+        let bound = attachment(80, 24)
+        _ = bound.bind(1, program: nil, announce: false)
+        _ = link.bind(bound, attachedAt: (80, 24), attempt: link.beginAttempt())
+
+        link.receive(.output(Data("repaint".utf8), at: 11), from: 1)
+        link.machineWentOffline("air", at: 10)
+        #expect(link.state == .unreachable(machine: "air"))
+        link.machineCameBack()
+        #expect(link.state == .connected)
+    }
+
+    @Test func outputFromBeforeTheLoss_handledAfterTheOfflineEvent_isNoRepaint() {
+        let link = cutoffLink()
+        let bound = attachment(80, 24)
+        _ = bound.bind(1, program: nil, announce: false)
+        _ = link.bind(bound, attachedAt: (80, 24), attempt: link.beginAttempt())
+
+        link.machineWentOffline("air", at: 10)
+        link.receive(.output(Data("before".utf8), at: 9), from: 1)
+        link.machineCameBack()
+        #expect(link.state == .unreachable(machine: "air"))
+        link.receive(.output(Data("repaint".utf8), at: 12), from: 1)
+        #expect(link.state == .connected)
+    }
+
     @Test func aReattachBeforeTheMachineIsListedBack_leavesThePaneNotConnected() {
         let link = cutoffLink()
         let bound = attachment(80, 24)
         _ = bound.bind(1, program: nil, announce: false)
         let attempt = link.beginAttempt()
         _ = link.bind(bound, attachedAt: (80, 24), attempt: attempt)
-        link.machineWentOffline("air")
+        link.machineWentOffline("air", at: 10)
 
         link.receive(.reattached, from: attempt)
         #expect(link.state == .unreachable(machine: "air"))
         link.machineCameBack()
-        link.receive(.output(Data("repaint".utf8)), from: attempt)
+        link.receive(.output(Data("repaint".utf8), at: 11), from: attempt)
         #expect(link.state == .connected)
     }
 
     @Test func anOfflineMachine_holdsItsPaneOffline_pastTheInputCutoff() {
         let link = cutoffLink()
         link.linkDropped()
-        link.machineWentOffline("air")
+        link.machineWentOffline("air", at: 10)
 
         clock.advance(by: 0.3)
 

@@ -31,7 +31,7 @@ final class TerminalWatch: Sendable {
         self.handlers = handlers
     }
 
-    func subscribed(_ reply: Data) {
+    func subscribed(_ reply: Data, at position: UInt64) {
         let params = (try? JSONSerialization.jsonObject(with: reply)) as? [String: Any] ?? [:]
         let snapshot = Snapshot(params)
         deliveries.async { [self] in
@@ -39,11 +39,11 @@ final class TerminalWatch: Sendable {
                 stream.withLock { stream in
                     stream.partialLine = Data()
                     return Self.apply(snapshot, to: &stream) + [.missed]
-                })
+                }, at: position)
         }
     }
 
-    func receive(_ bytes: Data, then done: @escaping @Sendable () -> Void) {
+    func receive(_ bytes: Data, at position: UInt64, then done: @escaping @Sendable () -> Void) {
         deliveries.async { [self] in
             deliver(
                 stream.withLock { stream in
@@ -55,13 +55,13 @@ final class TerminalWatch: Sendable {
                         out += Self.apply(line: line, to: &stream)
                     }
                     return out
-                })
+                }, at: position)
             done()
         }
     }
 
     // A `machine.list` reply, for a server that sends no `machine` events.
-    func polled(_ reply: Data) {
+    func polled(_ reply: Data, at position: UInt64) {
         let params = (try? JSONSerialization.jsonObject(with: reply)) as? [String: Any] ?? [:]
         let machines = ServerMachine.list(params["machines"])
         deliveries.async { [self] in
@@ -69,11 +69,11 @@ final class TerminalWatch: Sendable {
                 stream.withLock { stream in
                     stream.machines = machines
                     return [.machines(machines)]
-                })
+                }, at: position)
         }
     }
 
-    private func deliver(_ out: [Delivery]) {
+    private func deliver(_ out: [Delivery], at position: UInt64) {
         for delivery in out {
             switch delivery {
             case .foreground(let address, let foreground): handlers.onForeground(address, foreground)
@@ -81,7 +81,7 @@ final class TerminalWatch: Sendable {
             case .appearance: handlers.onAppearance()
             case .document(let change): handlers.onDocument(change)
             case .missed: handlers.onMissed()
-            case .machines(let machines): handlers.onMachines(machines)
+            case .machines(let machines): handlers.onMachines(machines, position)
             case .log(let line): Log.info(line, category: .server)
             }
         }

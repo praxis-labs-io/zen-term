@@ -29,7 +29,8 @@ public final class ServerConnection: @unchecked Sendable {
     private var watchedLink: ServerLink?
     private var watchChannel: UInt32?
     // zen-server opens an event channel before its subscribe reply, so its first frames can arrive ahead of the reply.
-    private var earlyWatchFrames: [ServerFrame]?
+    private var earlyWatchFrames: [(frame: ServerFrame, position: UInt64)]?
+    private var framesRead: UInt64 = 0
     private var isClosed = false
     private var isStopping = false
     private var linkEndWaiters: [CheckedContinuation<Bool, Never>] = []
@@ -75,6 +76,11 @@ public final class ServerConnection: @unchecked Sendable {
     /// machine. Nil before the first connect.
     public var coreID: String? {
         lock.withLock { core }
+    }
+
+    /// How many stream frames this connection has read: an event and an output frame compare in the server's order.
+    public var streamPosition: UInt64 {
+        lock.withLock { framesRead }
     }
 
     /// This machine's facts from the server's last hello. Nil before the first connect.
@@ -330,9 +336,9 @@ public final class ServerConnection: @unchecked Sendable {
         /// Events may have been lost, so every document is to be reread: the server sent `missed`, or the watch
         /// subscribed, which a document read just before may have raced.
         public var onMissed: @Sendable () -> Void
-        /// Every added machine and its state, in the order added, whenever one changes. A server that sends no
-        /// `machine` events is polled with `machine.list` instead.
-        public var onMachines: @Sendable ([ServerMachine]) -> Void
+        /// Every added machine and its state, in the order added, whenever one changes, with the `streamPosition`
+        /// it arrived at. A server that sends no `machine` events is polled with `machine.list` instead.
+        public var onMachines: @Sendable (_ machines: [ServerMachine], _ position: UInt64) -> Void
 
         public init(
             onForeground: @escaping @Sendable (String, TerminalForeground?) -> Void = { _, _ in },
@@ -340,7 +346,7 @@ public final class ServerConnection: @unchecked Sendable {
             onAppearance: @escaping @Sendable () -> Void = {},
             onDocument: @escaping @Sendable (ServerDocumentChange) -> Void = { _ in },
             onMissed: @escaping @Sendable () -> Void = {},
-            onMachines: @escaping @Sendable ([ServerMachine]) -> Void = { _ in }
+            onMachines: @escaping @Sendable ([ServerMachine], UInt64) -> Void = { _, _ in }
         ) {
             self.onForeground = onForeground
             self.onStatus = onStatus
@@ -607,7 +613,9 @@ public final class ServerConnection: @unchecked Sendable {
     private func pollMachines(on link: ServerLink) async -> Bool {
         let (isCurrent, watch) = lock.withLock { (self.link === link && !isClosed, terminalWatch) }
         guard isCurrent else { return false }
-        if let watch, let reply = try? await call("machine.list", [:], on: link) { watch.polled(reply) }
+        if let watch, let reply = try? await call("machine.list", [:], on: link) {
+            watch.polled(reply, at: streamPosition)
+        }
         return true
     }
 
@@ -639,20 +647,20 @@ public final class ServerConnection: @unchecked Sendable {
 
     // Runs on the link's reader thread, so no frame is received between taking the early frames and replaying them.
     private func subscribed(_ watch: TerminalWatch, on link: ServerLink, channel: UInt32, reply: Data) {
-        let early: [ServerFrame]? = lock.withLock {
+        let early: [(frame: ServerFrame, position: UInt64)]? = lock.withLock {
             defer { earlyWatchFrames = nil }
             guard terminalWatch === watch, self.link === link else { return nil }
             watchChannel = channel
-            return (earlyWatchFrames ?? []).filter { $0.channel == channel }
+            return (earlyWatchFrames ?? []).filter { $0.frame.channel == channel }
         }
         guard let early else {
             link.send(ServerFrame(channel: channel, kind: .close))
             return
         }
-        watch.subscribed(reply)
-        for frame in early {
+        watch.subscribed(reply, at: streamPosition)
+        for (frame, position) in early {
             guard frame.kind != ServerFrame.Kind.close.rawValue else { return watchChannelClosed(on: link) }
-            deliver(frame, to: watch, on: link)
+            deliver(frame, at: position, to: watch, on: link)
         }
     }
 
@@ -664,10 +672,10 @@ public final class ServerConnection: @unchecked Sendable {
         Task { [weak self] in await self?.watch(on: link) }
     }
 
-    private func deliver(_ frame: ServerFrame, to watch: TerminalWatch, on link: ServerLink) {
+    private func deliver(_ frame: ServerFrame, at position: UInt64, to watch: TerminalWatch, on link: ServerLink) {
         guard frame.kind == ServerFrame.Kind.data.rawValue else { return }
         let credit = ServerFrame.credit(frame.channel, bytes: frame.payload.count)
-        watch.receive(frame.payload) { link.send(credit) }
+        watch.receive(frame.payload, at: position) { link.send(credit) }
     }
 
     private func receive(_ frame: ServerFrame, on link: ServerLink) {
@@ -676,17 +684,19 @@ public final class ServerConnection: @unchecked Sendable {
             return
         }
         let isClose = frame.kind == ServerFrame.Kind.close.rawValue
-        let (attachment, watch, closesWatch): (ServerAttachment?, TerminalWatch?, Bool) = lock.withLock {
-            guard frame.channel == watchChannel else {
-                let attachment = channels[frame.channel]
-                if attachment == nil { earlyWatchFrames?.append(frame) }
-                return (attachment, nil, false)
+        let (attachment, watch, closesWatch, position): (ServerAttachment?, TerminalWatch?, Bool, UInt64) =
+            lock.withLock {
+                framesRead &+= 1
+                guard frame.channel == watchChannel else {
+                    let attachment = channels[frame.channel]
+                    if attachment == nil { earlyWatchFrames?.append((frame, framesRead)) }
+                    return (attachment, nil, false, framesRead)
+                }
+                return (nil, terminalWatch, isClose, framesRead)
             }
-            return (nil, terminalWatch, isClose)
-        }
-        attachment?.receive(frame, on: link)
+        attachment?.receive(frame, at: position, on: link)
         if closesWatch { return watchChannelClosed(on: link) }
-        if let watch { deliver(frame, to: watch, on: link) }
+        if let watch { deliver(frame, at: position, to: watch, on: link) }
     }
 
     private func reply(_ payload: Data, on link: ServerLink) {

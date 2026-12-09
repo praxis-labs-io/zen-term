@@ -16,7 +16,7 @@ final class ServerAttachmentTests: XCTestCase {
                 ended.fulfill()
             })
         XCTAssertTrue(attachment.bind(close.channel, program: nil, announce: false))
-        attachment.receive(close, on: ServerLink(endpoint: endpoint))
+        attachment.receive(close, at: 1, on: ServerLink(endpoint: endpoint))
         wait(for: [ended], timeout: 5)
         return (log.ending, attachment)
     }
