@@ -23,8 +23,8 @@ public struct MachineRefused: LocalizedError, Equatable, Sendable {
         let message =
             switch state {
             case "needs_update": "its ZenTerm Server needs an update"
-            case "needs_login": "it still needs a login"
-            case "connecting": "it is still connecting"
+            case "needs_login": "it needs a login"
+            case "connecting": "it is connecting"
             case "unreachable": why ?? "ZenTerm can't reach it"
             case let state?: "it is \(state)"
             case nil: "the server said nothing about the connection"
