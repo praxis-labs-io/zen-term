@@ -1,4 +1,5 @@
 import XCTest
+import os
 
 @testable import ZenTerm
 
@@ -86,7 +87,7 @@ final class GitRepoTests: XCTestCase {
 
     func test_currentBranch_namesAnUnbornBranch() throws {
         let repo = try GitFixture.makeEmptyRepo(at: root.appendingPathComponent("unborn", isDirectory: true))
-        let facts = GitRepo.facts(at: repo, on: .thisMac)
+        let facts = GitRepo.probe(at: repo, on: .thisMac).facts
         XCTAssertEqual(facts?.root.path, repo.standardizedFileURL.path, "a repo with no commits is still a repo")
         XCTAssertEqual(facts?.branch, "main")
     }
@@ -98,7 +99,7 @@ final class GitRepoTests: XCTestCase {
 
         let head = try gitHead(of: worktree)
         XCTAssertEqual(
-            GitRepo.facts(at: worktree, on: .thisMac), GitRepo.Facts(root: worktree, branch: "side", head: head))
+            GitRepo.probe(at: worktree, on: .thisMac).facts, GitRepo.Facts(root: worktree, branch: "side", head: head))
     }
 
     func test_repoRoot_findsTheRepoThroughASymlinkInsideIt() throws {
@@ -120,7 +121,7 @@ final class GitRepoTests: XCTestCase {
         try GitFixture.run(["checkout", "-q", "--detach"], in: repo)
 
         XCTAssertEqual(
-            GitRepo.facts(at: package, on: .thisMac),
+            GitRepo.probe(at: package, on: .thisMac).facts,
             GitRepo.Facts(root: repo, branch: String(head.prefix(7)), head: try gitHead(of: repo)))
     }
 
@@ -129,14 +130,76 @@ final class GitRepoTests: XCTestCase {
         let package = try makeDir("new\nrepo/apps")
 
         XCTAssertEqual(
-            GitRepo.facts(at: package, on: .thisMac),
+            GitRepo.probe(at: package, on: .thisMac).facts,
             GitRepo.Facts(root: repo, branch: "main", head: try gitHead(of: repo)))
     }
 
-    func test_facts_nilOutsideARepo() throws {
+    func test_probe_readsAFolderOutsideARepo_asNotARepo() throws {
         let plain = try makeDir("plain")
-        XCTAssertNil(GitRepo.facts(at: plain, on: .thisMac))
-        XCTAssertNil(GitRepo.facts(at: root.appendingPathComponent("does-not-exist"), on: .thisMac))
+        guard case .notARepo = GitRepo.probe(at: plain, on: .thisMac) else {
+            return XCTFail("a plain folder read as \(GitRepo.probe(at: plain, on: .thisMac))")
+        }
+        let missing = root.appendingPathComponent("does-not-exist")
+        guard case .notARepo = GitRepo.probe(at: missing, on: .thisMac) else {
+            return XCTFail("a missing folder read as \(GitRepo.probe(at: missing, on: .thisMac))")
+        }
+    }
+
+    func test_probe_startsGitInNoFolder_soAFolderGoneOnAnotherMachineReadsAsNotARepo() {
+        let asked = OSAllocatedUnfairLock<[MachineCommand.Invocation]>(initialState: [])
+        MachineCommand.runOverrideForTesting = { invocation in
+            asked.withLock { $0.append(invocation) }
+            return .success(
+                Subprocess.Output(
+                    status: 128, stdout: "", stderr: "fatal: cannot change to '/gone': No such file or directory"))
+        }
+        defer { MachineCommand.runOverrideForTesting = nil }
+        let gone = URL(fileURLWithPath: "/gone", isDirectory: true)
+
+        guard case .notARepo = GitRepo.probe(at: gone, on: .remote("air")) else {
+            return XCTFail("a gone folder did not read as not a repo")
+        }
+        let invocation = asked.withLock { $0.first }
+        XCTAssertNil(invocation?.folder, "the server refuses to start a run in a folder that is gone")
+        XCTAssertEqual(Array(invocation?.argv.prefix(5) ?? []), ["env", "LC_ALL=C", "git", "-C", "/gone"])
+    }
+
+    func test_probe_readsAGitRefusalAsAFailure_notAsNoRepo() {
+        let refusal = "fatal: detected dubious ownership in repository at '/srv/app'"
+        MachineCommand.runOverrideForTesting = { _ in
+            .success(Subprocess.Output(status: 128, stdout: "", stderr: refusal))
+        }
+        defer { MachineCommand.runOverrideForTesting = nil }
+
+        guard case .failed(let error) = GitRepo.probe(at: URL(fileURLWithPath: "/srv/app"), on: .remote("air")) else {
+            return XCTFail("git's refusal read as a folder outside a repo")
+        }
+        XCTAssertEqual(error as? GitCommand.Failure, GitCommand.Failure(status: 128, stderr: refusal))
+    }
+
+    func test_probe_readsAFolderGitMayNotEnterAsAFailure() {
+        let refusal = "fatal: cannot change to '/srv/app': Permission denied"
+        MachineCommand.runOverrideForTesting = { _ in
+            .success(Subprocess.Output(status: 128, stdout: "", stderr: refusal))
+        }
+        defer { MachineCommand.runOverrideForTesting = nil }
+
+        guard case .failed = GitRepo.probe(at: URL(fileURLWithPath: "/srv/app"), on: .remote("air")) else {
+            return XCTFail("a folder git may not enter read as a folder outside a repo")
+        }
+    }
+
+    func test_probe_readsGitsAnswerInTheCLocale_onAnotherMachine() {
+        let asked = OSAllocatedUnfairLock<[String]>(initialState: [])
+        MachineCommand.runOverrideForTesting = { invocation in
+            asked.withLock { $0 = invocation.argv }
+            return .success(Subprocess.Output(status: 128, stdout: "", stderr: "fatal: not a git repository"))
+        }
+        defer { MachineCommand.runOverrideForTesting = nil }
+
+        _ = GitRepo.probe(at: URL(fileURLWithPath: "/srv/app"), on: .remote("air"))
+
+        XCTAssertEqual(Array(asked.withLock { $0 }.prefix(3)), ["env", "LC_ALL=C", "git"])
     }
 
     private func gitHead(of repo: URL) throws -> URL {

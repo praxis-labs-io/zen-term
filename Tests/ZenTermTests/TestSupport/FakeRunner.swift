@@ -89,11 +89,18 @@ nonisolated final class FakeRunner: Sendable {
         state.withLock { $0.scripts[script] = answer }
     }
 
-    func fail(_ argv: [String]) {
-        state.withLock { $0.replies[argv] = .failure(MachineCommand.NoServer(machine: "air")) }
+    func fail(_ argv: [String], with error: Error = MachineCommand.NoServer(machine: "air")) {
+        state.withLock { $0.replies[argv] = .failure(error) }
+    }
+
+    func fail(_ argv: [String], in folder: URL, with error: Error = MachineCommand.NoServer(machine: "air")) {
+        state.withLock {
+            $0.folderReplies[FolderReply(argv: argv, folder: folder.standardizedFileURL.path)] = .failure(error)
+        }
     }
 
     func answer(_ invocation: MachineCommand.Invocation) -> Result<Subprocess.Output, Error> {
+        let invocation = Self.startingInFolder(invocation)
         let (answer, hold) = state.withLock { state -> (Result<Subprocess.Output, Error>, Hold?) in
             state.ran.append(Ran(machine: invocation.machine, argv: invocation.argv, folder: invocation.folder))
             let asked = FolderReply(argv: invocation.argv, folder: invocation.folder?.standardizedFileURL.path ?? "")
@@ -107,6 +114,19 @@ nonisolated final class FakeRunner: Sendable {
         }
         hold?.wait()
         return answer
+    }
+
+    // `env LC_ALL=C git -C <folder>` reads as git run in that folder, so a test names a command the same either way.
+    private static func startingInFolder(_ invocation: MachineCommand.Invocation) -> MachineCommand.Invocation {
+        var argv = invocation.argv
+        if argv.starts(with: GitCommand.inCLocale) { argv.removeFirst(GitCommand.inCLocale.count) }
+        var folder = invocation.folder
+        if argv.count > 2, argv[0] == "git", argv[1] == "-C" {
+            folder = URL(fileURLWithPath: argv[2], isDirectory: true)
+            argv.removeSubrange(1...2)
+        }
+        return MachineCommand.Invocation(
+            machine: invocation.machine, argv: argv, folder: folder, timeout: invocation.timeout)
     }
 
     private static func script(

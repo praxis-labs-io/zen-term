@@ -406,6 +406,28 @@ final class WorktreeStoreTests: XCTestCase {
         }
     }
 
+    func test_listAndCreate_showGitsOwnFailure_notNoRepository() throws {
+        runner.fail(FakeRunner.factsArgv)
+
+        XCTAssertThrowsError(try WorktreeStore.list(in: repo, on: .thisMac)) { error in
+            XCTAssertEqual(error as? MachineCommand.NoServer, MachineCommand.NoServer(machine: "air"))
+        }
+        XCTAssertThrowsError(try WorktreeStore.create(branch: "x", in: repo, on: .thisMac)) { error in
+            XCTAssertEqual(error as? MachineCommand.NoServer, MachineCommand.NoServer(machine: "air"))
+        }
+        XCTAssertThrowsError(try WorktreeStore.create(existingBranch: "x", in: repo, on: .thisMac)) { error in
+            XCTAssertEqual(error as? MachineCommand.NoServer, MachineCommand.NoServer(machine: "air"))
+        }
+    }
+
+    func test_list_namesATimeout() throws {
+        runner.fail(FakeRunner.factsArgv, with: Subprocess.TimedOut())
+
+        XCTAssertThrowsError(try WorktreeStore.list(in: repo, on: .thisMac)) { error in
+            XCTAssertEqual(error as? GitCommand.TimedOut, GitCommand.TimedOut(after: GitCommand.Bound.read.seconds))
+        }
+    }
+
     func test_create_refusesABranchNameThatGitWouldReadAsAnOption() throws {
         cannedCreate("-m")
 
@@ -634,7 +656,7 @@ final class WorktreeStoreTests: XCTestCase {
             WorktreePorcelain.argv,
             WorktreePorcelain.listing([WorktreePorcelain.record(sub, head: theirs, branch: nil)]), in: sub)
 
-        XCTAssertNotNil(GitRepo.facts(at: sub, on: .thisMac), "a submodule is reachable through the picker")
+        XCTAssertNotNil(GitRepo.probe(at: sub, on: .thisMac).facts, "a submodule is reachable through the picker")
         XCTAssertEqual(try WorktreeStore.list(in: sub, on: .thisMac), [])
     }
 

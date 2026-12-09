@@ -1,0 +1,189 @@
+import Foundation
+import TabKit
+import TerminalKit
+import Testing
+import ZenTermTestSupport
+
+@testable import ZenTerm
+
+@Suite(.leakChecked)
+@MainActor
+final class MachineRecipesTests {
+    private typealias Doc = LayoutDocument
+
+    private final class StandInMachine {
+        var file = "[App]\npath = /Users/drew/app\nright = lazygit\nbottom = htop\n"
+        var failsNextRead = false
+        var holdsReads = false
+        private(set) var reads = 0
+        private(set) var held: [([Workspace]?) -> Void] = []
+
+        func load(_ machine: TerminalKit.Machine, _ done: @escaping ([Workspace]?) -> Void) {
+            reads += 1
+            #expect(machine.id == "1")
+            if holdsReads { return held.append(done) }
+            let read = failsNextRead ? nil : file
+            failsNextRead = false
+            Task { done(read.map { WorkspacesParser.parse($0, home: URL(fileURLWithPath: "/Users/drew")) }) }
+        }
+
+        func listed(_ state: TerminalKit.Machine.State, named name: String = "air") -> [TerminalKit.Machine] {
+            [TerminalKit.Machine(id: "1", name: name, state: state)]
+        }
+    }
+
+    private let air = StandInMachine()
+    private var tabs: [TabController] = []
+    private var layoutChanges = 0
+
+    isolated deinit {
+        for tab in tabs { tab.shutdown() }
+    }
+
+    private func tab(recipe: Int?) -> Doc.Tab {
+        let pane = { (address: String) in Doc.Pane.leaf(Doc.Terminal(cwd: "/Users/drew/app", terminal: address)) }
+        return Doc.Tab(
+            key: UUID(), name: nil, panes: .split(axis: .vertical, ratio: 0.5, a: pane("air/t1"), b: pane("air/t2")),
+            drawers: Doc.Drawers(), floats: [], recipe: recipe.map { Doc.Recipe(tab: $0, mainPane: 1) })
+    }
+
+    private func restored(_ tabs: [Doc.Tab]) throws -> WorkspaceController {
+        let layout = Doc.Workspace(
+            key: UUID(), folder: "/Users/drew/app", configured: true, name: nil, pinnedName: nil, worktree: nil,
+            tabs: tabs)
+        let restore = LayoutRestore(
+            document: Doc(workspaces: []),
+            elsewhere: [LayoutRestore.MachineWorkspaces(machineID: "1", workspaces: [layout])], live: [],
+            views: [], configs: [], repoRoot: { _ in nil })
+        let restored = try #require(restore.windows.first?.workspaces.first)
+        let ids = tabs.indices.map { TabID($0 + 1) }
+        let workspace = WorkspaceController(
+            id: WorkspaceID(raw: 1), isConfigured: restored.isConfigured, name: nil, folder: restored.folder,
+            firstTab: ids[0], machineID: restored.machineID, key: layout.key, recipeWait: restored.recipeWait)
+        for (id, tab) in zip(ids, restored.layout.tabs) {
+            if id != ids[0] { workspace.append(id) }
+            let controller = TabController(
+                initialCWD: nil, restoring: tab.panes, mainPane: tab.recipe?.mainPane,
+                makeSurface: { RecordingSurface() }, startSurface: { _, _, _ in })
+            controller.recipeTab = restored.recipeTab(of: tab)
+            controller.onLayoutChanged = { [weak self] in self?.layoutChanges += 1 }
+            self.tabs.append(controller)
+            workspace.setController(controller, for: id)
+        }
+        return workspace
+    }
+
+    private func take(into workspace: WorkspaceController, _ state: TerminalKit.Machine.State) {
+        MachineRecipes.take(into: [workspace], among: air.listed(state), load: air.load)
+    }
+
+    @Test func aRestoredWorkspaceKeepsItsDocumentsRecipe_andTakesItsCommandsOnceItsMachineConnects() async throws {
+        let workspace = try restored([tab(recipe: 0), tab(recipe: 1), tab(recipe: nil)])
+        let (configured, gone, plain) = (tabs[0], tabs[1], tabs[2])
+        #expect(tabs.map(\.recipeTab) == [0, 1, nil], "a restore before connect dropped the document's recipe")
+        #expect(
+            configured.layout { _ in nil }.recipe == Doc.Recipe(tab: 0, mainPane: 1),
+            "a restore then a save lost the pane the main command runs in")
+
+        take(into: workspace, .connecting)
+        #expect(air.reads == 0)
+        #expect(configured.rightDrawerCommand == nil)
+
+        take(into: workspace, .connected)
+        take(into: workspace, .connected)
+        await waitUntil("the recipe taken") { configured.rightDrawerCommand == "lazygit" }
+        #expect(configured.bottomDrawerCommand == "htop")
+        #expect(configured.layout { _ in nil }.recipe == Doc.Recipe(tab: 0, mainPane: 1))
+        #expect(gone.recipeTab == nil, "a tab the file no longer configures keeps no recipe, as on this Mac")
+        #expect(layoutChanges == 1, "only the tab whose recipe changed asks for a layout write")
+        #expect(plain.recipeTab == nil && plain.rightDrawerCommand == nil)
+        #expect(air.reads == 1, "a second connect while the file was read read it again")
+
+        configured.rightDrawerCommand = nil
+        take(into: workspace, .unreachable)
+        take(into: workspace, .connected)
+        #expect(air.reads == 1, "a reconnect took the recipe again")
+        #expect(configured.rightDrawerCommand == nil)
+    }
+
+    @Test func aFailedRead_triesAgainOnlyOnceTheMachineDropsAndConnectsAgain() async throws {
+        let workspace = try restored([tab(recipe: 0)])
+        air.failsNextRead = true
+
+        take(into: workspace, .connected)
+        await waitUntil("the read failed") { workspace.recipeWait == .reconnect }
+        #expect(tabs[0].rightDrawerCommand == nil)
+        #expect(tabs[0].recipeTab == 0, "a failed read dropped the document's recipe")
+
+        take(into: workspace, .connected)
+        #expect(air.reads == 1, "another machine event read the file again while the machine stayed connected")
+
+        take(into: workspace, .unreachable)
+        take(into: workspace, .connected)
+        await waitUntil("the recipe taken") { tabs[0].rightDrawerCommand == "lazygit" }
+        #expect(air.reads == 2)
+        #expect(workspace.recipeWait == nil)
+    }
+
+    @Test func aMachineThatLeavesTheListAfterAFailedRead_readsOnceMoreWhenItReturnsConnected() async throws {
+        let workspace = try restored([tab(recipe: 0)])
+        air.failsNextRead = true
+        take(into: workspace, .connected)
+        await waitUntil("the read failed") { workspace.recipeWait == .reconnect }
+
+        MachineRecipes.take(into: [workspace], among: [], load: air.load)
+        take(into: workspace, .connected)
+        await waitUntil("the recipe taken") { tabs[0].rightDrawerCommand == "lazygit" }
+        #expect(air.reads == 2)
+    }
+
+    @Test func aMachineRenamedWhileTheAppWasClosed_stillGivesItsWorkspaceItsRecipe() async throws {
+        let workspace = try restored([tab(recipe: 0)])
+
+        MachineRecipes.take(into: [workspace], among: air.listed(.connected, named: "studio"), load: air.load)
+        await waitUntil("the recipe taken") { tabs[0].rightDrawerCommand == "lazygit" }
+        #expect(air.reads == 1)
+    }
+
+    @Test func aFileThatNoLongerListsTheWorkspace_dropsItsRecipes() async throws {
+        let workspace = try restored([tab(recipe: 0)])
+        air.file = "[Other]\npath = /Users/drew/other\nright = lazygit\n"
+
+        take(into: workspace, .connected)
+        await waitUntil("the file read") { workspace.recipeWait == nil }
+        #expect(tabs[0].recipeTab == nil)
+        #expect(tabs[0].rightDrawerCommand == nil)
+        #expect(layoutChanges == 1, "the dropped recipe stays in the machine's layout until another change")
+    }
+
+    @Test func aDropWhileTheFileIsRead_readsItOnceMoreOnTheNextConnect() async throws {
+        let workspace = try restored([tab(recipe: 0)])
+        air.holdsReads = true
+        take(into: workspace, .connected)
+        #expect(air.reads == 1)
+
+        take(into: workspace, .unreachable)
+        air.held[0](nil)
+        air.holdsReads = false
+        take(into: workspace, .connected)
+        await waitUntil("the recipe taken") { tabs[0].rightDrawerCommand == "lazygit" }
+        #expect(air.reads == 2)
+
+        air.held[0](nil)
+        #expect(workspace.recipeWait == nil, "the read the drop orphaned overrode the one that answered")
+        #expect(tabs[0].rightDrawerCommand == "lazygit")
+    }
+
+    @Test func aWorkspaceOnThisMac_neverWaits_andDropsARecipeItsConfigLost() throws {
+        let local = LayoutRestore(
+            document: Doc(workspaces: [
+                Doc.Workspace(
+                    key: UUID(), folder: "/a", configured: true, name: nil, pinnedName: nil, worktree: nil,
+                    tabs: [tab(recipe: 0)])
+            ]), live: [], views: [], configs: [], repoRoot: { _ in nil })
+        let workspace = try #require(local.windows.first?.workspaces.first)
+
+        #expect(workspace.recipeWait == nil)
+        #expect(workspace.recipeTab(of: workspace.layout.tabs[0]) == nil, "a recipe its config no longer holds")
+    }
+}
