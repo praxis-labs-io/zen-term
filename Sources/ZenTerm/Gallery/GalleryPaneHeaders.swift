@@ -46,6 +46,8 @@
                         GallerySection.Row(label: "Reconnecting", samples: [linked(.reconnecting)]),
                         GallerySection.Row(label: "Waiting", samples: [linked(.waiting)]),
                         GallerySection.Row(label: "Waiting, headers off", samples: [linked(.waiting, controls: false)]),
+                        GallerySection.Row(
+                            label: "Machine not connected", samples: [linked(.unreachable(machine: "air"))]),
                         GallerySection.Row(label: "Drawer", samples: [drawer(active: true)]),
                         GallerySection.Row(label: "Drawer, at rest", samples: [drawer(active: false)]),
                         GallerySection.Row(

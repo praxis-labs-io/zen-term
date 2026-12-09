@@ -68,6 +68,26 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
         return true
     }
 
+    // The server keeps a relayed stream open while its machine is offline, so the machine's state says it is down.
+    func machineWentOffline(_ machine: String) {
+        let changed = lock.withLock {
+            guard !isEnded, linkState != .unreachable(machine: machine) else { return false }
+            linkState = .unreachable(machine: machine)
+            return true
+        }
+        if changed { reportState() }
+    }
+
+    func machineCameBack() {
+        let streamUp: Bool? = lock.withLock {
+            guard !isEnded, case .unreachable = linkState else { return nil }
+            linkState = .connected
+            return attachment?.isStreamUp == true
+        }
+        guard let streamUp else { return }
+        if streamUp { reportState() } else { linkDropped() }
+    }
+
     private func cutOffInput(_ run: Int) {
         let cut = lock.withLock {
             guard !isEnded, linkState == .reconnecting, run == cutoffRun else { return false }
@@ -219,7 +239,11 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
 
     func surfaceWrote(_ bytes: Data) {
         let target: ServerAttachment? = lock.withLock {
-            guard !isEnded, linkState != .waiting else { return nil }
+            switch linkState {
+            case .waiting, .unreachable: return nil
+            case .connected, .direct, .reconnecting: break
+            }
+            guard !isEnded else { return nil }
             if attachment == nil { unsent.append(bytes) }
             return attachment
         }

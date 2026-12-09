@@ -143,6 +143,57 @@ final class ServerTerminalLinkTests: XCTestCase {
         XCTAssertEqual(link.state, .reconnecting)
     }
 
+    func test_aPaneWhoseStreamStayedOpen_isConnectedAgainWhenItsMachineComesBack() {
+        let link = cutoffLink()
+        let bound = attachment(80, 24)
+        _ = bound.bind(1, program: nil, announce: false)
+        _ = link.bind(bound, attachedAt: (80, 24), attempt: link.beginAttempt())
+
+        link.machineWentOffline("air")
+        XCTAssertEqual(link.state, .unreachable(machine: "air"))
+        link.machineCameBack()
+
+        XCTAssertEqual(link.state, .connected)
+    }
+
+    func test_aPaneWhoseMachineIsOffline_dropsInput_andReconnectsWhenTheMachineComesBack() {
+        let link = cutoffLink()
+        let attempt = link.beginAttempt()
+        link.machineWentOffline("air")
+        link.receive(.detached, from: attempt)
+        link.surfaceWrote(Data("lost".utf8))
+
+        XCTAssertEqual(link.state, .unreachable(machine: "air"))
+        XCTAssertTrue(link.unsentForTesting.isEmpty)
+        link.machineCameBack()
+        XCTAssertEqual(link.state, .reconnecting)
+        link.receive(.reattached, from: attempt)
+        XCTAssertEqual(link.state, .connected)
+    }
+
+    func test_anOfflineMachine_holdsItsPaneOffline_pastTheInputCutoff() {
+        let link = cutoffLink()
+        link.linkDropped()
+        link.machineWentOffline("air")
+
+        clock.advance(by: 0.3)
+
+        XCTAssertEqual(link.state, .unreachable(machine: "air"))
+    }
+
+    func test_aPaneOnThisMac_orOnAMachineStillConnecting_takesNoMachineChange() {
+        let machines = [
+            Machine(id: "1", name: "air", state: .unreachable), Machine(id: "2", name: "pro", state: .connecting),
+            Machine(id: "3", name: "mini", state: .connected), Machine(id: "4", name: "box", state: .needsLogin),
+        ]
+
+        XCTAssertEqual(TerminalServer.paneMachineState(for: "air/t7", in: machines), .wentOffline("air"))
+        XCTAssertEqual(TerminalServer.paneMachineState(for: "box/t1", in: machines), .wentOffline("box"))
+        XCTAssertEqual(TerminalServer.paneMachineState(for: "mini/t2", in: machines), .cameBack)
+        XCTAssertNil(TerminalServer.paneMachineState(for: "pro/t3", in: machines))
+        XCTAssertNil(TerminalServer.paneMachineState(for: "t7", in: machines))
+    }
+
     func test_anEndedPane_bindsNothing() {
         let link = link()
         let attempt = link.beginAttempt()

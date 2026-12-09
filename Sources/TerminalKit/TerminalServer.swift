@@ -125,6 +125,7 @@ public final class TerminalServer {
             surface: ghostty, server: self, pane: pane, awaitsRelaunchOutcome: true, inputCutoff: inputCutoff)
         link.address = address
         links[ObjectIdentifier(surface)] = link
+        applyMachineState(to: link)
         Task {
             let attaches: Bool
             var recorded: ServerTerminal?
@@ -356,6 +357,7 @@ public final class TerminalServer {
             return
         }
         link.address = address
+        applyMachineState(to: link)
         onAddressesChanged?()
         var external = config
         external.command = nil
@@ -627,7 +629,32 @@ public final class TerminalServer {
         guard self.machines != machines || !hasListedMachines else { return }
         hasListedMachines = true
         self.machines = machines
+        for link in links.values { applyMachineState(to: link) }
         onMachinesChanged?()
+    }
+
+    private func applyMachineState(to link: ServerTerminalLink) {
+        switch link.address.flatMap({ Self.paneMachineState(for: $0, in: machines) }) {
+        case .wentOffline(let machine): link.machineWentOffline(machine)
+        case .cameBack: link.machineCameBack()
+        case nil: break
+        }
+    }
+
+    enum PaneMachineState: Equatable {
+        case wentOffline(String)
+        case cameBack
+    }
+
+    // Connecting changes nothing: a pane stays offline until its machine connects.
+    static func paneMachineState(for address: String, in machines: [Machine]) -> PaneMachineState? {
+        guard let slash = address.firstIndex(of: "/") else { return nil }
+        let name = String(address[..<slash])
+        switch machines.first(where: { $0.name == name })?.state {
+        case let state? where state.isOffline: return .wentOffline(name)
+        case .connected: return .cameBack
+        default: return nil
+        }
     }
 
     func statusChanged(_ address: String, _ status: ServerProgramStatus?) {
