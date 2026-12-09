@@ -108,6 +108,50 @@ final class PaneHeaderInteractionTests: WindowTestCase {
         XCTAssertIdentical(paneHosts(c).first, focused, "the pane that held focus is the one left")
     }
 
+    func test_clickingADrawersFocusModeAndHide_zoomsIt_thenHidesIt_keepingItsShell() throws {
+        let c = makeWindow()
+        c.handle(.toggleBottomDrawer)
+        c.window.contentView?.layoutSubtreeIfNeeded()
+        let drawer = try XCTUnwrap(hosts(c).first { !paneHosts(c).contains($0) })
+        let shell = try XCTUnwrap(surface(of: drawer))
+
+        try click(.focusMode, on: drawer.header, in: c.window)
+        XCTAssertTrue(drawer.isZoomed, "Focus Mode did not zoom the drawer")
+        XCTAssertEqual(drawer.header?.buttonForTesting(.focusMode)?.isActive, true)
+
+        try click(.focusMode, on: drawer.header, in: c.window)
+        try click(.hideBottomDrawer, on: drawer.header, in: c.window)
+        c.window.contentView?.layoutSubtreeIfNeeded()
+
+        XCTAssertFalse(drawer.isZoomed)
+        XCTAssertNil(drawer.window, "Hide did not hide the drawer")
+        XCTAssertFalse(shell.terminated, "hiding ended the drawer's shell")
+    }
+
+    func test_clickingScratchsHideAndAKeptFloatsMinimize_hidesEach_keepingItsProgram() throws {
+        let probe = ToolFloat(
+            id: "probe", order: 1, title: "Probe", icon: "hammer", command: "true", dir: nil,
+            widthFraction: 0.6, heightFraction: 0.6, requiresGitRepo: false, persist: .window,
+            toggle: Chord(command: true, control: true, key: "p"))
+        var config = GeneralConfig.builtIn
+        config.floats = [probe]
+        GeneralConfig.setCurrentForTesting(config)
+        let c = makeWindow()
+
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        let scratch = try XCTUnwrap(spawned.last)
+        try click(.hideScratch, on: try floatCard(c).header, in: c.window)
+        XCTAssertFalse(c.floatsForTesting.isOpen, "Hide did not hide Scratch")
+        XCTAssertFalse(scratch.terminated)
+
+        c.handle(.toggleToolFloat(probe.id))
+        let tool = try XCTUnwrap(spawned.last)
+        XCTAssertFalse(tool === scratch, "premise: the probe float started its own program")
+        try click(.minimize, on: try floatCard(c).header, in: c.window)
+        XCTAssertFalse(c.floatsForTesting.isOpen, "Minimize did not hide the float")
+        XCTAssertFalse(tool.terminated)
+    }
+
     private func floatCard(_ c: WindowController) throws -> SurfaceFloatOverlay {
         try XCTUnwrap(descendants(of: c.window.contentView!).compactMap { $0 as? SurfaceFloatOverlay }.first)
     }
