@@ -116,8 +116,12 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
         return false
     }
 
+    // An add always reads the fields, so a retry after an edit asks for what the fields now say.
     private var job: MachineSetup.Job {
-        setup?.job ?? Self.job(for: purpose, target: enteredTarget, name: enteredName)
+        guard case .run(let action) = purpose else {
+            return Self.job(for: purpose, target: enteredTarget, name: enteredName)
+        }
+        return action.job
     }
 
     private var enteredTarget: String { targetField.text.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -238,6 +242,11 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
         setup.start()
     }
 
+    private var installTarget: String {
+        guard case .add(let target, _) = setup?.job else { return enteredTarget }
+        return target
+    }
+
     private var taken: Set<String> {
         guard case .add(let taken, _) = purpose else { return [] }
         return taken
@@ -284,6 +293,7 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
         fingerprintLine.stringValue = display.fingerprint ?? ""
         fingerprintLine.isHidden = display.fingerprint == nil
         answerField.isHidden = !display.asksSecret
+        if !display.asksSecret { answerField.setText("") }
         if case .asking(let question, _) = state { answerField.field.setAccessibilityLabel(question.prompt.headline) }
         lingerNote.stringValue = display.lingerNote ?? ""
         lingerNote.isHidden = display.lingerNote == nil
@@ -318,7 +328,7 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
         guard confirm.card == nil else { return }
         confirm.present(
             ConfirmCard(
-                MachineSetup.installPrompt(for: refused, target: enteredTarget),
+                MachineSetup.installPrompt(for: refused, target: installTarget),
                 onCancel: { [weak self] in self?.confirm.dismiss { self?.setup?.cancel() } },
                 onConfirm: { [weak self] in self?.confirm.dismiss { self?.setup?.install() } }))
     }

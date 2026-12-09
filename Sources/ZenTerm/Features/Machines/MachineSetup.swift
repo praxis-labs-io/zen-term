@@ -68,13 +68,14 @@ final class MachineSetup {
 
     var isRunning: Bool { running != nil }
 
+    // The CLI learns the platform only once it installs, and every platform's folder sits in the account's home.
     static func installPrompt(for refused: MachineRefused, target: String) -> ConfirmPrompt {
         let found =
             refused.kind == "hc_missing"
             ? "\(target) has no ZenTerm Server." : "\(target)'s ZenTerm Server is too old to connect to."
         return ConfirmPrompt(
             title: "Install ZenTerm Server",
-            body: .message("\(found) Installing copies it to ~/.local/bin on \(target) and starts it there."),
+            body: .message("\(found) Installing copies it into your home folder on \(target) and starts it there."),
             confirmLabel: "Install")
     }
 

@@ -141,7 +141,8 @@ struct MachineSetupTests {
             return
         }
         #expect(
-            missingText == "box has no ZenTerm Server. Installing copies it to ~/.local/bin on box and starts it there."
+            missingText
+                == "box has no ZenTerm Server. Installing copies it into your home folder on box and starts it there."
         )
         #expect(oldText.hasPrefix("box's ZenTerm Server is too old to connect to."))
         #expect(missing.confirmLabel == "Install")
