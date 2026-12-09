@@ -85,7 +85,8 @@ cat >"$fixture/fake/swift" <<'SWIFT'
 [[ "$1" == test ]] || exit 0
 echo "Test Suite 'Selected tests' started at 2026-12-09 07:14:20.201."
 echo "Test Case '-[FakeTests.Cases test_crashed]' started."
-echo '{"bug_type":"309"}' >"$CI_TEST_CRASH_REPORTS/xctest-2026-12-09-071552.ips"
+printf '{"bug_type":"309"}\n{\n  "parentPid" : %s,\n}\n' "$$" >"$CI_TEST_CRASH_REPORTS/xctest-2026-12-09-071552.ips"
+printf '{"bug_type":"309"}\n{\n  "parentPid" : 1,\n}\n' >"$CI_TEST_CRASH_REPORTS/xctest-2026-12-09-071553.ips"
 echo "error: Process '/usr/bin/xctest -XCTest FakeTests.Cases/test_crashed /tmp/.build/FakeTests.xctest' exited with unexpected signal code 11"
 bash "$(dirname "$0")/Next.xctest"
 exit 1
@@ -114,6 +115,28 @@ echo "  ✓ a crashed test's over-limit sample, which could only be another bund
 
 [[ -f "$fixture/log/xctest-2026-12-09-071552.ips" ]] || fail "the crash report is in the test log folder"
 [[ ! -e "$fixture/log/xctest-2026-12-08-000000.ips" ]] || fail "a crash report from before the run stays out"
+[[ ! -e "$fixture/log/xctest-2026-12-09-071553.ips" ]] || fail "another run's crash report stays out"
 grep -qxF "::error::The crash report xctest-2026-12-09-071552.ips is in the test-log artifact." output ||
     fail "the failure names the crash report"
-echo "  ✓ the crash report of a test process that died joins the test log, and an older one does not"
+echo "  ✓ the crash report of a test process that died joins the test log, and an older one or another run's does not"
+
+cases="$fixture/cases.log"
+{
+    echo "Test Suite 'Selected tests' started at 2026-12-09 07:14:20.201."
+    echo "Test Case '-[FakeTests.Cases test_cutOff]' started."
+    echo "Test Suite 'Selected tests' started at 2026-12-09 07:15:53.270."
+    echo "Test Case '-[NextTests.Cases test_crashed]' started."
+    echo "error: Process '/usr/bin/xctest /tmp/.build/NextTests.xctest' exited with unexpected signal code 11"
+    echo "Test Suite 'Selected tests' started at 2026-12-09 07:15:54.525."
+    echo "error: Process '/usr/bin/xctest /tmp/.build/LastTests.xctest' exited with unexpected signal code 6"
+} >"$cases"
+echo "report_crashed_cases over $cases" >"$fixture/output"
+report_crashed_cases "$cases" >>"$fixture/output" || true
+[[ "$(grep -c '::error::' "$fixture/output")" == 2 ]] || fail "one error per crash"
+grep -qxF "::error::NextTests.xctest died by signal 11 (SIGSEGV) while running NextTests.Cases test_crashed." "$fixture/output" ||
+    fail "a crash names only the case its own process was running"
+grep -qxF "::error::LastTests.xctest died by signal 6 (SIGABRT) between tests." "$fixture/output" ||
+    fail "a crash with no case running says so"
+report_unfinished_cases "$cases" "cut off" 2>>"$fixture/output" && fail "the cut-off and crashed cases stay unfinished"
+grep -qF "'-[FakeTests.Cases test_cutOff]'" "$fixture/output" || fail "a case an earlier process left open stays unfinished"
+echo "  ✓ a crash names only the case its own process was running, or none, and an earlier process's open case stays unfinished"

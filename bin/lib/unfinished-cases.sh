@@ -1,26 +1,26 @@
 # Sourced by bin/check and bin/ci-test: reads which test cases a swift test log shows started, finished, or cut off by their test process dying.
 
-# Prints "died<TAB>bundle<TAB>signal<TAB>case" for each case running when its test process died by a signal, with an empty case when none was, then "running<TAB>case" for each case that never logged a result.
 _case_states() {
     awk '
         function start(name) { running[name]++ }
         function finish(name) { running[name]-- }
+        function leave() { for (name in running) if (running[name] > 0) { left[name] += running[name]; running[name] = 0 } }
         /^Test Case .* started\.$/ { sub(/^Test Case /, ""); sub(/ started\.$/, ""); start($0); next }
         /^Test Case .* (passed|failed|skipped) / { sub(/^Test Case /, ""); sub(/ (passed|failed|skipped) .*$/, ""); finish($0); next }
-        / Test run (started\.|with )/ { next }
+        /^Test Suite .(All tests|Selected tests). started/ || / Test run started\.$/ { leave(); next }
+        / Test run with / { next }
         /^[^ ]+ +Test .* started\.$/ { sub(/^[^ ]+ +Test /, ""); sub(/ started\.$/, ""); start($0); next }
         /^[^ ]+ +Test .* (passed|failed|skipped)( after |\.$|: )/ { sub(/^[^ ]+ +Test /, ""); sub(/ (passed|failed|skipped)( after .*|\.|: .*)$/, ""); finish($0); next }
         /^error: Process .* exited with unexpected signal code [0-9]+/ {
             signal = $0; sub(/.* exited with unexpected signal code /, "", signal); sub(/[^0-9].*$/, "", signal)
             bundle = match($0, /[^\/ ]+\.xctest/) ? substr($0, RSTART, RLENGTH) : "A test process"
             cut = 0
-            for (name in running) if (running[name] > 0) {
-                print "died\t" bundle "\t" signal "\t" name; cut++; died[name] += running[name]; running[name] = 0
-            }
+            for (name in running) if (running[name] > 0) { print "died\t" bundle "\t" signal "\t" name; cut++ }
             if (!cut) print "died\t" bundle "\t" signal "\t"
+            leave()
         }
         END {
-            for (name in died) running[name] += died[name]
+            for (name in left) running[name] += left[name]
             for (name in running) if (running[name] > 0) print "running\t" name
         }
     ' "$1"

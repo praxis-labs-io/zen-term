@@ -7,11 +7,12 @@ source bin/lib/unfinished-cases.sh
 stall="${CI_TEST_STALL_SECONDS:-180}"
 out="${CI_TEST_LOG_DIR:-$ROOT/.build/test-log}"
 mkdir -p "$out"
-rm -f "$out"/swift-test.log "$out"/*.sample.txt "$out"/over-limit-samples.tsv
+rm -f "$out"/swift-test.log "$out"/*.sample.txt "$out"/over-limit-samples.tsv "$out"/*.ips
 log="$out/swift-test.log"
 over_limit="$out/over-limit-samples.tsv"
 crash_reports=("${CI_TEST_CRASH_REPORTS:-$HOME/Library/Logs/DiagnosticReports}")
 run_start=$(mktemp)
+trap 'rm -f "$run_start"' EXIT
 
 descendants() {
   local child
@@ -60,12 +61,12 @@ report_over_limit() {
   done <"$over_limit"
 }
 
-# ReportCrash writes a report seconds after the process dies, so this waits for one per crash, up to a minute.
+# ReportCrash writes a report seconds after the process dies, so this waits for one per crash, up to a minute. Other runs on the machine have other parents.
 collect_crash_reports() {
   local crashes=$1 found report
   for _ in {1..60}; do
     found=$(find "${crash_reports[@]}" -maxdepth 1 \( -name 'xctest*.ips' -o -name 'swiftpm-testing-helper*.ips' \) \
-      -newer "$run_start" 2>/dev/null)
+      -newer "$run_start" -exec grep -lF "\"parentPid\" : $tests," {} + 2>/dev/null)
     (($(grep -c . <<<"$found") >= crashes)) && break
     sleep 1
   done
@@ -156,9 +157,9 @@ kill "$printer" 2>/dev/null
 crashes=$(report_crashed_cases "$log")
 if [[ -n "$crashes" ]]; then
   echo "$crashes"
-  collect_crash_reports "$(grep -c . <<<"$crashes")"
+  reported=$(grep -vc "signal 9 (SIGKILL)" <<<"$crashes")
+  ((reported)) && collect_crash_reports "$reported"
 fi
-rm -f "$run_start"
 if ((stalled)); then
   report_over_limit
   exit 1
