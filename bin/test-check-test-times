@@ -44,3 +44,46 @@ bin/check-test-times test.log 9 >output 2>&1 || fail "a log with the expected nu
 : >test.log
 ! bin/check-test-times test.log >output 2>&1 || fail "a log with no durations fails"
 echo "  ✓ slow tests fail, listed ones pass, a wrong result count fails, an empty log fails"
+
+cat >running.log <<'LOG'
+Test Case '-[ServerKitTests.Cases test_quick]' started.
+Test Case '-[ServerKitTests.Cases test_quick]' passed (0.040 seconds).
+Test Case '-[ServerKitTests.Cases test_running]' started.
+◇ Test parameterized(_:) started.
+◇ Test case passing 1 argument value → 1 to parameterized(_:) started.
+✔ Test parameterized(_:) with 1 test case passed after 0.010 seconds.
+◇ Test listed() started.
+◇ Test skippedAtRunTime() started.
+➜ Test skippedAtRunTime() skipped: "not on this machine"
+◇ Test running() started.
+LOG
+printf '%s\n' "listed()" >bin/slow-tests.txt
+sleep 1 &
+bin/check-test-times --running-past running.log $! 0 >output 2>&1 || fail "the watch ends with the process"
+start_of() { grep -bF "$1" running.log | cut -d: -f1; }
+diff output <(printf '%s\t%s\n' "$(start_of "test_running]' started")" "ServerKitTests.Cases test_running" \
+    "$(start_of "Test running() started")" "running()") >/dev/null || fail "names the running tests at their start offsets, and no other"
+echo "  ✓ --running-past names each test still running past the limit, and no finished, listed or per-case one"
+
+: >again.log
+: >output
+sleep 30 &
+holder=$!
+bin/check-test-times --running-past again.log $holder 0 >output 2>&1 &
+watcher=$!
+reported() {
+    for _ in {1..50}; do
+        (($(wc -l <output) >= $1)) && return 0
+        sleep 0.1
+    done
+    kill $holder
+    fail "reports $1 invocations of again()"
+}
+echo "◇ Test again() started." >>again.log
+reported 1
+printf '%s\n' "✔ Test again() passed after 0.500 seconds." "◇ Test again() started." >>again.log
+reported 2
+kill $holder
+wait $holder 2>/dev/null || true
+wait $watcher || true
+echo "  ✓ --running-past reports a later invocation of a test it already reported"

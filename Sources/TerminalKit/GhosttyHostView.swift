@@ -17,8 +17,7 @@ final class GhosttyHostView: NSView {
     // `.iBeam` at rest because libghostty emits `MOUSE_SHAPE` only on a change.
     private var desiredCursor: NSCursor = .iBeam
 
-    // A cover arriving under a still pointer fires no event, so the first covered move is what retires the position.
-    private var holdsReportedPointer = false
+    private var pointerGate = PointerReportGate()
 
     // Indirected because the real button state is global hardware state a test cannot set.
     var pressedMouseButtons: () -> Int = { NSEvent.pressedMouseButtons }
@@ -182,17 +181,11 @@ final class GhosttyHostView: NSView {
         reportParkedPointer(at: window.mouseLocationOutsideOfEventStream)
     }
 
-    // No drag exemption here: a parked pointer is a resting position, not a drag that has to outrun a cover.
     func reportParkedPointer(at locationInWindow: NSPoint) {
         let mods = NSEvent.ghosttyMods(NSEvent.modifierFlags)
-        guard pointerIsOverThisPane(at: locationInWindow) else { return retireParkedPointer(mods) }
-        reportPointer(at: locationInWindow, mods: mods)
-    }
-
-    // A live drag keeps the position it drags from, the same reason `mouseExited` refuses to retire during one.
-    private func retireParkedPointer(_ mods: ghostty_input_mods_e) {
-        guard pressedMouseButtons() == 0 else { return }
-        retirePointer(mods)
+        let push = pointerGate.parked(
+            overPane: pointerIsOverThisPane(at: locationInWindow), buttonsDown: pressedMouseButtons())
+        apply(push, at: locationInWindow, mods: mods)
     }
 
     override func viewDidChangeBackingProperties() {
@@ -462,29 +455,27 @@ final class GhosttyHostView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        recoverRetiredPointer(event)
-        heldButtons.insert(0)
+        pressPointer(0, event)
         owner?.reportFocusWanted()
         guard let surfacePtr else { return }
         GhosttyInput.mouseButton(surfacePtr, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT, event.ghosttyMods)
     }
 
     override func mouseUp(with event: NSEvent) {
-        heldButtons.remove(0)
+        pointerGate.release(0)
         guard let surfacePtr else { return }
         GhosttyInput.mouseButton(surfacePtr, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT, event.ghosttyMods)
         settleSkippedExit(event)
     }
 
     override func rightMouseDown(with event: NSEvent) {
-        recoverRetiredPointer(event)
-        heldButtons.insert(1)
+        pressPointer(1, event)
         guard let surfacePtr else { return super.rightMouseDown(with: event) }
         GhosttyInput.mouseButton(surfacePtr, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RIGHT, event.ghosttyMods)
     }
 
     override func rightMouseUp(with event: NSEvent) {
-        heldButtons.remove(1)
+        pointerGate.release(1)
         guard let surfacePtr else { return super.rightMouseUp(with: event) }
         GhosttyInput.mouseButton(surfacePtr, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_RIGHT, event.ghosttyMods)
         settleSkippedExit(event)
@@ -492,8 +483,7 @@ final class GhosttyHostView: NSView {
 
     // Middle-click paste is not wired: `supports_selection_clipboard` is false on macOS.
     override func otherMouseDown(with event: NSEvent) {
-        recoverRetiredPointer(event)
-        heldButtons.insert(event.buttonNumber)
+        pressPointer(event.buttonNumber, event)
         owner?.reportFocusWanted()
         guard let surfacePtr else { return }
         GhosttyInput.mouseButton(
@@ -501,17 +491,16 @@ final class GhosttyHostView: NSView {
     }
 
     override func otherMouseUp(with event: NSEvent) {
-        heldButtons.remove(event.buttonNumber)
+        pointerGate.release(event.buttonNumber)
         guard let surfacePtr else { return }
         GhosttyInput.mouseButton(
             surfacePtr, GHOSTTY_MOUSE_RELEASE, Self.mouseButton(for: event.buttonNumber), event.ghosttyMods)
         settleSkippedExit(event)
     }
 
-    // Our tracking stands down with the app, so a drag ending after deactivation never gets its exit.
     private func settleSkippedExit(_ event: NSEvent) {
-        guard pressedMouseButtons() == 0, !NSApp.isActive else { return }
-        retirePointer(event.ghosttyMods)
+        let push = pointerGate.settleSkippedExit(buttonsDown: pressedMouseButtons(), appIsActive: NSApp.isActive)
+        apply(push, at: event.locationInWindow, mods: event.ghosttyMods)
     }
 
     // AppKit numbers buttons in hardware order; libghostty uses X11 numbering, which diverges past middle.
@@ -541,32 +530,21 @@ final class GhosttyHostView: NSView {
     override func mouseEntered(with event: NSEvent) { reportMousePos(event) }
 
     override func mouseExited(with event: NSEvent) {
-        guard pressedMouseButtons() == 0 else { return }
-        retirePointer(event.ghosttyMods)
+        let push = pointerGate.exit(buttonsDown: pressedMouseButtons())
+        apply(push, at: event.locationInWindow, mods: event.ghosttyMods)
     }
 
     private func reportMousePos(_ event: NSEvent) {
-        guard shouldReportPointer(at: event.locationInWindow) else {
-            return retirePointer(event.ghosttyMods)
-        }
-        reportPointer(at: event.locationInWindow, mods: event.ghosttyMods)
+        let location = event.locationInWindow
+        let push = pointerGate.move(overPane: pointerIsOverThisPane(at: location), buttonsDown: pressedMouseButtons())
+        apply(push, at: location, mods: event.ghosttyMods)
     }
 
-    // Presses and releases are per button, so one release must not clear the ownership another press took.
-    private var heldButtons: Set<Int> = []
-
-    // Ownership alone would strand the gate open on a release this view never saw, so live button state pairs with it.
-    private var pointerIsDragging: Bool { !heldButtons.isEmpty && pressedMouseButtons() != 0 }
-
-    // A cover leaving under a still pointer fires no event either, so a press is where a retired position is recovered.
-    private func recoverRetiredPointer(_ event: NSEvent) {
-        guard !holdsReportedPointer else { return }
-        reportMousePos(event)
-    }
-
-    // AppKit sends a drag to the view its press landed on wherever the pointer goes, so a drag outruns a cover.
-    private func shouldReportPointer(at locationInWindow: NSPoint) -> Bool {
-        pointerIsDragging || pointerIsOverThisPane(at: locationInWindow)
+    private func pressPointer(_ button: Int, _ event: NSEvent) {
+        let location = event.locationInWindow
+        let push = pointerGate.press(
+            button, overPane: pointerIsOverThisPane(at: location), buttonsDown: pressedMouseButtons())
+        apply(push, at: location, mods: event.ghosttyMods)
     }
 
     // A sibling painted on top does not occlude a tracking area, so the hit test is what says a cover took the pointer.
@@ -574,16 +552,14 @@ final class GhosttyHostView: NSView {
         window?.contentView?.hitTest(locationInWindow) === self
     }
 
-    private func reportPointer(at locationInWindow: NSPoint, mods: ghostty_input_mods_e) {
-        let pos = convert(locationInWindow, from: nil)
-        holdsReportedPointer = true
-        pushMousePos(x: pos.x, y: frame.height - pos.y, mods: mods)
-    }
-
-    private func retirePointer(_ mods: ghostty_input_mods_e) {
-        guard holdsReportedPointer else { return }
-        holdsReportedPointer = false
-        pushMousePos(x: -1, y: -1, mods: mods)
+    private func apply(_ push: PointerReportGate.Push?, at locationInWindow: NSPoint, mods: ghostty_input_mods_e) {
+        switch push {
+        case .report:
+            let pos = convert(locationInWindow, from: nil)
+            pushMousePos(x: pos.x, y: frame.height - pos.y, mods: mods)
+        case .retire: pushMousePos(x: -1, y: -1, mods: mods)
+        case nil: break
+        }
     }
 
     private func pushMousePos(x: CGFloat, y: CGFloat, mods: ghostty_input_mods_e) {

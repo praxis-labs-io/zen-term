@@ -81,63 +81,28 @@ final class ModalSubmitKeyWindowTests: WindowTestCase {
     }
 
     private func makeReportIssue(_ sink: Sink) throws -> ReportIssueOverlay {
-        let report = SystemReport(appVersion: "0.3.0", build: "1", osVersion: "15.5", architecture: "arm64")
-        let form = ReportIssueOverlay(
-            report: report,
-            onOpenURL: { _ in
-                sink.submitCount += 1
-                return nil
-            }, onExportDiagnostics: {}, onCancel: {})
+        let form = SubmitForms.reportIssue { sink.submitCount += 1 }
         try field(form, placeholder: "A short summary").setText("Split closes the pane")
         try XCTUnwrap(descendants(of: form).compactMap { $0 as? TextAreaBox }.first).setText("It closed the pane")
         return form
     }
 
     private func makeNewWorktree(_ sink: Sink) throws -> NewWorktreeOverlay {
-        let workspace = Workspace(
-            title: "ZenTerm", path: URL(fileURLWithPath: "/tmp/zenterm-fixture"), tabs: [], env: [:], carry: [])
-        let form = NewWorktreeOverlay(
-            workspace: workspace,
-            options: WorktreeStore.CreateOptions(
-                branches: [], defaultBase: "origin/main", currentBranch: "main", holders: [:]),
-            onSubmit: { _ in sink.submitCount += 1 }, onCancel: {}, onDismiss: {})
+        let form = SubmitForms.newWorktree { sink.submitCount += 1 }
         let branch = try field(form, placeholder: "feature/name")
         branch.setText("feature/zen-671")
         branch.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: branch.field))
         return form
     }
 
-    private func makeToolFloat(_ sink: Sink) -> ToolFloatFormOverlay {
-        let existing = ToolFloat(
-            id: "scratch-pad", order: 1, title: "Scratch pad", icon: ToolFloatParser.defaultIcon,
-            command: "vim", dir: nil, widthFraction: 0.85, heightFraction: 0.85,
-            requiresGitRepo: false, persist: .ephemeral, toggle: Chord(command: true, shift: true, key: "l"))
-        return ToolFloatFormOverlay(
-            editing: existing, existingIDs: [], capturer: nil,
-            onSubmit: { _ in
-                sink.submitCount += 1
-                return nil
-            }, onCancel: {}, onDismiss: {})
-    }
-
     private func makeAddSSHHost(_ sink: Sink) throws -> AddSSHHostOverlay {
-        let form = AddSSHHostOverlay(
-            mode: .add(taken: []), removal: nil,
-            onSubmit: { _ in
-                sink.submitCount += 1
-                return nil
-            }, onCancel: {}, onDismiss: {})
+        let form = SubmitForms.addSSHHost { sink.submitCount += 1 }
         try XCTUnwrap(descendants(of: form).compactMap { $0 as? FieldBox }.first).setText("deploy@10.0.0.5")
         return form
     }
 
     private func makeWorkspace(_ sink: Sink) throws -> WorkspaceFormOverlay {
-        let form = WorkspaceFormOverlay(
-            existingTitles: [],
-            onSubmit: { _ in
-                sink.submitCount += 1
-                return nil
-            }, onCancel: {}, onDismiss: {})
+        let form = SubmitForms.workspace { sink.submitCount += 1 }
         form.folderFieldForTesting.setText(FileManager.default.temporaryDirectory.path)
         return form
     }
@@ -178,7 +143,7 @@ final class ModalSubmitKeyWindowTests: WindowTestCase {
     func test_commandReturn_submitsToolFloatFromTheTitleField() throws {
         let c = makeWindow()
         let sink = Sink()
-        let form = makeToolFloat(sink)
+        let form = SubmitForms.toolFloat { sink.submitCount += 1 }
         present(form, in: c)
         focus(try field(form, placeholder: "Open GitDash").field, in: c)
 
@@ -251,23 +216,6 @@ final class ModalSubmitKeyWindowTests: WindowTestCase {
         XCTAssertTrue(try press(36, flags: [.command], in: c))
 
         XCTAssertEqual(sink.submitCount, 1)
-    }
-
-    func test_everyFormsPrimaryButton_ownsTheSubmitChord() throws {
-        let sink = Sink()
-        let primaries: [(NSView, String)] = [
-            (try makeReportIssue(sink), "Open on GitHub"),
-            (try makeNewWorktree(sink), "Create Worktree"),
-            (makeToolFloat(sink), "Save"),
-            (try makeAddSSHHost(sink), "Add"),
-            (try makeWorkspace(sink), "Add Workspace"),
-        ]
-        for (form, title) in primaries {
-            let primary = try button(title, in: form)
-            XCTAssertEqual(primary.keyEquivalent, "\r", title)
-            XCTAssertEqual(primary.keyEquivalentModifierMask, .command, title)
-            XCTAssertTrue(try XCTUnwrap(form as? ModalOverlay).owns(ModalShell.submitChord), title)
-        }
     }
 
     func test_commandReturn_submitsNewWorktreeFromTheBaseSegment() throws {

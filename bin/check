@@ -23,6 +23,7 @@ bin/lint
 bin/test-lint
 bin/test-check-warnings
 bin/test-check-test-times
+bin/test-ci-test
 
 # Harmless linker noise from libghostty-internal.a — filtered out so real output stands out.
 # `-Xlinker -w` doesn't suppress these on the current linker.
