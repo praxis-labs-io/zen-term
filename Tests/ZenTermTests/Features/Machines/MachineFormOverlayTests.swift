@@ -42,7 +42,7 @@ struct MachineFormOverlayTests {
                     fake.reconnects += 1
                     fake.names.append(name)
                 },
-                bundledBuild: { fake.bundledBuild }),
+                bundledBuild: { fake.bundledBuild }, setup: MachineSetup.neverRuns),
             lookUp: { _ in fake.listed },
             onDone: { outcome in
                 switch outcome {
@@ -96,6 +96,28 @@ struct MachineFormOverlayTests {
         NotificationCenter.default.post(name: .machinesDidChange, object: nil)
 
         #expect(update.isHidden, "the machine now runs this Mac's build")
+    }
+
+    @Test func thePalettesLogInAndUpdate_runInTheForm_showingTheirProgress() async throws {
+        let fake = Fake()
+        fake.holds = true
+        let overlay = form(fake)
+
+        overlay.start(.logIn(machine: "air"))
+        await waitUntil("login to run") { fake.hold != nil }
+        guard case .logIn = fake.changes.last else {
+            Issue.record("\(fake.changes)")
+            return
+        }
+        #expect(message(in: overlay) == "Logging in to air…")
+        fake.hold?.resume()
+        fake.hold = nil
+        await waitUntil("login to end") { message(in: overlay) == nil }
+
+        overlay.start(.update(machine: "air"))
+        await waitUntil("update to run") { fake.hold != nil }
+        #expect(fake.changes.last == .update)
+        fake.hold?.resume()
     }
 
     @Test func removeConfirms_withItsConsequence() {

@@ -6,6 +6,7 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
         let change: (_ change: MachineChange, _ machine: String) async throws -> Void
         let reconnect: (_ machine: String) -> Void
         let bundledBuild: () async -> String?
+        let setup: (MachineSetup.Job) -> MachineSetup
     }
 
     enum Outcome {
@@ -76,6 +77,13 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     // No token, so a login that asks ssh's question fails at once with zen's reason instead of waiting on nobody.
     private static var unansweredAskpass: LoginAskpass? {
         MachineLogins.askpassProgram().map { LoginAskpass(program: $0, environment: [:]) }
+    }
+
+    func start(_ action: MachineAction) {
+        switch action {
+        case .logIn: run(.logIn(askpass: Self.unansweredAskpass))
+        case .update: run(.update)
+        }
     }
 
     static func offersUpdate(_ machine: TerminalKit.Machine, bundledBuild: String?) -> Bool {

@@ -22,6 +22,25 @@ struct SuggestionFieldKeysTests {
         _ = field.box.control(field.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
     }
 
+    @Test func returnWithNoList_advancesTheForm() {
+        var advanced = 0
+        field.onEnter = { advanced += 1 }
+        type("qqqq")
+
+        field.box.onEnter?()
+
+        #expect(advanced == 1)
+    }
+
+    @Test func escapeWithNoList_goesOnToTheCard() {
+        type("qqqq")
+
+        let claimed = field.box.control(
+            field.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.cancelOperation(_:)))
+
+        #expect(!claimed, "Esc goes on to the card, which closes")
+    }
+
     @Test func returnCommitsTheHighlightedBranch_insteadOfAdvancingTheForm() {
         var advanced = 0
         field.onEnter = { advanced += 1 }

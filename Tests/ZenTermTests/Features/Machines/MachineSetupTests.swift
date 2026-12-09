@@ -9,44 +9,7 @@ import ZenTermTestSupport
 @MainActor
 @Suite(.leakChecked)
 struct MachineSetupTests {
-    @MainActor
-    private final class FakeCLI {
-        enum Call: Equatable {
-            case add(MachineAdd, token: String?)
-            case change(MachineChange, machine: String)
-        }
-
-        private(set) var calls: [Call] = []
-        private var waiting: [CheckedContinuation<Result<AddedMachine, Error>, Never>] = []
-
-        var isWaiting: Bool { !waiting.isEmpty }
-
-        var runner: MachineSetup.Runner {
-            MachineSetup.Runner(
-                add: { [self] add, askpass in
-                    calls.append(.add(add, token: askpass?.environment[ControlEndpoint.askpassTokenKey]))
-                    return try await next().get()
-                },
-                change: { [self] change, machine in
-                    calls.append(.change(change, machine: machine))
-                    _ = try await next().get()
-                })
-        }
-
-        private func next() async -> Result<AddedMachine, Error> {
-            await withCheckedContinuation { waiting.append($0) }
-        }
-
-        func finish(_ result: Result<AddedMachine, Error>) {
-            guard !waiting.isEmpty else {
-                Issue.record("nothing is running")
-                return
-            }
-            waiting.removeFirst().resume(returning: result)
-        }
-    }
-
-    private let cli = FakeCLI()
+    private let cli = FakeMachineCLI()
     private let logins = MachineLogins(after: { _, _ in })
     private static let zen = URL(fileURLWithPath: "/Applications/ZenTerm.app/Contents/MacOS/zen")
     private static let box = AddedMachine(name: "box", target: "me@box", os: "linux")
@@ -57,7 +20,7 @@ struct MachineSetupTests {
         }
     }
 
-    private func token(of call: FakeCLI.Call?) -> String? {
+    private func token(of call: FakeMachineCLI.Call?) -> String? {
         guard case .add(_, let token) = call else { return nil }
         return token
     }

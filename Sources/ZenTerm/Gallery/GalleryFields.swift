@@ -61,11 +61,17 @@
             oneLine.show(longError)
             let wrapping = FormErrorLabel()
             wrapping.show(longError)
+            let working = FormMessageLine()
+            working.showProgress("Reaching omakase-work…")
+            let result = FormMessageLine()
+            result.show("Added omakase-work.", tone: .muted)
             return GallerySection(
-                title: "FormErrorLabel",
+                title: "FormErrorLabel and FormMessageLine",
                 rows: [
                     GallerySection.Row(label: "One line", samples: [sized(oneLine)]),
                     GallerySection.Row(label: "Wrapping", samples: [sized(wrapping)]),
+                    GallerySection.Row(label: "Line working", samples: [sized(working)]),
+                    GallerySection.Row(label: "Line with a result", samples: [sized(result)]),
                 ])
         }
 

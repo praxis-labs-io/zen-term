@@ -582,7 +582,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return MachineFormOverlay.Actions(
             change: { [weak server] change, name in try await server?.change(change, machine: name) },
             reconnect: { [weak self] name in self?.machineRedial?.reconnect(name) },
-            bundledBuild: { [weak server] in await server?.bundledBuild() })
+            bundledBuild: { [weak server] in await server?.bundledBuild() },
+            setup: { [weak server, machineLogins] job in
+                MachineSetup(
+                    job: job,
+                    runner: MachineSetup.Runner(
+                        add: { add, askpass in
+                            guard let server else { throw CancellationError() }
+                            return try await server.add(add, askpass: askpass)
+                        },
+                        change: { change, name in try await server?.change(change, machine: name) }),
+                    logins: machineLogins)
+            })
     }
 
     private func newWindow(initialCWD: URL?, atLaunch: Bool, restoring: LayoutRestore.Window? = nil) {

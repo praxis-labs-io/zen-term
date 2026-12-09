@@ -39,22 +39,6 @@ final class SuggestionFieldTests: XCTestCase {
                 charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!)
     }
 
-    private func fieldClaimsEscape() -> Bool {
-        field.box.control(
-            field.box.field, textView: NSTextView(),
-            doCommandBy: #selector(NSResponder.cancelOperation(_:)))
-    }
-
-    func test_returnWithNoListAdvancesTheForm() {
-        var advanced = 0
-        field.onEnter = { advanced += 1 }
-        type("qqqq")
-
-        field.box.onEnter?()
-
-        XCTAssertEqual(advanced, 1)
-    }
-
     func test_escapeTakesTheListDownAndKeepsTheCard() {
         var advanced = 0
         field.onEnter = { advanced += 1 }
@@ -79,12 +63,6 @@ final class SuggestionFieldTests: XCTestCase {
 
         XCTAssertTrue(field.listFilterForTesting(click) === click, "the click goes on to place the caret")
         XCTAssertFalse(field.isListOpen)
-    }
-
-    func test_escapeWithNoListIsNotConsumed() {
-        type("qqqq")
-
-        XCTAssertFalse(fieldClaimsEscape(), "Esc goes on to the card, which closes")
     }
 
     func test_leavingTheWindowTakesTheListWithIt() {

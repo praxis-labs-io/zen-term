@@ -1955,9 +1955,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                     tabCount: self?.activeTabIDs.count ?? 0,
                     workspaceCount: self?.workspaces.count ?? 0,
                     onHost: self?.selection.host != nil, keepAwakeIsOn: self?.keepAwake?.isOn ?? false,
-                    agentsWorking: (self?.keepAwake?.activeCount ?? 0) > 0)
+                    agentsWorking: (self?.keepAwake?.activeCount ?? 0) > 0,
+                    machines: self?.machineActions?() == nil ? nil : self?.listMachines?())
             },
-            onRun: { [weak self] action in action.chord.map { self?.runCommand($0) } },
+            onRun: { [weak self] action in self?.runPaletteAction(action) },
             onDismiss: { [weak self] in self?.closeModal() }
         )
         presentModal(palette, kind: .commandPalette)
@@ -2377,22 +2378,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             mode: .edit(GeneralConfig.current.sshHost(host), address: address),
             removal: AddSSHHostOverlay.Removal(
                 session: { [weak self] in self?.removalSession(of: alias) },
-                perform: { [weak self] in self?.removeSSHHost(alias) }),
-            onSubmit: { [weak self] host in self?.renameSSHHost(host) },
+                perform: { [weak self] in self?.closedIfSaved(SSHHostsWriter.removeReloading(alias)) }),
+            onSubmit: { [weak self] host in self?.closedIfSaved(SSHHostsWriter.renameReloading(host)) },
             onCancel: { [weak self] in self?.closeModal() },
             onDismiss: { [weak self] in self?.closeModal() })
         presentModal(overlay, kind: .sshHostForm)
-    }
-
-    private func renameSSHHost(_ host: SSHHostEntry) -> String? {
-        do {
-            try SSHHostsWriter.rename(host.alias, to: host.name)
-        } catch {
-            return "Couldn't save \(host.alias) to ZenTerm's config: \(error.localizedDescription)"
-        }
-        AppConfig.reload()
-        closeModal()
-        return nil
     }
 
     private func removalSession(of alias: String) -> SSHConnection.State? {
@@ -2400,18 +2390,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return hostSessionInAnyWindow.map { $0(id) } ?? session(of: id)
     }
 
-    private func removeSSHHost(_ alias: String) -> String? {
-        do {
-            try SSHHostsWriter.remove(alias)
-        } catch {
-            return "Couldn't remove \(alias) from ZenTerm's config: \(error.localizedDescription)"
-        }
-        AppConfig.reload()
-        closeModal()
-        return nil
+    private func closedIfSaved(_ failure: String?) -> String? {
+        if failure == nil { closeModal() }
+        return failure
     }
 
-    private func openMachineForm(_ machine: TerminalKit.Machine) {
+    private func openMachineForm(_ machine: TerminalKit.Machine, starting action: MachineAction? = nil) {
         guard let actions = machineActions?() ?? nil else { return }
         let machines = listMachines?() ?? []
         let neighbour = machines.firstIndex { $0.id == machine.id }.flatMap { index in
@@ -2430,6 +2414,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             onCancel: { [weak self] in self?.reopenSettingsOnMachines(focusing: machine.id) },
             onDismiss: { [weak self] in self?.closeModal() })
         presentModal(overlay, kind: .machineForm)
+        action.map(overlay.start)
     }
 
     private func reopenSettingsOnMachines(focusing focus: String?) {
@@ -2529,6 +2514,21 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         closeModal()
         openWorkspace(ws)
         return nil
+    }
+
+    private func runPaletteAction(_ action: PaletteCommand.Action) {
+        switch action {
+        case .chord(let chord): runCommand(chord)
+        case .addMachine:
+            guard let actions = machineActions?() ?? nil else { return }
+            closeModal()
+            let card = AddMachineOverlay(actions: actions, machines: listMachines?() ?? []) { [weak self] in
+                self?.closeModal()
+            }
+            presentModal(card, kind: .machineForm)
+        case .machine(let action):
+            listMachines?().first { $0.name == action.machine }.map { openMachineForm($0, starting: action) }
+        }
     }
 
     private func runCommand(_ chord: KeyInterceptor.ReservedChord) {

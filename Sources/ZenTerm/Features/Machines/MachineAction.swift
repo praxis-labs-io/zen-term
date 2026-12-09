@@ -23,6 +23,12 @@ enum MachineAction: Equatable {
         }
     }
 
+    var machine: String {
+        switch self {
+        case .logIn(let machine), .update(let machine): machine
+        }
+    }
+
     var label: String {
         switch self {
         case .logIn: "Log In"
