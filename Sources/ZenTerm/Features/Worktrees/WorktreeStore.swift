@@ -190,14 +190,16 @@ nonisolated enum WorktreeStore {
         let holders: [String: Holder]
     }
 
-    static func createOptions(in repo: URL, on machine: Machine) -> CreateOptions {
+    static func createOptions(in repo: URL, on machine: Machine, gate: Subprocess.LaunchGate? = nil) -> CreateOptions {
         CreateOptions(
-            branches: branchNames(in: repo, on: machine), defaultBase: defaultBaseName(in: repo, on: machine),
-            currentBranch: GitRepo.currentBranch(repo, on: machine), holders: holders(in: repo, on: machine))
+            branches: branchNames(in: repo, on: machine, gate: gate),
+            defaultBase: defaultBaseName(in: repo, on: machine, gate: gate),
+            currentBranch: GitRepo.currentBranch(repo, on: machine, gate: gate),
+            holders: holders(in: repo, on: machine, gate: gate))
     }
 
-    static func holders(in repo: URL, on machine: Machine) -> [String: Holder] {
-        guard let listing = try? porcelain(in: repo, on: machine) else { return [:] }
+    static func holders(in repo: URL, on machine: Machine, gate: Subprocess.LaunchGate? = nil) -> [String: Holder] {
+        guard let listing = try? porcelain(in: repo, on: machine, gate: gate) else { return [:] }
         let main = mainPath(in: listing)
         var holders: [String: Holder] = [:]
         for worktree in parse(listing) {
@@ -211,17 +213,17 @@ nonisolated enum WorktreeStore {
         holders(in: repo, on: machine)[branch]
     }
 
-    static func branchNames(in repo: URL, on machine: Machine) -> Set<String> {
+    static func branchNames(in repo: URL, on machine: Machine, gate: Subprocess.LaunchGate? = nil) -> Set<String> {
         guard
             let output = try? git(
-                ["for-each-ref", "--format=%(refname:short)", "refs/heads"], in: repo, on: machine)
+                ["for-each-ref", "--format=%(refname:short)", "refs/heads"], in: repo, on: machine, gate: gate)
         else { return [] }
         return Set(output.split(separator: "\n").map(String.init))
     }
 
-    private static func defaultBaseName(in repo: URL, on machine: Machine) -> String? {
-        guard let base = try? resolveBase(.defaultBranch, in: repo, on: machine) else { return nil }
-        return base == "HEAD" ? GitRepo.currentBranch(repo, on: machine) : base
+    private static func defaultBaseName(in repo: URL, on machine: Machine, gate: Subprocess.LaunchGate?) -> String? {
+        guard let base = try? resolveBase(.defaultBranch, in: repo, on: machine, gate: gate) else { return nil }
+        return base == "HEAD" ? GitRepo.currentBranch(repo, on: machine, gate: gate) : base
     }
 
     static func create(branch: String, base: Base = .defaultBranch, in repo: URL, on machine: Machine) throws
@@ -487,26 +489,32 @@ nonisolated enum WorktreeStore {
     }
 
     /// Verifies `origin/HEAD`'s target: `symbolic-ref` succeeds even when that remote branch is gone.
-    private static func resolveBase(_ base: Base, in repo: URL, on machine: Machine) throws -> String {
+    private static func resolveBase(
+        _ base: Base, in repo: URL, on machine: Machine, gate: Subprocess.LaunchGate? = nil
+    ) throws -> String {
         switch base {
         case .defaultBranch: break
-        case .currentCheckout: return try verifiedHead(in: repo, on: machine)
+        case .currentCheckout: return try verifiedHead(in: repo, on: machine, gate: gate)
         case .ref(let ref): return try verifiedCommit(ref, in: repo, on: machine)
         }
-        if let head = try? git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], in: repo, on: machine),
+        if let head = try? git(
+            ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], in: repo, on: machine, gate: gate),
             !head.isEmpty,
-            (try? git(["rev-parse", "--verify", "--quiet", "\(head)^{commit}"], in: repo, on: machine)) != nil
+            (try? git(["rev-parse", "--verify", "--quiet", "\(head)^{commit}"], in: repo, on: machine, gate: gate))
+                != nil
         {
             return head
         }
-        if (try? git(["rev-parse", "--verify", "--quiet", "origin/main"], in: repo, on: machine)) != nil {
+        if (try? git(["rev-parse", "--verify", "--quiet", "origin/main"], in: repo, on: machine, gate: gate)) != nil {
             return "origin/main"
         }
-        return try verifiedHead(in: repo, on: machine)
+        return try verifiedHead(in: repo, on: machine, gate: gate)
     }
 
-    private static func verifiedHead(in repo: URL, on machine: Machine) throws -> String {
-        guard (try? git(["rev-parse", "--verify", "--quiet", "HEAD"], in: repo, on: machine)) != nil else {
+    private static func verifiedHead(in repo: URL, on machine: Machine, gate: Subprocess.LaunchGate? = nil) throws
+        -> String
+    {
+        guard (try? git(["rev-parse", "--verify", "--quiet", "HEAD"], in: repo, on: machine, gate: gate)) != nil else {
             throw WorktreeError.unbornHead(repo)
         }
         return "HEAD"

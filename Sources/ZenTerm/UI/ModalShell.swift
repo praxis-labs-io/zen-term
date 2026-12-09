@@ -91,6 +91,9 @@ class ModalShell: NSView, ThemeReapplying {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    // A closing or quitting window keeps its modal in place, so work a modal started stops on the teardown itself.
+    func windowWillTearDown() {}
+
     static func submitButton(title: String) -> AppButton {
         AppButton(
             title: title, variant: .primary, keyEquivalent: "\r", keyEquivalentModifierMask: .command)

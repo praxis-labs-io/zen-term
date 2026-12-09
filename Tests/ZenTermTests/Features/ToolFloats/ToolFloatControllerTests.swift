@@ -34,7 +34,7 @@ final class ToolFloatControllerTests: WindowTestCase {
 
     private func makeFloats(
         cwd: URL, onProbe: (() -> Void)? = nil,
-        probeRepo: ((URL?, ShellMachine, @escaping (GitRepo.Probe) -> Void) -> Void)? = nil
+        probeRepo: ((URL?, ShellMachine, @escaping (GitRepo.Probe) -> Void) -> GitRepoStatus.RefreshToken)? = nil
     ) -> (
         floats: ToolFloatController, spawned: () -> [RecordingSurface], setCWD: (URL) -> Void
     ) {
@@ -67,6 +67,7 @@ final class ToolFloatControllerTests: WindowTestCase {
             probeRepo: probeRepo ?? { cwd, _, deliver in
                 onProbe?()
                 deliver(.onThisMac(cwd))
+                return .init()
             })
         host.layoutSubtreeIfNeeded()
         windows.append(window)
@@ -371,7 +372,11 @@ final class ToolFloatControllerTests: WindowTestCase {
     ) {
         var held: [(cwd: URL?, deliver: (GitRepo.Probe) -> Void)] = []
         let (floats, spawned, setCWD) = makeFloats(
-            cwd: cwd, probeRepo: { cwd, _, deliver in held.append((cwd, deliver)) })
+            cwd: cwd,
+            probeRepo: { cwd, _, deliver in
+                held.append((cwd, deliver))
+                return .init()
+            })
         return (
             floats, spawned, setCWD,
             {
@@ -655,7 +660,10 @@ final class ToolFloatControllerTests: WindowTestCase {
         let repo = try makeDir("repo", git: true)
         let (floats, spawned, _) = makeFloats(cwd: repo)
         var pending: [(GitRepo.Probe) -> Void] = []
-        floats.probeRepo = { _, _, completion in pending.append(completion) }
+        floats.probeRepo = { _, _, completion in
+            pending.append(completion)
+            return .init()
+        }
         let float = spec("lazygit", persist: .directory)
 
         floats.toggle(float)

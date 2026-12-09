@@ -1175,7 +1175,10 @@ final class ControlPaneRunTests: WindowTestCase {
 
     func test_aChildThatIsItsTabsLastPaneCountsThatTabsRunningFloat() throws {
         let c = makeWindow()
-        c.floatsForTesting.probeRepo = { $2(.root($0)) }
+        c.floatsForTesting.probeRepo = {
+            $2(.root($0))
+            return .init()
+        }
         let lead = try token(of: XCTUnwrap(spawned.first))
         let parent = try run(ControlArgs(cmd: "claude", split: .right), from: lead).pane
         let child = try run(ControlArgs(cmd: "claude", float: false), from: parent).pane
