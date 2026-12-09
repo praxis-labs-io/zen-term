@@ -96,11 +96,13 @@ final class WorkspaceController {
 
     // Tabs in the order of `keys`, by tab key. A tab `keys` does not name keeps its place after them.
     func arrange(_ keys: [UUID]) {
-        for (place, key) in keys.enumerated() {
-            guard let id = tabs.order.first(where: { controllerByTab[$0]?.key == key }),
+        var placed: [TabID] = []
+        for key in keys {
+            guard let id = tabs.order.first(where: { controllerByTab[$0]?.key == key }), !placed.contains(id),
                 let at = tabs.order.firstIndex(of: id)
             else { continue }
-            tabs.move(id, by: place - at)
+            tabs.move(id, by: placed.count - at)
+            placed.append(id)
         }
     }
 

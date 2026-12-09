@@ -943,28 +943,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.layoutViews.remember(self.windows.map { $0.layoutView(address: address) })
                 return LayoutDocument(workspaces: workspaces, core: server?.coreID)
             },
-            apply: { [weak self] machine, document in await self?.applyLayout(document, on: machine) },
+            apply: { [weak self] machine, document in await self?.applyLayout(document, on: machine) ?? {} },
             keepCopy: { [weak self] in self?.layoutCopies.keep($0) })
     }
 
     // A new workspace opens beside its machine's others, else in the key window. The last window closing stops the sync.
-    private func applyLayout(_ document: LayoutDocument, on machine: String?) async {
-        guard let server = terminalServer else { return }
+    private func applyLayout(_ document: LayoutDocument, on machine: String?) async -> () -> Void {
+        guard let server = terminalServer else { return {} }
         let address = { (surface: TerminalSurface) in server.address(of: surface) }
-        let holding = { (wc: WindowController) in wc.layout(address: address) { $0.machineID == machine } }
-        let shown = Set(windows.flatMap(holding).map(\.key))
-        let added = document.workspaces.filter { !shown.contains($0.key) }
+        let shown = { [weak self] in Set((self?.windows ?? []).flatMap { $0.layout(address: address) }.map(\.key)) }
+        let added = document.workspaces.filter { !shown().contains($0.key) }
+        var restore: LayoutRestore?
         if !added.isEmpty {
-            let restore = await LayoutRestore.resolved(
+            let live = machine == nil ? (try? await server.relaunchTerminals().live) ?? [] : []
+            restore = await LayoutRestore.resolved(
                 document: LayoutDocument(workspaces: machine == nil ? added : [], core: document.core),
                 elsewhere: machine.map { [LayoutRestore.MachineWorkspaces(machineID: $0, workspaces: added)] } ?? [],
-                live: [], endedForGood: [], removed: [], core: server.coreID, views: [],
+                live: live, endedForGood: [], removed: [], core: server.coreID, views: [],
                 configRoot: ConfigLoader.defaultRoot)
-            let target = windows.first { !holding($0).isEmpty } ?? keyController() ?? windows.first
-            target?.open(restore.windows.flatMap(\.workspaces))
         }
-        for wc in windows {
-            wc.apply(document.workspaces, on: machine, address: address, detach: { server.detach($0) })
+        return { [weak self] in
+            guard let self else { return }
+            if let restore {
+                let open = shown()
+                let holding = { (wc: WindowController) in
+                    !wc.layout(address: address) { $0.machineID == machine }.isEmpty
+                }
+                let target = self.windows.first(where: holding) ?? self.keyController() ?? self.windows.first
+                target?.open(restore.windows.flatMap(\.workspaces).filter { !open.contains($0.layout.key) })
+            }
+            for wc in self.windows {
+                wc.apply(document.workspaces, on: machine, address: address, detach: { server.detach($0) })
+            }
         }
     }
 

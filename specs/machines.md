@@ -203,7 +203,7 @@ The merge works on keys:
 
 A reread that differs from what the app shows is merged with the current capture, and the result is applied:
 
-- **A new workspace** builds the way restore builds one, and its panes attach by address. It opens in the window holding that machine's other workspaces, else the key window, else a new window.
+- **A new workspace** builds the way restore builds one, and its panes attach by address. It opens in the window holding that machine's other workspaces, else the key window. With no window open the sync has stopped, so nothing applies until a reopen restores.
 - **A removed workspace or tab** closes here by detaching its surfaces, never ending their terminals. The Mac that removed it already ended or kept them.
 - **A new or changed tab** rebuilds its pane tree. Each pane whose address is still in the tree keeps its surface. A new address attaches. A pane that left detaches.
 - **Tab order and pinned names** update in place. Workspace order does not move a row, since the sidebar orders a machine's workspaces by seat. A tab's drawers and pane floats from another writer are not applied, only its pane tree and name.

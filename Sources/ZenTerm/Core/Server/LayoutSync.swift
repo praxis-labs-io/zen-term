@@ -29,8 +29,8 @@ final class LayoutSync {
 
     private let documents: Documents
     private let capture: (String?) -> LayoutDocument
-    // Shows a machine's document, its addresses as this Mac's server names them, in the app.
-    private let apply: (String?, LayoutDocument) async -> Void
+    // Readies a machine's document, its addresses as this Mac's server names them, and returns what shows it in the app.
+    private let apply: (String?, LayoutDocument) async -> () -> Void
     private let keepCopy: (LayoutCopies.Copy) -> Void
     private let clock: MainClock
     private var syncs: [String?: Sync] = [:]
@@ -48,7 +48,7 @@ final class LayoutSync {
 
     init(
         documents: Documents, restored: [String?: Restored], clock: MainClock = TimerClock(),
-        capture: @escaping (String?) -> LayoutDocument, apply: @escaping (String?, LayoutDocument) async -> Void,
+        capture: @escaping (String?) -> LayoutDocument, apply: @escaping (String?, LayoutDocument) async -> () -> Void,
         keepCopy: @escaping (LayoutCopies.Copy) -> Void
     ) {
         self.documents = documents
@@ -245,9 +245,9 @@ final class LayoutSync {
                 return
             }
             let document = machine.map { stored.qualified(by: self.names[$0] ?? $0) } ?? stored
-            let applied = await sync.recorder.applying(duringItsOwnSave: duringItsOwnSave) {
-                await self.apply(machine, document)
-            }
+            let show = await self.apply(machine, document)
+            guard !self.isFinished else { return }
+            let applied = sync.recorder.applying(duringItsOwnSave: duringItsOwnSave, show)
             if let applied { sync.slot.shown(applied) }
         }
         showing = shown
