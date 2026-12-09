@@ -1467,15 +1467,18 @@ terminals, never the protocol.
 - **Each machine's layout lives in its server's `zenterm` document.** `LayoutDocument` holds
   that machine's workspaces in order, each with its tabs by key, pane tree, drawers and pane floats,
   and each pane's folder and terminal address. A pane's token, and the name, parent and outlive-parent
-  flag `zen` gave it, are never stored: its terminal's `zen.pane`, `zen.name`, `zen.parent` and
-  `zen.outlive-parent` labels hold them, so every Mac reads the same, and a reattach loads them into the
-  pane's `PaneRecord`. `zen.parent` holds the parent's terminal address as the child's machine names it, so
-  it survives a relaunch, and `TerminalServer` turns it into the parent pane's token, for a child that
-  reattaches before its parent once the parent's pane does. A relaunch hands each pane the labels its
-  `relaunchTerminals` listing read, before the attach, for every machine that listing reached. A record an older app wrote stays in the document until the pane's terminal is seen
-  carrying those labels. Once a pane attaches, which for another machine's terminal may be when that machine
-  connects, a terminal with none of the three takes them from the record, and one already labeled keeps its
-  own.
+  flag `zen` gave it, are not stored for a pane with a server terminal: its terminal's `zen.pane`,
+  `zen.name`, `zen.parent` and `zen.outlive-parent` labels hold them, so every Mac reads the same, and a
+  reattach loads them into the pane's `PaneRecord`. A pane running directly has no terminal to label, so the
+  document keeps its record. `zen.parent` holds the parent's terminal as the child's machine names it when
+  they share a machine, and otherwise as `<server id>/<terminal>`, which survives a relaunch and a rename.
+  `TerminalServer` turns it into the parent pane's token, for a child that reattaches before its parent once
+  the parent's pane does. A relaunch hands each pane the labels its `relaunchTerminals` listing read, before
+  the attach, for every machine that listing reached. A record an older app wrote stays in the document
+  until the pane's terminal is seen carrying those labels. Once a pane attaches, which for another
+  machine's terminal may be when that machine connects, a terminal with none of the three takes them from
+  the record in one write, held until its parent pane has a terminal address, and one already labeled keeps
+  its own.
   It holds no view state: which window shows what,
   focus, the sidebar and drawer open state stay on this Mac. `LayoutRecorder` captures it on
   main, skips a layout equal to the last one written, and writes it off main one write at a

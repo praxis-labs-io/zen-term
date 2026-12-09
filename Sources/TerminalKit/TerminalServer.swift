@@ -22,7 +22,9 @@ public final class TerminalServer {
     private var listedLabels: [String: [String: String]] = [:]
     var labelReadsToDropForTesting = 0
     // By the parent's address, the panes whose `zen.parent` names a terminal no pane here shows yet.
-    private var awaitingParent: [String: [(child: ServerTerminalLink, labels: [String: String])]] = [:]
+    private var awaitingParent = ParentWaits<ServerTerminalLink>()
+    // By the parent pane's token, the panes whose record names a parent pane that has no terminal address yet.
+    private var awaitingParentPane = ParentWaits<ServerTerminalLink>()
     private var relaunched: [RelaunchOutcome: Int] = [:]
     private var directStarts = 0
     private var lastDirectStartReason: String?
@@ -149,7 +151,7 @@ public final class TerminalServer {
         link.address = address
         links[ObjectIdentifier(surface)] = link
         applyMachineState(to: link)
-        resolveChildren(of: address)
+        resolveChildren(of: address, token: labels[Self.paneLabel])
         if let listed = listedLabels.removeValue(forKey: address) { _ = deliver(listed, at: address, to: link) }
         Task {
             let attaches: Bool
@@ -395,7 +397,7 @@ public final class TerminalServer {
         }
         let parentLink = labels[Self.parentLabel].flatMap { token in links.values.first { $0.token == token } }
         request.labels[Self.parentLabel] = parentLink?.address.flatMap {
-            Self.parentLabel(of: $0, forRunOn: request.on)
+            Self.parentLabel(of: $0, forChildOn: request.on, id: serverID(of:))
         }
         if let parentLink, parentLink.state == .connected, let parent = parentLink.address { request.setParent(parent) }
         request.outlivesParent = labels[Self.outlivesParentLabel] == "true"
@@ -450,6 +452,7 @@ public final class TerminalServer {
                 return
             }
             link.address = terminal.address
+            resolveChildren(of: terminal.address, token: link.token)
             onAddressesChanged?()
             report(foregrounds[terminal.address], to: surface)
             await attach(
@@ -512,6 +515,7 @@ public final class TerminalServer {
         }
         link.address = address
         applyMachineState(to: link)
+        resolveChildren(of: address, token: link.token)
         onAddressesChanged?()
         var external = config
         external.command = nil
@@ -631,17 +635,31 @@ public final class TerminalServer {
 
     private static let goneKinds: Set<String> = ["finished", "not_found"]
 
-    // The app's `zen.parent` is a pane token. The server's is an address as the child's machine names it, which
-    // survives a relaunch and reads the same from every Mac, and none for a parent that machine has no name for.
-    static func parentLabel(of parent: String, forRunOn machine: String?) -> String? {
-        guard let machine else { return parent }
-        if parent.hasPrefix("\(machine)/") { return String(parent.dropFirst(machine.count + 1)) }
-        return parent.contains("/") ? parent : nil
+    // The app's `zen.parent` is a pane token. The server's is the parent's address as the child's machine names it
+    // when they share a machine, and otherwise its machine's server id, which a rename keeps, and its terminal.
+    static func parentLabel(of parent: String, forChildOn child: String?, id: (String?) -> String?) -> String? {
+        let machine = Self.machine(of: parent)
+        let terminal = machine.map { String(parent.dropFirst($0.count + 1)) } ?? parent
+        if machine == child { return terminal }
+        return id(machine).map { "\($0)/\(terminal)" }
     }
 
-    static func parentAddress(_ label: String, ofChildAt child: String) -> String {
-        guard !label.contains("/"), let slash = child.firstIndex(of: "/") else { return label }
-        return "\(child[..<slash])/\(label)"
+    // `name` gives the machine a server id names here, nil for this Mac's own server, or nothing for an unknown id.
+    static func parentAddress(_ label: String, ofChildAt child: String, name: (String) -> String??) -> String? {
+        guard let slash = label.firstIndex(of: "/") else { return machine(of: child).map { "\($0)/\(label)" } ?? label }
+        let terminal = label[label.index(after: slash)...]
+        guard let machine = name(String(label[..<slash])) else { return nil }
+        return machine.map { "\($0)/\(terminal)" } ?? String(terminal)
+    }
+
+    private func serverID(of machine: String?) -> String? {
+        guard let machine else { return connection.coreID }
+        return listed(machine)?.id
+    }
+
+    private func machineName(ofServer id: String) -> String?? {
+        if id == connection.coreID { return .some(nil) }
+        return listed(id).map { .some($0.name) } ?? nil
     }
 
     // Returns the labels the pane asks its terminal to take, as the server holds them.
@@ -650,24 +668,27 @@ public final class TerminalServer {
     ) -> [String: String] {
         guard let surface = link.surface, let delegate = surface.delegate else { return [:] }
         var shown = labels
-        if let label = labels[Self.parentLabel] {
-            let parent = Self.parentAddress(label, ofChildAt: address)
-            shown[Self.parentLabel] = links.values.first { $0.address == parent }?.token
-            awaitingParent[parent]?.removeAll { $0.child === link }
-            if shown[Self.parentLabel] == nil { awaitingParent[parent, default: []].append((link, labels)) }
+        let parent = labels[Self.parentLabel].flatMap {
+            Self.parentAddress($0, ofChildAt: address, name: machineName(ofServer:))
         }
+        shown[Self.parentLabel] = parent.flatMap { parent in links.values.first { $0.address == parent }?.token }
+        awaitingParent.set(link, waitingOn: shown[Self.parentLabel] == nil ? parent : nil, labels: labels)
         var missing = delegate.surface(surface, reattachedWithLabels: shown)
-        if let token = missing[Self.parentLabel] {
-            missing[Self.parentLabel] = links.values.first { $0.token == token }?.address.flatMap {
-                Self.parentLabel(of: $0, forRunOn: Self.machine(of: address))
-            }
-        }
+        let token = missing[Self.parentLabel]
+        missing[Self.parentLabel] = token.flatMap { token in links.values.first { $0.token == token }?.address }
+            .flatMap { Self.parentLabel(of: $0, forChildOn: Self.machine(of: address), id: serverID(of:)) }
+        awaitingParentPane.set(link, waitingOn: missing[Self.parentLabel] == nil ? token : nil, labels: labels)
+        if token != nil, missing[Self.parentLabel] == nil { return [:] }
         return missing
     }
 
-    private func resolveChildren(of address: String) {
-        for (child, labels) in awaitingParent.removeValue(forKey: address) ?? [] where links[child.key] === child {
+    private func resolveChildren(of address: String, token: String?) {
+        for (child, labels) in awaitingParent.take(address) where links[child.key] === child {
             if let at = child.address { _ = deliver(labels, at: at, to: child) }
+        }
+        let waiting = token.map { awaitingParentPane.take($0) } ?? []
+        for (child, _) in waiting where links[child.key] === child {
+            if let at = child.address { Task { await reloadLabels(of: at, in: child) } }
         }
     }
 
@@ -723,6 +744,7 @@ public final class TerminalServer {
                 }
                 link.dropUnsentInput()
                 link.address = terminal.address
+                resolveChildren(of: terminal.address, token: link.token)
                 onAddressesChanged?()
                 report(foregrounds[terminal.address], to: surface)
                 return terminal
@@ -868,6 +890,7 @@ public final class TerminalServer {
     private func follow(_ renames: MachineRenames) {
         guard !renames.isEmpty else { return }
         foregrounds = renames.renamingKeys(foregrounds)
+        awaitingParent.renameParents { renames.renamed($0) }
         for link in links.values {
             guard let address = link.address.flatMap(renames.renamed) else { continue }
             link.address = address

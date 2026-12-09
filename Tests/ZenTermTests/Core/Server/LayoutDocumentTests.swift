@@ -154,10 +154,23 @@ final class LayoutDocumentTests: XCTestCase {
         let written = LayoutDocument.Terminal(cwd: "/repo", terminal: "t2", record: record)
         XCTAssertEqual(written.record, float.record, "a write dropped the record before its terminal had the labels")
         XCTAssertEqual(record.load([ServerLabel.pane: "8"]), record.serverLabels)
-        XCTAssertNotNil(LayoutDocument.Terminal(cwd: "/repo", record: record).record, "a label of another kind counted")
+        XCTAssertNotNil(
+            LayoutDocument.Terminal(cwd: "/repo", terminal: "t2", record: record).record,
+            "a label of another kind counted")
         XCTAssertEqual(record.load(record.serverLabels), [:])
         XCTAssertFalse(record.labelsPending)
-        XCTAssertNil(LayoutDocument.Terminal(cwd: "/repo", record: record).record, "a labeled terminal's record stayed")
+        XCTAssertNil(
+            LayoutDocument.Terminal(cwd: "/repo", terminal: "t2", record: record).record,
+            "a labeled terminal's record stayed")
+    }
+
+    func test_aPaneWithNoServerTerminal_keepsItsRecord() {
+        let record = PaneRecord(name: "review", parent: 1)
+
+        XCTAssertEqual(
+            LayoutDocument.Terminal(cwd: "/repo", record: record).record?.name, "review",
+            "a pane running directly lost its name and parent")
+        XCTAssertNil(LayoutDocument.Terminal(cwd: "/repo", terminal: "t2", record: record).record)
     }
 
     func test_aRecordThisAppWrites_isTheSchemaTwoRecordAnOlderAppReads() throws {
