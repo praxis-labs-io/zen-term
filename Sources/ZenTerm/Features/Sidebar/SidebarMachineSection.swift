@@ -17,6 +17,7 @@ final class SidebarMachineSection: NSView {
     private var openHeight: NSLayoutConstraint?
     private var foldHeight: NSLayoutConstraint?
     private var lift: NSLayoutConstraint?
+    private weak var foldTarget: NavRow?
     private var foldGeneration = 0
     private var item: SidebarSectionItem?
     private(set) var isFolded = false
@@ -31,7 +32,7 @@ final class SidebarMachineSection: NSView {
             pointSize: ChromeMetrics.Icon.xs, accessibilityLabel: "", restInk: .faint, onClick: {})
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        chevron.onClick = { [weak self] in self?.toggleFold() }
+        chevron.onClick = { [weak self] in self?.toggleFold(animated: self?.window != nil) }
         actionButton.onTap = { [weak self] in self?.item?.action.map { self?.onAction($0) } }
         actionButton.isHidden = true
         rowStack.orientation = .vertical
@@ -127,6 +128,9 @@ final class SidebarMachineSection: NSView {
             noticeRow.widthAnchor.constraint(equalTo: rowStack.widthAnchor).isActive = true
         }
         if item.isFolded != isFolded { fold(item.isFolded, animated: false) }
+        if isFolded, foldHeight?.isActive == true, rows.first(where: \.isCurrent) !== foldTarget {
+            fold(true, animated: false)
+        }
         if foldHeight?.isActive != true { showRows() }
     }
 
@@ -141,9 +145,9 @@ final class SidebarMachineSection: NSView {
 
     var rows: [NavRow] { rowStack.arrangedSubviews.compactMap { $0 as? NavRow } }
 
-    private func toggleFold() {
+    private func toggleFold(animated: Bool) {
         guard let key = item?.foldKey else { return }
-        fold(!isFolded, animated: window != nil)
+        fold(!isFolded, animated: animated)
         onFold(key, isFolded)
     }
 
@@ -162,6 +166,7 @@ final class SidebarMachineSection: NSView {
         }
         isFolded = folded
         let active = rows.first { $0.isCurrent }
+        foldTarget = active
         if !folded {
             showRows()
             layoutSubtreeIfNeeded()
@@ -213,4 +218,6 @@ final class SidebarMachineSection: NSView {
     var stateWordForTesting: String? { stateCaption.isHidden ? nil : stateCaption.text }
     var noticeForTesting: String? { noticeRow.superview == nil ? nil : notice.stringValue }
     var clipHeightForTesting: CGFloat { clip.frame.height }
+    var foldIsInFlightForTesting: Bool { foldHeight?.isActive == true }
+    func toggleFoldAnimatedForTesting() { toggleFold(animated: true) }
 }

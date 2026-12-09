@@ -224,6 +224,20 @@ final class SidebarMachineSectionsTests {
         #expect(Self.shown(sections[1]) == ["repo 2", "repo 3"])
     }
 
+    @Test func switchingWorkspacesMidFold_landsTheFoldOnTheNewActiveRow() throws {
+        let workspaces = [Self.workspace(1, on: nil), Self.workspace(2, on: "air"), Self.workspace(3, on: "air")]
+        render(workspaces, machines: [air], active: workspaces[1])
+        Motion.isReduceMotionEnabled = { false }
+        sections[1].toggleFoldAnimatedForTesting()
+        try #require(sections[1].foldIsInFlightForTesting)
+
+        render(workspaces, machines: [air], active: workspaces[2])
+
+        #expect(!sections[1].foldIsInFlightForTesting)
+        #expect(Self.shown(sections[1]) == ["repo 3"])
+        #expect(sidebar.view.rowsForTesting.map(\.titleForTesting) == ["repo 1", "repo 3"])
+    }
+
     @Test func aFoldedSectionWithoutTheActiveWorkspace_foldsToItsCaptionAlone() throws {
         let workspaces = [Self.workspace(1, on: nil), Self.workspace(2, on: "air")]
         render(workspaces, machines: [air(.unreachable)], active: workspaces[0])
