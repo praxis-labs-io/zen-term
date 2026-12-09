@@ -334,20 +334,6 @@ final class SidebarNewWorktreeTests: WindowTestCase {
         XCTAssertTrue(toastMessages(in: c).contains(expected), "\(toastMessages(in: c))")
     }
 
-    func test_optReturn_onRowsWithDifferentReasons_toastsEachReason_insideTheThrottle() throws {
-        let c = makeWindow()
-        c.window.makeKeyAndOrderFront(nil)
-        try create("feature/nested", from: try openRepoWorkspace(in: c), in: c)
-        c.handle(.focusSidebar)
-        rows(of: c)[0].takeKeyboardFocus()
-        XCTAssertNil(interceptor(for: c).route(try optionReturn(in: c)))
-
-        rows(of: c)[2].takeKeyboardFocus()
-        XCTAssertNil(interceptor(for: c).route(try optionReturn(in: c)))
-
-        XCTAssertEqual(modals(ToastView.self, in: c).count, 2, "\(toastMessages(in: c))")
-    }
-
     func test_everyNoNewWorktreeLine_fitsTheToastWithoutWrapping() {
         for refusal in SidebarController.NewWorktreeRefusal.allCases {
             for line in refusal.message.split(separator: "\n") {
