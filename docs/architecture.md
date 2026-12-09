@@ -997,9 +997,17 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   target and its state word at the trailing edge, in `ink(.muted)` and updated in place when only
   the state moves. ↩ or a click opens `MachineFormOverlay`, which renames, logs in, updates and
   removes through the bundled CLI (`hc machine … --json`, `TerminalServer.change`), off-main, one
-  change at a time. Log In passes `zen` as `SSH_ASKPASS`. Reconnect asks `MachineRedial` for a dial
+  change at a time. Log In passes `zen` as `SSH_ASKPASS` with no token, so a login that asks ssh's
+  question fails at once with zen's reason. Reconnect asks `MachineRedial` for a dial
   now. Update shows when the machine needs one, or when its `build` differs from the bundled
   server's. Remove asks first. `AppDelegate` hands each window the list and the form's actions.
+- **A machine login asks ssh's questions in the app.** `MachineSetup` runs Add Machine, Log In or
+  Update through the bundled CLI with `--askpass`, and `MachineLogins` gives each run a
+  `MachineAskpass` whose token `zen`, as `SSH_ASKPASS`, carries back over the control socket.
+  `ssh.askpass` asks the machine logins first, then the host connections. An add refused with
+  `hc_missing` or `incompatible` waits for a yes, then reruns with `--install` on the same token;
+  the first login's ssh master is still up, so nothing asks twice. `MachineAction` offers Log In
+  while a machine needs a login and Update while its server is incompatible.
 - **An `ssh-host` line is edited only from its Connect screen.** `~/.ssh/config` is read by the
   probe and never written. A line holds a Host alias or a typed user@host, each with an optional
   name. A name is only a label, read through `GeneralConfig.displayName(of:)` with the alias as
@@ -1060,7 +1068,7 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   when Connect for that host is still showing, with `MountTransition.fade` once the answer has settled
   (`Motion.handOff`: Connect fades and shrinks as the terminal fades in above it). That login's ssh runs `zen` as `SSH_ASKPASS` with
   `SSH_ASKPASS_REQUIRE=force` and a per-login token, and `ssh.askpass` hands each question to the
-  connection, which Connect asks in plain words in its one message line (`MachineLoginPrompt`). A new
+  connection's `MachineAskpass`, which Connect asks in plain words in its one message line (`MachineLoginPrompt`). A new
   host key gets Trust or Cancel and any other yes/no gets ssh's own words with Continue or Cancel,
   never free text, since ssh re-asks forever on any other answer. Cancel (⎋) removes the workspace,
   because a failed askpass only makes ssh ask again; ↵ answers a secret, never says yes (Trust and
