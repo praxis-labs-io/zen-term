@@ -619,7 +619,8 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
 - **With one machine the sidebar is one Workspaces section. Once a second machine exists, each
   machine gets a `SidebarMachineSection`**, captioned with its name. This Mac's caption is its host
   name up to the first dot, the name zen-server gives its core. Only this Mac's section has the add
-  button. A chevron folds a section's rows away under its caption, on the spring; a folded
+  button. A machine that needs a login or an update has Log In or Update in its header's trailing
+  slot (`MachineAction.offered`), which runs the palette's action. A chevron folds a section's rows away under its caption, on the spring; a folded
   section's rows leave the arrow walk but keep their numbers. `SidebarFolds` remembers folds on this
   Mac by machine id, so every window follows and a renamed machine stays folded. A machine the
   server has not listed has no id and no chevron. A machine `LayoutSync.newerLayouts` holds shows one
