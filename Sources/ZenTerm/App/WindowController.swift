@@ -4237,48 +4237,17 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             self.agentStates.noteStatus(status, of: surface)
             let moved = self.deriveAgentState(surface)
             if let status { self.agents.setMessage(surface, status.message) }
-            if !moved, let status, let previous, Self.asks(previous), Self.asks(status), previous != status {
-                self.raiseAsk(surface)
-            }
+            let step = AgentStatusStep(previous: previous, status: status)
+            if !moved, step.asksAgain { self.raiseAsk(surface) }
             self.renderAgents()
             let stopped = previous?.state == .working && status?.state != .working
-            if Self.startsTurn(from: previous, to: status) { self.helpersReported.remove(surface) }
-            let answeredByParent =
-                Self.leavesBlock(from: previous, to: status)
-                && self.blocksParentsAnswered.remove(surface) != nil
-            if !settlesFirstTask, !answeredByParent, let change = Self.helperChange(from: previous, to: status) {
+            if step.startsTurn { self.helpersReported.remove(surface) }
+            let answeredByParent = step.leavesBlock && self.blocksParentsAnswered.remove(surface) != nil
+            if !settlesFirstTask, !answeredByParent, let change = step.helperChange {
                 self.noteHelper(surface, change, answering: stopped ? .stopped : nil)
             }
             if stopped { self.paneWaits.agentStopped(surface) }
         }
-    }
-
-    // Leaving a block resumes the turn the agent was in, so only a start from rest begins a new one.
-    private static func startsTurn(from previous: TerminalProgramStatus?, to status: TerminalProgramStatus?) -> Bool {
-        guard status?.state == .working else { return false }
-        switch previous?.state {
-        case nil, .idle, .done, .failed: return true
-        case .working, .blocked: return false
-        }
-    }
-
-    private static func leavesBlock(from previous: TerminalProgramStatus?, to status: TerminalProgramStatus?) -> Bool {
-        guard case .blocked = previous?.state else { return false }
-        if case .blocked = status?.state { return false }
-        return true
-    }
-
-    // Entering `blocked` is its own note, so a helper that stops to ask sends one note, not two.
-    private static func helperChange(from previous: TerminalProgramStatus?, to status: TerminalProgramStatus?)
-        -> HelperNote.Change?
-    {
-        if case .blocked(let need) = status?.state {
-            if case .blocked = previous?.state { return nil }
-            return .blocked(need.map(ListResult.agentNeed))
-        }
-        if case .blocked = previous?.state, status?.state == .working { return .resumed }
-        guard previous?.state == .working, status?.state != .working else { return nil }
-        return .stopped(status.map { ListResult.agentStatus($0.state) })
     }
 
     // Read before the change reaches `paneWaits`, which drops the waits it answers.
@@ -4293,13 +4262,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 answeredWaits: change == .resumed
                     ? paneWaits.callers(watching: surface)
                     : reason.map { paneWaits.callers(answeredBy: $0, on: surface) } ?? []))
-    }
-
-    private static func asks(_ status: TerminalProgramStatus) -> Bool {
-        switch status.state {
-        case .blocked, .failed: return true
-        case .idle, .working, .done: return false
-        }
     }
 
     @discardableResult
