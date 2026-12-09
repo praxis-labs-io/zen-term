@@ -2,9 +2,9 @@ import XCTest
 
 @testable import ZenTerm
 
-final class HostSignatureTests: XCTestCase {
+final class MachineSignatureTests: XCTestCase {
     private func pattern(_ alias: String) -> String {
-        HostSignature.cells(of: SSHHostID(alias: alias)).map { $0 ? "1" : "0" }.joined()
+        MachineSignature.cells(of: alias).map { $0 ? "1" : "0" }.joined()
     }
 
     func test_aSignature_isTheAliasesMD5_readRowByRow_andMirrored() {
@@ -14,7 +14,7 @@ final class HostSignatureTests: XCTestCase {
 
     func test_everyRow_mirrorsLeftToRight() {
         for alias in ["devbox", "prod", "deploy@10.0.0.5", "omakase-work"] {
-            let cells = HostSignature.cells(of: SSHHostID(alias: alias))
+            let cells = MachineSignature.cells(of: alias)
             for row in 0..<5 {
                 let line = Array(cells[row * 5..<row * 5 + 5])
                 XCTAssertEqual(line, line.reversed(), "\(alias) row \(row)")

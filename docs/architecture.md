@@ -1023,9 +1023,9 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
 - **The Connect screen reads its host from `SSHHostStatusCenter`**: the status, and the
   destination the probe resolved from the same `ssh -G`. It runs no ssh of its own; what it shows
   of a login comes from that login's connection. Its emblem
-  (`HostSignature`) is drawn from the ssh alias, never the display name, so renaming a host keeps it.
-  While a first login runs, the emblem rains (`HostEmblemMotion`, sampled into keyframe tracks a
-  segment at a time, so it never repeats); the answer lands no sooner than `Motion.HostConnect.minimumRain`
+  (`MachineSignature`) is drawn from the ssh alias as its key, never the display name, so renaming a host keeps it.
+  While a first login runs, the emblem rains (`MachineEmblemMotion`, sampled into keyframe tracks a
+  segment at a time, so it never repeats); the answer lands no sooner than `Motion.MachineConnect.minimumRain`
   after Connect, settles into a check or ×, and the words follow once the glyph has formed. Under
   Reduce Motion the signature holds still and cross-fades to the answer. A login closed without
   failing (Cancel, Disconnect, a removed host) puts the signature back.
@@ -1048,7 +1048,7 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   appears; a socket that refuses the connection is stale and is removed, and anything else is
   left alone. A login that ends before the socket drops the waiting surfaces and
   closes the workspace back to Connect, which shows it failed with a plain headline over ssh's
-  reason (`SSHFailureReason`): the last line the login's terminal showed (the line before
+  reason (`MachineLoginFailure`): the last line the login's terminal showed (the line before
   ProxyJump's closing one), read when its surface exits, since the surface is freed before the
   connection hears the login ended. A bare `Connection closed by … port N` says nothing, so
   Connect reads "Couldn't connect" with no reason beneath. A
@@ -1060,13 +1060,13 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   when Connect for that host is still showing, with `MountTransition.fade` once the answer has settled
   (`Motion.handOff`: Connect fades and shrinks as the terminal fades in above it). That login's ssh runs `zen` as `SSH_ASKPASS` with
   `SSH_ASKPASS_REQUIRE=force` and a per-login token, and `ssh.askpass` hands each question to the
-  connection, which Connect asks in plain words in its one message line (`SSHLoginPrompt`). A new
+  connection, which Connect asks in plain words in its one message line (`MachineLoginPrompt`). A new
   host key gets Trust or Cancel and any other yes/no gets ssh's own words with Continue or Cancel,
   never free text, since ssh re-asks forever on any other answer. Cancel (⎋) removes the workspace,
   because a failed askpass only makes ssh ask again; ↵ answers a secret, never says yes (Trust and
   Continue take a click or Tab), and never cancels. Connect polls the last few lines of the login's terminal while it waits,
   since a detached surface reports no scroll, and shows the latest one the screen doesn't already
-  say as its detail line (`SSHLoginOutput`). A login
+  say as its detail line (`MachineLoginOutput`). A login
   after a drop, or with no `zen` beside the app, prompts in its own pane as before. Closing a host's last pane, tab or workspace returns
   to Connect and never counts as closing the window, even when the host is all the window holds.
   ⌘⌃W on a host is Disconnect, in the palette too: it never asks, even while connecting, and ↵

@@ -51,8 +51,8 @@ final class SSHConnection {
     private(set) var state: State = .connecting
     var onConnectedChange: ((Bool) -> Void)?
     var onLoginFailed: ((_ reason: String?) -> Void)?
-    var onQuestionChange: ((SSHLoginQuestion?) -> Void)?
-    private(set) var question: SSHLoginQuestion?
+    var onQuestionChange: ((MachineLoginQuestion?) -> Void)?
+    private(set) var question: MachineLoginQuestion?
 
     private let watchers: Watchers
     private var login: Waiting?
@@ -154,13 +154,13 @@ final class SSHConnection {
         guard answersAskpass(token) else { return false }
         settleQuestion(.failure(ControlError(.failed, "ssh asked another question first.")))
         let asked = Asked(prompt: prompt, sshPID: sshPID)
-        let parsed = SSHLoginPrompt.parse(prompt)
+        let parsed = MachineLoginPrompt.parse(prompt)
         let repeats: Bool
         if case .secret = parsed { repeats = asked == lastAnswered } else { repeats = false }
         questionsAsked += 1
         let ticket = questionsAsked
         pendingAnswer = PendingAnswer(asked: asked, ticket: ticket, reply: reply)
-        let question = SSHLoginQuestion(prompt: parsed, isRetry: repeats)
+        let question = MachineLoginQuestion(prompt: parsed, isRetry: repeats)
         self.question = question
         hangup.onHangup { [weak self] in self?.withdraw(ticket) }
         watchers.after(TimeInterval(ControlWire.longestLoginAnswer)) { [weak self] in self?.withdraw(ticket) }
@@ -222,7 +222,7 @@ final class SSHConnection {
         stopWatching = nil
         let tail = loginExitTail
         loginExitTail = nil
-        onLoginFailed?(tail.flatMap(SSHFailureReason.parse))
+        onLoginFailed?(tail.flatMap(MachineLoginFailure.parse))
     }
 
     func shutdown() {

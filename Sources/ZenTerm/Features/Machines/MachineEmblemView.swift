@@ -1,7 +1,7 @@
 import AppKit
 
-// The Connect screen's host emblem: the host's signature as a dot matrix on a rounded tile, raining while it connects.
-final class HostEmblemView: NSView, ThemeReapplying {
+// A machine's emblem: its signature as a dot matrix on a rounded tile, raining while it connects.
+final class MachineEmblemView: NSView, ThemeReapplying {
     static let tileSide: CGFloat = 84
     private static let cellSide: CGFloat = 7
     private static let cellRadius = ChromeMetrics.Radius.icon(cellSide)
@@ -16,9 +16,9 @@ final class HostEmblemView: NSView, ThemeReapplying {
     }
 
     private struct Run {
-        let motion: HostEmblemMotion
+        let motion: MachineEmblemMotion
         let startedAt: CFTimeInterval
-        var glyph: HostEmblemGlyph?
+        var glyph: MachineEmblemGlyph?
     }
 
     private let lit: [Bool]
@@ -26,13 +26,13 @@ final class HostEmblemView: NSView, ThemeReapplying {
     private let sheen = CAGradientLayer()
     private let lights: [CALayer]
     private var isDimmed = false
-    private var glyph: HostEmblemGlyph?
+    private var glyph: MachineEmblemGlyph?
     private var run: Run?
     private var runs = 0
     private var segmentsPlayed = 0
 
-    init(host: SSHHostID) {
-        lit = HostSignature.cells(of: host)
+    init(key: String) {
+        lit = MachineSignature.cells(of: key)
         cells = lit.map { _ in CALayer() }
         lights = lit.map { _ in CALayer() }
         super.init(frame: NSRect(x: 0, y: 0, width: Self.tileSide, height: Self.tileSide))
@@ -45,14 +45,14 @@ final class HostEmblemView: NSView, ThemeReapplying {
         sheen.frame = bounds
         ChipSheen.shape(sheen, .tile)
         layer?.addSublayer(sheen)
-        let grid = CGFloat(HostSignature.side) * Self.cellSide + CGFloat(HostSignature.side - 1) * Self.cellGap
+        let grid = CGFloat(MachineSignature.side) * Self.cellSide + CGFloat(MachineSignature.side - 1) * Self.cellGap
         let origin = (Self.tileSide - grid) / 2
         for (index, (cell, light)) in zip(cells, lights).enumerated() {
-            let row = index / HostSignature.side
-            let column = index % HostSignature.side
+            let row = index / MachineSignature.side
+            let column = index % MachineSignature.side
             cell.frame = NSRect(
                 x: origin + CGFloat(column) * (Self.cellSide + Self.cellGap),
-                y: origin + CGFloat(HostSignature.side - 1 - row) * (Self.cellSide + Self.cellGap),
+                y: origin + CGFloat(MachineSignature.side - 1 - row) * (Self.cellSide + Self.cellGap),
                 width: Self.cellSide, height: Self.cellSide)
             cell.cornerRadius = Self.cellRadius
             light.frame = cell.bounds
@@ -74,7 +74,7 @@ final class HostEmblemView: NSView, ThemeReapplying {
         reapplyTheme()
     }
 
-    func show(_ glyph: HostEmblemGlyph?) {
+    func show(_ glyph: MachineEmblemGlyph?) {
         guard glyph != self.glyph || run != nil else { return }
         endRun()
         self.glyph = glyph
@@ -88,18 +88,20 @@ final class HostEmblemView: NSView, ThemeReapplying {
         reapplyTheme()
         guard !Motion.isReduceMotionEnabled() else { return }
         runs += 1
-        run = Run(motion: HostEmblemMotion(signature: lit, seed: UInt64.random(in: .min ... .max)), startedAt: now)
+        run = Run(motion: MachineEmblemMotion(signature: lit, seed: UInt64.random(in: .min ... .max)), startedAt: now)
         playRain(from: now, generation: runs)
     }
 
     @discardableResult
-    func resolve(to glyph: HostEmblemGlyph, at now: CFTimeInterval) -> CFTimeInterval {
+    func resolve(to glyph: MachineEmblemGlyph, at now: CFTimeInterval) -> CFTimeInterval {
         guard var run, run.glyph == nil else {
             endRun()
             self.glyph = glyph
-            if let layer { Motion.crossfade(layer, duration: Motion.HostConnect.reducedCrossfade, whenReduced: true) }
+            if let layer {
+                Motion.crossfade(layer, duration: Motion.MachineConnect.reducedCrossfade, whenReduced: true)
+            }
             reapplyTheme()
-            return now + Motion.HostConnect.reducedCrossfade
+            return now + Motion.MachineConnect.reducedCrossfade
         }
         run.motion.resolve(to: glyph, at: now - run.startedAt)
         run.glyph = glyph
@@ -151,13 +153,13 @@ final class HostEmblemView: NSView, ThemeReapplying {
     private func playRain(from start: CFTimeInterval, generation: Int) {
         guard let run, run.glyph == nil, generation == runs else { return }
         segmentsPlayed += 1
-        let end = start + Motion.HostConnect.rainSegment
+        let end = start + Motion.MachineConnect.rainSegment
         play(run, from: start, to: end) { [weak self] in self?.playRain(from: end, generation: generation) }
     }
 
     private func play(_ run: Run, from start: CFTimeInterval, to end: CFTimeInterval, then next: (() -> Void)? = nil) {
         let palette = palette(for: run.glyph)
-        let steps = max(1, Int(((end - start) * Motion.HostConnect.framesPerSecond).rounded(.up)))
+        let steps = max(1, Int(((end - start) * Motion.MachineConnect.framesPerSecond).rounded(.up)))
         let times = (0...steps).map { start + (end - start) * Double($0) / Double(steps) }
         let keyTimes = (0...steps).map { NSNumber(value: Double($0) / Double(steps)) }
         let begin = layer?.convertTime(start, from: nil) ?? start
@@ -190,14 +192,14 @@ final class HostEmblemView: NSView, ThemeReapplying {
         return track
     }
 
-    private func palette(for glyph: HostEmblemGlyph?) -> Palette {
+    private func palette(for glyph: MachineEmblemGlyph?) -> Palette {
         let chrome = Theme.current.chrome
         return Palette(
             ink: chrome.ink(.normal).cgColor, accent: chrome.accent.nsColor.cgColor,
             glyph: glyph.map { Self.color(of: $0, in: chrome) })
     }
 
-    private static func color(of cell: HostEmblemMotion.Cell, in palette: Palette) -> CGColor {
+    private static func color(of cell: MachineEmblemMotion.Cell, in palette: Palette) -> CGColor {
         let rain = mix(palette.ink, palette.accent, cell.accentMix)
         guard let glyph = palette.glyph else { return rain }
         return mix(rain, glyph, cell.glyphMix)
@@ -216,7 +218,7 @@ final class HostEmblemView: NSView, ThemeReapplying {
 
     private static let sRGB = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
 
-    private static func color(of glyph: HostEmblemGlyph, in chrome: ChromeTheme) -> CGColor {
+    private static func color(of glyph: MachineEmblemGlyph, in chrome: ChromeTheme) -> CGColor {
         switch glyph {
         case .check: return chrome.positive.nsColor.cgColor
         case .cross: return chrome.destructive.nsColor.cgColor
@@ -224,7 +226,7 @@ final class HostEmblemView: NSView, ThemeReapplying {
     }
 
     var litForTesting: [Bool] { lit }
-    var glyphForTesting: HostEmblemGlyph? { glyph }
+    var glyphForTesting: MachineEmblemGlyph? { glyph }
     var isRainingForTesting: Bool { run != nil && run?.glyph == nil }
     var segmentsPlayedForTesting: Int { segmentsPlayed }
 }

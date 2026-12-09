@@ -2,17 +2,17 @@ import XCTest
 
 @testable import ZenTerm
 
-final class SSHFailureReasonTests: XCTestCase {
+final class MachineLoginFailureTests: XCTestCase {
     func test_theLastLineIsTheReason_verbatim_withoutSSHsPrefix() {
         XCTAssertEqual(
-            SSHFailureReason.parse("ssh: connect to host 127.0.0.1 port 1: Connection refused\r\r\n"),
+            MachineLoginFailure.parse("ssh: connect to host 127.0.0.1 port 1: Connection refused\r\r\n"),
             "connect to host 127.0.0.1 port 1: Connection refused")
         XCTAssertEqual(
-            SSHFailureReason.parse(
+            MachineLoginFailure.parse(
                 "ssh: Could not resolve hostname no-such-host.invalid: nodename nor servname provided, or not known"),
             "Could not resolve hostname no-such-host.invalid: nodename nor servname provided, or not known")
         XCTAssertEqual(
-            SSHFailureReason.parse("ssh: connect to host 10.255.255.1 port 22622: Operation timed out"),
+            MachineLoginFailure.parse("ssh: connect to host 10.255.255.1 port 22622: Operation timed out"),
             "connect to host 10.255.255.1 port 22622: Operation timed out")
     }
 
@@ -23,7 +23,7 @@ final class SSHFailureReasonTests: XCTestCase {
             drucial@127.0.0.1: Permission denied (password).
 
             """
-        XCTAssertEqual(SSHFailureReason.parse(tail), "drucial@127.0.0.1: Permission denied (password).")
+        XCTAssertEqual(MachineLoginFailure.parse(tail), "drucial@127.0.0.1: Permission denied (password).")
     }
 
     func test_aHostKeyFailure_afterItsBanner_readsTheLastLine() {
@@ -33,7 +33,7 @@ final class SSHFailureReasonTests: XCTestCase {
             @@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
             Host key verification failed.
             """
-        XCTAssertEqual(SSHFailureReason.parse(tail), "Host key verification failed.")
+        XCTAssertEqual(MachineLoginFailure.parse(tail), "Host key verification failed.")
     }
 
     func test_throughAJumpHost_theReasonIsTheLineBeforeItsClose() {
@@ -41,22 +41,22 @@ final class SSHFailureReasonTests: XCTestCase {
             drucial@127.0.0.1: Permission denied (publickey).
             Connection closed by UNKNOWN port 65535
             """
-        XCTAssertEqual(SSHFailureReason.parse(tail), "drucial@127.0.0.1: Permission denied (publickey).")
+        XCTAssertEqual(MachineLoginFailure.parse(tail), "drucial@127.0.0.1: Permission denied (publickey).")
     }
 
     func test_aBareCloseByTheServer_saysNothingUseful() {
-        XCTAssertNil(SSHFailureReason.parse("Connection closed by 127.0.0.1 port 22622\r\r\n"))
+        XCTAssertNil(MachineLoginFailure.parse("Connection closed by 127.0.0.1 port 22622\r\r\n"))
     }
 
     func test_anEmptyTerminal_hasNoReason() {
-        XCTAssertNil(SSHFailureReason.parse(""))
-        XCTAssertNil(SSHFailureReason.parse("\n  \r\n"))
+        XCTAssertNil(MachineLoginFailure.parse(""))
+        XCTAssertNil(MachineLoginFailure.parse("\n  \r\n"))
     }
 
     func test_loginsOwnBanner_isNoReason() {
-        XCTAssertNil(SSHFailureReason.parse("Last login: Tue Nov 24 10:01:02 on ttys003\r\n"))
+        XCTAssertNil(MachineLoginFailure.parse("Last login: Tue Nov 24 10:01:02 on ttys003\r\n"))
         XCTAssertEqual(
-            SSHFailureReason.parse(
+            MachineLoginFailure.parse(
                 "devbox: Permission denied (publickey).\nLast login: Tue Nov 24 10:01:02 on ttys003"),
             "devbox: Permission denied (publickey).")
     }
@@ -73,9 +73,9 @@ final class SSHFailureReasonTests: XCTestCase {
             "kex_exchange_identification: read: Connection reset by peer": "Couldn't connect",
         ]
         for (reason, headline) in headlines {
-            XCTAssertEqual(SSHFailureReason.headline(for: reason), headline, reason)
+            XCTAssertEqual(MachineLoginFailure.headline(for: reason), headline, reason)
         }
-        XCTAssertEqual(SSHFailureReason.headline(for: nil), "Couldn't connect")
+        XCTAssertEqual(MachineLoginFailure.headline(for: nil), "Couldn't connect")
     }
 
     func test_throughAJumpHost_theHeadlineReadsTheRealReason() {
@@ -83,9 +83,9 @@ final class SSHFailureReasonTests: XCTestCase {
             ssh: Could not resolve hostname inner.invalid: nodename nor servname provided, or not known
             Connection closed by UNKNOWN port 65535
             """
-        let reason = SSHFailureReason.parse(tail)
+        let reason = MachineLoginFailure.parse(tail)
 
         XCTAssertEqual(reason, "Could not resolve hostname inner.invalid: nodename nor servname provided, or not known")
-        XCTAssertEqual(SSHFailureReason.headline(for: reason), "This host can't be found")
+        XCTAssertEqual(MachineLoginFailure.headline(for: reason), "This host can't be found")
     }
 }

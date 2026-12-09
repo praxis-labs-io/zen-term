@@ -549,7 +549,7 @@ final class SSHConnectionAskpassTests: XCTestCase {
     private let zen = URL(fileURLWithPath: "/Applications/ZenTerm.app/Contents/MacOS/zen")
     private var fake: FakeSSHWatchers!
     private var connection: SSHConnection!
-    private var questions: [SSHLoginQuestion?] = []
+    private var questions: [MachineLoginQuestion?] = []
 
     private let originalConfig = GeneralConfig.current
 
@@ -663,7 +663,7 @@ final class SSHConnectionAskpassTests: XCTestCase {
         let token = try token(of: loggingIn())
         let first = ask("devbox's password: ", token: token)
         XCTAssertEqual(
-            connection.question, SSHLoginQuestion(prompt: .secret(headline: "Enter your password"), isRetry: false))
+            connection.question, MachineLoginQuestion(prompt: .secret(headline: "Enter your password"), isRetry: false))
 
         connection.answer(AskpassAnswer("wrong"))
         connection.answer(AskpassAnswer("again"))
@@ -704,7 +704,7 @@ final class SSHConnectionAskpassTests: XCTestCase {
 
         XCTAssertNil(connection.question)
         XCTAssertEqual(
-            questions, [SSHLoginQuestion(prompt: .secret(headline: "Enter your password"), isRetry: false), nil])
+            questions, [MachineLoginQuestion(prompt: .secret(headline: "Enter your password"), isRetry: false), nil])
     }
 
     func test_aQuestionWhoseAskerAlreadyHungUp_isNeverAnnouncedAfterItsWithdrawal() throws {

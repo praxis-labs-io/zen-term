@@ -1,7 +1,7 @@
 import Foundation
 
 // One run of the emblem's motion: its signature breaking up into rain, then settling into a glyph.
-final class HostEmblemMotion {
+final class MachineEmblemMotion {
     struct Cell: Equatable {
         var level: Double
         var accentMix: Double
@@ -19,9 +19,9 @@ final class HostEmblemMotion {
         let claims: [TimeInterval]
     }
 
-    private typealias Timing = Motion.HostConnect
+    private typealias Timing = Motion.MachineConnect
 
-    static let cellCount = HostSignature.side * HostSignature.side
+    static let cellCount = MachineSignature.side * MachineSignature.side
     private static let goldenAngle = 2.39996
     private static let spiralStep = 0.6
     private static let goldenRatioConjugate = 0.6180339887
@@ -61,7 +61,7 @@ final class HostEmblemMotion {
         return (0..<Self.cellCount).map { settleEnd(of: $0, in: resolve) }.max()
     }
 
-    func resolve(to glyph: HostEmblemGlyph, at start: TimeInterval) {
+    func resolve(to glyph: MachineEmblemGlyph, at start: TimeInterval) {
         let outsideIn = order.reversed()
         var claims = Array(repeating: start, count: Self.cellCount)
         for (place, cell) in outsideIn.enumerated() {
@@ -132,7 +132,7 @@ final class HostEmblemMotion {
     }
 
     private static func spiralOrder(rotation: Double) -> [Int] {
-        let side = HostSignature.side
+        let side = MachineSignature.side
         let center = Double(side - 1) / 2
         var order: [Int] = []
         var n = 0
@@ -151,8 +151,8 @@ final class HostEmblemMotion {
     }
 
     private static func distance(_ cell: Int, _ center: Double) -> Double {
-        let row = Double(cell / HostSignature.side) - center
-        let column = Double(cell % HostSignature.side) - center
+        let row = Double(cell / MachineSignature.side) - center
+        let column = Double(cell % MachineSignature.side) - center
         return (row * row + column * column).squareRoot()
     }
 }

@@ -1,8 +1,8 @@
 import Foundation
 
 extension Motion {
-    // The SSH host Connect screen's choreography, from Connect through the emblem's answer to the terminal.
-    enum HostConnect {
+    // A machine login's choreography, from the emblem's rain through its answer to the terminal.
+    enum MachineConnect {
         static let minimumRain: TimeInterval = 0.7
         static let rainSegment: TimeInterval = 2
         static let framesPerSecond: Double = 30

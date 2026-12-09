@@ -582,7 +582,7 @@ final class ControlSSHHostTests: WindowTestCase {
         let connection = try XCTUnwrap(c.connectionForTesting(of: host))
         waitUntil(connection.question != nil, "the login question", timeout: 5)
         XCTAssertEqual(
-            connection.question, SSHLoginQuestion(prompt: .secret(headline: "Enter your password"), isRetry: false))
+            connection.question, MachineLoginQuestion(prompt: .secret(headline: "Enter your password"), isRetry: false))
         connection.answer(AskpassAnswer(secret))
         wait(for: [answered], timeout: 5)
 

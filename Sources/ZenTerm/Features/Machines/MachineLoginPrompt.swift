@@ -1,7 +1,7 @@
 import Foundation
 
 // What ssh asks a login through askpass, read from its prompt text, since ssh sends no kind for a question.
-enum SSHLoginPrompt: Equatable {
+enum MachineLoginPrompt: Equatable {
     case hostKey(type: String?, fingerprint: String?)
     // Any other yes/no, such as a host key that differs from its IP's, which only ssh's own words can explain.
     case confirm(question: String)
@@ -18,7 +18,7 @@ enum SSHLoginPrompt: Equatable {
     private static let barePassword = #"^Password:?$"#
     private static let serverPromptPrefix = #"^\([^()\s]+@[^()\s]+\) "#
 
-    static func parse(_ prompt: String) -> SSHLoginPrompt {
+    static func parse(_ prompt: String) -> MachineLoginPrompt {
         let key = hostKey(in: prompt)
         if hostKeyMarks.contains(where: prompt.contains) || key != nil {
             return .hostKey(type: key?.type, fingerprint: key?.fingerprint)

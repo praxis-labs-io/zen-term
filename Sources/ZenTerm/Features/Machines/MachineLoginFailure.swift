@@ -1,7 +1,7 @@
 import Foundation
 
-// Why a failed ssh login ended: ssh's own line from its terminal, and the plain headline the Connect screen gives it.
-enum SSHFailureReason {
+// Why a failed ssh login ended: ssh's own last line, and the plain headline a login shows for it.
+enum MachineLoginFailure {
     // ProxyJump's nested ssh reports its own end after the real reason.
     private static let jumpHostClosed = "Connection closed by UNKNOWN port 65535"
     private static let closedByPeer = #/^Connection closed by \S+ port \d+$/#
