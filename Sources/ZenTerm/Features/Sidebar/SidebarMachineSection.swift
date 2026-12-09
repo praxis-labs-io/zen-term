@@ -39,6 +39,8 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
         clip.wantsLayer = true
         clip.layer?.masksToBounds = true
         caption.lineBreakMode = .byTruncatingTail
+        caption.maximumNumberOfLines = 1
+        caption.cell?.truncatesLastVisibleLine = true
         caption.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         stateCaption.isFaint = true
         stateCaption.isHidden = true
