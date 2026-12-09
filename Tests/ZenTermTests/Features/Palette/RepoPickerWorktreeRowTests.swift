@@ -1,4 +1,5 @@
 import AppKit
+import TerminalKit
 import Testing
 import ZenTermTestSupport
 
@@ -295,6 +296,21 @@ final class RepoPickerWorktreeRowTests {
         overlay.activate(index: 1, modifiers: [])
 
         #expect(chosen?.title == "alpha: abc1234")
+    }
+
+    @Test func aMachinesNewWorkspaceRow_opensOnItsMachineByID_soARenameWhileOpenStillReachesIt() throws {
+        var opened: [String] = []
+        let overlay = RepoPickerOverlay(
+            entries: [], onChoose: { _, _ in }, onAddWorkspace: {},
+            machines: [TerminalKit.Machine(id: "id-air", name: "air", state: .connected)],
+            onOpenOnMachine: { machine, _ in opened.append(machine) }, onDismiss: {})
+        mount(overlay)
+        let row = try #require(
+            (0..<overlay.numberOfRows()).first { overlay.rowIdentity(at: $0) == ["new on", "air"] as AnyHashable })
+
+        overlay.activate(index: row, modifiers: [])
+
+        #expect(opened == ["id-air"])
     }
 
     private func label(in row: NSView, saying text: String) -> NSTextField? {

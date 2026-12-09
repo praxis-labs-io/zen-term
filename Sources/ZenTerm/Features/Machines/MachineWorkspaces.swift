@@ -64,7 +64,7 @@ enum MachineWorkspaces {
         machine.state == .connected && !newerLayout.contains(machine.id)
     }
 
-    static func opening(among machines: [TerminalKit.Machine], newerLayout: Set<String>) -> [String] {
-        machines.filter { opensWorkspaces($0, newerLayout: newerLayout) }.map(\.name)
+    static func opening(among machines: [TerminalKit.Machine], newerLayout: Set<String>) -> [TerminalKit.Machine] {
+        machines.filter { opensWorkspaces($0, newerLayout: newerLayout) }
     }
 }

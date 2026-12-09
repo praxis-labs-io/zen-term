@@ -1610,9 +1610,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                     MachineWorkspaces.configured(
                         on: machine, among: self.listMachines?() ?? [], through: server, then: done)
                 },
-                onOpenOnMachine: { [weak self] name, config in
-                    self?.openWorkspace(on: self?.listMachines?().first { $0.name == name }?.id ?? name, config: config)
-                },
+                onOpenOnMachine: { [weak self] in self?.openWorkspace(on: $0, config: $1) },
                 onDismiss: { [weak self] in self?.closeModal() }
             )
             self.presentModal(picker, kind: .repoPicker)
