@@ -93,21 +93,34 @@ exit 1
 SWIFT
 cat >"$fixture/fake/Next.xctest" <<'TESTS'
 echo "Test Suite 'Selected tests' started at 2026-12-09 07:16:01.438."
-sleep 5
+for _ in {1..100}; do
+    [[ -s "$CI_TEST_LOG_DIR/../sampled" ]] && break
+    sleep 0.2
+done
 echo "Test Case '-[NextTests.Cases test_passing]' started."
 echo "Test Case '-[NextTests.Cases test_passing]' passed (0.001 seconds)."
 TESTS
-rm -rf "$fixture/log" "$fixture/reports"
+# Records each pid it samples and writes a sample file, so the run shows a sample was taken and then dropped.
+mkdir -p "$fixture/sampler"
+cat >"$fixture/sampler/sample" <<'SAMPLE'
+#!/usr/bin/env bash
+echo "Analysis of sampling $(ps -o command= -p "$1")" >"$4"
+echo "$1" >>"$CI_TEST_LOG_DIR/../sampled"
+SAMPLE
+chmod +x "$fixture/sampler/sample"
+rm -rf "$fixture/log" "$fixture/reports" "$fixture/sampled"
 mkdir -p "$fixture/reports"
 echo '{"bug_type":"309"}' >"$fixture/reports/xctest-2026-12-08-000000.ips"
 touch -t 202612080000 "$fixture/reports/xctest-2026-12-08-000000.ips"
-! PATH="$fixture/fake:$PATH" CI_TEST_LOG_DIR="$fixture/log" CI_TEST_SAMPLE_AFTER_SECONDS=1 \
+! PATH="$fixture/sampler:$fixture/fake:$PATH" CI_TEST_LOG_DIR="$fixture/log" CI_TEST_SAMPLE_AFTER_SECONDS=1 \
     CI_TEST_CRASH_REPORTS="$fixture/reports" bin/ci-test >output 2>&1 || fail "a crashed test process fails the run"
 
 grep -qxF "::error::FakeTests.xctest died by signal 11 (SIGSEGV) while running FakeTests.Cases test_crashed." output ||
     fail "the failure names the case the crashed process was running, and the signal"
 echo "  ✓ a test process that dies by a signal is named with the case it was running and the signal"
 
+sampled=$(head -1 "$fixture/sampled" 2>/dev/null || true)
+[[ -n "$sampled" ]] || fail "the crashed test's over-limit sample was taken, of the only test process left"
 crashed_samples=("$fixture"/log/*.sample.txt)
 [[ ! -e "${crashed_samples[0]}" ]] || fail "no sample is kept of the next bundle's process: found ${crashed_samples[*]}"
 ! grep -q "was sampled while running past the time limit" output || fail "no over-limit sample is reported for a crashed test"
@@ -125,6 +138,10 @@ cases="$fixture/cases.log"
     echo "Test Suite 'Selected tests' started at 2026-12-09 07:14:20.201."
     echo "Test Case '-[FakeTests.Cases test_cutOff]' started."
     echo "Test Suite 'Selected tests' started at 2026-12-09 07:15:53.270."
+    echo "◇ Test example(x:) started."
+    echo "◇ Test case passing 1 argument x → 1 to example(x:) started."
+    echo "◇ Test case passing 1 argument x → 2 to example(x:) started."
+    echo "✔ Test example(x:) with 2 test cases passed after 0.001 seconds."
     echo "Test Case '-[NextTests.Cases test_crashed]' started."
     echo "error: Process '/usr/bin/xctest /tmp/.build/NextTests.xctest' exited with unexpected signal code 11"
     echo "Test Suite 'Selected tests' started at 2026-12-09 07:15:54.525."
@@ -134,9 +151,10 @@ echo "report_crashed_cases over $cases" >"$fixture/output"
 report_crashed_cases "$cases" >>"$fixture/output" || true
 [[ "$(grep -c '::error::' "$fixture/output")" == 2 ]] || fail "one error per crash"
 grep -qxF "::error::NextTests.xctest died by signal 11 (SIGSEGV) while running NextTests.Cases test_crashed." "$fixture/output" ||
-    fail "a crash names only the case its own process was running"
+    fail "a crash names only the case its own process was running, past a finished parameterized test"
 grep -qxF "::error::LastTests.xctest died by signal 6 (SIGABRT) between tests." "$fixture/output" ||
     fail "a crash with no case running says so"
 report_unfinished_cases "$cases" "cut off" 2>>"$fixture/output" && fail "the cut-off and crashed cases stay unfinished"
 grep -qF "'-[FakeTests.Cases test_cutOff]'" "$fixture/output" || fail "a case an earlier process left open stays unfinished"
-echo "  ✓ a crash names only the case its own process was running, or none, and an earlier process's open case stays unfinished"
+! grep -q "example(x:)" "$fixture/output" || fail "a finished parameterized test is not unfinished"
+echo "  ✓ a crash names only the case its own process was running, or none, once per crash, and an earlier process's open case stays unfinished"

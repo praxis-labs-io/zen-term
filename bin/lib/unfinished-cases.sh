@@ -9,14 +9,15 @@ _case_states() {
         /^Test Case .* (passed|failed|skipped) / { sub(/^Test Case /, ""); sub(/ (passed|failed|skipped) .*$/, ""); finish($0); next }
         /^Test Suite .(All tests|Selected tests). started/ || / Test run started\.$/ { leave(); next }
         / Test run with / { next }
+        /^[^ ]+ +Test case / { next }
         /^[^ ]+ +Test .* started\.$/ { sub(/^[^ ]+ +Test /, ""); sub(/ started\.$/, ""); start($0); next }
-        /^[^ ]+ +Test .* (passed|failed|skipped)( after |\.$|: )/ { sub(/^[^ ]+ +Test /, ""); sub(/ (passed|failed|skipped)( after .*|\.|: .*)$/, ""); finish($0); next }
+        /^[^ ]+ +Test .* (passed|failed|skipped)( after |\.$|: )/ { sub(/^[^ ]+ +Test /, ""); sub(/ (passed|failed|skipped)( after .*|\.|: .*)$/, ""); sub(/ with [0-9]+ test cases?$/, ""); finish($0); next }
         /^error: Process .* exited with unexpected signal code [0-9]+/ {
             signal = $0; sub(/.* exited with unexpected signal code /, "", signal); sub(/[^0-9].*$/, "", signal)
             bundle = match($0, /[^\/ ]+\.xctest/) ? substr($0, RSTART, RLENGTH) : "A test process"
-            cut = 0
-            for (name in running) if (running[name] > 0) { print "died\t" bundle "\t" signal "\t" name; cut++ }
-            if (!cut) print "died\t" bundle "\t" signal "\t"
+            cases = ""
+            for (name in running) if (running[name] > 0) cases = cases (cases == "" ? "" : ", ") name
+            print "died\t" bundle "\t" signal "\t" cases
             leave()
         }
         END {
@@ -42,8 +43,8 @@ report_crashed_cases() {
     while IFS=$'\t' read -r kind bundle signal name; do
         [[ "$kind" == died ]] || continue
         found=1
-        name=${name#"'-["}
-        name=${name%"]'"}
+        name=${name//"'-["/}
+        name=${name//"]'"/}
         what=${name:+"while running $name"}
         echo "::error::$bundle died by signal $signal (SIG$(kill -l "$signal" 2>/dev/null || echo "?")) ${what:-between tests}."
     done < <(_case_states "$log")
