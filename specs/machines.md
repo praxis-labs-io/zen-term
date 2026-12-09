@@ -274,7 +274,7 @@ The live path closes things through the same code a local close uses, so the vie
    - Applying a change never writes it back. A test counts the writes.
 8. **Group the sidebar by machine.** zen-term, M. Depends on 6. Lands with or after the SSH host removal.
    - `WorkspaceOrder` groups by machine, this Mac first, and keeps worktrees under their folder inside a group.
-   - A header per machine shows a fold chevron once a second machine exists, and this Mac's shows the +. A window test drives the chevron once. The header's state and its Log In and Update actions come with ticket 9.
+   - A header per machine shows a fold chevron once a second machine exists, and this Mac's shows the +. A window test drives the chevron once. The header's state comes with ticket 9, and its Log In and Update actions with the Machines section below.
 9. **Show an offline machine in place, and bring it back live.** zen-term, M. Depends on 1, 2, 6 and 8.
    - Rows dim and the header says Not Connected. Each pane's header shows the unreachable link state and drops typing.
    - At launch, another machine's workspaces restored from this Mac's copy show Connecting until the machine connects. Ticket 6 restores them unmarked.
