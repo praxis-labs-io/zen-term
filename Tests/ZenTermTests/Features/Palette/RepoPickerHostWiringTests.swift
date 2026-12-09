@@ -77,9 +77,12 @@ final class RepoPickerHostWiringTests: WindowTestCase {
         editor.insertText(text, replacementRange: editor.selectedRange())
     }
 
-    private func pressReturn(in picker: RepoPickerOverlay) throws {
-        _ = picker.control(
-            try searchField(of: picker), textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
+    private func pressReturn(in picker: RepoPickerOverlay, in c: WindowController) throws {
+        XCTAssertTrue(c.window.makeFirstResponder(try searchField(of: picker)))
+        NSApp.postEvent(try TypedKey.returnKey.event(in: c.window), atStart: true)
+        let dequeued = try XCTUnwrap(NSApp.nextEvent(matching: .keyDown, until: nil, inMode: .default, dequeue: true))
+        let editor = try XCTUnwrap(c.window.firstResponder as? NSTextView, "the search field's editor has focus")
+        editor.keyDown(with: dequeued)
     }
 
     private func hostRows(of picker: RepoPickerOverlay) -> [WorkspacePickerHostRowView] {
@@ -91,7 +94,7 @@ final class RepoPickerHostWiringTests: WindowTestCase {
         let picker = try openPicker(in: c)
         try type("build", into: picker, in: c)
 
-        try pressReturn(in: picker)
+        try pressReturn(in: picker, in: c)
 
         XCTAssertNil(pickerIn(c), "the picker closes")
         XCTAssertEqual(c.selectedHostForTesting, build)

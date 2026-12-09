@@ -805,7 +805,7 @@ final class RepoPickerWorktreeRowTests {
         #expect(overlay.selectedWorktree == nil, "a listing that still has it does not make ⌘⇧⌫ remove it again")
         #expect(overlay.selectedRemovedWorkspace?.name == "alpha: one", "⌘⇧⌫ closes it instead")
 
-        send(#selector(NSResponder.insertNewline(_:)), to: overlay)
+        pressReturn(on: overlay)
 
         #expect(switched == WorkspaceID(raw: 1))
     }
@@ -967,7 +967,7 @@ final class RepoPickerWorktreeRowTests {
             onChoose: { ws, _ in chosen = ws }, onReveal: { _, _ in false })
         mount(overlay)
 
-        send(#selector(NSResponder.insertNewline(_:)), to: overlay)
+        pressReturn(on: overlay)
 
         #expect(chosen?.title == "alpha", "the window holding it closed, so ⌘P keeps its promise and opens the entry")
     }
@@ -980,7 +980,7 @@ final class RepoPickerWorktreeRowTests {
             onChoose: { ws, _ in chosen = ws }, onReveal: { _, _ in false })
         mount(overlay)
 
-        send(#selector(NSResponder.insertNewline(_:)), to: overlay)
+        pressReturn(on: overlay)
 
         #expect(chosen == nil, "an unconfigured workspace has no entry to fall back to")
         #expect(!(shape(of: overlay).contains("open:Workspace 1")), "the stale row goes in front of the person")
@@ -1021,7 +1021,7 @@ final class RepoPickerWorktreeRowTests {
 
         #expect(shape(of: overlay)[overlay.selected] == "workspace:alpha", "the closed parent is a stop")
         #expect(hintIsShown("Open", in: overlay))
-        send(#selector(NSResponder.insertNewline(_:)), to: overlay)
+        pressReturn(on: overlay)
         #expect(chosen.map(\.title) == ["alpha"])
     }
 
@@ -1036,7 +1036,7 @@ final class RepoPickerWorktreeRowTests {
         overlay.setWorktrees(listing(repo, "one"), for: repo)
         send(#selector(NSResponder.moveDown(_:)), to: overlay)
 
-        send(#selector(NSResponder.insertNewline(_:)), to: overlay)
+        pressReturn(on: overlay)
 
         #expect(chosen?.title == "alpha: one", "reachable from ⌘P while its parent is open")
     }
@@ -1127,6 +1127,10 @@ final class RepoPickerWorktreeRowTests {
         field.stringValue = query
         overlay.controlTextDidChange(
             Notification(name: NSControl.textDidChangeNotification, object: field))
+    }
+
+    private func pressReturn(on overlay: PaletteOverlay) {
+        overlay.activate(index: overlay.selected, modifiers: [])
     }
 
     @discardableResult

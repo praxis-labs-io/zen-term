@@ -42,6 +42,10 @@ final class PaletteInteractionTests {
             Notification(name: NSControl.textDidChangeNotification, object: field))
     }
 
+    private func pressReturn(on overlay: PaletteOverlay) {
+        overlay.activate(index: overlay.selected, modifiers: [])
+    }
+
     @discardableResult
     private func send(_ selector: Selector, to overlay: PaletteOverlay) -> Bool {
         overlay.control(searchField(in: overlay), textView: NSTextView(), doCommandBy: selector)
@@ -84,7 +88,6 @@ final class PaletteInteractionTests {
 
     private static let moveDown = #selector(NSResponder.moveDown(_:))
     private static let moveUp = #selector(NSResponder.moveUp(_:))
-    private static let insertNewline = #selector(NSResponder.insertNewline(_:))
 
     private func makeCommandPalette(
         onRun: @escaping (KeyInterceptor.ReservedChord) -> Void = { _ in },
@@ -135,7 +138,7 @@ final class PaletteInteractionTests {
         var ran: KeyInterceptor.ReservedChord?
         let overlay = makeCommandPalette(onRun: { ran = $0 })
         mount(overlay)
-        send(Self.insertNewline, to: overlay)
+        pressReturn(on: overlay)
         #expect(ran == .splitVertical)
     }
 
@@ -154,9 +157,9 @@ final class PaletteInteractionTests {
         mount(overlay)
 
         send(Self.moveUp, to: overlay)
-        send(Self.insertNewline, to: overlay)
+        pressReturn(on: overlay)
         for _ in 0..<4 { send(Self.moveDown, to: overlay) }
-        send(Self.insertNewline, to: overlay)
+        pressReturn(on: overlay)
 
         #expect(ran == [.splitVertical, .newTab])
     }
@@ -176,7 +179,7 @@ final class PaletteInteractionTests {
         mount(overlay)
         send(Self.moveDown, to: overlay)
         send(Self.moveDown, to: overlay)
-        send(Self.insertNewline, to: overlay)
+        pressReturn(on: overlay)
         #expect(ran == .newTab)
     }
 
@@ -186,7 +189,7 @@ final class PaletteInteractionTests {
         mount(overlay)
         type("close", into: overlay)
         #expect(overlay.numberOfRows() == 1)
-        send(Self.insertNewline, to: overlay)
+        pressReturn(on: overlay)
         #expect(ran == .closePane)
     }
 
@@ -300,7 +303,7 @@ final class PaletteInteractionTests {
         mount(overlay)
         type("ap", into: overlay)
         #expect(overlay.numberOfRows() == 2, "Write Screen to File and Open by title, Open Settings by category")
-        send(Self.insertNewline, to: overlay)
+        pressReturn(on: overlay)
         #expect(ran == .openScreenFile)
     }
 
@@ -331,7 +334,7 @@ final class PaletteInteractionTests {
             onChoose: { ws, _ in chosen = ws }, onAddWorkspace: { addOpened = true },
             onNewWorkspace: { _ in made = true })
         mount(overlay)
-        send(Self.insertNewline, to: overlay)
+        pressReturn(on: overlay)
         #expect(chosen?.title == "alpha")
         #expect(!made, "an empty query lists no New Workspace row")
         #expect(!addOpened)
@@ -345,7 +348,7 @@ final class PaletteInteractionTests {
             onChoose: { ws, _ in chosen = ws }, onNewWorkspace: { _ in made = true })
         mount(overlay)
         type("zzzz", into: overlay)
-        send(Self.insertNewline, to: overlay)
+        pressReturn(on: overlay)
         #expect(made)
         #expect(chosen == nil)
     }
@@ -358,7 +361,7 @@ final class PaletteInteractionTests {
             onChoose: { ws, _ in chosen = ws }, onAddWorkspace: { addOpened = true })
         mount(overlay)
         send(Self.moveDown, to: overlay)
-        send(Self.insertNewline, to: overlay)
+        pressReturn(on: overlay)
         #expect(addOpened)
         #expect(chosen == nil)
     }
@@ -472,7 +475,7 @@ final class PaletteInteractionTests {
         mount(overlay)
         type("bet", into: overlay)
         #expect(overlay.numberOfRows() == 3, "New Workspace, the one match and Add")
-        send(Self.insertNewline, to: overlay)
+        pressReturn(on: overlay)
         #expect(chosen?.title == "beta", "a query that matches takes the selection off New Workspace")
     }
 }
