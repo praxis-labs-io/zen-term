@@ -57,7 +57,8 @@ final class LayoutRestorePlanTests: XCTestCase {
             worktree: Doc.Worktree(parentTitle: "App", parentFolder: app.path, name: "feature"), tabs: [tab(leaf(sub))])
 
         let restore = await LayoutRestore.resolved(
-            document: Doc(workspaces: [saved]), live: [], endedForGood: [], removed: [], core: nil, views: [],
+            document: Doc(workspaces: [saved]), elsewhere: [], live: [], endedForGood: [], removed: [], core: nil,
+            views: [],
             configRoot: try folder("config"))
 
         let restored = try XCTUnwrap(restore.windows.first?.workspaces.first)
@@ -245,7 +246,8 @@ final class LayoutRestorePlanTests: XCTestCase {
         let saved = workspace(app, tabs: [recipe])
 
         let restore = LayoutRestore(
-            document: Doc(workspaces: [saved]), live: [], endedForGood: ["t1", "t2"], views: [], configs: [])
+            document: Doc(workspaces: [saved]), elsewhere: [], live: [], endedForGood: ["t1", "t2"], views: [],
+            configs: [])
 
         let tab = try XCTUnwrap(restore.windows.first?.workspaces.first?.layout.tabs.first)
         XCTAssertEqual(tab.panes, .leaf(Doc.Terminal(cwd: "/", terminal: nil)))
@@ -281,7 +283,8 @@ final class LayoutRestorePlanTests: XCTestCase {
         let saved = workspace(try folder("app"), tabs: [tab(.leaf(at("t1"))), tab(.leaf(at("t2")))])
 
         let restore = LayoutRestore(
-            document: Doc(workspaces: [saved]), live: [], endedForGood: ["t1", "t2"], views: [], configs: [])
+            document: Doc(workspaces: [saved]), elsewhere: [], live: [], endedForGood: ["t1", "t2"], views: [],
+            configs: [])
 
         XCTAssertTrue(restore.windows.isEmpty)
     }

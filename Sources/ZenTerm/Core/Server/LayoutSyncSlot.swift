@@ -9,27 +9,63 @@ final class LayoutSyncSlot {
         case newerSchema(Int)
     }
 
+    // What a restore read and showed, so a write another Mac made since merges instead of being written over.
+    nonisolated struct Seed: Sendable {
+        let document: LayoutDocument
+        let version: UInt64?
+        // The part of the document this Mac showed, so a workspace it hid never reads as this Mac's removal.
+        let shown: LayoutDocument
+
+        init(document: LayoutDocument, version: UInt64?, shown: LayoutDocument? = nil) {
+            self.document = document
+            self.version = version
+            self.shown = shown ?? document
+        }
+    }
+
     private let read: () async throws -> StoredDocument
     private let write: (Data, UInt64) async throws -> UInt64
+    private let onStored: (Data, UInt64) -> Void
     private(set) var version: UInt64?
     private(set) var stored: LayoutDocument?
     // This Mac's capture, never the merge, so a change the app does not show yet never reads as this Mac's removal.
     private var base: LayoutDocument?
+    private var isSaving = false
+    private var saves = 0
+    private var refreshes = 0
+    // A change heard while a write was out, reread once that write lands unless the write is newer.
+    private var rereadAfterSave: UInt64?
+    // Its machine left the server's list, so a write could reach whichever machine takes the name next.
+    private var isRetired = false
 
-    init(read: @escaping () async throws -> StoredDocument, write: @escaping (Data, UInt64) async throws -> UInt64) {
+    init(
+        seed: Seed? = nil, read: @escaping () async throws -> StoredDocument,
+        write: @escaping (Data, UInt64) async throws -> UInt64, onStored: @escaping (Data, UInt64) -> Void = { _, _ in }
+    ) {
         self.read = read
         self.write = write
+        self.onStored = onStored
+        version = seed?.version
+        stored = seed?.version == nil ? nil : seed?.document
+        base = seed?.shown
     }
 
     func save(_ capture: LayoutDocument) async throws {
+        isSaving = true
+        defer { isSaving = false }
         if version == nil { try await reread() }
         for attempt in 0...Self.mergeAttempts {
             let document = merging(capture)
             let json = try await Self.encoded(document)
+            guard !isRetired else { throw CancellationError() }
             do {
-                version = try await write(json, version ?? 0)
+                let written = try await write(json, version ?? 0)
+                version = written
                 stored = document
                 base = capture
+                saves += 1
+                if !isRetired { onStored(json, written) }
+                if let heard = rereadAfterSave, heard > written { try? await reread() }
                 return
             } catch let conflict as DocumentConflict {
                 version = nil
@@ -39,20 +75,43 @@ final class LayoutSyncSlot {
         }
     }
 
+    // A write in flight rereads on its own conflict, and a write or a later read that lands during the read is newer.
+    func refresh(above heard: UInt64? = nil) async throws {
+        guard !isRetired else { return }
+        guard !isSaving else {
+            rereadAfterSave = max(rereadAfterSave ?? 0, heard ?? .max)
+            return
+        }
+        refreshes += 1
+        let (savesBefore, refresh) = (saves, refreshes)
+        try await reread { [weak self] in
+            self?.isSaving == false && self?.saves == savesBefore && self?.refreshes == refresh
+                && self?.isRetired == false
+        }
+    }
+
+    func retire() {
+        isRetired = true
+    }
+
     private func merging(_ capture: LayoutDocument) -> LayoutDocument {
         guard let stored, let base, stored != base else { return capture }
         return LayoutMerge.merged(base: base, mine: capture, stored: stored)
     }
 
-    private func reread() async throws {
+    private func reread(stillCurrent: () -> Bool = { true }) async throws {
+        rereadAfterSave = nil
         let document = try await read()
-        switch await Self.decoded(document.json) {
+        let decoded = await Self.decoded(document.json)
+        guard stillCurrent() else { return }
+        switch decoded {
         case .document(let layout)?: stored = layout
         case .newer(let schema)?: throw Refusal.newerSchema(schema)
         case .unreadable?, nil: stored = nil
         }
         version = document.version
         if base == nil { base = stored ?? LayoutDocument(workspaces: []) }
+        if let json = document.json, stored != nil, !isRetired { onStored(json, document.version) }
     }
 
     @concurrent
