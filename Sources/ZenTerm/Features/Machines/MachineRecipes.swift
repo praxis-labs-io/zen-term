@@ -5,7 +5,8 @@ import TerminalKit
 enum MachineRecipes {
     nonisolated enum Wait: Equatable, Sendable {
         case connect
-        case reading
+        // The read a drop orphans still answers, so only the read that matches its token is taken.
+        case reading(UUID)
         // A read that failed tries again once the machine drops and connects again, never on every machine event.
         case reconnect
     }
@@ -22,14 +23,19 @@ enum MachineRecipes {
         for machine in machines {
             let on = workspaces.filter { $0.machine == machine.name }
             guard machine.state == .connected else {
-                for workspace in on where workspace.recipeWait == .reconnect { workspace.recipeWait = .connect }
+                for workspace in on where workspace.recipeWait.map({ $0 != .connect }) == true {
+                    workspace.recipeWait = .connect
+                }
                 continue
             }
             let waiting = on.filter { $0.recipeWait == .connect }
             guard !waiting.isEmpty else { continue }
-            for workspace in waiting { workspace.recipeWait = .reading }
+            let read = UUID()
+            for workspace in waiting { workspace.recipeWait = .reading(read) }
             load(machine) { configs in
-                for workspace in waiting { take(into: workspace, from: configs) }
+                for workspace in waiting where workspace.recipeWait == .reading(read) {
+                    take(into: workspace, from: configs)
+                }
             }
         }
     }
@@ -44,8 +50,10 @@ enum MachineRecipes {
         let layout = workspace.layout { _ in nil }
         let config = LayoutRestore.config(of: layout, configs: configs, repoRoot: { _ in nil }).0
         for tab in workspace.controllers {
-            let index = tab.recipeTab.flatMap { config?.tabs.indices.contains($0) == true ? $0 : nil }
+            let saved = tab.recipeTab
+            let index = saved.flatMap { config?.tabs.indices.contains($0) == true ? $0 : nil }
             tab.takeRecipe(index.flatMap { config?.tabs[$0] }, at: index)
+            if tab.recipeTab != saved { tab.onLayoutChanged?() }
         }
     }
 }
