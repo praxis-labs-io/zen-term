@@ -22,12 +22,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let piSetupOffer = PiSetupOffer()
     private lazy var retiredNotices = [
         RetiredSettingNotice(.sessionPersistence) { [weak self] toast in
-            guard let window = self?.keyController() else { return false }
+            guard let window = self?.controlTarget() else { return false }
             window.showToast(toast)
             return true
         },
         RetiredSettingNotice(.remoteHosts) { [weak self] toast in
-            guard let window = self?.keyController() else { return false }
+            guard let window = self?.controlTarget() else { return false }
             window.offerAddMachine(toast)
             return true
         },
@@ -401,22 +401,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func keyController() -> WindowController? {
-        guard let key = NSApp.keyWindow else { return Self.frontmost(of: windows, in: NSApp.orderedWindows) }
+        guard let key = NSApp.keyWindow else {
+            return Self.frontmost(of: windows, in: NSApp.orderedWindows, window: \.window)
+        }
         return windows.first { $0.window === key }
     }
 
     private func controlTarget() -> WindowController? {
-        Self.controlTarget(of: windows, key: NSApp.keyWindow, in: NSApp.orderedWindows)
+        Self.controlTarget(of: windows, key: NSApp.keyWindow, in: NSApp.orderedWindows, window: \.window)
     }
 
-    static func controlTarget(
-        of controllers: [WindowController], key: NSWindow?, in ordered: [NSWindow]
-    ) -> WindowController? {
-        controllers.first { $0.window === key } ?? frontmost(of: controllers, in: ordered)
+    static func controlTarget<Controller, Window: AnyObject>(
+        of controllers: [Controller], key: Window?, in ordered: [Window], window: (Controller) -> Window
+    ) -> Controller? {
+        controllers.first { window($0) === key } ?? frontmost(of: controllers, in: ordered, window: window)
     }
 
-    static func frontmost(of controllers: [WindowController], in ordered: [NSWindow]) -> WindowController? {
-        ordered.lazy.compactMap { window in controllers.first { $0.window === window } }.first ?? controllers.first
+    static func frontmost<Controller, Window: AnyObject>(
+        of controllers: [Controller], in ordered: [Window], window: (Controller) -> Window
+    ) -> Controller? {
+        ordered.compactMap { shown in controllers.first { window($0) === shown } }.first ?? controllers.first
     }
 
     private func makeControlResponder() -> ControlResponder {
