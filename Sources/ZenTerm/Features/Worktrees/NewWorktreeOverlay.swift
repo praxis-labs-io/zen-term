@@ -14,7 +14,7 @@ final class NewWorktreeOverlay: ModalShell, ModalOverlay {
 
     private let header = ModalHeader(title: "New Worktree", chip: .workspaceWorktree)
 
-    private let branchField = BranchField()
+    private let branchField = SuggestionField(placeholder: "feature/name", leading: .symbol("arrow.branch"))
     private var branchGroup: LabeledField?
     private var baseGroup: NSStackView?
 
@@ -212,7 +212,8 @@ final class NewWorktreeOverlay: ModalShell, ModalOverlay {
         branchField.onTab = { [weak self] in self?.moveTab(1) }
         branchField.onBacktab = { [weak self] in self?.moveTab(-1) }
         branchField.onSubmit = { [weak self] in self?.submit() }
-        branchField.setBranches(options.branches, notes: options.holders.mapValues { Self.branchNote(for: $0) })
+        branchField.setSuggestions(
+            options.branches.sorted(), notes: options.holders.mapValues { Self.branchNote(for: $0) })
     }
 
     static func branchNote(for holder: WorktreeStore.Holder) -> String {

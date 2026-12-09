@@ -11,7 +11,7 @@ struct HostConnectViewTests {
         let view = HostConnectView(
             host: host, name: "devbox", status: .online, destination: nil, onConnect: {}, onFocusRequest: {})
 
-        #expect(view.emblemForTesting.litForTesting == HostSignature.cells(of: host))
+        #expect(view.emblemForTesting.litForTesting == MachineSignature.cells(of: host.alias))
     }
 
     private func connectView() -> HostConnectView {
@@ -27,7 +27,7 @@ struct HostConnectViewTests {
 
         view.setLogin(
             HostConnectView.Login(
-                question: SSHLoginQuestion(prompt: SSHLoginPrompt.parse(prompt), isRetry: false), output: []))
+                question: MachineLoginQuestion(prompt: MachineLoginPrompt.parse(prompt), isRetry: false), output: []))
 
         #expect(view.messageLabelForTesting.stringValue == String(prompt.dropFirst("(me@devbox) ".count)))
     }

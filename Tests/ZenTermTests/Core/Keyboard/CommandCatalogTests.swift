@@ -1,3 +1,4 @@
+import TerminalKit
 import XCTest
 
 @testable import ZenTerm
@@ -196,7 +197,7 @@ final class CommandCatalogTests: XCTestCase {
             tabCount: 9, workspaceCount: 9, keepAwakeIsOn: true, agentsWorking: true)
         {
             XCTAssertFalse(command.title.isEmpty)
-            guard !unbound.contains(command.chord.actionToken) else { continue }
+            guard let chord = command.chord, !unbound.contains(chord.actionToken) else { continue }
             XCTAssertFalse(command.shortcut.isEmpty, "\(command.title) should show a shortcut")
         }
     }
@@ -206,7 +207,7 @@ final class CommandCatalogTests: XCTestCase {
             [true, false].flatMap {
                 CommandCatalog.commands(tabCount: 9, workspaceCount: 9, keepAwakeIsOn: $0, agentsWorking: true)
             }
-            .map(\.chord))
+            .compactMap(\.chord))
         let claimed = Set(KeyInterceptor.ReservedChord.everyAction.filter { $0.surfaces.contains(.palette) })
 
         XCTAssertEqual(
@@ -215,6 +216,24 @@ final class CommandCatalogTests: XCTestCase {
         XCTAssertEqual(
             listed.subtracting(claimed).map(\.actionToken).sorted(), [],
             "these have a palette entry and their family says they are not in the palette")
+    }
+
+    func test_withAServer_thePaletteAddsAMachine_andOffersEachMachineItsAction() {
+        let machines = [
+            TerminalKit.Machine(id: "c1", name: "air", state: .needsLogin),
+            TerminalKit.Machine(id: "c2", name: "box", state: .needsUpdate),
+            TerminalKit.Machine(id: "c3", name: "pro", state: .connected),
+        ]
+        let listed = CommandCatalog.commands(tabCount: 1, workspaceCount: 1, machines: machines)
+            .filter { $0.chord == nil }
+
+        XCTAssertEqual(listed.map(\.title), ["Add Machine…", "Log In to air", "Update box"])
+        XCTAssertEqual(
+            listed.map(\.action),
+            [.addMachine, .machine(.logIn(machine: "air")), .machine(.update(machine: "box"))])
+        XCTAssertTrue(
+            CommandCatalog.commands(tabCount: 1, workspaceCount: 1).allSatisfy { $0.chord != nil },
+            "with no server, nothing can add a machine")
     }
 
     func test_selectWorkspace_expandsPerOpenWorkspace_cappedAtNine() {
@@ -231,7 +250,7 @@ final class CommandCatalogTests: XCTestCase {
     func test_keepAwake_listsOnWhileOff_offWhileOn_andUntilAgentsFinishOnlyWhileOneWorks() {
         func chords(on: Bool, working: Bool) -> [KeyInterceptor.ReservedChord] {
             CommandCatalog.commands(tabCount: 1, workspaceCount: 1, keepAwakeIsOn: on, agentsWorking: working)
-                .map(\.chord)
+                .compactMap(\.chord)
         }
         let always: [KeyInterceptor.ReservedChord] = [.keepAwakeForOneHour, .keepAwakeWithDisplay]
 

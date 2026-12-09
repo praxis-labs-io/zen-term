@@ -100,7 +100,7 @@ final class PaletteInteractionTests {
         ]
         return CommandPaletteOverlay(
             commands: { commands },
-            onRun: onRun, onDismiss: onDismiss)
+            onRun: { if case .chord(let chord) = $0 { onRun(chord) } }, onDismiss: onDismiss)
     }
 
     @Test func commandPalette_buildsEachRowOnce() {
@@ -299,7 +299,7 @@ final class PaletteInteractionTests {
         ]
         let overlay = CommandPaletteOverlay(
             commands: { commands },
-            onRun: { ran = $0 }, onDismiss: {})
+            onRun: { if case .chord(let chord) = $0 { ran = chord } }, onDismiss: {})
         mount(overlay)
         type("ap", into: overlay)
         #expect(overlay.numberOfRows() == 2, "Write Screen to File and Open by title, Open Settings by category")
@@ -408,7 +408,7 @@ final class PaletteInteractionTests {
                         chord: .toggleToolFloat("nt")),
                 ]
             },
-            onRun: { ran = $0 }, onDismiss: {})
+            onRun: { if case .chord(let chord) = $0 { ran = chord } }, onDismiss: {})
         mount(overlay)
         overlay.layoutSubtreeIfNeeded()
 

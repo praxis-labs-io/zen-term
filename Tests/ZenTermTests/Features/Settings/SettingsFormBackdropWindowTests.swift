@@ -78,7 +78,8 @@ final class SettingsFormBackdropWindowTests: WindowTestCase {
     private func openMachineForm(in c: WindowController) throws {
         c.listMachines = { [TerminalKit.Machine(id: "c1", name: "air", state: .connected, target: "air")] }
         c.machineActions = {
-            MachineFormOverlay.Actions(change: { _, _ in }, reconnect: { _ in }, bundledBuild: { nil })
+            MachineFormOverlay.Actions(
+                change: { _, _ in }, reconnect: { _ in }, bundledBuild: { nil }, setup: MachineSetup.neverRuns)
         }
         c.handle(.openSettings)
         let settings = try XCTUnwrap(overlay(SettingsOverlay.self, in: c))

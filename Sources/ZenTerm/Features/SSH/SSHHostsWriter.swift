@@ -27,6 +27,21 @@ enum SSHHostsWriter {
         try write(current.filter { $0.alias != alias }, over: current, configRoot: configRoot)
     }
 
+    // Each returns why the write failed, or nil once the config holds it and has reloaded.
+    static func renameReloading(_ host: SSHHostEntry) -> String? {
+        reloading("Couldn't save \(host.alias) to") { try rename(host.alias, to: host.name) }
+    }
+
+    static func removeReloading(_ alias: String) -> String? {
+        reloading("Couldn't remove \(alias) from") { try remove(alias) }
+    }
+
+    private static func reloading(_ failure: String, _ write: () throws -> Void) -> String? {
+        do { try write() } catch { return "\(failure) ZenTerm's config: \(error.localizedDescription)" }
+        AppConfig.reload()
+        return nil
+    }
+
     private static func write(_ next: [SSHHostEntry], over current: [SSHHostEntry], configRoot: URL) throws {
         guard next != current else { return }
         try ConfigWriter.apply(sshHosts: next, configRoot: configRoot)

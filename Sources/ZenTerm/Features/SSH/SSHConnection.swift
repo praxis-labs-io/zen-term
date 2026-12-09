@@ -26,18 +26,7 @@ final class SSHConnection {
     static let checksBeforeGivingUp = 3
     private static let exitTailLines = 12
 
-    typealias AskpassReply = (Result<AskpassAnswer, ControlError>) -> Void
-
-    private struct Asked: Equatable {
-        let prompt: String
-        let sshPID: Int?
-    }
-
-    private struct PendingAnswer {
-        let asked: Asked
-        let ticket: Int
-        let reply: AskpassReply
-    }
+    typealias AskpassReply = MachineAskpass.Reply
 
     private struct Waiting {
         let id: SurfaceID
@@ -51,8 +40,8 @@ final class SSHConnection {
     private(set) var state: State = .connecting
     var onConnectedChange: ((Bool) -> Void)?
     var onLoginFailed: ((_ reason: String?) -> Void)?
-    var onQuestionChange: ((SSHLoginQuestion?) -> Void)?
-    private(set) var question: SSHLoginQuestion?
+    var onQuestionChange: ((MachineLoginQuestion?) -> Void)?
+    var question: MachineLoginQuestion? { askpass?.question }
 
     private let watchers: Watchers
     private var login: Waiting?
@@ -65,11 +54,8 @@ final class SSHConnection {
     private var masterPID: pid_t?
     private var isMasterEnded = false
     private let askpassProgram: URL?
-    private var askpassToken: String?
+    private var askpass: MachineAskpass?
     private var hasConnected = false
-    private var pendingAnswer: PendingAnswer?
-    private var lastAnswered: Asked?
-    private var questionsAsked = 0
     private var loginExitTail: String?
 
     #if DEBUG
@@ -81,7 +67,7 @@ final class SSHConnection {
         #if DEBUG
             if let override = askpassProgramOverrideForTesting { return override }
         #endif
-        return SSHLaunch.askpassProgram()
+        return MachineLogins.askpassProgram()
     }
 
     init(
@@ -141,58 +127,25 @@ final class SSHConnection {
     }
 
     func answersAskpass(_ token: String) -> Bool {
-        guard let askpassToken, !isShutDown, state == .connecting else { return false }
-        let expected = Array(askpassToken.utf8)
-        let given = Array(token.utf8)
-        guard expected.count == given.count else { return false }
-        return zip(expected, given).reduce(0) { $0 | ($1.0 ^ $1.1) } == 0
+        guard let askpass, !isShutDown, state == .connecting else { return false }
+        return askpass.accepts(token)
     }
 
     func ask(
         _ prompt: String, sshPID: Int?, token: String, hangup: ControlHangup, reply: @escaping AskpassReply
     ) -> Bool {
-        guard answersAskpass(token) else { return false }
-        settleQuestion(.failure(ControlError(.failed, "ssh asked another question first.")))
-        let asked = Asked(prompt: prompt, sshPID: sshPID)
-        let parsed = SSHLoginPrompt.parse(prompt)
-        let repeats: Bool
-        if case .secret = parsed { repeats = asked == lastAnswered } else { repeats = false }
-        questionsAsked += 1
-        let ticket = questionsAsked
-        pendingAnswer = PendingAnswer(asked: asked, ticket: ticket, reply: reply)
-        let question = SSHLoginQuestion(prompt: parsed, isRetry: repeats)
-        self.question = question
-        hangup.onHangup { [weak self] in self?.withdraw(ticket) }
-        watchers.after(TimeInterval(ControlWire.longestLoginAnswer)) { [weak self] in self?.withdraw(ticket) }
-        if pendingAnswer?.ticket == ticket { onQuestionChange?(question) }
+        guard answersAskpass(token), let askpass else { return false }
+        askpass.ask(prompt, sshPID: sshPID, hangup: hangup, reply: reply)
         return true
     }
 
-    func answer(_ answer: AskpassAnswer) {
-        guard let pending = pendingAnswer else { return }
-        lastAnswered = pending.asked
-        settleQuestion(.success(answer))
-    }
+    func answer(_ answer: AskpassAnswer) { askpass?.answer(answer) }
 
-    func trustHostKey() { answer(AskpassAnswer("yes")) }
-
-    private func withdraw(_ ticket: Int) {
-        guard pendingAnswer?.ticket == ticket else { return }
-        settleQuestion(.failure(ControlError(.failed, "ssh stopped waiting for the answer.")))
-    }
-
-    private func settleQuestion(_ result: Result<AskpassAnswer, ControlError>) {
-        guard let pending = pendingAnswer else { return }
-        pendingAnswer = nil
-        question = nil
-        pending.reply(result)
-        onQuestionChange?(nil)
-    }
+    func trustHostKey() { askpass?.trustHostKey() }
 
     private func stopAsking() {
-        askpassToken = nil
-        lastAnswered = nil
-        settleQuestion(.failure(ControlError(.failed, "The ssh login ended.")))
+        askpass?.end()
+        askpass = nil
     }
 
     func isAwaitingLogin(on id: SurfaceID?) -> Bool {
@@ -222,7 +175,7 @@ final class SSHConnection {
         stopWatching = nil
         let tail = loginExitTail
         loginExitTail = nil
-        onLoginFailed?(tail.flatMap(SSHFailureReason.parse))
+        onLoginFailed?(tail.flatMap(MachineLoginFailure.parse))
     }
 
     func shutdown() {
@@ -323,14 +276,15 @@ final class SSHConnection {
 
     private func launchLogin(_ surface: TerminalSurface, as entry: Waiting) {
         guard asksThroughConnect, let askpassProgram else { return launch(surface, as: entry) }
-        let token = askpassToken ?? Self.mintToken()
-        askpassToken = token
-        launch(surface, as: entry, adding: SSHLaunch.askpassEnvironment(program: askpassProgram, token: token))
+        let askpass = self.askpass ?? makeAskpass()
+        launch(surface, as: entry, adding: SSHLaunch.askpassEnvironment(program: askpassProgram, token: askpass.token))
     }
 
-    // SystemRandomNumberGenerator is the system's CSPRNG on Darwin.
-    private static func mintToken() -> String {
-        (0..<32).map { _ in String(format: "%02x", UInt8.random(in: .min ... .max)) }.joined()
+    private func makeAskpass() -> MachineAskpass {
+        let askpass = MachineAskpass(after: watchers.after)
+        askpass.onQuestionChange = { [weak self] in self?.onQuestionChange?($0) }
+        self.askpass = askpass
+        return askpass
     }
 
     private func launch(_ surface: TerminalSurface, as entry: Waiting, adding extra: [String: String] = [:]) {
