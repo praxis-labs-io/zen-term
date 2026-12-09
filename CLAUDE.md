@@ -58,7 +58,8 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   test. Between those two, `bin/check-warnings` fails on any compiler warning from
   `Sources` or `Tests`, because `.treatAllWarnings` leaves an isolation warning in a
   Swift 5 target a warning. CI runs its tests through `bin/ci-test`, which runs the same
-  check and also samples and stops a test that prints nothing for 3 minutes. CI splits
+  check, samples a test still running past the time limit, and samples and stops a test
+  that prints nothing for 3 minutes. CI splits
   the test classes across three runners: `bin/ci-test-shard` balances them on the class
   times in `bin/test-timings.tsv`, and the last shard skips every class the others run. CI turns off XCTest's in-process
   symbolication (`XCTDisableAggressiveSymbolication`), so a thrown error there reports `<unknown>:0`. `bin/lint` is the only place the lint commands live: `swift format lint
@@ -71,8 +72,8 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   (`bin/lint --prune <rule>`), and `bin/lint --move <old> <new>` keeps a moved file's
   entries. A whole-tree run greps `docs/` and `README.md` for the copy rules. `bin/check`
   also runs `bin/test-lint`, the test of `bin/lint`, its suite rule and its live-test count,
-  `bin/test-check-warnings` and
-  `bin/test-check-test-times`. After the tests, `bin/check-test-times` fails any test that ran
+  `bin/test-check-warnings`,
+  `bin/test-check-test-times` and `bin/test-ci-test`. After the tests, `bin/check-test-times` fails any test that ran
   past its limit, in `bin/check` and `bin/ci-test`. `bin/slow-tests.txt` holds the tests older than
   the limit, and nothing adds one: make the test faster. Both run tests with `--no-parallel`, so a
   test's duration is its own. A whole-tree run also
