@@ -14,6 +14,7 @@ struct ServerCallDeadlineTests {
         let fire: @Sendable () -> Void
     }
 
+    // Its group's leader reads stdin, so it lives until `close` signals the whole group, whenever the FIFO closes.
     private final class Core {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("zs-silent-\(UUID().uuidString)")
         var endpoint: ServerEndpoint { ServerEndpoint(executable: folder.appendingPathComponent("hc")) }
@@ -28,7 +29,7 @@ struct ServerCallDeadlineTests {
                 case "$*" in
                 --version) echo "hc 1.0.0" ;;
                 "server status --json") echo '\(status)' ;;
-                connect*) read hello; echo '\(hello)'; cat <&0 > '\(received.path)' & exec cat '\(replies.path)' ;;
+                connect*) read hello; echo '\(hello)'; cat '\(replies.path)' & exec cat > '\(received.path)' ;;
                 esac
                 """
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
