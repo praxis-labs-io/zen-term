@@ -7,13 +7,15 @@ import os
 // Asks the server to dial its machines when one is likely back, ahead of the server's backoff of up to 30 s.
 @MainActor
 final class MachineRedial {
-    typealias Dial = @MainActor (_ machine: String, _ done: @escaping @MainActor () -> Void) -> Void
+    typealias Dial = @MainActor (_ machine: String, _ done: @escaping @MainActor (_ failure: Error?) -> Void) -> Void
+    typealias Ended = @MainActor (_ failure: Error?) -> Void
     typealias WatchNetwork = (_ onUp: @escaping @MainActor () -> Void) -> Any
 
     private let machines: @MainActor () -> [TerminalKit.Machine]
     private let dial: Dial
     // A machine mid-dial maps to whether another dial was asked for meanwhile, which runs once that one ends.
     private var dialing: [String: Bool] = [:]
+    private var waiting: [String: [Ended]] = [:]
     private var networkWatch: Any?
 
     init(
@@ -37,15 +39,18 @@ final class MachineRedial {
                 Task {
                     do {
                         try await server?.connectMachine(named: name)
+                        done(nil)
                     } catch {
                         Log.info("redial of machine \(name) failed: \(error.localizedDescription)", category: .server)
+                        done(error)
                     }
-                    done()
                 }
             })
     }
 
-    func reconnect(_ machine: String) {
+    // `ended` runs once the dials this one joined are over, with the last one's failure.
+    func reconnect(_ machine: String, ended: Ended? = nil) {
+        if let ended { waiting[machine, default: []].append(ended) }
         start(machine)
     }
 
@@ -68,12 +73,13 @@ final class MachineRedial {
             return
         }
         dialing[machine] = false
-        dial(machine) { [weak self] in self?.ended(machine) }
+        dial(machine) { [weak self] failure in self?.ended(machine, failure: failure) }
     }
 
-    private func ended(_ machine: String) {
+    private func ended(_ machine: String, failure: Error?) {
         let again = dialing.removeValue(forKey: machine) ?? false
-        if again { start(machine) }
+        if again { return start(machine) }
+        for ended in waiting.removeValue(forKey: machine) ?? [] { ended(failure) }
     }
 
     // The monitor reports the path it starts on, and can repeat a path, and neither is a change.

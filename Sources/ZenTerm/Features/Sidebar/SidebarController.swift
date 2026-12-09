@@ -60,6 +60,7 @@ final class SidebarController {
     var onFocusYield: () -> Void = {}
     var onFocusRestore: () -> Void = {}
     var onOpenUpdate: () -> Void = {}
+    var onMachineAction: (MachineAction) -> Void = { _ in }
     var onLeadListOpened: () -> Void = {}
 
     init(
@@ -98,6 +99,7 @@ final class SidebarController {
         view.onJump = { [weak self] in self?.onJump($0) }
         view.onCloseAgent = { [weak self] in self?.onCloseAgent($0) }
         view.onFold = { SidebarFolds.shared.setFolded($1, $0) }
+        view.onMachineAction = { [weak self] in self?.onMachineAction($0) }
         view.onAddOnMachine = { [weak self] in self?.onAddOnMachine($0) }
         foldObserver = NotificationCenter.default.addObserver(
             forName: .sidebarFoldsDidChange, object: nil, queue: .main
@@ -549,9 +551,10 @@ final class SidebarController {
         of order: WorkspaceOrder, machines: [TerminalKit.Machine], newerLayout: Set<String>
     ) -> [SidebarSectionItem] {
         guard order.sections.count > 1 else { return [.thisMacAlone(rows: [])] }
-        let ids = Dictionary(machines.map { ($0.name, $0.id) }) { first, _ in first }
+        let byName = Dictionary(machines.map { ($0.name, $0) }) { first, _ in first }
         return order.sections.map { section in
-            let foldKey = section.machine.map { ids[$0] } ?? SidebarFolds.thisMac
+            let listed = section.machine.flatMap { byName[$0] }
+            let foldKey = section.machine.map { _ in listed?.id } ?? SidebarFolds.thisMac
             return SidebarSectionItem(
                 machine: section.machine, title: section.machine ?? SidebarSectionItem.thisMacName, foldKey: foldKey,
                 isFolded: false,
@@ -562,7 +565,7 @@ final class SidebarController {
                 } ?? true,
                 notice: section.machine.flatMap {
                     newerLayout.contains($0) ? SidebarSectionItem.newerLayoutNotice($0) : nil
-                }, rows: [])
+                }, action: listed.flatMap(MachineAction.offered), rows: [])
         }
     }
 
@@ -574,7 +577,7 @@ final class SidebarController {
                 SidebarSectionItem(
                     machine: head.machine, title: head.title, foldKey: head.foldKey,
                     isFolded: head.foldKey.map(SidebarFolds.shared.isFolded) ?? false,
-                    addsWorkspace: head.addsWorkspace, notice: head.notice,
+                    addsWorkspace: head.addsWorkspace, notice: head.notice, action: head.action,
                     rows: rowsByMachine[head.machine]?.map(\.1) ?? [])
             })
         lead.setItems(renderedRows.filter { !$0.isLabel })
