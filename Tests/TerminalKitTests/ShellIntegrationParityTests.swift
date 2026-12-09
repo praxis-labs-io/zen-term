@@ -1,4 +1,5 @@
 import AppKit
+import ServerKit
 import Testing
 import ZenTermTestSupport
 

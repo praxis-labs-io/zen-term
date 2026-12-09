@@ -1,3 +1,4 @@
+import ServerKit
 import TerminalKit
 import XCTest
 
@@ -258,7 +259,7 @@ final class ShellLaunchTests: XCTestCase {
 
     func test_restartShell_isTheLoginShellWhenNoneIsConfigured() {
         withConfig(shell: nil)
-        let argv = ShellLaunch.loginArgv(ShellLaunch.userShell)
+        let argv = PaneLaunchScript.loginArgv(ShellLaunch.userShell)
         XCTAssertEqual(ShellLaunch.shell(cwd: nil).restartShell, argv)
         XCTAssertEqual(ShellLaunch.resolvingShell(ShellLaunch.shell(cwd: nil)).restartShell, argv)
         XCTAssertEqual(ShellLaunch.program("nvim .", cwd: nil).restartShell, argv)
@@ -307,13 +308,14 @@ final class ShellLaunchTests: XCTestCase {
         """
 
     func test_loginArgv_startsCshAndTcshWithTheLoginFlagAlone_andOtherShellsLoginAndInteractive() {
-        XCTAssertEqual(ShellLaunch.loginArgv("/bin/csh"), ["/bin/csh", "-l"])
-        XCTAssertEqual(ShellLaunch.loginArgv("/opt/local/bin/tcsh"), ["/opt/local/bin/tcsh", "-l"])
-        XCTAssertEqual(ShellLaunch.loginArgv("/bin/zsh"), ["/bin/zsh", "-l", "-i"])
-        XCTAssertEqual(ShellLaunch.loginArgv("/bin/csh", running: "make"), ["/bin/csh", "-f", "-c", cshLogin + "make"])
+        XCTAssertEqual(PaneLaunchScript.loginArgv("/bin/csh"), ["/bin/csh", "-l"])
+        XCTAssertEqual(PaneLaunchScript.loginArgv("/opt/local/bin/tcsh"), ["/opt/local/bin/tcsh", "-l"])
+        XCTAssertEqual(PaneLaunchScript.loginArgv("/bin/zsh"), ["/bin/zsh", "-l", "-i"])
         XCTAssertEqual(
-            ShellLaunch.loginArgv("/bin/tcsh", running: "make"), ["/bin/tcsh", "-f", "-c", cshLogin + "make"])
-        XCTAssertEqual(ShellLaunch.loginArgv("/bin/zsh", running: "make"), ["/bin/zsh", "-l", "-i", "-c", "make"])
+            PaneLaunchScript.loginArgv("/bin/csh", running: "make"), ["/bin/csh", "-f", "-c", cshLogin + "make"])
+        XCTAssertEqual(
+            PaneLaunchScript.loginArgv("/bin/tcsh", running: "make"), ["/bin/tcsh", "-f", "-c", cshLogin + "make"])
+        XCTAssertEqual(PaneLaunchScript.loginArgv("/bin/zsh", running: "make"), ["/bin/zsh", "-l", "-i", "-c", "make"])
     }
 
     func test_aConfiguredTcshWithNoShellArgs_startsWithTheLoginFlagAlone_andShellArgsStillWin() {

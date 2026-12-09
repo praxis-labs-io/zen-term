@@ -102,7 +102,7 @@ let package = Package(
         .executableTarget(
             name: "ZenTerm",
             dependencies: [
-                "TerminalKit", "PaneKit", "TabKit", "AppLog", "ControlProtocol", "AgentSetup",
+                "TerminalKit", "ServerKit", "PaneKit", "TabKit", "AppLog", "ControlProtocol", "AgentSetup",
                 .product(name: "Sparkle", package: "Sparkle"),
             ],
             resources: [

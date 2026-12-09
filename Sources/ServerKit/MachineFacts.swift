@@ -1,5 +1,4 @@
 import Foundation
-import ServerKit
 
 /// What a terminal's launch takes from the machine it runs on, as that machine's server reports it.
 public struct MachineFacts: Equatable, Sendable {
@@ -14,12 +13,5 @@ public struct MachineFacts: Equatable, Sendable {
         self.home = home
         self.shell = shell
         self.integration = integration
-    }
-
-    // A server outside ZenTerm.app, a dev build's or a test's, reports no integration, and this app's own is on this Mac.
-    static func thisMac(reported: ServerMachineFacts?) -> MachineFacts {
-        MachineFacts(
-            home: reported?.home ?? NSHomeDirectory(), shell: reported?.shell,
-            integration: reported?.integration ?? TerminalKitResources.ghosttyResourcesPath)
     }
 }
