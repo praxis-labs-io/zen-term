@@ -12,7 +12,7 @@ final class ServerSkewRestartTests: ServerSuite {
     private var endpoint: ServerEndpoint { root.endpoint }
 
     private func copyOfTheServer() throws -> ServerEndpoint {
-        let copy = root.scratch.appendingPathComponent("copy-\(UUID().uuidString.prefix(4))/zenterm-server")
+        let copy = root.scratch.appendingPathComponent("copy-\(UUID().uuidString)/zenterm-server")
         try FileManager.default.createDirectory(
             at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: TestServerRoot.executable.resolvingSymlinksInPath(), to: copy)
