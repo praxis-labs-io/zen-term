@@ -309,7 +309,8 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
 - **`WorkspaceOrder` is the sidebar's order, derived from open order at every read.** It is one
   section per machine: this Mac's first, then each machine the server lists in the order it was
   added, then any machine only a restored workspace names. A listed machine with no workspace
-  still has its section. Inside a section, a
+  still has its section, and one whose document has a newer schema keeps its section with no rows.
+  Inside a section, a
   worktree workspace keeps the `WorktreeOrigin` it opened from and nests under the open
   workspace at its parent's folder, or under a ghost row built from that origin when the
   parent is closed. A group's first member mints its `seat` and later members inherit it,
@@ -615,6 +616,14 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   and taking the window below it while docked makes the sidebar yield to collapsed without
   changing the remembered choice. ⌃⌘S docks and collapses above that width and floats
   below it.
+- **With one machine the sidebar is one Workspaces section. Once a second machine exists, each
+  machine gets a `SidebarMachineSection`**, captioned with its name. This Mac's caption is its host
+  name up to the first dot, the name zen-server gives its core. Only this Mac's section has the add
+  button. A chevron folds a section's rows away under its caption, on the spring; a folded
+  section's rows leave the arrow walk but keep their numbers. `SidebarFolds` remembers folds on this
+  Mac by machine id, so every window follows and a renamed machine stays folded. A machine the
+  server has not listed has no id and no chevron. A machine `LayoutSync.newerLayouts` holds shows one
+  row asking to update the app in place of its workspaces.
 - **Collapsed, the workspace name that leads the tab bar switches workspaces.**
   `CollapsedSidebarLead` is a `PopoverPicker` whose frame is the name's box, so the toggle and
   update button beside it keep their clicks. Its list is the sidebar's own rows, from the
@@ -1513,7 +1522,9 @@ terminals, never the protocol.
   in defaults, keyed by machine id. A machine the server stops listing loses its copy and its
   slot, a renamed one's copy takes the new name, and a machine that takes a removed one's name
   gets a slot of its own. Another machine's workspace keeps its document's configured flag and
-  worktree, since this Mac's workspaces file and repos are not that machine's.
+  worktree, since this Mac's workspaces file and repos are not that machine's. A machine whose
+  document, or copy, has a newer schema is in `newerLayouts` until it is removed, and
+  `AppDelegate` renders every window's sidebar when that set changes.
 - **Launch restores the layout before it records one.** A second instance of the flavor, which holds no flavor socket path, opens one fresh window
   and never reads or writes the document. Otherwise `AppDelegate` opens no window until `TerminalServer.loadDocument` answers, and makes the
   `LayoutSync` only after the restore, so its first write never replaces a layout it has

@@ -1197,6 +1197,28 @@ final class SidebarInteractionTests: WindowTestCase {
         XCTAssertTrue(modals(RepoPickerOverlay.self, in: controller).isEmpty)
     }
 
+    func test_clickingAMachinesChevron_foldsItsSection_andRemembersIt() throws {
+        let suite = "zenterm-sidebar-folds-\(UUID().uuidString)"
+        let originalFolds = SidebarFolds.shared
+        SidebarFolds.shared = SidebarFolds(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        defer {
+            SidebarFolds.shared = originalFolds
+            UserDefaults().removePersistentDomain(forName: suite)
+        }
+        let controller = makeController()
+        controller.listMachines = { [Machine(id: "id-air", name: "air", state: .connected)] }
+        controller.machinesChanged()
+        let here = try XCTUnwrap(controller.sidebarForTesting.view.sectionsForTesting.first)
+        XCTAssertFalse(here.rows.isEmpty)
+
+        try click(here.chevronForTesting)
+        controller.window.contentView?.layoutSubtreeIfNeeded()
+
+        XCTAssertTrue(here.isFolded)
+        XCTAssertEqual(here.clipHeightForTesting, 0)
+        XCTAssertTrue(SidebarFolds.shared.isFolded(SidebarFolds.thisMac))
+    }
+
     func test_rowTooltips_nameTheShortcutForTheirPlaceInTheSidebar() throws {
         let controller = makeController()
         let other = controller.addWorkspaceForTesting(name: "api", folder: root)

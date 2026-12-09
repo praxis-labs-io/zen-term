@@ -100,4 +100,13 @@ final class WorkspaceOrderTests: XCTestCase {
         XCTAssertNil(order.stop(after: id(1), 1))
         XCTAssertNil(order.stop(after: id(1), 0))
     }
+
+    func test_aMachineWithANewerLayout_keepsItsSection_withNoRowsAndNoStops() {
+        let order = WorkspaceOrder(
+            [repo(1, on: nil, at: "/a"), repo(2, on: "air", at: "/b")], machines: [], newerLayout: ["air"])
+
+        XCTAssertEqual(order.sections.map(\.machine), [nil, "air"])
+        XCTAssertEqual(order.sections[1].entries, [])
+        XCTAssertEqual(order.navigableWorkspaces, [id(1)])
+    }
 }

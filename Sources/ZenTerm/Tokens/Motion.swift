@@ -429,6 +429,42 @@ enum Motion {
         return true
     }
 
+    // A section's rows close or open on the spring as its chevron turns a quarter, and a fold in flight turns back from
+    // where it is. The rows clip, never scale.
+    static func fold(
+        _ height: NSLayoutConstraint, to target: CGFloat, turning chevron: NSView, folded: Bool, animated: Bool,
+        completion: @escaping () -> Void
+    ) {
+        chevron.wantsLayer = true
+        guard let layer = chevron.layer else { return completion() }
+        let bounds = layer.bounds
+        var turn = CATransform3DMakeTranslation(bounds.midX, bounds.midY, 0)
+        turn = CATransform3DRotate(turn, folded ? .pi / 2 : 0, 0, 0, 1)
+        turn = CATransform3DTranslate(turn, -bounds.midX, -bounds.midY, 0)
+        let from = layer.presentation()?.transform ?? layer.transform
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.transform = turn
+        CATransaction.commit()
+        guard animated, !isReduceMotionEnabled() else {
+            layer.removeAnimation(forKey: key("transform"))
+            height.animations = [:]
+            height.constant = target
+            return completion()
+        }
+        let spin = Spring.make(keyPath: "transform")
+        spin.fromValue = NSValue(caTransform3D: from)
+        spin.toValue = NSValue(caTransform3D: turn)
+        layer.add(spin, forKey: key("transform"))
+        let grow = Spring.make(keyPath: "constant")
+        height.animations = ["constant": grow]
+        NSAnimationContext.runAnimationGroup(
+            { context in
+                context.duration = grow.duration
+                height.animator().constant = target
+            }, completionHandler: landing(completion))
+    }
+
     /// Independent of `anchorPoint`, which AppKit may put at the center or a corner.
     static func centeredScale(_ scale: CGFloat, in bounds: CGRect) -> CATransform3D {
         let cx = bounds.midX

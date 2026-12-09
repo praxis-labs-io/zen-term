@@ -31,7 +31,7 @@ struct SidebarRowMenuItemsTests {
         let view = SidebarView(
             onSettings: {}, onActivate: { _ in }, onNewWorktree: { _ in }, onRenameWorkspace: { _ in },
             onCloseWorkspace: { _ in }, onAdd: {})
-        view.render(items)
+        view.render([.thisMacAlone(rows: items)])
         return view
     }
 

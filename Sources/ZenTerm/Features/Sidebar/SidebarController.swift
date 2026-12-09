@@ -43,6 +43,8 @@ final class SidebarController {
     private var isSliding = false
     private var entries: [SidebarEntry] = []
     private var activeHostName: String?
+    private var heads: [SidebarSectionItem] = []
+    private var foldObserver: NSObjectProtocol?
     private var renderedRows: [SidebarRowItem] = []
     private var branchProbesInFlight: Set<URL> = []
     var onLeave: () -> Void = {}
@@ -94,8 +96,18 @@ final class SidebarController {
         view.onFocusChanged = { [weak self] in self?.onFocusChanged() }
         view.onJump = { [weak self] in self?.onJump($0) }
         view.onCloseAgent = { [weak self] in self?.onCloseAgent($0) }
+        view.onFold = { SidebarFolds.shared.setFolded($1, $0) }
+        foldObserver = NotificationCenter.default.addObserver(
+            forName: .sidebarFoldsDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.renderRows() }
+        }
         lead.onListOpened = { [weak self] in self?.onLeadListOpened() }
         lead.onListClosed = { [weak self] in self?.onFocusRestore() }
+    }
+
+    isolated deinit {
+        foldObserver.map(NotificationCenter.default.removeObserver)
     }
 
     var view: SidebarView { column.rows }
@@ -414,9 +426,10 @@ final class SidebarController {
 
     func render(
         order: WorkspaceOrder, workspaces: [WorkspaceController], active: WorkspaceController?,
-        activeHost: SSHHostID?
+        activeHost: SSHHostID?, machines: [TerminalKit.Machine] = [], newerLayout: Set<String> = []
     ) {
         activeHostName = activeHost.map(GeneralConfig.current.displayName(of:))
+        heads = Self.heads(of: order, machines: machines, newerLayout: newerLayout)
         let byID = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
         let numbers = Dictionary(uniqueKeysWithValues: order.navigableWorkspaces.enumerated().map { ($1, $0 + 1) })
         let next = order.sections.flatMap { section in
@@ -519,9 +532,34 @@ final class SidebarController {
         if rows != renderedRows { renderRows() }
     }
 
+    // Sections show once a second machine exists. With one, the sidebar is the Workspaces section alone.
+    private static func heads(
+        of order: WorkspaceOrder, machines: [TerminalKit.Machine], newerLayout: Set<String>
+    ) -> [SidebarSectionItem] {
+        guard order.sections.count > 1 else { return [.thisMacAlone(rows: [])] }
+        let ids = Dictionary(machines.map { ($0.name, $0.id) }) { first, _ in first }
+        return order.sections.map { section in
+            let foldKey = section.machine.map { ids[$0] } ?? SidebarFolds.thisMac
+            return SidebarSectionItem(
+                machine: section.machine, title: section.machine ?? SidebarSectionItem.thisMacName, foldKey: foldKey,
+                isFolded: false, addsWorkspace: section.machine == nil,
+                notice: section.machine.flatMap {
+                    newerLayout.contains($0) ? SidebarSectionItem.newerLayoutNotice($0) : nil
+                }, rows: [])
+        }
+    }
+
     private func renderRows() {
         renderedRows = entries.map { $0.rowItem() }
-        view.render(renderedRows)
+        let rowsByMachine = Dictionary(grouping: zip(entries, renderedRows)) { $0.0.machine }
+        view.render(
+            heads.map { head in
+                SidebarSectionItem(
+                    machine: head.machine, title: head.title, foldKey: head.foldKey,
+                    isFolded: head.foldKey.map(SidebarFolds.shared.isFolded) ?? false,
+                    addsWorkspace: head.addsWorkspace, notice: head.notice,
+                    rows: rowsByMachine[head.machine]?.map(\.1) ?? [])
+            })
         lead.setItems(renderedRows)
         renderLead()
     }

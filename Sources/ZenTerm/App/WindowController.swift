@@ -305,6 +305,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     var hostSessionInAnyWindow: ((SSHHostID) -> SSHConnection.State?)?
 
     var listMachines: (() -> [TerminalKit.Machine])?
+    var newerLayoutMachines: (() -> Set<String>)?
 
     var machineActions: (() -> MachineFormOverlay.Actions?)?
 
@@ -1553,7 +1554,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private var order: WorkspaceOrder {
-        WorkspaceOrder(workspaces, machines: listMachines?().map(\.name) ?? [])
+        WorkspaceOrder(
+            workspaces, machines: listMachines?().map(\.name) ?? [], newerLayout: newerLayoutMachines?() ?? [])
     }
 
     private func cycleWorkspace(_ delta: Int) {
@@ -5316,7 +5318,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .workspace(let workspace): window.title = workspace.name
         case .host(let host): window.title = GeneralConfig.current.displayName(of: host)
         }
-        sidebar.render(order: order, workspaces: workspaces, active: activeWorkspace, activeHost: selection.host)
+        sidebar.render(
+            order: order, workspaces: workspaces, active: activeWorkspace, activeHost: selection.host,
+            machines: listMachines?() ?? [], newerLayout: newerLayoutMachines?() ?? [])
         renderAgents()
         for (id, card) in attentionCards {
             cardTitles[id].map { card.setTitle($0()) }

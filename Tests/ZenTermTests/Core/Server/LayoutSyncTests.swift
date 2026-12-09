@@ -307,4 +307,38 @@ struct LayoutSyncTests {
 
         #expect(server.stored("air")?.workspaces.map(\.key) == [theirs.key])
     }
+
+    private static func newer() -> Data { Data(#"{"schema": 99, "workspaces": []}"#.utf8) }
+
+    @Test func aCopyANewerAppWrote_marksItsMachineAtLaunch_andGoesWhenTheMachineIsRemoved() async throws {
+        let copy = LayoutCopies.Copy(machineID: "id-air", machine: "air", version: 3, json: Self.newer())
+        let launch = LayoutSync.launch(local: nil, copies: [copy])
+        let sync = sync(launch) { _ in LayoutDocument(workspaces: []) }
+        var heard = 0
+        sync.onNewerLayoutsChanged = { heard += 1 }
+
+        #expect(launch.elsewhere.isEmpty)
+        #expect(sync.newerLayouts == ["air"])
+
+        await sync.machinesChanged([])?.value
+
+        #expect(sync.newerLayouts.isEmpty)
+        #expect(heard == 1)
+    }
+
+    @Test func aRereadThatFindsANewerApp_marksItsMachine_andNeverWritesIt() async throws {
+        try server.store(LayoutDocument(workspaces: [Self.workspace("/air")]), on: "air")
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")])
+        let air = launch.elsewhere[0].workspaces
+        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == "air" ? air : []) }
+        var heard = 0
+        sync.onNewerLayoutsChanged = { heard += 1 }
+        server.documents["air"] = (Self.newer(), 2)
+
+        await sync.documentChanged(DocumentChange(name: LayoutDocument.name, machine: "air", version: 2))?.value
+
+        #expect(sync.newerLayouts == ["air"])
+        #expect(heard == 1)
+        #expect(!server.writes.contains("air"))
+    }
 }

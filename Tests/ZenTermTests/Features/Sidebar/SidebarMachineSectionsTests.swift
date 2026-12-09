@@ -1,0 +1,120 @@
+import AppKit
+import TabKit
+import TerminalKit
+import Testing
+import ZenTermTestSupport
+
+@testable import ZenTerm
+
+@Suite(.leakChecked, .serialized)
+@MainActor
+final class SidebarMachineSectionsTests {
+    private let suite = "zenterm-sidebar-folds-\(UUID().uuidString)"
+    private let originalFolds = SidebarFolds.shared
+    private let originalReduceMotion = Motion.isReduceMotionEnabled
+    private let sidebar = SidebarController(
+        onPalette: {}, onSettings: {}, onToggle: {}, onActivate: { _ in }, onNewWorktree: { _ in },
+        onRenameWorkspace: { _ in }, onCloseWorkspace: { _ in }, onAdd: {}, docked: true, revealClock: ManualClock())
+    private let air = TerminalKit.Machine(id: "id-air", name: "air", state: .connected)
+
+    init() {
+        SidebarFolds.shared = SidebarFolds(defaults: UserDefaults(suiteName: suite)!)
+        Motion.isReduceMotionEnabled = { true }
+    }
+
+    isolated deinit {
+        sidebar.shutdown()
+        UserDefaults().removePersistentDomain(forName: suite)
+        SidebarFolds.shared = originalFolds
+        Motion.isReduceMotionEnabled = originalReduceMotion
+    }
+
+    private static func workspace(_ raw: Int, on machine: String?) -> WorkspaceController {
+        WorkspaceController(
+            id: WorkspaceID(raw: raw), isConfigured: true, name: "repo \(raw)",
+            folder: URL(fileURLWithPath: "/tmp/zen-\(raw)"), firstTab: TabID(raw), machine: machine)
+    }
+
+    private func render(
+        _ workspaces: [WorkspaceController], machines: [TerminalKit.Machine], newerLayout: Set<String> = []
+    ) {
+        let names = machines.map(\.name)
+        sidebar.render(
+            order: WorkspaceOrder(workspaces, machines: names, newerLayout: newerLayout), workspaces: workspaces,
+            active: nil, activeHost: nil, machines: machines, newerLayout: newerLayout)
+    }
+
+    private var sections: [SidebarMachineSection] { sidebar.view.sectionsForTesting }
+
+    @Test func oneMachine_isTheWorkspacesSection_withItsAddButton_andNoChevron() throws {
+        render([Self.workspace(1, on: nil)], machines: [])
+
+        let only = try #require(sections.first)
+        #expect(sections.count == 1)
+        #expect(only.captionForTesting == "Workspaces")
+        #expect(only.chevronForTesting.isHidden)
+        #expect(!sidebar.view.addButtonForTesting.isHidden)
+        #expect(only.rows.count == 1)
+    }
+
+    @Test func aSecondMachine_givesEachMachineASection_namedForIt_withTheAddButtonOnThisMacOnly() {
+        render([Self.workspace(1, on: nil), Self.workspace(2, on: "air")], machines: [air])
+
+        #expect(sections.map(\.machine) == [nil, "air"])
+        #expect(sections.map(\.captionForTesting) == [SidebarSectionItem.thisMacName, "air"])
+        #expect(sections.map(\.chevronForTesting.isHidden) == [false, false])
+        #expect(sections.map { $0.rows.map { $0.titleForTesting } } == [["repo 1"], ["repo 2"]])
+        #expect(sidebar.view.addButtonForTesting.superview === sections[0])
+        #expect(!sidebar.view.addButtonForTesting.isHidden)
+    }
+
+    @Test func aMachineTheServerHasNotListed_hasNoChevron() throws {
+        render([Self.workspace(1, on: nil), Self.workspace(2, on: "mini")], machines: [])
+
+        try #require(sections.map(\.machine) == [nil, "mini"])
+        #expect(sections[1].chevronForTesting.isHidden)
+    }
+
+    @Test func aMachineWithANewerLayout_showsTheUpdateRow_andNoWorkspaceRows() throws {
+        render([Self.workspace(1, on: nil), Self.workspace(2, on: "air")], machines: [air], newerLayout: ["air"])
+
+        try #require(sections.count == 2)
+        #expect(sections[1].noticeForTesting == "Update ZenTerm to show air's workspaces")
+        #expect(sections[1].rows.isEmpty)
+        #expect(sections[0].noticeForTesting == nil)
+        #expect(sidebar.view.rowsForTesting.map(\.titleForTesting) == ["repo 1"])
+    }
+
+    @Test func aFoldRememberedForAMachine_foldsItsSection_inEverySidebar_andTakesItsRowsOutOfTheWalk() {
+        render([Self.workspace(1, on: nil), Self.workspace(2, on: "air")], machines: [air])
+
+        SidebarFolds.shared.setFolded(true, "id-air")
+
+        #expect(sections.map { $0.isFolded } == [false, true])
+        #expect(sidebar.view.rowsForTesting.map(\.titleForTesting) == ["repo 1"])
+
+        SidebarFolds.shared.setFolded(false, "id-air")
+
+        #expect(sections.map { $0.isFolded } == [false, false])
+        #expect(sidebar.view.rowsForTesting.map(\.titleForTesting) == ["repo 1", "repo 2"])
+    }
+
+    @Test func aFold_isKeptByMachineID_soARenamedMachineStaysFolded() {
+        SidebarFolds.shared.setFolded(true, "id-air")
+
+        render([Self.workspace(2, on: "air2")], machines: [Machine(id: "id-air", name: "air2", state: .connected)])
+
+        #expect(sections.map { $0.isFolded } == [false, true])
+    }
+
+    @Test func backToOneMachine_theSidebarIsTheWorkspacesSectionAgain() {
+        render([Self.workspace(1, on: nil), Self.workspace(2, on: "air")], machines: [air])
+        SidebarFolds.shared.setFolded(true, SidebarFolds.thisMac)
+
+        render([Self.workspace(1, on: nil)], machines: [])
+
+        #expect(sections.map(\.captionForTesting) == ["Workspaces"])
+        #expect(sections.map { $0.isFolded } == [false])
+        #expect(sidebar.view.rowsForTesting.map(\.titleForTesting) == ["repo 1"])
+    }
+}

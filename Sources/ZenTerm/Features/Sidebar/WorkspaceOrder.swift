@@ -29,14 +29,20 @@ struct WorkspaceOrder {
         return workspace.isConfigured ? workspace.folder.standardizedFileURL.path : nil
     }
 
-    // Every listed machine gets a section, and a machine only a workspace names comes after them.
-    init(_ workspaces: [WorkspaceController], machines: [String] = []) {
+    // Every listed machine gets a section, and a machine only a workspace names comes after them. A machine whose
+    // document is newer than this app reads keeps its section with no rows.
+    init(_ workspaces: [WorkspaceController], machines: [String] = [], newerLayout: Set<String> = []) {
         var names: [String] = machines
-        for name in workspaces.compactMap(\.machine) where !names.contains(name) { names.append(name) }
+        for name in workspaces.compactMap(\.machine) + newerLayout.sorted() where !names.contains(name) {
+            names.append(name)
+        }
         let shown = workspaces.filter { $0.host == nil }
         sections =
             [Section(machine: nil, entries: Self.grouped(shown.filter { $0.machine == nil }))]
-            + names.map { name in Section(machine: name, entries: Self.grouped(shown.filter { $0.machine == name })) }
+            + names.map { name in
+                let held = newerLayout.contains(name) ? [] : shown.filter { $0.machine == name }
+                return Section(machine: name, entries: Self.grouped(held))
+            }
     }
 
     private static func grouped(_ workspaces: [WorkspaceController]) -> [Entry] {

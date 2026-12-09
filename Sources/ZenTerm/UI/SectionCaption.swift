@@ -2,7 +2,9 @@ import AppKit
 
 // Rebuilds its own string on a theme swap because a color baked into an attributed run never recolors.
 final class SectionCaption: NSTextField, ThemeReapplying {
-    private let text: String
+    var text: String {
+        didSet { if text != oldValue { reapplyTheme() } }
+    }
     private let isRequired: Bool
 
     init(_ text: String, required: Bool = false) {
