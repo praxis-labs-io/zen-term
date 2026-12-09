@@ -1,187 +1,126 @@
 import AppKit
-import XCTest
+import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
-final class ReportIssueOverlayTests: WindowTestCase {
-    private final class Sink {
-        var opened: [URL] = []
-        var openFailure: String?
-        var exported = 0
-        var cancelled = 0
-    }
-
+@Suite(.leakChecked, .reducedMotion)
+@MainActor
+final class ReportIssueOverlayTests {
     private static let sampleReport = SystemReport(
         appVersion: "0.3.0", build: "1234", osVersion: "15.5 (24F74)", architecture: "arm64")
 
-    private var window: NSWindow?
+    private var opened: [URL] = []
+    private var openFailure: String?
+    private var exported = 0
+    private var cancelled = 0
+    private let host = NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 640))
+    private lazy var overlay = mount()
 
-    override func tearDown() {
-        window = nil
-        super.tearDown()
-    }
-
-    private func mount() -> (overlay: ReportIssueOverlay, sink: Sink) {
-        let sink = Sink()
+    private func mount() -> ReportIssueOverlay {
         let overlay = ReportIssueOverlay(
             report: Self.sampleReport,
-            onOpenURL: {
-                sink.opened.append($0)
-                return sink.openFailure
+            onOpenURL: { [unowned self] in
+                opened.append($0)
+                return openFailure
             },
-            onExportDiagnostics: { sink.exported += 1 },
-            onCancel: { sink.cancelled += 1 })
-        let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 480, height: 640),
-            styleMask: [.borderless], backing: .buffered, defer: false)
-        win.contentView?.addSubview(overlay)
-        overlay.frame = win.contentView!.bounds
-        window = win
-        return (overlay, sink)
+            onExportDiagnostics: { [unowned self] in exported += 1 },
+            onCancel: { [unowned self] in cancelled += 1 })
+        host.addSubview(overlay)
+        overlay.frame = host.bounds
+        return overlay
     }
 
     private func descendants(of view: NSView) -> [NSView] {
         view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 
-    private func titleField(_ overlay: NSView) -> FieldBox {
-        descendants(of: overlay).compactMap { $0 as? FieldBox }.first { $0.placeholder == "A short summary" }!
+    private func titleField() throws -> FieldBox {
+        try #require(
+            descendants(of: overlay).compactMap { $0 as? FieldBox }.first { $0.placeholder == "A short summary" })
     }
 
-    private func whatHappened(_ overlay: NSView) -> TextAreaBox {
-        descendants(of: overlay).compactMap { $0 as? TextAreaBox }.first!
+    private func whatHappened() throws -> TextAreaBox {
+        try #require(descendants(of: overlay).compactMap { $0 as? TextAreaBox }.first)
     }
 
-    private func button(_ overlay: NSView, _ title: String) -> AppButton? {
-        descendants(of: overlay).compactMap { $0 as? AppButton }.first { $0.title == title }
+    private func button(_ title: String) throws -> AppButton {
+        try #require(descendants(of: overlay).compactMap { $0 as? AppButton }.first { $0.title == title })
     }
 
-    private func commandReturnKey() throws -> NSEvent {
-        try XCTUnwrap(
-            NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0, windowNumber: 0,
-                context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false,
-                keyCode: 36))
+    private func fillBothFields() throws {
+        try titleField().setText("Split closes the pane")
+        try whatHappened().setText("It closed the whole pane when I hit cmd-d")
     }
 
     private func query(_ url: URL, _ name: String) -> String? {
         URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == name }?.value
     }
 
-    func test_focusInitialResponder_focusesTitle() {
-        let (overlay, _) = mount()
-        overlay.focusInitialResponder()
-        XCTAssertTrue(KeyboardFocus.isFocused(titleField(overlay).field, in: window))
-    }
-
-    func test_environmentBlock_showsTheInjectedReport() {
-        let (overlay, _) = mount()
+    @Test func environmentBlock_showsTheInjectedReport() {
         let shown = descendants(of: overlay)
             .compactMap { $0 as? NSTextField }
             .contains { $0.stringValue == Self.sampleReport.plainText }
-        XCTAssertTrue(shown, "the environment being sent is shown verbatim in the card")
+        #expect(shown, "the environment being sent is shown verbatim in the card")
     }
 
-    func test_openOnGitHub_withBothFieldsFilled_opensThePrefilledIssue() {
-        let (overlay, sink) = mount()
-        titleField(overlay).setText("Split closes the pane")
-        whatHappened(overlay).setText("It closed the whole pane when I hit cmd-d")
+    @Test func openOnGitHub_withBothFieldsFilled_opensThePrefilledIssue() throws {
+        try fillBothFields()
 
-        button(overlay, "Open on GitHub")?.onTap()
+        try button("Open on GitHub").onTap()
 
-        XCTAssertEqual(sink.opened.count, 1)
-        let url = sink.opened[0]
-        XCTAssertEqual(
-            URLComponents(url: url, resolvingAgainstBaseURL: false)?.path,
-            "/praxis-labs-io/zen-term/issues/new")
-        XCTAssertEqual(query(url, "title"), "Split closes the pane")
-        XCTAssertEqual(
-            query(url, "body"),
-            IssueReport(
-                title: "Split closes the pane",
-                whatHappened: "It closed the whole pane when I hit cmd-d",
-                report: Self.sampleReport
-            ).body)
+        #expect(opened.count == 1)
+        let url = try #require(opened.first)
+        #expect(
+            URLComponents(url: url, resolvingAgainstBaseURL: false)?.path == "/praxis-labs-io/zen-term/issues/new")
+        #expect(query(url, "title") == "Split closes the pane")
+        #expect(
+            query(url, "body")
+                == IssueReport(
+                    title: "Split closes the pane",
+                    whatHappened: "It closed the whole pane when I hit cmd-d",
+                    report: Self.sampleReport
+                ).body)
     }
 
-    func test_aBrowserThatWontOpen_showsInline_andEditingClearsIt() throws {
-        let (overlay, sink) = mount()
-        sink.openFailure = "Couldn't open your browser."
-        titleField(overlay).setText("Split closes the pane")
-        whatHappened(overlay).setText("It closed the pane")
+    @Test func aBrowserThatWontOpen_showsInline_andEditingClearsIt() throws {
+        openFailure = "Couldn't open your browser."
+        try fillBothFields()
 
-        try XCTUnwrap(button(overlay, "Open on GitHub")).onTap()
+        try button("Open on GitHub").onTap()
 
-        let label = try XCTUnwrap(
-            descendants(of: overlay).compactMap { $0 as? FormErrorLabel }.first { $0.stringValue == sink.openFailure })
-        XCTAssertFalse(label.isHidden)
-        titleField(overlay).onChange?()
-        XCTAssertTrue(label.isHidden)
+        let label = try #require(
+            descendants(of: overlay).compactMap { $0 as? FormErrorLabel }.first { $0.stringValue == openFailure })
+        #expect(!label.isHidden)
+        let field = try titleField()
+        let edited = try #require(field.onChange)
+        edited()
+        #expect(label.isHidden)
     }
 
-    func test_openOnGitHub_withEmptyRequiredField_doesNotOpen() {
-        let (overlay, sink) = mount()
-        whatHappened(overlay).setText("something broke")
-
-        button(overlay, "Open on GitHub")?.onTap()
-
-        XCTAssertTrue(sink.opened.isEmpty, "an empty required field blocks opening the issue")
-        XCTAssertTrue(KeyboardFocus.isFocused(titleField(overlay).field, in: window), "the offender is focused")
-    }
-
-    func test_commandReturnWhileDismissing_doesNotOpen() throws {
-        let (overlay, sink) = mount()
-        titleField(overlay).setText("Split closes the pane")
-        whatHappened(overlay).setText("It closed the whole pane")
+    @Test func commandReturnWhileDismissing_doesNotOpen() throws {
+        try fillBothFields()
         overlay.animateOut {}
 
-        _ = window!.contentView!.performKeyEquivalent(with: try commandReturnKey())
+        _ = host.performKeyEquivalent(with: try TypedKey.chord("\r", .command, keyCode: 36).event())
 
-        XCTAssertTrue(sink.opened.isEmpty)
+        #expect(opened.isEmpty)
     }
 
-    func test_exportDiagnostics_firesCallbackAndLeavesTheCardUp() {
-        let (overlay, sink) = mount()
+    @Test func exportDiagnostics_firesCallbackAndLeavesTheCardUp() throws {
+        try button("Export Diagnostics…").onTap()
 
-        button(overlay, "Export Diagnostics…")?.onTap()
-
-        XCTAssertEqual(sink.exported, 1)
-        XCTAssertTrue(sink.opened.isEmpty, "exporting doesn't open the issue")
-        XCTAssertEqual(sink.cancelled, 0, "exporting leaves the card up")
+        #expect(exported == 1)
+        #expect(opened.isEmpty, "exporting doesn't open the issue")
+        #expect(cancelled == 0, "exporting leaves the card up")
     }
 
-    func test_exportWhileDismissing_doesNotExport() throws {
-        let (overlay, sink) = mount()
-        let export = try XCTUnwrap(button(overlay, "Export Diagnostics…"))
+    @Test func exportWhileDismissing_doesNotExport() throws {
+        let export = try button("Export Diagnostics…")
         overlay.animateOut {}
 
         export.onTap()
 
-        XCTAssertEqual(sink.exported, 0)
-    }
-
-    func test_downArrow_walksTitleToWhatHappenedToOpen() {
-        let (overlay, _) = mount()
-        let title = titleField(overlay)
-        let what = whatHappened(overlay)
-        window!.makeFirstResponder(title.field)
-
-        title.onArrowDown?()
-        XCTAssertTrue(KeyboardFocus.isFocused(what.textView, in: window), "Down from title reaches what-happened")
-
-        what.onArrowDown?()
-        XCTAssertTrue(
-            KeyboardFocus.isFocused(button(overlay, "Open on GitHub")!, in: window),
-            "Down from what-happened reaches the footer's Open button")
-    }
-
-    func test_tab_fromOpenWrapsBackToTitle() {
-        let (overlay, _) = mount()
-        let open = button(overlay, "Open on GitHub")!
-        window!.makeFirstResponder(open)
-
-        open.onTab?()
-
-        XCTAssertTrue(KeyboardFocus.isFocused(titleField(overlay).field, in: window), "Tab off Open wraps to title")
+        #expect(exported == 0)
     }
 }

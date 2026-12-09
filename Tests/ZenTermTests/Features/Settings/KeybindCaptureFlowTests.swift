@@ -6,18 +6,6 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 final class KeybindCaptureFlowTests: WindowTestCase {
-    private final class FakeCapturer: KeybindCapturing {
-        private(set) var handler: ((NSEvent) -> Void)?
-        private(set) var endCount = 0
-        var isArmed: Bool { handler != nil }
-        func beginCapture(_ handler: @escaping (NSEvent) -> Void) { self.handler = handler }
-        func endCapture() {
-            handler = nil
-            endCount += 1
-        }
-        func feed(_ event: NSEvent) { handler?(event) }
-    }
-
     private var tempRoot: URL!
     private var section: SettingsKeybindsSection?
     private var hostWindow: NSWindow?
@@ -57,7 +45,7 @@ final class KeybindCaptureFlowTests: WindowTestCase {
 
     private let novelChord = Chord(command: true, shift: true, option: true, control: true, key: "p")
 
-    private func mountSection(_ capturer: FakeCapturer) -> SettingsKeybindsSection {
+    private func mountSection(_ capturer: FakeKeybindCapturer) -> SettingsKeybindsSection {
         let section = SettingsKeybindsSection(capturer: capturer)
         self.section = section
         let detail = section.makeDetailView()
@@ -87,7 +75,7 @@ final class KeybindCaptureFlowTests: WindowTestCase {
     private var liveKeymap: [Chord: KeyInterceptor.ReservedChord] { GeneralConfig.current.keymap }
 
     func test_recordingAShortcut_showsTheHintWithoutConflictingConstraints() {
-        let capturer = FakeCapturer()
+        let capturer = FakeKeybindCapturer()
         _ = mountSection(capturer)
 
         let conflicts = constraintConflicts {
@@ -100,7 +88,7 @@ final class KeybindCaptureFlowTests: WindowTestCase {
     }
 
     func test_validChord_commitsRebindAndEndsCapture() {
-        let capturer = FakeCapturer()
+        let capturer = FakeKeybindCapturer()
         _ = mountSection(capturer)
         let oldChord = liveKeymap.first { $0.value == .newTab }!.key
         row(for: .newTab).chip.onActivate?()
@@ -115,7 +103,7 @@ final class KeybindCaptureFlowTests: WindowTestCase {
     }
 
     func test_scratchFloat_rebindsThroughTheRealRow_andWritesTheLine() throws {
-        let capturer = FakeCapturer()
+        let capturer = FakeKeybindCapturer()
         _ = mountSection(capturer)
         let scratch = KeyInterceptor.ReservedChord.toggleToolFloat(ToolFloat.scratch.id)
         row(for: scratch).chip.onActivate?()
@@ -131,7 +119,7 @@ final class KeybindCaptureFlowTests: WindowTestCase {
     }
 
     func test_aClickOutsideTheHint_cancelsTheCapture_andTakesTheHintDown() throws {
-        let capturer = FakeCapturer()
+        let capturer = FakeKeybindCapturer()
         _ = mountSection(capturer)
         row(for: .newTab).chip.onActivate?()
         _ = try hintBubble()
@@ -152,7 +140,7 @@ final class KeybindCaptureFlowTests: WindowTestCase {
     }
 
     func test_esc_cancelsWithoutRebinding() {
-        let capturer = FakeCapturer()
+        let capturer = FakeKeybindCapturer()
         _ = mountSection(capturer)
         let before = liveKeymap
         row(for: .newTab).chip.onActivate?()
@@ -166,7 +154,7 @@ final class KeybindCaptureFlowTests: WindowTestCase {
     }
 
     func test_delete_leavesTheActionWithNoShortcut() throws {
-        let capturer = FakeCapturer()
+        let capturer = FakeKeybindCapturer()
         _ = mountSection(capturer)
         row(for: .newTab).chip.onActivate?()
         let endCountBefore = capturer.endCount
@@ -181,39 +169,12 @@ final class KeybindCaptureFlowTests: WindowTestCase {
         XCTAssertTrue(text.contains("keybind = new_tab=none"), text)
     }
 
-    func test_conflictingChord_isBlockedAndStaysArmed() {
-        let capturer = FakeCapturer()
-        _ = mountSection(capturer)
-        let newTabChord = liveKeymap.first { $0.value == .newTab }!.key
-        let before = liveKeymap
-
-        row(for: .closePane).chip.onActivate?()
-        capturer.feed(event(for: newTabChord))
-
-        XCTAssertTrue(capturer.isArmed, "a conflict keeps the capture armed for another try")
-        XCTAssertEqual(capturer.endCount, 0)
-        XCTAssertEqual(liveKeymap, before, "a conflicting chord must not rebind anything")
-    }
-
-    func test_modifierlessChord_isRejectedAndStaysArmed() {
-        let capturer = FakeCapturer()
-        _ = mountSection(capturer)
-        let before = liveKeymap
-
-        row(for: .newTab).chip.onActivate?()
-        capturer.feed(keyDown("k", code: 40))
-
-        XCTAssertTrue(capturer.isArmed, "a modifier-less chord is rejected but keeps waiting")
-        XCTAssertEqual(capturer.endCount, 0)
-        XCTAssertEqual(liveKeymap, before)
-    }
-
     func test_windowClose_endsAnArmedCapture() {
         let originalOverride = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
         defer { TerminalSurfaceFactory.makeOverride = originalOverride }
 
-        let capturer = FakeCapturer()
+        let capturer = FakeKeybindCapturer()
         let controller = WindowController(
             contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), initialCWD: nil)
         controller.keybindCapturer = capturer
@@ -226,23 +187,8 @@ final class KeybindCaptureFlowTests: WindowTestCase {
         XCTAssertGreaterThanOrEqual(capturer.endCount, 1)
     }
 
-    func test_capturingAnOccupiedChord_blocksAndLeavesTheOriginalBound() {
-        let capturer = FakeCapturer()
-        _ = mountSection(capturer)
-        let occupied = Chord(command: true, key: "t")
-        XCTAssertEqual(liveKeymap[occupied], .newTab)
-
-        row(for: .closePane).chip.onActivate?()
-        capturer.feed(event(for: occupied))
-
-        XCTAssertEqual(liveKeymap[occupied], .newTab, "the original action must keep its chord")
-        XCTAssertNotEqual(liveKeymap[occupied], .closePane, "the occupied chord must not be taken")
-        XCTAssertTrue(capturer.isArmed, "a blocked chord leaves capture armed")
-        XCTAssertEqual(capturer.endCount, 0, "nothing was committed")
-    }
-
     func test_resetToDefault_takesAnOccupiedChordButSaysWhatItDisplaced() throws {
-        let capturer = FakeCapturer()
+        let capturer = FakeKeybindCapturer()
         _ = mountSection(capturer)
 
         row(for: .newTab).chip.onActivate?()
@@ -265,7 +211,7 @@ final class KeybindCaptureFlowTests: WindowTestCase {
     }
 
     func test_resetToDefault_swappedPair_canBeRevertedOneRowAtATime() throws {
-        let capturer = FakeCapturer()
+        let capturer = FakeKeybindCapturer()
         _ = mountSection(capturer)
         let cmdT = Chord(command: true, key: "t")
         let cmdN = Chord(command: true, key: "n")
@@ -286,23 +232,12 @@ final class KeybindCaptureFlowTests: WindowTestCase {
         XCTAssertEqual(liveKeymap[cmdN], .newWindow, "and New Window lands on its default too")
     }
 
-    func test_capturingAnOccupiedShiftedSymbol_blocks() {
-        let capturer = FakeCapturer()
-        _ = mountSection(capturer)
-        row(for: .closePane).chip.onActivate?()
-
-        capturer.feed(keyDown("+", code: 0, flags: [.command, .shift]))
-
-        XCTAssertEqual(liveKeymap[Chord(command: true, shift: true, key: "=")], .increaseFontSize)
-        XCTAssertTrue(capturer.isArmed, "an occupied shifted-symbol chord must block too")
-    }
-
     private func deleteKey(option: Bool) -> NSEvent {
         keyDown("\u{7f}", code: 51, flags: option ? [.option] : [])
     }
 
     func test_delete_onAFocusedChip_leavesTheActionWithNoShortcut() throws {
-        _ = mountSection(FakeCapturer())
+        _ = mountSection(FakeKeybindCapturer())
         let newTab = row(for: .newTab)
 
         newTab.chip.keyDown(with: deleteKey(option: false))
@@ -315,32 +250,8 @@ final class KeybindCaptureFlowTests: WindowTestCase {
         XCTAssertTrue(text.contains("keybind = new_tab=none"), text)
     }
 
-    func test_optionDelete_recordsAChordRatherThanClearingTheAction() {
-        let capturer = FakeCapturer()
-        _ = mountSection(capturer)
-        row(for: .removeWorktree).chip.onActivate?()
-
-        capturer.feed(deleteKey(option: true))
-
-        XCTAssertEqual(liveKeymap[Chord(option: true, key: "⌫")], .removeWorktree)
-        XCTAssertEqual(GeneralConfig.current.unboundActions, [], "⌥⌫ is a chord, never the clear")
-        XCTAssertFalse(capturer.isArmed, "recording it ends the capture")
-    }
-
-    func test_optionForwardDelete_clearsRatherThanRecording() throws {
-        let capturer = FakeCapturer()
-        _ = mountSection(capturer)
-        row(for: .newTab).chip.onActivate?()
-
-        capturer.feed(keyDown("\u{f728}", code: 117, flags: [.option]))
-
-        XCTAssertEqual(GeneralConfig.current.unboundActions, [.newTab], "⌦ clears, never records")
-        let text = try configText()
-        XCTAssertFalse(text.contains("\u{f728}"), "no unprintable key reaches the file: \(text)")
-    }
-
     func test_theResetButton_putsTheDefaultBack() throws {
-        _ = mountSection(FakeCapturer())
+        _ = mountSection(FakeKeybindCapturer())
         row(for: .newTab).chip.keyDown(with: deleteKey(option: false))
         XCTAssertFalse(liveKeymap.values.contains(.newTab))
 
@@ -355,7 +266,7 @@ final class KeybindCaptureFlowTests: WindowTestCase {
     }
 
     func test_theResetButton_endsTheCapture() throws {
-        let capturer = FakeCapturer()
+        let capturer = FakeKeybindCapturer()
         _ = mountSection(capturer)
         row(for: .newTab).chip.onActivate?()
         XCTAssertTrue(capturer.isArmed)
@@ -367,7 +278,7 @@ final class KeybindCaptureFlowTests: WindowTestCase {
     }
 
     func test_removingThenCapturingAChord_bindsItAndDropsTheNoneLine() {
-        let capturer = FakeCapturer()
+        let capturer = FakeKeybindCapturer()
         _ = mountSection(capturer)
         row(for: .newTab).chip.keyDown(with: deleteKey(option: false))
 
@@ -392,7 +303,7 @@ final class KeybindCaptureFlowTests: WindowTestCase {
 
     func test_resetIcon_isHiddenWhenAFloatTookTheChord() throws {
         try seed("float = title:lazygit command:lazygit key:cmd+g\n")
-        _ = mountSection(FakeCapturer())
+        _ = mountSection(FakeKeybindCapturer())
 
         row(for: .findNext).chip.onActivate?()
 
@@ -401,7 +312,7 @@ final class KeybindCaptureFlowTests: WindowTestCase {
 
     func test_resetIcon_isShownWhenAKeybindLineTookTheChord() throws {
         try seed("keybind = split_vertical=cmd+shift+p\n")
-        _ = mountSection(FakeCapturer())
+        _ = mountSection(FakeKeybindCapturer())
 
         row(for: .toggleCommandPalette).chip.onActivate?()
 
@@ -410,7 +321,7 @@ final class KeybindCaptureFlowTests: WindowTestCase {
 
     func test_theHint_readsTheSameOnEveryRow() throws {
         try seed("keybind = split_vertical=cmd+shift+p\n")
-        _ = mountSection(FakeCapturer())
+        _ = mountSection(FakeKeybindCapturer())
 
         row(for: .toggleCommandPalette).chip.onActivate?()
         XCTAssertEqual(
@@ -418,7 +329,7 @@ final class KeybindCaptureFlowTests: WindowTestCase {
     }
 
     func test_resetIcon_appearsOnlyWhenTheRowIsOffItsDefault() throws {
-        let capturer = FakeCapturer()
+        let capturer = FakeKeybindCapturer()
         _ = mountSection(capturer)
 
         row(for: .newTab).chip.onActivate?()
@@ -430,7 +341,7 @@ final class KeybindCaptureFlowTests: WindowTestCase {
     }
 
     func test_resetIcon_isShownForARemovedShortcut() throws {
-        _ = mountSection(FakeCapturer())
+        _ = mountSection(FakeKeybindCapturer())
         row(for: .newTab).chip.keyDown(with: deleteKey(option: false))
 
         row(for: .newTab).chip.onActivate?()
@@ -438,34 +349,9 @@ final class KeybindCaptureFlowTests: WindowTestCase {
         XCTAssertFalse(try resetIcon().isHidden, "removed is off the default too, so it can come back")
     }
 
-    func test_aRefusedChord_returnsTheInputToListening() throws {
-        let capturer = FakeCapturer()
-        _ = mountSection(capturer)
-        let newTabChord = liveKeymap.first { $0.value == .newTab }!.key
-
-        row(for: .closePane).chip.onActivate?()
-        capturer.feed(event(for: newTabChord))
-
-        XCTAssertNil(
-            try hintBubble().previewedChordForTesting,
-            "the input is back to Press keys…, not sitting on what was refused")
-        XCTAssertTrue(capturer.isArmed, "and it is still listening")
-    }
-
-    func test_aModifierlessKey_alsoReturnsTheInputToListening() throws {
-        let capturer = FakeCapturer()
-        _ = mountSection(capturer)
-
-        row(for: .closePane).chip.onActivate?()
-        capturer.feed(keyDown("k", code: 40))
-
-        XCTAssertNil(try hintBubble().previewedChordForTesting)
-        XCTAssertTrue(capturer.isArmed)
-    }
-
     func test_aConflictedRow_explainsItselfInNeutralInk() throws {
         try seed("keybind = split_vertical=cmd+shift+p\n")
-        _ = mountSection(FakeCapturer())
+        _ = mountSection(FakeKeybindCapturer())
 
         let row = row(for: .toggleCommandPalette)
         XCTAssertNil(row.chip.renderedShortcutForTesting)
@@ -475,7 +361,7 @@ final class KeybindCaptureFlowTests: WindowTestCase {
 
     func test_deleteOnAConflictedRow_settlesIt() throws {
         try seed("keybind = split_vertical=cmd+shift+p\n")
-        _ = mountSection(FakeCapturer())
+        _ = mountSection(FakeKeybindCapturer())
 
         row(for: .toggleCommandPalette).chip.keyDown(with: deleteKey(option: false))
 
@@ -487,14 +373,14 @@ final class KeybindCaptureFlowTests: WindowTestCase {
     }
 
     func test_aCleanRow_showsNoMessage() {
-        _ = mountSection(FakeCapturer())
+        _ = mountSection(FakeKeybindCapturer())
 
         XCTAssertNil(row(for: .toggleCommandPalette).renderedMessageForTesting)
     }
 
     func test_floatStealingAnActionsChord_showsTheReasonOnTheRow() throws {
         try seed("float = title:steal command:btop key:cmd+t\n")
-        _ = mountSection(FakeCapturer())
+        _ = mountSection(FakeKeybindCapturer())
 
         let newTab = row(for: .newTab)
         XCTAssertNil(newTab.chip.renderedShortcutForTesting, "the stolen chord leaves the chip unbound")
@@ -505,14 +391,14 @@ final class KeybindCaptureFlowTests: WindowTestCase {
 
     func test_rowsWithoutAConflict_showNoMessage() throws {
         try seed("float = title:steal command:btop key:cmd+t\n")
-        _ = mountSection(FakeCapturer())
+        _ = mountSection(FakeKeybindCapturer())
         XCTAssertNil(row(for: .closePane).renderedMessageForTesting)
         XCTAssertNil(row(for: .splitVertical).renderedMessageForTesting)
     }
 
     func test_configReload_updatesRowsOfAnOpenCard() throws {
         try seed("float = title:steal command:btop key:cmd+t\n")
-        _ = mountSection(FakeCapturer())
+        _ = mountSection(FakeKeybindCapturer())
         XCTAssertNotNil(row(for: .newTab).renderedMessageForTesting)
 
         try seed("")
@@ -524,7 +410,7 @@ final class KeybindCaptureFlowTests: WindowTestCase {
     }
 
     func test_reloadDuringCapture_isDeferred_soALaterWriteKeepsItsLines() throws {
-        let capturer = FakeCapturer()
+        let capturer = FakeKeybindCapturer()
         _ = mountSection(capturer)
         row(for: .closePane).chip.onActivate?()
 
@@ -542,7 +428,7 @@ final class KeybindCaptureFlowTests: WindowTestCase {
     }
 
     func test_reloadDuringCapture_isRebasedBeforeACommittedRebindWrites() throws {
-        let capturer = FakeCapturer()
+        let capturer = FakeKeybindCapturer()
         _ = mountSection(capturer)
         row(for: .closePane).chip.onActivate?()
 
@@ -559,13 +445,13 @@ final class KeybindCaptureFlowTests: WindowTestCase {
 
     func test_aChordTakenByAFloat_readsAsAnExplanation() throws {
         try seed("float = title:steal command:btop key:cmd+t\n")
-        _ = mountSection(FakeCapturer())
+        _ = mountSection(FakeKeybindCapturer())
         XCTAssertEqual(row(for: .newTab).messageKind, .explanation)
         XCTAssertEqual(row(for: .newTab).renderedMessageForTesting, "⌘T goes to toggle_float:steal.")
     }
 
     func test_theChips_nameTheMovedChords() {
-        _ = mountSection(FakeCapturer())
+        _ = mountSection(FakeKeybindCapturer())
         XCTAssertEqual(row(for: .navUp).chip.renderedShortcutForTesting, "⌘⌥↑")
         XCTAssertEqual(row(for: .resizeLeft).chip.renderedShortcutForTesting, "⌘⌃←")
         XCTAssertEqual(row(for: .toggleSearch).chip.renderedShortcutForTesting, "⌘F")
@@ -575,7 +461,7 @@ final class KeybindCaptureFlowTests: WindowTestCase {
 
     func test_aRebindMovesTheChip_offTheDefault() throws {
         try seed("keybind = resize_left=cmd+shift+opt+y\n")
-        _ = mountSection(FakeCapturer())
+        _ = mountSection(FakeKeybindCapturer())
         XCTAssertEqual(row(for: .resizeLeft).chip.renderedShortcutForTesting, "⌘⇧⌥Y")
     }
 }

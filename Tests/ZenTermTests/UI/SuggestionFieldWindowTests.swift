@@ -2,7 +2,7 @@ import XCTest
 
 @testable import ZenTerm
 
-final class SuggestionFieldTests: XCTestCase {
+final class SuggestionFieldWindowTests: XCTestCase {
     private var window: NSWindow!
     private var field: SuggestionField!
 
@@ -75,13 +75,5 @@ final class SuggestionFieldTests: XCTestCase {
 
         XCTAssertTrue(field.isListOpen)
         XCTAssertEqual(field.suggestionsForTesting.matches, ["feature/zen-454"])
-    }
-
-    func test_leavingTheWindowTakesTheListWithIt() {
-        type("zen")
-
-        field.removeFromSuperview()
-
-        XCTAssertFalse(field.isListOpen)
     }
 }

@@ -1,0 +1,129 @@
+import AppKit
+
+final class ShortcutCapture {
+    enum Verdict: Equatable {
+        case preview(String)
+        case cancel
+        case clear
+        case refuse(String)
+        case accept(Chord)
+    }
+
+    static let unavailableMessage = "Shortcut capture is unavailable."
+
+    private let capturer: KeybindCapturing?
+    private(set) var bubble: KeybindHintBubble?
+    private var backdrop: NSView?
+    private var closeTimer: DispatchWorkItem?
+
+    init(capturer: KeybindCapturing?) {
+        self.capturer = capturer
+    }
+
+    var isAvailable: Bool { capturer != nil }
+
+    /// Forward-delete always clears: `Chord` has no name for ⌦, so a recorded one could not reach the config.
+    static func judge(
+        _ event: NSEvent, ownAction: KeyInterceptor.ReservedChord?, keymap: [Chord: KeyInterceptor.ReservedChord]
+    ) -> Verdict? {
+        if event.type == .flagsChanged { return .preview(Chord.modifierGlyph(event.modifierFlags)) }
+        switch KeyboardFocus.key(for: event) {
+        case .escape: return .cancel
+        case .delete where event.keyCode == forwardDeleteKeyCode || KeyboardFocus.isUnmodified(event): return .clear
+        default: break
+        }
+        guard let chord = Chord(event: event) else { return nil }
+        if let refusal = refusal(of: chord, ownAction: ownAction, keymap: keymap) { return .refuse(refusal) }
+        return .accept(chord)
+    }
+
+    private static let forwardDeleteKeyCode: UInt16 = 117
+
+    static func refusal(
+        of chord: Chord, ownAction: KeyInterceptor.ReservedChord?, keymap: [Chord: KeyInterceptor.ReservedChord]
+    ) -> String? {
+        guard chord.command || chord.shift || chord.option || chord.control else {
+            return "Add at least one modifier (⌘ ⇧ ⌥ ⌃)."
+        }
+        if let menuItem = MenuShortcuts.owner(of: chord) {
+            return "\(chord.displayGlyph) is the \(menuItem) menu shortcut."
+        }
+        if let owner = keymap[chord], owner != ownAction {
+            return "\(chord.displayGlyph) is already bound to \(CommandCatalog.title(for: owner))."
+        }
+        return nil
+    }
+
+    func begin(
+        over host: NSView?, near anchor: NSView, ownAction: KeyInterceptor.ReservedChord?,
+        configure: (KeybindHintBubble) -> Void = { _ in }, onDismiss: @escaping () -> Void,
+        onVerdict: @escaping (Verdict) -> Void
+    ) {
+        closeTimer?.cancel()
+        hideHint()
+        if let host { showHint(over: host, near: anchor, configure: configure, onDismiss: onDismiss) }
+        capturer?.beginCapture { [weak self] event in
+            guard let verdict = Self.judge(event, ownAction: ownAction, keymap: GeneralConfig.current.keymap)
+            else { return }
+            self?.apply(verdict, then: onVerdict)
+        }
+    }
+
+    private func apply(_ verdict: Verdict, then onVerdict: (Verdict) -> Void) {
+        switch verdict {
+        case .preview(let glyph):
+            bubble?.setPreview(glyph)
+        case .refuse(let reason):
+            bubble?.setPreview("")
+            bubble?.showError(reason)
+        case .accept(let chord):
+            bubble?.setPreview(chord.displayGlyph)
+            bubble?.clearError()
+            onVerdict(verdict)
+        case .cancel, .clear:
+            onVerdict(verdict)
+        }
+    }
+
+    func stopListening() { capturer?.endCapture() }
+
+    func end() {
+        closeTimer?.cancel()
+        capturer?.endCapture()
+        hideHint()
+    }
+
+    func acknowledge(_ chord: Chord, note: String, onClose: @escaping () -> Void) {
+        bubble?.setPreview(chord.displayGlyph)
+        bubble?.showSuccess(note)
+        let close = DispatchWorkItem { [weak self] in
+            self?.hideHint()
+            onClose()
+        }
+        closeTimer = close
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.Linger.ack, execute: close)
+    }
+
+    private func showHint(
+        over host: NSView, near anchor: NSView, configure: (KeybindHintBubble) -> Void,
+        onDismiss: @escaping () -> Void
+    ) {
+        let backdrop = BackdropView(onClick: onDismiss)
+        backdrop.frame = host.bounds
+        backdrop.autoresizingMask = [.width, .height]
+        host.addSubview(backdrop)
+        self.backdrop = backdrop
+        let bubble = KeybindHintBubble()
+        configure(bubble)
+        host.addSubview(bubble)
+        self.bubble = bubble
+        bubble.place(near: anchor)
+    }
+
+    private func hideHint() {
+        bubble?.removeFromSuperview()
+        bubble = nil
+        backdrop?.removeFromSuperview()
+        backdrop = nil
+    }
+}

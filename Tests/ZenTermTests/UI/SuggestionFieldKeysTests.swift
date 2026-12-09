@@ -75,6 +75,15 @@ struct SuggestionFieldKeysTests {
         #expect(field.text == "zen")
     }
 
+    @Test func leavingTheWindow_takesTheListWithIt() {
+        type("zen")
+        #expect(field.suggestionsForTesting.isOpen)
+
+        field.viewDidMoveToWindow()
+
+        #expect(!field.suggestionsForTesting.isOpen)
+    }
+
     @Test func submittingTheNewWorktreeCard_takesTheListDown() throws {
         let overlay = NewWorktreeOverlay(
             workspace: Workspace(

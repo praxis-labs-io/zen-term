@@ -101,14 +101,8 @@ final class SettingsOverlayNavTests: WindowTestCase {
         XCTAssertIdentical(win.firstResponder, rows[0], "Up wrapped from the first section")
     }
 
-    private final class CountingCapturer: KeybindCapturing {
-        private(set) var endCount = 0
-        func beginCapture(_ handler: @escaping (NSEvent) -> Void) {}
-        func endCapture() { endCount += 1 }
-    }
-
     func test_dismissing_endsAnArmedCaptureOnce() {
-        let capturer = CountingCapturer()
+        let capturer = FakeKeybindCapturer()
         let overlay = SettingsOverlay(sections: [BareSection()], capturer: capturer, onClose: {})
 
         overlay.animateOut {}

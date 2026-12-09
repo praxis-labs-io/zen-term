@@ -1,9 +1,12 @@
 import AppKit
-import XCTest
+import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
-final class ModalShellTests: WindowTestCase {
+@Suite(.leakChecked, .reducedMotion)
+@MainActor
+final class ModalShellTests {
     private final class Sink {
         var cancelled = 0
         var dismissed = 0
@@ -27,91 +30,81 @@ final class ModalShellTests: WindowTestCase {
         }
     }
 
-    private var window: NSWindow?
+    private let host = NSView(frame: NSRect(x: 0, y: 0, width: 520, height: 400))
+    private let sink = Sink()
 
-    override func tearDown() {
-        window = nil
-        super.tearDown()
-    }
-
-    func test_escWhileDismissing_isNotClaimed() throws {
-        let (shell, sink) = mount()
+    @Test func escWhileDismissing_isNotClaimed() throws {
+        let shell = mount()
         shell.animateOut {}
 
-        XCTAssertFalse(shell.performKeyEquivalent(with: try escapeKey()))
-        XCTAssertEqual(sink.cancelled, 0)
+        #expect(!shell.performKeyEquivalent(with: try TypedKey.escape.event()))
+        #expect(sink.cancelled == 0)
     }
 
-    func test_aClickWhileDismissing_fallsThrough() throws {
-        let (shell, _) = mount()
-        let content = try XCTUnwrap(window?.contentView)
-        let center = NSPoint(x: content.bounds.midX, y: content.bounds.midY)
-        XCTAssertTrue(try XCTUnwrap(content.hitTest(center)).isDescendant(of: shell))
+    @Test func aClickWhileDismissing_fallsThrough() throws {
+        let shell = mount()
+        let center = NSPoint(x: host.bounds.midX, y: host.bounds.midY)
+        #expect(try #require(host.hitTest(center)).isDescendant(of: shell))
 
         shell.animateOut {}
 
-        XCTAssertFalse(try XCTUnwrap(content.hitTest(center)).isDescendant(of: shell))
+        #expect(host.hitTest(center)?.isDescendant(of: shell) != true)
     }
 
-    func test_escWhileShowingAnOverlaidCard_isLeftToTheCardOnTop() throws {
-        let (shell, sink) = mount()
+    @Test func escWhileShowingAnOverlaidCard_isLeftToTheCardOnTop() throws {
+        let shell = mount()
         shell.overlaid = true
 
-        XCTAssertFalse(shell.performKeyEquivalent(with: try escapeKey()))
-        XCTAssertEqual(sink.cancelled, 0)
+        #expect(!shell.performKeyEquivalent(with: try TypedKey.escape.event()))
+        #expect(sink.cancelled == 0)
     }
 
-    func test_whileBusy_escAndBackdropDoNothing() throws {
-        let (shell, sink) = mount(withOnDismiss: true)
+    @Test func whileBusy_escAndBackdropDoNothing() throws {
+        let shell = mount(withOnDismiss: true)
         shell.busy = true
 
-        _ = shell.performKeyEquivalent(with: try escapeKey())
-        try XCTUnwrap(backdrop(in: shell)).mouseDown(with: NSEvent())
+        _ = shell.performKeyEquivalent(with: try TypedKey.escape.event())
+        try #require(backdrop(in: shell)).mouseDown(with: NSEvent())
 
-        XCTAssertEqual(sink.cancelled, 0)
-        XCTAssertEqual(sink.dismissed, 0)
+        #expect(sink.cancelled == 0)
+        #expect(sink.dismissed == 0)
     }
 
-    func test_withOnDismiss_backdropDismisses_andEscCancels() throws {
-        let (shell, sink) = mount(withOnDismiss: true)
+    @Test func withOnDismiss_backdropDismisses_andEscCancels() throws {
+        let shell = mount(withOnDismiss: true)
 
-        try XCTUnwrap(backdrop(in: shell)).mouseDown(with: NSEvent())
-        XCTAssertEqual(sink.dismissed, 1)
-        XCTAssertEqual(sink.cancelled, 0)
+        try #require(backdrop(in: shell)).mouseDown(with: NSEvent())
+        #expect(sink.dismissed == 1)
+        #expect(sink.cancelled == 0)
 
-        XCTAssertTrue(shell.performKeyEquivalent(with: try escapeKey()))
-        XCTAssertEqual(sink.cancelled, 1)
-        XCTAssertEqual(sink.dismissed, 1)
+        #expect(shell.performKeyEquivalent(with: try TypedKey.escape.event()))
+        #expect(sink.cancelled == 1)
+        #expect(sink.dismissed == 1)
     }
 
-    func test_withoutOnDismiss_backdropCancels() throws {
-        let (shell, sink) = mount()
+    @Test func withoutOnDismiss_backdropCancels() throws {
+        let shell = mount()
 
-        try XCTUnwrap(backdrop(in: shell)).mouseDown(with: NSEvent())
+        try #require(backdrop(in: shell)).mouseDown(with: NSEvent())
 
-        XCTAssertEqual(sink.cancelled, 1)
+        #expect(sink.cancelled == 1)
     }
 
-    func test_aSubclassOverridingCancel_getsEsc() throws {
-        let (shell, sink) = mount()
-        shell.onCancelOverride = { sink.cancelOverrides += 1 }
+    @Test func aSubclassOverridingCancel_getsEsc() throws {
+        let shell = mount()
+        shell.onCancelOverride = { [sink] in sink.cancelOverrides += 1 }
 
-        XCTAssertTrue(shell.performKeyEquivalent(with: try escapeKey()))
+        #expect(shell.performKeyEquivalent(with: try TypedKey.escape.event()))
 
-        XCTAssertEqual(sink.cancelOverrides, 1)
-        XCTAssertEqual(sink.cancelled, 0)
+        #expect(sink.cancelOverrides == 1)
+        #expect(sink.cancelled == 0)
     }
 
-    private func mount(withOnDismiss: Bool = false) -> (shell: TestShell, sink: Sink) {
-        let sink = Sink()
+    private func mount(withOnDismiss: Bool = false) -> TestShell {
+        let sink = sink
         let shell = TestShell(
             width: 300, onCancel: { sink.cancelled += 1 },
             onDismiss: withOnDismiss ? { sink.dismissed += 1 } : nil)
-        let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 400),
-            styleMask: [.borderless], backing: .buffered, defer: false)
-        let host = NSView(frame: win.contentRect(forFrameRect: win.frame))
-        win.contentView = host
         host.addSubview(shell)
         NSLayoutConstraint.activate([
             shell.leadingAnchor.constraint(equalTo: host.leadingAnchor),
@@ -120,19 +113,10 @@ final class ModalShellTests: WindowTestCase {
             shell.bottomAnchor.constraint(equalTo: host.bottomAnchor),
         ])
         host.layoutSubtreeIfNeeded()
-        window = win
-        return (shell, sink)
+        return shell
     }
 
     private func backdrop(in shell: NSView) -> BackdropView? {
         shell.subviews.compactMap { $0 as? BackdropView }.first
-    }
-
-    private func escapeKey() throws -> NSEvent {
-        try XCTUnwrap(
-            NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
-                context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
-                isARepeat: false, keyCode: 53))
     }
 }

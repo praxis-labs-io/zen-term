@@ -98,7 +98,6 @@
 {"file":"Tests/ZenTermTests/Features/Updates/CollapsedUpdateButtonTests.swift","text":"        let controller = WindowController(","character":26},
 {"file":"Tests/ZenTermTests/Features/Updates/UpdateCardInteractionTests.swift","text":"        let wc = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)","character":18},
 {"file":"Tests/ZenTermTests/Features/Updates/UpdateNotesInteractionTests.swift","text":"        let wc = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)","character":18},
-{"file":"Tests/ZenTermTests/Features/Updates/UpdateSimulatorTests.swift","text":"        let wc = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)","character":18},
 {"file":"Tests/ZenTermTests/Features/Workspaces/NewWorkspaceTests.swift","text":"        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)","character":17},
 {"file":"Tests/ZenTermTests/Features/Workspaces/SessionWorkspaceNameTests.swift","text":"        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: home)","character":17},
 {"file":"Tests/ZenTermTests/Features/Workspaces/WorkspaceFormWindowTests.swift","text":"        let c = WindowController(","character":17},

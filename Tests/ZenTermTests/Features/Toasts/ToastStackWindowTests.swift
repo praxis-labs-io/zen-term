@@ -1,0 +1,223 @@
+import AppKit
+import XCTest
+import ZenTermTestSupport
+
+@testable import ZenTerm
+
+private func descendants(of view: NSView) -> [NSView] {
+    view.subviews.flatMap { [$0] + descendants(of: $0) }
+}
+
+@MainActor
+final class ToastStackWindowTests: WindowTestCase {
+    private var window: NSWindow!
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        Motion.isReduceMotionEnabled = { true }
+        window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 500),
+            styleMask: [.borderless], backing: .buffered, defer: false)
+        window.setFrameOrigin(Self.originAwayFromThePointer(for: window.frame.size))
+        window.orderFront(nil)
+    }
+
+    // Hover rechecks read the real pointer, so the window must not sit under it.
+    private static func originAwayFromThePointer(for size: NSSize) -> NSPoint {
+        let screen = NSScreen.screens.first?.frame ?? .zero
+        let pointer = NSEvent.mouseLocation
+        let x = pointer.x < screen.midX ? screen.maxX - size.width : screen.minX
+        let y = pointer.y < screen.midY ? screen.maxY - size.height : screen.minY
+        return NSPoint(x: x, y: y)
+    }
+
+    override func tearDownWithError() throws {
+        window = nil
+        try super.tearDownWithError()
+    }
+
+    private func presenter(dismissAfter: TimeInterval = 60) -> ToastPresenter {
+        ToastPresenter(
+            host: window.contentView!, topInset: 12, trailingInset: 12, dismissAfter: dismissAfter, clock: clock)
+    }
+
+    private func notice(_ title: String) -> ToastContent {
+        ToastContent(variant: .info, title: title, message: "Something happened.")
+    }
+
+    private func toast(titled title: String) -> ToastView? {
+        descendants(of: window.contentView!).compactMap { $0 as? ToastView }.first { toast in
+            descendants(of: toast).contains { ($0 as? NSTextField)?.stringValue == title }
+        }
+    }
+
+    private func showThree(on presenter: ToastPresenter) {
+        for title in ["First", "Second", "Third"] { presenter.show(notice(title)) }
+        window.contentView!.layoutSubtreeIfNeeded()
+    }
+
+    private func mouse(_ type: NSEvent.EventType, at point: NSPoint) -> NSEvent {
+        NSEvent.mouseEvent(
+            with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+    }
+
+    // The release is queued first: a button's tracking loop pulls it from the queue inside the press.
+    private func click(at point: NSPoint) {
+        NSApp.postEvent(mouse(.leftMouseUp, at: point), atStart: false)
+        NSApp.sendEvent(mouse(.leftMouseDown, at: point))
+        if let release = NSApp.nextEvent(matching: .leftMouseUp, until: .distantPast, inMode: .default, dequeue: true) {
+            NSApp.sendEvent(release)
+        }
+    }
+
+    private func click(_ view: NSView) {
+        click(at: view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil))
+    }
+
+    func test_clickingTheFoldedStack_unfoldsItAndHoldsTheCountdowns() throws {
+        let presenter = presenter(dismissAfter: 5)
+        showThree(on: presenter)
+        let pile = presenter.pileForTesting
+
+        click(try XCTUnwrap(toast(titled: "Third")))
+
+        XCTAssertTrue(pile.isUnfolded, "a click on the front card unfolds the stack")
+        XCTAssertNotNil(toast(titled: "Third"), "the click unfolded rather than dismissing the front toast")
+        presenter.show(notice("Fourth"))
+        clock.advance(by: 10)
+        XCTAssertEqual(
+            descendants(of: pile).compactMap { $0 as? ToastView }.count, 4,
+            "well past the duration, nothing expires while the stack is open")
+    }
+
+    func test_clickingTheFrontToastsTitle_unfoldsRatherThanDismissing() throws {
+        let presenter = presenter()
+        showThree(on: presenter)
+        let front = try XCTUnwrap(toast(titled: "Third"))
+        let title = try XCTUnwrap(descendants(of: front).first { ($0 as? NSTextField)?.stringValue == "Third" })
+
+        click(title)
+
+        XCTAssertTrue(presenter.pileForTesting.isUnfolded)
+        XCTAssertNotNil(toast(titled: "Third"), "the click on the text did not dismiss the toast")
+    }
+
+    func test_aClickBesideANarrowFrontCard_reachesWhatIsBehindTheStack() throws {
+        let behind = ClickCatcher(frame: window.contentView!.bounds)
+        window.contentView!.addSubview(behind)
+        let presenter = presenter()
+        presenter.show(notice("A notice wide enough to set the stack's width"))
+        let readout = FontSizeCard(text: "13 pt")
+        presenter.present(card: readout)
+        window.contentView!.layoutSubtreeIfNeeded()
+        let pile = presenter.pileForTesting
+        XCTAssertLessThan(readout.frame.width, pile.frame.width, "precondition: the hidden toast widens the stack")
+
+        click(at: pile.convert(NSPoint(x: pile.bounds.minX + 4, y: readout.frame.midY), to: nil))
+
+        XCTAssertTrue(behind.clicked, "the click beside the front card reaches the view behind")
+        XCTAssertFalse(pile.isUnfolded)
+    }
+
+    func test_aClickOutside_foldsTheStackAndResumesTheCountdowns() throws {
+        let presenter = presenter(dismissAfter: 5)
+        showThree(on: presenter)
+        let pile = presenter.pileForTesting
+        click(try XCTUnwrap(toast(titled: "Third")))
+        XCTAssertTrue(pile.isUnfolded, "precondition")
+
+        click(at: NSPoint(x: 20, y: 20))
+
+        XCTAssertFalse(pile.isUnfolded, "a click elsewhere in the window folds the stack")
+        clock.advance(by: 5)
+        waitUntil(
+            descendants(of: pile).compactMap { $0 as? ToastView }.isEmpty, "the countdowns to run again once folded")
+    }
+
+    func test_showLess_foldsTheStack() throws {
+        let presenter = presenter()
+        showThree(on: presenter)
+        let pile = presenter.pileForTesting
+        click(try XCTUnwrap(toast(titled: "Third")))
+        XCTAssertTrue(pile.isUnfolded, "precondition")
+
+        click(pile.listToggleForTesting)
+
+        XCTAssertFalse(pile.isUnfolded)
+    }
+
+    func test_aClickBesideTheStack_reachesWhatIsUnderIt() throws {
+        let presenter = presenter()
+        showThree(on: presenter)
+        let front = try XCTUnwrap(toast(titled: "Third"))
+        let beside = front.convert(NSPoint(x: -4, y: front.bounds.midY), to: nil)
+        let root = window.contentView!
+
+        let hit = root.hitTest(root.convert(beside, from: nil))
+
+        XCTAssertTrue(hit === root, "the padding around the stack never takes a click")
+    }
+
+    private func pointer(_ type: NSEvent.EventType, over view: NSView) -> NSEvent {
+        NSEvent.enterExitEvent(
+            with: type, location: view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil),
+            modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+            trackingNumber: 0, userData: nil)!
+    }
+
+    func test_aClickUnderTheFoldedStack_reachesTheTerminal_untilShowMoreShows() throws {
+        let presenter = presenter()
+        showThree(on: presenter)
+        let pile = presenter.pileForTesting
+        let toggle = pile.listToggleForTesting
+        let under = toggle.convert(NSPoint(x: toggle.bounds.midX, y: toggle.bounds.midY), to: nil)
+        let root = window.contentView!
+
+        XCTAssertTrue(root.hitTest(root.convert(under, from: nil)) === root, "a hidden footer takes no click")
+
+        pile.mouseEntered(with: pointer(.mouseEntered, over: pile))
+        XCTAssertTrue(root.hitTest(root.convert(under, from: nil)) === toggle, "Show More takes it once it shows")
+    }
+
+    func test_clear_dismissesEveryToastInTheStack() throws {
+        let presenter = presenter()
+        showThree(on: presenter)
+        let pile = presenter.pileForTesting
+        click(try XCTUnwrap(toast(titled: "Third")))
+        XCTAssertTrue(pile.isUnfolded, "precondition")
+
+        click(pile.clearForTesting)
+
+        waitUntil(pile.cards.isEmpty, "every toast to leave")
+    }
+
+    func test_theFrontToastsActionAndClose_workWhileFolded() throws {
+        let presenter = presenter()
+        presenter.show(notice("First"))
+        presenter.show(notice("Second"))
+        var acted = false
+        var closed = false
+        let front = presenter.showSticky(
+            notice("Third"), actions: [ToastAction(title: "Open", kind: .primary) { acted = true }],
+            showsClose: true)
+        front.onClose = { closed = true }
+        window.contentView!.layoutSubtreeIfNeeded()
+        let buttons = descendants(of: front)
+        let action = try XCTUnwrap(buttons.compactMap { $0 as? AppButton }.first)
+        let close = try XCTUnwrap(buttons.compactMap { $0 as? IconButton }.first)
+
+        click(action)
+        click(close)
+
+        XCTAssertTrue(acted, "the action fires through the folded stack")
+        XCTAssertTrue(closed, "and so does close")
+        XCTAssertFalse(presenter.pileForTesting.isUnfolded, "neither unfolds the stack")
+    }
+}
+
+private final class ClickCatcher: NSView {
+    private(set) var clicked = false
+
+    override func mouseDown(with event: NSEvent) { clicked = true }
+}
