@@ -302,11 +302,24 @@ final class ControlSSHHostTests: WindowTestCase {
         XCTAssertNotNil(c.activeConnectionForTesting)
     }
 
-    func test_workspaceOpenOfAConnectedHost_returnsItsWorkspace_withoutASecondConnection() throws {
+    func test_workspaceOpenOfAConnectedHost_returnsItsWorkspace_andAnUnknownAliasLeavesItAlone() throws {
         let c = makeWindow()
         _ = try connected(c)
         let workspaces = c.workspaceIDsForTesting
         let resolves = fake.launchResolves
+        let showing = c.activeWorkspaceIDForTesting
+        let tabs = c.tabOrderForTesting
+        let surfaces = spawned.count
+
+        for cmd in [ControlCommand.workspaceOpen, .workspaceSwitch, .workspaceClose, .tabNew] {
+            let refusal = try error(send(cmd, ControlArgs(workspace: "ssh:nope", focus: true)))
+            XCTAssertEqual(refusal.code, .notFound, cmd.rawValue)
+        }
+        XCTAssertEqual(c.workspaceIDsForTesting, workspaces, "an unknown alias never lands on the connected host")
+        XCTAssertEqual(c.activeWorkspaceIDForTesting, showing)
+        XCTAssertEqual(c.tabOrderForTesting, tabs)
+        XCTAssertEqual(spawned.count, surfaces)
+        XCTAssertNotNil(c.activeConnectionForTesting)
 
         let found = try result(send(.workspaceOpen, ControlArgs(workspace: address)), as: WorkspaceResult.self)
         let focused = try result(
