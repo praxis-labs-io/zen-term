@@ -5,18 +5,6 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 final class ToolFloatFormOverlayTests: WindowTestCase {
-    private final class FakeCapturer: KeybindCapturing {
-        private(set) var handler: ((NSEvent) -> Void)?
-        var isArmed: Bool { handler != nil }
-        func beginCapture(_ handler: @escaping (NSEvent) -> Void) { self.handler = handler }
-        private(set) var endCount = 0
-        func endCapture() {
-            handler = nil
-            endCount += 1
-        }
-        func feed(_ event: NSEvent) { handler?(event) }
-    }
-
     private final class Sink {
         var submitted: [ToolFloat] = []
         var cancelled = 0
@@ -70,8 +58,8 @@ final class ToolFloatFormOverlayTests: WindowTestCase {
 
     private func mount(
         editing: ToolFloat? = nil, existingIDs: Set<String> = [], withDelete: Bool = false
-    ) -> (overlay: ToolFloatFormOverlay, capturer: FakeCapturer, sink: Sink) {
-        let capturer = FakeCapturer()
+    ) -> (overlay: ToolFloatFormOverlay, capturer: FakeKeybindCapturer, sink: Sink) {
+        let capturer = FakeKeybindCapturer()
         let sink = Sink()
         let overlay = ToolFloatFormOverlay(
             editing: editing, existingIDs: existingIDs, capturer: capturer,
@@ -133,7 +121,7 @@ final class ToolFloatFormOverlayTests: WindowTestCase {
         descendants(of: overlay).compactMap { $0 as? AppButton }.first { $0.title == title }
     }
 
-    private func capture(_ chord: Chord, in overlay: NSView, _ capturer: FakeCapturer) {
+    private func capture(_ chord: Chord, in overlay: NSView, _ capturer: FakeKeybindCapturer) {
         chip(in: overlay).onActivate?()
         XCTAssertTrue(capturer.isArmed, "activating the chip should arm capture")
         capturer.feed(event(for: chord))
@@ -247,27 +235,17 @@ final class ToolFloatFormOverlayTests: WindowTestCase {
         XCTAssertTrue(sink.submitted.isEmpty, "a title with a \" is rejected, so submit is blocked")
     }
 
-    func test_conflictingShortcut_isRejected() throws {
-        let tempRoot = FileManager.default.temporaryDirectory
-            .appendingPathComponent("zenterm-floatconflict-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
-        ConfigLoader.defaultRootOverrideForTesting = tempRoot
-        defer {
-            ConfigReset.toBuiltIn()
-            try? FileManager.default.removeItem(at: tempRoot)
-        }
-        try "float = title:existing command:htop key:cmd+shift+g\n"
-            .write(to: tempRoot.appendingPathComponent("config"), atomically: true, encoding: .utf8)
-        AppConfig.reload()
-
+    func test_commandDelete_recordsTheShortcut_andSubmitsIt() throws {
         let (overlay, capturer, sink) = mount()
-        field(in: overlay, placeholder: "Open GitDash").setText("new")
+        field(in: overlay, placeholder: "Open GitDash").setText("dev")
         field(in: overlay, placeholder: "npm run dev").setText("vim")
-        capture(Chord(command: true, shift: true, key: "g"), in: overlay, capturer)
+        chip(in: overlay).onActivate?()
 
+        capturer.feed(try TypedKey.chord("\u{7f}", .command, keyCode: 51).event())
         submit(in: overlay)
 
-        XCTAssertTrue(sink.submitted.isEmpty, "a shortcut already in use is rejected, so submit is blocked")
+        XCTAssertFalse(capturer.isArmed, "recording it ends the capture")
+        XCTAssertEqual(try XCTUnwrap(sink.submitted.first).toggle, Chord(command: true, key: "⌫"))
     }
 
     func test_duplicateTitle_blocksSubmit() {

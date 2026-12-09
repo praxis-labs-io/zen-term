@@ -10,7 +10,7 @@ final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
 
     private let editingFloat: ToolFloat?
     private let existingIDs: Set<String>
-    private let capturer: KeybindCapturing?
+    private let capture: ShortcutCapture
     private let onSubmit: (ToolFloat) -> String?
     private let onDelete: (() -> String?)?
 
@@ -49,8 +49,6 @@ final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
     private var sizeGroup: LabeledField?
 
     private var capturedChord: Chord?
-    private let hint = KeybindHintHost()
-    private var captureCloseTimer: DispatchWorkItem?
 
     private let cancelButton = AppButton(title: "Cancel", variant: .secondary)
     private lazy var submitButton = ModalShell.submitButton(title: editingFloat == nil ? "Add Tool Float" : "Save")
@@ -65,7 +63,7 @@ final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
     ) {
         self.editingFloat = editing
         self.existingIDs = existingIDs
-        self.capturer = capturer
+        self.capture = ShortcutCapture(capturer: capturer)
         self.onDelete = onDelete
         self.onSubmit = onSubmit
         super.init(width: ChromeMetrics.Modal.standard, onCancel: onCancel, onDismiss: onDismiss)
@@ -96,9 +94,7 @@ final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
 
     override func animateOut(completion: @escaping () -> Void) {
         guard !isDismissing else { return }
-        captureCloseTimer?.cancel()
-        capturer?.endCapture()
-        hideHint()
+        capture.end()
         super.animateOut(completion: completion)
     }
 
@@ -216,7 +212,8 @@ final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
         chordChip.render(shortcut: "")
         guard let float = editingFloat else { return }
         titleField.setText(float.title)
-        if MenuShortcuts.owner(of: float.toggle) == nil, chordConflict(float.toggle) == nil {
+        let keymap = GeneralConfig.current.keymap
+        if ShortcutCapture.refusal(of: float.toggle, ownAction: ownAction, keymap: keymap) == nil {
             capturedChord = float.toggle
             chordChip.render(shortcut: float.toggle.displayGlyph)
         }
@@ -235,77 +232,41 @@ final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
         toolbarSegment.setSelection(float.showsInToolbar ? 0 : 1)
     }
 
+    private var ownAction: KeyInterceptor.ReservedChord? { editingFloat.map { .toggleToolFloat($0.id) } }
+
     private func beginCapture() {
-        guard let capturer else {
-            chordGroup?.setMessage("Shortcut capture is unavailable.")
+        guard capture.isAvailable else {
+            chordGroup?.setMessage(ShortcutCapture.unavailableMessage)
             return
         }
         chordGroup?.setMessage(nil)
         chordChip.setCapturing(true)
-        showHint()
-        capturer.beginCapture { [weak self] event in self?.handleCaptureEvent(event) }
-    }
-
-    /// Refuses menu chords itself: the live keymap `chordConflict` asks never contains them.
-    private func handleCaptureEvent(_ event: NSEvent) {
-        if event.type == .flagsChanged {
-            hint.bubble?.setPreview(Chord.modifierGlyph(event.modifierFlags))
-            return
-        }
-        switch KeyboardFocus.key(for: event) {
-        case .escape:
-            endCapture()
-            renderChord()
-            return
-        case .delete:
-            endCapture()
-            clearChord()
-            return
-        default: break
-        }
-        guard let chord = Chord(event: event) else { return }
-        hint.bubble?.setPreview(chord.displayGlyph)
-        hint.bubble?.clearError()
-        guard chord.command || chord.shift || chord.option || chord.control else {
-            hint.bubble?.showError("Add at least one modifier (⌘ ⇧ ⌥ ⌃).")
-            return
-        }
-        if let menuItem = MenuShortcuts.owner(of: chord) {
-            hint.bubble?.showError("\(chord.displayGlyph) is the \(menuItem) menu shortcut.")
-            return
-        }
-        if let conflict = chordConflict(chord) {
-            hint.bubble?.showError(conflict)
-            return
-        }
-        commit(chord)
-    }
-
-    private func chordConflict(_ chord: Chord) -> String? {
-        let ownAction: KeyInterceptor.ReservedChord? = editingFloat.map { .toggleToolFloat($0.id) }
-        guard let owner = GeneralConfig.current.keymap[chord], owner != ownAction else { return nil }
-        return "That shortcut is already in use."
+        capture.begin(
+            over: self, near: chordChip, ownAction: ownAction,
+            onDismiss: { [weak self] in self?.cancelCapture() },
+            onVerdict: { [weak self] verdict in
+                guard let self else { return }
+                switch verdict {
+                case .cancel: self.cancelCapture()
+                case .clear:
+                    self.endCapture()
+                    self.clearChord()
+                case .accept(let chord): self.commit(chord)
+                case .preview, .refuse: break
+                }
+            })
     }
 
     private func commit(_ chord: Chord) {
         capturedChord = chord
-        capturer?.endCapture()
+        capture.stopListening()
         chordChip.render(shortcut: chord.displayGlyph)
-        hint.bubble?.setPreview(chord.displayGlyph)
-        hint.bubble?.showSuccess("Shortcut saved.")
-        let close = DispatchWorkItem { [weak self] in
-            self?.hideHint()
-            self?.chordChip.setCapturing(false)
-        }
-        captureCloseTimer = close
-        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.Linger.ack, execute: close)
+        capture.acknowledge(chord) { [weak self] in self?.chordChip.setCapturing(false) }
         refreshValidity()
     }
 
     private func endCapture() {
-        captureCloseTimer?.cancel()
-        capturer?.endCapture()
-        hideHint()
+        capture.end()
         chordChip.setCapturing(false)
     }
 
@@ -317,16 +278,10 @@ final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
         refreshValidity()
     }
 
-    private func showHint() {
-        hint.show(over: self, near: chordChip) { [weak self] in self?.cancelCapture() }
-    }
-
     private func cancelCapture() {
         endCapture()
         renderChord()
     }
-
-    private func hideHint() { hint.hide() }
 
     private func verticalStops() -> [NSView] {
         [
