@@ -44,7 +44,7 @@ final class SidebarMachineSectionsTests {
         let names = machines.map(\.name)
         sidebar.render(
             order: WorkspaceOrder(workspaces, machines: names, newerLayout: newerLayout), workspaces: workspaces,
-            active: active, activeHost: nil, machines: machines, newerLayout: newerLayout)
+            active: active, machines: machines, newerLayout: newerLayout)
     }
 
     private var sections: [SidebarMachineSection] { sidebar.view.sectionsForTesting }

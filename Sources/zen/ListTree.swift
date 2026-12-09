@@ -15,11 +15,10 @@ enum ListTree {
 
     private static func lines(workspace: ListResult.Workspace, caller: Int?) -> [String] {
         let origin = workspace.worktree.map { "worktree \($0.name) of \($0.parent)" }
-        let host = workspace.host.map { "\(ControlAddress.hostPrefix)\($0.alias) \($0.state.rawValue)" }
         let head = line(
             1,
             [
-                workspace.title, workspace.folder, workspace.machine.map { "on \($0)" }, host,
+                workspace.title, workspace.folder, workspace.machine.map { "on \($0)" },
                 workspace.active ? "active" : nil,
                 workspace.configured ? "configured" : nil, origin,
             ])

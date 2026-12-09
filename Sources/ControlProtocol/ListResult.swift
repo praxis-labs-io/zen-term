@@ -1,4 +1,4 @@
-/// Every window, its workspaces in sidebar order with SSH hosts' last, their tabs in tab order, and each tab's panes, then drawers, then float panes.
+/// Every window, its workspaces in sidebar order, their tabs in tab order, and each tab's panes, then drawers, then float panes.
 public struct ListResult: ControlPayload, Equatable {
     public let windows: [Window]
 
@@ -16,12 +16,11 @@ public struct ListResult: ControlPayload, Equatable {
         }
     }
 
-    /// `folder` is absent and `host` is set for an SSH host's workspace. `machine` names the added machine a workspace
-    /// runs on, and its `folder` is a path there; it is absent on this Mac.
+    /// `machine` names the added machine a workspace runs on, and its `folder` is a path there; it is absent on this
+    /// Mac.
     public struct Workspace: Codable, Equatable, Sendable {
         public let title: String
-        public let folder: String?
-        public let host: Host?
+        public let folder: String
         public let machine: String?
         public let configured: Bool
         public let worktree: Worktree?
@@ -29,33 +28,17 @@ public struct ListResult: ControlPayload, Equatable {
         public let tabs: [Tab]
 
         public init(
-            title: String, folder: String?, host: Host? = nil, machine: String? = nil, configured: Bool,
+            title: String, folder: String, machine: String? = nil, configured: Bool,
             worktree: Worktree?, active: Bool, tabs: [Tab]
         ) {
             self.title = title
             self.folder = folder
-            self.host = host
             self.machine = machine
             self.configured = configured
             self.worktree = worktree
             self.active = active
             self.tabs = tabs
         }
-    }
-
-    /// The SSH host a workspace runs on, by its alias, and whether its connection is up yet.
-    public struct Host: Codable, Equatable, Sendable {
-        public let alias: String
-        public let state: HostState
-
-        public init(alias: String, state: HostState) {
-            self.alias = alias
-            self.state = state
-        }
-    }
-
-    public enum HostState: String, Codable, Sendable {
-        case connecting, connected
     }
 
     /// The worktree a workspace was opened from: its name and the folder of the workspace it belongs to.
@@ -84,8 +67,8 @@ public struct ListResult: ControlPayload, Equatable {
     }
 
     /// One pane or drawer, as `list` and `pane.get` report it. `drawer` is set for a drawer, `float` for a float pane,
-    /// and `tabNamed` when its tab carries a name someone gave it. `process` is absent on a host's pane or when the
-    /// program cannot be read. `name`, `parent` (the live pane that ran it) and `firstTask` are set by `pane.run`.
+    /// and `tabNamed` when its tab carries a name someone gave it. `process` is absent when the program cannot be
+    /// read. `name`, `parent` (the live pane that ran it) and `firstTask` are set by `pane.run`.
     public struct Pane: ControlPayload, Equatable {
         public let token: Int
         public let drawer: Drawer?

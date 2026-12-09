@@ -31,10 +31,10 @@
                     SidebarController.NewWorktreeRefusal.allCases.map(Window.newWorktreeRefusedToast)
                 ),
                 (
-                    "Remote host",
+                    "Retired settings",
                     [
-                        Window.loginFailedToast(host: "devbox"),
-                        Window.floatsStayLocalToast(host: "devbox"),
+                        RetiredSettingNotice.Setting.sessionPersistence.toast,
+                        RetiredSettingNotice.Setting.remoteHosts.toast,
                     ]
                 ),
                 (

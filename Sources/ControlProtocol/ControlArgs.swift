@@ -1,6 +1,6 @@
 /// A request's `args`. Each command reads the fields it takes and ignores the rest.
 public struct ControlArgs: Codable, Equatable, Sendable {
-    /// A workspace address: its folder as an absolute path, `ssh:<host>`, or its title.
+    /// A workspace address: its folder as an absolute path, or its title.
     public var workspace: String?
     public var path: String?
     /// A tab address, `w<window>.t<tab>`.

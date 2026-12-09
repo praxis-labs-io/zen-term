@@ -179,7 +179,7 @@ struct OutputWatchTests {
         let wait = try #require(
             PaneWait(
                 PaneWait.Watched(
-                    token: 1, surfaceID: SurfaceID(raw: 1), surface: pane, readsForeground: false, closesOnExit: false,
+                    token: 1, surfaceID: SurfaceID(raw: 1), surface: pane, closesOnExit: false,
                     pane: { listing },
                     exit: { nil }, awaitsQueuedTask: { false }),
                 caller: nil, output: "ready"

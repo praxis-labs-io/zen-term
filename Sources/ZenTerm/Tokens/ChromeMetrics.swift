@@ -52,12 +52,6 @@ enum ChromeMetrics {
         static let settingsHeight: CGFloat = 440
     }
 
-    enum HostConnect {
-        static let content: CGFloat = 420
-        static let message: CGFloat = 360
-        static let answer: CGFloat = 260
-    }
-
     enum Radius {
         static let control: CGFloat = 6
         static let surface: CGFloat = 8

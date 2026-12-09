@@ -24,15 +24,13 @@ nonisolated struct ConfigChange: OptionSet {
 
     static let toasts = ConfigChange(rawValue: 1 << 9)
 
-    static let sshHosts = ConfigChange(rawValue: 1 << 10)
-
     static let keepAwake = ConfigChange(rawValue: 1 << 11)
 
     static let menuBar = ConfigChange(rawValue: 1 << 12)
 
     static let all: ConfigChange = [
         .theme, .chromeLayout, .terminalBehavior, .floats, .keymap, .motion, .diagnostics, .updates,
-        .toolbarButtons, .toasts, .sshHosts, .keepAwake, .menuBar,
+        .toolbarButtons, .toasts, .keepAwake, .menuBar,
     ]
 
     static let userInfoKey = "ZenTerm.configChange"
@@ -59,7 +57,6 @@ nonisolated struct ConfigChange: OptionSet {
         if old.automaticUpdateChecks != new.automaticUpdateChecks { change.insert(.updates) }
         if old.hiddenToolbarButtons != new.hiddenToolbarButtons { change.insert(.toolbarButtons) }
         if old.toastDuration != new.toastDuration { change.insert(.toasts) }
-        if old.sshHosts != new.sshHosts { change.insert(.sshHosts) }
         if old.keepAwakeDisplay != new.keepAwakeDisplay || old.keepAwakeBatteryStop != new.keepAwakeBatteryStop
             || old.keepAwakeGrace != new.keepAwakeGrace
         {

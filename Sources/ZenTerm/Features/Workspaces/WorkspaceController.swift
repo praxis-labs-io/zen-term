@@ -22,13 +22,11 @@ final class WorkspaceController {
     }
     // Session-only: a rename never reaches the workspaces file, so the config title stays the identity Settings edits.
     var pinnedName: String?
-    var name: String { host.map { GeneralConfig.current.displayName(of: $0) } ?? pinnedName ?? givenName }
+    var name: String { pinnedName ?? givenName }
     let folder: URL
     let origin: WorktreeOrigin?
-    let connection: SSHConnection?
-    var host: SSHHostID? { connection?.host }
     let machine: String?
-    var isOnThisMac: Bool { host == nil && machine == nil }
+    var isOnThisMac: Bool { machine == nil }
 
     // A worktree removed on this Mac is not another machine's folder, even at the same path.
     func isClosedByRemoval(of path: URL, tabFolder: URL?) -> Bool {
@@ -51,8 +49,7 @@ final class WorkspaceController {
 
     init(
         id: WorkspaceID, isConfigured: Bool, name: String?, folder: URL, firstTab: TabID,
-        origin: WorktreeOrigin? = nil, machine: String? = nil, seat: Int? = nil, connection: SSHConnection? = nil,
-        key: UUID = UUID()
+        origin: WorktreeOrigin? = nil, machine: String? = nil, seat: Int? = nil, key: UUID = UUID()
     ) {
         self.id = id
         self.key = key
@@ -61,7 +58,6 @@ final class WorkspaceController {
         self.folder = folder
         self.origin = origin
         self.machine = machine
-        self.connection = connection
         self.seat = seat ?? id.raw
         tabs = TabList(first: firstTab)
     }
@@ -106,8 +102,7 @@ final class WorkspaceController {
         return survived
     }
 
-    // An SSH host workspace's folder is on the host, so a relaunch would read it as a local one.
-    var isRecordedInLayout: Bool { !tabIDs.isEmpty && host == nil }
+    var isRecordedInLayout: Bool { !tabIDs.isEmpty }
 
     func layout(address: (TerminalSurface) -> String?) -> LayoutDocument.Workspace {
         LayoutDocument.Workspace(
@@ -121,10 +116,8 @@ final class WorkspaceController {
     }
 
     func shutdown() {
-        connection?.shutdown()
         for controller in controllerByTab.values { controller.shutdown() }
         controllerByTab.removeAll()
         titleByTab.removeAll()
-        connection?.endMaster()
     }
 }

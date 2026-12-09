@@ -20,14 +20,16 @@ struct MachineTargetsTests {
         #expect(suggested == ["work"])
     }
 
-    @Test func loading_readsTheHostsOfTheConfigItIsGiven() async throws {
+    @Test func loading_putsTheFormerRemoteHostsOfZenTermsConfigBeforeTheSSHConfigsHosts() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("zt-targets-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
-        let config = dir.appendingPathComponent("config")
-        try "Host work\nHost *\n".write(to: config, atomically: true, encoding: .utf8)
+        let sshConfig = dir.appendingPathComponent("ssh_config")
+        try "Host work\nHost *\n".write(to: sshConfig, atomically: true, encoding: .utf8)
+        try "ssh-host = devbox: Build box\n".write(
+            to: dir.appendingPathComponent("config"), atomically: true, encoding: .utf8)
 
-        let suggested = await MachineTargets.load(remoteHosts: ["devbox"], added: [], config: config)
+        let suggested = await MachineTargets.load(added: [], configRoot: dir, sshConfig: sshConfig)
 
         #expect(suggested == ["devbox", "work"])
     }

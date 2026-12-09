@@ -31,9 +31,6 @@ final class CollapsedWorkspacePickerTests: WindowTestCase {
     }
 
     override func tearDownWithError() throws {
-        SSHHostStatusCenter.shared.setConnected(false, host: SSHHostID(alias: "prod"))
-        SSHHostStatusCenter.shared.setReachable(false, host: SSHHostID(alias: "prod"))
-        SSHHostStatusCenter.shared.setReachable(false, host: SSHHostID(alias: "stage"))
         for controller in controllers {
             controller.windowWillClose(Notification(name: NSWindow.willCloseNotification))
         }

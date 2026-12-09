@@ -6,12 +6,6 @@ struct CloseStakes: Equatable {
     let isRunning: Bool
     let panes: [ListResult.Pane]
     let floats: [String]
-    var login: Login?
 
-    var needsForce: Bool { closesWindow || closesOtherWindows > 0 || isRunning || login != nil }
-
-    struct Login: Equatable {
-        let host: String
-        let tabs: Int
-    }
+    var needsForce: Bool { closesWindow || closesOtherWindows > 0 || isRunning }
 }

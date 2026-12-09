@@ -117,31 +117,6 @@ extension KeyInterceptor.ReservedChord {
         }
     }
 
-    var worksWithoutTab: Bool {
-        switch self {
-        case .toggleRepoPicker, .toggleCommandPalette, .openSettings,
-            .selectWorkspace, .prevWorkspace, .nextWorkspace, .closeWindow,
-            .newWindow, .reloadConfig, .checkForUpdates, .increaseFontSize, .decreaseFontSize, .resetFontSize,
-            .toggleSidebar, .focusSidebar, .peekSidebar, .dismissToast, .dismissAllToasts, .nextWaitingAgent,
-            .fillScreen,
-            .newWorkspace, .toggleAgentPicker, .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish,
-            .keepAwakeForOneHour, .keepAwakeWithDisplay:
-            return true
-        case .splitVertical, .splitHorizontal, .navLeft, .navRight, .navUp, .navDown, .prevPane, .nextPane,
-            .closePane, .closeTab, .newTab, .selectTab, .prevTab, .nextTab,
-            .moveTabLeft, .moveTabRight, .renameTab,
-            .resizeLeft, .resizeRight, .resizeUp, .resizeDown,
-            .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom,
-            .toggleToolFloat, .createWorktree, .removeWorktree,
-            .reportIssue, .newTool, .toggleScrollMode, .toggleSearch, .scrollToTop, .scrollToBottom, .scrollPageUp,
-            .scrollPageDown,
-            .findNext, .findPrevious, .searchSelection, .clearScreen, .scrollToSelection,
-            .writeScreenFile, .copyScreenFilePath, .openScreenFile, .selectAll, .pasteSelection,
-            .jumpToPreviousPrompt, .jumpToNextPrompt, .closeWorkspace, .renameWorkspace:
-            return false
-        }
-    }
-
     var isEditableInSettings: Bool { surfaces.contains(.settings) }
 
     init?(token: String) {

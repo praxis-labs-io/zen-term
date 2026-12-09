@@ -53,7 +53,7 @@ struct ControlResponder {
         case .awakeOn: reply(holdAwake(request))
         case .awakeOff: reply(endAwake(request))
         case .awakeStatus: reply(awakeStatus(request))
-        case .sshAskpass: machineLogins.answer(request, windows: windows(), hangup: hangup, reply: reply)
+        case .sshAskpass: machineLogins.answer(request, hangup: hangup, reply: reply)
         }
     }
 
@@ -81,27 +81,11 @@ struct ControlResponder {
         switch findOpenWorkspace(address) {
         case .success(let place): return reply(.success(present(place, focus: request.args.focus)))
         case .failure(let error) where error.code != .notFound: return reply(.failure(error))
-        case .failure(let error):
-            if case .host(let alias) = ControlAddress.Workspace(address) {
-                return reply(showConnect(alias, unconnected: error, for: request))
-            }
+        case .failure: break
         }
         loadWorkspaces { entries in
             reply(openConfigured(address, from: entries, for: request))
         }
-    }
-
-    private func showConnect(_ alias: String, unconnected: ControlError, for request: ControlRequest) -> ControlReply {
-        guard GeneralConfig.current.sshHostAliases.contains(alias) else { return .failure(unconnected) }
-        let address = ControlAddress.hostPrefix + alias
-        guard request.args.focus == true else {
-            return .failure(
-                ControlError(.refused, "\(address) is not connected. Add --focus to show its Connect screen."))
-        }
-        guard let window = callerWindow(request) else { return .failure(.noWindow) }
-        window.activate(SSHHostID(alias: alias))
-        raise(window)
-        return .success(WorkspaceResult(window: ControlAddress.window(window.windowID), workspace: nil, connect: alias))
     }
 
     private func openConfigured(_ address: String, from entries: [Workspace], for request: ControlRequest)
@@ -135,7 +119,6 @@ struct ControlResponder {
     static func names(_ entry: Workspace, _ address: String) -> Bool {
         switch ControlAddress.Workspace(address) {
         case .folder(let path): return entry.path.standardizedFileURL.path == Self.standardized(path)
-        case .host: return false
         case .title(let title): return entry.title == title
         }
     }
@@ -171,12 +154,6 @@ struct ControlResponder {
             return .failure(ControlError(.badRequest, "workspace.rename needs a title. An empty one clears it."))
         }
         return workspace(request.args.workspace, for: request).flatMap { place in
-            if let host = place.window.host(of: place.id) {
-                return .failure(
-                    ControlError(
-                        .refused,
-                        "\(ControlAddress.hostPrefix + host.alias) is named by its host. Rename it in Settings."))
-            }
             guard place.window.renameWorkspace(place.id, to: title) else {
                 return .failure(ControlError(.notFound, "That workspace is gone."))
             }
@@ -216,13 +193,6 @@ struct ControlResponder {
     func openTab(in place: WorkspacePlace, cwd: URL?, explicitCWD: Bool, running command: PaneProgram?, focus: Bool)
         -> Result<TabResult, ControlError>
     {
-        if let host = place.window.host(of: place.id), command != nil || explicitCWD {
-            return .failure(
-                ControlError(
-                    .refused,
-                    "A tab on \(ControlAddress.hostPrefix + host.alias) takes no cmd or cwd. "
-                        + "It starts the host's login shell."))
-        }
         let inherited = explicitCWD ? cwd : place.window.outsideRemovedWorktree(cwd, in: place.id)
         let cwd = inherited ?? ShellLaunch.newSessionCWD(focused: place.window.sessionCWD(of: place.id))
         guard let tab = place.window.openTab(in: place.id, cwd: cwd, command: command),
@@ -262,7 +232,6 @@ struct ControlResponder {
                 let address = ControlAddress.tab(window: place.window.windowID, tab: place.id.raw)
                 return .failure(Self.refusal(closing: "tab \(address)", stakes))
             }
-            if stakes.login != nil { return Self.abandonLogin(holding: place.id, in: place.window) }
             place.window.removeTab(place.id)
             return .success(NoPayload())
         }
@@ -305,21 +274,12 @@ struct ControlResponder {
         default: consequences.append("close \(stakes.closesOtherWindows) other windows")
         }
         if stakes.isRunning { consequences.append(stopping(stakes.panes, stakes.floats)) }
-        if let login = stakes.login {
-            let tabs = login.tabs == 1 ? "tab" : "\(login.tabs) tabs"
-            consequences.append("stop connecting to \(login.host) and close its \(tabs)")
-        }
         return ControlError(
             .refused, "Closing \(name) would \(CloseWarning.list(consequences)).",
             details: ControlError.Details(
                 panes: stakes.panes, floats: stakes.floats,
                 closesWindow: stakes.closesWindow || stakes.closesOtherWindows > 0)
         )
-    }
-
-    static func abandonLogin(holding tab: TabID, in window: WindowController) -> ControlReply {
-        if let workspace = window.workspaceID(of: tab) { window.removeWorkspace(workspace) }
-        return .success(NoPayload())
     }
 
     static func stopping(_ panes: [ListResult.Pane], _ floats: [String]) -> String {

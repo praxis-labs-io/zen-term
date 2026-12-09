@@ -39,10 +39,11 @@ struct WorkspaceOrder {
         for name in workspaces.compactMap(\.machine) + newerLayout.sorted() where !names.contains(name) {
             names.append(name)
         }
-        let shown = workspaces.filter { $0.host == nil }
         sections =
-            [Section(machine: nil, entries: Self.grouped(shown.filter { $0.machine == nil }))]
-            + names.map { name in Section(machine: name, entries: Self.grouped(shown.filter { $0.machine == name })) }
+            [Section(machine: nil, entries: Self.grouped(workspaces.filter { $0.machine == nil }))]
+            + names.map { name in
+                Section(machine: name, entries: Self.grouped(workspaces.filter { $0.machine == name }))
+            }
     }
 
     private static func grouped(_ workspaces: [WorkspaceController]) -> [Entry] {
@@ -71,12 +72,9 @@ struct WorkspaceOrder {
 
     func position(of id: WorkspaceID) -> Int? { navigableWorkspaces.firstIndex(of: id) }
 
-    // From no workspace, such as an SSH host's screen, the first step lands on the first or the last one.
-    func stop(after current: WorkspaceID?, _ delta: Int) -> WorkspaceID? {
+    func stop(after current: WorkspaceID, _ delta: Int) -> WorkspaceID? {
         let line = navigableWorkspaces
-        guard delta != 0, !line.isEmpty else { return nil }
-        guard let current, let start = line.firstIndex(of: current) else { return delta > 0 ? line.first : line.last }
-        guard line.count > 1 else { return nil }
+        guard delta != 0, line.count > 1, let start = line.firstIndex(of: current) else { return nil }
         return line[(start + (delta > 0 ? 1 : -1) + line.count) % line.count]
     }
 

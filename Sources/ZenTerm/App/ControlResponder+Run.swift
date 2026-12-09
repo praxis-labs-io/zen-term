@@ -147,22 +147,14 @@ extension ControlResponder {
             }
             return .success(true)
         case nil:
-            let onHost = place.window.workspaceID(of: place.tab).flatMap(place.window.host(of:)) != nil
             let fromAgent = caller.map { $0.window.runsAgent($0.pane.surfaceID) } ?? false
-            return .success(fromAgent && request.args.outliveParent != true && !onHost && !acrossWindows)
+            return .success(fromAgent && request.args.outliveParent != true && !acrossWindows)
         }
     }
 
     private func openFloat(beside place: PanePlace, running program: PaneProgram, cwd: URL?, focus: Bool)
         -> Result<Int, ControlError>
     {
-        if let host = place.window.workspaceID(of: place.tab).flatMap(place.window.host(of:)) {
-            return .failure(
-                ControlError(
-                    .refused,
-                    "Pane \(place.pane.token) is on \(ControlAddress.hostPrefix + host.alias), and a float there "
-                        + "takes no cmd."))
-        }
         guard let token = place.window.openFloatPane(in: place.tab, running: program, cwd: cwd) else {
             return .failure(ControlError(.notFound, "That tab is gone."))
         }

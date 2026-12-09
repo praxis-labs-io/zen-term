@@ -15,7 +15,7 @@ struct PaneWaitsHangupTests {
     private func watched(_ token: Int) -> PaneWait.Watched {
         let pane = ListResult.Pane(token: token, drawer: nil, title: "", cwd: nil, busy: false, agent: nil)
         return PaneWait.Watched(
-            token: token, surfaceID: SurfaceID(raw: token), surface: nil, readsForeground: false,
+            token: token, surfaceID: SurfaceID(raw: token), surface: nil,
             closesOnExit: false, pane: { pane }, exit: { nil }, awaitsQueuedTask: { false })
     }
 

@@ -12,7 +12,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     let window: HostWindow
 
     private var workspaces: [WorkspaceController] { didSet { onLayoutChanged?() } }
-    private var selection: WindowSelection
+    private var activeWorkspace: WorkspaceController
     private var nextWorkspaceID = 2
     private var attentionCards: [TabID: ToastView] = [:]
     // A tab's notice answers one surface, which may be a drawer or a float, and stands whether or not its card shows.
@@ -147,13 +147,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 self?.activeController?.yieldFocusToFloat()
             },
             restoreFocus: { [weak self] in self?.focusActive() },
-            currentTabID: { [weak self] in self?.activeWorkspace?.activeID },
+            currentTabID: { [weak self] in self?.activeWorkspace.activeID },
             startShell: { [weak self] surface, id, launch in
                 guard let self else { return surface.start(launch) }
-                let workspace = self.activeWorkspace
                 self.surfaceStart(
-                    over: workspace?.connection,
-                    labels: ServerLabel.forScratch(tab: self.activeController?.key, workspace: workspace?.key)
+                    labels: ServerLabel.forScratch(tab: self.activeController?.key, workspace: self.activeWorkspace.key)
                 )(surface, id, launch)
             })
         controller.onStateChanged = { [weak self] in
@@ -176,11 +174,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         controller.onSurfaceRegistered = { [weak self] surface, tab in
             self?.attention.register(surface, tab: tab)
         }
-        controller.onSurfaceExited = { [weak self] surface in
-            for workspace in self?.workspaces ?? [] { workspace.connection?.surfaceExited(surface) }
-        }
         controller.onSurfaceReleased = { [weak self] surface in
-            self?.workspace(holding: surface)?.connection?.release([surface])
             self?.attention.release(surface)
             self?.agents.drop(surface)
             self?.agentStates.drop(surface)
@@ -203,7 +197,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func floatPaneHeader(_ id: SurfaceID, _ surface: TerminalSurface) -> PaneHeader.Content? {
         guard let found = pane(where: { $0.surfaceID == id }) else { return nil }
         return PaneIdentity.header(
-            named: found.pane.record.name, running: running(id, surface), directory: found.pane.cwd)
+            named: found.pane.record.name, running: program(id, surface), directory: found.pane.cwd)
     }
 
     private func requestCloseFloat() {
@@ -237,11 +231,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private var tabProcesses: [TabID: ProcessIcon?] = [:]
     private let dock: ToggleDock
     private var dockTrailing: NSLayoutConstraint?
-    private var tabBarHeight: NSLayoutConstraint?
     private let sidebar: SidebarController
     private var mountedCanvas: NSView?
-    private var connectView: HostConnectView?
-    private var stopLoginOutputTicker: MainClock.Cancel?
     private var focusReturn: SidebarFocusStop?
     private var windowIsKey = true
     private var activeCanvasSlides = 0
@@ -251,7 +242,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private enum ModalKind {
         case repoPicker, commandPalette, agentPicker, workspaceForm, settings, toolFloatForm, reportIssue
-        case renameTab, renameWorkspace, worktreeForm, sshHostForm, machineForm, updateNotes
+        case renameTab, renameWorkspace, worktreeForm, machineForm, updateNotes
 
         var selfToggle: KeyInterceptor.ReservedChord? {
             switch self {
@@ -260,8 +251,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             case .agentPicker: return .toggleAgentPicker
             case .settings: return .openSettings
             case .renameWorkspace: return .renameWorkspace
-            case .workspaceForm, .toolFloatForm, .reportIssue, .renameTab, .worktreeForm, .sshHostForm,
-                .machineForm, .updateNotes:
+            case .workspaceForm, .toolFloatForm, .reportIssue, .renameTab, .worktreeForm, .machineForm,
+                .updateNotes:
                 return nil
             }
         }
@@ -270,7 +261,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             switch self {
             case .repoPicker, .commandPalette, .agentPicker, .settings, .updateNotes: return false
             case .workspaceForm, .toolFloatForm, .reportIssue, .renameTab, .renameWorkspace, .worktreeForm,
-                .sshHostForm, .machineForm:
+                .machineForm:
                 return true
             }
         }
@@ -300,10 +291,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     var appWindows: (() -> [WindowController])?
 
     var revealWorkspaceInAnotherWindow: ((URL) -> Bool)?
-
-    var revealHostInAnotherWindow: ((SSHHostID) -> Bool)?
-
-    var hostSessionInAnyWindow: ((SSHHostID) -> SSHConnection.State?)?
 
     var listMachines: (() -> [TerminalKit.Machine])?
     private lazy var offline = OfflineMachineGate(
@@ -416,9 +403,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private var stopTitlePoll: MainClock.Cancel?
 
     private var configObserver: NSObjectProtocol?
-    private var hostStatusObserver: NSObjectProtocol?
-    // Read at the change, not from the sidebar, which a disconnect's status change redraws first.
-    private var hostOrder = GeneralConfig.current.sshHostAliases.map(SSHHostID.init)
     /// Raises the window holding the agent that has waited longest and lands on it. False when it has gone.
 
     var onClosed: (() -> Void)?
@@ -480,11 +464,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         toasts.show(toast)
     }
 
-    private var activeWorkspace: WorkspaceController? { selection.workspace }
+    private var activeController: TabController? { activeWorkspace.activeController }
 
-    private var activeController: TabController? { activeWorkspace?.activeController }
-
-    private var activeTabIDs: [TabID] { activeWorkspace?.tabIDs ?? [] }
+    private var activeTabIDs: [TabID] { activeWorkspace.tabIDs }
 
     private var allTabIDs: [TabID] { workspaces.flatMap(\.tabIDs) }
 
@@ -522,7 +504,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             id: WorkspaceID(raw: 1), isConfigured: false, name: nil,
             folder: initialCWD ?? ShellLaunch.defaultCWD, firstTab: firstID)
         workspaces = [firstWorkspace]
-        selection = .workspace(firstWorkspace)
+        activeWorkspace = firstWorkspace
         var onSelect: (TabID) -> Void = { _ in }
         var onClose: (TabID) -> Void = { _ in }
         var onRename: (TabID) -> Void = { _ in }
@@ -577,10 +559,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             if !sidebar.isShown { keepAwakeMenu?.close() }
             syncWindowFocus()
         }
-        sidebar.slidesWithDocking = { [weak self] in
-            guard let self, let tabBarHeight = self.tabBarHeight else { return [] }
-            return [(tabBarHeight, self.tabBarBand)]
-        }
         sidebar.onMoveWindowButtons = { [weak self] in
             self?.window.moveWindowButtons(to: $0, visible: $1, animated: $2)
         }
@@ -618,16 +596,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             self?.onWorkingAgentsChanged?()
         }
 
-        hostStatusObserver = NotificationCenter.default.addObserver(
-            forName: .sshHostStatusDidChange, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.renderTabBar()
-                self?.refreshConnectView()
-                (self?.modal?.overlay as? RepoPickerOverlay)?.refreshHostStatuses()
-            }
-        }
-
         configObserver = NotificationCenter.default.addObserver(
             forName: .configDidChange, object: nil, queue: .main
         ) { [weak self] note in
@@ -644,7 +612,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                     self.sidebar.reapplyChromeLayout()
                     self.dockTrailing?.constant = -ChromeMetrics.windowGutter
                     for controller in self.allTabControllers { controller.reapplyChromeLayout() }
-                    self.connectView?.reapplyChromeLayout()
                     self.reapplyFloatLayout()
                     self.floats.applyHeaderShown()
                     self.reapplyModalLayout()
@@ -675,21 +642,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                     self.sidebar.setHiddenButtons(GeneralConfig.current.hiddenToolbarButtons)
                     self.renderDock()
                 }
-                if change.contains(.sshHosts) {
-                    let shownHosts = self.hostOrder
-                    self.hostOrder = GeneralConfig.current.sshHostAliases.map(SSHHostID.init)
-                    self.disconnectRemovedHosts()
-                    self.leaveRemovedHost(shownHosts: shownHosts)
-                    self.refreshConnectView()
-                    self.renderTabBar()
-                }
                 if change.contains(.keymap) || change.contains(.floats) {
                     (self.modal?.overlay as? PaletteOverlay)?.reapplyKeymap()
                 }
                 if change.contains(.terminalBehavior) {
                     for host in self.panelHosts { host.reapplyTerminalBehavior() }
                     self.floats.reapplyTerminalBehavior()
-                    self.connectView?.reapplyTerminalBehavior()
                 }
                 if change.contains(.theme) { self.reapplyThemeTrees() }
             }
@@ -701,7 +659,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func reapplyThemeTrees() {
         window.contentView?.reapplyThemeTree()
         for host in panelHosts where host.window == nil { host.reapplyThemeTree() }
-        if let connectView, connectView.window == nil { connectView.reapplyThemeTree() }
     }
 
     private func layoutContainer() {
@@ -739,15 +696,13 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let dockTrailing = dock.trailingAnchor.constraint(
             equalTo: container.trailingAnchor, constant: -ChromeMetrics.windowGutter)
         self.dockTrailing = dockTrailing
-        let tabBarHeight = tabBar.heightAnchor.constraint(equalToConstant: TabBarView.height)
-        self.tabBarHeight = tabBarHeight
         NSLayoutConstraint.activate([
             canvasHost.leadingAnchor.constraint(equalTo: sidebar.edgeAnchor),
             canvasHost.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             canvasHost.topAnchor.constraint(equalTo: container.topAnchor),
             canvasHost.bottomAnchor.constraint(equalTo: tabBar.topAnchor),
             tabBar.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            tabBarHeight,
+            tabBar.heightAnchor.constraint(equalToConstant: TabBarView.height),
             dockTrailing,
             dock.centerYAnchor.constraint(equalTo: tabBar.chipBandCenterYAnchor),
             tabBar.trailingAnchor.constraint(equalTo: dock.leadingAnchor, constant: -ChromeMetrics.Spacing.s8),
@@ -987,7 +942,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     isolated deinit {
         stopTitlePoll?()
-        stopLoginOutputTicker?()
     }
 
     // Restored pane tokens to the running terminals those panes reattach to, each taken by the pane's first start.
@@ -1010,8 +964,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             machine: { [weak self, machine = workspace.machine] in
                 ShellMachine.named(machine, among: self?.listMachines?() ?? [])
             },
-            startSurface: surfaceStart(
-                over: workspace.connection, labels: ServerLabel.forPane(tab: key, workspace: workspace.key)))
+            startSurface: surfaceStart(labels: ServerLabel.forPane(tab: key, workspace: workspace.key)))
         c.recipeTab = tab == nil ? nil : index
         c.rightDrawerCommand = tab?.right
         c.bottomDrawerCommand = tab?.bottom
@@ -1019,14 +972,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return c
     }
 
-    private func surfaceStart(
-        over connection: SSHConnection?, labels: [String: String], reattaching kept: String? = nil
-    ) -> SurfaceStart {
-        if let connection {
-            return { [weak connection] surface, id, launch in
-                connection?.start(surface, id: id, env: launch.environment, backingScale: launch.backingScale)
-            }
-        }
+    private func surfaceStart(labels: [String: String], reattaching kept: String? = nil) -> SurfaceStart {
         guard let terminalServer else { return startSurfaceNow }
         return { [weak self, weak terminalServer] surface, _, launch in
             guard let terminalServer else { return surface.start(launch) }
@@ -1059,93 +1005,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     enum MountTransition {
         case instant
         case slide(from: SlideEdge)
-        case fade
-    }
-
-    private var selectedCanvas: NSView? {
-        switch selection {
-        case .workspace(let workspace): return workspace.activeController?.view
-        case .host(let host): return hostConnectView(for: host)
-        }
-    }
-
-    private func hostConnectView(for host: SSHHostID) -> HostConnectView {
-        if let connectView, connectView.host == host {
-            if stopLoginOutputTicker == nil { refreshConnectLogin() }
-            return connectView
-        }
-        if let left = connectView?.host, !workspaces.contains(where: { $0.host == left && isBehindConnect($0) }) {
-            SSHHostStatusCenter.shared.setConnecting(false, host: left)
-        }
-        let view = HostConnectView(
-            host: host, name: GeneralConfig.current.displayName(of: host),
-            status: SSHHostStatusCenter.shared.status(of: host),
-            destination: SSHHostStatusCenter.shared.address(of: host),
-            onConnect: { [weak self] in self?.connect(host) },
-            onCancel: { [weak self] in self?.cancelLogin(on: host) },
-            onAnswer: { [weak self] in self?.loginBehindConnect(of: host)?.answer($0) },
-            onTrust: { [weak self] in self?.loginBehindConnect(of: host)?.trustHostKey() },
-            onFocusRequest: { [weak self] in self?.restoreFocusToActive() })
-        view.onAnswerShown = { outcome in
-            if outcome == .connected { SSHHostStatusCenter.shared.setConnecting(false, host: host) }
-        }
-        view.onHandOff = { [weak self] in self?.handOff(to: host) }
-        connectView = view
-        refreshConnectLogin()
-        return view
-    }
-
-    private func loginBehindConnect(of host: SSHHostID) -> SSHConnection? {
-        workspaces.lazy.compactMap { $0.host == host ? $0.connection : nil }.first { $0.isLoggingInBehindConnect }
-    }
-
-    private func isBehindConnect(_ workspace: WorkspaceController) -> Bool {
-        workspace.connection?.isLoggingInBehindConnect == true
-    }
-
-    private func refreshConnectLogin() {
-        guard let connectView else { return }
-        let connection = loginBehindConnect(of: connectView.host)
-        connectView.setLogin(
-            connection.map {
-                HostConnectView.Login(
-                    question: $0.question, output: $0.loginOutput(limit: HostConnectView.outputLinesRead))
-            })
-        guard connection != nil else {
-            stopLoginOutputTicker?()
-            stopLoginOutputTicker = nil
-            return
-        }
-        guard stopLoginOutputTicker == nil else { return }
-        stopLoginOutputTicker = Self.clock.repeating(every: PaneWait.checkInterval) { [weak self] in
-            guard let self else { return }
-            guard self.mountedCanvas === self.connectView else {
-                self.stopLoginOutputTicker?()
-                self.stopLoginOutputTicker = nil
-                return
-            }
-            self.refreshConnectLogin()
-        }
-    }
-
-    private func cancelLogin(on host: SSHHostID) {
-        guard let workspace = workspaces.first(where: { $0.host == host && isBehindConnect($0) }) else { return }
-        Log.info("ssh login cancelled", category: .workspace)
-        removeWorkspace(workspace.id)
-        refreshConnectLogin()
-    }
-
-    private func refreshConnectView() {
-        guard let connectView else { return }
-        let center = SSHHostStatusCenter.shared
-        connectView.setName(GeneralConfig.current.displayName(of: connectView.host))
-        connectView.setStatus(center.status(of: connectView.host))
-        connectView.setDestination(center.address(of: connectView.host))
-        refreshConnectLogin()
     }
 
     private func mount(_ transition: MountTransition, then finished: @escaping () -> Void = {}) {
-        guard let canvas = selectedCanvas else {
+        guard let canvas = activeController?.view else {
             unmountCanvas()
             return finished()
         }
@@ -1164,7 +1027,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         onLayoutChanged?()
         restoreFocusToActive()
         renderDock()
-        tabBarHeight?.constant = tabBarBand
 
         switch transition {
         case .instant:
@@ -1178,17 +1040,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 self?.endCanvasSlide()
                 finished()
             }
-        case .fade:
-            container.layoutSubtreeIfNeeded()
-            Motion.handOff(outgoing: outgoing, incoming: canvas) { [weak self] in
-                self?.detachIfInactive(outgoing)
-                finished()
-            }
         }
     }
-
-    // The Connect screen has no tabs, so the band goes unless it holds the collapsed sidebar's toggle.
-    private var tabBarBand: CGFloat { isOnConnect && sidebar.isDocked ? 0 : TabBarView.height }
 
     private func unmountCanvas() {
         restoreFocusToActive()
@@ -1262,18 +1115,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func closeFloatForTabChange() { floats.close() }
 
-    private var isConnectFrontmost: Bool {
-        modal == nil && confirmCard == nil && !floats.isOpen && !sidebar.hasFocus && activeWorkspace == nil
-            && mountedCanvas === connectView
-    }
-
     private func focusActive() {
         if floats.isOpen {
             floats.refocus()
         } else if let activeController {
             activeController.restoreUnifiedFocus()
-        } else if activeWorkspace == nil {
-            window.makeFirstResponder(connectView?.focusTarget)
         }
     }
 
@@ -1405,7 +1251,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func addTab(cwd: URL?) {
-        guard let workspace = activeWorkspace, !offline.refuses(workspace) else { return }
+        let workspace = activeWorkspace
+        guard !offline.refuses(workspace) else { return }
         closeModal()
         closeFloatForTabChange()
         select(openTab(in: workspace, cwd: cwd, command: nil), slideFrom: .fromRight)
@@ -1445,7 +1292,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func select(_ id: TabID, slideFrom: SlideEdge? = nil) {
         closeModal()
-        guard let workspace = activeWorkspace, workspace.tabIDs.contains(id), id != workspace.activeID else { return }
+        let workspace = activeWorkspace
+        guard workspace.tabIDs.contains(id), id != workspace.activeID else { return }
         Log.info("tab switched", category: .tabs)
         closeFloatForTabChange()
         cancelConfirm(navigating: true)
@@ -1474,56 +1322,20 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     ) {
         guard let workspace = workspaces.first(where: { $0.id == id }), workspace !== activeWorkspace
         else { return finished() }
-        if isBehindConnect(workspace), let host = workspace.host {
-            activate(host)
-            return finished()
-        }
         Log.info("workspace switched", category: .tabs)
         closeModal()
         closeFloatForTabChange()
         cancelConfirm(navigating: true)
         let transition = transition ?? slide(to: id)
-        selection = .workspace(workspace)
+        activeWorkspace = workspace
         mount(transition, then: finished)
         if let tab = workspace.activeID { visit(tab) }
         renderAttention()
     }
 
-    func activate(_ host: SSHHostID) {
-        if revealOpenHost(host) { return }
-        guard host != selection.host else {
-            restoreFocusToActive()
-            return
-        }
-        Log.info("ssh host selected", category: .workspace)
-        closeModal()
-        closeFloatForTabChange()
-        cancelConfirm(navigating: true)
-        endModes()
-        selection = .host(host)
-        mount(.instant)
-        renderAttention()
-    }
-
-    // Leaves an open card up, since a host is usually removed from inside Settings.
-    private func leaveRemovedHost(shownHosts: [SSHHostID]) {
-        guard case .host(let host) = selection, !GeneralConfig.current.sshHostAliases.contains(host.alias) else {
-            return
-        }
-        let place = shownHosts.firstIndex(of: host) ?? shownHosts.count
-        let nearestHost = (shownHosts[min(place + 1, shownHosts.count)...] + shownHosts[..<place].reversed())
-            .lazy.compactMap { next in self.workspaces.first { $0.host == next && !self.isBehindConnect($0) } }.first
-        let firstWorkspace = order.navigableWorkspaces.first.flatMap { id in workspaces.first { $0.id == id } }
-        guard let landing = nearestHost ?? firstWorkspace else { return }
-        selection = .workspace(landing)
-        mount(.instant)
-        if let tab = landing.activeID { visit(tab) }
-        renderAttention()
-    }
-
     private func slide(to new: WorkspaceID) -> MountTransition {
         let line = order.navigableWorkspaces
-        guard let old = activeWorkspace?.id, let from = line.firstIndex(of: old), let to = line.firstIndex(of: new),
+        guard let from = line.firstIndex(of: activeWorkspace.id), let to = line.firstIndex(of: new),
             from != to
         else { return .instant }
         return .slide(from: to > from ? .fromBottom : .fromTop)
@@ -1531,7 +1343,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func cycleTab(_ delta: Int) {
         let ids = activeTabIDs
-        guard ids.count > 1, let active = activeWorkspace?.activeID,
+        guard ids.count > 1, let active = activeWorkspace.activeID,
             let i = ids.firstIndex(of: active)
         else { return }
         select(ids[(i + delta + ids.count) % ids.count], slideFrom: delta > 0 ? .fromRight : .fromLeft)
@@ -1541,7 +1353,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         sidebar.hideReveal()
         switch row {
         case .workspace(let id):
-            guard id != activeWorkspace?.id else {
+            guard id != activeWorkspace.id else {
                 restoreFocusToActive()
                 return
             }
@@ -1567,14 +1379,15 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func cycleWorkspace(_ delta: Int) {
-        guard let next = order.stop(after: activeWorkspace?.id, delta) else { return }
+        guard let next = order.stop(after: activeWorkspace.id, delta) else { return }
         activate(next)
     }
 
     private func moveActiveTab(_ delta: Int) {
-        guard let workspace = activeWorkspace, !offline.refuses(workspace), let id = workspace.activeID,
-            workspace.move(id, by: delta)
-        else { return }
+        let workspace = activeWorkspace
+        guard !offline.refuses(workspace), let id = workspace.activeID, workspace.move(id, by: delta) else {
+            return
+        }
         Log.info("tab moved", category: .tabs)
         renderTabBar()
         onLayoutChanged?()
@@ -1608,9 +1421,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func openRenameWorkspace(_ id: WorkspaceID) {
-        guard let workspace = workspaces.first(where: { $0.id == id }), workspace.host == nil,
-            !offline.refuses(workspace)
-        else { return }
+        guard let workspace = workspaces.first(where: { $0.id == id }), !offline.refuses(workspace) else { return }
         cancelConfirm()
         if modal != nil { closeModal() }
         let overlay = RenameOverlay(
@@ -1626,7 +1437,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     @discardableResult
     func renameWorkspace(_ id: WorkspaceID, to name: String) -> Bool {
-        guard let workspace = workspaces.first(where: { $0.id == id }), workspace.host == nil else { return false }
+        guard let workspace = workspaces.first(where: { $0.id == id }) else { return false }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         workspace.pinnedName = trimmed.isEmpty ? nil : trimmed
         Log.info("workspace renamed", category: .workspace)
@@ -1639,14 +1450,14 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func closeTab(_ id: TabID, dismissingModal: Bool = true) {
         guard let workspace = workspace(of: id) else { return }
-        let isShowing = id == activeWorkspace?.activeID
+        let isShowing = id == activeWorkspace.activeID
         dismissOverlays(closing: id, isShowing: isShowing, dismissingModal: dismissingModal)
         removeTab(id, from: workspace, remounting: isShowing)
     }
 
     func removeTab(_ id: TabID) {
         guard let workspace = workspace(of: id) else { return }
-        let isShowing = id == activeWorkspace?.activeID
+        let isShowing = id == activeWorkspace.activeID
         dismissOverlays(closing: id, isShowing: isShowing, dismissingModal: false)
         removeTab(id, from: workspace, remounting: isShowing)
     }
@@ -1679,7 +1490,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         attention.dropTab(id)
         guard workspace.close(id) else { return closeWorkspace(workspace) }
         if remounting {
-            if let active = activeWorkspace?.activeID { visit(active) }
+            if let active = activeWorkspace.activeID { visit(active) }
             mount(.instant)
         }
         renderAttention()
@@ -1687,7 +1498,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func closeWorkspace(_ workspace: WorkspaceController) {
         Log.info("workspace closed", category: .workspace)
-        if let host = workspace.host { return closeHostWorkspace(workspace, returningTo: host) }
         guard let place = order.navigableWorkspaces.firstIndex(of: workspace.id) else { return }
         workspaces.removeAll { $0 === workspace }
         worktreeRemovedToasts[workspace.id].map(toasts.dismiss)
@@ -1702,123 +1512,14 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         land(at: place)
     }
 
-    private func closeConnectScreen() {
-        Log.info("connect screen closed", category: .workspace)
-        guard !workspaces.allSatisfy(isBehindConnect) else {
-            let closing = selection.host
-            if workspaces.contains(where: { isBehindConnect($0) && $0.host != closing }) {
-                return landOnLoginBehindConnect(otherThan: closing)
-            }
-            return presentConfirm(
-                CloseWarning.prompt(closing: .lastPane(running: windowIsRunning), naming: runningNamesInWindow())
-            ) { [weak self] in self?.window.close() }
-        }
-        land(at: order.navigableWorkspaces.count)
-    }
-
-    private func landOnLoginBehindConnect(otherThan closing: SSHHostID? = nil) {
-        guard let host = workspaces.first(where: { isBehindConnect($0) && $0.host != closing })?.host else { return }
-        selection = .host(host)
-        mount(.instant)
-        renderAttention()
-    }
-
     private func land(at place: Int) {
         let remaining = order.navigableWorkspaces
-        let landing =
-            remaining.isEmpty
-            ? workspaces.first { !isBehindConnect($0) }?.id : remaining[min(place, remaining.count - 1)]
-        guard let next = workspaces.first(where: { $0.id == landing }) else { return landOnLoginBehindConnect() }
-        selection = .workspace(next)
+        let landing = remaining.isEmpty ? workspaces.first?.id : remaining[min(place, remaining.count - 1)]
+        guard let next = workspaces.first(where: { $0.id == landing }) else { return }
+        activeWorkspace = next
         mount(.slide(from: place < remaining.count ? .fromBottom : .fromTop))
         if let tab = next.activeID { visit(tab) }
         renderAttention()
-    }
-
-    private func closeHostWorkspace(_ workspace: WorkspaceController, returningTo host: SSHHostID) {
-        if workspace.connection?.state != .failed, let connectView, connectView.host == host {
-            connectView.abandonLogin()
-        }
-        workspace.shutdown()
-        workspaces.removeAll { $0 === workspace }
-        SSHHostStatusCenter.shared.setConnecting(false, host: host)
-        guard workspace === activeWorkspace else {
-            renderAttention()
-            return
-        }
-        selection = .host(host)
-        mount(.instant)
-        renderAttention()
-    }
-
-    // One live session per host across the app: an open one is jumped to, never opened a second time.
-    private func revealOpenHost(_ host: SSHHostID) -> Bool {
-        if let open = workspaces.first(where: { $0.host == host }) {
-            guard !isBehindConnect(open) else { return false }
-            activate(open.id)
-            return true
-        }
-        return revealHostInAnotherWindow?(host) == true
-    }
-
-    // A first login runs detached behind Connect, which answers ssh's questions, and mounts once it connects.
-    private func connect(_ host: SSHHostID) {
-        guard selection.host == host, activeWorkspace == nil, !revealOpenHost(host), !holdsHost(host) else { return }
-        Log.info("ssh host connecting", category: .workspace)
-        connectView?.setOutcome(nil)
-        let connection = SSHConnection(host: host)
-        let tab = mintTabID()
-        let workspace = WorkspaceController(
-            id: mintWorkspaceID(), isConfigured: false, name: host.alias, folder: ShellLaunch.defaultCWD,
-            firstTab: tab, connection: connection)
-        connection.onConnectedChange = { [weak self, weak workspace] connected in
-            SSHHostStatusCenter.shared.setConnected(connected, host: host)
-            if connected, let workspace { self?.loginConnected(workspace, on: host) }
-        }
-        connection.onLoginFailed = { [weak self, weak workspace] reason in
-            DispatchQueue.main.async { self?.loginFailed(on: host, closing: workspace, reason: reason) }
-        }
-        connection.onQuestionChange = { [weak self] _ in self?.refreshConnectLogin() }
-        workspaces.append(workspace)
-        installController(id: tab, in: workspace, cwd: nil, config: nil)
-        guard connection.isLoggingInBehindConnect else { return activate(workspace.id, transition: .instant) }
-        SSHHostStatusCenter.shared.setConnecting(true, host: host)
-        refreshConnectLogin()
-        renderAttention()
-    }
-
-    // Connect shows the answer first and hands off once it has settled; a host left meanwhile stays in the background.
-    private func loginConnected(_ workspace: WorkspaceController, on host: SSHHostID) {
-        if case .host(let shown) = selection, shown == host, let connectView, connectView.host == host {
-            connectView.setOutcome(.connected)
-        } else {
-            SSHHostStatusCenter.shared.setConnecting(false, host: host)
-            if let connectView, connectView.host == host { connectView.abandonLogin() }
-        }
-        refreshConnectLogin()
-        renderAttention()
-    }
-
-    // The outcome clears only once Connect has faded, or the fade would show Ready.
-    private func handOff(to host: SSHHostID) {
-        let screen = connectView?.host == host ? connectView : nil
-        guard case .host(let shown) = selection, shown == host,
-            let workspace = workspaces.first(where: { $0.host == host && !isBehindConnect($0) })
-        else { return screen?.setOutcome(nil) ?? () }
-        activate(workspace.id, transition: .fade) { screen?.setOutcome(nil) }
-    }
-
-    private func loginFailed(on host: SSHHostID, closing workspace: WorkspaceController?, reason: String?) {
-        if let workspace, workspaces.contains(where: { $0 === workspace }) { closeTabs(of: workspace) { closeTab($0) } }
-        SSHHostStatusCenter.shared.setConnecting(false, host: host)
-        if let connectView, connectView.host == host { connectView.setOutcome(.failed(reason: reason)) }
-        refreshConnectLogin()
-        let isShowingConnect = mountedCanvas === connectView && connectView?.host == host
-        if !isShowingConnect { toasts.show(Self.loginFailedToast(host: GeneralConfig.current.displayName(of: host))) }
-    }
-
-    private func toggleToolFloat(_ id: String, in host: SSHHostID) {
-        if !toggleRunningFloat(id) { toastFloatsStayLocal(on: host) }
     }
 
     private func togglesRunningFloat(_ chord: KeyInterceptor.ReservedChord) -> Bool {
@@ -1832,29 +1533,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return true
     }
 
-    private func toastFloatsStayLocal(on host: SSHHostID) {
-        toasts.show(Self.floatsStayLocalToast(host: GeneralConfig.current.displayName(of: host)))
-    }
-
-    func holdsHost(_ host: SSHHostID) -> Bool { workspaces.contains { $0.host == host } }
-
-    func askLogin(
-        _ prompt: String, sshPID: Int?, token: String, hangup: ControlHangup,
-        reply: @escaping SSHConnection.AskpassReply
-    ) -> Bool {
-        workspaces.contains {
-            $0.connection?.ask(prompt, sshPID: sshPID, token: token, hangup: hangup, reply: reply) == true
-        }
-    }
-
-    func session(of host: SSHHostID) -> SSHConnection.State? {
-        workspaces.first { $0.host == host }?.connection?.state
-    }
-
     // A palette opened over another palette takes its place in one frame, because a fade between two cards in one shell reads as a flicker.
     private func presentModal(_ overlay: ModalOverlay, kind: ModalKind, answering tab: TabID? = nil) {
         let replaced = overlay is PaletteOverlay ? modal?.overlay as? PaletteOverlay : nil
-        if let activeWorkspace, activeWorkspace.activeController == nil {
+        if activeWorkspace.activeController == nil {
             if replaced != nil { closeModal() }
             return
         }
@@ -1907,11 +1589,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 open: self.runningWorkspaces(),
                 elsewhere: self.openWorkspacesElsewhere?() ?? [],
                 current: self.activeWorkspaceID,
-                hosts: GeneralConfig.current.sshHostAliases.map(SSHHostID.init),
-                currentHost: self.selection.host,
                 removals: self.worktreeRemovals,
                 openState: { [weak self] path in self?.workspaceOpenState(at: path) ?? .closed },
-                hostOpenState: { [weak self] host in self?.hostOpenState(host) ?? .closed },
                 onChoose: { [weak self] ws, origin in self?.openWorkspace(ws, origin: origin) },
                 onSwitch: { [weak self] id in
                     self?.closeModal()
@@ -1924,10 +1603,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 },
                 onAddWorkspace: { [weak self] in self?.openAddWorkspaceForm() },
                 onNewWorkspace: { [weak self] in self?.newWorkspace(named: $0) },
-                onActivateHost: { [weak self] host in
-                    self?.closeModal()
-                    self?.activate(host)
-                },
                 machines: MachineWorkspaces.opening(
                     among: self.listMachines?() ?? [], newerLayout: self.newerLayoutMachines?() ?? []),
                 loadMachineWorkspaces: { [weak self] machine, done in
@@ -1952,7 +1627,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 CommandCatalog.commands(
                     tabCount: self?.activeTabIDs.count ?? 0,
                     workspaceCount: self?.workspaces.count ?? 0,
-                    onHost: self?.selection.host != nil, keepAwakeIsOn: self?.keepAwake?.isOn ?? false,
+                    keepAwakeIsOn: self?.keepAwake?.isOn ?? false,
                     agentsWorking: (self?.keepAwake?.activeCount ?? 0) > 0,
                     machines: self?.machineActions?() == nil ? nil : self?.listMachines?())
             },
@@ -2222,6 +1897,23 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private weak var configDiagnosticsToast: ToastView?
 
+    // With no server to add a machine, the toast still says what changed.
+    func offerAddMachine(_ content: ToastContent) {
+        weak var toast: ToastView?
+        let dismiss: () -> Void = { [weak self] in
+            if let toast { self?.toasts.dismiss(toast) }
+        }
+        let addMachine = machineCardHost().map { host in
+            {
+                dismiss()
+                host.present(MachineCards.setup(running: nil, host: host))
+            }
+        }
+        let shown = toasts.showSticky(content, actions: Self.addMachineActions(dismiss: dismiss, add: addMachine))
+        shown.onClose = dismiss
+        toast = shown
+    }
+
     // Swift has no weak array element.
     private struct WeakToast {
         weak var value: ToastView?
@@ -2367,31 +2059,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             return
         }
         AppConfig.reload()
-    }
-
-    private func editHostFromConnectScreen(_ host: SSHHostID) {
-        let address = SSHHostStatusCenter.shared.address(of: host)
-        let alias = host.alias
-        closeModal()
-        let overlay = AddSSHHostOverlay(
-            mode: .edit(GeneralConfig.current.sshHost(host), address: address),
-            removal: AddSSHHostOverlay.Removal(
-                session: { [weak self] in self?.removalSession(of: alias) },
-                perform: { [weak self] in self?.closedIfSaved(SSHHostsWriter.removeReloading(alias)) }),
-            onSubmit: { [weak self] host in self?.closedIfSaved(SSHHostsWriter.renameReloading(host)) },
-            onCancel: { [weak self] in self?.closeModal() },
-            onDismiss: { [weak self] in self?.closeModal() })
-        presentModal(overlay, kind: .sshHostForm)
-    }
-
-    private func removalSession(of alias: String) -> SSHConnection.State? {
-        let id = SSHHostID(alias: alias)
-        return hostSessionInAnyWindow.map { $0(id) } ?? session(of: id)
-    }
-
-    private func closedIfSaved(_ failure: String?) -> String? {
-        if failure == nil { closeModal() }
-        return failure
     }
 
     private func openMachineForm(_ machine: TerminalKit.Machine) {
@@ -2595,21 +2262,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func listing() -> ListResult.Window {
         let order = order
         let byID = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
-        let hosts = GeneralConfig.current.sshHostAliases.compactMap { alias in
-            workspaces.first { $0.host?.alias == alias }
-        }
         return ListResult.Window(
             id: ControlAddress.window(windowID), key: window.isKeyWindow,
-            workspaces: (order.navigableWorkspaces.compactMap { byID[$0] } + hosts.filter(Self.isListed))
-                .map(listing(of:)))
-    }
-
-    // A failed login's workspace closes on the next main turn.
-    private static func isListed(_ host: WorkspaceController) -> Bool { host.connection?.state != .failed }
-
-    private static func hostListing(of workspace: WorkspaceController) -> ListResult.Host? {
-        guard let host = workspace.host, let connection = workspace.connection else { return nil }
-        return ListResult.Host(alias: host.alias, state: connection.state == .connected ? .connected : .connecting)
+            workspaces: order.navigableWorkspaces.compactMap { byID[$0] }.map(listing(of:)))
     }
 
     private func listing(of workspace: WorkspaceController) -> ListResult.Workspace {
@@ -2618,14 +2273,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             return ListResult.Tab(
                 id: ControlAddress.tab(window: windowID, tab: id.raw), title: title(of: id),
                 active: id == workspace.activeID,
-                panes: tab.paneHandles.map {
-                    listing(of: $0, onHost: workspace.host != nil, tabNamed: tab.pinnedTitle != nil)
-                })
+                panes: tab.paneHandles.map { listing(of: $0, tabNamed: tab.pinnedTitle != nil) })
         }
-        let host = Self.hostListing(of: workspace)
         return ListResult.Workspace(
-            title: workspace.name, folder: host == nil ? workspace.folder.path : nil, host: host,
-            machine: workspace.machine, configured: workspace.isConfigured,
+            title: workspace.name, folder: workspace.folder.path, machine: workspace.machine,
+            configured: workspace.isConfigured,
             worktree: workspace.origin.map { ListResult.Worktree(name: $0.name, parent: $0.parent.path.path) },
             active: workspace === activeWorkspace, tabs: tabs)
     }
@@ -2640,12 +2292,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func listing(of pane: PaneHandle, in tab: TabID) -> ListResult.Pane {
         let workspace = workspace(of: tab)
-        return listing(
-            of: pane, onHost: workspace?.host != nil, tabNamed: workspace?.controller(tab)?.pinnedTitle != nil)
+        return listing(of: pane, tabNamed: workspace?.controller(tab)?.pinnedTitle != nil)
     }
 
-    // A host pane's foreground program is the local ssh, not what runs on the host.
-    private func listing(of pane: PaneHandle, onHost: Bool, tabNamed: Bool) -> ListResult.Pane {
+    private func listing(of pane: PaneHandle, tabNamed: Bool) -> ListResult.Pane {
         let agent = agents.agents[pane.surfaceID].map { agent in
             let tone = AttentionTone(
                 wait: attention.agentWait(of: pane.surfaceID), working: attention.isWorking(pane.surfaceID))
@@ -2656,7 +2306,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             token: pane.token, drawer: pane.drawer.map(ListResult.drawer), float: pane.location == .float ? true : nil,
             title: pane.surface.title,
             cwd: pane.cwd?.path, busy: pane.surface.isBusy,
-            process: onHost ? nil : Self.processListing(of: pane.surface), agent: agent, name: pane.record.name,
+            process: Self.processListing(of: pane.surface), agent: agent, name: pane.record.name,
             parent: pane.record.parent.flatMap { NavRegistry.shared.isLive(token: $0) ? $0 : nil },
             firstTask: pane.record.firstTask, tabNamed: tabNamed ? true : nil)
     }
@@ -2759,17 +2409,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func activateWorkspace(_ id: WorkspaceID) { activate(id) }
 
-    var activeWorkspaceID: WorkspaceID? { activeWorkspace?.id }
+    var activeWorkspaceID: WorkspaceID { activeWorkspace.id }
 
     func activeTab(of id: WorkspaceID) -> TabID? { workspaces.first { $0.id == id }?.activeID }
 
     func workspaceID(of tab: TabID) -> WorkspaceID? { workspace(of: tab)?.id }
-
-    func workspaceID(of host: SSHHostID) -> WorkspaceID? {
-        workspaces.first { $0.host == host && Self.isListed($0) }?.id
-    }
-
-    func host(of id: WorkspaceID) -> SSHHostID? { workspaces.first { $0.id == id }?.host }
 
     func listing(of id: WorkspaceID) -> ListResult.Workspace? {
         workspaces.first { $0.id == id }.map(listing(of:))
@@ -2825,15 +2469,14 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func closeStakes(tab id: TabID, sparingWorkOf spared: Int? = nil) -> CloseStakes? {
         guard let workspace = workspace(of: id), let tab = controller(id) else { return nil }
-        if holdsAwaitingLogin(tab: id) { return loginStakes(of: workspace) }
         let children = childStakes(closing: [id], sparingWorkOf: spared)
-        let closesWindow = workspace.tabIDs.count == 1 && closesWindow(closing: workspace) || children.closesWindow
+        let closesWindow = workspace.tabIDs.count == 1 && holdsOneWorkspace || children.closesWindow
         let busy = tab.paneHandles.filter { $0.surface.isBusy && $0.token != spared }
         let running = spared == nil ? isRunning(tab: id) : !busy.isEmpty || floats.hasBusyInScope(id)
         return CloseStakes(
             closesWindow: closesWindow, closesOtherWindows: children.otherWindows.count,
             isRunning: running || children.isRunning,
-            panes: busy.map { listing(of: $0, onHost: workspace.host != nil, tabNamed: tab.pinnedTitle != nil) }
+            panes: busy.map { listing(of: $0, tabNamed: tab.pinnedTitle != nil) }
                 + children.listings,
             floats: floats.runningTitles(scope: id) + children.floatTitles
                 + (closesWindow ? floats.runningTitles(scope: nil) : []))
@@ -2841,16 +2484,15 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func closeStakes(workspace id: WorkspaceID) -> CloseStakes? {
         guard let workspace = workspaces.first(where: { $0.id == id }) else { return nil }
-        if workspace.host != nil { return CloseStakes(closesWindow: false, isRunning: false, panes: [], floats: []) }
         let children = childStakes(closing: Set(workspace.tabIDs))
-        let closesWindow = closesWindow(closing: workspace) || children.closesWindow
+        let closesWindow = holdsOneWorkspace || children.closesWindow
         let tabs = workspace.tabIDs.compactMap(workspace.controller)
         return CloseStakes(
             closesWindow: closesWindow, closesOtherWindows: children.otherWindows.count,
             isRunning: isRunning(workspace: workspace) || children.isRunning,
             panes: tabs.flatMap { tab in
                 tab.paneHandles.filter(\.surface.isBusy).map {
-                    listing(of: $0, onHost: false, tabNamed: tab.pinnedTitle != nil)
+                    listing(of: $0, tabNamed: tab.pinnedTitle != nil)
                 }
             }
                 + children.listings,
@@ -2871,8 +2513,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     func closeStakes(pane: PaneHandle, in tab: TabID, closedByItsParent: Bool = false) -> CloseStakes? {
-        guard let c = controller(tab), let workspace = workspace(of: tab) else { return nil }
-        if workspace.connection?.isAwaitingLogin(on: pane.surfaceID) == true { return loginStakes(of: workspace) }
+        guard let c = controller(tab) else { return nil }
         let spared = closedByItsParent ? pane.token : nil
         if c.isSinglePane, pane.location == .tree { return closeStakes(tab: tab, sparingWorkOf: spared) }
         let busy = !closedByItsParent && pane.surface.isBusy
@@ -2994,8 +2635,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let empties = { (window: WindowController) in
             !window.workspaces.isEmpty
                 && window.workspaces.allSatisfy {
-                    $0.host == nil
-                        && $0.tabIDs.allSatisfy { tabCloses(FamilyTab(window: ObjectIdentifier(window), tab: $0)) }
+                    $0.tabIDs.allSatisfy { tabCloses(FamilyTab(window: ObjectIdentifier(window), tab: $0)) }
                 }
         }
         let otherWindows = windows.filter { $0 !== self && empties($0) }
@@ -3058,14 +2698,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
     }
 
-    private func loginStakes(of workspace: WorkspaceController) -> CloseStakes {
-        CloseStakes(
-            closesWindow: false, isRunning: false, panes: [], floats: [],
-            login: workspace.host.map {
-                CloseStakes.Login(host: GeneralConfig.current.displayName(of: $0), tabs: workspace.tabIDs.count)
-            })
-    }
-
     func removePane(_ token: Int, in tab: TabID) {
         guard let c = controller(tab) else { return }
         if c.isSinglePane, !c.isFloatPane(token: token) { return removeTab(tab) }
@@ -3083,12 +2715,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             } + children.listings,
             floats: tabs.flatMap { floats.runningTitles(scope: $0) } + children.floatTitles
                 + (closesWindow ? floats.runningTitles(scope: nil) : []))
-    }
-
-    // A login still behind Connect is no session yet, but ↩ reveals it in another window all the same.
-    private func hostOpenState(_ host: SSHHostID) -> WorkspaceOpenState {
-        if workspaces.contains(where: { $0.host == host && !isBehindConnect($0) }) { return .here }
-        return appWindows?().contains { $0 !== self && $0.holdsHost(host) } == true ? .elsewhere : .closed
     }
 
     private func workspaceOpenState(at path: URL) -> WorkspaceOpenState {
@@ -3163,7 +2789,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         guard !opened.isEmpty else { return }
         workspaces.removeAll { workspace in blank.contains { $0 === workspace } }
         for workspace in blank { workspace.shutdown() }
-        selection = .workspace(opened[min(max(active, 0), opened.count - 1)])
+        activeWorkspace = opened[min(max(active, 0), opened.count - 1)]
         renderTabBar()
     }
 
@@ -3217,8 +2843,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             in: id, cwd: controller(id)?.sessionCWD,
             backingScale: window.backingScaleFactor,
             start: surfaceStart(
-                over: workspace.connection, labels: ServerLabel.forScratch(tab: key, workspace: workspace.key),
-                reattaching: address))
+                labels: ServerLabel.forScratch(tab: key, workspace: workspace.key), reattaching: address))
     }
 
     private func adopting(_ terminal: LayoutDocument.Terminal) -> LayoutDocument.Terminal {
@@ -3291,7 +2916,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func layoutView(address: (TerminalSurface) -> String?) -> LayoutViewMemory.Window {
         LayoutViewMemory.Window(
-            frame: preFillFrame ?? window.frame, sidebarDocked: sidebar.isDocked, activeWorkspace: activeWorkspace?.key,
+            frame: preFillFrame ?? window.frame, sidebarDocked: sidebar.isDocked, activeWorkspace: activeWorkspace.key,
             workspaces: workspaces.filter(\.isRecordedInLayout).map { workspace in
                 LayoutViewMemory.Workspace(
                     key: workspace.key, activeTab: workspace.activeID.flatMap { workspace.controller($0)?.key },
@@ -3301,7 +2926,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func handle(_ chord: KeyInterceptor.ReservedChord) {
         markUsed()
-        if let activeWorkspace, activeWorkspace.activeID == nil { return }
+        if activeWorkspace.activeID == nil { return }
         closingModalKind = nil
         let active = activeController
         if isConfirmOpen { return }
@@ -3331,7 +2956,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             case .toggleRepoPicker, .toggleCommandPalette, .toggleAgentPicker, .openSettings, .toggleToolFloat,
                 .reportIssue, .newTool:
                 guard !modal.kind.isForm else { return }
-                guard activeWorkspace != nil || chord.worksWithoutTab || togglesRunningFloat(chord) else { return }
                 closingModalKind = modal.kind
                 if !(modal.overlay is PaletteOverlay && chord.opensPalette) { closeModal() }
             default:
@@ -3368,26 +2992,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 return
             }
         }
-        if case .host(let host) = selection {
-            if chord == .newTab { return connect(host) }
-            if case .toggleToolFloat(let id) = chord {
-                pendingModal = nil
-                _ = toggleRunningFloat(id)
-                return
-            }
-            switch chord {
-            case .navLeft: return navigate(.left)
-            case .navRight: return navigate(.right)
-            case .navUp: return navigate(.up)
-            case .navDown: return navigate(.down)
-            case .closePane: return closeConnectScreen()
-            case .searchSelection where !floats.isOpen:
-                guard connectView?.isHandingOff != true else { return }
-                return editHostFromConnectScreen(host)
-            default: break
-            }
-        }
-        guard activeWorkspace != nil || chord.worksWithoutTab else { return }
         switch chord {
         case .splitVertical:
             Log.info("pane split (vertical)", category: .panes)
@@ -3414,14 +3018,14 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .nextTab: cycleTab(1)
         case .moveTabLeft: moveActiveTab(-1)
         case .moveTabRight: moveActiveTab(1)
-        case .renameTab: activeWorkspace?.activeID.map { openRenameTab($0) }
-        case .renameWorkspace: activeWorkspace.map { openRenameWorkspace($0.id) }
+        case .renameTab: activeWorkspace.activeID.map { openRenameTab($0) }
+        case .renameWorkspace: openRenameWorkspace(activeWorkspace.id)
         case .closePane:
             Log.info("close pane", category: .panes)
             requestClosePane()
         case .closeTab:
             Log.info("close tab", category: .tabs)
-            activeWorkspace?.activeID.map(requestCloseTab)
+            activeWorkspace.activeID.map(requestCloseTab)
         case .closeWindow:
             Log.info("close window", category: .tabs)
             requestCloseWindow()
@@ -3476,7 +3080,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             if canPeekSidebar { sidebar.togglePeek() }
         case .toggleToolFloat(let id):
             pendingModal = nil
-            if let host = activeWorkspace?.host, id != ToolFloat.scratch.id { return toggleToolFloat(id, in: host) }
             if let spec = ToolFloatCatalog.byID(id) { floats.toggle(spec) }
         case .toggleRepoPicker: toggleRepoPicker()
         case .createWorktree:
@@ -3499,7 +3102,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .toggleAgentPicker: toggleAgentPicker()
         case .closeWorkspace:
             Log.info("close workspace", category: .workspace)
-            if let activeWorkspace, !offline.refuses(activeWorkspace) { requestCloseWorkspace(activeWorkspace) }
+            if !offline.refuses(activeWorkspace) { requestCloseWorkspace(activeWorkspace) }
         case .newWorkspace: newWorkspace()
         }
     }
@@ -3588,23 +3191,20 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     // A served surface's program outlives the quit, so only a surface the server does not serve makes quit ask.
     func quitWouldStopWork(outside server: TerminalServer?) -> Bool {
-        guard let server else { return windowIsRunning || !connectedHostNames.isEmpty }
+        guard let server else { return windowIsRunning }
         return allTerminalSurfaces.contains { !server.serves($0) }
     }
 
     func selectTab(_ id: TabID) { reveal(id) }
 
     func clearActiveTabNotification() {
-        guard let id = activeWorkspace?.activeID else { return }
+        guard let id = activeWorkspace.activeID else { return }
         AgentNotifier.shared.clear(.tab(windowID: windowID, tabID: id))
     }
 
     private func requestClosePane() {
         guard let active = activeController, !offline.refuses(activeWorkspace) else { return }
 
-        if let workspace = activeWorkspace, isAwaitingLogin(on: active.focusedSurfaceID) {
-            return confirmAbandoningLogin(of: workspace, closing: active.isDrawerFocused ? .drawer : .pane)
-        }
         if active.isDrawerFocused {
             guard active.focusedDrawerIsBusy else {
                 active.closeFocusedDrawer()
@@ -3617,20 +3217,17 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             return
         }
 
-        guard let tab = activeWorkspace?.activeID else { return }
+        guard let tab = activeWorkspace.activeID else { return }
         confirmClosing(focusedPane(of: tab), in: tab, lastPane: active.isSinglePane) { [weak self] in
             guard let self, let active = self.activeController else { return }
-            if active.closeFocused() == false { self.activeWorkspace?.activeID.map { self.closeTab($0) } }
+            if active.closeFocused() == false { self.activeWorkspace.activeID.map { self.closeTab($0) } }
         }
     }
 
     private func requestClose(agent surface: SurfaceID) {
         guard let found = pane(where: { $0.surfaceID == surface }), found.pane.drawer == nil,
-            let c = controller(found.tab), let workspace = workspace(of: found.tab)
+            let c = controller(found.tab)
         else { return }
-        if workspace.connection?.isAwaitingLogin(on: surface) == true {
-            return confirmAbandoningLogin(of: workspace, closing: .pane)
-        }
         let lastPane = c.isSinglePane && found.pane.location == .tree
         confirmClosing(found.pane, in: found.tab, lastPane: lastPane) { [weak self] in
             guard let self, let live = self.pane(where: { $0.surfaceID == surface }), live.tab == found.tab
@@ -3644,13 +3241,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     ) {
         guard let workspace = workspace(of: tab), !offline.refuses(workspace) else { return }
         let close = offline.rechecking(workspace, unchecked)
-        if lastPane, holdsAwaitingLogin(tab: tab) { return confirmAbandoningLogin(of: workspace, closing: .tab) }
         let children =
             lastPane
             ? childStakes(closing: [tab])
             : childStakes(closing: [], panes: Set([pane?.token].compactMap { $0 }))
         let closesWindow =
-            lastPane && workspace.tabIDs.count == 1 && closesWindow(closing: workspace) || children.closesWindow
+            lastPane && workspace.tabIDs.count == 1 && holdsOneWorkspace || children.closesWindow
         let needsConfirm =
             closesWindow
             || !children.otherWindows.isEmpty
@@ -3670,54 +3266,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             scope: .tab(tab), onConfirm: close)
     }
 
-    private func isAwaitingLogin(on surface: SurfaceID?) -> Bool {
-        activeWorkspace?.connection?.isAwaitingLogin(on: surface) ?? false
-    }
-
-    private func holdsAwaitingLogin(tab id: TabID) -> Bool {
-        guard let connection = workspace(of: id)?.connection, let tab = controller(id) else { return false }
-        return tab.surfaceIDs.contains { connection.isAwaitingLogin(on: $0) }
-    }
-
-    private func holdsAwaitingLogin(_ workspace: WorkspaceController) -> Bool {
-        workspace.tabIDs.contains(where: holdsAwaitingLogin(tab:))
-    }
-
-    private func confirmAbandoningLogin(of workspace: WorkspaceController, closing target: CloseWarning.LoginTarget) {
-        guard let host = workspace.host else { return }
-        let subject = CloseWarning.Subject.login(
-            host: GeneralConfig.current.displayName(of: host), closing: target)
-        presentConfirm(CloseWarning.prompt(closing: subject, naming: [])) { [weak self, weak workspace] in
-            guard let self, let workspace, self.workspaces.contains(where: { $0 === workspace }) else { return }
-            self.abandonLogin(of: workspace)
-        }
-    }
-
-    private func abandonLogin(of workspace: WorkspaceController) {
-        Log.info("ssh login closed before connecting", category: .workspace)
-        disconnect(workspace)
-    }
-
-    private func disconnect(_ workspace: WorkspaceController, dismissingModal: Bool = true) {
-        workspace.connection?.shutdown()
-        closeTabs(of: workspace) { closeTab($0, dismissingModal: dismissingModal) }
-    }
-
-    // Leaves an open card up, since a host is usually removed from inside Settings.
-    private func disconnectRemovedHosts() {
-        let enabled = GeneralConfig.current.sshHostAliases
-        for workspace in workspaces {
-            guard let host = workspace.host, !enabled.contains(host.alias) else { continue }
-            Log.info("ssh host removed, so it disconnects", category: .workspace)
-            disconnect(workspace, dismissingModal: false)
-        }
-    }
-
     private func requestCloseTab(_ id: TabID) {
         guard let workspace = workspace(of: id), !offline.refuses(workspace) else { return }
-        if holdsAwaitingLogin(tab: id) { return confirmAbandoningLogin(of: workspace, closing: .tab) }
         let children = childStakes(closing: [id])
-        let closesWindow = workspace.tabIDs.count == 1 && closesWindow(closing: workspace) || children.closesWindow
+        let closesWindow = workspace.tabIDs.count == 1 && holdsOneWorkspace || children.closesWindow
         guard closesWindow || isRunning(tab: id) || children.isRunning || !children.otherWindows.isEmpty else {
             closeTab(id)
             return
@@ -3738,12 +3290,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func requestCloseWorkspace(_ workspace: WorkspaceController) {
-        if workspace.host != nil {
-            Log.info("ssh host disconnected", category: .workspace)
-            return disconnect(workspace)
-        }
         let children = childStakes(closing: Set(workspace.tabIDs))
-        let closesWindow = closesWindow(closing: workspace) || children.closesWindow
+        let closesWindow = holdsOneWorkspace || children.closesWindow
         guard closesWindow || isRunning(workspace: workspace) || children.isRunning || !children.otherWindows.isEmpty
         else {
             closeTabs(of: workspace) { closeTab($0) }
@@ -3763,14 +3311,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             onConfirm: close)
     }
 
-    // A host's workspace closes back to its Connect screen, so only a lone local workspace takes the window.
-    private func closesWindow(closing workspace: WorkspaceController?) -> Bool {
-        workspace?.host == nil && workspaces.count == 1
-    }
+    private var holdsOneWorkspace: Bool { workspaces.count == 1 }
 
     func removeWorkspace(_ id: WorkspaceID) {
         guard let workspace = workspaces.first(where: { $0.id == id }) else { return }
-        workspace.connection?.shutdown()
         closeTabs(of: workspace) { removeTab($0) }
     }
 
@@ -3802,20 +3346,13 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         workspaces.contains(where: isRunning(workspace:)) || floats.hasBusy
     }
 
-    // A host pane never reports busy, so quit counts each host workspace with a tab as running.
-    var connectedHostNames: [String] {
-        workspaces.filter { $0.host != nil && !$0.tabIDs.isEmpty }.map(\.name)
-    }
-
     private func isRunning(tab id: TabID) -> Bool {
         controller(id)?.allSurfaces.contains(where: \.isBusy) == true || floats.hasBusyInScope(id)
-            || holdsAwaitingLogin(tab: id)
     }
 
     private func isRunning(workspace: WorkspaceController) -> Bool {
         workspace.allSurfaces.contains(where: \.isBusy)
             || workspace.tabIDs.contains(where: floats.hasBusyInScope)
-            || holdsAwaitingLogin(workspace)
     }
 
     private func hiddenRunningNames(inTab id: TabID) -> [String] {
@@ -3835,10 +3372,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let named: [String]
         if workspaces.count > 1 {
             named = workspaces.filter(isRunning(workspace:)).map(\.name)
-        } else if let activeWorkspace, activeWorkspace.tabIDs.count > 1 {
+        } else if activeWorkspace.tabIDs.count > 1 {
             named = runningTabNames(in: activeWorkspace)
         } else {
-            named = activeWorkspace?.activeID.map(hiddenRunningNames(inTab:)) ?? []
+            named = activeWorkspace.activeID.map(hiddenRunningNames(inTab:)) ?? []
         }
         return named + floats.hiddenRunningTitles(scope: nil)
     }
@@ -3881,7 +3418,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             self?.helperExited(exit)
         }
         c.onPaneTokensReleased = { [weak self] in for peer in self?.familyWindows ?? [] { peer.closeChildren(of: $0) } }
-        c.running = { [weak self] id, surface in self?.running(id, surface) ?? PaneIdentity.running(in: surface) }
+        c.running = { [weak self] id, surface in self?.program(id, surface) ?? PaneIdentity.running(in: surface) }
         c.onHeaderControl = { [weak self, weak c] chord in
             guard let self, c === self.activeController else { return }
             self.handle(chord)
@@ -3925,14 +3462,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             for pane in ids { self?.attention.register(pane, tab: id) }
             self?.onLayoutChanged?()
         }
-        c.onSurfaceExited = { [weak self] surface in self?.workspace(of: id)?.connection?.surfaceExited(surface) }
         c.onSurfacesReleased = { [weak self] ids in
             self?.onLayoutChanged?()
             for pane in ids { self?.floats.hidePane(pane) }
             self?.paneWaits.panesClosed(ids)
             self?.paneDrafts.panesClosed(ids)
             self?.keepAwake?.panesClosed(ids)
-            self?.workspace(of: id)?.connection?.release(ids)
             for pane in ids {
                 self?.firstTasks.release(pane)
                 self?.taskPickups.release(pane)
@@ -3965,7 +3500,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     ) {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            let activeID = self.activeWorkspace?.activeID ?? Self.untabbedCardSlot
+            let activeID = self.activeWorkspace.activeID ?? Self.untabbedCardSlot
             let message = notification.body.isEmpty ? notification.title : notification.body
             let target = owner.flatMap { self.workspace(of: $0) == nil ? nil : $0 } ?? activeID
             let address = self.floatCardAddress(spec, owner: owner, target: target)
@@ -4173,11 +3708,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func titleChanged(surface: SurfaceID, title: String) {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            if title == SSHLaunch.clearedTitle, self.agents.live(surface) != nil,
-                self.workspace(holding: surface)?.host != nil
-            {
-                return self.endHostAgent(surface)
-            }
             let previous = self.agentStates.title(of: surface)
             self.agentStates.noteTitle(title, of: surface)
             var joined = false
@@ -4320,10 +3850,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     // A window float belongs to no tab, so it asks from whichever tab is showing it.
     private func tab(of surface: SurfaceID) -> TabID? {
         attention.tab(of: surface)
-            ?? (floats.float(of: surface) != nil ? activeWorkspace?.activeID ?? Self.untabbedCardSlot : nil)
+            ?? (floats.float(of: surface) != nil ? activeWorkspace.activeID ?? Self.untabbedCardSlot : nil)
     }
 
-    // Never minted: a float asking over a Connect screen has no tab, and its card still needs a key.
+    // Never minted: a float asking while its workspace has no active tab still needs a key for its card.
     private static let untabbedCardSlot = TabID(0)
 
     // A shell reports a signal death as 128+n. SIGINT and SIGTERM are someone stopping the agent, not it failing.
@@ -4422,7 +3952,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     /// A surface is on screen while its tab is active and, for a drawer, the drawer is open.
     private func isOnScreen(_ surface: SurfaceID?, in id: TabID) -> Bool {
-        guard id == activeWorkspace?.activeID else { return false }
+        guard id == activeWorkspace.activeID else { return false }
         guard let surface else { return true }
         if floats.shownPaneSurface == surface { return true }
         return controller(id)?.isOnScreen(surface) ?? true
@@ -4703,14 +4233,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         takeDownTurnEndNotice(of: surface)
         attention.endAgent(surface)
         agentStates.drop(surface)
-    }
-
-    // A host sends no command result, so an agent clearing its title on the way out is its only exit.
-    private func endHostAgent(_ surface: SurfaceID) {
-        endAgent(surface)
-        agents.drop(surface)
-        renderAgents()
-        closeFloatsOutlivingTheirAgents()
     }
 
     private func takeDownTurnEndNotice(of surface: SurfaceID) {
@@ -5046,7 +4568,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     func renameActiveTabForTesting(to name: String) {
-        activeWorkspace?.activeID.map { renameTab($0, to: name) }
+        activeWorkspace.activeID.map { renameTab($0, to: name) }
     }
 
     func renameTabForTesting(index: Int) {
@@ -5059,7 +4581,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     var tabOrderForTesting: [TabID] { activeTabIDs }
     var tabTitlesForTesting: [String] { activeTabIDs.map { title(of: $0) } }
 
-    var activeTabIDForTesting: TabID? { activeWorkspace?.activeID }
+    var activeTabIDForTesting: TabID? { activeWorkspace.activeID }
 
     var workspaceIDsForTesting: [WorkspaceID] { workspaces.map(\.id) }
 
@@ -5069,24 +4591,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     var containerForTesting: NSView { container }
 
-    var activeWorkspaceIDForTesting: WorkspaceID {
-        guard let activeWorkspace else { preconditionFailure("the window has a host selected") }
-        return activeWorkspace.id
-    }
-
-    var selectedHostForTesting: SSHHostID? { selection.host }
-
-    var connectViewForTesting: HostConnectView? { mountedCanvas as? HostConnectView }
-
-    var activeConnectionForTesting: SSHConnection? { activeWorkspace?.connection }
-    func connectionForTesting(of host: SSHHostID) -> SSHConnection? { workspaces.first { $0.host == host }?.connection }
-    func tabIDsForTesting(of host: SSHHostID) -> [TabID] { workspaces.first { $0.host == host }?.tabIDs ?? [] }
-
-    func selectHostForTesting(_ host: SSHHostID) {
-        selection = .host(host)
-        mount(.instant)
-        renderAttention()
-    }
+    var activeWorkspaceIDForTesting: WorkspaceID { activeWorkspace.id }
 
     func addWorkspaceForTesting(name: String, folder: URL) -> WorkspaceID {
         let id = mintTabID()
@@ -5203,7 +4708,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             TabBarItem(
                 id: id, index: i + 1,
                 title: title(of: id),
-                isActive: id == activeWorkspace?.activeID,
+                isActive: id == activeWorkspace.activeID,
                 indicator: Self.indicator(for: tones[id] ?? []),
                 process: tabProcesses[id] ?? nil)
         }
@@ -5214,16 +4719,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         guard let controller = workspace(of: id)?.controller(id), let surfaceID = controller.focusedPaneSurfaceID,
             let surface = controller.surface(surfaceID)
         else { return nil }
-        return running(surfaceID, surface).process
-    }
-
-    // A host's pane runs the local `ssh`, which says nothing about the host, so it is named for the host.
-    private func running(_ surfaceID: SurfaceID, _ surface: TerminalSurface) -> PaneIdentity.Running {
-        if let host = workspace(holding: surfaceID)?.host {
-            return PaneIdentity.Running(
-                process: ProcessIcon.forProgram("ssh"), name: GeneralConfig.current.displayName(of: host))
-        }
-        return program(surfaceID, surface)
+        return program(surfaceID, surface).process
     }
 
     // An agent by its own name, since some run under a runtime (`gemini` is `node`); anything else by its program.
@@ -5243,12 +4739,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func machinesChanged() { renderTabBar() }
 
     private func renderTabBar() {
-        switch selection {
-        case .workspace(let workspace): window.title = workspace.name
-        case .host(let host): window.title = GeneralConfig.current.displayName(of: host)
-        }
+        window.title = activeWorkspace.name
         sidebar.render(
-            order: order, workspaces: workspaces, active: activeWorkspace, activeHost: selection.host,
+            order: order, workspaces: workspaces, active: activeWorkspace,
             machines: listMachines?() ?? [], newerLayout: newerLayoutMachines?() ?? [])
         renderAgents()
         for (id, card) in attentionCards {
@@ -5271,14 +4764,13 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func renderDock() {
         let overlay = activeController?.overlayState ?? OverlayState()
-        dock.setHiddenButtons(isOnConnect ? Set(ToolbarButton.allCases) : GeneralConfig.current.hiddenToolbarButtons)
+        dock.setHiddenButtons(GeneralConfig.current.hiddenToolbarButtons)
         dock.render(
             overlay: overlay, floatID: floats.activeID,
-            tab: activeWorkspace?.activeID,
+            tab: activeWorkspace.activeID,
             isLiveInBackground: floats.isLiveInBackground, isFloatBusy: floats.isBusy,
             drawerAttention: { [weak self] edge in self?.drawerAttention(edge) ?? .idle },
-            floatAttention: { [weak self] id in self?.floatAttention(id) ?? .idle },
-            showsToolFloat: { [weak self] _ in self?.showsToolFloats ?? true })
+            floatAttention: { [weak self] id in self?.floatAttention(id) ?? .idle })
         lastBusyDots = busyDots()
         sidebar.setOpenModal(palette: modal?.kind == .commandPalette, settings: modal?.kind == .settings)
     }
@@ -5287,11 +4779,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         floats.surfaceID(id).map(attention.state(of:)) ?? .idle
     }
 
-    private var isOnConnect: Bool { activeWorkspace == nil }
-
-    // A host's floats run on this Mac, so a host shows none; one that needs you asks through its card.
-    private var showsToolFloats: Bool { selection.host == nil }
-
     private func drawerAttention(_ edge: DrawerEdge) -> SurfaceAttention {
         guard let ids = activeController?.drawerSurfaceIDs else { return .idle }
         guard let id = edge == .bottom ? ids.bottom : ids.right else { return .idle }
@@ -5299,7 +4786,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func bindFirstControllerIfNeeded() {
-        guard let workspace = activeWorkspace, let firstID = workspace.activeID, let c = workspace.controller(firstID)
+        let workspace = activeWorkspace
+        guard let firstID = workspace.activeID, let c = workspace.controller(firstID)
         else { return }
         wire(c, id: firstID)
     }
@@ -5318,15 +4806,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         stopTitlePoll = nil
         if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
         configObserver = nil
-        if let hostStatusObserver { NotificationCenter.default.removeObserver(hostStatusObserver) }
-        hostStatusObserver = nil
         floats.shutdown()
         keepAwakeMenu?.shutdown()
         sidebar.shutdown()
-        for workspace in workspaces {
-            workspace.shutdown()
-            workspace.host.map { SSHHostStatusCenter.shared.setConnecting(false, host: $0) }
-        }
+        for workspace in workspaces { workspace.shutdown() }
         onClosed?()
     }
 }
@@ -5359,7 +4842,6 @@ extension WindowController: NSWindowDelegate {
     func windowDidBecomeKey(_ notification: Notification) {
         windowIsKey = true
         rememberFrame()
-        if isConnectFrontmost { connectView?.takeBackFocus() }
         syncWindowFocus()
         sidebar.edgeReveal.recheck()
         sidebar.refreshBranches()
@@ -5370,7 +4852,7 @@ extension WindowController: NSWindowDelegate {
     // Coming back looks at every pane in view, not only the focused one.
     private func answerPanesInView() {
         guard Self.isPresent(window) else { return }
-        if let active = activeWorkspace?.activeID { attention.visit(active) { isSeen($0, in: active) } }
+        if let active = activeWorkspace.activeID { attention.visit(active) { isSeen($0, in: active) } }
         for surface in agents.agents.keys where attention.agentWait(of: surface) == .turnEnd {
             guard let tab = tab(of: surface), isSeen(surface, in: tab) else { continue }
             attention.markSeen(surface)

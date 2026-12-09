@@ -71,13 +71,6 @@ extension ControlResponder {
             return .failure(ControlError(.badRequest, "Pane \(token) is a float, and a float does not split."))
         case .tree: break
         }
-        if command != nil, let host = place.window.workspaceID(of: place.tab).flatMap(place.window.host(of:)) {
-            return .failure(
-                ControlError(
-                    .refused,
-                    "Pane \(token) is on \(ControlAddress.hostPrefix + host.alias), and a split there takes no cmd. "
-                        + "It starts the host's login shell."))
-        }
         switch place.window.splitPane(token, in: place.tab, axis: Self.axis(direction), command: command, cwd: cwd) {
         case nil:
             return .failure(ControlError(.notFound, "There is no pane \(token)."))
@@ -123,7 +116,6 @@ extension ControlResponder {
             if stakes.needsForce, request.args.force != true {
                 return .failure(Self.refusal(closing: "pane \(token)", stakes))
             }
-            if stakes.login != nil { return Self.abandonLogin(holding: place.tab, in: place.window) }
             place.window.removePane(token, in: place.tab)
             return .success(NoPayload())
         }
@@ -319,7 +311,6 @@ extension ControlResponder {
         }
     }
 
-    // A remote host's foreground is the local ssh, which a signal would end; its remote terminal turns Ctrl-C into one.
     func interruptPane(_ request: ControlRequest, reply: @escaping (ControlReply) -> Void) {
         let found = pane(request.args.pane, for: request)
         guard case .success(let place) = found else { return reply(found.map { _ in NoPayload() }) }
@@ -328,13 +319,6 @@ extension ControlResponder {
         guard surface.isStarted else { return reply(.failure(Self.notStarted(token))) }
         if place.window.runsAgent(place.pane) {
             surface.press(.escape)
-            return reply(.success(NoPayload()))
-        }
-        if place.window.workspaceID(of: place.tab).flatMap(place.window.host(of:)) != nil {
-            guard let controlC = TerminalKey(paneKey: .control("c")) else {
-                return reply(.failure(ControlError(.failed, "The keyboard layout has no key for ctrl-c.")))
-            }
-            surface.press(controlC)
             return reply(.success(NoPayload()))
         }
         surface.interrupt { sent in
@@ -491,9 +475,8 @@ extension ControlResponder {
 
     private func watched(_ place: PanePlace) -> PaneWait.Watched {
         let token = place.pane.token
-        let onHost = place.window.workspaceID(of: place.tab).flatMap(place.window.host(of:)) != nil
         return PaneWait.Watched(
-            token: token, surfaceID: place.pane.surfaceID, surface: place.pane.surface, readsForeground: !onHost,
+            token: token, surfaceID: place.pane.surfaceID, surface: place.pane.surface,
             closesOnExit: place.pane.record.closesOnExit,
             pane: { [self] in locate(pane: token).map { $0.window.listing(of: $0.pane, in: $0.tab) } },
             exit: { [self] in launchedExit(of: token) },

@@ -95,12 +95,6 @@ final class ModalSubmitKeyWindowTests: WindowTestCase {
         return form
     }
 
-    private func makeAddSSHHost(_ sink: Sink) throws -> AddSSHHostOverlay {
-        let form = SubmitForms.addSSHHost { sink.submitCount += 1 }
-        try XCTUnwrap(descendants(of: form).compactMap { $0 as? FieldBox }.first).setText("deploy@10.0.0.5")
-        return form
-    }
-
     private func makeWorkspace(_ sink: Sink) throws -> WorkspaceFormOverlay {
         let form = SubmitForms.workspace { sink.submitCount += 1 }
         form.folderFieldForTesting.setText(FileManager.default.temporaryDirectory.path)
@@ -150,46 +144,6 @@ final class ModalSubmitKeyWindowTests: WindowTestCase {
         XCTAssertTrue(try press(36, flags: [.command], in: c))
 
         XCTAssertEqual(sink.submitCount, 1)
-    }
-
-    func test_commandReturn_submitsAddSSHHostFromTheHostField() throws {
-        let c = makeWindow()
-        let sink = Sink()
-        let form = try makeAddSSHHost(sink)
-        present(form, in: c)
-        focus(try field(form, placeholder: "user@host or alias").field, in: c)
-
-        XCTAssertTrue(try press(36, flags: [.command], in: c))
-
-        XCTAssertEqual(sink.submitCount, 1)
-    }
-
-    func test_commandReturn_submitsAddSSHHostFromTheCancelButton() throws {
-        let c = makeWindow()
-        let sink = Sink()
-        let form = try makeAddSSHHost(sink)
-        present(form, in: c)
-        focus(try button("Cancel", in: form), in: c)
-
-        XCTAssertTrue(try press(36, flags: [.command], in: c))
-
-        XCTAssertEqual(sink.submitCount, 1)
-    }
-
-    func test_return_advancesAddSSHHostFromHostToNameToAdd_withoutSubmitting() throws {
-        let c = makeWindow()
-        let sink = Sink()
-        let form = try makeAddSSHHost(sink)
-        present(form, in: c)
-        focus(try field(form, placeholder: "user@host or alias").field, in: c)
-
-        try deliver(36, flags: [], in: c)
-        XCTAssertTrue(
-            KeyboardFocus.isFocused(try field(form, placeholder: "Shown in place of the host").field, in: c.window))
-        try deliver(36, flags: [], in: c)
-        XCTAssertTrue(KeyboardFocus.isFocused(try button("Add", in: form), in: c.window))
-
-        XCTAssertEqual(sink.submitCount, 0)
     }
 
     func test_return_advancesReportIssueFromTheTitle_withoutSubmitting() throws {

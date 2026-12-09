@@ -91,7 +91,6 @@ TerminalKitTests.TerminalIdentityTests	0.15
 TerminalKitTests.TerminalViewportRangeTests	0.00
 ZenTermTests.AccentColorConfigTests	0.17
 ZenTermTests.AcknowledgementsTests	0.65
-ZenTermTests.AddSSHHostOverlayTests	3.22
 ZenTermTests.AgentBannerClearingTests	5.75
 ZenTermTests.AgentFamiliesTests	0.00
 ZenTermTests.AgentFocusTests	3.49
@@ -155,7 +154,6 @@ ZenTermTests.ControlPaneSendTests	4.96
 ZenTermTests.ControlPaneTests	2.38
 ZenTermTests.ControlPaneWaitTests	0.98
 ZenTermTests.ControlRefusalTests	0.00
-ZenTermTests.ControlSSHHostTests	4.39
 ZenTermTests.ControlServerTests	5.95
 ZenTermTests.ControlViewTests	0.05
 ZenTermTests.ControlWorkspaceTabTests	2.96
@@ -193,11 +191,6 @@ ZenTermTests.GitRepoTests	0.58
 ZenTermTests.GitStatusCategoryTests	0.00
 ZenTermTests.HiddenFieldBoxTests	0.02
 ZenTermTests.HintFooterTests	0.02
-ZenTermTests.HostAgentTests	1.61
-ZenTermTests.HostConnectEditHostTests	1.14
-ZenTermTests.HostConnectInteractionTests	15.13
-ZenTermTests.HostConnectLoginTests	4.97
-ZenTermTests.HostConnectTimingTests	0.06
 ZenTermTests.MachineSignatureTests	0.00
 ZenTermTests.IconButtonTests	0.03
 ZenTermTests.IconCatalogTests	0.16
@@ -275,7 +268,6 @@ ZenTermTests.ReferenceConfigTests	0.05
 ZenTermTests.RefuseLooseBashHookTests	1.19
 ZenTermTests.RenameOverlayTests	0.09
 ZenTermTests.RepoPickerAcrossWindowsTests	2.34
-ZenTermTests.RepoPickerHostRowTests	0.97
 ZenTermTests.RepoPickerPresentationTests	4.46
 ZenTermTests.RepoPickerStatusRefreshTests	0.93
 ZenTermTests.RepoPickerWorktreeChurnTests	0.03
@@ -285,19 +277,7 @@ ZenTermTests.ResetCurrentEventTests	0.00
 ZenTermTests.RowFillSlideTests	0.02
 ZenTermTests.RuleMatcherTests	0.00
 ZenTermTests.SSHConfigFilesTests	0.03
-ZenTermTests.SSHConnectionAskpassTests	0.01
-ZenTermTests.SSHConnectionTests	0.09
-ZenTermTests.MachineLoginFailureTests	0.00
-ZenTermTests.SSHGreetingTests	0.67
-ZenTermTests.SSHHostChordTests	1.93
-ZenTermTests.SSHHostNameTests	0.48
-ZenTermTests.SSHHostProbeTests	0.25
-ZenTermTests.SSHHostRemovalTests	2.11
-ZenTermTests.SSHHostStatusCenterTests	0.00
-ZenTermTests.SSHLaunchTests	0.01
-ZenTermTests.MachineLoginOutputTests	0.00
 ZenTermTests.MachineLoginPromptTests	0.01
-ZenTermTests.SSHSocketSweepTests	0.06
 ZenTermTests.ScratchFloatInteractionTests	1.20
 ZenTermTests.ScratchFloatTests	0.01
 ZenTermTests.ScreenAndPromptChordTests	0.33
@@ -325,7 +305,6 @@ ZenTermTests.SettingsGeneralSectionTests	2.20
 ZenTermTests.SettingsKeybindGroupsTests	0.00
 ZenTermTests.SettingsNavFooterTests	0.00
 ZenTermTests.SettingsOverlayNavTests	0.06
-ZenTermTests.SettingsSSHHostsSectionTests	1.35
 ZenTermTests.SettingsTabTraversalTests	1.35
 ZenTermTests.SettingsTerminalRowsTests	0.65
 ZenTermTests.SettingsTerminalShaderPickerTests	0.20
@@ -342,7 +321,6 @@ ZenTermTests.SidebarEdgeRevealTests	0.01
 ZenTermTests.SidebarInteractionTests	8.18
 ZenTermTests.SidebarNewWorktreeTests	10.08
 ZenTermTests.SidebarRevealTests	0.77
-ZenTermTests.SidebarSSHHostsTests	1.20
 ZenTermTests.SidebarWorktreeRowTests	5.98
 ZenTermTests.SocketFlavorTests	0.00
 ZenTermTests.SocketListenerTests	0.23
@@ -394,7 +372,6 @@ ZenTermTests.WindowControllerWorkspaceTests	2.63
 ZenTermTests.WindowFrameMemoryTests	0.28
 ZenTermTests.WindowKeyFocusTests	1.07
 ZenTermTests.WindowPresentationTests	0.20
-ZenTermTests.WindowSelectionTests	2.55
 ZenTermTests.WindowSweepTests	0.01
 ZenTermTests.WorkspaceControllerTests	0.03
 ZenTermTests.WorkspaceFormOverlayTests	3.66

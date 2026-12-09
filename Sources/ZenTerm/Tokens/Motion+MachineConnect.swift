@@ -1,9 +1,8 @@
 import Foundation
 
 extension Motion {
-    // A machine login's choreography, from the emblem's rain through its answer to the terminal.
+    // A machine emblem's choreography: its rain, and the settle into its answer.
     enum MachineConnect {
-        static let minimumRain: TimeInterval = 0.7
         static let rainSegment: TimeInterval = 2
         static let framesPerSecond: Double = 30
         static let letGoWindow: TimeInterval = 0.85
@@ -15,15 +14,6 @@ extension Motion {
         static let settleUp: TimeInterval = 0.2
         static let settleDownLongest: TimeInterval = 0.9
         static let colorSettle: TimeInterval = 0.32
-        static let answerDelay: TimeInterval = 0.72
-        static let statusEntrance: TimeInterval = 0.32
-        static let actionDelay: TimeInterval = 0.08
-        static let settledToHandOff: TimeInterval = 0.55
-        static let handOffFadeOut: TimeInterval = 0.35
-        static let handOffScale: CGFloat = 0.985
-        static let terminalFadeIn: TimeInterval = 0.25
-        static let terminalDelay: TimeInterval = 0.1
         static let reducedCrossfade: TimeInterval = 0.2
-        static let reducedTerminalFade: TimeInterval = 0.15
     }
 }

@@ -1,6 +1,6 @@
 import AppKit
 
-// The light from above and shade at the foot that every chip shares: a process chip and an SSH host's emblem.
+// The light from above and shade at the foot that every chip shares: a process chip and a machine's emblem.
 enum ChipSheen {
     // An emblem's tile is several chips tall, where the chip's short ramps read as a band, so its ramps run longer and lighter.
     enum Spread { case chip, tile }

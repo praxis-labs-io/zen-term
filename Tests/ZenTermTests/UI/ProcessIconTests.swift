@@ -120,8 +120,10 @@ final class ProcessIconTests: XCTestCase {
         }
     }
 
-    func test_everyMutedChipsMark_isBundled() {
-        for icon in [ProcessIcon.closedWorkspace, .closedWorktree, .unconnectedHost, .offlineHost] {
+    func test_everyMutedAndLinkStateChipsMark_isBundled() {
+        for icon in [
+            ProcessIcon.closedWorkspace, .closedWorktree, .disconnected, .reconnecting, .waiting, .notConnected,
+        ] {
             XCTAssertNotNil(icon.image, "\(icon.mark) is not in the bundle")
         }
     }

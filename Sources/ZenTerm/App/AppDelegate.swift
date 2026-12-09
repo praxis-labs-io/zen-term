@@ -20,11 +20,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let launchedPaneExits = LaunchedPaneExits()
     private let claudeSetupOffer = ClaudeSetupOffer()
     private let piSetupOffer = PiSetupOffer()
-    private lazy var retiredSessionPersistence = RetiredSessionPersistenceNotice { [weak self] toast in
-        guard let window = self?.keyController() else { return false }
-        window.showToast(toast)
-        return true
-    }
+    private lazy var retiredNotices = [
+        RetiredSettingNotice(.sessionPersistence) { [weak self] toast in
+            guard let window = self?.controlTarget() else { return false }
+            window.showToast(toast)
+            return true
+        },
+        RetiredSettingNotice(.remoteHosts) { [weak self] toast in
+            guard let window = self?.controlTarget() else { return false }
+            window.offerAddMachine(toast)
+            return true
+        },
+    ]
     private var controlResponder: ControlResponder?
     private let keys = KeyInterceptor()
     private var navSocket: NavSocketServer?
@@ -95,7 +102,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         private var updateSimulator: UpdateSimulator?
         private weak var keyTargetForTesting: (any KeyTarget)?
     #endif
-    private let hostProbe = SSHHostProbe(center: .shared)
     private lazy var keepAwake = KeepAwake(
         power: IOKitPowerAssertions(), battery: IOKitBatterySource(), clock: TimerClock(),
         settings: { KeepAwake.Settings(GeneralConfig.current) },
@@ -155,9 +161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         terminalServer = ServerIdentity.current()
         flavorInstances = FlavorInstances.forCurrentFlavor()
         MotionConfig.apply(GeneralConfig.current.reduceMotion)
-        hostProbe.start(hosts: GeneralConfig.current.sshHostAliases)
         ConfigLoader.loadWorkspaces { GitRepoStatus.refreshWorktrees($0.map(\.path), on: .thisMac) { _, _ in } }
-        SSHSocketSweep.start()
         WorktreeServerSessions.sweepAtLaunch(recording: ServerIdentity.session(flavor: SocketFlavor.current))
 
         if GeneralConfig.current.debug { Log.isVerbose = true }
@@ -210,7 +214,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             choose: { [weak self] target in self?.choose(target) })
         openLaunchWindows()
         configApplier.surfaceConfigNotices()
-        retiredSessionPersistence.readConfig(at: ConfigLoader.defaultRoot.appendingPathComponent("config"))
+        let config = ConfigLoader.defaultRoot.appendingPathComponent("config")
+        for notice in retiredNotices { notice.readConfig(at: config) }
         ThemePublisher.publish()
 
         wireKeys()
@@ -236,9 +241,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self else { return }
                 let change = ConfigChange.from(note)
                 self.configApplier.apply(change)
-                if change.contains(.sshHosts) {
-                    self.hostProbe.setHosts(GeneralConfig.current.sshHostAliases)
-                }
                 if change.contains(.keepAwake) { self.keepAwake.settingsChanged() }
             }
         }
@@ -399,22 +401,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func keyController() -> WindowController? {
-        guard let key = NSApp.keyWindow else { return Self.frontmost(of: windows, in: NSApp.orderedWindows) }
+        guard let key = NSApp.keyWindow else {
+            return Self.frontmost(of: windows, in: NSApp.orderedWindows, window: \.window)
+        }
         return windows.first { $0.window === key }
     }
 
     private func controlTarget() -> WindowController? {
-        Self.controlTarget(of: windows, key: NSApp.keyWindow, in: NSApp.orderedWindows)
+        Self.controlTarget(of: windows, key: NSApp.keyWindow, in: NSApp.orderedWindows, window: \.window)
     }
 
-    static func controlTarget(
-        of controllers: [WindowController], key: NSWindow?, in ordered: [NSWindow]
-    ) -> WindowController? {
-        controllers.first { $0.window === key } ?? frontmost(of: controllers, in: ordered)
+    static func controlTarget<Controller, Window: AnyObject>(
+        of controllers: [Controller], key: Window?, in ordered: [Window], window: (Controller) -> Window
+    ) -> Controller? {
+        controllers.first { window($0) === key } ?? frontmost(of: controllers, in: ordered, window: window)
     }
 
-    static func frontmost(of controllers: [WindowController], in ordered: [NSWindow]) -> WindowController? {
-        ordered.lazy.compactMap { window in controllers.first { $0.window === window } }.first ?? controllers.first
+    static func frontmost<Controller, Window: AnyObject>(
+        of controllers: [Controller], in ordered: [Window], window: (Controller) -> Window
+    ) -> Controller? {
+        ordered.compactMap { shown in controllers.first { window($0) === shown } }.first ?? controllers.first
     }
 
     private func makeControlResponder() -> ControlResponder {
@@ -439,7 +445,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func openLaunchWindows() {
         guard let server = terminalServer, ownsServerTerminals else {
             newWindow(initialCWD: nil, atLaunch: true)
-            retiredSessionPersistence.launchWindowsOpened()
+            for notice in retiredNotices { notice.launchWindowsOpened() }
             reportBackendShadow()
             return
         }
@@ -517,7 +523,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // The launch's own announcement finds no window to show in, since these open after the load.
     private func launchWindowsOpened() {
         configApplier.surfaceConfigNotices()
-        retiredSessionPersistence.launchWindowsOpened()
+        for notice in retiredNotices { notice.launchWindowsOpened() }
         reportBackendShadow()
     }
 
@@ -535,7 +541,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Log.info("closing the untouched fresh window the late layout replaces", category: .workspace)
         fresh.window.close()
         configApplier.resurfaceConfigNotices()
-        retiredSessionPersistence.windowHoldingItClosed()
+        for notice in retiredNotices { notice.windowHoldingItClosed() }
     }
 
     private static func layoutRestore(
@@ -673,15 +679,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             other.activateWorkspace(at: path)
             return true
         }
-        wc.revealHostInAnotherWindow = { [weak self, weak wc] host in
-            guard let other = self?.windows.first(where: { $0 !== wc && $0.holdsHost(host) }) else { return false }
-            Self.bringForward(other)
-            other.activate(host)
-            return true
-        }
-        wc.hostSessionInAnyWindow = { [weak self] host in
-            self?.windows.lazy.compactMap { $0.session(of: host) }.first
-        }
         wc.listMachines = { [weak self] in self?.terminalServer?.machines ?? [] }
         wc.newerLayoutMachines = { [weak self] in self?.layoutSync?.newerLayouts ?? [] }
         wc.machineActions = { [weak self] in self?.machineActions() }
@@ -713,6 +710,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.mountAndStart()
         wc.window.makeKeyAndOrderFront(nil)
         if endsWindowless { configApplier.resurfaceConfigNotices() }
+        for notice in retiredNotices { notice.windowOpened() }
         if asksToEndProgramsOnOpen {
             asksToEndProgramsOnOpen = false
             DispatchQueue.main.async { self.quitAndEndPrograms(nil) }
@@ -989,7 +987,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let prompt =
             kept == nil
             ? CloseWarning.quit(
-                tabCount: tabCount, windowCount: windows.count, naming: windows.count == 1 ? quitNames(in: key) : [])
+                tabCount: tabCount, windowCount: windows.count,
+                naming: windows.count == 1 ? key.runningNamesInWindow() : [])
             : CloseWarning.quitKeepingServerPanes
         key.window.makeKeyAndOrderFront(nil)
         key.presentConfirm(
@@ -1021,11 +1020,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 environment: WorktreeServerSessions.environment)
             NSApp.reply(toApplicationShouldTerminate: true)
         }
-    }
-
-    private func quitNames(in window: WindowController) -> [String] {
-        let running = window.runningNamesInWindow()
-        return running + window.connectedHostNames.filter { !running.contains($0) }
     }
 
     #if DEBUG

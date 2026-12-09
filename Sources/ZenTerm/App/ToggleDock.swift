@@ -149,8 +149,7 @@ final class ToggleDock: NSView {
         isLiveInBackground: (String) -> Bool = { _ in false },
         isFloatBusy: (String) -> Bool = { _ in false },
         drawerAttention: (DrawerEdge) -> SurfaceAttention = { _ in .idle },
-        floatAttention: (String) -> SurfaceAttention = { _ in .idle },
-        showsToolFloat: (String) -> Bool = { _ in true }
+        floatAttention: (String) -> SurfaceAttention = { _ in .idle }
     ) {
         if tab != surfacedTab {
             surfacedTab = tab
@@ -161,7 +160,7 @@ final class ToggleDock: NSView {
             let isLive = isLiveInBackground(id)
             btn.isActive = floatID == id
             btn.activity = isLive ? .live : nil
-            btn.isHidden = !showsToolFloat(id) || (toolbarHiddenFloatIDs.contains(id) && floatID != id && !isLive)
+            btn.isHidden = toolbarHiddenFloatIDs.contains(id) && floatID != id && !isLive
         }
 
         scratchBtn.isActive = floatID == ToolFloat.scratch.id

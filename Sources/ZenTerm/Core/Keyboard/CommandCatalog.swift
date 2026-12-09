@@ -143,7 +143,7 @@ enum CommandCatalog {
 
     // `machines` is nil while no server can add one.
     static func commands(
-        tabCount: Int, workspaceCount: Int, onHost: Bool = false, keepAwakeIsOn: Bool = false,
+        tabCount: Int, workspaceCount: Int, keepAwakeIsOn: Bool = false,
         agentsWorking: Bool = false, machines: [TerminalKit.Machine]? = nil
     ) -> [PaletteCommand] {
         var chords: [KeyInterceptor.ReservedChord] = [
@@ -152,9 +152,7 @@ enum CommandCatalog {
         if workspaceCount > 0 {
             chords += (1...min(workspaceCount, 9)).map { .selectWorkspace($0) }
         }
-        if !onHost { chords += [.renameWorkspace] }
-        chords += [.nextWaitingAgent, .toggleAgentPicker]
-        if !onHost || tabCount > 0 { chords += [.closeWorkspace] }
+        chords += [.renameWorkspace, .nextWaitingAgent, .toggleAgentPicker, .closeWorkspace]
         chords += [.newTab, .prevTab, .nextTab]
         if tabCount > 0 {
             chords += (1...min(tabCount, 9)).map { .selectTab($0) }
@@ -184,15 +182,7 @@ enum CommandCatalog {
         chords += keepAwakeIsOn ? [.turnOffKeepAwake] : [.keepAwake]
         if agentsWorking { chords += [.keepAwakeUntilAgentsFinish] }
         chords += [.keepAwakeForOneHour, .keepAwakeWithDisplay]
-        let onConnect = onHost && tabCount == 0
-        let listed = chords.map {
-            switch $0 {
-            case .closeWorkspace where onHost: disconnect
-            case .searchSelection where onConnect: editHost
-            default: spec(for: $0)
-            }
-        }
-        return listed + (machines.map { machineCommands($0) } ?? [])
+        return chords.map { spec(for: $0) } + (machines.map { machineCommands($0) } ?? [])
     }
 
     private static func machineCommands(_ machines: [TerminalKit.Machine]) -> [PaletteCommand] {
@@ -200,15 +190,6 @@ enum CommandCatalog {
             + machines.compactMap { MachineAction.offered(for: $0) }.map {
                 PaletteCommand(title: $0.title, shortcut: "", category: .app, action: .machine($0))
             }
-    }
-
-    // A host's Connect screen has no terminal to find in, so the chord edits the host instead.
-    private static var editHost: PaletteCommand {
-        workspace("Edit Host…", displayGlyph(for: .searchSelection), .searchSelection)
-    }
-
-    private static var disconnect: PaletteCommand {
-        workspace("Disconnect", displayGlyph(for: .closeWorkspace), .closeWorkspace)
     }
 
     private static func pane(

@@ -2,7 +2,7 @@ import AppKit
 
 final class StateDot: NSView, ThemeReapplying {
     enum State: CaseIterable {
-        case blocked, done, idle, live, online, warning, working
+        case blocked, done, idle, live, warning, working
 
         var accessibilityValue: String {
             switch self {
@@ -10,7 +10,6 @@ final class StateDot: NSView, ThemeReapplying {
             case .done: return "Agent finished its turn"
             case .idle: return "Agent idle"
             case .live: return "Running"
-            case .online: return "Host online"
             case .warning: return "Needs attention"
             case .working: return "Agent working"
             }
@@ -64,7 +63,6 @@ final class StateDot: NSView, ThemeReapplying {
         case .done: return chrome.done.nsColor
         case .idle: return chrome.ink(.muted)
         case .live: return chrome.accent.nsColor
-        case .online: return chrome.positive.nsColor
         case .warning: return chrome.warning.nsColor
         case .working: return chrome.working.nsColor
         }

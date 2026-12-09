@@ -12,10 +12,10 @@ struct WorkspaceCommands: ParsableCommand {
 
         @OptionGroup var connection: ConnectionOptions
 
-        @Argument(help: "A folder (starting with /, ~ or .), ssh:<host>, or a title.")
+        @Argument(help: "A folder (starting with /, ~ or .), or a title.")
         var workspace: String
 
-        @Flag(help: "Switch to it. For a remote host with no session, show its Connect screen.")
+        @Flag(help: "Switch to it.")
         var focus = false
 
         func run() throws {
@@ -52,7 +52,7 @@ struct WorkspaceCommands: ParsableCommand {
 
         @OptionGroup var connection: ConnectionOptions
 
-        @Argument(help: "A folder, ssh:<host>, or a title. This pane's workspace by default.")
+        @Argument(help: "A folder, or a title. This pane's workspace by default.")
         var workspace: String?
 
         func run() throws {
@@ -85,7 +85,7 @@ struct WorkspaceCommands: ParsableCommand {
 
         @OptionGroup var connection: ConnectionOptions
 
-        @Argument(help: "A folder, ssh:<host>, or a title. This pane's workspace by default.")
+        @Argument(help: "A folder, or a title. This pane's workspace by default.")
         var workspace: String?
 
         @Flag(help: "Close it anyway.")

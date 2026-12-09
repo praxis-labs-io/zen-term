@@ -42,15 +42,6 @@ extension WindowController {
         ToastContent(variant: .info, title: "New Worktree", message: refusal.message)
     }
 
-    static func loginFailedToast(host: String) -> ToastContent {
-        ToastContent(variant: .warning, title: "Couldn't Connect to", titleTail: " \(host)", message: nil)
-    }
-
-    static func floatsStayLocalToast(host: String) -> ToastContent {
-        ToastContent(
-            variant: .info, title: "Tool Floats", message: "Tool floats run on this Mac, not on \(host).")
-    }
-
     static func newWorktreeMissingToast(name: String) -> ToastContent {
         ToastContent(
             variant: .warning, title: "Couldn't Open New Worktree",
@@ -169,6 +160,11 @@ extension WindowController {
             ToastAction(title: "Dismiss", kind: .cancel, run: dismiss),
             ToastAction(title: "Open Settings", kind: .primary, run: openSettings),
         ]
+    }
+
+    static func addMachineActions(dismiss: @escaping () -> Void, add: (() -> Void)?) -> [ToastAction] {
+        [ToastAction(title: "Dismiss", kind: .cancel, run: dismiss)]
+            + (add.map { [ToastAction(title: "Add Machine", kind: .primary, run: $0)] } ?? [])
     }
 
     static func conflictToast(_ conflict: KeybindConflict) -> ToastContent {

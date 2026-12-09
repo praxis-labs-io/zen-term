@@ -23,15 +23,6 @@
                             "Last workspace, running",
                             CloseWarning.prompt(closing: .lastWorkspace(running: true), naming: running)
                         ),
-                        (
-                            "Login pane",
-                            CloseWarning.prompt(closing: .login(host: "devbox", closing: .pane), naming: [])
-                        ),
-                        (
-                            "Login drawer",
-                            CloseWarning.prompt(closing: .login(host: "devbox", closing: .drawer), naming: [])
-                        ),
-                        ("Login tab", CloseWarning.prompt(closing: .login(host: "devbox", closing: .tab), naming: [])),
                         ("Quit, one tab", CloseWarning.quit(tabCount: 1, windowCount: 1, naming: [])),
                         ("Quit, tabs", CloseWarning.quit(tabCount: 4, windowCount: 1, naming: running)),
                         ("Quit, windows", CloseWarning.quit(tabCount: 6, windowCount: 2, naming: running)),
@@ -55,12 +46,6 @@
                     [
                         ("Workspace", WorkspaceFormOverlay.deletePrompt(named: "zen-term")),
                         ("Tool float", ToolFloatFormOverlay.deletePrompt(named: "Scratch")),
-                        ("SSH host", AddSSHHostOverlay.removePrompt(named: "devbox", session: nil)),
-                        ("SSH host, connected", AddSSHHostOverlay.removePrompt(named: "devbox", session: .connected)),
-                        (
-                            "SSH host, connecting",
-                            AddSSHHostOverlay.removePrompt(named: "devbox", session: .connecting)
-                        ),
                         ("Worktree", worktreePrompt()),
                         ("Unsaved changes", .unsavedChanges),
                     ]),

@@ -1,6 +1,4 @@
 [
 {"file":"Sources/ZenTerm/Core/Git/GitCommand.swift","text":"            nonisolated(unsafe) static var secondsOverrideForTesting: TimeInterval?","character":13},
-{"file":"Sources/ZenTerm/Core/Server/WorktreeServerSessions.swift","text":"        nonisolated(unsafe) static var environmentOverrideForTesting: [String: String]?","character":9},
-{"file":"Sources/ZenTerm/Features/SSH/SSHHostProbe.swift","text":"        nonisolated(unsafe) static var bannerOverrideForTesting: ((String, UInt16) -> Bool)?","character":9},
-{"file":"Sources/ZenTerm/Features/SSH/SSHHostProbe.swift","text":"        nonisolated(unsafe) static var resolveOverrideForTesting: ((String) -> SSHHostResolver.Resolution?)?","character":9}
+{"file":"Sources/ZenTerm/Core/Server/WorktreeServerSessions.swift","text":"        nonisolated(unsafe) static var environmentOverrideForTesting: [String: String]?","character":9}
 ]

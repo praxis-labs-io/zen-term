@@ -76,8 +76,6 @@ struct ProcessIcon: Equatable {
     static let newWorkspace = purpose("New Workspace", "plus", .workspace)
     static let addWorkspace = purpose("Add Workspace", "folder-plus", .workspace)
     static let host = purpose("Host", "server", .workspace)
-    static let unconnectedHost = muted("Host", "server")
-    static let offlineHost = muted("Host", "server-off")
     static let tab = purpose("Tab", "panel-top", .tab)
     static let pane = purpose("Pane", "columns-2", .pane)
     static let window = purpose("Window", "app-window", .window)

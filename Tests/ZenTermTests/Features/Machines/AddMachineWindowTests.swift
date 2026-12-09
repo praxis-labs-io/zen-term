@@ -16,11 +16,14 @@ final class AddMachineWindowTests: WindowTestCase {
     ) throws {
         let originalSurface = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
+        let configRoot = try makeTempDir()
+        ConfigLoader.defaultRootOverrideForTesting = configRoot
         // swiftlint:disable:next window_controller_in_tests - the wiring tests for the machine setup card
         let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)
         defer {
             c.windowWillClose(Notification(name: NSWindow.willCloseNotification))
             TerminalSurfaceFactory.makeOverride = originalSurface
+            ConfigLoader.defaultRootOverrideForTesting = nil
         }
         let cli = FakeMachineCLI()
         let logins = MachineLogins(after: { _, _ in })
@@ -87,6 +90,25 @@ final class AddMachineWindowTests: WindowTestCase {
             waitUntil(cli.isWaiting, "the add to run")
             XCTAssertEqual(cli.calls.first, .add(MachineAdd(target: "me@box"), token: nil))
             cli.finish(.failure(CancellationError()))
+        }
+    }
+
+    func test_aClickOnTheRetiredRemoteHostsToastsAddMachine_opensTheSetupCard_andTakesTheToastDown() throws {
+        try withWindow { c, content, _ in
+            c.offerAddMachine(RetiredSettingNotice.Setting.remoteHosts.toast)
+            content.layoutSubtreeIfNeeded()
+            let toast = try XCTUnwrap(descendants(of: content).compactMap { $0 as? ToastView }.first)
+            let add = try XCTUnwrap(
+                descendants(of: toast).compactMap { $0 as? AppButton }.first { $0.title == "Add Machine" })
+            let center = add.convert(NSPoint(x: add.bounds.midX, y: add.bounds.midY), to: nil)
+            let hit = content.hitTest(content.convert(center, from: nil))
+            XCTAssertTrue(hit === add, "the click lands on Add Machine, not \(String(describing: hit))")
+
+            (hit as? NSButton)?.performClick(nil)
+
+            let card = try XCTUnwrap(descendants(of: content).compactMap { $0 as? MachineSetupOverlay }.first)
+            waitUntil(descendants(of: content).allSatisfy { !($0 is ToastView) }, "the toast to come down")
+            card.cancelButtonForTesting.onTap()
         }
     }
 }

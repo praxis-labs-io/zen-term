@@ -54,9 +54,9 @@ final class LastWindowNoticeTests {
         notice.closed(keepingPrograms: true)
         let later = message(notice.closePrompt(stopsOutsideServer: true, keepsPrograms: true))
 
-        #expect(first?.contains("SSH host panes") == true)
+        #expect(first?.contains("tool floats") == true)
         #expect(first?.contains("menu bar") == true)
-        #expect(later?.contains("SSH host panes") == true)
+        #expect(later?.contains("tool floats") == true)
         #expect(later?.contains("menu bar") == false)
     }
 }

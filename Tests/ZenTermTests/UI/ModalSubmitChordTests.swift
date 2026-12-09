@@ -16,7 +16,7 @@ struct ModalSubmitChordTests {
             (SubmitForms.reportIssue(), "Open on GitHub"),
             (SubmitForms.newWorktree(), "Create Worktree"),
             (SubmitForms.toolFloat(), "Save"),
-            (SubmitForms.addSSHHost(), "Add"),
+            (SubmitForms.addMachine(), "Add"),
             (SubmitForms.workspace(), "Add Workspace"),
             (SubmitForms.machine(), "Save"),
         ]

@@ -28,8 +28,8 @@ whose uid is not the app's. The server is on whenever the app runs.
 
 Any process of that user can send any command and claim any `caller.pane`. `ssh.askpass`
 is the one command whose answer is a secret, so it is checked against a token, not a
-caller: each SSH host login gets a fresh random token, valid only until that login
-connects, fails or is closed. A process that can read the login's environment can read
+caller: each machine login, from Add Machine or Log In, gets a fresh random token, valid
+only until that login's run ends. A process that can read the login's environment can read
 the token too, so it stops blind callers, not one that targets the login. The app never
 logs an askpass prompt or answer.
 
@@ -47,9 +47,9 @@ reaches a relaunch of the same build on the same `$ZEN_CONTROL_SOCK`. A pane tha
 reattaches to its program after the relaunch keeps its token, so that program's `$ZEN_PANE` still names it. Any other shell from
 before holds a token no pane has.
 
-The ssh of an SSH host's first login, started from its Connect screen, also gets
-`SSH_ASKPASS` (the `zen` beside the app), `SSH_ASKPASS_REQUIRE=force` and
-`ZEN_ASKPASS_TOKEN`. No other pane or float gets them.
+The bundled CLI a machine login runs, for Add Machine or Log In, gets `SSH_ASKPASS` (the
+`zen` beside the app), `ZEN_ASKPASS_TOKEN` and `ZEN_CONTROL_SOCK`, and its ssh asks
+through them. No pane or float gets `SSH_ASKPASS` or `ZEN_ASKPASS_TOKEN`.
 
 `zen` uses `$ZEN_CONTROL_SOCK` when something accepts a connect on it, and sends
 `$ZEN_PANE` as `caller.pane`. Otherwise it lists `control.*.sock` in the folder above
@@ -91,7 +91,7 @@ integer `id` that could be read. A command with nothing to return answers `{}`.
 | `unsupported_version` | `v` is newer than the app speaks; the response's `v` says which it does. |
 | `not_found`           | A target names nothing that exists.                      |
 | `ambiguous`           | A target names more than one thing.                      |
-| `refused`             | The command would end running work or lose it, or does not apply to its target: a split in Focus Mode, a worktree command on a workspace with no entry or on a remote host's workspace, or a `cmd` for a remote host's tab or pane. Carries `details` when `force` would go ahead. |
+| `refused`             | The command would end running work or lose it, or does not apply to its target: a split in Focus Mode, a worktree command on a workspace with no entry. Carries `details` when `force` would go ahead. |
 | `failed`              | The app could not do it.                                 |
 
 A `refused` error says what `force` would end:
@@ -123,7 +123,6 @@ write side is not closing it: the answer still comes.
 | Pane   | its `$ZEN_PANE` token, e.g. `31`, or its name, e.g. `"review"` | A token is unique across the app and never reused, even by a relaunch of the same build. A pane that reattaches to its program after a relaunch keeps its token, name and parent; any other token from before is `not_found`. Drawers have tokens. A name is the one `pane.run` gave it, unique among the open panes one parent started, and is sent as a string; a string of digits is read as a token. A name reaches `caller.pane`'s own pane of that name first, else the one open pane with it anywhere; more than one there is `ambiguous`. When `caller.pane`'s own pane of that name has exited, the name is `not_found`, except to `pane.wait`. |
 | Tab    | `w<window>.t<tab>`, e.g. `w1.t14` | Tab ids are minted per window, so the window is part of it. |
 | Workspace | its folder as an absolute path, or its title | Matched across every window. A folder names a workspace on this Mac, never one on an added machine. A folder that exists also matches the folder the disk resolves it to, so a symlink to it does, and so does another spelling of its case on a volume that ignores case. An exact spelling wins over those, and an open workspace's folder is tried before the workspaces file's. The title is its current name, so after a rename the old one is `not_found`, except to `workspace.open`, which still reaches a renamed configured workspace through its entry's folder. More than one match is `ambiguous`. |
-| Remote host workspace | `ssh:<host>`             | The host's alias in Settings, never its name. A host not in Settings is `not_found`, and so is one with no session or a failed login, except to `workspace.open` and the worktree commands, which refuse a host in Settings whether it has a session or not. A folder or title never names a host's workspace. |
 | Window | `w<window>`                       |                                               |
 
 A command with no target acts on the caller: `caller.pane`, its tab, its workspace.
@@ -154,8 +153,7 @@ No arguments.
 
 ### `list`
 
-No arguments. Every window, its workspaces in sidebar order with remote hosts' workspaces
-last in Settings order, each workspace's tabs in tab order, and each tab's panes in split order followed by its drawers, then its float panes in the order they
+No arguments. Every window, its workspaces in sidebar order, each workspace's tabs in tab order, and each tab's panes in split order followed by its drawers, then its float panes in the order they
 opened. A drawer is listed from its first opening until it closes, shown or hidden; a float pane
 is listed while it is open, shown or hidden.
 
@@ -174,14 +172,12 @@ is listed while it is open, shown or hidden.
 ```
 
 - `key`: the window is the key window.
-- `folder`: absent for a remote host's workspace. A workspace on an added machine has the
-  folder's path on that machine.
+- `folder`: the workspace's folder. A workspace on an added machine has the folder's path on
+  that machine.
 - `machine`: the added machine a workspace runs on, by the name ZenTerm Server gives it.
   Absent for a workspace on this Mac.
 - A workspace's `title` is its current name: a rename's while one is set, else its config
   title, else the name it opened with, else its active tab's folder.
-- `host`: present for a remote host's workspace, as `{"alias":"devbox","state":"connected"}`.
-  `state` is `connecting` or `connected`. A host whose login failed is left out.
 - `worktree`: present when the workspace was opened from a worktree. `parent` is
   the folder of the workspace it belongs to.
 - `drawer`: `bottom` or `right`, absent for a pane.
@@ -192,12 +188,10 @@ is listed while it is open, shown or hidden.
 - `title`: the title the program last set. A pane started with a command is titled with
   that command until its program sets one. Empty when nothing set one.
 - `cwd`: absent when it is not known.
-- `busy`: always false in a host's workspace, since a remote shell reports no prompts.
 - `process`: the pane's foreground program: the shell at a prompt, else the job it runs.
   `pid` is its process group, which is also its leader's pid, on the machine the pane's
   terminal runs on, and `program` is the name that process was run as (`claude`, `zsh`), or
-  its OS name when its arguments cannot be read. Absent in a host's workspace, where it would
-  be the local ssh, and when the terminal has not reported one.
+  its OS name when its arguments cannot be read. Absent when the terminal has not reported one.
 - `agent`: present when the pane runs an agent. `state` is `working`, `waiting` or
   `idle`; `name` is absent for an agent that has not been named.
 - `agent.status`: the agent's own OSC 7501 state word, as it sent it: `idle`, `working`,
@@ -221,15 +215,6 @@ which is found through its entry's folder. Otherwise opens the workspaces-file e
 folder or title matches, with its tabs and launch focus, in the caller's window. When neither matches it is
 `not_found`.
 
-`ssh:<host>` returns the host's workspace when it has a session. Without one, `focus`
-shows the host's Connect screen in the caller's window and does not connect, and without
-`focus` it is `refused`. The Connect screen's result has no `workspace`, and `connect`
-names the host:
-
-```json
-{"window":"w1","connect":"devbox"}
-```
-
 ```json
 {"window":"w1","workspace":{"title":"zen-term","folder":"/Users/me/src/zen-term",
   "configured":true,"active":false,"tabs":[...]}}
@@ -252,14 +237,12 @@ Opens a workspace with no config entry at the end of the caller's window's sideb
 
 `args`: `workspace`, `title` (required). Names the workspace for this session; the
 workspaces file is never written. An empty `title` gives it back its config title, the
-name it opened with, or its active tab's folder. A host's workspace is `refused`: its name is its Settings display name.
+name it opened with, or its active tab's folder.
 
 ### `workspace.close`
 
 `args`: `workspace`, `force`. Closes each of its tabs. `refused` without `force` when
-anything in it is running, or when it is the window's last workspace. A host's workspace
-is never refused: it disconnects, connecting or not, and its window shows the host's Connect
-screen when it was showing the workspace.
+anything in it is running, or when it is the window's last workspace.
 
 ### `tab.new`
 
@@ -269,9 +252,7 @@ Opens a tab in the workspace running `cmd` in a shell, or a shell. It starts in 
 Else, when the caller is in that workspace, it starts in `caller.cwd`, else in the folder
 the caller's pane last reported. Otherwise it starts where a new tab in the app would. An
 inherited folder inside a removed worktree starts at the parent workspace's folder instead;
-`cwd` is used as given. A
-host's tab starts the host's login shell over its connection, so `cmd` or `cwd` for a host
-is `refused`.
+`cwd` is used as given.
 
 ```json
 {"tab":"w1.t14","pane":31}
@@ -289,10 +270,7 @@ program sets.
 ### `tab.close`
 
 `args`: `tab`, `force`. `refused` without `force` when anything in it is running, or when
-it is the window's last tab. A host tab holding the login while the host connects is
-`refused`, and the message names the host and how many of its tabs would close. With
-`force` the host stops connecting and its whole workspace closes, as `workspace.close`
-on it would.
+it is the window's last tab.
 
 ### `pane.split`
 
@@ -302,7 +280,7 @@ Splits the pane, running `cmd` in a shell or a shell. The new pane starts in `ca
 when the pane is the caller's, else in the folder the pane last reported. A folder inside a
 removed worktree starts at the parent workspace's folder instead.
 Focus stays on the pane that had it. A drawer does not split. `refused` when the pane's tab
-is in Focus Mode or `cmd` is given for a host's pane, and `failed` when the pane is too small
+is in Focus Mode, and `failed` when the pane is too small
 to split.
 
 ```json
@@ -318,8 +296,7 @@ to split.
 `args`: `pane`, `force`. `refused` without `force` when the pane is running something. From
 the pane's `parent`, the pane's own program and the children that close with it are not
 refused over; anything else the close would end still is. The last pane of a tab closes the
-tab, refused as `tab.close` would be. The login pane of a host that is connecting is refused,
-and closed with `force`, as `tab.close` on its tab is. A drawer is not closed.
+tab, refused as `tab.close` would be. A drawer is not closed.
 
 ### `pane.send`
 
@@ -328,8 +305,8 @@ and closed with `force`, as `tab.close` on its tab is. A drawer is not closed.
 Pastes `text`, so several lines arrive as one block. Text containing `<zen` or `</zen`, in any
 case, is a `bad_request`, since it could pass for the envelope below. `enter` then sends Return outside the
 paste, which runs the block once at a shell prompt. It delivers text, not keys: control
-characters become spaces, and `pane.keys` presses keys. `failed` when the pane has not started, such as a host's pane
-waiting for its connection. Nothing is sent.
+characters become spaces, and `pane.keys` presses keys. `failed` when the pane has not started.
+Nothing is sent.
 
 Into a pane that runs an agent:
 
@@ -384,11 +361,11 @@ send's wait begins when it is queued, and its `timeout` counts from then.
 Runs `cmd` in a shell in a new pane and records `caller.pane` as its parent. Without `split`
 it opens a hidden float pane in the tab of `pane` (the caller's by default), or a tab behind
 the active one in that pane's workspace. `float` picks: `true` a float, `false` a tab. Absent,
-it is a float when an agent runs in `caller.pane`, without `outlive_parent`, outside a remote
-host's workspace, with `pane` in the caller's window; a tab otherwise. A float stays hidden
+it is a float when an agent runs in `caller.pane`, without `outlive_parent`, with `pane` in the
+caller's window; a tab otherwise. A float stays hidden
 until its row in the Agents list, `pane.focus` or `focus` shows it. `float: true` is refused
-unless an agent runs in `caller.pane` or a pane above it (its parent, and on up), when `pane`
-is in another window than `caller.pane`, and in a remote host's workspace.
+unless an agent runs in `caller.pane` or a pane above it (its parent, and on up), and when
+`pane` is in another window than `caller.pane`.
 `float` with `split`, or `float: true` with `outlive_parent`, is a `bad_request`. It
 starts in `cwd`, else in `caller.cwd` when `pane` is the caller's, else in the folder that pane
 last reported. An inherited folder inside a removed worktree starts at the parent workspace's
@@ -494,8 +471,7 @@ Stops what the pane is doing without ending it. A pane running an agent gets Esc
 ends Claude's or Codex's turn and leaves the agent running. Otherwise the pane's server
 terminal is asked to interrupt its program (`terminal.interrupt`), which types Esc to a
 program that reports its status and Ctrl-C to any other, on whichever machine it runs. A
-pane the server does not run signals its foreground process group with SIGINT. A remote
-host's pane gets Ctrl-C as a key, so the host's terminal sends the signal. `failed` when the
+pane the server does not run signals its foreground process group with SIGINT. `failed` when the
 pane has not started or nothing could be sent.
 
 ### `pane.read`
@@ -618,8 +594,7 @@ the `path` of a `worktree.remove`, else `caller.cwd`, else the caller pane's fol
 in a linked worktree counts as the same folder in its repo's main checkout. The deepest entry
 inside the main checkout that holds the folder wins, however case or a symlink spells either.
 Two entries at that depth are `ambiguous`. With no such entry it is the caller's workspace. A
-workspace with no entry is `refused`, and so is a remote host's workspace, by its
-`ssh:<host>` address or as the caller's.
+workspace with no entry is `refused`.
 
 ```json
 {"worktrees":[{"path":"/Users/me/.zenterm/worktrees/zen-term-1a2b3c4d/feat-x","branch":"feat/x",
@@ -715,8 +690,8 @@ the app, and `display` whether that hold keeps the display on too. `pane` is the
 
 `args`: `token`, `prompt` (both required), `ssh_pid`.
 
-Asks a person the question an SSH host login's ssh asks (`prompt`, verbatim), on that
-host's Connect screen, and answers `{"answer":"<text>"}` once they reply. `token` must be
+Asks a person the question a machine login's ssh asks (`prompt`, verbatim), in that
+login's setup card, and answers `{"answer":"<text>"}` once they reply. `token` must be
 the login's `ZEN_ASKPASS_TOKEN`; any other is `not_found`. `ssh_pid` is the asking ssh,
 which tells a repeated question (the last answer didn't work) from the same text asked by
 a ProxyJump's own ssh. A host key question answers exactly `yes` or nothing. A cancelled or
@@ -779,5 +754,5 @@ opens a workspace on it only with `--open` or `--focus`.
 folder's name otherwise. `zen` sends
 folders as absolute paths, read against its own folder, and refuses a `--cwd` or
 `workspace new` folder that does not exist. A workspace argument is a folder when it
-starts with `/`, `~` or `.`, a host when it starts with `ssh:`, and a title otherwise. A refusal prints what it would stop,
+starts with `/`, `~` or `.`, and a title otherwise. A refusal prints what it would stop,
 one line each. A worktree refusal lists the files it would lose first.
