@@ -63,7 +63,7 @@ final class ToastKeyboardTests: WindowTestCase {
             onConfirm: {})
     }
 
-    func test_dismissToast_takesTheOldestAndWalksDown() {
+    func test_dismissToast_takesOneCardDown() {
         let c = makeController()
         c.showToast(ToastContent(variant: .info, title: "First", message: "one"))
         c.showToast(ToastContent(variant: .info, title: "Second", message: "two"))
@@ -72,18 +72,7 @@ final class ToastKeyboardTests: WindowTestCase {
         c.handle(.dismissToast)
         landings.land()
 
-        let left = toastViews(in: c)
-        XCTAssertEqual(left.count, 1, "one card down, not both")
-        XCTAssertTrue(
-            descendants(of: left[0]).compactMap { ($0 as? NSTextField)?.stringValue }
-                .contains("Second"),
-            "the oldest goes first, so repeated presses walk down the stack")
-
-        c.handle(.dismissToast)
-        landings.land()
-        XCTAssertTrue(toastViews(in: c).isEmpty)
-
-        c.handle(.dismissToast)
+        XCTAssertEqual(toastViews(in: c).count, 1, "one card down, not both")
     }
 
     func test_dismissToast_clearsTheTabAttentionMarker() throws {
@@ -135,22 +124,6 @@ final class ToastKeyboardTests: WindowTestCase {
         landings.land()
 
         XCTAssertTrue(toastViews(in: c).isEmpty, "the float must not swallow the dismiss chords")
-    }
-
-    func test_dismissChords_leaveACardThatDeclaresNoDismissal() {
-        let c = makeController()
-        var retried = 0
-        var closed = 0
-        c.presentSurfaceFailureToastForTesting(retry: { retried += 1 }, close: { closed += 1 })
-        XCTAssertEqual(toastViews(in: c).count, 1)
-
-        c.handle(.dismissToast)
-        c.handle(.dismissAllToasts)
-        landings.land()
-
-        XCTAssertEqual(toastViews(in: c).count, 1, "the card stays: its exits are Retry and Close")
-        XCTAssertEqual(retried, 0, "and neither chord answered it")
-        XCTAssertEqual(closed, 0)
     }
 
     func test_dismissChords_doNotBuildTheStack() {

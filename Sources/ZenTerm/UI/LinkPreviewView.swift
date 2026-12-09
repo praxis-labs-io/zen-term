@@ -5,8 +5,6 @@ final class LinkPreviewView: HoverCardView {
 
     private let text: NSTextField
 
-    var urlForTesting: String { text.stringValue }
-
     init(url: String) {
         text = Self.makeLabel(url)
         super.init(frame: .zero)

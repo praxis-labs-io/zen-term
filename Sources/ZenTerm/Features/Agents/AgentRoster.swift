@@ -45,6 +45,11 @@ final class AgentRoster {
 
     func contains(_ id: SurfaceID) -> Bool { agents[id] != nil }
 
+    // An exited agent stays listed until its latch is answered, and the shell back in its pane is not it.
+    func live(_ id: SurfaceID) -> Agent? {
+        agents[id].flatMap { $0.hasExited ? nil : $0 }
+    }
+
     func identify(_ id: SurfaceID, name: String?, source: Source) {
         guard var agent = agents[id] else {
             agents[id] = Agent(name: name, source: source)

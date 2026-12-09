@@ -21,6 +21,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private let attention = AttentionStore()
     private let agents = AgentRoster()
     private let agentStates = AgentStateTracker(clock: WindowController.clock)
+    private lazy var draftInput = PaneDraftInput(agents: agents, agentStates: agentStates)
     private let firstTasks: FirstTaskDelivery
     private let terminalServer: TerminalServer?
     private let taskPickups = TaskPickups()
@@ -472,8 +473,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private var noNewWorktreeToasts = ToastThrottle<SidebarController.NewWorktreeRefusal>()
 
     private func toastNoNewWorktree(_ refusal: SidebarController.NewWorktreeRefusal) {
-        guard noNewWorktreeToasts.allows(refusal) else { return }
-        toasts.show(Self.newWorktreeRefusedToast(refusal))
+        guard let toast = Self.newWorktreeRefusedToast(refusal, throttle: &noNewWorktreeToasts) else { return }
+        toasts.show(toast)
     }
 
     private var activeWorkspace: WorkspaceController? { selection.workspace }
@@ -2648,12 +2649,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             active: workspace === activeWorkspace, tabs: tabs)
     }
 
-    func runsAgent(_ pane: PaneHandle) -> Bool { liveAgent(pane.surfaceID) != nil }
+    func runsAgent(_ pane: PaneHandle) -> Bool { agents.live(pane.surfaceID) != nil }
 
     var workingAgents: Set<SurfaceID> { attention.working }
 
     func draftStash(of pane: PaneHandle) -> TerminalKey? {
-        AgentRules.draftStash(for: liveAgent(pane.surfaceID)?.name).flatMap(TerminalKey.init(chord:))
+        AgentRules.draftStash(for: agents.live(pane.surfaceID)?.name).flatMap(TerminalKey.init(chord:))
     }
 
     func listing(of pane: PaneHandle, in tab: TabID) -> ListResult.Pane {
@@ -3525,16 +3526,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     // Connect is one panel with nothing beside it, so only its left edge leads anywhere: to the sidebar.
     private func navigateFromConnect(_ direction: Direction) {
-        guard direction == .left, !focusSidebar(), let hint = sidebarHint(for: direction),
+        guard direction == .left, !focusSidebar(),
+            let hint = Self.sidebarHint(for: direction, sidebarDocked: sidebar.isDocked),
             connectNoNeighborToasts.allows(direction)
         else { return }
         toasts.show(TabController.noNeighborToast(direction, hint: hint))
-    }
-
-    private func sidebarHint(for direction: Direction) -> String? {
-        guard direction == .left, !sidebar.isDocked else { return nil }
-        let chord = CommandCatalog.spec(for: .toggleSidebar).shortcut
-        return chord.isEmpty ? nil : "Press \(chord) to show the sidebar."
     }
 
     private func focusSidebar() -> Bool {
@@ -3864,7 +3860,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     @objc func paste(_ sender: Any?) {
         if isConfirmOpen || isModalOverlayOpen { return }
         if let surface = presentFocusedSurface {
-            paneDrafts.typed(answersPrompt(surface) ? .none : .addUnknown, into: surface)
+            paneDrafts.typed(draftInput.pasteEdit(into: surface), into: surface)
         }
         if floats.isOpen { floats.pasteToSurface(sender) } else { activeController?.pasteToSurface(sender) }
     }
@@ -3902,7 +3898,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         c.onLayoutChanged = { [weak self] in self?.onLayoutChanged?() }
         c.onRequestToast = { [weak self] content in self?.toasts.show(content) }
         c.onPaneStartFailed = { [weak self] retry, close in
-            self?.presentSurfaceFailureToast(retry: retry, close: close)
+            guard let self else { return }
+            SurfaceFailureToast.show(in: toasts, retry: retry, close: close)
         }
         c.onFocusChanged = { [weak self, weak c] in
             guard let self, c === self.activeController else { return }
@@ -3916,7 +3913,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             guard let self, c === self.activeController else { return false }
             return self.focusSidebar()
         }
-        c.noNeighborHint = { [weak self] direction in self?.sidebarHint(for: direction) }
+        c.noNeighborHint = { [weak self] direction in
+            self.flatMap { Self.sidebarHint(for: direction, sidebarDocked: $0.sidebar.isDocked) }
+        }
         c.onSurfaceEvent = { [weak self] surface, event in self?.report(surface, event) }
         c.onProgress = { [weak self] surface, progress in
             self?.progressChanged(surface: surface, progress: progress)
@@ -4085,19 +4084,14 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func isFromAgent(_ surface: SurfaceID?, _ notification: TerminalNotification) -> Bool {
-        guard let surface, liveAgent(surface) == nil else { return true }
+        guard let surface, agents.live(surface) == nil else { return true }
         return AgentRoster.agentName(notifying: notification.title, listed: GeneralConfig.current.listedAgents) != nil
-    }
-
-    // An exited agent stays listed until its latch is answered, and the shell back in its pane is not it.
-    private func liveAgent(_ surface: SurfaceID) -> AgentRoster.Agent? {
-        agents.agents[surface].flatMap { $0.hasExited ? nil : $0 }
     }
 
     private func notificationKind(
         _ surface: SurfaceID?, _ notification: TerminalNotification
     ) -> AgentRules.NotificationKind {
-        let listed = surface.flatMap { liveAgent($0)?.name }
+        let listed = surface.flatMap { agents.live($0)?.name }
         let name = listed ?? (notification.title.isEmpty ? nil : notification.title)
         let reportsStatus = surface.map { agentStates.status(of: $0) != nil } ?? false
         return AgentRules.notificationKind(body: notification.body, agentName: name, reportsStatus: reportsStatus)
@@ -4185,7 +4179,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func titleChanged(surface: SurfaceID, title: String) {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            if title == SSHLaunch.clearedTitle, self.liveAgent(surface) != nil,
+            if title == SSHLaunch.clearedTitle, self.agents.live(surface) != nil,
                 self.workspace(holding: surface)?.host != nil
             {
                 return self.endHostAgent(surface)
@@ -4511,14 +4505,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     // Runs on every keystroke the chrome passed on, which includes ones the find field takes before the pane.
     func keyReachedFocus(_ event: NSEvent) {
         guard !search.isEditing, let surface = presentFocusedSurface, takesKeys(surface) else { return }
-        paneDrafts.typed(draftEdit(event, into: surface), into: surface)
+        paneDrafts.typed(
+            draftInput.keyEdit(event, into: surface, view: terminalSurface(surface)?.view), into: surface)
         answerTypedAgent()
-    }
-
-    private func draftEdit(_ event: NSEvent, into surface: SurfaceID) -> DraftEdit {
-        if answersPrompt(surface) { return .none }
-        return DraftEdit(
-            event, composing: isComposing(surface), stash: AgentRules.draftStash(for: liveAgent(surface)?.name))
     }
 
     // A key the chrome passed on can still land in a card, field or button of the window instead of the pane.
@@ -4527,16 +4516,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             return false
         }
         return responder.isDescendant(of: view)
-    }
-
-    private func isComposing(_ surface: SurfaceID) -> Bool {
-        (terminalSurface(surface)?.view as? NSTextInputClient)?.hasMarkedText() == true
-    }
-
-    // A key or paste into a blocked agent answers its prompt, so it neither starts the draft nor sends it.
-    private func answersPrompt(_ surface: SurfaceID) -> Bool {
-        if case .blocked = agentStates.status(of: surface)?.state { return true }
-        return false
     }
 
     func answerTypedAgent() {
@@ -4548,7 +4527,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     // An arrow key at a prompt sends nothing, so an agent that signals its own answer is never answered by a key.
     private func awaitsSignalAnswer(_ surface: SurfaceID) -> Bool {
-        guard let agent = liveAgent(surface) else { return false }
+        guard let agent = agents.live(surface) else { return false }
         let signalsItsAnswer = AgentRules.key(for: agent.name) != nil || agentStates.status(of: surface) != nil
         return signalsItsAnswer && attention.agentWait(of: surface) == .ask
     }
@@ -5018,20 +4997,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return toast
     }
 
-    private func presentSurfaceFailureToast(retry: @escaping () -> Void, close: @escaping () -> Void) {
-        weak var toast: ToastView?
-        let actions = Self.surfaceFailureActions(
-            close: { [weak self] in
-                toast.map { self?.toasts.dismiss($0) }
-                close()
-            },
-            retry: { [weak self] in
-                toast.map { self?.toasts.dismiss($0) }
-                retry()
-            })
-        toast = toasts.showSticky(Self.surfaceFailureToast, actions: actions)
-    }
-
     func checkForRemovedWorktreesForTesting() { checkForRemovedWorktrees() }
 
     func pollTitlesForTesting() { refreshTitlesFromCWD() }
@@ -5054,7 +5019,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     var anyTerminalSurface: TerminalSurface? { activeController?.allSurfaces.first }
 
     func presentSurfaceFailureToastForTesting(retry: @escaping () -> Void, close: @escaping () -> Void) {
-        presentSurfaceFailureToast(retry: retry, close: close)
+        SurfaceFailureToast.show(in: toasts, retry: retry, close: close)
     }
 
     func notifyAgentForTesting(tabIndex: Int, message: String) {
