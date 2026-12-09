@@ -46,6 +46,23 @@ struct GhosttyHostViewPointerTests {
         #expect(view.lastPushedMousePosForTesting == CGPoint(x: -1, y: -1))
     }
 
+    // Presses and releases are per button, so the right release must not end the left drag.
+    @Test func aRightReleaseKeepsTheLeftDrag() throws {
+        var buttonsDown = 1
+        let view = GhosttyHostView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        view.pressedMouseButtons = { buttonsDown }
+        try send(.leftMouseDown, to: view)
+        buttonsDown = 3
+        try send(.rightMouseDown, to: view)
+
+        buttonsDown = 1
+        try send(.rightMouseUp, to: view)
+        try send(.leftMouseDragged, to: view)
+
+        #expect(view.mousePosPushesForTesting == 2, "the left drag still reports after the right release")
+        #expect(view.lastPushedMousePosForTesting == CGPoint(x: 120, y: 260))
+    }
+
     @Test func anExitRetiresTheDraggedPointerOnceTheButtonsAreUp() throws {
         var buttonsDown = 1
         let view = GhosttyHostView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
