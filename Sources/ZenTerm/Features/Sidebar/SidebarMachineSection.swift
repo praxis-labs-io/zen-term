@@ -67,7 +67,10 @@ final class SidebarMachineSection: NSView {
             rowStack.topAnchor.constraint(equalTo: clip.topAnchor),
             rowStack.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
             rowStack.trailingAnchor.constraint(equalTo: clip.trailingAnchor),
-            noticeRow.heightAnchor.constraint(equalToConstant: ChromeMetrics.Height.control),
+            noticeRow.heightAnchor.constraint(greaterThanOrEqualToConstant: ChromeMetrics.Height.control),
+            notice.topAnchor.constraint(greaterThanOrEqualTo: noticeRow.topAnchor, constant: ChromeMetrics.Spacing.s6),
+            noticeRow.bottomAnchor.constraint(
+                greaterThanOrEqualTo: notice.bottomAnchor, constant: ChromeMetrics.Spacing.s6),
             notice.leadingAnchor.constraint(
                 equalTo: noticeRow.leadingAnchor, constant: ChromeMetrics.Spacing.controlInset),
             notice.trailingAnchor.constraint(
