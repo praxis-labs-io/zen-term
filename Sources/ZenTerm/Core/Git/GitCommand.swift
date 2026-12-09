@@ -84,8 +84,14 @@ nonisolated enum GitCommand {
         return isAvailable
     }
 
-    static func run(_ args: [String], in dir: URL, on machine: Machine, bound: Bound = .read) -> Result<String, Error> {
-        output(args, in: dir, on: machine, bound: bound).flatMap { output in
+    #if DEBUG
+        static func forgetAvailabilityForTesting() { availability.withLock { $0 = Availability() } }
+    #endif
+
+    static func run(
+        _ args: [String], in dir: URL, on machine: Machine, bound: Bound = .read, gate: Subprocess.LaunchGate? = nil
+    ) -> Result<String, Error> {
+        output(args, in: dir, on: machine, bound: bound, gate: gate).flatMap { output in
             guard output.status == 0 else {
                 return .failure(Failure(status: output.status, stderr: output.stderr))
             }
@@ -97,14 +103,14 @@ nonisolated enum GitCommand {
     static let inCLocale = ["env", "LC_ALL=C"]
 
     // The Xcode check is this Mac's: another machine answers a missing git as a failed run.
-    static func output(_ args: [String], in dir: URL?, on machine: Machine, bound: Bound = .read)
-        -> Result<Subprocess.Output, Error>
-    {
+    static func output(
+        _ args: [String], in dir: URL?, on machine: Machine, bound: Bound = .read, gate: Subprocess.LaunchGate? = nil
+    ) -> Result<Subprocess.Output, Error> {
         guard machine != .thisMac || isAvailable else {
             return .failure(Failure(status: -1, stderr: "git is not available."))
         }
         let timeout = bound.seconds
-        return MachineCommand.run(inCLocale + ["git"] + args, in: dir, on: machine, timeout: timeout)
+        return MachineCommand.run(inCLocale + ["git"] + args, in: dir, on: machine, timeout: timeout, gate: gate)
             .mapError { $0 is Subprocess.TimedOut ? TimedOut(after: timeout) : $0 }
     }
 }

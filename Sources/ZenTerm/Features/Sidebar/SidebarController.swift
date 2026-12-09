@@ -45,7 +45,7 @@ final class SidebarController {
     private var heads: [SidebarSectionItem] = []
     private var foldObserver: NSObjectProtocol?
     private var renderedRows: [SidebarRowItem] = []
-    private var branchProbesInFlight: Set<URL> = []
+    private var branchProbes: [URL: GitRepoStatus.RefreshToken] = [:]
     var onLeave: () -> Void = {}
     var onFocusChanged: () -> Void = {}
     var onJump: (SurfaceID) -> Void = { _ in }
@@ -535,16 +535,17 @@ final class SidebarController {
 
     func refreshBranches() {
         let folders = Set(entries.filter { $0.machine == nil }.compactMap(\.folder?.standardizedFileURL))
-            .subtracting(branchProbesInFlight)
-        branchProbesInFlight.formUnion(folders)
+            .subtracting(branchProbes.keys)
         for folder in folders {
-            GitRepoStatus.refresh([folder], on: .thisMac) { [weak self] in self?.landBranchProbe(folder) }
+            branchProbes[folder] = GitRepoStatus.refresh([folder], on: .thisMac) { [weak self] in
+                self?.landBranchProbe(folder)
+            }
         }
     }
 
     // The cache is shared with other windows, the picker and Settings, so change is judged against these rows.
     private func landBranchProbe(_ folder: URL) {
-        branchProbesInFlight.remove(folder)
+        branchProbes[folder] = nil
         let rows = entries.map { $0.rowItem() }
         if rows != renderedRows { renderRows() }
     }
@@ -624,7 +625,10 @@ final class SidebarController {
         view.setSettingsButtonHidden(hidden.contains(.settings))
     }
 
-    func shutdown() { edgeReveal.shutdown() }
+    func shutdown() {
+        edgeReveal.shutdown()
+        for token in branchProbes.values { token.cancel() }
+    }
 
     func reapplyChromeLayout() {
         sidebarTop?.constant = ChromeMetrics.windowGutter
@@ -646,7 +650,13 @@ final class SidebarController {
 
     static func resetLastChoiceForTesting() { lastChoiceIsDocked = true }
 
-    var branchProbesInFlightForTesting: Set<URL> { branchProbesInFlight }
+    var branchProbesInFlightForTesting: Set<URL> { Set(branchProbes.keys) }
 
-    func holdBranchProbeForTesting(_ folder: URL) { branchProbesInFlight.insert(folder.standardizedFileURL) }
+    #if DEBUG
+        var branchProbesSettledForTesting: Bool { branchProbes.values.allSatisfy(\.isSettledForTesting) }
+    #endif
+
+    func holdBranchProbeForTesting(_ folder: URL) {
+        branchProbes[folder.standardizedFileURL] = GitRepoStatus.RefreshToken()
+    }
 }

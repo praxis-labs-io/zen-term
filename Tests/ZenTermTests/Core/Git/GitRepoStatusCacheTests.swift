@@ -234,6 +234,27 @@ final class GitRepoStatusCacheTests: XCTestCase {
         XCTAssertEqual(walks.withLock { $0 }, 1, "a second walk joined the stuck one")
     }
 
+    func test_refresh_walksAgain_afterAProbeCancelledBeforeItStarted() throws {
+        let walks = OSAllocatedUnfairLock(initialState: 0)
+        GitRepoStatus.gitEntryWalkOverrideForTesting.withLock {
+            $0.find = { _ in
+                walks.withLock { $0 += 1 }
+                return nil
+            }
+        }
+        let dir = try makeDir("cancelled", git: false)
+        GitRepoStatus.suspendProbesForTesting(true)
+        addTeardownBlock { GitRepoStatus.suspendProbesForTesting(false) }
+
+        let token = GitRepoStatus.refresh([dir], on: .thisMac) {}
+        token.cancel()
+        GitRepoStatus.suspendProbesForTesting(false)
+        waitUntil(!GitRepoStatus.walksGitEntryForTesting(dir), "the cancelled probe to give up its walk")
+        refresh([dir])
+
+        XCTAssertEqual(walks.withLock { $0 }, 1, "the folder never walked again after a cancelled probe")
+    }
+
     func test_refresh_runsNoGit_forAnUnchangedFolderOnThisMacOutsideARepo() throws {
         let clock = useManualClock()
         let dir = try makeDir("plain", git: false)

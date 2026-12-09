@@ -30,11 +30,11 @@ nonisolated enum GitRepo {
 
     // `-C`, so git answers a folder that is gone on any machine; a run started in it fails before git does.
     // An unborn HEAD fails the call after printing where the repo is, so only it asks again.
-    static func probe(at dir: URL, on machine: Machine) -> Probe {
+    static func probe(at dir: URL, on machine: Machine, gate: Subprocess.LaunchGate? = nil) -> Probe {
         let dir = dir.standardizedFileURL
         let asked = ["-C", dir.path] + located + ["HEAD", "--abbrev-ref", "HEAD"]
         let output: Subprocess.Output
-        switch GitCommand.output(asked, in: nil, on: machine) {
+        switch GitCommand.output(asked, in: nil, on: machine, gate: gate) {
         case .success(let answered): output = answered
         case .failure(let error): return .failed(error)
         }
@@ -55,14 +55,16 @@ nonisolated enum GitRepo {
             branch = ref == "HEAD" ? String(sha.prefix(7)) : ref
         } else {
             let output: String
-            switch GitCommand.run(located, in: dir, on: machine) {
+            switch GitCommand.run(located, in: dir, on: machine, gate: gate) {
             case .success(let answered): output = answered
             case .failure(let error): return .failed(error)
             }
             guard let found = locate(output.split(separator: "\n", omittingEmptySubsequences: false).map(String.init))
             else { return .notARepo }
             location = found
-            let unborn = try? GitCommand.run(["symbolic-ref", "--short", "-q", "HEAD"], in: dir, on: machine).get()
+            let unborn = try? GitCommand.run(
+                ["symbolic-ref", "--short", "-q", "HEAD"], in: dir, on: machine, gate: gate
+            ).get()
             branch = unborn.flatMap { $0.isEmpty ? nil : $0 }
         }
         let root = root(of: dir, toplevel: location.toplevel, cdup: location.cdup, on: machine)

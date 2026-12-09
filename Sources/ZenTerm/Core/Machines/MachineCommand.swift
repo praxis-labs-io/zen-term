@@ -72,16 +72,18 @@ nonisolated enum MachineCommand {
         }
     }
 
-    static func run(_ argv: [String], in folder: URL?, on machine: Machine, timeout: TimeInterval)
-        -> Result<Subprocess.Output, Error>
-    {
+    static func run(
+        _ argv: [String], in folder: URL?, on machine: Machine, timeout: TimeInterval,
+        gate: Subprocess.LaunchGate? = nil
+    ) -> Result<Subprocess.Output, Error> {
+        guard gate?.isClosed != true else { return .failure(Subprocess.Cancelled()) }
         let invocation = Invocation(machine: machine, argv: argv, folder: folder, timeout: timeout)
         #if DEBUG
             if let runOverride = runOverrideForTesting { return runOverride(invocation) }
         #endif
         switch machine {
         case .thisMac:
-            return Subprocess.run(URL(fileURLWithPath: "/usr/bin/env"), argv, in: folder, timeout: timeout)
+            return Subprocess.run(URL(fileURLWithPath: "/usr/bin/env"), argv, in: folder, timeout: timeout, gate: gate)
         case .remote(let name):
             guard let transport = state.withLock({ $0.remoteTransport }) else {
                 return .failure(NoServer(machine: name))
