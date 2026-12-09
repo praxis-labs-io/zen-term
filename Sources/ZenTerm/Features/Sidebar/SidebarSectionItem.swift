@@ -11,7 +11,7 @@ struct SidebarSectionItem: Equatable {
     let foldKey: String?
     let isFolded: Bool
     let addsWorkspace: Bool
-    // Shown in place of rows when its document is one this app cannot read.
+    // Shown below any rows still open when the machine's document is newer than this app reads.
     let notice: String?
     let rows: [SidebarRowItem]
 

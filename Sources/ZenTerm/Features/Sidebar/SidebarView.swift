@@ -492,7 +492,6 @@ final class SidebarView: NSView, ThemeReapplying {
         }
     }
 
-    // A folded section's rows are out of the walk.
     private var orderedRows: [NavRow] { sections.filter { !$0.isFolded }.flatMap(\.rows) }
 
     func reapplyTheme() {
