@@ -1,14 +1,14 @@
 import Foundation
 
 extension ServerEndpoint {
-    /// Runs `hc machine` with `arguments`, which end in `--json`, and `environment` added to the server's. Blocks the
-    /// calling thread up to `timeout` seconds. Throws `refused` with the server's kind and message when it refuses, and
-    /// `commandFailed` when `hc` cannot run or finish.
+    /// Runs `hc machine` with `arguments`, which end in `--json`, and `environment` added to the server's, and returns
+    /// what it printed. Blocks the calling thread up to `timeout` seconds. Throws `refused` with the server's kind and
+    /// message when it refuses, and `commandFailed` when `hc` cannot run or finish.
     public func machine(_ arguments: [String], within timeout: TimeInterval, adding environment: [String: String])
-        throws
+        throws -> Data
     {
         do {
-            _ = try run(["machine"] + arguments, within: timeout, adding: environment)
+            return try run(["machine"] + arguments, within: timeout, adding: environment)
         } catch ServerError.commandFailed(let command, let detail) {
             throw Self.refusal(printed: detail) ?? ServerError.commandFailed(command: command, detail: detail)
         }

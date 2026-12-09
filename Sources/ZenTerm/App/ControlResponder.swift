@@ -15,6 +15,7 @@ struct ControlResponder {
     var paneDrafts = PaneDrafts()
     var launchedPaneExits = LaunchedPaneExits()
     var keepAwake: KeepAwake?
+    var machineLogins = MachineLogins()
 
     func respond(
         to request: ControlRequest, hangup: ControlHangup = ControlHangup(), reply: @escaping (ControlReply) -> Void

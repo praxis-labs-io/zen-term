@@ -3,13 +3,29 @@ import ServerKit
 
 extension TerminalServer {
     /// Makes `change` to the added machine named `machine` through the bundled CLI, off the calling thread. Throws
-    /// `MachineChangeRefused` when the server refuses, and another error when the CLI cannot run or finish.
+    /// `MachineRefused` when the server refuses, and another error when the CLI cannot run or finish.
     @concurrent public nonisolated func change(_ change: MachineChange, machine: String) async throws {
+        _ = try runMachine(change.arguments(machine: machine), within: change.timeout, adding: change.environment)
+    }
+
+    /// Logs in to `add.target` through `askpass` and adds it, off the calling thread. Throws `MachineRefused` when
+    /// the server refuses, `needsInstall` among them, and another error when the CLI cannot run, finish or be read.
+    @concurrent public nonisolated func add(_ add: MachineAdd, askpass: LoginAskpass?) async throws -> AddedMachine {
+        let printed = try runMachine(
+            add.arguments(), within: MachineAdd.timeout, adding: askpass?.processEnvironment ?? [:])
+        guard let added = AddedMachine(printed: printed) else {
+            throw ServerError.commandFailed(command: "machine add", detail: "it printed no machine")
+        }
+        return added
+    }
+
+    private nonisolated func runMachine(
+        _ arguments: [String], within timeout: TimeInterval, adding environment: [String: String]
+    ) throws -> Data {
         do {
-            try connection.endpoint.machine(
-                change.arguments(machine: machine), within: change.timeout, adding: change.environment)
+            return try connection.endpoint.machine(arguments, within: timeout, adding: environment)
         } catch ServerError.refused(let kind, let message, _) {
-            throw MachineChangeRefused(kind: kind, message: message)
+            throw MachineRefused(kind: kind, message: message)
         }
     }
 

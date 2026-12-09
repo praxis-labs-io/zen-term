@@ -7,8 +7,11 @@ import ZenTermTestSupport
 
 @Suite(.leakChecked)
 struct MachineChangeTests {
+    private let askpass = LoginAskpass(
+        program: URL(fileURLWithPath: "/Applications/ZenTerm.app/Contents/MacOS/zen"),
+        environment: ["ZEN_ASKPASS_TOKEN": "t1", "ZEN_CONTROL_SOCK": "/tmp/zen.sock"])
+
     @Test func eachChange_runsItsMachineVerb_onTheNamedMachine_withJSON() {
-        let askpass = URL(fileURLWithPath: "/Applications/ZenTerm.app/Contents/MacOS/zen")
 
         #expect(MachineChange.rename(to: "laptop").arguments(machine: "air") == ["rename", "air", "laptop", "--json"])
         #expect(
@@ -17,12 +20,43 @@ struct MachineChangeTests {
         #expect(MachineChange.remove.arguments(machine: "air") == ["rm", "air", "--json"])
     }
 
-    @Test func onlyALogIn_namesTheAskpassProgram() {
-        let askpass = URL(fileURLWithPath: "/Applications/ZenTerm.app/Contents/MacOS/zen")
-
-        #expect(MachineChange.logIn(askpass: askpass).environment == ["SSH_ASKPASS": askpass.path])
+    @Test func onlyALogIn_namesTheAskpassProgram_andWhatItNeedsToReachTheAsker() {
+        #expect(
+            MachineChange.logIn(askpass: askpass).environment == [
+                "SSH_ASKPASS": "/Applications/ZenTerm.app/Contents/MacOS/zen", "ZEN_ASKPASS_TOKEN": "t1",
+                "ZEN_CONTROL_SOCK": "/tmp/zen.sock",
+            ])
         #expect(MachineChange.logIn(askpass: nil).environment.isEmpty)
         #expect(MachineChange.update.environment.isEmpty)
+    }
+
+    @Test func anAdd_alwaysLogsInThroughAskpass_andInstallsOnlyWhenAsked() {
+        #expect(MachineAdd(target: "drew@air.local").arguments() == ["add", "drew@air.local", "--askpass", "--json"])
+        #expect(
+            MachineAdd(target: "air", name: "laptop", installs: true).arguments() == [
+                "add", "air", "--name", "laptop", "--askpass", "--install", "--json",
+            ])
+    }
+
+    @Test func anAddedMachine_readsWhatItStillNeeds_fromThePrintedRecord() {
+        let printed = Data(
+            #"{"name":"box","target":"me@box","os":"linux","keeps_running_after_logout":false,"logout_linger_user":"me","version":"0.1"}"#
+                .utf8)
+
+        #expect(
+            AddedMachine(printed: printed)
+                == AddedMachine(
+                    name: "box", target: "me@box", os: "linux", keepsRunningAfterLogout: false, lingerUser: "me"))
+        #expect(
+            AddedMachine(printed: Data(#"{"name":"air","target":"air","keeps_running_after_logout":null}"#.utf8))
+                == AddedMachine(name: "air", target: "air"))
+        #expect(AddedMachine(printed: Data("added air".utf8)) == nil)
+    }
+
+    @Test func onlyAMissingOrOldServer_needsAnInstall() {
+        #expect(MachineRefused(kind: "hc_missing", message: "").needsInstall)
+        #expect(MachineRefused(kind: "incompatible", message: "").needsInstall)
+        #expect(!MachineRefused(kind: "needs_login", message: "").needsInstall)
     }
 
     @Test func aRefusalPrintedAsJSON_carriesItsKindAndMessage_pastOtherLines() {

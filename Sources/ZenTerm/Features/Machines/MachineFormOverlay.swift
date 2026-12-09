@@ -73,6 +73,11 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
         showTarget()
     }
 
+    // No token, so a login that asks ssh's question fails at once with zen's reason instead of waiting on nobody.
+    private static var unansweredAskpass: LoginAskpass? {
+        MachineLogins.askpassProgram().map { LoginAskpass(program: $0, environment: [:]) }
+    }
+
     static func offersUpdate(_ machine: TerminalKit.Machine, bundledBuild: String?) -> Bool {
         if machine.state == .needsUpdate { return true }
         guard let bundledBuild, let build = machine.build else { return false }
@@ -104,7 +109,7 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
             self?.messageLabel.clear()
         }
 
-        logInButton.onTap = { [weak self] in self?.run(.logIn(askpass: SSHLaunch.askpassProgram())) }
+        logInButton.onTap = { [weak self] in self?.run(.logIn(askpass: Self.unansweredAskpass)) }
         reconnectButton.onTap = { [weak self] in self?.reconnect() }
         updateButton.onTap = { [weak self] in self?.run(.update) }
         removeButton.onTap = { [weak self] in self?.remove() }

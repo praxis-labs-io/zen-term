@@ -5,7 +5,7 @@ public enum MachineChange: Sendable, Equatable {
     /// Gives the machine a new name here. Addresses with the old one stop working.
     case rename(to: String)
     /// Logs in again, asking through `askpass` when one is given, and dials the machine.
-    case logIn(askpass: URL?)
+    case logIn(askpass: LoginAskpass?)
     /// Copies this Mac's server to the machine and restarts its server there. Its terminals keep running.
     case update
     /// Forgets the machine here. Its terminals keep running there.
@@ -20,10 +20,9 @@ public enum MachineChange: Sendable, Equatable {
         }
     }
 
-    // The CLI sets SSH_ASKPASS_REQUIRE itself under `--askpass`.
     var environment: [String: String] {
         guard case .logIn(let askpass?) = self else { return [:] }
-        return ["SSH_ASKPASS": askpass.path]
+        return askpass.processEnvironment
     }
 
     // A login waits on ssh and a person, and an update copies the server over the line.
