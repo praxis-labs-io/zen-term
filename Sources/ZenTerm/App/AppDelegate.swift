@@ -587,13 +587,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 MachineSetup(
                     job: job,
                     runner: MachineSetup.Runner(
-                        add: { add, askpass in
+                        add: { add, askpass, deadline in
                             guard let server else { throw MachineSetup.ServerGone() }
-                            return try await server.add(add, askpass: askpass)
+                            return try await server.add(add, askpass: askpass, deadline: deadline)
                         },
-                        change: { change, name in
+                        change: { change, name, deadline in
                             guard let server else { throw MachineSetup.ServerGone() }
-                            try await server.change(change, machine: name)
+                            try await server.change(change, machine: name, deadline: deadline)
                         }),
                     logins: machineLogins)
             })

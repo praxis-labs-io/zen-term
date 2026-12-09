@@ -160,4 +160,45 @@ struct MachineSetupTests {
         #expect(mac.asksBeforeReadingFolders)
         #expect(!linux.asksBeforeReadingFolders)
     }
+
+    @Test func aQuestion_stopsTheRunsClock_untilItIsAnswered() async throws {
+        let setup = setup(.add(target: "me@box", name: nil))
+        setup.start()
+        await waitUntil("add to run") { cli.isWaiting }
+        let deadline = try #require(cli.deadlines.first)
+        let token = try #require(token(of: cli.calls.first))
+        #expect(deadline.ends() != .distantFuture)
+
+        _ = logins.ask("me@box's password: ", sshPID: 9, token: token, hangup: ControlHangup()) { _ in }
+        #expect(deadline.ends() == .distantFuture, "a person typing a code spends none of the CLI's time")
+        setup.answer(AskpassAnswer("hunter2"))
+        #expect(deadline.ends() != .distantFuture)
+
+        cli.finish(.success(Self.box))
+        await waitUntil("the add to end") { setup.state == .done(.added(Self.box)) }
+    }
+
+    @Test func aDeclinedQuestion_endsTheLogin_soSSHsNextPromptFails_andARetryAsksAgain() async throws {
+        let setup = setup(.add(target: "me@box", name: nil))
+        setup.start()
+        await waitUntil("add to run") { cli.isWaiting }
+        let first = try #require(token(of: cli.calls.first))
+        _ = logins.ask("me@box's password: ", sshPID: 9, token: first, hangup: ControlHangup()) { _ in }
+
+        setup.decline()
+
+        #expect(!logins.ask("me@box's password: ", sshPID: 9, token: first, hangup: ControlHangup()) { _ in })
+        #expect(setup.state == .running(.logIn), "the card waits for the CLI to give up")
+        cli.finish(.failure(MachineRefused(kind: "needs_login", message: "logging in to me@box failed")))
+        await waitUntil("the failure") { setup.state == .failed("logging in to me@box failed") }
+
+        setup.start()
+        await waitUntil("the retry") { cli.isWaiting }
+        let retry = try #require(token(of: cli.calls.last))
+        #expect(retry != first)
+        #expect(logins.ask("me@box's password: ", sshPID: 9, token: retry, hangup: ControlHangup()) { _ in })
+        setup.decline()
+        cli.finish(.failure(MachineRefused(kind: "needs_login", message: "logging in to me@box failed")))
+        await waitUntil("the second failure") { !setup.isRunning }
+    }
 }

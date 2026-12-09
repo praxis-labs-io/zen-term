@@ -2,17 +2,26 @@ import Foundation
 import ServerKit
 
 extension TerminalServer {
-    /// Makes `change` to the added machine named `machine` through the bundled CLI, off the calling thread. Throws
-    /// `MachineRefused` when the server refuses, and another error when the CLI cannot run or finish.
-    @concurrent public nonisolated func change(_ change: MachineChange, machine: String) async throws {
-        _ = try runMachine(change.arguments(machine: machine), within: change.timeout, adding: change.environment)
+    /// Makes `change` to the added machine named `machine` through the bundled CLI, off the calling thread, within
+    /// `deadline`. Throws `MachineRefused` when the server refuses or a login leaves the machine unconnected, and
+    /// another error when the CLI cannot run or finish.
+    @concurrent public nonisolated func change(
+        _ change: MachineChange, machine: String, deadline: MachineDeadline? = nil
+    ) async throws {
+        let printed = try runMachine(
+            change.arguments(machine: machine), within: deadline ?? MachineDeadline(unattended: change.timeout),
+            adding: change.environment)
+        if let unconnected = change.unconnected(printed: printed) { throw unconnected }
     }
 
-    /// Logs in to `add.target` through `askpass` and adds it, off the calling thread. Throws `MachineRefused` when
+    /// Logs in to `add.target` through `askpass` and adds it, off the calling thread, within `deadline`. Throws `MachineRefused` when
     /// the server refuses, `needsInstall` among them, and another error when the CLI cannot run, finish or be read.
-    @concurrent public nonisolated func add(_ add: MachineAdd, askpass: LoginAskpass?) async throws -> AddedMachine {
+    @concurrent public nonisolated func add(
+        _ add: MachineAdd, askpass: LoginAskpass?, deadline: MachineDeadline? = nil
+    ) async throws -> AddedMachine {
         let printed = try runMachine(
-            add.arguments(), within: MachineAdd.timeout, adding: askpass?.processEnvironment ?? [:])
+            add.arguments(), within: deadline ?? MachineDeadline(unattended: MachineAdd.timeout),
+            adding: askpass?.processEnvironment ?? [:])
         guard let added = AddedMachine(printed: printed) else {
             throw ServerError.commandFailed(command: "machine add", detail: "it printed no machine")
         }
@@ -20,10 +29,11 @@ extension TerminalServer {
     }
 
     private nonisolated func runMachine(
-        _ arguments: [String], within timeout: TimeInterval, adding environment: [String: String]
+        _ arguments: [String], within deadline: MachineDeadline, adding environment: [String: String]
     ) throws -> Data {
         do {
-            return try connection.endpoint.machine(arguments, within: timeout, adding: environment)
+            return try connection.endpoint.machine(
+                arguments, within: deadline.seconds, until: deadline, adding: environment)
         } catch ServerError.refused(let kind, let message, _) {
             throw MachineRefused(kind: kind, message: message)
         }

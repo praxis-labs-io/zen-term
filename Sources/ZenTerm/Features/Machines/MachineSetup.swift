@@ -30,8 +30,8 @@ final class MachineSetup {
     }
 
     struct Runner {
-        var add: (MachineAdd, LoginAskpass?) async throws -> AddedMachine
-        var change: (MachineChange, _ machine: String) async throws -> Void
+        var add: (MachineAdd, LoginAskpass?, MachineDeadline) async throws -> AddedMachine
+        var change: (MachineChange, _ machine: String, MachineDeadline) async throws -> Void
     }
 
     struct ServerGone: LocalizedError {
@@ -49,6 +49,7 @@ final class MachineSetup {
     private let loginAskpass: (MachineAskpass) -> LoginAskpass?
     private var askpass: MachineAskpass?
     private var running: Task<Void, Never>?
+    private var deadline: MachineDeadline?
     private var step = Step.logIn
 
     init(
@@ -83,17 +84,18 @@ final class MachineSetup {
         guard state == .idle || isFailed else { return }
         switch job {
         case .add(let target, let name):
-            run(.logIn) { [runner] askpass in
-                .added(try await runner.add(MachineAdd(target: target, name: name), askpass))
+            let add = MachineAdd(target: target, name: name)
+            run(.logIn, within: MachineAdd.timeout) { [runner] askpass, deadline in
+                .added(try await runner.add(add, askpass, deadline))
             }
         case .logIn(let machine):
-            run(.logIn) { [runner] askpass in
-                try await runner.change(.logIn(askpass: askpass), machine)
+            run(.logIn, within: MachineChange.logIn(askpass: nil).timeout) { [runner] askpass, deadline in
+                try await runner.change(.logIn(askpass: askpass), machine, deadline)
                 return .loggedIn
             }
         case .update(let machine):
-            run(.update) { [runner] _ in
-                try await runner.change(.update, machine)
+            run(.update, within: MachineChange.update.timeout) { [runner] _, deadline in
+                try await runner.change(.update, machine, deadline)
                 return .updated
             }
         }
@@ -102,8 +104,9 @@ final class MachineSetup {
     // The ssh master the first login opened is still up, so the rerun asks nothing again.
     func install() {
         guard case .offeringInstall = state, case .add(let target, let name) = job else { return }
-        run(.install) { [runner] askpass in
-            .added(try await runner.add(MachineAdd(target: target, name: name, installs: true), askpass))
+        let add = MachineAdd(target: target, name: name, installs: true)
+        run(.install, within: MachineAdd.timeout) { [runner] askpass, deadline in
+            .added(try await runner.add(add, askpass, deadline))
         }
     }
 
@@ -111,7 +114,11 @@ final class MachineSetup {
 
     func trustHostKey() { askpass?.trustHostKey() }
 
-    func decline() { askpass?.decline() }
+    // ssh may ask again after a refused answer, so the run's askpass ends and the next prompt fails at once.
+    func decline() {
+        askpass?.decline()
+        if running != nil { endAsking() }
+    }
 
     // The CLI cannot be stopped mid-run, so a cancel declines ssh's question and drops whatever the run ends with.
     func cancel() {
@@ -126,16 +133,21 @@ final class MachineSetup {
         return false
     }
 
-    private func run(_ step: Step, _ work: @escaping (LoginAskpass?) async throws -> Outcome) {
+    private func run(
+        _ step: Step, within seconds: TimeInterval,
+        _ work: @escaping (LoginAskpass?, MachineDeadline) async throws -> Outcome
+    ) {
         guard running == nil else { return }
         self.step = step
         state = .running(step)
         let login = askpass ?? beginAsking()
         let carried = loginAskpass(login)
+        let deadline = MachineDeadline(unattended: seconds)
+        self.deadline = deadline
         running = Task { [weak self] in
             let ended: State
             do {
-                ended = .done(try await work(carried))
+                ended = .done(try await work(carried, deadline))
             } catch let refused as MachineRefused where refused.needsInstall && step == .logIn {
                 ended = .offeringInstall(refused)
             } catch {
@@ -152,6 +164,7 @@ final class MachineSetup {
         let askpass = logins.begin()
         askpass.onQuestionChange = { [weak self] question in
             guard let self, self.running != nil else { return }
+            if question == nil { self.deadline?.resume() } else { self.deadline?.pause() }
             self.state = question.map { .asking($0, during: self.step) } ?? .running(self.step)
         }
         self.askpass = askpass

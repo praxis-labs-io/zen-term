@@ -18,6 +18,7 @@ public struct MachineAdd: Sendable, Equatable {
             + ["--json"]
     }
 
-    // Logging in waits on a person, and an install copies the server over the line.
-    static let timeout: TimeInterval = 600
+    /// How long the CLI's own work may take, not counting time a person spends answering. An install copies the
+    /// server over the line.
+    public static let timeout: TimeInterval = 600
 }

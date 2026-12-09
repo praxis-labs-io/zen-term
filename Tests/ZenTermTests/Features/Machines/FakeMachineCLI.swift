@@ -14,17 +14,20 @@ final class FakeMachineCLI {
     }
 
     private(set) var calls: [Call] = []
+    private(set) var deadlines: [MachineDeadline] = []
     private var waiting: [CheckedContinuation<Result<AddedMachine, Error>, Never>] = []
 
     var isWaiting: Bool { !waiting.isEmpty }
 
     var runner: MachineSetup.Runner {
         MachineSetup.Runner(
-            add: { [self] add, askpass in
+            add: { [self] add, askpass, deadline in
                 calls.append(.add(add, token: askpass?.environment[ControlEndpoint.askpassTokenKey]))
+                deadlines.append(deadline)
                 return try await next().get()
             },
-            change: { [self] change, machine in
+            change: { [self] change, machine, deadline in
+                deadlines.append(deadline)
                 calls.append(.change(change, machine: machine))
                 _ = try await next().get()
             })
@@ -47,7 +50,8 @@ extension MachineSetup {
     static func neverRuns(_ job: Job) -> MachineSetup {
         MachineSetup(
             job: job,
-            runner: Runner(add: { _, _ in throw CancellationError() }, change: { _, _ in throw CancellationError() }),
+            runner: Runner(
+                add: { _, _, _ in throw CancellationError() }, change: { _, _, _ in throw CancellationError() }),
             logins: MachineLogins(after: { _, _ in }), loginAskpass: { _ in nil })
     }
 }

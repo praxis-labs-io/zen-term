@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import ZenTermTestSupport
+import os
 
 @testable import ServerKit
 @testable import TerminalKit
@@ -87,5 +88,36 @@ struct MachineChangeTests {
                 == TerminalKit.Machine(
                     id: "c1", name: "air", state: .needsUpdate, target: "drew@air.local", build: "abc123"))
         #expect(ServerMachine(json: ["id": "c2", "name": "box", "state": "connected"])?.build == nil)
+    }
+
+    @Test func aLogIn_thatLeavesTheMachineUnconnected_isRefused_withWhy() {
+        let login = MachineChange.logIn(askpass: nil)
+        func printed(_ json: String) -> Data { Data(json.utf8) }
+
+        #expect(login.unconnected(printed: printed(#"{"name":"air","state":"connected"}"#)) == nil)
+        #expect(
+            login.unconnected(printed: printed(#"{"name":"air","state":"needs_update","since_ms":1}"#))
+                == MachineRefused(kind: "needs_update", message: "its ZenTerm Server needs an update"))
+        #expect(
+            login.unconnected(printed: printed(#"{"name":"air","state":"unreachable","why":"no route to host"}"#))
+                == MachineRefused(kind: "unreachable", message: "no route to host"))
+        #expect(login.unconnected(printed: printed("logged in"))?.kind == "unknown")
+        #expect(MachineChange.update.unconnected(printed: printed(#"{"machine":"air"}"#)) == nil)
+    }
+
+    @Test func aMachineDeadline_spendsNoTimeWhilePaused() {
+        let clock = OSAllocatedUnfairLock<UInt64>(initialState: 0)
+        let deadline = MachineDeadline(unattended: 10) { clock.withLock { $0 } }
+        let second: UInt64 = 1_000_000_000
+        #expect(deadline.ends().uptimeNanoseconds == 10 * second)
+
+        clock.withLock { $0 = 4 * second }
+        deadline.pause()
+        deadline.pause()
+        #expect(deadline.ends() == .distantFuture)
+        clock.withLock { $0 = 700 * second }
+        deadline.resume()
+
+        #expect(deadline.ends().uptimeNanoseconds == 706 * second, "the 696 seconds paused do not count")
     }
 }
