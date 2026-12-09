@@ -1511,12 +1511,14 @@ terminals, never the protocol.
   stored copy, or a write that merged onto another writer's change, shows that copy live through
   `AppDelegate.applyLayout`, one document at a time. A new workspace builds as a restore builds
   it, in the window holding its machine's others, else the key window. A workspace or tab the
-  document lost closes through the local close path, its surfaces detached first so no terminal
-  ends. A kept tab takes the document's pane tree: `PaneCanvasController.apply` keeps the pane and
+  document lost closes through the local close path, its surfaces and tab-scoped tool floats
+  detached first so no terminal ends. A workspace gaining a tab resolves as a restore resolves
+  it, so the tab takes its config. A kept tab takes the document's pane tree: `PaneCanvasController.apply` keeps the pane and
   surface of each address that stays, attaches each new address, and detaches each pane that left.
   `LayoutRecorder.applying` then takes what the app shows as written and the slot takes it as its
   base, so the change is never written back. A change of this Mac's not yet written stays
-  unwritten through the apply and writes merged onto it. Each readable document
+  unwritten through the apply and writes merged onto it. A document readied for a slot that was
+  retired or reread meanwhile never reaches the app. Each readable document
   read from or written to a listed machine replaces its entry in `LayoutCopies`, this Mac's copy
   in defaults, keyed by machine id. A machine the server stops listing loses its copy and its
   slot, and a renamed one's copy takes the new name. Another machine's workspace keeps its document's configured flag and
