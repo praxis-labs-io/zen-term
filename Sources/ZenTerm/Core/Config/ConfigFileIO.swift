@@ -1,6 +1,6 @@
 import Foundation
 
-enum ConfigFileIO {
+nonisolated enum ConfigFileIO {
     /// Returns "" for a missing file and throws for an unreadable one, so a rewrite never erases the config.
     static func readExistingOrEmpty(_ url: URL) throws -> String {
         guard FileManager.default.fileExists(atPath: url.path) else { return "" }

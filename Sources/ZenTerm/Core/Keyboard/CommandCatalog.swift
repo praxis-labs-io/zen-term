@@ -182,7 +182,7 @@ enum CommandCatalog {
         chords += keepAwakeIsOn ? [.turnOffKeepAwake] : [.keepAwake]
         if agentsWorking { chords += [.keepAwakeUntilAgentsFinish] }
         chords += [.keepAwakeForOneHour, .keepAwakeWithDisplay]
-        return chords.map(spec(for:)) + (machines.map { machineCommands($0) } ?? [])
+        return chords.map { spec(for: $0) } + (machines.map { machineCommands($0) } ?? [])
     }
 
     private static func machineCommands(_ machines: [TerminalKit.Machine]) -> [PaletteCommand] {
