@@ -62,8 +62,10 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
         if lock.withLock({ restoreLink() }) { reportState() }
     }
 
+    // Only the machine's own state ends Not Connected: a reattach can land before the server lists the machine back.
     private func restoreLink() -> Bool {
         guard !isEnded, linkState != .connected else { return false }
+        if case .unreachable = linkState { return false }
         linkState = .connected
         return true
     }

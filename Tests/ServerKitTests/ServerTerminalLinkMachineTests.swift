@@ -54,6 +54,20 @@ final class ServerTerminalLinkMachineTests {
         #expect(link.state == .connected)
     }
 
+    @Test func aReattachBeforeTheMachineIsListedBack_leavesThePaneNotConnected() {
+        let link = cutoffLink()
+        let bound = attachment(80, 24)
+        _ = bound.bind(1, program: nil, announce: false)
+        let attempt = link.beginAttempt()
+        _ = link.bind(bound, attachedAt: (80, 24), attempt: attempt)
+        link.machineWentOffline("air")
+
+        link.receive(.reattached, from: attempt)
+        #expect(link.state == .unreachable(machine: "air"))
+        link.machineCameBack()
+        #expect(link.state == .connected)
+    }
+
     @Test func anOfflineMachine_holdsItsPaneOffline_pastTheInputCutoff() {
         let link = cutoffLink()
         link.linkDropped()
