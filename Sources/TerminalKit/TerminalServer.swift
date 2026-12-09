@@ -631,24 +631,16 @@ public final class TerminalServer {
     // The app's `zen.parent` is a pane token. The server's is the parent's address as the child's machine names it
     // when they share a machine, and otherwise its machine's server id, which a rename keeps, and its terminal.
     static func parentLabel(of parent: String, forChildOn child: String?, id: (String?) -> String?) -> String? {
-        let machine = Self.machine(of: parent)
+        let machine = TerminalAddress.machine(of: parent)
         let terminal = machine.map { String(parent.dropFirst($0.count + 1)) } ?? parent
         if machine == child { return terminal }
         return id(machine).map { "\($0)/\(terminal)" }
     }
 
-    // `name` gives the machine a server id names here, nil for this Mac's own server, or nothing for an unknown id.
-    static func parentAddress(_ label: String, ofChildAt child: String, name: (String) -> String??) -> String? {
-        guard let slash = label.firstIndex(of: "/") else { return machine(of: child).map { "\($0)/\(label)" } ?? label }
-        let terminal = label[label.index(after: slash)...]
-        guard let machine = name(String(label[..<slash])) else { return nil }
-        return machine.map { "\($0)/\(terminal)" } ?? String(terminal)
-    }
-
     /// The address here of the terminal a `zen.parent` or `zen.place` label on the terminal at `child` names: bare
     /// beside it, or its machine's server id and its terminal across machines. Nil for a server id no machine has here.
     public func address(labeled label: String, besideTerminalAt child: String) -> String? {
-        Self.parentAddress(label, ofChildAt: child, name: machineName(ofServer:))
+        TerminalAddress.labeled(label, besideTerminalAt: child, name: machineName(ofServer:))
     }
 
     private func serverID(of machine: String?) -> String? {
@@ -673,7 +665,7 @@ public final class TerminalServer {
         var missing = delegate.surface(surface, reattachedWithLabels: shown)
         let token = missing[ServerLabel.parent]
         missing[ServerLabel.parent] = token.flatMap { token in links.values.first { $0.token == token }?.address }
-            .flatMap { Self.parentLabel(of: $0, forChildOn: Self.machine(of: address), id: serverID(of:)) }
+            .flatMap { Self.parentLabel(of: $0, forChildOn: TerminalAddress.machine(of: address), id: serverID(of:)) }
         awaitingParentPane.set(link, waitingOn: missing[ServerLabel.parent] == nil ? token : nil, labels: labels)
         if token != nil, missing[ServerLabel.parent] == nil { return [:] }
         return missing
@@ -910,14 +902,9 @@ public final class TerminalServer {
         case cameBack
     }
 
-    /// The added machine a terminal `address` names, as `air` in `air/t7`. Nil for a terminal on this machine.
-    public nonisolated static func machine(of address: String) -> String? {
-        address.firstIndex(of: "/").map { String(address[..<$0]) }
-    }
-
     // Connecting changes nothing: a pane stays offline until its machine connects.
     static func paneMachineState(for address: String, in machines: [Machine]) -> PaneMachineState? {
-        guard let name = machine(of: address) else { return nil }
+        guard let name = TerminalAddress.machine(of: address) else { return nil }
         switch machines.first(where: { $0.name == name })?.state {
         case let state? where state.isOffline: return .wentOffline(name)
         case .connected: return .cameBack
