@@ -91,7 +91,7 @@ integer `id` that could be read. A command with nothing to return answers `{}`.
 | `unsupported_version` | `v` is newer than the app speaks; the response's `v` says which it does. |
 | `not_found`           | A target names nothing that exists.                      |
 | `ambiguous`           | A target names more than one thing.                      |
-| `refused`             | The command would end running work or lose it, or does not apply to its target: a split in Focus Mode, a worktree command on a workspace with no entry. Carries `details` when `force` would go ahead. |
+| `refused`             | The command would end running work or lose it, or does not apply to its target: a split in Focus Mode, a worktree command on a workspace with no entry, and `worktree.list`, `worktree.create` or `worktree.remove` on a workspace on another machine. Carries `details` when `force` would go ahead. |
 | `failed`              | The app could not do it.                                 |
 
 A `refused` error says what `force` would end:
@@ -594,7 +594,8 @@ the `path` of a `worktree.remove`, else `caller.cwd`, else the caller pane's fol
 in a linked worktree counts as the same folder in its repo's main checkout. The deepest entry
 inside the main checkout that holds the folder wins, however case or a symlink spells either.
 Two entries at that depth are `ambiguous`. With no such entry it is the caller's workspace. A
-workspace with no entry is `refused`.
+workspace with no entry is `refused`, and so is a workspace on another machine, since every
+worktree command runs git on this Mac.
 
 ```json
 {"worktrees":[{"path":"/Users/me/.zenterm/worktrees/zen-term-1a2b3c4d/feat-x","branch":"feat/x",
