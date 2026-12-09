@@ -8,6 +8,31 @@ enum ShellLaunch {
 
     static var defaultCWD: URL { FileManager.default.homeDirectoryForCurrentUser }
 
+    // csh and tcsh refuse `-l` with any other flag, so their script reads the login files itself, in a login's order.
+    static func loginArgv(_ shell: String, running script: String? = nil) -> [String] {
+        let csh = isCsh(shell)
+        guard let script else { return [shell, "-l"] + (csh ? [] : ["-i"]) }
+        return csh ? [shell, "-f", "-c", cshLogin + script] : [shell, "-l", "-i", "-c", script]
+    }
+
+    static func isCsh(_ shell: String) -> Bool {
+        ["csh", "tcsh"].contains(URL(fileURLWithPath: shell).lastPathComponent)
+    }
+
+    // `loginsh` is what a `.login` tests for a login, and csh expands a line's aliases before the line runs.
+    private static let cshLogin = """
+        set loginsh
+        if ( -r /etc/csh.cshrc ) source /etc/csh.cshrc
+        if ( -r /etc/csh.login ) source /etc/csh.login
+        if ( $?tcsh && -r ~/.tcshrc ) then
+        source ~/.tcshrc
+        else if ( -r ~/.cshrc ) then
+        source ~/.cshrc
+        endif
+        if ( -r ~/.login ) source ~/.login
+
+        """
+
     static func newSessionCWD(focused: URL?) -> URL? {
         GeneralConfig.current.tabInheritCWD ? focused : nil
     }
@@ -53,7 +78,7 @@ enum ShellLaunch {
         }
         return TerminalSurfaceConfig(
             command: sh,
-            args: ["-l", "-i", "-c", script],
+            args: Array(loginArgv(sh, running: script).dropFirst()),
             workingDirectory: cwd ?? machine.home,
             environment: env,
             fontSize: SessionFontSize.points,
@@ -113,7 +138,7 @@ enum ShellLaunch {
     private static let commandStart = "printf '\\033]133;C\\007'; "
 
     private static func commandFinish(for shell: String) -> String {
-        let status = URL(fileURLWithPath: shell).lastPathComponent == "fish" ? "$status" : "$?"
+        let status = URL(fileURLWithPath: shell).lastPathComponent == "fish" || isCsh(shell) ? "$status" : "$?"
         return "printf '\\033]133;D;%d\\007' \(status); "
     }
 

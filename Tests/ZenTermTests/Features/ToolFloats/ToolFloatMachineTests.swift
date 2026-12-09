@@ -11,6 +11,18 @@ final class ToolFloatMachineTests {
     private static let air = ShellMachine.machine(
         "air", MachineFacts(home: "/Users/drew", shell: ["/bin/zsh"], integration: nil))
     private static let lookup = ["/bin/zsh", "-l", "-i", "-c", "command -v lazygit"]
+    private static let cshLogin = """
+        set loginsh
+        if ( -r /etc/csh.cshrc ) source /etc/csh.cshrc
+        if ( -r /etc/csh.login ) source /etc/csh.login
+        if ( $?tcsh && -r ~/.tcshrc ) then
+        source ~/.tcshrc
+        else if ( -r ~/.cshrc ) then
+        source ~/.cshrc
+        endif
+        if ( -r ~/.login ) source ~/.login
+
+        """
 
     private let root = NSView(frame: NSRect(x: 0, y: 0, width: 1200, height: 700))
     private var folder = URL(fileURLWithPath: "/Users/drew/code/app", isDirectory: true)
@@ -281,12 +293,25 @@ final class ToolFloatMachineTests {
 
     @Test func aMachineThatNamesNoShell_runsTheCheckAndTheFloatInItsSHELL() {
         let unreported = ShellMachine.machine("box", MachineFacts(home: nil, shell: nil, integration: nil))
-        let exec = #"exec "${SHELL:-/bin/sh}" -l -i -c "#
+        let exec = { (csh: String, other: String) in
+            #"case "${SHELL##*/}" in csh|tcsh) exec "$SHELL" -f -c '"# + Self.cshLogin + csh
+                + #"';; *) exec "${SHELL:-/bin/sh}" -l -i -c '"# + other + "';; esac"
+        }
 
         #expect(
-            ToolFloatLaunch.lookup("lazygit", on: unreported) == ["/bin/sh", "-c", exec + "'command -v lazygit'"])
+            ToolFloatLaunch.lookup("lazygit", on: unreported)
+                == ["/bin/sh", "-c", exec("which lazygit", "command -v lazygit")])
         let config = ToolFloatLaunch.config(lazygit(), cwd: nil, on: unreported)
-        #expect([config.command ?? ""] + config.args == ["/bin/sh", "-c", exec + "'lazygit --debug'"])
+        #expect([config.command ?? ""] + config.args == ["/bin/sh", "-c", exec("lazygit --debug", "lazygit --debug")])
+    }
+
+    @Test func aMachineWhoseShellIsTcsh_runsTheCheckWithWhich_andBothReadTheLoginFilesWithoutTheLoginFlag() {
+        let tcsh = ShellMachine.machine("box", MachineFacts(home: nil, shell: ["/bin/tcsh"], integration: nil))
+
+        #expect(
+            ToolFloatLaunch.lookup("lazygit", on: tcsh) == ["/bin/tcsh", "-f", "-c", Self.cshLogin + "which lazygit"])
+        let config = ToolFloatLaunch.config(lazygit(), cwd: nil, on: tcsh)
+        #expect([config.command ?? ""] + config.args == ["/bin/tcsh", "-f", "-c", Self.cshLogin + "lazygit --debug"])
     }
 
     @Test func scratchsLabelIsItsToolFloatID() {
