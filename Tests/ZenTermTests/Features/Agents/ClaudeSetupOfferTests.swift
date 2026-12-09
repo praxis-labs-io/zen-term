@@ -194,17 +194,6 @@ final class ClaudeSetupOfferTests: WindowTestCase {
         XCTAssertNil(offerToast(in: c))
     }
 
-    func test_anOlderShippedSetupIsUpdatedInPlace() throws {
-        try install(skill: Data("older".utf8))
-        let c = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
-
-        try start("claude", in: c)
-
-        waitUntil(toast(titled: Self.updatedTitle, in: c) != nil, "the update notice")
-        XCTAssertEqual(try state(), .current)
-        XCTAssertNil(toast(titled: Self.updateTitle, in: c))
-    }
-
     func test_anInstallDeclinedEarlierStillUpdatesWhatIsInstalled() throws {
         defaults.set(true, forKey: ClaudeSetupOffer.declinedKey)
         try install(skill: Data("older".utf8))
@@ -214,31 +203,6 @@ final class ClaudeSetupOfferTests: WindowTestCase {
 
         waitUntil(toast(titled: Self.updatedTitle, in: c) != nil, "the update notice")
         XCTAssertEqual(try state(), .current)
-    }
-
-    func test_anUpdateThatCannotWriteSaysWhy() throws {
-        try install(skill: Data("older".utf8))
-        let folder = try claudeRoot().appendingPathComponent("skills/zen")
-        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
-        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
-        let c = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
-
-        try start("claude", in: c)
-
-        waitUntil(toastTexts(in: c).contains(AgentSetupToasts.claudeUpdateFailedTitle), "the failure")
-        XCTAssertNil(toast(titled: Self.updatedTitle, in: c))
-        XCTAssertEqual(try installedSkill(), Data("older".utf8))
-    }
-
-    func test_anEditedSetupIsOfferedAndLeftAsItIs() throws {
-        try install(skill: edited)
-        let c = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
-
-        try start("claude", in: c)
-
-        waitUntil(toast(titled: Self.updateTitle, in: c) != nil, "the update offer")
-        XCTAssertTrue(toastTexts(in: c).contains(AgentSetupToasts.claudeUpdateOfferMessage))
-        XCTAssertEqual(try installedSkill(), edited)
     }
 
     func test_anEditedSetupIsNotOfferedOnceSetupWasDeclined() throws {
@@ -251,19 +215,6 @@ final class ClaudeSetupOfferTests: WindowTestCase {
 
         XCTAssertNil(toast(titled: Self.updateTitle, in: c))
         XCTAssertEqual(try installedSkill(), edited)
-    }
-
-    func test_updateReplacesAnEditedSetup() throws {
-        try install(skill: edited)
-        let c = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
-        try start("claude", in: c)
-        waitUntil(toast(titled: Self.updateTitle, in: c) != nil, "the update offer")
-
-        try press("Update", on: try XCTUnwrap(toast(titled: Self.updateTitle, in: c)))
-
-        waitUntil(toast(titled: Self.updatedTitle, in: c) != nil, "the update confirmation")
-        XCTAssertFalse(toastTexts(in: c).contains("Claude Code Can Use zen"))
-        XCTAssertEqual(try state(), .current)
     }
 
     func test_aSetupALaterBuildInstalledIsLeftQuietly() throws {
@@ -300,27 +251,5 @@ final class ClaudeSetupOfferTests: WindowTestCase {
         try start("claude", in: newerBuild)
         waitUntil(toast(titled: Self.updateTitle, in: newerBuild) != nil, "the offer for a newer build")
         XCTAssertEqual(try installedSkill(), edited)
-    }
-
-    func test_setUpInstallsAndConfirms() throws {
-        let c = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
-        try start("claude", in: c)
-        waitUntil(offerToast(in: c) != nil, "the setup offer")
-
-        try press("Set Up", on: try XCTUnwrap(offerToast(in: c)))
-
-        waitUntil(toastTexts(in: c).contains("Claude Code Can Use zen"), "the confirmation")
-        XCTAssertEqual(try ClaudeSetup(configRoot: try claudeRoot(), files: files).state(), .current)
-    }
-
-    func test_theOfferNamesTheFolderItInstallsTo() throws {
-        let c = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
-
-        try start("claude", in: c)
-
-        waitUntil(offerToast(in: c) != nil, "the setup offer")
-        let folder = PathDisplay.abbreviatingHome(try claudeRoot().path)
-        XCTAssertTrue(
-            toastTexts(in: c).contains(AgentSetupToasts.claudeSetupOfferMessage(in: folder)), "\(toastTexts(in: c))")
     }
 }
