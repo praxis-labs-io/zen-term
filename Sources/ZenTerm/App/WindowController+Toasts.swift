@@ -1,4 +1,5 @@
 import Foundation
+import PaneKit
 
 // The window's toast copy, built here so the Component Gallery shows what the app shows.
 extension WindowController {
@@ -21,6 +22,20 @@ extension WindowController {
             : ToastContent(
                 variant: .info, title: "Tool Float",
                 message: "\(name ?? "This tool") is open. Close it to get back to your panes.")
+    }
+
+    static func sidebarHint(for direction: Direction, sidebarDocked: Bool) -> String? {
+        guard direction == .left, !sidebarDocked else { return nil }
+        let chord = CommandCatalog.spec(for: .toggleSidebar).shortcut
+        return chord.isEmpty ? nil : "Press \(chord) to show the sidebar."
+    }
+
+    // Keyed by the refusal, so a row refused for another reason still says why inside the throttle.
+    static func newWorktreeRefusedToast(
+        _ refusal: SidebarController.NewWorktreeRefusal,
+        throttle: inout ToastThrottle<SidebarController.NewWorktreeRefusal>, at now: Date = Date()
+    ) -> ToastContent? {
+        throttle.allows(refusal, at: now) ? newWorktreeRefusedToast(refusal) : nil
     }
 
     static func newWorktreeRefusedToast(_ refusal: SidebarController.NewWorktreeRefusal) -> ToastContent {
@@ -204,16 +219,6 @@ extension WindowController {
     static let piUpdateOffer = AgentSetupPrompt(
         title: "Update zen for Pi?", message: piUpdateOfferMessage, confirm: "Update",
         decline: "Skip This Version")
-
-    static let surfaceFailureToast = ToastContent(
-        variant: .warning, title: "Terminal Didn't Start", message: "The terminal surface failed to launch.")
-
-    static func surfaceFailureActions(close: @escaping () -> Void, retry: @escaping () -> Void) -> [ToastAction] {
-        [
-            ToastAction(title: "Close Pane", kind: .destructive, run: close),
-            ToastAction(title: "Retry", kind: .primary, run: retry),
-        ]
-    }
 
     static func waitingCardToast(title: String, titleTail: String?, message: String) -> ToastContent {
         ToastContent(variant: .info, title: title, titleTail: titleTail, message: message, icon: "bell.fill")

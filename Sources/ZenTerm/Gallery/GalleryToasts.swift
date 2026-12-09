@@ -143,8 +143,8 @@
                         title: Window.piUpdateFailedTitle, reason: "~/.pi/agent/extensions cannot be written."),
                     [], showsClose: true),
                 row(
-                    "Surface failed", Window.surfaceFailureToast,
-                    Window.surfaceFailureActions(close: {}, retry: {})),
+                    "Surface failed", SurfaceFailureToast.content,
+                    SurfaceFailureToast.actions(close: {}, retry: {})),
             ]
             return GallerySection(title: "Toasts: sticky", rows: rows)
         }
