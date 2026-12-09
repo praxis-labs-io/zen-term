@@ -1,11 +1,38 @@
 import Foundation
+import TerminalKit
 
 struct PaletteCommand {
+    enum Action: Equatable {
+        case chord(KeyInterceptor.ReservedChord)
+        case addMachine
+        case machine(MachineAction)
+    }
+
     let title: String
     let shortcut: String
     let category: CommandCategory
-    let chord: KeyInterceptor.ReservedChord
+    let action: Action
     var ownIcon: ProcessIcon?
+
+    init(
+        title: String, shortcut: String, category: CommandCategory, chord: KeyInterceptor.ReservedChord,
+        ownIcon: ProcessIcon? = nil
+    ) {
+        self.init(title: title, shortcut: shortcut, category: category, action: .chord(chord), ownIcon: ownIcon)
+    }
+
+    init(title: String, shortcut: String, category: CommandCategory, action: Action, ownIcon: ProcessIcon? = nil) {
+        self.title = title
+        self.shortcut = shortcut
+        self.category = category
+        self.action = action
+        self.ownIcon = ownIcon
+    }
+
+    var chord: KeyInterceptor.ReservedChord? {
+        guard case .chord(let chord) = action else { return nil }
+        return chord
+    }
 
     var icon: ProcessIcon { ownIcon ?? category.icon }
 }
@@ -101,9 +128,10 @@ enum CommandCatalog {
         Chord.displayed(chord, in: GeneralConfig.current.keymap)?.displayGlyph ?? ""
     }
 
+    // `machines` is nil while no server can add one.
     static func commands(
         tabCount: Int, workspaceCount: Int, onHost: Bool = false, keepAwakeIsOn: Bool = false,
-        agentsWorking: Bool = false
+        agentsWorking: Bool = false, machines: [TerminalKit.Machine]? = nil
     ) -> [PaletteCommand] {
         var chords: [KeyInterceptor.ReservedChord] = [
             .toggleRepoPicker, .newWorkspace, .prevWorkspace, .nextWorkspace,
@@ -144,13 +172,21 @@ enum CommandCatalog {
         if agentsWorking { chords += [.keepAwakeUntilAgentsFinish] }
         chords += [.keepAwakeForOneHour, .keepAwakeWithDisplay]
         let onConnect = onHost && tabCount == 0
-        return chords.map {
+        let listed = chords.map {
             switch $0 {
             case .closeWorkspace where onHost: disconnect
             case .searchSelection where onConnect: editHost
             default: spec(for: $0)
             }
         }
+        return listed + (machines.map(machineCommands) ?? [])
+    }
+
+    private static func machineCommands(_ machines: [TerminalKit.Machine]) -> [PaletteCommand] {
+        [PaletteCommand(title: MachineAction.addTitle, shortcut: "", category: .app, action: .addMachine)]
+            + machines.compactMap(MachineAction.offered).map {
+                PaletteCommand(title: $0.title, shortcut: "", category: .app, action: .machine($0))
+            }
     }
 
     // A host's Connect screen has no terminal to find in, so the chord edits the host instead.
