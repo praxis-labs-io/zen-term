@@ -20,6 +20,22 @@ bash "$(dirname "$0")/Fake.xctest"
 SWIFT
 chmod +x "$fixture/fake/swift"
 
+# Answers each call with the next of FAKE_TOP_ANSWERS (ok, fail or hang, default ok), and refuses flags other than bin/ci-test's.
+cat >"$fixture/fake/top" <<'TOP'
+#!/usr/bin/env bash
+calls="$(dirname "$0")/../top-calls"
+echo "$*" >>"$calls"
+[[ "$*" == "-l 2 -s 1 -o cpu -n 25 -stats pid,command,cpu,time,state,mem" ]] || { echo "unexpected flags: $*"; exit 64; }
+read -ra answers <<<"${FAKE_TOP_ANSWERS:-ok}"
+answer=${answers[$(($(wc -l <"$calls") - 1))]:-ok}
+case "$answer" in
+    ok) printf 'Processes: 2 total\nPID COMMAND %%CPU\n1 launchd 0.0\nProcesses: 2 total\nPID COMMAND %%CPU\n1 launchd 0.1\n' ;;
+    fail) echo "top: permission denied"; exit 1 ;;
+    hang) echo "Processes: 2 total"; exec sleep 30 ;;
+esac
+TOP
+chmod +x "$fixture/fake/top"
+
 # Each held run lasts until its sample lands, and its result line claims 12 seconds, so bin/check-test-times fails it without the run waiting that long.
 cat >"$fixture/fake/Fake.xctest" <<'TESTS'
 hold_until_samples() {
@@ -48,7 +64,7 @@ fail() {
 
 echo "▸ bin/ci-test"
 cd "$fixture"
-! PATH="$fixture/fake:$PATH" CI_TEST_LOG_DIR="$fixture/log" CI_TEST_SAMPLE_AFTER_SECONDS=1 \
+! PATH="$fixture/fake:$PATH" CI_TEST_LOG_DIR="$fixture/log" CI_TEST_SAMPLE_AFTER_SECONDS=1 FAKE_TOP_ANSWERS="ok fail" \
     bin/ci-test >output 2>&1 || fail "a test over the limit fails the run"
 
 samples=("$fixture"/log/*.sample.txt)
@@ -57,14 +73,24 @@ for path in "${samples[@]}"; do
     sample=$(basename "$path")
     [[ "$sample" == FakeTests.Cases_test_held.*.sample.txt ]] || fail "the sample is named for the held test: $sample"
     grep -q '^Analysis of sampling bash' "$path" || fail "the sample is of the test process"
-    snapshot="${sample%.sample.txt}.top.txt"
-    grep -qF "::error::FakeTests.Cases test_held was sampled while running past the time limit. Its sample is $sample in the test-log artifact, and the machine's busiest processes then are in $snapshot." output ||
-        fail "the failure message names the sample's file and the machine snapshot's"
-    [[ "$(grep -c '^PID .*%CPU' "$fixture/log/$snapshot")" == 2 ]] || fail "the snapshot beside $sample holds two process tables, the second with CPU deltas"
+    grep -qF "::error::FakeTests.Cases test_held was sampled while running past the time limit. Its sample is $sample in the test-log artifact, and " output ||
+        fail "the failure message names the sample's file"
+    [[ -f "$fixture/log/${sample%.sample.txt}.top.txt" ]] || fail "a machine snapshot sits beside $sample"
 done
+echo "  ✓ each held run of a test past the limit gets its own sample, named in its failure, and a fast test is not sampled"
+
+[[ "$(sort -u "$fixture/top-calls")" == "-l 2 -s 1 -o cpu -n 25 -stats pid,command,cpu,time,state,mem" ]] ||
+    fail "top is asked for two reports a second apart, sorted by CPU: got $(sort -u "$fixture/top-calls")"
 snapshots=("$fixture"/log/*.top.txt)
 [[ ${#snapshots[@]} == 2 ]] || fail "one machine snapshot per kept sample: found ${snapshots[*]}"
-echo "  ✓ each held run of a test past the limit gets its own sample and machine snapshot, named in its failure, and a fast test is not sampled"
+taken=$(grep -l 'launchd 0.1' "${snapshots[@]}" || true)
+refused=$(grep -l 'permission denied' "${snapshots[@]}" || true)
+[[ -n "$taken" && -n "$refused" ]] || fail "one snapshot holds top's tables and the other its refusal"
+grep -qF ", and the machine's busiest processes then are in $(basename "$taken")." output ||
+    fail "a snapshot top finished is named as the machine's busiest processes"
+grep -qF ", and the machine snapshot failed (status 1), and what top printed is in $(basename "$refused")." output ||
+    fail "a snapshot top refused is named as failed, with top's status"
+echo "  ✓ each kept sample has a machine snapshot from top's two reports, and one top refused is reported as failed, not as the busiest processes"
 
 source "$ROOT/bin/lib/unfinished-cases.sh"
 results="$fixture/results.log"
@@ -188,10 +214,11 @@ SWIFT
 echo 'sleep 60' >"$fixture/fake/Silent.xctest"
 printf '#!/usr/bin/env bash\nexit 1\n' >"$fixture/fake/swiftc"
 chmod +x "$fixture/fake/swiftc"
-rm -rf "$fixture/log" "$fixture/sampled"
-! PATH="$fixture/sampler:$fixture/fake:$PATH" CI_TEST_LOG_DIR="$fixture/log" CI_TEST_STALL_SECONDS=1 \
-    CI_TEST_CRASH_REPORTS="$fixture/reports" bin/ci-test >output 2>&1 || fail "a stalled run fails"
+rm -rf "$fixture/log" "$fixture/sampled" "$fixture/top-calls"
+! PATH="$fixture/sampler:$fixture/fake:$PATH" CI_TEST_LOG_DIR="$fixture/log" CI_TEST_STALL_SECONDS=1 CI_TEST_SNAPSHOT_SECONDS=1 \
+    FAKE_TOP_ANSWERS=hang CI_TEST_CRASH_REPORTS="$fixture/reports" bin/ci-test >output 2>&1 || fail "a stalled run fails"
 grep -qF "No test output for 1 seconds" output || fail "the stall is reported"
-[[ "$(grep -c '^PID .*%CPU' "$fixture/log/stalled.top.txt" 2>/dev/null)" == 2 ]] || fail "a stalled run leaves a machine snapshot with two process tables"
-grep -qxF "The machine's busiest processes are in stalled.top.txt in the test-log artifact." output || fail "the stall names the machine snapshot"
-echo "  ✓ a stalled run leaves a snapshot of the machine's processes beside its samples"
+grep -qx "Processes: 2 total" "$fixture/log/stalled.top.txt" || fail "a stalled run keeps what top printed before it timed out"
+grep -qxF "In the test-log artifact, the machine snapshot timed out after 1 seconds, and what top printed is in stalled.top.txt." output ||
+    fail "a stalled run's snapshot that timed out is reported as timed out"
+echo "  ✓ a stalled run leaves a snapshot of the machine's processes, and one that timed out is reported as timed out"

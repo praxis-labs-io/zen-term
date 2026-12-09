@@ -5,6 +5,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 source bin/lib/unfinished-cases.sh
 stall="${CI_TEST_STALL_SECONDS:-180}"
+snapshot_seconds="${CI_TEST_SNAPSHOT_SECONDS:-15}"
 out="${CI_TEST_LOG_DIR:-$ROOT/.build/test-log}"
 mkdir -p "$out"
 rm -f "$out"/swift-test.log "$out"/*.sample.txt "$out"/*.top.txt "$out"/over-limit-samples.tsv "$out"/*.ips
@@ -32,11 +33,21 @@ test_processes() {
 
 # top's first report has no CPU deltas, so it takes two a second apart, and the second carries the percentages.
 snapshot_machine() {
-  within 15 top -l 2 -s 1 -o cpu -n 25 -stats pid,command,cpu,time,state,mem >"$1" 2>&1
+  within "$snapshot_seconds" top -l 2 -s 1 -o cpu -n 25 -stats pid,command,cpu,time,state,mem >"$1" 2>&1
+}
+
+# within ends a top past its time with SIGALRM, which leaves status 142.
+snapshot_outcome() {
+  local file=$1 status=$2
+  case "$status" in
+    0) echo "the machine's busiest processes then are in $file" ;;
+    142) echo "the machine snapshot timed out after $snapshot_seconds seconds, and what top printed is in $file" ;;
+    *) echo "the machine snapshot failed (status $status), and what top printed is in $file" ;;
+  esac
 }
 
 sample_while_running() {
-  local start=$1 name=$2 pid=$3 file snapshot snapshotter offset
+  local start=$1 name=$2 pid=$3 file snapshot snapshotter snapshotted offset
   file="$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '_').$start.$pid.sample.txt"
   snapshot="${file%.sample.txt}.top.txt"
   offset=$(stat -f %z "$log")
@@ -45,12 +56,13 @@ sample_while_running() {
   sample "$pid" 3 -file "$out/$file" >/dev/null 2>&1
   local sampled=$?
   wait "$snapshotter"
+  snapshotted=$?
   if ((sampled)) || finished_between "$log" "$name" "$start" "$offset"; then
     rm -f "$out/$file" "$out/$snapshot"
     return
   fi
-  printf '%s\t%s\n' "$name" "$file" >>"$over_limit"
-  echo "Sampled $pid while $name ran past the time limit: $file, beside the machine's processes in $snapshot"
+  printf '%s\t%s\t%s\n' "$name" "$file" "$snapshotted" >>"$over_limit"
+  echo "Sampled $pid while $name ran past the time limit: $file, and $(snapshot_outcome "$snapshot" "$snapshotted")"
 }
 
 sample_over_limit() {
@@ -65,9 +77,9 @@ sample_over_limit() {
 
 report_over_limit() {
   [[ -s "$over_limit" ]] || return 0
-  local name file
-  while IFS=$'\t' read -r name file; do
-    echo "::error::$name was sampled while running past the time limit. Its sample is $file in the test-log artifact, and the machine's busiest processes then are in ${file%.sample.txt}.top.txt."
+  local name file snapshotted
+  while IFS=$'\t' read -r name file snapshotted; do
+    echo "::error::$name was sampled while running past the time limit. Its sample is $file in the test-log artifact, and $(snapshot_outcome "${file%.sample.txt}.top.txt" "$snapshotted")."
   done <"$over_limit"
 }
 
@@ -140,7 +152,7 @@ if ((stalled)); then
   echo "::error::No test output for ${stall} seconds, so the tests were sampled and stopped."
   report_unfinished_cases "$log" "the stalled run had cases running"
   snapshot_machine "$out/stalled.top.txt"
-  echo "The machine's busiest processes are in stalled.top.txt in the test-log artifact."
+  echo "In the test-log artifact, $(snapshot_outcome stalled.top.txt $?)."
   family=$(descendants "$tests")
   scratch=$(mktemp -d)
   counter="$scratch/server-windows"
