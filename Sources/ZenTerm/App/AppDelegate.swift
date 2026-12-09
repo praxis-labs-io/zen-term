@@ -115,7 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             announceDiagnostics: { [weak self] content, scope in
                 guard let self else { return false }
                 return WindowController.deliverConfigDiagnosticsNotice(
-                    content, landingScope: scope, to: self.keyController(),
+                    content, landingScope: scope, to: self.controlTarget(),
                     replacingAcross: self.windows)
             },
             retractDiagnostics: { [weak self] in
@@ -124,7 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             announceConflicts: { [weak self] conflicts in
                 guard let self else { return false }
                 return WindowController.deliverConflictNotices(
-                    conflicts, to: self.keyController(), replacingAcross: self.windows)
+                    conflicts, to: self.controlTarget(), replacingAcross: self.windows)
             },
             retractConflicts: { [weak self] in
                 for window in self?.windows ?? [] { window.dismissConflictToasts() }
@@ -170,7 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keepAwake.onRelease = { [weak self] release in
             guard let self else { return }
             let panes = self.keepAwake.paneHolds.count
-            self.keyController()?.showToast(WindowController.keepAwakeEndedToast(release, panesHolding: panes))
+            self.announce(WindowController.keepAwakeEndedToast(release, panesHolding: panes))
         }
         paneWaits.onPendingChanged = { [weak self] in self?.keepAwake.activityChanged() }
         // swiftlint:disable:next discarded_notification_center_observer - lives as long as the app
@@ -181,11 +181,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         if UpdateController.isSupported {
-            updateController = UpdateController(keyController: { [weak self] in self?.keyController() })
+            updateController = UpdateController(announce: { [weak self] in self?.announce($0) })
         }
         #if DEBUG
             if updateController == nil {
-                updateSimulator = UpdateSimulator(announce: { [weak self] in self?.keyController()?.showToast($0) })
+                updateSimulator = UpdateSimulator(announce: { [weak self] in self?.announce($0) })
             }
             if let icon = Self.devIcon(for: Bundle.main.bundleURL) { NSApp.applicationIconImage = icon }
         #endif
@@ -415,6 +415,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         of controllers: [Controller], key: Window?, in ordered: [Window], window: (Controller) -> Window
     ) -> Controller? {
         controllers.first { window($0) === key } ?? frontmost(of: controllers, in: ordered, window: window)
+    }
+
+    private func announce(_ toast: ToastContent) {
+        Self.announce(toast, among: windows, key: NSApp.keyWindow, in: NSApp.orderedWindows, window: \.window) {
+            $0.showToast($1)
+        }
+    }
+
+    // An app toast lands where a control command does, so a key Settings window does not drop it.
+    static func announce<Controller, Window: AnyObject>(
+        _ toast: ToastContent, among controllers: [Controller], key: Window?, in ordered: [Window],
+        window: (Controller) -> Window, show: (Controller, ToastContent) -> Void
+    ) {
+        guard let target = controlTarget(of: controllers, key: key, in: ordered, window: window) else { return }
+        show(target, toast)
     }
 
     static func frontmost<Controller, Window: AnyObject>(
