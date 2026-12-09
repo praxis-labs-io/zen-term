@@ -53,6 +53,22 @@ final class OfflineMachineGateTests {
         #expect(shown.count == 1)
     }
 
+    @Test func aConfirmedClose_changesNothing_whenTheMachineWentOfflineWhileTheConfirmWasOpen() {
+        machines = [TerminalKit.Machine(id: "id-air", name: "air", state: .connected)]
+        let workspace = Self.workspace(on: "air")
+        var closed = 0
+        let close = gate.rechecking(workspace) { closed += 1 }
+
+        machines = [TerminalKit.Machine(id: "id-air", name: "air", state: .unreachable)]
+        close()
+        #expect(closed == 0)
+        #expect(shown.map(\.title) == ["air Is Not Connected"])
+
+        machines = [TerminalKit.Machine(id: "id-air", name: "air", state: .connected)]
+        close()
+        #expect(closed == 1)
+    }
+
     @Test func theToastsMessage_fitsTheToastLineByLine_forALongMachineName() throws {
         let message = try #require(OfflineMachineGate.toast("omakase-work").message)
 

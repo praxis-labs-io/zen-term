@@ -19,6 +19,14 @@ final class OfflineMachineGate {
         return true
     }
 
+    // A confirm can outlast the machine's line, so its action checks again when it runs.
+    func rechecking(_ workspace: WorkspaceController?, _ action: @escaping () -> Void) -> () -> Void {
+        { [weak self, weak workspace] in
+            guard let self, !self.refuses(workspace) else { return }
+            action()
+        }
+    }
+
     static func toast(_ machine: String) -> ToastContent {
         ToastContent(
             variant: .info, title: "\(machine) Is Not Connected",

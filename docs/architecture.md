@@ -629,8 +629,9 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   section holding the active workspace fills its caption. A machine that is unreachable, needs login
   or needs update dims its rows to faint ink, and its caption names the state with no add button.
   Its section folds without changing the remembered fold, and an unfold by hand there lasts until
-  the machine's state changes. Split, new tab, rename, move and close on its workspaces are refused
-  by `OfflineMachineGate` with a toast that names the machine.
+  the machine's state changes. The window's split, new tab, rename, move and close on its workspaces
+  are refused by `OfflineMachineGate` with a toast that names the machine, and a close confirm checks
+  again when it is accepted. The `zen` control verbs are not gated.
 - **Collapsed, the workspace name that leads the tab bar switches workspaces.**
   `CollapsedSidebarLead` is a `PopoverPicker` whose frame is the name's box, so the toggle and
   update button beside it keep their clicks. Its list is the sidebar's own rows, from the

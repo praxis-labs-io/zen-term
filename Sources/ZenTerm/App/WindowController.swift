@@ -3618,17 +3618,19 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 active.closeFocusedDrawer()
                 return
             }
-            presentConfirm(CloseWarning.prompt(closing: .drawer, naming: [])) { [weak self] in
+            let close = offline.rechecking(activeWorkspace) { [weak self] in
                 self?.activeController?.closeFocusedDrawer()
             }
+            presentConfirm(CloseWarning.prompt(closing: .drawer, naming: []), onConfirm: close)
             return
         }
 
         guard let tab = activeWorkspace?.activeID else { return }
-        confirmClosing(focusedPane(of: tab), in: tab, lastPane: active.isSinglePane) { [weak self] in
+        let close = offline.rechecking(activeWorkspace) { [weak self] in
             guard let self, let active = self.activeController else { return }
             if active.closeFocused() == false { self.activeWorkspace?.activeID.map { self.closeTab($0) } }
         }
+        confirmClosing(focusedPane(of: tab), in: tab, lastPane: active.isSinglePane, close: close)
     }
 
     private func requestClose(agent surface: SurfaceID) {
@@ -3735,8 +3737,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             ? runningNamesInWindow() + children.names(outside: self) : hiddenRunningNames(inTab: id) + children.names
         presentConfirm(
             CloseWarning.prompt(closing: subject, naming: names, closingOtherWindows: children.otherWindows.count),
-            scope: .tab(id)
-        ) { [weak self] in self?.closeTab(id) }
+            scope: .tab(id), onConfirm: offline.rechecking(workspace) { [weak self] in self?.closeTab(id) })
     }
 
     func requestCloseWorkspace(id: WorkspaceID) {
@@ -3762,9 +3763,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             closesWindow
             ? runningNamesInWindow() + children.names(outside: self)
             : runningTabNames(in: workspace) + children.names
+        let close = offline.rechecking(workspace) { [weak self] in
+            self?.closeTabs(of: workspace) { self?.closeTab($0) }
+        }
         presentConfirm(
-            CloseWarning.prompt(closing: subject, naming: names, closingOtherWindows: children.otherWindows.count)
-        ) { [weak self] in self?.closeTabs(of: workspace) { self?.closeTab($0) } }
+            CloseWarning.prompt(closing: subject, naming: names, closingOtherWindows: children.otherWindows.count),
+            onConfirm: close)
     }
 
     // A host's workspace closes back to its Connect screen, so only a lone local workspace takes the window.
