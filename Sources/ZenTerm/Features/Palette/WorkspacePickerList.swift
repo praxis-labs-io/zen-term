@@ -158,7 +158,7 @@ enum WorkspacePickerList {
         switch row {
         case .newWorkspace, .add, .closedParent(_, nil): return []
         case .closedParent(_, let entry?), .workspace(let entry), .machineWorkspace(let entry, _): return [entry.title]
-        case .newOnMachine(let machine): return [machine]
+        case .newOnMachine(let machine): return [MachineWorkspaces.newTitle(on: machine)]
         case .open(let running), .elsewhere(let running): return [running.name]
         case .worktree(let worktree, _): return [worktree.path.lastPathComponent, worktree.name]
         case .host(let host): return [GeneralConfig.current.displayName(of: host), host.alias]

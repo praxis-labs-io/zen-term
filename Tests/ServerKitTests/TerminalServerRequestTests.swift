@@ -1,7 +1,28 @@
+import AppKit
 import XCTest
 
 @testable import ServerKit
 @testable import TerminalKit
+
+private final class UnservedSurface: NSObject, TerminalSurface, TerminalSurfaceDelegate {
+    let view = NSView()
+    weak var delegate: TerminalSurfaceDelegate?
+    var title = ""
+    var isFocused = false
+    private(set) var isStarted = false
+    private(set) var exited = false
+    var hasTakenInput = false
+    func start(_ config: TerminalSurfaceConfig) { isStarted = true }
+    func focus() {}
+    func terminate() {}
+    func paste(_ text: String) {}
+    func submit() {}
+    func press(_ key: TerminalKey) {}
+    func copySelection() -> String? { nil }
+    func scroll(_ command: TerminalScroll) {}
+    func text(lastLines count: Int) -> String? { nil }
+    func surfaceDidExit(_ s: TerminalSurface, code: Int32?) { exited = true }
+}
 
 @MainActor
 final class TerminalServerRequestTests: XCTestCase {
@@ -105,6 +126,22 @@ final class TerminalServerRequestTests: XCTestCase {
         let here = server.runRequest(running: "/bin/zsh", for: config, labels: [:])
         XCTAssertNil(here.on)
         XCTAssertNil(here.params["on"])
+    }
+
+    func test_aPaneOnAnotherMachine_thatTheServerCannotRun_endsInsteadOfStartingOnThisMac() {
+        let onAir = UnservedSurface()
+        onAir.delegate = onAir
+        let here = UnservedSurface()
+        var config = TerminalSurfaceConfig(command: "/bin/zsh", args: ["-l", "-i"])
+
+        config.machine = "air"
+        TerminalServer.startDirect(onAir, config)
+        config.machine = nil
+        TerminalServer.startDirect(here, config)
+
+        XCTAssertFalse(onAir.isStarted)
+        XCTAssertTrue(onAir.exited)
+        XCTAssertTrue(here.isStarted)
     }
 
     func test_thePanesOwnVariablesGoOverTheIntegrations() {

@@ -28,6 +28,7 @@ struct RunningWorkspaceTests {
 
         #expect(listed.map(\.name) == ["app 1", "app 2", "repo", "app 3"])
         #expect(listed.map(\.machine) == [nil, "air", "air", "air"])
+        #expect(listed.map(\.isConfigured) == [true, true, false, false])
     }
 
     @Test func aFolderAddress_namesOnlyTheWorkspaceOnThisMac() {

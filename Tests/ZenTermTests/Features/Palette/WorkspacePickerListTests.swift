@@ -177,6 +177,7 @@ struct WorkspacePickerListTests {
                 "workspace:app", "new on:air", "air:site", "new on:mini", "add",
             ])
         #expect(shape(WorkspacePickerList.list(groups, query: "air")) == ["new", "new on:air", "air:site", "add"])
+        #expect(!WorkspacePickerList.isNamed(.newOnMachine("air"), "air"))
     }
 
     private func shape(_ rows: [WorkspacePickerList.Row]) -> [String] {

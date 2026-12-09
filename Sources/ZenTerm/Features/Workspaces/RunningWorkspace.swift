@@ -11,6 +11,7 @@ struct RunningWorkspace: Equatable {
     var pinnedName: String?
     // Nil is this Mac. Another machine's folder is a path there, never one on this Mac.
     var machine: String?
+    var isConfigured = false
 
     static func listed(in order: WorkspaceOrder, of workspaces: [WorkspaceController], window: Int)
         -> [RunningWorkspace]
@@ -23,7 +24,8 @@ struct RunningWorkspace: Equatable {
                     guard let workspace = byID[id] else { return nil }
                     return RunningWorkspace(
                         window: window, id: id, name: workspace.name, folder: workspace.folder,
-                        isWorktree: false, removedWorktreeName: nil, machine: section.machine)
+                        isWorktree: false, removedWorktreeName: nil, machine: section.machine,
+                        isConfigured: workspace.isConfigured)
                 case .worktree(let id):
                     guard let workspace = byID[id] else { return nil }
                     return RunningWorkspace(

@@ -78,9 +78,9 @@ public final class TerminalServer {
                 let served = surface is GhosttySurface
                 let detail =
                     isDetaching ? "the app is detaching" : served ? "it names no command" : "its surface is not served"
-                settle(.direct, pane: pane, detail: detail)
+                settle(config.machine == nil ? .direct : .failed, pane: pane, detail: detail)
             }
-            return surface.start(config)
+            return Self.startDirect(surface, config)
         }
         let link = ServerTerminalLink(
             surface: ghostty, server: self, pane: pane, awaitsRelaunchOutcome: relaunching,
@@ -121,7 +121,7 @@ public final class TerminalServer {
         _ surface: TerminalSurface, to address: String, _ config: TerminalSurfaceConfig, labels: [String: String],
         startingFreshWhenGone: Bool = true
     ) {
-        guard let ghostty = surface as? GhosttySurface, !isDetaching else { return surface.start(config) }
+        guard let ghostty = surface as? GhosttySurface, !isDetaching else { return Self.startDirect(surface, config) }
         let pane = Self.pane(labels)
         relaunching += 1
         let link = ServerTerminalLink(
@@ -335,24 +335,33 @@ public final class TerminalServer {
         _ link: ServerTerminalLink, on machine: String, running command: String, for config: TerminalSurfaceConfig,
         labels: [String: String]
     ) {
-        guard let surface = link.surface else { return }
+        guard let surface = link.surface else {
+            settle(link, .failed, detail: "its pane closed before it ran")
+            return forget(link)
+        }
         var external = config
         external.command = nil
         external.args = []
         link.feed = surface.startExternal(external, host: link, scrollbackLimitBytes: Self.scrollbackLimitBytes)
         Task {
             await link.awaitLaidOutSize(within: Self.layoutWait)
-            var request = runRequest(running: command, for: config, labels: labels)
-            if let size = link.size ?? surface.laidOutGridSize {
-                (request.columns, request.rows) = (size.columns, size.rows)
-            }
+            var request: TerminalRunRequest?
             let terminal: ServerTerminal
             do {
                 try await connection.connect()
                 watchTerminals()
-                terminal = try await connection.run(request)
+                if !machines.contains(where: { $0.name == machine }) {
+                    machinesChanged(try await connection.machines())
+                }
+                var sized = runRequest(running: command, for: config, labels: labels)
+                if let size = link.size ?? surface.laidOutGridSize {
+                    (sized.columns, sized.rows) = (size.columns, size.rows)
+                }
+                request = sized
+                terminal = try await connection.run(sized)
             } catch {
                 Log.error("\(link.pane): no terminal started on \(machine): \(error)", category: .surface)
+                if let request { await endStrandedRun(of: request) }
                 settle(link, .failed, detail: "no terminal started on \(machine)")
                 return ended(link, TerminalEnding(reason: "unstarted"))
             }
@@ -367,6 +376,13 @@ public final class TerminalServer {
             await attach(
                 terminal.address, to: link, recorded: (terminal.columns, terminal.rows), isReattach: false, fresh: nil)
         }
+    }
+
+    // Another machine's shell cannot run on this Mac, so its pane ends instead of starting here.
+    static func startDirect(_ surface: TerminalSurface, _ config: TerminalSurfaceConfig) {
+        guard let machine = config.machine else { return surface.start(config) }
+        Log.error("a pane on \(machine) cannot start without the server", category: .surface)
+        surface.delegate?.surfaceDidExit(surface, code: nil)
     }
 
     // Only a pane that runs its own restart shell saves that shell's integration variables for the restart.

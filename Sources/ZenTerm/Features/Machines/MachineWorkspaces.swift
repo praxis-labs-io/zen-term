@@ -19,11 +19,14 @@ enum MachineWorkspaces {
     }
 
     // A machine with no workspaces file, or one that cannot be read, configures none.
+    static func newTitle(on machine: String) -> String { "New Workspace on \(machine)" }
+
     static func configured(
         on machine: String, among machines: [TerminalKit.Machine], through server: TerminalServer,
         then done: @escaping ([Workspace]) -> Void
     ) {
         home(of: machine, among: machines) { home in
+            guard home != unknownHome else { return done([]) }
             Task {
                 do {
                     let text = try await server.readFile(configuredPath, on: machine)

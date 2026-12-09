@@ -237,6 +237,13 @@ public final class ServerConnection: @unchecked Sendable {
 
     /// The text of the file at `path` on machine `machine` (nil: the server's own). A relative path starts in that
     /// machine's home when it is another, else in the server's folder.
+    /// The machines this server has added, with their state and facts.
+    @concurrent
+    public func machines() async throws -> [ServerMachine] {
+        let reply = try await call("machine.list", [:])
+        return ServerMachine.list(((try? JSONSerialization.jsonObject(with: reply)) as? [String: Any])?["machines"])
+    }
+
     @concurrent
     public func readFile(_ path: String, on machine: String?) async throws -> String {
         struct Read: Decodable { let text: String }

@@ -103,7 +103,7 @@ final class RepoPickerOverlay: PaletteOverlay {
     private func running(_ workspace: Workspace, on machine: String) -> (WorkspacePickerList.State, RunningWorkspace)? {
         let folder = workspace.path.standardizedFileURL.path
         let matches = { (row: RunningWorkspace) in
-            row.id != nil && row.machine == machine && row.folder.standardizedFileURL.path == folder
+            row.id != nil && row.isConfigured && row.machine == machine && row.folder.standardizedFileURL.path == folder
         }
         if let here = open.first(where: matches) { return (here.id == current ? .current : .open, here) }
         return elsewhere.first(where: matches).map { (.otherWindow, $0) }
@@ -263,7 +263,7 @@ final class RepoPickerOverlay: PaletteOverlay {
                 host: host, status: SSHHostStatusCenter.shared.status(of: host), state: state(at: index))
         case .newOnMachine(let machine):
             return WorkspacePickerActionRowView(
-                icon: .newWorkspace, title: "New Workspace on \(machine)", shortcut: nil)
+                icon: .newWorkspace, title: MachineWorkspaces.newTitle(on: machine), shortcut: nil)
         case .machineWorkspace(let workspace, _):
             return WorkspacePickerRowView(machineWorkspace: workspace, state: state(at: index))
         }
@@ -318,7 +318,8 @@ final class RepoPickerOverlay: PaletteOverlay {
 
     func dropWorktree(at path: URL, open running: [RunningWorkspace]) {
         open = running
-        elsewhere = WorkspacePickerList.droppingOrphanedGhosts(elsewhere.filter { !GitRepo.isInside($0.folder, path) })
+        elsewhere = WorkspacePickerList.droppingOrphanedGhosts(
+            elsewhere.filter { $0.machine != nil || !GitRepo.isInside($0.folder, path) })
         let target = path.standardizedFileURL
         for (workspace, listing) in listings {
             listings[workspace] = WorktreeListing(

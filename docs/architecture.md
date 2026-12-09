@@ -626,8 +626,8 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   section's rows leave the arrow walk but keep their numbers. `SidebarFolds` remembers folds on this
   Mac by machine id, so every window follows and a renamed machine stays folded. A machine the
   server has not listed has no id and no chevron. Each section has its own add button. Another
-machine's shows while that machine is connected and its layout is one this app writes, and opens
-a workspace on it in its home folder. A machine `LayoutSync.newerLayouts` holds shows one
+  machine's shows while that machine is connected and its layout is one this app writes, and opens
+  a workspace on it in its home folder. A machine `LayoutSync.newerLayouts` holds shows one
   row asking to update the app, below any of its workspaces still open from before. Another
   machine's closed parent is a label over its worktrees: no hover, no focus, no collapsed-picker row.
   The selection fill snaps instead of sliding when either end is in a folded section.
