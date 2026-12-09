@@ -1,45 +1,37 @@
 import AppKit
-import XCTest
+import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
-final class FormErrorLabelTests: WindowTestCase {
-    private var window: NSWindow?
-
-    private func mounted() -> FormErrorLabel {
+@Suite(.leakChecked)
+@MainActor
+struct FormErrorLabelTests {
+    @Test func reshowingTheSameMessage_announcesItOnce() {
         let label = FormErrorLabel()
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.borderless], backing: .buffered,
-            defer: false)
-        window.contentView?.addSubview(label)
-        self.window = window
-        return label
-    }
-
-    func test_reshowingTheSameMessage_announcesItOnce() {
-        let label = mounted()
+        label.isOnScreen = { true }
         var announced: [String] = []
         label.onAnnounceForTesting = { announced.append($0) }
 
         label.show("That name is taken.")
         label.show("That name is taken.")
-        XCTAssertEqual(announced, ["That name is taken."], "a refresh that re-shows the same text stays silent")
+        #expect(announced == ["That name is taken."], "a refresh that re-shows the same text stays silent")
 
         label.show("The path can't contain a quote.")
-        XCTAssertEqual(announced.count, 2, "new text is announced")
+        #expect(announced.count == 2, "new text is announced")
 
         label.clear()
         label.show("The path can't contain a quote.")
-        XCTAssertEqual(announced.count, 3, "text shown again after a clear is announced")
+        #expect(announced.count == 3, "text shown again after a clear is announced")
     }
 
-    func test_aMessageShownBeforeTheLabelIsOnScreen_isNotAnnounced() {
+    @Test func aMessageShownBeforeTheLabelIsOnScreen_isNotAnnounced() {
         let label = FormErrorLabel()
         var announced: [String] = []
         label.onAnnounceForTesting = { announced.append($0) }
 
         label.show("Unknown key: tabz.")
 
-        XCTAssertEqual(announced, [], "a row built off screen with a diagnostic stays silent")
+        #expect(announced.isEmpty, "a row built off screen with a diagnostic stays silent")
     }
 }

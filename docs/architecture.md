@@ -853,8 +853,8 @@ working, holds back its `stopped` note, and keeps `PaneWait` from answering its 
 `LaunchedPaneExits` as it closes, which a wait reads when the pane is gone. A `pane.send` to an
 agent queues in `PaneDrafts`, also app-wide, while the person has unsent text at its prompt.
 `WindowController.keyReachedFocus` feeds it each key the chrome did not claim from
-`KeyInterceptor` whose window's first responder is inside the surface's view, the path that also answers an agent by typing, classed by `DraftEdit`, and
-`WindowController.paste` feeds it a paste. `PaneDrafts` counts the draft's length from typed text
+`KeyInterceptor` whose window's first responder is inside the surface's view, the path that also answers an agent by typing, and
+`WindowController.paste` feeds it a paste. `PaneDraftInput` classes each into a `DraftEdit` from the pane's agent and input method; a key or paste into a blocked agent answers its prompt and edits no draft. `PaneDrafts` counts the draft's length from typed text
 and Backspace, so deleting it ends the draft; text it cannot count, or a key that moves the cursor,
 leaves the length unknown, which only Return or a clearing key ends. In an agent with a draft stash, the person's own stash chord ends a draft, or starts one of unknown length at an empty prompt, since it brings the stash back. A key while the surface's view has marked text (an input
 method composing) leaves the length unknown and is never a submit, and a Return after a typed `\`,
