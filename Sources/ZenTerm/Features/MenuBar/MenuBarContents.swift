@@ -69,7 +69,8 @@ struct MenuBarContents: Equatable {
     }
 
     init(layout: [LayoutDocument.Workspace], live: [LiveTerminal], reports: [Report]) {
-        let byWorkspace = Dictionary(grouping: live) { $0.labels[ServerLabel.workspace] ?? "" }
+        let here = live.filter(\.isOnThisMachine)
+        let byWorkspace = Dictionary(grouping: here) { $0.labels[ServerLabel.workspace] ?? "" }
         let titles = Dictionary(layout.map { ($0.key.uuidString, Self.title(of: $0)) }) { first, _ in first }
         let liveByAddress = Dictionary(live.map { ($0.address, $0) }) { first, _ in first }
         workspaces = layout.compactMap { workspace in

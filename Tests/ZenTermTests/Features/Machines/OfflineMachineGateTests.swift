@@ -45,6 +45,17 @@ final class OfflineMachineGateTests {
         #expect(shown.isEmpty)
     }
 
+    @Test func anOfflineMachinesWorkspace_readsOffline_withNoToast_untilItsMachineConnects() {
+        machines = [TerminalKit.Machine(id: "id-air", name: "air", state: .unreachable)]
+
+        #expect(gate.isOffline(Self.workspace(on: "air")))
+        #expect(!gate.isOffline(Self.workspace(on: nil)))
+        #expect(shown.isEmpty)
+
+        machines = [TerminalKit.Machine(id: "id-air", name: "air", state: .connected)]
+        #expect(!gate.isOffline(Self.workspace(on: "air")))
+    }
+
     @Test func aRepeatedRefusal_showsOneToast_andStillRefuses() {
         machines = [TerminalKit.Machine(id: "id-air", name: "air", state: .unreachable)]
 

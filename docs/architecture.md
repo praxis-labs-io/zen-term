@@ -1390,7 +1390,8 @@ terminals, never the protocol.
   launch's restore path, after the last window's layout write lands, and record again once it
   finishes. Without a server, or in a second instance of the flavor, they open one fresh window.
 - **The status item's menu reads the server, never a window's agent store.** Every per-window
-  agent store goes with the last window, so `MenuBarContents` joins the server's live terminals,
+  agent store goes with the last window, so `MenuBarContents` joins the server's live terminals
+  on every machine (its workspace rows only this Mac's),
   by their `zen.workspace`, `zen.tab` and `zen.pane` labels, with the open windows' workspaces,
   or the workspaces the last window held as it closed, which name them, and reads each agent's
   state from `ServerAgents`. Only an agent that reports OSC 7501 has a state there. A turn that
@@ -1417,9 +1418,15 @@ terminals, never the protocol.
 - **An agent with no pane is read from the server.** The same subscription carries each
   terminal's OSC 7501 report and finished-turn count, which zen-server keeps with no viewer.
   `TerminalServer.programStatuses` holds them by address, and the app-level `ServerAgents` is
-  their one reader, so they outlast the last window's close. Only a program that reports 7501
-  is there: Codex and the screen-reading fallbacks need a pane. `ServerAgents.waiting` reads
-  a report as the sidebar does, so `error` waits as `blocked` does.
+  their one reader, so they outlast the last window's close. The server relays every added
+  machine's reports as `machine/t7`, and keeps an offline machine's last one until it
+  reconnects, so the status item and banners cover agents on every machine. Only a program that
+  reports 7501 is there: Codex and the screen-reading fallbacks need a pane. `ServerAgents.waiting`
+  reads a report as the sidebar does, so `error` waits as `blocked` does.
+- **An Agents row on an offline machine keeps its last state in faint ink.** A pane on another
+  machine reads its agent from the 7501 reports the relay passes through, as a pane here does.
+  While its workspace's machine is offline (`OfflineMachineGate.isOffline`) the row's title and
+  chip go faint, and a machine change renders the Agents list again.
 - **The same subscription carries documents and machines.** A `doc` event reaches
   `TerminalServer.onDocumentChanged` with the document's name, version and, for an added
   machine's document, that machine's name. A `missed` notification and every subscribe reach

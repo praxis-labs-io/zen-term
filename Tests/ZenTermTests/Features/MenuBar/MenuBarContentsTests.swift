@@ -50,6 +50,18 @@ struct MenuBarContentsTests {
             ])
     }
 
+    @Test func anAgentOnAnotherMachine_isListed_butOnlyThisMacsWorkspacesAre() {
+        let contents = MenuBarContents(
+            layout: [workspace(zenTerm, named: "Zen Term"), workspace(craftwork, named: "Craftwork")],
+            live: [terminal("air/t4", in: craftwork, tab: "b", pane: 9)],
+            reports: [report("air/t4", .blocked(.question), at: 1)])
+
+        #expect(contents.agents.map(\.address) == ["air/t4"])
+        #expect(contents.agents.map(\.detail) == ["Craftwork · Waiting for your answer."])
+        #expect(contents.workspaces.isEmpty)
+        #expect(contents.isRunning)
+    }
+
     @Test func anAgentIsNamedByItsReportedApp() {
         let contents = MenuBarContents(
             layout: [workspace(zenTerm, named: "Zen Term")],
