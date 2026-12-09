@@ -219,11 +219,12 @@ public final class TerminalServer {
                 }
             })
         if let machines { machinesChanged(machines, at: connection.streamPosition) }
-        listedLabels = Dictionary(Self.live(listed).map { (renames.renamed($0.address) ?? $0.address, $0.labels) }) {
-            first, _ in first
+        let renamed = Self.live(listed).map {
+            LiveTerminal(address: renames.renamed($0.address) ?? $0.address, cwd: $0.cwd, labels: $0.labels)
         }
+        listedLabels = Dictionary(renamed.map { ($0.address, $0.labels) }) { first, _ in first }
         return RelaunchTerminals(
-            live: Self.live(listed).filter(\.isOnThisMachine),
+            live: renamed.filter(\.isOnThisMachine), elsewhere: renamed.filter { !$0.isOnThisMachine },
             endedForGood: Set(listed.filter(\.endedForGood).map { renames.renamed($0.address) ?? $0.address }),
             core: connection.coreID,
             machines: machines.map { _ in self.machines })

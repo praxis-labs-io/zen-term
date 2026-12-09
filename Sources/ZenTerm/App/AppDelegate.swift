@@ -594,7 +594,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let launch = LayoutSync.launch(local: data, copies: copies, machines: listed.machines)
         let gone = await removed(LayoutRestore.addressesMissing(from: listed, in: launch.local))
         let restore = await LayoutRestore.resolved(
-            document: launch.local, elsewhere: launch.elsewhere, live: listed.live, endedForGood: listed.endedForGood,
+            document: launch.local, elsewhere: launch.elsewhere, live: listed.live, liveElsewhere: listed.elsewhere,
+            endedForGood: listed.endedForGood,
             removed: gone, core: listed.core, views: views.windows(in: launch.local), configRoot: configRoot)
         return (restore, launch.restored)
     }
@@ -965,12 +966,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         var restore: LayoutRestore?
         if !(added + gaining).isEmpty {
-            let live = machine == nil ? (try? await server.relaunchTerminals().live) ?? [] : everywhere
+            let live = machine == nil ? (try? await server.relaunchTerminals().live) ?? [] : []
             restore = await LayoutRestore.resolved(
                 document: LayoutDocument(workspaces: machine == nil ? added + gaining : [], core: document.core),
                 elsewhere: machine.map { [LayoutRestore.MachineWorkspaces(machineID: $0, workspaces: added + gaining)] }
                     ?? [],
-                live: live, endedForGood: [], removed: [], core: server.coreID, views: [],
+                live: live, liveElsewhere: everywhere, endedForGood: [], removed: [], core: server.coreID, views: [],
                 configRoot: ConfigLoader.defaultRoot)
         }
         return { [weak self] in

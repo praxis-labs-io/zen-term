@@ -1513,8 +1513,8 @@ terminals, never the protocol.
   it, in the window holding its machine's others, else the key window. A workspace or tab the
   document lost closes through the local close path, its surfaces and tab-scoped tool floats
   detached first so no terminal ends. A workspace gaining a tab resolves as a restore resolves
-  it, so the tab takes its config. A pane the document adds takes the token its terminal's
-  `zen.pane` label carries, the one the Mac that added it gave it, unless a live pane here holds
+  it, so the tab takes its config. A pane the document adds, and at launch every pane of another
+  machine's workspace, takes the token its terminal's `zen.pane` label carries, the one the Mac that added it gave it, unless a live pane here holds
   it. A kept tab takes the document's pane tree: `PaneCanvasController.apply` keeps the pane and
   surface of each address that stays, attaches each new address, and detaches each pane that left.
   `LayoutRecorder.applying` then takes what the app shows as written and the slot takes it as its
@@ -1591,10 +1591,10 @@ terminals, never the protocol.
   exits, or it refused a pane's attach. Only an address tells whether another machine's terminal
   shows, since its token is another Mac's. `zen.place` (`PanePlacement`) says where it goes:
   `right:<address>` or `down:<address>` splits the tree pane showing that address, which reads as
-  `zen.parent` does, then falls back to a float. `tab` opens a new tab in its `zen.workspace`,
-  keyed by its `zen.tab` label when it has one. `float`, or no label, opens as a float pane in the
-  tab its `zen.tab` label names, else as a new tab in its `zen.workspace`. Every Mac adopts the
-  same terminal into the same tab, and the tab-level merge of their writes keeps one Mac's whole
+  `zen.parent` does, then falls back to a float. `float`, `tab` or no label opens as a float
+  pane in the tab its `zen.tab` label names, else as a new tab in its `zen.workspace` keyed by
+  that label. Another machine's terminal opens a new tab only with a `zen.tab` key, so every Mac
+  adopts it into the same tab, and the tab-level merge of their writes keeps one Mac's whole
   tab, so the document holds the terminal once. Failing both, one with a
   `zen.pane` token opens as a new tab in the first window's active workspace. One with no
   token and no `zen.workspace` takes the configured workspace whose folder holds its working

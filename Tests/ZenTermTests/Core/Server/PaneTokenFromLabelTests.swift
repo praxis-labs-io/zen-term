@@ -40,16 +40,19 @@ struct PaneTokenFromLabelTests {
         #expect(tokens(document.takingTokens(from: live)) == [41, 7, nil])
     }
 
-    @Test func anotherMachinesWorkspaceRestored_withItsLiveTerminals_keepsEachPanesLabeledToken() {
+    @Test func anotherMachinesWorkspaceRestored_keepsEachPanesLabeledToken_andTakesNoneOfItsTerminalsAsOrphans() {
         let added = workspace([Doc.Terminal(cwd: nil, terminal: "air/t5"), Doc.Terminal(cwd: nil, terminal: "air/t9")])
         let live = [LiveTerminal(address: "air/t5", cwd: "/", labels: [ServerLabel.pane: "41"])]
 
         let restore = LayoutRestore(
             document: Doc(workspaces: []),
             elsewhere: [LayoutRestore.MachineWorkspaces(machineID: "air", workspaces: [added])],
-            live: live, views: [], configs: [])
+            live: [], liveElsewhere: live + [LiveTerminal(address: "air/t11", cwd: "/", labels: [:])], views: [],
+            configs: [])
 
         let restored = restore.windows.flatMap(\.workspaces).map(\.layout)
         #expect(tokens(Doc(workspaces: restored)) == [41, nil])
+        #expect(restore.orphans.isEmpty)
+        #expect(restore.closedWithTab.isEmpty)
     }
 }
