@@ -39,7 +39,7 @@ final class ToolFloatMachineTests {
                 return surface
             },
             startShell: { [weak self] tool, _, _, config in self?.started.append((tool, config)) },
-            resolveRepoRoot: { $2(nil) })
+            probeRepo: { $2(.notARepo) })
         floats.onToolMissing = { [weak self] in self?.missing.append($0) }
     }
 
@@ -191,7 +191,9 @@ final class ToolFloatMachineTests {
     }
 
     @Test func aGitFloatOnAMachineTheCheckCannotReach_opens_soItsRunShowsWhy() async {
+        floats.probeRepo = { GitRepoStatus.probe($0, on: .remote("air"), completion: $2) }
         runner.fail(Self.lookup)
+        runner.fail(FakeRunner.factsArgv)
         var notRepo: [ToastContent] = []
         floats.onRequestToast = { notRepo.append($0) }
 
@@ -199,6 +201,30 @@ final class ToolFloatMachineTests {
 
         await waitUntil("the float to start") { !self.started.isEmpty }
         #expect(notRepo.isEmpty, "an unreachable machine read as a folder with no repository")
+    }
+
+    @Test func aGitFloatWithNoCheck_onAMachineGitCannotReach_opens_soItsRunShowsWhy() async {
+        floats.probeRepo = { GitRepoStatus.probe($0, on: .remote("air"), completion: $2) }
+        runner.fail(FakeRunner.factsArgv)
+        var notRepo: [ToastContent] = []
+        floats.onRequestToast = { notRepo.append($0) }
+
+        floats.toggle(lazygit(command: "EDITOR=nvim lazygit", git: true))
+
+        await waitUntil("the float to start") { !self.started.isEmpty }
+        #expect(notRepo.isEmpty, "an unreachable machine read as a folder with no repository")
+        #expect(!runner.ran.contains { $0.argv == Self.lookup }, "premise: the command check was skipped")
+    }
+
+    @Test func aGitFloatWithNoCheck_inAFolderThatIsNotARepo_warnsAndStaysShut() async {
+        floats.probeRepo = { GitRepoStatus.probe($0, on: .remote("air"), completion: $2) }
+        var notRepo: [ToastContent] = []
+        floats.onRequestToast = { notRepo.append($0) }
+
+        floats.toggle(lazygit(command: "EDITOR=nvim lazygit", git: true))
+
+        await waitUntil("the warning") { !notRepo.isEmpty }
+        #expect(started.isEmpty)
     }
 
     @Test func aDirFloatCalledFromAnotherFolder_checksAgainBeforeItStartsAfresh() async {
@@ -217,7 +243,7 @@ final class ToolFloatMachineTests {
     @Test func aPinnedGitFloatOnAnotherMachine_namesNoPinInItsWarning() {
         let pinned = lazygit(dir: URL(fileURLWithPath: "/Users/me/notes", isDirectory: true), git: true)
 
-        let outcome = ToolFloatLaunch.outcome(pinned, cwd: folder, on: Self.air, repoRoot: nil, installed: true)
+        let outcome = ToolFloatLaunch.outcome(pinned, cwd: folder, on: Self.air, repo: .notARepo, installed: true)
 
         #expect(outcome == .notRepo(pinned.gitGuardToast(pinned: false)))
         guard case .notRepo(let toast) = outcome else { return }
@@ -245,7 +271,7 @@ final class ToolFloatMachineTests {
 
     @Test func aMissingToolIsNamedByItsProgram_notItsEnvironmentOrPath() {
         let spec = lazygit(command: "/opt/bin/lazygit --debug")
-        let outcome = ToolFloatLaunch.outcome(spec, cwd: folder, on: Self.air, repoRoot: nil, installed: false)
+        let outcome = ToolFloatLaunch.outcome(spec, cwd: folder, on: Self.air, repo: .notARepo, installed: false)
         guard case .missingTool(let toast) = outcome else {
             Issue.record("expected a missing tool, got \(outcome)")
             return

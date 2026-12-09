@@ -20,17 +20,17 @@ enum ToolFloatLaunch {
         case missingTool(ToastContent)
     }
 
-    // `installed` nil is a machine the check could not reach, which a Git probe there would misread as no repository.
-    static func outcome(_ spec: ToolFloat, cwd: URL?, on machine: ShellMachine, repoRoot: URL?, installed: Bool?)
+    // A Git probe that could not run opens the float, so its run shows why, such as a machine out of reach.
+    static func outcome(_ spec: ToolFloat, cwd: URL?, on machine: ShellMachine, repo: GitRepo.Probe, installed: Bool?)
         -> Outcome
     {
         if installed == false, let name = machine.name, let program = program(in: spec.command) {
             return .missingTool(missingToast(program: URL(fileURLWithPath: program).lastPathComponent, machine: name))
         }
-        if spec.requiresGitRepo, repoRoot == nil, installed != nil {
+        if spec.requiresGitRepo, case .notARepo = repo {
             return .notRepo(spec.gitGuardToast(pinned: machine.name == nil))
         }
-        return .open(anchor: anchor(spec, cwd: cwd, repoRoot: repoRoot))
+        return .open(anchor: anchor(spec, cwd: cwd, repoRoot: repo.facts?.root))
     }
 
     static func anchor(_ spec: ToolFloat, cwd: URL?, repoRoot: URL?) -> URL? {

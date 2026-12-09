@@ -126,9 +126,18 @@ nonisolated enum WorktreeStore {
         return MachineCommand.home(of: machine)?.appendingPathComponent(".zenterm/worktrees", isDirectory: true)
     }
 
+    // A git failure throws its own error, so a timeout or an unreachable machine never reads as no repository.
+    private static func requireRepo(_ repo: URL, on machine: Machine) throws {
+        switch GitRepo.probe(at: repo, on: machine) {
+        case .repo: return
+        case .notARepo: throw WorktreeError.notARepo(repo)
+        case .failed(let error): throw error
+        }
+    }
+
     /// The picker passes `pruning: false`: a prune is final, and a moved worktree loses `git worktree repair`.
     static func list(in repo: URL, on machine: Machine, pruning: Bool = true) throws -> [Worktree] {
-        guard GitRepo.repoRoot(for: repo, on: machine) != nil else { throw WorktreeError.notARepo(repo) }
+        try requireRepo(repo, on: machine)
         let listing = try porcelain(in: repo, on: machine)
         if pruning, shouldPrune(listing, on: machine) { _ = try? git(["worktree", "prune"], in: repo, on: machine) }
         let main = mainPath(in: listing)
@@ -213,7 +222,7 @@ nonisolated enum WorktreeStore {
     static func create(branch: String, base: Base = .defaultBranch, in repo: URL, on machine: Machine) throws
         -> Worktree
     {
-        guard GitRepo.repoRoot(for: repo, on: machine) != nil else { throw WorktreeError.notARepo(repo) }
+        try requireRepo(repo, on: machine)
         guard isUsableBranchName(branch, in: repo, on: machine) else { throw WorktreeError.invalidBranchName(branch) }
 
         let baseRef = try resolveBase(base, in: repo, on: machine)
@@ -225,7 +234,7 @@ nonisolated enum WorktreeStore {
     }
 
     static func create(existingBranch branch: String, in repo: URL, on machine: Machine) throws -> Worktree {
-        guard GitRepo.repoRoot(for: repo, on: machine) != nil else { throw WorktreeError.notARepo(repo) }
+        try requireRepo(repo, on: machine)
         guard isUsableBranchName(branch, in: repo, on: machine) else { throw WorktreeError.invalidBranchName(branch) }
         guard branchExists(branch, in: repo, on: machine) else { throw WorktreeError.branchNotThere(branch) }
 

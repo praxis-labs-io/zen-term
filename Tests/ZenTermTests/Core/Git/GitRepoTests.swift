@@ -86,7 +86,7 @@ final class GitRepoTests: XCTestCase {
 
     func test_currentBranch_namesAnUnbornBranch() throws {
         let repo = try GitFixture.makeEmptyRepo(at: root.appendingPathComponent("unborn", isDirectory: true))
-        let facts = GitRepo.facts(at: repo, on: .thisMac)
+        let facts = GitRepo.probe(at: repo, on: .thisMac).facts
         XCTAssertEqual(facts?.root.path, repo.standardizedFileURL.path, "a repo with no commits is still a repo")
         XCTAssertEqual(facts?.branch, "main")
     }
@@ -98,7 +98,7 @@ final class GitRepoTests: XCTestCase {
 
         let head = try gitHead(of: worktree)
         XCTAssertEqual(
-            GitRepo.facts(at: worktree, on: .thisMac), GitRepo.Facts(root: worktree, branch: "side", head: head))
+            GitRepo.probe(at: worktree, on: .thisMac).facts, GitRepo.Facts(root: worktree, branch: "side", head: head))
     }
 
     func test_repoRoot_findsTheRepoThroughASymlinkInsideIt() throws {
@@ -120,7 +120,7 @@ final class GitRepoTests: XCTestCase {
         try GitFixture.run(["checkout", "-q", "--detach"], in: repo)
 
         XCTAssertEqual(
-            GitRepo.facts(at: package, on: .thisMac),
+            GitRepo.probe(at: package, on: .thisMac).facts,
             GitRepo.Facts(root: repo, branch: String(head.prefix(7)), head: try gitHead(of: repo)))
     }
 
@@ -129,14 +129,19 @@ final class GitRepoTests: XCTestCase {
         let package = try makeDir("new\nrepo/apps")
 
         XCTAssertEqual(
-            GitRepo.facts(at: package, on: .thisMac),
+            GitRepo.probe(at: package, on: .thisMac).facts,
             GitRepo.Facts(root: repo, branch: "main", head: try gitHead(of: repo)))
     }
 
-    func test_facts_nilOutsideARepo() throws {
+    func test_probe_readsAFolderOutsideARepo_asNotARepo() throws {
         let plain = try makeDir("plain")
-        XCTAssertNil(GitRepo.facts(at: plain, on: .thisMac))
-        XCTAssertNil(GitRepo.facts(at: root.appendingPathComponent("does-not-exist"), on: .thisMac))
+        guard case .notARepo = GitRepo.probe(at: plain, on: .thisMac) else {
+            return XCTFail("a plain folder read as \(GitRepo.probe(at: plain, on: .thisMac))")
+        }
+        let missing = root.appendingPathComponent("does-not-exist")
+        guard case .notARepo = GitRepo.probe(at: missing, on: .thisMac) else {
+            return XCTFail("a missing folder read as \(GitRepo.probe(at: missing, on: .thisMac))")
+        }
     }
 
     private func gitHead(of repo: URL) throws -> URL {

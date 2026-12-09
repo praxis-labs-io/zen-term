@@ -1,3 +1,4 @@
+import AppLog
 import Foundation
 import os
 
@@ -85,10 +86,18 @@ enum GitRepoStatus {
                     return DispatchQueue.main.async { if !token.isCancelled { completion() } }
                 }
                 guard !token.isCancelled else { return }
-                let facts = GitRepo.facts(at: key.folder, on: machine)
+                let probe = GitRepo.probe(at: key.folder, on: machine)
+                let facts = probe.facts
                 let after = machine == .thisMac ? facts.flatMap { modificationDate(of: $0.head) } : nil
                 DispatchQueue.main.async {
                     guard !token.isCancelled else { return }
+                    if case .failed(let error) = probe {
+                        Log.warning(
+                            "git could not read \(key.folder.path): \(error.localizedDescription)", category: .workspace
+                        )
+                        cache[key, default: Status()].probedAt = now
+                        return completion()
+                    }
                     cache[key, default: Status()].isRepo = facts != nil
                     cache[key, default: Status()].repoRoot = facts?.root
                     cache[key, default: Status()].branch = facts?.branch
@@ -159,9 +168,17 @@ enum GitRepoStatus {
             let probe = BlockOperation {
                 let commonDir = WorktreeStore.commonDir(of: key.folder, on: machine)
                 guard !token.isCancelled else { return }
-                let worktrees = (try? WorktreeStore.list(in: key.folder, on: machine, pruning: false)) ?? []
+                let worktrees = Result { try WorktreeStore.list(in: key.folder, on: machine, pruning: false) }
                 DispatchQueue.main.async {
-                    let listing = WorktreeListing(commonDir: commonDir, worktrees: worktrees)
+                    let listing: WorktreeListing
+                    switch worktrees {
+                    case .success(let worktrees):
+                        listing = WorktreeListing(commonDir: commonDir, worktrees: worktrees)
+                    case .failure(WorktreeStore.WorktreeError.notARepo):
+                        listing = WorktreeListing(commonDir: commonDir, worktrees: [])
+                    case .failure:
+                        listing = listings[key] ?? WorktreeListing(commonDir: commonDir, worktrees: [])
+                    }
                     if listingProbes[key] == asked { listings[key] = listing }
                     guard !token.isCancelled else { return }
                     completion(key.folder, listing)
@@ -214,10 +231,11 @@ enum GitRepoStatus {
         }
     }
 
-    nonisolated static func repoRoot(for cwd: URL?, on machine: Machine, completion: @escaping (URL?) -> Void) {
+    nonisolated static func probe(_ cwd: URL?, on machine: Machine, completion: @escaping (GitRepo.Probe) -> Void) {
+        guard let cwd else { return DispatchQueue.main.async { completion(.notARepo) } }
         DispatchQueue.global(qos: .userInitiated).async {
-            let root = GitRepo.repoRoot(for: cwd, on: machine)
-            DispatchQueue.main.async { completion(root) }
+            let probe = GitRepo.probe(at: cwd, on: machine)
+            DispatchQueue.main.async { completion(probe) }
         }
     }
 

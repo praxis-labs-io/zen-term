@@ -89,8 +89,8 @@ nonisolated final class FakeRunner: Sendable {
         state.withLock { $0.scripts[script] = answer }
     }
 
-    func fail(_ argv: [String]) {
-        state.withLock { $0.replies[argv] = .failure(MachineCommand.NoServer(machine: "air")) }
+    func fail(_ argv: [String], with error: Error = MachineCommand.NoServer(machine: "air")) {
+        state.withLock { $0.replies[argv] = .failure(error) }
     }
 
     func answer(_ invocation: MachineCommand.Invocation) -> Result<Subprocess.Output, Error> {

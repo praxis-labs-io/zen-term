@@ -193,37 +193,91 @@ final class GitRepoStatusCacheTests: XCTestCase {
         XCTAssertEqual(GitRepoStatus.known(plain, on: .thisMac), false)
     }
 
-    func test_repoRoot_walksUpFromASubdirectory_andDeliversOnMain() throws {
+    func test_probe_walksUpFromASubdirectory_andDeliversOnMain() throws {
         let repo = try makeDir("repo", git: true)
         let nested = repo.appendingPathComponent("a/b", isDirectory: true)
         try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
 
-        var resolved: URL??
+        var resolved: GitRepo.Probe?
         var onMain = false
         let landed = expectation(description: "walk landed")
-        GitRepoStatus.repoRoot(for: nested, on: .thisMac) {
+        GitRepoStatus.probe(nested, on: .thisMac) {
             resolved = $0
             onMain = Thread.isMainThread
             landed.fulfill()
         }
         wait(for: [landed], timeout: 2)
 
-        XCTAssertEqual(resolved??.standardizedFileURL, repo.standardizedFileURL)
+        XCTAssertEqual(resolved?.facts?.root.standardizedFileURL, repo.standardizedFileURL)
         XCTAssertTrue(onMain, "the completion must land on the main thread")
     }
 
-    func test_repoRoot_nilOutsideARepo() throws {
+    func test_probe_readsAPlainFolderAsNotARepo() throws {
         let plain = try makeDir("plain", git: false)
 
-        var resolved: URL??
+        var resolved: GitRepo.Probe?
         let landed = expectation(description: "walk landed")
-        GitRepoStatus.repoRoot(for: plain, on: .thisMac) {
+        GitRepoStatus.probe(plain, on: .thisMac) {
             resolved = $0
             landed.fulfill()
         }
         wait(for: [landed], timeout: 2)
 
-        XCTAssertNil(try XCTUnwrap(resolved), "a directory with no enclosing .git resolves to nil")
+        guard case .notARepo = try XCTUnwrap(resolved) else {
+            return XCTFail("a directory with no enclosing .git read as \(String(describing: resolved))")
+        }
+    }
+
+    func test_refresh_keepsTheLastKnownRepo_whenGitTimesOut() throws {
+        let repo = try makeRepo("repo", on: "feature")
+        refresh([repo])
+        runner.fail(FakeRunner.factsArgv, with: Subprocess.TimedOut())
+
+        refresh([repo])
+
+        XCTAssertEqual(GitRepoStatus.known(repo, on: .thisMac), true, "a timeout read as no repository")
+        XCTAssertEqual(GitRepoStatus.branch(repo, on: .thisMac), "feature")
+        XCTAssertEqual(GitRepoStatus.repoRoot(repo, on: .thisMac)?.path, repo.standardizedFileURL.path)
+    }
+
+    func test_refresh_keepsTheLastKnownRepo_whenTheServerIsMissing() throws {
+        let repo = try makeRepo("repo", on: "feature")
+        refresh([repo])
+        runner.fail(FakeRunner.factsArgv)
+
+        refresh([repo])
+
+        XCTAssertEqual(GitRepoStatus.known(repo, on: .thisMac), true, "a missing server read as no repository")
+        XCTAssertEqual(GitRepoStatus.branch(repo, on: .thisMac), "feature")
+    }
+
+    func test_refresh_forgetsARepo_thatGitSaysIsGone() throws {
+        let repo = try makeRepo("repo", on: "feature")
+        refresh([repo])
+        runner.forgetRepo(at: repo)
+
+        refresh([repo])
+
+        XCTAssertEqual(GitRepoStatus.known(repo, on: .thisMac), false)
+        XCTAssertNil(GitRepoStatus.branch(repo, on: .thisMac))
+    }
+
+    func test_refreshWorktrees_keepsTheLastListing_whenTheServerIsMissing() throws {
+        let repo = try makeDir("repo", git: true)
+        let side = Worktree(path: root.appendingPathComponent("side"), branch: "side", head: "", isLocked: false)
+        GitRepoStatus.setWorktreesForTesting(WorktreeListing(commonDir: nil, worktrees: [side]), for: repo)
+        runner.fail(FakeRunner.factsArgv)
+
+        var listing: WorktreeListing?
+        let landed = expectation(description: "the listing lands")
+        GitRepoStatus.refreshWorktrees([repo], on: .thisMac) { _, answer in
+            listing = answer
+            landed.fulfill()
+        }
+        wait(for: [landed], timeout: 2)
+
+        XCTAssertEqual(listing?.worktrees, [side], "a missing server emptied the worktree list")
+        XCTAssertEqual(GitRepoStatus.worktrees(repo, on: .thisMac)?.worktrees, [side])
     }
 
     func test_refreshChurn_isNilForAPlainFolderUnderARepoAtHome() throws {

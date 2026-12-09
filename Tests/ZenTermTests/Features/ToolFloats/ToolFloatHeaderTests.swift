@@ -27,7 +27,7 @@ final class ToolFloatHeaderTests {
                 self?.spawned.append(surface)
                 return surface
             },
-            resolveRepoRoot: { $2(nil) })
+            probeRepo: { $2(.notARepo) })
         floats.onHeaderClose = { [weak self] in self?.headerCloses += 1 }
     }
 

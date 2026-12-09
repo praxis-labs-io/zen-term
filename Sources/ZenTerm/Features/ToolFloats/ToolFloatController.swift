@@ -15,7 +15,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     private let makeSurface: () -> TerminalSurface
     private let startShell: ToolFloatStart
     /// Its completion must arrive on the main thread: the continuation mutates state and presents the overlay.
-    var resolveRepoRoot: (URL?, ShellMachine, @escaping (URL?) -> Void) -> Void
+    var probeRepo: (URL?, ShellMachine, @escaping (GitRepo.Probe) -> Void) -> Void
     private var toggleGeneration = 0
 
     private var pendingOpen: ToolFloat?
@@ -77,8 +77,8 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         currentTabID: @escaping () -> TabID? = { nil },
         makeSurface: @escaping () -> TerminalSurface = TerminalSurfaceFactory.make,
         startShell: @escaping ToolFloatStart = { startSurfaceNow($1, $2, $3) },
-        resolveRepoRoot: @escaping (URL?, ShellMachine, @escaping (URL?) -> Void) -> Void = {
-            GitRepoStatus.repoRoot(for: $0, on: $1.name.map(Machine.remote) ?? .thisMac, completion: $2)
+        probeRepo: @escaping (URL?, ShellMachine, @escaping (GitRepo.Probe) -> Void) -> Void = {
+            GitRepoStatus.probe($0, on: $1.name.map(Machine.remote) ?? .thisMac, completion: $2)
         }
     ) {
         self.presentOverlay = presentOverlay
@@ -90,7 +90,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         self.currentTabID = currentTabID
         self.makeSurface = makeSurface
         self.startShell = startShell
-        self.resolveRepoRoot = resolveRepoRoot
+        self.probeRepo = probeRepo
         super.init()
     }
 
@@ -230,27 +230,27 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         if activeFloat != nil { close() }
         let generation = toggleGeneration
         pendingOpen = spec
-        let settle: (URL?, Bool?) -> Void = { [weak self] repoRoot, installed in
+        let settle: (GitRepo.Probe, Bool?) -> Void = { [weak self] repo, installed in
             guard let self, generation == self.toggleGeneration else { return }
             self.pendingOpen = nil
             let held = self.holdsCover
             self.holdsCover = false
-            switch ToolFloatLaunch.outcome(spec, cwd: cwd, on: machine, repoRoot: repoRoot, installed: installed) {
+            switch ToolFloatLaunch.outcome(spec, cwd: cwd, on: machine, repo: repo, installed: installed) {
             case .open(let anchor): return self.show(spec, cwd: cwd, anchor: anchor, on: machine)
             case .notRepo(let toast): self.onRequestToast?(toast)
             case .missingTool(let toast): self.onToolMissing?(toast)
             }
             if held { self.onStateChanged?() }
         }
-        let preflight: (URL?) -> Void = { [weak self] repoRoot in
-            let anchor = ToolFloatLaunch.anchor(spec, cwd: cwd, repoRoot: repoRoot)
+        let preflight: (GitRepo.Probe) -> Void = { [weak self] repo in
+            let anchor = ToolFloatLaunch.anchor(spec, cwd: cwd, repoRoot: repo.facts?.root)
             guard checks, self?.reusable(spec, anchor: anchor, on: machine) == nil else {
-                return settle(repoRoot, true)
+                return settle(repo, true)
             }
-            ToolFloatLaunch.isInstalled(spec.command, in: cwd, on: machine) { settle(repoRoot, $0) }
+            ToolFloatLaunch.isInstalled(spec.command, in: cwd, on: machine) { settle(repo, $0) }
         }
-        guard resolves else { return preflight(nil) }
-        resolveRepoRoot(cwd, machine, preflight)
+        guard resolves else { return preflight(.notARepo) }
+        probeRepo(cwd, machine, preflight)
     }
 
     func cancelPendingOpen() {
