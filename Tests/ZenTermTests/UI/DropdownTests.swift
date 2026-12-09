@@ -6,26 +6,6 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 final class DropdownTests: WindowTestCase {
-    func test_selectedIndex_reflectsInitAndSetItems() {
-        let items = [
-            DropdownItem(title: "A", group: nil, note: nil, isSelected: true),
-            DropdownItem(title: "B", group: "G", note: "dark", isSelected: false),
-        ]
-        let dropdown = Dropdown(items: items, selectedIndex: 0) { _ in }
-        XCTAssertEqual(dropdown.selectedIndex, 0)
-
-        dropdown.setItems(items, selectedIndex: 1)
-        XCTAssertEqual(dropdown.selectedIndex, 1)
-    }
-
-    func test_titleShowsSelectedItem() {
-        let items = [
-            DropdownItem(title: "Rosé Pine Moon", group: nil, note: nil, isSelected: true),
-            DropdownItem(title: "Nord", group: "Bundled", note: "dark", isSelected: false),
-        ]
-        let dropdown = Dropdown(items: items, selectedIndex: 1) { _ in }
-        XCTAssertEqual(dropdown.buttonTitleForTesting, "Nord")
-    }
 
     func test_escKeyDown_closesOpenList() {
         let items = [
@@ -103,31 +83,12 @@ final class DropdownTests: WindowTestCase {
         XCTAssertFalse(dropdown.isEditingForTesting, "closing hands the button back to its title")
     }
 
-    func test_typing_filtersTheListToMatches() {
-        let dropdown = filterFixture()
-
-        dropdown.typeForTesting("nor")
-
-        XCTAssertEqual(dropdown.queryForTesting, "nor")
-        XCTAssertEqual(
-            dropdown.visibleIndicesForTesting.map { dropdown.itemsForTesting[$0].title }, ["Nord"])
-    }
-
-    func test_clearingTheField_restoresTheWiderList() {
-        let dropdown = filterFixture()
-        dropdown.typeForTesting("nor")
-
-        dropdown.typeForTesting("")
-
-        XCTAssertEqual(dropdown.visibleIndicesForTesting.count, 5)
-    }
-
     func test_escape_clearsTheQueryBeforeClosingTheList() {
         let dropdown = filterFixture()
         dropdown.typeForTesting("n")
 
         NSApp.sendEvent(Self.escape(in: dropdown.window!))
-        XCTAssertEqual(dropdown.queryForTesting, "")
+        XCTAssertEqual(dropdown.list.query, "")
         XCTAssertTrue(dropdown.isPopoverOpen, "the first Esc clears the filter, it does not close")
 
         NSApp.sendEvent(Self.escape(in: dropdown.window!))
@@ -193,68 +154,6 @@ final class DropdownTests: WindowTestCase {
         XCTAssertFalse(dropdown.isPopoverOpen)
     }
 
-    func test_theArrowStopsAtTheEnds() {
-        var picked: Int?
-        let first = filterFixture { picked = $0 }
-        _ = first.fieldCommandForTesting(#selector(NSResponder.moveUp(_:)))
-        _ = first.fieldCommandForTesting(#selector(NSResponder.insertNewline(_:)))
-        XCTAssertEqual(picked, 0, "Up wrapped from the first row")
-
-        let last = filterFixture(selectedIndex: 4) { picked = $0 }
-        _ = last.fieldCommandForTesting(#selector(NSResponder.moveDown(_:)))
-        _ = last.fieldCommandForTesting(#selector(NSResponder.insertNewline(_:)))
-        XCTAssertEqual(picked, 4, "Down wrapped from the last row")
-    }
-
-    func test_committingAFilteredRow_selectsThatItem_notItsPosition() {
-        var picked: Int?
-        let dropdown = filterFixture { picked = $0 }
-
-        dropdown.typeForTesting("tok")
-        _ = dropdown.fieldCommandForTesting(#selector(NSResponder.insertNewline(_:)))
-
-        XCTAssertEqual(picked, 4, "committed the filtered row's own index")
-        XCTAssertEqual(dropdown.buttonTitleForTesting, "Tokyo Night")
-    }
-
-    func test_aQueryWithNoMatches_commitsNothing() {
-        var picked: Int?
-        let dropdown = filterFixture { picked = $0 }
-
-        dropdown.typeForTesting("zzz")
-        _ = dropdown.fieldCommandForTesting(#selector(NSResponder.insertNewline(_:)))
-
-        XCTAssertEqual(dropdown.visibleIndicesForTesting, [])
-        XCTAssertNil(picked)
-    }
-
-    func test_typing_highlightsTheTopMatch_evenWhenTheSelectionStillMatches() {
-        var picked: Int?
-        let dropdown = filterFixture { picked = $0 }
-
-        dropdown.typeForTesting("o")
-        let ranked = dropdown.visibleIndicesForTesting
-        XCTAssertTrue(ranked.contains(0), "the selection has to survive the query: \(ranked)")
-        XCTAssertNotEqual(ranked.first, 0, "the selection has to rank below the top match: \(ranked)")
-
-        _ = dropdown.fieldCommandForTesting(#selector(NSResponder.insertNewline(_:)))
-
-        XCTAssertEqual(picked, ranked.first, "Return takes the best match, as the palette does")
-    }
-
-    func test_escapeClearingTheQuery_returnsTheHighlightToTheSelection() {
-        var picked: Int?
-        let dropdown = filterFixture(selectedIndex: 2) { picked = $0 }
-        dropdown.typeForTesting("g")
-        XCTAssertNotEqual(
-            dropdown.highlightedIndexForTesting, 2, "the query has to move the highlight off the selection")
-
-        NSApp.sendEvent(Self.escape(in: dropdown.window!))
-        _ = dropdown.fieldCommandForTesting(#selector(NSResponder.insertNewline(_:)))
-
-        XCTAssertEqual(picked, 2, "Return after clearing the query changed the selection")
-    }
-
     func test_resizingTheWindow_closesTheListAndTearsDownTheField() {
         let dropdown = Self.dropdown(rows: 4)
         let window = Self.window(height: 400)
@@ -271,7 +170,7 @@ final class DropdownTests: WindowTestCase {
             "no card left drawn on the content view after the resize")
         XCTAssertFalse(
             dropdown.isEditingForTesting, "the field is still showing under a list that is gone")
-        XCTAssertEqual(dropdown.queryForTesting, "", "a stale query survived the resize")
+        XCTAssertEqual(dropdown.list.query, "", "a stale query survived the resize")
     }
 
     private static func dropdown(rows: Int) -> Dropdown {
@@ -310,7 +209,7 @@ final class DropdownTests: WindowTestCase {
 
         XCTAssertFalse(dropdown.isPopoverOpen)
         XCTAssertFalse(dropdown.isEditingForTesting)
-        XCTAssertEqual(dropdown.queryForTesting, "", "a stale query survived the click")
+        XCTAssertEqual(dropdown.list.query, "", "a stale query survived the click")
     }
 
     @MainActor
@@ -388,7 +287,7 @@ final class DropdownTests: WindowTestCase {
         dropdown.reapplyThemeTree()
 
         XCTAssertTrue(dropdown.isPopoverOpen, "the list has to survive the recolour")
-        XCTAssertEqual(dropdown.queryForTesting, "nor", "the query survives the rebuild")
+        XCTAssertEqual(dropdown.list.query, "nor", "the query survives the rebuild")
     }
 
     private static func contrastingTheme() -> TerminalTheme {

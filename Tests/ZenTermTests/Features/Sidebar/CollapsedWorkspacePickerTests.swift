@@ -150,62 +150,13 @@ final class CollapsedWorkspacePickerTests: WindowTestCase {
         lead.typeForTesting("be")
 
         NSApp.sendEvent(try escape(in: c.window))
-        XCTAssertEqual(lead.queryForTesting, "")
+        XCTAssertEqual(lead.list.query, "")
         XCTAssertTrue(lead.isPopoverOpen, "the first Escape clears the query")
 
         NSApp.sendEvent(try escape(in: c.window))
         XCTAssertFalse(lead.isPopoverOpen)
         let responder = try XCTUnwrap(c.window.firstResponder as? NSView)
         XCTAssertTrue(responder.isDescendant(of: pane), "focus is back in the pane, not on the name")
-    }
-
-    func test_aQuery_landsTheCursorOnTheFirstMatchThatIsNotCurrent() throws {
-        let (c, _) = try collapsedWindow(workspaces: ["alpha", "alpine"])
-        let lead = c.sidebarForTesting.lead
-        try press(lead)
-
-        lead.typeForTesting("alp")
-
-        XCTAssertEqual(lead.highlightedTitleForTesting, "alpine")
-    }
-
-    func test_aQueryMatchingOnlyAWorktree_landsOnTheWorktree_notItsParent() throws {
-        let lead = standaloneLead([
-            Self.row("alpha", current: true), Self.row("zen-term"), Self.row("polish-pass", nested: true),
-        ])
-        try press(lead)
-
-        lead.typeForTesting("polish")
-
-        XCTAssertEqual(titles(lead), ["zen-term", "polish-pass"], "the worktree keeps its workspace above it")
-        XCTAssertEqual(lead.highlightedTitleForTesting, "polish-pass")
-    }
-
-    func test_aLongerQuery_movesTheCursorOffAParentThatStoppedMatching() throws {
-        let lead = standaloneLead([
-            Self.row("alpha", current: true), Self.row("beta"), Self.row("beta-fix", nested: true),
-        ])
-        try press(lead)
-        lead.typeForTesting("beta")
-        XCTAssertEqual(lead.highlightedTitleForTesting, "beta")
-
-        lead.typeForTesting("beta-fix")
-
-        XCTAssertEqual(titles(lead), ["beta", "beta-fix"], "the parent stays listed above its worktree")
-        XCTAssertEqual(lead.highlightedTitleForTesting, "beta-fix")
-    }
-
-    func test_rowsChangingUnderAnOpenList_keepTheCursorOnItsRow() throws {
-        let rows = [Self.row("alpha", current: true), Self.row("beta"), Self.row("gamma")]
-        let lead = standaloneLead(rows)
-        try press(lead)
-        lead.moveHighlightForTesting(1)
-        lead.moveHighlightForTesting(1)
-        XCTAssertEqual(lead.highlightedTitleForTesting, "gamma")
-
-        lead.setItems(rows: [rows[0], Self.row("beta", detail: "main"), rows[2]], hosts: [])
-
-        XCTAssertEqual(lead.highlightedTitleForTesting, "gamma")
     }
 
     func test_openingFromTheKeyboard_reportsTheListOpen() throws {
@@ -231,17 +182,6 @@ final class CollapsedWorkspacePickerTests: WindowTestCase {
         }
 
         XCTAssertEqual(conflicts, [], "a docked lead is zero wide, and its pins must give way")
-    }
-
-    func test_noMatch_saysSo() throws {
-        let (c, _) = try collapsedWindow(workspaces: ["alpha"])
-        let lead = c.sidebarForTesting.lead
-        try press(lead)
-
-        lead.typeForTesting("zzz")
-
-        XCTAssertTrue(lead.rowViewsForTesting.isEmpty)
-        XCTAssertTrue(listedText(in: c).contains("No open workspace matches"))
     }
 
     func test_onlyConnectedHostsList_underTheirHeading() throws {

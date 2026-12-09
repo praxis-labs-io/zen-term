@@ -68,6 +68,5 @@
 {"file":"Tests/ZenTermTests/Features/Workspaces/WorkspacesWriterTests.swift","text":"            # zen-term workspaces — the ⌘⇧P project list.","character":35},
 {"file":"Tests/ZenTermTests/Features/Workspaces/WorkspacesWriterTests.swift","text":"        XCTAssertEqual(lines.first, \"# zen-term workspaces — the ⌘⇧P project list.\")","character":60},
 {"file":"Tests/ZenTermTests/Features/Worktrees/WorktreeRemovalConfirmTests.swift","text":"            XCTAssertFalse(text.contains(\"—\"), text)","character":43},
-{"file":"Tests/ZenTermTests/UI/IconCatalogTests.swift","text":"            XCTAssertNotNil(IconCatalog.image(symbol), \"\\(symbol) resolves to nothing — blank cell\")","character":87},
-{"file":"Tests/ZenTermTests/UI/IconPickerFieldTests.swift","text":"            \"one cell per roster symbol — a heading must not have become one\")","character":41}
+{"file":"Tests/ZenTermTests/UI/IconCatalogTests.swift","text":"            XCTAssertNotNil(IconCatalog.image(symbol), \"\\(symbol) resolves to nothing — blank cell\")","character":87}
 ]

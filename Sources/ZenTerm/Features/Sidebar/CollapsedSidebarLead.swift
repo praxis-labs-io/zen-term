@@ -48,7 +48,6 @@ final class CollapsedSidebarLead: PopoverPicker {
     private var workspaceName = ""
     private var worktreeName: String?
     private var items: [Item] = []
-    private var matches: Set<Int> = []
     private var rowViews: [(index: Int, row: ListRow)] = []
     private let tooltip = TooltipHost(label: "Switch workspace")
 
@@ -80,7 +79,7 @@ final class CollapsedSidebarLead: PopoverPicker {
     func setItems(rows: [SidebarRowItem], hosts: [SidebarHostItem]) {
         let next = rows.map(Item.row) + hosts.filter(\.status.isNavigable).map(Item.host)
         guard next != items else { return }
-        let kept = items.indices.contains(highlighted) ? items[highlighted].key : nil
+        let kept = items.indices.contains(list.highlighted) ? items[list.highlighted].key : nil
         items = next
         reloadOpenList(keeping: kept.flatMap { key in items.firstIndex { $0.key == key } })
     }
@@ -147,25 +146,16 @@ final class CollapsedSidebarLead: PopoverPicker {
         if window == nil { tooltip.hide(from: self) }
     }
 
-    override func itemTitles() -> [String] { items.map(\.title) }
-
-    override func openingHighlight() -> Int { items.firstIndex(where: \.isCurrent) ?? 0 }
-
-    override func filteredHighlight() -> Int {
-        let matched = visible.filter(matches.contains)
-        return matched.first { !items[$0].isCurrent } ?? matched.first ?? highlighted
-    }
-
-    override func highlightFits(_ index: Int) -> Bool { matches.contains(index) }
-
     // Matches keep the sidebar's order, and a matching worktree keeps its workspace above it.
-    override func arrangeMatches(_ ranked: [Int]) -> [Int] {
-        matches = Set(ranked)
-        var kept = matches
-        for index in ranked where items[index].isNested {
-            if let parent = items[..<index].lastIndex(where: { !$0.isNested }) { kept.insert(parent) }
+    override func listCatalog() -> PickerList.Catalog {
+        var parents: [Int: Int] = [:]
+        for index in items.indices where items[index].isNested {
+            parents[index] = items[..<index].lastIndex { !$0.isNested }
         }
-        return kept.sorted()
+        let current = items.firstIndex(where: \.isCurrent)
+        return PickerList.Catalog(
+            titles: items.map(\.title), opening: current ?? 0, current: current, keepsRestingOrder: true,
+            parents: parents)
     }
 
     override func pick(_ index: Int) {
@@ -184,19 +174,19 @@ final class CollapsedSidebarLead: PopoverPicker {
         onListClosed()
     }
 
-    override func highlightedRow() -> NSView? { rowViews.first { $0.index == highlighted }?.row }
+    override func highlightedRow() -> NSView? { rowViews.first { $0.index == list.highlighted }?.row }
 
     override func renderRows() {
-        for (index, row) in rowViews { row.isHighlighted = index == highlighted }
+        for (index, row) in rowViews { row.isHighlighted = index == list.highlighted }
     }
 
     override func itemRows() -> [ListPopover.Row] {
         rowViews = []
         var lines: [ListPopover.Row] = []
         var listsHosts = false
-        for index in visible {
+        for index in list.visible {
             let item = items[index]
-            if case .host = item, query.isEmpty, !listsHosts {
+            if case .host = item, list.query.isEmpty, !listsHosts {
                 lines.append(.header(SidebarView.hostsTitle))
                 listsHosts = true
             }
@@ -235,5 +225,5 @@ final class CollapsedSidebarLead: PopoverPicker {
 
     var workspaceNameForTesting: String { titleLabel.stringValue }
     var rowViewsForTesting: [ListRow] { rowViews.map(\.row) }
-    var highlightedTitleForTesting: String? { rowViews.first { $0.index == highlighted }?.row.title }
+    var highlightedTitleForTesting: String? { rowViews.first { $0.index == list.highlighted }?.row.title }
 }

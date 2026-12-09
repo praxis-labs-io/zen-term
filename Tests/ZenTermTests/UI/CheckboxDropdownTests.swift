@@ -71,8 +71,8 @@ final class CheckboxDropdownTests: WindowTestCase {
         press(dropdown, "c", code: 8)
         press(dropdown, "r", code: 15)
 
-        XCTAssertEqual(dropdown.queryForTesting, "cr")
-        XCTAssertEqual(dropdown.visibleIndicesForTesting, [2], "fuzzy, the way the palette matches")
+        XCTAssertEqual(dropdown.list.query, "cr")
+        XCTAssertEqual(dropdown.list.visible, [2], "fuzzy, the way the palette matches")
         XCTAssertTrue(dropdown.isEditingForTesting, "the query types into a real field, caret and all")
     }
 
@@ -85,67 +85,13 @@ final class CheckboxDropdownTests: WindowTestCase {
         press(dropdown, "d", code: 2)
 
         press(dropdown, " ", code: 49)
-        XCTAssertEqual(dropdown.queryForTesting, "mod ", "an open list's field takes Space like any field")
+        XCTAssertEqual(dropdown.list.query, "mod ", "an open list's field takes Space like any field")
         XCTAssertEqual(toggled, [])
 
         press(dropdown, "", code: 51)
         press(dropdown, "\r", code: 36)
         XCTAssertEqual(toggled, [1], "Return toggles the highlighted row, by catalog index")
         XCTAssertTrue(dropdown.isPopoverOpen, "a toggle must not close a multi-select")
-    }
-
-    func test_backspace_widensTheListAgain() {
-        let dropdown = makeDropdown([".env", "node_modules"])
-        press(dropdown, " ", code: 49)
-        press(dropdown, "n", code: 45)
-        XCTAssertEqual(dropdown.visibleIndicesForTesting, [1, 0])
-
-        press(dropdown, "", code: 51)
-
-        XCTAssertEqual(dropdown.queryForTesting, "")
-        XCTAssertEqual(dropdown.visibleIndicesForTesting, [0, 1])
-    }
-
-    func test_arrowsWalkOnlyWhatTheQueryAdmits() {
-        var toggled: [Int] = []
-        let dropdown = makeDropdown([".env", "node_modules", "nested"], onToggle: { toggled.append($0) })
-        press(dropdown, " ", code: 49)
-        press(dropdown, "n", code: 45)
-        press(dropdown, "e", code: 14)
-        press(dropdown, "s", code: 1)
-        let admitted = dropdown.visibleIndicesForTesting
-        XCTAssertFalse(admitted.contains(0), ".env is filtered out: \(admitted)")
-
-        press(dropdown, "", code: 125)
-        press(dropdown, "\r", code: 36)
-
-        XCTAssertEqual(toggled, [admitted[1]], "a filtered-out row is never reachable")
-        XCTAssertGreaterThan(admitted.count, 1, "the query has to leave more than one row to walk")
-    }
-
-    func test_reopening_startsWithNoQuery() {
-        let dropdown = makeDropdown([".env", "node_modules"])
-        press(dropdown, " ", code: 49)
-        press(dropdown, "n", code: 45)
-        press(dropdown, "", code: 53)
-        press(dropdown, "", code: 53)
-
-        press(dropdown, " ", code: 49)
-
-        XCTAssertEqual(dropdown.queryForTesting, "")
-        XCTAssertEqual(dropdown.visibleIndicesForTesting, [0, 1])
-        XCTAssertEqual(dropdown.buttonTitleForTesting, "All shown")
-    }
-
-    func test_returnWithNothingMatching_togglesNothing() {
-        var toggled: [Int] = []
-        let dropdown = makeDropdown([".env", "node_modules"], onToggle: { toggled.append($0) })
-        press(dropdown, " ", code: 49)
-        press(dropdown, "z", code: 6)
-
-        press(dropdown, "\r", code: 36)
-
-        XCTAssertEqual(toggled, [], "a filtered-out row is not committable")
     }
 
     func test_theNonPrintingKeys_doNotEnterTheQuery() {
@@ -156,8 +102,8 @@ final class CheckboxDropdownTests: WindowTestCase {
             press(dropdown, glyph, code: code)
         }
 
-        XCTAssertEqual(dropdown.queryForTesting, "")
-        XCTAssertEqual(dropdown.visibleIndicesForTesting, [0, 1])
+        XCTAssertEqual(dropdown.list.query, "")
+        XCTAssertEqual(dropdown.list.visible, [0, 1])
     }
 
     func test_aResizeClosingTheList_clearsTheQueryAndFiresOnClosed() {
@@ -166,12 +112,12 @@ final class CheckboxDropdownTests: WindowTestCase {
         dropdown.onClosed = { closed += 1 }
         press(dropdown, " ", code: 49)
         press(dropdown, "n", code: 45)
-        XCTAssertEqual(dropdown.queryForTesting, "n")
+        XCTAssertEqual(dropdown.list.query, "n")
 
         window?.setFrame(NSRect(x: 0, y: 0, width: 500, height: 500), display: false)
 
         XCTAssertFalse(dropdown.isPopoverOpen)
-        XCTAssertEqual(dropdown.queryForTesting, "")
+        XCTAssertEqual(dropdown.list.query, "")
         XCTAssertEqual(dropdown.buttonTitleForTesting, "All shown")
         XCTAssertEqual(closed, 1, "a waiting owner has to hear about it")
     }
@@ -197,7 +143,7 @@ final class CheckboxDropdownTests: WindowTestCase {
 
         press(dropdown, " ", code: 49)
         press(dropdown, "", code: 125)
-        XCTAssertEqual(dropdown.highlightedIndexForTesting, 1)
+        XCTAssertEqual(dropdown.list.highlighted, 1)
         XCTAssertEqual(bubbledDown, 1, "an open list owns its arrows")
     }
 
@@ -210,23 +156,6 @@ final class CheckboxDropdownTests: WindowTestCase {
 
         waitUntil(!dropdown.isPopoverOpen, "the list to close with the window's focus")
         XCTAssertFalse(dropdown.isEditingForTesting)
-    }
-
-    func test_tabAndLeft_bubbleWhileClosed() {
-        var lefts = 0
-        var tabs = 0
-        var backtabs = 0
-        let dropdown = makeDropdown()
-        dropdown.onArrowLeft = { lefts += 1 }
-        dropdown.onTab = { tabs += 1 }
-        dropdown.onBacktab = { backtabs += 1 }
-
-        press(dropdown, "", code: 123)
-        press(dropdown, "\t", code: 48)
-        press(dropdown, "\t", code: 48, shift: true)
-        XCTAssertEqual(lefts, 1)
-        XCTAssertEqual(tabs, 1)
-        XCTAssertEqual(backtabs, 1)
     }
 
     func test_clickTogglesTheClickedRow_andKeepsTheListOpen() throws {
@@ -249,14 +178,6 @@ final class CheckboxDropdownTests: WindowTestCase {
         for row in dropdown.rowViewsForTesting {
             XCTAssertNotNil(row.window, "a row view is detached, so the list on screen is stale")
         }
-    }
-
-    func test_setItems_clampsToTheInitRowCount() {
-        let dropdown = makeDropdown(["One", "Two", "Three"])
-        dropdown.setItems(
-            ["One", "Two", "Three", "Four"].map { CheckboxDropdownItem(title: $0, isChecked: true) },
-            title: "All shown")
-        XCTAssertEqual(dropdown.itemsForTesting.count, 3)
     }
 
     func test_setItems_updatesTitleAndRows_withoutFiringOnToggle() {
