@@ -338,10 +338,8 @@ public final class TerminalServer {
                 running: command, for: config, labels: labels, on: .thisMac(reported: connection.facts),
                 thisMac: ProcessInfo.processInfo.environment)
         }
-        if let parent = labels[Self.parentLabel].flatMap({ token in links.values.first { $0.token == token }?.address })
-        {
-            request.setParent(parent)
-        }
+        let parentLink = labels[Self.parentLabel].flatMap { token in links.values.first { $0.token == token } }
+        if let parentLink, parentLink.state == .connected, let parent = parentLink.address { request.setParent(parent) }
         request.outlivesParent = labels[Self.outlivesParentLabel] == "true"
         request.notifiesParent = false
         return request

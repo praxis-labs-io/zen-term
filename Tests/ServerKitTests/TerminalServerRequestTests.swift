@@ -36,16 +36,16 @@ final class TerminalServerRequestTests: XCTestCase {
         XCTAssertEqual(TerminalServer.liveHere(listed), [LiveTerminal(address: "t1", cwd: "/w", labels: [:])])
     }
 
-    func test_aRunsParent_goesAsCallerOrAsTheRunningMachinesOwnAddress_andOneWithoutNamesNone() {
+    func test_aRunsParent_goesOnlyWhenOnItsMachine_asCallerHereOrAsThatMachinesOwnAddress() {
         var request = TerminalRunRequest(argv: ["/bin/sh"])
         XCTAssertTrue(
             Set(request.params.keys).isDisjoint(with: ["caller", "parent", "outlive_parent", "no_notify"]))
 
-        request.setParent("air/t3")
+        request.setParent("t3")
         request.outlivesParent = true
         request.notifiesParent = false
 
-        XCTAssertEqual(request.params["caller"] as? String, "air/t3")
+        XCTAssertEqual(request.params["caller"] as? String, "t3")
         XCTAssertNil(request.params["parent"])
         XCTAssertEqual(request.params["outlive_parent"] as? Bool, true)
         XCTAssertEqual(request.params["no_notify"] as? Bool, true)
@@ -54,8 +54,13 @@ final class TerminalServerRequestTests: XCTestCase {
         XCTAssertNil(request.params["caller"], "a parent on the run's own machine went as a relayed caller")
         XCTAssertEqual(request.params["parent"] as? String, "t3")
         request.on = "pro"
+        request.setParent("air/t3")
+        XCTAssertTrue(Set(request.params.keys).isDisjoint(with: ["caller", "parent"]), "a parent on another machine")
         request.setParent("t1")
-        XCTAssertEqual(request.params["caller"] as? String, "t1")
+        XCTAssertTrue(Set(request.params.keys).isDisjoint(with: ["caller", "parent"]), "a parent here, a run on pro")
+        request.on = nil
+        request.setParent("air/t3")
+        XCTAssertTrue(Set(request.params.keys).isDisjoint(with: ["caller", "parent"]), "a run here, a parent on air")
     }
 
     func test_anAddedMachinesTerminalIsNotAnAgentHere() {

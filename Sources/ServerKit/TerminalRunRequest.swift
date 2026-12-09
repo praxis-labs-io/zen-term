@@ -46,15 +46,15 @@ public struct TerminalRunRequest: Sendable, Equatable {
         self.restartShell = restartShell
     }
 
-    /// Names the terminal at `address`, as this server calls it, as the run's parent. A parent on the machine `on`
-    /// names goes as that machine's own address, since a relayed caller always reads as one of this server's terminals.
+    /// Names the terminal at `address`, as this server calls it, as the run's parent, when it runs on the same machine
+    /// as the run. A parent on another machine is left out, since the server can only end a child with a parent beside it.
     public mutating func setParent(_ address: String) {
+        caller = nil
+        parent = nil
         if let on, address.hasPrefix("\(on)/") {
             parent = String(address.dropFirst(on.count + 1))
-            caller = nil
-        } else {
+        } else if on == nil, !address.contains("/") {
             caller = address
-            parent = nil
         }
     }
 
