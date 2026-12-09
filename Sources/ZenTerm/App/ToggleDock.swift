@@ -160,7 +160,7 @@ final class ToggleDock: NSView {
             let isLive = isLiveInBackground(id)
             btn.isActive = floatID == id
             btn.activity = isLive ? .live : nil
-            btn.isHidden = (toolbarHiddenFloatIDs.contains(id) && floatID != id && !isLive)
+            btn.isHidden = toolbarHiddenFloatIDs.contains(id) && floatID != id && !isLive
         }
 
         scratchBtn.isActive = floatID == ToolFloat.scratch.id

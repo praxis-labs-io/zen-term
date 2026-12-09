@@ -29,9 +29,7 @@ extension ControlResponder {
                 CallerContext(window: found.window, workspace: workspace, tab: found.tab, pane: found.pane))
         }
         guard let window = keyWindow() else { return .failure(.noWindow) }
-        guard let workspace = window.activeWorkspaceID else {
-            return .failure(ControlError(.notFound, "The front window is not showing a workspace."))
-        }
+        let workspace = window.activeWorkspaceID
         return .success(
             CallerContext(window: window, workspace: workspace, tab: window.activeTab(of: workspace), pane: nil))
     }

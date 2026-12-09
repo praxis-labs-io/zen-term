@@ -2409,7 +2409,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func activateWorkspace(_ id: WorkspaceID) { activate(id) }
 
-    var activeWorkspaceID: WorkspaceID? { activeWorkspace.id }
+    var activeWorkspaceID: WorkspaceID { activeWorkspace.id }
 
     func activeTab(of id: WorkspaceID) -> TabID? { workspaces.first { $0.id == id }?.activeID }
 
@@ -3853,7 +3853,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             ?? (floats.float(of: surface) != nil ? activeWorkspace.activeID ?? Self.untabbedCardSlot : nil)
     }
 
-    // Never minted: a float asking over a Connect screen has no tab, and its card still needs a key.
+    // Never minted: a float asking while its workspace has no active tab still needs a key for its card.
     private static let untabbedCardSlot = TabID(0)
 
     // A shell reports a signal death as 128+n. SIGINT and SIGTERM are someone stopping the agent, not it failing.
