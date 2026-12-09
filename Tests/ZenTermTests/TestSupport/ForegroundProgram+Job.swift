@@ -1,3 +1,4 @@
+import ControlProtocol
 import TerminalKit
 
 @testable import ZenTerm

@@ -1,11 +1,11 @@
 import ControlProtocol
+import ServerKit
 import TerminalKit
 
 extension ListResult {
     static func process(of surface: TerminalSurface) -> Process? {
         guard let foreground = surface.foreground else { return nil }
-        let program = foreground.argv.first.flatMap(ProcessArguments.programName(from:)) ?? foreground.name
-        return program.isEmpty ? nil : Process(pid: foreground.pid, program: program)
+        return Process.named(pid: foreground.pid, name: foreground.name, argv: foreground.argv)
     }
 
     static func agent(name: String?, state: AgentState, report: TerminalProgramStatus?) -> Agent {

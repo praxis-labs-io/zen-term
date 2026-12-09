@@ -21,7 +21,7 @@ final class PaneListingTests: XCTestCase {
             "labels": ["zen.pane": "31", "zen.name": "review"],
             "status": ["state": "blocked", "kind": "permission", "app": "claude", "title": "Edit", "msg": "Allow?"],
             "turn": 3,
-            "foreground": ["pid": 52, "name": "claude", "argv": ["claude"], "cwd": "/repo", "shell": false],
+            "foreground": ["pid": 52, "name": "2.1.37", "argv": ["claude"], "cwd": "/repo", "shell": false],
         ])
         let parent = try terminal(["address": "t2", "labels": ["zen.pane": "4"]])
 

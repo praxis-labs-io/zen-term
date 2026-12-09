@@ -1,4 +1,5 @@
 import AppKit
+import ControlProtocol
 import TerminalKit
 
 struct ToolFloat: Equatable {

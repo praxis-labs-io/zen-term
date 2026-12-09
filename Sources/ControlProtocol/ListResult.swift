@@ -128,6 +128,12 @@ public struct ListResult: ControlPayload, Equatable {
             self.pid = pid
             self.program = program
         }
+
+        /// The foreground process `pid`, named for its argv[0], else its OS name `name`. Nil when both are empty.
+        public static func named(pid: Int32, name: String, argv: [String]) -> Process? {
+            let program = argv.first.flatMap(ProcessArguments.programName(from:)) ?? name
+            return program.isEmpty ? nil : Process(pid: pid, program: program)
+        }
     }
 
     public enum Drawer: String, Codable, Sendable {

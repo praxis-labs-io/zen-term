@@ -1,6 +1,6 @@
 import XCTest
 
-@testable import ZenTerm
+@testable import ControlProtocol
 
 final class ProcessArgumentsTests: XCTestCase {
     func test_aProgramIsNamedForItsArgvZero() {

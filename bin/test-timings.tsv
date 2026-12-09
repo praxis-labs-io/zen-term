@@ -258,7 +258,7 @@ ZenTermTests.PathDisplayTests	0.00
 ZenTermTests.PiSetupOfferTests	0.85
 ZenTermTests.PickerChordGuardTests	0.00
 ZenTermTests.PopoverFormTests	0.34
-ZenTermTests.ProcessArgumentsTests	0.01
+ControlProtocolTests.ProcessArgumentsTests	0.01
 ZenTermTests.ProcessIconTests	0.04
 ZenTermTests.ProgramTitleTests	0.41
 ZenTermTests.QuitConfirmTests	0.70

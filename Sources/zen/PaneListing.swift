@@ -28,7 +28,7 @@ enum PaneListing {
     }
 
     private static func process(_ foreground: TerminalForeground) -> ListResult.Process? {
-        foreground.name.isEmpty ? nil : ListResult.Process(pid: foreground.pid, program: foreground.name)
+        ListResult.Process.named(pid: foreground.pid, name: foreground.name, argv: foreground.argv)
     }
 
     private static func agent(_ report: ServerProgramStatus.Report) -> ListResult.Agent {
