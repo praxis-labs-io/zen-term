@@ -181,12 +181,12 @@ enum CommandCatalog {
             default: spec(for: $0)
             }
         }
-        return listed + (machines.map(machineCommands) ?? [])
+        return listed + (machines.map { machineCommands($0) } ?? [])
     }
 
     private static func machineCommands(_ machines: [TerminalKit.Machine]) -> [PaletteCommand] {
         [PaletteCommand(title: MachineAction.addTitle, shortcut: "", category: .app, action: .addMachine)]
-            + machines.compactMap(MachineAction.offered).map {
+            + machines.compactMap { MachineAction.offered(for: $0) }.map {
                 PaletteCommand(title: $0.title, shortcut: "", category: .app, action: .machine($0))
             }
     }
