@@ -598,8 +598,9 @@ workspace with no entry is `refused`.
 
 Every worktree command runs git on this Mac, so it is `refused` when `workspace` names a
 workspace open on another machine, or, with no `workspace`, when the caller's workspace is on
-another machine. That refusal comes before a folder decides, so a `path` on this Mac is refused
-too when the caller runs on another machine.
+another machine. That refusal comes before a folder decides, so with no `workspace` a `path` on
+this Mac is refused too when the caller runs on another machine. Naming a `workspace` on this
+Mac lets a caller on another machine reach its worktrees.
 
 ```json
 {"worktrees":[{"path":"/Users/me/.zenterm/worktrees/zen-term-1a2b3c4d/feat-x","branch":"feat/x",
