@@ -1,0 +1,53 @@
+import AppKit
+import XCTest
+
+@testable import ZenTerm
+
+final class PaneHeaderWindowTests: WindowTestCase {
+    private let shell = PaneHeader.Content(process: .shell, name: "zsh", path: "~/Dev/zen-term")
+    private var chosen: [PaneHeader.Control] = []
+
+    override func setUp() {
+        super.setUp()
+        chosen = []
+    }
+
+    private func mounted(
+        width: CGFloat = 480, controls: [PaneHeader.Control] = [.splitHorizontal, .splitVertical, .focusMode, .close]
+    ) -> (PaneHeader, NSWindow) {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: width + 40, height: 80),
+            styleMask: [.borderless], backing: .buffered, defer: false)
+        let header = PaneHeader(content: shell, controls: controls) { [weak self] in self?.chosen.append($0) }
+        window.contentView?.addSubview(header)
+        NSLayoutConstraint.activate([
+            header.leadingAnchor.constraint(equalTo: window.contentView!.leadingAnchor, constant: 20),
+            header.widthAnchor.constraint(equalToConstant: width),
+            header.topAnchor.constraint(equalTo: window.contentView!.topAnchor, constant: 20),
+        ])
+        window.contentView?.layoutSubtreeIfNeeded()
+        header.updateConstraintsForSubtreeIfNeeded()
+        return (header, window)
+    }
+
+    private func click(_ button: IconButton, in window: NSWindow) throws {
+        let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try XCTUnwrap(
+                NSEvent.mouseEvent(
+                    with: type, location: point, modifierFlags: [], timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            if type == .leftMouseDown { button.mouseDown(with: event) } else { button.mouseUp(with: event) }
+        }
+    }
+
+    func test_aControl_reportsItselfOnRelease() throws {
+        let (header, window) = mounted()
+        header.isActive = true
+
+        try click(try XCTUnwrap(header.buttonForTesting(.splitVertical)), in: window)
+
+        XCTAssertEqual(chosen, [.splitVertical])
+    }
+
+}

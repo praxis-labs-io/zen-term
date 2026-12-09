@@ -1,27 +1,25 @@
 import AppKit
 import TerminalKit
-import XCTest
+import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
-final class ReapplyThemeTests: WindowTestCase {
-    private var originalTheme: AppTheme!
+@Suite(.leakChecked, .serialized)
+@MainActor
+final class ReapplyThemeTests {
+    private let originalTheme = Theme.current
+    private let originalConfig = GeneralConfig.current
     private var tempRoots: [URL] = []
-    private var originalConfig: GeneralConfig!
 
-    override func setUp() {
-        super.setUp()
-        originalTheme = Theme.current
-        originalConfig = GeneralConfig.current
+    init() {
         GeneralConfig.setCurrentForTesting(.builtIn)
     }
 
-    override func tearDownWithError() throws {
+    isolated deinit {
         Theme.setCurrentForTesting(originalTheme)
         GeneralConfig.setCurrentForTesting(originalConfig)
         for dir in tempRoots { try? FileManager.default.removeItem(at: dir) }
-        tempRoots = []
-        try super.tearDownWithError()
     }
 
     private func makeAlternateTheme() throws -> AppTheme {
@@ -41,29 +39,21 @@ final class ReapplyThemeTests: WindowTestCase {
         return ConfigLoader.loadAppTheme(configRoot: dir, general: .builtIn)
     }
 
-    private func makeWindow() -> NSWindow {
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
-            styleMask: [.borderless], backing: .buffered, defer: false)
-        return window
-    }
-
-    func test_reapplyTheme_keepsAnAgentRowsFullMessageForVoiceOver() throws {
+    @Test func reapplyTheme_keepsAnAgentRowsFullMessageForVoiceOver() throws {
         let row = SidebarAgentRow {}
         let message = "Finished the migration. Two tests still need a look."
         row.render(
             SidebarAgentItem(
                 id: SurfaceID(raw: 1), state: .idle, summary: "claude", detail: "zen-term", message: message))
         let label = "claude, \(message)"
-        XCTAssertEqual(row.accessibilityLabel(), label)
+        #expect(row.accessibilityLabel() == label)
         let inkBefore = Theme.current.chrome.ink(.normal)
 
         Theme.setCurrentForTesting(try makeAlternateTheme())
-        XCTAssertNotEqual(
-            Theme.current.chrome.ink(.normal), inkBefore, "premise: the theme change recolors the summary")
+        #expect(Theme.current.chrome.ink(.normal) != inkBefore, "premise: the theme change recolors the summary")
         row.reapplyThemeTree()
 
-        XCTAssertEqual(row.accessibilityLabel(), label, "the theme change cut the label to the title")
+        #expect(row.accessibilityLabel() == label, "the theme change cut the label to the title")
     }
 
     private final class FakeSettingsSection: SettingsSection {
@@ -80,39 +70,33 @@ final class ReapplyThemeTests: WindowTestCase {
         func reapplyTheme() { reapplyThemeCallCount += 1 }
     }
 
-    func test_reapplyTheme_doesNotCallSectionWillHide() throws {
-        let section = FakeSettingsSection()
-        let overlay = SettingsOverlay(
-            sections: [section], capturer: nil,
-            onClose: {})
+    private func makeOverlay(_ sections: [SettingsSection]) -> SettingsOverlay {
+        let overlay = SettingsOverlay(sections: sections, capturer: nil, onClose: {})
         overlay.translatesAutoresizingMaskIntoConstraints = true
-        let window = makeWindow()
-        window.contentView?.addSubview(overlay)
         overlay.frame = NSRect(x: 0, y: 0, width: 620, height: 460)
+        return overlay
+    }
 
+    @Test func reapplyTheme_doesNotCallSectionWillHide() throws {
+        let section = FakeSettingsSection()
+        let overlay = makeOverlay([section])
         let callsBefore = section.sectionWillHideCallCount
 
         Theme.setCurrentForTesting(try makeAlternateTheme())
         overlay.reapplyThemeTree()
 
-        XCTAssertEqual(section.sectionWillHideCallCount, callsBefore)
+        #expect(section.sectionWillHideCallCount == callsBefore)
     }
 
-    func test_reapplyTheme_reachesEveryHiddenSection() throws {
+    @Test func reapplyTheme_reachesEveryHiddenSection() throws {
         let visible = FakeSettingsSection()
         let hidden = FakeSettingsSection()
-        let overlay = SettingsOverlay(
-            sections: [visible, hidden], capturer: nil,
-            onClose: {})
-        overlay.translatesAutoresizingMaskIntoConstraints = true
-        let window = makeWindow()
-        window.contentView?.addSubview(overlay)
-        overlay.frame = NSRect(x: 0, y: 0, width: 620, height: 460)
+        let overlay = makeOverlay([visible, hidden])
 
         Theme.setCurrentForTesting(try makeAlternateTheme())
         overlay.reapplyThemeTree()
 
-        XCTAssertEqual(hidden.reapplyThemeCallCount, 1)
-        XCTAssertEqual(hidden.sectionWillHideCallCount, 0)
+        #expect(hidden.reapplyThemeCallCount == 1)
+        #expect(hidden.sectionWillHideCallCount == 0)
     }
 }
