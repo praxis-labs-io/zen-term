@@ -65,7 +65,7 @@ report_over_limit() {
 collect_crash_reports() {
   local crashes=$1 found report
   for _ in {1..60}; do
-    found=$(find "${crash_reports[@]}" -maxdepth 1 \( -name 'xctest*.ips' -o -name 'swiftpm-testing-helper*.ips' \) \
+    found=$(find "${crash_reports[@]}" -maxdepth 1 \( -name 'xctest*.ips' -o -name 'swiftpm-testing-helper*.ips' -o -name 'swiftpm-xctest-helper*.ips' \) \
       -newer "$run_start" -exec grep -lF "\"parentPid\" : $tests," {} + 2>/dev/null)
     (($(grep -c . <<<"$found") >= crashes)) && break
     sleep 1
@@ -75,8 +75,11 @@ collect_crash_reports() {
     return
   }
   while read -r report; do
-    cp "$report" "$out/"
-    echo "::error::The crash report $(basename "$report") is in the test-log artifact."
+    if cp "$report" "$out/"; then
+      echo "::error::The crash report $(basename "$report") is in the test-log artifact."
+    else
+      echo "::error::The crash report $report could not be copied into the test-log artifact."
+    fi
   done <<<"$found"
 }
 

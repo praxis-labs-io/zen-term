@@ -5,6 +5,15 @@ _case_states() {
         function start(name) { running[name]++ }
         function finish(name) { running[name]-- }
         function leave() { for (name in running) if (running[name] > 0) { left[name] += running[name]; running[name] = 0 } }
+        /error: Process .* exited with unexpected signal code [0-9]+/ {
+            signal = $0; sub(/.* exited with unexpected signal code /, "", signal); sub(/[^0-9].*$/, "", signal)
+            bundle = match($0, /[^\/ ]+\.xctest/) ? substr($0, RSTART, RLENGTH) : "A test process"
+            cases = ""
+            for (name in running) if (running[name] > 0) cases = cases (cases == "" ? "" : ", ") name
+            print "died\t" bundle "\t" signal "\t" cases
+            leave()
+            next
+        }
         /^Test Case .* started\.$/ { sub(/^Test Case /, ""); sub(/ started\.$/, ""); start($0); next }
         /^Test Case .* (passed|failed|skipped) / { sub(/^Test Case /, ""); sub(/ (passed|failed|skipped) .*$/, ""); finish($0); next }
         /^Test Suite .(All tests|Selected tests). started/ || / Test run started\.$/ { leave(); next }
@@ -12,14 +21,6 @@ _case_states() {
         /^[^ ]+ +Test case / { next }
         /^[^ ]+ +Test .* started\.$/ { sub(/^[^ ]+ +Test /, ""); sub(/ started\.$/, ""); start($0); next }
         /^[^ ]+ +Test .* (passed|failed|skipped)( after |\.$|: )/ { sub(/^[^ ]+ +Test /, ""); sub(/ (passed|failed|skipped)( after .*|\.|: .*)$/, ""); sub(/ with [0-9]+ test cases?$/, ""); finish($0); next }
-        /^error: Process .* exited with unexpected signal code [0-9]+/ {
-            signal = $0; sub(/.* exited with unexpected signal code /, "", signal); sub(/[^0-9].*$/, "", signal)
-            bundle = match($0, /[^\/ ]+\.xctest/) ? substr($0, RSTART, RLENGTH) : "A test process"
-            cases = ""
-            for (name in running) if (running[name] > 0) cases = cases (cases == "" ? "" : ", ") name
-            print "died\t" bundle "\t" signal "\t" cases
-            leave()
-        }
         END {
             for (name in left) running[name] += left[name]
             for (name in running) if (running[name] > 0) print "running\t" name
