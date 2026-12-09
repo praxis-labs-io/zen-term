@@ -1609,19 +1609,24 @@ terminals, never the protocol.
   reach `commandFinished` and toast on exit.
 - **`ApplePressAndHoldEnabled` is registered false at launch**, or the accent popup leaks
   keys into the shell.
-- **`GitRepo.facts` reads root, branch and HEAD file from one `git rev-parse --absolute-git-dir
+- **`GitRepo.probe` reads root, branch and HEAD file from one `git rev-parse --absolute-git-dir
   --show-cdup --show-toplevel HEAD --abbrev-ref HEAD`.** `--show-cdup` keeps the root in the
   folder's own spelling, where `--show-toplevel` resolves `/var` to `/private/var`; the resolved
   root wins only when a symlink inside the repo moved the folder. An unborn branch fails that call
   after printing the paths, so only it asks again for the branch. It **refuses the machine's home as an enclosing repo**, or dotfiles at `~` claim every
-  folder under it.
+  folder under it. Its answer has three states: a repo with its facts, not a repo, or a failure
+  that carries the error, such as a timeout, a machine out of reach, or a checkout git will not
+  trust. Only git's "not a git repository" and a folder that is gone read as not a repo, so git runs
+  with `LC_ALL=C`. A failure is never a
+  folder outside a repo: `GitRepoStatus` keeps the last known state, `WorktreeStore` throws the
+  error, and a tool float opens so its run shows why.
 - **The `workspaces` file loads off-main** (`ConfigLoader.loadWorkspaces`). A card that
   renders it is built after the load; `pendingModal` tracks the press in between.
 - **Interactive git probes go through `GitRepoStatus`.** Its branch probe runs on every title
   poll, so it runs git only when the answer can have changed: on this Mac when the HEAD file's
-  modification time moves, and elsewhere, or for a folder outside a repo, once per
-  `WindowController.remoteBranchProbeInterval`. A folder it has not seen probes at once. It keys its cache by machine and
-  folder, resolves the enclosing repo and branch (`GitRepo.facts`), and runs churn
+  modification time moves, and elsewhere, for a folder outside a repo or after a failed probe,
+  once per `WindowController.remoteBranchProbeInterval`. A folder it has not seen probes at once. It keys its cache by machine and
+  folder, resolves the enclosing repo and branch (`GitRepo.probe`), and runs churn
   (`git --no-optional-locks status --porcelain=v2 --branch`, repo-wide) on `churnQueue`
   (width four) with per-caller cancel tokens. No probe fetches. It also remembers each
   workspace's last worktree listing, read once at launch and again on every picker open, so

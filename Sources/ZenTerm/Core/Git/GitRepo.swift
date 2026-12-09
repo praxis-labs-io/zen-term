@@ -16,34 +16,67 @@ nonisolated enum GitRepo {
 
     private static let located = ["rev-parse", "--absolute-git-dir", "--show-cdup", "--show-toplevel"]
 
+    enum Probe {
+        case repo(Facts)
+        case notARepo
+        // Git could not answer, such as a timeout or a machine out of reach, so the folder may still be a repo.
+        case failed(Error)
+
+        var facts: Facts? {
+            guard case .repo(let facts) = self else { return nil }
+            return facts
+        }
+    }
+
+    // `-C`, so git answers a folder that is gone on any machine; a run started in it fails before git does.
     // An unborn HEAD fails the call after printing where the repo is, so only it asks again.
-    static func facts(at dir: URL, on machine: Machine) -> Facts? {
+    static func probe(at dir: URL, on machine: Machine) -> Probe {
         let dir = dir.standardizedFileURL
-        let asked = located + ["HEAD", "--abbrev-ref", "HEAD"]
-        guard case .success(let output) = GitCommand.output(asked, in: dir, on: machine),
-            output.stdout.hasPrefix("/")
-        else { return nil }
+        let asked = ["-C", dir.path] + located + ["HEAD", "--abbrev-ref", "HEAD"]
+        let output: Subprocess.Output
+        switch GitCommand.output(asked, in: nil, on: machine) {
+        case .success(let answered): output = answered
+        case .failure(let error): return .failed(error)
+        }
+        guard output.stdout.hasPrefix("/") else {
+            guard isOutsideARepo(output.stderr) else {
+                return .failed(GitCommand.Failure(status: output.status, stderr: output.stderr))
+            }
+            return .notARepo
+        }
         let location: Location
         let branch: String?
         if output.status == 0 {
             var lines = output.stdout.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-            guard let ref = lines.popLast(), let sha = lines.popLast(), let found = locate(lines) else { return nil }
+            guard let ref = lines.popLast(), let sha = lines.popLast(), let found = locate(lines) else {
+                return .notARepo
+            }
             location = found
             branch = ref == "HEAD" ? String(sha.prefix(7)) : ref
         } else {
-            guard case .success(let output) = GitCommand.run(located, in: dir, on: machine),
-                let found = locate(output.split(separator: "\n", omittingEmptySubsequences: false).map(String.init))
-            else { return nil }
+            let output: String
+            switch GitCommand.run(located, in: dir, on: machine) {
+            case .success(let answered): output = answered
+            case .failure(let error): return .failed(error)
+            }
+            guard let found = locate(output.split(separator: "\n", omittingEmptySubsequences: false).map(String.init))
+            else { return .notARepo }
             location = found
             let unborn = try? GitCommand.run(["symbolic-ref", "--short", "-q", "HEAD"], in: dir, on: machine).get()
             branch = unborn.flatMap { $0.isEmpty ? nil : $0 }
         }
         let root = root(of: dir, toplevel: location.toplevel, cdup: location.cdup, on: machine)
         if root.path != dir.path, root.path == MachineCommand.home(of: machine)?.standardizedFileURL.path {
-            return nil
+            return .notARepo
         }
         let head = URL(fileURLWithPath: location.gitDir, isDirectory: true).appendingPathComponent("HEAD")
-        return Facts(root: root, branch: branch, head: head)
+        return .repo(Facts(root: root, branch: branch, head: head))
+    }
+
+    // Only these prove a negative: git also refuses a checkout it will not trust, or a folder it may not enter.
+    private static func isOutsideARepo(_ stderr: String) -> Bool {
+        stderr.contains("not a git repository")
+            || (stderr.contains("cannot change to") && stderr.contains("No such file or directory"))
     }
 
     // Both paths may hold a newline, so the `../` steps between them, never a path line, mark where they split.
@@ -67,12 +100,13 @@ nonisolated enum GitRepo {
         return isSame ? spelled : resolved
     }
 
+    // Nil when git could not answer too, for a caller that treats an unknown folder as no repo.
     static func repoRoot(for cwd: URL?, on machine: Machine) -> URL? {
-        cwd.flatMap { facts(at: $0, on: machine)?.root }
+        cwd.flatMap { probe(at: $0, on: machine).facts?.root }
     }
 
     static func currentBranch(_ dir: URL, on machine: Machine) -> String? {
-        facts(at: dir, on: machine)?.branch
+        probe(at: dir, on: machine).facts?.branch
     }
 
     /// Where `path` sits inside `checkout`: the same spot under `repoRoot`, or `checkout` for the root itself.

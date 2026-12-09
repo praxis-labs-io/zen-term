@@ -1,9 +1,11 @@
+import AppLog
 import Foundation
 import os
 
 enum GitRepoStatus {
     private struct Status {
-        var isRepo = false
+        var isRepo: Bool?
+        var isFailing = false
         var repoRoot: URL?
         var branch: String?
         var churn: GitChurn?
@@ -66,6 +68,7 @@ enum GitRepoStatus {
     }
 
     // Git runs only when its answer can have changed: this Mac's HEAD file moved, or another machine's answer aged.
+    // A failure waits out the interval too, so a hung mount never queues a probe per poll.
     @discardableResult
     static func refresh(_ dirs: [URL], on machine: Machine, completion: @escaping () -> Void) -> RefreshToken {
         let token = RefreshToken()
@@ -73,7 +76,7 @@ enum GitRepoStatus {
         for key in dirs.map({ Key($0, on: machine) }) {
             let known = cache[key]
             let head = machine == .thisMac ? known?.head : nil
-            if head == nil, let probedAt = known?.probedAt,
+            if head == nil || known?.isFailing == true, let probedAt = known?.probedAt,
                 now.timeIntervalSince(probedAt) < WindowController.remoteBranchProbeInterval
             {
                 DispatchQueue.main.async(execute: completion)
@@ -85,10 +88,22 @@ enum GitRepoStatus {
                     return DispatchQueue.main.async { if !token.isCancelled { completion() } }
                 }
                 guard !token.isCancelled else { return }
-                let facts = GitRepo.facts(at: key.folder, on: machine)
+                let probe = GitRepo.probe(at: key.folder, on: machine)
+                let facts = probe.facts
                 let after = machine == .thisMac ? facts.flatMap { modificationDate(of: $0.head) } : nil
                 DispatchQueue.main.async {
                     guard !token.isCancelled else { return }
+                    if case .failed(let error) = probe {
+                        if cache[key]?.isFailing != true {
+                            Log.warning(
+                                "git could not read \(key.folder.path): \(error.localizedDescription)",
+                                category: .workspace)
+                        }
+                        cache[key, default: Status()].isFailing = true
+                        cache[key, default: Status()].probedAt = WindowController.clock.now
+                        return completion()
+                    }
+                    cache[key, default: Status()].isFailing = false
                     cache[key, default: Status()].isRepo = facts != nil
                     cache[key, default: Status()].repoRoot = facts?.root
                     cache[key, default: Status()].branch = facts?.branch
@@ -131,7 +146,7 @@ enum GitRepoStatus {
                 let churn = churnNow(for: key.folder, on: machine, unless: token)
                 DispatchQueue.main.async {
                     guard !token.isCancelled else { return }
-                    cache[key, default: Status()].churn = churn
+                    if case .success(let churn) = churn { cache[key, default: Status()].churn = churn }
                     completion()
                 }
             }
@@ -159,9 +174,17 @@ enum GitRepoStatus {
             let probe = BlockOperation {
                 let commonDir = WorktreeStore.commonDir(of: key.folder, on: machine)
                 guard !token.isCancelled else { return }
-                let worktrees = (try? WorktreeStore.list(in: key.folder, on: machine, pruning: false)) ?? []
+                let worktrees = Result { try WorktreeStore.list(in: key.folder, on: machine, pruning: false) }
                 DispatchQueue.main.async {
-                    let listing = WorktreeListing(commonDir: commonDir, worktrees: worktrees)
+                    let listing: WorktreeListing
+                    switch worktrees {
+                    case .success(let worktrees):
+                        listing = WorktreeListing(commonDir: commonDir, worktrees: worktrees)
+                    case .failure(WorktreeStore.WorktreeError.notARepo):
+                        listing = WorktreeListing(commonDir: commonDir, worktrees: [])
+                    case .failure:
+                        listing = listings[key] ?? WorktreeListing(commonDir: commonDir, worktrees: [])
+                    }
                     if listingProbes[key] == asked { listings[key] = listing }
                     guard !token.isCancelled else { return }
                     completion(key.folder, listing)
@@ -173,15 +196,19 @@ enum GitRepoStatus {
         return token
     }
 
-    /// `--no-optional-locks` so a probe never takes the index lock from the user's own git.
+    // `--no-optional-locks` so a probe never takes the index lock from the user's own git. A failure keeps the last churn.
     nonisolated private static func churnNow(for dir: URL, on machine: Machine, unless token: RefreshToken)
-        -> GitChurn?
+        -> Result<GitChurn?, Error>
     {
-        guard !token.isCancelled, GitRepo.repoRoot(for: dir, on: machine) != nil, !token.isCancelled,
-            case .success(let output) = GitCommand.run(
-                ["--no-optional-locks", "status", "--porcelain=v2", "--branch"], in: dir, on: machine)
-        else { return nil }
-        return GitChurn.parse(output)
+        guard !token.isCancelled else { return .success(nil) }
+        switch GitRepo.probe(at: dir, on: machine) {
+        case .notARepo: return .success(nil)
+        case .failed(let error): return .failure(error)
+        case .repo: break
+        }
+        guard !token.isCancelled else { return .success(nil) }
+        return GitCommand.run(["--no-optional-locks", "status", "--porcelain=v2", "--branch"], in: dir, on: machine)
+            .map { GitChurn.parse($0) }
     }
 
     /// Serial so a hung mount holds one thread across every window, and never a churn probe's slot.
@@ -214,10 +241,11 @@ enum GitRepoStatus {
         }
     }
 
-    nonisolated static func repoRoot(for cwd: URL?, on machine: Machine, completion: @escaping (URL?) -> Void) {
+    nonisolated static func probe(_ cwd: URL?, on machine: Machine, completion: @escaping (GitRepo.Probe) -> Void) {
+        guard let cwd else { return DispatchQueue.main.async { completion(.notARepo) } }
         DispatchQueue.global(qos: .userInitiated).async {
-            let root = GitRepo.repoRoot(for: cwd, on: machine)
-            DispatchQueue.main.async { completion(root) }
+            let probe = GitRepo.probe(at: cwd, on: machine)
+            DispatchQueue.main.async { completion(probe) }
         }
     }
 

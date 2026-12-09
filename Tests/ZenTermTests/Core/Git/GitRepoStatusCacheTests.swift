@@ -38,9 +38,9 @@ final class GitRepoStatusCacheTests: XCTestCase {
         return dir
     }
 
-    private func refresh(_ dirs: [URL]) {
+    private func refresh(_ dirs: [URL], on machine: Machine = .thisMac) {
         var landed = 0
-        GitRepoStatus.refresh(dirs, on: .thisMac) { landed += 1 }
+        GitRepoStatus.refresh(dirs, on: machine) { landed += 1 }
         waitUntil(landed == dirs.count, "every probe to land")
     }
 
@@ -193,37 +193,159 @@ final class GitRepoStatusCacheTests: XCTestCase {
         XCTAssertEqual(GitRepoStatus.known(plain, on: .thisMac), false)
     }
 
-    func test_repoRoot_walksUpFromASubdirectory_andDeliversOnMain() throws {
+    private func refreshChurn(_ dirs: [URL]) {
+        var landed = 0
+        GitRepoStatus.refreshChurn(dirs, on: .thisMac) { landed += 1 }
+        waitUntil(landed == dirs.count, "every churn probe to land")
+    }
+
+    func test_probe_walksUpFromASubdirectory_andDeliversOnMain() throws {
         let repo = try makeDir("repo", git: true)
         let nested = repo.appendingPathComponent("a/b", isDirectory: true)
         try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
 
-        var resolved: URL??
+        var resolved: GitRepo.Probe?
         var onMain = false
         let landed = expectation(description: "walk landed")
-        GitRepoStatus.repoRoot(for: nested, on: .thisMac) {
+        GitRepoStatus.probe(nested, on: .thisMac) {
             resolved = $0
             onMain = Thread.isMainThread
             landed.fulfill()
         }
         wait(for: [landed], timeout: 2)
 
-        XCTAssertEqual(resolved??.standardizedFileURL, repo.standardizedFileURL)
+        XCTAssertEqual(resolved?.facts?.root.standardizedFileURL, repo.standardizedFileURL)
         XCTAssertTrue(onMain, "the completion must land on the main thread")
     }
 
-    func test_repoRoot_nilOutsideARepo() throws {
+    func test_probe_readsAPlainFolderAsNotARepo() throws {
         let plain = try makeDir("plain", git: false)
 
-        var resolved: URL??
+        var resolved: GitRepo.Probe?
         let landed = expectation(description: "walk landed")
-        GitRepoStatus.repoRoot(for: plain, on: .thisMac) {
+        GitRepoStatus.probe(plain, on: .thisMac) {
             resolved = $0
             landed.fulfill()
         }
         wait(for: [landed], timeout: 2)
 
-        XCTAssertNil(try XCTUnwrap(resolved), "a directory with no enclosing .git resolves to nil")
+        guard case .notARepo = try XCTUnwrap(resolved) else {
+            return XCTFail("a directory with no enclosing .git read as \(String(describing: resolved))")
+        }
+    }
+
+    func test_refresh_keepsTheLastKnownRepo_whenGitTimesOut() throws {
+        let repo = try makeRepo("repo", on: "feature")
+        refresh([repo])
+        runner.fail(FakeRunner.factsArgv, with: Subprocess.TimedOut())
+
+        refresh([repo])
+
+        XCTAssertEqual(GitRepoStatus.known(repo, on: .thisMac), true, "a timeout read as no repository")
+        XCTAssertEqual(GitRepoStatus.branch(repo, on: .thisMac), "feature")
+        XCTAssertEqual(GitRepoStatus.repoRoot(repo, on: .thisMac)?.path, repo.standardizedFileURL.path)
+    }
+
+    func test_refresh_keepsTheLastKnownRepo_whenTheServerIsMissing() throws {
+        let repo = try makeRepo("repo", on: "feature")
+        refresh([repo])
+        runner.fail(FakeRunner.factsArgv)
+
+        refresh([repo])
+
+        XCTAssertEqual(GitRepoStatus.known(repo, on: .thisMac), true, "a missing server read as no repository")
+        XCTAssertEqual(GitRepoStatus.branch(repo, on: .thisMac), "feature")
+    }
+
+    func test_refresh_leavesAFolderUnknown_whenItsFirstProbeFails() throws {
+        let repo = try makeRepo("repo", on: "feature")
+        runner.fail(FakeRunner.factsArgv)
+
+        refresh([repo])
+
+        XCTAssertNil(GitRepoStatus.known(repo, on: .thisMac), "a failure read as a folder outside a repo")
+    }
+
+    func test_refreshChurn_keepsTheLastChurn_whenGitFails() throws {
+        let repo = try makeRepo("repo", on: "feature")
+        runner.reply(["git", "--no-optional-locks", "status", "--porcelain=v2", "--branch"], "? untracked.txt")
+        refreshChurn([repo])
+        let churn = try XCTUnwrap(GitRepoStatus.churn(repo, on: .thisMac))
+        runner.fail(FakeRunner.factsArgv)
+
+        refreshChurn([repo])
+
+        XCTAssertEqual(GitRepoStatus.churn(repo, on: .thisMac), churn, "a failure cleared the change counts")
+    }
+
+    func test_refresh_waitsOutTheInterval_afterAFailedProbeOfAKnownRepo() throws {
+        let clock = ManualClock()
+        let originalClock = WindowController.clock
+        WindowController.clock = clock
+        addTeardownBlock { WindowController.clock = originalClock }
+        let repo = try makeRepo("repo", on: "feature")
+        refresh([repo])
+        runner.fail(FakeRunner.factsArgv, with: Subprocess.TimedOut())
+        refresh([repo])
+        let probes = runner.ran.count
+
+        refresh([repo])
+        XCTAssertEqual(runner.ran.count, probes, "a failed probe ran git again before the interval")
+
+        clock.advance(by: WindowController.remoteBranchProbeInterval)
+        refresh([repo])
+        XCTAssertGreaterThan(runner.ran.count, probes)
+        XCTAssertEqual(GitRepoStatus.branch(repo, on: .thisMac), "feature")
+    }
+
+    func test_refresh_startsTheIntervalWhenAFailedProbeEnds_notWhenItStarts() throws {
+        let clock = ManualClock()
+        let originalClock = WindowController.clock
+        WindowController.clock = clock
+        addTeardownBlock { WindowController.clock = originalClock }
+        let dir = try makeDir("hung", git: false)
+        runner.fail(FakeRunner.factsArgv, with: Subprocess.TimedOut())
+        let held = runner.hold(FakeRunner.factsArgv)
+        var landed = false
+        GitRepoStatus.refresh([dir], on: .remote("air")) { landed = true }
+        waitUntil(held.isWaiting, "the probe to reach git")
+        clock.advance(by: WindowController.remoteBranchProbeInterval)
+        held.release()
+        waitUntil(landed, "the failure to land")
+        let probes = runner.ran.count
+
+        refresh([dir], on: .remote("air"))
+
+        XCTAssertEqual(runner.ran.count, probes, "a probe slower than the interval ran git again at once")
+    }
+
+    func test_refresh_forgetsARepo_thatGitSaysIsGone() throws {
+        let repo = try makeRepo("repo", on: "feature")
+        refresh([repo])
+        runner.forgetRepo(at: repo)
+
+        refresh([repo])
+
+        XCTAssertEqual(GitRepoStatus.known(repo, on: .thisMac), false)
+        XCTAssertNil(GitRepoStatus.branch(repo, on: .thisMac))
+    }
+
+    func test_refreshWorktrees_keepsTheLastListing_whenTheServerIsMissing() throws {
+        let repo = try makeDir("repo", git: true)
+        let side = Worktree(path: root.appendingPathComponent("side"), branch: "side", head: "", isLocked: false)
+        GitRepoStatus.setWorktreesForTesting(WorktreeListing(commonDir: nil, worktrees: [side]), for: repo)
+        runner.fail(FakeRunner.factsArgv)
+
+        var listing: WorktreeListing?
+        let landed = expectation(description: "the listing lands")
+        GitRepoStatus.refreshWorktrees([repo], on: .thisMac) { _, answer in
+            listing = answer
+            landed.fulfill()
+        }
+        wait(for: [landed], timeout: 2)
+
+        XCTAssertEqual(listing?.worktrees, [side], "a missing server emptied the worktree list")
+        XCTAssertEqual(GitRepoStatus.worktrees(repo, on: .thisMac)?.worktrees, [side])
     }
 
     func test_refreshChurn_isNilForAPlainFolderUnderARepoAtHome() throws {
