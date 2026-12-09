@@ -73,9 +73,10 @@ nonisolated enum GitRepo {
         return .repo(Facts(root: root, branch: branch, head: head))
     }
 
-    // Only these prove a negative: git also refuses a checkout it will not trust, such as one `safe.directory` rejects.
+    // Only these prove a negative: git also refuses a checkout it will not trust, or a folder it may not enter.
     private static func isOutsideARepo(_ stderr: String) -> Bool {
-        stderr.contains("not a git repository") || stderr.contains("cannot change to")
+        stderr.contains("not a git repository")
+            || (stderr.contains("cannot change to") && stderr.contains("No such file or directory"))
     }
 
     // Both paths may hold a newline, so the `../` steps between them, never a path line, mark where they split.

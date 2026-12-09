@@ -116,13 +116,17 @@ nonisolated final class FakeRunner: Sendable {
         return answer
     }
 
-    // `git -C <folder>` reads as git run in that folder, so a test names a command the same either way.
+    // `env LC_ALL=C git -C <folder>` reads as git run in that folder, so a test names a command the same either way.
     private static func startingInFolder(_ invocation: MachineCommand.Invocation) -> MachineCommand.Invocation {
-        let argv = invocation.argv
-        guard argv.count > 2, argv[0] == "git", argv[1] == "-C" else { return invocation }
+        var argv = invocation.argv
+        if argv.starts(with: GitCommand.inCLocale) { argv.removeFirst(GitCommand.inCLocale.count) }
+        var folder = invocation.folder
+        if argv.count > 2, argv[0] == "git", argv[1] == "-C" {
+            folder = URL(fileURLWithPath: argv[2], isDirectory: true)
+            argv.removeSubrange(1...2)
+        }
         return MachineCommand.Invocation(
-            machine: invocation.machine, argv: [argv[0]] + argv.dropFirst(3),
-            folder: URL(fileURLWithPath: argv[2], isDirectory: true), timeout: invocation.timeout)
+            machine: invocation.machine, argv: argv, folder: folder, timeout: invocation.timeout)
     }
 
     private static func script(

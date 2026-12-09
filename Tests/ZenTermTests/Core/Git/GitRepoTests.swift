@@ -149,7 +149,9 @@ final class GitRepoTests: XCTestCase {
         let asked = OSAllocatedUnfairLock<[MachineCommand.Invocation]>(initialState: [])
         MachineCommand.runOverrideForTesting = { invocation in
             asked.withLock { $0.append(invocation) }
-            return .success(Subprocess.Output(status: 128, stdout: "", stderr: "fatal: cannot change to '/gone'"))
+            return .success(
+                Subprocess.Output(
+                    status: 128, stdout: "", stderr: "fatal: cannot change to '/gone': No such file or directory"))
         }
         defer { MachineCommand.runOverrideForTesting = nil }
         let gone = URL(fileURLWithPath: "/gone", isDirectory: true)
@@ -159,7 +161,7 @@ final class GitRepoTests: XCTestCase {
         }
         let invocation = asked.withLock { $0.first }
         XCTAssertNil(invocation?.folder, "the server refuses to start a run in a folder that is gone")
-        XCTAssertEqual(Array(invocation?.argv.prefix(3) ?? []), ["git", "-C", "/gone"])
+        XCTAssertEqual(Array(invocation?.argv.prefix(5) ?? []), ["env", "LC_ALL=C", "git", "-C", "/gone"])
     }
 
     func test_probe_readsAGitRefusalAsAFailure_notAsNoRepo() {
@@ -173,6 +175,31 @@ final class GitRepoTests: XCTestCase {
             return XCTFail("git's refusal read as a folder outside a repo")
         }
         XCTAssertEqual(error as? GitCommand.Failure, GitCommand.Failure(status: 128, stderr: refusal))
+    }
+
+    func test_probe_readsAFolderGitMayNotEnterAsAFailure() {
+        let refusal = "fatal: cannot change to '/srv/app': Permission denied"
+        MachineCommand.runOverrideForTesting = { _ in
+            .success(Subprocess.Output(status: 128, stdout: "", stderr: refusal))
+        }
+        defer { MachineCommand.runOverrideForTesting = nil }
+
+        guard case .failed = GitRepo.probe(at: URL(fileURLWithPath: "/srv/app"), on: .remote("air")) else {
+            return XCTFail("a folder git may not enter read as a folder outside a repo")
+        }
+    }
+
+    func test_probe_readsGitsAnswerInTheCLocale_onAnotherMachine() {
+        let asked = OSAllocatedUnfairLock<[String]>(initialState: [])
+        MachineCommand.runOverrideForTesting = { invocation in
+            asked.withLock { $0 = invocation.argv }
+            return .success(Subprocess.Output(status: 128, stdout: "", stderr: "fatal: not a git repository"))
+        }
+        defer { MachineCommand.runOverrideForTesting = nil }
+
+        _ = GitRepo.probe(at: URL(fileURLWithPath: "/srv/app"), on: .remote("air"))
+
+        XCTAssertEqual(Array(asked.withLock { $0 }.prefix(3)), ["env", "LC_ALL=C", "git"])
     }
 
     private func gitHead(of repo: URL) throws -> URL {

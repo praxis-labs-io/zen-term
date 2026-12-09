@@ -100,7 +100,7 @@ enum GitRepoStatus {
                                 category: .workspace)
                         }
                         cache[key, default: Status()].isFailing = true
-                        cache[key, default: Status()].probedAt = now
+                        cache[key, default: Status()].probedAt = WindowController.clock.now
                         return completion()
                     }
                     cache[key, default: Status()].isFailing = false
