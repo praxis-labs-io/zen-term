@@ -1,43 +1,35 @@
 import AppKit
-import TerminalKit
-import XCTest
+import Testing
 import ZenTermTestSupport
 
 @testable import ZenTerm
 
-final class RepoPickerStatusRefreshTests: XCTestCase {
+@MainActor
+@Suite(.serialized, .leakChecked, .reducedMotion)
+final class RepoPickerStatusRefreshTests {
     private static let rowCount = 30
     private static let repoIndices = [0, 14, 29]
 
-    private let originalReduceMotion = Motion.isReduceMotionEnabled
-    private var root: URL!
-    private var git: FakeRunner!
-    private var container: NSView?
-    private var entries: [Workspace] = []
+    private let git = FakeRunner.install()
+    private let entries: [Workspace]
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
-        Motion.isReduceMotionEnabled = { true }
+    init() {
         GitRepoStatus.resetForTesting()
-        git = FakeRunner.install()
         git.reply(["git", "--no-optional-locks", "status", "--porcelain=v2", "--branch"])
-        root = URL(fileURLWithPath: "/zenterm-status-refresh", isDirectory: true)
-        entries = (0..<Self.rowCount).map { index in
+        let root = URL(fileURLWithPath: "/zenterm-status-refresh", isDirectory: true)
+        entries = (0..<Self.rowCount).map { [git] index in
             let path = root.appendingPathComponent("w\(index)", isDirectory: true)
             if Self.repoIndices.contains(index) { git.repo(at: path) }
             return Workspace(title: "Workspace \(index)", path: path, tabs: [], env: [:])
         }
     }
 
-    override func tearDownWithError() throws {
-        container = nil
+    isolated deinit {
         MachineCommand.runOverrideForTesting = nil
         GitRepoStatus.resetForTesting()
-        Motion.isReduceMotionEnabled = originalReduceMotion
-        try super.tearDownWithError()
     }
 
-    private func present(_ overlay: RepoPickerOverlay) {
+    private func present(_ overlay: RepoPickerOverlay) -> NSView {
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 700))
         overlay.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(overlay)
@@ -49,7 +41,7 @@ final class RepoPickerStatusRefreshTests: XCTestCase {
         ])
         overlay.animateIn()
         container.layoutSubtreeIfNeeded()
-        self.container = container
+        return container
     }
 
     private func descendants(of view: NSView) -> [NSView] {
@@ -57,8 +49,7 @@ final class RepoPickerStatusRefreshTests: XCTestCase {
     }
 
     private func searchField(in overlay: PaletteOverlay) throws -> NSTextField {
-        try XCTUnwrap(
-            descendants(of: overlay).compactMap { $0 as? NSTextField }.first { $0.delegate === overlay })
+        try #require(descendants(of: overlay).compactMap { $0 as? NSTextField }.first { $0.delegate === overlay })
     }
 
     private func workspaceRows(in overlay: RepoPickerOverlay) -> [WorkspacePickerRowView] {
@@ -71,78 +62,83 @@ final class RepoPickerStatusRefreshTests: XCTestCase {
             uniquingKeysWith: { first, _ in first })
     }
 
-    private func waitForEveryStatus(in overlay: RepoPickerOverlay, showing expected: [String: String]) {
-        waitUntil(
+    private func waitForEveryStatus(in overlay: RepoPickerOverlay, showing expected: [String: String]) async {
+        await waitUntil("every status probe to land and the listed repos to show their branch") {
             entries.allSatisfy {
                 GitRepoStatus.known($0.path, on: .thisMac) != nil
                     && GitRepoStatus.worktrees($0.path, on: .thisMac) != nil
             }
                 && Self.repoIndices.allSatisfy { GitRepoStatus.churn(entries[$0].path, on: .thisMac) != nil }
-                && branches(in: overlay) == expected,
-            "every status probe to land and the listed repos to show their branch")
-        drainMainQueue()
+                && branches(in: overlay) == expected
+        }
+        await withCheckedContinuation { drained in OperationQueue.main.addOperation { drained.resume() } }
     }
 
     private var everyBranch: [String: String] {
         Dictionary(uniqueKeysWithValues: Self.repoIndices.map { ("Workspace \($0)", "main") })
     }
 
-    func test_aStatusRefresh_fillsInBranches_andKeepsTheSelection() throws {
+    @Test func aStatusRefresh_fillsInBranches_andKeepsTheSelection() async throws {
         let overlay = RepoPickerOverlay(
             entries: entries, onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
-        present(overlay)
+        let container = present(overlay)
         let field = try searchField(in: overlay)
         for _ in 0..<20 {
             _ = overlay.control(field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
         }
         let held = overlay.rowViews[overlay.selected]
         let views = overlay.rowViews
-        XCTAssertEqual(overlay.selected, 20)
-        XCTAssertEqual(branches(in: overlay), [:], "no probe has landed before the run loop turns")
+        #expect(overlay.selected == 20)
+        #expect(branches(in: overlay) == [:], "no probe has landed before the run loop turns")
 
-        waitForEveryStatus(in: overlay, showing: everyBranch)
+        await waitForEveryStatus(in: overlay, showing: everyBranch)
 
-        XCTAssertEqual(overlay.selected, 20)
-        XCTAssertTrue(overlay.rowViews[overlay.selected] === held, "the selection left its row")
-        XCTAssertTrue(held.isSelected)
-        XCTAssertEqual(overlay.rowViews.filter(\.isSelected).count, 1)
-        XCTAssertTrue(overlay.rowViews.elementsEqual(views, by: ===), "a status refresh replaced or moved a row")
+        #expect(overlay.selected == 20)
+        #expect(overlay.rowViews[overlay.selected] === held, "the selection left its row")
+        #expect(held.isSelected)
+        #expect(overlay.rowViews.filter(\.isSelected).count == 1)
+        #expect(
+            overlay.rowViews.map(ObjectIdentifier.init) == views.map(ObjectIdentifier.init),
+            "a status refresh replaced or moved a row")
+        withExtendedLifetime(container) {}
     }
 
-    func test_aStatusRefresh_rendersOnlyTheRowsWhoseStatusChanged() throws {
+    @Test func aStatusRefresh_rendersOnlyTheRowsWhoseStatusChanged() async throws {
         let overlay = RepoPickerOverlay(
             entries: entries, onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
-        present(overlay)
+        let container = present(overlay)
 
-        waitForEveryStatus(in: overlay, showing: everyBranch)
+        await waitForEveryStatus(in: overlay, showing: everyBranch)
 
         let renders = workspaceRows(in: overlay).map(\.statusRendersForTesting)
         for (index, count) in renders.enumerated() where !Self.repoIndices.contains(index) {
-            XCTAssertEqual(count, 1, "Workspace \(index) is no repo, so no probe changes what it shows")
+            #expect(count == 1, "Workspace \(index) is no repo, so no probe changes what it shows")
         }
         for index in Self.repoIndices {
-            XCTAssertEqual(renders[index], 2, "Workspace \(index) renders once more, when its branch lands")
+            #expect(renders[index] == 2, "Workspace \(index) renders once more, when its branch lands")
         }
+        withExtendedLifetime(container) {}
     }
 
-    func test_aStatusRefresh_keepsADefaultSelectionOnItsRow() throws {
+    @Test func aStatusRefresh_keepsADefaultSelectionOnItsRow() async throws {
         let overlay = RepoPickerOverlay(
             entries: entries, hosts: [SSHHostID(alias: "devbox")], hostOpenState: { _ in .here },
             onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
-        present(overlay)
-        let host = try XCTUnwrap(overlay.rowViews[overlay.selected] as? WorkspacePickerHostRowView)
-        XCTAssertEqual(overlay.selected, Self.rowCount, "the open host is the default selection")
+        let container = present(overlay)
+        let host = try #require(overlay.rowViews[overlay.selected] as? WorkspacePickerHostRowView)
+        #expect(overlay.selected == Self.rowCount, "the open host is the default selection")
 
-        waitForEveryStatus(in: overlay, showing: everyBranch)
+        await waitForEveryStatus(in: overlay, showing: everyBranch)
 
-        XCTAssertTrue(overlay.rowViews[overlay.selected] === host, "the selection left the host row")
-        XCTAssertTrue(host.isSelected)
+        #expect(overlay.rowViews[overlay.selected] === host, "the selection left the host row")
+        #expect(host.isSelected)
+        withExtendedLifetime(container) {}
     }
 
-    func test_aStatusRefresh_keepsTheFilterAndItsSelection() throws {
+    @Test func aStatusRefresh_keepsTheFilterAndItsSelection() async throws {
         let overlay = RepoPickerOverlay(
             entries: entries, onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
-        present(overlay)
+        let container = present(overlay)
         let field = try searchField(in: overlay)
         field.stringValue = "Workspace 1"
         overlay.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
@@ -151,15 +147,18 @@ final class RepoPickerStatusRefreshTests: XCTestCase {
         let held = overlay.rowViews[overlay.selected]
         let views = overlay.rowViews
         let labels = workspaceRows(in: overlay).map(\.label)
-        XCTAssertLessThan(labels.count, Self.rowCount, "the query filtered nothing out")
-        XCTAssertTrue(labels.contains("Workspace 14"))
-        XCTAssertTrue(held is WorkspacePickerRowView)
+        #expect(labels.count < Self.rowCount, "the query filtered nothing out")
+        #expect(labels.contains("Workspace 14"))
+        #expect(held is WorkspacePickerRowView)
 
-        waitForEveryStatus(in: overlay, showing: ["Workspace 14": "main"])
+        await waitForEveryStatus(in: overlay, showing: ["Workspace 14": "main"])
 
-        XCTAssertEqual(workspaceRows(in: overlay).map(\.label), labels, "a status refresh dropped the filter")
-        XCTAssertTrue(overlay.rowViews.elementsEqual(views, by: ===), "a status refresh replaced or moved a row")
-        XCTAssertTrue(overlay.rowViews[overlay.selected] === held, "the selection left its row")
-        XCTAssertTrue(held.isSelected)
+        #expect(workspaceRows(in: overlay).map(\.label) == labels, "a status refresh dropped the filter")
+        #expect(
+            overlay.rowViews.map(ObjectIdentifier.init) == views.map(ObjectIdentifier.init),
+            "a status refresh replaced or moved a row")
+        #expect(overlay.rowViews[overlay.selected] === held, "the selection left its row")
+        #expect(held.isSelected)
+        withExtendedLifetime(container) {}
     }
 }
