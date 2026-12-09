@@ -6,6 +6,11 @@ struct PaletteCommand {
         case chord(KeyInterceptor.ReservedChord)
         case addMachine
         case machine(MachineAction)
+
+        var chord: KeyInterceptor.ReservedChord? {
+            guard case .chord(let chord) = self else { return nil }
+            return chord
+        }
     }
 
     let title: String
@@ -29,10 +34,7 @@ struct PaletteCommand {
         self.ownIcon = ownIcon
     }
 
-    var chord: KeyInterceptor.ReservedChord? {
-        guard case .chord(let chord) = action else { return nil }
-        return chord
-    }
+    var chord: KeyInterceptor.ReservedChord? { action.chord }
 
     var icon: ProcessIcon { ownIcon ?? category.icon }
 }

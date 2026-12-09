@@ -1957,10 +1957,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                     onHost: self?.selection.host != nil, keepAwakeIsOn: self?.keepAwake?.isOn ?? false,
                     agentsWorking: (self?.keepAwake?.activeCount ?? 0) > 0)
             },
-            onRun: { [weak self] action in
-                guard case .chord(let chord) = action else { return }
-                self?.runCommand(chord)
-            },
+            onRun: { [weak self] action in action.chord.map { self?.runCommand($0) } },
             onDismiss: { [weak self] in self?.closeModal() }
         )
         presentModal(palette, kind: .commandPalette)
