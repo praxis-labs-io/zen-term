@@ -35,7 +35,8 @@ final class PaneFloats: NSObject {
     var onProgress: ((SurfaceID, TerminalProgress?) -> Void)?
     var onProgramStatus: ((SurfaceID, TerminalProgramStatus?) -> Void)?
     var onTitle: ((SurfaceID, String) -> Void)?
-    var onRecordLoaded: ((TerminalSurface) -> Void)?
+    // Whether the load changed what the layout saves for the pane.
+    var onRecordLoaded: ((TerminalSurface, Bool) -> Void)?
     var onFolderChanged: (() -> Void)?
     var onSurfaceStartFailed: ((@escaping () -> Void, @escaping () -> Void) -> Void)?
 
@@ -142,7 +143,8 @@ final class PaneFloats: NSObject {
 extension PaneFloats: TerminalSurfaceDelegate {
     func surface(_ s: TerminalSurface, reattachedWithLabels labels: [String: String]) -> [String: String] {
         guard let index = entries.firstIndex(where: { $0.surface === s }) else { return [:] }
-        defer { onRecordLoaded?(s) }
+        let saved = LayoutDocument.Record(entries[index].record)
+        defer { onRecordLoaded?(s, LayoutDocument.Record(entries[index].record) != saved) }
         return entries[index].record.load(labels)
     }
 

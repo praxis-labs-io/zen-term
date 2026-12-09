@@ -53,6 +53,12 @@ final class PaneCanvasControllerTests {
         let missing = pane.surface.delegate?.surface(pane.surface, reattachedWithLabels: [ServerLabel.name: "lead"])
         #expect(missing == [:])
         #expect(loads == 1, "the Agents list never heard the loaded record")
+        labeled.updateRecord(token: token) { $0.labelsPending = true }
+        var layoutChanges = 0
+        labeled.onLayoutChanged = { layoutChanges += 1 }
+        _ = pane.surface.delegate?.surface(pane.surface, reattachedWithLabels: [ServerLabel.name: "lead"])
+        _ = pane.surface.delegate?.surface(pane.surface, reattachedWithLabels: [ServerLabel.name: "lead"])
+        #expect(layoutChanges == 1, "the layout recorder never heard a migrated record leave, or heard it twice")
         #expect(labeled.paneHandles.first { $0.token == token }?.record == PaneRecord(name: "lead"))
     }
 

@@ -21,7 +21,7 @@ struct PaneFloatsRecordTests {
         #expect(started == [[ServerLabel.name: "review", ServerLabel.parent: "7"]])
         let surface = try #require(labeled.surfaces.first)
         var loads = 0
-        labeled.onRecordLoaded = { _ in loads += 1 }
+        labeled.onRecordLoaded = { _, _ in loads += 1 }
         let missing = surface.delegate?.surface(
             surface, reattachedWithLabels: [ServerLabel.name: "lead", ServerLabel.outlivesParent: "true"])
         #expect(missing == [:])
@@ -43,6 +43,8 @@ struct PaneFloatsRecordTests {
         #expect(saved == legacy, "a save before the machine connected dropped the record")
 
         let surface = try #require(floats.surfaces.first)
+        var layoutChanges: [Bool] = []
+        floats.onRecordLoaded = { _, changed in layoutChanges.append(changed) }
         let unlabeled = [ServerLabel.pane: "\(token)"]
         let missing = surface.delegate?.surface(surface, reattachedWithLabels: unlabeled)
         #expect(missing == labels)
@@ -52,6 +54,8 @@ struct PaneFloatsRecordTests {
         #expect(again == [:], "a second run wrote the labels again")
         #expect(floats.handles.first.flatMap { LayoutDocument.Record($0.record) } == nil)
         #expect(floats.handles.first?.record == PaneRecord(name: "review", parent: 7, outlivesParent: true))
+        _ = surface.delegate?.surface(surface, reattachedWithLabels: unlabeled.merging(labels) { $1 })
+        #expect(layoutChanges == [false, true, false], "the layout recorder heard a load that changed nothing saved")
     }
 
     @Test func anOlderAppsRecord_neverWritesOverLabelsAnotherMacSet() throws {

@@ -735,7 +735,11 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
     }
     func surface(_ s: TerminalSurface, reattachedWithLabels labels: [String: String]) -> [String: String] {
         guard let id = leafID(of: s) else { return [:] }
-        defer { onSurfaceEvent?(s, .recordLoaded) }
+        let saved = recordByLeaf[id].flatMap(LayoutDocument.Record.init)
+        defer {
+            onSurfaceEvent?(s, .recordLoaded)
+            if recordByLeaf[id].flatMap(LayoutDocument.Record.init) != saved { onLayoutChanged?() }
+        }
         return recordByLeaf[id, default: PaneRecord()].load(labels)
     }
     func surfaceDidExit(_ s: TerminalSurface, code: Int32?) {

@@ -402,7 +402,10 @@ final class TabController: NSObject {
         paneFloats.onProgress = { [weak self] id, p in self?.onProgress?(id, p) }
         paneFloats.onProgramStatus = { [weak self] id, status in self?.onProgramStatus?(id, status) }
         paneFloats.onTitle = { [weak self] id, title in self?.onTitle?(id, title) }
-        paneFloats.onRecordLoaded = { [weak self] surface in self?.onSurfaceEvent?(surface, .recordLoaded) }
+        paneFloats.onRecordLoaded = { [weak self] surface, changedLayout in
+            self?.onSurfaceEvent?(surface, .recordLoaded)
+            if changedLayout { self?.onLayoutChanged?() }
+        }
         paneFloats.onFolderChanged = { [weak self] in self?.onLayoutChanged?() }
         paneFloats.onProgramLaunched = { [weak self] id, command in self?.onProgramLaunched?(id, command) }
         paneFloats.onSurfacesRegistered = { [weak self] ids in self?.onSurfacesRegistered?(ids) }
