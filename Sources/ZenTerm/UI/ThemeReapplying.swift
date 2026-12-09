@@ -5,5 +5,4 @@ protocol ThemeReapplying: AnyObject {
 }
 extension FieldBox: ThemeReapplying {}
 extension TextAreaBox: ThemeReapplying {}
-extension PopoverPicker: ThemeReapplying {}
 extension AppButton: ThemeReapplying {}

@@ -336,7 +336,7 @@ final class ToolFloatFormOverlayTests: WindowTestCase {
         XCTAssertEqual(sink.submitted.first?.order, 5, "a new float goes after the highest existing order")
     }
 
-    func test_iconPicker_pickFromGrid_appliesToBuiltFloat() {
+    func test_iconPicker_pickFromGrid_appliesToBuiltFloat() throws {
         let (overlay, capturer, sink) = mount()
         field(in: overlay, placeholder: "Open GitDash").setText("dev")
         field(in: overlay, placeholder: "npm run dev").setText("vim")
@@ -344,10 +344,10 @@ final class ToolFloatFormOverlayTests: WindowTestCase {
 
         let picker = picker(in: overlay)
         XCTAssertEqual(picker.selected, IconCatalog.defaultSymbol)
-        picker.openForTesting()
+        picker.openList()
         XCTAssertTrue(picker.isPopoverOpen)
-        picker.moveHighlightForTesting(1)
-        picker.commitHighlightForTesting()
+        picker.keyDown(with: try TypedKey.arrowRight.event())
+        picker.keyDown(with: try TypedKey.returnKey.event())
         XCTAssertFalse(picker.isPopoverOpen, "committing closes the grid")
         XCTAssertEqual(picker.selected, IconCatalog.all[1])
 
@@ -387,7 +387,7 @@ final class ToolFloatFormOverlayTests: WindowTestCase {
         let (overlay, _, sink) = mount()
         let picker = picker(in: overlay)
         window!.makeFirstResponder(picker)
-        picker.openForTesting()
+        picker.openList()
         XCTAssertTrue(picker.isPopoverOpen)
 
         NSApp.sendEvent(

@@ -198,13 +198,13 @@
 
         private func openLiveState() {
             guard let window, window.isVisible else { return }
-            liveCheckbox?.openListForTesting()
+            liveCheckbox?.openList()
             if liveState == .rename {
                 renameChip?.beginRename()
                 return
             }
             guard let dropdown = liveDropdown, !dropdown.isPopoverOpen else { return }
-            dropdown.openListForTesting()
+            dropdown.openList()
             if liveState == .noMatches {
                 dropdown.typeForTesting("zzz")
             } else {
