@@ -72,6 +72,7 @@ jobs:
 
       # The limit covers the build, the warning check and the suite, including a build with no SwiftPM cache.
       # bin/ci-test stops a test that prints nothing for 3 minutes, well inside this limit, after sampling its stack.
+      # It also samples a test still running past the time limit, and names that sample in the failure.
       # Its log lives outside .build, which Save SwiftPM caches.
       - name: Test
         timeout-minutes: 30
@@ -80,7 +81,7 @@ jobs:
           CI_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: bin/ci-test
 
-      - name: Upload the test log and any stall samples
+      - name: Upload the test log and any samples
         if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -124,3 +125,6 @@ jobs:
 
       - name: Test bin/check-test-times
         run: bin/test-check-test-times
+
+      - name: Test bin/ci-test
+        run: bin/test-ci-test

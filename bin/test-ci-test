@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Tests that bin/ci-test samples a test still running past the time limit, over a fake swift whose test process holds one test. bin/check and CI run it.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+fixture="$ROOT/.build/ci-test-test"
+rm -rf "$fixture"
+mkdir -p "$fixture/bin/lib" "$fixture/fake"
+trap 'rm -rf "$fixture"' EXIT
+cp "$ROOT/bin/ci-test" "$ROOT/bin/check-test-times" "$fixture/bin/"
+cp "$ROOT/bin/lib/unfinished-cases.sh" "$fixture/bin/lib/"
+: >"$fixture/bin/slow-tests.txt"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$fixture/bin/check-warnings"
+chmod +x "$fixture/bin/check-warnings"
+
+cat >"$fixture/fake/swift" <<'SWIFT'
+#!/usr/bin/env bash
+[[ "$1" == test ]] || exit 0
+bash "$(dirname "$0")/Fake.xctest"
+SWIFT
+chmod +x "$fixture/fake/swift"
+
+# Each held run lasts until its sample lands, and its result line claims 12 seconds, so bin/check-test-times fails it without the run waiting that long.
+cat >"$fixture/fake/Fake.xctest" <<'TESTS'
+hold_until_samples() {
+    for _ in {1..100}; do
+        (($(compgen -G "$CI_TEST_LOG_DIR/*.sample.txt" | wc -l) >= $1)) && return
+        sleep 0.2
+    done
+}
+echo "Test Case '-[FakeTests.Cases test_held]' started."
+echo "Test Case '-[FakeTests.Cases test_held]' passed (0.001 seconds)."
+echo "Test Case '-[FakeTests.Cases test_fast]' started."
+echo "Test Case '-[FakeTests.Cases test_fast]' passed (0.001 seconds)."
+echo "Test Case '-[FakeTests.Cases test_held]' started."
+hold_until_samples 1
+echo "Test Case '-[FakeTests.Cases test_held]' passed (12.000 seconds)."
+echo "Test Case '-[FakeTests.Cases test_held]' started."
+hold_until_samples 2
+echo "Test Case '-[FakeTests.Cases test_held]' passed (12.000 seconds)."
+TESTS
+
+fail() {
+    echo "  ✗ $1" >&2
+    sed 's/^/      /' "$fixture/output" >&2
+    exit 1
+}
+
+echo "▸ bin/ci-test"
+cd "$fixture"
+! PATH="$fixture/fake:$PATH" CI_TEST_LOG_DIR="$fixture/log" CI_TEST_SAMPLE_AFTER_SECONDS=1 \
+    bin/ci-test >output 2>&1 || fail "a test over the limit fails the run"
+
+samples=("$fixture"/log/*.sample.txt)
+[[ ${#samples[@]} == 2 && -f "${samples[0]}" ]] || fail "one sample per held run of the held test alone: found ${samples[*]}"
+for path in "${samples[@]}"; do
+    sample=$(basename "$path")
+    [[ "$sample" == FakeTests.Cases_test_held.*.sample.txt ]] || fail "the sample is named for the held test: $sample"
+    grep -q '^Analysis of sampling bash' "$path" || fail "the sample is of the test process"
+    grep -qF "::error::FakeTests.Cases test_held was sampled while running past the time limit. Its sample is $sample in the test-log artifact." output ||
+        fail "the failure message names the sample's file"
+done
+echo "  ✓ each held run of a test past the limit gets its own sample, named in its failure, and a fast test is not sampled"
+
+source "$ROOT/bin/lib/unfinished-cases.sh"
+results="$fixture/results.log"
+{
+    echo "Test Case '-[FakeTests.Cases test_done]' started."
+    echo "Test Case '-[FakeTests.Cases test_done]' passed (0.001 seconds)."
+    echo "◇ Test done() started."
+    echo "✔ Test done() passed after 0.001 seconds."
+} >"$results"
+after=$(stat -f %z "$results")
+awk 'BEGIN { for (i = 0; i < 40000; i++) print "a line printed after the results" }' >>"$results"
+end=$(stat -f %z "$results")
+echo "logged_result_between over $results" >"$fixture/output"
+logged_result_between "$results" "FakeTests.Cases test_done" 0 "$end" || fail "finds an XCTest result followed by a long log"
+logged_result_between "$results" "done()" 0 "$end" || fail "finds a Swift Testing result followed by a long log"
+! logged_result_between "$results" "FakeTests.Cases test_done" "$after" "$end" || fail "ignores a result before the invocation's start"
+echo "  ✓ a test's result is found however much output follows it, and only after the invocation's start"

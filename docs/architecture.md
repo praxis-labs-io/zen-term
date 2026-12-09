@@ -703,7 +703,10 @@ New modal surfaces compose the existing primitives.
   outside still lands, except on a toggle's own anchor (`anchorToggles`), where it would reopen
   the list. Esc during input-method composition is left to the marked text. Owners only hear
   `onSelfClose`; `absorbsEscape` lets a typed query take the first Esc. It opens and closes
-  through `Motion.springScaleFade`.
+  through `Motion.springScaleFade`. A picker that opens one (`Dropdown`, `CheckboxDropdown`, the
+  collapsed lead, `IconPickerField`) is a `PickerAnchor`, which owns the closed control, its focus and
+  the keys it takes while closed. `PopoverPicker` adds the filterable list, whose query, rows and
+  highlight are a `PickerList`. The icon grid's highlight is an `IconGrid`.
 - **Keyboard model:** ↑/↓ between rows, ←/→ within a row, Return advances, ⌘Return
   submits, Esc cancels. A card with a single field (rename) submits on Return. Every card is fully
   operable without a mouse.
