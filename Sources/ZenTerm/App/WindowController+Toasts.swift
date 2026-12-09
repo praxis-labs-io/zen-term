@@ -78,26 +78,6 @@ extension WindowController {
             message: "Failed to update the workspaces file: \(reason)")
     }
 
-    static let claudeSetUpToast = ToastContent(
-        variant: .positive, title: "Claude Code Can Use zen", message: "New Claude sessions load the zen skill.")
-
-    static let claudeUpdatedToast = ToastContent(
-        variant: .info, title: "Updated zen for Claude Code", message: "New Claude sessions load it.")
-
-    static func claudeSetupFailureToast(title: String, reason: String) -> ToastContent {
-        ToastContent(variant: .warning, title: title, message: reason)
-    }
-
-    static let piSetUpToast = ToastContent(
-        variant: .positive, title: "Pi Can Use zen", message: "New Pi sessions load the zen skill.")
-
-    static let piUpdatedToast = ToastContent(
-        variant: .info, title: "Updated zen for Pi", message: "New Pi sessions load it.")
-
-    static func piSetupFailureToast(title: String, reason: String) -> ToastContent {
-        ToastContent(variant: .warning, title: title, message: reason)
-    }
-
     static func nothingWaitingToast(elsewhere: Bool) -> ToastContent {
         ToastContent(
             variant: .info,
@@ -179,42 +159,6 @@ extension WindowController {
         if conflict.isAcceptable { actions.append(ToastAction(title: "Accept", kind: .primary, run: accept)) }
         return actions
     }
-
-    struct AgentSetupPrompt {
-        let title: String
-        let message: String
-        let confirm: String
-        let decline: String
-
-        var content: ToastContent { ToastContent(variant: .info, title: title, message: message) }
-
-        func actions(confirmed: @escaping () -> Void, declined: @escaping () -> Void) -> [ToastAction] {
-            [
-                ToastAction(title: confirm, kind: .primary, run: confirmed),
-                ToastAction(title: decline, kind: .cancel, run: declined),
-            ]
-        }
-    }
-
-    static func claudeSetupOffer(in folder: String) -> AgentSetupPrompt {
-        AgentSetupPrompt(
-            title: "Teach Claude Code to Use zen?", message: claudeSetupOfferMessage(in: folder),
-            confirm: "Set Up", decline: "Don't Ask Again")
-    }
-
-    static let claudeUpdateOffer = AgentSetupPrompt(
-        title: "Update zen for Claude Code?", message: claudeUpdateOfferMessage, confirm: "Update",
-        decline: "Skip This Version")
-
-    static func piSetupOffer(in folder: String) -> AgentSetupPrompt {
-        AgentSetupPrompt(
-            title: "Teach Pi to Use zen?", message: piSetupOfferMessage(in: folder),
-            confirm: "Set Up", decline: "Don't Ask Again")
-    }
-
-    static let piUpdateOffer = AgentSetupPrompt(
-        title: "Update zen for Pi?", message: piUpdateOfferMessage, confirm: "Update",
-        decline: "Skip This Version")
 
     static func waitingCardToast(title: String, titleTail: String?, message: String) -> ToastContent {
         ToastContent(variant: .info, title: title, titleTail: titleTail, message: message, icon: "bell.fill")

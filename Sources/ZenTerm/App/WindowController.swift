@@ -346,6 +346,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     var piSetupOffer: PiSetupOffer?
 
+    private lazy var agentSetupToasts = AgentSetupToasts(
+        toasts: { [weak self] in self?.toasts }, claudeOffer: { [weak self] in self?.claudeSetupOffer },
+        piOffer: { [weak self] in self?.piSetupOffer })
+
     func tabCount(atPath path: URL) -> Int {
         allTabIDs.filter { isClosedByRemoval($0, atPath: path) }.count
     }
@@ -4035,162 +4039,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         agents.identify(surface, name: name, source: source)
         let name = agents.agents[surface]?.name
         if AgentRules.key(for: name) == "claude" {
-            claudeSetupOffer?.claudeStarted { [weak self] in self?.showClaudeStartup($0) }
+            claudeSetupOffer?.claudeStarted { [weak self] in self?.agentSetupToasts.showClaudeStartup($0) }
         } else if name.flatMap({ AgentRoster.agentName(notifying: $0, listed: []) }) == "pi" {
-            piSetupOffer?.piStarted { [weak self] in self?.showPiStartup($0) }
+            piSetupOffer?.piStarted { [weak self] in self?.agentSetupToasts.showPiStartup($0) }
         }
-    }
-
-    private func showClaudeStartup(_ startup: ClaudeCodeSetup.Startup) {
-        switch startup {
-        case .notInstalled:
-            presentClaudeSetupPrompt(
-                Self.claudeSetupOffer(in: ClaudeCodeSetup.folderName),
-                onConfirmed: { [weak self] in self?.showClaudeSetupResult($0) },
-                onDeclined: { [weak self] in self?.claudeSetupOffer?.declineForGood() })
-        case .edited(let version):
-            presentClaudeSetupPrompt(
-                Self.claudeUpdateOffer,
-                onConfirmed: { [weak self] in self?.showClaudeUpdateResult($0) },
-                onDeclined: { [weak self] in self?.claudeSetupOffer?.skipUpdate(to: version) })
-        case .updated:
-            showClaudeUpdated()
-        case .updateFailed(let error):
-            showClaudeSetupFailure(error, title: Self.claudeUpdateFailedTitle)
-        case .current:
-            break
-        }
-    }
-
-    private func presentClaudeSetupPrompt(
-        _ prompt: AgentSetupPrompt,
-        onConfirmed: @escaping (Result<ClaudeSetup.State, ClaudeSetupError>) -> Void,
-        onDeclined: @escaping () -> Void
-    ) {
-        weak var toast: ToastView?
-        let actions = prompt.actions(
-            confirmed: { [weak self] in
-                toast.map { self?.toasts.dismiss($0) }
-                ClaudeCodeSetup.refresh(applying: .install, completion: onConfirmed)
-            },
-            declined: { [weak self] in
-                toast.map { self?.toasts.dismiss($0) }
-                onDeclined()
-            })
-        let shown = toasts.showSticky(prompt.content, actions: actions, showsClose: true)
-        shown.onClose = { [weak self, weak shown] in shown.map { self?.toasts.dismiss($0) } }
-        toast = shown
-    }
-
-    // Two lines because each has to fit `ToastView.messageMaxWidth` on its own.
-    static func claudeSetupOfferMessage(in folder: String) -> String {
-        "The zen skill and a session hook,\nin \(folder)"
-    }
-
-    // Two lines because each has to fit `ToastView.messageMaxWidth` on its own.
-    static let claudeUpdateOfferMessage = "Your zen setup has changes, and\nupdating replaces them."
-
-    private func showClaudeSetupResult(_ result: Result<ClaudeSetup.State, ClaudeSetupError>) {
-        switch result {
-        case .success:
-            toasts.show(Self.claudeSetUpToast)
-        case .failure(let error):
-            showClaudeSetupFailure(error, title: "Couldn't Set Up Claude Code")
-        }
-    }
-
-    private func showClaudeUpdateResult(_ result: Result<ClaudeSetup.State, ClaudeSetupError>) {
-        switch result {
-        case .success: showClaudeUpdated()
-        case .failure(let error): showClaudeSetupFailure(error, title: Self.claudeUpdateFailedTitle)
-        }
-    }
-
-    static let claudeUpdateFailedTitle = "Couldn't Update zen"
-
-    private func showClaudeUpdated() {
-        toasts.show(Self.claudeUpdatedToast)
-    }
-
-    private func showClaudeSetupFailure(_ error: ClaudeSetupError, title: String) {
-        let shown = toasts.showSticky(
-            Self.claudeSetupFailureToast(title: title, reason: error.message), actions: [], showsClose: true)
-        shown.onClose = { [weak self, weak shown] in shown.map { self?.toasts.dismiss($0) } }
-    }
-
-    private func showPiStartup(_ startup: PiCodeSetup.Startup) {
-        switch startup {
-        case .notInstalled:
-            presentPiSetupPrompt(
-                Self.piSetupOffer(in: PiCodeSetup.folderName),
-                onConfirmed: { [weak self] in self?.showPiSetupResult($0) },
-                onDeclined: { [weak self] in self?.piSetupOffer?.declineForGood() })
-        case .edited(let version):
-            presentPiSetupPrompt(
-                Self.piUpdateOffer,
-                onConfirmed: { [weak self] in self?.showPiUpdateResult($0) },
-                onDeclined: { [weak self] in self?.piSetupOffer?.skipUpdate(to: version) })
-        case .updated:
-            showPiUpdated()
-        case .updateFailed(let error):
-            showPiSetupFailure(error, title: Self.piUpdateFailedTitle)
-        case .current:
-            break
-        }
-    }
-
-    private func presentPiSetupPrompt(
-        _ prompt: AgentSetupPrompt,
-        onConfirmed: @escaping (Result<PiSetup.State, PiSetupError>) -> Void,
-        onDeclined: @escaping () -> Void
-    ) {
-        weak var toast: ToastView?
-        let actions = prompt.actions(
-            confirmed: { [weak self] in
-                toast.map { self?.toasts.dismiss($0) }
-                PiCodeSetup.refresh(applying: .install, completion: onConfirmed)
-            },
-            declined: { [weak self] in
-                toast.map { self?.toasts.dismiss($0) }
-                onDeclined()
-            })
-        let shown = toasts.showSticky(prompt.content, actions: actions, showsClose: true)
-        shown.onClose = { [weak self, weak shown] in shown.map { self?.toasts.dismiss($0) } }
-        toast = shown
-    }
-
-    static func piSetupOfferMessage(in folder: String) -> String {
-        "The zen skill and a Pi extension,\nin \(folder)"
-    }
-
-    static let piUpdateOfferMessage = "Your zen setup has changes, and\nupdating replaces them."
-
-    private func showPiSetupResult(_ result: Result<PiSetup.State, PiSetupError>) {
-        switch result {
-        case .success:
-            toasts.show(Self.piSetUpToast)
-        case .failure(let error):
-            showPiSetupFailure(error, title: "Couldn't Set Up Pi")
-        }
-    }
-
-    private func showPiUpdateResult(_ result: Result<PiSetup.State, PiSetupError>) {
-        switch result {
-        case .success: showPiUpdated()
-        case .failure(let error): showPiSetupFailure(error, title: Self.piUpdateFailedTitle)
-        }
-    }
-
-    static let piUpdateFailedTitle = "Couldn't Update zen for Pi"
-
-    private func showPiUpdated() {
-        toasts.show(Self.piUpdatedToast)
-    }
-
-    private func showPiSetupFailure(_ error: PiSetupError, title: String) {
-        let shown = toasts.showSticky(
-            Self.piSetupFailureToast(title: title, reason: error.message), actions: [], showsClose: true)
-        shown.onClose = { [weak self, weak shown] in shown.map { self?.toasts.dismiss($0) } }
     }
 
     private func agentSignalled(_ surface: SurfaceID, name: String, message: String?) {
