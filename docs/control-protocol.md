@@ -180,6 +180,10 @@ is listed while it is open, shown or hidden.
   title, else the name it opened with, else its active tab's folder.
 - `worktree`: present when the workspace was opened from a worktree. `parent` is
   the folder of the workspace it belongs to.
+- `token`: the pane's `$ZEN_PANE` token, from its terminal's `zen.pane` label. Absent for a
+  terminal no app has given a pane, such as one started with `zenterm-server run`.
+- `address`: the pane's terminal address on this Mac's server: `t7`, or `air/t7` for another
+  machine's. Absent for a pane with no server terminal.
 - `drawer`: `bottom` or `right`, absent for a pane.
 - `float`: `true` for a float pane, a pane its tab owns that shows in the window's float card
   instead of the split tree. Absent otherwise. A float pane closes with its tab and its
@@ -199,8 +203,8 @@ is listed while it is open, shown or hidden.
   `blocked` when the agent says what it waits on: `permission`, `question` or `auth`.
   `msg` and `title` are the report's text, each absent when it sent none.
 - `name`, `parent`, `first_task`: present for a pane `pane.run` opened, when it was given a
-  name, run from a pane, or given a task. `parent` is the token of the pane that ran it, and is
-  absent once that pane has closed. `first_task` is the run's answer about its task, once it
+  name, run from a pane, or given a task. `parent` is the token of the pane that ran it and
+  `parent_address` its terminal address, each absent once that pane has closed. `first_task` is the run's answer about its task, once it
   has one.
 - `tab_named`: `true` when the pane's tab has a name someone gave it, with Rename Tab,
   `tab.rename` or `tab = <name>` in the workspaces file. Absent while the tab's title follows its panes.

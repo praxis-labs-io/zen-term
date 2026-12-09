@@ -103,7 +103,9 @@ final class ControlChildrenWaitTests: WindowTestCase {
     }
 
     private func news(_ got: WaitResult) -> [Int: WaitReason?] {
-        Dictionary(uniqueKeysWithValues: (got.children ?? []).map { ($0.pane.token, $0.reason) })
+        Dictionary(
+            uniqueKeysWithValues: (got.children ?? []).compactMap { child in child.pane.token.map { ($0, child.reason) }
+            })
     }
 
     func test_anyAnswersOnTheFirstChildsNews_namingItAmongEveryChild() throws {

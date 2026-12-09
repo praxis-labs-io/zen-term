@@ -2310,19 +2310,16 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             return ListResult.agent(
                 name: agent.name, state: ListResult.agentState(tone), report: agentStates.status(of: pane.surfaceID))
         }
+        let parent = pane.record.parent.flatMap { NavRegistry.shared.isLive(token: $0) ? $0 : nil }
         return ListResult.Pane(
-            token: pane.token, drawer: pane.drawer.map(ListResult.drawer), float: pane.location == .float ? true : nil,
+            token: pane.token, address: terminalServer?.address(of: pane.surface),
+            drawer: pane.drawer.map(ListResult.drawer), float: pane.location == .float ? true : nil,
             title: pane.surface.title,
             cwd: pane.cwd?.path, busy: pane.surface.isBusy,
-            process: Self.processListing(of: pane.surface), agent: agent, name: pane.record.name,
-            parent: pane.record.parent.flatMap { NavRegistry.shared.isLive(token: $0) ? $0 : nil },
+            process: ListResult.process(of: pane.surface), agent: agent, name: pane.record.name,
+            parent: parent,
+            parentAddress: parent.flatMap(familyPane(token:)).flatMap { terminalServer?.address(of: $0.pane.surface) },
             firstTask: pane.record.firstTask, tabNamed: tabNamed ? true : nil)
-    }
-
-    static func processListing(of surface: TerminalSurface) -> ListResult.Process? {
-        guard let foreground = surface.foreground else { return nil }
-        let program = foreground.argv.first.flatMap(ProcessArguments.programName(from:)) ?? foreground.name
-        return program.isEmpty ? nil : ListResult.Process(pid: foreground.pid, program: program)
     }
 
     func pane(token: Int) -> (tab: TabID, pane: PaneHandle)? { pane { $0.token == token } }

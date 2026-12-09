@@ -32,12 +32,12 @@ struct ForegroundNamingTests {
     @Test func theListingNamesWhatTheProgramRanAs_elseItsOSName() {
         let probe = ForegroundProgram(pid: 99_999, name: "sleep", argv: ["-zen-probe", "30"])
         #expect(
-            WindowController.processListing(of: surface(probe))
+            ListResult.process(of: surface(probe))
                 == ListResult.Process(pid: 99_999, program: "zen-probe"))
         #expect(
-            WindowController.processListing(of: surface(ForegroundProgram(pid: 7, name: "sudo")))
+            ListResult.process(of: surface(ForegroundProgram(pid: 7, name: "sudo")))
                 == ListResult.Process(pid: 7, program: "sudo"))
-        #expect(WindowController.processListing(of: surface(nil)) == nil)
+        #expect(ListResult.process(of: surface(nil)) == nil)
     }
 
     @Test func aToolFloatsLaunchShell_readsAsItsCommand_untilAPromptIsInFront() {

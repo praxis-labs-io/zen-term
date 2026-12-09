@@ -66,11 +66,14 @@ public struct ListResult: ControlPayload, Equatable {
         }
     }
 
-    /// One pane or drawer, as `list` and `pane.get` report it. `drawer` is set for a drawer, `float` for a float pane,
-    /// and `tabNamed` when its tab carries a name someone gave it. `process` is absent when the program cannot be
-    /// read. `name`, `parent` (the live pane that ran it) and `firstTask` are set by `pane.run`.
+    /// One pane or drawer, as `list` and `pane.get` report it. `token` is its `$ZEN_PANE` number, absent for a terminal
+    /// with no `zen.pane` label. `address` is its terminal's (`t7`, `air/t7`), absent for a pane with no terminal.
+    /// `drawer` is set for a drawer, `float` for a float pane, and `tabNamed` when its tab carries a name someone gave
+    /// it. `process` is absent when the program cannot be read. `name`, `parent` (the live pane that ran it, by token
+    /// and by `parentAddress`) and `firstTask` are set by `pane.run`.
     public struct Pane: ControlPayload, Equatable {
-        public let token: Int
+        public let token: Int?
+        public let address: String?
         public let drawer: Drawer?
         public let float: Bool?
         public let title: String
@@ -80,15 +83,17 @@ public struct ListResult: ControlPayload, Equatable {
         public let agent: Agent?
         public let name: String?
         public let parent: Int?
+        public let parentAddress: String?
         public let firstTask: FirstTask?
         public let tabNamed: Bool?
 
         public init(
-            token: Int, drawer: Drawer?, float: Bool? = nil, title: String, cwd: String?, busy: Bool,
-            process: Process? = nil, agent: Agent?, name: String? = nil, parent: Int? = nil,
-            firstTask: FirstTask? = nil, tabNamed: Bool? = nil
+            token: Int?, address: String? = nil, drawer: Drawer?, float: Bool? = nil, title: String, cwd: String?,
+            busy: Bool, process: Process? = nil, agent: Agent?, name: String? = nil, parent: Int? = nil,
+            parentAddress: String? = nil, firstTask: FirstTask? = nil, tabNamed: Bool? = nil
         ) {
             self.token = token
+            self.address = address
             self.drawer = drawer
             self.float = float
             self.title = title
@@ -98,12 +103,17 @@ public struct ListResult: ControlPayload, Equatable {
             self.agent = agent
             self.name = name
             self.parent = parent
+            self.parentAddress = parentAddress
             self.firstTask = firstTask
             self.tabNamed = tabNamed
         }
 
+        /// What zen takes as this pane's argument: its token, else its address.
+        public var argument: String { token.map(String.init) ?? address ?? "" }
+
         private enum CodingKeys: String, CodingKey {
-            case token, drawer, float, title, cwd, busy, process, agent, name, parent
+            case token, address, drawer, float, title, cwd, busy, process, agent, name, parent
+            case parentAddress = "parent_address"
             case firstTask = "first_task"
             case tabNamed = "tab_named"
         }

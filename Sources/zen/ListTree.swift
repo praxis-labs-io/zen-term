@@ -34,7 +34,8 @@ enum ListTree {
         return line(
             3,
             [
-                String(pane.token), pane.token == caller ? "you" : nil, pane.drawer.map { "\($0.rawValue) drawer" },
+                pane.argument, pane.token.map { $0 == caller } == true ? "you" : nil,
+                pane.drawer.map { "\($0.rawValue) drawer" },
                 pane.float == true ? "float" : nil, pane.name.map { "named \($0)" }, pane.title,
                 pane.cwd, pane.busy ? "busy" : nil, agent,
             ])
