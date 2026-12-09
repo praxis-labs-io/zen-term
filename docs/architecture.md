@@ -1335,7 +1335,7 @@ terminals, never the protocol.
   its laid-out size, and the run carries that size: the first prompt draws at the pane's grid,
   never the server's 200x120 default. A run that fails leaves the pane open with the error.
   Before a tool float opens on another machine, `ToolFloatLaunch` asks that machine's
-  interactive login shell for `command -v` through `MachineCommand`, and a missing tool opens no
+  login shell for `command -v`, or `which` under csh and tcsh, through `MachineCommand`, and a missing tool opens no
   pane, though a command that sets its own environment or that the shell must read is left to its run, and a machine the check cannot
   reach skips the Git probe. There a float runs in the workspace's folder, since its `dir` is
   this Mac's path. A tool float ends with the app: quit and a last-window close end it before

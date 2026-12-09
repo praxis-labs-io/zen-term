@@ -8,12 +8,19 @@ enum ShellLaunch {
 
     static var defaultCWD: URL { FileManager.default.homeDirectoryForCurrentUser }
 
-    // csh and tcsh refuse `-l` with any other flag and read `.login` only under `-l` alone, so a script runs unlogged.
+    // csh and tcsh refuse `-l` with any other flag, so their script reads the login files itself.
     static func loginArgv(_ shell: String, running script: String? = nil) -> [String] {
-        let isCsh = ["csh", "tcsh"].contains(URL(fileURLWithPath: shell).lastPathComponent)
-        guard let script else { return [shell, "-l"] + (isCsh ? [] : ["-i"]) }
-        return [shell] + (isCsh ? [] : ["-l", "-i"]) + ["-c", script]
+        let csh = isCsh(shell)
+        guard let script else { return [shell, "-l"] + (csh ? [] : ["-i"]) }
+        return csh ? [shell, "-c", cshLogin + script] : [shell, "-l", "-i", "-c", script]
     }
+
+    static func isCsh(_ shell: String) -> Bool {
+        ["csh", "tcsh"].contains(URL(fileURLWithPath: shell).lastPathComponent)
+    }
+
+    private static let cshLogin =
+        "if ( -r /etc/csh.login ) source /etc/csh.login; if ( -r ~/.login ) source ~/.login; "
 
     static func newSessionCWD(focused: URL?) -> URL? {
         GeneralConfig.current.tabInheritCWD ? focused : nil
@@ -120,7 +127,7 @@ enum ShellLaunch {
     private static let commandStart = "printf '\\033]133;C\\007'; "
 
     private static func commandFinish(for shell: String) -> String {
-        let status = URL(fileURLWithPath: shell).lastPathComponent == "fish" ? "$status" : "$?"
+        let status = URL(fileURLWithPath: shell).lastPathComponent == "fish" || isCsh(shell) ? "$status" : "$?"
         return "printf '\\033]133;D;%d\\007' \(status); "
     }
 

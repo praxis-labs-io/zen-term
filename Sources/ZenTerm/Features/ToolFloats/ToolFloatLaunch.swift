@@ -47,9 +47,10 @@ enum ToolFloatLaunch {
         return String(word)
     }
 
-    // The check runs in the same interactive login shell as the float, so both read the files that set PATH.
+    // The check runs in the same login shell as the float, so both read the files that set PATH. tcsh has no `command`.
     static func lookup(_ command: String, on machine: ShellMachine) -> [String]? {
-        program(in: command).map { loginShell(running: "command -v \($0)", on: machine) }
+        let find = ShellLaunch.isCsh(machine.shellArgv[0]) ? "which" : "command -v"
+        return program(in: command).map { loginShell(running: "\(find) \($0)", on: machine) }
     }
 
     // A word the shell would expand, such as `~/bin/x`, is left to the run, which shows its own error.

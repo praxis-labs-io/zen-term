@@ -159,7 +159,8 @@
 # reduce-motion = system              # system | on | off
 
 # Shell for new panes. Unset → $SHELL, then /bin/zsh. When set, it launches
-# login+interactive by default; override the flags with shell-args.
+# login+interactive by default, and csh or tcsh as a login shell alone, since
+# they refuse -l with another flag; override the flags with shell-args.
 # In-app Settings edit: applies to new tabs.
 # shell = /bin/zsh
 # shell-args = -l -i                  # whitespace-separated argv
