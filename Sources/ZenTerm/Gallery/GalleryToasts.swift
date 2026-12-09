@@ -171,7 +171,7 @@
                             sticky(
                                 Window.completedCardToast(
                                     result.exitCode == 0 ? .positive : .warning, title: "zen-term", titleTail: nil,
-                                    message: Window.commandResultMessage(result)),
+                                    message: CommandResultMessage.text(for: result)),
                                 actions)
                         }),
                 ])

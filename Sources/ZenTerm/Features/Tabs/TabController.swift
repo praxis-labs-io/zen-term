@@ -423,11 +423,27 @@ final class TabController: NSObject {
 
     func start() { paneCanvas.start() }
 
+    // A float showing a terminal the tree now holds, as another Mac placed it, hands that terminal to the tree.
     func apply(
-        _ tab: LayoutDocument.Tab, address: (TerminalSurface) -> String?, detach: ([TerminalSurface]) -> Void
+        _ tab: LayoutDocument.Tab, address: (TerminalSurface) -> String?, detach: ([TerminalSurface]) -> Void,
+        reattaching: (LayoutDocument.Terminal) -> LayoutDocument.Terminal
     ) {
         pinnedTitle = tab.name
-        paneCanvas.apply(tab.panes, address: address, detach: detach)
+        let inTree = Set(tab.panes.terminals.compactMap(\.terminal))
+        let moving = paneFloats.handles.filter { address($0.surface).map(inTree.contains) == true }
+        let movedTokens = Dictionary(moving.compactMap { float in address(float.surface).map { ($0, float.token) } }) {
+            first, _ in first
+        }
+        if !moving.isEmpty { detach(moving.map(\.surface)) }
+        for float in moving { paneFloats.close(token: float.token) }
+        let attached = Set(paneCanvas.allSurfaces.compactMap(address))
+        let panes = tab.panes.mapTerminals { terminal in
+            guard terminal.terminal.map(attached.contains) != true else { return terminal }
+            var moved = terminal
+            if moved.pane == nil { moved.pane = terminal.terminal.flatMap { movedTokens[$0] } }
+            return reattaching(moved)
+        }
+        paneCanvas.apply(panes, address: address, detach: detach)
     }
 
     func layout(address: (TerminalSurface) -> String?) -> LayoutDocument.Tab {
@@ -451,10 +467,17 @@ final class TabController: NSObject {
         }
         paneCanvas.split(axis)
     }
-    func split(pane token: Int, axis: SplitAxis, command: PaneProgram?, cwd: URL?) -> PaneSplitResult {
+    func split(
+        pane token: Int, axis: SplitAxis, command: PaneProgram?, cwd: URL?, restoring restored: Int? = nil
+    ) -> PaneSplitResult {
         if isZoomed { return .focusMode }
-        return paneCanvas.split(token: token, axis: axis, command: command, cwd: cwd).map { .opened(token: $0) }
-            ?? .tooSmall
+        return paneCanvas.split(token: token, axis: axis, command: command, cwd: cwd, restoring: restored).map {
+            .opened(token: $0)
+        } ?? .tooSmall
+    }
+
+    func treePane(showing address: String, of addressOf: (TerminalSurface) -> String?) -> PaneHandle? {
+        paneCanvas.paneHandles.first { addressOf($0.surface) == address }
     }
 
     func close(pane token: Int) {

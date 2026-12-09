@@ -1,1 +1,1 @@
-enum OrphanPlacement { case itsTab, itsWorkspace, activeWorkspace, recoveredWorkspace }
+enum OrphanPlacement { case besidePane, itsTab, itsWorkspace, activeWorkspace, recoveredWorkspace }

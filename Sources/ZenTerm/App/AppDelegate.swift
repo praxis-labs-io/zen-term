@@ -594,7 +594,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let launch = LayoutSync.launch(local: data, copies: copies, machines: listed.machines)
         let gone = await removed(LayoutRestore.addressesMissing(from: listed, in: launch.local))
         let restore = await LayoutRestore.resolved(
-            document: launch.local, elsewhere: launch.elsewhere, live: listed.live, endedForGood: listed.endedForGood,
+            document: launch.local, elsewhere: launch.elsewhere, live: listed.live, liveElsewhere: listed.elsewhere,
+            endedForGood: listed.endedForGood,
             removed: gone, core: listed.core, views: views.windows(in: launch.local), configRoot: configRoot)
         return (restore, launch.restored)
     }
@@ -614,6 +615,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let sync = makeLayoutSync(terminalServer, restored: restored)
         layoutSync = sync
         sync.onNewerLayoutsChanged = { [weak self] in self?.machinesChanged() }
+        sync.onShown = { [weak self] in self?.orphanPlacer.placeAppeared() }
         if !sync.newerLayouts.isEmpty { machinesChanged() }
         if terminalServer.hasListedMachines { sync.machinesChanged(terminalServer.machines) }
         sync.layoutChanged()
@@ -953,6 +955,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let address = { (surface: TerminalSurface) in server.address(of: surface) }
         let showing = { [weak self] in (self?.windows ?? []).flatMap { $0.layout(address: address) } }
         let shownTabs = Dictionary(showing().map { ($0.key, Set($0.tabs.map(\.key))) }) { first, _ in first }
+        let shownAddresses = Set(showing().flatMap { $0.tabs.flatMap(\.terminals) }.compactMap(\.terminal))
+        let listsTokens = document.workspaces.flatMap { $0.tabs.flatMap(\.terminals) }.contains {
+            $0.pane == nil && $0.terminal.map(shownAddresses.contains) == false
+        }
+        let everywhere = listsTokens ? (try? await server.liveTerminals(onEveryMachine: true)) ?? [] : []
+        let document = document.takingTokens(from: everywhere)
         let added = document.workspaces.filter { shownTabs[$0.key] == nil }
         let gaining = document.workspaces.filter { workspace in
             shownTabs[workspace.key].map { shown in !workspace.tabs.allSatisfy { shown.contains($0.key) } } == true
@@ -964,7 +972,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 document: LayoutDocument(workspaces: machine == nil ? added + gaining : [], core: document.core),
                 elsewhere: machine.map { [LayoutRestore.MachineWorkspaces(machineID: $0, workspaces: added + gaining)] }
                     ?? [],
-                live: live, endedForGood: [], removed: [], core: server.coreID, views: [],
+                live: live, liveElsewhere: everywhere, endedForGood: [], removed: [], core: server.coreID, views: [],
                 configRoot: ConfigLoader.defaultRoot)
         }
         return { [weak self] in

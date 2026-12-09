@@ -631,7 +631,7 @@ final class SidebarAgentsTests: WindowTestCase {
         c.trackAgentExitsForTesting()
 
         XCTAssertEqual(items(c).map(\.state), [.blocked], "a crash waits on you")
-        XCTAssertEqual(items(c).first?.message, WindowController.commandResultMessage(result))
+        XCTAssertEqual(items(c).first?.message, CommandResultMessage.text(for: result))
 
         focus(first, in: c)
         c.answerTypedAgent()
@@ -666,7 +666,7 @@ final class SidebarAgentsTests: WindowTestCase {
         drainMainQueue()
 
         XCTAssertEqual(items(c).map(\.state), [.blocked])
-        XCTAssertEqual(items(c).first?.message, WindowController.commandResultMessage(result))
+        XCTAssertEqual(items(c).first?.message, CommandResultMessage.text(for: result))
     }
 
     func test_anAgentStoppedWithCtrlC_doesNotReadAsFailed() throws {

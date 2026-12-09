@@ -48,9 +48,24 @@ nonisolated struct LayoutRestore {
 
     // A running terminal no pane shows. `workspace` is its label's, or for one with no label the workspace its folder is in.
     struct Orphan: Equatable {
-        let terminal: LayoutDocument.Terminal
+        var terminal: LayoutDocument.Terminal
         let workspace: UUID?
         let tab: UUID?
+        var placement: PanePlacement?
+        // Nil for this Mac's own terminal.
+        var machineID: String?
+
+        // Only in the tab `zen.tab` names, so a split lands under the same tab key on every Mac.
+        @MainActor
+        func splitTarget(among tabs: [TabController], addressOf: (TerminalSurface) -> String?)
+            -> (tab: TabController, pane: PaneHandle)?
+        {
+            guard case .beside(let target, _)? = placement, let key = tab,
+                let holder = tabs.first(where: { $0.key == key }),
+                let pane = holder.treePane(showing: target, of: addressOf)
+            else { return nil }
+            return (holder, pane)
+        }
     }
 
     let windows: [Window]
@@ -65,14 +80,16 @@ nonisolated struct LayoutRestore {
     static let queue = DispatchQueue(label: "com.zenterm.layout-restore", qos: .userInitiated)
 
     static func resolved(
-        document: LayoutDocument, elsewhere: [MachineWorkspaces], live: [LiveTerminal], endedForGood: Set<String>,
-        removed: Set<String>, core: String?, views: [LayoutViewMemory.Window], configRoot: URL
+        document: LayoutDocument, elsewhere: [MachineWorkspaces], live: [LiveTerminal],
+        liveElsewhere: [LiveTerminal] = [], endedForGood: Set<String>, removed: Set<String>, core: String?,
+        views: [LayoutViewMemory.Window], configRoot: URL
     ) async -> LayoutRestore {
         await withCheckedContinuation { answered in
             queue.async {
                 answered.resume(
                     returning: LayoutRestore(
-                        document: document, elsewhere: elsewhere, live: live, endedForGood: endedForGood,
+                        document: document, elsewhere: elsewhere, live: live, liveElsewhere: liveElsewhere,
+                        endedForGood: endedForGood,
                         removed: removed, core: core,
                         views: views, configs: ConfigLoader.loadWorkspacesBlocking(configRoot: configRoot)))
             }
@@ -81,7 +98,7 @@ nonisolated struct LayoutRestore {
 
     init(
         document: LayoutDocument, elsewhere: [MachineWorkspaces] = [], live: [LiveTerminal],
-        endedForGood: Set<String> = [], removed: Set<String> = [],
+        liveElsewhere: [LiveTerminal] = [], endedForGood: Set<String> = [], removed: Set<String> = [],
         core: String? = nil, views: [LayoutViewMemory.Window], configs: [Workspace],
         repoRoot: (URL) -> URL? = { GitRepo.repoRoot(for: $0, on: .thisMac) }
     ) {
@@ -106,7 +123,8 @@ nonisolated struct LayoutRestore {
         }
         closedWithTab = open.flatMap(\.closedWithTab).filter { liveByAddress[$0] != nil }
         let survivorsByKey = Dictionary(uniqueKeysWithValues: open.map { ($0.workspace.key, $0) })
-        let local = open.map(\.workspace).filter { !$0.tabs.isEmpty }.map { Self.reattaching($0, to: liveByAddress) }
+        let tokenSources = liveByAddress.merging(liveElsewhere.map { ($0.address, $0) }) { first, _ in first }
+        let local = open.map(\.workspace).filter { !$0.tabs.isEmpty }.map { Self.reattaching($0, to: tokenSources) }
         let byKey = Dictionary(uniqueKeysWithValues: local.map { ($0.key, $0) })
         func restored(_ layout: LayoutDocument.Workspace, _ view: LayoutViewMemory.Workspace?) -> RestoredWorkspace {
             let (config, origin) =
@@ -200,7 +218,8 @@ nonisolated struct LayoutRestore {
             return Orphan(
                 terminal: LayoutDocument.Terminal(cwd: terminal.cwd, terminal: terminal.address, pane: token),
                 workspace: labeled ?? (token == nil ? workspace(holding: terminal.cwd) : nil),
-                tab: terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)))
+                tab: terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)),
+                placement: terminal.labels[ServerLabel.place].flatMap(PanePlacement.init(label:)))
         }
     }
 

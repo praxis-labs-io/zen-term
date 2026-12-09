@@ -49,7 +49,7 @@ final class OrphanPlacer {
         Task { [weak self] in
             var orphans: [LayoutRestore.Orphan] = []
             do {
-                let live = try await server.liveTerminals()
+                let live = try await server.liveTerminals(onEveryMachine: true)
                 orphans = await Self.orphans(among: live, configuredFolders: folders)
             } catch {
                 Log.warning("running terminals not listed, so none is placed: \(error)", category: .workspace)
@@ -73,25 +73,68 @@ final class OrphanPlacer {
     }
 
     private func placeOrphans(_ found: [LayoutRestore.Orphan], intoItsTabOnly: Bool = false) {
-        let orphans = found.filter(isUnshown)
+        let server = server()
+        let orphans = found.compactMap { Self.resolved($0, by: server) }.filter(isUnshown)
         guard !orphans.isEmpty else { return }
         Log.info("placing \(orphans.count) running terminals no pane shows", category: .workspace)
         for orphan in orphans {
             let adopters = adopters()
             let recovered = adopters.first { $0.holdsRecoveredWorkspace } ?? adopters.first
-            if adopters.contains(where: { $0.adopt(orphan, into: .itsTab) }) || intoItsTabOnly { continue }
+            let tried = Self.placements(of: orphan, intoItsTabOnly: intoItsTabOnly)
+            if tried.contains(where: { placement in adopters.contains { $0.adopt(orphan, into: placement) } }) {
+                continue
+            }
+            if intoItsTabOnly || orphan.machineID != nil || Self.waitsForItsTab(orphan) { continue }
             let placed =
-                adopters.contains { $0.adopt(orphan, into: .itsWorkspace) }
-                || (orphan.terminal.pane == nil
-                    ? recovered?.adopt(orphan, into: .recoveredWorkspace) == true
-                    : adopters.first?.adopt(orphan, into: .activeWorkspace) == true)
+                orphan.terminal.pane == nil
+                ? recovered?.adopt(orphan, into: .recoveredWorkspace) == true
+                : adopters.first?.adopt(orphan, into: .activeWorkspace) == true
             if !placed { Log.warning("no window to place a running terminal in", category: .workspace) }
         }
     }
 
-    // A pane that holds the token, shows the address or waits to reattach to it has the terminal already.
+    // A split or another machine's new tab is the one `zen.tab` names, so every Mac uses the same tab key.
+    static func placements(of orphan: LayoutRestore.Orphan, intoItsTabOnly: Bool) -> [OrphanPlacement] {
+        let splits = if case .beside? = orphan.placement, orphan.tab != nil { true } else { false }
+        let inItsTab: [OrphanPlacement] = splits ? [.besidePane, .itsTab] : [.itsTab]
+        guard !intoItsTabOnly, orphan.machineID == nil || orphan.tab != nil, !waitsForItsTab(orphan) else {
+            return inItsTab
+        }
+        return inItsTab + [.itsWorkspace]
+    }
+
+    // Only `tab` makes a tab under its key. A float or split waits for the tab its key names to arrive in a layout, since
+    // a tab made here under that key would replace the real one's panes when the document merges.
+    private static func waitsForItsTab(_ orphan: LayoutRestore.Orphan) -> Bool {
+        guard orphan.tab != nil else { return false }
+        switch orphan.placement {
+        case .float?, .beside?: return true
+        case .tab?, nil: return false
+        }
+    }
+
+    // Another machine's terminal is placed only when it asks for a place, and only in that machine's workspaces.
+    static func resolved(_ orphan: LayoutRestore.Orphan, by server: TerminalServer?) -> LayoutRestore.Orphan? {
+        guard let address = orphan.terminal.terminal else { return nil }
+        var resolved = orphan
+        if case .beside(let label, let direction)? = orphan.placement {
+            resolved.placement = server?.address(labeled: label, besideTerminalAt: address).map {
+                .beside($0, direction)
+            }
+        }
+        guard let machine = TerminalServer.machine(of: address) else { return resolved }
+        guard orphan.placement != nil, let id = server?.machines.first(where: { $0.name == machine })?.id else {
+            return nil
+        }
+        resolved.machineID = id
+        return resolved
+    }
+
+    // A pane that holds the token, shows the address or waits to reattach to it has the terminal already. Another
+    // machine's token is another Mac's, so only the address tells.
     private func isUnshown(_ orphan: LayoutRestore.Orphan) -> Bool {
         guard let address = orphan.terminal.terminal, !isHeld(address) else { return false }
+        guard orphan.machineID == nil else { return true }
         return orphan.terminal.pane.map { !NavRegistry.shared.isLive(token: $0) } ?? true
     }
 

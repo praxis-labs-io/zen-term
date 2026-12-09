@@ -538,16 +538,20 @@ final class PaneCanvasController: NSObject {
         }
     }
 
-    func split(token: Int, axis: SplitAxis, command: PaneProgram?, cwd: URL?) -> Int? {
+    func split(token: Int, axis: SplitAxis, command: PaneProgram?, cwd: URL?, restoring: Int? = nil) -> Int? {
         guard let leaf = leafID(token: token) else { return nil }
         let keepsKeyFocus = holdsKeyFocusInCanvas
-        guard let opened = split(leaf, axis: axis, command: command, cwd: cwd, focusing: false) else { return nil }
+        guard
+            let opened = split(
+                leaf, axis: axis, command: command, cwd: cwd, restoring: restoring, focusing: false)
+        else { return nil }
         if keepsKeyFocus { registry.surface(for: tree.focusedLeaf)?.focus() }
         return tokenByLeaf[opened]
     }
 
     private func split(
-        _ source: PaneID, axis: SplitAxis, command: PaneProgram?, cwd: URL? = nil, focusing: Bool
+        _ source: PaneID, axis: SplitAxis, command: PaneProgram?, cwd: URL? = nil, restoring: Int? = nil,
+        focusing: Bool
     ) -> PaneID? {
         guard let host = hostByLeaf[source], Self.hasRoomToSplit(host, axis) else { return nil }
 
@@ -557,6 +561,7 @@ final class PaneCanvasController: NSObject {
         let inherited = cwd ?? registry.surface(for: source)?.currentDirectory ?? cwdByLeaf[source]
         cwdByLeaf[newLeaf] = removedWorktree()?.relocating(inherited) ?? inherited
         if let command { startupCommandByLeaf[newLeaf] = command }
+        restoredTokenByLeaf[newLeaf] = restoring
         tree = tree.splitting(source, axis: axis, newLeaf: newLeaf, newSplit: newSplit)
         if !focusing { tree.focusedLeaf = focused }
         reconcileAndRender()

@@ -45,6 +45,8 @@ final class LayoutSync {
         didSet { if newerLayouts != oldValue { onNewerLayoutsChanged() } }
     }
     var onNewerLayoutsChanged: () -> Void = {}
+    // Runs once another writer's document shows, which can open the workspace or tab a running terminal waits for.
+    var onShown: () -> Void = {}
 
     init(
         documents: Documents, restored: [String?: Restored], clock: MainClock = TimerClock(),
@@ -252,7 +254,9 @@ final class LayoutSync {
             } while machine.map({ self.names[$0] ?? $0 }) != name && !self.isFinished
             guard !self.isFinished, self.syncs[machine]?.slot === sync.slot, sync.slot.stored == stored else { return }
             let applied = sync.recorder.applying(duringItsOwnSave: duringItsOwnSave, show)
-            if let applied { sync.slot.shown(applied) }
+            guard let applied else { return }
+            sync.slot.shown(applied)
+            self.onShown()
         }
         showing = shown
         await shown.value

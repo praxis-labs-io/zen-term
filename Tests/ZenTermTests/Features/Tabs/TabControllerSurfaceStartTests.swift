@@ -78,6 +78,81 @@ final class TabControllerSurfaceStartTests {
         #expect(configs.map(\.command) == ["/bin/zsh", "/bin/zsh", "/bin/zsh"])
     }
 
+    @Test func aSplitBesideThePaneShowingAnAddress_startsWithTheTokenItRestores() throws {
+        let controller = makeController()
+        controller.start()
+        controller.view.layoutSubtreeIfNeeded()
+        let first = try #require(controller.paneHandles.first)
+        let addressOf = { (surface: TerminalSurface) in surface === first.surface ? "air/t3" : nil }
+        let shown = try #require(controller.treePane(showing: "air/t3", of: addressOf))
+        let restored = 9_400_000 + Int.random(in: 0..<100_000)
+
+        let result = controller.split(pane: shown.token, axis: .vertical, command: nil, cwd: nil, restoring: restored)
+
+        #expect(result == .opened(token: restored))
+        #expect(starts.count == 2)
+        #expect(controller.treePane(showing: "air/t4", of: addressOf) == nil)
+    }
+
+    @Test func aTreeTakingTheTerminalAFloatShows_detachesAndClosesTheFloat_andReattachesTheTerminalInTheTree() throws {
+        let controller = makeController()
+        controller.start()
+        controller.view.layoutSubtreeIfNeeded()
+        let tree = try #require(controller.paneHandles.first)
+        _ = controller.openFloatPane(running: nil, cwd: nil, in: NSSize(width: 800, height: 500))
+        let float = try #require(controller.paneHandles.first { $0.location == .float })
+        let addressOf = { (surface: TerminalSurface) -> String? in
+            surface === tree.surface ? "air/t1" : surface === float.surface ? "air/t9" : nil
+        }
+        let split = LayoutDocument.Tab(
+            key: controller.key, name: nil,
+            panes: .split(
+                axis: .vertical, ratio: 0.5, a: .leaf(LayoutDocument.Terminal(cwd: nil, terminal: "air/t1")),
+                b: .leaf(LayoutDocument.Terminal(cwd: nil, terminal: "air/t9"))),
+            drawers: LayoutDocument.Drawers(bottom: nil, right: nil), floats: [])
+        var detached: [TerminalSurface] = []
+        var reattached: [String?] = []
+        var tokens: [Int?] = []
+
+        controller.apply(
+            split, address: addressOf, detach: { detached += $0 },
+            reattaching: { terminal in
+                reattached.append(terminal.terminal)
+                tokens.append(terminal.pane)
+                return terminal
+            })
+
+        #expect(detached.count == 1 && detached.first === float.surface, "the float's terminal stayed attached to it")
+        #expect(!controller.paneHandles.contains { $0.location == .float }, "the float stayed open beside the split")
+        #expect(reattached == ["air/t9"], "the split's pane started a fresh shell, or the kept pane reattached")
+        #expect(tokens == [float.token], "the pane the float handed over took a new id")
+        #expect(controller.paneHandles.filter { $0.location == .tree }.map(\.token).contains(float.token))
+    }
+
+    @Test func anAdoptedSplit_findsItsPaneOnlyInTheTabItsZenTabNames() throws {
+        let named = makeController()
+        named.start()
+        let other = TabController(initialCWD: nil, makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
+        defer { other.shutdown() }
+        other.view.frame = NSRect(x: 0, y: 0, width: 900, height: 600)
+        other.start()
+        let namedPane = try #require(named.paneHandles.first)
+        let otherPane = try #require(other.paneHandles.first)
+        let addressOf = { (surface: TerminalSurface) -> String? in
+            surface === namedPane.surface ? "air/t4" : surface === otherPane.surface ? "air/t3" : nil
+        }
+        func orphan(beside address: String) -> LayoutRestore.Orphan {
+            LayoutRestore.Orphan(
+                terminal: LayoutDocument.Terminal(cwd: nil, terminal: "air/t9"), workspace: nil, tab: named.key,
+                placement: .beside(address, .right), machineID: "air-core")
+        }
+
+        #expect(orphan(beside: "air/t3").splitTarget(among: [other, named], addressOf: addressOf) == nil)
+        let found = orphan(beside: "air/t4").splitTarget(among: [other, named], addressOf: addressOf)
+        #expect(found?.tab === named)
+        #expect(found?.pane.token == namedPane.token)
+    }
+
     @Test func aDrawersLinkState_reachesItsHeader() throws {
         let controller = makeController()
         controller.start()
