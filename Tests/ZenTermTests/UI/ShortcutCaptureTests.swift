@@ -50,7 +50,7 @@ struct ShortcutCaptureTests {
     }
 
     @Test func anOccupiedChord_isRefused_namingItsOwner() throws {
-        let expected = "⌘T is already bound to \(CommandCatalog.spec(for: .newTab).title)."
+        let expected = "⌘T is already bound to \(CommandCatalog.title(for: .newTab))."
         #expect(try judge(.chord("t", .command, keyCode: 17), ownAction: .closePane) == .refuse(expected))
         #expect(try judge(.chord("t", .command, keyCode: 17)) == .refuse(expected), "a new float owns no chord yet")
     }

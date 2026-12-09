@@ -49,7 +49,7 @@ final class ShortcutCapture {
             return "\(chord.displayGlyph) is the \(menuItem) menu shortcut."
         }
         if let owner = keymap[chord], owner != ownAction {
-            return "\(chord.displayGlyph) is already bound to \(CommandCatalog.spec(for: owner).title)."
+            return "\(chord.displayGlyph) is already bound to \(CommandCatalog.title(for: owner))."
         }
         return nil
     }

@@ -116,7 +116,7 @@ final class SettingsKeybindsSection: SettingsSection {
             if let previous { rowsStack.setCustomSpacing(SettingsDetail.groupGap, after: previous) }
             var isFirstRow = true
             for action in actions {
-                let row = KeybindRow(action: action, title: CommandCatalog.spec(for: action).title)
+                let row = KeybindRow(action: action, title: CommandCatalog.title(for: action))
                 row.chip.onActivate = { [weak self, weak row] in row.map { self?.beginCapture(for: $0) } }
                 row.chip.onRemove = { [weak self, weak row] in row.map { self?.remove($0) } }
                 row.chip.onArrowUp = { [weak self, weak row] in row.map { self?.moveFocus(from: $0.chip, delta: -1) } }
@@ -261,7 +261,7 @@ final class SettingsKeybindsSection: SettingsSection {
         of owner: KeyInterceptor.ReservedChord, losing chord: Chord, to winner: KeyInterceptor.ReservedChord
     ) {
         guard let ownerRow = rows.first(where: { $0.action == owner }) else { return }
-        let winnerTitle = CommandCatalog.spec(for: winner).title
+        let winnerTitle = CommandCatalog.title(for: winner)
         let landed = displayedChord(for: owner)?.displayGlyph
         ownerRow.showMessage(
             landed.map { "\(chord.displayGlyph) went back to \(winnerTitle). This is \($0) now." }

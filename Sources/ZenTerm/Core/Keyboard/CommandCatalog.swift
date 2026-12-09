@@ -11,6 +11,12 @@ struct PaletteCommand {
 }
 
 enum CommandCatalog {
+    // Skips `spec`'s icon, which for a tool float can read an SVG from the bundle on the main thread.
+    static func title(for chord: KeyInterceptor.ReservedChord) -> String {
+        if case .toggleToolFloat(let id) = chord { return ToolFloatCatalog.byID(id)?.title ?? id }
+        return spec(for: chord).title
+    }
+
     static func spec(for chord: KeyInterceptor.ReservedChord) -> PaletteCommand {
         let glyph = displayGlyph(for: chord)
         switch chord {
