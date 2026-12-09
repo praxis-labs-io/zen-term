@@ -17,8 +17,7 @@ enum OrphanPlacement {
         }
     }
 
-    // The workspace a placement makes when none is open. Another machine's needs the key `zen.workspace` gives, so
-    // every Mac makes the same one.
+    // Another machine's workspace needs the key `zen.workspace` gives, so every Mac makes the same one.
     func madeWorkspace(for orphan: LayoutRestore.Orphan) -> (name: String?, folder: URL, key: UUID)? {
         switch self {
         case .recoveredWorkspace:

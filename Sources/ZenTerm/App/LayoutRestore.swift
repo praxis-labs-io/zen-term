@@ -1,4 +1,5 @@
 import AppLog
+import CryptoKit
 import Foundation
 import TerminalKit
 
@@ -56,14 +57,18 @@ nonisolated struct LayoutRestore {
         var machineID: String?
         var title: String?
 
-        // A tab of its own under a key derived from the gone one's, so every Mac opens the same tab, and a late copy of
-        // the gone tab never merges over it.
         func reopeningItsGoneTab() -> Orphan {
-            var bytes = tab.map { Array(withUnsafeBytes(of: $0.uuid) { $0 }) } ?? []
-            for index in bytes.indices where index != 6 && index != 8 { bytes[index] ^= 0x5A }
-            let key = bytes.count == 16 ? UUID(uuid: bytes.withUnsafeBytes { $0.load(as: uuid_t.self) }) : UUID()
-            return Orphan(
-                terminal: terminal, workspace: workspace, tab: key, placement: .tab, machineID: machineID, title: title)
+            Orphan(
+                terminal: terminal, workspace: workspace, tab: tab.map(Self.reopenedKey) ?? UUID(), placement: .tab,
+                machineID: machineID, title: title)
+        }
+
+        // Hashed from the gone key, so every Mac opens the same tab and no key derives back to the gone one.
+        private static func reopenedKey(of gone: UUID) -> UUID {
+            var bytes = Array(SHA256.hash(data: Data("zen.reopened-tab:\(gone.uuidString)".utf8)).prefix(16))
+            bytes[6] = bytes[6] & 0x0F | 0x80
+            bytes[8] = bytes[8] & 0x3F | 0x80
+            return UUID(uuid: bytes.withUnsafeBytes { $0.loadUnaligned(as: uuid_t.self) })
         }
 
         // Only in the tab `zen.tab` names, so a split lands under the same tab key on every Mac.
@@ -226,11 +231,12 @@ nonisolated struct LayoutRestore {
         return terminals.filter { $0.labels[ServerLabel.tool] == nil }.map { terminal in
             let token = token(of: terminal)
             let labeled = terminal.labels[ServerLabel.workspace].flatMap(UUID.init(uuidString:))
+            let placement = terminal.labels[ServerLabel.place].flatMap(PanePlacement.init(label:))
+            let infers = token == nil && placement != .workspace
             return Orphan(
                 terminal: LayoutDocument.Terminal(cwd: terminal.cwd, terminal: terminal.address, pane: token),
-                workspace: labeled ?? (token == nil ? workspace(holding: terminal.cwd) : nil),
-                tab: terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)),
-                placement: terminal.labels[ServerLabel.place].flatMap(PanePlacement.init(label:)),
+                workspace: labeled ?? (infers ? workspace(holding: terminal.cwd) : nil),
+                tab: terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)), placement: placement,
                 title: terminal.labels[ServerLabel.title])
         }
     }

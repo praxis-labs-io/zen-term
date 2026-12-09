@@ -10,23 +10,28 @@ final class OrphanPlacer {
     // Another instance's panes run in this session too, so then only a terminal labeled with this app's tab is taken.
     private let isOnlyInstance: () -> Bool
     private let mayPlaceAppeared: () -> Bool
-    // The tab keys of a machine's layout document, nil until that document has loaded.
     private let loadedTabs: (String?) -> Set<UUID>?
+    private let clock: MainClock
     private var isListing = false
     private var listsAgain = false
+    // Another Mac records a new tab up to `LayoutRecorder.longestWait` after its terminal starts.
+    private var firstSeen: [String: Date] = [:]
+    private var recheckDue: Date?
+    private var cancelRecheck: MainClock.Cancel?
 
     var isPlacing: Bool { isListing || listsAgain }
 
     init(
         server: @escaping () -> TerminalServer?, adopters: @escaping () -> [any OrphanAdopter],
         isOnlyInstance: @escaping () -> Bool, mayPlaceAppeared: @escaping () -> Bool,
-        loadedTabs: @escaping (String?) -> Set<UUID>?
+        loadedTabs: @escaping (String?) -> Set<UUID>?, clock: MainClock = TimerClock()
     ) {
         self.server = server
         self.adopters = adopters
         self.isOnlyInstance = isOnlyInstance
         self.mayPlaceAppeared = mayPlaceAppeared
         self.loadedTabs = loadedTabs
+        self.clock = clock
     }
 
     // A pane opened while the load ran late holds its token already, and the listing finds its terminal too.
@@ -79,19 +84,25 @@ final class OrphanPlacer {
     private func placeOrphans(_ found: [LayoutRestore.Orphan], intoItsTabOnly: Bool = false) {
         let server = server()
         let orphans = found.compactMap { Self.resolved($0, by: server) }.filter(isUnshown)
+        let now = clock.now
+        let addresses = orphans.compactMap(\.terminal.terminal)
+        firstSeen = Dictionary(addresses.map { ($0, firstSeen[$0] ?? now) }) { first, _ in first }
         guard !orphans.isEmpty else { return }
         Log.info("placing \(orphans.count) running terminals no pane shows", category: .workspace)
         for found in orphans {
             let adopters = adopters()
             let recovered = adopters.first { $0.holdsRecoveredWorkspace } ?? adopters.first
-            let reopens = !intoItsTabOnly && Self.waitsForItsTab(found) && isGone(tabOf: found)
-            let orphan = reopens ? found.reopeningItsGoneTab() : found
-            let tried =
-                Self.placements(of: orphan, intoItsTabOnly: intoItsTabOnly) + (reopens ? [.activeWorkspace] : [])
-            if tried.contains(where: { placement in adopters.contains { $0.adopt(orphan, into: placement) } }) {
-                continue
+            let adopt = { (orphan: LayoutRestore.Orphan, placements: [OrphanPlacement]) in
+                placements.contains { placement in adopters.contains { $0.adopt(orphan, into: placement) } }
             }
-            if intoItsTabOnly || orphan.machineID != nil || Self.waitsForItsTab(orphan) { continue }
+            if adopt(found, Self.placements(of: found, intoItsTabOnly: intoItsTabOnly)) { continue }
+            var orphan = found
+            if Self.waitsForItsTab(found) {
+                guard !intoItsTabOnly, isGone(tabOf: found) else { continue }
+                orphan = found.reopeningItsGoneTab()
+                if adopt(orphan, Self.placements(of: orphan, intoItsTabOnly: false) + [.activeWorkspace]) { continue }
+            }
+            if intoItsTabOnly || orphan.machineID != nil { continue }
             let placed =
                 orphan.terminal.pane == nil
                 ? recovered?.adopt(orphan, into: .recoveredWorkspace) == true
@@ -100,8 +111,7 @@ final class OrphanPlacer {
         }
     }
 
-    // A split or another machine's new tab is the one `zen.tab` names, so every Mac uses the same tab key. A workspace
-    // placement joins the workspace its key names once one Mac has made it.
+    // A split, another machine's new tab or a new workspace takes the key its label gives, so every Mac uses the same one.
     static func placements(of orphan: LayoutRestore.Orphan, intoItsTabOnly: Bool) -> [OrphanPlacement] {
         let splits = if case .beside? = orphan.placement, orphan.tab != nil { true } else { false }
         let inItsTab: [OrphanPlacement] = splits ? [.besidePane, .itsTab] : [.itsTab]
@@ -121,10 +131,26 @@ final class OrphanPlacer {
         }
     }
 
-    // Not yet loaded is not gone: that document may still bring the tab.
+    // A document not read this session may still bring the tab, and so may another Mac's next write.
     private func isGone(tabOf orphan: LayoutRestore.Orphan) -> Bool {
-        guard let key = orphan.tab, let loaded = loadedTabs(orphan.machineID) else { return false }
-        return !loaded.contains(key)
+        guard let key = orphan.tab, let loaded = loadedTabs(orphan.machineID), !loaded.contains(key),
+            let address = orphan.terminal.terminal, let since = firstSeen[address]
+        else { return false }
+        let due = since.addingTimeInterval(LayoutRecorder.longestWait)
+        guard clock.now < due else { return true }
+        recheck(at: due)
+        return false
+    }
+
+    private func recheck(at due: Date) {
+        if let recheckDue, recheckDue <= due { return }
+        cancelRecheck?()
+        recheckDue = due
+        cancelRecheck = clock.schedule(after: due.timeIntervalSince(clock.now)) { [weak self] in
+            self?.recheckDue = nil
+            self?.cancelRecheck = nil
+            self?.placeAppeared()
+        }
     }
 
     // Another machine's terminal is placed only when it asks for a place, and only in that machine's workspaces.
