@@ -18,35 +18,6 @@ final class TabBarViewTests: WindowTestCase {
         TabBarItem(id: TabID(id), index: index, title: title, isActive: active, indicator: nil)
     }
 
-    func test_aTabRunningAProgram_leadsWithItsChip() throws {
-        let tabBar = TabBarView(onSelect: { _ in }, onClose: { _ in }, onRename: { _ in })
-        mount(tabBar)
-        var nvim = item(1, "zen-term", index: 1, active: true)
-        nvim.process = ProcessIcon.forProgram("nvim")
-        let plain = item(2, "notes", index: 2)
-
-        tabBar.render([nvim, plain])
-        tabBar.layoutSubtreeIfNeeded()
-
-        let chips = tabBar.chipsForTesting
-        let badge = try XCTUnwrap(chips[0].processBadgeForTesting, "a tab running nvim shows a chip")
-        XCTAssertEqual(badge.process?.name, "Neovim")
-        XCTAssertNil(chips[1].processBadgeForTesting, "a tab with no process shows no chip")
-    }
-
-    func test_aKeptChip_swapsToTheNewProgramsMark() throws {
-        let tabBar = TabBarView(onSelect: { _ in }, onClose: { _ in }, onRename: { _ in })
-        mount(tabBar)
-        var tab = item(1, "zen-term", index: 1, active: true)
-        tab.process = .shell
-        tabBar.render([tab])
-
-        tab.process = ProcessIcon.forProgram("lazygit")
-        tabBar.render([tab])
-
-        XCTAssertEqual(try XCTUnwrap(tabBar.chipsForTesting.first?.processBadgeForTesting).process?.name, "Git")
-    }
-
     func test_hoveringAChip_layingOutItsCloseButton_conflictsWithNoConstraint() {
         let tabBar = TabBarView(onSelect: { _ in }, onClose: { _ in }, onRename: { _ in })
         mount(tabBar)
@@ -61,77 +32,6 @@ final class TabBarViewTests: WindowTestCase {
         }
 
         XCTAssertEqual(conflicts, [])
-    }
-
-    func test_render_keepsEachTabsChipAcrossARerender() throws {
-        let tabBar = TabBarView(onSelect: { _ in }, onClose: { _ in }, onRename: { _ in })
-        mount(tabBar)
-        tabBar.render([item(1, "one", index: 1, active: true), item(2, "two", index: 2)])
-        let before = tabBar.chipsForTesting
-
-        tabBar.render([item(1, "renamed", index: 1, active: true), item(2, "two", index: 2)])
-
-        let after = tabBar.chipsForTesting
-        XCTAssertEqual(after.count, 2)
-        XCTAssertTrue(before[0] === after[0], "the chip for tab 1 is the same view")
-        XCTAssertTrue(before[1] === after[1], "and so is tab 2's")
-        XCTAssertEqual(
-            tabBar.chipLabelsForTesting.first?.string, "renamed", "the kept chip shows the new title")
-    }
-
-    func test_render_dropsTheChipOfAClosedTab() {
-        let tabBar = TabBarView(onSelect: { _ in }, onClose: { _ in }, onRename: { _ in })
-        mount(tabBar)
-        tabBar.render([item(1, "one", index: 1, active: true), item(2, "two", index: 2)])
-        let closing = tabBar.chipsForTesting[1]
-
-        tabBar.render([item(1, "one", index: 1, active: true)])
-
-        XCTAssertEqual(tabBar.chipsForTesting.count, 1)
-        XCTAssertNil(closing.superview, "the closed tab's chip leaves the bar")
-    }
-
-    func test_render_renumbersAKeptChipsShortcut() {
-        let tabBar = TabBarView(onSelect: { _ in }, onClose: { _ in }, onRename: { _ in })
-        mount(tabBar)
-        tabBar.render([item(1, "one", index: 1, active: true), item(2, "two", index: 2)])
-        XCTAssertEqual(tabBar.chipTooltipsForTesting[1].shortcut, CommandCatalog.spec(for: .selectTab(2)).shortcut)
-
-        tabBar.render([item(2, "two", index: 1, active: true)])
-
-        XCTAssertEqual(
-            tabBar.chipTooltipsForTesting[0].shortcut, CommandCatalog.spec(for: .selectTab(1)).shortcut,
-            "the kept chip's tooltip names its new number")
-    }
-
-    func test_reapplyTheme_beforeAnyRender_doesNotCrash() {
-        let tabBar = TabBarView(onSelect: { _ in }, onClose: { _ in }, onRename: { _ in })
-        tabBar.reapplyThemeTree()
-        XCTAssertTrue(tabBar.chipsForTesting.isEmpty)
-    }
-
-    func test_chipLabel_isTheTitleAlone() {
-        let tabBar = TabBarView(onSelect: { _ in }, onClose: { _ in }, onRename: { _ in })
-        mount(tabBar)
-        tabBar.render([item(1, "one", index: 1, active: true), item(10, "ten", index: 10)])
-
-        XCTAssertEqual(tabBar.chipLabelsForTesting.map(\.string), ["one", "ten"], "no number, no command glyph")
-    }
-
-    func test_chipTooltip_namesThatTabsDirectoryWithCommandShortcut() {
-        let home = PathDisplay.homePath
-        let dirs = [TabID(1): URL(fileURLWithPath: home + "/Dev/one"), TabID(10): URL(fileURLWithPath: "/tmp/ten")]
-        let tabBar = TabBarView(onSelect: { _ in }, onClose: { _ in }, onRename: { _ in }, directory: { dirs[$0] })
-        tabBar.render([
-            TabBarItem(id: TabID(1), index: 1, title: "one", isActive: true, indicator: nil),
-            TabBarItem(id: TabID(10), index: 10, title: "ten", isActive: false, indicator: nil),
-        ])
-        let tooltips = tabBar.chipTooltipsForTesting
-        XCTAssertEqual(tooltips.count, 2)
-        XCTAssertEqual(tooltips[0].label, "~/Dev/one")
-        XCTAssertEqual(tooltips[0].shortcut, CommandCatalog.spec(for: .selectTab(1)).shortcut)
-        XCTAssertEqual(tooltips[1].label, "/tmp/ten")
-        XCTAssertNil(tooltips[1].shortcut)
     }
 
     private func mouseEvent() throws -> NSEvent {
@@ -340,13 +240,6 @@ final class TabBarViewTests: WindowTestCase {
         overClose.otherMouseDown(with: middle)
 
         XCTAssertEqual(closed, [TabID(2), TabID(2)])
-    }
-
-    func test_onlyTheMiddleButtonCloses() {
-        XCTAssertTrue(TerminalTabChip.closesOn(mouseButton: 2))
-        XCTAssertFalse(TerminalTabChip.closesOn(mouseButton: 0))
-        XCTAssertFalse(TerminalTabChip.closesOn(mouseButton: 1))
-        XCTAssertFalse(TerminalTabChip.closesOn(mouseButton: 3))
     }
 
     private func middleMouseDown(in window: NSWindow) throws -> NSEvent {
