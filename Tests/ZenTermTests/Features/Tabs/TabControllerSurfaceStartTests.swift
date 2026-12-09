@@ -30,7 +30,7 @@ final class TabControllerSurfaceStartTests {
                 self?.spawned.append(surface)
                 return surface
             },
-            startSurface: { [weak self] surface, id, _ in self?.starts.append((surface, id)) })
+            startSurface: { [weak self] surface, id, _, _ in self?.starts.append((surface, id)) })
         self.controller = controller
         controller.view.frame = NSRect(x: 0, y: 0, width: 900, height: 600)
         controller.view.layoutSubtreeIfNeeded()

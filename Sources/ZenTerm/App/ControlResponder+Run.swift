@@ -25,7 +25,10 @@ extension ControlResponder {
         case .failure(let error): return reply(.failure(error))
         case .success(let place): replacing = place
         }
-        let program = PaneProgram(command: command, exitClosesPane: request.args.keep != true, marksExit: true)
+        var program = PaneProgram(command: command, exitClosesPane: request.args.keep != true, marksExit: true)
+        program.record = PaneRecord(
+            name: name, parent: request.caller?.pane, outlivesParent: request.args.outliveParent == true,
+            closesOnExit: program.exitClosesPane)
         let focus = request.args.focus == true
         let opened = pane(request.args.pane, for: request).flatMap {
             place -> Result<(WindowController, Int), ControlError> in
@@ -63,12 +66,6 @@ extension ControlResponder {
             reply(.failure(error))
         case .success(let (window, token)):
             if let replacing { replacing.window.removePane(replacing.pane.token, in: replacing.tab) }
-            window.updateRecord(pane: token) {
-                $0.name = name
-                $0.parent = request.caller?.pane
-                $0.outlivesParent = request.args.outliveParent == true
-                $0.closesOnExit = program.exitClosesPane
-            }
             guard let task = request.args.task, !task.isEmpty else {
                 return answer(PaneRunResult(pane: token, firstTask: nil), for: request, hangup: hangup, reply: reply)
             }

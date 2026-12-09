@@ -6,6 +6,10 @@ nonisolated enum ServerLabel {
     static let workspace = "zen.workspace"
     static let tab = "zen.tab"
     static let pane = TerminalServer.paneLabel
+    static let name = "zen.name"
+    static let parent = TerminalServer.parentLabel
+    static let outlivesParent = TerminalServer.outlivesParentLabel
+    static let record: Set<String> = [name, parent, outlivesParent]
     static let tool = "zen.tool"
     // Scratch is no pane and the layout never holds it, so a relaunch finds its terminal by this label and its tab.
     static let scratchTool = "scratch"

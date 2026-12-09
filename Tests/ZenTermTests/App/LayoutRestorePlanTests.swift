@@ -92,11 +92,11 @@ final class LayoutRestorePlanTests: XCTestCase {
         let app = try folder("app")
         var running = terminal(app)
         running.terminal = "t1"
-        running.record = Doc.Record(PaneRecord(name: "tests", parent: 3))
+        running.record = Doc.Record(PaneRecord(name: "tests", parent: 3, labelsPending: true))
         var gone = terminal(app)
         gone.terminal = "t2"
         gone.pane = 5
-        gone.record = Doc.Record(PaneRecord(name: "dev", parent: 3))
+        gone.record = Doc.Record(PaneRecord(name: "dev", parent: 3, labelsPending: true))
         let saved = workspace(app, tabs: [tab(.split(axis: .vertical, ratio: 0.5, a: .leaf(running), b: .leaf(gone)))])
         let live = [LiveTerminal(address: "t1", cwd: app.path, labels: [ServerLabel.pane: "77"])]
 
@@ -413,5 +413,33 @@ final class LayoutRestorePlanTests: XCTestCase {
         let restoredRepo = try XCTUnwrap(fromSchemaOne.windows.first?.workspaces.first)
         XCTAssertEqual(restoredRepo.activeTab, 1)
         XCTAssertEqual(restoredRepo.layout.tabs.map(restoredRepo.focusedPane(of:)), [1, 0])
+    }
+
+    func test_anOlderAppsRecord_labelsItsRunningTerminalOnce_andNeverOverAnotherMacsLabels() {
+        func terminal(_ address: String, _ name: String) -> Doc.Terminal {
+            Doc.Terminal(
+                cwd: "/repo", terminal: address, record: PaneRecord(name: name, parent: 4, labelsPending: true))
+        }
+        func tab(_ pane: Doc.Terminal, floats: [Doc.Terminal] = []) -> Doc.Tab {
+            Doc.Tab(
+                key: UUID(), name: nil, panes: .leaf(pane), drawers: .init(bottom: nil, right: nil),
+                floats: floats.map(Doc.Float.init))
+        }
+        let document = Doc(workspaces: [
+            Doc.Workspace(
+                key: UUID(), folder: "/repo", configured: false, name: nil, pinnedName: nil, worktree: nil,
+                tabs: [tab(terminal("t1", "review"), floats: [terminal("t2", "tests")]), tab(terminal("t3", "gone"))])
+        ])
+        let unlabeled = LiveTerminal(address: "t1", cwd: "/repo", labels: [ServerLabel.pane: "5"])
+        let labeledElsewhere = LiveTerminal(address: "t2", cwd: "/repo", labels: [ServerLabel.name: "lead"])
+
+        let first = LayoutRestore.relabels(of: document, live: ["t1": unlabeled, "t2": labeledElsewhere])
+
+        XCTAssertEqual(first, ["t1": [ServerLabel.name: "review", ServerLabel.parent: "4"]])
+        let relabeled = LiveTerminal(
+            address: "t1", cwd: "/repo", labels: unlabeled.labels.merging(first["t1"] ?? [:]) { $1 })
+        XCTAssertEqual(
+            LayoutRestore.relabels(of: document, live: ["t1": relabeled, "t2": labeledElsewhere]), [:],
+            "a second run wrote the labels again")
     }
 }

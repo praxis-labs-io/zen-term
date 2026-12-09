@@ -577,7 +577,7 @@ final class TabController: NSObject {
         bottomDrawerSurfaceID = surfaceID
         onSurfacesRegistered?([surfaceID])
         let cwd = restored?.cwd.map { URL(fileURLWithPath: $0) } ?? sessionCWD
-        startSurface(surface, surfaceID, drawerConfig(command: command, token: token, cwd: cwd))
+        startSurface(surface, surfaceID, drawerConfig(command: command, token: token, cwd: cwd), [:])
         announceLaunch(surfaceID, command)
         bottomDrawerSurface = surface
         let panel = makeDrawerPanel(edge: .bottom, surface: surface, id: surfaceID)
@@ -665,7 +665,7 @@ final class TabController: NSObject {
         rightDrawerSurfaceID = surfaceID
         onSurfacesRegistered?([surfaceID])
         let cwd = restored?.cwd.map { URL(fileURLWithPath: $0) } ?? sessionCWD
-        startSurface(surface, surfaceID, drawerConfig(command: command, token: token, cwd: cwd))
+        startSurface(surface, surfaceID, drawerConfig(command: command, token: token, cwd: cwd), [:])
         announceLaunch(surfaceID, command)
         rightDrawerSurface = surface
         let panel = makeDrawerPanel(edge: .right, surface: surface, id: surfaceID)

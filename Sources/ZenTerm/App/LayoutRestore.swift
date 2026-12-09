@@ -51,6 +51,8 @@ nonisolated struct LayoutRestore {
     let strayScratch: [String]
     // Running drawer and float pane terminals of a tab that closed with its last pane.
     let closedWithTab: [String]
+    // By address, the labels a running terminal takes from the record an older app wrote for its pane.
+    let relabels: [String: [String: String]]
 
     // Repo roots run git, which blocks, so this queue holds it instead of main or a cooperative pool thread.
     static let queue = DispatchQueue(label: "com.zenterm.layout-restore", qos: .userInitiated)
@@ -90,6 +92,7 @@ nonisolated struct LayoutRestore {
         document = LayoutDocument(
             workspaces: document.workspaces + elsewhere.flatMap(\.workspaces), core: document.core)
         let liveByAddress = Dictionary(live.map { ($0.address, $0) }) { first, _ in first }
+        relabels = Self.relabels(of: document, live: liveByAddress)
         let open = document.workspaces.map { Self.closingEnded($0, endedForGood) }
         let closed = open.reduce(0) { $0 + $1.closedPanes }
         if closed > 0 {
@@ -147,6 +150,18 @@ nonisolated struct LayoutRestore {
             ($0.key, URL(fileURLWithPath: $0.folder))
         }
         orphans = Self.orphans(among: unnamed, configuredFolders: Dictionary(folders) { first, _ in first })
+    }
+
+    // A terminal already labeled, by another Mac or an earlier launch, keeps its labels, so a second run writes nothing.
+    static func relabels(of document: LayoutDocument, live: [String: LiveTerminal]) -> [String: [String: String]] {
+        var relabels: [String: [String: String]] = [:]
+        for terminal in document.workspaces.flatMap({ $0.tabs.flatMap(\.terminals) }) {
+            guard let address = terminal.terminal, let record = terminal.record, let running = live[address],
+                Set(running.labels.keys).isDisjoint(with: ServerLabel.record)
+            else { continue }
+            relabels[address] = record.labels
+        }
+        return relabels
     }
 
     static func addressesMissing(from listed: RelaunchTerminals, in document: LayoutDocument) -> Set<String> {

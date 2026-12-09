@@ -148,11 +148,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             },
             restoreFocus: { [weak self] in self?.focusActive() },
             currentTabID: { [weak self] in self?.activeWorkspace.activeID },
-            startShell: { [weak self] surface, id, launch in
+            startShell: { [weak self] surface, id, launch, own in
                 guard let self else { return surface.start(launch) }
                 self.surfaceStart(
                     labels: ServerLabel.forScratch(tab: self.activeController?.key, workspace: self.activeWorkspace.key)
-                )(surface, id, launch)
+                )(surface, id, launch, own)
             })
         controller.onStateChanged = { [weak self] in
             guard let self else { return }
@@ -974,11 +974,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func surfaceStart(labels: [String: String], reattaching kept: String? = nil) -> SurfaceStart {
         guard let terminalServer else { return startSurfaceNow }
-        return { [weak self, weak terminalServer] surface, _, launch in
+        return { [weak self, weak terminalServer] surface, _, launch, own in
             guard let terminalServer else { return surface.start(launch) }
             let config = ShellLaunch.resolvingShell(launch)
             let token = launch.environment[NavSocketServer.paneTokenKey]
-            var labels = labels
+            var labels = labels.merging(own) { $1 }
             labels[ServerLabel.pane] = token
             if let address = kept ?? token.flatMap(Int.init).flatMap({ self?.reattachments.removeValue(forKey: $0) }) {
                 let isAdoption = self?.adoptions.remove(address) != nil

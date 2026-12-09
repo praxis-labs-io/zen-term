@@ -19,7 +19,7 @@ final class LayoutDocumentTests: XCTestCase {
                 LayoutDocument.Float(
                     pane: LayoutDocument.Terminal(
                         cwd: "/repo", terminal: "t5",
-                        record: PaneRecord(name: "tests", parent: 3, outlivesParent: true)))
+                        record: PaneRecord(name: "tests", parent: 3, outlivesParent: true, labelsPending: true)))
             ])
         let worktree = LayoutDocument.Workspace(
             key: UUID(), folder: "/repo-wt", configured: true, name: "Repo", pinnedName: nil,
@@ -126,11 +126,53 @@ final class LayoutDocumentTests: XCTestCase {
         XCTAssertEqual(
             tabs[0].terminals,
             [
-                LayoutDocument.Terminal(cwd: "/repo", terminal: "t1", record: PaneRecord(name: "tests", parent: 3)),
+                LayoutDocument.Terminal(
+                    cwd: "/repo", terminal: "t1", record: PaneRecord(name: "tests", parent: 3, labelsPending: true)),
                 LayoutDocument.Terminal(cwd: "/repo/b", terminal: "t2"),
                 LayoutDocument.Terminal(cwd: "/repo", terminal: "t3"),
             ])
         XCTAssertEqual(try LayoutDocument.decode(migrated.encoded()), migrated, "the migration is not stable")
+    }
+
+    func test_aRecordInASchemaTwoLayout_staysInTheDocumentUntilItsTerminalCarriesTheLabels() throws {
+        let schemaTwo = json(
+            """
+            {"schema":2,"core":"c1","workspaces":[{"key":"\(UUID().uuidString)","folder":"/repo","configured":true,
+              "name":"Repo","tabs":[{"key":"\(UUID().uuidString)","name":null,
+                "panes":{"leaf":{"cwd":"/repo","terminal":"t1"}},"drawers":{},
+                "floats":[{"pane":{"cwd":"/repo","terminal":"t2",
+                  "record":{"name":"review","parent":1,"outlivesParent":true}}}]}]}]}
+            """)
+        let float = try XCTUnwrap(LayoutDocument.decode(schemaTwo).workspaces.first?.tabs.first?.floats.first?.pane)
+        var record = PaneRecord()
+
+        try XCTUnwrap(float.record).apply(to: &record)
+
+        XCTAssertEqual(
+            record, PaneRecord(name: "review", parent: 1, outlivesParent: true, labelsPending: true),
+            "a helper restored from the layout lost its name or parent")
+        let written = LayoutDocument.Terminal(cwd: "/repo", terminal: "t2", record: record)
+        XCTAssertEqual(written.record, float.record, "a write dropped the record before its terminal had the labels")
+        record.load([ServerLabel.pane: "8"])
+        XCTAssertNotNil(LayoutDocument.Terminal(cwd: "/repo", record: record).record, "a label of another kind counted")
+        record.load(record.serverLabels)
+        XCTAssertFalse(record.labelsPending)
+        XCTAssertNil(LayoutDocument.Terminal(cwd: "/repo", record: record).record, "a labeled terminal's record stayed")
+    }
+
+    func test_aPanesLabelsCarryItsNameParentAndOutliveParent_andLoadBackWhole() {
+        let record = PaneRecord(name: "review", parent: 7, outlivesParent: true)
+        var loaded = PaneRecord(name: "stale", parent: 2, labelsPending: true)
+
+        loaded.load(record.serverLabels.merging([ServerLabel.pane: "9"]) { $1 })
+
+        XCTAssertEqual(
+            record.serverLabels,
+            [ServerLabel.name: "review", ServerLabel.parent: "7", ServerLabel.outlivesParent: "true"])
+        XCTAssertEqual(loaded, record)
+        loaded.load([ServerLabel.parent: "3"])
+        XCTAssertEqual(loaded, PaneRecord(parent: 3), "a label left out kept the old value")
+        XCTAssertEqual(PaneRecord().serverLabels, [:])
     }
 
     func test_aDamagedDocumentDecodesToNothing() throws {

@@ -31,6 +31,27 @@ final class PaneCanvasControllerTests {
         try #require(controller.surface(for: controller.focusedLeafID) as? RecordingSurface)
     }
 
+    @Test func aRunSplitStartsWithItsRecordsLabels_andTakesItsTerminalsLabelsOnReattach() throws {
+        var started: [[String: String]] = []
+        let labeled = PaneCanvasController(
+            makeSurface: { RecordingSurface() }, startSurface: { _, _, _, labels in started.append(labels) })
+        mount(labeled)
+        defer { labeled.shutdown() }
+        var program = PaneProgram(command: "claude")
+        program.record = PaneRecord(name: "review", parent: 7, outlivesParent: true)
+
+        let first = try #require(labeled.paneHandles.first?.token)
+        let token = try #require(labeled.split(token: first, axis: .vertical, command: program, cwd: nil))
+        labeled.canvasView.layoutSubtreeIfNeeded()
+
+        #expect(
+            started.last
+                == [ServerLabel.name: "review", ServerLabel.parent: "7", ServerLabel.outlivesParent: "true"])
+        let pane = try #require(labeled.paneHandles.first { $0.token == token })
+        pane.surface.delegate?.surface(pane.surface, terminalLabelsDidLoad: [ServerLabel.name: "lead"])
+        #expect(labeled.paneHandles.first { $0.token == token }?.record == PaneRecord(name: "lead"))
+    }
+
     @Test func commandCompletionRelaysFromPaneToTabOwner() throws {
         var received: TerminalCommandResult?
         controller.onCommandFinished = { received = $1 }

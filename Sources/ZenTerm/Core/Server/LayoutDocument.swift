@@ -80,14 +80,15 @@ nonisolated struct LayoutDocument: Codable, Equatable, Sendable {
         }
     }
 
-    // What `zen` finds a pane by and closes it with, kept for a program that outlives the app.
+    // A pane's name, parent and outlive-parent as an older app wrote them, before they moved to its terminal's labels.
+    // Kept until the terminal is seen carrying them, so a Mac that stops first loses nothing.
     struct Record: Codable, Equatable, Sendable {
         let name: String?
         let parent: Int?
         let outlivesParent: Bool
 
         init?(_ record: PaneRecord) {
-            guard record.name != nil || record.parent != nil else { return nil }
+            guard record.labelsPending, record.name != nil || record.parent != nil else { return nil }
             name = record.name
             parent = record.parent
             outlivesParent = record.outlivesParent
@@ -97,6 +98,13 @@ nonisolated struct LayoutDocument: Codable, Equatable, Sendable {
             record.name = name
             record.parent = parent
             record.outlivesParent = outlivesParent
+            record.labelsPending = true
+        }
+
+        var labels: [String: String] {
+            var record = PaneRecord()
+            apply(to: &record)
+            return record.serverLabels
         }
     }
 

@@ -86,10 +86,12 @@ final class PaneFloats: NSObject {
             }
         launch.backingScale = backingScale
         if program?.exitClosesPane == true { exitHold.watch(token) }
-        entries.append(Entry(token: token, surfaceID: surfaceID, surface: surface, launch: launch, cwd: cwd))
+        let record = program?.record ?? PaneRecord()
+        entries.append(
+            Entry(token: token, surfaceID: surfaceID, surface: surface, launch: launch, cwd: cwd, record: record))
         if let size { surface.view.setFrameSize(size) }
         onSurfacesRegistered?([surfaceID])
-        startSurface(surface, surfaceID, launch)
+        startSurface(surface, surfaceID, launch, record.serverLabels)
         if let program { onProgramLaunched?(surfaceID, program.command) }
         Log.info("surface started (float pane)", category: .surface)
         return token
@@ -132,11 +134,16 @@ final class PaneFloats: NSObject {
 
     private func retryStart(_ token: Int) {
         guard let entry = entries.first(where: { $0.token == token }) else { return }
-        startSurface(entry.surface, entry.surfaceID, entry.launch)
+        startSurface(entry.surface, entry.surfaceID, entry.launch, entry.record.serverLabels)
     }
 }
 
 extension PaneFloats: TerminalSurfaceDelegate {
+    func surface(_ s: TerminalSurface, terminalLabelsDidLoad labels: [String: String]) {
+        guard let index = entries.firstIndex(where: { $0.surface === s }) else { return }
+        entries[index].record.load(labels)
+    }
+
     func surface(_ s: TerminalSurface, titleDidChange title: String) {
         guard let entry = entry(of: s) else { return }
         onTitle?(entry.surfaceID, title)

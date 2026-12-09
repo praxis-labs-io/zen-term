@@ -334,7 +334,11 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   rebuild drops.
 - **A pane `pane.run` opened carries a `PaneRecord`** (name, parent token, first-task result)
   per leaf in `PaneCanvasController`, beside its surface and not in `AgentRoster`, so it
-  outlives the agent leaving the roster. It opens through the same `openTab` and `split` as
+  outlives the agent leaving the roster. Its `PaneProgram` hands the record to the pane before the
+  program starts, so the terminal starts with its labels. `TerminalServer` names the parent pane's
+  terminal as the run's `caller`, with `outlive_parent`, so the server's parent tree holds the child,
+  and with `no_notify`, since the app sends the parent its notes. The app reads a pane's name and
+  parent only from the labels, never from the server's parent field. It opens through the same `openTab` and `split` as
   `tab.new` and `pane.split`, or as a float pane (`TabController.openFloatPane`) when an agent
   runs in the caller (`ControlResponder.opensFloat`), with a `PaneProgram` whose `exitClosesPane` drops the shell that
   `ShellLaunch.program` would `exec` after the command, so the child exit closes the pane.
@@ -1439,8 +1443,12 @@ terminals, never the protocol.
   pane whose surface the server binds to that address, once the reattach lands.
 - **Each machine's layout lives in its server's `zenterm` document.** `LayoutDocument` holds
   that machine's workspaces in order, each with its tabs by key, pane tree, drawers and pane floats,
-  and each pane's folder, terminal address, and the name, parent and outlive-parent
-  flag `zen` gave it. A pane's token is never stored: its terminal's `zen.pane` label holds it.
+  and each pane's folder and terminal address. A pane's token, and the name, parent and outlive-parent
+  flag `zen` gave it, are never stored: its terminal's `zen.pane`, `zen.name`, `zen.parent` and
+  `zen.outlive-parent` labels hold them, so every Mac reads the same, and a reattach loads them into the
+  pane's `PaneRecord`. A record an older app wrote stays in the document until the pane's terminal is seen
+  carrying those labels: `LayoutRestore.relabels` copies it onto a running terminal that has none of the
+  three, and a terminal already labeled keeps its own.
   It holds no view state: which window shows what,
   focus, the sidebar and drawer open state stay on this Mac. `LayoutRecorder` captures it on
   main, skips a layout equal to the last one written, and writes it off main one write at a

@@ -427,7 +427,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         if spec.command.isEmpty {
             var launch = ShellLaunch.shell(cwd: cwd)
             launch.backingScale = backingScale
-            start(surface, surfaceID, launch)
+            start(surface, surfaceID, launch, [:])
         } else {
             surface.start(
                 TerminalSurfaceConfig(

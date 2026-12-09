@@ -177,8 +177,8 @@ final class LayoutRestoreTests: WindowTestCase {
             Doc.Terminal(cwd: app.path, terminal: address, pane: token, record: record)
         }
         let parent = pane("t1", 40)
-        let helper = pane("t2", 41, PaneRecord(name: "tests", parent: 40))
-        let float = pane("t3", 42, PaneRecord(name: "dev", parent: 40, outlivesParent: true))
+        let helper = pane("t2", 41, PaneRecord(name: "tests", parent: 40, labelsPending: true))
+        let float = pane("t3", 42, PaneRecord(name: "dev", parent: 40, outlivesParent: true, labelsPending: true))
         let saved = workspace(
             app,
             tabs: [
@@ -202,8 +202,8 @@ final class LayoutRestoreTests: WindowTestCase {
         XCTAssertEqual(
             records,
             [
-                nil, Doc.Record(PaneRecord(name: "tests", parent: 40)),
-                Doc.Record(PaneRecord(name: "dev", parent: 40, outlivesParent: true)),
+                nil, Doc.Record(PaneRecord(name: "tests", parent: 40, labelsPending: true)),
+                Doc.Record(PaneRecord(name: "dev", parent: 40, outlivesParent: true, labelsPending: true)),
             ])
     }
 
