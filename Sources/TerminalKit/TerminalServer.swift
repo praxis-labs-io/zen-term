@@ -53,6 +53,7 @@ public final class TerminalServer {
 
     /// Whether the server has listed its machines yet, so an empty `machines` means it has none.
     public private(set) var hasListedMachines = false
+    private var machinesListedAt: UInt64 = 0
 
     /// Runs when `machines` changes, and on the server's first list, even an empty one.
     public var onMachinesChanged: (() -> Void)?
@@ -128,6 +129,7 @@ public final class TerminalServer {
             surface: ghostty, server: self, pane: pane, awaitsRelaunchOutcome: true, inputCutoff: inputCutoff)
         link.address = address
         links[ObjectIdentifier(surface)] = link
+        applyMachineState(to: link)
         Task {
             let attaches: Bool
             var recorded: ServerTerminal?
@@ -353,7 +355,7 @@ public final class TerminalServer {
                 try await connection.connect()
                 watchTerminals()
                 if !machines.contains(where: { $0.name == machine }) {
-                    machinesChanged(try await connection.machines())
+                    machinesChanged(try await connection.machines(), at: connection.streamPosition)
                 }
                 var sized = runRequest(running: command, for: config, labels: labels)
                 if let size = link.size ?? surface.laidOutGridSize {
@@ -425,6 +427,7 @@ public final class TerminalServer {
             return
         }
         link.address = address
+        applyMachineState(to: link)
         onAddressesChanged?()
         var external = config
         external.command = nil
@@ -686,17 +689,45 @@ public final class TerminalServer {
                 onMissed: { [weak self] in
                     DispatchQueue.main.async { MainActor.assumeIsolated { self?.onDocumentsMissed?() } }
                 },
-                onMachines: { [weak self] machines in
-                    DispatchQueue.main.async { MainActor.assumeIsolated { self?.machinesChanged(machines) } }
+                onMachines: { [weak self] machines, position in
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated { self?.machinesChanged(machines, at: position) }
+                    }
                 }))
     }
 
-    func machinesChanged(_ listed: [ServerMachine]) {
+    func machinesChanged(_ listed: [ServerMachine], at position: UInt64) {
         let machines = listed.map(Machine.init)
         guard self.machines != machines || !hasListedMachines else { return }
         hasListedMachines = true
         self.machines = machines
+        machinesListedAt = position
+        for link in links.values { applyMachineState(to: link) }
         onMachinesChanged?()
+    }
+
+    private func applyMachineState(to link: ServerTerminalLink) {
+        switch link.address.flatMap({ Self.paneMachineState(for: $0, in: machines) }) {
+        case .wentOffline(let machine): link.machineWentOffline(machine, at: machinesListedAt)
+        case .cameBack: link.machineCameBack()
+        case nil: break
+        }
+    }
+
+    enum PaneMachineState: Equatable {
+        case wentOffline(String)
+        case cameBack
+    }
+
+    // Connecting changes nothing: a pane stays offline until its machine connects.
+    static func paneMachineState(for address: String, in machines: [Machine]) -> PaneMachineState? {
+        guard let slash = address.firstIndex(of: "/") else { return nil }
+        let name = String(address[..<slash])
+        switch machines.first(where: { $0.name == name })?.state {
+        case let state? where state.isOffline: return .wentOffline(name)
+        case .connected: return .cameBack
+        default: return nil
+        }
     }
 
     func statusChanged(_ address: String, _ status: ServerProgramStatus?) {

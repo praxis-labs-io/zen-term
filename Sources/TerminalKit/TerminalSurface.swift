@@ -209,6 +209,8 @@ public enum TerminalLinkState: Equatable {
     case reconnecting
     /// The link has been down past the input cutoff. New input is dropped; input held before it is still sent.
     case waiting
+    /// The machine its terminal runs on is offline. Input is dropped, and the pane comes back when the machine does.
+    case unreachable(machine: String)
 }
 
 public enum TerminalSearchStep: Equatable { case next, previous }

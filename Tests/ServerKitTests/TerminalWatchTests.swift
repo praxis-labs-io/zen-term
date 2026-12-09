@@ -14,7 +14,7 @@ final class TerminalWatchTests: XCTestCase {
 
     private func drain(_ watch: TerminalWatch) {
         let done = expectation(description: "delivered")
-        watch.receive(Data()) { done.fulfill() }
+        watch.receive(Data(), at: 0) { done.fulfill() }
         wait(for: [done], timeout: 5)
     }
 
@@ -25,14 +25,16 @@ final class TerminalWatchTests: XCTestCase {
                 changes.append("\(address)=\(foreground.map { "\($0.pid)\($0.passwordInput ? "p" : "")" } ?? "nil")")
             }))
         watch.subscribed(
-            Data(#"{"seq":5,"terminals":[{"address":"t1","foreground":{"pid":11,"password_input":true}}]}"#.utf8))
+            Data(#"{"seq":5,"terminals":[{"address":"t1","foreground":{"pid":11,"password_input":true}}]}"#.utf8), at: 0
+        )
         watch.receive(
             line(#"{"method":"event","params":{"seq":5,"type":"foreground","terminal":"t2","data":{"pid":22}}}"#)
-                + Data(#"{"method":"event","params":{"seq":6,"type":"foreground","terminal":"t2","#.utf8)
+                + Data(#"{"method":"event","params":{"seq":6,"type":"foreground","terminal":"t2","#.utf8), at: 0
         ) {}
-        watch.receive(line(#""data":{"pid":23}}}"#)) {}
-        watch.receive(line(#"{"method":"missed","params":{"seq":9,"terminals":[{"address":"t2","foreground":null}]}}"#))
-        {}
+        watch.receive(line(#""data":{"pid":23}}}"#), at: 0) {}
+        watch.receive(
+            line(#"{"method":"missed","params":{"seq":9,"terminals":[{"address":"t2","foreground":null}]}}"#), at: 0
+        ) {}
         drain(watch)
 
         XCTAssertEqual(changes.all, ["t1=11p", "t2=23", "t2=nil", "t1=nil"])
@@ -45,18 +47,18 @@ final class TerminalWatchTests: XCTestCase {
             line(#"{"method":"event","params":{"seq":\#(seq),"type":"\#(type)","terminal":"t1","data":{}}}"#)
         }
 
-        watch.subscribed(Data(#"{"seq":1,"terminals":[]}"#.utf8))
+        watch.subscribed(Data(#"{"seq":1,"terminals":[]}"#.utf8), at: 0)
         drain(watch)
         XCTAssertEqual(appearances.all.count, 1, "a connection's first snapshot")
-        watch.receive(event(2, "created")) {}
-        watch.receive(event(3, "foreground")) {}
-        watch.receive(event(4, "labels")) {}
-        watch.receive(event(5, "finished")) {}
-        watch.receive(event(6, "removed")) {}
-        watch.receive(event(7, "restarted")) {}
+        watch.receive(event(2, "created"), at: 0) {}
+        watch.receive(event(3, "foreground"), at: 0) {}
+        watch.receive(event(4, "labels"), at: 0) {}
+        watch.receive(event(5, "finished"), at: 0) {}
+        watch.receive(event(6, "removed"), at: 0) {}
+        watch.receive(event(7, "restarted"), at: 0) {}
         drain(watch)
         XCTAssertEqual(appearances.all.count, 4, "created, labels and restarted, and no other event")
-        watch.receive(line(#"{"method":"missed","params":{"seq":9,"terminals":[]}}"#)) {}
+        watch.receive(line(#"{"method":"missed","params":{"seq":9,"terminals":[]}}"#), at: 0) {}
         drain(watch)
         XCTAssertEqual(appearances.all.count, 5, "a snapshot after missed events")
     }

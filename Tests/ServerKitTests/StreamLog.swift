@@ -10,7 +10,7 @@ final class StreamLog: @unchecked Sendable {
     func record(_ event: ServerAttachment.Event) {
         lock.withLock {
             all.append(event)
-            if case .output(let bytes) = event { output.append(bytes) }
+            if case .output(let bytes, _) = event { output.append(bytes) }
         }
     }
 

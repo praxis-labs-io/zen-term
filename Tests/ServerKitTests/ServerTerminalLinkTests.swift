@@ -63,7 +63,7 @@ final class ServerTerminalLinkTests: XCTestCase {
         let grid = try XCTUnwrap(surface.grid)
 
         let attempt = link.beginAttempt()
-        link.receive(.output(Data("zen-held\r\n".utf8)), from: attempt)
+        link.receive(.output(Data("zen-held\r\n".utf8), at: 1), from: attempt)
         link.receive(.ended(TerminalEnding(reason: "exited", exitCode: 0)), from: attempt)
 
         waitUntil(screen(grid).contains("zen-held"), "the held output on screen", timeout: 5)

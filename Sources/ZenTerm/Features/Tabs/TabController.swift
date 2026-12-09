@@ -543,6 +543,13 @@ final class TabController: NSObject {
         surface.paste(text)
     }
 
+    func drawerStartsTerminal(_ edge: DrawerEdge) -> Bool {
+        switch edge {
+        case .bottom: bottomDrawerPanel == nil
+        case .right: rightDrawerPanel == nil
+        }
+    }
+
     func toggleBottomDrawer() {
         if isZoomed, zoomedPanel != .bottomDrawer { return zoomDrawer(.bottom) }
         exitZoomIfNeeded(animated: false)

@@ -19,6 +19,7 @@ struct SidebarEntry {
     let isWorktreeRemoved: Bool
     // Nil is this Mac. Git reads this Mac's folders, so another machine's row shows no branch and makes no worktree.
     let machine: String?
+    var isOffline = false
 
     func rowItem(isRepo: (URL) -> Bool = { GitRepoStatus.known($0, on: .thisMac) == true }) -> SidebarRowItem {
         let isHere = machine == nil
@@ -27,11 +28,12 @@ struct SidebarEntry {
         case .workspace:
             let isRepo = isHere && folder.map(isRepo) == true
             return SidebarRowItem(
-                id: row, variant: .leading(.workspace), name: name, detail: branch, number: number,
+                id: row, variant: isOffline ? .faint(.workspace) : .leading(.workspace), name: name, detail: branch,
+                number: number,
                 isActive: isActive, makesWorktrees: isConfigured && isRepo)
         case .worktree(let origin):
             return SidebarRowItem(
-                id: row, variant: .nested(.workspaceWorktree),
+                id: row, variant: .nested(.workspaceWorktree, faint: isOffline),
                 name: pinnedName ?? branch ?? origin.name,
                 detail: isWorktreeRemoved ? WorktreeOrigin.removedDetail : nil, number: number,
                 isActive: isActive, makesWorktrees: false)

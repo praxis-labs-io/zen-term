@@ -25,6 +25,11 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     private let inputCutoff: InputCutoff
     private var linkState = TerminalLinkState.connected
     private var cutoffRun = 0
+    // The server lists a machine connected before it reattaches each viewer, and tells a viewer only by repainting it.
+    // Output and machine events reach the link on different queues, so the repaint is told by its stream position.
+    private var resume = (listed: false, repainted: false)
+    private var offlineAt: UInt64 = 0
+    private var lastOutputAt: UInt64 = 0
 
     @MainActor var address: String?
     // A detached link's surface closing leaves its terminal running.
@@ -62,8 +67,46 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
         if lock.withLock({ restoreLink() }) { reportState() }
     }
 
+    // Only the machine's own state ends Not Connected: a reattach can land before the server lists the machine back.
     private func restoreLink() -> Bool {
         guard !isEnded, linkState != .connected else { return false }
+        if case .unreachable = linkState { return false }
+        linkState = .connected
+        return true
+    }
+
+    // The server keeps a relayed stream open while its machine is offline, so the machine's state says it is down.
+    func machineWentOffline(_ machine: String, at position: UInt64) {
+        let changed = lock.withLock {
+            guard !isEnded else { return false }
+            let isSameOutage = linkState == .unreachable(machine: machine) && !resume.listed
+            if !isSameOutage {
+                offlineAt = position
+                resume = (false, lastOutputAt > position)
+            }
+            guard linkState != .unreachable(machine: machine) else { return false }
+            linkState = .unreachable(machine: machine)
+            return true
+        }
+        if changed { reportState() }
+    }
+
+    func machineCameBack() {
+        let streamDown: Bool? = lock.withLock {
+            guard !isEnded, case .unreachable = linkState, !resume.listed else { return nil }
+            resume.listed = true
+            guard attachment?.isStreamUp == true else {
+                linkState = .connected
+                return true
+            }
+            return resumed() ? false : nil
+        }
+        guard let streamDown else { return }
+        if streamDown { linkDropped() } else { reportState() }
+    }
+
+    private func resumed() -> Bool {
+        guard resume.listed, resume.repainted else { return false }
         linkState = .connected
         return true
     }
@@ -189,11 +232,17 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
 
     func receive(_ event: ServerAttachment.Event, from attempt: Int) {
         switch event {
-        case .output(let bytes):
+        case .output(let bytes, let position):
             feeding.lock()
             defer { feeding.unlock() }
+            var repainted = false
             let target: GhosttyExternalIO? = lock.withLock {
                 guard attempt == self.attempt, !isEnded else { return nil }
+                lastOutputAt = max(lastOutputAt, position)
+                if case .unreachable = linkState, !resume.repainted, position > offlineAt {
+                    resume.repainted = true
+                    repainted = resumed()
+                }
                 guard attachment != nil, !isDraining else {
                     heldOutput.append(bytes)
                     return nil
@@ -201,6 +250,7 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
                 return output
             }
             target?.feed(bytes)
+            if repainted { reportState() }
         case .detached:
             guard lock.withLock({ attempt == self.attempt }) else { return }
             linkDropped()
@@ -219,7 +269,11 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
 
     func surfaceWrote(_ bytes: Data) {
         let target: ServerAttachment? = lock.withLock {
-            guard !isEnded, linkState != .waiting else { return nil }
+            switch linkState {
+            case .waiting, .unreachable: return nil
+            case .connected, .direct, .reconnecting: break
+            }
+            guard !isEnded else { return nil }
             if attachment == nil { unsent.append(bytes) }
             return attachment
         }

@@ -123,7 +123,7 @@ final class ServerViewerFactsTests: ServedSurfaceSuite {
         try #require(surface.surfacePtr != nil, "ghostty_surface_new failed")
         let attachment = try await connection.attach(terminal.address, columns: 80, rows: 24, history: 200) {
             event in
-            if case .output(let bytes) = event { feed.feed(bytes) }
+            if case .output(let bytes, _) = event { feed.feed(bytes) }
         }
         link.attachment = attachment
         attachments.append(attachment)

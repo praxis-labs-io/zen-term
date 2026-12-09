@@ -52,9 +52,9 @@ final class TerminalServerRequestTests: XCTestCase {
         server.onMachinesChanged = { reports += 1 }
         XCTAssertFalse(server.hasListedMachines)
 
-        server.machinesChanged([])
-        server.machinesChanged([])
-        server.machinesChanged([ServerMachine(id: "1", name: "air", state: "connected")])
+        server.machinesChanged([], at: 0)
+        server.machinesChanged([], at: 0)
+        server.machinesChanged([ServerMachine(id: "1", name: "air", state: "connected")], at: 0)
 
         XCTAssertTrue(server.hasListedMachines)
         XCTAssertEqual(reports, 2)
@@ -111,7 +111,7 @@ final class TerminalServerRequestTests: XCTestCase {
         let facts = ServerMachineFacts(
             home: "/home/deploy", shell: ["/usr/bin/zsh", "-l"], integration: "/home/deploy/.local/share/zenterm-server"
         )
-        server.machinesChanged([ServerMachine(id: "1", name: "air", state: "connected", facts: facts)])
+        server.machinesChanged([ServerMachine(id: "1", name: "air", state: "connected", facts: facts)], at: 0)
         var config = config
         config.machine = "air"
 

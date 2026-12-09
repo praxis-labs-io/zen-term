@@ -30,9 +30,9 @@ final class ServedForegroundTests: XCTestCase {
         let received = OSAllocatedUnfairLock(initialState: [TerminalForeground]())
         let watch = TerminalWatch(
             .init(onForeground: { _, foreground in received.withLock { $0 += foreground.map { [$0] } ?? [] } }))
-        watch.subscribed(Data(#"{"seq":1,"terminals":[]}"#.utf8))
+        watch.subscribed(Data(#"{"seq":1,"terminals":[]}"#.utf8), at: 0)
         let done = expectation(description: "delivered")
-        watch.receive(Data((event + "\n").utf8)) { done.fulfill() }
+        watch.receive(Data((event + "\n").utf8), at: 0) { done.fulfill() }
         wait(for: [done], timeout: 5)
         return try XCTUnwrap(received.withLock { $0.last })
     }

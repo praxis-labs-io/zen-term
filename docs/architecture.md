@@ -631,7 +631,13 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   Update in that slot instead (`MachineAction.offered`), which runs the palette's action. A machine `LayoutSync.newerLayouts` holds shows one
   row asking to update the app, below any of its workspaces still open from before. Another
   machine's closed parent is a label over its worktrees: no hover, no focus, no collapsed-picker row.
-  The selection fill snaps instead of sliding when either end is in a folded section.
+  The selection fill snaps instead of sliding when either end is in a folded section, and a folded
+  section holding the active workspace fills its caption. A machine that is unreachable, needs login
+  or needs update dims its rows to faint ink, and its caption names the state with no add button.
+  Its section folds without changing the remembered fold, and an unfold by hand there lasts until
+  the machine's state changes. The window's split, new tab, rename, move and close on its workspaces
+  are refused by `OfflineMachineGate` with a toast that names the machine. A close confirm or a rename
+  checks again when it is accepted. A drawer is refused only when opening it would start a terminal. The `zen` control verbs are not gated.
 - **Collapsed, the workspace name that leads the tab bar switches workspaces.**
   `CollapsedSidebarLead` is a `PopoverPicker` whose frame is the name's box, so the toggle and
   update button beside it keep their clicks. Its list is the sidebar's own rows, from the
@@ -1458,6 +1464,14 @@ terminals, never the protocol.
   `connected` once it binds again, and `GhosttySurface.linkState` holds the latest. While waiting it
   drops new keystrokes; what it held before is still sent. Pane, drawer and float pane headers show
   every state but `connected`.
+- **An offline machine's panes wait for it.** The app says `quiet_loss` in `hello`, so the server keeps a
+  relayed stream open through a lost line with no text in it, and resumes it with a repaint. The
+  machine's state says the line is down: `TerminalServer` moves each of its panes to
+  `unreachable` while it is unreachable, needs login or needs update. A pane leaves it once its
+  machine is connected and its repaint has arrived, since the server lists the machine connected
+  before it reattaches each viewer. Output and machine events reach the pane on different queues, so
+  each carries the `streamPosition` it was read at, and a repaint is output after the offline event. Connecting changes nothing. An unreachable pane drops keystrokes. A stream that closes while its
+  machine is down finds `terminal.get` answering `unavailable`, and waits as a detached attachment.
 - **Close ends a terminal; quit and closing the last window detach it.** A terminated surface
   tells its `ServerTerminalLink` through `ExternalTerminalIO.surfaceTerminated`, which kills the
   terminal, retrying across a dropped link for longer than the reconnect backoff. Quit calls
