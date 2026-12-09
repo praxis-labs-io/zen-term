@@ -69,20 +69,6 @@ final class PopoverFormWindowTests: WindowTestCase {
 
     private func highlights(_ form: PopoverForm) -> [Bool] { form.rowViewsForTesting.map(\.isHighlighted) }
 
-    func test_arrows_moveTheCursor_skipTheDisabledRow_andStopAtTheEnds() throws {
-        let form = openForm()
-
-        try press(.arrowDown)
-        XCTAssertEqual(highlights(form), [false, false, true, false], "the cursor landed on a disabled row")
-        try press(.arrowDown)
-        try press(.arrowDown)
-        XCTAssertEqual(highlights(form), [false, false, false, true], "the cursor ran past the last row")
-        try press(.arrowUp)
-        try press(.arrowUp)
-        try press(.arrowUp)
-        XCTAssertEqual(highlights(form), [true, false, false, false], "the cursor ran past the first row")
-    }
-
     func test_return_choosesTheCursorRow() throws {
         _ = openForm()
 

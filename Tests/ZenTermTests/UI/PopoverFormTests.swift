@@ -38,6 +38,20 @@ struct PopoverFormTests {
         #expect(form.highlightedRow == 0, "the cursor opens on the current row")
     }
 
+    @Test func arrows_moveTheCursor_skipTheDisabledRow_andStopAtTheEnds() throws {
+        let form = makeForm()
+
+        form.keyDown(with: try TypedKey.arrowDown.event())
+        #expect(form.highlightedRow == 2, "the cursor landed on a disabled row")
+        form.keyDown(with: try TypedKey.arrowDown.event())
+        form.keyDown(with: try TypedKey.arrowDown.event())
+        #expect(form.highlightedRow == 3, "the cursor ran past the last row")
+        form.keyDown(with: try TypedKey.arrowUp.event())
+        form.keyDown(with: try TypedKey.arrowUp.event())
+        form.keyDown(with: try TypedKey.arrowUp.event())
+        #expect(form.highlightedRow == 0, "the cursor ran past the first row")
+    }
+
     @Test func highlightedRow_refusesADisabledRow() {
         let form = makeForm()
 
