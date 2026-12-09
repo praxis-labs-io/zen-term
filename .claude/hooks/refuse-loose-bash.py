@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-# Claude Code PreToolUse hook on Bash: refuses loose kills of ZenTerm and commits that skip hooks.
+# Claude Code PreToolUse hook on Bash: refuses loose kills of ZenTerm, commits that skip hooks, reruns of CI with no
+# ticket, and pushes to a branch whose pull request has auto-merge on.
 import json
 import re
 import shlex
+import subprocess
 import sys
 
 KILL_COMMANDS = {"pkill", "killall", "kill"}
@@ -36,6 +38,35 @@ COMMIT_REFUSAL = (
     "Refused: git commit --no-verify, git commit -n and -c core.hooksPath skip the pre-commit hook, which runs bin/lint.\n"
     "Run bin/lint --fix, fix what it still reports, and commit again."
 )
+RERUN_REFUSAL = (
+    "Refused: a rerun that passes hides a flake. Send the failing test and its log line to your parent, who files a "
+    "ticket, and skip the test with .disabled(\"ZEN-n: <line>\") in this PR.\n"
+    "A rerun for a failure that already has a ticket names it: ZEN_FLAKE=ZEN-n gh run rerun <id> --failed"
+)
+PUSH_REFUSAL = (
+    "Refused: this branch's pull request has auto-merge on, so the push would merge commits nobody read.\n"
+    "Turn it off with gh pr merge --disable-auto, push, and tell your parent the PR needs reading again."
+)
+TICKET = re.compile(r"\bZEN-\d+\b")
+GIT_PUSH_OPTIONS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
+
+
+def auto_merge_on(cwd):
+    try:
+        result = subprocess.run(
+            ["gh", "pr", "view", "--json", "autoMergeRequest", "--jq", ".autoMergeRequest != null"],
+            cwd=cwd, capture_output=True, text=True, timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0 and result.stdout.strip() == "true"
+
+
+def git_subcommand(tokens):
+    index = 0
+    while index < len(tokens) and tokens[index].startswith("-"):
+        index += 2 if tokens[index] in GIT_PUSH_OPTIONS_WITH_VALUE else 1
+    return tokens[index] if index < len(tokens) else None
 
 
 def quote_state_after(text, state):
@@ -190,7 +221,7 @@ def collect_segments(command, depth=0):
     return collected
 
 
-def refusal(command):
+def refusal(command, cwd=None):
     segments = collect_segments(command)
     names = [tokens[0].rsplit("/", 1)[-1] for tokens in segments]
     kills = any(name in KILL_COMMANDS for name in names)
@@ -199,6 +230,10 @@ def refusal(command):
             return KILL_REFUSAL
         if name == "git" and skips_commit_hooks(tokens[1:]):
             return COMMIT_REFUSAL
+        if name == "gh" and tokens[1:3] == ["run", "rerun"] and not TICKET.search(command):
+            return RERUN_REFUSAL
+        if name == "git" and git_subcommand(tokens[1:]) == "push" and auto_merge_on(cwd):
+            return PUSH_REFUSAL
     return None
 
 
@@ -213,7 +248,7 @@ def main():
     if not isinstance(command, str):
         return 0
     try:
-        message = refusal(command)
+        message = refusal(command, payload.get("cwd"))
     except ValueError:
         return 0
     if message:

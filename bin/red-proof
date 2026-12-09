@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Proves a test can fail: puts back the merge base's copy of the branch's changed Sources files, or of the paths named,
+# builds, and fails unless the filter then fails. Restores the files on any exit. Needs a clean tree.
+# Usage: bin/red-proof <swift test filter> [path ...]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+(($#)) || { echo "✗ usage: bin/red-proof <filter> [path ...]" >&2; exit 2; }
+filter=$1
+shift
+[[ -z $(git status --porcelain --untracked-files=no) ]] || { echo "✗ commit first: bin/red-proof restores files from HEAD" >&2; exit 2; }
+
+base=$(git merge-base HEAD origin/main)
+if (($#)); then
+    paths=("$@")
+else
+    paths=()
+    while IFS= read -r path; do paths+=("$path"); done < <(git diff --name-only --diff-filter=M "$base" HEAD -- Sources)
+fi
+((${#paths[@]})) || { echo "✗ no changed Sources file to revert: name the paths" >&2; exit 2; }
+
+trap 'git checkout HEAD -- "${paths[@]}"' EXIT
+git checkout "$base" -- "${paths[@]}"
+echo "▸ reverted to $(git rev-parse --short "$base"): ${paths[*]}"
+
+echo "▸ swift build"
+if ! swift build --build-tests --jobs "${SWIFT_BUILD_JOBS:-4}"; then
+    echo "✗ the reverted build failed, so no test ran: name the paths that hold only the fix" >&2
+    exit 2
+fi
+
+echo "▸ swift test --filter $filter"
+if SWIFT_TESTING_XCTEST_INTEROP_MODE=complete swift test --skip-build --no-parallel --filter "$filter"; then
+    echo "✗ $filter passed without the fix: it cannot catch the bug" >&2
+    exit 1
+fi
+echo "✓ $filter fails without the fix"
