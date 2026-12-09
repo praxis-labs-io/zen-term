@@ -1,34 +1,51 @@
 import Foundation
 import TerminalKit
 
-// A configured workspace on another machine restores before the machine connects, so its tabs take their recipes
-// from the machine's own workspaces file once it does, and only once.
+// Another machine's configured workspace restores before that machine connects, so its tabs take their recipes later.
 enum MachineRecipes {
-    static func take(
-        into workspaces: [WorkspaceController], among machines: [TerminalKit.Machine],
-        through read: MachineWorkspaces.FileRead?
-    ) {
-        guard let read else { return }
-        for machine in machines where machine.state == .connected {
-            let waiting = workspaces.filter { $0.awaitsRecipe && $0.machine == machine.name }
+    nonisolated enum Wait: Equatable, Sendable {
+        case connect
+        case reading
+        // A read that failed tries again once the machine drops and connects again, never on every machine event.
+        case reconnect
+    }
+
+    typealias Load = (_ machine: TerminalKit.Machine, _ done: @escaping ([Workspace]?) -> Void) -> Void
+
+    static func loading(through server: TerminalServer?) -> Load {
+        { machine, done in
+            MachineWorkspaces.configured(on: machine.name, among: [machine], through: server, then: done)
+        }
+    }
+
+    static func take(into workspaces: [WorkspaceController], among machines: [TerminalKit.Machine], load: Load) {
+        for machine in machines {
+            let on = workspaces.filter { $0.machine == machine.name }
+            guard machine.state == .connected else {
+                for workspace in on where workspace.recipeWait == .reconnect { workspace.recipeWait = .connect }
+                continue
+            }
+            let waiting = on.filter { $0.recipeWait == .connect }
             guard !waiting.isEmpty else { continue }
-            for workspace in waiting { workspace.awaitsRecipe = false }
-            MachineWorkspaces.configured(on: machine.name, among: machines, through: read) { configs in
+            for workspace in waiting { workspace.recipeWait = .reading }
+            load(machine) { configs in
                 for workspace in waiting { take(into: workspace, from: configs) }
             }
         }
     }
 
-    // A file that could not be read, or no longer lists the workspace, leaves it waiting for the next connect.
-    static func take(into workspace: WorkspaceController, from configs: [Workspace]) {
-        let layout = workspace.layout { _ in nil }
-        guard let config = LayoutRestore.config(of: layout, configs: configs, repoRoot: { _ in nil }).0 else {
-            workspace.awaitsRecipe = true
+    // A file that no longer lists the workspace drops its recipes, as one on this Mac does.
+    static func take(into workspace: WorkspaceController, from configs: [Workspace]?) {
+        guard let configs else {
+            workspace.recipeWait = .reconnect
             return
         }
+        workspace.recipeWait = nil
+        let layout = workspace.layout { _ in nil }
+        let config = LayoutRestore.config(of: layout, configs: configs, repoRoot: { _ in nil }).0
         for tab in workspace.controllers {
-            let index = tab.recipeTab.flatMap { config.tabs.indices.contains($0) ? $0 : nil }
-            tab.takeRecipe(index.map { config.tabs[$0] }, at: index)
+            let index = tab.recipeTab.flatMap { config?.tabs.indices.contains($0) == true ? $0 : nil }
+            tab.takeRecipe(index.flatMap { config?.tabs[$0] }, at: index)
         }
     }
 }

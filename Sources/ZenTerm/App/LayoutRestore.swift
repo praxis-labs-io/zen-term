@@ -31,11 +31,11 @@ nonisolated struct LayoutRestore {
         // This Mac's workspaces file does not hold another machine's, so its document keeps the flag.
         var isConfigured: Bool { machine == nil ? config != nil : layout.configured }
 
-        var awaitsRecipe: Bool { machine != nil && layout.configured }
+        var recipeWait: MachineRecipes.Wait? { machine != nil && layout.configured ? .connect : nil }
 
         // Another machine's tab keeps its document's recipe until that machine's workspaces file can be read.
         func recipeTab(of tab: LayoutDocument.Tab) -> Int? {
-            guard !awaitsRecipe else { return tab.recipe?.tab }
+            guard recipeWait == nil else { return tab.recipe?.tab }
             return tab.recipe.flatMap { config?.tabs.indices.contains($0.tab) == true ? $0.tab : nil }
         }
 

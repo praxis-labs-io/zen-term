@@ -1604,9 +1604,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 machines: MachineWorkspaces.opening(
                     among: self.listMachines?() ?? [], newerLayout: self.newerLayoutMachines?() ?? []),
                 loadMachineWorkspaces: { [weak self] machine, done in
-                    guard let self, let server = self.terminalServer else { return done([]) }
                     MachineWorkspaces.configured(
-                        on: machine, among: self.listMachines?() ?? [], through: server.readFile, then: done)
+                        on: machine, among: self?.listMachines?() ?? [], through: self?.terminalServer
+                    ) { done($0 ?? []) }
                 },
                 onOpenOnMachine: { [weak self] in self?.openWorkspace(on: $0, config: $1) },
                 onDismiss: { [weak self] in self?.closeModal() }
@@ -2879,9 +2879,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             firstTab: tabs[0], origin: restored.origin, machine: restored.machine,
             seat: groupSeat(
                 config: restored.config, origin: restored.origin, folder: restored.folder, on: restored.machine),
-            key: layout.key)
+            key: layout.key, recipeWait: restored.recipeWait)
         workspace.pinnedName = layout.pinnedName
-        workspace.awaitsRecipe = restored.awaitsRecipe
         workspaces.append(workspace)
         for (index, id) in tabs.enumerated() {
             if index > 0 { workspace.append(id) }
@@ -4735,7 +4734,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func machinesChanged() {
         renderTabBar()
-        MachineRecipes.take(into: workspaces, among: listMachines?() ?? [], through: terminalServer?.readFile)
+        MachineRecipes.take(
+            into: workspaces, among: listMachines?() ?? [], load: MachineRecipes.loading(through: terminalServer))
     }
 
     private func renderTabBar() {

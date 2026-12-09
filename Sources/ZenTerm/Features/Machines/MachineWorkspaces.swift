@@ -45,21 +45,20 @@ enum MachineWorkspaces {
 
     static func newTitle(on machine: String) -> String { "New Workspace on \(machine)" }
 
-    typealias FileRead = (_ path: String, _ machine: String) async throws -> String
-
     static func configured(
-        on machine: String, among machines: [TerminalKit.Machine], through read: @escaping FileRead,
-        then done: @escaping ([Workspace]) -> Void
+        on machine: String, among machines: [TerminalKit.Machine], through server: TerminalServer?,
+        then done: @escaping ([Workspace]?) -> Void
     ) {
+        guard let server else { return done(nil) }
         home(of: machine, among: machines) { home in
-            guard home != unknownHome else { return done([]) }
+            guard home != unknownHome else { return done(nil) }
             Task {
                 do {
-                    let text = try await read(configuredPath, machine)
+                    let text = try await server.readFile(configuredPath, on: machine)
                     done(WorkspacesParser.parse(text, home: home))
                 } catch {
                     Log.info("no configured workspaces read from \(machine): \(error)", category: .workspace)
-                    done([])
+                    done(nil)
                 }
             }
         }
