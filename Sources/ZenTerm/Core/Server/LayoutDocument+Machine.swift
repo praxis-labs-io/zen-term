@@ -1,4 +1,5 @@
 import Foundation
+import TerminalKit
 
 // Another machine's document holds addresses as that machine's server names them, and this Mac's server prefixes them
 // with the machine's name: the Air's `t7` is `air/t7` here.
@@ -26,6 +27,20 @@ nonisolated extension LayoutDocument {
             var terminal = terminal
             terminal.terminal = terminal.terminal.flatMap { Self.bare($0, on: machine) }
             terminal.pane = nil
+            return terminal
+        }
+    }
+
+    // A pane another Mac added keeps the token its terminal's label carries, the one that Mac gave it.
+    func takingTokens(from live: [LiveTerminal]) -> LayoutDocument {
+        let tokens = Dictionary(
+            live.compactMap { terminal in
+                terminal.labels[ServerLabel.pane].flatMap(Int.init).map { (terminal.address, $0) }
+            }
+        ) { first, _ in first }
+        return mappingTerminals(core: core) { terminal in
+            var terminal = terminal
+            if terminal.pane == nil, let address = terminal.terminal { terminal.pane = tokens[address] }
             return terminal
         }
     }

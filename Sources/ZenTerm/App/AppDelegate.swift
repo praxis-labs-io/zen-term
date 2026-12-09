@@ -953,13 +953,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let address = { (surface: TerminalSurface) in server.address(of: surface) }
         let showing = { [weak self] in (self?.windows ?? []).flatMap { $0.layout(address: address) } }
         let shownTabs = Dictionary(showing().map { ($0.key, Set($0.tabs.map(\.key))) }) { first, _ in first }
+        let shownAddresses = Set(showing().flatMap { $0.tabs.flatMap(\.terminals) }.compactMap(\.terminal))
+        let listsTokens = document.workspaces.flatMap { $0.tabs.flatMap(\.terminals) }.contains {
+            $0.pane == nil && $0.terminal.map(shownAddresses.contains) == false
+        }
+        let everywhere = listsTokens ? (try? await server.liveTerminals(onEveryMachine: true)) ?? [] : []
+        let document = document.takingTokens(from: everywhere)
         let added = document.workspaces.filter { shownTabs[$0.key] == nil }
         let gaining = document.workspaces.filter { workspace in
             shownTabs[workspace.key].map { shown in !workspace.tabs.allSatisfy { shown.contains($0.key) } } == true
         }
         var restore: LayoutRestore?
         if !(added + gaining).isEmpty {
-            let live = machine == nil ? (try? await server.relaunchTerminals().live) ?? [] : []
+            let live = machine == nil ? (try? await server.relaunchTerminals().live) ?? [] : everywhere
             restore = await LayoutRestore.resolved(
                 document: LayoutDocument(workspaces: machine == nil ? added + gaining : [], core: document.core),
                 elsewhere: machine.map { [LayoutRestore.MachineWorkspaces(machineID: $0, workspaces: added + gaining)] }
