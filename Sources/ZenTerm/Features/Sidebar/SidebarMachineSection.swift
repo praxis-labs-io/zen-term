@@ -102,6 +102,15 @@ final class SidebarMachineSection: NSView {
         if item.isFolded != isFolded { fold(item.isFolded, animated: false) }
     }
 
+    override func layout() {
+        super.layout()
+        guard let layer = chevron.layer, !Motion.isRunning(on: layer, keyPath: "transform") else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.transform = Motion.foldTurn(isFolded, in: layer.bounds)
+        CATransaction.commit()
+    }
+
     var rows: [NavRow] { rowStack.arrangedSubviews.compactMap { $0 as? NavRow } }
 
     private func toggleFold() {

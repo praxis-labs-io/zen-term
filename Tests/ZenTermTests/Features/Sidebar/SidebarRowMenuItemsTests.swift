@@ -67,6 +67,15 @@ struct SidebarRowMenuItemsTests {
         #expect(elsewhere != ghost, "the same folder on two machines is two rows")
     }
 
+    @Test func theWorktreeChordOnAnotherMachinesRow_saysItIsOnAnotherMachine() {
+        let refusal = SidebarController.NewWorktreeRefusal.self
+
+        #expect(refusal.init(entry(.workspace(alpha), kind: .workspace, on: "air")) == .anotherMachine)
+        #expect(
+            refusal.init(entry(.workspace(alpha), kind: .workspace, isConfigured: false, on: "air")) == .anotherMachine)
+        #expect(refusal.init(entry(.workspace(alpha), kind: .workspace, isConfigured: false)) == .unconfigured)
+    }
+
     @Test func onlyARowThatMakesWorktrees_carriesThePlusButton() {
         let view = sidebar([
             item(.workspace(alpha), makesWorktrees: false), item(.workspace(beta), makesWorktrees: true),

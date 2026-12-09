@@ -254,6 +254,27 @@ final class SidebarInteractionTests: WindowTestCase {
         }
     }
 
+    func test_foldingTheFocusedRowsSection_handsFocusBack_andEntryNeverLandsInAFoldedSection() throws {
+        let suite = "zenterm-sidebar-folds-\(UUID().uuidString)"
+        let originalFolds = SidebarFolds.shared
+        SidebarFolds.shared = SidebarFolds(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        defer {
+            SidebarFolds.shared = originalFolds
+            UserDefaults().removePersistentDomain(forName: suite)
+        }
+        let controller = makeController()
+        controller.listMachines = { [Machine(id: "id-air", name: "air", state: .connected)] }
+        controller.machinesChanged()
+        controller.sidebarForTesting.focusActiveRow()
+        XCTAssertTrue(controller.sidebarForTesting.view.hasFocus)
+
+        SidebarFolds.shared.setFolded(true, SidebarFolds.thisMac)
+        XCTAssertFalse(controller.window.firstResponder is NavRow, "focus stayed on a folded row")
+
+        controller.sidebarForTesting.focusActiveRow()
+        XCTAssertFalse(controller.window.firstResponder is NavRow, "entry landed in a folded section")
+    }
+
     func test_clickingARow_neverGivesItTheKeyboard() throws {
         let controller = makeController()
         _ = controller.addWorkspaceForTesting(name: "api", folder: root)

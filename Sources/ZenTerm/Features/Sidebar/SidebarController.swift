@@ -478,7 +478,20 @@ final class SidebarController {
     func focusStop(_ stop: SidebarFocusStop) -> Bool { isShown && view.focusStop(stop) }
 
     enum NewWorktreeRefusal: CaseIterable {
-        case worktree, unconfigured, notARepo, agent
+        case worktree, unconfigured, notARepo, anotherMachine, agent
+
+        init?(_ entry: SidebarEntry) {
+            guard !entry.rowItem().makesWorktrees else { return nil }
+            guard entry.machine == nil else {
+                self = .anotherMachine
+                return
+            }
+            switch entry.kind {
+            case .worktree: self = .worktree
+            case .workspace where !entry.isConfigured: self = .unconfigured
+            case .workspace, .ghost: self = .notARepo
+            }
+        }
 
         var message: String {
             let chord = CommandCatalog.spec(for: .createWorktree).shortcut
@@ -487,6 +500,8 @@ final class SidebarController {
             case .worktree: return "A worktree starts from its workspace.\nPress \(chord) on the workspace above it."
             case .unconfigured: return "This workspace isn't configured.\nSet one up with Add Workspace… in \(picker)."
             case .notARepo: return "This workspace isn't a git repository.\nWorktrees need a git repository."
+            case .anotherMachine:
+                return "This workspace is on another machine.\nWorktrees start from workspaces on this Mac."
             case .agent: return "Agents don't start worktrees.\nPress \(chord) on a workspace row."
             }
         }
@@ -501,18 +516,13 @@ final class SidebarController {
 
     var focusedWorktreeRefusal: NewWorktreeRefusal? {
         if view.agentsSectionHasFocus { return .agent }
-        guard let row = view.focusedRow, let entry = entries.first(where: { $0.row == row }),
-            !entry.rowItem().makesWorktrees
-        else { return nil }
-        switch entry.kind {
-        case .worktree: return .worktree
-        case .workspace where !entry.isConfigured: return .unconfigured
-        case .workspace, .ghost: return .notARepo
-        }
+        guard let row = view.focusedRow, let entry = entries.first(where: { $0.row == row }) else { return nil }
+        return NewWorktreeRefusal(entry)
     }
 
     func focusActiveRow() {
-        guard let row = (entries.first(where: \.isActive) ?? entries.first)?.row else { return }
+        let visible = entries.filter { view.isUnfolded($0.row) }
+        guard let row = (visible.first(where: \.isActive) ?? visible.first)?.row else { return }
         view.focusRow(row)
     }
 

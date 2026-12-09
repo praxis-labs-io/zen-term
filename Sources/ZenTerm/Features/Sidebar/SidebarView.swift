@@ -292,6 +292,13 @@ final class SidebarView: NSView, ThemeReapplying {
             section.apply(sectionItem)
         }
         if activeRow != previouslyActive { revealActiveRow() }
+        let foldedFocus = sections.contains {
+            $0.isFolded && $0.rows.contains { KeyboardFocus.isFocused($0, in: window) }
+        }
+        if foldedFocus {
+            window?.makeFirstResponder(nil)
+            removedFocusedRow = true
+        }
         refreshRowHover()
         if removedFocusedRow { onLeave?() }
     }
@@ -307,13 +314,7 @@ final class SidebarView: NSView, ThemeReapplying {
 
     private func makeSection(for machine: String?) -> SidebarMachineSection {
         let section = SidebarMachineSection(machine: machine, addButton: machine == nil ? addButton : nil)
-        section.onFold = { [weak self, weak section] key, folded in
-            guard let self, let section else { return }
-            if folded, section.rows.contains(where: { KeyboardFocus.isFocused($0, in: self.window) }) {
-                self.onLeave?()
-            }
-            self.onFold(key, folded)
-        }
+        section.onFold = { [weak self] in self?.onFold($0, $1) }
         return section
     }
 
@@ -328,7 +329,7 @@ final class SidebarView: NSView, ThemeReapplying {
 
     // The keyboard scrolls to the row it focuses, and that wins while the sidebar holds focus.
     private func revealActiveRow() {
-        guard !hasFocus, let id = activeRow, let row = rows[id] else { return }
+        guard !hasFocus, let id = activeRow, isUnfolded(id), let row = rows[id] else { return }
         layoutSubtreeIfNeeded()
         scroll.reveal(row)
     }
@@ -435,6 +436,11 @@ final class SidebarView: NSView, ThemeReapplying {
 
     var agentsSectionHasFocus: Bool {
         agentStack.arrangedSubviews.contains { KeyboardFocus.isFocused($0, in: window) }
+    }
+
+    func isUnfolded(_ id: SidebarRowID) -> Bool {
+        guard let row = rows[id] else { return false }
+        return !sections.contains { $0.isFolded && $0.rows.contains(row) }
     }
 
     var focusedRow: SidebarRowID? { rows.first { KeyboardFocus.isFocused($0.value, in: window) }?.key }
