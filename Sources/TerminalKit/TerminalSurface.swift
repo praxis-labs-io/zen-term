@@ -291,6 +291,9 @@ public protocol TerminalSurfaceDelegate: AnyObject {
     func surface(_ s: TerminalSurface, wantsSearchWithNeedle needle: String)
     /// The surface's link to its server terminal changed, as `linkState` now reads. May repeat the current state.
     func surface(_ s: TerminalSurface, linkStateDidChange state: TerminalLinkState)
+    /// The surface reattached to a server terminal that carries `labels`, as the server holds them, before its attach
+    /// when a relaunch listing had them and again after it. Returns the labels the terminal is to take after the attach.
+    func surface(_ s: TerminalSurface, reattachedWithLabels labels: [String: String]) -> [String: String]
 }
 
 /// Default no-ops, so a consumer implements only the events it needs.
@@ -314,6 +317,9 @@ extension TerminalSurfaceDelegate {
     public func surfaceDidEndSearch(_ s: TerminalSurface) {}
     public func surface(_ s: TerminalSurface, wantsSearchWithNeedle needle: String) {}
     public func surface(_ s: TerminalSurface, linkStateDidChange state: TerminalLinkState) {}
+    public func surface(_ s: TerminalSurface, reattachedWithLabels labels: [String: String]) -> [String: String] {
+        [:]
+    }
 }
 
 public protocol TerminalSurface: AnyObject {

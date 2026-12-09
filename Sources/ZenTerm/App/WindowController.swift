@@ -155,7 +155,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 self.surfaceStart(
                     labels: ServerLabel.forTool(
                         tool, tab: self.activeController?.key, workspace: self.activeWorkspace.key)
-                )(surface, id, launch)
+                )(surface, id, launch, [:])
             })
         controller.onStateChanged = { [weak self] in
             guard let self else { return }
@@ -768,6 +768,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             scrollMode.reportSelectionChange(from: surface)
         case .search(let event):
             search.handle(event, from: surface, panel: modeTarget?.host)
+        case .recordLoaded:
+            renderAgents()
         }
     }
 
@@ -976,11 +978,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func surfaceStart(labels: [String: String], reattaching kept: String? = nil) -> SurfaceStart {
         guard let terminalServer else { return startSurfaceNow }
-        return { [weak self, weak terminalServer] surface, _, launch in
+        return { [weak self, weak terminalServer] surface, _, launch, own in
             guard let terminalServer else { return surface.start(launch) }
             let config = ShellLaunch.resolvingShell(launch)
             let token = launch.environment[NavSocketServer.paneTokenKey]
-            var labels = labels
+            var labels = labels.merging(own) { $1 }
             labels[ServerLabel.pane] = token
             if let address = kept ?? token.flatMap(Int.init).flatMap({ self?.reattachments.removeValue(forKey: $0) }) {
                 let isAdoption = self?.adoptions.remove(address) != nil
@@ -3440,15 +3442,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             self.flatMap { Self.sidebarHint(for: direction, sidebarDocked: $0.sidebar.isDocked) }
         }
         c.onSurfaceEvent = { [weak self] surface, event in self?.report(surface, event) }
-        c.onProgress = { [weak self] surface, progress in
-            self?.progressChanged(surface: surface, progress: progress)
-        }
+        c.onProgress = { [weak self] surface, progress in self?.progressChanged(surface: surface, progress: progress) }
         c.onProgramStatus = { [weak self] surface, status in
             self?.programStatusChanged(surface: surface, status: status)
         }
-        c.onTitle = { [weak self] surface, title in
-            self?.titleChanged(surface: surface, title: title)
-        }
+        c.onTitle = { [weak self] surface, title in self?.titleChanged(surface: surface, title: title) }
         c.onSurfaceShown = { [weak self] surface in self?.surfaceShown(surface) }
         c.onSurfacesRegistered = { [weak self] ids in
             for pane in ids { self?.attention.register(pane, tab: id) }
@@ -4277,7 +4275,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return floats.surface(id)
     }
 
-    private func renderAgents() {
+    func renderAgents() {
         for (id, agent) in agents.agents
         where agent.hasExited && !exitsAwaitingResult.contains(id) && attention.agentWait(of: id) == nil
             && !attention.isWorking(id)

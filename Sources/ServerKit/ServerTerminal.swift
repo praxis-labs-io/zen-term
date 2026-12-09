@@ -11,6 +11,8 @@ public struct ServerTerminal: Decodable, Equatable, Sendable {
     public let argv: [String]
     public let cwd: String
     public let labels: [String: String]
+    /// The terminal that started it, as `t7` or `machine/t7`. Nil: it has no parent.
+    public let parent: String?
     public let columns: Int
     public let rows: Int
     public let title: String?
@@ -29,7 +31,7 @@ public struct ServerTerminal: Decodable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case address, name, state, pid, argv, cwd, labels, rows, title, reason, signal
+        case address, name, state, pid, argv, cwd, labels, parent, rows, title, reason, signal
         case columns = "cols"
         case exitCode = "exit_code"
     }

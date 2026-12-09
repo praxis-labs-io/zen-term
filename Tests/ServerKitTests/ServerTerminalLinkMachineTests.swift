@@ -16,7 +16,7 @@ final class ServerTerminalLinkMachineTests {
         _ = NSApplication.shared
         return ServerTerminalLink(
             surface: GhosttySurface(), server: TerminalServer(executable: noServer, session: nil), pane: "pane 1",
-            awaitsRelaunchOutcome: false,
+            token: nil, awaitsRelaunchOutcome: false,
             inputCutoff: InputCutoff(delay: 0.2) { [clock] in _ = clock.schedule(after: $0, $1) })
     }
 

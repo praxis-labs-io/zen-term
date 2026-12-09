@@ -64,7 +64,7 @@ final class MachineRecipesTests {
             if id != ids[0] { workspace.append(id) }
             let controller = TabController(
                 initialCWD: nil, restoring: tab.panes, mainPane: tab.recipe?.mainPane,
-                makeSurface: { RecordingSurface() }, startSurface: { _, _, _ in })
+                makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
             controller.recipeTab = restored.recipeTab(of: tab)
             controller.onLayoutChanged = { [weak self] in self?.layoutChanges += 1 }
             self.tabs.append(controller)

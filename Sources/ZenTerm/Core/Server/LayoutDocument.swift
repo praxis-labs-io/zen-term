@@ -76,18 +76,19 @@ nonisolated struct LayoutDocument: Codable, Equatable, Sendable {
             self.cwd = cwd
             self.terminal = terminal
             self.pane = pane
-            self.record = record.flatMap(Record.init)
+            self.record = record.flatMap { Record($0, onServer: terminal != nil) }
         }
     }
 
-    // What `zen` finds a pane by and closes it with, kept for a program that outlives the app.
+    // Kept until the pane's terminal carries these as labels, so a Mac that stops first loses nothing, and always for
+    // a pane with no server terminal, whose labels have nowhere to go.
     struct Record: Codable, Equatable, Sendable {
         let name: String?
         let parent: Int?
         let outlivesParent: Bool
 
-        init?(_ record: PaneRecord) {
-            guard record.name != nil || record.parent != nil else { return nil }
+        init?(_ record: PaneRecord, onServer: Bool = true) {
+            guard record.labelsPending || !onServer, record.name != nil || record.parent != nil else { return nil }
             name = record.name
             parent = record.parent
             outlivesParent = record.outlivesParent
@@ -97,7 +98,9 @@ nonisolated struct LayoutDocument: Codable, Equatable, Sendable {
             record.name = name
             record.parent = parent
             record.outlivesParent = outlivesParent
+            record.labelsPending = true
         }
+
     }
 
     enum Axis: String, Codable, Sendable {

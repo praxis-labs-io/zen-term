@@ -244,6 +244,7 @@ final class PaneCanvasController: NSObject {
             var launch: TerminalSurfaceConfig
             let launchedCommand = startupCommandByLeaf.removeValue(forKey: id)
             if let program = launchedCommand {
+                if program.record != PaneRecord() { recordByLeaf[id] = program.record }
                 launch = ShellLaunch.program(
                     program.command, cwd: cwdByLeaf[id], env: navEnv(token: token),
                     exitClosesPane: program.exitClosesPane, marksExit: program.marksExit, on: machine())
@@ -253,7 +254,7 @@ final class PaneCanvasController: NSObject {
             }
             launch.backingScale = backingScale
             launchByLeaf[id] = launch
-            startSurface(surface, surfaceID, launch)
+            startSurface(surface, surfaceID, launch, recordByLeaf[id]?.serverLabels ?? [:])
             if let program = launchedCommand { onProgramLaunched?(surfaceID, program.command) }
             Log.info("surface started (pane \(id))", category: .surface)
         }
@@ -732,6 +733,15 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
         guard let id = leafID(of: s), let host = hostByLeaf[id] else { return }
         LinkPreviewPresenter.shared.update(url, near: host)
     }
+    func surface(_ s: TerminalSurface, reattachedWithLabels labels: [String: String]) -> [String: String] {
+        guard let id = leafID(of: s) else { return [:] }
+        let saved = recordByLeaf[id].flatMap { LayoutDocument.Record($0) }
+        defer {
+            onSurfaceEvent?(s, .recordLoaded)
+            if recordByLeaf[id].flatMap({ LayoutDocument.Record($0) }) != saved { onLayoutChanged?() }
+        }
+        return recordByLeaf[id, default: PaneRecord()].load(labels)
+    }
     func surfaceDidExit(_ s: TerminalSurface, code: Int32?) {
         guard let id = leafID(of: s) else { return }
         onSurfaceExited?(s)
@@ -795,7 +805,7 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
         guard let surface = registry.surface(for: id), let surfaceID = surfaceIDByLeaf[id],
             let launch = launchByLeaf[id]
         else { return }
-        startSurface(surface, surfaceID, launch)
+        startSurface(surface, surfaceID, launch, recordByLeaf[id]?.serverLabels ?? [:])
     }
 
     private func leafID(of surface: TerminalSurface) -> PaneID? {
