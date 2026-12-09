@@ -27,6 +27,18 @@ final class WorkspaceController {
     let origin: WorktreeOrigin?
     let connection: SSHConnection?
     var host: SSHHostID? { connection?.host }
+    let machine: String?
+    var isOnThisMac: Bool { host == nil && machine == nil }
+
+    // A worktree removed on this Mac is not another machine's folder, even at the same path.
+    func isClosedByRemoval(of path: URL, tabFolder: URL?) -> Bool {
+        machine == nil && (GitRepo.isInside(tabFolder, path) || GitRepo.isInside(origin?.path, path))
+    }
+
+    // This Mac's workspaces file names this Mac's folders, never another machine's at the same path.
+    func isConfiguredHere(at path: URL) -> Bool {
+        isConfigured && machine == nil && folder.standardizedFileURL.path == path.standardizedFileURL.path
+    }
     var isWorktreeRemoved = false
 
     var removedWorktree: WorktreeOrigin? { isWorktreeRemoved ? origin : nil }
@@ -39,7 +51,8 @@ final class WorkspaceController {
 
     init(
         id: WorkspaceID, isConfigured: Bool, name: String?, folder: URL, firstTab: TabID,
-        origin: WorktreeOrigin? = nil, seat: Int? = nil, connection: SSHConnection? = nil, key: UUID = UUID()
+        origin: WorktreeOrigin? = nil, machine: String? = nil, seat: Int? = nil, connection: SSHConnection? = nil,
+        key: UUID = UUID()
     ) {
         self.id = id
         self.key = key
@@ -47,6 +60,7 @@ final class WorkspaceController {
         self.chosenName = name
         self.folder = folder
         self.origin = origin
+        self.machine = machine
         self.connection = connection
         self.seat = seat ?? id.raw
         tabs = TabList(first: firstTab)
