@@ -81,7 +81,7 @@
 {"file":"Tests/ZenTermTests/Features/Sidebar/SidebarRevealTests.swift","text":"        controller.window.makeKeyAndOrderFront(nil)","character":27},
 {"file":"Tests/ZenTermTests/Features/Sidebar/SidebarSSHHostsTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
 {"file":"Tests/ZenTermTests/Features/Tabs/TabBarViewTests.swift","text":"        window.makeKeyAndOrderFront(nil)","character":16},
-{"file":"Tests/ZenTermTests/Features/Toasts/ToastStackTests.swift","text":"        window.orderFront(nil)","character":16},
+{"file":"Tests/ZenTermTests/Features/Toasts/ToastStackWindowTests.swift","text":"        window.orderFront(nil)","character":16},
 {"file":"Tests/ZenTermTests/Features/ToolFloats/ToolFloatFormOverlayTests.swift","text":"        win.makeKeyAndOrderFront(nil)","character":13},
 {"file":"Tests/ZenTermTests/Features/Workspaces/WorkspaceFormOverlayTests.swift","text":"        win.makeKeyAndOrderFront(nil)","character":13},
 {"file":"Tests/ZenTermTests/Features/Workspaces/WorkspaceFormWindowTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
@@ -93,6 +93,6 @@
 {"file":"Tests/ZenTermTests/Features/Worktrees/SidebarNewWorktreeTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
 {"file":"Tests/ZenTermTests/UI/AppButtonTests.swift","text":"        window.orderFrontRegardless()","character":16},
 {"file":"Tests/ZenTermTests/UI/HiddenFieldBoxTests.swift","text":"        window.makeKeyAndOrderFront(nil)","character":16},
-{"file":"Tests/ZenTermTests/UI/NavRowTests.swift","text":"        window.makeKeyAndOrderFront(nil)","character":16},
+{"file":"Tests/ZenTermTests/UI/NavRowWindowTests.swift","text":"        window.makeKeyAndOrderFront(nil)","character":16},
 {"file":"Tests/ZenTermTests/UI/RowFillSlideTests.swift","text":"        window.makeKeyAndOrderFront(nil)","character":16}
 ]

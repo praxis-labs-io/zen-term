@@ -1,15 +1,18 @@
 import AppKit
-import XCTest
+import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
-final class ListPopoverTests: WindowTestCase {
-    func test_openWithoutAWindowDoesNothing() {
+@Suite(.leakChecked)
+@MainActor
+struct ListPopoverTests {
+    @Test func openWithoutAWindowDoesNothing() {
         let anchor = NSView(frame: NSRect(x: 0, y: 0, width: 220, height: 30))
         let popover = ListPopover(anchor: anchor)
 
         popover.open(rows: [ListPopover.Row(view: NSView(), height: 28)])
 
-        XCTAssertFalse(popover.isOpen)
+        #expect(!popover.isOpen)
     }
 }

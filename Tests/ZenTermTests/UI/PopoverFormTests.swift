@@ -1,37 +1,12 @@
 import AppKit
-import XCTest
+import Testing
 import ZenTermTestSupport
 
 @testable import ZenTerm
 
-final class PopoverFormTests: WindowTestCase {
-    private var window: NSWindow!
-    private var anchor: NSView!
-    private var popover: ListPopover!
-    private var headerControl: ToggleSwitch!
-    private var sectionControl: SegmentedControl!
-    private var chosen: [Int] = []
-
-    override func setUp() {
-        super.setUp()
-        PointerRest.resetForTesting()
-        window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 500, height: 600),
-            styleMask: [.borderless], backing: .buffered, defer: false)
-        anchor = NSView(frame: NSRect(x: 20, y: 20, width: 120, height: 28))
-        window.contentView?.addSubview(anchor)
-        popover = ListPopover(anchor: anchor)
-        chosen = []
-    }
-
-    override func tearDownWithError() throws {
-        popover?.close()
-        popover = nil
-        window = nil
-        PointerRest.resetForTesting()
-        try super.tearDownWithError()
-    }
-
+@Suite(.leakChecked)
+@MainActor
+struct PopoverFormTests {
     private static let rows = [
         PopoverForm.ChecklistRow(title: "Until I Turn It Off", isCurrent: true),
         PopoverForm.ChecklistRow(title: "Until Agents Finish", note: "3 working", isEnabled: false),
@@ -39,138 +14,49 @@ final class PopoverFormTests: WindowTestCase {
         PopoverForm.ChecklistRow(title: "For 1 Hour"),
     ]
 
-    private func openForm(
-        status: String? = nil, rows: [PopoverForm.ChecklistRow] = rows, header: NSView? = nil
-    ) -> PopoverForm {
-        headerControl = ToggleSwitch { _ in }
-        sectionControl = SegmentedControl(options: ["This Mac", "Mac and Display"], fillsWidth: true) { _ in }
-        let form = PopoverForm(
-            header: PopoverForm.Header(
-                symbol: "cup.and.saucer", title: "Keep Awake", control: header ?? headerControl),
-            status: status,
-            sections: [PopoverForm.Section(caption: "Keep awake", control: sectionControl)],
+    private let closedPopover = ListPopover(anchor: NSView())
+
+    private func makeForm(rows: [PopoverForm.ChecklistRow] = rows) -> PopoverForm {
+        PopoverForm(
+            header: PopoverForm.Header(symbol: "cup.and.saucer", title: "Keep Awake", control: ToggleSwitch { _ in }),
+            status: nil,
+            sections: [
+                PopoverForm.Section(
+                    caption: "Keep awake",
+                    control: SegmentedControl(options: ["This Mac", "Mac and Display"], fillsWidth: true) { _ in })
+            ],
             checklistCaption: "Until", rows: rows
-        ) { [unowned self] in chosen.append($0) }
-        popover.open(content: form)
-        form.takeFocus()
-        return form
+        ) { _ in }
     }
 
-    private func press(_ key: TypedKey) throws {
-        window.sendEvent(try key.event(in: window))
+    @Test func showsEveryRow_withTheCheckAndTheCursorOnTheCurrentRow() {
+        let form = makeForm()
+
+        #expect(form.rowViewsForTesting.map(\.title) == Self.rows.map(\.title))
+        #expect(form.rowViewsForTesting.map(\.content.trailing) == [.check, nil, nil, nil])
+        #expect(form.rowViewsForTesting[1].content.note == "3 working", "the detail is the row's note")
+        #expect(form.highlightedRow == 0, "the cursor opens on the current row")
     }
 
-    private func click(_ view: NSView) throws {
-        let point = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
-        let target = try XCTUnwrap(window.contentView?.hitTest(point), "nothing takes the click")
-        XCTAssertTrue(target === view || target.isDescendant(of: view), "the click lands on something else")
-        try sendClick(to: target, at: point)
-    }
-
-    private func highlights(_ form: PopoverForm) -> [Bool] { form.rowViewsForTesting.map(\.isHighlighted) }
-
-    func test_opensInTheCard_withEveryRowAndTheCheckOnTheCurrentRow() throws {
-        let form = openForm()
-        let card = try XCTUnwrap(popover.cardForTesting)
-
-        XCTAssertTrue(form.isDescendant(of: card))
-        XCTAssertEqual(form.rowViewsForTesting.map(\.title), Self.rows.map(\.title))
-        XCTAssertEqual(form.rowViewsForTesting.map(\.content.trailing), [.check, nil, nil, nil])
-        XCTAssertEqual(form.rowViewsForTesting[1].content.note, "3 working", "the detail is the row's note")
-        XCTAssertTrue(window.firstResponder === form, "the open form does not take the keyboard")
-        XCTAssertEqual(highlights(form), [true, false, false, false], "the cursor opens on the current row")
-    }
-
-    func test_arrows_moveTheCursor_skipTheDisabledRow_andStopAtTheEnds() throws {
-        let form = openForm()
-
-        try press(.arrowDown)
-        XCTAssertEqual(highlights(form), [false, false, true, false], "the cursor landed on a disabled row")
-        try press(.arrowDown)
-        try press(.arrowDown)
-        XCTAssertEqual(highlights(form), [false, false, false, true], "the cursor ran past the last row")
-        try press(.arrowUp)
-        try press(.arrowUp)
-        try press(.arrowUp)
-        XCTAssertEqual(highlights(form), [true, false, false, false], "the cursor ran past the first row")
-    }
-
-    func test_return_choosesTheCursorRow() throws {
-        _ = openForm()
-
-        try press(.arrowDown)
-        try press(.returnKey)
-
-        XCTAssertEqual(chosen, [2])
-    }
-
-    func test_clickingARow_choosesIt_andADisabledRowDoesNothing() throws {
-        let form = openForm()
-        let rows = form.rowViewsForTesting
-
-        try click(rows[1])
-        XCTAssertEqual(chosen, [], "a disabled row was chosen")
-        try click(rows[3])
-        XCTAssertEqual(chosen, [3])
-    }
-
-    func test_clickingARow_whileAControlHasFocus_givesTheChecklistTheKeyboard() throws {
-        let form = openForm()
-        try press(.tab)
-        XCTAssertTrue(window.firstResponder === headerControl, "precondition")
-
-        try click(form.rowViewsForTesting[2])
-        try press(.arrowDown)
-
-        XCTAssertTrue(window.firstResponder === form, "the arrows still go to the header control")
-        XCTAssertEqual(highlights(form), [false, false, false, true])
-    }
-
-    func test_tab_leavesAControlThatHandlesTabItself() throws {
-        let button = AppButton(title: "On", variant: .secondary)
-        button.isKeyboardFocusable = true
-        let form = openForm(header: button)
-        try press(.tab)
-        XCTAssertTrue(window.firstResponder === button, "precondition")
-
-        try press(.tab)
-        XCTAssertTrue(window.firstResponder === sectionControl, "Tab stuck on the header button")
-        try press(.tab)
-        XCTAssertTrue(window.firstResponder === form, "Tab stuck on the section control")
-    }
-
-    func test_highlightedRow_refusesADisabledRow() {
-        let form = openForm()
+    @Test func highlightedRow_refusesADisabledRow() {
+        let form = makeForm()
 
         form.highlightedRow = 1
-        XCTAssertNil(form.highlightedRow)
+        #expect(form.highlightedRow == nil)
         form.highlightedRow = 9
-        XCTAssertNil(form.highlightedRow)
+        #expect(form.highlightedRow == nil)
         form.highlightedRow = 2
-        XCTAssertEqual(form.highlightedRow, 2)
+        #expect(form.highlightedRow == 2)
     }
 
-    func test_aDisabledRow_isDisabledForAccessibility() {
-        let form = openForm()
+    @Test func aDisabledRow_isDisabledForAccessibility() {
+        let form = makeForm()
 
-        XCTAssertEqual(form.rowViewsForTesting.map { $0.isAccessibilityEnabled() }, [true, false, true, true])
+        #expect(form.rowViewsForTesting.map { $0.isAccessibilityEnabled() } == [true, false, true, true])
     }
 
-    func test_tab_walksTheHeaderControl_theSectionControl_thenTheChecklist() throws {
-        let form = openForm()
-
-        try press(.tab)
-        XCTAssertTrue(window.firstResponder === headerControl, "Tab from the checklist did not wrap to the header")
-        try press(.tab)
-        XCTAssertTrue(window.firstResponder === sectionControl)
-        try press(.tab)
-        XCTAssertTrue(window.firstResponder === form)
-        try press(.arrowDown)
-        XCTAssertEqual(highlights(form), [false, false, true, false], "the checklist lost its cursor")
-    }
-
-    func test_render_updatesRowsInPlace() throws {
-        let form = openForm()
+    @Test func render_updatesRowsInPlace() {
+        let form = makeForm()
         let before = form.rowViewsForTesting
         var rows = Self.rows
         rows[0].isCurrent = false
@@ -178,34 +64,19 @@ final class PopoverFormTests: WindowTestCase {
         rows[1].isCurrent = true
         rows[1].note = "2 working"
 
-        form.render(status: nil, rows: rows, in: popover)
+        form.render(status: nil, rows: rows, in: closedPopover)
 
-        XCTAssertTrue(form.rowViewsForTesting.elementsEqual(before, by: ===), "the rows were rebuilt")
-        XCTAssertEqual(form.rowViewsForTesting.map(\.content.trailing), [nil, .check, nil, nil])
-        XCTAssertEqual(form.rowViewsForTesting[1].content.note, "2 working")
+        #expect(form.rowViewsForTesting.elementsEqual(before, by: ===), "the rows were rebuilt")
+        #expect(form.rowViewsForTesting.map(\.content.trailing) == [nil, .check, nil, nil])
+        #expect(form.rowViewsForTesting[1].content.note == "2 working")
     }
 
-    func test_aStatusLineAppearing_keepsFocusOnTheControlThatHadIt_andTheCursor() throws {
-        let form = openForm()
-        try press(.arrowDown)
-        try press(.tab)
+    @Test func render_addsANewRow() {
+        let form = makeForm()
 
         form.render(
-            status: "Awake until 3 working agents finish. The display can still sleep.", rows: Self.rows, in: popover)
+            status: nil, rows: Self.rows + [PopoverForm.ChecklistRow(title: "For 2 Hours")], in: closedPopover)
 
-        XCTAssertTrue(popover.isOpen)
-        XCTAssertTrue(form.isDescendant(of: try XCTUnwrap(popover.cardForTesting)))
-        XCTAssertTrue(window.firstResponder === headerControl, "rebuilding the card dropped the keyboard")
-        try press(.tab)
-        try press(.tab)
-        XCTAssertTrue(window.firstResponder === form)
-        XCTAssertEqual(highlights(form), [false, false, true, false], "rebuilding the card lost the cursor")
-    }
-    func test_render_addsANewRow() throws {
-        let form = openForm()
-
-        form.render(status: nil, rows: Self.rows + [PopoverForm.ChecklistRow(title: "For 2 Hours")], in: popover)
-
-        XCTAssertEqual(form.rowViewsForTesting.count, Self.rows.count + 1)
+        #expect(form.rowViewsForTesting.count == Self.rows.count + 1)
     }
 }

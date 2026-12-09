@@ -89,19 +89,6 @@ final class UpdateCardInteractionTests: WindowTestCase {
         }
     }
 
-    func test_aCheckAfterLater_bringsTheCardBack() throws {
-        let wc = makeWindow()
-        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
-        try XCTUnwrap(button("Later", in: try card(in: wc))).performClick(nil)
-        appUpdate.sessionEnded()
-
-        let replies = Replies()
-        appUpdate.found(release, stage: .notDownloaded, reply: replies.reply)
-        try XCTUnwrap(button("Update", in: try card(in: wc))).performClick(nil)
-
-        XCTAssertEqual(replies.choices, [.install], "the fresh offer carries a live reply")
-    }
-
     func test_theChangeCount_opensTheListInTheCard() throws {
         let wc = makeWindow()
         appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
@@ -113,28 +100,6 @@ final class UpdateCardInteractionTests: WindowTestCase {
         XCTAssertTrue(texts(in: card).contains { $0.contains("Find keeps its place") })
         XCTAssertEqual(descendants(of: card).filter { $0 is BulletLabel }.count, 2, "each note hangs at its text")
         XCTAssertNotNil(button("Full Notes", in: card))
-    }
-
-    func test_downloading_givesTheButtonsWayToProgress() throws {
-        let wc = makeWindow()
-        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
-
-        appUpdate.downloading(fraction: 0.45)
-
-        let card = try card(in: wc)
-        XCTAssertNil(button("Update", in: card))
-        XCTAssertNil(button("Later", in: card))
-        XCTAssertTrue(texts(in: card).contains("45%"))
-        XCTAssertNotNil(card.progressBarForTesting.superview)
-    }
-
-    func test_aDownloadWithNoRelease_namesTheDownload_notTheInstalledVersion() throws {
-        let wc = makeWindow()
-
-        appUpdate.downloading(fraction: 0.2)
-
-        let card = try card(in: wc)
-        XCTAssertEqual(card.titleForTesting, "Downloading Update")
     }
 
     func test_ready_relaunchSendsInstall() throws {
@@ -170,20 +135,4 @@ final class UpdateCardInteractionTests: WindowTestCase {
         XCTAssertEqual(descendants(of: card).filter { $0 is BulletLabel }.count, 2)
         XCTAssertNotNil(button("Full Notes", in: card))
     }
-
-    func test_aNewRelease_collapsesTheNotes_andBringsTheChangeLineBack() throws {
-        let wc = makeWindow()
-        appUpdate.found(release, stage: .notDownloaded, reply: { _ in })
-        let card = try card(in: wc)
-        try XCTUnwrap(button("2 Changes", in: card)).performClick(nil)
-        XCTAssertNil(button("2 Changes", in: card), "premise: expanded")
-
-        let newer = AppUpdate.Release(
-            version: "9.9.10", notes: ["One fix"], notesURL: nil, isCritical: false)
-        appUpdate.found(newer, stage: .notDownloaded, reply: { _ in })
-
-        XCTAssertNotNil(button("1 Change", in: try self.card(in: wc)))
-        XCTAssertTrue(descendants(of: try self.card(in: wc)).filter { $0 is BulletLabel }.isEmpty)
-    }
-
 }

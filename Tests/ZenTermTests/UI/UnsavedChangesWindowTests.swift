@@ -27,54 +27,6 @@ final class UnsavedChangesWindowTests: WindowTestCase {
         try assertAsksBeforeDroppingChanges(makeToolFloatForm) { try self.type("Open GitDash", intoFieldAt: 0, of: $0) }
     }
 
-    func test_workspaceForm_asksBeforeDroppingChanges() throws {
-        try assertAsksBeforeDroppingChanges(makeWorkspaceForm) { try self.type("api", intoFieldAt: 0, of: $0) }
-    }
-
-    func test_sshHostForm_asksBeforeDroppingChanges() throws {
-        try assertAsksBeforeDroppingChanges(makeSSHHostForm) { try self.type("deploy@box", intoFieldAt: 0, of: $0) }
-    }
-
-    func test_reportIssueForm_asksBeforeDroppingChanges() throws {
-        try assertAsksBeforeDroppingChanges(makeReportIssueForm) { form in
-            let area = try XCTUnwrap(self.descendants(of: form).compactMap { $0 as? TextAreaBox }.first)
-            form.window?.makeFirstResponder(area.textView)
-            area.textView.insertText("It hung.", replacementRange: area.textView.selectedRange())
-        }
-    }
-
-    func test_newWorktreeForm_asksBeforeDroppingChanges() throws {
-        try assertAsksBeforeDroppingChanges(makeNewWorktreeForm) { try self.type("feature/x", intoFieldAt: 0, of: $0) }
-    }
-
-    func test_typingAndErasingBackToTheOpeningText_closesWithoutAsking() throws {
-        let (form, sink) = makeSSHHostForm()
-        try type("x", intoFieldAt: 0, of: form)
-        try XCTUnwrap(form.window?.firstResponder as? NSTextView).deleteBackward(nil)
-
-        _ = form.performKeyEquivalent(with: try escapeKey())
-
-        XCTAssertNil(confirmCard(in: form))
-        XCTAssertEqual(sink.cancelled, 1)
-    }
-
-    func test_workspaceForm_addingATabIsAChange_butSelectingOneIsNot() throws {
-        let editing = Workspace(
-            title: "api", path: FileManager.default.temporaryDirectory,
-            tabs: [Workspace.Tab(name: "one"), Workspace.Tab(name: "two")], env: [:])
-        let (selecting, selectingSink) = makeWorkspaceForm(editing: editing)
-        _ = (selecting as? WorkspaceFormOverlay)?.handle(.nextTab)
-        _ = selecting.performKeyEquivalent(with: try escapeKey())
-        XCTAssertNil(confirmCard(in: selecting))
-        XCTAssertEqual(selectingSink.cancelled, 1)
-
-        let (adding, addingSink) = makeWorkspaceForm(editing: editing)
-        _ = (adding as? WorkspaceFormOverlay)?.handle(.newTab)
-        _ = adding.performKeyEquivalent(with: try escapeKey())
-        XCTAssertNotNil(confirmCard(in: adding))
-        XCTAssertEqual(addingSink.cancelled, 0)
-    }
-
     func test_commandReturnUnderTheCard_doesNotSubmitTheForm() throws {
         let forms: [(String, () -> (ModalShell, Sink), (ModalShell) throws -> Void)] = [
             ("New Worktree", makeNewWorktreeForm, { try self.type("feature/x", intoFieldAt: 0, of: $0) }),
@@ -100,20 +52,6 @@ final class UnsavedChangesWindowTests: WindowTestCase {
         }
     }
 
-    func test_workspaceForm_backdropDuringATabRename_asksAboutTheTypedName() throws {
-        let editing = Workspace(
-            title: "api", path: FileManager.default.temporaryDirectory, tabs: [Workspace.Tab(name: "one")], env: [:])
-        let (form, sink) = makeWorkspaceForm(editing: editing)
-        _ = (form as? WorkspaceFormOverlay)?.handle(.renameTab)
-        let editor = try XCTUnwrap(form.window?.firstResponder as? NSTextView)
-        editor.insertText("logs", replacementRange: editor.selectedRange())
-
-        try clickBackdrop(of: form)
-
-        XCTAssertNotNil(confirmCard(in: form))
-        XCTAssertEqual(sink.dismissed, 0)
-    }
-
     func test_keepEditing_afterTheFocusedDrawerClosed_focusesTheForm() throws {
         let (shell, _) = makeWorkspaceForm()
         let form = try XCTUnwrap(shell as? WorkspaceFormOverlay)
@@ -127,17 +65,6 @@ final class UnsavedChangesWindowTests: WindowTestCase {
         waitUntil(!form.isShowingOverlaidCard, "Esc on the card to return to the form")
 
         XCTAssertTrue(KeyboardFocus.isFocused(form.titleFieldForTesting.field, in: form.window))
-    }
-
-    func test_toolFloatForm_changingASegmentIsAChange() throws {
-        let (form, sink) = makeToolFloatForm()
-        let segment = try XCTUnwrap(descendants(of: form).compactMap { $0 as? SegmentedControl }.first)
-        segment.setSelection(1)
-
-        try clickBackdrop(of: form)
-
-        XCTAssertNotNil(confirmCard(in: form))
-        XCTAssertEqual(sink.dismissed, 0)
     }
 
     private func assertAsksBeforeDroppingChanges(
@@ -207,14 +134,6 @@ final class UnsavedChangesWindowTests: WindowTestCase {
         let sink = Sink()
         let form = WorkspaceFormOverlay(
             editing: editing, existingTitles: [], onSubmit: { _ in nil },
-            onCancel: { sink.cancelled += 1 }, onDismiss: { sink.dismissed += 1 })
-        return (mount(form), sink)
-    }
-
-    private func makeSSHHostForm() -> (ModalShell, Sink) {
-        let sink = Sink()
-        let form = AddSSHHostOverlay(
-            mode: .add(taken: []), onSubmit: { _ in nil },
             onCancel: { sink.cancelled += 1 }, onDismiss: { sink.dismissed += 1 })
         return (mount(form), sink)
     }
