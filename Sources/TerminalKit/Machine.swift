@@ -22,19 +22,27 @@ public struct Machine: Equatable, Sendable {
     public let target: String
     /// The commit its server was built from when last seen; nil when it names none.
     public let build: String?
+    /// What its own server reports of it, each nil from a server too old to say.
+    public let facts: MachineFacts
 
-    public init(id: String, name: String, state: State, target: String = "", build: String? = nil) {
+    public init(
+        id: String, name: String, state: State, target: String = "", build: String? = nil,
+        facts: MachineFacts = MachineFacts(home: nil, shell: nil, integration: nil)
+    ) {
         self.id = id
         self.name = name
         self.state = state
         self.target = target
         self.build = build
+        self.facts = facts
     }
 
     // A state this app does not know reads as unreachable, so the machine still shows and is not used.
     init(_ server: ServerMachine) {
         self.init(
             id: server.id, name: server.name, state: State(rawValue: server.state) ?? .unreachable,
-            target: server.target, build: server.build)
+            target: server.target, build: server.build,
+            facts: MachineFacts(
+                home: server.facts.home, shell: server.facts.shell, integration: server.facts.integration))
     }
 }

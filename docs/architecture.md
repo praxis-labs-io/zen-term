@@ -291,7 +291,11 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   groups come first, then the groups the other windows report through
   `openWorkspacesElsewhere` (so an unconfigured workspace running elsewhere is listed too),
   then the configured workspaces no window has open, in config order, then every `ssh-host` line
-  in config order, then Add Workspace…. A query ranks within each of those blocks, so a host
+  in config order, then a group for each connected machine whose layout this app can write:
+  New Workspace on that machine, then the workspaces its own `~/.config/zen-term/workspaces`
+  lists, read with `file.read {on}` and `~` taken as that machine's home, then Add Workspace….
+  The open and elsewhere groups hold this Mac's workspaces only; a folder names a workspace on
+  one machine. A query ranks within each of those blocks, so a host
   never sorts above a workspace, and selects the row it names in full, else its best match. A query matches a
   row's names: its title, an unopened worktree's folder and branch or short head, a host's display name and alias. `WorkspacePickerList`
   builds, ranks and names the rows with no view; `RepoPickerOverlay` only renders and acts on them. A host row goes through `activate(_ host:)`,
@@ -618,11 +622,12 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   below it.
 - **With one machine the sidebar is one Workspaces section. Once a second machine exists, each
   machine gets a `SidebarMachineSection`**, captioned with its name. This Mac's caption is its host
-  name up to the first dot, the name zen-server gives its core. Only this Mac's section has the add
-  button. A chevron folds a section's rows away under its caption, on the spring; a folded
+  name up to the first dot, the name zen-server gives its core. A chevron folds a section's rows away under its caption, on the spring; a folded
   section's rows leave the arrow walk but keep their numbers. `SidebarFolds` remembers folds on this
   Mac by machine id, so every window follows and a renamed machine stays folded. A machine the
-  server has not listed has no id and no chevron. A machine `LayoutSync.newerLayouts` holds shows one
+  server has not listed has no id and no chevron. Each section has its own add button. Another
+  machine's shows while that machine is connected and its layout is one this app writes, and opens
+  a workspace on it in its home folder. A machine `LayoutSync.newerLayouts` holds shows one
   row asking to update the app, below any of its workspaces still open from before. Another
   machine's closed parent is a label over its worktrees: no hover, no focus, no collapsed-picker row.
   The selection fill snaps instead of sliding when either end is in a folded section, and a folded
@@ -716,7 +721,7 @@ New modal surfaces compose the existing primitives.
   `ModalShell.submitButton` is the primary button, bound to ⌘Return. A failed submit
   or delete (a config write, git, the browser) shows in a `FormErrorLabel` above the action
   bar, never a toast.
-- **Popovers:** `ListPopover` is every anchored list (dropdowns, the collapsed lead, `BranchField`, the sidebar
+- **Popovers:** `ListPopover` is every anchored list (dropdowns, the collapsed lead, `SuggestionField`, the sidebar
   row menu, the icon grid) and owns its dismissal: a local event monitor closes it on Esc
   or a click outside the card, and when the window resizes, resigns key or closes. A click
   outside still lands, except on a toggle's own anchor (`anchorToggles`), where it would reopen
@@ -1019,9 +1024,30 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   target and its state word at the trailing edge, in `ink(.muted)` and updated in place when only
   the state moves. ↩ or a click opens `MachineFormOverlay`, which renames, logs in, updates and
   removes through the bundled CLI (`hc machine … --json`, `TerminalServer.change`), off-main, one
-  change at a time. Log In passes `zen` as `SSH_ASKPASS`. Reconnect asks `MachineRedial` for a dial
+  change at a time. Log In passes `zen` as `SSH_ASKPASS` with no token, so a login that asks ssh's
+  question fails at once with zen's reason. Reconnect asks `MachineRedial` for a dial
   now. Update shows when the machine needs one, or when its `build` differs from the bundled
   server's. Remove asks first. `AppDelegate` hands each window the list and the form's actions.
+- **A machine login asks ssh's questions in the app.** `MachineSetup` runs Add Machine, Log In or
+  Update through the bundled CLI with `--askpass`, and `MachineLogins` gives each run a
+  `MachineAskpass` whose token `zen`, as `SSH_ASKPASS`, carries back over the control socket.
+  `ssh.askpass` asks the machine logins first, then the host connections. An add refused with
+  `hc_missing` or `incompatible` waits for a yes, then reruns with `--install` on the same token;
+  the first login's ssh master is still up, so nothing asks twice. `MachineAction` offers Log In
+  while a machine needs a login and Update while its server is incompatible.
+- **A machine setup runs in a card the palette opens while a server runs.** `MachineSetupOverlay`
+  draws what `MachineSetupDisplay` reads from the `MachineSetup` state: the step's progress, ssh's
+  question with its answer, the install confirm, and after an add what the machine still needs.
+  Add Machine shows its fields first; Log In to and Update start as the card opens. Return never
+  says yes to ssh. Cancel, Esc, a click beside the card, or the card leaving its window during a
+  login or an add's connect stops the run: its `MachineDeadline` is cancelled, and `ServerEndpoint`
+  ends `hc`'s process group, which `Process` makes `hc` lead, so its ssh ends too. `InFlightAdds`
+  holds each target to one add across windows, compared as the server stores it
+  (`MachineAdd.storedTarget`). The server finishes an add whose request reached it, so a cancelled
+  add's target stays watched, and the machine that lands with it and was not listed when the add
+  began is removed. An install or update holds the card, and Cancel there only declines ssh's
+  question. The add's target is a `SuggestionField` listing the old `ssh-host` aliases,
+  then the ssh config's Hosts (`MachineTargets`, read off-main).
 - **An `ssh-host` line is edited only from its Connect screen.** `~/.ssh/config` is read by the
   probe and never written. A line holds a Host alias or a typed user@host, each with an optional
   name. A name is only a label, read through `GeneralConfig.displayName(of:)` with the alias as
@@ -1045,9 +1071,9 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
 - **The Connect screen reads its host from `SSHHostStatusCenter`**: the status, and the
   destination the probe resolved from the same `ssh -G`. It runs no ssh of its own; what it shows
   of a login comes from that login's connection. Its emblem
-  (`HostSignature`) is drawn from the ssh alias, never the display name, so renaming a host keeps it.
-  While a first login runs, the emblem rains (`HostEmblemMotion`, sampled into keyframe tracks a
-  segment at a time, so it never repeats); the answer lands no sooner than `Motion.HostConnect.minimumRain`
+  (`MachineSignature`) is drawn from the ssh alias as its key, never the display name, so renaming a host keeps it.
+  While a first login runs, the emblem rains (`MachineEmblemMotion`, sampled into keyframe tracks a
+  segment at a time, so it never repeats); the answer lands no sooner than `Motion.MachineConnect.minimumRain`
   after Connect, settles into a check or ×, and the words follow once the glyph has formed. Under
   Reduce Motion the signature holds still and cross-fades to the answer. A login closed without
   failing (Cancel, Disconnect, a removed host) puts the signature back.
@@ -1070,7 +1096,7 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   appears; a socket that refuses the connection is stale and is removed, and anything else is
   left alone. A login that ends before the socket drops the waiting surfaces and
   closes the workspace back to Connect, which shows it failed with a plain headline over ssh's
-  reason (`SSHFailureReason`): the last line the login's terminal showed (the line before
+  reason (`MachineLoginFailure`): the last line the login's terminal showed (the line before
   ProxyJump's closing one), read when its surface exits, since the surface is freed before the
   connection hears the login ended. A bare `Connection closed by … port N` says nothing, so
   Connect reads "Couldn't connect" with no reason beneath. A
@@ -1082,13 +1108,13 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   when Connect for that host is still showing, with `MountTransition.fade` once the answer has settled
   (`Motion.handOff`: Connect fades and shrinks as the terminal fades in above it). That login's ssh runs `zen` as `SSH_ASKPASS` with
   `SSH_ASKPASS_REQUIRE=force` and a per-login token, and `ssh.askpass` hands each question to the
-  connection, which Connect asks in plain words in its one message line (`SSHLoginPrompt`). A new
+  connection's `MachineAskpass`, which Connect asks in plain words in its one message line (`MachineLoginPrompt`). A new
   host key gets Trust or Cancel and any other yes/no gets ssh's own words with Continue or Cancel,
   never free text, since ssh re-asks forever on any other answer. Cancel (⎋) removes the workspace,
   because a failed askpass only makes ssh ask again; ↵ answers a secret, never says yes (Trust and
   Continue take a click or Tab), and never cancels. Connect polls the last few lines of the login's terminal while it waits,
   since a detached surface reports no scroll, and shows the latest one the screen doesn't already
-  say as its detail line (`SSHLoginOutput`). A login
+  say as its detail line (`MachineLoginOutput`). A login
   after a drop, or with no `zen` beside the app, prompts in its own pane as before. Closing a host's last pane, tab or workspace returns
   to Connect and never counts as closing the window, even when the host is all the window holds.
   ⌘⌃W on a host is Disconnect, in the palette too: it never asks, even while connecting, and ↵
@@ -1165,7 +1191,7 @@ workspace's entry fresh for the card. Settings does not list them.
   (unreadable counts as dirty, via `holders(in:)`), and one with no local default to move to.
   A clean main checkout moves to the local default after the folder claim, and back on failure.
 
-The create card replaces the picker and reopens it on cancel. `BranchField` is a `FieldBox`
+The create card replaces the picker and reopens it on cancel. Its branch field is a `SuggestionField`, a `FieldBox`
 plus `ListPopover`. `CreateTarget` carries the repo to
 branch in and the workspace to carry from. `WorktreeCreation` is the one create pipeline
 (create, mirror the entry, carry), run off-main: the card passes its phase line and opens the
@@ -1398,6 +1424,14 @@ terminals, never the protocol.
   restarts at most once, so a core whose file cannot
   be read costs one restart per launch. Two app copies at different paths that share a session restart its core
   on each one's launch. A reconnect never restarts.
+- **A pane runs on its workspace's machine.** `TerminalSurfaceConfig.machine` names it, so a
+  split, tab, drawer or pane float in another machine's workspace runs there. Tool floats and
+  Scratch always run on this Mac. Another machine's pane has no direct fallback, so its surface
+  starts first, waits for its laid-out size, and the run carries that size: the first prompt
+  draws at the pane's grid, never the server's 200x120 default. A run that fails closes the
+  pane. A machine whose server reports no shell runs `$SHELL -l -i`, else `/bin/sh`, and a new
+  workspace there with no reported home starts in the folder a `pwd` with no folder prints
+  there, else `/`.
 - **Local panes start through it, SSH host panes and tool floats never do.**
   `WindowController.surfaceStart` hands shells, workspace programs, drawers, pane floats and
   Scratch to `TerminalServer.start` with `ServerLabel`s: `zen.workspace` and `zen.tab` hold the

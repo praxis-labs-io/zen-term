@@ -1,0 +1,363 @@
+import AppKit
+import ControlProtocol
+import TerminalKit
+
+// The card a machine setup runs in: Add Machine with its fields, or a Log In or Update that starts as it opens.
+final class MachineSetupOverlay: ModalShell, ModalOverlay {
+    enum Purpose {
+        case add(taken: Set<String>, suggestions: () async -> [String])
+        case run(MachineAction)
+    }
+
+    private let purpose: Purpose
+    private let makeSetup: (MachineSetup.Job) -> MachineSetup
+    private let onAdded: (AddedMachine) -> Void
+    private let onClose: () -> Void
+    private var setup: MachineSetup?
+    private var display = MachineSetupDisplay()
+
+    private let header: ModalHeader
+    private let targetField = SuggestionField(
+        placeholder: "user@host", leading: .process(.host), font: ChromeType.font(.body, face: .mono))
+    private lazy var targetGroup = LabeledField(caption: SectionCaption("Target"), control: targetField)
+    private let nameField = FieldBox(placeholder: "Its name on this Mac")
+    private lazy var nameGroup = LabeledField(caption: SectionCaption("Name"), control: nameField)
+    private let messageLine = FormMessageLine()
+    private let fingerprintLine = NSTextField(labelWithString: "")
+    private let answerField = FieldBox(placeholder: "", hidesText: true)
+    private let lingerNote = FormErrorLabel()
+    private let lingerCommand = NSTextField(labelWithString: "")
+    private let copyButton = AppButton(title: "Copy", variant: .muted)
+    private lazy var lingerRow = NSStackView(views: [lingerCommand, copyButton])
+    private let folderNote = FormErrorLabel()
+    private let cancelButton = AppButton(title: "Cancel", variant: .secondary)
+    private let primaryButton = ModalShell.submitButton(title: "Add")
+
+    init(
+        purpose: Purpose, makeSetup: @escaping (MachineSetup.Job) -> MachineSetup,
+        onAdded: @escaping (AddedMachine) -> Void, onCancel: @escaping () -> Void
+    ) {
+        self.purpose = purpose
+        self.makeSetup = makeSetup
+        self.onAdded = onAdded
+        onClose = onCancel
+        header = ModalHeader(title: MachineSetupDisplay.title(of: Self.job(for: purpose, target: "")), chip: .host)
+        super.init(width: ChromeMetrics.Modal.compact, onCancel: onCancel, onDismiss: nil)
+        embed(buildContent())
+        switch purpose {
+        case .add(_, let suggestions):
+            show(.idle)
+            Task { [weak self] in
+                let found = await suggestions()
+                self?.targetField.setSuggestions(found)
+            }
+        case .run:
+            start()
+        }
+    }
+
+    convenience init(
+        actions: MachineFormOverlay.Actions, machines: [TerminalKit.Machine], running action: MachineAction? = nil,
+        onClose: @escaping () -> Void
+    ) {
+        let added = Set(machines.map(\.target))
+        let remoteHosts = GeneralConfig.current.sshHosts.map(\.alias)
+        let purpose =
+            action.map(Purpose.run)
+            ?? .add(taken: added) { await MachineTargets.load(remoteHosts: remoteHosts, added: added) }
+        self.init(purpose: purpose, makeSetup: actions.setup, onAdded: { _ in onClose() }, onCancel: onClose)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func owns(_ chord: Chord) -> Bool { chord == Self.submitChord }
+
+    override var hasUnsavedChanges: Bool {
+        isAdding && display.editsFields && !(enteredTarget.isEmpty && enteredName.isEmpty)
+    }
+
+    // An install or update cannot be stopped mid-step, so the card stays until it ends.
+    override var isBusy: Bool { setup?.isRunning == true && setup?.canStop == false }
+
+    override func cancel() {
+        guard setup?.isRunning == true else { return super.cancel() }
+        stopOrDecline()
+    }
+
+    // A click beside the card ends a login or connect as Cancel does, and never answers ssh's question.
+    override func dismiss() {
+        guard setup?.isRunning == true else { return super.dismiss() }
+        if setup?.canStop == true { stopOrDecline() }
+    }
+
+    // The window can take the card down another way, such as another card taking its place.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil, setup?.canStop == true { setup?.cancel() }
+    }
+
+    func focusInitialResponder() {
+        if let card = confirm.card { return card.focusInitialResponder() }
+        window?.makeFirstResponder(isAdding ? targetField.field : cancelButton)
+    }
+
+    override func reapplyTheme() {
+        super.reapplyTheme()
+        applyInk()
+    }
+
+    static func targetProblem(_ target: String, taken: Set<String>) -> String? {
+        if target.isEmpty { return "Enter a target." }
+        if target.contains(where: \.isWhitespace) { return "Can't contain spaces." }
+        if target.hasPrefix("-") { return "Can't start with -." }
+        return taken.contains(MachineAdd.storedTarget(target)) ? "Already added." : nil
+    }
+
+    private static func job(for purpose: Purpose, target: String, name: String = "") -> MachineSetup.Job {
+        switch purpose {
+        case .add: .add(target: target, name: name.isEmpty ? nil : name)
+        case .run(let action): action.job
+        }
+    }
+
+    private var isAdding: Bool {
+        if case .add = purpose { return true }
+        return false
+    }
+
+    // An add always reads the fields, so a retry after an edit asks for what the fields now say.
+    private var job: MachineSetup.Job {
+        guard case .run(let action) = purpose else {
+            return Self.job(for: purpose, target: enteredTarget, name: enteredName)
+        }
+        return action.job
+    }
+
+    private var enteredTarget: String { targetField.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var enteredName: String { nameField.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var stops: [NSView] {
+        var stops: [NSView] = isAdding && display.editsFields ? [targetField.field, nameField.field] : []
+        if display.asksSecret { stops.append(answerField.field) }
+        if display.lingerCommand != nil { stops.append(copyButton) }
+        if display.offersCancel { stops.append(cancelButton) }
+        return stops + [primaryButton]
+    }
+
+    private func buildContent() -> NSStackView {
+        targetField.onChange = { [weak self] in self?.edited(self?.targetGroup) }
+        targetField.onEnter = { [weak self] in self?.focus(self?.nameField.field) }
+        targetField.onArrowDown = { [weak self] in self?.focus(self?.nameField.field) }
+        targetField.onSubmit = { [weak self] in self?.primary(byKey: true) }
+        targetField.onTab = { [weak self] in self?.step(from: self?.targetField.field, by: 1) }
+        targetField.onBacktab = { [weak self] in self?.step(from: self?.targetField.field, by: -1) }
+        nameField.onChange = { [weak self] in self?.edited(self?.nameGroup) }
+        nameField.onEnter = { [weak self] in self?.primary(byKey: true) }
+        nameField.onSubmit = { [weak self] in self?.primary(byKey: true) }
+        nameField.onArrowUp = { [weak self] in self?.focus(self?.targetField.field) }
+        nameField.onTab = { [weak self] in self?.step(from: self?.nameField.field, by: 1) }
+        nameField.onBacktab = { [weak self] in self?.step(from: self?.nameField.field, by: -1) }
+        answerField.onEnter = { [weak self] in self?.primary(byKey: true) }
+        answerField.onSubmit = { [weak self] in self?.primary(byKey: true) }
+        answerField.onEscape = { [weak self] in self?.cancel() }
+        answerField.onTab = { [weak self] in self?.step(from: self?.answerField.field, by: 1) }
+        answerField.onBacktab = { [weak self] in self?.step(from: self?.answerField.field, by: -1) }
+
+        copyButton.onTap = { [weak self] in self?.copyLingerCommand() }
+        cancelButton.onTap = { [weak self] in self?.cancelOrDecline() }
+        primaryButton.onTap = { [weak self] in self?.primary(byKey: false) }
+        for button in [copyButton, cancelButton, primaryButton] {
+            button.isKeyboardFocusable = true
+            button.onTab = { [weak self, weak button] in self?.step(from: button, by: 1) }
+            button.onBacktab = { [weak self, weak button] in self?.step(from: button, by: -1) }
+        }
+        cancelButton.onArrowRight = { [weak self] in self?.focus(self?.primaryButton) }
+        primaryButton.onArrowLeft = { [weak self] in self?.focus(self?.cancelButton) }
+
+        fingerprintLine.font = ChromeType.font(.small, face: .mono)
+        fingerprintLine.maximumNumberOfLines = 2
+        lingerCommand.font = ChromeType.font(.small, face: .mono)
+        lingerCommand.isSelectable = true
+        lingerCommand.lineBreakMode = .byTruncatingMiddle
+        lingerCommand.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        lingerRow.orientation = .horizontal
+        lingerRow.alignment = .centerY
+        lingerRow.spacing = ChromeMetrics.Spacing.s8
+        for note in [lingerNote, folderNote] { note.show("", tone: .muted) }
+        targetGroup.isHidden = !isAdding
+        nameGroup.isHidden = !isAdding
+        applyInk()
+
+        let footer = ModalActionBar(trailing: [cancelButton, primaryButton])
+        let content = NSStackView(
+            views: [
+                header, targetGroup, nameGroup, messageLine, fingerprintLine, answerField, lingerNote, lingerRow,
+                folderNote, footer,
+            ])
+        content.orientation = .vertical
+        content.alignment = .leading
+        content.spacing = ChromeMetrics.Spacing.modalSectionGap
+        content.edgeInsets = ChromeMetrics.Spacing.modalInsets
+        content.detachesHiddenViews = true
+        content.translatesAutoresizingMaskIntoConstraints = false
+        for view in content.arrangedSubviews {
+            view.widthAnchor.constraint(
+                equalTo: content.widthAnchor,
+                constant: -(ChromeMetrics.Spacing.modalInsets.left + ChromeMetrics.Spacing.modalInsets.right)
+            ).isActive = true
+        }
+        return content
+    }
+
+    private func applyInk() {
+        let chrome = Theme.current.chrome
+        fingerprintLine.textColor = chrome.ink(.normal)
+        lingerCommand.textColor = chrome.ink(.normal)
+        messageLine.reapplyTheme()
+    }
+
+    private func step(from view: NSView?, by delta: Int) {
+        let stops = stops
+        guard let view, let index = stops.firstIndex(where: { $0 === view }) else { return }
+        focus(stops[(index + delta + stops.count) % stops.count])
+    }
+
+    private func edited(_ group: LabeledField?) {
+        group?.setMessage(nil)
+        guard setup?.isRunning != true else { return }
+        show(.idle)
+    }
+
+    private func primary(byKey: Bool) {
+        guard !isDismissing, !confirm.isShowing, !byKey || display.primary.takesReturn else { return }
+        switch display.primary {
+        case .start: start()
+        case .trust, .proceed: setup?.trustHostKey()
+        case .answer: submitAnswer()
+        case .done: finish()
+        }
+    }
+
+    private func start() {
+        guard display.editsFields || setup == nil, setup?.isRunning != true else { return }
+        if isAdding, let problem = Self.targetProblem(enteredTarget, taken: taken) {
+            targetGroup.setMessage(problem)
+            return focus(targetField.field)
+        }
+        targetField.closeList()
+        let setup = makeSetup(job)
+        setup.onChange = { [weak self] state in self?.show(state) }
+        self.setup = setup
+        setup.start()
+    }
+
+    private var installTarget: String {
+        guard case .add(let target, _) = setup?.job else { return enteredTarget }
+        return target
+    }
+
+    private var taken: Set<String> {
+        guard case .add(let taken, _) = purpose else { return [] }
+        return taken
+    }
+
+    private func submitAnswer() {
+        let answer = AskpassAnswer(answerField.text)
+        answerField.setText("")
+        setup?.answer(answer)
+    }
+
+    private func decline() {
+        setup?.decline()
+    }
+
+    private func cancelOrDecline() {
+        guard setup?.isRunning == true else { return cancelDiscardingChanges() }
+        stopOrDecline()
+    }
+
+    // A login or connect stops with its ssh and the card closes; an install or update only declines its question.
+    private func stopOrDecline() {
+        guard setup?.canStop == true else {
+            if case .asking = setup?.state { decline() }
+            return
+        }
+        setup?.cancel()
+        cancelDiscardingChanges()
+    }
+
+    private func finish() {
+        guard case .done(.added(let machine)) = setup?.state else { return }
+        onAdded(machine)
+    }
+
+    private func copyLingerCommand() {
+        guard let command = display.lingerCommand else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(command, forType: .string)
+    }
+
+    private func show(_ state: MachineSetup.State) {
+        let wasEditing = display.editsFields
+        display = MachineSetupDisplay.of(state, job: job)
+        if display.closes, case .done(let outcome) = state {
+            guard case .added(let machine) = outcome else { return onClose() }
+            return onAdded(machine)
+        }
+        switch display.line {
+        case .none: messageLine.clear()
+        case .progress(let text): messageLine.showProgress(text)
+        case .message(let text, let tone): messageLine.show(text, tone: tone)
+        }
+        fingerprintLine.stringValue = display.fingerprint ?? ""
+        fingerprintLine.isHidden = display.fingerprint == nil
+        answerField.isHidden = !display.asksSecret
+        if !display.asksSecret { answerField.setText("") }
+        if case .asking(let question, _) = state { answerField.field.setAccessibilityLabel(question.prompt.headline) }
+        lingerNote.stringValue = display.lingerNote ?? ""
+        lingerNote.isHidden = display.lingerNote == nil
+        lingerCommand.stringValue = display.lingerCommand ?? ""
+        lingerRow.isHidden = display.lingerCommand == nil
+        folderNote.stringValue = display.folderNote ?? ""
+        folderNote.isHidden = display.folderNote == nil
+        for field in [targetField.field, nameField.field] {
+            field.isEditable = display.editsFields
+            field.isSelectable = display.editsFields
+        }
+        cancelButton.isHidden = !display.offersCancel
+        cancelButton.isEnabled = display.cancelEnabled
+        primaryButton.setTitle(display.primary.title)
+        primaryButton.isEnabled = display.primaryEnabled
+        primaryButton.keyEquivalent = display.primary.takesReturn ? "\r" : ""
+        if case .offeringInstall(let refused) = state { offerInstall(refused) }
+        refocus(after: state, wasEditing: wasEditing)
+    }
+
+    private func refocus(after state: MachineSetup.State, wasEditing: Bool) {
+        switch state {
+        case .asking: focus(display.asksSecret ? answerField.field : cancelButton)
+        case .done: focus(primaryButton)
+        case .failed: focus(isAdding ? targetField.field : primaryButton)
+        case .idle where !wasEditing: focus(isAdding ? targetField.field : primaryButton)
+        default: break
+        }
+    }
+
+    private func offerInstall(_ refused: MachineRefused) {
+        guard confirm.card == nil else { return }
+        confirm.present(
+            ConfirmCard(
+                MachineSetup.installPrompt(for: refused, target: installTarget),
+                onCancel: { [weak self] in self?.confirm.dismiss { self?.setup?.cancel() } },
+                onConfirm: { [weak self] in self?.confirm.dismiss { self?.setup?.install() } }))
+    }
+
+    var displayForTesting: MachineSetupDisplay { display }
+    var targetFieldForTesting: SuggestionField { targetField }
+    var nameFieldForTesting: FieldBox { nameField }
+    var answerFieldForTesting: FieldBox { answerField }
+    var primaryButtonForTesting: AppButton { primaryButton }
+    var cancelButtonForTesting: AppButton { cancelButton }
+    var messageForTesting: String? { messageLine.message }
+    func pressReturnForTesting() { primary(byKey: true) }
+}

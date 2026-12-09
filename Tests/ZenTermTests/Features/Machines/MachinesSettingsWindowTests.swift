@@ -29,7 +29,8 @@ final class MachinesSettingsWindowTests: WindowTestCase {
             ]
         }
         c.machineActions = {
-            MachineFormOverlay.Actions(change: { _, _ in }, reconnect: reconnect, bundledBuild: { nil })
+            MachineFormOverlay.Actions(
+                change: { _, _ in }, reconnect: reconnect, bundledBuild: { nil }, setup: MachineSetup.neverRuns)
         }
         c.mountAndStart()
         let content = try XCTUnwrap(c.window.contentView)

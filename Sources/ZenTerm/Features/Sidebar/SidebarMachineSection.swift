@@ -170,6 +170,7 @@ final class SidebarMachineSection: NSView, ThemeReapplying {
     }
 
     var chevronForTesting: IconButton { chevron }
+    var addButtonForTesting: IconButton? { addButton }
     var captionForTesting: String { caption.text }
     var stateWordForTesting: String? { stateCaption.isHidden ? nil : stateCaption.text }
     var holdsActiveForTesting: Bool { !captionFill.isHidden }

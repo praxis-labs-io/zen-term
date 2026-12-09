@@ -60,7 +60,9 @@ enum SubmitForms {
         MachineFormOverlay(
             machine: TerminalKit.Machine(
                 id: "c1", name: "air", state: .connected, target: "drew@air.local", build: "abc"),
-            actions: MachineFormOverlay.Actions(change: { _, _ in }, reconnect: { _ in }, bundledBuild: { nil }),
+            actions: MachineFormOverlay.Actions(
+                change: { _, _ in }, reconnect: { _ in }, bundledBuild: { nil },
+                setup: MachineSetup.neverRuns),
             lookUp: { _ in nil }, onDone: { _ in }, onCancel: {}, onDismiss: {})
     }
 }

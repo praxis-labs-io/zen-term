@@ -107,6 +107,11 @@ nonisolated enum MachineCommand {
         return home
     }
 
+    // Never blocks: nil until `home(of:)` has asked the machine.
+    static func knownHome(of name: String) -> URL? {
+        state.withLock { $0.remoteHomes[name] }
+    }
+
     // Nil when the check itself could not run, which a caller must not read as missing.
     static func fileExists(_ path: URL, on machine: Machine) -> Bool? {
         guard machine != .thisMac else { return FileManager.default.fileExists(atPath: path.path) }

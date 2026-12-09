@@ -155,7 +155,7 @@ enum Motion {
 
     // Under Reduce Motion the incoming view still fades in, shorter, over an outgoing one that holds still.
     static func handOff(outgoing: NSView?, incoming: NSView, completion: @escaping () -> Void) {
-        typealias Timing = HostConnect
+        typealias Timing = MachineConnect
         incoming.wantsLayer = true
         outgoing?.wantsLayer = true
         guard let inLayer = incoming.layer else { return completion() }

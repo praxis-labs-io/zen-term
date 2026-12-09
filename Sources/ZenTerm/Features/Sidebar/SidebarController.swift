@@ -51,6 +51,7 @@ final class SidebarController {
     var onFocusChanged: () -> Void = {}
     var onJump: (SurfaceID) -> Void = { _ in }
     var onCloseAgent: (SurfaceID) -> Void = { _ in }
+    var onAddOnMachine: (String) -> Void = { _ in }
     var onRevealChanged: () -> Void = {}
     var slidesWithDocking: () -> [(constraint: NSLayoutConstraint, to: CGFloat)] = { [] }
     var onMoveWindowButtons: (_ to: HostWindow.WindowButtonPlacement, _ visible: Bool, _ animated: Bool) -> Void = {
@@ -99,6 +100,7 @@ final class SidebarController {
         view.onFold = { [weak self] key, folded in
             SidebarFolds.shared.setFolded(folded, key, state: self?.heads.first { $0.foldKey == key }?.state)
         }
+        view.onAddOnMachine = { [weak self] in self?.onAddOnMachine($0) }
         foldObserver = NotificationCenter.default.addObserver(
             forName: .sidebarFoldsDidChange, object: nil, queue: .main
         ) { [weak self] _ in
@@ -560,7 +562,12 @@ final class SidebarController {
             let foldKey = section.machine.map { _ in listed?.id } ?? SidebarFolds.thisMac
             return SidebarSectionItem(
                 machine: section.machine, title: section.machine ?? SidebarSectionItem.thisMacName, foldKey: foldKey,
-                isFolded: false, state: listed?.state, addsWorkspace: section.machine == nil,
+                isFolded: false, state: listed?.state,
+                addsWorkspace: section.machine.map { name in
+                    machines.contains {
+                        $0.name == name && MachineWorkspaces.opensWorkspaces($0, newerLayout: newerLayout)
+                    }
+                } ?? true,
                 notice: section.machine.flatMap {
                     newerLayout.contains($0) ? SidebarSectionItem.newerLayoutNotice($0) : nil
                 }, rows: [])

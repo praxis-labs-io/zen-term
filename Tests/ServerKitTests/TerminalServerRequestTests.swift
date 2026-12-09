@@ -1,7 +1,28 @@
+import AppKit
 import XCTest
 
 @testable import ServerKit
 @testable import TerminalKit
+
+private final class UnservedSurface: NSObject, TerminalSurface, TerminalSurfaceDelegate {
+    let view = NSView()
+    weak var delegate: TerminalSurfaceDelegate?
+    var title = ""
+    var isFocused = false
+    private(set) var isStarted = false
+    private(set) var exited = false
+    var hasTakenInput = false
+    func start(_ config: TerminalSurfaceConfig) { isStarted = true }
+    func focus() {}
+    func terminate() {}
+    func paste(_ text: String) {}
+    func submit() {}
+    func press(_ key: TerminalKey) {}
+    func copySelection() -> String? { nil }
+    func scroll(_ command: TerminalScroll) {}
+    func text(lastLines count: Int) -> String? { nil }
+    func surfaceDidExit(_ s: TerminalSurface, code: Int32?) { exited = true }
+}
 
 @MainActor
 final class TerminalServerRequestTests: XCTestCase {
@@ -83,6 +104,44 @@ final class TerminalServerRequestTests: XCTestCase {
         XCTAssertEqual(request.environment["ZDOTDIR"], resources + "/shell-integration/zsh")
         XCTAssertEqual(request.environment["GHOSTTY_ZSH_ZDOTDIR"], "/Users/nobody/zsh", "zsh gets its own ZDOTDIR back")
         XCTAssertEqual(request.environment["ZEN_PANE"], "7")
+    }
+
+    func test_aConfigNamingAMachine_runsOnIt_withItsListedFacts_andNoneOfTheAppsVariables() {
+        let server = TerminalServer(executable: URL(fileURLWithPath: "/usr/bin/false"), session: nil)
+        let facts = ServerMachineFacts(
+            home: "/home/deploy", shell: ["/usr/bin/zsh", "-l"], integration: "/home/deploy/.local/share/zenterm-server"
+        )
+        server.machinesChanged([ServerMachine(id: "1", name: "air", state: "connected", facts: facts)])
+        var config = config
+        config.machine = "air"
+
+        let request = server.runRequest(running: "/bin/zsh", for: config, labels: [:])
+
+        XCTAssertEqual(request.on, "air")
+        XCTAssertEqual(request.params["on"] as? String, "air")
+        XCTAssertNil(request.environment["PATH"])
+        XCTAssertEqual(request.environment["ZDOTDIR"], "/home/deploy/.local/share/zenterm-server/shell-integration/zsh")
+        XCTAssertEqual(request.cwd, "/tmp/work")
+        config.machine = nil
+        let here = server.runRequest(running: "/bin/zsh", for: config, labels: [:])
+        XCTAssertNil(here.on)
+        XCTAssertNil(here.params["on"])
+    }
+
+    func test_aPaneOnAnotherMachine_thatTheServerCannotRun_endsInsteadOfStartingOnThisMac() {
+        let onAir = UnservedSurface()
+        onAir.delegate = onAir
+        let here = UnservedSurface()
+        var config = TerminalSurfaceConfig(command: "/bin/zsh", args: ["-l", "-i"])
+
+        config.machine = "air"
+        TerminalServer.startDirect(onAir, config)
+        config.machine = nil
+        TerminalServer.startDirect(here, config)
+
+        XCTAssertFalse(onAir.isStarted)
+        XCTAssertTrue(onAir.exited)
+        XCTAssertTrue(here.isStarted)
     }
 
     func test_thePanesOwnVariablesGoOverTheIntegrations() {

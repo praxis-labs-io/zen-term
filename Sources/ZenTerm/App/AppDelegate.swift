@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windows: [WindowController] = []
     private let worktreeRemovals = WorktreeRemovalTracker()
     private let paneWaits = PaneWaits()
+    private let machineLogins = MachineLogins()
     private let paneDrafts = PaneDrafts()
     private let serverAgents = ServerAgents()
     private let windowlessAsks = WindowlessAsks(
@@ -30,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controlSocket: ControlServer?
     private var quitConfirmPending = false
     private var machineRedial: MachineRedial?
+    private var inFlightAdds: InFlightAdds?
     var terminalServer: TerminalServer? {
         didSet {
             terminalServer?.onAddressesChanged = { [weak self] in
@@ -55,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             terminalServer?.onDocumentsMissed = { [weak self] in self?.layoutSync?.documentsMissed() }
             MachineCommand.useRemoteTransport(terminalServer.map(MachineCommand.remoteTransport(through:)))
             machineRedial = terminalServer.map(MachineRedial.init(server:))
+            inFlightAdds = terminalServer.map(InFlightAdds.init(server:))
         }
     }
     private var flavorInstances: FlavorInstances?
@@ -420,7 +423,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             bringForward: { Self.bringForward($0) },
             isInFront: { NSApp.isActive && $0.window.isKeyWindow }, worktreeRemovals: worktreeRemovals,
             runAction: { [weak self] in self?.route($0, in: self?.controlTarget()) }, paneWaits: paneWaits,
-            paneDrafts: paneDrafts, launchedPaneExits: launchedPaneExits, keepAwake: keepAwake)
+            paneDrafts: paneDrafts, launchedPaneExits: launchedPaneExits, keepAwake: keepAwake,
+            machineLogins: machineLogins)
     }
 
     private func reportBackendShadow() {
@@ -594,7 +598,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return MachineFormOverlay.Actions(
             change: { [weak server] change, name in try await server?.change(change, machine: name) },
             reconnect: { [weak self] name in self?.machineRedial?.reconnect(name) },
-            bundledBuild: { [weak server] in await server?.bundledBuild() })
+            bundledBuild: { [weak server] in await server?.bundledBuild() },
+            setup: { [weak server, weak inFlightAdds, machineLogins] job in
+                MachineSetup(
+                    job: job,
+                    runner: MachineSetup.Runner(
+                        add: { add, askpass, deadline in
+                            guard let server else { throw MachineSetup.ServerGone() }
+                            return try await server.add(add, askpass: askpass, deadline: deadline)
+                        },
+                        change: { change, name, deadline in
+                            guard let server else { throw MachineSetup.ServerGone() }
+                            try await server.change(change, machine: name, deadline: deadline)
+                        },
+                        claim: { target in inFlightAdds.map { $0.claim(target) } ?? .untracked }),
+                    logins: machineLogins)
+            })
     }
 
     private func newWindow(initialCWD: URL?, atLaunch: Bool, restoring: LayoutRestore.Window? = nil) {

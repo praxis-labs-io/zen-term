@@ -32,6 +32,20 @@ final class ListTreeTests: XCTestCase {
             """)
     }
 
+    func test_aWorkspaceOnAnotherMachine_namesTheMachineAfterItsFolder() {
+        let list = ListResult(windows: [
+            .init(
+                id: "w1", key: true,
+                workspaces: [
+                    .init(
+                        title: "site", folder: "/home/deploy/site", machine: "air", configured: false, worktree: nil,
+                        active: true, tabs: [])
+                ])
+        ])
+
+        XCTAssertEqual(ListTree.text(list), "w1  key\n  site  /home/deploy/site  on air  active")
+    }
+
     func test_anUntitledTabSkipsItsTitle_likeAnUntitledPane() {
         let list = ListResult(windows: [
             .init(

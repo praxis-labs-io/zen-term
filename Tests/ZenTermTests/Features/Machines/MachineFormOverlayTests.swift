@@ -42,7 +42,7 @@ struct MachineFormOverlayTests {
                     fake.reconnects += 1
                     fake.names.append(name)
                 },
-                bundledBuild: { fake.bundledBuild }),
+                bundledBuild: { fake.bundledBuild }, setup: MachineSetup.neverRuns),
             lookUp: { _ in fake.listed },
             onDone: { outcome in
                 switch outcome {

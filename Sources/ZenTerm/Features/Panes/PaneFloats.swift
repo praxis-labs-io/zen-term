@@ -16,6 +16,7 @@ final class PaneFloats: NSObject {
     private var entries: [Entry] = []
     private var exitHold = LaunchedExitHold<Int>()
     private let workspaceEnv: [String: String]
+    private let machine: () -> ShellMachine
     private let backingScale: CGFloat?
     private let makeSurface: () -> TerminalSurface
     private let startSurface: SurfaceStart
@@ -38,10 +39,11 @@ final class PaneFloats: NSObject {
     var onSurfaceStartFailed: ((@escaping () -> Void, @escaping () -> Void) -> Void)?
 
     init(
-        env: [String: String], backingScale: CGFloat?, makeSurface: @escaping () -> TerminalSurface,
-        startSurface: @escaping SurfaceStart
+        env: [String: String], backingScale: CGFloat?, machine: @escaping () -> ShellMachine = { .thisMac },
+        makeSurface: @escaping () -> TerminalSurface, startSurface: @escaping SurfaceStart
     ) {
         workspaceEnv = env
+        self.machine = machine
         self.backingScale = backingScale
         self.makeSurface = makeSurface
         self.startSurface = startSurface
@@ -78,9 +80,9 @@ final class PaneFloats: NSObject {
             if let program {
                 ShellLaunch.program(
                     program.command, cwd: cwd, env: env, exitClosesPane: program.exitClosesPane,
-                    marksExit: program.marksExit)
+                    marksExit: program.marksExit, on: machine())
             } else {
-                ShellLaunch.shell(cwd: cwd, env: env)
+                ShellLaunch.shell(cwd: cwd, env: env, on: machine())
             }
         launch.backingScale = backingScale
         if program?.exitClosesPane == true { exitHold.watch(token) }

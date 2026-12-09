@@ -600,6 +600,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         sidebar.onOpenUpdate = { [weak self] in self?.updatePresenter?.openNotes() }
         sidebar.onCloseAgent = { [weak self] in self?.requestClose(agent: $0) }
         onNewWorkspace = { [weak self] in self?.handle(.newWorkspace) }
+        sidebar.onAddOnMachine = { [weak self] in self?.openWorkspace(on: $0, config: nil) }
         onBottom = { [weak self] in self?.handle(.toggleBottomDrawer) }
         onRight = { [weak self] in self?.handle(.toggleRightDrawer) }
         onToolFloat = { [weak self] spec in self?.handle(.toggleToolFloat(spec.id)) }
@@ -1005,6 +1006,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             key: key, initialCWD: cwd, initialCommand: mainCommand, env: ws?.env ?? [:], restoring: layout,
             focusedPane: focusedPane, mainPane: mainPane ?? 0, backingScale: window.backingScaleFactor,
             isToolFloatOpen: { [weak self] in self?.floats.isOpen ?? false },
+            machine: { [weak self, machine = workspace.machine] in
+                ShellMachine.named(machine, among: self?.listMachines?() ?? [])
+            },
             startSurface: surfaceStart(
                 over: workspace.connection, labels: ServerLabel.forPane(tab: key, workspace: workspace.key)))
         c.recipeTab = tab == nil ? nil : index
@@ -1923,6 +1927,14 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                     self?.closeModal()
                     self?.activate(host)
                 },
+                machines: MachineWorkspaces.opening(
+                    among: self.listMachines?() ?? [], newerLayout: self.newerLayoutMachines?() ?? []),
+                loadMachineWorkspaces: { [weak self] machine, done in
+                    guard let self, let server = self.terminalServer else { return done([]) }
+                    MachineWorkspaces.configured(
+                        on: machine, among: self.listMachines?() ?? [], through: server, then: done)
+                },
+                onOpenOnMachine: { [weak self] in self?.openWorkspace(on: $0, config: $1) },
                 onDismiss: { [weak self] in self?.closeModal() }
             )
             self.presentModal(picker, kind: .repoPicker)
@@ -1940,9 +1952,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                     tabCount: self?.activeTabIDs.count ?? 0,
                     workspaceCount: self?.workspaces.count ?? 0,
                     onHost: self?.selection.host != nil, keepAwakeIsOn: self?.keepAwake?.isOn ?? false,
-                    agentsWorking: (self?.keepAwake?.activeCount ?? 0) > 0)
+                    agentsWorking: (self?.keepAwake?.activeCount ?? 0) > 0,
+                    machines: self?.machineActions?() == nil ? nil : self?.listMachines?())
             },
-            onRun: { [weak self] chord in self?.runCommand(chord) },
+            onRun: { [weak self] action in self?.runPaletteAction(action) },
             onDismiss: { [weak self] in self?.closeModal() }
         )
         presentModal(palette, kind: .commandPalette)
@@ -2363,22 +2376,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             mode: .edit(GeneralConfig.current.sshHost(host), address: address),
             removal: AddSSHHostOverlay.Removal(
                 session: { [weak self] in self?.removalSession(of: alias) },
-                perform: { [weak self] in self?.removeSSHHost(alias) }),
-            onSubmit: { [weak self] host in self?.renameSSHHost(host) },
+                perform: { [weak self] in self?.closedIfSaved(SSHHostsWriter.removeReloading(alias)) }),
+            onSubmit: { [weak self] host in self?.closedIfSaved(SSHHostsWriter.renameReloading(host)) },
             onCancel: { [weak self] in self?.closeModal() },
             onDismiss: { [weak self] in self?.closeModal() })
         presentModal(overlay, kind: .sshHostForm)
-    }
-
-    private func renameSSHHost(_ host: SSHHostEntry) -> String? {
-        do {
-            try SSHHostsWriter.rename(host.alias, to: host.name)
-        } catch {
-            return "Couldn't save \(host.alias) to ZenTerm's config: \(error.localizedDescription)"
-        }
-        AppConfig.reload()
-        closeModal()
-        return nil
     }
 
     private func removalSession(of alias: String) -> SSHConnection.State? {
@@ -2386,15 +2388,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return hostSessionInAnyWindow.map { $0(id) } ?? session(of: id)
     }
 
-    private func removeSSHHost(_ alias: String) -> String? {
-        do {
-            try SSHHostsWriter.remove(alias)
-        } catch {
-            return "Couldn't remove \(alias) from ZenTerm's config: \(error.localizedDescription)"
-        }
-        AppConfig.reload()
-        closeModal()
-        return nil
+    private func closedIfSaved(_ failure: String?) -> String? {
+        if failure == nil { closeModal() }
+        return failure
     }
 
     private func openMachineForm(_ machine: TerminalKit.Machine) {
@@ -2517,6 +2513,19 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return nil
     }
 
+    private func runPaletteAction(_ action: PaletteCommand.Action) {
+        switch action {
+        case .chord(let chord): runCommand(chord)
+        case .addMachine, .machine:
+            guard let actions = machineActions?() ?? nil else { return }
+            closeModal()
+            let card = MachineSetupOverlay(
+                actions: actions, machines: listMachines?() ?? [], running: action.machine
+            ) { [weak self] in self?.closeModal() }
+            presentModal(card, kind: .machineForm)
+        }
+    }
+
     private func runCommand(_ chord: KeyInterceptor.ReservedChord) {
         closeModal()
         handle(chord)
@@ -2587,26 +2596,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     // In the sidebar's order, so the picker's Open section reads the way the rows beside it do.
     func runningWorkspaces() -> [RunningWorkspace] {
-        let byID = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
-        return order.entries.compactMap { entry in
-            switch entry {
-            case .workspace(let id):
-                guard let workspace = byID[id] else { return nil }
-                return RunningWorkspace(
-                    window: windowID, id: id, name: workspace.name, folder: workspace.folder,
-                    isWorktree: false, removedWorktreeName: nil)
-            case .worktree(let id):
-                guard let workspace = byID[id] else { return nil }
-                return RunningWorkspace(
-                    window: windowID, id: id, name: workspace.name, folder: workspace.folder,
-                    isWorktree: true, removedWorktreeName: workspace.isWorktreeRemoved ? workspace.origin?.name : nil,
-                    pinnedName: workspace.pinnedName)
-            case .ghost(let parent):
-                return RunningWorkspace(
-                    window: windowID, id: nil, name: parent.title, folder: parent.path, isWorktree: false,
-                    removedWorktreeName: nil)
-            }
-        }
+        RunningWorkspace.listed(in: order, of: workspaces, window: windowID)
     }
 
     func listing() -> ListResult.Window {
@@ -2642,7 +2632,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let host = Self.hostListing(of: workspace)
         return ListResult.Workspace(
             title: workspace.name, folder: host == nil ? workspace.folder.path : nil, host: host,
-            configured: workspace.isConfigured,
+            machine: workspace.machine, configured: workspace.isConfigured,
             worktree: workspace.origin.map { ListResult.Worktree(name: $0.name, parent: $0.parent.path.path) },
             active: workspace === activeWorkspace, tabs: tabs)
     }
@@ -2666,7 +2656,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let agent = agents.agents[pane.surfaceID].map { agent in
             let tone = AttentionTone(
                 wait: attention.agentWait(of: pane.surfaceID), working: attention.isWorking(pane.surfaceID))
-            return Self.agentListing(
+            return ListResult.agent(
                 name: agent.name, state: ListResult.agentState(tone), report: agentStates.status(of: pane.surfaceID))
         }
         return ListResult.Pane(
@@ -2682,17 +2672,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         guard let foreground = surface.foreground else { return nil }
         let program = foreground.argv.first.flatMap(ProcessArguments.programName(from:)) ?? foreground.name
         return program.isEmpty ? nil : ListResult.Process(pid: foreground.pid, program: program)
-    }
-
-    private static func agentListing(name: String?, state: ListResult.AgentState, report: TerminalProgramStatus?)
-        -> ListResult.Agent
-    {
-        guard let report else { return ListResult.Agent(name: name, state: state) }
-        var kind: ListResult.AgentNeed?
-        if case .blocked(let need) = report.state { kind = need.map(ListResult.agentNeed) }
-        return ListResult.Agent(
-            name: name, state: state, status: ListResult.agentStatus(report.state), kind: kind, msg: report.message,
-            title: report.title)
     }
 
     func pane(token: Int) -> (tab: TabID, pane: PaneHandle)? { pane { $0.token == token } }
@@ -2848,7 +2827,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     func openUnconfiguredWorkspace(at folder: URL, named name: String? = nil) -> WorkspaceID {
-        appendUnconfiguredWorkspace(at: folder, named: name).id
+        appendWorkspace(named: name, at: folder, config: nil).id
     }
 
     func closeStakes(tab id: TabID, sparingWorkOf spared: Int? = nil) -> CloseStakes? {
@@ -3137,21 +3116,37 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     // The home folder, not the focused pane's: a workspace is a place, and folder identity makes two on one folder collide.
     private func newWorkspace(named name: String? = nil) {
         closeModal()
-        activate(appendUnconfiguredWorkspace(at: ShellLaunch.defaultCWD, named: name).id, transition: .instant)
+        activate(appendWorkspace(named: name, at: ShellLaunch.defaultCWD, config: nil).id, transition: .instant)
     }
 
-    private func appendUnconfiguredWorkspace(at folder: URL, named name: String? = nil) -> WorkspaceController {
-        appendWorkspace(named: name, at: folder, config: nil)
+    // A machine's home folder is asked of it when its server reports none, so the workspace opens once it answers.
+    func openWorkspace(on machine: String, config: Workspace?) {
+        closeModal()
+        let open: (URL) -> Void = { [weak self] folder in
+            guard let self else { return }
+            let listed = listMachines?() ?? []
+            if let refusal = MachineWorkspaces.refusal(
+                on: machine, among: listed, newerLayout: newerLayoutMachines?() ?? [])
+            {
+                return showToast(refusal)
+            }
+            activate(
+                appendWorkspace(named: config?.title, at: folder, config: config, on: machine).id, transition: .instant)
+        }
+        if let config { return open(config.path) }
+        MachineWorkspaces.home(of: machine, among: listMachines?() ?? [], then: open)
     }
 
     private func appendWorkspace(
-        named name: String?, at folder: URL, config: Workspace?, origin: WorktreeOrigin? = nil
+        named name: String?, at folder: URL, config: Workspace?, origin: WorktreeOrigin? = nil,
+        on machine: String? = nil
     ) -> WorkspaceController {
         Log.info("workspace opened", category: .workspace)
         let tabs = (0..<(config?.tabs.count ?? 1)).map { _ in mintTabID() }
         let workspace = WorkspaceController(
             id: mintWorkspaceID(), isConfigured: config != nil, name: name, folder: folder, firstTab: tabs[0],
-            origin: origin, seat: groupSeat(config: config, origin: origin, folder: folder, on: nil))
+            origin: origin, machine: machine,
+            seat: groupSeat(config: config, origin: origin, folder: folder, on: machine))
         workspaces.append(workspace)
         for (index, tab) in tabs.enumerated() {
             if index > 0 { workspace.append(tab) }

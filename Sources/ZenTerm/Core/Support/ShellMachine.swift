@@ -1,16 +1,33 @@
 import Foundation
 import TerminalKit
 
-// The machine a shell launch runs on: this Mac, or another by the facts its server reports.
-enum ShellMachine {
+// The machine a shell launch runs on: this Mac, or another by its server's name and the facts it reports.
+enum ShellMachine: Equatable {
     case thisMac
-    case reported(MachineFacts)
+    case machine(String, MachineFacts)
+
+    // A server too old to report its shell starts the account's own login shell, which `$SHELL` names there.
+    static let unreportedShell = ["/bin/sh", "-c", #"exec "${SHELL:-/bin/sh}" -l -i"#]
+
+    // A server too old to report its home has it asked by `MachineCommand.home`, which runs in that home.
+    static func named(_ name: String?, among machines: [TerminalKit.Machine]) -> ShellMachine {
+        guard let name else { return .thisMac }
+        var facts = machines.first { $0.name == name }?.facts ?? MachineFacts(home: nil, shell: nil, integration: nil)
+        if facts.home == nil { facts.home = MachineCommand.knownHome(of: name)?.path }
+        return .machine(name, facts)
+    }
+
+    // Nil runs on this Mac.
+    var name: String? {
+        guard case .machine(let name, _) = self else { return nil }
+        return name
+    }
 
     // An app bundle's cwd is `/`, and a login shell doesn't `cd` home on its own. Nil leaves it to the machine's server.
     var home: URL? {
         switch self {
         case .thisMac: ShellLaunch.defaultCWD
-        case .reported(let facts): facts.home.map { URL(fileURLWithPath: $0, isDirectory: true) }
+        case .machine(_, let facts): facts.home.map { URL(fileURLWithPath: $0, isDirectory: true) }
         }
     }
 
@@ -21,8 +38,8 @@ enum ShellMachine {
             guard let custom = GeneralConfig.current.shell else { return [ShellLaunch.userShell, "-l", "-i"] }
             let args = GeneralConfig.current.shellArgs
             return [custom] + (args.isEmpty ? ["-l", "-i"] : args)
-        case .reported(let facts):
-            return [facts.shell?.first ?? "/bin/sh", "-l", "-i"]
+        case .machine(_, let facts):
+            return facts.shell?.first.map { [$0, "-l", "-i"] } ?? Self.unreportedShell
         }
     }
 
