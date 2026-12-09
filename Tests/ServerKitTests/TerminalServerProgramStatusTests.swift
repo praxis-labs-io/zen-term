@@ -82,7 +82,7 @@ struct TerminalServerProgramStatusTests {
     }
 }
 
-// The command `machine add --via` reaches a second server core on this Mac with, which can be cut and restored.
+// The `machine add --via` command that reaches a second server core on this Mac, over a line the test can cut and restore.
 private struct StandInLine {
     let via: URL
     private let pidFile: URL
