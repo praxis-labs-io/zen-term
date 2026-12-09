@@ -24,6 +24,18 @@ final class SSHConfigFilesTests: XCTestCase {
         urls.map { $0.resolvingSymlinksInPath().standardizedFileURL.path }.sorted()
     }
 
+    func test_hosts_listEachPlainHostInReadingOrder_throughIncludes_andSkipPatterns() throws {
+        try write("Host work-box\n\nHost *.internal !bastion\n", to: "config.d/work")
+        let config = try write(
+            "Host devbox db\n    HostName 10.0.0.2\nInclude config.d/work\nHost * \n    User me\nHost devbox air\n")
+
+        XCTAssertEqual(SSHConfigFiles.hosts(in: config), ["devbox", "db", "work-box", "air"])
+    }
+
+    func test_hosts_ofAMissingConfig_areNone() {
+        XCTAssertEqual(SSHConfigFiles.hosts(in: dir.appendingPathComponent("absent")), [])
+    }
+
     func test_aConfigWithoutIncludes_listsOnlyItself() throws {
         let config = try write("Host devbox\n    HostName 10.0.0.2\n")
 
