@@ -2863,10 +2863,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         switch placement {
         case .besidePane:
             let addressOf = { [terminalServer] in terminalServer?.address(of: $0) }
-            guard case .beside(let target, let direction)? = orphan.placement,
-                let (c, pane) = tabs.lazy.compactMap({ c in c.treePane(showing: target, of: addressOf).map { (c, $0) } }
-                )
-                .first
+            guard case .beside(_, let direction)? = orphan.placement,
+                let (c, pane) = orphan.splitTarget(among: tabs, addressOf: addressOf)
             else { return false }
             let terminal = adopting(orphan.terminal)
             let cwd = terminal.cwd.map { URL(fileURLWithPath: $0) }

@@ -94,6 +94,30 @@ final class TabControllerSurfaceStartTests {
         #expect(controller.treePane(showing: "air/t4", of: addressOf) == nil)
     }
 
+    @Test func anAdoptedSplit_findsItsPaneOnlyInTheTabItsZenTabNames() throws {
+        let named = makeController()
+        named.start()
+        let other = TabController(initialCWD: nil, makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
+        defer { other.shutdown() }
+        other.view.frame = NSRect(x: 0, y: 0, width: 900, height: 600)
+        other.start()
+        let namedPane = try #require(named.paneHandles.first)
+        let otherPane = try #require(other.paneHandles.first)
+        let addressOf = { (surface: TerminalSurface) -> String? in
+            surface === namedPane.surface ? "air/t4" : surface === otherPane.surface ? "air/t3" : nil
+        }
+        func orphan(beside address: String) -> LayoutRestore.Orphan {
+            LayoutRestore.Orphan(
+                terminal: LayoutDocument.Terminal(cwd: nil, terminal: "air/t9"), workspace: nil, tab: named.key,
+                placement: .beside(address, .right), machineID: "air-core")
+        }
+
+        #expect(orphan(beside: "air/t3").splitTarget(among: [other, named], addressOf: addressOf) == nil)
+        let found = orphan(beside: "air/t4").splitTarget(among: [other, named], addressOf: addressOf)
+        #expect(found?.tab === named)
+        #expect(found?.pane.token == namedPane.token)
+    }
+
     @Test func aDrawersLinkState_reachesItsHeader() throws {
         let controller = makeController()
         controller.start()

@@ -54,6 +54,18 @@ nonisolated struct LayoutRestore {
         var placement: PanePlacement?
         // Nil for this Mac's own terminal.
         var machineID: String?
+
+        // Only in the tab `zen.tab` names, so a split lands under the same tab key on every Mac.
+        @MainActor
+        func splitTarget(among tabs: [TabController], addressOf: (TerminalSurface) -> String?)
+            -> (tab: TabController, pane: PaneHandle)?
+        {
+            guard case .beside(let target, _)? = placement, let key = tab,
+                let holder = tabs.first(where: { $0.key == key }),
+                let pane = holder.treePane(showing: target, of: addressOf)
+            else { return nil }
+            return (holder, pane)
+        }
     }
 
     let windows: [Window]
