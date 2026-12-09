@@ -167,7 +167,7 @@ struct ControlResponder {
                 let name = place.window.listing(of: place.id)?.title
             else { return .failure(ControlError(.notFound, "That workspace is gone.")) }
             if stakes.needsForce, request.args.force != true {
-                return .failure(Self.refusal(closing: "workspace \(name)", stakes))
+                return .failure(stakes.refusal(closing: "workspace \(name)"))
             }
             place.window.removeWorkspace(place.id)
             return .success(NoPayload())
@@ -230,7 +230,7 @@ struct ControlResponder {
             }
             if stakes.needsForce, request.args.force != true {
                 let address = ControlAddress.tab(window: place.window.windowID, tab: place.id.raw)
-                return .failure(Self.refusal(closing: "tab \(address)", stakes))
+                return .failure(stakes.refusal(closing: "tab \(address)"))
             }
             place.window.removeTab(place.id)
             return .success(NoPayload())
@@ -263,27 +263,5 @@ struct ControlResponder {
     func raise(_ window: WindowController) {
         guard !isInFront(window) else { return }
         bringForward(window)
-    }
-
-    static func refusal(closing name: String, _ stakes: CloseStakes) -> ControlError {
-        var consequences: [String] = []
-        if stakes.closesWindow { consequences.append("close the window") }
-        switch stakes.closesOtherWindows {
-        case 0: break
-        case 1: consequences.append("close another window")
-        default: consequences.append("close \(stakes.closesOtherWindows) other windows")
-        }
-        if stakes.isRunning { consequences.append(stopping(stakes.panes, stakes.floats)) }
-        return ControlError(
-            .refused, "Closing \(name) would \(CloseWarning.list(consequences)).",
-            details: ControlError.Details(
-                panes: stakes.panes, floats: stakes.floats,
-                closesWindow: stakes.closesWindow || stakes.closesOtherWindows > 0)
-        )
-    }
-
-    static func stopping(_ panes: [ListResult.Pane], _ floats: [String]) -> String {
-        let running = panes.map { $0.name ?? ($0.title.isEmpty ? "pane \($0.argument)" : $0.title) } + floats
-        return running.isEmpty ? "stop what it is running" : "stop \(CloseWarning.list(running))"
     }
 }

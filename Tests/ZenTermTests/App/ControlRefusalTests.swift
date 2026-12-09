@@ -13,7 +13,7 @@ final class ControlRefusalTests: XCTestCase {
         let stakes = CloseStakes(closesWindow: true, isRunning: true, panes: panes, floats: ["Scratch"])
 
         XCTAssertEqual(
-            ControlResponder.refusal(closing: "tab w1.t3", stakes).message,
+            stakes.refusal(closing: "tab w1.t3").message,
             "Closing tab w1.t3 would close the window and stop npm run dev, pane 32 and Scratch.")
     }
 
