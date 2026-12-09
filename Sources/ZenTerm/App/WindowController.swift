@@ -2935,7 +2935,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let byKey = Dictionary(layouts.map { ($0.key, $0) }) { first, _ in first }
         for workspace in workspaces where workspace.machineID == machine && workspace.isRecordedInLayout {
             guard let layout = byKey[workspace.key] else {
-                detach(workspace.allSurfaces)
+                detach(workspace.allSurfaces + workspace.tabIDs.flatMap(floats.surfaces(in:)))
                 removeWorkspace(workspace.id)
                 continue
             }
@@ -2962,7 +2962,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let byKey = Dictionary(tabs.map { ($0.key, $0) }) { first, _ in first }
         for (id, c) in shown {
             guard let tab = byKey[c.key] else {
-                detach(c.allSurfaces)
+                detach(c.allSurfaces + floats.surfaces(in: id))
                 removeTab(id)
                 continue
             }

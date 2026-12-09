@@ -105,9 +105,9 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
 
     var hasBusy: Bool { allSurfaces.contains(where: \.isBusy) }
 
-    func hasBusyInScope(_ tab: TabID) -> Bool {
-        liveFloats.values.contains { $0.tab == tab && $0.surface.isBusy }
-    }
+    func surfaces(in tab: TabID) -> [TerminalSurface] { liveFloats.values.filter { $0.tab == tab }.map(\.surface) }
+
+    func hasBusyInScope(_ tab: TabID) -> Bool { surfaces(in: tab).contains(where: \.isBusy) }
 
     func hiddenRunningTitles(scope tab: TabID?) -> [String] {
         runningTitles(scope: tab) { [activeFloat] in activeFloat?.surface !== $0 }

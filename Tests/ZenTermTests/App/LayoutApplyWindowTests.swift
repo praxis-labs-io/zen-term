@@ -11,11 +11,16 @@ final class LayoutApplyWindowTests: WindowTestCase {
     private var originalOverride: (() -> TerminalSurface)?
     private var controller: WindowController?
     private var addresses: [ObjectIdentifier: String] = [:]
+    private var spawned: [RecordingSurface] = []
 
     override func setUpWithError() throws {
         try super.setUpWithError()
         originalOverride = TerminalSurfaceFactory.makeOverride
-        TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
+        TerminalSurfaceFactory.makeOverride = { [weak self] in
+            let surface = RecordingSurface()
+            self?.spawned.append(surface)
+            return surface
+        }
     }
 
     override func tearDownWithError() throws {
@@ -36,6 +41,14 @@ final class LayoutApplyWindowTests: WindowTestCase {
 
     private func address(_ surface: TerminalSurface) -> String? { addresses[ObjectIdentifier(surface)] }
 
+    private func hiddenScratch(_ c: WindowController) throws -> RecordingSurface {
+        let before = spawned.count
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        let scratch = try XCTUnwrap(spawned.dropFirst(before).first, "opening Scratch spawns a shell")
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        return scratch
+    }
+
     private func surface(of c: WindowController, tab: TabID) throws -> RecordingSurface {
         try XCTUnwrap(c.controllerForTesting(tab: tab)?.allSurfaces.first as? RecordingSurface)
     }
@@ -48,6 +61,7 @@ final class LayoutApplyWindowTests: WindowTestCase {
         let kept = try surface(of: c, tab: staying)
         addresses = [ObjectIdentifier(ended): "t1", ObjectIdentifier(kept): "t2"]
         c.selectTabForTesting(index: 0)
+        let scratch = try hiddenScratch(c)
         var workspace = try XCTUnwrap(c.layout(address: address).first)
         workspace.tabs.removeFirst()
         var detached: [ObjectIdentifier] = []
@@ -57,11 +71,11 @@ final class LayoutApplyWindowTests: WindowTestCase {
             [workspace], on: nil, address: address,
             detach: { surfaces in
                 detached += surfaces.map(ObjectIdentifier.init)
-                endedBeforeDetach = ended.terminated
+                endedBeforeDetach = ended.terminated || scratch.terminated
             })
 
         XCTAssertEqual(c.tabOrderForTesting, [staying])
-        XCTAssertEqual(detached, [ObjectIdentifier(ended)])
+        XCTAssertEqual(Set(detached), [ObjectIdentifier(ended), ObjectIdentifier(scratch)])
         XCTAssertEqual(endedBeforeDetach, false, "a terminal ended before its detach ends on its server too")
         XCTAssertEqual(c.activeTabIDForTesting, staying)
         XCTAssertFalse(kept.terminated)
@@ -104,5 +118,32 @@ final class LayoutApplyWindowTests: WindowTestCase {
 
         XCTAssertEqual(c.controllerForTesting(tab: tab)?.allSurfaces.count, 2)
         XCTAssertTrue(c.window.firstResponder === kept.view, "the rebuild dropped the pane's keyboard focus")
+    }
+
+    func test_aWorkspaceClosedElsewhereClosesHere_detachingItsTabsScratchBeforeItEnds() throws {
+        let c = makeWindow()
+        let first = c.activeWorkspaceIDForTesting
+        let closing = c.addWorkspaceForTesting(name: "closing", folder: FileManager.default.temporaryDirectory)
+        c.activateWorkspaceForTesting(closing)
+        let tab = try XCTUnwrap(c.tabIDsForTesting(workspace: closing).first)
+        let pane = try surface(of: c, tab: tab)
+        let scratch = try hiddenScratch(c)
+        addresses = [ObjectIdentifier(pane): "t1"]
+        let kept = try XCTUnwrap(
+            c.layout(address: address).first { $0.folder != FileManager.default.temporaryDirectory.path })
+        var detached: [ObjectIdentifier] = []
+        var endedBeforeDetach: Bool?
+
+        c.apply(
+            [kept], on: nil, address: address,
+            detach: { surfaces in
+                detached += surfaces.map(ObjectIdentifier.init)
+                endedBeforeDetach = pane.terminated || scratch.terminated
+            })
+
+        XCTAssertEqual(c.activeWorkspaceIDForTesting, first)
+        XCTAssertTrue(c.tabIDsForTesting(workspace: closing).isEmpty)
+        XCTAssertEqual(Set(detached), [ObjectIdentifier(pane), ObjectIdentifier(scratch)])
+        XCTAssertEqual(endedBeforeDetach, false, "a terminal ended before its detach ends on its server too")
     }
 }
