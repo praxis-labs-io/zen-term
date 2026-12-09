@@ -132,9 +132,17 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
     }
 
     private func step(from view: NSView?, by delta: Int) {
-        let stops = stops
-        guard let view, let index = stops.firstIndex(where: { $0 === view }) else { return }
-        focus(stops[(index + delta + stops.count) % stops.count])
+        focus(Self.stop(after: view, by: delta, in: stops))
+    }
+
+    // The action is disabled while the machine connects or a change runs, and a disabled button refuses focus.
+    static func stop(after view: NSView?, by delta: Int, in stops: [NSView]) -> NSView? {
+        guard let view, var index = stops.firstIndex(where: { $0 === view }) else { return nil }
+        for _ in stops.indices {
+            index = (index + delta + stops.count) % stops.count
+            if stops[index].acceptsFirstResponder { return stops[index] }
+        }
+        return nil
     }
 
     private func observeMachine() {
@@ -202,8 +210,7 @@ final class MachineFormOverlay: ModalShell, ModalOverlay {
         actions.reconnect(name) { [weak self] failure in
             guard let self, case .working = self.activity, self.running == nil else { return }
             if let failure {
-                self.show(.failed("Couldn't reconnect to \(name): \(failure.localizedDescription)"))
-                return self.focus(self.connection.action)
+                return self.show(.failed("Couldn't reconnect to \(name): \(failure.localizedDescription)"))
             }
             self.show(.succeeded("Reconnected."))
         }

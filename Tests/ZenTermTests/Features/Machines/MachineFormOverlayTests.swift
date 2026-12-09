@@ -182,6 +182,20 @@ struct MachineFormOverlayTests {
         #expect(overlay.connectionForTesting.lineTone == .muted)
     }
 
+    @Test func tabbing_walksPastAnActionThatCannotBePressed() {
+        let name = NSTextField()
+        let action = AppButton(title: "Reconnect", variant: .muted)
+        let remove = AppButton(title: "Remove", variant: .destructive)
+        for button in [action, remove] { button.isKeyboardFocusable = true }
+        let stops: [NSView] = [name, action, remove]
+        #expect(MachineFormOverlay.stop(after: name, by: 1, in: stops) === action)
+
+        action.isEnabled = false
+
+        #expect(MachineFormOverlay.stop(after: name, by: 1, in: stops) === remove)
+        #expect(MachineFormOverlay.stop(after: remove, by: -1, in: stops) === name)
+    }
+
     @Test func reconnect_saysItIsReconnecting_thenHowItEnded_andLeavesSaveLive() throws {
         let fake = Fake()
         let overlay = form(fake)
