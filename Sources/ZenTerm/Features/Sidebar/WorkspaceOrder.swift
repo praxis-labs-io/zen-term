@@ -1,7 +1,6 @@
 import Foundation
 
-// The sidebar's order: this Mac's workspaces, then each other machine's in the order it was added. Inside a machine,
-// groups by seat, a workspace leading its worktrees, each group in open order.
+// The sidebar's order: a section per machine, this Mac first, each grouped by seat in open order.
 struct WorkspaceOrder {
     enum Entry: Equatable {
         case workspace(WorkspaceID)
@@ -29,8 +28,7 @@ struct WorkspaceOrder {
         return workspace.isConfigured ? workspace.folder.standardizedFileURL.path : nil
     }
 
-    // Every listed machine gets a section, and a machine only a workspace names comes after them. A machine whose
-    // document is newer than this app reads keeps its section with no rows.
+    // A machine only a workspace or a newer document names comes after the listed ones.
     init(_ workspaces: [WorkspaceController], machines: [String] = [], newerLayout: Set<String> = []) {
         var names: [String] = machines
         for name in workspaces.compactMap(\.machine) + newerLayout.sorted() where !names.contains(name) {
@@ -39,10 +37,7 @@ struct WorkspaceOrder {
         let shown = workspaces.filter { $0.host == nil }
         sections =
             [Section(machine: nil, entries: Self.grouped(shown.filter { $0.machine == nil }))]
-            + names.map { name in
-                let held = newerLayout.contains(name) ? [] : shown.filter { $0.machine == name }
-                return Section(machine: name, entries: Self.grouped(held))
-            }
+            + names.map { name in Section(machine: name, entries: Self.grouped(shown.filter { $0.machine == name })) }
     }
 
     private static func grouped(_ workspaces: [WorkspaceController]) -> [Entry] {

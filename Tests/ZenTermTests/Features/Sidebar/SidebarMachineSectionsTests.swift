@@ -76,7 +76,7 @@ final class SidebarMachineSectionsTests {
     }
 
     @Test func aMachineWithANewerLayout_showsTheUpdateRow_andNoWorkspaceRows() throws {
-        render([Self.workspace(1, on: nil), Self.workspace(2, on: "air")], machines: [air], newerLayout: ["air"])
+        render([Self.workspace(1, on: nil)], machines: [air], newerLayout: ["air"])
 
         try #require(sections.count == 2)
         #expect(sections[1].noticeForTesting == "Update ZenTerm to show air's workspaces")

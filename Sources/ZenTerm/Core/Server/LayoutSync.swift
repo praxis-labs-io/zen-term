@@ -183,7 +183,7 @@ final class LayoutSync {
                 do {
                     try await slot.save(document)
                 } catch LayoutSyncSlot.Refusal.newerSchema(let schema) {
-                    if let machine { self?.newerLayouts.insert(machine) }
+                    if let machine, self?.syncs[machine]?.slot === slot { self?.newerLayouts.insert(machine) }
                     throw LayoutSyncSlot.Refusal.newerSchema(schema)
                 }
             })
