@@ -65,7 +65,7 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
         let addresses = [live.address, exited.address, lost.address, "t9zz"]
         for (index, address) in addresses.enumerated() {
             server.reattach(
-                surfaces[index], to: address, config, labels: [TerminalServer.paneLabel: "\(41 + index)", "owner": tag])
+                surfaces[index], to: address, config, labels: [ServerLabel.pane: "\(41 + index)", "owner": tag])
         }
 
         let summary = "relaunch: 1 reattached, 2 started fresh, 0 ran directly, 1 closed, 0 failed"
@@ -135,7 +135,7 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
     }
 
     @Test func aRestoredPaneWhoseFreshRunAlreadyStarted_showsThatTerminalAndRunsNoSecond() async throws {
-        let labels = [TerminalServer.paneLabel: "9", "owner": tag]
+        let labels = [ServerLabel.pane: "9", "owner": tag]
         let stranded = try await connection.run(
             TerminalRunRequest(argv: ["/bin/sleep", "300"], cwd: root.scratch.path, labels: labels))
         let config = TerminalSurfaceConfig(command: "/bin/sleep", args: ["300"], workingDirectory: root.scratch)
@@ -193,7 +193,7 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
         let recorder = LinkStateRecorder()
         let surface = mountedSurface(delegate: recorder)
 
-        server.reattach(surface, to: address, config, labels: [TerminalServer.paneLabel: "9", "owner": tag])
+        server.reattach(surface, to: address, config, labels: [ServerLabel.pane: "9", "owner": tag])
         await waitUntil("the lookup to fail on the link", timeout: Self.serverTimeout) {
             recorder.states.last == .reconnecting
         }

@@ -1,5 +1,6 @@
 import AppKit
 import LayoutKit
+import ServerKit
 import TerminalKit
 import XCTest
 import ZenTermTestSupport

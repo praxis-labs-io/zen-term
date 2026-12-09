@@ -20,7 +20,7 @@ final class TerminalServerKeepTests: ServedSurfaceSuite {
         server.start(
             surface,
             TerminalSurfaceConfig(command: command, args: args, workingDirectory: folder, environment: environment),
-            labels: [TerminalServer.paneLabel: "7", "owner": tag])
+            labels: [ServerLabel.pane: "7", "owner": tag])
         await waitUntil("the surface to start", timeout: Self.serverTimeout) {
             surface.surfacePtr != nil && server.address(of: surface) != nil
         }
@@ -58,7 +58,7 @@ final class TerminalServerKeepTests: ServedSurfaceSuite {
 
         server.reattach(
             surface, to: kept.address, TerminalSurfaceConfig(command: "/bin/sh", workingDirectory: root.scratch),
-            labels: [TerminalServer.paneLabel: "7", "owner": tag])
+            labels: [ServerLabel.pane: "7", "owner": tag])
         let pastTheRetries = server.attachRetryDelays.count + 2
         await waitUntil(
             "the pane to keep attaching to a terminal the server still keeps", timeout: Self.serverTimeout
@@ -93,7 +93,7 @@ final class TerminalServerKeepTests: ServedSurfaceSuite {
 
         server.start(
             surface, TerminalSurfaceConfig(command: "/bin/sleep", args: ["300"], workingDirectory: root.scratch),
-            labels: [TerminalServer.paneLabel: "7", "owner": tag])
+            labels: [ServerLabel.pane: "7", "owner": tag])
 
         await waitUntil("the pane to run directly", timeout: Self.serverTimeout) {
             recorder.states == [.direct]

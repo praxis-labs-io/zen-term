@@ -1,6 +1,7 @@
 import AppKit
 import LayoutKit
 import PaneKit
+import ServerKit
 import TerminalKit
 import Testing
 import ZenTermTestSupport
