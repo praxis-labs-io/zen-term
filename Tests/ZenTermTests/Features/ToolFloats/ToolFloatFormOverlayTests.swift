@@ -154,11 +154,13 @@ final class ToolFloatFormOverlayTests: WindowTestCase {
         XCTAssertTrue(sink.submitted.isEmpty)
     }
 
-    func test_fillAndSubmit_buildsFloatFromControls() {
+    func test_fillAndSubmit_buildsFloatFromControls() throws {
         let (overlay, capturer, sink) = mount()
         field(in: overlay, placeholder: "Open GitDash").setText("dev")
         field(in: overlay, placeholder: "npm run dev").setText("npm run dev")
-        capture(novelChord, in: overlay, capturer)
+        chip(in: overlay).keyDown(with: try TypedKey.returnKey.event())
+        XCTAssertTrue(capturer.isArmed, "Return on the chip arms the capture")
+        capturer.feed(try TypedKey.chord("\u{7f}", .command, keyCode: 51).event())
 
         submit(in: overlay)
 
@@ -167,7 +169,7 @@ final class ToolFloatFormOverlayTests: WindowTestCase {
         XCTAssertEqual(float?.title, "dev")
         XCTAssertEqual(float?.id, "dev", "the id is the title's slug — the user never types one")
         XCTAssertEqual(float?.command, "npm run dev")
-        XCTAssertEqual(float?.toggle, novelChord)
+        XCTAssertEqual(float?.toggle, Chord(command: true, key: "⌫"), "⌘⌫ records rather than clearing")
         XCTAssertEqual(float?.icon, ToolFloatParser.defaultIcon)
         XCTAssertEqual(float?.widthFraction, ToolFloatParser.defaultFraction)
         XCTAssertEqual(float?.requiresGitRepo, false)
