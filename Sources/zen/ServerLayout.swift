@@ -21,19 +21,31 @@ struct ServerLayout {
     let machines: [ServerMachine]
     let documents: [Held]
     let caller: String?
+    var core: String?
+    // The machines whose document exists but can't be read here, nil for this server's own.
+    var unreadable: Set<String?> = []
 
     static func read(_ connection: ServerConnection, caller: String?) async throws -> ServerLayout {
         let terminals = try await connection.terminals()
         let machines = try await connection.machines()
         var documents: [Held] = []
+        var unreadable: Set<String?> = []
         let connected: [String?] = machines.filter { $0.state == "connected" }.map(\.name)
         for machine in [nil] + connected {
-            guard let json = try? await connection.document(named: LayoutDocument.name, on: machine).json,
-                let document = try? LayoutDocument.decode(json)
-            else { continue }
-            documents.append(Held(machine: machine, document: machine.map { document.qualified(by: $0) } ?? document))
+            do {
+                guard let json = try await connection.document(named: LayoutDocument.name, on: machine).json else {
+                    continue
+                }
+                let document = try LayoutDocument.decode(json)
+                documents.append(
+                    Held(machine: machine, document: machine.map { document.qualified(by: $0) } ?? document))
+            } catch {
+                unreadable.insert(machine)
+            }
         }
-        return ServerLayout(terminals: terminals, machines: machines, documents: documents, caller: caller)
+        return ServerLayout(
+            terminals: terminals, machines: machines, documents: documents, caller: caller, core: connection.coreID,
+            unreadable: unreadable)
     }
 
     // The window the app would show holds every workspace these documents hold.
@@ -44,7 +56,9 @@ struct ServerLayout {
     func pane(_ address: ControlAddress.Pane?) throws(ZenFailure) -> ServerTerminal {
         switch address {
         case .token(let token):
-            let found = terminals.first { Self.machine(of: $0.address) == nil && PaneListing.token(of: $0) == token }
+            let found = terminals.first {
+                TerminalAddress.machine(of: $0.address) == nil && PaneListing.token(of: $0) == token
+            }
             guard let found else {
                 throw Self.failure(.notFound, "There is no pane \(token).")
             }
@@ -52,14 +66,21 @@ struct ServerLayout {
         case .name(let name):
             if let machine = offlineMachine(holding: name) { throw .app(OfflineRefusal.message(machine.name)) }
             let named = terminals.filter { $0.labels[ServerLabel.name] == name }
-            if let callerTerminal, let own = named.first(where: { Self.isChild($0, of: callerTerminal) }) {
-                return own
+            let own = callerTerminal.flatMap { caller in named.first { isChild($0, of: caller) } }
+            guard own != nil || named.count < 2 else {
+                throw Self.failure(.ambiguous, "\(named.count) panes are named \(name).")
             }
-            guard named.count < 2 else { throw Self.failure(.ambiguous, "\(named.count) panes are named \(name).") }
-            guard let only = named.first ?? terminals.first(where: { $0.address == name }) else {
+            let addressed = terminals.first { $0.address == name }
+            guard let found = own ?? named.first ?? addressed else {
                 throw Self.failure(.notFound, "There is no pane named \(name).")
             }
-            return only
+            if let addressed, addressed.address != found.address {
+                throw Self.failure(
+                    .ambiguous,
+                    "\(name) is the name of pane \(PaneListing.pane(of: found).argument) and the address of pane "
+                        + "\(PaneListing.pane(of: addressed).argument).")
+            }
+            return found
         case nil:
             guard let callerTerminal else { throw Self.failure(.notFound, "No pane is open.") }
             return callerTerminal
@@ -143,14 +164,15 @@ struct ServerLayout {
         workspace.pinnedName ?? workspace.name
     }
 
-    static func machine(of address: String) -> String? {
-        address.firstIndex(of: "/").map { String(address[..<$0]) }
+    func isChild(_ terminal: ServerTerminal, of parent: ServerTerminal) -> Bool {
+        terminal.labels[ServerLabel.parent].flatMap {
+            TerminalAddress.labeled($0, besideTerminalAt: terminal.address, name: machineName(ofServer:))
+        } == parent.address
     }
 
-    // A token is its own Mac's, so a parent's token names it only on the child's machine.
-    static func isChild(_ terminal: ServerTerminal, of parent: ServerTerminal) -> Bool {
-        machine(of: terminal.address) == machine(of: parent.address)
-            && PaneListing.token(of: parent).map { terminal.labels[ServerLabel.parent] == String($0) } == true
+    private func machineName(ofServer id: String) -> String?? {
+        if id == core { return .some(nil) }
+        return machines.first { $0.id == id }.map { .some($0.name) } ?? nil
     }
 
     private static func names(_ workspace: LayoutDocument.Workspace, _ address: String) -> Bool {
@@ -163,7 +185,7 @@ struct ServerLayout {
     }
 
     func offlineMachine(holding address: String) -> ServerMachine? {
-        let name = Self.machine(of: address)
+        let name = TerminalAddress.machine(of: address)
         return machines.first { $0.name == name && ServerMachine.offlineStates.contains($0.state) }
     }
 

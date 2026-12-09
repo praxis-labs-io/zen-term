@@ -22,8 +22,10 @@ final class ServerCloseTests: XCTestCase {
         func kill(_ address: String) { log.append("kill \(address)") }
     }
 
-    private func run(_ close: ServerClose, in layout: ServerLayout) async throws -> Effects {
-        let effects = Effects(layout.documents[0].document)
+    private func run(_ close: ServerClose, in layout: ServerLayout, stored: LayoutDocument? = nil) async throws
+        -> Effects
+    {
+        let effects = Effects(stored ?? layout.documents[0].document)
         let store = LayoutStore(read: { try await effects.read() }, write: { json, _ in try await effects.write(json) })
         try await close.run(in: layout, force: true, store: { _ in store }, kill: { await effects.kill($0) })
         return effects
@@ -36,7 +38,9 @@ final class ServerCloseTests: XCTestCase {
         .leaf(LayoutDocument.Terminal(cwd: "/src/app", terminal: address, pane: token))
     }
 
-    private func layout(_ terminals: [ServerTerminal], caller: String? = nil, offline: [String] = []) -> ServerLayout {
+    private func layout(
+        _ terminals: [ServerTerminal], caller: String? = nil, offline: [String] = [], connected: [String] = []
+    ) -> ServerLayout {
         let tabs = [
             LayoutDocument.Tab(
                 key: firstTab, name: nil,
@@ -51,9 +55,10 @@ final class ServerCloseTests: XCTestCase {
             tabs: tabs)
         return ServerLayout(
             terminals: terminals,
-            machines: offline.map { ServerMachine(id: "id-\($0)", name: $0, state: "unreachable") },
+            machines: offline.map { ServerMachine(id: "id-\($0)", name: $0, state: "unreachable") }
+                + connected.map { ServerMachine(id: "id-\($0)", name: $0, state: "connected") },
             documents: [ServerLayout.Held(machine: nil, document: LayoutDocument(workspaces: [workspace]))],
-            caller: caller)
+            caller: caller, core: "mac-core")
     }
 
     private func pane(
@@ -69,10 +74,10 @@ final class ServerCloseTests: XCTestCase {
     private func family() throws -> [ServerTerminal] {
         [
             try pane("t1", 31, title: "npm run dev", busy: true),
-            try pane("t2", 32, busy: true, labels: ["zen.name": "review", "zen.parent": "31"]),
+            try pane("t2", 32, busy: true, labels: ["zen.name": "review", "zen.parent": "t1"]),
             try pane("t3", 33),
-            try pane("t4", 34, labels: ["zen.parent": "32"]),
-            try pane("t5", 35, labels: ["zen.parent": "31", "zen.outlive-parent": "true"]),
+            try pane("t4", 34, labels: ["zen.parent": "t2"]),
+            try pane("t5", 35, labels: ["zen.parent": "t1", "zen.outlive-parent": "true"]),
             try ServerTerminal.fixture([
                 "address": "t6", "title": "Scratch", "labels": ["zen.tool": "scratch", "zen.tab": firstTab.uuidString],
                 "foreground": ["pid": 51, "name": "vim", "argv": [], "cwd": "/", "shell": false],
@@ -223,13 +228,67 @@ final class ServerCloseTests: XCTestCase {
     func test_aTokenIsThisMacs_soAnotherMachinesPaneAndHelpersOfTheSameTokenStay() throws {
         let terminals = [
             try pane("air/t9", 31), try pane("t1", 31),
-            try pane("air/t12", 36, busy: true, labels: ["zen.parent": "31"]),
+            try pane("air/t12", 36, busy: true, labels: ["zen.parent": "t1"]),
         ]
-        let layout = layout(terminals)
+        let layout = layout(terminals, connected: ["air"])
 
         let close = try ServerClose.pane(try layout.pane(31), in: layout)
 
         XCTAssertEqual(close.ending.map(\.address), ["t1"])
+    }
+
+    func test_aParentLabelNamesItsAddress_andAnotherMachinesParentByItsServersID() throws {
+        let terminals = [
+            try pane("t1", 31), try pane("air/t9", 39),
+            try pane("air/t12", 36, busy: true, labels: ["zen.parent": "mac-core/t1"]),
+            try pane("t6", 37, busy: true, labels: ["zen.parent": "id-air/t9"]),
+            try pane("air/t13", 38, busy: true, labels: ["zen.parent": "t9"]),
+        ]
+        let layout = layout(terminals, connected: ["air"])
+
+        XCTAssertEqual(try ServerClose.pane(try layout.pane(31), in: layout).ending.map(\.address), ["air/t12", "t1"])
+        XCTAssertEqual(
+            Set(try ServerClose.pane(try layout.pane(.name("air/t9")), in: layout).ending.map(\.address)),
+            ["t6", "air/t13", "air/t9"])
+    }
+
+    func test_aNameThatIsAnotherPanesAddress_isAmbiguous_namingBoth() throws {
+        let terminals = [try pane("t1", 31, labels: ["zen.name": "t7"]), try pane("t7", 37), try pane("t2", 32)]
+        let layout = layout(terminals)
+
+        XCTAssertThrowsError(try layout.pane(.name("t7"))) { error in
+            XCTAssertEqual(
+                error as? ZenFailure, .app("t7 is the name of pane 31 and the address of pane 37. (ambiguous)"))
+        }
+        XCTAssertEqual(try layout.pane(.name("t2")).address, "t2")
+    }
+
+    func test_aTabThatGainedAPaneSinceTheRead_isRefused_beforeAnyKill() async throws {
+        let layout = layout([try pane("t4", 34)])
+        var workspace = layout.documents[0].document.workspaces[0]
+        workspace.tabs[1].panes = .split(axis: .vertical, ratio: 0.5, a: leaf("t4", 34), b: leaf("t11", 41))
+        let stored = LayoutDocument(workspaces: [workspace])
+        let close = ServerClose.tab(try layout.tab(secondTab.uuidString), in: layout)
+
+        do {
+            _ = try await run(close, in: layout, stored: stored)
+            XCTFail("closed a tab that changed")
+        } catch let failure as ZenFailure {
+            XCTAssertTrue(failure.message.hasPrefix("The layout changed while zen was closing tab"), failure.message)
+        }
+    }
+
+    func test_aPaneOnAMachineWhoseLayoutCantBeRead_isRefused_beforeAnyKill() async throws {
+        var layout = layout([try pane("t9", 39)])
+        layout.unreadable = [nil]
+        let close = try ServerClose.pane(try layout.pane(39), in: layout)
+
+        do {
+            let effects = try await run(close, in: layout)
+            XCTFail("closed it: \(await effects.log)")
+        } catch let failure as ZenFailure {
+            XCTAssertEqual(failure.message, "This Mac's layout can't be read, so zen can't close its panes. (refused)")
+        }
     }
 
     func test_aClosedTabLeavesTheDocument_soAnAppAttachingLaterDoesNotStartItAgain() throws {
@@ -252,8 +311,8 @@ final class ServerCloseTests: XCTestCase {
 
     func test_aNameReachesTheCallersOwnHelperFirst_elseItIsAmbiguous() throws {
         let terminals = [
-            try pane("t1", 31), try pane("t2", 32, labels: ["zen.name": "tests", "zen.parent": "31"]),
-            try pane("t8", 38, labels: ["zen.name": "tests", "zen.parent": "36"]),
+            try pane("t1", 31), try pane("t2", 32, labels: ["zen.name": "tests", "zen.parent": "t1"]),
+            try pane("t8", 38, labels: ["zen.name": "tests", "zen.parent": "t6"]),
         ]
 
         XCTAssertEqual(try layout(terminals, caller: "t1").pane(.name("tests")).address, "t2")

@@ -18,7 +18,7 @@ struct LayoutStore {
             })
     }
 
-    func change(gone: String, _ change: (LayoutDocument) -> LayoutDocument?) async throws {
+    func change(gone: String, _ change: (LayoutDocument) throws -> LayoutDocument?) async throws {
         for attempt in 0...LayoutDocument.writeRetries {
             let stored = try await read()
             let document: LayoutDocument
@@ -28,7 +28,7 @@ struct LayoutStore {
                 throw ServerLayout.failure(
                     .refused, "A newer ZenTerm wrote this layout, at schema \(schema), so this zen can't change it.")
             }
-            guard let changed = change(document) else { throw ServerLayout.failure(.notFound, gone) }
+            guard let changed = try change(document) else { throw ServerLayout.failure(.notFound, gone) }
             do {
                 return try await write(try changed.encoded(), stored.version)
             } catch ServerError.refused(kind: "conflict", _, _) where attempt < LayoutDocument.writeRetries {

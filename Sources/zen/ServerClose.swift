@@ -25,7 +25,7 @@ struct ServerClose {
         {
             throw ServerLayout.failure(.badRequest, "Pane \(argument) is a drawer, which pane.close leaves open.")
         }
-        let byParent = layout.callerTerminal.map { ServerLayout.isChild(pane, of: $0) } == true
+        let byParent = layout.callerTerminal.map { layout.isChild(pane, of: $0) } == true
         let spared = byParent ? pane.address : nil
         if let place = layout.place(of: pane.address), place.tab.panes.terminals.map(\.terminal) == [pane.address] {
             let tab = tab(place, in: layout)
@@ -69,6 +69,13 @@ struct ServerClose {
         if let machine = ending.lazy.compactMap({ layout.offlineMachine(holding: $0.address) }).first {
             throw .app(OfflineRefusal.message(machine.name))
         }
+        if let unread = ending.lazy.map({ TerminalAddress.machine(of: $0.address) }).first(where: {
+            layout.unreadable.contains($0)
+        }) {
+            throw ServerLayout.failure(
+                .refused,
+                "\(unread.map { "\($0)'s" } ?? "This Mac's") layout can't be read, so zen can't close its panes.")
+        }
         if !force, let refusal { throw ServerLayout.failure(refusal) }
     }
 
@@ -84,20 +91,24 @@ struct ServerClose {
         kill: (String) async throws -> Void
     ) async throws {
         try check(in: layout, force: force)
-        var removals = closedAddresses(in: layout).mapValues { addresses in
-            { (document: LayoutDocument) in document.removingTerminals(addresses) }
-        }
+        let closed = closedAddresses(in: layout)
         if let keyed {
-            let removeTerminals = removals[keyed.machine] ?? { $0 }
-            removals[keyed.machine] = { document in
+            let planned = Self.recorded(keyed.key, in: layout.documents.first { $0.machine == keyed.machine }?.document)
+                .map { address in keyed.machine.flatMap { LayoutDocument.bare(address, on: $0) } ?? address }
+            try await store(keyed.machine).change(gone: "") { document in
+                guard Self.recorded(keyed.key, in: document) == Set(planned) else {
+                    throw ServerLayout.failure(
+                        .refused, "The layout changed while zen was closing \(name), so nothing closed. Run it again.")
+                }
+                let removed = document.removingTerminals(closed[keyed.machine] ?? [])
                 switch keyed.key {
-                case .tab(let key): removeTerminals(document).removingTab(key)
-                case .workspace(let key): removeTerminals(document).removingWorkspace(key)
+                case .tab(let key): return removed.removingTab(key)
+                case .workspace(let key): return removed.removingWorkspace(key)
                 }
             }
         }
-        for (machine, removal) in removals {
-            try await store(machine).change(gone: "") { removal($0) }
+        for (machine, addresses) in closed where keyed == nil || machine != keyed?.machine {
+            try await store(machine).change(gone: "") { $0.removingTerminals(addresses) }
         }
         let addresses = ending.map(\.address)
         for address in addresses.filter({ $0 != layout.caller }) + addresses.filter({ $0 == layout.caller }) {
@@ -107,6 +118,17 @@ struct ServerClose {
                 continue
             }
         }
+    }
+
+    // The terminals a tab or workspace records, as its document names them.
+    private static func recorded(_ key: Keyed, in document: LayoutDocument?) -> Set<String> {
+        let tabs = document?.workspaces.flatMap { workspace in
+            switch key {
+            case .tab(let key): workspace.tabs.filter { $0.key == key }
+            case .workspace(let key): workspace.key == key ? workspace.tabs : []
+            }
+        }
+        return Set((tabs ?? []).flatMap(\.terminals).compactMap(\.terminal))
     }
 
     // A closed pane leaves its machine's document too, or an app that attaches after the server forgets the ended
@@ -143,7 +165,7 @@ struct ServerClose {
         while !parents.isEmpty {
             let children = layout.terminals.filter { terminal in
                 !ending.contains(terminal.address) && terminal.labels[ServerLabel.outlivesParent] != "true"
-                    && parents.contains { ServerLayout.isChild(terminal, of: $0) }
+                    && parents.contains { layout.isChild(terminal, of: $0) }
             }
             ending.formUnion(children.map(\.address))
             found = children + found

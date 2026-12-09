@@ -783,12 +783,17 @@ never restarts that server.
   caller's own pane ends last. It is `refused` in the words above when any of them runs something other than its
   shell, except a helper its own parent closes, or when it is the last tab or workspace that the
   layout documents of this machine and each connected machine hold, the window the app would
-  show. A drawer is not closed. A tool float is named by its title.
+  show. A drawer is not closed. A tool float is named by its title. A close is also `refused`, before it
+  ends anything, when a machine it touches has a layout document it can't read, or when the
+  closed tab or workspace gained or lost a pane since `zen` read it.
 - A rename writes the name into the layout document of the machine that holds the workspace,
   at the version it read. When another writer moved the document first, `zen` reads it again
   and writes only the name, at most 6 times. A document a newer ZenTerm wrote is `refused`.
 - A pane is its token, by the `zen.pane` label of a terminal on this machine, a name, which
-  reaches the caller's own pane of that name first, or a terminal address. A tab is the caller's, or a tab key from the
+  reaches the caller's own pane of that name first, or a terminal address. A name that is
+  another pane's terminal address is `ambiguous`, naming both. A helper is the terminal whose
+  `zen.parent` label names the pane's address: bare on the helper's machine, else its server's id
+  and its terminal. A tab is the caller's, or a tab key from the
   layout document; a `w1.t3` address needs the app and exits 3. A workspace is a folder, the
   name it was given or the name it opened with, matched against the layout documents of this
   machine and each connected machine.
