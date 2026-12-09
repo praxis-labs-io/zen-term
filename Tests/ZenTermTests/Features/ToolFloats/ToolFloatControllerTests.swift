@@ -34,7 +34,7 @@ final class ToolFloatControllerTests: WindowTestCase {
 
     private func makeFloats(
         cwd: URL, onProbe: (() -> Void)? = nil,
-        resolveRepoRoot: ((URL?, @escaping (URL?) -> Void) -> Void)? = nil
+        resolveRepoRoot: ((URL?, ShellMachine, @escaping (URL?) -> Void) -> Void)? = nil
     ) -> (
         floats: ToolFloatController, spawned: () -> [RecordingSurface], setCWD: (URL) -> Void
     ) {
@@ -64,7 +64,7 @@ final class ToolFloatControllerTests: WindowTestCase {
                 spawned.append(surface)
                 return surface
             },
-            resolveRepoRoot: resolveRepoRoot ?? { cwd, deliver in
+            resolveRepoRoot: resolveRepoRoot ?? { cwd, _, deliver in
                 onProbe?()
                 deliver(GitRepo.repoRoot(for: cwd, on: .thisMac))
             })
@@ -371,7 +371,7 @@ final class ToolFloatControllerTests: WindowTestCase {
     ) {
         var held: [(cwd: URL?, deliver: (URL?) -> Void)] = []
         let (floats, spawned, setCWD) = makeFloats(
-            cwd: cwd, resolveRepoRoot: { cwd, deliver in held.append((cwd, deliver)) })
+            cwd: cwd, resolveRepoRoot: { cwd, _, deliver in held.append((cwd, deliver)) })
         return (
             floats, spawned, setCWD,
             {
@@ -655,7 +655,7 @@ final class ToolFloatControllerTests: WindowTestCase {
         let repo = try makeDir("repo", git: true)
         let (floats, spawned, _) = makeFloats(cwd: repo)
         var pending: [(URL?) -> Void] = []
-        floats.resolveRepoRoot = { _, completion in pending.append(completion) }
+        floats.resolveRepoRoot = { _, _, completion in pending.append(completion) }
         let float = spec("lazygit", persist: .directory)
 
         floats.toggle(float)

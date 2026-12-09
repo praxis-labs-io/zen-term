@@ -77,6 +77,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var layoutSync: LayoutSync?
     // The quit write never holds the quit longer than this.
     private static let quitLayoutBudget: TimeInterval = 1
+    // A closed tool float's run or kill still in flight at quit gets this long to reach its server.
+    private static let quitEndsBudget: TimeInterval = 1.5
     // Past this the launch opens a fresh window, which a later layout replaces unless it was used.
     static let layoutLoadSeconds: TimeInterval = 2
     let layoutLoadBudget = LayoutLoadBudget()
@@ -837,6 +839,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         layoutSync = nil
         windowlessLayout = wc.layout(address: { server.address(of: $0) })
         menuBarAgentAges.lastWindowClosed(serverAgents.records)
+        wc.endToolFloats()
         server.detach(wc.allTerminalSurfaces)
     }
 
@@ -906,7 +909,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func tearDownAllWindows(then completion: @escaping () -> Void) {
         isQuitting = true
         let written = finishLayout()
+        for wc in windows { wc.endToolFloats() }
         terminalServer?.detachAll()
+        if let server = terminalServer {
+            written.enter()
+            Task {
+                await server.settleEnds(within: Self.quitEndsBudget)
+                written.leave()
+            }
+        }
         for wc in windows { wc.tearDownForQuit() }
         drainSessionSweeps { written.notify(queue: .main, execute: completion) }
     }

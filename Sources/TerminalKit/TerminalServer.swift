@@ -12,6 +12,9 @@ public final class TerminalServer {
     private var watchesTerminals = false
     // By `terminalKey`, so a rename while a kill waits still clears its entry.
     private var withheld: Set<String> = []
+    // Runs not yet landed and ends not yet answered, which a quit waits out so a closed pane's terminal never survives it.
+    private var unsettled = 0
+    private var settleWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     var inputCutoff = InputCutoff()
     private var lastReconnect: Date?
     private var relaunching = 0
@@ -92,7 +95,9 @@ public final class TerminalServer {
         if let machine = config.machine {
             return start(link, on: machine, running: command, for: config, labels: labels)
         }
+        unsettled += 1
         Task {
+            defer { settled() }
             var sentRun: TerminalRunRequest?
             do {
                 try await connection.connect()
@@ -308,7 +313,10 @@ public final class TerminalServer {
     /// Stops every stream and leaves every terminal running. A surface terminated after this detaches, never ends.
     public func detachAll() {
         isDetaching = true
-        for link in links.values { link.end()?.detach() }
+        for link in links.values {
+            link.isDetached = link.surface.map { !$0.isTerminated } ?? false
+            link.end()?.detach()
+        }
         links = [:]
     }
 
@@ -380,6 +388,7 @@ public final class TerminalServer {
         external.command = nil
         external.args = []
         link.feed = surface.startExternal(external, host: link, scrollbackLimitBytes: Self.scrollbackLimitBytes)
+        unsettled += 1
         Task {
             await link.awaitLaidOutSize(within: Self.layoutWait)
             var request: TerminalRunRequest?
@@ -400,12 +409,14 @@ public final class TerminalServer {
                 Log.error("\(link.pane): no terminal started on \(machine): \(error)", category: .surface)
                 if let request { await endStrandedRun(of: request) }
                 settle(link, .failed, detail: "no terminal started on \(machine)")
-                return ended(link, TerminalEnding(reason: "unstarted"))
+                await unstarted(link, on: machine, error)
+                return settled()
             }
+            defer { settled() }
             guard links[link.key] === link, surface.isStarted, !surface.isTerminated else {
                 settle(link, .failed, detail: "its pane closed before \(terminal.address) attached")
                 forget(link)
-                if !link.isDetached { end(terminal.address) }
+                if !link.isDetached { endOwned(terminal.address) }
                 return
             }
             link.address = terminal.address
@@ -414,6 +425,16 @@ public final class TerminalServer {
             await attach(
                 terminal.address, to: link, recorded: (terminal.columns, terminal.rows), isReattach: false, fresh: nil)
         }
+    }
+
+    // A closed pane would hide why, so the pane stays open with the error, as a program that ended early leaves its text.
+    private func unstarted(_ link: ServerTerminalLink, on machine: String, _ error: Error) async {
+        guard links[link.key] === link, let surface = link.surface else { return }
+        await link.show(Data("No terminal started on \(machine): \(error.localizedDescription)\r\n".utf8))
+        guard links[link.key] === link else { return }
+        link.end()
+        forget(link)
+        if surface.linkState != .connected { report(.connected, to: surface) }
     }
 
     // Another machine's shell cannot run on this Mac, so its pane ends instead of starting here.
@@ -456,7 +477,7 @@ public final class TerminalServer {
         guard links[link.key] === link, let surface = link.surface, !surface.isTerminated else {
             settle(link, .failed, detail: "its pane closed before \(address) attached")
             forget(link)
-            if !link.isDetached { end(address) }
+            if !link.isDetached { endOwned(address) }
             return
         }
         link.address = address
@@ -599,7 +620,7 @@ public final class TerminalServer {
                 }
                 guard links[link.key] === link, let surface = link.surface else {
                     settle(link, .failed, detail: "its pane closed before \(terminal.address) attached")
-                    if !link.isDetached { end(terminal.address) }
+                    if !link.isDetached { endOwned(terminal.address) }
                     return nil
                 }
                 link.dropUnsentInput()
@@ -842,10 +863,39 @@ public final class TerminalServer {
     /// Ends the program of the terminal at `address`. Does nothing after `detachAll`.
     public func end(_ address: String) {
         guard !isDetaching else { return }
+        endOwned(address)
+    }
+
+    // A pane closed before a detach still owns the terminal its late run starts, so that one ends after the detach too.
+    private func endOwned(_ address: String) {
         let key = terminalKey(address)
         withheld.insert(key)
+        unsettled += 1
         Task {
             if await (killForTesting ?? kill)(key) { withheld.remove(key) }
+            settled()
+        }
+    }
+
+    private func settled() {
+        unsettled -= 1
+        guard unsettled == 0 else { return }
+        let waiters = settleWaiters
+        settleWaiters = [:]
+        for waiter in waiters.values { waiter.resume() }
+    }
+
+    /// Returns once every run this app started has landed and every terminal it is ending has answered, or after
+    /// `timeout`, whichever is first.
+    public func settleEnds(within timeout: TimeInterval) async {
+        guard unsettled > 0 else { return }
+        let id = UUID()
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            settleWaiters[id] = done
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                settleWaiters.removeValue(forKey: id)?.resume()
+            }
         }
     }
 

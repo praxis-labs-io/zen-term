@@ -324,7 +324,7 @@ final class TabController: NSObject {
 
     private let workspaceEnv: [String: String]
 
-    private let machine: () -> ShellMachine
+    let machine: () -> ShellMachine
 
     private let makeSurface: () -> TerminalSurface
 
