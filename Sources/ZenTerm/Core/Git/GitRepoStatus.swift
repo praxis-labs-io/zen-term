@@ -4,7 +4,8 @@ import os
 
 enum GitRepoStatus {
     private struct Status {
-        var isRepo = false
+        var isRepo: Bool?
+        var isFailing = false
         var repoRoot: URL?
         var branch: String?
         var churn: GitChurn?
@@ -92,12 +93,16 @@ enum GitRepoStatus {
                 DispatchQueue.main.async {
                     guard !token.isCancelled else { return }
                     if case .failed(let error) = probe {
-                        Log.warning(
-                            "git could not read \(key.folder.path): \(error.localizedDescription)", category: .workspace
-                        )
+                        if cache[key]?.isFailing != true {
+                            Log.warning(
+                                "git could not read \(key.folder.path): \(error.localizedDescription)",
+                                category: .workspace)
+                        }
+                        cache[key, default: Status()].isFailing = true
                         cache[key, default: Status()].probedAt = now
                         return completion()
                     }
+                    cache[key, default: Status()].isFailing = false
                     cache[key, default: Status()].isRepo = facts != nil
                     cache[key, default: Status()].repoRoot = facts?.root
                     cache[key, default: Status()].branch = facts?.branch
@@ -140,7 +145,7 @@ enum GitRepoStatus {
                 let churn = churnNow(for: key.folder, on: machine, unless: token)
                 DispatchQueue.main.async {
                     guard !token.isCancelled else { return }
-                    cache[key, default: Status()].churn = churn
+                    if case .success(let churn) = churn { cache[key, default: Status()].churn = churn }
                     completion()
                 }
             }
@@ -190,15 +195,19 @@ enum GitRepoStatus {
         return token
     }
 
-    /// `--no-optional-locks` so a probe never takes the index lock from the user's own git.
+    // `--no-optional-locks` so a probe never takes the index lock from the user's own git. A failure keeps the last churn.
     nonisolated private static func churnNow(for dir: URL, on machine: Machine, unless token: RefreshToken)
-        -> GitChurn?
+        -> Result<GitChurn?, Error>
     {
-        guard !token.isCancelled, GitRepo.repoRoot(for: dir, on: machine) != nil, !token.isCancelled,
-            case .success(let output) = GitCommand.run(
-                ["--no-optional-locks", "status", "--porcelain=v2", "--branch"], in: dir, on: machine)
-        else { return nil }
-        return GitChurn.parse(output)
+        guard !token.isCancelled else { return .success(nil) }
+        switch GitRepo.probe(at: dir, on: machine) {
+        case .notARepo: return .success(nil)
+        case .failed(let error): return .failure(error)
+        case .repo: break
+        }
+        guard !token.isCancelled else { return .success(nil) }
+        return GitCommand.run(["--no-optional-locks", "status", "--porcelain=v2", "--branch"], in: dir, on: machine)
+            .map { GitChurn.parse($0) }
     }
 
     /// Serial so a hung mount holds one thread across every window, and never a churn probe's slot.

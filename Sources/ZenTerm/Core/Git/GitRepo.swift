@@ -28,14 +28,15 @@ nonisolated enum GitRepo {
         }
     }
 
+    // `-C`, so git answers a folder that is gone on any machine; a run started in it fails before git does.
     // An unborn HEAD fails the call after printing where the repo is, so only it asks again.
     static func probe(at dir: URL, on machine: Machine) -> Probe {
         let dir = dir.standardizedFileURL
-        let asked = located + ["HEAD", "--abbrev-ref", "HEAD"]
+        let asked = ["-C", dir.path] + located + ["HEAD", "--abbrev-ref", "HEAD"]
         let output: Subprocess.Output
-        switch GitCommand.output(asked, in: dir, on: machine) {
+        switch GitCommand.output(asked, in: nil, on: machine) {
         case .success(let answered): output = answered
-        case .failure(let error): return isMissingFolder(error) ? .notARepo : .failed(error)
+        case .failure(let error): return .failed(error)
         }
         guard output.stdout.hasPrefix("/") else { return .notARepo }
         let location: Location
@@ -65,12 +66,6 @@ nonisolated enum GitRepo {
         }
         let head = URL(fileURLWithPath: location.gitDir, isDirectory: true).appendingPathComponent("HEAD")
         return .repo(Facts(root: root, branch: branch, head: head))
-    }
-
-    // This Mac cannot start git in a folder that is gone, and a folder that is gone holds no repo.
-    private static func isMissingFolder(_ error: Error) -> Bool {
-        let error = error as NSError
-        return error.domain == NSCocoaErrorDomain && error.code == NSFileNoSuchFileError
     }
 
     // Both paths may hold a newline, so the `../` steps between them, never a path line, mark where they split.

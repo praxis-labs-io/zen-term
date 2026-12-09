@@ -1,4 +1,5 @@
 import XCTest
+import os
 
 @testable import ZenTerm
 
@@ -142,6 +143,23 @@ final class GitRepoTests: XCTestCase {
         guard case .notARepo = GitRepo.probe(at: missing, on: .thisMac) else {
             return XCTFail("a missing folder read as \(GitRepo.probe(at: missing, on: .thisMac))")
         }
+    }
+
+    func test_probe_startsGitInNoFolder_soAFolderGoneOnAnotherMachineReadsAsNotARepo() {
+        let asked = OSAllocatedUnfairLock<[MachineCommand.Invocation]>(initialState: [])
+        MachineCommand.runOverrideForTesting = { invocation in
+            asked.withLock { $0.append(invocation) }
+            return .success(Subprocess.Output(status: 128, stdout: "", stderr: "fatal: cannot change to '/gone'"))
+        }
+        defer { MachineCommand.runOverrideForTesting = nil }
+        let gone = URL(fileURLWithPath: "/gone", isDirectory: true)
+
+        guard case .notARepo = GitRepo.probe(at: gone, on: .remote("air")) else {
+            return XCTFail("a gone folder did not read as not a repo")
+        }
+        let invocation = asked.withLock { $0.first }
+        XCTAssertNil(invocation?.folder, "the server refuses to start a run in a folder that is gone")
+        XCTAssertEqual(Array(invocation?.argv.prefix(3) ?? []), ["git", "-C", "/gone"])
     }
 
     private func gitHead(of repo: URL) throws -> URL {

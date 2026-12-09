@@ -93,7 +93,14 @@ nonisolated final class FakeRunner: Sendable {
         state.withLock { $0.replies[argv] = .failure(error) }
     }
 
+    func fail(_ argv: [String], in folder: URL, with error: Error = MachineCommand.NoServer(machine: "air")) {
+        state.withLock {
+            $0.folderReplies[FolderReply(argv: argv, folder: folder.standardizedFileURL.path)] = .failure(error)
+        }
+    }
+
     func answer(_ invocation: MachineCommand.Invocation) -> Result<Subprocess.Output, Error> {
+        let invocation = Self.startingInFolder(invocation)
         let (answer, hold) = state.withLock { state -> (Result<Subprocess.Output, Error>, Hold?) in
             state.ran.append(Ran(machine: invocation.machine, argv: invocation.argv, folder: invocation.folder))
             let asked = FolderReply(argv: invocation.argv, folder: invocation.folder?.standardizedFileURL.path ?? "")
@@ -107,6 +114,15 @@ nonisolated final class FakeRunner: Sendable {
         }
         hold?.wait()
         return answer
+    }
+
+    // `git -C <folder>` reads as git run in that folder, so a test names a command the same either way.
+    private static func startingInFolder(_ invocation: MachineCommand.Invocation) -> MachineCommand.Invocation {
+        let argv = invocation.argv
+        guard argv.count > 2, argv[0] == "git", argv[1] == "-C" else { return invocation }
+        return MachineCommand.Invocation(
+            machine: invocation.machine, argv: [argv[0]] + argv.dropFirst(3),
+            folder: URL(fileURLWithPath: argv[2], isDirectory: true), timeout: invocation.timeout)
     }
 
     private static func script(

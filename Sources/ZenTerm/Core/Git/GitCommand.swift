@@ -94,7 +94,7 @@ nonisolated enum GitCommand {
     }
 
     // The Xcode check is this Mac's: another machine answers a missing git as a failed run.
-    static func output(_ args: [String], in dir: URL, on machine: Machine, bound: Bound = .read)
+    static func output(_ args: [String], in dir: URL?, on machine: Machine, bound: Bound = .read)
         -> Result<Subprocess.Output, Error>
     {
         guard machine != .thisMac || isAvailable else {

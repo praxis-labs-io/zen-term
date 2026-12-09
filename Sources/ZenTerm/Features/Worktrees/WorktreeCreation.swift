@@ -22,6 +22,12 @@ enum WorktreeCreation {
         onPhase: ((String) -> Void)?
     ) throws -> Created {
         let workspace = target.workspace
+        let repoRoot: URL?
+        switch GitRepo.probe(at: workspace.path, on: .thisMac) {
+        case .repo(let facts): repoRoot = facts.root
+        case .notARepo: repoRoot = nil
+        case .failed(let error): throw error
+        }
         let worktree: Worktree
         switch request {
         case .newBranch(let branch, let base):
@@ -29,7 +35,6 @@ enum WorktreeCreation {
         case .existingBranch(let branch):
             worktree = try WorktreeStore.create(existingBranch: branch, in: target.repo, on: .thisMac)
         }
-        let repoRoot = GitRepo.repoRoot(for: workspace.path, on: .thisMac)
         let opened = RepoPickerOverlay.workspace(for: worktree, parent: workspace, repoRoot: repoRoot)
         let report = WorktreeCarry.copy(
             workspace.carry, from: workspace.path, intoCheckout: worktree.path, repoRoot: repoRoot, on: .thisMac,

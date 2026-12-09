@@ -193,6 +193,12 @@ final class GitRepoStatusCacheTests: XCTestCase {
         XCTAssertEqual(GitRepoStatus.known(plain, on: .thisMac), false)
     }
 
+    private func refreshChurn(_ dirs: [URL]) {
+        var landed = 0
+        GitRepoStatus.refreshChurn(dirs, on: .thisMac) { landed += 1 }
+        waitUntil(landed == dirs.count, "every churn probe to land")
+    }
+
     func test_probe_walksUpFromASubdirectory_andDeliversOnMain() throws {
         let repo = try makeDir("repo", git: true)
         let nested = repo.appendingPathComponent("a/b", isDirectory: true)
@@ -249,6 +255,27 @@ final class GitRepoStatusCacheTests: XCTestCase {
 
         XCTAssertEqual(GitRepoStatus.known(repo, on: .thisMac), true, "a missing server read as no repository")
         XCTAssertEqual(GitRepoStatus.branch(repo, on: .thisMac), "feature")
+    }
+
+    func test_refresh_leavesAFolderUnknown_whenItsFirstProbeFails() throws {
+        let repo = try makeRepo("repo", on: "feature")
+        runner.fail(FakeRunner.factsArgv)
+
+        refresh([repo])
+
+        XCTAssertNil(GitRepoStatus.known(repo, on: .thisMac), "a failure read as a folder outside a repo")
+    }
+
+    func test_refreshChurn_keepsTheLastChurn_whenGitFails() throws {
+        let repo = try makeRepo("repo", on: "feature")
+        runner.reply(["git", "--no-optional-locks", "status", "--porcelain=v2", "--branch"], "? untracked.txt")
+        refreshChurn([repo])
+        let churn = try XCTUnwrap(GitRepoStatus.churn(repo, on: .thisMac))
+        runner.fail(FakeRunner.factsArgv)
+
+        refreshChurn([repo])
+
+        XCTAssertEqual(GitRepoStatus.churn(repo, on: .thisMac), churn, "a failure cleared the change counts")
     }
 
     func test_refresh_forgetsARepo_thatGitSaysIsGone() throws {
