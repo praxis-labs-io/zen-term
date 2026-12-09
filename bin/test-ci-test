@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests that bin/ci-test samples a test still running past the time limit, and names a test whose process died by a signal with its crash report, over a fake swift. bin/check and CI run it.
+# Tests that bin/ci-test samples a test still running past the time limit beside a snapshot of the machine's processes, snapshots a stalled run, and names a test whose process died by a signal with its crash report, over a fake swift. bin/check and CI run it.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -57,10 +57,14 @@ for path in "${samples[@]}"; do
     sample=$(basename "$path")
     [[ "$sample" == FakeTests.Cases_test_held.*.sample.txt ]] || fail "the sample is named for the held test: $sample"
     grep -q '^Analysis of sampling bash' "$path" || fail "the sample is of the test process"
-    grep -qF "::error::FakeTests.Cases test_held was sampled while running past the time limit. Its sample is $sample in the test-log artifact." output ||
-        fail "the failure message names the sample's file"
+    snapshot="${sample%.sample.txt}.top.txt"
+    grep -qF "::error::FakeTests.Cases test_held was sampled while running past the time limit. Its sample is $sample in the test-log artifact, and the machine's busiest processes then are in $snapshot." output ||
+        fail "the failure message names the sample's file and the machine snapshot's"
+    [[ "$(grep -c '^PID .*%CPU' "$fixture/log/$snapshot")" == 2 ]] || fail "the snapshot beside $sample holds two process tables, the second with CPU deltas"
 done
-echo "  ✓ each held run of a test past the limit gets its own sample, named in its failure, and a fast test is not sampled"
+snapshots=("$fixture"/log/*.top.txt)
+[[ ${#snapshots[@]} == 2 ]] || fail "one machine snapshot per kept sample: found ${snapshots[*]}"
+echo "  ✓ each held run of a test past the limit gets its own sample and machine snapshot, named in its failure, and a fast test is not sampled"
 
 source "$ROOT/bin/lib/unfinished-cases.sh"
 results="$fixture/results.log"
@@ -127,6 +131,8 @@ sampled=$(head -1 "$fixture/sampled" 2>/dev/null || true)
 [[ -n "$sampled" ]] || fail "the crashed test's over-limit sample was taken, of the only test process left"
 crashed_samples=("$fixture"/log/*.sample.txt)
 [[ ! -e "${crashed_samples[0]}" ]] || fail "no sample is kept of the next bundle's process: found ${crashed_samples[*]}"
+crashed_snapshots=("$fixture"/log/*.top.txt)
+[[ ! -e "${crashed_snapshots[0]}" ]] || fail "a dropped sample's machine snapshot is dropped too: found ${crashed_snapshots[*]}"
 ! grep -q "was sampled while running past the time limit" output || fail "no over-limit sample is reported for a crashed test"
 echo "  ✓ a crashed test's over-limit sample, which could only be another bundle's process, is neither kept nor reported"
 
@@ -172,3 +178,20 @@ report_unfinished_cases "$cases" "cut off" 2>>"$fixture/output" && fail "the cut
 grep -qF "'-[FakeTests.Cases test_cutOff]'" "$fixture/output" || fail "a case an earlier process left open stays unfinished"
 ! grep -q "example(x:)" "$fixture/output" || fail "a finished parameterized test is not unfinished"
 echo "  ✓ a crash names only the case its own process was running, or none, once per crash, and an earlier process's open case stays unfinished"
+
+# The run prints nothing, so the first poll past the stall limit finds it stalled, and it is snapshotted, sampled and stopped. The fake swiftc keeps the window counter's build out of it.
+cat >"$fixture/fake/swift" <<'SWIFT'
+#!/usr/bin/env bash
+[[ "$1" == test ]] || exit 0
+bash "$(dirname "$0")/Silent.xctest"
+SWIFT
+echo 'sleep 60' >"$fixture/fake/Silent.xctest"
+printf '#!/usr/bin/env bash\nexit 1\n' >"$fixture/fake/swiftc"
+chmod +x "$fixture/fake/swiftc"
+rm -rf "$fixture/log" "$fixture/sampled"
+! PATH="$fixture/sampler:$fixture/fake:$PATH" CI_TEST_LOG_DIR="$fixture/log" CI_TEST_STALL_SECONDS=1 \
+    CI_TEST_CRASH_REPORTS="$fixture/reports" bin/ci-test >output 2>&1 || fail "a stalled run fails"
+grep -qF "No test output for 1 seconds" output || fail "the stall is reported"
+[[ "$(grep -c '^PID .*%CPU' "$fixture/log/stalled.top.txt" 2>/dev/null)" == 2 ]] || fail "a stalled run leaves a machine snapshot with two process tables"
+grep -qxF "The machine's busiest processes are in stalled.top.txt in the test-log artifact." output || fail "the stall names the machine snapshot"
+echo "  ✓ a stalled run leaves a snapshot of the machine's processes beside its samples"

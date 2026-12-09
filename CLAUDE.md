@@ -59,7 +59,8 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   `Sources` or `Tests`, because `.treatAllWarnings` leaves an isolation warning in a
   Swift 5 target a warning. CI runs its tests through `bin/ci-test`, which runs the same
   check, samples a test still running past the time limit, samples and stops a test
-  that prints nothing for 3 minutes, and names the test a crashed test process was running,
+  that prints nothing for 3 minutes, records the machine's busiest processes beside
+  each of those samples, and names the test a crashed test process was running,
   copying its crash report into the test-log artifact. CI splits
   the test classes across three runners: `bin/ci-test-shard` balances them on the class
   times in `bin/test-timings.tsv`, and the last shard skips every class the others run. CI turns off XCTest's in-process

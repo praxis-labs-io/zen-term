@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CI's test run, or with CI_TEST_SHARD=K/N its Kth of N shards: fails on a compiler warning or a test over the time limit, prints each test's line as it ends, samples a test still running past the time limit, samples then stops a test process that goes silent, and names the case a test process was running when it died by a signal, keeping its crash report.
+# CI's test run, or with CI_TEST_SHARD=K/N its Kth of N shards: fails on a compiler warning or a test over the time limit, prints each test's line as it ends, samples a test still running past the time limit, samples then stops a test process that goes silent, records what the whole machine was running beside each sample, and names the case a test process was running when it died by a signal, keeping its crash report.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -7,7 +7,7 @@ source bin/lib/unfinished-cases.sh
 stall="${CI_TEST_STALL_SECONDS:-180}"
 out="${CI_TEST_LOG_DIR:-$ROOT/.build/test-log}"
 mkdir -p "$out"
-rm -f "$out"/swift-test.log "$out"/*.sample.txt "$out"/over-limit-samples.tsv "$out"/*.ips
+rm -f "$out"/swift-test.log "$out"/*.sample.txt "$out"/*.top.txt "$out"/over-limit-samples.tsv "$out"/*.ips
 log="$out/swift-test.log"
 over_limit="$out/over-limit-samples.tsv"
 crash_reports=("${CI_TEST_CRASH_REPORTS:-$HOME/Library/Logs/DiagnosticReports}")
@@ -30,17 +30,27 @@ test_processes() {
   done
 }
 
+# top's first report has no CPU deltas, so it takes two a second apart, and the second carries the percentages.
+snapshot_machine() {
+  within 15 top -l 2 -s 1 -o cpu -n 25 -stats pid,command,cpu,time,state,mem >"$1" 2>&1
+}
+
 sample_while_running() {
-  local start=$1 name=$2 pid=$3 file offset
+  local start=$1 name=$2 pid=$3 file snapshot snapshotter offset
   file="$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '_').$start.$pid.sample.txt"
+  snapshot="${file%.sample.txt}.top.txt"
   offset=$(stat -f %z "$log")
-  sample "$pid" 3 -file "$out/$file" >/dev/null 2>&1 || return
-  if finished_between "$log" "$name" "$start" "$offset"; then
-    rm -f "$out/$file"
+  snapshot_machine "$out/$snapshot" &
+  snapshotter=$!
+  sample "$pid" 3 -file "$out/$file" >/dev/null 2>&1
+  local sampled=$?
+  wait "$snapshotter"
+  if ((sampled)) || finished_between "$log" "$name" "$start" "$offset"; then
+    rm -f "$out/$file" "$out/$snapshot"
     return
   fi
   printf '%s\t%s\n' "$name" "$file" >>"$over_limit"
-  echo "Sampled $pid while $name ran past the time limit: $file"
+  echo "Sampled $pid while $name ran past the time limit: $file, beside the machine's processes in $snapshot"
 }
 
 sample_over_limit() {
@@ -57,7 +67,7 @@ report_over_limit() {
   [[ -s "$over_limit" ]] || return 0
   local name file
   while IFS=$'\t' read -r name file; do
-    echo "::error::$name was sampled while running past the time limit. Its sample is $file in the test-log artifact."
+    echo "::error::$name was sampled while running past the time limit. Its sample is $file in the test-log artifact, and the machine's busiest processes then are in ${file%.sample.txt}.top.txt."
   done <"$over_limit"
 }
 
@@ -129,6 +139,8 @@ if ((stalled)); then
   sleep 1
   echo "::error::No test output for ${stall} seconds, so the tests were sampled and stopped."
   report_unfinished_cases "$log" "the stalled run had cases running"
+  snapshot_machine "$out/stalled.top.txt"
+  echo "The machine's busiest processes are in stalled.top.txt in the test-log artifact."
   family=$(descendants "$tests")
   scratch=$(mktemp -d)
   counter="$scratch/server-windows"
