@@ -407,31 +407,19 @@ final class HostConnectLoginTests: WindowTestCase {
         XCTAssertNil(view.emblemForTesting.glyphForTesting)
     }
 
-    private func sidebarStatus(in c: WindowController) throws -> String? {
-        try XCTUnwrap(c.sidebarForTesting.view.hostRowsForTesting.first { $0.titleForTesting == host.alias })
-            .accessibilityValue() as? String
-    }
-
-    func test_theSidebarRowReadsConnecting_untilTheLoginConnects() throws {
-        let (c, _) = try loggingIn()
-        XCTAssertEqual(try sidebarStatus(in: c), "Connecting")
-
-        fake.connect()
-
-        XCTAssertEqual(try sidebarStatus(in: c), "Connected")
-    }
+    private func hostStatus() -> String { SSHHostStatusCenter.shared.status(of: host).word }
 
     func test_theSidebarRowStopsReadingConnecting_whenTheLoginFailsOrIsCancelled() throws {
         let (c, login) = try loggingIn()
         login.delegate?.surfaceDidExit(login, code: 255)
         drainMainQueue()
-        XCTAssertNotEqual(try sidebarStatus(in: c), "Connecting", "failed")
+        XCTAssertNotEqual(hostStatus(), "Connecting", "failed")
 
         try send(keyCode: 36, "\r", in: c)
         fake.ready?()
-        XCTAssertEqual(try sidebarStatus(in: c), "Connecting", "precondition: retrying")
+        XCTAssertEqual(hostStatus(), "Connecting", "precondition: retrying")
         try pressEscape(in: c)
-        XCTAssertNotEqual(try sidebarStatus(in: c), "Connecting", "cancelled")
+        XCTAssertNotEqual(hostStatus(), "Connecting", "cancelled")
     }
 
     func test_connecting_mountsTheTerminal_thenDetachesConnectAndResetsIt() throws {
@@ -457,7 +445,7 @@ final class HostConnectLoginTests: WindowTestCase {
 
         XCTAssertNotEqual(c.selectedHostForTesting, host)
         XCTAssertEqual(c.activeWorkspaceIDForTesting, local)
-        XCTAssertEqual(try sidebarStatus(in: c), "Connected")
+        XCTAssertEqual(hostStatus(), "Connected")
     }
 
     func test_aHostLeftWhileItConnects_stopsItsEmblemRaining() throws {
@@ -492,10 +480,10 @@ final class HostConnectLoginTests: WindowTestCase {
         HostConnectView.after = { _, _ in }
 
         fake.connect()
-        XCTAssertEqual(try sidebarStatus(in: c), "Connecting", "precondition: the answer has not shown")
+        XCTAssertEqual(hostStatus(), "Connecting", "precondition: the answer has not shown")
         c.activate(SSHHostID(alias: "other"))
 
-        XCTAssertEqual(try sidebarStatus(in: c), "Connected")
+        XCTAssertEqual(hostStatus(), "Connected")
     }
 
     func test_aFailureOffItsConnectScreen_stillToasts() throws {

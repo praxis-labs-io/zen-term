@@ -48,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.layoutCopies.reconcile(
                     names: Dictionary(server.machines.map { ($0.id, $0.name) }) { first, _ in first })
                 self.layoutSync?.machinesChanged(server.machines)
+                self.machinesChanged()
             }
             terminalServer?.onDocumentChanged = { [weak self] in self?.layoutSync?.documentChanged($0) }
             terminalServer?.onDocumentsMissed = { [weak self] in self?.layoutSync?.documentsMissed() }
@@ -570,12 +571,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ownsServerTerminals && layoutSync != nil && !isQuitting
     }
 
+    private func machinesChanged() {
+        for window in windows { window.machinesChanged() }
+    }
+
     private func startRecordingLayout(restored: [String?: LayoutSync.Restored]) {
         isRestoringLayout = false
         guard let terminalServer, layoutSync == nil else { return }
         lastWindowSync = nil
         let sync = makeLayoutSync(terminalServer, restored: restored)
         layoutSync = sync
+        sync.onNewerLayoutsChanged = { [weak self] in self?.machinesChanged() }
+        if !sync.newerLayouts.isEmpty { machinesChanged() }
         if terminalServer.hasListedMachines { sync.machinesChanged(terminalServer.machines) }
         sync.layoutChanged()
         orphanPlacer.placeAppeared()
@@ -653,6 +660,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.windows.lazy.compactMap { $0.session(of: host) }.first
         }
         wc.listMachines = { [weak self] in self?.terminalServer?.machines ?? [] }
+        wc.newerLayoutMachines = { [weak self] in self?.layoutSync?.newerLayouts ?? [] }
         wc.machineActions = { [weak self] in self?.machineActions() }
         if let frame = restoring?.frame {
             wc.window.setFrameWithinLimits(frame, animate: false)

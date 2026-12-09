@@ -11,90 +11,120 @@ final class WorkspaceOrderTests: XCTestCase {
             connection: host.map { SSHConnection(host: $0) })
     }
 
-    private func host(_ name: String, _ status: SSHHostStatus) -> WorkspaceOrder.Host {
-        WorkspaceOrder.Host(id: SSHHostID(alias: name), status: status)
+    private func id(_ raw: Int) -> WorkspaceID { WorkspaceID(raw: raw) }
+
+    private func repo(_ raw: Int, on machine: String?, at folder: String) -> WorkspaceController {
+        WorkspaceController(
+            id: WorkspaceID(raw: raw), isConfigured: true, name: "repo", folder: URL(fileURLWithPath: folder),
+            firstTab: TabID(raw), machine: machine)
     }
 
-    private func ws(_ raw: Int) -> WorkspaceOrder.Target { .workspace(WorkspaceID(raw: raw)) }
-    private func h(_ name: String) -> WorkspaceOrder.Target { .host(SSHHostID(alias: name)) }
+    private func worktree(_ raw: Int, on machine: String?, of folder: String) -> WorkspaceController {
+        let parent = Workspace(title: "repo", path: URL(fileURLWithPath: folder), tabs: [], env: [:])
+        let path = URL(fileURLWithPath: "\(folder)-wt\(raw)")
+        return WorkspaceController(
+            id: WorkspaceID(raw: raw), isConfigured: false, name: nil, folder: path, firstTab: TabID(raw),
+            origin: WorktreeOrigin(
+                parent: parent, worktree: Worktree(path: path, branch: "wt\(raw)", head: "", isLocked: false)),
+            machine: machine)
+    }
 
-    func test_navigable_putsConnectedHostsAfterWorkspaces_inConfigOrder() {
+    func test_sections_putThisMacFirst_thenEachMachineInTheOrderAdded() {
         let order = WorkspaceOrder(
-            [workspace(1), workspace(2)],
-            hosts: [
-                host("live", .connected), host("down", .offline), host("up", .online), host("also", .connected),
-            ])
+            [
+                repo(1, on: "air", at: "/a"), repo(2, on: nil, at: "/b"), repo(3, on: "mini", at: "/c"),
+                repo(4, on: "air", at: "/d"),
+            ],
+            machines: ["mini", "air", "studio"])
 
-        XCTAssertEqual(order.navigable, [ws(1), ws(2), h("live"), h("also")])
+        XCTAssertEqual(order.sections.map(\.machine), [nil, "mini", "air", "studio"])
+        XCTAssertEqual(
+            order.sections.map(\.entries),
+            [[.workspace(id(2))], [.workspace(id(3))], [.workspace(id(1)), .workspace(id(4))], []],
+            "a listed machine with no workspace still gets its section")
+        XCTAssertEqual(order.navigableWorkspaces, [id(2), id(3), id(1), id(4)], "numbers run across sections")
     }
 
-    func test_navigable_withNoHostConnected_isTheWorkspaces() {
-        let order = WorkspaceOrder([workspace(1)], hosts: [host("a", .offline), host("b", .online)])
+    func test_aMachineTheServerHasNotListed_comesAfterTheListedOnes() {
+        let order = WorkspaceOrder([repo(1, on: "air", at: "/a"), repo(2, on: "mini", at: "/b")], machines: ["mini"])
 
-        XCTAssertEqual(order.navigable, [ws(1)])
+        XCTAssertEqual(order.sections.map(\.machine), [nil, "mini", "air"])
     }
 
-    func test_aHostsWorkspace_isNotAWorkspaceRow() {
+    func test_oneMachine_isOneSection() {
+        let order = WorkspaceOrder([repo(1, on: nil, at: "/a")])
+
+        XCTAssertEqual(order.sections, [WorkspaceOrder.Section(machine: nil, entries: [.workspace(id(1))])])
+    }
+
+    func test_aWorktree_staysUnderItsFolder_insideItsMachine() {
         let order = WorkspaceOrder(
-            [workspace(1), workspace(2, host: SSHHostID(alias: "devbox"))], hosts: [host("devbox", .connected)])
+            [
+                repo(1, on: nil, at: "/src/app"), worktree(2, on: "air", of: "/src/app"),
+                repo(3, on: "air", at: "/src/app"), worktree(4, on: nil, of: "/src/app"),
+            ],
+            machines: ["air"])
 
-        XCTAssertEqual(order.entries, [.workspace(WorkspaceID(raw: 1))])
-        XCTAssertEqual(order.navigable, [ws(1), h("devbox")])
+        XCTAssertEqual(order.sections[0].entries, [.workspace(id(1)), .worktree(id(4))])
+        XCTAssertEqual(
+            order.sections[1].entries, [.workspace(id(3)), .worktree(id(2))],
+            "the same folder on another machine is another group")
     }
 
-    func test_aWorkspacesPosition_ignoresHosts() {
-        let order = WorkspaceOrder([workspace(1), workspace(2)], hosts: [host("up", .online)])
+    func test_aHostsWorkspace_isNoRowAndNoStop() {
+        let order = WorkspaceOrder([workspace(1), workspace(2, host: SSHHostID(alias: "devbox")), workspace(3)])
 
-        XCTAssertEqual(order.position(of: WorkspaceID(raw: 2)), 1)
-        XCTAssertEqual(order.navigableWorkspaces, [WorkspaceID(raw: 1), WorkspaceID(raw: 2)])
+        XCTAssertEqual(order.entries, [.workspace(id(1)), .workspace(id(3))])
+        XCTAssertEqual(order.navigableWorkspaces, [id(1), id(3)])
+        XCTAssertEqual(order.position(of: id(3)), 1)
     }
 
-    func test_next_fromTheLastWorkspace_skipsHostsThatAreNotConnected() {
-        let order = WorkspaceOrder(
-            [workspace(1)], hosts: [host("down", .offline), host("up", .online), host("live", .connected)])
+    func test_next_fromTheLastWorkspace_wrapsToTheFirst() {
+        let order = WorkspaceOrder([workspace(1), workspace(2)])
 
-        XCTAssertEqual(order.stop(after: ws(1), 1), h("live"))
+        XCTAssertEqual(order.stop(after: id(2), 1), id(1))
+        XCTAssertEqual(order.stop(after: id(1), -1), id(2))
     }
 
-    func test_next_fromTheLastHost_wrapsToTheFirstWorkspace() {
-        let order = WorkspaceOrder([workspace(1)], hosts: [host("live", .connected), host("up", .online)])
+    func test_fromNoWorkspace_theFirstStepLandsOnAnEnd() {
+        let order = WorkspaceOrder([workspace(1), workspace(2), workspace(3)])
 
-        XCTAssertEqual(order.stop(after: h("live"), 1), ws(1))
-    }
-
-    func test_previous_fromTheFirstWorkspace_wrapsToTheLastConnectedHost() {
-        let order = WorkspaceOrder(
-            [workspace(1), workspace(2)],
-            hosts: [host("live", .connected), host("up", .online), host("down", .offline)])
-
-        XCTAssertEqual(order.stop(after: ws(1), -1), h("live"))
-    }
-
-    func test_fromAHostThatIsNotConnected_stepsToTheNearestStopInEachDirection() {
-        let order = WorkspaceOrder(
-            [workspace(1)],
-            hosts: [
-                host("before", .connected), host("down", .offline), host("up", .online), host("after", .connected),
-            ])
-
-        for current in [h("down"), h("up")] {
-            XCTAssertEqual(order.stop(after: current, 1), h("after"))
-            XCTAssertEqual(order.stop(after: current, -1), h("before"))
-        }
-    }
-
-    func test_fromAHostThatIsNotConnected_withNoConnectedHost_wrapsToTheFirstWorkspace() {
-        let order = WorkspaceOrder([workspace(1)], hosts: [host("up", .online), host("down", .offline)])
-
-        for current in [h("up"), h("down")] {
-            XCTAssertEqual(order.stop(after: current, 1), ws(1))
-            XCTAssertEqual(order.stop(after: current, -1), ws(1))
-        }
+        XCTAssertEqual(order.stop(after: nil, 1), id(1))
+        XCTAssertEqual(order.stop(after: nil, -1), id(3))
+        XCTAssertEqual(order.stop(after: id(9), 1), id(1), "a host's workspace is not in the walk")
     }
 
     func test_theOnlyStop_hasNoNeighbour() {
-        let order = WorkspaceOrder([workspace(1)], hosts: [host("up", .online), host("down", .offline)])
+        let order = WorkspaceOrder([workspace(1)])
 
-        XCTAssertNil(order.stop(after: ws(1), 1))
+        XCTAssertNil(order.stop(after: id(1), 1))
+        XCTAssertNil(order.stop(after: id(1), 0))
+    }
+
+    func test_aMachineWithANewerLayout_hasASection_evenWithNoWorkspace() {
+        let order = WorkspaceOrder([repo(1, on: nil, at: "/a")], machines: [], newerLayout: ["air"])
+
+        XCTAssertEqual(order.sections.map(\.machine), [nil, "air"])
+        XCTAssertEqual(order.sections[1].entries, [])
+    }
+
+    func test_aWorkspaceStillOpenOnAMachineWhoseLayoutTurnedNewer_keepsItsRowAndStop() {
+        let order = WorkspaceOrder(
+            [repo(1, on: nil, at: "/a"), repo(2, on: "air", at: "/b")], machines: ["air"], newerLayout: ["air"])
+
+        XCTAssertEqual(order.navigableWorkspaces, [id(1), id(2)])
+    }
+
+    func test_aWorkspaceOpeningAtAFolder_takesTheSeatOfThatFolderOnItsOwnMachineOnly() {
+        let remote = repo(1, on: "air", at: "/repo")
+        let other = repo(2, on: nil, at: "/other")
+        let seat = WorkspaceOrder.seat(joining: "/repo", on: nil, among: [remote, other])
+        let local = WorkspaceController(
+            id: id(3), isConfigured: true, name: "repo", folder: URL(fileURLWithPath: "/repo"), firstTab: TabID(3),
+            seat: seat)
+
+        XCTAssertEqual(WorkspaceOrder.seat(joining: "/repo", on: "air", among: [remote, other]), remote.seat)
+        XCTAssertEqual(
+            WorkspaceOrder([remote, other, local]).sections[0].entries, [.workspace(id(2)), .workspace(id(3))])
     }
 }

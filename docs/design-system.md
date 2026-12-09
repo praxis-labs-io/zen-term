@@ -107,7 +107,7 @@ match. Terminal, Tools and App are neutral. ANSI red is never a fixed purpose ti
 Symbols, except a tool float's own icon in its palette row and header (`ProcessIcon.toolFloat`), which is
 an icon picker name: a picked symbol draws neutral, a picked brand mark its brand's chip. A
 generic chip's glyph is Lucide, unmodified. In a row, a chip leads it
-(`ListRow.Leading.process`, at `.small`): an Agents row, a sidebar workspace, worktree or host row, and a
+(`ListRow.Leading.process`, at `.small`): an Agents row, a sidebar workspace or worktree row, and a
 palette row. A sidebar worktree's chip starts under its workspace's title (`ListRow.Nesting.underTitle`). A worktree's closed parent and an offline host lead with a neutral chip faded to faint opacity like their title (`ProcessIcon.faded`), an offline host's drawing `server-off`. A host online or connecting but not connected leads with the muted `server` chip; only a connected host takes the Workspaces tint.
 
 ## State
@@ -227,6 +227,7 @@ Animation goes through `Motion`. Its helpers check Reduce Motion themselves, exc
 | `HostConnect` | The SSH host Connect screen's choreography: the emblem's rain and answer, the words after it, and the hand-off to the terminal |
 | `ease` | A hover fill or color change |
 | `loop` | A back-and-forth that repeats until cancelled, like the update progress bar's sweep |
+| `fold` | A sidebar section's rows closing under its caption on the spring as its chevron turns a quarter |
 | `stretch` | The selection pill sliding between tabs |
 | `slideFill` | A row list's current, focus or cursor fill sliding straight to the next row (`RowFillSlide`) |
 | `slideSwap` | Switching workspaces |

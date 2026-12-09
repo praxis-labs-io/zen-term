@@ -17,12 +17,15 @@ struct SidebarEntry {
     let isActive: Bool
     let isConfigured: Bool
     let isWorktreeRemoved: Bool
+    // Nil is this Mac. Git reads this Mac's folders, so another machine's row shows no branch and makes no worktree.
+    let machine: String?
 
     func rowItem(isRepo: (URL) -> Bool = { GitRepoStatus.known($0, on: .thisMac) == true }) -> SidebarRowItem {
-        let branch = folder.flatMap { GitRepoStatus.branch($0, on: .thisMac) }
+        let isHere = machine == nil
+        let branch = isHere ? folder.flatMap { GitRepoStatus.branch($0, on: .thisMac) } : nil
         switch kind {
         case .workspace:
-            let isRepo = folder.map(isRepo) == true
+            let isRepo = isHere && folder.map(isRepo) == true
             return SidebarRowItem(
                 id: row, variant: .leading(.workspace), name: name, detail: branch, number: number,
                 isActive: isActive, makesWorktrees: isConfigured && isRepo)
@@ -36,7 +39,7 @@ struct SidebarEntry {
             return SidebarRowItem(
                 id: row, variant: .faint(.closedWorkspace), name: name, detail: nil, number: nil,
                 isActive: false,
-                makesWorktrees: true)
+                makesWorktrees: isHere)
         }
     }
 }

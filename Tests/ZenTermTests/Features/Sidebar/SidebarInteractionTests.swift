@@ -254,6 +254,54 @@ final class SidebarInteractionTests: WindowTestCase {
         }
     }
 
+    func test_foldingTheFocusedRowsSection_handsFocusBack_andEntryNeverLandsInAFoldedSection() throws {
+        let suite = "zenterm-sidebar-folds-\(UUID().uuidString)"
+        let originalFolds = SidebarFolds.shared
+        SidebarFolds.shared = SidebarFolds(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        defer {
+            SidebarFolds.shared = originalFolds
+            UserDefaults().removePersistentDomain(forName: suite)
+        }
+        let controller = makeController()
+        controller.listMachines = { [Machine(id: "id-air", name: "air", state: .connected)] }
+        controller.machinesChanged()
+        controller.sidebarForTesting.focusActiveRow()
+        XCTAssertTrue(controller.sidebarForTesting.view.hasFocus)
+
+        SidebarFolds.shared.setFolded(true, SidebarFolds.thisMac)
+        XCTAssertFalse(controller.window.firstResponder is NavRow, "focus stayed on a folded row")
+
+        controller.sidebarForTesting.focusActiveRow()
+        XCTAssertFalse(controller.window.firstResponder is NavRow, "entry landed in a folded section")
+
+        let active = try XCTUnwrap(controller.activeWorkspaceIDForTesting)
+        XCTAssertFalse(controller.sidebarForTesting.view.focusStop(.row(.workspace(active))))
+        XCTAssertFalse(controller.window.firstResponder is NavRow, "a saved focus target landed in a folded section")
+    }
+
+    func test_aShortcutIntoAFoldedSection_movesTheCurrentFillWithoutASlide() throws {
+        let suite = "zenterm-sidebar-folds-\(UUID().uuidString)"
+        let originalFolds = SidebarFolds.shared
+        SidebarFolds.shared = SidebarFolds(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        defer {
+            SidebarFolds.shared = originalFolds
+            UserDefaults().removePersistentDomain(forName: suite)
+        }
+        let controller = makeController()
+        let first = try XCTUnwrap(controller.activeWorkspaceIDForTesting)
+        let api = controller.addWorkspaceForTesting(name: "api", folder: root)
+        controller.listMachines = { [Machine(id: "id-air", name: "air", state: .connected)] }
+        controller.machinesChanged()
+        controller.activateWorkspaceForTesting(first)
+        controller.window.contentView?.layoutSubtreeIfNeeded()
+        SidebarFolds.shared.setFolded(true, SidebarFolds.thisMac)
+        Motion.isReduceMotionEnabled = { false }
+
+        controller.activateWorkspaceForTesting(api)
+
+        XCTAssertFalse(controller.sidebarForTesting.view.fillSlideForTesting.isSlidingForTesting(.current))
+    }
+
     func test_clickingARow_neverGivesItTheKeyboard() throws {
         let controller = makeController()
         _ = controller.addWorkspaceForTesting(name: "api", folder: root)
@@ -1166,6 +1214,28 @@ final class SidebarInteractionTests: WindowTestCase {
         XCTAssertEqual(added.count, 1)
         XCTAssertEqual(controller.activeWorkspaceIDForTesting, added.first)
         XCTAssertTrue(modals(RepoPickerOverlay.self, in: controller).isEmpty)
+    }
+
+    func test_clickingAMachinesChevron_foldsItsSection_andRemembersIt() throws {
+        let suite = "zenterm-sidebar-folds-\(UUID().uuidString)"
+        let originalFolds = SidebarFolds.shared
+        SidebarFolds.shared = SidebarFolds(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        defer {
+            SidebarFolds.shared = originalFolds
+            UserDefaults().removePersistentDomain(forName: suite)
+        }
+        let controller = makeController()
+        controller.listMachines = { [Machine(id: "id-air", name: "air", state: .connected)] }
+        controller.machinesChanged()
+        let here = try XCTUnwrap(controller.sidebarForTesting.view.sectionsForTesting.first)
+        XCTAssertFalse(here.rows.isEmpty)
+
+        try click(here.chevronForTesting)
+        controller.window.contentView?.layoutSubtreeIfNeeded()
+
+        XCTAssertTrue(here.isFolded)
+        XCTAssertEqual(here.clipHeightForTesting, 0)
+        XCTAssertTrue(SidebarFolds.shared.isFolded(SidebarFolds.thisMac))
     }
 
     func test_rowTooltips_nameTheShortcutForTheirPlaceInTheSidebar() throws {
