@@ -6,7 +6,10 @@ import ZenTermTestSupport
 @MainActor
 func sendKeys(_ keys: [TypedKey], to controller: WindowController) throws {
     let interceptor = KeyInterceptor()
-    interceptor.onKeyToFocus = { [unowned controller] in controller.keyReachedFocus($0) }
+    interceptor.onKeyToFocus = { [unowned controller] in
+        controller.keyReachedFocus($0)
+        return false
+    }
     for key in keys {
         if let routed = interceptor.route(try key.event(in: controller.window)) {
             controller.window.sendEvent(routed)

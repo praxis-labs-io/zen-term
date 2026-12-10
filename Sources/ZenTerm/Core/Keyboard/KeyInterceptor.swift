@@ -81,7 +81,8 @@ final class KeyInterceptor {
     var onModifierChange: ((NSEvent) -> Void)?
 
     // Only keys the chrome did not claim: answering an agent means typing to it, and a chord is not that.
-    var onKeyToFocus: ((NSEvent) -> Void)?
+    // True when it took the key, so the pane never sees it.
+    var onKeyToFocus: ((NSEvent) -> Bool)?
 
     func start() {
         stop()
@@ -106,15 +107,13 @@ final class KeyInterceptor {
                 if !event.isARepeat || action.shouldRepeat { onReservedChord?(action) }
                 return nil
             case .deferToTerminal:
-                onKeyToFocus?(event)
-                return event
+                return onKeyToFocus?(event) == true ? nil : event
             case .passThrough:
                 break
             }
         }
         if modeHandler?(event) == true { return nil }
-        onKeyToFocus?(event)
-        return event
+        return onKeyToFocus?(event) == true ? nil : event
     }
 
     func resolve(_ chord: Chord?) -> Route {

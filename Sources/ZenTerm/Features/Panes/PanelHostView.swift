@@ -6,9 +6,11 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
     private let pane = NSView()
     private let clip = NSView()
     private let content: NSView
+    // Square: `pane` and `clip` round it between them.
     private let ring = RingFillView()
     // A sibling above `clip`, not inside it: a mode strip mounts into `clip` later and would land above it.
     private let veil = PaneVeilView()
+    private let edge = CardOutlineView()
     let header: PaneHeader?
     // Content that isn't a terminal paints no background of its own, so a translucent panel fills it whole.
     private let fillsContent: Bool
@@ -47,13 +49,6 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
 
     private let padding: CGFloat = ChromeMetrics.Spacing.s10
 
-    static var cornerRadius: CGFloat {
-        max(minCornerRadius, WindowCorner.radius - ChromeMetrics.windowGutter)
-    }
-
-    /// A pane far from the window corner still reads as a pane, so the concentric result has a floor.
-    private static let minCornerRadius: CGFloat = ChromeMetrics.Radius.control
-
     init(
         content: NSView, header: PaneHeader? = nil, fillsContent: Bool = false,
         onFocusRequest: @escaping () -> Void
@@ -66,24 +61,22 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
 
         wantsLayer = true
         pane.wantsLayer = true
-        pane.layer?.cornerRadius = Self.cornerRadius
-        pane.layer?.masksToBounds = false
+        pane.layer?.masksToBounds = true
         addSubview(pane)
 
         content.translatesAutoresizingMaskIntoConstraints = false
         clip.wantsLayer = true
-        clip.layer?.cornerRadius = Self.cornerRadius
         clip.layer?.masksToBounds = true
         clip.translatesAutoresizingMaskIntoConstraints = false
         pane.addSubview(clip)
         ring.translatesAutoresizingMaskIntoConstraints = false
-        ring.cornerRadius = Self.cornerRadius
         ring.contentView = content
         clip.addSubview(ring)
         clip.addSubview(content)
         veil.translatesAutoresizingMaskIntoConstraints = false
-        veil.cornerRadius = Self.cornerRadius
         pane.addSubview(veil)
+        edge.translatesAutoresizingMaskIntoConstraints = false
+        pane.addSubview(edge)
         chrome.applyHeaderShown()
         applyBackground()
 
@@ -101,6 +94,10 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
             veil.trailingAnchor.constraint(equalTo: pane.trailingAnchor),
             veil.topAnchor.constraint(equalTo: pane.topAnchor),
             veil.bottomAnchor.constraint(equalTo: pane.bottomAnchor),
+            edge.leadingAnchor.constraint(equalTo: pane.leadingAnchor),
+            edge.trailingAnchor.constraint(equalTo: pane.trailingAnchor),
+            edge.topAnchor.constraint(equalTo: pane.topAnchor),
+            edge.bottomAnchor.constraint(equalTo: pane.bottomAnchor),
             ring.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
             ring.trailingAnchor.constraint(equalTo: clip.trailingAnchor),
             ring.topAnchor.constraint(equalTo: clip.topAnchor),
@@ -117,14 +114,39 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
     /// Only marks the ring dirty: AppKit lays out top-down, so `content` is not positioned yet here.
     override func layout() {
         super.layout()
+        applyCorners()
         ring.needsDisplay = true
         guard bounds.size != laidOutSize else { return }
         laidOutSize = bounds.size
         onSizeChange?()
     }
 
+    // Which corners sit in a window corner follows the pane's place in the window, not only its size.
+    override func setFrameOrigin(_ newOrigin: NSPoint) {
+        super.setFrameOrigin(newOrigin)
+        needsLayout = true
+    }
+
+    // Two radii need two clipping layers: a mask over the Metal terminal would cost an offscreen pass every frame.
+    private func applyCorners() {
+        let corners = CardCorners.of(self)
+        edge.corners = corners
+        let windowCorners = corners.inWindowCorner
+        let surfaceCorners = CardCorners.Mask.all.subtracting(windowCorners)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        pane.layer?.cornerRadius = CardCorners.windowCornerRadius
+        pane.layer?.maskedCorners = CardCorners.layerCorners(windowCorners, flipped: pane.isFlipped)
+        for view in [clip, veil] as [NSView] {
+            view.layer?.cornerRadius = ChromeMetrics.Radius.surface
+            view.layer?.maskedCorners = CardCorners.layerCorners(surfaceCorners, flipped: view.isFlipped)
+        }
+        CATransaction.commit()
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        needsLayout = true
         veil.setRaised((window as? HostWindow)?.floatCoversPanes ?? false, animated: false)
     }
 
@@ -143,9 +165,7 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
         (clip.layer?.backgroundColor, ring.color)
     }
 
-    var borderForTesting: (color: CGColor?, width: CGFloat) {
-        (pane.layer?.borderColor, pane.layer?.borderWidth ?? -1)
-    }
+    var borderForTesting: (color: CGColor?, width: CGFloat) { edge.edgeForTesting }
 
     var shownHeaderForTesting: PaneHeader? { chrome.shownHeaderForTesting }
 
@@ -171,11 +191,7 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
     func reapplyTerminalBehavior() { applyBackground() }
 
     func reapplyChromeLayout() {
-        let radius = Self.cornerRadius
-        pane.layer?.cornerRadius = radius
-        clip.layer?.cornerRadius = radius
-        ring.cornerRadius = radius
-        veil.cornerRadius = radius
+        needsLayout = true
         chrome.applyHeaderShown()
     }
 
@@ -192,7 +208,7 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
     }
 
     private func updateBorder() {
-        pane.layer?.borderColor = (isFocused ? Theme.current.chrome.accent.nsColor : Self.idleBorder).cgColor
-        pane.layer?.borderWidth = isFocused ? ChromeMetrics.Border.paneFocus : ChromeMetrics.Border.width
+        edge.edge = isFocused ? Theme.current.chrome.accent.nsColor : Self.idleBorder
+        edge.edgeWidth = isFocused ? ChromeMetrics.Border.paneFocus : ChromeMetrics.Border.width
     }
 }

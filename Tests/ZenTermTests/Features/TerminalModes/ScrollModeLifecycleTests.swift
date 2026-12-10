@@ -82,7 +82,10 @@ final class ScrollModeLifecycleTests: WindowTestCase {
         let keys = KeyInterceptor()
         keys.setKeymap(GeneralConfig.current.keymap)
         keys.onReservedChord = { [unowned controller] in controller.handle($0) }
-        keys.onKeyToFocus = { [unowned controller] in controller.keyReachedFocus($0) }
+        keys.onKeyToFocus = { [unowned controller] in
+            controller.keyReachedFocus($0)
+            return false
+        }
         controller.keyModeHost = keys
         func type(_ key: TypedKey) throws {
             if let routed = keys.route(try key.event(in: controller.window)) { controller.window.sendEvent(routed) }

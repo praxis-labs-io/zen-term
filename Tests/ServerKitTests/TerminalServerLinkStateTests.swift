@@ -62,30 +62,25 @@ final class TerminalServerLinkStateTests: XCTestCase {
         XCTAssertTrue(surface.isStarted)
     }
 
-    func test_theFocusedPaneOnAnotherMachineHoldsItsInput_untilItsLinkDrops() throws {
+    func test_theFocusedPaneOnAnotherMachineNamesItsAddress_whileItsLinkDrops() throws {
         server.reattach(surface, to: "air/t1", TerminalSurfaceConfig(command: "/bin/sh"), labels: [:])
         window.makeFirstResponder(surface.view)
         let focused = try XCTUnwrap(window.firstResponder as? NSView)
 
-        let held = try XCTUnwrap(server.holdInput(ofPaneAt: focused))
-        XCTAssertEqual(held.machine, "air")
-        XCTAssertEqual(server.remoteAddress(ofPaneAt: focused), "air/t1")
-        held.release()
-        XCTAssertNil(server.holdInput(ofPaneAt: window.contentView))
-        XCTAssertNil(server.remoteAddress(ofPaneAt: window.contentView))
+        XCTAssertEqual(server.remotePane(at: focused)?.address, "air/t1")
+        XCTAssertTrue(server.remotePane(at: focused)?.surface === surface)
+        XCTAssertNil(server.remotePane(at: window.contentView))
 
         waitUntil(recorder.states.last == .reconnecting, "the pane to reconnect", timeout: 10)
-        XCTAssertNil(server.holdInput(ofPaneAt: focused), "a reconnecting pane already holds its input")
         XCTAssertEqual(
-            server.remoteAddress(ofPaneAt: focused), "air/t1", "a reconnecting pane is still on air, never this Mac")
+            server.remotePane(at: focused)?.address, "air/t1", "a reconnecting pane is still on air, never this Mac")
     }
 
-    func test_aPaneOnThisMacHoldsNothing() throws {
+    func test_aPaneOnThisMacHasNoRemoteAddress() throws {
         server.reattach(surface, to: "t1", TerminalSurfaceConfig(command: "/bin/sh"), labels: [:])
         window.makeFirstResponder(surface.view)
 
-        XCTAssertNil(server.holdInput(ofPaneAt: window.firstResponder))
-        XCTAssertNil(server.remoteAddress(ofPaneAt: window.firstResponder))
+        XCTAssertNil(server.remotePane(at: window.firstResponder))
     }
 
     func test_aRestoredPaneWhoseServerIsDown_reconnectsThenWaits_andNeverEnds() throws {

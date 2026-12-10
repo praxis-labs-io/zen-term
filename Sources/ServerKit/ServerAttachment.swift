@@ -33,17 +33,20 @@ public final class ServerAttachment: @unchecked Sendable {
     private var facts: ViewerDisplay?
     private var focusWanted: Bool?
     private var focusSent: Bool?
+    private var shownWanted: Bool
+    private var shownSent: Bool?
     private var isOver = false
     private var programID: Int?
 
     init(
         connection: ServerConnection, address: String, columns: Int, rows: Int, display: ViewerDisplay?,
-        onEvent: @escaping @Sendable (Event) -> Void
+        shown: Bool, onEvent: @escaping @Sendable (Event) -> Void
     ) {
         self.connection = connection
         self.address = address
         self.grid = (columns, rows)
         self.facts = display
+        self.shownWanted = shown
         self.onEvent = onEvent
     }
 
@@ -96,6 +99,18 @@ public final class ServerAttachment: @unchecked Sendable {
         writes.async { [self] in sendFocus(on: channel) }
     }
 
+    /// Tells the server whether the terminal is on this viewer's screen. A hidden viewer never sets the terminal's
+    /// size. Each reattach sends the latest.
+    public func show(_ shown: Bool) {
+        let wanted = lock.withLock {
+            guard !isOver else { return false }
+            shownWanted = shown
+            return true
+        }
+        guard wanted else { return }
+        writes.async { [self] in sendShown(on: channel) }
+    }
+
     /// Tells the server the viewer's colors and cell size, which it answers the program's queries with.
     public func report(_ display: ViewerDisplay) {
         let changed = lock.withLock {
@@ -126,6 +141,7 @@ public final class ServerAttachment: @unchecked Sendable {
     public var isStreamUp: Bool { channel != nil }
     var size: (columns: Int, rows: Int) { lock.withLock { grid } }
     var display: ViewerDisplay? { lock.withLock { facts } }
+    var isShown: Bool { lock.withLock { shownWanted } }
 
     func bind(_ channel: UInt32, program: Int?, announce: Bool) -> Bool {
         let (bound, replaced) = lock.withLock {
@@ -146,11 +162,17 @@ public final class ServerAttachment: @unchecked Sendable {
         return bound
     }
 
-    func sendChanges(sinceSize sent: (columns: Int, rows: Int), display sentDisplay: ViewerDisplay?) {
+    func sendChanges(
+        sinceSize sent: (columns: Int, rows: Int), display sentDisplay: ViewerDisplay?, shown sentShown: Bool
+    ) {
         let (current, display) = lock.withLock { (grid, facts) }
         if current != sent { resize(columns: current.columns, rows: current.rows) }
         if let display, display != sentDisplay { sendFacts(display) }
-        writes.async { [self] in sendFocus(on: channel) }
+        writes.async { [self] in
+            shownSent = sentShown
+            sendShown(on: channel)
+            sendFocus(on: channel)
+        }
     }
 
     func unbind() {
@@ -213,6 +235,15 @@ public final class ServerAttachment: @unchecked Sendable {
         guard let channel, let wanted = lock.withLock({ focusWanted }), wanted != focusSent else { return }
         let frame = ServerFrame(channel: channel, kind: .focus, payload: Data([wanted ? 1 : 0]))
         if connection?.send(frame) == true { focusSent = wanted }
+    }
+
+    // Runs on `writes`, which alone touches `shownSent`.
+    private func sendShown(on channel: UInt32?) {
+        guard let channel, let wanted = lock.withLock({ isOver ? nil : shownWanted }), wanted != shownSent else {
+            return
+        }
+        let frame = ServerFrame(channel: channel, kind: .shown, payload: Data([wanted ? 1 : 0]))
+        if connection?.send(frame) == true { shownSent = wanted }
     }
 
     private func deliver(_ event: Event) {

@@ -11,6 +11,9 @@ public protocol ExternalTerminalIO: AnyObject {
     /// The grid's new size, and its cell size in pixels.
     func surfaceResized(columns: Int, rows: Int, cellWidth: Int, cellHeight: Int)
     func surfaceFocused(_ focused: Bool)
+    /// Called on the main thread when the surface comes on screen or leaves it: a hidden tab, float, drawer or
+    /// workspace is off screen.
+    func surfaceShown(_ shown: Bool)
     /// Called on the main thread when the user interrupts the program. Calls `done` on the main thread with whether
     /// the interrupt was sent.
     func surfaceInterrupted(_ done: @escaping (Bool) -> Void)
@@ -21,5 +24,6 @@ public protocol ExternalTerminalIO: AnyObject {
 }
 
 extension ExternalTerminalIO {
+    public func surfaceShown(_ shown: Bool) {}
     public func surfaceInterrupted(_ done: @escaping (Bool) -> Void) { done(false) }
 }

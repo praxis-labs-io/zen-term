@@ -4,6 +4,7 @@ internal import GhosttyKit
 // Never sets `wantsLayer`: libghostty attaches its own Metal layer, making this view layer-hosting.
 final class GhosttyHostView: NSView {
     weak var owner: GhosttySurface?
+    var visibility: SurfaceVisibility?
     var surfacePtr: ghostty_surface_t?
 
     var scrollMultiplier: Double = 1.5
@@ -132,6 +133,7 @@ final class GhosttyHostView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        visibility?.changed()
         observeScreenChanges()
         observeOcclusion()
         observeAppActivation()
@@ -139,6 +141,16 @@ final class GhosttyHostView: NSView {
         syncOcclusion()
         syncLayerContentsScale()
         syncSizeAndScale()
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        visibility?.changed()
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        visibility?.changed()
     }
 
     // Nothing else tells libghostty the view is hidden, so a covered window would keep drawing its shader at 120fps.
@@ -572,7 +584,7 @@ final class GhosttyHostView: NSView {
     override func resetCursorRects() { addCursorRect(bounds, cursor: desiredCursor) }
 
     func applyMouseShape(_ shape: ghostty_action_mouse_shape_e) {
-        let cursor = Self.nsCursor(for: shape)
+        let cursor = NSCursor.ghostty(shape)
         guard cursor != desiredCursor else { return }
         desiredCursor = cursor
         window?.invalidateCursorRects(for: self)
@@ -581,29 +593,6 @@ final class GhosttyHostView: NSView {
     // `setHiddenUntilMouseMoves` cannot strand a hidden cursor the way an unbalanced `hide()` can.
     func setCursorVisible(_ visible: Bool) {
         NSCursor.setHiddenUntilMouseMoves(!visible)
-    }
-
-    static func nsCursor(for shape: ghostty_action_mouse_shape_e) -> NSCursor {
-        switch shape {
-        case GHOSTTY_MOUSE_SHAPE_TEXT: return .iBeam
-        case GHOSTTY_MOUSE_SHAPE_VERTICAL_TEXT: return .iBeamCursorForVerticalLayout
-        case GHOSTTY_MOUSE_SHAPE_POINTER: return .pointingHand
-        case GHOSTTY_MOUSE_SHAPE_CROSSHAIR, GHOSTTY_MOUSE_SHAPE_CELL: return .crosshair
-        case GHOSTTY_MOUSE_SHAPE_NOT_ALLOWED, GHOSTTY_MOUSE_SHAPE_NO_DROP:
-            return .operationNotAllowed
-        case GHOSTTY_MOUSE_SHAPE_GRAB: return .openHand
-        case GHOSTTY_MOUSE_SHAPE_GRABBING, GHOSTTY_MOUSE_SHAPE_ALL_SCROLL: return .closedHand
-        case GHOSTTY_MOUSE_SHAPE_COPY: return .dragCopy
-        case GHOSTTY_MOUSE_SHAPE_ALIAS: return .dragLink
-        case GHOSTTY_MOUSE_SHAPE_CONTEXT_MENU: return .contextualMenu
-        case GHOSTTY_MOUSE_SHAPE_N_RESIZE, GHOSTTY_MOUSE_SHAPE_S_RESIZE,
-            GHOSTTY_MOUSE_SHAPE_NS_RESIZE, GHOSTTY_MOUSE_SHAPE_ROW_RESIZE:
-            return .resizeUpDown
-        case GHOSTTY_MOUSE_SHAPE_E_RESIZE, GHOSTTY_MOUSE_SHAPE_W_RESIZE,
-            GHOSTTY_MOUSE_SHAPE_EW_RESIZE, GHOSTTY_MOUSE_SHAPE_COL_RESIZE:
-            return .resizeLeftRight
-        default: return .arrow
-        }
     }
 
     // Sets only the precision bit: ghostty ignores momentum phase, and macOS's decaying deltas give the coast.

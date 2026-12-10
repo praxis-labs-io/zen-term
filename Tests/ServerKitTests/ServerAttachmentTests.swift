@@ -10,7 +10,7 @@ final class ServerAttachmentTests: XCTestCase {
         let ended = expectation(description: "the stream ends")
         let log = StreamLog()
         let attachment = ServerAttachment(
-            connection: connection, address: "t1", columns: 80, rows: 24, display: nil,
+            connection: connection, address: "t1", columns: 80, rows: 24, display: nil, shown: true,
             onEvent: {
                 log.record($0)
                 ended.fulfill()

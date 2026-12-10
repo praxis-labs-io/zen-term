@@ -1,4 +1,5 @@
 import AppKit
+import TerminalKit
 import Testing
 import ZenTermTestSupport
 
@@ -52,27 +53,26 @@ struct AppKeyRoutingTests {
         withExtendedLifetime(delegate) {}
     }
 
-    @Test func aControlVReachesTheMachineImagePaste_andStillReachesTheFocus() throws {
+    @Test func aControlVWithAnImageIntoAPaneOnAnotherMachineIsTaken() async throws {
         let delegate = AppDelegate()
         let target = RecordingKeyTarget()
+        let surface = RecordingSurface()
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("com.zenterm.tests.\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
         pasteboard.setData(Data([0x89, 0x50, 0x4E, 0x47]), forType: .png)
-        var held = 0
-        delegate.machineImagePaste = MachineImagePaste(
-            pasteboard: pasteboard,
-            hold: { _ in
-                held += 1
-                return nil
-            },
-            setImage: { _, _ in })
+        delegate.clipboardPaste = ClipboardPaste(
+            pasteboard: pasteboard, remotePane: { _ in ("air/t7", surface) }, put: { _, name, _ in "/there/\(name)" })
         let keys = try wiredKeys(of: delegate, to: target)
         let event = try TypedKey.controlV.event()
 
-        #expect(keys.route(event) === event)
+        #expect(keys.route(event) == nil, "the program would read that machine's own clipboard")
 
-        #expect(held == 1)
-        #expect(target.reachedFocus == [event])
+        #expect(target.reachedFocus.isEmpty, "a taken key answers no agent")
+        await waitUntil("the image's path to paste") { !surface.inputs.isEmpty }
+        pasteboard.clearContents()
+        pasteboard.setString("echo hi", forType: .string)
+        #expect(keys.route(event) === event, "text leaves Ctrl+V to the program")
         withExtendedLifetime(delegate) {}
     }
 

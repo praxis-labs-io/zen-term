@@ -47,8 +47,7 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
 (`open Package.swift` only for a debugger or Instruments session).
 
 - `bin/build-ghosttykit` once per machine, and again whenever the ghostty pin, a
-  `patches/ghostty-*.patch`, `bin/lib/ghostty-patches.sh`, `bin/lib/zenterm-shell-integration.py`,
-  `shell-integration`, or the script changes. `bin/run`, `bin/check` and
+  `patches/ghostty-*.patch`, `bin/lib/ghostty-patches.sh`, or the script changes. `bin/run`, `bin/check` and
   `bin/release` refuse a GhosttyKit built from other inputs (`bin/build-stamp`).
 - `bin/build-zenterm-server` once per machine, and again whenever the zen-server pin,
   the ghostty pin, `mise.toml`, a `patches/ghostty-*.patch`, `bin/lib/ghostty-patches.sh`,

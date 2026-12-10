@@ -31,7 +31,7 @@ final class ShellIntegrationLaunchTests: XCTestCase {
         XCTAssertNil(launch.shell)
         XCTAssertEqual(launch.argv, ["/bin/bash", "-l"])
         XCTAssertNil(launch.environment["ENV"])
-        XCTAssertEqual(launch.environment["TERM"], "xterm-ghostty")
+        XCTAssertEqual(launch.environment["TERM"], "xterm-256color")
     }
 
     func test_bashKeepsItsHistoryInTheMachinesHome() {
@@ -71,7 +71,7 @@ final class ShellIntegrationLaunchTests: XCTestCase {
             XCTAssertNil(launch.environment["ZDOTDIR"])
             XCTAssertNil(launch.environment["ENV"])
             XCTAssertNil(launch.environment["GHOSTTY_SHELL_INTEGRATION_XDG_DIR"])
-            XCTAssertEqual(launch.environment["TERM"], "xterm-ghostty")
+            XCTAssertEqual(launch.environment["TERM"], "xterm-256color")
         }
     }
 

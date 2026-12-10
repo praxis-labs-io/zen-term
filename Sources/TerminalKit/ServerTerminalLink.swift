@@ -13,11 +13,9 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     private let draining = DispatchQueue(label: "zenterm.server.link.draining")
     private var attachment: ServerAttachment?
     private var unsent = Data()
-    private var holds: [InputHold] = []
-    private var lastHold = 0
-    private var held = Data()
     private var lastSize: (columns: Int, rows: Int)?
     private var lastFocus: Bool?
+    private var isShown = false
     private var lastDisplay = ViewerDisplay()
     private var output: GhosttyExternalIO?
     private var isEnded = false
@@ -188,6 +186,7 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
             self.attachment = attachment
             if lastDisplay != ViewerDisplay() { attachment.report(lastDisplay) }
             if let lastFocus { attachment.focus(lastFocus) }
+            attachment.show(isShown)
             if !unsent.isEmpty { attachment.write(unsent) }
             unsent = Data()
             lastFocus = nil
@@ -273,57 +272,17 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
         }
     }
 
-    // Writes under the lock, as `releaseInput` does, so no write passes a release on another thread.
     func surfaceWrote(_ bytes: Data) {
-        lock.withLock {
-            guard holds.isEmpty else { return held.append(bytes) }
-            target(for: bytes)?.write(bytes)
-        }
-    }
-
-    // Input made from here on waits until this hold and every earlier one are released.
-    func holdInput() -> Int {
-        lock.withLock {
-            lastHold += 1
-            holds.append(InputHold(id: lastHold, start: held.count))
-            return lastHold
-        }
-    }
-
-    func releaseInput(_ id: Int) {
-        lock.withLock {
-            guard let index = holds.firstIndex(where: { $0.id == id }) else { return }
-            holds[index].isReleased = true
-            while let first = holds.first, first.isReleased {
-                holds.removeFirst()
-                let end = holds.first?.start ?? held.count
-                let bytes = Data(held.prefix(end))
-                held = Data(held.dropFirst(end))
-                holds = holds.map { InputHold(id: $0.id, start: $0.start - end, isReleased: $0.isReleased) }
-                if !bytes.isEmpty { target(for: bytes)?.write(bytes) }
+        let target: ServerAttachment? = lock.withLock {
+            switch linkState {
+            case .waiting, .unreachable: return nil
+            case .connected, .direct, .reconnecting: break
             }
+            guard !isEnded else { return nil }
+            if attachment == nil { unsent.append(bytes) }
+            return attachment
         }
-    }
-
-    private struct InputHold {
-        let id: Int
-        let start: Int
-        var isReleased = false
-    }
-
-    private func target(for bytes: Data) -> ServerAttachment? {
-        switch linkState {
-        case .waiting, .unreachable: return nil
-        case .connected, .direct, .reconnecting: break
-        }
-        guard !isEnded else { return nil }
-        if attachment == nil { unsent.append(bytes) }
-        return attachment
-    }
-
-    // Nil unless connected: input to an offline or reconnecting pane is already dropped or held.
-    @MainActor var connectedMachine: String? {
-        state == .connected ? address.flatMap { TerminalAddress.machine(of: $0) } : nil
+        target?.write(bytes)
     }
 
     var unsentForTesting: Data { lock.withLock { unsent } }
@@ -361,6 +320,17 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
             return attachment
         }
         target?.focus(focused)
+    }
+
+    var shown: Bool { lock.withLock { isShown } }
+
+    func surfaceShown(_ shown: Bool) {
+        let target: ServerAttachment? = lock.withLock {
+            guard !isEnded else { return nil }
+            isShown = shown
+            return attachment
+        }
+        target?.show(shown)
     }
 
     func surfaceInterrupted(_ done: @escaping (Bool) -> Void) {

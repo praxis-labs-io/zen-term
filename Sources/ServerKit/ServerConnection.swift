@@ -339,16 +339,14 @@ public final class ServerConnection: @unchecked Sendable {
     }
 
     /// Runs `argv` without a terminal in `folder` (nil: that machine's home) on machine `machine` (nil: the server's
-    /// own), with `input` as its stdin (nil: closed), ending it after `timeout` seconds. A nonzero exit or a timeout is
-    /// a result, not a throw.
+    /// own), ending it after `timeout` seconds. A nonzero exit or a timeout is a result, not a throw.
     @concurrent
-    public func exec(
-        _ argv: [String], in folder: String?, on machine: String?, input: Data? = nil, timeout: TimeInterval
-    ) async throws -> ServerExecResult {
+    public func exec(_ argv: [String], in folder: String?, on machine: String?, timeout: TimeInterval) async throws
+        -> ServerExecResult
+    {
         var params: [String: Any] = ["argv": argv, "timeout": timeout]
         if let folder { params["cwd"] = folder }
         if let machine { params["on"] = machine }
-        if let input { params["input"] = input.base64EncodedString() }
         return try await call("machine.exec", params, as: ServerExecResult.self)
     }
 
@@ -395,13 +393,15 @@ public final class ServerConnection: @unchecked Sendable {
     }
 
     /// Attaches to a terminal at the viewer's grid size. The first `output` event paints the current screen, after
-    /// `history` lines of scrollback. Events arrive in order on a queue of the attachment's own.
+    /// `history` lines of scrollback. Events arrive in order on a queue of the attachment's own. A viewer attached
+    /// with `shown` false never sets the terminal's size until `ServerAttachment.show(true)`.
     public func attach(
         _ address: String, columns: Int, rows: Int, history: Int = 0, display: ViewerDisplay? = nil,
-        onEvent: @escaping @Sendable (ServerAttachment.Event) -> Void
+        shown: Bool = true, onEvent: @escaping @Sendable (ServerAttachment.Event) -> Void
     ) async throws -> ServerAttachment {
         let attachment = ServerAttachment(
-            connection: self, address: address, columns: columns, rows: rows, display: display, onEvent: onEvent)
+            connection: self, address: address, columns: columns, rows: rows, display: display, shown: shown,
+            onEvent: onEvent)
         try await openChannel(for: attachment, history: history, announce: false)
         return attachment
     }
@@ -527,8 +527,10 @@ public final class ServerConnection: @unchecked Sendable {
     ) async throws {
         let size = attachment.size
         let display = attachment.display
+        let shown = attachment.isShown
         var params: [String: Any] = [
             "terminal": attachment.address, "cols": size.columns, "rows": size.rows, "history": history,
+            "shown": shown,
         ]
         params["display"] = display?.json
         _ = try await call("terminal.attach", params, on: expected) { [weak self] result in
@@ -538,7 +540,7 @@ public final class ServerConnection: @unchecked Sendable {
             else { return }
             let program = ((reply["terminal"] as? [String: Any])?["pid"] as? NSNumber)?.intValue
             bind(attachment, to: channel, program: program, announce: announce)
-            attachment.sendChanges(sinceSize: size, display: display)
+            attachment.sendChanges(sinceSize: size, display: display, shown: shown)
         }
     }
 

@@ -98,8 +98,7 @@ no backend (`SpySurface`).
 and `Sources/TerminalKit/Resources/ghostty-resources` symlinked from the main
 checkout. The ignore patterns are slashless because git does not treat a symlink as a
 directory. `bin/build-ghosttykit` stamps the xcframework with its inputs (the ghostty pin,
-the patches, `bin/lib/ghostty-patches.sh`, `bin/lib/zenterm-shell-integration.py`, the scripts in
-`shell-integration`, and the script), the same inputs as CI's cache key, and `bin/run`, `bin/check`
+the patches, `bin/lib/ghostty-patches.sh`, the script), the same inputs as CI's cache key, and `bin/run`, `bin/check`
 and `bin/release` refuse one whose stamp differs, so a worktree that adds a patch rebuilds
 rather than link the main checkout's older build.
 
@@ -1120,34 +1119,32 @@ and `test -e` elsewhere, and answers nil when the check could not run, which no 
 missing. A remote machine's home comes from a command run there with no folder, cached until the
 server changes.
 
-### An image pasted into a pane on another machine
+### Pasting into a pane on another machine
 
-A program that takes images, such as Claude Code, reads its own machine's clipboard on Ctrl+V,
-and a bracketed paste carries text only. So `MachineImagePaste` acts on a Ctrl+V the chrome
-passes to the focused pane while this Mac's clipboard holds a PNG or TIFF image or a file URL. It
-checks the types only, on main, and reads the image off main, since a promised image renders in
-the app that copied it. A copied file that is an image goes as that file, since Finder puts a
-copied file's icon beside it as the clipboard's image. Any other file sends nothing, and its held
-input goes before it waits on another copy.
-`TerminalServer.holdInput(ofPaneAt:)` holds that pane's input when it runs on another machine
-over a connected link, and answers nil for a pane on this Mac or an offline or reconnecting one.
-The image then goes as PNG in one `machine.exec` with stdin, which runs an `osascript` JavaScript
-that sets that Mac's general pasteboard. The server takes 8 MB of stdin at most. Copies run one at
-a time, and each hold in `ServerTerminalLink` sends only the input up to the next hold, so each
-Ctrl+V reaches the machine after its own image. When the copy ends, or after 10 s, the held input
-goes in order. The exec's own timeout is 5 s, so a copy rarely lands after its Ctrl+V. On
-failure the input still goes, and a toast names the machine. A machine the server cannot run
-`osascript` on is told once, then left alone until the app restarts.
+A program on another machine reads that machine's clipboard, never this Mac's, and a path on
+this Mac means nothing there. So nothing writes another machine's clipboard: copied files and a
+copied image go there as files beside the pane, and their paths there are pasted.
 
 Cmd+V reaches `ClipboardPaste` from the Edit menu, which pastes what `TerminalPaste` reads off
 the clipboard. Copied files paste as their shell-escaped full paths, joined by spaces, image or
 not. A path with a control character is never typed, since a line break acts as Return even
-escaped, so its paste types nothing and says so. A pane on another machine gets each file sent there first through `terminal.put`, at most
-8 MB, and the paths there are pasted once the sends end. A folder, a larger file or a failed send
-is named in one toast. With no file and no text, an image presses Ctrl+V into the pane, after
-`MachineImagePaste` holds the pane and copies the image as for Ctrl+V. Anything else pastes its
-text. `GhosttyApp.readClipboard` answers a program's text read with `TerminalPaste.text`, the same
-paths or text.
+escaped, so its paste types nothing and says so. A pane on another machine gets each file sent
+there first through `terminal.put`, at most 8 MB, and the paths there are pasted once the sends
+end. A folder, a larger file or a failed send is named in one toast. With no file and no text, an
+image presses Ctrl+V into a pane on this Mac, and goes as a file into a pane on another machine.
+Anything else pastes its text. `GhosttyApp.readClipboard` answers a program's text read with
+`TerminalPaste.text`, the same paths or text.
+
+Ctrl+V reaches `ClipboardPaste` through `KeyInterceptor`'s `onKeyToFocus`, which can take a key
+so the pane never sees it. On a pane on another machine it takes Ctrl+V when the clipboard holds
+files, which go as for Cmd+V, or an image alone. Text, or nothing, leaves Ctrl+V to the program,
+as does any key into a pane on this Mac. It decides on the offered types alone, on main, and
+reads the file URLs off main. `ClipboardImage` reads the image off main, since a
+promised image renders in the app that copied it, in the order PNG, JPEG, WebP, GIF, then
+BMP or TIFF. The first four go with their own bytes. BMP and TIFF go as PNG, and TIFF comes last
+since macOS offers one beside every image it decodes, HEIC among them. Sends to one pane run one
+at a time, so each paste's paths land in the order of the presses. On any failure nothing is
+typed and a toast says why.
 
 `Subprocess.run` is the app's one run-and-capture `Process()` site, blocking by design. Both
 pipes drain concurrently before it waits for exit, or a full stderr buffer deadlocks. Each drain
@@ -1285,14 +1282,8 @@ reports none.
   answers until its new program runs, is waited out like a lost link.
 - **zen-server injects no shell integration.** `ShellIntegrationLaunch` (ServerKit) builds
   the argv and environment libghostty gives a shell it starts: terminfo, `GHOSTTY_*`, and per
-  shell `ZDOTDIR`, bash's `--posix` and `ENV`, or `XDG_DATA_DIRS`. `GHOSTTY_SHELL_FEATURES` is
-  `path,sudo,title`, which is what `shell-integration-features = no-cursor,sudo` makes libghostty set.
-  `sudo` keeps `TERMINFO`. The ssh features stay off, because their wrapper runs a `ghostty` binary
-  the app does not ship. Typed `ssh` comes from the repo's `shell-integration` folder: the
-  GhosttyKit build copies those scripts into the bundled shell integration and sources them from
-  ghostty's bash, zsh and fish integration. The function runs `TERM=xterm-256color command ssh` when
-  `TERM` is `xterm-ghostty`, and `command ssh` for any other `TERM`. `ShellIntegrationLaunch` takes the
-  machine's `MachineFacts`: its home, the integration folder and `bin`, the folder of its app's binaries,
+  shell `ZDOTDIR`, bash's `--posix` and `ENV`, or `XDG_DATA_DIRS`. It takes the machine's
+  `MachineFacts`: its home, the integration folder and `bin`, the folder of its app's binaries,
   that its server reports in `hello`. This Mac
   uses the app's own bundled folder when its server reports none, as a dev build's or a test's
   server outside ZenTerm.app does. A machine with no folder runs its shells plain, with no prompt
