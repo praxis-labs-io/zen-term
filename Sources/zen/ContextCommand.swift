@@ -1,0 +1,41 @@
+import ArgumentParser
+import Foundation
+
+struct ContextCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "context",
+        abstract: "Print what an agent in this pane needs to know: its pane, its machine, and as a helper, its parent.",
+        discussion: """
+            The session hooks `zen setup` installs print this when an agent starts. It runs in a pane on any \
+            machine, with or without a ZenTerm window.
+            """)
+
+    @OptionGroup var connection: ConnectionOptions
+
+    @Option(help: "Word it for this agent: claude or pi.")
+    var agent: AgentContext.Agent?
+
+    func run() async throws {
+        print(try await Self.context(connection).text(for: agent))
+    }
+
+    static func context(
+        _ connection: ConnectionOptions, environment: [String: String] = ProcessInfo.processInfo.environment
+    ) async throws(ZenFailure) -> AgentContext {
+        var verbs = try ServerPaneVerbs.showing(connection)
+        if verbs.server.caller == nil {
+            verbs = ServerPaneVerbs(server: MachineServer.resolve(environment: environment))
+        }
+        guard let caller = verbs.server.caller else {
+            throw .app("zen context runs in a ZenTerm pane, where $\(MachineServer.callerKey) names its terminal.")
+        }
+        return try await verbs.server.call { server in
+            let panes = try await ServerPanes.read(server, caller: caller, shown: verbs.shown)
+            let pane = panes.listing(try panes.pane(nil))
+            return AgentContext(
+                pane: pane.argument, paneIsZenPane: AgentContext.isZenPane(token: pane.token, environment: environment),
+                machine: server.machineName, name: pane.name,
+                parent: pane.parent.map(String.init) ?? pane.parentAddress)
+        }
+    }
+}
