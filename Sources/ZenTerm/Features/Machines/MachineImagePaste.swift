@@ -1,6 +1,7 @@
 import AppKit
 import AppLog
 import TerminalKit
+import UniformTypeIdentifiers
 
 // Programs that take images read their own machine's clipboard on Ctrl+V, so this Mac's image goes there first.
 @MainActor
@@ -77,9 +78,9 @@ final class MachineImagePaste {
         return typed == "v" || (event.keyCode == ansiV && !typed.allSatisfy(\.isASCII))
     }
 
-    // Types only: reading the data can wait on the app that promised it. A file copied in Finder brings its icon.
+    // Types only: reading the data can wait on the app that promised it. Whether a file is an image is read off main.
     static func holdsImage(_ pasteboard: NSPasteboard) -> Bool {
-        pasteboard.availableType(from: imageTypes) != nil && pasteboard.availableType(from: [.fileURL]) == nil
+        pasteboard.availableType(from: imageTypes + [.fileURL]) != nil
     }
 
     static func toast(_ failure: Failure, machine: String) -> ToastContent {
@@ -97,7 +98,12 @@ final class MachineImagePaste {
 
     @concurrent
     private static func copy(from source: ImageSource, to machine: String, _ setImage: SetImage) async -> Failure? {
-        guard let png = source.png() else { return .notCopied }
+        let png: Data
+        switch source.read() {
+        case .png(let data): png = data
+        case .notAnImage: return nil
+        case .unreadable: return .notCopied
+        }
         do {
             try await setImage(png, machine)
             return nil
@@ -113,19 +119,42 @@ final class MachineImagePaste {
 
     // Read off main by name, since a promised image renders in the app that copied it.
     // A copy queued behind another sends the image of its own keypress or none.
+    // A copied file's own bytes go, since a file copied in Finder brings its icon as the clipboard's image.
     nonisolated struct ImageSource: Sendable {
+        enum Read: Equatable {
+            case png(Data)
+            case notAnImage, unreadable
+        }
+
         let pasteboard: NSPasteboard.Name
         let changeCount: Int
 
-        func png() -> Data? {
+        func read() -> Read {
             let pasteboard = NSPasteboard(name: pasteboard)
-            guard pasteboard.changeCount == changeCount else { return nil }
-            let image =
-                pasteboard.data(forType: .png)
-                ?? pasteboard.data(forType: .tiff).flatMap {
-                    NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:])
+            guard pasteboard.changeCount == changeCount else { return .unreadable }
+            let files =
+                pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+                as? [URL] ?? []
+            let read =
+                if files.isEmpty {
+                    pasteboard.data(forType: .png).map(Read.png) ?? Self.png(from: pasteboard.data(forType: .tiff))
+                } else {
+                    Self.image(in: files)
                 }
-            return pasteboard.changeCount == changeCount ? image : nil
+            return pasteboard.changeCount == changeCount ? read : .unreadable
+        }
+
+        private static func image(in files: [URL]) -> Read {
+            guard files.count == 1, let file = files.first,
+                let type = try? file.resourceValues(forKeys: [.contentTypeKey]).contentType, type.conforms(to: .image)
+            else { return .notAnImage }
+            guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { return .unreadable }
+            return type.conforms(to: .png) ? .png(data) : png(from: data)
+        }
+
+        private static func png(from image: Data?) -> Read {
+            image.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }.map(Read.png)
+                ?? .unreadable
         }
     }
 
