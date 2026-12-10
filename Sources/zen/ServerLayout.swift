@@ -37,21 +37,30 @@ struct ServerLayout {
         let stores: [(String?, String?)] = [(nil, connection.coreID)] + connected.map { ($0.name, $0.id) }
         for (machine, core) in reads ? stores : [] {
             do {
-                guard let json = try await connection.document(named: LayoutDocument.name, on: machine).json else {
-                    continue
-                }
-                documents.append(held(try LayoutDocument.decode(json), on: machine, core: core))
-            } catch LayoutDocument.Unreadable.newer(let schema) {
-                unreadable[machine] = LayoutStore.newer(schema)
+                guard let document = try await document(on: machine, from: connection) else { continue }
+                documents.append(held(document, on: machine, core: core))
             } catch {
-                unreadable[machine] = failure(
-                    .refused,
-                    "\(machine.map { "\($0)'s" } ?? "This Mac's") layout can't be read, so zen can't change it.")
+                unreadable[machine] = error
             }
         }
         return ServerLayout(
             terminals: terminals, machines: machines, documents: documents, caller: caller, core: connection.coreID,
             unreadable: unreadable)
+    }
+
+    // `machine`'s layout document, nil for this server's own machine, or nil when none is written yet.
+    static func document(on machine: String?, from connection: ServerConnection) async throws(ZenFailure)
+        -> LayoutDocument?
+    {
+        do {
+            return try await connection.document(named: LayoutDocument.name, on: machine).json.map(
+                LayoutDocument.decode)
+        } catch LayoutDocument.Unreadable.newer(let schema) {
+            throw LayoutStore.newer(schema)
+        } catch {
+            throw failure(
+                .refused, "\(machine.map { "\($0)'s" } ?? "This Mac's") layout can't be read, so zen can't change it.")
+        }
     }
 
     // A document another server store wrote names that store's terminals, which this one may number for others.

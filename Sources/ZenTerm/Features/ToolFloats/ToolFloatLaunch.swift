@@ -62,18 +62,7 @@ enum ToolFloatLaunch {
 
     // The command is per shell family, since a machine that reports no shell is known only once `$SHELL` is read there.
     private static func loginShell(running command: (_ csh: Bool) -> String, on machine: ShellMachine) -> [String] {
-        let argv = machine.shellArgv
-        guard argv == ShellMachine.unreportedShell else {
-            return PaneLaunchScript.loginArgv(argv[0], running: command(PaneLaunchScript.isCsh(argv[0])))
-        }
-        let csh = PaneLaunchScript.loginArgv("csh", running: command(true))
-        let other = PaneLaunchScript.loginArgv("sh", running: command(false))
-        return ["/bin/sh", "-c", ShellMachine.bySHELL(csh: arguments(csh), other: arguments(other))]
-    }
-
-    private static func arguments(_ argv: [String]) -> String {
-        (argv.dropFirst().dropLast() + [PaneLaunchScript.singleQuoted(argv.last ?? "", for: "/bin/sh")])
-            .joined(separator: " ")
+        PaneLaunchScript.loginArgv(in: machine.shellArgv) { command(PaneLaunchScript.isCsh($0)) }
     }
 
     // Checked only on another machine, in the float's folder; a command the shell must read is left to the run.

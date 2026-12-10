@@ -83,6 +83,13 @@ final class PaneRunPlanTests: XCTestCase {
             })
     }
 
+    func test_aRunHere_answersItsLabelsToken_untilAnAppPlacesItUnderAnother() throws {
+        let run = try plan(options(), in: panes([try agent()]))
+
+        XCTAssertEqual(run.token(placedAs: nil), 2)
+        XCTAssertEqual(run.token(placedAs: 40), 40)
+    }
+
     func test_aRunFromAnAgentsPane_floatsInItsTab_asItsChild_withTheNextFreeToken() throws {
         let run = try plan(options(), in: panes([try agent(), try terminal("t2", token: 9)]))
 

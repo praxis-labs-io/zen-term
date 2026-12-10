@@ -299,15 +299,21 @@ public final class ServerConnection: @unchecked Sendable {
         try await call("terminal.kill", ["terminal": address], as: ServerTerminal.self)
     }
 
-    /// The text of the file at `path` on machine `machine` (nil: the server's own). A relative path starts in that
-    /// machine's home when it is another, else in the server's folder.
     /// The machines this server has added, with their state and facts.
     @concurrent
     public func machines() async throws -> [ServerMachine] {
-        let reply = try await call("machine.list", [:])
+        let reply = try await machineList()
         return ServerMachine.list(((try? JSONSerialization.jsonObject(with: reply)) as? [String: Any])?["machines"])
     }
 
+    /// The `machine.list` reply as the server sent it: `machines`, each with its state and facts.
+    @concurrent
+    public func machineList() async throws -> Data {
+        try await call("machine.list", [:])
+    }
+
+    /// The text of the file at `path` on machine `machine` (nil: the server's own). A relative path starts in that
+    /// machine's home when it is another, else in the server's folder.
     @concurrent
     public func readFile(_ path: String, on machine: String?) async throws -> String {
         struct Read: Decodable { let text: String }

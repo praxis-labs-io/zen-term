@@ -58,6 +58,33 @@ final class ServerPaneRunTests: ServerSuite {
             done.status == "done", "the wait ended on the helper's startup report: \(String(describing: done.status))")
     }
 
+    @Test func aHelperRunOnAnotherMachine_isTheCallersChild_answersItsWaitHere_andNotesItsParentHere() async throws {
+        let air = try TestServerRoot()
+        defer { air.end() }
+        let line = try StandInLine(air)
+        #expect(try await root.hc(["machine", "add", "--via", line.via.path, "--name", "air"]) == 0)
+        let lead = try await parent()
+        var request = TerminalRunRequest(
+            argv: ["/bin/sh", "-c", "read go; exit 3"], cwd: air.scratch.path, labels: ["owner": "zen-1122-tests"])
+        request.on = "air"
+        request.setParent(lead.address)
+        let waited = try await connection.run(request).address
+        request.argv = ["/bin/sh", "-c", "exit 4"]
+        let unwaited = try await connection.run(request).address
+
+        let waiting = Task { [connection] in
+            try await connection.wait(on: waited, fromStart: true, seconds: Self.waitSeconds, caller: lead.address)
+        }
+        _ = try await connection.send(TerminalSendRequest(text: "go", enter: true), to: waited)
+        let wait = try await waiting.value
+
+        #expect(wait.exitCode == 3)
+        let unwaitedThere = try #require(unwaited.split(separator: "/").last.map(String.init))
+        await waitUntil("the note from the helper on air", timeout: Self.serverTimeout) {
+            (try? await self.connection.read(lead.address, lines: 200))?.contains(unwaitedThere) == true
+        }
+    }
+
     @Test func aParentHoldingTheRunsWait_getsNoNoteOfIt() async throws {
         let lead = try await parent()
         let waited = try await helper(of: lead, running: "read go; exit 3")

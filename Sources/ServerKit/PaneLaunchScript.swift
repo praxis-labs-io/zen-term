@@ -10,6 +10,34 @@ public enum PaneLaunchScript {
         return csh ? [shell, "-f", "-c", cshLogin + script] : [shell, "-l", "-i", "-c", script]
     }
 
+    /// The argv that runs `script(shell)` in a login shell of `shellArgv[0]`, where `shell` is the program the script is
+    /// written for. For `unreportedLoginShell`, a script for csh and one for sh, picked by `$SHELL` there.
+    public static func loginArgv(in shellArgv: [String], running script: (_ shell: String) -> String) -> [String] {
+        guard shellArgv == unreportedLoginShell else { return loginArgv(shellArgv[0], running: script(shellArgv[0])) }
+        let csh = loginArgv("csh", running: script("csh"))
+        let other = loginArgv("sh", running: script("sh"))
+        return ["/bin/sh", "-c", bySHELL(csh: arguments(csh), other: arguments(other))]
+    }
+
+    private static func arguments(_ argv: [String]) -> String {
+        (argv.dropFirst().dropLast() + [singleQuoted(argv.last ?? "", for: "/bin/sh")]).joined(separator: " ")
+    }
+
+    /// The login shell of a machine whose server reports none: the account's own, which `$SHELL` names there.
+    public static let unreportedLoginShell = [
+        "/bin/sh", "-c",
+        bySHELL(
+            csh: loginArgv("csh").dropFirst().joined(separator: " "),
+            other: loginArgv("sh").dropFirst().joined(separator: " ")),
+    ]
+
+    /// An sh script that runs `$SHELL` with the arguments `csh` for csh and tcsh, else `other`, or /bin/sh when it is
+    /// unset.
+    public static func bySHELL(csh: String, other: String) -> String {
+        #"case "${SHELL##*/}" in csh|tcsh) exec "$SHELL" "# + csh + #";; *) exec "${SHELL:-/bin/sh}" "# + other
+            + ";; esac"
+    }
+
     /// True when `shell`'s program is csh or tcsh.
     public static func isCsh(_ shell: String) -> Bool {
         ["csh", "tcsh"].contains(URL(fileURLWithPath: shell).lastPathComponent)
@@ -29,24 +57,23 @@ public enum PaneLaunchScript {
 
         """
 
-    /// The argv that runs `command` in a login shell of `shellArgv[0]`, titled with it, then `exec`s `shellArgv` unless
-    /// `closesOnExit`. Either flag reports the command's exit status as an OSC 133 mark. `shellArgv` must not be empty.
+    /// The argv that runs `command` in a login shell of `shellArgv`, as `loginArgv(in:running:)` picks it, titled with
+    /// it, then `exec`s `shellArgv` unless `closesOnExit`. Either flag reports the command's exit status as an OSC 133
+    /// mark. `shellArgv` must not be empty.
     public static func argv(running command: String, in shellArgv: [String], closesOnExit: Bool, marksExit: Bool)
         -> [String]
     {
-        let sh = shellArgv[0]
-        let exec = shellArgv.map { shellWord($0, for: sh) }.joined(separator: " ")
-        let tail = closesOnExit ? "" : "\(ShellIntegrationLaunch.rearmScript(for: sh))exec \(exec)"
-        let title = titling(command, for: sh)
-        let script: String
-        if !(closesOnExit || marksExit) {
-            script = "\(title)\(command); \(tail)"
-        } else if let hook = exitHook(for: sh) {
-            script = "\(title)\(onceMark)\(hook)\(commandStart)\(command)\n__zen_mark $?; \(tail)"
-        } else {
-            script = "\(title)\(commandStart)\(command); \(commandFinish(for: sh))\(tail)"
+        loginArgv(in: shellArgv) { sh in
+            let exec = shellArgv.map { shellWord($0, for: sh) }.joined(separator: " ")
+            let tail = closesOnExit ? "" : "\(ShellIntegrationLaunch.rearmScript(for: sh))exec \(exec)"
+            let title = titling(command, for: sh)
+            if !(closesOnExit || marksExit) {
+                return "\(title)\(command); \(tail)"
+            } else if let hook = exitHook(for: sh) {
+                return "\(title)\(onceMark)\(hook)\(commandStart)\(command)\n__zen_mark $?; \(tail)"
+            }
+            return "\(title)\(commandStart)\(command); \(commandFinish(for: sh))\(tail)"
         }
-        return loginArgv(sh, running: script)
     }
 
     // A `-c` shell runs no preexec hook, so nothing titles the pane while the command runs.
