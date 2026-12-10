@@ -1,6 +1,6 @@
 import XCTest
 
-@testable import ZenTerm
+@testable import ServerKit
 
 final class SocketFlavorTests: XCTestCase {
     private let anyExecutable = URL(fileURLWithPath: "/Applications/ZenTerm.app/Contents/MacOS/ZenTerm")

@@ -1,4 +1,5 @@
 import AppKit
+import ControlProtocol
 import Testing
 import ZenTermTestSupport
 

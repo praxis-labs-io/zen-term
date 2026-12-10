@@ -1,31 +1,32 @@
-// Reads a program's name and role from its argv, whichever machine it runs on.
-enum ProcessArguments {
-    // A login shell's argv[0] starts with `-`.
-    nonisolated static func programName(from argument: String) -> String? {
+/// Reads a program's name and role from its argv, whichever machine it runs on.
+public enum ProcessArguments {
+    /// The program an argv entry names: its last path part, without the `-` a login shell's argv[0] starts with.
+    public static func programName(from argument: String) -> String? {
         let last = argument.split(separator: "/").last.map(String.init) ?? ""
         let name = last.hasPrefix("-") ? String(last.dropFirst()) : last
         return name.isEmpty ? nil : name
     }
 
-    // A script runs as its interpreter, so its own name is the first argument that is not a flag.
-    nonisolated static func scriptName(in arguments: [String]) -> String? {
+    /// The script an interpreter runs, which is the first argument that is not a flag. Nil for any other program.
+    public static func scriptName(in arguments: [String]) -> String? {
         guard case .script(let name) = invocation(of: arguments) else { return nil }
         return name
     }
 
-    nonisolated static func commandName(from arguments: [String]) -> String? {
+    /// The script's name, else the program's.
+    public static func commandName(from arguments: [String]) -> String? {
         scriptName(in: arguments) ?? arguments.first.flatMap(programName(from:))
     }
 
-    // A shell started at a prompt (`zsh`, `nix develop`, `sudo -s`) is a prompt too, not a job.
-    nonisolated static func isInteractiveShell(_ arguments: [String]) -> Bool {
+    /// Whether `arguments` start a shell at a prompt (`zsh`, `nix develop`, `sudo -s`): a prompt too, not a job.
+    public static func isInteractiveShell(_ arguments: [String]) -> Bool {
         guard let program = arguments.first.flatMap(programName(from:)),
             shells.contains(withoutVersion(program.lowercased()))
         else { return false }
         return invocation(of: arguments) == .interactive
     }
 
-    private nonisolated enum Invocation: Equatable {
+    private enum Invocation: Equatable {
         case notAnInterpreter
         case script(String)
         case inlineCode
@@ -33,7 +34,7 @@ enum ProcessArguments {
         case unknown
     }
 
-    private nonisolated static func invocation(of arguments: [String]) -> Invocation {
+    private static func invocation(of arguments: [String]) -> Invocation {
         guard let program = arguments.first.flatMap(programName(from:)) else { return .notAnInterpreter }
         let interpreter = withoutVersion(program.lowercased())
         guard shells.contains(interpreter) || interpreters.contains(interpreter) else { return .notAnInterpreter }
@@ -71,25 +72,25 @@ enum ProcessArguments {
         return .interactive
     }
 
-    // `python3.12` runs as itself, not as `python`.
-    nonisolated static func withoutVersion(_ program: String) -> String {
+    /// `program` without a version suffix: `python3.12` runs as `python`.
+    public static func withoutVersion(_ program: String) -> String {
         String(program.reversed().drop { $0.isNumber || $0 == "." }.reversed())
     }
 
-    private nonisolated static let shells: Set<String> = ["bash", "sh", "zsh", "dash", "fish", "ksh", "tcsh", "csh"]
+    private static let shells: Set<String> = ["bash", "sh", "zsh", "dash", "fish", "ksh", "tcsh", "csh"]
 
-    private nonisolated static let interpreters: Set<String> = ["python", "node", "ruby", "perl"]
+    private static let interpreters: Set<String> = ["python", "node", "ruby", "perl"]
 
     // `bash -lc` and `node -p` run the code that follows, so no argument names a script.
-    private nonisolated static let inlineCodeLetters: [String: Set<Character>] = [
+    private static let inlineCodeLetters: [String: Set<Character>] = [
         "bash": ["c"], "sh": ["c"], "zsh": ["c"], "dash": ["c"], "fish": ["c"], "ksh": ["c"], "tcsh": ["c"],
         "csh": ["c"], "python": ["c"], "perl": ["e", "E"], "ruby": ["e"], "node": ["e", "p"],
     ]
 
-    private nonisolated static let longInlineCodeFlags: Set<String> = ["--eval", "--print", "--command"]
+    private static let longInlineCodeFlags: Set<String> = ["--eval", "--print", "--command"]
 
     // The argument after these is their value (`python -W ignore`, `bash --rcfile`), never the script.
-    private nonisolated static let valueFlags: [String: Set<String>] = [
+    private static let valueFlags: [String: Set<String>] = [
         "bash": ["-o", "-O", "--rcfile", "--init-file"], "sh": ["-o"], "zsh": ["-o"], "dash": ["-o"],
         "ksh": ["-o"], "fish": ["-C", "--init-command"], "python": ["-W", "-X"], "node": ["-r", "--require"],
         "ruby": ["-I", "-r"],

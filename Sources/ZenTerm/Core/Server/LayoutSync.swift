@@ -1,5 +1,6 @@
 import AppLog
 import Foundation
+import LayoutKit
 import TerminalKit
 
 // One sync slot and recorder per machine, each writing only that machine's workspaces to that machine's document.

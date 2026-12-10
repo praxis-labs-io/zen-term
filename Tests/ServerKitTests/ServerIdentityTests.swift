@@ -1,6 +1,6 @@
 import XCTest
 
-@testable import ZenTerm
+@testable import ServerKit
 
 final class ServerIdentityTests: XCTestCase {
     private let worktree = URL(fileURLWithPath: "/Users/nobody/wt")

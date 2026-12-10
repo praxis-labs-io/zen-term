@@ -1,3 +1,4 @@
+import ControlProtocol
 import Foundation
 import TerminalKit
 
@@ -65,6 +66,6 @@ final class OfflineMachineGate {
     static func toast(_ machine: String, refusing action: Action) -> ToastContent {
         ToastContent(
             variant: .info, title: "Can't \(action.rawValue)",
-            message: "\(machine) is not connected, so\nits workspaces can't change.")
+            message: OfflineRefusal.message(machine, breakingAt: "\n"))
     }
 }

@@ -80,9 +80,10 @@ TerminalKit          the only source target that imports GhosttyKit
   TabKit             pure leaf used by ZenTerm: imports nothing
   AppLog             Foundation + os leaf used by TerminalKit and ZenTerm
   ControlProtocol    Foundation leaf: the control socket's wire types, used by ZenTerm and zen
-  ServerKit          Foundation leaf: the zen-server client and the pane launch script, used by TerminalKit and ZenTerm
+  ServerKit          Foundation leaf: the zen-server client and the pane launch script, used by TerminalKit, ZenTerm and zen
+  LayoutKit          Foundation + AppLog leaf: the layout document's schema, used by ZenTerm and zen
   AgentSetup         Foundation + CryptoKit leaf: the zen skills, agent integrations and their installers, used by ZenTerm and zen
-  zen                the control CLI: ControlProtocol + AgentSetup + swift-argument-parser, nothing else
+  zen                the control CLI: ControlProtocol + AgentSetup + ServerKit + LayoutKit + swift-argument-parser
 ```
 
 `TerminalKit` uses `internal import GhosttyKit`, so no public `TerminalKit` API can expose a

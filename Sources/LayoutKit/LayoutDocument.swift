@@ -1,40 +1,79 @@
 import AppLog
 import Foundation
 
-// The open workspaces as zen-server's `zenterm` document holds them, in the shape of the tab list and pane tree.
-nonisolated struct LayoutDocument: Codable, Equatable, Sendable {
-    static let name = "zenterm"
-    static let currentSchema = 2
+/// The open workspaces as zen-server's `zenterm` document holds them, in the shape of the tab list and pane tree.
+public struct LayoutDocument: Codable, Equatable, Sendable {
+    /// The server document's name.
+    public static let name = "zenterm"
+    /// The schema this build reads and writes.
+    public static let currentSchema = 2
 
-    struct Workspace: Codable, Equatable, Sendable {
-        let key: UUID
-        let folder: String
-        let configured: Bool
-        let name: String?
-        let pinnedName: String?
-        let worktree: Worktree?
-        var tabs: [Tab]
+    /// How many times a writer that lost a versioned write's race rereads and writes again before giving up.
+    public static let writeRetries = 5
+
+    /// A workspace, keyed by a UUID every Mac shares.
+    public struct Workspace: Codable, Equatable, Sendable {
+        public let key: UUID
+        public let folder: String
+        public let configured: Bool
+        public let name: String?
+        /// The name someone gave it, which wins over `name`.
+        public var pinnedName: String?
+        public let worktree: Worktree?
+        public var tabs: [Tab]
+
+        public init(
+            key: UUID, folder: String, configured: Bool, name: String?, pinnedName: String?, worktree: Worktree?,
+            tabs: [Tab]
+        ) {
+            self.key = key
+            self.folder = folder
+            self.configured = configured
+            self.name = name
+            self.pinnedName = pinnedName
+            self.worktree = worktree
+            self.tabs = tabs
+        }
     }
 
-    struct Worktree: Codable, Equatable, Sendable {
-        let parentTitle: String
-        let parentFolder: String
-        let name: String
+    public struct Worktree: Codable, Equatable, Sendable {
+        public let parentTitle: String
+        public let parentFolder: String
+        public let name: String
+
+        public init(parentTitle: String, parentFolder: String, name: String) {
+            self.parentTitle = parentTitle
+            self.parentFolder = parentFolder
+            self.name = name
+        }
     }
 
-    struct Tab: Codable, Equatable, Sendable {
-        var key: UUID
-        let name: String?
-        var panes: Pane
-        var drawers: Drawers
-        var floats: [Float]
-        var recipe: Recipe?
+    /// A tab, keyed by a UUID every Mac shares. `name` is the name someone gave it.
+    public struct Tab: Codable, Equatable, Sendable {
+        public var key: UUID
+        public var name: String?
+        public var panes: Pane
+        public var drawers: Drawers
+        public var floats: [Float]
+        public var recipe: Recipe?
 
-        var terminals: [Terminal] {
+        public init(
+            key: UUID, name: String?, panes: Pane, drawers: Drawers, floats: [Float], recipe: Recipe? = nil
+        ) {
+            self.key = key
+            self.name = name
+            self.panes = panes
+            self.drawers = drawers
+            self.floats = floats
+            self.recipe = recipe
+        }
+
+        /// Its pane tree's terminals in tree order, then its drawers', then its float panes'.
+        public var terminals: [Terminal] {
             panes.terminals + [drawers.bottom, drawers.right].compactMap { $0 } + floats.map(\.pane)
         }
 
-        func mapTerminals(_ transform: (Terminal) -> Terminal) -> Tab {
+        public func mapTerminals(_ transform: (Terminal) -> Terminal) -> Tab {
             var tab = self
             tab.panes = panes.mapTerminals(transform)
             tab.drawers.bottom = drawers.bottom.map(transform)
@@ -48,101 +87,105 @@ nonisolated struct LayoutDocument: Codable, Equatable, Sendable {
         }
     }
 
-    // The configured tab a tab was built from, and the pane, in tree order, its main command runs in.
-    struct Recipe: Codable, Equatable, Sendable {
-        let tab: Int
-        let mainPane: Int?
+    /// The configured tab a tab was built from, and the pane, in tree order, its main command runs in.
+    public struct Recipe: Codable, Equatable, Sendable {
+        public let tab: Int
+        public let mainPane: Int?
+
+        public init(tab: Int, mainPane: Int?) {
+            self.tab = tab
+            self.mainPane = mainPane
+        }
     }
 
-    struct Drawers: Codable, Equatable, Sendable {
-        var bottom: Terminal?
-        var right: Terminal?
+    public struct Drawers: Codable, Equatable, Sendable {
+        public var bottom: Terminal?
+        public var right: Terminal?
+
+        public init(bottom: Terminal? = nil, right: Terminal? = nil) {
+            self.bottom = bottom
+            self.right = right
+        }
     }
 
-    struct Float: Codable, Equatable, Sendable {
-        var pane: Terminal
+    public struct Float: Codable, Equatable, Sendable {
+        public var pane: Terminal
+
+        public init(pane: Terminal) { self.pane = pane }
     }
 
-    struct Terminal: Codable, Equatable, Sendable {
-        let cwd: String?
-        var terminal: String?
-        // The pane's `$ZEN_PANE` token, never stored: a restore takes it from the terminal's `zen.pane` label.
-        var pane: Int?
-        var record: Record?
+    /// One pane: its folder, its server terminal's address, and the pane's `$ZEN_PANE` token, which is never stored.
+    public struct Terminal: Codable, Equatable, Sendable {
+        public let cwd: String?
+        public var terminal: String?
+        public var pane: Int?
+        public var record: Record?
 
         private enum CodingKeys: String, CodingKey { case cwd, terminal, record }
 
-        init(cwd: String?, terminal: String? = nil, pane: Int? = nil, record: PaneRecord? = nil) {
+        public init(cwd: String?, terminal: String? = nil, pane: Int? = nil, record: Record? = nil) {
             self.cwd = cwd
             self.terminal = terminal
             self.pane = pane
-            self.record = record.flatMap { Record($0, onServer: terminal != nil) }
+            self.record = record
         }
     }
 
-    // Kept until the pane's terminal carries these as labels, so a Mac that stops first loses nothing, and always for
-    // a pane with no server terminal, whose labels have nowhere to go.
-    struct Record: Codable, Equatable, Sendable {
-        let name: String?
-        let parent: Int?
-        let outlivesParent: Bool
+    /// A pane's name and parent, kept until its terminal carries them as labels, and always for a pane with no server
+    /// terminal, whose labels have nowhere to go.
+    public struct Record: Codable, Equatable, Sendable {
+        public let name: String?
+        public let parent: Int?
+        public let outlivesParent: Bool
 
-        init?(_ record: PaneRecord, onServer: Bool = true) {
-            guard record.labelsPending || !onServer, record.name != nil || record.parent != nil else { return nil }
-            name = record.name
-            parent = record.parent
-            outlivesParent = record.outlivesParent
+        public init(name: String?, parent: Int?, outlivesParent: Bool) {
+            self.name = name
+            self.parent = parent
+            self.outlivesParent = outlivesParent
         }
-
-        func apply(to record: inout PaneRecord) {
-            record.name = name
-            record.parent = parent
-            record.outlivesParent = outlivesParent
-            record.labelsPending = true
-        }
-
     }
 
-    enum Axis: String, Codable, Sendable {
+    public enum Axis: String, Codable, Sendable {
         case vertical, horizontal
     }
 
-    nonisolated indirect enum Pane: Equatable, Sendable {
+    public indirect enum Pane: Equatable, Sendable {
         case leaf(Terminal)
         case split(axis: Axis, ratio: Double, a: Pane, b: Pane)
     }
 
-    enum Unreadable: Error, Equatable {
+    public enum Unreadable: Error, Equatable {
         case schema(Int?)
         case newer(Int)
         case damaged(String)
     }
 
-    enum Read: Equatable {
+    public enum Read: Equatable {
         case document(LayoutDocument)
-        // Written by a newer app, so this one never writes over it.
+        /// Written by a newer app, so this one never writes over it.
         case newer(schema: Int)
         case unreadable
     }
 
-    let schema: Int
-    let workspaces: [Workspace]
-    // The server store's id its terminal addresses belong to. A store made anew starts its addresses over.
-    let core: String?
+    public let schema: Int
+    public let workspaces: [Workspace]
+    /// The server store's id its terminal addresses belong to. A store made anew starts its addresses over.
+    public let core: String?
 
-    init(workspaces: [Workspace], core: String? = nil) {
+    public init(workspaces: [Workspace], core: String? = nil) {
         schema = Self.currentSchema
         self.workspaces = workspaces
         self.core = core
     }
 
-    func encoded() throws -> Data {
+    public func encoded() throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         return try encoder.encode(self)
     }
 
-    static func decode(_ data: Data) throws -> LayoutDocument {
+    /// Decodes a stored document, migrating schema 1. Throws `Unreadable` for a newer, unknown or damaged one.
+    public static func decode(_ data: Data) throws -> LayoutDocument {
         struct Header: Decodable { let schema: Int? }
         let header: Header
         do {
@@ -167,7 +210,8 @@ nonisolated struct LayoutDocument: Codable, Equatable, Sendable {
         return document
     }
 
-    static func read(_ data: Data) -> Read {
+    /// `decode`, logging why a document is unreadable.
+    public static func read(_ data: Data) -> Read {
         do {
             return .document(try decode(data))
         } catch Unreadable.newer(let schema) {
@@ -222,7 +266,7 @@ nonisolated struct LayoutDocument: Codable, Equatable, Sendable {
     }
 }
 
-nonisolated extension LayoutDocument.Pane: Codable {
+extension LayoutDocument.Pane: Codable {
     private enum CodingKeys: String, CodingKey { case leaf, split }
 
     private struct Split: Codable {
@@ -232,7 +276,7 @@ nonisolated extension LayoutDocument.Pane: Codable {
         let b: LayoutDocument.Pane
     }
 
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         if let terminal = try container.decodeIfPresent(LayoutDocument.Terminal.self, forKey: .leaf) {
             self = .leaf(terminal)
@@ -242,7 +286,7 @@ nonisolated extension LayoutDocument.Pane: Codable {
         self = .split(axis: split.axis, ratio: split.ratio, a: split.a, b: split.b)
     }
 
-    func encode(to encoder: Encoder) throws {
+    public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         switch self {
         case .leaf(let terminal):
@@ -252,7 +296,7 @@ nonisolated extension LayoutDocument.Pane: Codable {
         }
     }
 
-    func mapTerminals(_ transform: (LayoutDocument.Terminal) -> LayoutDocument.Terminal) -> LayoutDocument.Pane {
+    public func mapTerminals(_ transform: (LayoutDocument.Terminal) -> LayoutDocument.Terminal) -> LayoutDocument.Pane {
         switch self {
         case .leaf(let terminal): return .leaf(transform(terminal))
         case .split(let axis, let ratio, let a, let b):
@@ -260,7 +304,8 @@ nonisolated extension LayoutDocument.Pane: Codable {
         }
     }
 
-    var terminals: [LayoutDocument.Terminal] {
+    /// Its terminals in tree order.
+    public var terminals: [LayoutDocument.Terminal] {
         switch self {
         case .leaf(let terminal): return [terminal]
         case .split(_, _, let a, let b): return a.terminals + b.terminals

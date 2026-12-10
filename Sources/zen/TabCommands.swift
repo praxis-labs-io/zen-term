@@ -46,7 +46,7 @@ struct TabCommands: ParsableCommand {
         }
     }
 
-    struct Rename: ParsableCommand {
+    struct Rename: AsyncParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Rename a tab. An empty title clears it.")
 
         @OptionGroup var connection: ConnectionOptions
@@ -57,13 +57,16 @@ struct TabCommands: ParsableCommand {
         @Option(help: "A tab address like w1.t3. This pane's tab by default.")
         var tab: String?
 
-        func run() throws {
-            let args = ControlArgs(tab: tab, title: title)
-            _ = try connection.client().send(.tabRename, args, expecting: NoPayload.self)
+        func run() async throws {
+            switch try VerbRoute.pick(connection) {
+            case .app(let client):
+                _ = try client.send(.tabRename, ControlArgs(tab: tab, title: title), expecting: NoPayload.self)
+            case .server(let server): try await ServerRename.tab(tab, to: title, through: server)
+            }
         }
     }
 
-    struct Close: ParsableCommand {
+    struct Close: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Close a tab. Refuses when something in it is running, or it is the window's last.")
 
@@ -75,9 +78,17 @@ struct TabCommands: ParsableCommand {
         @Flag(help: "Close it anyway.")
         var force = false
 
-        func run() throws {
-            let args = ControlArgs(tab: tab, force: force)
-            _ = try connection.client().send(.tabClose, args, expecting: NoPayload.self)
+        func run() async throws {
+            switch try VerbRoute.pick(connection) {
+            case .app(let client):
+                _ = try client.send(.tabClose, ControlArgs(tab: tab, force: force), expecting: NoPayload.self)
+            case .server(let server):
+                try await server.call { connection in
+                    let layout = try await ServerLayout.read(connection, caller: server.caller)
+                    try await ServerClose.tab(try layout.tab(tab), in: layout).run(
+                        on: connection, in: layout, force: force)
+                }
+            }
         }
     }
 }

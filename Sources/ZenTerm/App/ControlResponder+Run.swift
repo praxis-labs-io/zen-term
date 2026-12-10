@@ -105,7 +105,7 @@ extension ControlResponder {
         else {
             return .failure(ControlError(.notFound, "There is no pane \(token)."))
         }
-        if stakes.needsForce { return .failure(Self.refusal(closing: "pane \(token)", stakes)) }
+        if stakes.needsForce { return .failure(stakes.refusal(closing: "pane \(token)")) }
         return .success(PanePlace(window: open.window, tab: open.tab, pane: open.pane))
     }
 

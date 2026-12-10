@@ -1,4 +1,5 @@
 import Foundation
+import LayoutKit
 import TerminalKit
 import Testing
 import ZenTermTestSupport
@@ -110,13 +111,13 @@ struct LayoutSyncSlotTests {
         server.otherWriter = { try server.store(LayoutDocument(workspaces: [self.c])) }
 
         await #expect(throws: DocumentConflict.self) { try await slot.save(LayoutDocument(workspaces: [a])) }
-        #expect(server.writes.count == LayoutSyncSlot.mergeAttempts + 1)
-        #expect(server.reads == LayoutSyncSlot.mergeAttempts + 1)
+        #expect(server.writes.count == LayoutDocument.writeRetries + 1)
+        #expect(server.reads == LayoutDocument.writeRetries + 1)
         #expect(slot.version == nil)
 
         server.otherWriter = nil
         try await slot.save(LayoutDocument(workspaces: [a]))
-        #expect(server.reads == LayoutSyncSlot.mergeAttempts + 2)
+        #expect(server.reads == LayoutDocument.writeRetries + 2)
         #expect(server.document == LayoutDocument(workspaces: [a, c]))
     }
 

@@ -19,8 +19,8 @@ final class ServerSkewRestartTests: ServerSuite {
         return ServerEndpoint(executable: copy, session: endpoint.session, environment: endpoint.environment)
     }
 
-    private func launch(from endpoint: ServerEndpoint) async throws -> ServerStatus {
-        let launched = ServerConnection(endpoint: endpoint)
+    private func launch(from endpoint: ServerEndpoint, restartsServer: Bool = true) async throws -> ServerStatus {
+        let launched = ServerConnection(endpoint: endpoint, restartsServer: restartsServer)
         defer { launched.close() }
         try await launched.connect()
         return try endpoint.status()
@@ -45,6 +45,9 @@ final class ServerSkewRestartTests: ServerSuite {
         let first = try endpoint.status()
         connection.close()
         let copy = try copyOfTheServer()
+
+        let oneShot = try await launch(from: copy, restartsServer: false)
+        #expect(oneShot.pid == first.pid, "a connection that never restarts the server restarted it")
 
         let second = try await launch(from: copy)
         #expect(second.pid != first.pid, "a core running another executable was left running")

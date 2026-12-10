@@ -11,8 +11,9 @@ final class ZenExitCodeTests: XCTestCase {
         XCTAssertEqual(Zen.exitCode(parsing: ["frobnicate"]), 2)
     }
 
-    func test_aSocketWithNothingListeningIsNoInstance() {
-        XCTAssertEqual(Zen.exitCode(running: ["list", "--socket", Zen.unreachableSocket]), 3)
+    func test_aSocketWithNothingListeningIsNoInstance() async {
+        let code = await Zen.exitCode(running: ["list", "--socket", Zen.unreachableSocket])
+        XCTAssertEqual(code, 3)
     }
 
     func test_versionIsNotAFailure() {

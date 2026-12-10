@@ -1,4 +1,6 @@
 import Foundation
+import LayoutKit
+import ServerKit
 import TerminalKit
 
 // What the menu bar menu lists: agents by what they need, and the workspaces still running.
@@ -92,7 +94,7 @@ struct MenuBarContents: Equatable {
             }
         ) { first, _ in first }
         agents = reports.compactMap { report -> (Agent, Date)? in
-            let machine = TerminalServer.machine(of: report.address)
+            let machine = TerminalAddress.machine(of: report.address)
             let offState = machine.flatMap { offline[$0] }
             let place: String
             if let terminal = liveByAddress[report.address] {

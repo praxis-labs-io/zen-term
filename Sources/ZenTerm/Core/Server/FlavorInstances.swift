@@ -1,6 +1,7 @@
 import ControlProtocol
 import Darwin
 import Foundation
+import ServerKit
 
 // Every running instance of a build holds a shared lock on its flavor's file, which the kernel drops with the process.
 final class FlavorInstances {
