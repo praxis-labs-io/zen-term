@@ -1326,7 +1326,8 @@ reports none.
   `WindowController.surfaceStart` hands shells, workspace programs, drawers, pane floats,
   Scratch and another machine's tool floats to `TerminalServer.start` with `ServerLabel`s:
   `zen.workspace` and `zen.tab` hold the workspace's and tab's document keys, and `zen.pane` the
-  pane's `$ZEN_PANE` token. Scratch and a tool float carry `zen.tool` with the float's id
+  pane's `$ZEN_PANE` token. `TerminalServer.runRequest` adds `zen.started-by`, the core id of the
+  app's own server, because two Macs' apps mint the same tokens on one server. Scratch and a tool float carry `zen.tool` with the float's id
   (`scratch` for Scratch) and no token.
   It runs the terminal first, then starts the surface on the external backend and attaches,
   so a server that cannot run it leaves the pane to start directly, and the surface reports

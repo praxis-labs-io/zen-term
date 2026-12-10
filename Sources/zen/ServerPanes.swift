@@ -41,7 +41,8 @@ struct ServerPanes {
     }
 
     func listing(_ terminal: ServerTerminal) -> ListResult.Pane {
-        let served = PaneListing.pane(of: terminal, parent: ServerListing.parent(of: terminal, in: live))
+        let served = PaneListing.pane(
+            of: terminal, startedOn: live.core, parent: ServerListing.parent(of: terminal, in: live))
         guard let app = shown?.pane(address: terminal.address) else { return served }
         return ServerListing.pane(app, serving: served)
     }
@@ -53,9 +54,7 @@ struct ServerPanes {
         let matching: [ServerTerminal]
         switch address {
         case .token(let token):
-            matching = ended.filter {
-                TerminalAddress.machine(of: $0.address) == nil && PaneListing.token(of: $0) == token
-            }
+            matching = ended.filter { PaneListing.token(of: $0, startedOn: live.core) == token }
         case .name(let name):
             let named = ended.filter { $0.labels[ServerLabel.name] == name || $0.address == name }
             let own = live.callerTerminal.map { caller in named.filter { live.isChild($0, of: caller) } } ?? []

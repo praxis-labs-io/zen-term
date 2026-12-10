@@ -63,7 +63,7 @@ struct ServerPaneVerbs {
             request.setAside = PaneSendRules.setAsideKey(text: text, enter: enter, agent: Self.agent(of: terminal))
             request.caller = server.caller
             request.waitSeconds = waitSeconds
-            let sent = try await refusingBlocked(terminal, nothing: "sent") {
+            let sent = try await refusingBlocked(terminal, startedOn: connection.coreID, nothing: "sent") {
                 try await connection.send(request, to: terminal.address)
             }
             guard let wait = sent.wait else { return (sent.queued, nil) }
@@ -75,7 +75,7 @@ struct ServerPaneVerbs {
     func press(_ keys: [PaneKey], in address: ControlAddress.Pane?, force: Bool) async throws(ZenFailure) {
         try await server.call { connection in
             let terminal = try await pane(address, on: connection)
-            try await refusingBlocked(terminal, nothing: "pressed") {
+            try await refusingBlocked(terminal, startedOn: connection.coreID, nothing: "pressed") {
                 try await connection.press(
                     keys.map(\.serverName), in: terminal.address, force: force, caller: server.caller)
             }
@@ -134,7 +134,7 @@ struct ServerPaneVerbs {
 
     // Input would answer the prompt, which is the user's, except a helper's question about the task its parent set.
     private func refusingBlocked<Answer>(
-        _ terminal: ServerTerminal, nothing done: String, _ work: () async throws -> Answer
+        _ terminal: ServerTerminal, startedOn core: String?, nothing done: String, _ work: () async throws -> Answer
     ) async throws -> Answer {
         do {
             return try await work()
@@ -142,7 +142,7 @@ struct ServerPaneVerbs {
             let waitsOn = terminal.status?.kind.map { " for \($0)" } ?? ""
             throw ServerLayout.failure(
                 .refused,
-                "Pane \(PaneListing.pane(of: terminal).argument)'s agent is waiting on the user\(waitsOn), and that "
+                "Pane \(PaneListing.pane(of: terminal, startedOn: core).argument)'s agent is waiting on the user\(waitsOn), and that "
                     + "decision is the user's. Nothing was \(done).")
         }
     }

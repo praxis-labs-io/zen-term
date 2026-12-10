@@ -10,22 +10,27 @@ enum PaneListing {
     }
 
     static func pane(
-        of terminal: ServerTerminal, parent: ServerTerminal? = nil, placement: Placement = Placement()
+        of terminal: ServerTerminal, startedOn core: String?, parent: ServerTerminal? = nil,
+        placement: Placement = Placement()
     ) -> ListResult.Pane {
         let cwd = terminal.foreground.flatMap { $0.cwd.isEmpty ? nil : $0.cwd } ?? terminal.cwd
         let liveParent = parent?.isLive == true ? parent : nil
         return ListResult.Pane(
-            token: token(of: terminal), address: terminal.address, drawer: placement.drawer,
+            token: token(of: terminal, startedOn: core), address: terminal.address, drawer: placement.drawer,
             float: placement.float ? true : nil, title: terminal.title ?? "", cwd: cwd, busy: terminal.isBusy,
             process: terminal.isLive ? terminal.foreground.flatMap(process) : nil,
             agent: terminal.isLive ? terminal.status.map(agent) : nil,
-            name: terminal.labels[ServerLabel.name] ?? terminal.name, parent: liveParent.flatMap(token(of:)),
+            name: terminal.labels[ServerLabel.name] ?? terminal.name,
+            parent: liveParent.flatMap { token(of: $0, startedOn: core) },
             parentAddress: liveParent.map(\.address), tabNamed: placement.tabNamed ? true : nil)
     }
 
-    // Another machine's terminal carries the token its own app minted, which no pane here answers to.
-    static func token(of terminal: ServerTerminal) -> Int? {
-        guard TerminalAddress.machine(of: terminal.address) == nil else { return nil }
+    // A terminal another machine holds, or another Mac's app started here, carries the token that app minted, which
+    // no pane here answers to. A terminal with no starter label predates it and keeps its token.
+    static func token(of terminal: ServerTerminal, startedOn core: String?) -> Int? {
+        guard TerminalAddress.machine(of: terminal.address) == nil,
+            terminal.labels[ServerLabel.startedBy].map({ $0 == core }) ?? true
+        else { return nil }
         return terminal.labels[ServerLabel.pane].flatMap(Int.init)
     }
 

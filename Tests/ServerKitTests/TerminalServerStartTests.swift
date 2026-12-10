@@ -37,6 +37,19 @@ final class TerminalServerStartTests: ServedSurfaceSuite {
         #expect(surface.activeScreenText?.contains("zen-prompt") == true, "the pane's own resize cleared the prompt")
     }
 
+    @Test func aPaneTheAppStarts_isLabeledWithItsServersCore_soItsNumberIsThisMacsOnly() async throws {
+        let server = terminalServer()
+        let surface = mountedSurface(delegate: nil)
+        server.start(
+            surface, TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", "exec sleep 100"]),
+            labels: ["owner": tag, ServerLabel.pane: "5"])
+        await waitUntil("the pane's terminal", timeout: Self.serverTimeout) { server.address(of: surface) != nil }
+
+        let terminal = try await connection.terminal(try #require(server.address(of: surface)))
+        #expect(server.coreID != nil)
+        #expect(terminal.labels[ServerLabel.startedBy] == server.coreID)
+    }
+
     @Test func aChildNamingItsParentPane_isThatTerminalsChild_andNotesItLikeAnySibling() async throws {
         let server = terminalServer()
         var changes = 0

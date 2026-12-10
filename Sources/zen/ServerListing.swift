@@ -34,7 +34,7 @@ enum ServerListing {
     }
 
     static func caller(_ layout: ServerLayout) -> String? {
-        layout.callerTerminal.map { PaneListing.pane(of: $0).argument }
+        layout.callerTerminal.map { PaneListing.pane(of: $0, startedOn: layout.core).argument }
     }
 
     private static func workspace(of shown: ViewResult.Workspace, in layout: ServerLayout) -> ListResult.Workspace {
@@ -51,7 +51,9 @@ enum ServerListing {
     private static func pane(of shown: ListResult.Pane, in layout: ServerLayout) -> ListResult.Pane {
         guard let address = shown.address, let terminal = layout.terminals.first(where: { $0.address == address })
         else { return shown }
-        return pane(shown, serving: PaneListing.pane(of: terminal, parent: parent(of: terminal, in: layout)))
+        return pane(
+            shown,
+            serving: PaneListing.pane(of: terminal, startedOn: layout.core, parent: parent(of: terminal, in: layout)))
     }
 
     // The app's pane, with the process, name and parent its terminal answers.
@@ -98,7 +100,8 @@ enum ServerListing {
         of stored: LayoutDocument.Terminal, placement: PaneListing.Placement, in layout: ServerLayout
     ) -> ListResult.Pane {
         if let address = stored.terminal, let terminal = layout.terminals.first(where: { $0.address == address }) {
-            return PaneListing.pane(of: terminal, parent: parent(of: terminal, in: layout), placement: placement)
+            return PaneListing.pane(
+                of: terminal, startedOn: layout.core, parent: parent(of: terminal, in: layout), placement: placement)
         }
         return ListResult.Pane(
             token: nil, address: stored.terminal, drawer: placement.drawer, float: placement.float ? true : nil,

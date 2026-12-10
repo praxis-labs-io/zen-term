@@ -6,11 +6,11 @@ import XCTest
 @testable import zen
 
 final class ServerWaitAnswerTests: XCTestCase {
-    private func panes(_ terminals: [ServerTerminal], caller: String? = nil) -> ServerPanes {
+    private func panes(_ terminals: [ServerTerminal], caller: String? = nil, core: String? = nil) -> ServerPanes {
         ServerPanes(
             terminals: terminals,
             live: ServerLayout(
-                terminals: terminals.filter(\.isLive), machines: [], documents: [], caller: caller, core: nil))
+                terminals: terminals.filter(\.isLive), machines: [], documents: [], caller: caller, core: core))
     }
 
     private func wait(_ fields: [String: Any]) throws -> ServerWait {
@@ -172,6 +172,32 @@ final class ServerWaitAnswerTests: XCTestCase {
         XCTAssertThrowsError(try panes([only]).pane(nil)) {
             XCTAssertEqual(
                 ($0 as? ZenFailure)?.message, "Name a pane: outside a pane, zen has no pane of its own. (bad_request)")
+        }
+    }
+
+    func test_aNumberNamesOnlyThePaneThisMacsAppStarted_whenAnotherMacsAppStartedOneWithTheSameNumber() throws {
+        let ours = try ServerTerminal.fixture([
+            "address": "t44n", "labels": ["zen.pane": "3125", "zen.started-by": "here"],
+        ])
+        let theirs = try ServerTerminal.fixture([
+            "address": "t44w", "labels": ["zen.pane": "3125", "zen.started-by": "work-mac"],
+        ])
+        let both = panes([theirs, ours], core: "here")
+
+        XCTAssertEqual(try both.pane(.token(3125)).address, "t44n")
+        XCTAssertEqual(both.listing(ours).token, 3125)
+        XCTAssertNil(both.listing(theirs).token)
+    }
+
+    func test_twoPanesThisMacStartedWithOneNumber_areAmbiguous_andNameTheirAddresses() throws {
+        let first = try ServerTerminal.fixture([
+            "address": "t1", "labels": ["zen.pane": "7", "zen.started-by": "here"],
+        ])
+        let second = try ServerTerminal.fixture(["address": "t2", "labels": ["zen.pane": "7"]])
+
+        XCTAssertThrowsError(try panes([first, second], core: "here").pane(.token(7))) {
+            XCTAssertEqual(
+                ($0 as? ZenFailure)?.message, "2 panes are pane 7: t1, t2. Name one by its address. (ambiguous)")
         }
     }
 

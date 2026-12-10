@@ -71,11 +71,14 @@ struct ServerLayout {
     func pane(_ address: ControlAddress.Pane?) throws(ZenFailure) -> ServerTerminal {
         switch address {
         case .token(let token):
-            let found = terminals.first { PaneListing.token(of: $0) == token }
-            guard let found else {
-                throw Self.failure(.notFound, "There is no pane \(token).")
+            let found = terminals.filter { PaneListing.token(of: $0, startedOn: core) == token }
+            guard found.count < 2 else {
+                let addresses = found.map(\.address).joined(separator: ", ")
+                throw Self.failure(
+                    .ambiguous, "\(found.count) panes are pane \(token): \(addresses). Name one by its address.")
             }
-            return found
+            guard let only = found.first else { throw Self.failure(.notFound, "There is no pane \(token).") }
+            return only
         case .name(let name):
             if let machine = offlineMachine(holding: name) { throw .app(OfflineRefusal.message(machine.name)) }
             let named = terminals.filter { $0.labels[ServerLabel.name] == name }
@@ -91,8 +94,8 @@ struct ServerLayout {
                 throw Self.failure(
                     .ambiguous,
                     PaneAmbiguity.message(
-                        name, named: PaneListing.pane(of: found).argument,
-                        addressed: PaneListing.pane(of: addressed).argument))
+                        name, named: PaneListing.pane(of: found, startedOn: core).argument,
+                        addressed: PaneListing.pane(of: addressed, startedOn: core).argument))
             }
             return found
         case nil:

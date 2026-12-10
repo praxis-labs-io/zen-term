@@ -599,7 +599,9 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
 `{"app":"<version>","protocol":1}` once the server answers.
 
 - A pane resolves as a close's does below: its token by the `zen.pane` label, a name, or a
-  terminal address, `air/t7` included, which passes through. A pane whose terminal ended
+  terminal address, `air/t7` included, which passes through. Each app mints its own tokens, so a
+  token names only a terminal whose `zen.started-by` label is this server's core id, or that has
+  no such label. Two such terminals with one token are `ambiguous`, naming both addresses. A pane whose terminal ended
   answers to its token or name while no live one has it, the newest when several did, the
   caller's own first. Outside a pane a verb needs its pane named: it is a `bad_request` without
   one. While the app answers, the verbs use the server its `view` names. A `--socket` app that
@@ -607,8 +609,8 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   server.
 - `zen pane get` prints the pane in the shape `view` uses. `token` and `parent` are integers
   read from the `zen.pane` label of the terminal and its parent, and `address` and
-  `parent_address` are their terminal addresses. A terminal with no `zen.pane` label, or one on
-  another machine, has no `token`. An agent is named by the app's word, `claude` for the
+  `parent_address` are their terminal addresses. A terminal with no `zen.pane` label, one on
+  another machine, or one another Mac's app started here has no `token`. An agent is named by the app's word, `claude` for the
   `claude-code` it reports. While the app answers, `zen pane get` and `zen wait` use the server its
   `view` names, and each pane the view shows keeps the app's facts, with `process`, `name`,
   `parent` and `parent_address` from the server, as `zen list` does.
