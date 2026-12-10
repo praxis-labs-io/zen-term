@@ -13,7 +13,7 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
 
     /// `thisMac` is this Mac's environment, which its server inherited from the app: the integration extends its values
     /// and puts this app's binaries on its `PATH`. Nil on any other machine, whose environment is unknown here, so the
-    /// integration extends the defaults and trusts the folder its server reports.
+    /// integration extends the defaults and trusts the folders its server reports. That server puts its `bin` on `PATH`.
     public init(argv: [String], on machine: MachineFacts, thisMac: [String: String]?) {
         let inherited = thisMac ?? [:]
         var env: [String: String] = [:]
@@ -21,6 +21,7 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
             env["GHOSTTY_BIN_DIR"] = bin
             env["PATH"] = Self.appending(bin, to: path)
         }
+        if thisMac == nil, let bin = machine.bin { env["GHOSTTY_BIN_DIR"] = bin }
         guard let resources = machine.integration else {
             self.init(argv: argv, environment: env, shell: nil)
             return

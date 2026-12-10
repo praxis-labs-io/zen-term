@@ -953,7 +953,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         guard let terminalServer else { return startSurfaceNow }
         return { [weak self, weak terminalServer] surface, _, launch, own in
             guard let terminalServer else { return surface.start(launch) }
-            let config = ShellLaunch.resolvingShell(launch)
+            let config = PaneEnvironment.leavingThisMac(ShellLaunch.resolvingShell(launch))
             let token = launch.environment[NavSocketServer.paneTokenKey]
             var labels = labels.merging(own) { $1 }
             labels[ServerLabel.pane] = token

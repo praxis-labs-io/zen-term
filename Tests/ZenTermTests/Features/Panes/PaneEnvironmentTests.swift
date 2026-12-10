@@ -1,5 +1,6 @@
 import AppKit
 import ControlProtocol
+import TerminalKit
 import Testing
 import ZenTermTestSupport
 
@@ -16,6 +17,18 @@ struct PaneEnvironmentTests {
         #expect(variables["ZEN_CONTROL_SOCK"] == ControlServer.socketPath)
         #expect(variables["ZEN_SOCK"] == NavSocketServer.socketPath)
         #expect(variables["EDITOR"] == "nvim")
+    }
+
+    @Test func aLaunchOnAnotherMachineSendsNoneOfThisMacsSocketsOrItsToken_andKeepsEveryOtherValue() {
+        var launch = TerminalSurfaceConfig(
+            command: "/bin/zsh", environment: PaneEnvironment.variables(base: ["EDITOR": "nvim"], token: 7))
+        #expect(PaneEnvironment.leavingThisMac(launch).environment == launch.environment, "this Mac keeps them")
+
+        launch.machine = "air"
+        let sent = PaneEnvironment.leavingThisMac(launch)
+
+        #expect(sent.environment == ["EDITOR": "nvim"])
+        #expect(sent.machine == "air")
     }
 
     @Test func aTabsPaneAndDrawerShellsAreBothToldBothSockets() {
