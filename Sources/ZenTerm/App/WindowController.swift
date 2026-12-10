@@ -23,11 +23,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private let attention = AttentionStore()
     private let agents = AgentRoster()
     private let agentStates = AgentStateTracker(clock: WindowController.clock)
-    private lazy var draftInput = PaneDraftInput(agents: agents, agentStates: agentStates)
     private let firstTasks: FirstTaskDelivery
     private let terminalServer: TerminalServer?
-    private let taskPickups = TaskPickups()
-    private let taskMarks = TaskMarks()
     private static let commandCompletionThreshold: TimeInterval = 10
     private var nextTabID = 1
 
@@ -63,8 +60,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private var processBusy = BusyFallWatch()
     private var exitedProcesses: Set<SurfaceID> = []
     private var listedProcesses: [SurfaceID: ProcessIcon] = [:]
-    private var helpersReported: Set<SurfaceID> = []
-    private var blocksParentsAnswered: Set<SurfaceID> = []
 
     func showFontSize(_ text: String) {
         if let card = fontSizeCard {
@@ -312,10 +307,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private var modalDim: ModalDimView?
     private var keepAwakeMenu: KeepAwakeMenu?
     var onWorkingAgentsChanged: (() -> Void)?
-
-    var paneDrafts = PaneDrafts()
-
-    var onHelperNote: ((HelperNote) -> Void)?
 
     var claudeSetupOffer: ClaudeSetupOffer?
 
@@ -2267,10 +2258,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     var workingAgents: Set<SurfaceID> { attention.working }
 
-    func draftStash(of pane: PaneHandle) -> TerminalKey? {
-        AgentRules.draftStash(for: agents.live(pane.surfaceID)?.name).flatMap(TerminalKey.init(chord:))
-    }
-
     func listing(of pane: PaneHandle, in tab: TabID) -> ListResult.Pane {
         let workspace = workspace(of: tab)
         return listing(of: pane, tabNamed: workspace?.controller(tab)?.pinnedTitle != nil)
@@ -2316,33 +2303,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
     }
 
-    func helperReported(_ surface: SurfaceID) { helpersReported.insert(surface) }
-
-    func helperHeardFromParent(_ surface: SurfaceID) {
-        helpersReported.remove(surface)
-        if case .blocked = agentStates.status(of: surface)?.state { blocksParentsAnswered.insert(surface) }
-    }
-
-    func markTask(on pane: PaneHandle) { taskMarks.mark(pane.surfaceID, at: pane.surface) }
-
-    func readSinceTask(of pane: PaneHandle) -> TaskMarks.Read {
-        taskMarks.read(since: pane.surfaceID, in: pane.surface)
-    }
-
-    // Only an agent that reports its status shows when it picks a task up.
-    func noteTaskSubmitted(to pane: PaneHandle) {
-        guard runsAgent(pane), let status = agentStates.status(of: pane.surfaceID), TaskPickups.isReady(status)
-        else { return }
-        taskPickups.submitted(to: pane.surfaceID)
-    }
-
-    func isWorking(helper pane: PaneHandle, in tab: TabID) -> Bool {
-        if taskPickups.awaitsPickup(pane.surfaceID) || paneDrafts.hasQueuedTask(for: pane.surfaceID) { return true }
-        let listed = listing(of: pane, in: tab)
-        guard let agent = listed.agent else { return listed.busy }
-        return agent.status.map { $0 == .working } ?? (agent.state == .working)
-    }
-
     private func recordExit(_ exit: LaunchedPaneExit, in tab: TabID) {
         var exit = exit
         exit.pane = controller(tab)?.paneHandles.first { $0.token == exit.token }.map { listing(of: $0, in: tab) }
@@ -2371,11 +2331,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let surfaceID = handle.surfaceID
         firstTasks.await(
             surfaceID,
-            send: { [weak self, weak surface] in
-                if let surface { self?.taskMarks.mark(surfaceID, at: surface) }
+            send: { [weak surface] in
                 for paste in pastes() { surface?.paste(paste) }
                 surface?.submit()
-                self?.taskPickups.submitted(to: surfaceID)
             },
             settle: { [weak self] outcome in
                 self?.updateRecord(pane: token) { $0.firstTask = outcome }
@@ -3440,9 +3398,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
     @objc func paste(_ sender: Any?) {
         if isConfirmOpen || isModalOverlayOpen { return }
-        if let surface = presentFocusedSurface {
-            paneDrafts.typed(draftInput.pasteEdit(into: surface), into: surface)
-        }
         if floats.isOpen { floats.pasteToSurface(sender) } else { activeController?.pasteToSurface(sender) }
     }
     @objc func selectAll(_ sender: Any?) {
@@ -3465,7 +3420,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         c.onLastPaneClosed = { [weak self] in self?.closeTab(id) }
         c.onLaunchedPaneExited = { [weak self] exit in
             self?.recordExit(exit, in: id)
-            self?.helperExited(exit)
         }
         c.onPaneTokensReleased = { [weak self] tokens in
             guard let self, !self.appliesElsewhere else { return }
@@ -3515,17 +3469,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             self?.onLayoutChanged?()
             for pane in ids { self?.floats.hidePane(pane) }
             self?.paneWaits.panesClosed(ids)
-            self?.paneDrafts.panesClosed(ids)
             self?.keepAwake?.panesClosed(ids)
             for pane in ids {
                 self?.firstTasks.release(pane)
-                self?.taskPickups.release(pane)
-                self?.taskMarks.release(pane)
                 self?.attention.release(pane)
                 self?.agents.drop(pane)
                 self?.agentStates.drop(pane)
-                self?.helpersReported.remove(pane)
-                self?.blocksParentsAnswered.remove(pane)
             }
             self?.renderAgents()
         }
@@ -3536,11 +3485,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         c.onCommandFinished = { [weak self] surface, result in
             self?.commandFinished(surface: surface, id: id, result: result)
         }
-    }
-
-    private func helperExited(_ exit: LaunchedPaneExit) {
-        guard let (_, pane) = pane(token: exit.token) else { return }
-        noteHelper(pane.surfaceID, .exited(code: exit.exitCode, outputFile: exit.outputFile?.path), answering: .exited)
     }
 
     // The banner lands on `owner`: a hidden Scratch asking for input is usually not in the active tab.
@@ -3799,16 +3743,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func programStatusChanged(surface: SurfaceID, status: TerminalProgramStatus?) {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            let settlesFirstTask = self.firstTasks.isAwaiting(surface)
-            if let status {
-                self.taskPickups.report(status, from: surface)
-                self.firstTasks.report(status, from: surface)
-            } else {
-                self.taskPickups.release(surface)
-            }
+            if let status { self.firstTasks.report(status, from: surface) }
             guard self.agents.agents[surface]?.hasExited != true else { return }
             if let status {
-                let name = status.app.map { AgentRules.key(for: $0) ?? $0 }
+                let name = status.app.map(AgentKey.listed)
                 self.identifyAgent(surface, name: name, source: .signal)
             }
             guard self.agents.contains(surface) else { return }
@@ -3820,27 +3758,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             if !moved, step.asksAgain { self.raiseAsk(surface) }
             self.renderAgents()
             let stopped = previous?.state == .working && status?.state != .working
-            if step.startsTurn { self.helpersReported.remove(surface) }
-            let answeredByParent = step.leavesBlock && self.blocksParentsAnswered.remove(surface) != nil
-            if !settlesFirstTask, !answeredByParent, let change = step.helperChange {
-                self.noteHelper(surface, change, answering: stopped ? .stopped : nil)
-            }
             if stopped { self.paneWaits.agentStopped(surface) }
         }
-    }
-
-    // Read before the change reaches `paneWaits`, which drops the waits it answers.
-    private func noteHelper(_ surface: SurfaceID, _ change: HelperNote.Change, answering reason: WaitReason?) {
-        guard let pane = pane(surface: surface), let parent = pane.record.parent else { return }
-        if case .stopped = change, helpersReported.contains(surface) || paneDrafts.hasQueuedTask(for: surface) {
-            return
-        }
-        onHelperNote?(
-            HelperNote(
-                helper: pane.token, name: pane.record.name, parent: parent, change: change,
-                answeredWaits: change == .resumed
-                    ? paneWaits.callers(watching: surface)
-                    : reason.map { paneWaits.callers(answeredBy: $0, on: surface) } ?? []))
     }
 
     @discardableResult
@@ -4020,8 +3939,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     // Runs on every keystroke the chrome passed on, which includes ones the find field takes before the pane.
     func keyReachedFocus(_ event: NSEvent) {
         guard !search.isEditing, let surface = presentFocusedSurface, takesKeys(surface) else { return }
-        paneDrafts.typed(
-            draftInput.keyEdit(event, into: surface, view: terminalSurface(surface)?.view), into: surface)
         answerTypedAgent()
     }
 
@@ -4043,12 +3960,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     // An arrow key at a prompt sends nothing, so an agent that signals its own answer is never answered by a key.
     private func awaitsSignalAnswer(_ surface: SurfaceID) -> Bool {
         guard let agent = agents.live(surface) else { return false }
-        let signalsItsAnswer = AgentRules.key(for: agent.name) != nil || agentStates.status(of: surface) != nil
+        let signalsItsAnswer = AgentKey.of(agent.name) != nil || agentStates.status(of: surface) != nil
         return signalsItsAnswer && attention.agentWait(of: surface) == .ask
     }
 
     private func resumesAfterAsking(_ next: AgentSignalState, agent: AgentRoster.Agent) -> Bool {
-        next == .working && AgentRules.key(for: agent.name) != nil
+        next == .working && AgentKey.of(agent.name) != nil
     }
 
     // The row takes its tone from the store and its words from the roster, so both clear here or the row lies.
@@ -4068,7 +3985,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func identifyAgent(_ surface: SurfaceID, name: String?, source: AgentRoster.Source) {
         agents.identify(surface, name: name, source: source)
         let name = agents.agents[surface]?.name
-        if AgentRules.key(for: name) == "claude" {
+        if AgentKey.of(name) == "claude" {
             claudeSetupOffer?.claudeStarted { [weak self] in self?.agentSetupToasts.showClaudeStartup($0) }
         } else if name.flatMap({ AgentRoster.agentName(notifying: $0, listed: []) }) == "pi" {
             piSetupOffer?.piStarted { [weak self] in self?.agentSetupToasts.showPiStartup($0) }
@@ -4085,7 +4002,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         guard let agent = agents.agents[surface] else { return false }
         let message = CommandResultMessage.text(for: result)
         exitsAwaitingResult.remove(surface)
-        taskPickups.release(surface)
         agents.markExited(surface, message: message)
         let crashed = agent.name != nil && CommandResultMessage.isCrash(result)
         if crashed {

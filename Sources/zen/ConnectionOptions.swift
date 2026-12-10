@@ -6,11 +6,13 @@ struct ConnectionOptions: ParsableArguments {
     @Option(help: "The control socket to use. Defaults to $ZEN_CONTROL_SOCK, or the one running ZenTerm.")
     var socket: String?
 
-    func client(environment: [String: String] = ProcessInfo.processInfo.environment) throws(ZenFailure)
-        -> ControlClient
-    {
-        guard let client = try runningClient(environment: environment) else {
-            throw .noInstance("ZenTerm isn't running.")
+    func client(
+        for command: ControlCommand, environment: [String: String] = ProcessInfo.processInfo.environment,
+        directory: URL = ControlEndpoint.directory
+    ) throws(ZenFailure) -> ControlClient {
+        guard let client = try runningClient(environment: environment, directory: directory) else {
+            let verb = command.rawValue.replacingOccurrences(of: ".", with: " ")
+            throw .noInstance("ZenTerm is not running on this Mac. `zen \(verb)` needs its window.")
         }
         return client
     }

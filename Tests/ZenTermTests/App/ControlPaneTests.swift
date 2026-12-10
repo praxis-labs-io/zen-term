@@ -311,195 +311,7 @@ final class ControlPaneTests: WindowTestCase {
         XCTAssertEqual(try error(send(.paneClose, ControlArgs(pane: .token(drawer)))).code, .badRequest)
     }
 
-    func test_sendPastesTheTextAndSubmitsOnceAfterIt() throws {
-        _ = makeWindow()
-        let target = try XCTUnwrap(spawned.first)
-
-        XCTAssertEqual(
-            try send(.paneSend, ControlArgs(text: "echo a\necho b", enter: true), from: token(of: target)).isSuccess,
-            true)
-        XCTAssertEqual(target.inputs, [.paste("echo a\necho b"), .submit])
-
-        XCTAssertEqual(try send(.paneSend, ControlArgs(text: "ls"), from: token(of: target)).isSuccess, true)
-        XCTAssertEqual(target.inputs.last, .paste("ls"))
-        XCTAssertEqual(target.inputs.count, 3)
-
-        XCTAssertEqual(try error(send(.paneSend, from: token(of: target))).code, .badRequest)
-    }
-
-    func test_sendReachesADrawerByItsToken() throws {
-        let c = makeWindow()
-        c.handle(.toggleBottomDrawer)
-        let drawer = try XCTUnwrap(spawned.last)
-
-        XCTAssertEqual(try send(.paneSend, ControlArgs(pane: .token(token(of: drawer)), text: "top")).isSuccess, true)
-        XCTAssertEqual(drawer.inputs, [.paste("top")])
-    }
-
-    func test_keysPressEachNamedKeyInOrderRatherThanPasting() throws {
-        _ = makeWindow()
-        let target = try XCTUnwrap(spawned.first)
-
-        let reply = try send(
-            .paneKeys, ControlArgs(pane: .token(token(of: target)), keys: ["down", "enter", "ctrl-c"]))
-
-        XCTAssertEqual(reply.isSuccess, true, "\(reply)")
-        let expected = try ["down", "enter", "ctrl-c"].map {
-            try XCTUnwrap(PaneKey(name: $0).flatMap(TerminalKey.init(paneKey:)))
-        }
-        XCTAssertEqual(target.inputs, expected.map(RecordingSurface.Input.press))
-    }
-
-    func test_anUnknownKeyIsABadRequestNamingItAndPressesNothing() throws {
-        _ = makeWindow()
-        let target = try XCTUnwrap(spawned.first)
-
-        let refusal = try error(send(.paneKeys, ControlArgs(pane: .token(token(of: target)), keys: ["down", "hyper"])))
-
-        XCTAssertEqual(refusal.code, .badRequest)
-        XCTAssertTrue(refusal.message.hasPrefix("There is no key named hyper."), refusal.message)
-        XCTAssertEqual(target.inputs, [])
-        XCTAssertEqual(
-            try error(send(.paneKeys, ControlArgs(pane: .token(token(of: target)), keys: []))).code, .badRequest)
-    }
-
-    func test_interruptingAnAgentPressesEscapeAndSignalsNothing() throws {
-        _ = makeWindow()
-        let caller = try token(of: XCTUnwrap(spawned.first))
-        let opened = try result(
-            send(.paneSplit, ControlArgs(cmd: "claude", dir: .right), from: caller), as: PaneResult.self)
-        try surface(opened.pane).foreground = .job("claude")
-
-        XCTAssertEqual(try send(.paneInterrupt, ControlArgs(pane: .token(opened.pane))).isSuccess, true)
-
-        XCTAssertEqual(try surface(opened.pane).inputs, [.press(.escape)])
-        XCTAssertEqual(try surface(opened.pane).interruptCount, 0)
-    }
-
-    func test_interruptingAPlainProgramAsksItsTerminalToInterruptItAndPressesNothing() throws {
-        _ = makeWindow()
-        let target = try XCTUnwrap(spawned.first)
-        target.foreground = .job("sleep", "30")
-
-        XCTAssertEqual(try send(.paneInterrupt, from: token(of: target)).isSuccess, true)
-
-        XCTAssertEqual(target.interruptCount, 1)
-        XCTAssertEqual(target.inputs, [])
-    }
-
-    func test_interruptingAPaneWhoseTerminalCannotBeInterruptedFails() throws {
-        _ = makeWindow()
-        let target = try XCTUnwrap(spawned.first)
-        target.interruptSucceeds = false
-
-        let failure = try error(send(.paneInterrupt, from: token(of: target)))
-
-        XCTAssertEqual(failure.code, .failed)
-        XCTAssertEqual(failure.message, "Pane \(try token(of: target))'s foreground process could not be interrupted.")
-    }
-
-    func test_readReturnsTheViewportWithoutTrailingBlankRows() throws {
-        _ = makeWindow()
-        let target = try XCTUnwrap(spawned.first)
-        target.rows[12] = "   "
-
-        let read = try result(send(.paneRead, from: token(of: target)), as: PaneText.self)
-
-        XCTAssertEqual(read.text, target.rows[0...11].joined(separator: "\n"))
-    }
-
-    func test_readLinesReturnsTheTailIncludingScrollback() throws {
-        _ = makeWindow()
-        let target = try XCTUnwrap(spawned.first)
-        target.scrollback = (1...5000).map(String.init)
-        target.rows = []
-
-        let read = try result(send(.paneRead, ControlArgs(lines: 100), from: token(of: target)), as: PaneText.self)
-
-        XCTAssertEqual(read.text, (4901...5000).map(String.init).joined(separator: "\n"))
-        XCTAssertEqual(try error(send(.paneRead, ControlArgs(lines: 0), from: token(of: target))).code, .badRequest)
-    }
-
-    func test_readSinceTaskReadsFromTheLastSendWithEnter_andTheNextSendMovesIt() throws {
-        _ = makeWindow()
-        let target = try XCTUnwrap(spawned.first)
-        let pane = try token(of: target)
-        target.rows = ["before"] + Array(repeating: "", count: 23)
-        XCTAssertEqual(try error(send(.paneRead, ControlArgs(pane: .token(pane), since: .task))).code, .failed)
-
-        _ = try send(.paneSend, ControlArgs(pane: .token(pane), text: "first", enter: true))
-        target.rows[1...2] = ["first", "out 1"]
-        let first = try result(send(.paneRead, ControlArgs(pane: .token(pane), since: .task)), as: PaneText.self)
-        XCTAssertEqual(first, PaneText(text: "first\nout 1", truncated: false))
-
-        _ = try send(.paneSend, ControlArgs(pane: .token(pane), text: "second", enter: true))
-        target.rows[3...4] = ["second", "out 2"]
-        let second = try result(send(.paneRead, ControlArgs(pane: .token(pane), since: .task)), as: PaneText.self)
-        XCTAssertEqual(second.text, "second\nout 2")
-        XCTAssertEqual(target.recordingGrid.liveMarks, 1, "the second send replaced the first mark")
-
-        _ = try send(.paneSend, ControlArgs(pane: .token(pane), text: "typed"))
-        XCTAssertEqual(
-            try result(send(.paneRead, ControlArgs(pane: .token(pane), since: .task)), as: PaneText.self).text,
-            "second\nout 2", "a send without enter leaves the mark")
-        XCTAssertEqual(
-            try error(send(.paneRead, ControlArgs(pane: .token(pane), lines: 5, since: .task))).code, .badRequest)
-    }
-
-    func test_closingAPaneFreesItsTaskMark() throws {
-        _ = makeWindow()
-        let caller = try token(of: XCTUnwrap(spawned.first))
-        let opened = try result(send(.paneSplit, ControlArgs(dir: .right), from: caller), as: PaneResult.self).pane
-        let target = try XCTUnwrap(spawned.last)
-        _ = try send(.paneSend, ControlArgs(pane: .token(opened), text: "go", enter: true))
-        XCTAssertEqual(target.recordingGrid.liveMarks, 1)
-
-        XCTAssertEqual(try send(.paneClose, ControlArgs(pane: .token(opened))).isSuccess, true)
-
-        XCTAssertEqual(target.recordingGrid.liveMarks, 0)
-    }
-
-    func test_aScreenThatCannotBeReadAnswersFailedRatherThanEmptyText() throws {
-        _ = makeWindow()
-        let target = try XCTUnwrap(spawned.first)
-        target.screenIsUnreadable = true
-
-        let lines = try error(send(.paneRead, ControlArgs(lines: 100), from: token(of: target)))
-        XCTAssertEqual(lines.code, .failed)
-        XCTAssertEqual(lines.message, "Pane \(try token(of: target)) could not be read.")
-
-        target.cellMetrics = nil
-        XCTAssertEqual(try error(send(.paneRead, from: token(of: target))).code, .failed)
-    }
-
-    func test_sendToAPaneWhoseShellFailedToStart_failsSayingItHasNotStarted() throws {
-        let failing = TerminalSurfaceFactory.makeOverride
-        TerminalSurfaceFactory.makeOverride = {
-            let surface = failing?() as? RecordingSurface
-            surface?.failOnStart = true
-            return surface ?? RecordingSurface()
-        }
-        _ = makeWindow()
-        let target = try XCTUnwrap(spawned.first)
-        let pane = try token(of: target)
-
-        let refusal = try error(send(.paneSend, ControlArgs(text: "ls", enter: true), from: pane))
-
-        XCTAssertEqual(refusal.code, .failed)
-        XCTAssertEqual(refusal.message, "Pane \(pane) has not started.")
-        XCTAssertEqual(target.inputs, [])
-    }
-
-    func test_withoutACallerAPaneCommandActsOnTheKeyWindowsFocusedPane() throws {
-        _ = makeWindow()
-        let focused = try XCTUnwrap(spawned.first)
-
-        XCTAssertEqual(try send(.paneSend, ControlArgs(text: "pwd")).isSuccess, true)
-
-        XCTAssertEqual(focused.inputs, [.paste("pwd")])
-    }
-
-    func test_getPassesTheAgentsOwnStatusWordThrough_inTheShapeListUses() throws {
+    func test_aListedAgentPassesItsOwnStatusWordThrough() throws {
         let c = makeWindow()
         let agent = try XCTUnwrap(spawned.first)
         let cases: [(TerminalProgramStatus.State, ListResult.AgentStatus, ListResult.AgentNeed?)] = [
@@ -514,29 +326,26 @@ final class ControlPaneTests: WindowTestCase {
                     state: state, app: "claude-code", message: "Reading x.swift", title: "Reviewing x.swift"))
             drainMainQueue()
 
-            let got = try result(
-                send(.paneGet, ControlArgs(pane: .token(try token(of: agent)))), as: ListResult.Pane.self)
+            let got = try XCTUnwrap(panes(c).first)
 
             XCTAssertEqual(got.agent?.status, status, "\(state)")
             XCTAssertEqual(got.agent?.kind, kind, "\(state)")
             XCTAssertEqual(got.agent?.msg, "Reading x.swift")
             XCTAssertEqual(got.agent?.title, "Reviewing x.swift")
-            XCTAssertEqual([got], panes(c), "pane.get and list must report a pane the same way")
         }
     }
 
-    func test_getWithoutAPane_reportsTheCaller_andAnAgentWithNoReportHasNoStatus() throws {
-        _ = makeWindow()
+    func test_aListedAgentWithNoReportHasNoStatus() throws {
+        let c = makeWindow()
         let caller = try XCTUnwrap(spawned.first)
         caller.delegate?.surface(caller, didPostNotification: TerminalNotification(title: "Claude Code", body: "Done"))
         drainMainQueue()
 
-        let got = try result(send(.paneGet, from: try token(of: caller)), as: ListResult.Pane.self)
+        let got = try XCTUnwrap(panes(c).first)
 
         XCTAssertEqual(got.token, try token(of: caller))
         XCTAssertNotNil(got.agent)
         XCTAssertNil(got.agent?.status)
-        XCTAssertEqual(try error(send(.paneGet, ControlArgs(pane: 9999))).code, .notFound)
     }
 }
 

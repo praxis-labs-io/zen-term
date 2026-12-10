@@ -181,8 +181,8 @@ struct OutputWatchTests {
                 PaneWait.Watched(
                     token: 1, surfaceID: SurfaceID(raw: 1), surface: pane, closesOnExit: false,
                     pane: { listing },
-                    exit: { nil }, awaitsQueuedTask: { false }),
-                caller: nil, output: "ready"
+                    exit: { nil }),
+                output: "ready"
             ) { _ in answered = true })
         let clock = ManualClock()
         wait.start(timeout: nil, clock: clock)

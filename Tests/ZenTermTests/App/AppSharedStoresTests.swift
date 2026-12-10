@@ -35,7 +35,6 @@ final class AppSharedStoresTests: WindowTestCase {
         for window in windows {
             XCTAssertTrue(window.launchedPaneExits === responder.launchedPaneExits, "exits kept apart")
             XCTAssertTrue(window.paneWaits === responder.paneWaits, "waits kept apart")
-            XCTAssertTrue(window.paneDrafts === responder.paneDrafts, "drafts kept apart")
         }
     }
 }

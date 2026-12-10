@@ -28,7 +28,7 @@ struct TabCommands: ParsableCommand {
             let args = ControlArgs(
                 workspace: workspace.map(CommandPath.workspace), cwd: try cwd.map(CommandPath.folder), cmd: cmd,
                 focus: focus)
-            let opened = try connection.client().send(.tabNew, args, expecting: TabResult.self)
+            let opened = try connection.client(for: .tabNew).send(.tabNew, args, expecting: TabResult.self)
             print(try JSONOutput.text(opened))
         }
     }
@@ -42,7 +42,8 @@ struct TabCommands: ParsableCommand {
         var tab: String?
 
         func run() throws {
-            _ = try connection.client().send(.tabSelect, ControlArgs(tab: tab), expecting: NoPayload.self)
+            _ = try connection.client(for: .tabSelect).send(
+                .tabSelect, ControlArgs(tab: tab), expecting: NoPayload.self)
         }
     }
 

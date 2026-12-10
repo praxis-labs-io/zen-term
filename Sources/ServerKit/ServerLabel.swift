@@ -14,6 +14,9 @@ public enum ServerLabel {
     public static let title = "zen.title"
     /// The pane's `$ZEN_PANE` token, which log lines name it by.
     public static let pane = "zen.pane"
+    /// The core id of the server whose app started the terminal. Each app mints its own pane tokens, so `zen.pane`
+    /// names a pane only among the terminals this label gives one starter.
+    public static let startedBy = "zen.started-by"
     /// The pane's name, unique among its server's live terminals.
     public static let name = "zen.name"
     /// The token of the pane whose program started this one. A run carrying it names that pane's terminal as the new

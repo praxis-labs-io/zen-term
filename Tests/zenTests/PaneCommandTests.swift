@@ -42,10 +42,11 @@ final class PaneCommandTests: XCTestCase {
         let keys = try XCTUnwrap(try Zen.parseAsRoot(["pane", "keys", "34", "down", "enter"]) as? PaneCommands.Keys)
         XCTAssertEqual(keys.pane, 34)
         XCTAssertEqual(keys.keys, [.down, .enter])
-        XCTAssertEqual(keys.args, ControlArgs(force: false, pane: 34, keys: ["down", "enter"]))
+        XCTAssertFalse(keys.force)
         let forced = try XCTUnwrap(
             try Zen.parseAsRoot(["pane", "keys", "34", "enter", "--force"]) as? PaneCommands.Keys)
-        XCTAssertEqual(forced.args, ControlArgs(force: true, pane: 34, keys: ["enter"]))
+        XCTAssertTrue(forced.force)
+        XCTAssertEqual(forced.keys, [.enter])
 
         let interrupt = try XCTUnwrap(try Zen.parseAsRoot(["pane", "interrupt", "34"]) as? PaneCommands.Interrupt)
         XCTAssertEqual(interrupt.pane, 34)
@@ -109,7 +110,8 @@ final class PaneCommandTests: XCTestCase {
     func test_keysTakeThePaneFirstOrWithPaneOption() throws {
         let option = try XCTUnwrap(
             try Zen.parseAsRoot(["pane", "keys", "--pane", "review", "down", "enter"]) as? PaneCommands.Keys)
-        XCTAssertEqual(option.args, ControlArgs(force: false, pane: .name("review"), keys: ["down", "enter"]))
+        XCTAssertEqual(option.pane, .name("review"))
+        XCTAssertEqual(option.keys, [.down, .enter])
 
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "keys", "31", "enter", "--pane", "31"]), 2)
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "keys", "--pane", "31"]), 2)

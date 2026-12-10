@@ -1,0 +1,230 @@
+import ControlProtocol
+import Foundation
+import ServerKit
+import XCTest
+
+@testable import zen
+
+final class ServerWaitAnswerTests: XCTestCase {
+    private func panes(_ terminals: [ServerTerminal], caller: String? = nil, core: String? = nil) -> ServerPanes {
+        ServerPanes(
+            terminals: terminals,
+            live: ServerLayout(
+                terminals: terminals.filter(\.isLive), machines: [], documents: [], caller: caller, core: core))
+    }
+
+    private func wait(_ fields: [String: Any]) throws -> ServerWait {
+        let base: [String: Any] = ["terminal": "t7", "ended": true, "reason": "status", "children": []]
+        let json = try JSONSerialization.data(withJSONObject: base.merging(fields) { $1 })
+        return try JSONDecoder().decode(ServerWait.self, from: json)
+    }
+
+    private let noText: (String) async throws -> String = { _ in
+        XCTFail("read a text it did not need")
+        return ""
+    }
+
+    func test_aProgramThatExitedNonzero_answersExitedWithItsLastLines_andExits4() async throws {
+        let ended = try ServerTerminal.fixture([
+            "address": "t7", "state": "finished", "reason": "exited", "exit_code": 3,
+            "labels": ["zen.pane": "34", "zen.name": "tests"],
+        ])
+        let answer = try await ServerWaitAnswer.pane(
+            wait(["reason": "exit", "exit_code": 3]), in: panes([ended]), exitText: { _ in "FAIL x\n" })
+
+        XCTAssertEqual(answer.reason, .exited)
+        XCTAssertEqual(answer.exitCode, 3)
+        XCTAssertEqual(answer.text, "FAIL x\n")
+        XCTAssertEqual(answer.pane?.token, 34)
+        XCTAssertEqual(answer.pane?.name, "tests")
+        XCTAssertEqual(WaitAnswer.exitCode(for: answer), ZenFailure.programFailedCode)
+    }
+
+    func test_eachServerReasonAnswersInZensWord_withItsExitCode() async throws {
+        let live = try ServerTerminal.fixture(["labels": ["zen.pane": "34"]])
+        let cases: [(String, WaitReason, Int32)] = [
+            ("status", .stopped, 0), ("not_started", .stopped, 0), ("output", .output, 0),
+            ("timeout", .timeout, ZenFailure.timeoutCode), ("message", .message, ZenFailure.messageCode),
+        ]
+        for (word, reason, code) in cases {
+            let answer = try await ServerWaitAnswer.pane(wait(["reason": word]), in: panes([live]), exitText: noText)
+            XCTAssertEqual(answer.reason, reason, word)
+            XCTAssertNil(answer.exitCode, word)
+            XCTAssertEqual(WaitAnswer.exitCode(for: answer), code, word)
+        }
+    }
+
+    func test_anyChildAnswersWithTheNewsOfTheChildThatHadIt_andAllWithStopped() async throws {
+        let parent = try ServerTerminal.fixture(["address": "t1", "labels": ["zen.pane": "1"]])
+        let failed = try ServerTerminal.fixture([
+            "address": "t2", "state": "finished", "reason": "exited", "exit_code": 1, "parent": "t1",
+            "labels": ["zen.pane": "2"],
+        ])
+        let running = try ServerTerminal.fixture(["address": "t3", "parent": "t1", "labels": ["zen.pane": "3"]])
+        let all = panes([parent, failed, running], caller: "t1")
+        let children: [[String: Any]] = [
+            ["terminal": "t2", "ended": true, "reason": "exit", "exit_code": 1, "children": []],
+            ["terminal": "t3", "ended": false, "reason": "running", "children": []],
+        ]
+
+        let any = try await ServerWaitAnswer.children(
+            wait(["terminal": "t1", "reason": "children", "children": children]), .any, in: all,
+            exitText: { _ in "boom" })
+        XCTAssertEqual(any.reason, .exited)
+        XCTAssertEqual(any.children?.map(\.pane.token), [2, 3])
+        XCTAssertEqual(any.children?.map(\.reason), [.exited, nil])
+        XCTAssertEqual(any.children?.first?.text, "boom")
+        XCTAssertEqual(WaitAnswer.exitCode(for: any), ZenFailure.programFailedCode)
+
+        let none = try await ServerWaitAnswer.children(
+            wait(["terminal": "t1", "reason": "children"]), .all, in: all, exitText: noText)
+        XCTAssertEqual(none.reason, .noChildren)
+    }
+
+    func test_anEndedPaneAnswersToItsTokenOrName_untilALiveOneTakesIt_theCallersFirst() throws {
+        let caller = try ServerTerminal.fixture(["address": "t1", "labels": ["zen.pane": "1"]])
+        let theirs = try ServerTerminal.fixture([
+            "address": "t5", "state": "finished", "parent": "t9",
+            "labels": ["zen.pane": "5", "zen.name": "tests", "zen.parent": "t9"],
+        ])
+        let mine = try ServerTerminal.fixture([
+            "address": "t4", "state": "finished", "parent": "t1",
+            "labels": ["zen.pane": "4", "zen.name": "tests", "zen.parent": "t1"],
+        ])
+        let ended = panes([caller, mine, theirs], caller: "t1")
+
+        XCTAssertEqual(try ended.pane(.name("tests")).address, "t4")
+        XCTAssertEqual(try ended.pane(.token(5)).address, "t5")
+        XCTAssertThrowsError(try ended.pane(.token(6)))
+
+        let relaunched = try ServerTerminal.fixture([
+            "address": "t8", "parent": "t1", "labels": ["zen.pane": "8", "zen.name": "tests", "zen.parent": "t1"],
+        ])
+        XCTAssertEqual(try panes([caller, mine, relaunched], caller: "t1").pane(.name("tests")).address, "t8")
+    }
+
+    func test_aPaneTheAppShowsKeepsTheAppsFacts_andTakesItsProcessNameAndParentFromTheServer() throws {
+        let parent = try ServerTerminal.fixture(["address": "t1", "labels": ["zen.pane": "1"]])
+        let child = try ServerTerminal.fixture([
+            "address": "t2", "parent": "t1", "title": "server title",
+            "labels": ["zen.pane": "2", "zen.name": "review", "zen.parent": "t1"],
+            "foreground": ["pid": 52, "name": "claude", "argv": ["claude"], "cwd": "/repo", "shell": false],
+        ])
+        let app = ListResult.Pane(
+            token: 2, address: "t2", drawer: .bottom, title: "app title", cwd: "/app", busy: true,
+            agent: ListResult.Agent(name: "claude", state: .working), firstTask: .delivered, tabNamed: true)
+        let tab = ViewResult.Tab(key: UUID(), id: "w1.t1", title: "", active: true, panes: [app])
+        let workspace = ViewResult.Workspace(
+            key: UUID(), title: "app", folder: "/app", machine: nil, configured: false, worktree: nil, active: true,
+            tabs: [tab])
+        var both = panes([parent, child])
+        both.shown = ViewResult(windows: [ViewResult.Window(id: "w1", key: true, workspaces: [workspace])])
+
+        let listed = both.listing(child)
+
+        XCTAssertEqual(
+            listed,
+            app.overlaying(
+                token: app.token, process: ListResult.Process(pid: 52, program: "claude"), name: "review", parent: 1,
+                parentAddress: "t1"))
+        XCTAssertEqual(panes([parent, child]).listing(child).title, "server title", "no view, no overlay")
+    }
+
+    func test_anotherMachinesEndedPaneOfANameIsItsNewest_byTheOrderItsServerStartedThem() throws {
+        let newer = try ServerTerminal.fixture([
+            "address": "air/t9", "state": "finished", "labels": ["zen.pane": "3", "zen.name": "tests"],
+        ])
+        let older = try ServerTerminal.fixture([
+            "address": "air/t3", "state": "finished", "labels": ["zen.pane": "8", "zen.name": "tests"],
+        ])
+
+        XCTAssertEqual(try panes([newer, older]).pane(.name("tests")).address, "air/t9")
+        XCTAssertEqual(try panes([older, newer]).pane(.name("tests")).address, "air/t9")
+    }
+
+    func test_aPanesParentIsTheTerminalItsLabelNames_whenTheServerRecordedNone() throws {
+        let parent = try ServerTerminal.fixture(["address": "t1", "labels": ["zen.pane": "901"]])
+        let child = try ServerTerminal.fixture(["address": "t2", "labels": ["zen.pane": "902", "zen.parent": "t1"]])
+
+        let listed = panes([parent, child]).listing(child)
+
+        XCTAssertEqual(listed.parent, 901)
+        XCTAssertEqual(listed.parentAddress, "t1")
+    }
+
+    func test_twoLivePanesOfANameStayAmbiguous_evenWithAnEndedOne() throws {
+        let terminals = try [
+            ServerTerminal.fixture(["address": "t1", "labels": ["zen.pane": "1", "zen.name": "tests"]]),
+            ServerTerminal.fixture(["address": "t2", "labels": ["zen.pane": "2", "zen.name": "tests"]]),
+            ServerTerminal.fixture([
+                "address": "t3", "state": "finished", "labels": ["zen.pane": "3", "zen.name": "tests"],
+            ]),
+        ]
+
+        XCTAssertThrowsError(try panes(terminals).pane(.name("tests"))) {
+            XCTAssertTrue(($0 as? ZenFailure)?.message.contains("ambiguous") == true, "\($0)")
+        }
+    }
+
+    func test_outsideAPaneAVerbWithNoPaneSaysToNameOne() throws {
+        let only = try ServerTerminal.fixture(["labels": ["zen.pane": "1"]])
+
+        XCTAssertThrowsError(try panes([only]).pane(nil)) {
+            XCTAssertEqual(
+                ($0 as? ZenFailure)?.message, "Name a pane: outside a pane, zen has no pane of its own. (bad_request)")
+        }
+    }
+
+    func test_aNumberNamesOnlyThePaneThisMacsAppStarted_whenAnotherMacsAppStartedOneWithTheSameNumber() throws {
+        let ours = try ServerTerminal.fixture([
+            "address": "t44n", "labels": ["zen.pane": "3125", "zen.started-by": "here"],
+        ])
+        let theirs = try ServerTerminal.fixture([
+            "address": "t44w", "labels": ["zen.pane": "3125", "zen.started-by": "work-mac"],
+        ])
+        let both = panes([theirs, ours], core: "here")
+
+        XCTAssertEqual(try both.pane(.token(3125)).address, "t44n")
+        XCTAssertEqual(both.listing(ours).token, 3125)
+        XCTAssertNil(both.listing(theirs).token)
+    }
+
+    func test_twoLivePanesOfANumberStayAmbiguous_evenWithAnEndedOne() throws {
+        let terminals = try [
+            ServerTerminal.fixture(["address": "t1", "labels": ["zen.pane": "7"]]),
+            ServerTerminal.fixture(["address": "t2", "labels": ["zen.pane": "7"]]),
+            ServerTerminal.fixture(["address": "t3", "state": "finished", "labels": ["zen.pane": "7"]]),
+        ]
+
+        XCTAssertThrowsError(try panes(terminals).pane(.token(7))) {
+            XCTAssertEqual(
+                ($0 as? ZenFailure)?.message, "2 panes are pane 7: t1, t2. Name one by its address. (ambiguous)")
+        }
+    }
+
+    func test_theAppsViewOfAPaneAnotherMacStarted_listsNoNumber() throws {
+        let theirs = try ServerTerminal.fixture([
+            "address": "t44w", "labels": ["zen.pane": "3125", "zen.started-by": "work-mac"],
+        ])
+        let app = ListResult.Pane(
+            token: 3125, address: "t44w", drawer: nil, title: "", cwd: "/", busy: false, agent: nil)
+
+        XCTAssertNil(ServerListing.pane(app, serving: PaneListing.pane(of: theirs, startedOn: "here")).token)
+    }
+
+    func test_twoPanesThisMacStartedWithOneNumber_areAmbiguous_andNameTheirAddresses() throws {
+        let first = try ServerTerminal.fixture([
+            "address": "t1", "labels": ["zen.pane": "7", "zen.started-by": "here"],
+        ])
+        let second = try ServerTerminal.fixture(["address": "t2", "labels": ["zen.pane": "7"]])
+
+        XCTAssertThrowsError(try panes([first, second], core: "here").pane(.token(7))) {
+            XCTAssertEqual(
+                ($0 as? ZenFailure)?.message, "2 panes are pane 7: t1, t2. Name one by its address. (ambiguous)")
+        }
+    }
+
+    func test_lastLinesDropsTrailingBlankLinesBeforeCounting() {
+        XCTAssertEqual(ServerWaitAnswer.lastLines("a\nb\nc\n\n  \n", count: 2), "b\nc")
+    }
+}

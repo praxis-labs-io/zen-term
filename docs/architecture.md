@@ -337,8 +337,8 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   per leaf in `PaneCanvasController`, beside its surface and not in `AgentRoster`, so it
   outlives the agent leaving the roster. Its `PaneProgram` hands the record to the pane before the
   program starts, so the terminal starts with its labels. `TerminalServer` names the parent pane's
-  terminal as the run's parent, with `outlive_parent`, so the server's parent tree holds the child,
-  and with `no_notify`, since the app sends the parent its notes. It names one only while that pane is
+  terminal as the run's parent, with `outlive_parent`, so the server's parent tree holds the child
+  and the server notes the parent when the child stops, blocks or exits. It names one only while that pane is
   connected and on the run's machine: as `caller` here, or as `parent` on another machine, since the
   server reads a relayed caller as one of its own terminals. The app reads a pane's name and
   parent only from the labels, never from the server's parent field. It opens through the same `openTab` and `split` as
@@ -825,50 +825,21 @@ relaunched app with its old `$ZEN_PANE` gets its own reattached pane or `not_fou
 request decodes on the connection's thread, applies on main through `ControlResponder`,
 and is written back from the connection's thread, so a client that stops reading never
 stalls main. A command that reads off-main (`workspace.open` reading the workspaces file)
-replies when the read lands, holding only its own connection. A command that can hold past `ControlWire.longestReplyWait` (`pane.wait`, `pane.send`, `pane.run`) takes its deadline from its own args through `ControlWire.answerWait`, which the server and `zen` both read, so neither end gives up before the other. `pane.wait` holds in `PaneWaits`,
-app-wide since a caller and the pane it waits on can sit in different windows: `WindowController`
-feeds it the 7501 status leaving `working`, the OSC 133 finish and the surface's release, and
-`pane.send` a message for the caller with its sender, which answers only a wait on that sender or on children it is
-one of. libghostty reports no output, so output and a job's exit
+replies when the read lands, holding only its own connection. A command that can hold past `ControlWire.longestReplyWait` (`pane.run`, `ssh.askpass`) takes its deadline from its own args through `ControlWire.answerWait`, which the server and `zen` both read, so neither end gives up before the other. A waiting `pane.run` holds in `PaneWaits`,
+app-wide since a caller and the pane it runs can sit in different windows: `WindowController`
+feeds it the 7501 status leaving `working`, the OSC 133 finish and the surface's release.
+libghostty reports no output, so output and a job's exit
 without OSC 133 are checked on a timer while a wait holds: the text from a grid mark, kept per screen, at the screen
-the last check read down to the bottom row, or from the primary screen's cursor for a wait begun under a full-screen program (`OutputWatch`), and the foreground returning to the terminal's own shell (`foreground.atShell`). A task or message sent with `enter` drops a grid mark at the start of the cursor's row, one per pane and replaced by the
-next (`TaskMarks`), which `pane.read` with `since` reads from. The
+the last check read down to the bottom row, or from the primary screen's cursor for a wait begun under a full-screen program (`OutputWatch`), and the foreground returning to the terminal's own shell (`foreground.atShell`). The
 connection's thread checks for a hangup while it waits and drops the hold. A hangup is the write
 side's EOF (`kqueue`), since a read EOF and `POLLHUP` both fire on a client's `shutdown(SHUT_WR)`.
-A wait on the caller's children (`ChildrenWait`) holds a `PaneWait` per child with no deadline of its own, so a child's news routes
-as a single pane's does. A task submitted to a ready agent, a run's first task or a `pane.send`
-with `enter`, sits in its window's `TaskPickups` until the agent's next report past `idle` or
-`done`, a cleared status, or its exit, and the child counts as working meanwhile. A task queued
-in `PaneDrafts` is noted at delivery; until then `PaneDrafts.hasQueuedTask` counts the child as
-working, holds back its `stopped` note, and keeps `PaneWait` from answering its agent's stop. A pane `pane.run` opened leaves its exit in the app-wide
-`LaunchedPaneExits` as it closes, which a wait reads when the pane is gone. A `pane.send` to an
-agent queues in `PaneDrafts`, also app-wide, while the person has unsent text at its prompt.
-`WindowController.keyReachedFocus` feeds it each key the chrome did not claim from
-`KeyInterceptor` whose window's first responder is inside the surface's view, the path that also answers an agent by typing, and
-`WindowController.paste` feeds it a paste. `PaneDraftInput` classes each into a `DraftEdit` from the pane's agent and input method; a key or paste into a blocked agent answers its prompt and edits no draft. `PaneDrafts` counts the draft's length from typed text
-and Backspace, so deleting it ends the draft; text it cannot count, or a key that moves the cursor,
-leaves the length unknown, which only Return or a clearing key ends. In an agent with a draft stash, the person's own stash chord ends a draft, or starts one of unknown length at an empty prompt, since it brings the stash back. A key while the surface's view has marked text (an input
-method composing) leaves the length unknown and is never a submit, and a Return after a typed `\`,
-past keys that only move the cursor, is Claude Code's newline, not a submit. Each surface has one ordered queue that the draft's
-release and the blocked recheck both drain, so a newer message never passes a held one. When the
-message's agent has a draft stash (`AgentRules.draftStash`, Claude Code's Ctrl-S) and the draft sat
-`PaneDrafts.draftWait` with no key, the queue delivers over it: `ControlResponder.paste` presses the
-stash, pastes and submits, and the agent restores the draft on that submit, so the queue releases
-nothing more for `PaneDrafts.draftRestorePause`. The
-person's Return drains it through `PaneDrafts.after`, after the key reached the surface. A message
-the queue drops (its pane closed, or its agent blocked 10 minutes from when the queue could deliver, which a
-child's `pane.send` to its parent never is: it queues past a blocked parent instead of being refused)
-goes to its `drop`, which logs it and answers a waiting `pane.send` with the reason. A `pane.run` child's note to its parent (`HelperNote`)
-starts in `WindowController` on the 7501 change or the launched pane's exit, which reads the parent
-waits it answers before `PaneWaits` drops them. A wait on a pane that closes on exit (`PaneRecord.closesOnExit`)
-answers `exited` only from the surface's release, not the OSC 133 finish or the foreground check, so it is still held
-when the exit note is read and carries the saved output. The note reaches `ControlResponder.tell` through
-`onHelperNote`. A child's submitted `pane.send` to its parent, from when it delivers or queues, marks it in its window until its next turn or its parent's
-next `pane.send` or `pane.keys` into it, which skips its `stopped` note. It takes `pane.send`'s paste and envelope, after the parent's `PaneDrafts` queue waits out a
-blocked agent and a draft, as a queued `pane.send` does. Into an agent, `ControlResponder.paste` hands the
-enveloped text to `AgentPaste`, which splits it into pastes under Claude Code's fold budgets, and a run's first task
-takes the same path through `WindowController.deliverFirstTask`. `pane.send`, `pane.keys` and a held note
-all ask `ControlResponder.refusal` whether a blocked agent's prompt is the caller's to answer. A token resolves to its window, tab and surface by walking the windows
+A pane `pane.run` opened leaves its exit in the app-wide
+`LaunchedPaneExits` as it closes, which its wait reads when the pane is gone. A wait on a pane that closes on exit (`PaneRecord.closesOnExit`)
+answers `exited` only from the surface's release, not the OSC 133 finish or the foreground check, so it carries the saved output.
+A run's first task goes in through `WindowController.deliverFirstTask`, which hands the
+enveloped text to `AgentPaste`, which splits it into pastes under Claude Code's fold budgets.
+`zen`'s other pane verbs, its waits and the notes a parent gets about its helpers are its machine's server's, so the app holds no drafts, marks or notes for them.
+A token resolves to its window, tab and surface by walking the windows
 (`ControlResponder.locate`), not through a second registry. `action` hands its keymap action
 to `AppDelegate.route`, the path a reserved chord takes, so it meets the same app-global and
 modal gates a keystroke does; only the keystroke-level pass-through guards are skipped, since
@@ -1355,7 +1326,8 @@ reports none.
   `WindowController.surfaceStart` hands shells, workspace programs, drawers, pane floats,
   Scratch and another machine's tool floats to `TerminalServer.start` with `ServerLabel`s:
   `zen.workspace` and `zen.tab` hold the workspace's and tab's document keys, and `zen.pane` the
-  pane's `$ZEN_PANE` token. Scratch and a tool float carry `zen.tool` with the float's id
+  pane's `$ZEN_PANE` token. `TerminalServer.runRequest` adds `zen.started-by`, the core id of the
+  app's own server, because two Macs' apps mint the same tokens on one server. Scratch and a tool float carry `zen.tool` with the float's id
   (`scratch` for Scratch) and no token.
   It runs the terminal first, then starts the surface on the external backend and attaches,
   so a server that cannot run it leaves the pane to start directly, and the surface reports

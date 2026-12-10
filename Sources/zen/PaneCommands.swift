@@ -55,7 +55,7 @@ struct PaneCommands: ParsableCommand {
         @Flag(help: "Close the pane this pane started with --name, and start this one in its place.")
         var replace = false
 
-        @Flag(help: "Then wait on the pane as zen wait does, and print why as JSON.")
+        @Flag(help: "Then wait until the pane's program stops, exits or prints --output, and print why as JSON.")
         var wait = false
 
         @Option(
@@ -116,7 +116,7 @@ struct PaneCommands: ParsableCommand {
 
         func run() throws {
             let args = try args(in: FileManager.default.currentDirectoryPath)
-            var client = try connection.client()
+            var client = try connection.client(for: .paneRun)
             client.replyTimeout = ControlClient.replyTimeout(for: .paneRun, args)
             if wait {
                 try WaitAnswer.print(client.send(.paneRun, args, expecting: WaitResult.self))
@@ -148,7 +148,7 @@ struct PaneCommands: ParsableCommand {
 
         func run() throws {
             let args = ControlArgs(cmd: cmd, focus: focus, pane: pane, dir: dir)
-            let opened = try connection.client().send(.paneSplit, args, expecting: PaneResult.self)
+            let opened = try connection.client(for: .paneSplit).send(.paneSplit, args, expecting: PaneResult.self)
             print(try JSONOutput.text(opened))
         }
     }
@@ -165,7 +165,8 @@ struct PaneCommands: ParsableCommand {
         func validate() throws { _ = try target.required() }
 
         func run() throws {
-            _ = try connection.client().send(.paneFocus, ControlArgs(pane: pane), expecting: NoPayload.self)
+            _ = try connection.client(for: .paneFocus).send(
+                .paneFocus, ControlArgs(pane: pane), expecting: NoPayload.self)
         }
     }
 
@@ -198,7 +199,7 @@ struct PaneCommands: ParsableCommand {
         }
     }
 
-    struct Send: ParsableCommand {
+    struct Send: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Paste text into a pane. Control characters arrive as spaces.",
             usage: "zen pane send [<pane>] <text> [<options>]",
@@ -229,9 +230,6 @@ struct PaneCommands: ParsableCommand {
         @Flag(help: "Send it to an agent that is waiting on the user.")
         var force = false
 
-        @Flag(help: "Close the pane this pane started with --name, and start this one in its place.")
-        var replace = false
-
         @Flag(help: "Then wait on the pane as zen wait does, and print why as JSON.")
         var wait = false
 
@@ -245,20 +243,18 @@ struct PaneCommands: ParsableCommand {
             guard timeout >= 1 else { throw ValidationError("--timeout must be at least 1.") }
         }
 
-        func run() throws {
-            let args = ControlArgs(
-                force: force, pane: pane, text: text, enter: enter, timeout: wait ? timeout : nil, wait: wait)
-            var client = try connection.client()
-            if wait {
-                client.replyTimeout = ControlClient.replyTimeout(for: .paneSend, args)
-                try WaitAnswer.print(client.send(.paneSend, args, expecting: WaitResult.self))
-            } else if try client.send(.paneSend, args, expecting: PaneSendResult.self).queued == true {
+        func run() async throws {
+            let sent = try await ServerPaneVerbs.showing(connection).send(
+                text, to: pane, enter: enter, force: force, waitSeconds: wait ? WaitAnswer.seconds(timeout) : nil)
+            if let answer = sent.wait {
+                try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout))
+            } else if sent.queued {
                 print(try JSONOutput.text(PaneSendResult(queued: true)))
             }
         }
     }
 
-    struct Keys: ParsableCommand {
+    struct Keys: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Press keys in a pane, in order, as keystrokes rather than a paste.",
             usage: "zen pane keys [<pane>] <key> ... [<options>]")
@@ -282,8 +278,6 @@ struct PaneCommands: ParsableCommand {
 
         var keys: [PaneKey] { (paneOption == nil ? words.dropFirst() : words[...]).compactMap(PaneKey.init(name:)) }
 
-        var args: ControlArgs { ControlArgs(force: force, pane: pane, keys: keys.map(\.name)) }
-
         func validate() throws {
             guard pane != nil else { throw PaneTarget.unnamed }
             let named = paneOption == nil ? words.dropFirst() : words[...]
@@ -293,14 +287,14 @@ struct PaneCommands: ParsableCommand {
             }
         }
 
-        func run() throws {
-            _ = try connection.client().send(.paneKeys, args, expecting: NoPayload.self)
+        func run() async throws {
+            try await ServerPaneVerbs.showing(connection).press(keys, in: pane, force: force)
         }
     }
 
-    struct Interrupt: ParsableCommand {
+    struct Interrupt: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Stop an agent's turn with Escape, or send SIGINT to what a pane runs.")
+            abstract: "Stop an agent's turn with Escape, or press Ctrl-C in what a pane runs.")
 
         @OptionGroup var connection: ConnectionOptions
 
@@ -310,12 +304,12 @@ struct PaneCommands: ParsableCommand {
 
         func validate() throws { _ = try target.required() }
 
-        func run() throws {
-            _ = try connection.client().send(.paneInterrupt, ControlArgs(pane: pane), expecting: NoPayload.self)
+        func run() async throws {
+            try await ServerPaneVerbs.showing(connection).interrupt(pane)
         }
     }
 
-    struct Read: ParsableCommand {
+    struct Read: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract:
                 "Print a pane's text: the rows on screen, its last lines with --lines, or what it printed since its "
@@ -343,9 +337,9 @@ struct PaneCommands: ParsableCommand {
             if lines != nil, sinceTask { throw ValidationError("--lines and --since-task do not go together.") }
         }
 
-        func run() throws {
-            let args = ControlArgs(pane: pane, lines: lines, since: sinceTask ? .task : nil)
-            let read = try connection.client().send(.paneRead, args, expecting: PaneText.self)
+        func run() async throws {
+            let read = try await ServerPaneVerbs.showing(connection).read(
+                pane, lines: lines, sinceTask: sinceTask)
             print(read.text)
             guard read.truncated == true else { return }
             var standardError = StandardError()
@@ -355,7 +349,7 @@ struct PaneCommands: ParsableCommand {
         }
     }
 
-    struct Get: ParsableCommand {
+    struct Get: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Print one pane's state as JSON: its title, folder, program and agent status.",
             discussion: PaneTarget.thisPaneByDefault)
@@ -366,9 +360,8 @@ struct PaneCommands: ParsableCommand {
 
         var pane: ControlAddress.Pane? { target.pane }
 
-        func run() throws {
-            let got = try connection.client().send(.paneGet, ControlArgs(pane: pane), expecting: ListResult.Pane.self)
-            print(try JSONOutput.text(got))
+        func run() async throws {
+            print(try JSONOutput.text(try await ServerPaneVerbs.showing(connection).get(pane)))
         }
     }
 }

@@ -16,7 +16,7 @@ struct PaneWaitsHangupTests {
         let pane = ListResult.Pane(token: token, drawer: nil, title: "", cwd: nil, busy: false, agent: nil)
         return PaneWait.Watched(
             token: token, surfaceID: SurfaceID(raw: token), surface: nil,
-            closesOnExit: false, pane: { pane }, exit: { nil }, awaitsQueuedTask: { false })
+            closesOnExit: false, pane: { pane }, exit: { nil })
     }
 
     private func gone() -> ControlHangup {
@@ -26,18 +26,7 @@ struct PaneWaitsHangupTests {
     }
 
     @Test func aWaitWhoseCallerAlreadyHungUp_leavesNoTimerRunning() throws {
-        let wait = try #require(PaneWait(watched(1), caller: nil, output: nil) { _ in })
-
-        waits.hold(wait, timeout: 30, hangup: gone())
-
-        #expect(!clock.hasPendingWork)
-    }
-
-    @Test func aChildrenWaitWhoseCallerAlreadyHungUp_leavesNoTimerRunning() {
-        let wait = ChildrenWait(
-            [.init(token: 1, watched: watched(1), isWorking: { true })], mode: .all, caller: SurfaceID(raw: 2),
-            output: nil
-        ) { _ in }
+        let wait = try #require(PaneWait(watched(1), output: nil) { _ in })
 
         waits.hold(wait, timeout: 30, hangup: gone())
 

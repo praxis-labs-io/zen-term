@@ -189,7 +189,7 @@ extension ControlResponder {
             return reply(.success(Self.exited(exit, firstTask: ran.firstTask)))
         }
         let place = PanePlace(window: found.window, tab: found.tab, pane: found.pane)
-        hold(waitOn: place, output: request.args.output, timeout: timeout, for: request, hangup: hangup, reply: reply)
+        hold(waitOn: place, output: request.args.output, timeout: timeout, hangup: hangup, reply: reply)
     }
 
     // The exit was kept before the first task settled, so its pane does not carry that answer yet.

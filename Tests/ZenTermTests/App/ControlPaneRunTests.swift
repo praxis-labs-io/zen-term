@@ -103,6 +103,12 @@ final class ControlPaneRunTests: WindowTestCase {
         try XCTUnwrap(try answer(.paneRun, args, from: pane).get() as? PaneRunResult)
     }
 
+    private func resolve(_ address: ControlAddress.Pane, from pane: Int?) -> Result<Int, ControlError> {
+        let request = ControlRequest(
+            id: 1, cmd: .paneFocus, args: ControlArgs(pane: address), caller: pane.map(ControlCaller.init(pane:)))
+        return responder.pane(address, for: request).map(\.pane.token)
+    }
+
     private func error(_ reply: ControlReply) -> ControlError? {
         guard case .failure(let error) = reply else { return nil }
         return error
@@ -325,14 +331,13 @@ final class ControlPaneRunTests: WindowTestCase {
         let other = try run(ControlArgs(cmd: "htop", split: .right), from: caller).pane
         let mine = try run(ControlArgs(cmd: "htop", name: "review", float: false), from: caller).pane
         let theirs = try run(ControlArgs(cmd: "htop", name: "review", float: false), from: other).pane
-        let got = { [self] (from: Int?) in try answer(.paneGet, ControlArgs(pane: .name("review")), from: from) }
-
-        XCTAssertEqual((try got(caller).get() as? ListResult.Pane)?.token, mine)
-        XCTAssertEqual((try got(other).get() as? ListResult.Pane)?.token, theirs)
-        XCTAssertEqual(error(try got(nil))?.code, .ambiguous)
+        XCTAssertEqual(try resolve(.name("review"), from: caller).get(), mine)
+        XCTAssertEqual(try resolve(.name("review"), from: other).get(), theirs)
+        guard case .failure(let error) = resolve(.name("review"), from: nil) else { return XCTFail("not ambiguous") }
+        XCTAssertEqual(error.code, .ambiguous)
     }
 
-    func test_aCallersExitedName_answersItsWait_andStopsOtherVerbsReachingAnotherCallersPane() throws {
+    func test_aCallersExitedName_stopsAVerbReachingAnotherCallersPane() throws {
         let c = makeWindow()
         let caller = try token(of: XCTUnwrap(spawned.first))
         let other = try run(ControlArgs(cmd: "htop", split: .right), from: caller).pane
@@ -343,17 +348,10 @@ final class ControlPaneRunTests: WindowTestCase {
         helper.delegate?.surfaceDidExit(helper, code: 0)
         waitUntil(c.launchedPaneExits.exit(of: mine) != nil, "the pane to close")
 
-        let waited = try XCTUnwrap(
-            try answer(.paneWait, ControlArgs(pane: .name("tests")), from: caller).get() as? WaitResult)
-        XCTAssertEqual(waited.reason, .exited)
-        XCTAssertEqual(waited.exitCode, 3)
-        XCTAssertEqual(waited.pane?.token, mine)
-
-        let got = try XCTUnwrap(error(try answer(.paneGet, ControlArgs(pane: .name("tests")), from: caller)))
+        guard case .failure(let got) = resolve(.name("tests"), from: caller) else { return XCTFail("reached a pane") }
         XCTAssertEqual(got.code, .notFound)
         XCTAssertEqual(got.message, "Pane \(mine), named tests, exited.")
-        let theirsGot = try answer(.paneGet, ControlArgs(pane: .name("tests")), from: other).get() as? ListResult.Pane
-        XCTAssertEqual(theirsGot?.token, theirs)
+        XCTAssertEqual(try resolve(.name("tests"), from: other).get(), theirs)
     }
 
     func test_replaceClosesTheCallersPaneOfThatName_andStartsTheNewOneWithIt() throws {
@@ -411,9 +409,6 @@ final class ControlPaneRunTests: WindowTestCase {
         let opened = try run(ControlArgs(cmd: "htop", name: "review", float: false), from: caller)
         let helper = try surface(opened.pane)
 
-        _ = try answer(.paneSend, ControlArgs(pane: .name("review"), text: "hi", enter: true))
-        XCTAssertEqual(helper.inputs, [.paste("hi"), .submit])
-
         _ = try answer(.paneFocus, ControlArgs(pane: .name("review")))
         XCTAssertTrue(c.focusedSurfaceForTesting === helper)
 
@@ -422,7 +417,7 @@ final class ControlPaneRunTests: WindowTestCase {
             c.listing().workspaces.flatMap(\.tabs).first { $0.panes.contains { $0.token == opened.pane } })
         XCTAssertEqual(tab.panes.map(\.token), [opened.pane, split.pane])
 
-        XCTAssertEqual(error(try answer(.paneRead, ControlArgs(pane: .name("nobody"))))?.code, .notFound)
+        XCTAssertEqual(error(try answer(.paneFocus, ControlArgs(pane: .name("nobody"))))?.code, .notFound)
     }
 
     func test_theTaskIsSentOnTheFirstReadyReport_andThePaneKeepsTheResult() throws {
@@ -446,22 +441,6 @@ final class ControlPaneRunTests: WindowTestCase {
         report(.idle, from: helper)
         drainMainQueue()
         XCTAssertEqual(helper.inputs.count, 2, "a later report sent the task again")
-    }
-
-    func test_readSinceTaskReadsFromWhereTheFirstTaskWasSent() throws {
-        _ = makeWindow()
-        let caller = try token(of: XCTUnwrap(spawned.first))
-        let reply = send(.paneRun, ControlArgs(cmd: "claude", name: "review", task: "Review x.swift"), from: caller)
-        let helper = try XCTUnwrap(spawned.last)
-        let read = { [self] in send(.paneRead, ControlArgs(pane: .name("review"), since: .task), from: caller)() }
-        XCTAssertEqual(error(try XCTUnwrap(read()))?.code, .failed, "nothing was sent yet")
-
-        report(.idle, from: helper)
-        waitUntil(reply() != nil, "the run's answer")
-        helper.rows[12...13] = ["Review x.swift", "looks fine"]
-
-        XCTAssertEqual(
-            try XCTUnwrap(read()).get() as? PaneText, PaneText(text: "Review x.swift\nlooks fine", truncated: false))
     }
 
     func test_aBlockedOrBusyFirstReportHoldsTheTaskAndSaysWhy() throws {
@@ -546,7 +525,7 @@ final class ControlPaneRunTests: WindowTestCase {
         XCTAssertTrue(exit.lastLines?.hasPrefix("FAIL x.test.ts") == true, "\(String(describing: exit.lastLines))")
     }
 
-    func test_aLaunchedPanesExitOutlivesItsWindow_soAWaitByNameStillFindsIt() throws {
+    func test_aLaunchedPanesExitOutlivesItsWindow() throws {
         let launching = makeWindow()
         let caller = try token(of: XCTUnwrap(spawned.first))
         let opened = try run(ControlArgs(cmd: "npm test", name: "tests", split: .right), from: caller)
@@ -555,16 +534,13 @@ final class ControlPaneRunTests: WindowTestCase {
         helper.delegate?.surfaceDidExit(helper, code: 0)
         waitUntil(everyPane(launching).map(\.token) == [caller], "the pane to close")
         _ = makeWindow()
-        let waiter = try token(of: XCTUnwrap(spawned.last))
 
         launching.windowWillClose(Notification(name: NSWindow.willCloseNotification))
         controllers.removeAll { $0 === launching }
 
-        let waited = try XCTUnwrap(
-            try answer(.paneWait, ControlArgs(pane: .name("tests")), from: waiter).get() as? WaitResult)
-        XCTAssertEqual(waited.reason, .exited)
+        let waited = try XCTUnwrap(exits.exit(of: opened.pane))
         XCTAssertEqual(waited.exitCode, 3)
-        XCTAssertEqual(waited.pane?.token, opened.pane)
+        XCTAssertEqual(waited.record.name, "tests")
     }
 
     func test_aWindowClosedWhileItsPanesOutputSaves_stillKeepsTheExit() throws {
@@ -574,19 +550,16 @@ final class ControlPaneRunTests: WindowTestCase {
         let helper = try surface(opened.pane)
         helper.scrollback = ["FAIL x.test.ts"]
         _ = makeWindow()
-        let waiter = try token(of: XCTUnwrap(spawned.last))
 
         helper.delegate?.surface(helper, commandDidFinish: TerminalCommandResult(exitCode: 3, duration: 1))
         helper.delegate?.surfaceDidExit(helper, code: 0)
         launching.windowWillClose(Notification(name: NSWindow.willCloseNotification))
         controllers.removeAll { $0 === launching }
 
-        let waited = try XCTUnwrap(
-            try answer(.paneWait, ControlArgs(pane: .name("tests")), from: waiter).get() as? WaitResult)
-        XCTAssertEqual(waited.reason, .exited)
+        let waited = try XCTUnwrap(exits.exit(of: opened.pane))
         XCTAssertEqual(waited.exitCode, 3)
-        XCTAssertEqual(waited.pane?.token, opened.pane)
-        XCTAssertTrue(waited.text?.hasPrefix("FAIL x.test.ts") == true, "\(String(describing: waited.text))")
+        XCTAssertEqual(waited.record.name, "tests")
+        XCTAssertTrue(waited.lastLines?.hasPrefix("FAIL x.test.ts") == true, "\(String(describing: waited.lastLines))")
     }
 
     func test_aWindowClosedAsAFloatPaneExits_stillKeepsTheExit() throws {
@@ -598,7 +571,6 @@ final class ControlPaneRunTests: WindowTestCase {
         let opened = try run(ControlArgs(cmd: "npm test", name: "tests", float: true), from: caller)
         let helper = try surface(opened.pane)
         _ = makeWindow()
-        let waiter = try token(of: XCTUnwrap(spawned.last))
         let folder = try XCTUnwrap(RunOutput.folderOverrideForTesting)
 
         helper.delegate?.surfaceDidExit(helper, code: 0)
@@ -607,10 +579,8 @@ final class ControlPaneRunTests: WindowTestCase {
         launching.windowWillClose(Notification(name: NSWindow.willCloseNotification))
         controllers.removeAll { $0 === launching }
 
-        let waited = try XCTUnwrap(
-            try answer(.paneWait, ControlArgs(pane: .name("tests")), from: waiter).get() as? WaitResult)
-        XCTAssertEqual(waited.reason, .exited)
-        XCTAssertEqual(waited.pane?.token, opened.pane)
+        let waited = try XCTUnwrap(exits.exit(of: opened.pane))
+        XCTAssertEqual(waited.record.name, "tests")
     }
 
     func test_aPaneClosedWhileItsOutputSaves_stillKeepsTheExit() throws {
@@ -623,9 +593,7 @@ final class ControlPaneRunTests: WindowTestCase {
         helper.delegate?.surfaceDidExit(helper, code: 0)
         _ = try answer(.paneClose, ControlArgs(force: true, pane: .token(opened.pane)))
 
-        let waited = try XCTUnwrap(
-            try answer(.paneWait, ControlArgs(pane: .name("tests")), from: caller).get() as? WaitResult)
-        XCTAssertEqual(waited.reason, .exited)
+        let waited = try XCTUnwrap(exits.exit(of: opened.pane))
         XCTAssertEqual(waited.exitCode, 3)
         XCTAssertNil(waited.outputFile)
     }
@@ -636,99 +604,16 @@ final class ControlPaneRunTests: WindowTestCase {
         let opened = try run(ControlArgs(cmd: "npm test", name: "tests", split: .right), from: caller)
         let helper = try surface(opened.pane)
         let other = c.openUnconfiguredWorkspace(at: FileManager.default.temporaryDirectory, named: "other")
-        let waiter = try XCTUnwrap(c.listing(of: other)?.tabs.first?.panes.first?.token)
+        XCTAssertNotNil(c.listing(of: other), "a second workspace keeps the window open")
         let tab = try XCTUnwrap(c.pane(token: opened.pane)?.tab)
 
         helper.delegate?.surface(helper, commandDidFinish: TerminalCommandResult(exitCode: 3, duration: 1))
         helper.delegate?.surfaceDidExit(helper, code: 0)
         _ = try answer(.tabClose, ControlArgs(tab: ControlAddress.tab(window: c.windowID, tab: tab.raw), force: true))
 
-        let waited = try XCTUnwrap(
-            try answer(.paneWait, ControlArgs(pane: .name("tests")), from: waiter).get() as? WaitResult)
-        XCTAssertEqual(waited.reason, .exited)
+        let waited = try XCTUnwrap(exits.exit(of: opened.pane))
         XCTAssertEqual(waited.exitCode, 3)
-        XCTAssertEqual(waited.pane?.token, opened.pane)
-    }
-
-    func test_aWaitStartedBetweenAPanesExitAndItsCloseAnswersExited() throws {
-        _ = makeWindow()
-        let caller = try token(of: XCTUnwrap(spawned.first))
-        let mine = try run(ControlArgs(cmd: "npm test", name: "tests", float: false), from: caller).pane
-        let helper = try surface(mine)
-
-        helper.delegate?.surface(helper, commandDidFinish: TerminalCommandResult(exitCode: 3, duration: 1))
-        helper.delegate?.surfaceDidExit(helper, code: 0)
-        let byToken = send(.paneWait, ControlArgs(pane: .token(mine)), from: caller)
-        let byName = send(.paneWait, ControlArgs(pane: .name("tests")), from: caller)
-        let any = send(.paneWait, ControlArgs(children: .any), from: caller)
-
-        for reply in [byToken, byName] {
-            waitUntil(reply() != nil, "the wait's answer")
-            let got = try XCTUnwrap(try reply()?.get() as? WaitResult)
-            XCTAssertEqual(got.reason, .exited)
-            XCTAssertEqual(got.exitCode, 3)
-            XCTAssertNotNil(got.outputFile)
-        }
-        waitUntil(any() != nil, "the children wait's answer")
-        let children = try XCTUnwrap(try any()?.get() as? WaitResult)
-        XCTAssertEqual(children.reason, .exited)
-        XCTAssertEqual(children.children?.first?.exitCode, 3)
-        XCTAssertNotNil(children.children?.first?.outputFile)
-    }
-
-    func test_aWaitStartedBetweenASplitPanesExitAndItsCloseAnswersExited() throws {
-        _ = makeWindow()
-        let caller = try token(of: XCTUnwrap(spawned.first))
-        let mine = try run(ControlArgs(cmd: "npm test", name: "tests", split: .right), from: caller).pane
-        let helper = try surface(mine)
-
-        helper.delegate?.surface(helper, commandDidFinish: TerminalCommandResult(exitCode: 3, duration: 1))
-        helper.delegate?.surfaceDidExit(helper, code: 0)
-        let reply = send(.paneWait, ControlArgs(pane: .token(mine)), from: caller)
-
-        waitUntil(reply() != nil, "the wait's answer")
-        let got = try XCTUnwrap(try reply()?.get() as? WaitResult)
-        XCTAssertEqual(got.reason, .exited)
-        XCTAssertEqual(got.exitCode, 3)
-        XCTAssertNotNil(got.outputFile)
-    }
-
-    func test_aWaitStartedBetweenAFloatPanesExitAndItsCloseAnswersExited() throws {
-        let c = makeWindow()
-        let parent = try XCTUnwrap(spawned.first)
-        report(.idle, from: parent)
-        let caller = try token(of: parent)
-        waitUntil(c.hasAgent(atOrAbove: caller), "the caller to run an agent")
-        let mine = try run(ControlArgs(cmd: "npm test", name: "tests", float: true), from: caller).pane
-        let helper = try surface(mine)
-
-        helper.delegate?.surface(helper, commandDidFinish: TerminalCommandResult(exitCode: 3, duration: 1))
-        helper.delegate?.surfaceDidExit(helper, code: 0)
-        let reply = send(.paneWait, ControlArgs(pane: .name("tests")), from: caller)
-
-        waitUntil(reply() != nil, "the wait's answer")
-        let got = try XCTUnwrap(try reply()?.get() as? WaitResult)
-        XCTAssertEqual(got.reason, .exited)
-        XCTAssertEqual(got.exitCode, 3)
-        XCTAssertNotNil(got.outputFile)
-    }
-
-    func test_aWaitStartedInTheGraceOfAPaneWithNoExitMarkAnswersExited() throws {
-        let c = makeWindow()
-        let parent = try XCTUnwrap(spawned.first)
-        report(.idle, from: parent)
-        let caller = try token(of: parent)
-        waitUntil(c.hasAgent(atOrAbove: caller), "the caller to run an agent")
-        let mine = try run(ControlArgs(cmd: "npm test", name: "tests", float: true), from: caller).pane
-        let helper = try surface(mine)
-
-        helper.delegate?.surfaceDidExit(helper, code: 0)
-        let reply = send(.paneWait, ControlArgs(pane: .name("tests")), from: caller)
-
-        waitUntil(reply() != nil, "the wait's answer", timeout: 2)
-        let got = try XCTUnwrap(try reply()?.get() as? WaitResult)
-        XCTAssertEqual(got.reason, .exited)
-        XCTAssertNotNil(got.outputFile)
+        XCTAssertEqual(waited.record.name, "tests")
     }
 
     func test_aLaunchedPaneWhoseExitMarkTrailsItsExitStaysOpenForTheMark_andKeepsItsCode() throws {
@@ -1245,27 +1130,14 @@ final class ControlPaneRunTests: WindowTestCase {
         XCTAssertEqual(spawned.count, 1, "a refused run opened a pane")
     }
 
-    func test_getAndWaitReachAPaneByItsName_andGetCarriesWhatRunRecorded() throws {
-        _ = makeWindow()
+    func test_aNameReachesThePane_andItsListingCarriesWhatRunRecorded() throws {
+        let c = makeWindow()
         let lead = try token(of: XCTUnwrap(spawned.first))
         let helper = try run(ControlArgs(cmd: "claude", name: "review"), from: lead).pane
 
-        let got = try XCTUnwrap(try answer(.paneGet, ControlArgs(pane: .name("review"))).get() as? ListResult.Pane)
-        XCTAssertEqual(got.token, helper)
+        XCTAssertEqual(try resolve(.name("review"), from: nil).get(), helper)
+        let got = try listed(helper, in: c)
         XCTAssertEqual(got.name, "review")
         XCTAssertEqual(got.parent, lead)
-
-        let waiter = responder
-        var reply: ControlReply?
-        waiter.respond(
-            to: ControlRequest(id: 2, cmd: .paneWait, args: ControlArgs(pane: .name("review"), timeout: 1)),
-            hangup: ControlHangup()
-        ) { reply = $0 }
-        clock.advance(by: 1)
-        waitUntil(reply != nil, "the wait to answer")
-        let waited = try XCTUnwrap(try XCTUnwrap(reply).get() as? WaitResult)
-        XCTAssertEqual(waited.reason, .timeout)
-        XCTAssertEqual(waited.pane?.token, helper)
-        XCTAssertEqual(waited.pane?.name, "review")
     }
 }

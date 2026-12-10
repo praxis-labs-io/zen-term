@@ -20,7 +20,8 @@ struct WorkspaceCommands: ParsableCommand {
 
         func run() throws {
             let args = ControlArgs(workspace: CommandPath.workspace(workspace), focus: focus)
-            let opened = try connection.client().send(.workspaceOpen, args, expecting: WorkspaceResult.self)
+            let opened = try connection.client(for: .workspaceOpen).send(
+                .workspaceOpen, args, expecting: WorkspaceResult.self)
             print(try JSONOutput.text(opened))
         }
     }
@@ -42,7 +43,8 @@ struct WorkspaceCommands: ParsableCommand {
 
         func run() throws {
             let args = ControlArgs(path: try path.map(CommandPath.folder), title: title, focus: focus)
-            let made = try connection.client().send(.workspaceNew, args, expecting: WorkspaceResult.self)
+            let made = try connection.client(for: .workspaceNew).send(
+                .workspaceNew, args, expecting: WorkspaceResult.self)
             print(try JSONOutput.text(made))
         }
     }
@@ -57,7 +59,7 @@ struct WorkspaceCommands: ParsableCommand {
 
         func run() throws {
             let args = ControlArgs(workspace: workspace.map(CommandPath.workspace))
-            _ = try connection.client().send(.workspaceSwitch, args, expecting: NoPayload.self)
+            _ = try connection.client(for: .workspaceSwitch).send(.workspaceSwitch, args, expecting: NoPayload.self)
         }
     }
 

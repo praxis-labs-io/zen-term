@@ -394,7 +394,7 @@ public final class TerminalServer {
         }
         if let parentLink, parentLink.state == .connected, let parent = parentLink.address { request.setParent(parent) }
         request.outlivesParent = labels[ServerLabel.outlivesParent] == "true"
-        request.notifiesParent = false
+        request.labels[ServerLabel.startedBy] = connection.coreID
         return request
     }
 

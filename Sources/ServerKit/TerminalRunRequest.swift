@@ -28,8 +28,6 @@ public struct TerminalRunRequest: Sendable, Equatable {
     public private(set) var parent: String?
     /// Whether it keeps running after its parent's program ends. False: it ends with its parent.
     public var outlivesParent = false
-    /// Whether the server types notes about it into its parent. False when something else tells the parent.
-    public var notifiesParent = true
 
     public init(
         argv: [String], cwd: String? = nil, environment: [String: String] = [:], labels: [String: String] = [:],
@@ -68,7 +66,6 @@ public struct TerminalRunRequest: Sendable, Equatable {
         params["parent"] = parent
         if caller != nil || parent != nil {
             params["outlive_parent"] = outlivesParent
-            params["no_notify"] = !notifiesParent
         }
         if let columns, let rows { params["size"] = ["cols": columns, "rows": rows] }
         return params
