@@ -301,9 +301,12 @@ public final class ServerConnection: @unchecked Sendable {
         return try await call("terminal.wait", params, as: ServerWait.self)
     }
 
-    /// Ends the terminal's program (hangup, then terminate, then kill) and returns its final record.
-    public func kill(_ address: String) async throws -> ServerTerminal {
-        try await call("terminal.kill", ["terminal": address], as: ServerTerminal.self)
+    /// Ends the terminal's program (hangup, then terminate, then kill) and returns its final record. When `caller` is
+    /// its parent, the server counts the exit as seen, so the parent's `--children any` wait does not answer with it.
+    public func kill(_ address: String, caller: String?) async throws -> ServerTerminal {
+        var params: [String: Any] = ["terminal": address]
+        params["caller"] = caller
+        return try await call("terminal.kill", params, as: ServerTerminal.self)
     }
 
     /// The machines this server has added, with their state and facts.

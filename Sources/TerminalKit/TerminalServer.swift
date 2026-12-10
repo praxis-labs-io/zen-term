@@ -1074,7 +1074,7 @@ public final class TerminalServer {
         var delays = Self.killRetryDelays[...]
         while true {
             do {
-                _ = try await connection.kill(address)
+                _ = try await connection.kill(address, caller: nil)
                 return true
             } catch ServerError.disconnected {
                 guard let delay = delays.popFirst() else {

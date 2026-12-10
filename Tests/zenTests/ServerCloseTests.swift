@@ -23,7 +23,9 @@ final class ServerCloseTests: XCTestCase {
             log.append("write \(machine)")
         }
 
-        func kill(_ address: String) { log.append("kill \(address)") }
+        func kill(_ address: String, by caller: String?) {
+            log.append("kill \(address)" + (caller.map { " by \($0)" } ?? ""))
+        }
     }
 
     private func run(_ close: ServerClose, in layout: ServerLayout, stored: [String: LayoutDocument]? = nil)
@@ -39,7 +41,7 @@ final class ServerCloseTests: XCTestCase {
                 LayoutStore(
                     read: { try await effects.read(machine ?? "mac") },
                     write: { json, _ in try await effects.write(json, machine ?? "mac") })
-            }, kill: { await effects.kill($0) })
+            }, kill: { await effects.kill($0, by: $1) })
         return effects
     }
     private let workspaceKey = UUID()
@@ -177,8 +179,17 @@ final class ServerCloseTests: XCTestCase {
 
         let log = await effects.log
         XCTAssertEqual(log.first, "write mac")
-        XCTAssertEqual(log.last, "kill t1")
+        XCTAssertEqual(log.last, "kill t1 by t1")
         XCTAssertEqual(log.count, 6, "\(log)")
+    }
+
+    func test_aParentClosingItsHelper_endsItAsItsParent_soTheExitIsNoNewsToIt() async throws {
+        let layout = layout(try family(), caller: "t1")
+
+        let effects = try await run(try ServerClose.pane(try layout.pane(.name("review")), in: layout), in: layout)
+
+        let kills = await effects.log.filter { $0.hasPrefix("kill") }
+        XCTAssertEqual(Set(kills), ["kill t2 by t1", "kill t4 by t1"])
     }
 
     func test_aTabsLastPane_closesItsTab_withTheTabsToolFloat() throws {

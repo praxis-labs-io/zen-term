@@ -41,7 +41,7 @@ extension ServerPaneVerbs {
                 if let replacing = plan.replacing { try await close(replacing, on: connection) }
             } catch {
                 waiting?.cancel()
-                _ = try? await connection.kill(address)
+                _ = try? await connection.kill(address, caller: server.caller)
                 throw error
             }
             let firstTask = started.firstTask.map(Self.firstTask)
