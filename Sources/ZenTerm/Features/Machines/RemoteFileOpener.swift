@@ -10,10 +10,10 @@ final class RemoteFileOpener {
     typealias Exec =
         @Sendable (_ argv: [String], _ machine: String, _ timeout: TimeInterval) async throws
         -> MachineExecResult
-    typealias Open = @MainActor (URL) -> Void
+    typealias Open = @MainActor (URL) -> Bool
 
     nonisolated enum Refusal: Error, Equatable, Sendable {
-        case folder, missing, notAFile, tooLarge, notCopied, unreachable
+        case folder, missing, notAFile, tooLarge, notCopied, unreachable, noApp
     }
 
     // zen-server's `machine.exec` keeps 8 MB of stdout.
@@ -54,7 +54,7 @@ final class RemoteFileOpener {
         let root = root
         return Task { @MainActor [open] in
             switch await Self.copy(link, exec: exec, into: root) {
-            case .success(let copy): open(copy)
+            case .success(let copy): if !open(copy) { onFailure(Self.toast(.noApp, link: link)) }
             case .failure(let why): onFailure(Self.toast(why, link: link))
             }
         }
@@ -137,6 +137,9 @@ final class RemoteFileOpener {
         case .notCopied:
             ToastContent(
                 variant: .warning, title: "File Not Opened", message: "\(name) could not be copied from \(machine).")
+        case .noApp:
+            ToastContent(
+                variant: .warning, title: "File Not Opened", message: "No app on this Mac opens \(name).")
         case .unreachable:
             ToastContent(
                 variant: .warning, title: "File Not Opened",

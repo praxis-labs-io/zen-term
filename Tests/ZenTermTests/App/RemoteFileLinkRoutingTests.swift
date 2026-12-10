@@ -39,7 +39,10 @@ final class RemoteFileLinkRoutingTests: WindowTestCase {
                 asked.fulfill()
                 return MachineExecResult(code: 3, stdout: Data(), stderr: Data(), timedOut: false, truncated: false)
             },
-            open: { XCTFail("a folder opened: \($0)") })
+            open: {
+                XCTFail("a folder opened: \($0)")
+                return false
+            })
         let surface = try XCTUnwrap(c.focusedSurfaceForTesting)
 
         surface.delegate?.surface(surface, wantsToOpenRemoteFile: RemoteFileLink(path: "/srv/app", machine: "air"))

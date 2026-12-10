@@ -12,6 +12,7 @@ final class RemoteFileOpenerTests {
     private let root = FileManager.default.temporaryDirectory.appending(path: "RemoteFileOpenerTests-copies-\(UUID())")
     private var opened: [URL] = []
     private var toasts: [ToastContent] = []
+    private var opens = true
 
     init() throws {
         try FileManager.default.createDirectory(at: there, withIntermediateDirectories: true)
@@ -53,7 +54,11 @@ final class RemoteFileOpenerTests {
 
     private func open(_ path: String, exec: RemoteFileOpener.Exec? = nil) async {
         let opener = RemoteFileOpener(
-            exec: exec ?? execOnFakeMachine(), open: { [unowned self] in opened.append($0) }, root: root)
+            exec: exec ?? execOnFakeMachine(),
+            open: { [unowned self] in
+                opened.append($0)
+                return opens
+            }, root: root)
         await opener.open(RemoteFileLink(path: path, machine: "air")) { [unowned self] in toasts.append($0) }.value
     }
 
@@ -118,6 +123,16 @@ final class RemoteFileOpenerTests {
 
         #expect(opened.isEmpty)
         #expect(toasts == [RemoteFileOpener.toast(.missing, link: RemoteFileLink(path: path, machine: "air"))])
+    }
+
+    @Test func aCopyNoAppOpensSaysSo() async throws {
+        let path = try write("data", to: "a.unknownkind")
+        opens = false
+
+        await open(path)
+
+        #expect(opened.count == 1)
+        #expect(toasts == [RemoteFileOpener.toast(.noApp, link: RemoteFileLink(path: path, machine: "air"))])
     }
 
     @Test func aDeviceOrPipeOpensNothing() async {
