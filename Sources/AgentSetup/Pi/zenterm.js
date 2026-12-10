@@ -33,9 +33,14 @@ export default function zenTerm(pi) {
 		if (paneResult.status === "fulfilled" && paneResult.value !== undefined) {
 			try {
 				const info = JSON.parse(paneResult.value.stdout);
-				if (Number.isInteger(info.parent)) {
+				const parent = Number.isInteger(info.parent)
+					? String(info.parent)
+					: typeof info.parent_address === "string" && /^[0-9A-Za-z/._-]+$/.test(info.parent_address)
+						? info.parent_address
+						: undefined;
+				if (parent !== undefined) {
 					const who = info.name ? `\`${safeName(info.name)}\`` : `pane ${paneNumber}`;
-					helper = `\nYou are helper ${who}, started by pane ${info.parent}. When done or stuck, report with \`zen pane send --pane ${info.parent} --enter "<result>"\`, then stop. Put a question about your task to pane ${info.parent} the same way, not a user question tool, then end your turn: the answer arrives as your next message. A send that prints \`{"queued":true}\` arrives on its own once the user sends or clears their text; don't send it again.`;
+					helper = `\nYou are helper ${who}, started by pane ${parent}. When done or stuck, report with \`zen pane send --pane ${parent} --enter "<result>"\`, then stop. Put a question about your task to pane ${parent} the same way, not a user question tool, then end your turn: the answer arrives as your next message. A send that prints \`{"queued":true}\` arrives on its own once the user sends or clears their text; don't send it again.`;
 				}
 			} catch {}
 		}
