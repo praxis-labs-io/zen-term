@@ -185,6 +185,48 @@ final class ServerListingTests: XCTestCase {
         XCTAssertEqual(ServerListing.caller(layout(try terminals())), "34")
     }
 
+    func test_withNoApp_aTerminalZenStartedThatNoDocumentPlaces_isListedWhereItsLabelsPlaceIt() throws {
+        let local = LayoutDocument.Workspace(
+            key: workspaceKey, folder: "/src/app", configured: true, name: "app", pinnedName: nil, worktree: nil,
+            tabs: [
+                LayoutDocument.Tab(
+                    key: tabKey, name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: "/src/app", terminal: "t1")),
+                    drawers: LayoutDocument.Drawers(), floats: [])
+            ])
+        let newTab = UUID().uuidString
+        func started(_ address: String, _ labels: [String: String]) throws -> ServerTerminal {
+            try ServerTerminal.fixture([
+                "address": address, "title": address, "cwd": "/src/\(address)", "labels": labels,
+            ])
+        }
+        let all = [
+            try terminals()[0],
+            try started(
+                "t5", ["zen.place": "float", "zen.tab": tabKey.uuidString, "zen.parent": "t1", "zen.name": "tests"]),
+            try started("t6", ["zen.place": "tab", "zen.tab": newTab, "zen.workspace": workspaceKey.uuidString]),
+            try started("t8", ["zen.place": "tab", "zen.tab": UUID().uuidString, "zen.workspace": UUID().uuidString]),
+            try started("t9", [:]),
+        ]
+        let documents = [
+            ServerLayout.held(LayoutDocument(workspaces: [local], core: "mac-core"), on: nil, core: "mac-core")
+        ]
+
+        let window = try XCTUnwrap(ServerListing.list(layout(all, documents: documents), view: nil).windows.first)
+
+        XCTAssertEqual(window.workspaces.map(\.title), ["app", "This Mac"])
+        let app = window.workspaces[0]
+        XCTAssertEqual(app.tabs.map(\.id), [tabKey.uuidString, newTab])
+        XCTAssertEqual(app.tabs[0].panes.map(\.address), ["t1", "t5"], "a float joins the tab its label names")
+        XCTAssertEqual(app.tabs[0].panes.map(\.float), [nil, true])
+        XCTAssertEqual(app.tabs[0].panes[1].name, "tests")
+        XCTAssertEqual(app.tabs[0].panes[1].parentAddress, "t1")
+        XCTAssertEqual(app.tabs[1].panes.map(\.address), ["t6"], "a tab opens in the workspace its label names")
+        XCTAssertEqual(app.tabs[1].title, "t6")
+        XCTAssertEqual(window.workspaces[1].tabs.flatMap(\.panes).map(\.address), ["t8"])
+        XCTAssertNil(window.workspaces[1].machine)
+        XCTAssertEqual(window.workspaces[1].folder, "/src/t8")
+    }
+
     func test_withNoApp_aMachineWhoseWorkspacesAreLeftOut_isNamed() {
         var layout = ServerLayout(
             terminals: [],

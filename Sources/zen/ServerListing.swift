@@ -8,13 +8,7 @@ import ServerKit
 enum ServerListing {
     static func list(_ layout: ServerLayout, view: ViewResult?) -> ListResult {
         guard let view else {
-            return ListResult(windows: [
-                ListResult.Window(
-                    id: nil, key: nil,
-                    workspaces: layout.documents.flatMap { held in
-                        held.document.workspaces.map { workspace(of: $0, on: held.machine, in: layout) }
-                    })
-            ])
+            return ListResult(windows: [ListResult.Window(id: nil, key: nil, workspaces: documented(layout))])
         }
         return ListResult(
             windows: view.windows.map { window in
@@ -64,24 +58,80 @@ enum ServerListing {
             parentAddress: served.parentAddress)
     }
 
+    // A terminal zen started that no document holds yet joins the tab its labels name, or a new tab in its workspace,
+    // or a workspace titled by its machine, as an app attaching would place it.
+    private static func documented(_ layout: ServerLayout) -> [ListResult.Workspace] {
+        var unplaced = unplacedTabs(in: layout)
+        let workspaces = layout.documents.flatMap { held in
+            held.document.workspaces.map { workspace(of: $0, on: held.machine, in: layout, adding: &unplaced) }
+        }
+        let machines = unplaced.reduce(into: [String?]()) { if !$0.contains($1.machine) { $0.append($1.machine) } }
+        return workspaces
+            + machines.map { machine in
+                let tabs = unplaced.filter { $0.machine == machine }.map(\.tab)
+                return ListResult.Workspace(
+                    title: machine ?? "This Mac", folder: tabs.first?.panes.first?.cwd ?? "", machine: machine,
+                    configured: false, worktree: nil, active: nil, tabs: tabs)
+            }
+    }
+
+    private struct UnplacedTab {
+        var tab: ListResult.Tab
+        let workspace: String?
+        let machine: String?
+    }
+
+    private static func unplacedTabs(in layout: ServerLayout) -> [UnplacedTab] {
+        let placed = Set(
+            layout.documents.flatMap { held in
+                held.document.workspaces.flatMap { $0.tabs.flatMap(\.terminals) }.compactMap(\.terminal)
+            })
+        let started = layout.terminals.filter {
+            $0.isLive && $0.labels[ServerLabel.place] != nil && !placed.contains($0.address)
+        }
+        let keys = started.reduce(into: [String]()) { keys, terminal in
+            let key = terminal.labels[ServerLabel.tab] ?? terminal.address
+            if !keys.contains(key) { keys.append(key) }
+        }
+        return keys.map { key in
+            let terminals = started.filter { ($0.labels[ServerLabel.tab] ?? $0.address) == key }
+            let panes = terminals.map { terminal in
+                PaneListing.pane(
+                    of: terminal, startedOn: layout.core, parent: parent(of: terminal, in: layout),
+                    placement: PaneListing.Placement(float: terminal.labels[ServerLabel.place] == "float"))
+            }
+            return UnplacedTab(
+                tab: ListResult.Tab(id: key, title: title(named: nil, panes: panes), active: nil, panes: panes),
+                workspace: terminals.first?.labels[ServerLabel.workspace],
+                machine: terminals.first.flatMap { TerminalAddress.machine(of: $0.address) })
+        }
+    }
+
     private static func workspace(
-        of workspace: LayoutDocument.Workspace, on machine: String?, in layout: ServerLayout
+        of workspace: LayoutDocument.Workspace, on machine: String?, in layout: ServerLayout,
+        adding unplaced: inout [UnplacedTab]
     ) -> ListResult.Workspace {
-        ListResult.Workspace(
+        var tabs = workspace.tabs.map { tab in
+            var panes = panes(of: tab, in: layout)
+            if let joining = unplaced.firstIndex(where: { $0.tab.id == tab.key.uuidString && $0.machine == machine }) {
+                panes += unplaced.remove(at: joining).tab.panes
+            }
+            return ListResult.Tab(
+                id: tab.key.uuidString, title: title(named: tab.name, panes: panes), active: nil, panes: panes)
+        }
+        let key = workspace.key.uuidString
+        tabs += unplaced.filter { $0.workspace == key && $0.machine == machine }.map(\.tab)
+        unplaced.removeAll { $0.workspace == key && $0.machine == machine }
+        return ListResult.Workspace(
             title: ServerLayout.title(of: workspace), folder: workspace.folder, machine: machine,
             configured: workspace.configured,
             worktree: workspace.worktree.map { ListResult.Worktree(name: $0.name, parent: $0.parentFolder) },
-            active: nil,
-            tabs: workspace.tabs.map { tab in
-                let panes = panes(of: tab, in: layout)
-                return ListResult.Tab(
-                    id: tab.key.uuidString, title: title(of: tab, panes: panes), active: nil, panes: panes)
-            })
+            active: nil, tabs: tabs)
     }
 
     // The app titles a tab by its focused pane, which only the app knows, so with no app the first pane stands in.
-    private static func title(of tab: LayoutDocument.Tab, panes: [ListResult.Pane]) -> String {
-        if let name = tab.name { return name }
+    private static func title(named name: String?, panes: [ListResult.Pane]) -> String {
+        if let name { return name }
         guard let first = panes.first else { return "" }
         if !first.title.isEmpty { return first.title }
         return first.cwd.map { URL(fileURLWithPath: $0).lastPathComponent } ?? ""
