@@ -115,12 +115,12 @@ final class PaneRunOnMachineTests: XCTestCase {
     }
 
     func test_withoutCwd_aRunStartsInTheCallersFolderWhenAWorkspaceThereHoldsIt_elseInThatMachinesHome() throws {
-        let shared = workspace("/Users/drew/code")
+        let shared = workspace("/Users/drew/./code")
 
-        let inProject = try plan(options(), in: panes([try caller(cwd: "/Users/drew/code/app/")]), workspaces: [shared])
+        let inProject = try plan(options(), in: panes([try caller()]), workspaces: [shared])
         let elsewhere = try plan(options(), in: panes([try caller(cwd: "/Users/drew/notes")]), workspaces: [shared])
 
-        XCTAssertEqual(inProject.request.cwd, "/Users/drew/code/app/")
+        XCTAssertEqual(inProject.request.cwd, "/Users/drew/code/app")
         XCTAssertEqual(elsewhere.request.cwd, "/home/drew")
     }
 
