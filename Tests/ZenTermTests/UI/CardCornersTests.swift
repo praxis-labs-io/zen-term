@@ -4,24 +4,13 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-@Suite(.leakChecked, .serialized)
+@Suite(.leakChecked)
 @MainActor
 final class CardCornersTests {
-    private let originalConfig = GeneralConfig.current
     private let window = CGRect(x: 0, y: 0, width: 1000, height: 700)
     private let gutter: CGFloat = 8
     private let band: CGFloat = 40
     private let sidebar: CGFloat = 240
-
-    init() {
-        var config = GeneralConfig.builtIn
-        config.windowGutter = 64
-        GeneralConfig.setCurrentForTesting(config)
-    }
-
-    isolated deinit {
-        GeneralConfig.setCurrentForTesting(originalConfig)
-    }
 
     private func corners(of card: CGRect) -> CardCorners.Mask {
         CardCorners.inWindowCorners(of: card, in: window, gutter: gutter)
@@ -62,8 +51,12 @@ final class CardCornersTests {
     }
 
     @Test func aCornerInAWindowCorner_staysConcentric_andTheRestTakeTheSurfaceRadius() {
+        let concentric = max(ChromeMetrics.Radius.control, WindowCorner.radius - GeneralConfig.builtIn.windowGutter)
         let corners = CardCorners(inWindowCorner: [.topRight])
-        #expect(corners.radius(at: .topRight) == CardCorners.windowCornerRadius)
-        #expect(corners.radius(at: .topLeft) == ChromeMetrics.Radius.surface)
+        #expect(corners.radius(at: .topRight) == concentric)
+        #expect(corners.radius(at: .topRight) < ChromeMetrics.Radius.surface)
+        for corner: CardCorners.Mask in [.topLeft, .bottomLeft, .bottomRight] {
+            #expect(corners.radius(at: corner) == ChromeMetrics.Radius.surface)
+        }
     }
 }
