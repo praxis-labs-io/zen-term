@@ -47,8 +47,12 @@ extension ServerPaneVerbs {
                 on: address, output: output, fromStart: true, seconds: waitSeconds, caller: server.caller)
             let after = try await ServerPanes.read(connection, caller: server.caller, shown: freshlyShown())
             let answer = try await ServerWaitAnswer.pane(wait, in: after, exitText: exitText(connection))
+            let saved =
+                answer.reason == .exited && !options.keep
+                ? (try? await connection.read(address, lines: RunOutput.savedLines + 1))
+                    .flatMap { RunOutput.save($0, token: token) } : nil
             let carried = WaitResult(
-                reason: answer.reason, exitCode: answer.exitCode, text: answer.text,
+                reason: answer.reason, exitCode: answer.exitCode, text: answer.text, outputFile: saved?.path,
                 pane: answer.pane?.carrying(firstTask: firstTask) ?? after.listing(started.terminal))
             return Ran(pane: ran, wait: carried, unshown: focus && app == nil)
         }
