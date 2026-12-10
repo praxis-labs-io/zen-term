@@ -420,6 +420,40 @@ final class KeepAwakeTests: XCTestCase {
         XCTAssertEqual(releases, [.battery(percent: 9)])
     }
 
+    func test_aFailedEnd_leavesHidden_theHoldsAnotherEndStillCovers() {
+        var answers: [(Bool) -> Void] = []
+        keepAwake.endPaneHolds = { answers.append($1) }
+        keepAwake.paneHoldsChanged(["t1"])
+        keepAwake.turnOff()
+        keepAwake.paneHoldsChanged(["t1", "t2"])
+        keepAwake.turnOff()
+
+        answers[0](false)
+
+        XCTAssertFalse(keepAwake.isOn)
+        answers[1](false)
+        XCTAssertEqual(keepAwake.paneHolds.here, 2)
+    }
+
+    func test_theBatteryStop_toastsOnce_forHoldsThatArriveOneByOne_andNotAfterANewHold() {
+        var answers: [(Bool) -> Void] = []
+        keepAwake.endPaneHolds = { answers.append($1) }
+        battery.report(BatteryReading(isOnBattery: true, percent: 9))
+
+        keepAwake.paneHoldsChanged(["t1"])
+        keepAwake.paneHoldsChanged(["t1", "t2"])
+        for answer in answers { answer(true) }
+
+        XCTAssertEqual(answers.count, 2)
+        XCTAssertEqual(releases, [.battery(percent: 9)])
+        keepAwake.paneHoldsChanged(["t1", "t2", "t3"])
+        XCTAssertEqual(answers.count, 3)
+        battery.report(BatteryReading(isOnBattery: false, percent: 9))
+        keepAwake.start(.turnedOff)
+        answers[2](true)
+        XCTAssertEqual(releases, [.battery(percent: 9)], "the stop toasted over a hold started after it")
+    }
+
     func test_theBatteryStop_withOnlyPaneHoldsHere_endsThemWithItsToast() {
         var ended: [String?] = []
         keepAwake.endPaneHolds = {

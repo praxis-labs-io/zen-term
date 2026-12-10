@@ -62,8 +62,10 @@ final class KeepAwake {
     private(set) var paneHolds = PaneHolds()
     var endPaneHolds: (_ machine: String?, _ done: @escaping (_ ended: Bool) -> Void) -> Void = { $1(true) }
     private var heldAddresses: Set<String> = []
-    // Hidden from `paneHolds` until the server's events drop them, or shown again when the end fails.
-    private var ending: Set<String> = []
+    // Hidden from `paneHolds` until the server's events drop them, counted per request so a failed one shows only
+    // the holds no other request is ending.
+    private var ending: [String: Int] = [:]
+    private var batteryStopToast: Release?
     private(set) var keepsDisplayOn: Bool
     var onRelease: ((Release) -> Void)?
 
@@ -138,26 +140,31 @@ final class KeepAwake {
 
     func paneHoldsChanged(_ addresses: Set<String>) {
         heldAddresses = addresses
-        ending.formIntersection(addresses)
+        ending = ending.filter { addresses.contains($0.key) }
         if !endBelowBatteryStop() { showPaneHolds() }
     }
 
-    private func endHolds(onMachine machine: String?, then ended: @escaping () -> Void = {}) {
+    private func endHolds(onMachine machine: String?, then answered: @escaping (_ ended: Bool) -> Void = { _ in }) {
         let addresses = heldAddresses.filter { TerminalAddress.machine(of: $0) == machine }
-        ending.formUnion(addresses)
+        for address in addresses { ending[address, default: 0] += 1 }
         showPaneHolds()
         endPaneHolds(machine) { [weak self] success in
             guard let self else { return }
-            guard success else {
-                ending.subtract(addresses)
-                return showPaneHolds()
+            if !success {
+                for address in addresses {
+                    guard let count = ending[address] else { continue }
+                    ending[address] = count > 1 ? count - 1 : nil
+                }
+                showPaneHolds()
             }
-            ended()
+            answered(success)
         }
     }
 
+    private var shownAddresses: Set<String> { heldAddresses.subtracting(ending.keys) }
+
     private func showPaneHolds() {
-        let holds = PaneHolds(heldAddresses.subtracting(ending))
+        let holds = PaneHolds(shownAddresses)
         guard holds != paneHolds else { return }
         paneHolds = holds
         announce()
@@ -225,19 +232,24 @@ final class KeepAwake {
     // This Mac's server ends its panes' holds at the stop on its own check too; asking now ends them with the toast,
     // which waits for the server's answer.
     private func endBelowBatteryStop() -> Bool {
-        let panesHere = PaneHolds(heldAddresses.subtracting(ending)).here > 0
+        let panesHere = PaneHolds(shownAddresses).here > 0
         guard hold != nil || panesHere, let percent = percentBelowStop() else { return false }
-        let toast: () -> Void = { [weak self] in self?.onRelease?(.battery(percent: percent)) }
         guard panesHere else {
             release(.battery(percent: percent))
             return true
         }
-        endHolds(onMachine: nil, then: toast)
+        if batteryStopToast == nil { batteryStopToast = .battery(percent: percent) }
+        endHolds(onMachine: nil) { [weak self] ended in
+            guard ended, let self, let toast = batteryStopToast else { return }
+            batteryStopToast = nil
+            onRelease?(toast)
+        }
         endOwnHold()
         return true
     }
 
     private func begin(_ until: Until) {
+        batteryStopToast = nil
         cancelTimers()
         let duration = until.duration
         hold = Hold(until: until, endsAt: duration.map { clock.now.addingTimeInterval($0) }, graceEndsAt: nil)
