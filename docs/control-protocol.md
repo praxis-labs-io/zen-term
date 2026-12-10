@@ -606,8 +606,8 @@ attaches.
 - `zen tab new` labels `zen.place` `tab`, with a new `zen.tab` key and the workspace's
   `zen.workspace`. The workspace is `--workspace`, else the caller's, else the key window's active
   one. While the app answers, `--workspace` goes to `workspace.open` first, so a configured
-  workspace that is closed opens; with no app, a layout document must hold it, and outside a pane
-  `--workspace` is needed. It starts in `--cwd`, else in `zen`'s folder when the caller is in that
+  workspace that is closed opens. With no app, a layout document holds it, or it is one
+  `zen workspace new` made that no app has opened yet, and outside a pane `--workspace` is needed. It starts in `--cwd`, else in `zen`'s folder when the caller is in that
   workspace, else in the home folder. It prints `{"tab":"w1.t14","pane":31}`, and with no app the
   tab's key as `tab`.
 - `zen workspace new` labels `zen.place` `workspace`, with new `zen.workspace` and `zen.tab` keys
@@ -619,7 +619,7 @@ attaches.
   On a machine that is not connected, it is refused: "air is not connected, so its workspaces can't
   change."
 - With no app, `zen list` shows a `workspace` terminal no document holds as its own workspace,
-  titled by `zen.title` or its folder's name.
+  titled by `zen.title` or its folder's name, with the tabs `zen tab new` opened in it.
 
 ### With no app running
 

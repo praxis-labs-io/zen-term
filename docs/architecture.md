@@ -1583,7 +1583,9 @@ reports none.
   `zen.tab` label names, read as `zen.parent` is read, then falls back to a float. Without a
   `zen.tab` it splits nothing. Only `tab` makes a tab under its `zen.tab` key: a float or split
   whose tab is not here waits, unplaced, until a layout brings that tab, since a tab made here
-  under the key would replace the real one's panes when the document merges. Only the Mac the
+  under the key would replace the real one's panes when the document merges. `workspace` makes
+  an unconfigured workspace under its `zen.workspace` key, and those place first, so a tab `zen`
+  opened in it before an app attached joins it. Only the Mac the
   terminal runs on decides its tab is gone (`OrphanPlacer.reopening`): its own placements failed,
   its own layout document is current and holds no change this Mac has not written
   (`LayoutSync.settling`), that document lacks the tab, and `LayoutRecorder.longestWait` has
