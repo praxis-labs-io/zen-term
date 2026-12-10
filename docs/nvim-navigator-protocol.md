@@ -12,15 +12,15 @@ It is **opt-in**: default ⌘⌥ arrow pane nav is untouched. A user enables it 
 
 ## Environment
 
-ZenTerm injects two navigator variables into every pane's shell:
+ZenTerm injects two navigator variables into every shell of a pane on this Mac. A pane on another machine gets neither:
 
 | Var        | Value                                                        |
 | ---------- | ----------------------------------------------------------- |
 | `ZEN_SOCK` | Absolute path to the nav command socket (see below).        |
 | `ZEN_PANE` | This pane's integer token, stable for the pane's lifetime. |
 
-The plugin **degrades to plain `wincmd`** when either is absent (i.e. Neovim is
-not running under ZenTerm).
+The plugin **degrades to plain `wincmd`** when either is absent (Neovim is not
+running under ZenTerm, or runs on another machine).
 
 > **Long-lived sessions:** both vars are captured at shell launch. The socket
 > path names the build, not the process, so a shell that outlives its instance
