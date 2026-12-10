@@ -58,11 +58,12 @@ enum MachineRecipes {
         }
     }
 
-    // A tab another Mac adds once the machine's file was read takes that file's recipe, else the document's until then.
+    // The document's configured flag wins over the workspace's, since another Mac can unconfigure it after the read.
     static func recipe(
         of tab: LayoutDocument.Tab, in workspace: WorkspaceController, restored: LayoutRestore.RestoredWorkspace?
     ) -> (config: Workspace?, tab: Int?) {
-        guard workspace.machineID != nil, workspace.isConfigured, workspace.recipeWait == nil else {
+        let isConfigured = restored?.isConfigured ?? workspace.isConfigured
+        guard workspace.machineID != nil, isConfigured, workspace.recipeWait == nil else {
             return (restored?.config, restored?.recipeTab(of: tab))
         }
         let config = workspace.machineConfig

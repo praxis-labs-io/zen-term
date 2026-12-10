@@ -323,7 +323,7 @@ final class TabController: NSObject {
 
     var bottomDrawerCommand: String?
 
-    // A pane already running keeps the environment its shell started with: only a later start takes a change.
+    // A pane already running keeps the environment its shell started with. Only a later start takes a change.
     var workspaceEnv: [String: String] {
         didSet {
             paneCanvas.workspaceEnv = workspaceEnv

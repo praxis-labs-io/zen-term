@@ -2700,7 +2700,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let tabs = (0..<(config?.tabs.count ?? 1)).map { _ in mintTabID() }
         let workspace = WorkspaceController(
             id: mintWorkspaceID(), isConfigured: config != nil, name: name, folder: folder, firstTab: tabs[0],
-            origin: origin, machineID: machineID,
+            origin: origin, machineID: machineID, machineConfig: machineID.flatMap { _ in config },
             seat: groupSeat(config: config, origin: origin, folder: folder, on: machineID))
         workspaces.append(workspace)
         for (index, tab) in tabs.enumerated() {

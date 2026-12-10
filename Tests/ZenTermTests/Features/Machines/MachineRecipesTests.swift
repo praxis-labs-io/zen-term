@@ -147,6 +147,18 @@ final class MachineRecipesTests {
         #expect(
             MachineRecipes.recipe(of: tab(recipe: 1), in: workspace, restored: nil).tab == nil,
             "a recipe the file does not hold")
+
+        let unconfigured = Doc.Workspace(
+            key: workspace.key, folder: "/Users/drew/app", configured: false, name: nil, pinnedName: nil,
+            worktree: nil, tabs: [added])
+        let resolved = try #require(
+            LayoutRestore(
+                document: Doc(workspaces: []),
+                elsewhere: [LayoutRestore.MachineWorkspaces(machineID: "1", workspaces: [unconfigured])], live: [],
+                views: [], configs: [], repoRoot: { _ in nil }
+            ).windows.first?.workspaces.first)
+        let dropped = MachineRecipes.recipe(of: added, in: workspace, restored: resolved)
+        #expect(dropped.config == nil && dropped.tab == nil, "an unconfigured workspace kept the file's entry")
     }
 
     @Test func aFailedRead_triesAgainOnlyOnceTheMachineDropsAndConnectsAgain() async throws {

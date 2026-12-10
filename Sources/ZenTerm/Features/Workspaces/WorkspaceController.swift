@@ -54,7 +54,8 @@ final class WorkspaceController {
 
     init(
         id: WorkspaceID, isConfigured: Bool, name: String?, folder: URL, firstTab: TabID,
-        origin: WorktreeOrigin? = nil, machineID: String? = nil, seat: Int? = nil, key: UUID = UUID(),
+        origin: WorktreeOrigin? = nil, machineID: String? = nil, machineConfig: Workspace? = nil, seat: Int? = nil,
+        key: UUID = UUID(),
         recipeWait: MachineRecipes.Wait? = nil
     ) {
         self.id = id
@@ -64,6 +65,7 @@ final class WorkspaceController {
         self.folder = folder
         self.origin = origin
         self.machineID = machineID
+        self.machineConfig = machineConfig
         self.recipeWait = recipeWait
         self.seat = seat ?? id.raw
         tabs = TabList(first: firstTab)
