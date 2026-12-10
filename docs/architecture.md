@@ -1647,7 +1647,8 @@ reports none.
 - **A dev build has a server of its own.** `ServerIdentity` derives the session from
   `SocketFlavor`: the release app takes the default session, any other flavor a session of
   its name. An app runs the server in its `Contents/Library/LoginItems`, a bare build its
-  worktree's `Server/zenterm-server`.
+  worktree's `Server/zenterm-server`. Add Machine passes the build's session too, so a build
+  reaches its own session on every machine it adds.
 - **A served pane keeps the server's scrollback.** `TerminalServer` starts each surface it
   serves with `scrollbackLimitBytes`, 10 MiB, the `history_mb` default ZenTerm Server is
   built with, so a pane scrolls back as far as its terminal keeps, before and after a

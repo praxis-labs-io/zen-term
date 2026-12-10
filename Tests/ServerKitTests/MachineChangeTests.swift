@@ -32,11 +32,53 @@ struct MachineChangeTests {
     }
 
     @Test func anAdd_alwaysLogsInThroughAskpass_andInstallsOnlyWhenAsked() {
-        #expect(MachineAdd(target: "drew@air.local").arguments() == ["add", "drew@air.local", "--askpass", "--json"])
         #expect(
-            MachineAdd(target: "air", name: "laptop", installs: true).arguments() == [
+            MachineAdd(target: "drew@air.local").arguments(session: nil) == [
+                "add", "drew@air.local", "--askpass", "--json",
+            ])
+        #expect(
+            MachineAdd(target: "air", name: "laptop", installs: true).arguments(session: nil) == [
                 "add", "air", "--name", "laptop", "--askpass", "--install", "--json",
             ])
+    }
+
+    @MainActor
+    @Test func eachBuild_addsAMachineInItsOwnSession_andTheReleaseAppInTheDefault() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("zs-add-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let hc = folder.appendingPathComponent("hc")
+        let recorded = folder.appendingPathComponent("arguments")
+        try Data(
+            """
+            #!/bin/sh
+            printf '%s\\n' "$@" >"\(recorded.path)"
+            echo '{"name":"air","target":"air"}'
+
+            """.utf8
+        ).write(to: hc)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hc.path)
+        let bareBuild = URL(fileURLWithPath: "/Users/drew/zen-term/.build/debug/ZenTerm")
+        let bareFlavor = SocketFlavor.name(
+            bundleURL: bareBuild.deletingLastPathComponent(), bundleIdentifier: nil, executable: bareBuild)
+        #expect(bareFlavor.hasPrefix(SocketFlavor.buildPrefix))
+        let builds: [(bundle: String, id: String?, session: String?)] = [
+            ("/Applications/ZenTerm.app", "io.praxislabs.zenterm", nil),
+            ("/Applications/ZenTerm Dev.app", "io.praxislabs.zenterm.dev", "dev-app"),
+            ("/Users/drew/zen-term/.build/debug", nil, bareFlavor),
+        ]
+
+        for build in builds {
+            let flavor = SocketFlavor.name(
+                bundleURL: URL(fileURLWithPath: build.bundle), bundleIdentifier: build.id, executable: bareBuild)
+            let server = TerminalServer(executable: hc, session: ServerIdentity.session(flavor: flavor))
+
+            _ = try await server.add(MachineAdd(target: "air"), askpass: nil)
+
+            let passed = try String(contentsOf: recorded, encoding: .utf8).split(separator: "\n").map(String.init)
+            let session = build.session.map { ["--session", $0] } ?? []
+            #expect(passed == ["machine", "add", "air"] + session + ["--askpass", "--json"], "\(build.bundle)")
+        }
     }
 
     @Test func anAddedMachine_readsWhatItStillNeeds_fromThePrintedRecord() {
