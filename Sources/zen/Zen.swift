@@ -16,15 +16,17 @@ struct Zen: ParsableCommand {
     // Parses `--socket` before the subcommand; argument-parser hands the value to the subcommand's own copy.
     @OptionGroup var connection: ConnectionOptions
 
-    struct Hello: ParsableCommand {
+    struct Hello: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Print the app version and the protocol version it speaks, as JSON.")
+            abstract:
+                "Print the app version and the protocol version it speaks, as JSON, once this machine's server answers."
+        )
 
         @OptionGroup var connection: ConnectionOptions
 
-        func run() throws {
-            let hello = try connection.client().send(.hello, expecting: HelloResult.self)
-            print(try JSONOutput.text(hello))
+        func run() async throws {
+            try await ServerPaneVerbs.showing(connection).server.call { _ in }
+            print(try JSONOutput.text(HelloResult(app: BundleVersion.current)))
         }
     }
 
@@ -74,7 +76,7 @@ struct Zen: ParsableCommand {
         var name: String
 
         func run() throws {
-            _ = try connection.client().send(.action, ControlArgs(name: name), expecting: NoPayload.self)
+            _ = try connection.client(for: .action).send(.action, ControlArgs(name: name), expecting: NoPayload.self)
         }
     }
 

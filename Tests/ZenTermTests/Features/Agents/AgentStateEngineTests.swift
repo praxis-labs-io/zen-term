@@ -1,3 +1,4 @@
+import ControlProtocol
 import TerminalKit
 import XCTest
 
@@ -214,13 +215,14 @@ final class AgentRulesKeyTests: XCTestCase {
             ("Claude Code", "claude"),
             ("codex", "codex"),
             ("Codex", "codex"),
+            ("claude-code", "claude"),
             ("some-new-agent", nil),
             ("", nil),
             (nil, nil),
         ]
 
         for item in cases {
-            XCTAssertEqual(AgentRules.key(for: item.name), item.expected, "\(item.name ?? "nil")")
+            XCTAssertEqual(AgentKey.of(item.name), item.expected, "\(item.name ?? "nil")")
         }
     }
 

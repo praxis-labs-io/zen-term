@@ -246,6 +246,46 @@ public final class ServerConnection: @unchecked Sendable {
         return try await call("terminal.read", ["terminal": address, "lines": lines], as: Read.self).text
     }
 
+    /// The terminal's text from the row its last task or send with Enter went in on. `truncated` when that row is no
+    /// longer readable, so the text starts at the oldest row kept or the screen showing.
+    public func readSinceTask(_ address: String) async throws -> (text: String, truncated: Bool) {
+        struct Read: Decodable { let text: String, truncated: Bool? }
+        let read = try await call("terminal.read", ["terminal": address, "since": "task"], as: Read.self)
+        return (read.text, read.truncated == true)
+    }
+
+    /// Pastes the request's text into the terminal at `address`. Answers `queued` when the server holds it for a
+    /// person, and with a wait, how the turn it started ended.
+    public func send(_ request: TerminalSendRequest, to address: String) async throws -> (
+        queued: Bool, wait: ServerWait?
+    ) {
+        struct Sent: Decodable { let queued: Bool?, wait: ServerWait? }
+        let sent = try await call("terminal.send", request.params(to: address), as: Sent.self)
+        return (sent.queued == true, sent.wait)
+    }
+
+    /// Presses `keys`, named as `enter`, `esc` or `ctrl+c`, in the terminal at `address`. Refuses a program blocked
+    /// on its person unless `force`, or unless `caller` is its parent and it asks a question.
+    public func press(_ keys: [String], in address: String, force: Bool, caller: String?) async throws {
+        var params: [String: Any] = ["terminal": address, "keys": keys, "force": force]
+        params["caller"] = caller
+        _ = try await call("terminal.keys", params)
+    }
+
+    /// Waits up to `seconds` until the terminal at `address` stops working, exits or prints `output`, or with
+    /// `children` (`any` or `all`), on the children of `address`, by default the caller's. A message to `caller` ends
+    /// it too.
+    public func wait(
+        on address: String?, children: String? = nil, output: String? = nil, seconds: Int, caller: String?
+    ) async throws -> ServerWait {
+        var params: [String: Any] = ["timeout": Double(seconds)]
+        params["terminal"] = address
+        params["children"] = children
+        params["output"] = output
+        params["caller"] = caller
+        return try await call("terminal.wait", params, as: ServerWait.self)
+    }
+
     /// Ends the terminal's program (hangup, then terminate, then kill) and returns its final record.
     public func kill(_ address: String) async throws -> ServerTerminal {
         try await call("terminal.kill", ["terminal": address], as: ServerTerminal.self)
@@ -269,14 +309,16 @@ public final class ServerConnection: @unchecked Sendable {
     }
 
     /// Runs `argv` without a terminal in `folder` (nil: that machine's home) on machine `machine` (nil: the server's
-    /// own), ending it after `timeout` seconds. A nonzero exit or a timeout is a result, not a throw.
+    /// own), with `input` as its stdin (nil: closed), ending it after `timeout` seconds. A nonzero exit or a timeout is
+    /// a result, not a throw.
     @concurrent
-    public func exec(_ argv: [String], in folder: String?, on machine: String?, timeout: TimeInterval) async throws
-        -> ServerExecResult
-    {
+    public func exec(
+        _ argv: [String], in folder: String?, on machine: String?, input: Data? = nil, timeout: TimeInterval
+    ) async throws -> ServerExecResult {
         var params: [String: Any] = ["argv": argv, "timeout": timeout]
         if let folder { params["cwd"] = folder }
         if let machine { params["on"] = machine }
+        if let input { params["input"] = input.base64EncodedString() }
         return try await call("machine.exec", params, as: ServerExecResult.self)
     }
 

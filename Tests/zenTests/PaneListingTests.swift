@@ -6,6 +6,17 @@ import XCTest
 @testable import zen
 
 final class PaneListingTests: XCTestCase {
+    func test_anAgentIsNamedWithTheAppsWord_notTheOneItReports() throws {
+        let named = { (app: String) in
+            PaneListing.pane(of: try ServerTerminal.fixture(["status": ["state": "idle", "app": app]]), startedOn: nil)
+                .agent?.name
+        }
+
+        XCTAssertEqual(try named("claude-code"), "claude")
+        XCTAssertEqual(try named("codex"), "codex")
+        XCTAssertEqual(try named("aider"), "aider")
+    }
+
     func test_anAgentAtWorkOnAnotherMachine_isListedByItsAddress_busy_withItsReportAndNamedParent() throws {
         let agent = try ServerTerminal.fixture([
             "address": "air/t7", "title": "claude",
@@ -17,7 +28,7 @@ final class PaneListingTests: XCTestCase {
         let parent = try ServerTerminal.fixture(["address": "t2", "labels": ["zen.pane": "4"]])
 
         let pane = PaneListing.pane(
-            of: agent, parent: parent, placement: PaneListing.Placement(float: true, tabNamed: true))
+            of: agent, startedOn: nil, parent: parent, placement: PaneListing.Placement(float: true, tabNamed: true))
 
         XCTAssertEqual(
             pane,
@@ -35,7 +46,7 @@ final class PaneListingTests: XCTestCase {
             "foreground": ["pid": 41, "name": "zsh", "argv": ["-zsh"], "cwd": "", "shell": true]
         ])
 
-        let pane = PaneListing.pane(of: shell)
+        let pane = PaneListing.pane(of: shell, startedOn: nil)
 
         XCTAssertFalse(pane.busy)
         XCTAssertNil(pane.token)
@@ -51,7 +62,7 @@ final class PaneListingTests: XCTestCase {
         ])
         let parent = try ServerTerminal.fixture(["state": "finished", "labels": ["zen.pane": "4"]])
 
-        let pane = PaneListing.pane(of: ended, parent: parent)
+        let pane = PaneListing.pane(of: ended, startedOn: nil, parent: parent)
 
         XCTAssertNil(pane.parent)
         XCTAssertNil(pane.parentAddress)

@@ -25,8 +25,6 @@ final class FirstTaskDelivery {
         DispatchQueue.main.asyncAfter(deadline: .now() + readinessWindow, execute: deadline)
     }
 
-    func isAwaiting(_ surface: SurfaceID) -> Bool { pending[surface] != nil }
-
     func report(_ status: TerminalProgramStatus, from surface: SurfaceID) {
         guard let waiting = pending[surface] else { return }
         let outcome = Self.outcome(of: status)
@@ -44,8 +42,10 @@ final class FirstTaskDelivery {
 
     // Only a program waiting for input takes a task: one mid-turn or failing would lose it.
     private static func outcome(of status: TerminalProgramStatus) -> FirstTask {
-        if TaskPickups.isReady(status) { return .delivered }
-        if case .blocked = status.state { return .held(.blocked) }
-        return .held(.notReady)
+        switch status.state {
+        case .idle, .done: return .delivered
+        case .blocked: return .held(.blocked)
+        case .working, .failed: return .held(.notReady)
+        }
     }
 }

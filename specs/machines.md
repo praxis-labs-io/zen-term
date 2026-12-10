@@ -206,7 +206,7 @@ A reread that differs from what the app shows is merged with the current capture
 - **A new workspace** builds the way restore builds one, and its panes attach by address. It opens in the window holding that machine's other workspaces, else the key window. With no window open the sync has stopped, so nothing applies until a reopen restores.
 - **A removed workspace or tab** closes here by detaching its surfaces and its tab-scoped tool floats, never ending their terminals. The Mac that removed it already ended or kept them. The document decides which panes leave, so a parent it removes never closes a child it keeps.
 - **A new or changed tab** rebuilds its pane tree. Each pane whose address is still in the tree keeps its surface. A new address attaches. A pane that left detaches. A new tab builds the way restore builds one, so a recipe tab in a configured workspace on this Mac takes its config. A pane's name and parent come from its terminal's labels on attach.
-- **Tab order and pinned names** update in place. Workspace order does not move a row, since the sidebar orders a machine's workspaces by seat. A tab's drawers and pane floats from another writer are not applied, only its pane tree and name.
+- **Tab order and pinned names** update in place. Workspace order does not move a row, since the sidebar orders a machine's workspaces by seat. A tab's drawers and pane floats from another writer apply live as a relaunch restores them: one on an address the tab does not show opens hidden, and a drawer only into an empty slot. It attaches as an adoption does, so a terminal gone meanwhile ends it instead of starting a fresh shell. Only whether each shows stays per Mac.
 - After applying, the recorder treats the applied document as written, so the change is never written back. A change of this Mac's not yet written when another writer's arrives is written after the apply, merged onto it. A document readied for a slot that was retired or reread meanwhile is never applied, and the later reread shows its own. A machine renamed meanwhile readies again under its new name.
 
 ### View state when its target goes
@@ -462,14 +462,14 @@ _Owner: zen investigator._
 
 | Verb | Goes to | Server call |
 | --- | --- | --- |
-| `hello` | server | `server.status`, plus zen's own version |
+| `hello` | server | The connection's own hello, plus zen's own version |
 | `list` | app view, else server | With the app answering, its `view` verb: windows, workspaces and tabs by key with their titles and `active`, and each pane's token, address, placement, title, cwd, busy, agent and first task. zen adds each pane's process, name and parent from `terminal.list` by address. The app answers the structure because the layout document trails it by up to 5 s (`LayoutRecorder.longestWait`), and the titles, cwd, agent state and first task exist only in the app. With none, `terminal.list` joined with each machine's `zenterm` document, in one window with no `id` or `key`, no `active`, and each tab's key as its `id` |
 | `pane run` | server | `terminal.run` with `caller`, `name`, `cwd`, `on`, `outlive_parent`, `wait`, `task`, and placement labels (below) |
-| `pane send` | server | `terminal.send` (draft hold, `force`, `wait`) |
+| `pane send` | server | `terminal.send` with `queue`, `set_aside`, `force`, `wait` and `caller` |
 | `pane keys` | server | `terminal.keys`. zen maps `ctrl-a` to the server's `ctrl+a` |
 | `pane interrupt` | server | `terminal.interrupt` |
 | `pane read` | server | `terminal.read`. Works on a finished terminal, which replaces `outputFile` |
-| `pane get` | server | `terminal.get` |
+| `pane get` | server | `terminal.list`, the pane mapped as `list` maps it |
 | `wait` | server | `terminal.wait` with `children any/all`, `output`, `timeout` |
 | `pane close`, `tab close`, `workspace close` | app, else server | With the app answering, the control socket as today, so a window's last tab still refuses and `w1.t3` still resolves. With none, `terminal.kill` of the pane's terminal, or of every terminal its tab or workspace holds in the document or labels, with their helpers, refused over running work unless `force`. Every app already closes a pane whose terminal ended |
 | `pane split`, `tab new`, `workspace new` | server | `terminal.run` with placement labels. The app adopts it |
@@ -488,16 +488,16 @@ _Owner: zen investigator._
 - **Adoption writes the layout document.** Whichever app adopts the terminal writes the pane into that machine's document through `LayoutSync`'s versioned `doc.set`. Every attached Mac adopts the same terminal into the same tab, since `zen.tab` names it, and a Mac that loses the race merges by tab key and keeps one Mac's whole tab, so the document holds the terminal once. For `tab`, zen sets `zen.tab` to a key it mints, and the adopting app uses it as the new tab's key, or joins that tab when it is open. A `float` or split whose `zen.tab` tab has not reached this Mac waits for a layout to bring it. Only the Mac the terminal runs on decides the tab is gone: its own document is current, holds every change that Mac made, and still lacks the tab `LayoutRecorder.longestWait` after the terminal was first seen. It opens the terminal as a new tab under a key hashed from the gone one, in its `zen.workspace` when the document holds it, else the document's first workspace, else Recovered. Every other Mac joins that tab once the document brings it. A terminal on a machine where no app runs stays unplaced when its tab is gone. Another machine's terminal with no `zen.tab` opens no tab, since each Mac would key it its own way.
 - **With no app attached, the terminal runs and zen drives it fully.** `run`, `wait`, `send`, `read` and the parent notes all work. The pane appears when an app next attaches. This departs from "layout commands write the document" for verbs that create a terminal: zen writes only labels, so the app stays the one writer of pane trees. Renames are the only document writes zen makes, because no terminal carries them.
 - **Every app adopts every machine's terminals that carry `zen.place`,** into that machine's workspaces only. A terminal another Mac's pane runs carries no `zen.place`, so it reaches this Mac through the document, not adoption. Workspace and tab keys are UUIDs, so labels need no machine prefix, where herdr-app qualifies its ids (`mirror::qualify`).
-- **A pane keeps its id on every Mac.** A pane another Mac adds, by adoption or through the document, takes the token its terminal's `zen.pane` label carries, unless a live pane here holds it. Drawers, pane floats and sidebar order stay per Mac.
+- **A pane keeps its id on every Mac.** A pane another Mac adds, by adoption or through the document, takes the token its terminal's `zen.pane` label carries, unless a live pane here holds it. Sidebar order, and whether each drawer and pane float shows, stay per Mac.
 
 ### Parents, names, waits and messages
 
 - **The server owns the parent tree.** `terminal.run` with `caller` records the parent, and it holds across machines: a child on `air` records the Mac's terminal as its parent. The server's notes, `wait --children` and parent-lifetime rules replace the app's. The app stops recording `name`, `parent` and `outlive-parent` in `LayoutDocument` and reads them from the terminal record.
 - **A name is unique among a server's live terminals,** not among one parent's children, as in hc. `--replace` kills the live terminal of that name that the caller started, then runs. A name another parent holds is `refused`.
-- **A pane is addressed by its terminal address:** `t7`, `air/t7`, or a name. A number is still accepted. zen resolves it through the `zen.pane` label on the local server, so a script that passes `$ZEN_PANE` keeps working.
+- **A pane is addressed by its terminal address:** `t7`, `air/t7`, or a name. A number is still accepted. zen resolves it through the `zen.pane` label on the local server, among the terminals whose `zen.started-by` label is that server's core id, so a script that passes `$ZEN_PANE` keeps working and never reaches a pane another Mac's app numbered.
 - **The envelope and notes keep zen's words.** zen-server brands the tag and the commands it names, as it brands the executable: `<zen from="t7 lead" reply="zen pane send --pane t7 --enter">`, and notes that say `zen pane read --pane t7`. ZenTerm installs no `hc` on the PATH, so a note that names `hc` names a command the agent cannot run.
 - **`--task` moves into the server.** hc sends a first task only for a template (`templates.rs`). `terminal.run` gains `task` for any program, with the same answer `pane.run` gives today: `sent`, or `blocked`, `not_ready`, `no_status`.
-- **Draft holding is the server's.** It sees every key a viewer sends, so its hold covers every Mac. The Claude Code Ctrl-S set-aside, which sends into a person's idle draft after 60 seconds, has no server counterpart. It moves to zen-server, or is dropped.
+- **Draft holding is the server's.** It sees every key a viewer sends, so its hold covers every Mac. The Claude Code Ctrl-S set-aside, which sends into a person's idle draft after 60 seconds, has no server counterpart. It moved to zen-server: zen sends `set_aside: "ctrl+s"` for a Claude Code task, and the server presses it over a draft still there.
 
 ### Machine targets
 
@@ -520,12 +520,14 @@ Cut over in one release. Two parent trees cannot run side by side: a child the a
 
 | Keeps its output | Changes |
 | --- | --- |
-| `zen pane read` text, `--since-task` included once the server reads since a task | `pane`, `token` and `parent` fields become address strings |
+| `zen pane read` text, `--since-task` included once the server reads since a task | `token` and `parent` stay integers, read from `zen.pane`; `address` and `parent_address` add the terminal addresses |
 | Exit codes 0 to 6 for every verb and wait | `outputFile` is gone: read the finished terminal |
 | `zen hello` and `zen --version` | `list` without an app has one window with no `id` or `key`, no `active`, and tab keys as tab ids |
 | `pane send` printing `{"queued":true}` | The envelope's `from` and `reply` carry addresses |
 | Numbers as pane arguments | Names are unique per server, not per parent |
 | App verbs, on the Mac that runs the app | App verbs fail with exit 3 and a message where no app runs |
+
+Pane JSON keeps `token` and `parent` as integers so a script or hook that reads them keeps working, and the hooks accept `parent_address` when `parent` is absent, as for a parent on another machine.
 
 A shell that outlives the cutover holds `$ZEN_PANE` and `$ZEN_CONTROL_SOCK` from before. Its `zen` still reaches the app, and a number still resolves through the `zen.pane` label.
 
@@ -578,7 +580,7 @@ A shell that outlives the cutover holds `$ZEN_PANE` and `$ZEN_CONTROL_SOCK` from
   - hc's tag and notes name `hc` (`notes.rs:96`, `155-161`). ZenTerm Server builds set `HC_ALIAS=` (`zen-server/scripts/zenterm-server:14`), so no `hc` is installed.
   - hc sends a first task only through templates (`templates.rs:173`). No Ctrl-S set-aside exists in `input.rs`.
   - `zenterm-context.sh` gates on `$ZEN_CONTROL_SOCK` and reads JSON with `plutil` (`Sources/AgentSetup/Claude/zenterm-context.sh:4,10`).
-- **Inferred:** the server's draft hold sees keys from every viewer, since every keystroke of a served pane goes through the server. Whether its hold rules match `pane.send`'s in every case is unknown. Settle it in ticket 5 by running the `pane.send` cases against the server.
+- **Verified:** the server's draft hold sees keys from every viewer. `ServerPaneSendTests` types a draft through a second viewer, and through another Mac's server relaying its viewer, and a queued send answers `queued` and goes in after it. A relayed key reaches the far server as a viewer's `DATA` frame, which its draft gate counts. Whether its hold rules match `pane.send`'s in every case is unknown. Settle it in ticket 5 by running the `pane.send` cases against the server.
 - **Unknown:** whether the Swift static Linux SDK builds `zen` and its `ServerKit` dependency. Settle it with a build in ticket 9 before the Linux install tickets.
 
 </details>

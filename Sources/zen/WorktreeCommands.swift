@@ -21,7 +21,8 @@ struct WorktreeCommands: ParsableCommand {
 
         func run() throws {
             let args = ControlArgs(workspace: workspace.map(CommandPath.workspace))
-            let listed = try connection.client().send(.worktreeList, args, expecting: WorktreeListResult.self)
+            let listed = try connection.client(for: .worktreeList).send(
+                .worktreeList, args, expecting: WorktreeListResult.self)
             print(try JSONOutput.text(listed))
         }
     }
@@ -61,7 +62,7 @@ struct WorktreeCommands: ParsableCommand {
         }
 
         func run() throws {
-            var client = try connection.client()
+            var client = try connection.client(for: .worktreeCreate)
             client.replyTimeout = WorktreeCommands.gitReplyTimeout
             let args = args(in: FileManager.default.currentDirectoryPath)
             print(try JSONOutput.text(client.send(.worktreeCreate, args, expecting: WorktreeResult.self)))
@@ -93,7 +94,7 @@ struct WorktreeCommands: ParsableCommand {
         var force = false
 
         func run() throws {
-            var client = try connection.client()
+            var client = try connection.client(for: .worktreeRemove)
             client.replyTimeout = WorktreeCommands.gitReplyTimeout
             _ = try client.send(
                 .worktreeRemove, args(in: FileManager.default.currentDirectoryPath), expecting: NoPayload.self)

@@ -11,7 +11,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let worktreeRemovals = WorktreeRemovalTracker()
     private let paneWaits = PaneWaits()
     private let machineLogins = MachineLogins()
-    private let paneDrafts = PaneDrafts()
     private let serverAgents = ServerAgents()
     private let windowlessAsks = WindowlessAsks(
         post: { AgentNotifier.shared.notify(.terminal($0.address), title: $0.title, body: $0.body) },
@@ -41,6 +40,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var quitConfirmPending = false
     private var machineRedial: MachineRedial?
     private var inFlightAdds: InFlightAdds?
+    lazy var machineImagePaste = MachineImagePaste(
+        hold: { [weak self] in self?.terminalServer?.holdInput(ofPaneAt: $0) },
+        setImage: { [weak self] png, machine in
+            guard let server = await self?.terminalServer else { throw MachineCommand.NoServer(machine: machine) }
+            try await server.setPasteboardImage(png, on: machine, timeout: MachineImagePaste.copyTimeout)
+        })
+
     var terminalServer: TerminalServer? {
         didSet {
             terminalServer?.onAddressesChanged = { [weak self] in
@@ -258,7 +264,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func wireKeys() {
         keys.onReservedChord = { [weak self] chord in self?.route(chord, in: self?.keyTarget()) }
-        keys.onKeyToFocus = { [weak self] event in self?.keyTarget()?.keyReachedFocus(event) }
+        keys.onKeyToFocus = { [weak self] event in
+            let target = self?.keyTarget()
+            self?.machineImagePaste.keyReachedFocus(event, at: NSApp.keyWindow?.firstResponder) { [weak target] in
+                target?.showToast($0)
+            }
+            target?.keyReachedFocus(event)
+        }
         keys.passThroughGuard = { [weak self] chord, action in
             let firstResponder = NSApp.keyWindow?.firstResponder
             guard let target = self?.keyTarget() else {
@@ -450,7 +462,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             bringForward: { Self.bringForward($0) },
             isInFront: { NSApp.isActive && $0.window.isKeyWindow }, worktreeRemovals: worktreeRemovals,
             runAction: { [weak self] in self?.route($0, in: self?.controlTarget()) }, paneWaits: paneWaits,
-            paneDrafts: paneDrafts, launchedPaneExits: launchedPaneExits, keepAwake: keepAwake,
+            launchedPaneExits: launchedPaneExits, keepAwake: keepAwake,
             machineLogins: machineLogins, terminalAddress: { [weak self] in self?.terminalServer?.address(of: $0) })
     }
 
@@ -667,10 +679,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.frameMemory = windowFrames
         wc.updateFlow = updateFlow
         wc.onWorkingAgentsChanged = { [weak self] in self?.keepAwake.activityChanged() }
-        wc.paneDrafts = paneDrafts
         wc.claudeSetupOffer = claudeSetupOffer
         wc.piSetupOffer = piSetupOffer
-        wc.onHelperNote = { [weak self] in self?.controlResponder?.tell($0) }
         wc.onClosedByRemovalAtPath = { [weak self, weak wc] path in
             self?.windows.reduce(ClosedByRemoval()) {
                 $0.adding($1.closedByRemoval(atPath: path), isThisWindow: $1 === wc)

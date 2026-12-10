@@ -62,6 +62,27 @@ final class TerminalServerLinkStateTests: XCTestCase {
         XCTAssertTrue(surface.isStarted)
     }
 
+    func test_theFocusedPaneOnAnotherMachineHoldsItsInput_untilItsLinkDrops() throws {
+        server.reattach(surface, to: "air/t1", TerminalSurfaceConfig(command: "/bin/sh"), labels: [:])
+        window.makeFirstResponder(surface.view)
+        let focused = try XCTUnwrap(window.firstResponder as? NSView)
+
+        let held = try XCTUnwrap(server.holdInput(ofPaneAt: focused))
+        XCTAssertEqual(held.machine, "air")
+        held.release()
+        XCTAssertNil(server.holdInput(ofPaneAt: window.contentView))
+
+        waitUntil(recorder.states.last == .reconnecting, "the pane to reconnect", timeout: 10)
+        XCTAssertNil(server.holdInput(ofPaneAt: focused), "a reconnecting pane already holds its input")
+    }
+
+    func test_aPaneOnThisMacHoldsNothing() throws {
+        server.reattach(surface, to: "t1", TerminalSurfaceConfig(command: "/bin/sh"), labels: [:])
+        window.makeFirstResponder(surface.view)
+
+        XCTAssertNil(server.holdInput(ofPaneAt: window.firstResponder))
+    }
+
     func test_aRestoredPaneWhoseServerIsDown_reconnectsThenWaits_andNeverEnds() throws {
         server.attachRetryDelays = Array(repeating: 0.01, count: 5)
         server.reattach(surface, to: "t1", TerminalSurfaceConfig(command: "/bin/sh"), labels: [:])

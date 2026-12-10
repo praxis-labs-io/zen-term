@@ -69,6 +69,10 @@ final class FloatPaneTests: WindowTestCase {
         return try XCTUnwrap(reply, "\(cmd.rawValue) did not answer at once")
     }
 
+    private func reached(_ address: ControlAddress.Pane?) throws -> Int {
+        try responder.pane(address, for: ControlRequest(id: 1, cmd: .paneFocus)).get().pane.token
+    }
+
     private func token(of surface: RecordingSurface) throws -> Int {
         try XCTUnwrap(surface.lastConfig?.environment["ZEN_PANE"].flatMap(Int.init))
     }
@@ -157,11 +161,7 @@ final class FloatPaneTests: WindowTestCase {
         let lead = try token(of: XCTUnwrap(spawned.first))
         let float = try openFloat(in: c, beside: lead)
 
-        let got = try XCTUnwrap(try answer(.paneGet, ControlArgs(pane: .token(float))).get() as? ListResult.Pane)
-        _ = try answer(.paneSend, ControlArgs(pane: .token(float), text: "ls"))
-
-        XCTAssertEqual(got.token, float)
-        XCTAssertEqual(try surface(float).pastes, ["ls"])
+        XCTAssertEqual(try reached(.token(float)), float)
         XCTAssertNil(c.floatsForTesting.shownSurface, "reaching it showed it")
     }
 
@@ -220,7 +220,7 @@ final class FloatPaneTests: WindowTestCase {
         XCTAssertEqual(refusal.details?.panes.map(\.token), [float])
     }
 
-    func test_aLaunchedFloatPaneClosesOnExit_andZenWaitReadsItsExit() throws {
+    func test_aLaunchedFloatPaneClosesOnExit_andKeepsItsExit() throws {
         let c = makeWindow()
         let lead = try token(of: XCTUnwrap(spawned.first))
         let float = try openFloat(
@@ -233,14 +233,11 @@ final class FloatPaneTests: WindowTestCase {
         program.delegate?.surfaceDidExit(program, code: 0)
 
         waitUntil(!isOpen(float, in: c), "the float to close")
-        let got = try XCTUnwrap(
-            try answer(.paneWait, ControlArgs(pane: .token(float))).get() as? WaitResult)
-        XCTAssertEqual(got.reason, .exited)
+        let got = try XCTUnwrap(exits.exit(of: float))
         XCTAssertEqual(got.exitCode, 3)
-        XCTAssertTrue(got.text?.hasPrefix("FAIL x.test.ts") == true, "\(String(describing: got.text))")
-        XCTAssertEqual(got.pane?.parent, lead)
-        XCTAssertEqual(got.pane?.float, true)
-        let saved = try got.outputFile.map { try String(contentsOfFile: $0, encoding: .utf8) }
+        XCTAssertTrue(got.lastLines?.hasPrefix("FAIL x.test.ts") == true, "\(String(describing: got.lastLines))")
+        XCTAssertEqual(got.record.parent, lead)
+        let saved = try got.outputFile.map { try String(contentsOf: $0, encoding: .utf8) }
         XCTAssertTrue(saved?.hasPrefix("FAIL x.test.ts\n") == true, "\(String(describing: saved))")
     }
 
@@ -493,15 +490,12 @@ final class FloatPaneTests: WindowTestCase {
             "\(confirmTexts(in: c))")
     }
 
-    func test_aShownFloatPaneIsTheFocusedPane_forZenDraftsAndSeen() throws {
+    func test_aShownFloatPaneIsTheFocusedPane_forZenAndSeen() throws {
         let c = makeWindow()
-        let drafts = PaneDrafts()
-        c.paneDrafts = drafts
         let lead = try token(of: XCTUnwrap(spawned.first))
         let float = try openFloat(in: c, beside: lead)
         let program = try surface(float)
         let id = try XCTUnwrap(c.pane(token: float)?.pane.surfaceID)
-        let leadID = try XCTUnwrap(c.pane(token: lead)?.pane.surfaceID)
         program.delegate?.surface(
             program, didPostNotification: TerminalNotification(title: "Claude Code", body: "Claude needs you"))
         drainMainQueue()
@@ -510,10 +504,7 @@ final class FloatPaneTests: WindowTestCase {
         drainMainQueue()
         try sendKeys(typing: "q", to: c)
 
-        let got = try XCTUnwrap(try answer(.paneGet).get() as? ListResult.Pane)
-        XCTAssertEqual(got.token, float, "a request naming no pane reaches the pane on screen")
-        XCTAssertTrue(drafts.isHolding(id))
-        XCTAssertFalse(drafts.isHolding(leadID))
+        XCTAssertEqual(try reached(nil), float, "a request naming no pane reaches the pane on screen")
         XCTAssertEqual(c.surfaceAttentionForTesting(id), .idle)
     }
 

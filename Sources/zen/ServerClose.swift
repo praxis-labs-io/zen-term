@@ -17,9 +17,10 @@ struct ServerClose {
     var spared: String?
     var keyed: (machine: String?, key: Keyed)?
     var closesWindow = false
+    var core: String?
 
     static func pane(_ pane: ServerTerminal, in layout: ServerLayout) throws(ZenFailure) -> ServerClose {
-        let argument = PaneListing.pane(of: pane).argument
+        let argument = PaneListing.pane(of: pane, startedOn: layout.core).argument
         if let drawers = layout.place(of: pane.address)?.tab.drawers,
             [drawers.bottom, drawers.right].contains(where: { $0?.terminal == pane.address })
         {
@@ -66,7 +67,8 @@ struct ServerClose {
             closing += members(of: emptied, workspace: nil, in: layout).filter { !present.contains($0.address) }
         }
         var close = ServerClose(
-            name: name, ending: helpers(of: closing, in: layout) + closing, spared: spared, keyed: keyed)
+            name: name, ending: helpers(of: closing, in: layout) + closing, spared: spared, keyed: keyed,
+            core: layout.core)
         let before = layout.documents.map(\.document.workspaces.count).reduce(0, +)
         close.closesWindow =
             before > 0 && layout.documents.map { close.applied(to: $0.document).workspaces.count }.reduce(0, +) == 0
@@ -89,7 +91,7 @@ struct ServerClose {
         let floats = busy.filter { $0.labels[ServerLabel.tool] != nil }
         return CloseRefusal.error(
             closing: name, closesWindow: closesWindow, isRunning: !busy.isEmpty,
-            panes: busy.filter { $0.labels[ServerLabel.tool] == nil }.map { PaneListing.pane(of: $0) },
+            panes: busy.filter { $0.labels[ServerLabel.tool] == nil }.map { PaneListing.pane(of: $0, startedOn: core) },
             floats: floats.map { terminal in
                 [terminal.title, terminal.labels[ServerLabel.tool]].compactMap { $0 }.first { !$0.isEmpty }
                     ?? terminal.address

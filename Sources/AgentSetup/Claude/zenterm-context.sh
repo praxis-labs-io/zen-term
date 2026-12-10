@@ -18,7 +18,10 @@ case "$ZEN_PANE" in
     info=$(zen --socket "$ZEN_CONTROL_SOCK" pane get "$ZEN_PANE" 2>/dev/null)
     parent=$(field "$info" parent)
     case "$parent" in
-      '' | *[!0-9]*) ;;
+      '' | *[!0-9]*) parent=$(field "$info" parent_address) ;;
+    esac
+    case "$parent" in
+      '' | *[!0-9a-zA-Z/._-]*) ;;
       *)
         name=$(field "$info" name)
         who="pane $ZEN_PANE"

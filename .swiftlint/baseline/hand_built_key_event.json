@@ -6,7 +6,6 @@
 {"file":"Tests/TerminalKitTests/GhosttySurfaceFocusTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/TerminalKitTests/GhosttySurfaceFocusTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/ZenTermTests/App/CloseCommandTests.swift","text":"            NSEvent.keyEvent(","character":13},
-{"file":"Tests/ZenTermTests/App/DraftEditTests.swift","text":"                NSEvent.keyEvent(","character":17},
 {"file":"Tests/ZenTermTests/App/LayoutRestoreTests.swift","text":"                NSEvent.keyEvent(","character":17},
 {"file":"Tests/ZenTermTests/App/ModalSubmitKeyWindowTests.swift","text":"            NSEvent.keyEvent(","character":13},
 {"file":"Tests/ZenTermTests/App/ModalSubmitKeyWindowTests.swift","text":"            NSEvent.keyEvent(","character":13},
