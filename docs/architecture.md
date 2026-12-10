@@ -1259,7 +1259,7 @@ reports none.
   started again by its reconnect, through launchd, so it outlives the process that stopped it.
   `ServerEndpoint.stop()` runs `hc server stop`, and `TerminalServer.close()` ends the
   connection for good: close every connection to a session before stopping it.
-- **Removing a worktree ends its builds' sessions.** `WorktreeStore.remove` first stops the
+- **Removing a worktree ends its builds' sessions on this Mac.** `WorktreeStore.remove` first stops the
   `build-<hash>` session of each `.build/*/{debug,release}/ZenTerm` and
   `.build/out/Products/{Debug,Release}/ZenTerm` in it, through the
   worktree's own `Server/zenterm-server`, and removes that session's state folder. A build still
@@ -1269,7 +1269,9 @@ reports none.
   whether it is the last. `ServerConnection.stopServer` sends `server.stop` over the open
   connection, since the worktree's `hc` is gone too, and the build then removes the state
   folder. Its quit confirm counts server panes as work, since the quit ends them. The
-  installed app and a build whose worktree exists leave their session running on quit.
+  installed app and a build whose worktree exists leave their session running on quit. A
+  build's session on a machine it added keeps running: nothing stops a session on another
+  machine.
 - **Every launch ends the sessions of builds whose worktree another tool removed.** A build
   with a session writes its binary's path to `zenterm-build` in that session's state folder.
   At launch, off main, any instance stops each `build-*` session whose recorded binary and
@@ -1641,7 +1643,8 @@ reports none.
 - **A dev build has a server of its own.** `ServerIdentity` derives the session from
   `SocketFlavor`: the release app takes the default session, any other flavor a session of
   its name. An app runs the server in its `Contents/Library/LoginItems`, a bare build its
-  worktree's `Server/zenterm-server`.
+  worktree's `Server/zenterm-server`. Add Machine passes the build's session too, so a build
+  reaches its own session on every machine it adds.
 - **A served pane keeps the server's scrollback.** `TerminalServer` starts each surface it
   serves with `scrollbackLimitBytes`, 10 MiB, the `history_mb` default ZenTerm Server is
   built with, so a pane scrolls back as far as its terminal keeps, before and after a
