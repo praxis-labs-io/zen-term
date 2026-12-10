@@ -102,12 +102,15 @@ final class MachineImagePasteTests {
         try copyPNG()
         let paste = paste { _, _ in throw TerminalServer.PasteboardImageFailure.notAMac }
 
-        try await #require(try press(paste)).value
+        let first = try #require(try press(paste))
+        let queued = try #require(try press(paste))
+        await first.value
+        await queued.value
         #expect(try press(paste) == nil)
 
         #expect(toasts == [MachineImagePaste.toast(.notAMac, machine: "air")])
-        #expect(holds.count == 2)
-        #expect(releases.withLock { $0 } == 2)
+        #expect(holds.count == 3)
+        #expect(releases.withLock { $0 } == 3)
     }
 
     @Test func aKeyOtherThanControlVHoldsNothing() throws {
@@ -169,6 +172,60 @@ final class MachineImagePasteTests {
         await second.value
 
         #expect(started.withLock { $0 } == [0, 1])
+        #expect(releases.withLock { $0 } == 2)
+    }
+
+    @Test func aQueuedPasteWhoseClipboardChangedSendsNoImage() async throws {
+        try copyPNG()
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        defer { open.finish() }
+        let sent = OSAllocatedUnfairLock(initialState: 0)
+        let gated = paste { _, _ in
+            if sent.withLock({
+                $0 += 1
+                return $0
+            }) == 1 {
+                for await _ in gate {}
+            }
+        }
+
+        let first = try #require(try press(gated))
+        let second = try #require(try press(gated))
+        await waitUntil("the first copy to start") { sent.withLock { $0 } == 1 }
+        try copyPNG()
+        open.finish()
+        await first.value
+        await second.value
+
+        #expect(sent.withLock { $0 } == 1)
+        #expect(releases.withLock { $0 } == 2)
+        #expect(toasts == [MachineImagePaste.toast(.notCopied, machine: "air")])
+    }
+
+    @Test func aQueuedPastePastItsHoldLimitNeverCopies() async throws {
+        try copyPNG()
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        defer { open.finish() }
+        let sent = OSAllocatedUnfairLock(initialState: 0)
+        let gated = paste { _, _ in
+            if sent.withLock({
+                $0 += 1
+                return $0
+            }) == 1 {
+                for await _ in gate {}
+            }
+        }
+        let first = try #require(try press(gated))
+        await waitUntil("the first copy to start") { sent.withLock { $0 } == 1 }
+        gated.holdLimit = .zero
+
+        let queued = try #require(try press(gated))
+        await waitUntil("the queued paste's hold to end") { releases.withLock { $0 } == 1 }
+        open.finish()
+        await first.value
+        await queued.value
+
+        #expect(sent.withLock { $0 } == 1)
         #expect(releases.withLock { $0 } == 2)
     }
 

@@ -20,7 +20,7 @@ final class MachineImagePaste {
     private static let ansiV: UInt16 = 9
 
     private let pasteboard: NSPasteboard
-    private let holdLimit: Duration
+    var holdLimit: Duration
     private let hold: Hold
     private let setImage: SetImage
     // One copy at a time, so each Ctrl+V reaches its machine after its own image does.
@@ -56,11 +56,13 @@ final class MachineImagePaste {
             guard (try? await Task.sleep(for: limit)) != nil else { return }
             finish(.notCopied)
         }
-        let source = ImageSource(pasteboard: pasteboard.name)
+        let source = ImageSource(pasteboard: pasteboard.name, changeCount: pasteboard.changeCount)
         let setImage = setImage
         let earlier = lastCopy
-        let copy = Task { @MainActor in
+        let copy = Task { @MainActor [weak self] in
             await earlier?.value
+            guard finish.isHolding else { return }
+            guard self?.notMacs.contains(machine) != true else { return finish(nil) }
             finish(await Self.copy(from: source, to: machine, setImage))
         }
         lastCopy = copy
@@ -110,15 +112,20 @@ final class MachineImagePaste {
     }
 
     // Read off main by name, since a promised image renders in the app that copied it.
+    // A copy queued behind another sends the image of its own keypress or none.
     nonisolated struct ImageSource: Sendable {
         let pasteboard: NSPasteboard.Name
+        let changeCount: Int
 
         func png() -> Data? {
             let pasteboard = NSPasteboard(name: pasteboard)
-            if let png = pasteboard.data(forType: .png) { return png }
-            return pasteboard.data(forType: .tiff).flatMap {
-                NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:])
-            }
+            guard pasteboard.changeCount == changeCount else { return nil }
+            let image =
+                pasteboard.data(forType: .png)
+                ?? pasteboard.data(forType: .tiff).flatMap {
+                    NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:])
+                }
+            return pasteboard.changeCount == changeCount ? image : nil
         }
     }
 
@@ -133,6 +140,8 @@ final class MachineImagePaste {
             self.held = held
             self.fail = fail
         }
+
+        var isHolding: Bool { held != nil }
 
         func callAsFunction(_ failure: Failure?) {
             guard let held else { return }
