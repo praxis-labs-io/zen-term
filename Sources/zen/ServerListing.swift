@@ -57,9 +57,11 @@ enum ServerListing {
     }
 
     // The app's pane, with the process, name and parent its terminal answers.
+    // The server's token stands, so a number the listing shows resolves to the pane it is listed on.
     static func pane(_ shown: ListResult.Pane, serving served: ListResult.Pane) -> ListResult.Pane {
         shown.overlaying(
-            process: served.process, name: served.name, parent: served.parent, parentAddress: served.parentAddress)
+            token: served.token, process: served.process, name: served.name, parent: served.parent,
+            parentAddress: served.parentAddress)
     }
 
     private static func workspace(

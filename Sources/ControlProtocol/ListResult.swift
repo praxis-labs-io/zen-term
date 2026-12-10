@@ -114,7 +114,9 @@ public struct ListResult: ControlPayload, Equatable {
         public var argument: String { token.map(String.init) ?? address ?? "" }
 
         /// The pane with the facts its terminal answers in place of its own.
-        public func overlaying(process: Process?, name: String?, parent: Int?, parentAddress: String?) -> Pane {
+        public func overlaying(token: Int?, process: Process?, name: String?, parent: Int?, parentAddress: String?)
+            -> Pane
+        {
             Pane(
                 token: token, address: address, drawer: drawer, float: float, title: title, cwd: cwd, busy: busy,
                 process: process, agent: agent, name: name, parent: parent, parentAddress: parentAddress,

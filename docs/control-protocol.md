@@ -155,7 +155,7 @@ and `session`, absent for the default one. With `pane`, a token or a terminal ad
 answers only the window, workspace and tab that hold that pane, with that pane alone, and
 `not_found` when no window shows it.
 
-`zen list` prints the view, with `process`, `name`, `parent` and `parent_address` from the
+`zen list` prints the view, with `token`, `process`, `name`, `parent` and `parent_address` from the
 pane's terminal in that server's `terminal.list`, by address. A pane the server does not list,
 or a server `zen` can't read, keeps the app's:
 
@@ -612,8 +612,8 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   `parent_address` are their terminal addresses. A terminal with no `zen.pane` label, one on
   another machine, or one another Mac's app started here has no `token`. An agent is named by the app's word, `claude` for the
   `claude-code` it reports. While the app answers, `zen pane get` and `zen wait` use the server its
-  `view` names, and each pane the view shows keeps the app's facts, with `process`, `name`,
-  `parent` and `parent_address` from the server, as `zen list` does.
+  `view` names, and each pane the view shows keeps the app's facts, with `token`, `process`,
+  `name`, `parent` and `parent_address` from the server, as `zen list` does.
 - `zen pane read` sends `terminal.read`: the rows the server's screen shows, or with `--lines`
   the last that many lines of the screen and the history above it. `--since-task` sends
   `since: "task"`.

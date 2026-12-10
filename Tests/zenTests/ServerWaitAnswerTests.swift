@@ -125,7 +125,7 @@ final class ServerWaitAnswerTests: XCTestCase {
         XCTAssertEqual(
             listed,
             app.overlaying(
-                process: ListResult.Process(pid: 52, program: "claude"), name: "review", parent: 1,
+                token: app.token, process: ListResult.Process(pid: 52, program: "claude"), name: "review", parent: 1,
                 parentAddress: "t1"))
         XCTAssertEqual(panes([parent, child]).listing(child).title, "server title", "no view, no overlay")
     }
@@ -187,6 +187,29 @@ final class ServerWaitAnswerTests: XCTestCase {
         XCTAssertEqual(try both.pane(.token(3125)).address, "t44n")
         XCTAssertEqual(both.listing(ours).token, 3125)
         XCTAssertNil(both.listing(theirs).token)
+    }
+
+    func test_twoLivePanesOfANumberStayAmbiguous_evenWithAnEndedOne() throws {
+        let terminals = try [
+            ServerTerminal.fixture(["address": "t1", "labels": ["zen.pane": "7"]]),
+            ServerTerminal.fixture(["address": "t2", "labels": ["zen.pane": "7"]]),
+            ServerTerminal.fixture(["address": "t3", "state": "finished", "labels": ["zen.pane": "7"]]),
+        ]
+
+        XCTAssertThrowsError(try panes(terminals).pane(.token(7))) {
+            XCTAssertEqual(
+                ($0 as? ZenFailure)?.message, "2 panes are pane 7: t1, t2. Name one by its address. (ambiguous)")
+        }
+    }
+
+    func test_theAppsViewOfAPaneAnotherMacStarted_listsNoNumber() throws {
+        let theirs = try ServerTerminal.fixture([
+            "address": "t44w", "labels": ["zen.pane": "3125", "zen.started-by": "work-mac"],
+        ])
+        let app = ListResult.Pane(
+            token: 3125, address: "t44w", drawer: nil, title: "", cwd: "/", busy: false, agent: nil)
+
+        XCTAssertNil(ServerListing.pane(app, serving: PaneListing.pane(of: theirs, startedOn: "here")).token)
     }
 
     func test_twoPanesThisMacStartedWithOneNumber_areAmbiguous_andNameTheirAddresses() throws {

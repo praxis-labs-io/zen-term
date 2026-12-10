@@ -36,8 +36,10 @@ struct ServerPanes {
     }
 
     private func isLive(_ address: ControlAddress.Pane) -> Bool {
-        guard case .name(let name) = address else { return false }
-        return live.terminals.contains { $0.labels[ServerLabel.name] == name || $0.address == name }
+        switch address {
+        case .token(let token): live.terminals.contains { PaneListing.token(of: $0, startedOn: live.core) == token }
+        case .name(let name): live.terminals.contains { $0.labels[ServerLabel.name] == name || $0.address == name }
+        }
     }
 
     func listing(_ terminal: ServerTerminal) -> ListResult.Pane {

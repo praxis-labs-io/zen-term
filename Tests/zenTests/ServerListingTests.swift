@@ -96,7 +96,7 @@ final class ServerListingTests: XCTestCase {
     private func view(withTerminalFacts: Bool) -> ViewResult {
         func shown(_ pane: ListResult.Pane) -> ListResult.Pane {
             withTerminalFacts || pane.address == nil
-                ? pane : pane.overlaying(process: nil, name: nil, parent: nil, parentAddress: nil)
+                ? pane : pane.overlaying(token: pane.token, process: nil, name: nil, parent: nil, parentAddress: nil)
         }
         return ViewResult(
             windows: appListing.windows.map { window in
