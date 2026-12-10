@@ -2886,6 +2886,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             workspace.pinnedName = layout.pinnedName
             apply(layout.tabs, to: workspace, as: gaining[workspace.key], address: address, detach: detach)
         }
+        refreshWorkspaceNames()
         renderTabBar()
     }
 

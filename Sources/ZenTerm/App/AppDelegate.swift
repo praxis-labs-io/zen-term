@@ -1001,6 +1001,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     document.workspaces, on: machine, opening: wc === target ? opening : [], gaining: gained,
                     address: address, detach: { server.detach($0) })
             }
+            self.menuBar?.refresh()
         }
     }
 
