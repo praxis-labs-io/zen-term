@@ -30,6 +30,10 @@ final class CollapsedUpdateButtonTests: WindowTestCase {
     }
 
     func test_aClick_opensTheNotesPage() throws {
+        try XCTSkipIf(
+            true,
+            "ZEN-1185: tests over the 10 second limit: 16.8 s ZenTermTests.CollapsedUpdateButtonTests test_aClick_opensTheNotesPage"
+        )
         let controller = WindowController(
             contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), initialCWD: nil)
         controllers.append(controller)
