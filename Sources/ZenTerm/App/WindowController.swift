@@ -2900,8 +2900,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             let id = mintTabID()
             workspace.append(id)
             let resolved = restored?.layout.tabs.first { $0.key == tab.key } ?? tab
-            restoreTab(
-                resolved, as: id, in: workspace, config: restored?.config, recipeTab: restored?.recipeTab(of: tab))
+            let recipe = MachineRecipes.recipe(of: tab, in: workspace, restored: restored)
+            restoreTab(resolved, as: id, in: workspace, config: recipe.config, recipeTab: recipe.tab)
         }
         let byKey = Dictionary(tabs.map { ($0.key, $0) }) { first, _ in first }
         var order = tabs.map(\.key)

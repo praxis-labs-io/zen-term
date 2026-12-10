@@ -1,4 +1,5 @@
 import Foundation
+import LayoutKit
 import TerminalKit
 
 // Another machine's configured workspace restores before that machine connects, so its tabs take their recipes later.
@@ -47,11 +48,28 @@ enum MachineRecipes {
         workspace.recipeWait = nil
         let layout = workspace.layout { _ in nil }
         let config = LayoutRestore.config(of: layout, configs: configs, repoRoot: { _ in nil }).0
+        workspace.machineConfig = config
         for tab in workspace.controllers {
+            tab.workspaceEnv = config?.env ?? [:]
             let saved = tab.recipeTab
-            let index = saved.flatMap { config?.tabs.indices.contains($0) == true ? $0 : nil }
+            let index = configured(saved, in: config)
             tab.takeRecipe(index.flatMap { config?.tabs[$0] }, at: index)
             if tab.recipeTab != saved { tab.onLayoutChanged?() }
         }
+    }
+
+    // A tab another Mac adds once the machine's file was read takes that file's recipe, else the document's until then.
+    static func recipe(
+        of tab: LayoutDocument.Tab, in workspace: WorkspaceController, restored: LayoutRestore.RestoredWorkspace?
+    ) -> (config: Workspace?, tab: Int?) {
+        guard workspace.machineID != nil, workspace.isConfigured, workspace.recipeWait == nil else {
+            return (restored?.config, restored?.recipeTab(of: tab))
+        }
+        let config = workspace.machineConfig
+        return (config, configured(tab.recipe?.tab, in: config))
+    }
+
+    private static func configured(_ index: Int?, in config: Workspace?) -> Int? {
+        index.flatMap { config?.tabs.indices.contains($0) == true ? $0 : nil }
     }
 }

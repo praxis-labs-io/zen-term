@@ -41,6 +41,8 @@ final class WorkspaceController {
     }
     var isWorktreeRemoved = false
     var recipeWait: MachineRecipes.Wait?
+    // Another machine's entry in its workspaces file, once read, so a tab another Mac adds later takes its recipe.
+    var machineConfig: Workspace?
 
     var removedWorktree: WorktreeOrigin? { isWorktreeRemoved ? origin : nil }
     // Shared by a folder's workspace and its worktrees, so the group keeps its place as members close.

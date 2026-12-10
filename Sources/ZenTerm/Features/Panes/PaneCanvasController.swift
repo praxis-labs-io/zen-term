@@ -22,7 +22,7 @@ final class PaneCanvasController: NSObject {
     private var mainLeaf: PaneID?
     private var recordByLeaf: [PaneID: PaneRecord] = [:]
     private var exitHold = LaunchedExitHold<PaneID>()
-    private let workspaceEnv: [String: String]
+    var workspaceEnv: [String: String]
     private let machine: () -> ShellMachine
     private let backingScale: CGFloat?
     private var nextID = 1

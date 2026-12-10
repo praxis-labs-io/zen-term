@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import LayoutKit
 import TabKit
@@ -36,6 +37,7 @@ final class MachineRecipesTests {
     private let air = StandInMachine()
     private var tabs: [TabController] = []
     private var layoutChanges = 0
+    private var launches: [[String: String]] = []
 
     isolated deinit {
         for tab in tabs { tab.shutdown() }
@@ -65,7 +67,8 @@ final class MachineRecipesTests {
             if id != ids[0] { workspace.append(id) }
             let controller = TabController(
                 initialCWD: nil, restoring: tab.panes, mainPane: tab.recipe?.mainPane,
-                makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
+                makeSurface: { RecordingSurface() },
+                startSurface: { [weak self] _, _, launch, _ in self?.launches.append(launch.environment) })
             controller.recipeTab = restored.recipeTab(of: tab)
             controller.onLayoutChanged = { [weak self] in self?.layoutChanges += 1 }
             self.tabs.append(controller)
@@ -105,6 +108,45 @@ final class MachineRecipesTests {
         take(into: workspace, .connected)
         #expect(air.reads == 1, "a reconnect took the recipe again")
         #expect(configured.rightDrawerCommand == nil)
+    }
+
+    @Test func aTabBuiltBeforeTheConnect_startsItsNewPaneDrawerAndFloatWithTheFilesEnvironment() async throws {
+        air.file += "env = STAGE=dev\n"
+        let workspace = try restored([tab(recipe: 0)])
+        let built = tabs[0]
+        built.view.frame = NSRect(x: 0, y: 0, width: 900, height: 600)
+        built.start()
+        built.view.layoutSubtreeIfNeeded()
+        let running = launches.count
+        #expect(running == 2)
+
+        take(into: workspace, .connected)
+        await waitUntil("the recipe taken") { built.rightDrawerCommand == "lazygit" }
+        built.split(.vertical)
+        built.toggleRightDrawer()
+        _ = built.openFloatPane(running: nil, cwd: nil, in: NSSize(width: 800, height: 500))
+
+        #expect(launches.count == running + 3, "taking the file started a pane already running again")
+        #expect(launches.prefix(running).allSatisfy { $0["STAGE"] == nil })
+        #expect(launches.dropFirst(running).map { $0["STAGE"] } == ["dev", "dev", "dev"])
+    }
+
+    @Test func aTabAnotherMacAddsAfterTheFileWasRead_takesTheFilesRecipeAndEnvironment() async throws {
+        air.file += "env = STAGE=dev\n"
+        let workspace = try restored([tab(recipe: 0)])
+        let added = tab(recipe: 0)
+        #expect(MachineRecipes.recipe(of: added, in: workspace, restored: nil).tab == nil)
+
+        take(into: workspace, .connected)
+        await waitUntil("the file read") { workspace.recipeWait == nil }
+        let recipe = MachineRecipes.recipe(of: added, in: workspace, restored: nil)
+
+        #expect(recipe.tab == 0)
+        #expect(recipe.config?.tabs.first?.right == "lazygit")
+        #expect(recipe.config?.env == ["STAGE": "dev"])
+        #expect(
+            MachineRecipes.recipe(of: tab(recipe: 1), in: workspace, restored: nil).tab == nil,
+            "a recipe the file does not hold")
     }
 
     @Test func aFailedRead_triesAgainOnlyOnceTheMachineDropsAndConnectsAgain() async throws {
