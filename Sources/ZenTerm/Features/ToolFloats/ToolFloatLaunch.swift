@@ -1,4 +1,5 @@
 import Foundation
+import ServerKit
 import TerminalKit
 
 // How a tool float starts on the machine of the workspace it is called from, and the check that its tool is there.
@@ -63,15 +64,15 @@ enum ToolFloatLaunch {
     private static func loginShell(running command: (_ csh: Bool) -> String, on machine: ShellMachine) -> [String] {
         let argv = machine.shellArgv
         guard argv == ShellMachine.unreportedShell else {
-            return ShellLaunch.loginArgv(argv[0], running: command(ShellLaunch.isCsh(argv[0])))
+            return PaneLaunchScript.loginArgv(argv[0], running: command(PaneLaunchScript.isCsh(argv[0])))
         }
-        let csh = ShellLaunch.loginArgv("csh", running: command(true))
-        let other = ShellLaunch.loginArgv("sh", running: command(false))
+        let csh = PaneLaunchScript.loginArgv("csh", running: command(true))
+        let other = PaneLaunchScript.loginArgv("sh", running: command(false))
         return ["/bin/sh", "-c", ShellMachine.bySHELL(csh: arguments(csh), other: arguments(other))]
     }
 
     private static func arguments(_ argv: [String]) -> String {
-        (argv.dropFirst().dropLast() + [ShellLaunch.singleQuoted(argv.last ?? "", for: "/bin/sh")])
+        (argv.dropFirst().dropLast() + [PaneLaunchScript.singleQuoted(argv.last ?? "", for: "/bin/sh")])
             .joined(separator: " ")
     }
 

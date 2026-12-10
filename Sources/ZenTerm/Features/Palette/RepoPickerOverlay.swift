@@ -26,7 +26,6 @@ final class RepoPickerOverlay: PaletteOverlay {
     private var refreshes: [GitRepoStatus.RefreshToken] = []
     private(set) var churnProbed: Set<URL>
     private var worktreeRefresh: GitRepoStatus.RefreshToken?
-    private var windowCloseObserver: NSObjectProtocol?
     private var worktreeOwners: [URL: URL] = [:]
     private let configuredPaths: Set<URL>
     private var rows: [WorkspacePickerList.Row]
@@ -118,21 +117,9 @@ final class RepoPickerOverlay: PaletteOverlay {
         super.animateOut(completion: completion)
     }
 
-    // A closing window keeps its modal in place, so the picker stops on the close itself.
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        windowCloseObserver.map(NotificationCenter.default.removeObserver)
-        windowCloseObserver = window.map {
-            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: $0, queue: .main) {
-                [weak self] _ in MainActor.assumeIsolated { self?.stopRefreshing() }
-            }
-        }
-    }
+    override func windowWillTearDown() { stopRefreshing() }
 
-    isolated deinit {
-        windowCloseObserver.map(NotificationCenter.default.removeObserver)
-        stopRefreshing()
-    }
+    isolated deinit { stopRefreshing() }
 
     private func stopRefreshing() {
         for token in refreshes { token.cancel() }

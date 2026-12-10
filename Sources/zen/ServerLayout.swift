@@ -1,0 +1,217 @@
+import ControlProtocol
+import Foundation
+import LayoutKit
+import ServerKit
+
+// The layout this machine's server holds while no app answers: its live terminals and machines, and each reachable
+// machine's layout document with its addresses as this server names them. Resolves zen's addresses the way the app does.
+struct ServerLayout {
+    struct Held {
+        let machine: String?
+        let document: LayoutDocument
+    }
+
+    struct Place {
+        let machine: String?
+        let workspace: LayoutDocument.Workspace
+        let tab: LayoutDocument.Tab
+    }
+
+    let terminals: [ServerTerminal]
+    let machines: [ServerMachine]
+    let documents: [Held]
+    let caller: String?
+    var core: String?
+    // Why each machine's document can't be read here, by machine, nil for this server's own.
+    var unreadable: [String?: ZenFailure] = [:]
+
+    static func read(_ connection: ServerConnection, caller: String?) async throws -> ServerLayout {
+        let terminals = try await connection.terminals()
+        let machines = try await connection.machines()
+        var documents: [Held] = []
+        var unreadable: [String?: ZenFailure] = [:]
+        let connected = machines.filter { $0.state == "connected" }
+        for (machine, core) in [(nil, connection.coreID)] + connected.map({ ($0.name, $0.id) }) {
+            do {
+                guard let json = try await connection.document(named: LayoutDocument.name, on: machine).json else {
+                    continue
+                }
+                documents.append(held(try LayoutDocument.decode(json), on: machine, core: core))
+            } catch LayoutDocument.Unreadable.newer(let schema) {
+                unreadable[machine] = LayoutStore.newer(schema)
+            } catch {
+                unreadable[machine] = failure(
+                    .refused,
+                    "\(machine.map { "\($0)'s" } ?? "This Mac's") layout can't be read, so zen can't change it.")
+            }
+        }
+        return ServerLayout(
+            terminals: terminals, machines: machines, documents: documents, caller: caller, core: connection.coreID,
+            unreadable: unreadable)
+    }
+
+    // A document another server store wrote names that store's terminals, which this one may number for others.
+    static func held(_ document: LayoutDocument, on machine: String?, core: String?) -> Held {
+        let bound = document.forgettingTerminals(unlessWrittenBy: core)
+        return Held(machine: machine, document: machine.map { bound.qualified(by: $0) } ?? bound)
+    }
+
+    // The id of the server store that writes `machine`'s document, nil for this server's own machine.
+    func core(of machine: String?) -> String? {
+        guard let machine else { return core }
+        return machines.first { $0.name == machine }?.id
+    }
+
+    var callerTerminal: ServerTerminal? { caller.flatMap { address in terminals.first { $0.address == address } } }
+
+    func pane(_ address: ControlAddress.Pane?) throws(ZenFailure) -> ServerTerminal {
+        switch address {
+        case .token(let token):
+            let found = terminals.first {
+                TerminalAddress.machine(of: $0.address) == nil && PaneListing.token(of: $0) == token
+            }
+            guard let found else {
+                throw Self.failure(.notFound, "There is no pane \(token).")
+            }
+            return found
+        case .name(let name):
+            if let machine = offlineMachine(holding: name) { throw .app(OfflineRefusal.message(machine.name)) }
+            let named = terminals.filter { $0.labels[ServerLabel.name] == name }
+            let own = callerTerminal.flatMap { caller in named.first { isChild($0, of: caller) } }
+            guard own != nil || named.count < 2 else {
+                throw Self.failure(.ambiguous, "\(named.count) panes are named \(name).")
+            }
+            let addressed = terminals.first { $0.address == name }
+            guard let found = own ?? named.first ?? addressed else {
+                throw Self.failure(.notFound, "There is no pane named \(name).")
+            }
+            if let addressed, addressed.address != found.address {
+                throw Self.failure(
+                    .ambiguous,
+                    "\(name) is the name of pane \(PaneListing.pane(of: found).argument) and the address of pane "
+                        + "\(PaneListing.pane(of: addressed).argument).")
+            }
+            return found
+        case nil:
+            guard let callerTerminal else { throw Self.failure(.notFound, "No pane is open.") }
+            return callerTerminal
+        }
+    }
+
+    func place(of address: String) -> Place? {
+        for held in documents {
+            for workspace in held.document.workspaces {
+                if let tab = workspace.tabs.first(where: { $0.terminals.contains { $0.terminal == address } }) {
+                    return Place(machine: held.machine, workspace: workspace, tab: tab)
+                }
+            }
+        }
+        return nil
+    }
+
+    func place(ofTab key: UUID) -> Place? {
+        for held in documents {
+            for workspace in held.document.workspaces {
+                if let tab = workspace.tabs.first(where: { $0.key == key }) {
+                    return Place(machine: held.machine, workspace: workspace, tab: tab)
+                }
+            }
+        }
+        return nil
+    }
+
+    func tab(_ address: String?) throws(ZenFailure) -> Place {
+        guard let address else {
+            guard let callerTerminal else { throw Self.failure(.notFound, "No tab is open.") }
+            let labeled = callerTerminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:))
+            guard let place = place(of: callerTerminal.address) ?? labeled.flatMap(place(ofTab:)) else {
+                throw Self.failure(.notFound, "No tab is open.")
+            }
+            return place
+        }
+        if ControlAddress.tab(address) != nil {
+            throw .noInstance(
+                "\(address) names a tab in ZenTerm's window, and ZenTerm isn't running. Start it, or run zen in a pane of that tab."
+            )
+        }
+        guard let key = UUID(uuidString: address) else {
+            throw Self.failure(.badRequest, "\(address) is not a tab address like w1.t3, or a tab key.")
+        }
+        guard let place = place(ofTab: key) else {
+            try refuseUnread()
+            throw Self.failure(.notFound, "There is no tab \(address).")
+        }
+        return place
+    }
+
+    func workspace(_ address: String?) throws(ZenFailure) -> Place {
+        guard let address else {
+            do {
+                return try tab(nil)
+            } catch {
+                throw Self.failure(.notFound, "No workspace is open.")
+            }
+        }
+        let matches = documents.flatMap { held in
+            held.document.workspaces.filter { Self.names($0, address) }.compactMap { workspace in
+                workspace.tabs.first.map { Place(machine: held.machine, workspace: workspace, tab: $0) }
+            }
+        }
+        switch matches.count {
+        case 0:
+            try refuseUnread()
+            throw Self.failure(.notFound, "No workspace is open at \(address).")
+        case 1: return matches[0]
+        default: throw Self.failure(.ambiguous, "\(address) names \(matches.count) open workspaces.")
+        }
+    }
+
+    static func title(of workspace: LayoutDocument.Workspace) -> String {
+        given(workspace) ?? URL(fileURLWithPath: workspace.folder).lastPathComponent
+    }
+
+    // The app titles an unnamed workspace by its active tab's folder, which only the app knows.
+    private static func given(_ workspace: LayoutDocument.Workspace) -> String? {
+        workspace.pinnedName ?? workspace.name
+    }
+
+    func isChild(_ terminal: ServerTerminal, of parent: ServerTerminal) -> Bool {
+        terminal.labels[ServerLabel.parent].flatMap {
+            TerminalAddress.labeled($0, besideTerminalAt: terminal.address, name: machineName(ofServer:))
+        } == parent.address
+    }
+
+    private func machineName(ofServer id: String) -> String?? {
+        if id == core { return .some(nil) }
+        return machines.first { $0.id == id }.map { .some($0.name) } ?? nil
+    }
+
+    private static func names(_ workspace: LayoutDocument.Workspace, _ address: String) -> Bool {
+        switch ControlAddress.Workspace(address) {
+        case .folder(let path):
+            return URL(fileURLWithPath: workspace.folder).standardizedFileURL.path
+                == URL(fileURLWithPath: path).standardizedFileURL.path
+        case .title(let title): return title == given(workspace)
+        }
+    }
+
+    func offlineMachine(holding address: String) -> ServerMachine? {
+        let name = TerminalAddress.machine(of: address)
+        return machines.first { $0.name == name && ServerMachine.offlineStates.contains($0.state) }
+    }
+
+    // An address no readable document holds may be in a document zen couldn't read: an offline machine's, or one it
+    // can't decode.
+    private func refuseUnread() throws(ZenFailure) {
+        let held = Set(documents.compactMap(\.machine))
+        let unread = machines.filter { ServerMachine.offlineStates.contains($0.state) && !held.contains($0.name) }
+        if !unread.isEmpty { throw .app(OfflineRefusal.message(unread.map(\.name))) }
+        if let failure = unreadable.values.first { throw failure }
+    }
+
+    static func failure(_ code: ControlErrorCode, _ message: String) -> ZenFailure {
+        failure(ControlError(code, message))
+    }
+
+    static func failure(_ error: ControlError) -> ZenFailure { .app(ControlClient.describe(error)) }
+}

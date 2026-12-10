@@ -8,9 +8,8 @@ public struct Machine: Equatable, Sendable {
         case needsLogin = "needs_login"
         case needsUpdate = "needs_update"
 
-        /// Offline until the machine reports connected again. Connecting is not offline: a dropped line redials in
-        /// under a second.
-        public var isOffline: Bool { self == .unreachable || self == .needsLogin || self == .needsUpdate }
+        /// Offline until the machine reports connected again, as `ServerMachine.offlineStates` says.
+        public var isOffline: Bool { ServerMachine.offlineStates.contains(rawValue) }
     }
 
     /// Its server's permanent id, which a rename keeps.

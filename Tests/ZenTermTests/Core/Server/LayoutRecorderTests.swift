@@ -1,3 +1,4 @@
+import LayoutKit
 import XCTest
 import ZenTermTestSupport
 

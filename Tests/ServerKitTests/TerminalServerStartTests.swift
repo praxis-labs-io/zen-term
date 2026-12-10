@@ -46,7 +46,7 @@ final class TerminalServerStartTests: ServedSurfaceSuite {
         server.start(
             parentSurface,
             TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", agent], workingDirectory: root.scratch),
-            labels: ["owner": tag, TerminalServer.paneLabel: "901"])
+            labels: ["owner": tag, ServerLabel.pane: "901"])
         await waitUntil("the parent to learn its terminal's address", timeout: Self.serverTimeout) {
             server.address(of: parentSurface) != nil
         }
@@ -60,11 +60,11 @@ final class TerminalServerStartTests: ServedSurfaceSuite {
             mountedSurface(delegate: nil),
             TerminalSurfaceConfig(
                 command: "/bin/sh", args: ["-c", "exit 4"], workingDirectory: root.scratch, restartsWhenLost: false),
-            labels: ["owner": tag, TerminalServer.parentLabel: "901"])
+            labels: ["owner": tag, ServerLabel.parent: "901"])
         var child: ServerTerminal?
         await waitUntil("the child to end", timeout: Self.serverTimeout) {
             child = try await self.connection.terminals(
-                labels: [TerminalServer.parentLabel: parent], includingFinished: true
+                labels: [ServerLabel.parent: parent], includingFinished: true
             ).first { !$0.isLive }
             return child != nil
         }

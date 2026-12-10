@@ -31,7 +31,8 @@ final class SocketOptionPositionTests: XCTestCase {
         XCTAssertNil(try listSocket(["list"]))
     }
 
-    func test_aDeadSocketBeforeTheSubcommandIsNoInstance() {
-        XCTAssertEqual(Zen.exitCode(running: ["--socket", Zen.unreachableSocket, "list"]), 3)
+    func test_aDeadSocketBeforeTheSubcommandIsNoInstance() async {
+        let code = await Zen.exitCode(running: ["--socket", Zen.unreachableSocket, "list"])
+        XCTAssertEqual(code, 3)
     }
 }

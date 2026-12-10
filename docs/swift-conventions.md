@@ -404,8 +404,7 @@ The lint rule passes a file once it holds one `@Suite`, so a second suite in a f
 built for release refuses one. A fixture that reads an internal name stays in its test target.
 
 **A test that needs a window and no `WindowController` takes one from `withBareWindow`.** It closes the
-window when its scope ends. `bin/lint` counts the tests in files that build a window and fails a branch
-with more than its merge base with `origin/main`, so free a window test before adding one.
+window when its scope ends.
 
 **A Swift Testing suite of live surfaces subclasses `SurfaceHostSuite`.** It mounts each surface in one
 window that is never ordered in, then terminates the surfaces and closes the window in its isolated

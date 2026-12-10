@@ -524,7 +524,7 @@ final class FloatPaneTests: WindowTestCase {
         let float = try openFloat(in: c, beside: lead)
         let program = try surface(float)
         _ = try answer(.tabNew)
-        let other = try XCTUnwrap(everyPane(c).last.flatMap { c.pane(token: $0.token)?.tab })
+        let other = try XCTUnwrap(everyPane(c).last?.token.flatMap { c.pane(token: $0)?.tab })
         c.selectTab(other)
         program.delegate?.surface(
             program, didPostNotification: TerminalNotification(title: "Claude Code", body: "Claude needs you"))

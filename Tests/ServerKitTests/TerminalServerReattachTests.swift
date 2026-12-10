@@ -156,7 +156,7 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         }
         let before = try await connection.terminal(address)
         let parent = try await connection.run(TerminalRunRequest(argv: ["/bin/cat"], labels: ["owner": tag]))
-        try await connection.label(address, [TerminalServer.parentLabel: parent.address])
+        try await connection.label(address, [ServerLabel.parent: parent.address])
         let labels = LabelSpy(missing: ["kind": "helper"])
         let standIn = try TestServerRoot()
         defer { standIn.end() }
@@ -181,19 +181,19 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         }
         let held = try await connection.terminal(address).labels
         #expect(held["kind"] == "helper")
-        #expect(held[TerminalServer.parentLabel] == parent.address, "the parent's address became a pane token")
+        #expect(held[ServerLabel.parent] == parent.address, "the parent's address became a pane token")
         let parentPane = try await pane()
         server?.reattach(
-            parentPane, to: parent.address, sh("exec cat"), labels: ["owner": tag, TerminalServer.paneLabel: "77"])
+            parentPane, to: parent.address, sh("exec cat"), labels: ["owner": tag, ServerLabel.pane: "77"])
         #expect(
-            labels.loaded.last == ["owner": tag, "kind": "helper", TerminalServer.parentLabel: "77"],
+            labels.loaded.last == ["owner": tag, "kind": "helper", ServerLabel.parent: "77"],
             "the child never learned its parent pane's new token")
         let core = try #require(connection.coreID)
         var remoteConfig = sh("exec cat")
         remoteConfig.machine = "standin"
         let written = try #require(server).runRequest(
-            running: "cat", for: remoteConfig, labels: [TerminalServer.parentLabel: "77"])
-        #expect(written.labels[TerminalServer.parentLabel] == "\(core)/\(parent.address)")
+            running: "cat", for: remoteConfig, labels: [ServerLabel.parent: "77"])
+        #expect(written.labels[ServerLabel.parent] == "\(core)/\(parent.address)")
         var remote = TerminalRunRequest(argv: ["/bin/cat"], labels: written.labels.merging(["owner": tag]) { $1 })
         remote.on = "standin"
         let remoteChild = try await connection.run(remote)
@@ -201,10 +201,10 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         server?.reattach(
             try await pane(delegate: remoteLabels), to: remoteChild.address, remoteConfig, labels: ["owner": tag])
         await waitUntil("the other machine's child to learn its parent pane", timeout: Self.serverTimeout) {
-            remoteLabels.loaded.last?[TerminalServer.parentLabel] == "77"
+            remoteLabels.loaded.last?[ServerLabel.parent] == "77"
         }
         let legacy = try await connection.run(TerminalRunRequest(argv: ["/bin/cat"], labels: ["owner": tag]))
-        let legacyLabels = LabelSpy(missing: ["zen.name": "legacy", TerminalServer.parentLabel: "88"])
+        let legacyLabels = LabelSpy(missing: ["zen.name": "legacy", ServerLabel.parent: "88"])
         server?.reattach(
             try await pane(delegate: legacyLabels), to: legacy.address, sh("exec cat"), labels: ["owner": tag])
         await waitUntil("the legacy pane's labels read", timeout: Self.serverTimeout) { !legacyLabels.loaded.isEmpty }
@@ -213,10 +213,10 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
             "a record was written before its parent pane had an address")
         let later = try await connection.run(TerminalRunRequest(argv: ["/bin/cat"], labels: ["owner": tag]))
         server?.reattach(
-            try await pane(), to: later.address, sh("exec cat"), labels: ["owner": tag, TerminalServer.paneLabel: "88"])
+            try await pane(), to: later.address, sh("exec cat"), labels: ["owner": tag, ServerLabel.pane: "88"])
         await waitUntil("the record written once its parent pane has an address", timeout: Self.serverTimeout) {
             let held = try? await connection.terminal(legacy.address).labels
-            return held?["zen.name"] == "legacy" && held?[TerminalServer.parentLabel] == later.address
+            return held?["zen.name"] == "legacy" && held?[ServerLabel.parent] == later.address
         }
         shown.paste("pasted")
         await waitUntil("bracketed paste to survive the relaunch", timeout: Self.serverTimeout) {

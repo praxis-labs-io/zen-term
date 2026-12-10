@@ -1,5 +1,6 @@
 import AppLog
 import Foundation
+import ServerKit
 import TerminalKit
 
 // Puts the server's running terminals that no pane shows into the app's windows, at a relaunch and as they appear.
@@ -122,7 +123,7 @@ final class OrphanPlacer {
                 .beside($0, direction)
             }
         }
-        guard let machine = TerminalServer.machine(of: address) else { return resolved }
+        guard let machine = TerminalAddress.machine(of: address) else { return resolved }
         guard orphan.placement != nil, let id = server?.machines.first(where: { $0.name == machine })?.id else {
             return nil
         }

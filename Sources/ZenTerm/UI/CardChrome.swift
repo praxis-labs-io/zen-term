@@ -4,6 +4,7 @@ protocol ModalOverlay: NSView {
     func focusInitialResponder()
     func animateIn()
     func animateOut(completion: @escaping () -> Void)
+    func windowWillTearDown()
     var isShowingOverlaidCard: Bool { get }
     func handle(_ chord: KeyInterceptor.ReservedChord) -> Bool
     func owns(_ chord: Chord) -> Bool
@@ -11,6 +12,7 @@ protocol ModalOverlay: NSView {
 
 extension ModalOverlay {
     var isShowingOverlaidCard: Bool { false }
+    func windowWillTearDown() {}
     func handle(_ chord: KeyInterceptor.ReservedChord) -> Bool { false }
     func owns(_ chord: Chord) -> Bool { false }
 }

@@ -57,12 +57,12 @@ final class TerminalServerRequestTests: XCTestCase {
         ]
         for (parent, child, label, childAt) in cases {
             XCTAssertEqual(TerminalServer.parentLabel(of: parent, forChildOn: child, id: { ids[$0] }), label, parent)
-            XCTAssertEqual(TerminalServer.parentAddress(label, ofChildAt: childAt, name: names), parent, label)
+            XCTAssertEqual(TerminalAddress.labeled(label, besideTerminalAt: childAt, name: names), parent, label)
         }
         XCTAssertEqual(
-            TerminalServer.parentAddress("AIR/t1", ofChildAt: "t3", name: { $0 == "AIR" ? .some("air2") : nil }),
+            TerminalAddress.labeled("AIR/t1", besideTerminalAt: "t3", name: { $0 == "AIR" ? .some("air2") : nil }),
             "air2/t1", "a renamed machine lost its child's parent")
-        XCTAssertNil(TerminalServer.parentAddress("GONE/t1", ofChildAt: "t3", name: names))
+        XCTAssertNil(TerminalAddress.labeled("GONE/t1", besideTerminalAt: "t3", name: names))
         XCTAssertNil(TerminalServer.parentLabel(of: "t1", forChildOn: "air", id: { _ in nil }))
     }
 

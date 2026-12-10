@@ -1,3 +1,5 @@
+import ControlProtocol
+
 enum CloseWarning {
     enum Subject: Equatable {
         case pane, drawer, float, tab, window
@@ -119,12 +121,6 @@ enum CloseWarning {
     }
 
     private static func sentence(_ consequence: String, naming names: [String]) -> String {
-        names.isEmpty ? consequence + "." : consequence + ", including " + list(names) + "."
-    }
-
-    static func list(_ names: [String]) -> String {
-        guard let last = names.last else { return "" }
-        guard names.count > 1 else { return last }
-        return names.dropLast().joined(separator: ", ") + " and " + last
+        names.isEmpty ? consequence + "." : consequence + ", including " + SpokenList.joined(names) + "."
     }
 }

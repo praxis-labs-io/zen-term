@@ -61,7 +61,7 @@ struct WorkspaceCommands: ParsableCommand {
         }
     }
 
-    struct Rename: ParsableCommand {
+    struct Rename: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Rename a workspace for this session. An empty title clears it.")
 
@@ -73,13 +73,18 @@ struct WorkspaceCommands: ParsableCommand {
         @Option(help: "A folder or a title. This pane's workspace by default.")
         var workspace: String?
 
-        func run() throws {
-            let args = ControlArgs(workspace: workspace.map(CommandPath.workspace), title: title)
-            _ = try connection.client().send(.workspaceRename, args, expecting: NoPayload.self)
+        func run() async throws {
+            let address = workspace.map(CommandPath.workspace)
+            switch try VerbRoute.pick(connection) {
+            case .app(let client):
+                let args = ControlArgs(workspace: address, title: title)
+                _ = try client.send(.workspaceRename, args, expecting: NoPayload.self)
+            case .server(let server): try await ServerRename.workspace(address, to: title, through: server)
+            }
         }
     }
 
-    struct Close: ParsableCommand {
+    struct Close: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Close a workspace. Refuses when something in it is running, or it is the window's last.")
 
@@ -91,9 +96,19 @@ struct WorkspaceCommands: ParsableCommand {
         @Flag(help: "Close it anyway.")
         var force = false
 
-        func run() throws {
-            let args = ControlArgs(workspace: workspace.map(CommandPath.workspace), force: force)
-            _ = try connection.client().send(.workspaceClose, args, expecting: NoPayload.self)
+        func run() async throws {
+            let address = workspace.map(CommandPath.workspace)
+            switch try VerbRoute.pick(connection) {
+            case .app(let client):
+                let args = ControlArgs(workspace: address, force: force)
+                _ = try client.send(.workspaceClose, args, expecting: NoPayload.self)
+            case .server(let server):
+                try await server.call { connection in
+                    let layout = try await ServerLayout.read(connection, caller: server.caller)
+                    let place = try layout.workspace(address)
+                    try await ServerClose.workspace(place, in: layout).run(on: connection, in: layout, force: force)
+                }
+            }
         }
     }
 }

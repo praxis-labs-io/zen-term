@@ -1,4 +1,5 @@
 import Foundation
+import ServerKit
 
 /// A running zen-server terminal, as a relaunch finds it.
 public struct LiveTerminal: Equatable, Sendable {
@@ -13,5 +14,5 @@ public struct LiveTerminal: Equatable, Sendable {
     }
 
     /// Whether it runs on this machine rather than an added one, whose terminals the server addresses `machine/t7`.
-    public var isOnThisMachine: Bool { TerminalServer.machine(of: address) == nil }
+    public var isOnThisMachine: Bool { TerminalAddress.machine(of: address) == nil }
 }

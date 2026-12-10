@@ -1,5 +1,6 @@
 import Foundation
 import PaneKit
+import ServerKit
 
 // Nav tokens (`$ZEN_PANE`) are unique across windows, unlike `PaneID`. Main-thread only.
 final class NavRegistry {

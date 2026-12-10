@@ -42,7 +42,7 @@ final class SocketDiscoveryTests: XCTestCase {
         return path
     }
 
-    private func resolve(explicit: String? = nil, environment: [String: String] = [:]) -> Result<String, ZenFailure> {
+    private func resolve(explicit: String? = nil, environment: [String: String] = [:]) -> Result<String?, ZenFailure> {
         Result { () throws(ZenFailure) in
             try SocketDiscovery.resolve(explicit: explicit, environment: environment, directory: directory)
         }
@@ -67,11 +67,10 @@ final class SocketDiscoveryTests: XCTestCase {
         XCTAssertTrue(failure.message.contains("--socket"), failure.message)
     }
 
-    func test_noLiveSocket_exitsThree() {
+    func test_noLiveSocket_findsNoInstance() {
         _ = deadSocketFile("control.102.sock")
 
-        guard case .failure(let failure) = resolve() else { return XCTFail("a dead socket is not an instance") }
-        XCTAssertEqual(failure, .noInstance("ZenTerm isn't running."))
+        XCTAssertEqual(resolve(), .success(nil), "a dead socket is not an instance")
     }
 
     func test_aLiveInheritedSocketWinsOverTheSearchAndKeepsTheCallerPane() throws {
@@ -79,7 +78,7 @@ final class SocketDiscoveryTests: XCTestCase {
         _ = try listen("control.202.sock")
         let environment = ["ZEN_CONTROL_SOCK": inherited, "ZEN_PANE": "31"]
 
-        let path = try resolve(environment: environment).get()
+        let path = try XCTUnwrap(resolve(environment: environment).get())
 
         XCTAssertEqual(path, inherited)
         XCTAssertEqual(
@@ -92,7 +91,7 @@ final class SocketDiscoveryTests: XCTestCase {
         let live = try listen("control.202.sock")
         let environment = ["ZEN_CONTROL_SOCK": stale, "ZEN_PANE": "31"]
 
-        let path = try resolve(environment: environment).get()
+        let path = try XCTUnwrap(resolve(environment: environment).get())
 
         XCTAssertEqual(path, live)
         XCTAssertNil(
@@ -111,10 +110,8 @@ final class SocketDiscoveryTests: XCTestCase {
         XCTAssertTrue(failure.message.contains(first) && failure.message.contains(second), failure.message)
     }
 
-    func test_aDeadInheritedSocketWithNoInstance_exitsThree() {
-        XCTAssertEqual(
-            resolve(environment: ["ZEN_CONTROL_SOCK": "/x/control.9.sock"]),
-            .failure(.noInstance("ZenTerm isn't running.")))
+    func test_aDeadInheritedSocketWithNoInstance_findsNone() {
+        XCTAssertEqual(resolve(environment: ["ZEN_CONTROL_SOCK": "/x/control.9.sock"]), .success(nil))
     }
 
     func test_theFlagIsTakenAsGiven_evenWhenDeadAndAnInstanceIsLive() throws {
@@ -130,5 +127,21 @@ final class SocketDiscoveryTests: XCTestCase {
         XCTAssertEqual(
             ConnectionOptions.caller(for: "/a/control.1.sock", environment: environment, cwd: "/w"),
             ControlCaller(pane: 31, cwd: "/w"))
+    }
+
+    func test_aRunningAppAnswersAVerb_elseThisMachinesServerDoes() throws {
+        let environment = ["HC_SESSION": "z1191", "HC_TERMINAL_ID": "t7"]
+        guard
+            case .server(let server) = try VerbRoute.pick(
+                try ConnectionOptions.parse([]), environment: environment, sockets: directory)
+        else { return XCTFail("with no app the server answers") }
+        XCTAssertEqual(server.endpoint.session, "z1191")
+
+        let live = try listen("control.101.sock")
+        guard
+            case .app(let client) = try VerbRoute.pick(
+                try ConnectionOptions.parse([]), environment: environment, sockets: directory)
+        else { return XCTFail("a running app answers as it does today") }
+        XCTAssertEqual(client.path, live)
     }
 }

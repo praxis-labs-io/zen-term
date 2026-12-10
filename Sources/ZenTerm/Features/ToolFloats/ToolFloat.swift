@@ -1,4 +1,5 @@
 import AppKit
+import ControlProtocol
 import TerminalKit
 
 struct ToolFloat: Equatable {
@@ -98,5 +99,15 @@ extension ToolFloat {
         let front = surface.foreground.flatMap { $0.argv.isEmpty ? nil : $0.argv }
         guard front.map(ProcessArguments.isInteractiveShell) != true else { return .shell }
         return ProcessIcon.forProgram(AgentRoster.program(of: command))
+    }
+
+    // Named by the float, its chip the program in front, else its own icon.
+    func header(running: PaneIdentity.Running, on surface: TerminalSurface) -> PaneHeader.Content {
+        let tool = PaneIdentity.Running(
+            process: [running.process, launchingProgram(surface)].first { $0 != .shell }
+                ?? ProcessIcon.toolFloat(self) ?? .tool,
+            name: title)
+        return PaneIdentity.header(
+            named: nil, running: tool, directory: command.isEmpty ? surface.currentDirectory : nil)
     }
 }

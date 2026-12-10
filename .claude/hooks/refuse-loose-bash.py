@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-# Claude Code PreToolUse hook on Bash: refuses loose kills of ZenTerm and commits that skip hooks.
+# Claude Code PreToolUse hook on Bash: refuses loose kills of ZenTerm, commits that skip hooks, reruns of CI with no
+# ticket, and pushes to a branch whose pull request has auto-merge on.
 import json
+import os
 import re
 import shlex
+import subprocess
 import sys
 
 KILL_COMMANDS = {"pkill", "killall", "kill"}
@@ -36,6 +39,47 @@ COMMIT_REFUSAL = (
     "Refused: git commit --no-verify, git commit -n and -c core.hooksPath skip the pre-commit hook, which runs bin/lint.\n"
     "Run bin/lint --fix, fix what it still reports, and commit again."
 )
+RERUN_REFUSAL = (
+    "Refused: a rerun that passes hides a flake. Send the failing test and its log line to your parent, who files a "
+    "ticket, and skip the test with .disabled(\"ZEN-n: <line>\") in this PR.\n"
+    "A rerun for a failure that already has a ticket names it: ZEN_FLAKE=ZEN-n gh run rerun <id> --failed"
+)
+PUSH_REFUSAL = (
+    "Refused: this branch's pull request has auto-merge on, so the push would merge commits nobody read.\n"
+    "Turn it off with gh pr merge --disable-auto, push, and tell your parent the PR needs reading again."
+)
+FLAKE_TICKET = re.compile(r"ZEN_FLAKE=ZEN-\d+")
+GIT_PUSH_OPTIONS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
+
+
+def auto_merge_on(cwd, branch):
+    try:
+        result = subprocess.run(
+            ["gh", "pr", "view", *([branch] if branch else []), "--json", "autoMergeRequest", "--jq",
+             ".autoMergeRequest != null"],
+            cwd=cwd, capture_output=True, text=True, timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0 and result.stdout.strip() == "true"
+
+
+def git_subcommand(tokens, cwd):
+    index = 0
+    while index < len(tokens) and tokens[index].startswith("-"):
+        if tokens[index] == "-C" and index + 1 < len(tokens):
+            cwd = os.path.join(cwd or ".", os.path.expanduser(tokens[index + 1]))
+        index += 2 if tokens[index] in GIT_PUSH_OPTIONS_WITH_VALUE else 1
+    return (tokens[index] if index < len(tokens) else None), tokens[index + 1 :], cwd
+
+
+def push_destinations(arguments):
+    positional = [token for token in arguments if not token.startswith("-")]
+    destinations = []
+    for refspec in positional[1:]:
+        destination = refspec.lstrip("+").split(":")[-1].removeprefix("refs/heads/")
+        destinations.append(None if destination in ("", "HEAD") else destination)
+    return destinations or [None]
 
 
 def quote_state_after(text, state):
@@ -177,7 +221,7 @@ def collect_segments(command, depth=0):
         tokens = strip_prefixes(raw)
         if not tokens:
             continue
-        collected.append(tokens)
+        collected.append((tokens, raw, depth))
         if depth >= 3:
             continue
         name = tokens[0].rsplit("/", 1)[-1]
@@ -190,15 +234,24 @@ def collect_segments(command, depth=0):
     return collected
 
 
-def refusal(command):
+def refusal(command, cwd=None):
     segments = collect_segments(command)
-    names = [tokens[0].rsplit("/", 1)[-1] for tokens in segments]
+    names = [tokens[0].rsplit("/", 1)[-1] for tokens, _, _ in segments]
     kills = any(name in KILL_COMMANDS for name in names)
-    for name, tokens in zip(names, segments):
+    for name, (tokens, raw, depth) in zip(names, segments):
+        if name == "cd" and len(tokens) > 1 and depth == 0:
+            cwd = os.path.join(cwd or ".", os.path.expanduser(tokens[1]))
         if kills and name in PATTERN_COMMANDS and unanchored_zenterm(tokens[1:]):
             return KILL_REFUSAL
         if name == "git" and skips_commit_hooks(tokens[1:]):
             return COMMIT_REFUSAL
+        if name == "gh" and tokens[1:3] == ["run", "rerun"]:
+            if not any(FLAKE_TICKET.fullmatch(token) for token in raw[: len(raw) - len(tokens)]):
+                return RERUN_REFUSAL
+        if name == "git":
+            subcommand, arguments, git_cwd = git_subcommand(tokens[1:], cwd)
+            if subcommand == "push" and any(auto_merge_on(git_cwd, branch) for branch in push_destinations(arguments)):
+                return PUSH_REFUSAL
     return None
 
 
@@ -213,7 +266,7 @@ def main():
     if not isinstance(command, str):
         return 0
     try:
-        message = refusal(command)
+        message = refusal(command, payload.get("cwd"))
     except ValueError:
         return 0
     if message:

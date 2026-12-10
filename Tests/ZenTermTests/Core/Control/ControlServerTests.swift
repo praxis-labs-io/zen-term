@@ -1,4 +1,5 @@
 import ControlProtocol
+import ServerKit
 import XCTest
 import ZenTermTestSupport
 

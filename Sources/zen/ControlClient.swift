@@ -52,7 +52,7 @@ struct ControlClient {
         guard error.code == .refused, let details = error.details else { return head }
         let panes = details.panes.map { pane in
             "  "
-                + [String(pane.token), pane.title.isEmpty ? nil : pane.title, pane.cwd].compactMap { $0 }
+                + [pane.argument, pane.title.isEmpty ? nil : pane.title, pane.cwd].compactMap { $0 }
                 .joined(separator: "  ")
         }
         let floats = details.floats.map { "  \($0) float" }

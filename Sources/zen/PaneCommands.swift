@@ -169,7 +169,7 @@ struct PaneCommands: ParsableCommand {
         }
     }
 
-    struct Close: ParsableCommand {
+    struct Close: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Close a pane. Refuses when it is running something. The last pane closes its tab.")
 
@@ -184,9 +184,17 @@ struct PaneCommands: ParsableCommand {
 
         func validate() throws { _ = try target.required() }
 
-        func run() throws {
-            let args = ControlArgs(force: force, pane: pane)
-            _ = try connection.client().send(.paneClose, args, expecting: NoPayload.self)
+        func run() async throws {
+            switch try VerbRoute.pick(connection) {
+            case .app(let client):
+                _ = try client.send(.paneClose, ControlArgs(force: force, pane: pane), expecting: NoPayload.self)
+            case .server(let server):
+                try await server.call { connection in
+                    let layout = try await ServerLayout.read(connection, caller: server.caller)
+                    let close = try ServerClose.pane(try layout.pane(pane), in: layout)
+                    try await close.run(on: connection, in: layout, force: force)
+                }
+            }
         }
     }
 

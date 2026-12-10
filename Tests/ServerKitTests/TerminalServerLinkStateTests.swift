@@ -87,7 +87,7 @@ final class TerminalServerLinkStateTests: XCTestCase {
             try? FileManager.default.removeItem(at: logs)
         }
         server.reattach(
-            surface, to: "t1", TerminalSurfaceConfig(command: "/bin/sh"), labels: [TerminalServer.paneLabel: "7"])
+            surface, to: "t1", TerminalSurfaceConfig(command: "/bin/sh"), labels: [ServerLabel.pane: "7"])
         waitUntil(recorder.states.last == .reconnecting, "the pane to reconnect", timeout: 10)
         let link = try XCTUnwrap(server.linkForTesting(of: surface))
 
