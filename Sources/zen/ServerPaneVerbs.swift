@@ -10,11 +10,19 @@ struct ServerPaneVerbs {
 
     // With an app answering, the server is the one its view names, so `--socket` picks the instance and the view's
     // panes carry that server's addresses. The shell's terminal is the caller only on its own instance's server.
-    static func showing(_ connection: ConnectionOptions) throws(ZenFailure) -> ServerPaneVerbs {
-        guard case .app(let client) = try VerbRoute.pick(connection) else {
-            return ServerPaneVerbs(server: MachineServer.resolve())
+    // With several apps and no `--socket`, a pane's verbs still have its own server.
+    static func showing(
+        _ connection: ConnectionOptions, environment: [String: String] = ProcessInfo.processInfo.environment,
+        sockets: URL = ControlEndpoint.directory
+    ) throws(ZenFailure) -> ServerPaneVerbs {
+        let here = MachineServer.resolve(environment: environment)
+        let route: VerbRoute
+        do {
+            route = try VerbRoute.pick(connection, environment: environment, sockets: sockets)
+        } catch  where connection.socket == nil && here.caller != nil {
+            route = .server(here)
         }
-        let here = MachineServer.resolve()
+        guard case .app(let client) = route else { return ServerPaneVerbs(server: here) }
         let shown: ViewResult?
         do {
             shown = try client.send(.view, expecting: ViewResult.self)
@@ -23,7 +31,9 @@ struct ServerPaneVerbs {
         }
         let server = shown?.server.map {
             MachineServer(
-                endpoint: MachineServer.serving($0).endpoint, caller: client.caller == nil ? nil : here.caller)
+                endpoint: MachineServer.serving($0).endpoint,
+                caller: client.caller != nil || ConnectionOptions.isSession(here.endpoint.session, of: $0)
+                    ? here.caller : nil)
         }
         return ServerPaneVerbs(server: server ?? here, app: client, shown: shown)
     }

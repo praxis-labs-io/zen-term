@@ -22,7 +22,7 @@ struct ContextCommand: AsyncParsableCommand {
     static func context(
         _ connection: ConnectionOptions, environment: [String: String] = ProcessInfo.processInfo.environment
     ) async throws(ZenFailure) -> AgentContext {
-        var verbs = try ServerPaneVerbs.showing(connection)
+        var verbs = try ServerPaneVerbs.showing(connection, environment: environment)
         if verbs.server.caller == nil {
             verbs = ServerPaneVerbs(server: MachineServer.resolve(environment: environment))
         }

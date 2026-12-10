@@ -47,9 +47,14 @@ struct ConnectionOptions: ParsableArguments {
         of terminal: String, on session: String?, shownIn view: ViewResult,
         cwd: String = FileManager.default.currentDirectoryPath
     ) -> ControlCaller? {
-        guard let server = view.server, server.session.flatMap({ $0.isEmpty ? nil : $0 }) == session,
+        guard let server = view.server, isSession(session, of: server),
             let pane = view.pane(address: terminal)?.token
         else { return nil }
         return ControlCaller(pane: pane, cwd: cwd)
+    }
+
+    // The app reports the default session as nil or empty.
+    static func isSession(_ session: String?, of server: ViewResult.Server) -> Bool {
+        server.session.flatMap { $0.isEmpty ? nil : $0 } == session
     }
 }
