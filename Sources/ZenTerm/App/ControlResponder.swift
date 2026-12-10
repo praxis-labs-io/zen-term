@@ -28,7 +28,7 @@ struct ControlResponder {
     private func dispatch(_ request: ControlRequest, hangup: ControlHangup, reply: @escaping (ControlReply) -> Void) {
         switch request.cmd {
         case .hello: reply(.success(HelloResult(app: AppVersion.current)))
-        case .list: reply(.success(ListResult(windows: windows().map { $0.listing() })))
+        case .view: reply(ViewResult.answer(request.args.pane, in: windows()))
         case .workspaceOpen: openWorkspace(request, reply: reply)
         case .workspaceNew: reply(newWorkspace(request))
         case .workspaceSwitch: reply(switchWorkspace(request))
@@ -269,7 +269,7 @@ struct ControlResponder {
             raise(place.window)
         }
         guard let listing = place.window.listing(of: place.id) else { return NoPayload() }
-        return WorkspaceResult(window: ControlAddress.window(place.window.windowID), workspace: listing)
+        return WorkspaceResult(window: ControlAddress.window(place.window.windowID), workspace: .init(listing))
     }
 
     func raise(_ window: WindowController) {

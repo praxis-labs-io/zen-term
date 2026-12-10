@@ -83,7 +83,7 @@ extension ControlResponder {
         guard let listing = window.listing(of: id) else {
             return .failure(ControlError(.failed, "The worktree is at \(path), but its workspace closed."))
         }
-        return .success(Self.made(created, window: ControlAddress.window(window.windowID), workspace: listing))
+        return .success(Self.made(created, window: ControlAddress.window(window.windowID), workspace: .init(listing)))
     }
 
     static func made(

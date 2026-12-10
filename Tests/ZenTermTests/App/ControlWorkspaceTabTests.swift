@@ -268,7 +268,7 @@ final class ControlWorkspaceTabTests: WindowTestCase {
         _ = try result(send(.tabRename, ControlArgs(tab: opened.tab, title: "server")), as: NoPayload.self)
 
         XCTAssertEqual(try result(send(.paneGet, pane), as: ListResult.Pane.self).tabNamed, true)
-        let listed = try result(send(.list), as: ListResult.self).windows.flatMap(\.workspaces).flatMap(\.tabs)
+        let listed = try result(send(.view), as: ViewResult.self).windows.flatMap(\.workspaces).flatMap(\.tabs)
         XCTAssertEqual(listed.first { $0.id == opened.tab }?.panes.first?.tabNamed, true)
         XCTAssertEqual(listed.filter { $0.id != opened.tab }.flatMap(\.panes).compactMap(\.tabNamed), [])
     }
@@ -351,7 +351,7 @@ final class ControlWorkspaceTabTests: WindowTestCase {
     }
 
     private func listedTitles() throws -> [String] {
-        try result(send(.list), as: ListResult.self).windows.flatMap(\.workspaces).map(\.title)
+        try result(send(.view), as: ViewResult.self).windows.flatMap(\.workspaces).map(\.title)
     }
 
     func test_workspaceRename_byFolderByTitleAndAsTheCaller() throws {

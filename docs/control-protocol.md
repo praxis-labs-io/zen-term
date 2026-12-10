@@ -101,7 +101,7 @@ A `refused` error says what `force` would end:
  "details":{"closesWindow":false,"floats":[],"panes":[{"token":31,"title":"npm run dev","cwd":"/Users/me/app","busy":true}]}}
 ```
 
-`panes` are the running panes and drawers, in the shape `list` uses, the running children
+`panes` are the running panes and drawers, in the shape `zen list` prints, the running children
 that `pane.run` started from them included. `floats` are the
 titles of running tool floats. `closesWindow` is true when the close would take a window with
 it: its own, or another window whose last tab is a child that closes with it, whose running
@@ -151,11 +151,24 @@ No arguments.
 
 `app` is the app's version; a build from source reports `0.0.0+src`.
 
-### `list`
+### `view`
 
-No arguments. Every window, its workspaces in sidebar order, each workspace's tabs in tab order, and each tab's panes in split order followed by its drawers, then its float panes in the order they
+`args`: `pane`.
+
+What the app shows: every window, its workspaces in sidebar order, each workspace's tabs in tab order, and each tab's panes in split order followed by its drawers, then its float panes in the order they
 opened. A drawer is listed from its first opening until it closes, shown or hidden; a float pane
-is listed while it is open, shown or hidden.
+is listed while it is open, shown or hidden. Each workspace and tab also carries its `key`, the
+UUID its layout document holds. The app answers this, not the layout document, which trails the
+app by up to 5 seconds.
+
+`server` names the app's ZenTerm Server, whose addresses the view's panes carry: `executable`,
+and `session`, absent for the default one. With `pane`, a token or a terminal address, it
+answers only the window, workspace and tab that hold that pane, with that pane alone, and
+`not_found` when no window shows it.
+
+`zen list` prints the view, with `process`, `name`, `parent` and `parent_address` from the
+pane's terminal in that server's `terminal.list`, by address. A pane the server does not list,
+or a server `zen` can't read, keeps the app's:
 
 ```json
 {"windows":[{"id":"w1","key":true,"workspaces":[{
@@ -171,7 +184,8 @@ is listed while it is open, shown or hidden.
     {"token":34,"title":"claude","busy":true,"name":"review","parent":31,"first_task":{"sent":true}}]}]}]}]}
 ```
 
-- `key`: the window is the key window.
+- `key`: the window is the key window. With no app, `zen list` prints one window with no `id`
+  and no `key`, and no workspace or tab is `active`.
 - `folder`: the workspace's folder. A workspace on an added machine has the folder's path on
   that machine.
 - `machine`: the added machine a workspace runs on, by the name ZenTerm Server gives it.
@@ -224,7 +238,7 @@ folder or title matches, with its tabs and launch focus, in the caller's window.
   "configured":true,"active":false,"tabs":[...]}}
 ```
 
-`workspace` is in the shape `list` uses.
+`workspace` is in the shape `zen list` prints.
 
 ### `workspace.new`
 
@@ -426,7 +440,7 @@ does, in the caller's envelope, and `first_task` is `{"sent":true}`. A `task` wi
 | `not_ready` | The first report was `working` or `error`, or the pane closed before any report. |
 | `no_status` | No report in 60 seconds. A program that sends none, or an agent under tmux. |
 
-The pane keeps the answer as its `first_task` in `list`. The task is sent at most once: read the
+The pane keeps the answer as its `first_task` in `view`. The task is sent at most once: read the
 pane before sending it yourself, never resend blind. After `no_status`, wait for the program's
 prompt with `zen wait --output`, then send the task with `pane.send`.
 
@@ -518,7 +532,7 @@ not started or its screen cannot be read.
 
 `args`: `pane`.
 
-Returns one pane or drawer in the shape `list` uses, without the tree around it.
+Returns one pane or drawer in the shape `zen list` prints, without the tree around it.
 
 ```json
 {"token":31,"title":"claude","cwd":"/Users/me/src/app","busy":true,
@@ -645,7 +659,7 @@ Anything git refuses is `failed`, with the message the app's New Worktree card s
 
 `skipped` holds what was there to copy and did not arrive. An entry with nothing to copy
 is in neither list. `window` and `workspace` are present only when it opened one, and
-`workspace` is in the shape `list` uses.
+`workspace` is in the shape `zen list` prints.
 
 ### `worktree.remove`
 
@@ -779,12 +793,18 @@ one line each. A worktree refusal lists the files it would lose first.
 
 ### With no app running
 
-`zen pane close`, `zen tab close`, `zen workspace close`, `zen tab rename` and
+`zen list`, `zen pane close`, `zen tab close`, `zen workspace close`, `zen tab rename` and
 `zen workspace rename` go to the app while one answers on the socket, and otherwise to this
 machine's ZenTerm Server: the pane's own server inside a pane (`$HC_SESSION`, with
 `$HC_TERMINAL_ID` as the caller), else the server of the ZenTerm build `zen` ships in. `zen`
 never restarts that server.
 
+- `zen list` lists the layout document of this machine and each connected machine, in that
+  order, in one window. A tab's `id` is its key, and its `title` is the name it was given, else
+  its first pane's title, else that pane's folder name. A pane with a terminal is listed from
+  `terminal.list`; one without has its folder and the name its document records. A pane on
+  another machine has no `token`, since its token is another app's. Each machine whose document
+  can't be read, offline or unreadable, is named on standard error.
 - A close ends the terminals with `terminal.kill`: the pane's, or every terminal its tab or
   workspace holds in the machine's layout document or labels `zen.tab` or `zen.workspace`
   with, and the helpers that close with them. A pane that is its tab's last closes the tab, and a

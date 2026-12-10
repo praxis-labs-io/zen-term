@@ -2240,25 +2240,25 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         RunningWorkspace.listed(in: order, of: workspaces, window: windowID)
     }
 
-    func listing() -> ListResult.Window {
+    func listing() -> ViewResult.Window {
         let order = order
         let byID = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
-        return ListResult.Window(
+        return ViewResult.Window(
             id: ControlAddress.window(windowID), key: window.isKeyWindow,
             workspaces: order.navigableWorkspaces.compactMap { byID[$0] }.map(listing(of:)))
     }
 
-    private func listing(of workspace: WorkspaceController) -> ListResult.Workspace {
-        let tabs = workspace.tabIDs.compactMap { id -> ListResult.Tab? in
+    private func listing(of workspace: WorkspaceController) -> ViewResult.Workspace {
+        let tabs = workspace.tabIDs.compactMap { id -> ViewResult.Tab? in
             guard let tab = workspace.controller(id) else { return nil }
-            return ListResult.Tab(
-                id: ControlAddress.tab(window: windowID, tab: id.raw), title: title(of: id),
+            return ViewResult.Tab(
+                key: tab.key, id: ControlAddress.tab(window: windowID, tab: id.raw), title: title(of: id),
                 active: id == workspace.activeID,
                 panes: tab.paneHandles.map { listing(of: $0, tabNamed: tab.pinnedTitle != nil) })
         }
-        return ListResult.Workspace(
-            title: workspace.name, folder: workspace.folder.path, machine: workspace.machineID.map(MachineNames.name),
-            configured: workspace.isConfigured,
+        return ViewResult.Workspace(
+            key: workspace.key, title: workspace.name, folder: workspace.folder.path,
+            machine: workspace.machineID.map(MachineNames.name), configured: workspace.isConfigured,
             worktree: workspace.origin.map { ListResult.Worktree(name: $0.name, parent: $0.parent.path.path) },
             active: workspace === activeWorkspace, tabs: tabs)
     }
@@ -2393,7 +2393,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func workspaceID(of tab: TabID) -> WorkspaceID? { workspace(of: tab)?.id }
 
-    func listing(of id: WorkspaceID) -> ListResult.Workspace? {
+    func listing(of id: WorkspaceID) -> ViewResult.Workspace? {
         workspaces.first { $0.id == id }.map(listing(of:))
     }
 

@@ -373,7 +373,7 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   tabs in it together, so each window counts only the children it holds. A float pane is
   reached only through its agent's row, so after an agent exits every window closes each float
   pane with no live agent at or above its parent (`hasAgent(atOrAbove:)`), on the next
-  main-queue turn, without asking. `list` drops a `parent` that `NavRegistry` no longer holds.
+  main-queue turn, without asking. `pane.get` drops a `parent` that `NavRegistry` no longer holds.
 - **A workspace has no view.** The window mounts a tab's own canvas, so an inactive
   workspace costs nothing beyond an inactive tab.
 - **Tab ids are minted by the window**, not by the workspace, so they stay unique across a

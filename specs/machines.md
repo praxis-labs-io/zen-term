@@ -463,7 +463,7 @@ _Owner: zen investigator._
 | Verb | Goes to | Server call |
 | --- | --- | --- |
 | `hello` | server | `server.status`, plus zen's own version |
-| `list` | server | `terminal.list` joined with each machine's `zenterm` document. `key` and `active` are per-Mac view state and are present only when the app answers too |
+| `list` | app view, else server | With the app answering, its `view` verb: windows, workspaces and tabs by key with their titles and `active`, and each pane's token, address, placement, title, cwd, busy, agent and first task. zen adds each pane's process, name and parent from `terminal.list` by address. The app answers the structure because the layout document trails it by up to 5 s (`LayoutRecorder.longestWait`), and the titles, cwd, agent state and first task exist only in the app. With none, `terminal.list` joined with each machine's `zenterm` document, in one window with no `id` or `key`, no `active`, and each tab's key as its `id` |
 | `pane run` | server | `terminal.run` with `caller`, `name`, `cwd`, `on`, `outlive_parent`, `wait`, `task`, and placement labels (below) |
 | `pane send` | server | `terminal.send` (draft hold, `force`, `wait`) |
 | `pane keys` | server | `terminal.keys`. zen maps `ctrl-a` to the server's `ctrl+a` |
@@ -522,7 +522,7 @@ Cut over in one release. Two parent trees cannot run side by side: a child the a
 | --- | --- |
 | `zen pane read` text, `--since-task` included once the server reads since a task | `pane`, `token` and `parent` fields become address strings |
 | Exit codes 0 to 6 for every verb and wait | `outputFile` is gone: read the finished terminal |
-| `zen hello` and `zen --version` | `list` loses `key` and `active` without an app, and gains `machine` |
+| `zen hello` and `zen --version` | `list` without an app has one window with no `id` or `key`, no `active`, and tab keys as tab ids |
 | `pane send` printing `{"queued":true}` | The envelope's `from` and `reply` carry addresses |
 | Numbers as pane arguments | Names are unique per server, not per parent |
 | App verbs, on the Mac that runs the app | App verbs fail with exit 3 and a message where no app runs |

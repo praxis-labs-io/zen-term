@@ -13,8 +13,8 @@ final class ControlRequestTests: XCTestCase {
 
     func test_decodesAWellFormedRequest() {
         XCTAssertEqual(
-            try decode(#"{"v":1,"id":7,"cmd":"list","caller":{"pane":31}}"#).get(),
-            ControlRequest(id: 7, cmd: .list, caller: ControlCaller(pane: 31)))
+            try decode(#"{"v":1,"id":7,"cmd":"view","caller":{"pane":31}}"#).get(),
+            ControlRequest(id: 7, cmd: .view, caller: ControlCaller(pane: 31)))
     }
 
     func test_theCallerCarriesItsFolder() {
@@ -40,17 +40,17 @@ final class ControlRequestTests: XCTestCase {
     }
 
     func test_missingVersionIsABadRequestThatKeepsTheID() {
-        let rejection = rejection(#"{"id":4,"cmd":"list"}"#)
+        let rejection = rejection(#"{"id":4,"cmd":"view"}"#)
         XCTAssertEqual(rejection?.error.code, .badRequest)
         XCTAssertEqual(rejection?.id, 4)
     }
 
     func test_missingIDIsABadRequest() {
-        XCTAssertEqual(rejection(#"{"v":1,"cmd":"list"}"#)?.error.code, .badRequest)
+        XCTAssertEqual(rejection(#"{"v":1,"cmd":"view"}"#)?.error.code, .badRequest)
     }
 
     func test_aStringIDIsABadRequest() {
-        XCTAssertEqual(rejection(#"{"v":1,"id":"a","cmd":"list"}"#)?.error.code, .badRequest)
+        XCTAssertEqual(rejection(#"{"v":1,"id":"a","cmd":"view"}"#)?.error.code, .badRequest)
     }
 
     func test_missingCommandIsABadRequestThatKeepsTheID() {
@@ -66,7 +66,7 @@ final class ControlRequestTests: XCTestCase {
     }
 
     func test_newerVersionIsUnsupportedAndNamesTheSpokenOne() {
-        let rejection = rejection(#"{"v":2,"id":8,"cmd":"list"}"#)
+        let rejection = rejection(#"{"v":2,"id":8,"cmd":"view"}"#)
         XCTAssertEqual(rejection?.error.code, .unsupportedVersion)
         XCTAssertEqual(rejection?.id, 8)
         XCTAssertTrue(rejection?.error.message.contains("version 1") == true, "\(String(describing: rejection))")
@@ -108,7 +108,7 @@ final class ControlRequestTests: XCTestCase {
         XCTAssertEqual(
             ControlCommand.allCases.map(\.rawValue),
             [
-                "hello", "list", "workspace.open", "workspace.new", "workspace.switch", "workspace.rename",
+                "hello", "view", "workspace.open", "workspace.new", "workspace.switch", "workspace.rename",
                 "workspace.close", "tab.new",
                 "tab.select", "tab.rename", "tab.close",
                 "pane.split", "pane.can_split", "pane.focus", "pane.close", "pane.send", "pane.keys", "pane.interrupt",
