@@ -22,25 +22,27 @@ struct ServerLayout {
     let documents: [Held]
     let caller: String?
     var core: String?
-    // The machines whose document exists but can't be read here, nil for this server's own.
-    var unreadable: Set<String?> = []
+    // Why each machine's document can't be read here, by machine, nil for this server's own.
+    var unreadable: [String?: ZenFailure] = [:]
 
     static func read(_ connection: ServerConnection, caller: String?) async throws -> ServerLayout {
         let terminals = try await connection.terminals()
         let machines = try await connection.machines()
         var documents: [Held] = []
-        var unreadable: Set<String?> = []
-        let connected: [String?] = machines.filter { $0.state == "connected" }.map(\.name)
-        for machine in [nil] + connected {
+        var unreadable: [String?: ZenFailure] = [:]
+        let connected = machines.filter { $0.state == "connected" }
+        for (machine, core) in [(nil, connection.coreID)] + connected.map({ ($0.name, $0.id) }) {
             do {
                 guard let json = try await connection.document(named: LayoutDocument.name, on: machine).json else {
                     continue
                 }
-                let document = try LayoutDocument.decode(json)
-                documents.append(
-                    Held(machine: machine, document: machine.map { document.qualified(by: $0) } ?? document))
+                documents.append(held(try LayoutDocument.decode(json), on: machine, core: core))
+            } catch LayoutDocument.Unreadable.newer(let schema) {
+                unreadable[machine] = LayoutStore.newer(schema)
             } catch {
-                unreadable.insert(machine)
+                unreadable[machine] = failure(
+                    .refused,
+                    "\(machine.map { "\($0)'s" } ?? "This Mac's") layout can't be read, so zen can't change it.")
             }
         }
         return ServerLayout(
@@ -48,8 +50,17 @@ struct ServerLayout {
             unreadable: unreadable)
     }
 
-    // The window the app would show holds every workspace these documents hold.
-    var holdsOneWorkspace: Bool { documents.map(\.document.workspaces.count).reduce(0, +) == 1 }
+    // A document another server store wrote names that store's terminals, which this one may number for others.
+    static func held(_ document: LayoutDocument, on machine: String?, core: String?) -> Held {
+        let bound = document.forgettingTerminals(unlessWrittenBy: core)
+        return Held(machine: machine, document: machine.map { bound.qualified(by: $0) } ?? bound)
+    }
+
+    // The id of the server store that writes `machine`'s document, nil for this server's own machine.
+    func core(of machine: String?) -> String? {
+        guard let machine else { return core }
+        return machines.first { $0.name == machine }?.id
+    }
 
     var callerTerminal: ServerTerminal? { caller.flatMap { address in terminals.first { $0.address == address } } }
 
@@ -189,12 +200,13 @@ struct ServerLayout {
         return machines.first { $0.name == name && ServerMachine.offlineStates.contains($0.state) }
     }
 
-    // An address no readable document holds may be an offline machine's, whose document can't be read until it connects.
+    // An address no readable document holds may be in a document zen couldn't read: an offline machine's, or one it
+    // can't decode.
     private func refuseUnread() throws(ZenFailure) {
         let held = Set(documents.compactMap(\.machine))
         let unread = machines.filter { ServerMachine.offlineStates.contains($0.state) && !held.contains($0.name) }
-        guard !unread.isEmpty else { return }
-        throw .app(OfflineRefusal.message(unread.map(\.name)))
+        if !unread.isEmpty { throw .app(OfflineRefusal.message(unread.map(\.name))) }
+        if let failure = unreadable.values.first { throw failure }
     }
 
     static func failure(_ code: ControlErrorCode, _ message: String) -> ZenFailure {

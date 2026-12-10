@@ -18,6 +18,11 @@ struct LayoutStore {
             })
     }
 
+    static func newer(_ schema: Int) -> ZenFailure {
+        ServerLayout.failure(
+            .refused, "A newer ZenTerm wrote this layout, at schema \(schema), so this zen can't change it.")
+    }
+
     func change(gone: String, _ change: (LayoutDocument) throws -> LayoutDocument?) async throws {
         for attempt in 0...LayoutDocument.writeRetries {
             let stored = try await read()
@@ -25,8 +30,7 @@ struct LayoutStore {
             do {
                 document = try LayoutDocument.decode(stored.json ?? Data())
             } catch LayoutDocument.Unreadable.newer(let schema) {
-                throw ServerLayout.failure(
-                    .refused, "A newer ZenTerm wrote this layout, at schema \(schema), so this zen can't change it.")
+                throw Self.newer(schema)
             }
             guard let changed = try change(document) else { throw ServerLayout.failure(.notFound, gone) }
             do {

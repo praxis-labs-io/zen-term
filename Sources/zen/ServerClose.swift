@@ -28,28 +28,59 @@ struct ServerClose {
         let byParent = layout.callerTerminal.map { layout.isChild(pane, of: $0) } == true
         let spared = byParent ? pane.address : nil
         if let place = layout.place(of: pane.address), place.tab.panes.terminals.map(\.terminal) == [pane.address] {
-            let tab = tab(place, in: layout)
-            return ServerClose(
-                name: "pane \(argument)", ending: tab.ending, spared: spared, keyed: tab.keyed,
-                closesWindow: tab.closesWindow)
+            return plan(
+                "pane \(argument)", closing: members(of: [place.tab], workspace: nil, in: layout),
+                keyed: (place.machine, .tab(place.tab.key)), spared: spared, in: layout)
         }
-        return ServerClose(name: "pane \(argument)", ending: helpers(of: [pane], in: layout) + [pane], spared: spared)
+        return plan("pane \(argument)", closing: [pane], keyed: nil, spared: spared, in: layout)
     }
 
     static func tab(_ place: ServerLayout.Place, in layout: ServerLayout) -> ServerClose {
-        let members = members(of: [place.tab], workspace: nil, in: layout)
-        return ServerClose(
-            name: "tab \(place.tab.key.uuidString)", ending: helpers(of: members, in: layout) + members,
-            keyed: (place.machine, .tab(place.tab.key)),
-            closesWindow: place.workspace.tabs.count == 1 && layout.holdsOneWorkspace)
+        plan(
+            "tab \(place.tab.key.uuidString)", closing: members(of: [place.tab], workspace: nil, in: layout),
+            keyed: (place.machine, .tab(place.tab.key)), in: layout)
     }
 
     static func workspace(_ place: ServerLayout.Place, in layout: ServerLayout) -> ServerClose {
-        let members = members(of: place.workspace.tabs, workspace: place.workspace.key, in: layout)
-        return ServerClose(
-            name: "workspace \(ServerLayout.title(of: place.workspace))",
-            ending: helpers(of: members, in: layout) + members,
-            keyed: (place.machine, .workspace(place.workspace.key)), closesWindow: layout.holdsOneWorkspace)
+        plan(
+            "workspace \(ServerLayout.title(of: place.workspace))",
+            closing: members(of: place.workspace.tabs, workspace: place.workspace.key, in: layout),
+            keyed: (place.machine, .workspace(place.workspace.key)), in: layout)
+    }
+
+    // A helper that was its tab's only pane empties that tab, which closes with its drawers and floats, as in the app.
+    private static func plan(
+        _ name: String, closing seed: [ServerTerminal], keyed: (machine: String?, key: Keyed)?, spared: String? = nil,
+        in layout: ServerLayout
+    ) -> ServerClose {
+        var closing = seed
+        var emptiedTabs: Set<UUID> = []
+        while true {
+            let ending = Set((helpers(of: closing, in: layout) + closing).map(\.address))
+            let emptied = layout.documents.flatMap { $0.document.workspaces.flatMap(\.tabs) }.filter {
+                !emptiedTabs.contains($0.key) && $0.panes.removing(ending) == nil
+            }
+            guard !emptied.isEmpty else { break }
+            emptiedTabs.formUnion(emptied.map(\.key))
+            let present = Set(closing.map(\.address))
+            closing += members(of: emptied, workspace: nil, in: layout).filter { !present.contains($0.address) }
+        }
+        var close = ServerClose(
+            name: name, ending: helpers(of: closing, in: layout) + closing, spared: spared, keyed: keyed)
+        let before = layout.documents.map(\.document.workspaces.count).reduce(0, +)
+        close.closesWindow =
+            before > 0 && layout.documents.map { close.applied(to: $0.document).workspaces.count }.reduce(0, +) == 0
+        return close
+    }
+
+    // `document` once this close has run, in the addresses `ending` holds.
+    private func applied(to document: LayoutDocument) -> LayoutDocument {
+        let removed = document.removingTerminals(Set(ending.map(\.address)))
+        switch keyed?.key {
+        case .tab(let key)?: return removed.removingTab(key)
+        case .workspace(let key)?: return removed.removingWorkspace(key)
+        case nil: return removed
+        }
     }
 
     var refusal: ControlError? {
@@ -69,12 +100,8 @@ struct ServerClose {
         if let machine = ending.lazy.compactMap({ layout.offlineMachine(holding: $0.address) }).first {
             throw .app(OfflineRefusal.message(machine.name))
         }
-        if let unread = ending.lazy.map({ TerminalAddress.machine(of: $0.address) }).first(where: {
-            layout.unreadable.contains($0)
-        }) {
-            throw ServerLayout.failure(
-                .refused,
-                "\(unread.map { "\($0)'s" } ?? "This Mac's") layout can't be read, so zen can't close its panes.")
+        if let unread = ending.lazy.compactMap({ layout.unreadable[TerminalAddress.machine(of: $0.address)] }).first {
+            throw unread
         }
         if !force, let refusal { throw ServerLayout.failure(refusal) }
     }
@@ -92,24 +119,35 @@ struct ServerClose {
     ) async throws {
         try check(in: layout, force: force)
         let closed = closedAddresses(in: layout)
-        if let keyed {
-            let planned = Self.recorded(keyed.key, in: layout.documents.first { $0.machine == keyed.machine }?.document)
-                .map { address in keyed.machine.flatMap { LayoutDocument.bare(address, on: $0) } ?? address }
-            try await store(keyed.machine).change(gone: "") { document in
-                guard Self.recorded(keyed.key, in: document) == Set(planned) else {
-                    throw ServerLayout.failure(
-                        .refused, "The layout changed while zen was closing \(name), so nothing closed. Run it again.")
-                }
-                let removed = document.removingTerminals(closed[keyed.machine] ?? [])
-                switch keyed.key {
-                case .tab(let key): return removed.removingTab(key)
-                case .workspace(let key): return removed.removingWorkspace(key)
-                }
+        guard let keyed else {
+            for (machine, addresses) in closed {
+                try await store(machine).change(gone: "") { $0.removingTerminals(addresses) }
+            }
+            return try await end(in: layout, kill: kill)
+        }
+        let planned = Set(
+            Self.recorded(keyed.key, in: layout.documents.first { $0.machine == keyed.machine }?.document).map {
+                address in keyed.machine.flatMap { LayoutDocument.bare(address, on: $0) } ?? address
+            })
+        let core = layout.core(of: keyed.machine)
+        let unchanged = { (document: LayoutDocument) throws(ZenFailure) in
+            guard Self.recorded(keyed.key, in: document.forgettingTerminals(unlessWrittenBy: core)) == planned else {
+                throw ServerLayout.failure(
+                    .refused, "The layout changed while zen was closing \(name), so nothing closed. Run it again.")
             }
         }
-        for (machine, addresses) in closed where keyed == nil || machine != keyed?.machine {
+        try unchanged(try LayoutDocument.decode(try await store(keyed.machine).read().json ?? Data()))
+        for (machine, addresses) in closed where machine != keyed.machine {
             try await store(machine).change(gone: "") { $0.removingTerminals(addresses) }
         }
+        try await store(keyed.machine).change(gone: "") { document in
+            try unchanged(document)
+            return applied(to: document.removingTerminals(closed[keyed.machine] ?? []))
+        }
+        try await end(in: layout, kill: kill)
+    }
+
+    private func end(in layout: ServerLayout, kill: (String) async throws -> Void) async throws {
         let addresses = ending.map(\.address)
         for address in addresses.filter({ $0 != layout.caller }) + addresses.filter({ $0 == layout.caller }) {
             do {

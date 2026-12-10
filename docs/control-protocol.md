@@ -777,10 +777,12 @@ never restarts that server.
 
 - A close ends the terminals with `terminal.kill`: the pane's, or every terminal its tab or
   workspace holds in the machine's layout document or labels `zen.tab` or `zen.workspace`
-  with, and the helpers that close with them. A pane that is its tab's last closes the tab. It
-  first removes their panes from the layout document as a rename writes it, and a closed tab or
-  workspace by its key. A tab left with no pane goes, and a workspace left with no tab. The
-  caller's own pane ends last. It is `refused` in the words above when any of them runs something other than its
+  with, and the helpers that close with them. A pane that is its tab's last closes the tab, and a
+  tab whose panes the close ends closes with its drawers and floats. It first removes their panes
+  from the layout document as a rename writes it, and a closed tab or workspace by its key,
+  writing the closed tab's or workspace's document last. A tab left with no pane goes, and a
+  workspace left with no tab. The caller's own pane ends last. A layout document another server
+  store wrote names no terminal here. It is `refused` in the words above when any of them runs something other than its
   shell, except a helper its own parent closes, or when it is the last tab or workspace that the
   layout documents of this machine and each connected machine hold, the window the app would
   show. A drawer is not closed. A tool float is named by its title. A close is also `refused`, before it
@@ -788,7 +790,8 @@ never restarts that server.
   closed tab or workspace gained or lost a pane since `zen` read it.
 - A rename writes the name into the layout document of the machine that holds the workspace,
   at the version it read. When another writer moved the document first, `zen` reads it again
-  and writes only the name, at most 6 times. A document a newer ZenTerm wrote is `refused`.
+  and writes only the name, at most 6 times. A document a newer ZenTerm wrote is `refused`, as is
+  a tab or workspace no readable document holds while one can't be read.
 - A pane is its token, by the `zen.pane` label of a terminal on this machine, a name, which
   reaches the caller's own pane of that name first, or a terminal address. A name that is
   another pane's terminal address is `ambiguous`, naming both. A helper is the terminal whose

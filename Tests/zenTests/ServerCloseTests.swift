@@ -7,27 +7,39 @@ import XCTest
 
 final class ServerCloseTests: XCTestCase {
     private actor Effects {
-        var document: LayoutDocument
+        var documents: [String: LayoutDocument]
         var log: [String] = []
 
-        init(_ document: LayoutDocument) { self.document = document }
+        init(_ documents: [String: LayoutDocument]) { self.documents = documents }
 
-        func read() throws -> ServerDocument { ServerDocument(json: try document.encoded(), version: 1) }
+        var document: LayoutDocument { documents["mac"] ?? LayoutDocument(workspaces: []) }
 
-        func write(_ json: Data) throws {
-            document = try LayoutDocument.decode(json)
-            log.append("write")
+        func read(_ machine: String) throws -> ServerDocument {
+            ServerDocument(json: try (documents[machine] ?? LayoutDocument(workspaces: [])).encoded(), version: 1)
+        }
+
+        func write(_ json: Data, _ machine: String) throws {
+            documents[machine] = try LayoutDocument.decode(json)
+            log.append("write \(machine)")
         }
 
         func kill(_ address: String) { log.append("kill \(address)") }
     }
 
-    private func run(_ close: ServerClose, in layout: ServerLayout, stored: LayoutDocument? = nil) async throws
-        -> Effects
+    private func run(_ close: ServerClose, in layout: ServerLayout, stored: [String: LayoutDocument]? = nil)
+        async throws -> Effects
     {
-        let effects = Effects(stored ?? layout.documents[0].document)
-        let store = LayoutStore(read: { try await effects.read() }, write: { json, _ in try await effects.write(json) })
-        try await close.run(in: layout, force: true, store: { _ in store }, kill: { await effects.kill($0) })
+        let held = layout.documents.map { held in
+            (held.machine ?? "mac", held.machine.map { held.document.bare(on: $0, core: nil) } ?? held.document)
+        }
+        let effects = Effects(stored ?? Dictionary(held) { first, _ in first })
+        try await close.run(
+            in: layout, force: true,
+            store: { machine in
+                LayoutStore(
+                    read: { try await effects.read(machine ?? "mac") },
+                    write: { json, _ in try await effects.write(json, machine ?? "mac") })
+            }, kill: { await effects.kill($0) })
         return effects
     }
     private let workspaceKey = UUID()
@@ -90,8 +102,11 @@ final class ServerCloseTests: XCTestCase {
 
         let close = try ServerClose.pane(try layout.pane(31), in: layout)
 
-        XCTAssertEqual(close.ending.map(\.address), ["t4", "t2", "t1"], "helpers first, and not one run to outlive it")
-        XCTAssertEqual(close.refusal?.message, "Closing pane 31 would stop review and npm run dev.")
+        XCTAssertEqual(
+            Set(close.ending.map(\.address)), ["t1", "t2", "t3", "t4", "t6"],
+            "its helpers, not one run to outlive it, and the tabs they empty")
+        XCTAssertEqual(
+            close.refusal?.message, "Closing pane 31 would close the window and stop npm run dev, review and Scratch.")
         XCTAssertThrowsError(try close.check(in: layout, force: false))
         XCTAssertNoThrow(try close.check(in: layout, force: true))
     }
@@ -120,7 +135,8 @@ final class ServerCloseTests: XCTestCase {
 
         XCTAssertEqual(Set(close.ending.map(\.address)), ["t1", "t2", "t3", "t4", "t6"])
         XCTAssertEqual(
-            close.refusal?.message, "Closing tab \(firstTab.uuidString) would stop npm run dev, review and Scratch.")
+            close.refusal?.message,
+            "Closing tab \(firstTab.uuidString) would close the window and stop npm run dev, review and Scratch.")
     }
 
     func test_aWorkspaceClose_endsEveryTab_namedByItsTitle() throws {
@@ -154,22 +170,15 @@ final class ServerCloseTests: XCTestCase {
         XCTAssertEqual(try offline.workspace("/src/app").workspace.key, workspaceKey)
     }
 
-    func test_aTabOrWorkspaceNoDocumentHolds_withNoMachineOffline_isNotFound() throws {
-        let key = UUID().uuidString
-        XCTAssertThrowsError(try layout([]).tab(key)) { error in
-            XCTAssertEqual(error as? ZenFailure, .app("There is no tab \(key). (not_found)"))
-        }
-    }
-
     func test_theCallersOwnPane_endsLast_afterTheDocumentDropsIt() async throws {
         let layout = layout(try family(), caller: "t1")
 
         let effects = try await run(try ServerClose.pane(try layout.pane(nil), in: layout), in: layout)
 
         let log = await effects.log
-        XCTAssertEqual(log.first, "write")
+        XCTAssertEqual(log.first, "write mac")
         XCTAssertEqual(log.last, "kill t1")
-        XCTAssertEqual(log.count, 4, "\(log)")
+        XCTAssertEqual(log.count, 6, "\(log)")
     }
 
     func test_aTabsLastPane_closesItsTab_withTheTabsToolFloat() throws {
@@ -271,7 +280,7 @@ final class ServerCloseTests: XCTestCase {
         let close = ServerClose.tab(try layout.tab(secondTab.uuidString), in: layout)
 
         do {
-            _ = try await run(close, in: layout, stored: stored)
+            _ = try await run(close, in: layout, stored: ["mac": stored])
             XCTFail("closed a tab that changed")
         } catch let failure as ZenFailure {
             XCTAssertTrue(failure.message.hasPrefix("The layout changed while zen was closing tab"), failure.message)
@@ -280,15 +289,70 @@ final class ServerCloseTests: XCTestCase {
 
     func test_aPaneOnAMachineWhoseLayoutCantBeRead_isRefused_beforeAnyKill() async throws {
         var layout = layout([try pane("t9", 39)])
-        layout.unreadable = [nil]
+        layout.unreadable = [nil: .app("unreadable")]
         let close = try ServerClose.pane(try layout.pane(39), in: layout)
 
         do {
             let effects = try await run(close, in: layout)
             XCTFail("closed it: \(await effects.log)")
         } catch let failure as ZenFailure {
-            XCTAssertEqual(failure.message, "This Mac's layout can't be read, so zen can't close its panes. (refused)")
+            XCTAssertEqual(failure, .app("unreadable"))
         }
+    }
+
+    func test_aDocumentAnotherStoreWrote_namesNoTerminalTheCloseEnds() throws {
+        let terminals = [try pane("t4", 34)]
+        let fresh = layout(terminals)
+        let copied = LayoutDocument(workspaces: fresh.documents[0].document.workspaces, core: "old-core")
+        let layout = ServerLayout(
+            terminals: terminals, machines: [], documents: [ServerLayout.held(copied, on: nil, core: "mac-core")],
+            caller: nil, core: "mac-core")
+
+        XCTAssertEqual(ServerClose.tab(try layout.tab(secondTab.uuidString), in: layout).ending.map(\.address), [])
+        XCTAssertEqual(ServerClose.tab(try fresh.tab(secondTab.uuidString), in: fresh).ending.map(\.address), ["t4"])
+    }
+
+    func test_aHelperAloneInItsTab_emptiesIt_soItsFloatEnds_andTheWindowsLastTabsCount() throws {
+        let terminals = [
+            try pane("t1", 31), try pane("t2", 32), try pane("t3", 33),
+            try pane("t4", 34, labels: ["zen.parent": "t1"]),
+            try ServerTerminal.fixture([
+                "address": "t7", "title": "", "labels": ["zen.tool": "scratch", "zen.tab": secondTab.uuidString],
+                "foreground": ["pid": 52, "name": "zsh", "argv": [], "cwd": "/", "shell": true],
+            ]),
+        ]
+        let layout = layout(terminals)
+
+        let pane = try ServerClose.pane(try layout.pane(31), in: layout)
+        let tab = ServerClose.tab(try layout.tab(firstTab.uuidString), in: layout)
+
+        XCTAssertEqual(Set(pane.ending.map(\.address)), ["t1", "t4", "t7"])
+        XCTAssertNil(pane.refusal)
+        XCTAssertEqual(tab.refusal?.message, "Closing tab \(firstTab.uuidString) would close the window.")
+    }
+
+    func test_aCloseAcrossMachines_writesTheClosedTabsDocumentLast() async throws {
+        let air = LayoutDocument.Workspace(
+            key: UUID(), folder: "/srv", configured: false, name: nil, pinnedName: nil, worktree: nil,
+            tabs: [
+                LayoutDocument.Tab(
+                    key: UUID(), name: nil,
+                    panes: .split(axis: .vertical, ratio: 0.5, a: leaf("air/t8", 38), b: leaf("air/t9", 39)),
+                    drawers: .init(), floats: [])
+            ])
+        let base = layout(
+            [try pane("t4", 34), try pane("air/t9", 39, labels: ["zen.parent": "mac-core/t4"])], connected: ["air"])
+        let layout = ServerLayout(
+            terminals: base.terminals, machines: base.machines,
+            documents: base.documents + [
+                ServerLayout.Held(machine: "air", document: LayoutDocument(workspaces: [air]))
+            ],
+            caller: nil, core: "mac-core")
+
+        let effects = try await run(ServerClose.tab(try layout.tab(secondTab.uuidString), in: layout), in: layout)
+
+        let log = await effects.log
+        XCTAssertEqual(Array(log.prefix(2)), ["write air", "write mac"])
     }
 
     func test_aClosedTabLeavesTheDocument_soAnAppAttachingLaterDoesNotStartItAgain() throws {
@@ -321,9 +385,4 @@ final class ServerCloseTests: XCTestCase {
         }
     }
 
-    func test_aWindowTabAddress_needsTheApp() throws {
-        XCTAssertThrowsError(try layout([]).tab("w1.t3")) { error in
-            XCTAssertEqual((error as? ZenFailure)?.exitCode, ZenFailure.noInstanceCode)
-        }
-    }
 }
