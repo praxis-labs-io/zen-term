@@ -32,6 +32,23 @@ extension LayoutDocument {
         }
     }
 
+    /// True when a server store other than the one with id `core` wrote it. A store made anew, such as one copied to
+    /// another Mac, numbers its terminals from the start again. False when either id is unknown.
+    public func isFromAnotherStore(than core: String?) -> Bool {
+        guard let recorded = self.core, let core else { return false }
+        return recorded != core
+    }
+
+    /// The document with no terminal addresses when another store than `core` wrote it, else unchanged.
+    public func forgettingTerminals(unlessWrittenBy core: String?) -> LayoutDocument {
+        guard isFromAnotherStore(than: core) else { return self }
+        return mappingTerminals(core: self.core) { terminal in
+            var terminal = terminal
+            terminal.terminal = nil
+            return terminal
+        }
+    }
+
     /// Every workspace's every terminal through `transform`, with `core`.
     public func mappingTerminals(core: String?, _ transform: (Terminal) -> Terminal) -> LayoutDocument {
         LayoutDocument(
