@@ -290,8 +290,9 @@ global rules for this repo:
 - **Review before the first push.** Run `codex review --base origin/main` beside the
   headless `/code-review`, triage both in one table, fix, then run codex once more on
   the fix. Push once. No review pass starts after the PR opens.
-- **Wait with `bin/wait-ci <pr>`.** It waits on the current head's required checks,
-  and exits 2 at once on a conflict, which starts no CI.
+- **Wait with `bin/wait-ci`** from the branch's worktree, right after the push. It
+  waits until the PR's head is your `HEAD`, then on its required checks, and exits 2 at
+  once on a conflict, which starts no CI. `bin/wait-ci <pr> <sha>` names both.
 - **Merge main into a PR only when GitHub reports a conflict.**
 - **No reruns.** A test that fails on code the PR does not touch goes to the parent
   with its name and failing line. The parent files a ticket, and the PR skips the test
