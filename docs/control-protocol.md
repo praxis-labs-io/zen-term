@@ -621,8 +621,9 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   `$HC_TERMINAL_ID`. Into Claude Code, text with `--enter` other than a slash command also sends
   `set_aside: "ctrl+s"`. Text containing `<zen` or `</zen`, in any case, is a `bad_request`, since
   it could pass for the envelope the server wraps a send from another pane in:
-  `<zen from="t3 lead" reply="zen pane send --pane t3 --enter">text</zen>`. A queued send prints
-  `{"queued":true}`. `--wait` holds as `zen wait` does on the turn the send started.
+  `<zen from="t3 lead" reply="zen pane send --pane t3 --enter">text</zen>`. The server queues a send while
+  a person has a draft in the pane, typed on any Mac's viewer, and types it once the draft is sent
+  or cleared. A queued send prints `{"queued":true}`. `--wait` holds as `zen wait` does on the turn the send started.
 - `zen pane keys` sends `terminal.keys`, each key named as the server names it, `shift+tab` and
   `ctrl+c` for `shift-tab` and `ctrl-c`. `zen pane interrupt` sends `terminal.interrupt`: Esc to
   a program that reports its status, Ctrl-C to any other. An agent the app lists that reports no
