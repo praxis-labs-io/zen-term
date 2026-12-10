@@ -610,7 +610,7 @@ public final class TerminalServer {
                                 return await finishedBeforeAttach(target, in: link)
                             }
                         }
-                    } catch let error as ServerError where Self.isLinkDown(error) {
+                    } catch let error as ServerError where Self.isWaitedOut(error) {
                         await waitOutLinkDown(link, attempt: &linkDownAttempt)
                         continue
                     } catch {}
