@@ -22,7 +22,9 @@ final class ZenExitCodeTests: XCTestCase {
         try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: empty) }
 
-        XCTAssertThrowsError(try ConnectionOptions().client(for: .paneFocus, environment: [:], directory: empty)) {
+        let options = try ConnectionOptions.parse([])
+
+        XCTAssertThrowsError(try options.client(for: .paneFocus, environment: [:], directory: empty)) {
             XCTAssertEqual(
                 $0 as? ZenFailure, .noInstance("ZenTerm is not running on this Mac. `zen pane focus` needs its window.")
             )
