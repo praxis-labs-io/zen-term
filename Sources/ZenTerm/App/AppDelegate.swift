@@ -76,7 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     private var flavorInstances: FlavorInstances?
     private lazy var orphanPlacer = OrphanPlacer(
-        server: { [weak self] in self?.terminalServer }, adopters: { [weak self] in self?.windows ?? [] },
+        server: { [weak self] in self?.terminalServer }, adopters: { [weak self] in self?.adoptingWindows() ?? [] },
         isOnlyInstance: { [weak self] in self?.flavorInstances?.isOnlyInstance ?? true },
         mayPlaceAppeared: { [weak self] in self?.placesAppearedTerminals ?? false },
         settling: { [weak self] in self?.layoutSync?.settling(of: $0) ?? .unknown })
@@ -422,6 +422,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return windows.first { $0.window === key }
     }
 
+    // The key window first, so a terminal zen placed before its own request reached the app opens where zen's would.
+    private func adoptingWindows() -> [WindowController] {
+        let key = controlTarget()
+        return windows.filter { $0 === key } + windows.filter { $0 !== key }
+    }
+
     private func controlTarget() -> WindowController? {
         Self.controlTarget(of: windows, key: NSApp.keyWindow, in: NSApp.orderedWindows, window: \.window)
     }
@@ -461,9 +467,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             runAction: { [weak self] in self?.route($0, in: self?.controlTarget()) },
             keepAwake: keepAwake,
             machineLogins: machineLogins, terminalAddress: { [weak self] in self?.terminalServer?.address(of: $0) },
-            placeTerminal: { [weak self] address, done in
+            placeTerminal: { [weak self] address, window, done in
                 guard let self else { return done() }
-                self.orphanPlacer.place(address, then: done)
+                self.orphanPlacer.place(address, preferring: window, then: done)
             })
     }
 

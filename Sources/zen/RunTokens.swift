@@ -20,6 +20,27 @@ struct RunTokens {
         return RunTokens(fd: fd)
     }
 
+    // Makes a plan under the core's lock, with a token taker that records each token it takes.
+    static func reserving<Plan>(core: String?, _ make: (@escaping (Int) -> Int) throws -> Plan) throws -> Plan {
+        let file = file(core: core)
+        guard let tokens = lock(file) else { throw unreserved(file) }
+        defer { tokens.unlock() }
+        var reserved = true
+        let plan = try make { next in
+            guard let token = tokens.take(atLeast: next) else {
+                reserved = false
+                return next
+            }
+            return token
+        }
+        guard reserved else { throw unreserved(file) }
+        return plan
+    }
+
+    private static func unreserved(_ file: URL) -> ZenFailure {
+        ServerLayout.failure(.failed, "zen could not reserve a pane token in \(file.path).")
+    }
+
     // The larger of `next` and one past the last token taken, recorded as taken. Nil when it can't be recorded.
     func take(atLeast next: Int) -> Int? {
         var buffer = [UInt8](repeating: 0, count: 32)

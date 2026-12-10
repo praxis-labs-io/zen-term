@@ -164,10 +164,11 @@ struct PaneCommands: ParsableCommand {
         }
     }
 
-    struct Split: ParsableCommand {
+    struct Split: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Open a pane beside one, leaving focus where it is, and print its token as JSON.",
-            discussion: PaneTarget.thisPaneByDefault)
+            discussion: PaneTarget.thisPaneByDefault
+                + " With ZenTerm closed, its shell runs, and its pane opens when ZenTerm next opens.")
 
         @OptionGroup var connection: ConnectionOptions
 
@@ -184,10 +185,14 @@ struct PaneCommands: ParsableCommand {
         @Flag(help: "Focus it.")
         var focus = false
 
-        func run() throws {
-            let args = ControlArgs(cmd: cmd, focus: focus, pane: pane, dir: dir)
-            let opened = try connection.client(for: .paneSplit).send(.paneSplit, args, expecting: PaneResult.self)
-            print(try JSONOutput.text(opened))
+        func run() async throws {
+            let environment = ProcessInfo.processInfo.environment
+            let folder = FileManager.default.currentDirectoryPath
+            let opened = try await ServerPaneVerbs.showing(connection).split(
+                dir, running: cmd, beside: pane, focus: focus
+            ) { Run.launch($0, environment: environment, folder: folder, zen: ServerIdentity.build) }
+            if opened.unshown { StandardError.noteUnshown() }
+            print(try JSONOutput.text(opened.printed(withTab: false)))
         }
     }
 

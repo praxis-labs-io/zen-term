@@ -15,7 +15,7 @@ struct ControlResponder {
     var keepAwake: KeepAwake?
     var machineLogins = MachineLogins()
     var terminalAddress: (TerminalSurface) -> String? = { _ in nil }
-    var placeTerminal: (String, @escaping () -> Void) -> Void = { $1() }
+    var placeTerminal: (String, WindowController?, @escaping () -> Void) -> Void = { $2() }
 
     func respond(
         to request: ControlRequest, hangup: ControlHangup = ControlHangup(), reply: @escaping (ControlReply) -> Void
@@ -27,15 +27,12 @@ struct ControlResponder {
         switch request.cmd {
         case .view: reply(ViewResult.answer(request.args.pane, in: windows()))
         case .workspaceOpen: openWorkspace(request, reply: reply)
-        case .workspaceNew: reply(newWorkspace(request))
         case .workspaceSwitch: reply(switchWorkspace(request))
         case .workspaceRename: reply(renameWorkspace(request))
         case .workspaceClose: reply(closeWorkspace(request))
-        case .tabNew: reply(newTab(request))
         case .tabSelect: reply(selectTab(request))
         case .tabRename: reply(renameTab(request))
         case .tabClose: reply(closeTab(request))
-        case .paneSplit: reply(splitPane(request))
         case .paneCanSplit: reply(checkSplit(request))
         case .paneFocus: reply(focusPane(request))
         case .paneClose: reply(closePane(request))
@@ -128,22 +125,6 @@ struct ControlResponder {
 
     static func standardized(_ path: String) -> String { URL(fileURLWithPath: path).standardizedFileURL.path }
 
-    private func newWorkspace(_ request: ControlRequest) -> ControlReply {
-        let folder: URL
-        switch request.args.path {
-        case nil: folder = ShellLaunch.defaultCWD
-        case let path? where path.hasPrefix("/"): folder = URL(fileURLWithPath: path, isDirectory: true)
-        case let path?: return .failure(ControlError(.badRequest, "\(path) is not an absolute path."))
-        }
-        return caller(request).map { context in
-            let id = context.window.openUnconfiguredWorkspace(
-                at: folder,
-                named: request.args.title.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                    .flatMap { $0.isEmpty ? nil : $0 })
-            return present(WorkspacePlace(window: context.window, id: id), focus: request.args.focus)
-        }
-    }
-
     private func switchWorkspace(_ request: ControlRequest) -> ControlReply {
         workspace(request.args.workspace, for: request).map { place in
             place.window.activateWorkspace(place.id)
@@ -175,37 +156,6 @@ struct ControlResponder {
             place.window.removeWorkspace(place.id)
             return .success(NoPayload())
         }
-    }
-
-    private func newTab(_ request: ControlRequest) -> ControlReply {
-        if let cwd = request.args.cwd, !cwd.hasPrefix("/") {
-            return .failure(ControlError(.badRequest, "\(cwd) is not an absolute path."))
-        }
-        return workspace(request.args.workspace, for: request).flatMap { place in
-            let cwd =
-                request.args.cwd.map { URL(fileURLWithPath: $0, isDirectory: true) }
-                ?? callerCWD(in: place, for: request)
-            let command = request.args.cmd.flatMap { $0.isEmpty ? nil : PaneProgram(command: $0) }
-            return openTab(
-                in: place, cwd: cwd, explicitCWD: request.args.cwd != nil, running: command,
-                focus: request.args.focus == true
-            ).map { $0 as any ControlPayload }
-        }
-    }
-
-    func openTab(in place: WorkspacePlace, cwd: URL?, explicitCWD: Bool, running command: PaneProgram?, focus: Bool)
-        -> Result<TabResult, ControlError>
-    {
-        let inherited = explicitCWD ? cwd : place.window.outsideRemovedWorktree(cwd, in: place.id)
-        let cwd = inherited ?? ShellLaunch.newSessionCWD(focused: place.window.sessionCWD(of: place.id))
-        guard let tab = place.window.openTab(in: place.id, cwd: cwd, command: command),
-            let pane = place.window.firstPaneToken(of: tab)
-        else { return .failure(ControlError(.failed, "The tab could not be opened.")) }
-        if focus {
-            place.window.selectTab(tab)
-            raise(place.window)
-        }
-        return .success(TabResult(tab: ControlAddress.tab(window: place.window.windowID, tab: tab.raw), pane: pane))
     }
 
     private func selectTab(_ request: ControlRequest) -> ControlReply {

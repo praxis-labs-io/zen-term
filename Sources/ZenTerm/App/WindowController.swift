@@ -2327,12 +2327,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         workspaces.first { $0.id == id }.map(listing(of:))
     }
 
-    func sessionCWD(of id: WorkspaceID) -> URL? { workspaces.first { $0.id == id }?.activeController?.sessionCWD }
-
-    func outsideRemovedWorktree(_ cwd: URL?, in id: WorkspaceID) -> URL? {
-        workspaces.first { $0.id == id }?.removedWorktree?.relocating(cwd) ?? cwd
-    }
-
     func firstPaneToken(of tab: TabID) -> Int? { controller(tab)?.paneHandles.first?.token }
 
     func runsAgent(_ surface: SurfaceID) -> Bool { agents.agents[surface].map { !$0.hasExited } ?? false }

@@ -19,7 +19,7 @@ final class WorkspaceTabCommandTests: XCTestCase {
         XCTAssertEqual(try CommandPath.folder(".", in: tmp), tmp)
         XCTAssertThrowsError(try CommandPath.folder("missing-\(UUID().uuidString)", in: tmp))
         let code = await Zen.exitCode(running: [
-            "tab", "new", "--socket", Zen.unreachableSocket, "--cwd", "/nowhere-\(UUID().uuidString)",
+            "tab", "new", "--socket", Zen.unreachableSocket, "--cwd", "nowhere-\(UUID().uuidString)",
         ])
         XCTAssertEqual(code, 2)
     }

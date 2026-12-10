@@ -67,7 +67,7 @@ pane's own session.
 ## Requests
 
 ```json
-{"v":1,"id":1,"cmd":"tab.new","args":{"cmd":"npm run dev"},"caller":{"pane":31}}
+{"v":1,"id":1,"cmd":"tab.select","args":{"tab":"w1.t3"},"caller":{"pane":31}}
 ```
 
 - `v`: the protocol version the client speaks. Required. This build speaks `1`.
@@ -232,13 +232,6 @@ folder or title matches, with its tabs and launch focus, in the caller's window.
 
 `workspace` is in the shape `zen list` prints.
 
-### `workspace.new`
-
-`args`: `path` (absolute, the home folder by default), `title`, `focus`.
-
-Opens a workspace with no config entry at the end of the caller's window's sidebar, named
-`title`, or the way a new workspace is named in the app when `title` is absent or empty. Returns it as `workspace.open` does.
-
 ### `workspace.switch`
 
 `args`: `workspace`. Switches its window to it.
@@ -254,20 +247,6 @@ name it opened with, or its active tab's folder.
 `args`: `workspace`, `force`. Closes each of its tabs. `refused` without `force` when
 anything in it is running, or when it is the window's last workspace.
 
-### `tab.new`
-
-`args`: `workspace`, `cwd` (absolute), `cmd`, `focus`.
-
-Opens a tab in the workspace running `cmd` in a shell, or a shell. It starts in `cwd`.
-Else, when the caller is in that workspace, it starts in `caller.cwd`, else in the folder
-the caller's pane last reported. Otherwise it starts where a new tab in the app would. An
-inherited folder inside a removed worktree starts at the parent workspace's folder instead;
-`cwd` is used as given.
-
-```json
-{"tab":"w1.t14","pane":31}
-```
-
 ### `tab.select`
 
 `args`: `tab`. Shows it, switching its window to its workspace first.
@@ -282,26 +261,13 @@ program sets.
 `args`: `tab`, `force`. `refused` without `force` when anything in it is running, or when
 it is the window's last tab.
 
-### `pane.split`
-
-`args`: `pane`, `dir` (required, `right` or `down`), `cmd`, `focus`.
-
-Splits the pane, running `cmd` in a shell or a shell. The new pane starts in `caller.cwd`
-when the pane is the caller's, else in the folder the pane last reported. A folder inside a
-removed worktree starts at the parent workspace's folder instead.
-Focus stays on the pane that had it. A drawer does not split. `refused` when the pane's tab
-is in Focus Mode, and `failed` when the pane is too small
-to split.
-
-```json
-{"pane":32}
-```
-
 ### `pane.can_split`
 
 `args`: `pane`, `dir` (required, `right` or `down`).
 
-Answers as `pane.split` would, with the same error, and opens nothing.
+Answers whether the pane splits that way, and opens nothing. A drawer or a float does not split,
+a `bad_request`. `refused` when the pane's tab is in Focus Mode, and `failed` when the pane is too
+small to split.
 
 ```json
 {}
@@ -325,7 +291,8 @@ tab, refused as `tab.close` would be. A drawer is not closed.
 Shows the terminal at `pane`, a terminal address that `zen pane run` started on this Mac's server,
 in the window its labels name, as the app places any terminal of its server that no window shows,
 and answers with its token. A token or a name is a `bad_request`, and a terminal no window can show
-is `refused`. `focus` shows the pane and raises its window.
+is `refused`. `focus` shows the pane and raises its window. `zen pane split`, `zen tab new` and
+`zen workspace new` place their terminals through it too.
 
 ```json
 {"pane":34}
@@ -521,7 +488,7 @@ everything after its options, and after a `--`, as the command. One argument is 
 written; several are each quoted, so `-- sh -c 'sleep 1'` arrives as typed. A leading `--help` or
 `-h` prints the help, and `-- --help` runs `--help`. A pane argument,
 `zen wait`'s included, is a token when it is all digits and a name otherwise.
-`zen workspace new` takes `--title`, and `zen workspace rename <title>` takes the workspace
+`zen workspace new` takes its folder and `--title`, and `zen workspace rename <title>` takes the workspace
 as `--workspace`. `zen worktree create <branch>` takes `--base default|current|<branch or commit>` or `--existing`, not both, and
 opens a workspace on it only with `--open` or `--focus`.
 `zen worktree remove` takes a folder when it starts with `/`, `~` or `.`, and a branch or a
@@ -653,6 +620,46 @@ not the app runs, and prints `{"pane":34,"address":"t7"}`, with `first_task` whe
   `first_task`. On `exited` without `--keep`, `outputFile` is the path of the terminal's last
   2,000 lines, saved in `~/Library/Caches/ZenTerm/run-output` and readable only by the user. When
   earlier output was cut, the file's first line says so. The 64 most recent files are kept.
+
+### `zen pane split`, `zen tab new` and `zen workspace new`
+
+Each starts its terminal on this machine's ZenTerm Server with `terminal.run`, whether or not the
+app runs, and places it as `zen pane run` does: `pane.place` with `--focus` while the app answers,
+whose refusal ends the terminal and exits 1, and otherwise a terminal an app places when it
+attaches.
+
+- The terminal runs the shell `zen pane run` starts, with the same environment, or `--cmd` in it,
+  dropping to the shell when the command exits. The server restarts the shell when the terminal is
+  lost. A split takes the environment its tab's workspace config gives, and a tab its workspace's.
+  It records no parent. With no app, it starts with no workspace config's environment, which only
+  the app reads.
+- `zen pane split` labels `zen.place` `right:<address>` or `down:<address>`, with the pane's
+  `zen.tab` and `zen.workspace`. It splits `--pane`, else the caller's pane, and outside a pane
+  without `--pane` it is a `bad_request`. While the app answers it first asks `pane.can_split`. It
+  starts in `zen`'s folder beside the caller's pane, else in the folder the pane last reported, and
+  an inherited folder that no longer exists starts where its worktree came from. It prints
+  `{"pane":32}`.
+- `zen tab new` labels `zen.place` `tab`, with a new `zen.tab` key and the workspace's
+  `zen.workspace`. The workspace is `--workspace`, else the caller's, else the key window's active
+  one. While the app answers, `--workspace` goes to `workspace.open` first, so a configured
+  workspace that is closed opens. With no app, a layout document holds it, or it is one
+  `zen workspace new` made that no app has opened yet, and a name that matches more than one of
+  them is `ambiguous`. Outside a pane `--workspace` is needed. It starts in `--cwd`, else in `zen`'s folder
+  when the caller is in that workspace, else in the home folder. It prints
+  `{"tab":"w1.t14","pane":31}`, and with no app the tab's key as `tab`.
+- `zen workspace new` labels `zen.place` `workspace`, with new `zen.workspace` and `zen.tab` keys
+  and `--title`, trimmed, as `zen.title`. The adopting app opens an unconfigured workspace, in the
+  caller's window or else the key window, at the terminal's folder, its argument or the home folder,
+  named `--title` or as a new workspace in the app is named. It prints the workspace as
+  `workspace.open` does, with no `window` while no app shows it.
+- A split beside another machine's pane, or a tab in its workspace, starts there, as `zen pane run
+  --machine` does: that machine's login shell, a split in the pane's folder there and a tab in
+  `--cwd`, a folder there that starts with `/` or `~/`, or else that machine's home, with none of
+  this machine's `ZEN_` variables and no token. A split's `zen.place` names the pane's address on
+  that machine. zen prints its `address`, beside `pane` once an app here places it. On a machine
+  that is not connected, it is refused: "air is not connected, so its workspaces can't change."
+- With no app, `zen list` shows a `workspace` terminal no document holds as its own workspace,
+  titled by `zen.title` or its folder's name, with the tabs `zen tab new` opened in it.
 
 ### With no app running
 

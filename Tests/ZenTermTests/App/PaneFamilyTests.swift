@@ -104,9 +104,12 @@ final class PaneFamilyTests: WindowTestCase {
             let tab = try XCTUnwrap(found.window.openTab(in: workspace, cwd: nil, command: program))
             token = try XCTUnwrap(found.window.firstPaneToken(of: tab))
         case .split:
-            let reply = try answer(
-                .paneSplit, ControlArgs(cmd: command, focus: focus ? true : nil, pane: .token(anchor), dir: .right))
-            token = try XCTUnwrap(try reply.get() as? PaneResult).pane
+            let result = found.window.splitPane(anchor, in: found.tab, axis: .vertical, command: program, cwd: nil)
+            guard case .opened(let opened)? = result else {
+                return try XCTUnwrap(nil, "no split: \(String(describing: result))")
+            }
+            token = opened
+            if focus, let new = found.window.pane(token: opened) { found.window.focus(new.pane.surfaceID, in: new.tab) }
         }
         found.window.updateRecord(pane: token) {
             $0.parent = parent
@@ -114,6 +117,11 @@ final class PaneFamilyTests: WindowTestCase {
             $0.outlivesParent = outlives
         }
         return token
+    }
+
+    private func openTab(at folder: URL, in window: WindowController) throws -> Int {
+        let tab = try XCTUnwrap(window.openTab(in: window.activeWorkspaceID, cwd: folder, command: nil))
+        return try XCTUnwrap(window.firstPaneToken(of: tab))
     }
 
     private func resolve(_ address: ControlAddress.Pane, from pane: Int?) -> Result<Int, ControlError> {
@@ -386,9 +394,9 @@ final class PaneFamilyTests: WindowTestCase {
         let elsewhere = try token(of: XCTUnwrap(spawned.last))
         let worktree = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-run-\(UUID().uuidString)", isDirectory: true)
-        let opened = try XCTUnwrap(try answer(.tabNew, ControlArgs(cwd: worktree.path)).get() as? TabResult)
-        XCTAssertNotNil(a.pane(token: opened.pane), "the worktree tab opened in the first window")
-        let child = try start("claude", from: opened.pane, .tab, beside: elsewhere, name: "tests")
+        let opened = try openTab(at: worktree, in: a)
+        XCTAssertNotNil(a.pane(token: opened), "the worktree tab opened in the first window")
+        let child = try start("claude", from: opened, .tab, beside: elsewhere, name: "tests")
         try surface(child).isBusy = true
 
         let stakes = controllers.map { $0.closeStakes(atPath: worktree) }
@@ -403,14 +411,12 @@ final class PaneFamilyTests: WindowTestCase {
     func test_removingAWorktreeOpenInTwoWindowsCountsAChildInBothOnlyOnce() throws {
         let a = makeWindow()
         let b = makeWindow()
-        let elsewhere = try token(of: XCTUnwrap(spawned.last))
         let worktree = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-run-\(UUID().uuidString)", isDirectory: true)
-        let here = try XCTUnwrap(try answer(.tabNew, ControlArgs(cwd: worktree.path)).get() as? TabResult)
-        let there = try XCTUnwrap(
-            try answer(.tabNew, ControlArgs(cwd: worktree.path), from: elsewhere).get() as? TabResult)
-        XCTAssertNotNil(b.pane(token: there.pane), "the second worktree tab opened in the second window")
-        let child = try start("claude", from: here.pane, .split, beside: there.pane, name: "tests")
+        let here = try openTab(at: worktree, in: a)
+        let there = try openTab(at: worktree, in: b)
+        XCTAssertNotNil(b.pane(token: there), "the second worktree tab opened in the second window")
+        let child = try start("claude", from: here, .split, beside: there, name: "tests")
         try surface(child).isBusy = true
 
         let stakes = controllers.map { $0.closeStakes(atPath: worktree) }
@@ -488,9 +494,8 @@ final class PaneFamilyTests: WindowTestCase {
         let lead = try token(of: XCTUnwrap(spawned.first))
         let worktree = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-run-\(UUID().uuidString)", isDirectory: true)
-        let opened = try XCTUnwrap(
-            try answer(.tabNew, ControlArgs(cwd: worktree.path)).get() as? TabResult)
-        let child = try start("claude", from: opened.pane, .tab, beside: lead, name: "review")
+        let opened = try openTab(at: worktree, in: c)
+        let child = try start("claude", from: opened, .tab, beside: lead, name: "review")
         try surface(child).isBusy = true
 
         let stakes = c.closeStakes(atPath: worktree)
@@ -504,8 +509,8 @@ final class PaneFamilyTests: WindowTestCase {
         let lead = try token(of: XCTUnwrap(spawned.first))
         let worktree = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-run-\(UUID().uuidString)", isDirectory: true)
-        let opened = try XCTUnwrap(try answer(.tabNew, ControlArgs(cwd: worktree.path)).get() as? TabResult)
-        let child = try start("claude", from: opened.pane, .tab, beside: lead, name: "review")
+        let opened = try openTab(at: worktree, in: c)
+        let child = try start("claude", from: opened, .tab, beside: lead, name: "review")
         try surface(child).isBusy = true
         try surface(child).title = "Reviewing x.swift"
 
