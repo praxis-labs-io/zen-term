@@ -15,7 +15,7 @@ final class PaneFloats: NSObject {
     }
 
     private var entries: [Entry] = []
-    private let workspaceEnv: [String: String]
+    var workspaceEnv: [String: String]
     private let machine: () -> ShellMachine
     private let backingScale: CGFloat?
     private let makeSurface: () -> TerminalSurface
