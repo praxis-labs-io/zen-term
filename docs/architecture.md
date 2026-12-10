@@ -1143,6 +1143,23 @@ and `test -e` elsewhere, and answers nil when the check could not run, which no 
 missing. A remote machine's home comes from a command run there with no folder, cached until the
 server changes.
 
+### An image pasted into a pane on another machine
+
+A program that takes images, such as Claude Code, reads its own machine's clipboard on Ctrl+V,
+and a bracketed paste carries text only. So `MachineImagePaste` acts on a Ctrl+V the chrome
+passes to the focused pane while this Mac's clipboard holds a PNG or TIFF image and no file, since
+Finder puts a copied file's icon beside it. It checks the types only, on main, and reads the
+image off main, since a promised image renders in the app that copied it.
+`TerminalServer.holdInput(ofPaneAt:)` holds that pane's input when it runs on another machine
+over a connected link, and answers nil for a pane on this Mac or an offline or reconnecting one.
+The image then goes as PNG in one `machine.exec` with stdin, which runs an `osascript` JavaScript
+that sets that Mac's general pasteboard. The server takes 8 MB of stdin at most. Copies run one at
+a time, and each hold in `ServerTerminalLink` sends only the input up to the next hold, so each
+Ctrl+V reaches the machine after its own image. When the copy ends, or after 10 s, the held input
+goes in order. The exec's own timeout is 5 s, so a copy rarely lands after its Ctrl+V. On
+failure the input still goes, and a toast names the machine. A machine the server cannot run
+`osascript` on is told once, then left alone until the app restarts.
+
 `Subprocess.run` is the app's one run-and-capture `Process()` site, blocking by design. Both
 pipes drain concurrently before it waits for exit, or a full stderr buffer deadlocks. Each drain
 gets its own thread, never the global dispatch pool, which AppKit can saturate. `GitCommand`

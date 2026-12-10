@@ -40,6 +40,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var quitConfirmPending = false
     private var machineRedial: MachineRedial?
     private var inFlightAdds: InFlightAdds?
+    lazy var machineImagePaste = MachineImagePaste(
+        hold: { [weak self] in self?.terminalServer?.holdInput(ofPaneAt: $0) },
+        setImage: { [weak self] png, machine in
+            guard let server = await self?.terminalServer else { throw MachineCommand.NoServer(machine: machine) }
+            try await server.setPasteboardImage(png, on: machine, timeout: MachineImagePaste.copyTimeout)
+        })
+
     var terminalServer: TerminalServer? {
         didSet {
             terminalServer?.onAddressesChanged = { [weak self] in
@@ -257,7 +264,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func wireKeys() {
         keys.onReservedChord = { [weak self] chord in self?.route(chord, in: self?.keyTarget()) }
-        keys.onKeyToFocus = { [weak self] event in self?.keyTarget()?.keyReachedFocus(event) }
+        keys.onKeyToFocus = { [weak self] event in
+            let target = self?.keyTarget()
+            self?.machineImagePaste.keyReachedFocus(event, at: NSApp.keyWindow?.firstResponder) { [weak target] in
+                target?.showToast($0)
+            }
+            target?.keyReachedFocus(event)
+        }
         keys.passThroughGuard = { [weak self] chord, action in
             let firstResponder = NSApp.keyWindow?.firstResponder
             guard let target = self?.keyTarget() else {
