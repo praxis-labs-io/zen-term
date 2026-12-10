@@ -76,7 +76,7 @@ final class LayoutSyncSlot {
                 version = written
                 stored = document
                 isCurrent = true
-                if awaited.map({ $0 == .max || $0 <= written }) == true { awaited = nil }
+                if awaited.map({ $0 != .max && $0 <= written }) == true { awaited = nil }
                 base = capture
                 saves += 1
                 if !isRetired { onStored(json, written) }

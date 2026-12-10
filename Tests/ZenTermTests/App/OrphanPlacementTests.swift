@@ -129,8 +129,8 @@ struct OrphanPlacementTests {
         #expect(window.placed.map(\.placement) == [.itsWorkspace])
     }
 
-    @Test func aFloatOrSplitWhoseTabIsGone_opensATabInItsWorkspace_elseTheDocumentsFirstWorkspace() {
-        let (gone, first, workspace, active) = (UUID(), UUID(), UUID(), UUID())
+    @Test func aFloatOrSplitWhoseTabIsGone_opensATabInItsWorkspace_elseTheDocumentsFirstWorkspaceOpenHere() {
+        let (gone, first, workspace, active, closed) = (UUID(), UUID(), UUID(), UUID(), UUID())
         let window = RecordingOrphanAdopter()
         window.workspaces = [first, workspace, active]
 
@@ -139,17 +139,22 @@ struct OrphanPlacementTests {
                 LiveTerminal(
                     address: "t9", cwd: "/", labels: labels(place: "float", tab: gone, workspace: workspace)),
                 LiveTerminal(address: "t10", cwd: "/", labels: labels(place: "right:t3", tab: gone)),
+                LiveTerminal(address: "t11", cwd: "/", labels: labels(place: "float", tab: gone, workspace: closed)),
             ], in: window,
-            settledLayout: Self.layout([(first, [UUID()]), (workspace, [UUID()]), (active, [UUID()])]),
+            settledLayout: Self.layout([
+                (closed, [UUID()]), (first, [UUID()]), (workspace, [UUID()]), (active, [UUID()]),
+            ]),
             afterTheWait: true)
 
-        #expect(window.placed.map(\.address) == ["t9", "t10"], "a float or split whose tab is gone was left unshown")
-        #expect(window.placed.map(\.placement) == [.itsWorkspace, .itsWorkspace])
         #expect(
-            window.placed.map(\.workspace) == [workspace, first], "a Mac's focus or window order picked the workspace")
+            window.placed.map(\.address) == ["t9", "t10", "t11"], "a float or split whose tab is gone was left unshown")
+        #expect(window.placed.map(\.placement) == [.itsWorkspace, .itsWorkspace, .itsWorkspace])
+        #expect(
+            window.placed.map(\.workspace) == [workspace, first, first],
+            "a Mac's focus or window order, or a workspace not open here, picked the workspace")
         let key = window.placed.first?.tab
         #expect(key != nil && key != gone, "the tab took the gone tab's key, so a late copy of it would merge over it")
-        #expect(window.placed.map(\.tab) == [key, key], "two Macs, or two terminals, would key the tab apart")
+        #expect(window.placed.map(\.tab) == [key, key, key], "two Macs, or two terminals, would key the tab apart")
     }
 
     @Test func aFloatWhoseTabIsGoneFromAnEmptyDocument_opensInRecovered() {
@@ -286,6 +291,37 @@ struct OrphanPlacementTests {
         #expect(listings == 2, "a failed listing was never retried")
         #expect(window.placed.map(\.address) == ["t9"])
         #expect(!clock.hasPendingWork, "a placed terminal kept the placer listing")
+    }
+
+    @Test func aLayoutStillCatchingUp_isRecheckedWithBackoff_andARefusedTimerStaysArmed() async {
+        let window = RecordingOrphanAdopter()
+        var mayPlace = true
+        var listings = 0
+        let terminal = LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "float", tab: UUID()))
+        let placer = placer(
+            in: window, settling: { .catchingUp }, mayPlaceAppeared: { mayPlace },
+            list: { _ in
+                listings += 1
+                return [terminal]
+            })
+        placer.place(LayoutRestore(document: LayoutDocument(workspaces: []), live: [terminal], views: [], configs: []))
+        let pass = { (seconds: TimeInterval) in
+            self.clock.advance(by: seconds)
+            await waitUntil("the listing to finish", timeout: .seconds(5)) { !placer.isPlacing }
+        }
+
+        await pass(LayoutRecorder.settleDelay)
+        await pass(LayoutRecorder.settleDelay)
+        #expect(listings == 1, "a layout still catching up was listed for every second")
+        await pass(LayoutRecorder.settleDelay)
+        #expect(listings == 2)
+
+        mayPlace = false
+        await pass(4 * LayoutRecorder.settleDelay)
+        #expect(clock.hasPendingWork, "a recheck that fell due while placing was refused was dropped")
+        mayPlace = true
+        await pass(8 * LayoutRecorder.settleDelay)
+        #expect(listings == 3)
     }
 
     @Test func aLayoutThisVersionCannotRead_waitsForAChangeWithoutPolling_whileOneCatchingUpRechecks() {

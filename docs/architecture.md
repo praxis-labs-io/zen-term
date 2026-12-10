@@ -1602,12 +1602,13 @@ terminals, never the protocol.
   under the key would replace the real one's panes when the document merges. Only the Mac the
   terminal runs on decides its tab is gone (`OrphanPlacer.reopening`): its own placements failed,
   its own layout document is current and holds no change this Mac has not written
-  (`LayoutSync.settledLayout`), that document lacks the tab, and `LayoutRecorder.longestWait` has
+  (`LayoutSync.settling`), that document lacks the tab, and `LayoutRecorder.longestWait` has
   passed since the terminal was first seen, since another Mac's write of a new tab lands that
-  late. It then opens as a new tab in its `zen.workspace` when the document holds it, else in the
-  document's first workspace, else in Recovered. A missing document holds no tabs. A version heard
-  of but not yet read holds the decision like an unwritten change, and the pass retries with
-  backoff while either is out. An unreadable document, or one a newer app wrote, decides nothing
+  late. It then opens as a new tab in its `zen.workspace` when the document holds it and a window
+  here has it open, else in the document's first workspace open here, else in Recovered. A missing document holds no tabs. A version heard
+  of but not yet read holds the decision like an unwritten change. `LayoutSync` rereads a
+  document whose read or write failed, and the pass rechecks, each with backoff while either is
+  out. An unreadable document, or one a newer app wrote, decides nothing
   and waits for a document change without polling. That tab's key is hashed from the gone one's
   (`Orphan.reopeningItsGoneTab`), so a late copy of the gone tab never merges over it, and every
   other Mac joins the reopened tab under that key. A terminal on a machine where no app runs never

@@ -15,6 +15,7 @@ struct LayoutSyncTests {
         var copies: [String: (json: Data, version: UInt64)] = [:]
         var down: Set<String> = []
         var readGate: AsyncStream<Void>?
+        var failingReads = 0
         var afterWrite: (() -> Void)?
 
         func stored(_ machine: String?) -> LayoutDocument? {
@@ -30,6 +31,10 @@ struct LayoutSyncTests {
                 read: { machine in
                     self.reads.append(machine)
                     if let gate = self.readGate { for await _ in gate { break } }
+                    if self.failingReads > 0 {
+                        self.failingReads -= 1
+                        throw CancellationError()
+                    }
                     let stored = self.documents[machine]
                     return StoredDocument(json: stored?.json, version: stored?.version ?? 0)
                 },
@@ -722,6 +727,26 @@ struct LayoutSyncTests {
         release.yield()
         release.finish()
         await reread?.value
+        #expect(Self.tabs(sync.currentLayout(of: nil)) == Set(mac.tabs.map(\.key)))
+    }
+
+    @Test func aHeardVersionWhoseReadFails_isReadAgainAfterABackoff_withNoOtherEvent() async throws {
+        var mac = Self.workspace("/mac")
+        try server.store(LayoutDocument(workspaces: [mac]), on: nil)
+        let stored = try #require(server.documents[nil])
+        let launch = LayoutSync.launch(
+            local: StoredDocument(json: stored.json, version: stored.version), copies: [], machines: nil)
+        let sync = sync(launch) { _ in LayoutDocument(workspaces: [mac]) }
+        mac.tabs.append(Self.tab("t2"))
+        try server.store(LayoutDocument(workspaces: [mac]), on: nil)
+        server.failingReads = 1
+
+        await sync.documentChanged(DocumentChange(name: LayoutDocument.name, machine: nil, version: 2))?.value
+        #expect(sync.settling(of: nil) == .catchingUp)
+        clock.advance(by: LayoutRecorder.settleDelay)
+        for _ in 0..<1000 where server.reads.count < 2 || sync.currentLayout(of: nil) == nil { await Task.yield() }
+
+        #expect(server.reads.count == 2, "a failed read was never tried again")
         #expect(Self.tabs(sync.currentLayout(of: nil)) == Set(mac.tabs.map(\.key)))
     }
 

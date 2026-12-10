@@ -90,9 +90,10 @@ final class OrphanPlacer {
 
     private func placeOrphans(_ found: [LayoutRestore.Orphan], intoItsTabOnly: Bool = false) {
         let server = server()
-        let orphans = found.compactMap { Self.resolved($0, by: server) }.filter(isUnshown)
+        let listed = found.compactMap { Self.resolved($0, by: server) }
+        let orphans = listed.filter(isUnshown)
         let now = clock.now
-        let addresses = orphans.compactMap(\.terminal.terminal)
+        let addresses = listed.compactMap(\.terminal.terminal)
         firstSeen = Dictionary(addresses.map { ($0, firstSeen[$0] ?? now) }) { first, _ in first }
         wantsRecheck = false
         defer { if !wantsRecheck { stopRechecking() } }
@@ -107,8 +108,10 @@ final class OrphanPlacer {
             if adopt(found, Self.placements(of: found, intoItsTabOnly: intoItsTabOnly)) { continue }
             if Self.waitsForItsTab(found) {
                 if adopt(found.reopeningItsGoneTab(into: found.workspace), [.itsTab]) { continue }
-                guard !intoItsTabOnly, let reopened = reopening(found) else { continue }
-                if adopt(reopened, [.itsWorkspace]) || recovered?.adopt(reopened, into: .recoveredWorkspace) == true {
+                guard !intoItsTabOnly, let into = reopening(found) else { continue }
+                if into.contains(where: { adopt(found.reopeningItsGoneTab(into: $0), [.itsWorkspace]) })
+                    || recovered?.adopt(found.reopeningItsGoneTab(into: nil), into: .recoveredWorkspace) == true
+                {
                     continue
                 }
                 Log.warning("no window to reopen a running terminal's gone tab in", category: .workspace)
@@ -144,7 +147,7 @@ final class OrphanPlacer {
     }
 
     // Only the Mac a terminal runs on decides its tab is gone, so one Mac picks the workspace and the others join it.
-    private func reopening(_ orphan: LayoutRestore.Orphan) -> LayoutRestore.Orphan? {
+    private func reopening(_ orphan: LayoutRestore.Orphan) -> [UUID]? {
         guard orphan.machineID == nil, let key = orphan.tab, let address = orphan.terminal.terminal,
             let since = firstSeen[address]
         else { return nil }
@@ -152,7 +155,7 @@ final class OrphanPlacer {
         switch settling() {
         case .settled(let settled): layout = settled
         case .catchingUp:
-            recheck(at: clock.now.addingTimeInterval(LayoutRecorder.settleDelay))
+            recheckWithBackoff()
             return nil
         case .unknown: return nil
         }
@@ -162,14 +165,12 @@ final class OrphanPlacer {
             recheck(at: due)
             return nil
         }
-        let into = layout.workspaces.first { $0.key == orphan.workspace } ?? layout.workspaces.first
-        return orphan.reopeningItsGoneTab(into: into?.key)
+        let keys = layout.workspaces.map(\.key)
+        return keys.filter { $0 == orphan.workspace } + keys
     }
 
-    // A pass that still waits schedules the next one, so a failed listing retries with backoff until a pass runs.
     private func recheck(at due: Date) {
         wantsRecheck = true
-        recheckBackoff = LayoutRecorder.settleDelay
         if let recheckDue, recheckDue <= due { return }
         cancelRecheck?()
         recheckDue = due
@@ -177,12 +178,20 @@ final class OrphanPlacer {
             guard let self else { return }
             self.recheckDue = nil
             self.cancelRecheck = nil
-            guard self.mayPlace() else { return }
-            let retry = self.recheckBackoff
-            self.recheck(at: self.clock.now.addingTimeInterval(retry))
-            self.recheckBackoff = min(retry * 2, Self.longestRecheck)
+            self.recheckWithBackoff()
             self.placeAppeared()
         }
+    }
+
+    // Armed until a pass finds nothing waiting, so a failed or refused listing never leaves a terminal waiting for an event.
+    private func recheckWithBackoff() {
+        guard recheckDue == nil else {
+            wantsRecheck = true
+            return
+        }
+        let delay = recheckBackoff
+        recheckBackoff = min(delay * 2, Self.longestRecheck)
+        recheck(at: clock.now.addingTimeInterval(delay))
     }
 
     private static let longestRecheck: TimeInterval = 30

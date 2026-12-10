@@ -38,6 +38,9 @@ final class LayoutSync {
     // Another machine's document holds its addresses bare, and this Mac's server prefixes them with its current name.
     private var names: [String: String] = [:]
     private var isFinished = false
+    // A failed read or write is tried again, with backoff, so a document never stays behind for want of an event.
+    private var catchUpDelays: [String?: TimeInterval] = [:]
+    private var catchingUp: Set<String?> = []
     // One document shows at a time, since showing one awaits the work a new workspace needs.
     private var showing: Task<Bool, Never>?
     // Machines whose document a newer app wrote, which this Mac neither shows nor writes.
@@ -232,7 +235,11 @@ final class LayoutSync {
                 } catch LayoutSyncSlot.Refusal.newerSchema(let schema) {
                     if let machine, self?.syncs[machine]?.slot === slot { self?.newerLayouts.insert(machine) }
                     throw LayoutSyncSlot.Refusal.newerSchema(schema)
+                } catch {
+                    self?.catchUpLater(machine)
+                    throw error
                 }
+                if !slot.isCaughtUp { self?.catchUpLater(machine) }
                 var shown = false
                 if slot.stored.map({ $0 != document }) == true {
                     shown = await self?.show(machine, duringItsOwnSave: true) == true
@@ -252,16 +259,33 @@ final class LayoutSync {
             do {
                 let shown = try await sync.slot.refresh(above: heard) ? await show(machine) : false
                 if !wasCurrent, sync.slot.isCurrent, !shown { onShown() }
+                if sync.slot.isCaughtUp { catchUpDelays[machine] = nil }
             } catch LayoutSyncSlot.Refusal.newerSchema {
                 if let machine { newerLayouts.insert(machine) }
             } catch {
                 Log.info(
                     "layout document of \(machine.flatMap { names[$0] } ?? machine ?? "this Mac") not reread: \(error)",
                     category: .workspace)
+                catchUpLater(machine)
             }
             if thenRecord, !isFinished { sync.recorder.layoutChanged() }
         }
     }
+
+    private func catchUpLater(_ machine: String?) {
+        guard !isFinished, !catchingUp.contains(machine), syncs[machine] != nil,
+            machine.map({ states[$0] == .connected }) ?? true
+        else { return }
+        let delay = catchUpDelays[machine] ?? LayoutRecorder.settleDelay
+        catchUpDelays[machine] = min(delay * 2, Self.longestCatchUp)
+        catchingUp.insert(machine)
+        _ = clock.schedule(after: delay) { [weak self] in
+            self?.catchingUp.remove(machine)
+            _ = self?.refresh(machine, thenRecord: true)
+        }
+    }
+
+    private static let longestCatchUp: TimeInterval = 30
 
     // The slot's stored copy reaches the app, never written back. A copy that moved on while readied waits for its own show.
     @discardableResult
