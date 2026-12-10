@@ -21,4 +21,11 @@ extension TerminalServer {
         try await connection.connect()
         return try await connection.readFile(path, on: machine)
     }
+
+    /// Writes `data` to a file named `name` beside the terminal at server address `address`, on its machine, through
+    /// `terminal.put`, and returns its path there. Throws when the server cannot be reached or refuses the call.
+    public nonisolated func put(_ data: Data, named name: String, beside address: String) async throws -> String {
+        try await connection.connect()
+        return try await connection.put(data, named: name, beside: address)
+    }
 }

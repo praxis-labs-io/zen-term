@@ -502,17 +502,6 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
-    @objc func pasteToSurface(_ sender: Any?) {
-        guard let surface = activeFloat?.surface,
-            let text = NSPasteboard.general.string(forType: .string)
-        else { return }
-        surface.paste(text)
-    }
-
-    @objc func selectAllInSurface(_ sender: Any?) {
-        activeFloat?.surface.selectAll()
-    }
-
     var shownTarget: (surface: TerminalSurface, host: TerminalModeHost)? {
         guard let active = activeFloat else { return nil }
         return (active.surface, active.overlay)

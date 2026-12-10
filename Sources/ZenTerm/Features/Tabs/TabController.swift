@@ -613,15 +613,6 @@ final class TabController: NSObject {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
-    @objc func pasteToSurface(_ sender: Any?) {
-        guard let surface = focusedDrawerSurface else {
-            paneCanvas.pasteToSurface(sender)
-            return
-        }
-        guard let text = NSPasteboard.general.string(forType: .string) else { return }
-        surface.paste(text)
-    }
-
     func drawerStartsTerminal(_ edge: DrawerEdge) -> Bool {
         switch edge {
         case .bottom: bottomDrawerPanel == nil
