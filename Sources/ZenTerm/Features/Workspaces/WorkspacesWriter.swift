@@ -48,6 +48,10 @@ enum WorkspacesWriter {
         return lines.joined(separator: "\n") + "\n"
     }
 
+    static func failure(_ error: Error) -> String {
+        "Couldn't write the workspaces file: \(error.localizedDescription)"
+    }
+
     static func append(_ ws: Workspace, configRoot: URL = ConfigLoader.defaultRoot) throws {
         try FileManager.default.createDirectory(at: configRoot, withIntermediateDirectories: true)
         let url = configRoot.appendingPathComponent("workspaces")

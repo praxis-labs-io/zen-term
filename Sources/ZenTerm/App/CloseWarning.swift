@@ -102,6 +102,11 @@ enum CloseWarning {
 
     private static let keepsRunning = "Your other programs keep running in ZenTerm Server."
 
+    static func paneName(_ pane: PaneHandle) -> String {
+        if let drawer = pane.drawer { return drawerName(drawer) }
+        return pane.record.name ?? (pane.surface.title.isEmpty ? "pane \(pane.token)" : pane.surface.title)
+    }
+
     static func drawerName(_ edge: DrawerEdge) -> String {
         switch edge {
         case .bottom: return "the bottom drawer"

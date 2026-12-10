@@ -496,12 +496,6 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         for id in Array(liveFloats.keys) { discard(id) }
     }
 
-    @objc func copyFromSurface(_ sender: Any?) {
-        guard let text = activeFloat?.surface.copySelection(), !text.isEmpty else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-    }
-
     var shownTarget: (surface: TerminalSurface, host: TerminalModeHost)? {
         guard let active = activeFloat else { return nil }
         return (active.surface, active.overlay)
@@ -510,6 +504,9 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     private func relay(_ s: TerminalSurface, _ event: SurfaceEvent) {
         guard let active = activeFloat, s === active.surface else { return }
         onSurfaceEvent?(s, event)
+    }
+    func surface(_ s: TerminalSurface, wantsToOpenRemoteFile link: RemoteFileLink) {
+        relay(s, .openRemoteFile(link))
     }
     func surface(_ s: TerminalSurface, scrollPositionDidChange position: TerminalScrollPosition) {
         relay(s, .scrollPosition(position))

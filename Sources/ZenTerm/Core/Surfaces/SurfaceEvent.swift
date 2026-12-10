@@ -5,4 +5,5 @@ enum SurfaceEvent {
     case selectionChanged
     case search(SearchController.Event)
     case recordLoaded
+    case openRemoteFile(RemoteFileLink)
 }

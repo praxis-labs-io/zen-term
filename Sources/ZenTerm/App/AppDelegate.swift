@@ -44,6 +44,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let server = await self?.terminalServer else { throw MachineCommand.NoServer(machine: address) }
             return try await server.put(data, named: name, beside: address)
         })
+    lazy var remoteFileOpener = RemoteFileOpener(
+        exec: { [weak self] argv, machine, timeout in
+            guard let server = await self?.terminalServer else { throw MachineCommand.NoServer(machine: machine) }
+            return try await server.exec(argv, in: nil, on: machine, timeout: timeout)
+        },
+        open: { NSWorkspace.shared.open($0) })
 
     var terminalServer: TerminalServer? {
         didSet {
@@ -684,6 +690,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.worktreeRemovals = worktreeRemovals
         wc.keepAwake = keepAwake
         wc.clipboardPaste = clipboardPaste
+        wc.remoteFileOpener = remoteFileOpener
         wc.frameMemory = windowFrames
         wc.updateFlow = updateFlow
         wc.onWorkingAgentsChanged = { [weak self] in self?.keepAwake.activityChanged() }

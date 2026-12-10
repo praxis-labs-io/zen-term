@@ -271,6 +271,8 @@ public protocol TerminalSurfaceDelegate: AnyObject {
     func surfaceDidExit(_ s: TerminalSurface, code: Int32?)
     /// The pointer entered a clickable link, or left one (nil). A `String` because an OSC 8 URI may not parse.
     func surface(_ s: TerminalSurface, hoveredLinkDidChange url: String?)
+    /// The user opened a file link in a pane on another machine. Nothing opened: the file is on `link.machine`.
+    func surface(_ s: TerminalSurface, wantsToOpenRemoteFile link: RemoteFileLink)
     /// The user clicked the content. The chrome decides whether focus moves.
     func surfaceWantsFocus(_ s: TerminalSurface)
     /// The backend could not create the terminal and the surface is inert. Never sent synchronously
@@ -308,6 +310,7 @@ extension TerminalSurfaceDelegate {
     public func surface(_ s: TerminalSurface, backgroundDidChange color: TerminalColor) {}
     public func surfaceDidExit(_ s: TerminalSurface, code: Int32?) {}
     public func surface(_ s: TerminalSurface, hoveredLinkDidChange url: String?) {}
+    public func surface(_ s: TerminalSurface, wantsToOpenRemoteFile link: RemoteFileLink) {}
     public func surfaceWantsFocus(_ s: TerminalSurface) {}
     public func surfaceDidFailToStart(_ s: TerminalSurface) {}
     public func surface(_ s: TerminalSurface, scrollPositionDidChange position: TerminalScrollPosition) {}

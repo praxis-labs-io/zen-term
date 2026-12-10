@@ -290,6 +290,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     var keepAwake: KeepAwake?
     var clipboardPaste: ClipboardPaste?
+    var remoteFileOpener: RemoteFileOpener?
     var frameMemory: WindowFrameMemory?
     var updateFlow: UpdateFlow? {
         didSet {
@@ -421,7 +422,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private var shownFloatPaneName: String? {
         guard let shown = floats.shownPaneSurface else { return nil }
-        return allTabControllers.lazy.flatMap(\.paneHandles).first { $0.surfaceID == shown }.map(Self.paneName)
+        return allTabControllers.lazy.flatMap(\.paneHandles).first { $0.surfaceID == shown }.map(CloseWarning.paneName)
     }
 
     private var floatBlockToasts = ToastThrottle<Bool>()
@@ -739,6 +740,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             search.handle(event, from: surface, panel: modeTarget?.host)
         case .recordLoaded:
             renderAgents()
+        case .openRemoteFile(let link):
+            remoteFileOpener?.open(link) { [weak self] in self?.showToast($0) }
         }
     }
 
@@ -2099,21 +2102,17 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         do {
             try WorkspacesWriter.update(ws, originalTitle: originalTitle)
         } catch {
-            return Self.workspaceWriteFailure(error)
+            return WorkspacesWriter.failure(error)
         }
         done()
         return nil
-    }
-
-    private static func workspaceWriteFailure(_ error: Error) -> String {
-        "Couldn't write the workspaces file: \(error.localizedDescription)"
     }
 
     private func deleteWorkspace(_ ws: Workspace, then done: @escaping () -> Void) -> String? {
         do {
             try WorkspacesWriter.remove(title: ws.title)
         } catch {
-            return Self.workspaceWriteFailure(error)
+            return WorkspacesWriter.failure(error)
         }
         done()
         return nil
@@ -2143,7 +2142,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         do {
             try WorkspacesWriter.append(ws)
         } catch {
-            return Self.workspaceWriteFailure(error)
+            return WorkspacesWriter.failure(error)
         }
         closeModal()
         openWorkspace(ws)
@@ -2473,7 +2472,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
 
         private func names(of panes: [FamilyPane]) -> [String] {
-            panes.map(\.pane).map(WindowController.paneName)
+            panes.map(\.pane).map(CloseWarning.paneName)
         }
     }
 
@@ -3316,12 +3315,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let floatPanes = (controller(id)?.paneHandles ?? []).filter {
             $0.location == .float && $0.surface.isBusy && $0.surfaceID != floats.shownPaneSurface
         }
-        return drawers + floatPanes.map(Self.paneName) + floats.hiddenRunningTitles(scope: id)
-    }
-
-    private static func paneName(_ pane: PaneHandle) -> String {
-        pane.drawer.map(CloseWarning.drawerName) ?? pane.record.name
-            ?? (pane.surface.title.isEmpty ? "pane \(pane.token)" : pane.surface.title)
+        return drawers + floatPanes.map(CloseWarning.paneName) + floats.hiddenRunningTitles(scope: id)
     }
 
     func runningNamesInWindow() -> [String] {
@@ -3341,8 +3335,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     @objc func copy(_ sender: Any?) {
-        if isConfirmOpen || isModalOverlayOpen { return }
-        if floats.isOpen { floats.copyFromSurface(sender) } else { activeController?.copyFromSurface(sender) }
+        guard !isConfirmOpen, !isModalOverlayOpen, let text = editSurface?.copySelection(), !text.isEmpty else {
+            return
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
     @objc func paste(_ sender: Any?) {
         guard !isConfirmOpen, !isModalOverlayOpen, let surface = editSurface else { return }
