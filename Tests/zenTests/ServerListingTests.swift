@@ -251,9 +251,11 @@ final class ServerListingTests: XCTestCase {
         XCTAssertEqual(workspaces.map(\.folder), ["/src/t5", "/src/t6"])
         XCTAssertEqual(workspaces.map(\.configured), [false, false])
         XCTAssertEqual(workspaces.map { $0.tabs.flatMap(\.panes).compactMap(\.address) }, [["t5", "t7"], ["t6"]])
-        XCTAssertEqual(layout(terminals).madeWorkspace("scratch"), scratch)
-        XCTAssertEqual(layout(terminals).madeWorkspace("/src/t5"), scratch)
-        XCTAssertNil(layout(terminals).madeWorkspace("t7"), "a tab's terminal named a workspace")
+        XCTAssertEqual(try layout(terminals).madeWorkspace("scratch"), scratch)
+        XCTAssertEqual(try layout(terminals).madeWorkspace("/src/t5"), scratch)
+        XCTAssertNil(try layout(terminals).madeWorkspace("t7"), "a tab's terminal named a workspace")
+        let twice = layout(terminals + [try made("t8", title: "scratch")])
+        XCTAssertThrowsError(try twice.madeWorkspace("scratch"), "two new workspaces of one title gave one key")
     }
 
     func test_withNoApp_aMachineWhoseWorkspacesAreLeftOut_isNamed() {

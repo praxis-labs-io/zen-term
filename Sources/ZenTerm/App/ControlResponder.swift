@@ -15,7 +15,7 @@ struct ControlResponder {
     var keepAwake: KeepAwake?
     var machineLogins = MachineLogins()
     var terminalAddress: (TerminalSurface) -> String? = { _ in nil }
-    var placeTerminal: (String, @escaping () -> Void) -> Void = { $1() }
+    var placeTerminal: (String, WindowController?, @escaping () -> Void) -> Void = { $2() }
 
     func respond(
         to request: ControlRequest, hangup: ControlHangup = ControlHangup(), reply: @escaping (ControlReply) -> Void

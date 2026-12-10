@@ -596,7 +596,8 @@ attaches.
 - The terminal runs the shell `zen pane run` starts, with the same environment, or `--cmd` in it,
   dropping to the shell when the command exits. The server restarts the shell when the terminal is
   lost. A split takes the environment its tab's workspace config gives, and a tab its workspace's.
-  It records no parent.
+  It records no parent. With no app, it starts with no workspace config's environment, which only
+  the app reads.
 - `zen pane split` labels `zen.place` `right:<address>` or `down:<address>`, with the pane's
   `zen.tab` and `zen.workspace`. It splits `--pane`, else the caller's pane, and outside a pane
   without `--pane` it is a `bad_request`. While the app answers it first asks `pane.can_split`. It
@@ -607,14 +608,15 @@ attaches.
   `zen.workspace`. The workspace is `--workspace`, else the caller's, else the key window's active
   one. While the app answers, `--workspace` goes to `workspace.open` first, so a configured
   workspace that is closed opens. With no app, a layout document holds it, or it is one
-  `zen workspace new` made that no app has opened yet, and outside a pane `--workspace` is needed. It starts in `--cwd`, else in `zen`'s folder when the caller is in that
-  workspace, else in the home folder. It prints `{"tab":"w1.t14","pane":31}`, and with no app the
-  tab's key as `tab`.
+  `zen workspace new` made that no app has opened yet, and a name that matches more than one of
+  them is `ambiguous`. Outside a pane `--workspace` is needed. It starts in `--cwd`, else in `zen`'s folder
+  when the caller is in that workspace, else in the home folder. It prints
+  `{"tab":"w1.t14","pane":31}`, and with no app the tab's key as `tab`.
 - `zen workspace new` labels `zen.place` `workspace`, with new `zen.workspace` and `zen.tab` keys
-  and `--title`, trimmed, as `zen.title`. The adopting app opens an unconfigured workspace at the
-  terminal's folder, its argument or the home folder, named `--title` or as a new workspace in the
-  app is named. It prints the workspace as `workspace.open` does, with no `window` while no app
-  shows it.
+  and `--title`, trimmed, as `zen.title`. The adopting app opens an unconfigured workspace, in the
+  caller's window or else the key window, at the terminal's folder, its argument or the home folder,
+  named `--title` or as a new workspace in the app is named. It prints the workspace as
+  `workspace.open` does, with no `window` while no app shows it.
 - A pane, tab or workspace on another machine is a `bad_request`: the terminal starts on this one.
   On a machine that is not connected, it is refused: "air is not connected, so its workspaces can't
   change."

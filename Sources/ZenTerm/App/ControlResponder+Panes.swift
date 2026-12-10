@@ -63,7 +63,7 @@ extension ControlResponder {
             reply(.success(PaneResult(pane: found.pane.token)))
         }
         guard locate(paneShowing: address) == nil else { return answer() }
-        placeTerminal(address, answer)
+        placeTerminal(address, callerWindow(request), answer)
     }
 
     func focusPane(_ request: ControlRequest) -> ControlReply {

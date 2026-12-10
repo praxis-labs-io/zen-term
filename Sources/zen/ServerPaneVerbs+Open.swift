@@ -105,9 +105,12 @@ extension ServerPaneVerbs {
                 )
             }
             let layout = try await ServerLayout.read(connection, caller: server.caller)
-            if (try? layout.workspace(address)) == nil,
-                let key = address.map(layout.madeWorkspace) ?? callerLabels[ServerLabel.workspace]
-            {
+            let held = Result { () throws(ZenFailure) in try layout.workspace(address) }
+            let made = try address.flatMap { address throws(ZenFailure) in try layout.madeWorkspace(address) }
+            if made != nil, case .success = held {
+                throw ServerLayout.failure(.ambiguous, "\(address ?? "") names more than one workspace.")
+            }
+            if case .failure = held, let key = made ?? (address == nil ? callerLabels[ServerLabel.workspace] : nil) {
                 return PaneOpenPlan.Workspace(
                     key: key, machine: nil, environment: nil, holdsCaller: key == callerLabels[ServerLabel.workspace])
             }
@@ -116,15 +119,16 @@ extension ServerPaneVerbs {
                 key: place.workspace.key.uuidString, machine: place.machine, environment: nil,
                 holdsCaller: address == nil || place.workspace.tabs.contains { $0.key.uuidString == callerTab })
         }
-        if let address {
-            _ = try app.send(.workspaceOpen, ControlArgs(workspace: address), expecting: WorkspaceResult.self)
+        let opened = try address.map {
+            try app.send(.workspaceOpen, ControlArgs(workspace: $0), expecting: WorkspaceResult.self).workspace
         }
         let view = try app.send(.view, expecting: ViewResult.self)
         let workspaces = view.windows.flatMap(\.workspaces)
         let holdingCaller = workspaces.first { $0.tabs.contains { $0.key.uuidString == callerTab } }
         let found: ViewResult.Workspace?
-        if let address {
-            found = workspaces.first { Self.names($0, address) }
+        if let opened {
+            let tabs = opened.tabs.map(\.id)
+            found = workspaces.first { $0.tabs.map(\.id) == tabs }
         } else {
             let key = view.windows.first(where: \.key) ?? view.windows.first
             found = holdingCaller ?? key?.workspaces.first(where: \.active)
@@ -134,14 +138,5 @@ extension ServerPaneVerbs {
             key: found.key.uuidString, machine: found.machine,
             environment: found.tabs.lazy.compactMap(\.environment).first,
             holdsCaller: holdingCaller?.key == found.key)
-    }
-
-    private static func names(_ workspace: ViewResult.Workspace, _ address: String) -> Bool {
-        switch ControlAddress.Workspace(address) {
-        case .folder(let path):
-            URL(fileURLWithPath: workspace.folder).standardizedFileURL.path
-                == URL(fileURLWithPath: path).standardizedFileURL.path
-        case .title(let title): workspace.title == title
-        }
     }
 }
