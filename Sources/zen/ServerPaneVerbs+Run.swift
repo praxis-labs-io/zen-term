@@ -61,14 +61,26 @@ extension ServerPaneVerbs {
         _ options: PaneRunPlan.Options, beside address: ControlAddress.Pane?,
         launch: (ServerMachineFacts?) -> PaneRunPlan.Launch, on connection: ServerConnection
     ) async throws -> PaneRunPlan {
-        let tokens = RunTokens.lock(RunTokens.file(core: connection.coreID))
-        defer { tokens?.unlock() }
+        let file = RunTokens.file(core: connection.coreID)
+        guard let tokens = RunTokens.lock(file) else { throw Self.unreserved(file) }
+        defer { tokens.unlock() }
         let panes = try await ServerPanes.read(connection, caller: server.caller, shown: shown)
         var launched = launch(connection.facts)
         launched.controlSocket = app?.path
-        return try PaneRunPlan.make(options, target: address, in: panes, launch: launched) {
-            tokens?.take(atLeast: $0) ?? $0
+        var reserved = true
+        let plan = try PaneRunPlan.make(options, target: address, in: panes, launch: launched) { next in
+            guard let token = tokens.take(atLeast: next) else {
+                reserved = false
+                return next
+            }
+            return token
         }
+        guard reserved else { throw Self.unreserved(file) }
+        return plan
+    }
+
+    private static func unreserved(_ file: URL) -> ZenFailure {
+        ServerLayout.failure(.failed, "zen pane run could not reserve a pane token in \(file.path).")
     }
 
     // The app's token for the pane, nil with no app. A program that already ended has no pane to show, which is no

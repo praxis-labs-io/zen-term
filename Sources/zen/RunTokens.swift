@@ -9,7 +9,7 @@ struct RunTokens {
         folder.appendingPathComponent("zen-run-tokens-\(core ?? "unknown")")
     }
 
-    // Nil when the file can't be opened or locked: the run then takes the listing's token as before.
+    // Nil when the file can't be opened or locked.
     static func lock(_ file: URL) -> RunTokens? {
         let fd = open(file.path, O_RDWR | O_CREAT, 0o600)
         guard fd >= 0 else { return nil }
@@ -20,14 +20,14 @@ struct RunTokens {
         return RunTokens(fd: fd)
     }
 
-    // The larger of `next` and one past the last token taken, recorded as taken.
-    func take(atLeast next: Int) -> Int {
+    // The larger of `next` and one past the last token taken, recorded as taken. Nil when it can't be recorded.
+    func take(atLeast next: Int) -> Int? {
         var buffer = [UInt8](repeating: 0, count: 32)
         let count = pread(fd, &buffer, buffer.count, 0)
         let last = count > 0 ? Int(String(decoding: buffer[..<count], as: UTF8.self)) ?? 0 : 0
         let token = max(next, last + 1)
         let text = Array(String(token).utf8)
-        if ftruncate(fd, 0) == 0 { _ = pwrite(fd, text, text.count, 0) }
+        guard ftruncate(fd, 0) == 0, pwrite(fd, text, text.count, 0) == text.count else { return nil }
         return token
     }
 
