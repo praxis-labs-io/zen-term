@@ -122,6 +122,16 @@ final class MachineImagePasteTests {
         #expect(toasts.isEmpty)
     }
 
+    @Test func aCopiedPNGFileThatDoesNotDecodeSaysSo() async throws {
+        try copyFile(named: "truncated.png", contents: Data([0x89, 0x50, 0x4E, 0x47]))
+
+        try await #require(try press(paste())).value
+
+        #expect(copies.withLock { $0.isEmpty })
+        #expect(releases.withLock { $0 } == 1)
+        #expect(toasts == [MachineImagePaste.toast(.notCopied, machine: "air")])
+    }
+
     @Test func aCopiedImageFileInAnotherFormatReachesTheMachineAsPNG() async throws {
         let tiff = try #require(Self.png?.tiffRepresentation)
         try copyFile(named: "photo.tiff", contents: tiff)
@@ -133,14 +143,18 @@ final class MachineImagePasteTests {
         #expect(NSBitmapImageRep(data: sent)?.pixelsWide == 2)
     }
 
-    @Test(arguments: [("report.pdf", Data("%PDF-1.4".utf8)), ("notes.txt", Data("hi".utf8)), ("folder", nil)])
+    @Test(arguments: [
+        ("report.pdf", Data("%PDF-1.4".utf8)), ("notes.txt", Data("hi".utf8)), ("logo.svg", Data("<svg/>".utf8)),
+        ("folder", nil),
+    ])
     func aCopiedFileThatIsNotAnImageSendsNothing(name: String, contents: Data?) async throws {
         try copyFile(named: name, contents: contents)
 
-        await (try press(paste()))?.value
+        try await #require(try press(paste())).value
 
+        #expect(holds.count == 1)
+        #expect(releases.withLock { $0 } == 1)
         #expect(copies.withLock { $0.isEmpty })
-        #expect(releases.withLock { $0 } == holds.count)
         #expect(toasts.isEmpty)
     }
 

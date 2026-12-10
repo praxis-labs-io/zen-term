@@ -61,10 +61,18 @@ final class MachineImagePaste {
         let setImage = setImage
         let earlier = lastCopy
         let copy = Task { @MainActor [weak self] in
+            if await source.holdsOnlyOtherFiles() { finish(nil) }
             await earlier?.value
             guard finish.isHolding else { return }
             guard self?.notMacs.contains(machine) != true else { return finish(nil) }
-            finish(await Self.copy(from: source, to: machine, setImage))
+            let png: Data
+            switch await source.read() {
+            case .png(let data): png = data
+            case .notAnImage: return finish(nil)
+            case .unreadable: return finish(.notCopied)
+            }
+            guard finish.isHolding else { return }
+            finish(await Self.send(png, to: machine, setImage))
         }
         lastCopy = copy
         return copy
@@ -97,13 +105,7 @@ final class MachineImagePaste {
     }
 
     @concurrent
-    private static func copy(from source: ImageSource, to machine: String, _ setImage: SetImage) async -> Failure? {
-        let png: Data
-        switch source.read() {
-        case .png(let data): png = data
-        case .notAnImage: return nil
-        case .unreadable: return .notCopied
-        }
+    private static func send(_ png: Data, to machine: String, _ setImage: SetImage) async -> Failure? {
         do {
             try await setImage(png, machine)
             return nil
@@ -119,7 +121,6 @@ final class MachineImagePaste {
 
     // Read off main by name, since a promised image renders in the app that copied it.
     // A copy queued behind another sends the image of its own keypress or none.
-    // A copied file's own bytes go, since a file copied in Finder brings its icon as the clipboard's image.
     nonisolated struct ImageSource: Sendable {
         enum Read: Equatable {
             case png(Data)
@@ -129,27 +130,47 @@ final class MachineImagePaste {
         let pasteboard: NSPasteboard.Name
         let changeCount: Int
 
-        func read() -> Read {
+        @concurrent
+        func read() async -> Read {
             let pasteboard = NSPasteboard(name: pasteboard)
             guard pasteboard.changeCount == changeCount else { return .unreadable }
-            let files =
-                pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
-                as? [URL] ?? []
+            let files = Self.files(on: pasteboard)
             let read =
                 if files.isEmpty {
                     pasteboard.data(forType: .png).map(Read.png) ?? Self.png(from: pasteboard.data(forType: .tiff))
+                } else if let (file, type) = Self.imageFile(in: files) {
+                    Self.png(of: file, type)
                 } else {
-                    Self.image(in: files)
+                    Read.notAnImage
                 }
             return pasteboard.changeCount == changeCount ? read : .unreadable
         }
 
-        private static func image(in files: [URL]) -> Read {
+        // Known before the queue, so a file that is not an image never waits on another pane's upload.
+        @concurrent
+        func holdsOnlyOtherFiles() async -> Bool {
+            let files = Self.files(on: NSPasteboard(name: pasteboard))
+            return !files.isEmpty && Self.imageFile(in: files) == nil
+        }
+
+        private static func files(on pasteboard: NSPasteboard) -> [URL] {
+            pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        }
+
+        // The file's own bytes, since a file copied in Finder brings its icon as the clipboard's image.
+        private static func imageFile(in files: [URL]) -> (URL, UTType)? {
             guard files.count == 1, let file = files.first,
-                let type = try? file.resourceValues(forKeys: [.contentTypeKey]).contentType, type.conforms(to: .image)
-            else { return .notAnImage }
+                let type = try? file.resourceValues(forKeys: [.contentTypeKey]).contentType,
+                NSBitmapImageRep.imageTypes.contains(type.identifier)
+            else { return nil }
+            return (file, type)
+        }
+
+        // The type can come from the file's extension, so a PNG's bytes are decoded before they replace a clipboard.
+        private static func png(of file: URL, _ type: UTType) -> Read {
             guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { return .unreadable }
-            return type.conforms(to: .png) ? .png(data) : png(from: data)
+            guard type.conforms(to: .png) else { return png(from: data) }
+            return NSBitmapImageRep(data: data) == nil ? .unreadable : .png(data)
         }
 
         private static func png(from image: Data?) -> Read {

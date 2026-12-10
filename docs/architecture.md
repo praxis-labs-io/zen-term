@@ -1123,9 +1123,11 @@ server changes.
 
 A program that takes images, such as Claude Code, reads its own machine's clipboard on Ctrl+V,
 and a bracketed paste carries text only. So `MachineImagePaste` acts on a Ctrl+V the chrome
-passes to the focused pane while this Mac's clipboard holds a PNG or TIFF image and no file, since
-Finder puts a copied file's icon beside it. It checks the types only, on main, and reads the
-image off main, since a promised image renders in the app that copied it.
+passes to the focused pane while this Mac's clipboard holds a PNG or TIFF image or a file URL. It
+checks the types only, on main, and reads the image off main, since a promised image renders in
+the app that copied it. A copied file that is an image goes as that file, since Finder puts a
+copied file's icon beside it as the clipboard's image. Any other file sends nothing, and its held
+input goes before it waits on another copy.
 `TerminalServer.holdInput(ofPaneAt:)` holds that pane's input when it runs on another machine
 over a connected link, and answers nil for a pane on this Mac or an offline or reconnecting one.
 The image then goes as PNG in one `machine.exec` with stdin, which runs an `osascript` JavaScript
