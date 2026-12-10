@@ -18,4 +18,10 @@ final class RunTokensTests: XCTestCase {
         XCTAssertEqual(third.take(atLeast: 40), 40)
         third.unlock()
     }
+
+    func test_aFileThatCannotBeOpened_reservesNothing() {
+        let missing = URL(fileURLWithPath: "/nonexistent-\(UUID().uuidString)", isDirectory: true)
+
+        XCTAssertNil(RunTokens.lock(RunTokens.file(core: "c", in: missing)))
+    }
 }
