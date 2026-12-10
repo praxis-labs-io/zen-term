@@ -13,9 +13,9 @@ public struct MachineAdd: Sendable, Equatable {
         self.installs = installs
     }
 
-    func arguments() -> [String] {
-        ["add", target] + (name.map { ["--name", $0] } ?? []) + ["--askpass"] + (installs ? ["--install"] : [])
-            + ["--json"]
+    func arguments(session: String?) -> [String] {
+        ["add", target] + (name.map { ["--name", $0] } ?? []) + (session.map { ["--session", $0] } ?? [])
+            + ["--askpass"] + (installs ? ["--install"] : []) + ["--json"]
     }
 
     /// The target as the server stores it: `user@host:port` becomes `ssh://user@host:port`, as zen-server's
