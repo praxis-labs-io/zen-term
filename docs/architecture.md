@@ -1238,9 +1238,10 @@ window through `ModalShell.dimsWindow`.
 terminals, never the protocol. The chrome imports it only for the launch types
 `PaneLaunchScript`, `ShellIntegrationLaunch` and `MachineFacts`, which need no app state,
 and for a server's names: `SocketFlavor`, `ServerIdentity`, `ServerLabel` and
-`TerminalAddress`. The `serverkit_above_launch_types` lint rule rejects any other ServerKit
-name in the chrome. The app still decides which
-programs mark their exit and the shell of a machine that reports none.
+`TerminalAddress`. The `serverkit_names_in_chrome` lint rule rejects any other public
+ServerKit name in the chrome: `bin/lint` reads ServerKit's names from its source each run.
+The app still decides which programs mark their exit and the shell of a machine that
+reports none.
 
 - **One `hc connect` child is the connection.** `ServerConnection` says `hello` in plain
   mode with `framed: true` and the protocol generation, then speaks frames

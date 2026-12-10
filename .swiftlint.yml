@@ -1,5 +1,7 @@
 # swift-format owns layout and local syntax. SwiftLint owns naming, bans and every repo-specific rule.
 # only_rules keeps SwiftLint's default layout rules from fighting swift-format. Every rule is an error.
+# bin/lint writes this from bin/lib/serverkit_chrome_rule.py each run, so the rule denies ServerKit names added after it.
+child_config: .build/lint/serverkit_chrome_rule.yml
 only_rules:
   - todo
   - force_cast
@@ -41,14 +43,6 @@ custom_rules:
     included: "Sources/ZenTerm/.*\\.swift"
     regex: "\\b(GHOSTTY_|ghostty_)"
     message: "libghostty's variables, paths and C calls stay in TerminalKit: put this behind a TerminalKit function."
-    severity: error
-  # Lists every public ServerKit name but the chrome's allowlist: PaneLaunchScript, ShellIntegrationLaunch, MachineFacts, SocketFlavor, ServerIdentity, ServerLabel, TerminalAddress.
-  serverkit_above_launch_types:
-    name: "ServerKit name in the chrome"
-    included: "Sources/ZenTerm/.*\\.swift"
-    regex: "\\b(CommandDeadline|FileIdentity|RunningExecutable|ServerAttachment|ServerConnection|ServerDocument|ServerDocumentChange|ServerEndpoint|ServerError|ServerExecResult|ServerMachine|ServerMachineFacts|ServerProgramStatus|ServerSkew|ServerStatus|ServerTerminal|TerminalEnding|TerminalForeground|TerminalRunRequest|ViewerDisplay)\\b"
-    match_kinds: [identifier, typeidentifier]
-    message: "The chrome takes from ServerKit only the pane launch types and the server's identity and labels: it reaches the server through TerminalKit."
     severity: error
   leaf_imports:
     name: "UI import in a leaf target"
