@@ -1,6 +1,7 @@
 import ArgumentParser
 import ControlProtocol
 import Foundation
+import ServerKit
 
 struct ConnectionOptions: ParsableArguments {
     @Option(help: "The control socket to use. Defaults to $ZEN_CONTROL_SOCK, or the one running ZenTerm.")
@@ -22,7 +23,12 @@ struct ConnectionOptions: ParsableArguments {
     ) throws(ZenFailure) -> ControlClient? {
         guard let path = try SocketDiscovery.resolve(explicit: socket, environment: environment, directory: directory)
         else { return nil }
-        return ControlClient(path: path, caller: Self.caller(for: path, environment: environment))
+        let client = ControlClient(path: path, caller: Self.caller(for: path, environment: environment))
+        guard client.caller == nil, let terminal = environment[MachineServer.callerKey], !terminal.isEmpty,
+            let view = try? client.send(.view, expecting: ViewResult.self)
+        else { return client }
+        let session = MachineServer.resolve(environment: environment).endpoint.session
+        return ControlClient(path: path, caller: Self.caller(of: terminal, on: session, shownIn: view))
     }
 
     /// A pane token is only meaningful to the instance that minted it, which is the one in `$ZEN_CONTROL_SOCK`.
@@ -31,6 +37,18 @@ struct ConnectionOptions: ParsableArguments {
     ) -> ControlCaller? {
         guard path == environment[ControlEndpoint.environmentKey],
             let pane = environment["ZEN_PANE"].flatMap(Int.init)
+        else { return nil }
+        return ControlCaller(pane: pane, cwd: cwd)
+    }
+
+    // A pane another Mac started has no `$ZEN_PANE` for this Mac's app, which shows its terminal when both reach the
+    // same server session.
+    static func caller(
+        of terminal: String, on session: String?, shownIn view: ViewResult,
+        cwd: String = FileManager.default.currentDirectoryPath
+    ) -> ControlCaller? {
+        guard let server = view.server, server.session.flatMap({ $0.isEmpty ? nil : $0 }) == session,
+            let pane = view.pane(address: terminal)?.token
         else { return nil }
         return ControlCaller(pane: pane, cwd: cwd)
     }

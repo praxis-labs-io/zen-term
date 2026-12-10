@@ -190,10 +190,13 @@ struct ServerLayout {
         workspace.pinnedName ?? workspace.name
     }
 
+    // A parent on a Mac that added this machine has no name here, so the server's own record of it answers.
     func isChild(_ terminal: ServerTerminal, of parent: ServerTerminal) -> Bool {
-        terminal.labels[ServerLabel.parent].flatMap {
-            TerminalAddress.labeled($0, besideTerminalAt: terminal.address, name: machineName(ofServer:))
-        } == parent.address
+        guard let label = terminal.labels[ServerLabel.parent] else { return false }
+        guard
+            let here = TerminalAddress.labeled(label, besideTerminalAt: terminal.address, name: machineName(ofServer:))
+        else { return terminal.parent != nil && terminal.parent == parent.address }
+        return here == parent.address
     }
 
     private func machineName(ofServer id: String) -> String?? {

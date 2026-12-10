@@ -12,14 +12,25 @@ struct ServerPanes {
     static func read(_ connection: ServerConnection, caller: String?, shown: ViewResult? = nil) async throws
         -> ServerPanes
     {
-        let terminals = try await connection.terminals(includingFinished: true)
+        var terminals = try await connection.terminals(includingFinished: true)
         let machines = try await connection.machines()
+        if let away = awayParent(of: caller, in: terminals), let parent = try? await connection.terminal(away) {
+            terminals.append(parent)
+        }
         return ServerPanes(
             terminals: terminals,
             live: ServerLayout(
                 terminals: terminals.filter(\.isLive), machines: machines, documents: [], caller: caller,
                 core: connection.coreID),
             shown: shown)
+    }
+
+    // The caller's parent on a Mac that added this machine, which lists only its own terminals and its machines'.
+    static func awayParent(of caller: String?, in terminals: [ServerTerminal]) -> String? {
+        guard let parent = caller.flatMap({ caller in terminals.first { $0.address == caller } })?.parent,
+            !terminals.contains(where: { $0.address == parent })
+        else { return nil }
+        return parent
     }
 
     // A pane that ended answers to its token or name while no live one has it, the newest when several did.
