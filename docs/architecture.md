@@ -1561,7 +1561,7 @@ reports none.
   pane when that run is refused. Another machine offline at launch lists none of its terminals,
   so its recipe's main pane reattaches by address. When that attach is refused as exited or
   killed, `MachineRecipes.rerun` waits for the machine's workspaces file and answers the main
-  command, which runs in the new terminal instead. A reattach that
+  command, or a shell when the file names none or cannot be read, and that runs in a new terminal. A reattach that
   fails leaves the program running, and a pane closed before its reattach lands ends it.
   `NavRegistry.mintToken(restoring:)` keeps a restored token and mints above it, and gives a
   fresh one when a live pane already holds it.
