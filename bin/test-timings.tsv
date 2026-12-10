@@ -265,7 +265,6 @@ ZenTermTests.QuitConfirmTests	0.70
 ZenTermTests.QuitTeardownTests	0.29
 ZenTermTests.ReapplyThemeTests	0.21
 ZenTermTests.ReferenceConfigTests	0.05
-ZenTermTests.RefuseLooseBashHookTests	1.19
 ZenTermTests.RenameOverlayTests	0.09
 ZenTermTests.RepoPickerAcrossWindowsTests	2.34
 ZenTermTests.RepoPickerPresentationTests	4.46
