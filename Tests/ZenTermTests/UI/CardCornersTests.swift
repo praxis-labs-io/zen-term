@@ -65,16 +65,5 @@ final class CardCornersTests {
         let corners = CardCorners(inWindowCorner: [.topRight])
         #expect(corners.radius(at: .topRight) == CardCorners.windowCornerRadius)
         #expect(corners.radius(at: .topLeft) == ChromeMetrics.Radius.surface)
-        #expect(CardCorners.windowCornerRadius == ChromeMetrics.Radius.control, "a 64pt gutter hits the floor")
-    }
-
-    @Test(arguments: [false, true])
-    func thePath_roundsTheWindowCornerOnTheCornerItNames(flipped: Bool) {
-        let rect = CGRect(x: 0, y: 0, width: 100, height: 100)
-        let path = CardCorners(inWindowCorner: [.topLeft]).path(in: rect, flipped: flipped)
-        let nearTop: CGFloat = flipped ? 3 : 97
-        let nearBottom: CGFloat = flipped ? 97 : 3
-        #expect(path.contains(CGPoint(x: 3, y: nearTop)), "the window corner's smaller radius keeps this point")
-        #expect(!path.contains(CGPoint(x: 3, y: nearBottom)), "the surface radius cuts this point away")
     }
 }

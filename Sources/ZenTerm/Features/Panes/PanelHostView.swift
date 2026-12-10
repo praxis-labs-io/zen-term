@@ -6,7 +6,7 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
     private let pane = NSView()
     private let clip = NSView()
     private let content: NSView
-    // Square: the pane's mask rounds it.
+    // Square: `pane` and `clip` round it between them.
     private let ring = RingFillView()
     // A sibling above `clip`, not inside it: a mode strip mounts into `clip` later and would land above it.
     private let veil = PaneVeilView()
@@ -61,10 +61,12 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
 
         wantsLayer = true
         pane.wantsLayer = true
+        pane.layer?.masksToBounds = true
         addSubview(pane)
 
         content.translatesAutoresizingMaskIntoConstraints = false
         clip.wantsLayer = true
+        clip.layer?.masksToBounds = true
         clip.translatesAutoresizingMaskIntoConstraints = false
         pane.addSubview(clip)
         ring.translatesAutoresizingMaskIntoConstraints = false
@@ -125,11 +127,21 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
         needsLayout = true
     }
 
+    // Two radii need two clipping layers: a mask over the Metal terminal would cost an offscreen pass every frame.
     private func applyCorners() {
         let corners = CardCorners.of(self)
         edge.corners = corners
-        guard let layer = pane.layer else { return }
-        corners.clip(layer, flipped: pane.isFlipped)
+        let windowCorners = corners.inWindowCorner
+        let surfaceCorners = CardCorners.Mask.all.subtracting(windowCorners)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        pane.layer?.cornerRadius = CardCorners.windowCornerRadius
+        pane.layer?.maskedCorners = CardCorners.layerCorners(windowCorners, flipped: pane.isFlipped)
+        for view in [clip, veil] as [NSView] {
+            view.layer?.cornerRadius = ChromeMetrics.Radius.surface
+            view.layer?.maskedCorners = CardCorners.layerCorners(surfaceCorners, flipped: view.isFlipped)
+        }
+        CATransaction.commit()
     }
 
     override func viewDidMoveToWindow() {

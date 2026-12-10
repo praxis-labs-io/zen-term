@@ -89,6 +89,21 @@ struct CardCorners: Equatable {
             control2: CGPoint(x: corner.x + outgoing.0 * handle, y: corner.y + outgoing.1 * handle))
     }
 
+    // A layer's min-Y corners sit at the bottom of an unflipped view and at the top of a flipped one.
+    static func layerCorners(_ mask: Mask, flipped: Bool) -> CACornerMask {
+        let pairs: [(Mask, CACornerMask, CACornerMask)] = [
+            (.topLeft, .layerMinXMaxYCorner, .layerMinXMinYCorner),
+            (.topRight, .layerMaxXMaxYCorner, .layerMaxXMinYCorner),
+            (.bottomLeft, .layerMinXMinYCorner, .layerMinXMaxYCorner),
+            (.bottomRight, .layerMaxXMinYCorner, .layerMaxXMaxYCorner),
+        ]
+        var corners: CACornerMask = []
+        for (corner, unflipped, flippedCorner) in pairs where mask.contains(corner) {
+            corners.insert(flipped ? flippedCorner : unflipped)
+        }
+        return corners
+    }
+
     func clip(_ layer: CALayer, flipped: Bool) {
         let mask = layer.mask as? CAShapeLayer ?? CAShapeLayer()
         CATransaction.begin()
