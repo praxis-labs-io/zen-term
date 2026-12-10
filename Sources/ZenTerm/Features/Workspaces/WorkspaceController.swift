@@ -41,6 +41,8 @@ final class WorkspaceController {
     }
     var isWorktreeRemoved = false
     var recipeWait: MachineRecipes.Wait?
+    // Another machine's entry in its workspaces file, once read, so a tab another Mac adds later takes its recipe.
+    var machineConfig: Workspace?
 
     var removedWorktree: WorktreeOrigin? { isWorktreeRemoved ? origin : nil }
     // Shared by a folder's workspace and its worktrees, so the group keeps its place as members close.
@@ -52,7 +54,8 @@ final class WorkspaceController {
 
     init(
         id: WorkspaceID, isConfigured: Bool, name: String?, folder: URL, firstTab: TabID,
-        origin: WorktreeOrigin? = nil, machineID: String? = nil, seat: Int? = nil, key: UUID = UUID(),
+        origin: WorktreeOrigin? = nil, machineID: String? = nil, machineConfig: Workspace? = nil, seat: Int? = nil,
+        key: UUID = UUID(),
         recipeWait: MachineRecipes.Wait? = nil
     ) {
         self.id = id
@@ -62,6 +65,7 @@ final class WorkspaceController {
         self.folder = folder
         self.origin = origin
         self.machineID = machineID
+        self.machineConfig = machineConfig
         self.recipeWait = recipeWait
         self.seat = seat ?? id.raw
         tabs = TabList(first: firstTab)

@@ -2695,7 +2695,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let tabs = (0..<(config?.tabs.count ?? 1)).map { _ in mintTabID() }
         let workspace = WorkspaceController(
             id: mintWorkspaceID(), isConfigured: config != nil, name: name, folder: folder, firstTab: tabs[0],
-            origin: origin, machineID: machineID,
+            origin: origin, machineID: machineID, machineConfig: machineID.flatMap { _ in config },
             seat: groupSeat(config: config, origin: origin, folder: folder, on: machineID))
         workspaces.append(workspace)
         for (index, tab) in tabs.enumerated() {
@@ -2896,8 +2896,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             let id = mintTabID()
             workspace.append(id)
             let resolved = restored?.layout.tabs.first { $0.key == tab.key } ?? tab
-            restoreTab(
-                resolved, as: id, in: workspace, config: restored?.config, recipeTab: restored?.recipeTab(of: tab))
+            let recipe = MachineRecipes.recipe(of: tab, in: workspace, restored: restored)
+            restoreTab(resolved, as: id, in: workspace, config: recipe.config, recipeTab: recipe.tab)
         }
         let byKey = Dictionary(tabs.map { ($0.key, $0) }) { first, _ in first }
         var order = tabs.map(\.key)
