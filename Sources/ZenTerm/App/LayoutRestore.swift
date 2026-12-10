@@ -176,23 +176,29 @@ nonisolated struct LayoutRestore {
         self.windows = windows
         let named = Set(document.workspaces.flatMap { $0.tabs.flatMap(\.terminals).compactMap(\.terminal) })
         let unnamed = live.filter { !named.contains($0.address) }
-        var scratchByTab: [UUID: String] = [:]
-        var strayScratch: [String] = []
-        for terminal in unnamed where terminal.labels[ServerLabel.tool] != nil {
-            guard terminal.labels[ServerLabel.tool] == ServerLabel.scratchTool,
-                let tab = terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)), scratchByTab[tab] == nil
-            else {
-                strayScratch.append(terminal.address)
-                continue
-            }
-            scratchByTab[tab] = terminal.address
-        }
-        self.scratchByTab = scratchByTab
-        self.strayScratch = strayScratch
+        let tools = Self.tools(among: unnamed)
+        scratchByTab = tools.scratchByTab
+        strayScratch = tools.stray
         let folders = local.filter { $0.configured && machineByKey[$0.key] == nil }.map {
             ($0.key, URL(fileURLWithPath: $0.folder))
         }
         orphans = Self.orphans(among: unnamed, configuredFolders: Dictionary(folders) { first, _ in first })
+    }
+
+    // Each tab keeps its first Scratch. Every other tool float's terminal, and a Scratch with no tab or a second one, is stray.
+    static func tools(among terminals: [LiveTerminal]) -> (scratchByTab: [UUID: String], stray: [String]) {
+        var scratchByTab: [UUID: String] = [:]
+        var stray: [String] = []
+        for terminal in terminals where terminal.labels[ServerLabel.tool] != nil {
+            guard terminal.labels[ServerLabel.tool] == ServerLabel.scratchTool,
+                let tab = terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)), scratchByTab[tab] == nil
+            else {
+                stray.append(terminal.address)
+                continue
+            }
+            scratchByTab[tab] = terminal.address
+        }
+        return (scratchByTab, stray)
     }
 
     static func addressesMissing(from listed: RelaunchTerminals, in document: LayoutDocument) -> Set<String> {

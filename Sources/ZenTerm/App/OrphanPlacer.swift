@@ -12,8 +12,9 @@ final class OrphanPlacer {
     // Another instance's panes run in this session too, so then only a terminal labeled with this app's tab is taken.
     private let isOnlyInstance: () -> Bool
     private let mayPlaceAppeared: () -> Bool
-    private let settling: () -> LayoutSync.Settling
+    private let settling: (String?) -> LayoutSync.Settling
     private let list: (TerminalServer) async throws -> [LiveTerminal]
+    private let core: (TerminalServer) -> String?
     private let clock: MainClock
     private var isListing = false
     private var listsAgain = false
@@ -23,16 +24,22 @@ final class OrphanPlacer {
     private var cancelRecheck: MainClock.Cancel?
     private var recheckBackoff = LayoutRecorder.settleDelay
     private var wantsRecheck = false
+    // Machines whose Scratch and tool floats had their one pass this launch.
+    private var toolsPassed: Set<String> = []
+    // A machine that runs nothing lists no terminal either, so its pass stops waiting after this many such listings.
+    private var emptyListings: [String: Int] = [:]
+    private static let emptyListingsBeforePass = 3
 
     var isPlacing: Bool { isListing || listsAgain }
 
     init(
         server: @escaping () -> TerminalServer?, adopters: @escaping () -> [any OrphanAdopter],
         isOnlyInstance: @escaping () -> Bool, mayPlaceAppeared: @escaping () -> Bool,
-        settling: @escaping () -> LayoutSync.Settling, clock: MainClock = TimerClock(),
+        settling: @escaping (String?) -> LayoutSync.Settling, clock: MainClock = TimerClock(),
         list: @escaping (TerminalServer) async throws -> [LiveTerminal] = {
             try await $0.liveTerminals(onEveryMachine: true)
-        }
+        },
+        core: @escaping (TerminalServer) -> String? = { $0.coreID }
     ) {
         self.server = server
         self.adopters = adopters
@@ -40,6 +47,7 @@ final class OrphanPlacer {
         self.mayPlaceAppeared = mayPlaceAppeared
         self.settling = settling
         self.list = list
+        self.core = core
         self.clock = clock
     }
 
@@ -64,17 +72,20 @@ final class OrphanPlacer {
         }
         isListing = true
         let folders = Dictionary(adopters().flatMap(\.configuredFolders)) { first, _ in first }
+        let connected = Set(server.machines.filter { $0.state == .connected }.map(\.id))
         Task { [weak self] in
-            var orphans: [LayoutRestore.Orphan]?
+            var listed: (live: [LiveTerminal], orphans: [LayoutRestore.Orphan])?
             do {
                 let live = try await self?.list(server) ?? []
-                orphans = await Self.orphans(among: live, configuredFolders: folders)
+                listed = (live, await Self.orphans(among: live, configuredFolders: folders))
             } catch {
                 Log.warning("running terminals not listed, so none is placed: \(error)", category: .workspace)
             }
             guard let self else { return }
             self.isListing = false
-            if self.mayPlace(), let orphans { self.placeOrphans(orphans) }
+            if self.mayPlace(), let listed {
+                self.placeOrphans(listed.orphans, thenToolsOf: (listed.live, connected))
+            }
             guard self.listsAgain else { return }
             self.listsAgain = false
             self.placeAppeared()
@@ -90,15 +101,25 @@ final class OrphanPlacer {
         LayoutRestore.orphans(among: live, configuredFolders: folders)
     }
 
-    private func placeOrphans(_ found: [LayoutRestore.Orphan], intoItsTabOnly: Bool = false) {
+    private func placeOrphans(
+        _ found: [LayoutRestore.Orphan], intoItsTabOnly: Bool = false,
+        thenToolsOf listing: (live: [LiveTerminal], connected: Set<String>)? = nil
+    ) {
+        wantsRecheck = false
+        placeEach(found, intoItsTabOnly: intoItsTabOnly)
+        if let listing, let server = server() {
+            passMachineTools(listing.live, of: listing.connected, on: server)
+        }
+        if !wantsRecheck { stopRechecking() }
+    }
+
+    private func placeEach(_ found: [LayoutRestore.Orphan], intoItsTabOnly: Bool) {
         let server = server()
         let listed = found.compactMap { Self.resolved($0, by: server) }
         let orphans = listed.filter(isUnshown)
         let now = clock.now
         let addresses = listed.compactMap(\.terminal.terminal)
         firstSeen = Dictionary(addresses.map { ($0, firstSeen[$0] ?? now) }) { first, _ in first }
-        wantsRecheck = false
-        defer { if !wantsRecheck { stopRechecking() } }
         guard !orphans.isEmpty else { return }
         Log.info("placing \(orphans.count) running terminals no pane shows", category: .workspace)
         for found in orphans {
@@ -154,7 +175,7 @@ final class OrphanPlacer {
             let since = firstSeen[address]
         else { return nil }
         let layout: LayoutDocument
-        switch settling() {
+        switch settling(nil) {
         case .settled(let settled): layout = settled
         case .catchingUp:
             recheckWithBackoff()
@@ -234,6 +255,33 @@ final class OrphanPlacer {
         let server = server()
         if server?.isShowing(address) == true || server?.isWithheld(address) == true { return true }
         return adopters().contains { $0.awaitsReattach(to: address) }
+    }
+
+    // A cached layout can lack a Scratch's tab, and a listing leaves out a machine that answers it late.
+    private func passMachineTools(_ live: [LiveTerminal], of connected: Set<String>, on server: TerminalServer) {
+        for machine in server.machines
+        where machine.state == .connected && connected.contains(machine.id) && !toolsPassed.contains(machine.id) {
+            switch settling(machine.id) {
+            case .settled: break
+            case .catchingUp:
+                recheckWithBackoff()
+                continue
+            case .unknown: continue
+            }
+            let listed = live.filter { TerminalAddress.machine(of: $0.address) == machine.name }
+            if listed.isEmpty {
+                emptyListings[machine.id, default: 0] += 1
+                if emptyListings[machine.id, default: 0] < Self.emptyListingsBeforePass {
+                    recheckWithBackoff()
+                    continue
+                }
+            }
+            toolsPassed.insert(machine.id)
+            let core = core(server)
+            let own = listed.filter { terminal in core.map { terminal.labels[ServerLabel.startedBy] == $0 } ?? false }
+            let tools = LayoutRestore.tools(among: own)
+            adoptScratch(tools.scratchByTab, endingStray: tools.stray, endsUnclaimed: true)
+        }
     }
 
     // Runs after the orphans, which can open a Scratch's tab. A late listing also finds a Scratch a tab opened meanwhile.
