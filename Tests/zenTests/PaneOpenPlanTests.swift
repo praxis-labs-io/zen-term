@@ -124,6 +124,22 @@ final class PaneOpenPlanTests: XCTestCase {
         XCTAssertEqual(refusal?.code, .badRequest)
     }
 
+    func test_aSplitBesideAFloat_isRefusedAsTheAppRefusesIt() throws {
+        var float = try XCTUnwrap(try terminal("t2", token: 2).labels)
+        float["zen.place"] = "float"
+        let all = panes([
+            try terminal("t1", token: 1),
+            try ServerTerminal.fixture(["address": "t2", "cwd": "/", "labels": float]),
+        ])
+
+        let refusal = failure {
+            try PaneOpenPlan.split(.right, running: nil, beside: .token(2), in: all, launch: launch)
+        }
+
+        XCTAssertEqual(refusal?.code, .badRequest)
+        XCTAssertEqual(refusal?.message.contains("a float does not split"), true)
+    }
+
     func test_aSplitOfAnOfflineMachinesPane_isRefusedAsTheAppRefusesIt() throws {
         let offline = [ServerMachine(id: "air-core", name: "air", state: "unreachable")]
         let airPane = ListResult.Pane(

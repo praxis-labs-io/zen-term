@@ -68,13 +68,19 @@ extension ServerPaneVerbs {
     // An app shows the pane at once, and its refusal ends the terminal, so nothing runs that no pane shows.
     private func open(_ plan: PaneOpenPlan, focus: Bool, on connection: ServerConnection) async throws -> Opened {
         let address = try await connection.started(plan.request).terminal.address
-        var token = plan.token
         do {
-            if let placed = try await placed(address, focus: focus, on: connection) { token = placed }
+            return try await opened(address, plan, focus: focus, on: connection)
         } catch {
             _ = try? await connection.kill(address)
             throw error
         }
+    }
+
+    private func opened(_ address: String, _ plan: PaneOpenPlan, focus: Bool, on connection: ServerConnection)
+        async throws -> Opened
+    {
+        var token = plan.token
+        if let placed = try await placed(address, focus: focus, on: connection) { token = placed }
         let view = freshlyShown()
         let layout = try await ServerLayout.read(connection, caller: server.caller, documents: view == nil)
         for window in ServerListing.list(layout, view: view).windows {
@@ -89,8 +95,7 @@ extension ServerPaneVerbs {
         return Opened(token: token, tab: plan.tab, window: nil, workspace: nil, unshown: focus && app == nil)
     }
 
-    // The app's view names the workspace while it answers, opening a configured one that is closed, as the app's
-    // tab.new did. With no app, the layout documents name it, else the labels of a
+    // The app's view names the workspace while it answers, opening a configured one that is closed. With no app, the layout documents name it, else the labels of a
     // workspace zen made that no document holds yet.
     private func tabWorkspace(_ address: String?, on connection: ServerConnection) async throws
         -> PaneOpenPlan.Workspace
@@ -117,7 +122,8 @@ extension ServerPaneVerbs {
             let place = try layout.workspace(address)
             return PaneOpenPlan.Workspace(
                 key: place.workspace.key.uuidString, machine: place.machine, environment: nil,
-                holdsCaller: address == nil || place.workspace.tabs.contains { $0.key.uuidString == callerTab })
+                holdsCaller: address == nil || place.workspace.key.uuidString == callerLabels[ServerLabel.workspace]
+                    || place.workspace.tabs.contains { $0.key.uuidString == callerTab })
         }
         let opened = try address.map {
             try app.send(.workspaceOpen, ControlArgs(workspace: $0), expecting: WorkspaceResult.self).workspace

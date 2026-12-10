@@ -42,6 +42,10 @@ struct PaneOpenPlan {
         try onThisMachine(TerminalAddress.machine(of: target.address), in: panes.live) {
             "Pane \(target.address) runs on \($0), and zen pane split opens its pane on this machine."
         }
+        if let kind = unsplittable(target, in: panes) {
+            throw ServerLayout.failure(
+                .badRequest, "Pane \(panes.listing(target).argument) is a \(kind), and a \(kind) does not split.")
+        }
         guard let tab = target.labels[ServerLabel.tab] else {
             throw ServerLayout.failure(
                 .notFound, "Pane \(panes.listing(target).argument) is in no tab, so nothing can open beside it.")
@@ -56,6 +60,18 @@ struct PaneOpenPlan {
         return PaneOpenPlan(
             request: finished(request, environment: environment, explicitCWD: false, in: panes, launch, token),
             besidePane: target.address)
+    }
+
+    // A drawer or a float, as the app shows it, else as its layout document or its own label places it.
+    private static func unsplittable(_ target: ServerTerminal, in panes: ServerPanes) -> String? {
+        let listed = panes.listing(target)
+        let tabs = panes.live.documents.flatMap { $0.document.workspaces.flatMap(\.tabs) }
+        let drawers = tabs.flatMap { [$0.drawers.bottom, $0.drawers.right].compactMap(\.?.terminal) }
+        if listed.drawer != nil || drawers.contains(target.address) { return "drawer" }
+        let floats = tabs.flatMap { $0.floats.compactMap(\.pane.terminal) }
+        let tree = tabs.contains { $0.panes.terminals.contains { $0.terminal == target.address } }
+        let labeled = target.labels[ServerLabel.place] == "float" && !tree
+        return listed.float == true || floats.contains(target.address) || labeled ? "float" : nil
     }
 
     static func tab(
