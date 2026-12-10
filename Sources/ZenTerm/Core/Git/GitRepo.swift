@@ -107,8 +107,8 @@ nonisolated enum GitRepo {
         cwd.flatMap { probe(at: $0, on: machine).facts?.root }
     }
 
-    static func currentBranch(_ dir: URL, on machine: Machine) -> String? {
-        probe(at: dir, on: machine).facts?.branch
+    static func currentBranch(_ dir: URL, on machine: Machine, gate: Subprocess.LaunchGate? = nil) -> String? {
+        probe(at: dir, on: machine, gate: gate).facts?.branch
     }
 
     /// Where `path` sits inside `checkout`: the same spot under `repoRoot`, or `checkout` for the root itself.

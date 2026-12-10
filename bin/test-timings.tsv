@@ -32,6 +32,7 @@ ServerKitTests.ServerTerminalBudgetTests	10.35
 ServerKitTests.ServerTerminalLinkTests	0.03
 ServerKitTests.ServerTerminalReportTests	3.74
 ServerKitTests.ServerViewerFactsTests	2.68
+ServerKitTests.ShellIntegrationRearmTests	0.00
 ServerKitTests.TerminalServerDocumentTests	1.33
 ServerKitTests.TerminalServerEndTests	2.17
 ServerKitTests.TerminalServerKeepTests	7.98
@@ -80,7 +81,6 @@ TerminalKitTests.OrphanWatcherTests	3.03
 TerminalKitTests.SeamTests	0.00
 TerminalKitTests.SecureInputTests	0.00
 TerminalKitTests.ShellIntegrationParityTests	1.90
-TerminalKitTests.ShellIntegrationRearmTests	0.00
 TerminalKitTests.ShellSessionTests	0.43
 TerminalKitTests.SizePushCoalescingTests	0.00
 TerminalKitTests.SizeSyncHoldTests	0.00
@@ -258,14 +258,13 @@ ZenTermTests.PathDisplayTests	0.00
 ZenTermTests.PiSetupOfferTests	0.85
 ZenTermTests.PickerChordGuardTests	0.00
 ZenTermTests.PopoverFormTests	0.34
-ZenTermTests.ProcessArgumentsTests	0.01
+ControlProtocolTests.ProcessArgumentsTests	0.01
 ZenTermTests.ProcessIconTests	0.04
 ZenTermTests.ProgramTitleTests	0.41
 ZenTermTests.QuitConfirmTests	0.70
 ZenTermTests.QuitTeardownTests	0.29
 ZenTermTests.ReapplyThemeTests	0.21
 ZenTermTests.ReferenceConfigTests	0.05
-ZenTermTests.RefuseLooseBashHookTests	1.19
 ZenTermTests.RenameOverlayTests	0.09
 ZenTermTests.RepoPickerAcrossWindowsTests	2.34
 ZenTermTests.RepoPickerPresentationTests	4.46
@@ -291,7 +290,7 @@ ZenTermTests.ScrollWordMotionTests	0.00
 ZenTermTests.SearchKeyTests	0.00
 ZenTermTests.SearchLifecycleTests	5.09
 ZenTermTests.SegmentedControlTests	0.05
-ZenTermTests.ServerIdentityTests	0.00
+ServerKitTests.ServerIdentityTests	0.00
 ZenTermTests.ServerTerminalWindowTests	23.83
 ZenTermTests.SessionFontSizeTests	0.00
 ZenTermTests.SessionWorkspaceNameTests	1.10
@@ -322,7 +321,7 @@ ZenTermTests.SidebarInteractionTests	8.18
 ZenTermTests.SidebarNewWorktreeTests	10.08
 ZenTermTests.SidebarRevealTests	0.77
 ZenTermTests.SidebarWorktreeRowTests	5.98
-ZenTermTests.SocketFlavorTests	0.00
+ServerKitTests.SocketFlavorTests	0.00
 ZenTermTests.SocketListenerTests	0.23
 ZenTermTests.SpinnerTests	0.01
 ZenTermTests.SplitDividerDragTests	0.23

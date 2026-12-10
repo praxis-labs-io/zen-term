@@ -1,4 +1,5 @@
 import Foundation
+import LayoutKit
 
 // Reapplies this Mac's change since `base` onto the stored copy another writer changed, by workspace and tab.
 nonisolated enum LayoutMerge {

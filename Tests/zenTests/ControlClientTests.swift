@@ -108,12 +108,13 @@ final class ControlClientTests: XCTestCase {
         wait(for: [released], timeout: 2)
     }
 
-    func test_aWaitOnAProgramThatFailedPrintsItsAnswerAndExits4() {
+    func test_aWaitOnAProgramThatFailedPrintsItsAnswerAndExits4() async {
         let pane = ListResult.Pane(
             token: 34, drawer: nil, title: "", cwd: nil, busy: false, agent: nil, name: nil, parent: nil,
             firstTask: nil)
         answerOnce { try WaitResult(reason: .exited, exitCode: 1, pane: pane).responseLine(id: $0.id) }
 
-        XCTAssertEqual(Zen.exitCode(running: ["wait", "34", "--socket", path]), ZenFailure.programFailedCode)
+        let code = await Zen.exitCode(running: ["wait", "34", "--socket", path])
+        XCTAssertEqual(code, ZenFailure.programFailedCode)
     }
 }

@@ -1,4 +1,5 @@
 import AppLog
+import ServerKit
 import XCTest
 
 @testable import ZenTerm

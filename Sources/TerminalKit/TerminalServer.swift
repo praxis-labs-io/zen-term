@@ -34,14 +34,6 @@ public final class TerminalServer {
         "- Panes run directly since launch: \(directStarts)" + (lastDirectStartReason.map { " (last: \($0))" } ?? "")
     }
 
-    /// The label naming the pane a terminal belongs to, which log lines name it by.
-    public nonisolated static let paneLabel = "zen.pane"
-    /// The label naming the pane, by its `paneLabel` token, whose program started this one. A run carrying it names that
-    /// pane's terminal as the new terminal's parent. The server holds the parent's address, and a pane reads the token.
-    public nonisolated static let parentLabel = "zen.parent"
-    /// The label marking a terminal that keeps running after its parent's program ends, as `true`.
-    public nonisolated static let outlivesParentLabel = "zen.outlive-parent"
-
     /// Runs when a surface's terminal address appears or goes away.
     public var onAddressesChanged: (() -> Void)?
 
@@ -102,7 +94,7 @@ public final class TerminalServer {
             return Self.startDirect(surface, config)
         }
         let link = ServerTerminalLink(
-            surface: ghostty, server: self, pane: pane, token: labels[Self.paneLabel],
+            surface: ghostty, server: self, pane: pane, token: labels[ServerLabel.pane],
             awaitsRelaunchOutcome: relaunching, inputCutoff: inputCutoff)
         links[ObjectIdentifier(surface)] = link
         if let machine = config.machine {
@@ -146,12 +138,12 @@ public final class TerminalServer {
         let pane = Self.pane(labels)
         relaunching += 1
         let link = ServerTerminalLink(
-            surface: ghostty, server: self, pane: pane, token: labels[Self.paneLabel], awaitsRelaunchOutcome: true,
+            surface: ghostty, server: self, pane: pane, token: labels[ServerLabel.pane], awaitsRelaunchOutcome: true,
             inputCutoff: inputCutoff)
         link.address = address
         links[ObjectIdentifier(surface)] = link
         applyMachineState(to: link)
-        resolveChildren(of: address, token: labels[Self.paneLabel])
+        resolveChildren(of: address, token: labels[ServerLabel.pane])
         if let listed = listedLabels.removeValue(forKey: address) { _ = deliver(listed, at: address, to: link) }
         Task {
             let attaches: Bool
@@ -396,12 +388,12 @@ public final class TerminalServer {
                 running: command, for: config, labels: labels, on: .thisMac(reported: connection.facts),
                 thisMac: ProcessInfo.processInfo.environment)
         }
-        let parentLink = labels[Self.parentLabel].flatMap { token in links.values.first { $0.token == token } }
-        request.labels[Self.parentLabel] = parentLink?.address.flatMap {
+        let parentLink = labels[ServerLabel.parent].flatMap { token in links.values.first { $0.token == token } }
+        request.labels[ServerLabel.parent] = parentLink?.address.flatMap {
             Self.parentLabel(of: $0, forChildOn: request.on, id: serverID(of:))
         }
         if let parentLink, parentLink.state == .connected, let parent = parentLink.address { request.setParent(parent) }
-        request.outlivesParent = labels[Self.outlivesParentLabel] == "true"
+        request.outlivesParent = labels[ServerLabel.outlivesParent] == "true"
         request.notifiesParent = false
         return request
     }
@@ -639,24 +631,16 @@ public final class TerminalServer {
     // The app's `zen.parent` is a pane token. The server's is the parent's address as the child's machine names it
     // when they share a machine, and otherwise its machine's server id, which a rename keeps, and its terminal.
     static func parentLabel(of parent: String, forChildOn child: String?, id: (String?) -> String?) -> String? {
-        let machine = Self.machine(of: parent)
+        let machine = TerminalAddress.machine(of: parent)
         let terminal = machine.map { String(parent.dropFirst($0.count + 1)) } ?? parent
         if machine == child { return terminal }
         return id(machine).map { "\($0)/\(terminal)" }
     }
 
-    // `name` gives the machine a server id names here, nil for this Mac's own server, or nothing for an unknown id.
-    static func parentAddress(_ label: String, ofChildAt child: String, name: (String) -> String??) -> String? {
-        guard let slash = label.firstIndex(of: "/") else { return machine(of: child).map { "\($0)/\(label)" } ?? label }
-        let terminal = label[label.index(after: slash)...]
-        guard let machine = name(String(label[..<slash])) else { return nil }
-        return machine.map { "\($0)/\(terminal)" } ?? String(terminal)
-    }
-
     /// The address here of the terminal a `zen.parent` or `zen.place` label on the terminal at `child` names: bare
     /// beside it, or its machine's server id and its terminal across machines. Nil for a server id no machine has here.
     public func address(labeled label: String, besideTerminalAt child: String) -> String? {
-        Self.parentAddress(label, ofChildAt: child, name: machineName(ofServer:))
+        TerminalAddress.labeled(label, besideTerminalAt: child, name: machineName(ofServer:))
     }
 
     private func serverID(of machine: String?) -> String? {
@@ -675,15 +659,15 @@ public final class TerminalServer {
     ) -> [String: String] {
         guard let surface = link.surface, let delegate = surface.delegate else { return [:] }
         var shown = labels
-        let parent = labels[Self.parentLabel].flatMap { self.address(labeled: $0, besideTerminalAt: address) }
-        shown[Self.parentLabel] = parent.flatMap { parent in links.values.first { $0.address == parent }?.token }
-        awaitingParent.set(link, waitingOn: shown[Self.parentLabel] == nil ? parent : nil, labels: labels)
+        let parent = labels[ServerLabel.parent].flatMap { self.address(labeled: $0, besideTerminalAt: address) }
+        shown[ServerLabel.parent] = parent.flatMap { parent in links.values.first { $0.address == parent }?.token }
+        awaitingParent.set(link, waitingOn: shown[ServerLabel.parent] == nil ? parent : nil, labels: labels)
         var missing = delegate.surface(surface, reattachedWithLabels: shown)
-        let token = missing[Self.parentLabel]
-        missing[Self.parentLabel] = token.flatMap { token in links.values.first { $0.token == token }?.address }
-            .flatMap { Self.parentLabel(of: $0, forChildOn: Self.machine(of: address), id: serverID(of:)) }
-        awaitingParentPane.set(link, waitingOn: missing[Self.parentLabel] == nil ? token : nil, labels: labels)
-        if token != nil, missing[Self.parentLabel] == nil { return [:] }
+        let token = missing[ServerLabel.parent]
+        missing[ServerLabel.parent] = token.flatMap { token in links.values.first { $0.token == token }?.address }
+            .flatMap { Self.parentLabel(of: $0, forChildOn: TerminalAddress.machine(of: address), id: serverID(of:)) }
+        awaitingParentPane.set(link, waitingOn: missing[ServerLabel.parent] == nil ? token : nil, labels: labels)
+        if token != nil, missing[ServerLabel.parent] == nil { return [:] }
         return missing
     }
 
@@ -770,8 +754,8 @@ public final class TerminalServer {
 
     // A run whose reply the link dropped still started its terminal, and running again would start a second one.
     private func strandedRun(of request: TerminalRunRequest) async throws -> ServerTerminal? {
-        guard let pane = request.labels[Self.paneLabel] else { return nil }
-        return try await connection.terminals(labels: [Self.paneLabel: pane]).first {
+        guard let pane = request.labels[ServerLabel.pane] else { return nil }
+        return try await connection.terminals(labels: [ServerLabel.pane: pane]).first {
             $0.isLive && !isShowing($0.address)
         }
     }
@@ -918,14 +902,9 @@ public final class TerminalServer {
         case cameBack
     }
 
-    /// The added machine a terminal `address` names, as `air` in `air/t7`. Nil for a terminal on this machine.
-    public nonisolated static func machine(of address: String) -> String? {
-        address.firstIndex(of: "/").map { String(address[..<$0]) }
-    }
-
     // Connecting changes nothing: a pane stays offline until its machine connects.
     static func paneMachineState(for address: String, in machines: [Machine]) -> PaneMachineState? {
-        guard let name = machine(of: address) else { return nil }
+        guard let name = TerminalAddress.machine(of: address) else { return nil }
         switch machines.first(where: { $0.name == name })?.state {
         case let state? where state.isOffline: return .wentOffline(name)
         case .connected: return .cameBack
@@ -964,7 +943,7 @@ public final class TerminalServer {
     }
 
     private static func pane(_ labels: [String: String]) -> String {
-        labels[paneLabel].map { "pane \($0)" } ?? "a terminal with no pane"
+        labels[ServerLabel.pane].map { "pane \($0)" } ?? "a terminal with no pane"
     }
 
     private func settle(_ link: ServerTerminalLink, _ outcome: RelaunchOutcome, detail: String) {

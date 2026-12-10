@@ -1,5 +1,7 @@
 import AppKit
 import AppLog
+import ControlProtocol
+import LayoutKit
 import PaneKit
 import TerminalKit
 

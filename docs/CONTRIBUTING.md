@@ -44,7 +44,8 @@ Instruments; everything else is the terminal.
 
 `bin/check` is the whole thing, and it runs the same steps CI does. CI runs its tests
 through `bin/ci-test`, which also samples a test still running past the time limit,
-samples and stops a test that prints nothing for 3 minutes, and names the test a crashed
+samples and stops a test that prints nothing for 3 minutes, records the machine's busiest
+processes beside each of those samples, and names the test a crashed
 test process was running, with its crash report in the test-log artifact. CI splits the test classes across three runners, so a test can run after a
 different class than it does locally. CI also turns off XCTest's in-process symbolication, so a test
 that fails there by throwing reports `<unknown>:0`; run it locally for its line. Both fail on any compiler warning from `Sources` or `Tests`, including one an
@@ -52,21 +53,18 @@ incremental build does not print again. Both also fail a test that runs past the
 
 | Command | Does |
 | --- | --- |
-| `bin/check` | `bin/lint`, `bin/test-lint`, `bin/test-check-warnings`, `bin/test-check-test-times` and `bin/test-ci-test`, then build, `bin/check-warnings`, test and `bin/check-test-times` |
-| `bin/lint` | `swift format lint --strict` and `swiftlint --strict` over `Sources` and `Tests`, or over the files you name. Without files it also fails a branch that makes a type in `bin/oversized-types.txt` longer than on its merge base with `origin/main`: move code out of the type first. It also fails a listed type that has dropped to the file's threshold: delete its line. It also fails a branch with more tests that build a window than its merge base, or more tests that start a zen-server, a live ghostty surface or another process. It also greps `docs/` and `README.md` for the copy rules |
+| `bin/check` | `bin/lint`, then build, `bin/check-warnings`, test and `bin/check-test-times` |
+| `bin/lint` | `swift format lint --strict` and `swiftlint --strict` over `Sources` and `Tests`, or over the files you name. Without files it also fails a branch that makes a type in `bin/oversized-types.txt` longer than on its merge base with `origin/main`: move code out of the type first. It also fails a listed type that has dropped to the file's threshold: delete its line. It also greps `docs/` and `README.md` for the copy rules |
 | `bin/lint --fix` | applies the formatter and linter fixes, then tells you to re-run |
 | `bin/lint --prune <rule>` | drops the entries you fixed from that rule's baseline |
 | `bin/lint --move <old> <new>` | keeps a moved file's or folder's baseline entries |
-| `bin/test-lint` | tests `bin/lint`'s baseline handling, its real-time wait rule, its leak check rule and its count of tests that start a live process. `bin/check` and CI run it |
-| `bin/live-tests` | prints, per file, the tests that start a zen-server, a live ghostty surface or another process. The count reads the code, so it misses a process the app starts on its own, such as git. `--run` runs the tests and records what each one starts, those included |
 | `bin/check-warnings` | fails on any compiler warning, and names its file and line. Run it after `swift build --build-tests` |
-| `bin/test-check-warnings` | tests `bin/check-warnings`. `bin/check` and CI run it |
 | `bin/check-test-times <log>` | fails a test that ran past the time limit, from the log of a `swift test --no-parallel` run. `bin/slow-tests.txt` holds the tests older than the limit, and takes no new ones |
-| `bin/test-check-test-times` | tests `bin/check-test-times`. `bin/check` and CI run it |
-| `bin/test-ci-test` | tests that `bin/ci-test` samples a test running past the time limit, and names a crashed test with its crash report. `bin/check` and CI run it |
 | `bin/run` | build and launch |
 | `swift test` | tests alone. `bin/check` and CI also set `SWIFT_TESTING_XCTEST_INTEROP_MODE=complete`, which fails a Swift Testing test on an XCTest assertion |
 | `bin/package-app` | a "ZenTerm Dev.app" in `~/Applications`, signed with your Apple Development identity or ad hoc |
+| `bin/red-proof <filter> [paths]` | proves a test can fail: puts back the merge base's copy of the changed `Sources` files or the paths named, builds, and fails unless the filter fails. Commit first |
+| `bin/wait-ci [pr]` | waits on a pull request's required checks for its current head. Exits 0 on green or merged, 1 on a failed check, 2 on a conflict |
 
 Green means lint, build, no compiler warnings, test and no test past the time limit. Lint fails CI on its own. `bin/lint` runs the
 SwiftLint version `mise.lint.toml` pins, and installs it on first use.
@@ -101,9 +99,10 @@ Sources/
   ZenTerm/       the chrome: panes, tabs, drawers, floats, settings, themes
   PaneKit/       the pane tree and spatial navigation
   TabKit/        the tab list
+  LayoutKit/     the layout document's schema
   AppLog/        the logging facade
   ControlProtocol/  the control socket's wire types
-  ServerKit/     the zen-server client
+  ServerKit/     the zen-server client and the pane launch script
   AgentSetup/    the zen skills, agent integrations and their installers
   zen/           the control CLI
 ```

@@ -80,9 +80,10 @@ TerminalKit          the only source target that imports GhosttyKit
   TabKit             pure leaf used by ZenTerm: imports nothing
   AppLog             Foundation + os leaf used by TerminalKit and ZenTerm
   ControlProtocol    Foundation leaf: the control socket's wire types, used by ZenTerm and zen
-  ServerKit          Foundation leaf: the zen-server client, used by TerminalKit
+  ServerKit          Foundation leaf: the zen-server client and the pane launch script, used by TerminalKit, ZenTerm and zen
+  LayoutKit          Foundation + AppLog leaf: the layout document's schema, used by ZenTerm and zen
   AgentSetup         Foundation + CryptoKit leaf: the zen skills, agent integrations and their installers, used by ZenTerm and zen
-  zen                the control CLI: ControlProtocol + AgentSetup + swift-argument-parser, nothing else
+  zen                the control CLI: ControlProtocol + AgentSetup + ServerKit + LayoutKit + swift-argument-parser
 ```
 
 `TerminalKit` uses `internal import GhosttyKit`, so no public `TerminalKit` API can expose a
@@ -1234,7 +1235,9 @@ window through `ModalShell.dimsWindow`.
 ## zen-server
 
 `ServerKit` is the client for zen-server. It sits below the seam: the chrome sees
-terminals, never the protocol.
+terminals, never the protocol. The chrome imports it only for the launch types
+`PaneLaunchScript` and `MachineFacts`, which need no app state. The app still decides which
+programs mark their exit and the shell of a machine that reports none.
 
 - **One `hc connect` child is the connection.** `ServerConnection` says `hello` in plain
   mode with `framed: true` and the protocol generation, then speaks frames
@@ -1287,7 +1290,7 @@ terminals, never the protocol.
   `ShellLaunch.program` does for a `zen pane run` job that closes on exit, so a signal that
   ends the job ends its pane. The server recovers a kept terminal it loses to a reboot, its holder, a server stop or a signal, in place and
   at the same address: with the resume command the program reported over OSC 7577, else the
-  run request's `restart_shell` in the terminal's last folder. That is `ShellLaunch.shellArgv`,
+  run request's `restart_shell` in the terminal's last folder. That is `ShellMachine.shellArgv`,
   the config's `shell` and `shell-args` when the pane opened, and a shell pane gets its own
   integrated launch because only its saved environment carries that shell's integration. No other program reruns. The server
   recovers at its own start, with the environment the run request carried, so a shell
@@ -1299,7 +1302,7 @@ terminals, never the protocol.
   the restarted program. Input written for the lost program is dropped, never replayed into
   its replacement. An attach the server refuses as `unavailable`, which is how a kept terminal
   answers until its new program runs, is waited out like a lost link.
-- **zen-server injects no shell integration.** `ShellIntegrationLaunch` (TerminalKit) builds
+- **zen-server injects no shell integration.** `ShellIntegrationLaunch` (ServerKit) builds
   the argv and environment libghostty gives a shell it starts: terminfo, `GHOSTTY_*`, and per
   shell `ZDOTDIR`, bash's `--posix` and `ENV`, or `XDG_DATA_DIRS`. It takes the machine's
   `MachineFacts`: its home and the integration folder its server reports in `hello`. This Mac
@@ -1695,7 +1698,9 @@ terminals, never the protocol.
   (`git --no-optional-locks status --porcelain=v2 --branch`, repo-wide) on `churnQueue`
   (width four) with per-caller cancel tokens. A cancelled token's `Subprocess.LaunchGate` refuses
   git on this Mac, and a spawn the cancel overtakes stops its child on the probe's thread, so cancel never waits
-  on a spawn. The sidebar cancels its branch probes in `shutdown()`. No probe fetches. It also remembers each
+  on a spawn. Every view that starts git status work keeps its token and cancels it when it goes: the sidebar in
+  `shutdown()`, the picker and Settings on dismiss or window teardown (close and quit alike), a float's repo probe in `cancelPendingOpen()`,
+  and the worktree card's options read when its load ends (`PendingModal`). No probe fetches. It also remembers each
   workspace's last worktree listing, read once at launch and again on every picker open, so
   the workspace picker opens with its worktrees and re-lays-out only when a listing changed.
 - **A float open is cancellable during its repo-root probe** (`cancelPendingOpen()`).

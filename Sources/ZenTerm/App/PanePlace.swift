@@ -12,10 +12,9 @@ struct PanePlace {
         -> Result<PanePlace, ControlError>
     {
         if let addressed, addressed.pane.token != found.pane.token {
-            return .failure(
-                ControlError(
-                    .ambiguous,
-                    "\(name) names pane \(found.pane.token) and the terminal of pane \(addressed.pane.token)."))
+            let message = PaneAmbiguity.message(
+                name, named: "\(found.pane.token)", addressed: "\(addressed.pane.token)")
+            return .failure(ControlError(.ambiguous, message))
         }
         return .success(PanePlace(window: found.window, tab: found.tab, pane: found.pane))
     }

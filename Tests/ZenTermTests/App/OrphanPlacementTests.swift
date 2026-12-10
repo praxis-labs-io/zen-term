@@ -1,5 +1,6 @@
 import ControlProtocol
 import Foundation
+import LayoutKit
 import PaneKit
 import ServerKit
 import TabKit

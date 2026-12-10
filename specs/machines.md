@@ -455,9 +455,8 @@ _Owner: zen investigator._
 
 ### How zen finds its server
 
-- **Inside a pane, zen uses `$HC_TERMINAL_SOCKET` and sends `$HC_TERMINAL_ID` as the caller.** The server sets both in every terminal it runs, on every machine, and `HC_SESSION` when the core has one. This follows hc (`client::terminal_id`). `$ZEN_PANE` and `$ZEN_CONTROL_SOCK` stop being how zen finds anything except the app.
-- **Outside a pane, zen runs the machine's `zenterm-server connect`,** as `ServerConnection` does: the bundled one on a Mac with the flavor's session, `~/.local/bin/zenterm-server` elsewhere. zen reuses `ServerKit` for this, never a second socket-path resolver.
-- **zen speaks plain JSON-RPC to the server,** one call per line, as `hc` does. No hello is needed for a call.
+- **zen reaches its server through `ServerConnection`, which runs the machine's `zenterm-server connect`.** Inside a pane the session is `$HC_SESSION`, which hc resolves to the same socket as `$HC_TERMINAL_SOCKET`, and zen sends `$HC_TERMINAL_ID` as the caller. The server sets `HC_TERMINAL_ID` and `HC_TERMINAL_SOCKET` in every terminal it runs, on every machine, and `HC_SESSION` when the core has one. Outside a pane the session is the flavor's of the ZenTerm build zen ships in. The executable is the one bundled with that build on a Mac, `~/.local/bin/zenterm-server` elsewhere. `$ZEN_PANE` and `$ZEN_CONTROL_SOCK` stop being how zen finds anything except the app.
+- **zen's connection never restarts the server.** The app restarts a core that runs another build or generation. zen makes its `ServerConnection` with `restartsServer: false`, so a call never ends an app's panes, and a server it cannot speak to fails the call.
 
 ### Where each verb goes
 
@@ -472,12 +471,13 @@ _Owner: zen investigator._
 | `pane read` | server | `terminal.read`. Works on a finished terminal, which replaces `outputFile` |
 | `pane get` | server | `terminal.get` |
 | `wait` | server | `terminal.wait` with `children any/all`, `output`, `timeout` |
-| `pane close`, `tab close`, `workspace close` | server | `terminal.kill` of the pane's terminal, or of every terminal labeled with the tab or workspace. Every app already closes a pane whose terminal ended |
+| `pane close`, `tab close`, `workspace close` | app, else server | With the app answering, the control socket as today, so a window's last tab still refuses and `w1.t3` still resolves. With none, `terminal.kill` of the pane's terminal, or of every terminal its tab or workspace holds in the document or labels, with their helpers, refused over running work unless `force`. Every app already closes a pane whose terminal ended |
 | `pane split`, `tab new`, `workspace new` | server | `terminal.run` with placement labels. The app adopts it |
-| `tab rename`, `workspace rename` | server | A versioned write of the name in the workspace's layout document |
+| `tab rename`, `workspace rename` | app, else server | With the app answering, the control socket as today. With none, a versioned write of the name in the workspace's layout document |
 | `pane focus`, `tab select`, `workspace switch`, `workspace open`, `action`, `awake on/off/status`, `worktree list/create/remove` | app | Control socket, as today |
 | `ssh.askpass` | deleted | SSH host workspaces are deleted |
 
+- **`VerbRoute` is the one place zen picks a side** for a verb both can answer: the app while its control socket answers, so zen behaves as it does with a window open, else this machine's server. Close and rename record no parent, so the reason against a per-verb fallback below does not apply to them.
 - **An app verb with no app says so and exits 3:** "ZenTerm is not running on this Mac. `zen pane focus` needs its window." On a Linux machine the message says the verb needs ZenTerm on a Mac. The worktree verbs stay app verbs this stage because they read this Mac's workspaces file and open a workspace. A worktree verb on another machine's workspace is `refused`.
 - **The `zen work` verbs of the Agent work epic stay app verbs.** Moving them is not part of this stage.
 

@@ -38,3 +38,19 @@ public struct ServerProgramStatus: Equatable, Sendable {
         self.turn = turn
     }
 }
+
+extension ServerProgramStatus.Report: Decodable {
+    private enum CodingKeys: String, CodingKey {
+        case state, kind, app, title
+        case message = "msg"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            state: try c.decode(String.self, forKey: .state), kind: try c.decodeIfPresent(String.self, forKey: .kind),
+            app: try c.decodeIfPresent(String.self, forKey: .app) ?? "",
+            title: try c.decodeIfPresent(String.self, forKey: .title) ?? "",
+            message: try c.decodeIfPresent(String.self, forKey: .message) ?? "")
+    }
+}

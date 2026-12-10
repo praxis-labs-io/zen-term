@@ -9,7 +9,17 @@ struct ConnectionOptions: ParsableArguments {
     func client(environment: [String: String] = ProcessInfo.processInfo.environment) throws(ZenFailure)
         -> ControlClient
     {
-        let path = try SocketDiscovery.resolve(explicit: socket, environment: environment)
+        guard let client = try runningClient(environment: environment) else {
+            throw .noInstance("ZenTerm isn't running.")
+        }
+        return client
+    }
+
+    func runningClient(
+        environment: [String: String] = ProcessInfo.processInfo.environment, directory: URL = ControlEndpoint.directory
+    ) throws(ZenFailure) -> ControlClient? {
+        guard let path = try SocketDiscovery.resolve(explicit: socket, environment: environment, directory: directory)
+        else { return nil }
         return ControlClient(path: path, caller: Self.caller(for: path, environment: environment))
     }
 

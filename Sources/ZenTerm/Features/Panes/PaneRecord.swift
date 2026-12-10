@@ -1,4 +1,5 @@
 import ControlProtocol
+import ServerKit
 
 nonisolated struct PaneRecord: Equatable {
     var name: String?

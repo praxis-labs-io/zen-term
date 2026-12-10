@@ -180,6 +180,10 @@ is listed while it is open, shown or hidden.
   title, else the name it opened with, else its active tab's folder.
 - `worktree`: present when the workspace was opened from a worktree. `parent` is
   the folder of the workspace it belongs to.
+- `token`: the pane's `$ZEN_PANE` token, from its terminal's `zen.pane` label. Absent for a
+  terminal no app has given a pane, such as one started with `zenterm-server run`.
+- `address`: the pane's terminal address on this Mac's server: `t7`, or `air/t7` for another
+  machine's. Absent for a pane with no server terminal.
 - `drawer`: `bottom` or `right`, absent for a pane.
 - `float`: `true` for a float pane, a pane its tab owns that shows in the window's float card
   instead of the split tree. Absent otherwise. A float pane closes with its tab and its
@@ -199,8 +203,8 @@ is listed while it is open, shown or hidden.
   `blocked` when the agent says what it waits on: `permission`, `question` or `auth`.
   `msg` and `title` are the report's text, each absent when it sent none.
 - `name`, `parent`, `first_task`: present for a pane `pane.run` opened, when it was given a
-  name, run from a pane, or given a task. `parent` is the token of the pane that ran it, and is
-  absent once that pane has closed. `first_task` is the run's answer about its task, once it
+  name, run from a pane, or given a task. `parent` is the token of the pane that ran it and
+  `parent_address` its terminal address, each absent once that pane has closed. `first_task` is the run's answer about its task, once it
   has one.
 - `tab_named`: `true` when the pane's tab has a name someone gave it, with Rename Tab,
   `tab.rename` or `tab = <name>` in the workspaces file. Absent while the tab's title follows its panes.
@@ -772,3 +776,43 @@ folders as absolute paths, read against its own folder, and refuses a `--cwd` or
 `workspace new` folder that does not exist. A workspace argument is a folder when it
 starts with `/`, `~` or `.`, and a title otherwise. A refusal prints what it would stop,
 one line each. A worktree refusal lists the files it would lose first.
+
+### With no app running
+
+`zen pane close`, `zen tab close`, `zen workspace close`, `zen tab rename` and
+`zen workspace rename` go to the app while one answers on the socket, and otherwise to this
+machine's ZenTerm Server: the pane's own server inside a pane (`$HC_SESSION`, with
+`$HC_TERMINAL_ID` as the caller), else the server of the ZenTerm build `zen` ships in. `zen`
+never restarts that server.
+
+- A close ends the terminals with `terminal.kill`: the pane's, or every terminal its tab or
+  workspace holds in the machine's layout document or labels `zen.tab` or `zen.workspace`
+  with, and the helpers that close with them. A pane that is its tab's last closes the tab, and a
+  tab whose panes the close ends closes with its drawers and floats. It first removes their panes
+  from the layout document as a rename writes it, and a closed tab or workspace by its key,
+  writing the closed tab's or workspace's document last. A tab left with no pane goes, and a
+  workspace left with no tab. The caller's own pane ends last. A layout document another server
+  store wrote names no terminal here. It is `refused` in the words above when any of them runs something other than its
+  shell, except a helper its own parent closes, or when it is the last tab or workspace that the
+  layout documents of this machine and each connected machine hold, the window the app would
+  show. A drawer is not closed. A tool float is named by its title. A close is also `refused`, before it
+  ends anything, when a machine it touches has a layout document it can't read, or when the
+  closed tab or workspace gained or lost a pane since `zen` read it.
+- A rename writes the name into the layout document of the machine that holds the workspace,
+  at the version it read. When another writer moved the document first, `zen` reads it again
+  and writes only the name, at most 6 times. A document a newer ZenTerm wrote is `refused`, as is
+  a tab or workspace no readable document holds while one can't be read.
+- A pane is its token, by the `zen.pane` label of a terminal on this machine, a name, which
+  reaches the caller's own pane of that name first, or a terminal address. A name that is
+  another pane's terminal address is `ambiguous`, naming both. A helper is the terminal whose
+  `zen.parent` label names the pane's address: bare on the helper's machine, else its server's id
+  and its terminal. A tab is the caller's, or a tab key from the
+  layout document; a `w1.t3` address needs the app and exits 3. A workspace is a folder, the
+  name it was given or the name it opened with, matched against the layout documents of this
+  machine and each connected machine.
+- A close of a pane addressed on a machine that is not connected, `air/t7`, is refused with
+  "<machine> is not connected, so its workspaces can't change." Its layout document can't be
+  read, so a tab or workspace no readable document holds gets the same refusal, naming every
+  machine that is not connected, and is `not_found` only when every machine is connected.
+- With no server running, `zen` starts this machine's, as the app would. A server it can't
+  start exits 3.

@@ -1,6 +1,8 @@
 import AppLog
 import CryptoKit
 import Foundation
+import LayoutKit
+import ServerKit
 import TerminalKit
 
 // The windows a launch opens from the layout document, this Mac's view state and the workspaces file.
@@ -120,10 +122,10 @@ nonisolated struct LayoutRestore {
     ) {
         var document = document
         var endedForGood = endedForGood.union(removed)
-        if Self.isFromAnotherStore(document, core) {
+        if document.isFromAnotherStore(than: core) {
             Log.info(
                 "layout document names another server store's terminals, every pane starts fresh", category: .workspace)
-            document = Self.forgettingTerminals(document)
+            document = document.forgettingTerminals(unlessWrittenBy: core)
             endedForGood = []
         }
         let machineByKey = Dictionary(
@@ -194,31 +196,10 @@ nonisolated struct LayoutRestore {
     }
 
     static func addressesMissing(from listed: RelaunchTerminals, in document: LayoutDocument) -> Set<String> {
-        guard !isFromAnotherStore(document, listed.core) else { return [] }
+        guard !document.isFromAnotherStore(than: listed.core) else { return [] }
         let recorded = document.workspaces.flatMap { $0.tabs.flatMap(\.terminals) }
         return Set(recorded.compactMap(\.terminal)).subtracting(listed.live.map(\.address)).subtracting(
             listed.endedForGood)
-    }
-
-    // A store made anew, such as one copied to another Mac, numbers its terminals from the start again.
-    private static func isFromAnotherStore(_ document: LayoutDocument, _ core: String?) -> Bool {
-        guard let recorded = document.core, let core else { return false }
-        return recorded != core
-    }
-
-    private static func forgettingTerminals(_ document: LayoutDocument) -> LayoutDocument {
-        let workspaces = document.workspaces.map { workspace in
-            var workspace = workspace
-            workspace.tabs = workspace.tabs.map { tab in
-                tab.mapTerminals { terminal in
-                    var terminal = terminal
-                    terminal.terminal = nil
-                    return terminal
-                }
-            }
-            return workspace
-        }
-        return LayoutDocument(workspaces: workspaces, core: document.core)
     }
 
     // Neither Scratch nor a tool float is a pane, so neither is an orphan. Resolves symlinks, so it runs off main.

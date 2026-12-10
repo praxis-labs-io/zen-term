@@ -2,7 +2,9 @@ import AgentSetup
 import AppKit
 import AppLog
 import ControlProtocol
+import LayoutKit
 import PaneKit
+import ServerKit
 import TabKit
 import TerminalKit
 import UniformTypeIdentifiers
@@ -244,37 +246,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private let verticalSlideFade = EdgeFade(axis: .vertical)
     static let slideFadeDepth = ChromeMetrics.Spacing.s8
 
-    private enum ModalKind {
-        case repoPicker, commandPalette, agentPicker, workspaceForm, settings, toolFloatForm, reportIssue
-        case renameTab, renameWorkspace, worktreeForm, machineForm, updateNotes
-
-        var selfToggle: KeyInterceptor.ReservedChord? {
-            switch self {
-            case .repoPicker: return .toggleRepoPicker
-            case .commandPalette: return .toggleCommandPalette
-            case .agentPicker: return .toggleAgentPicker
-            case .settings: return .openSettings
-            case .renameWorkspace: return .renameWorkspace
-            case .workspaceForm, .toolFloatForm, .reportIssue, .renameTab, .worktreeForm, .machineForm,
-                .updateNotes:
-                return nil
-            }
-        }
-
-        var isForm: Bool {
-            switch self {
-            case .repoPicker, .commandPalette, .agentPicker, .settings, .updateNotes: return false
-            case .workspaceForm, .toolFloatForm, .reportIssue, .renameTab, .renameWorkspace, .worktreeForm,
-                .machineForm:
-                return true
-            }
-        }
-    }
     // `tab` is the tab a card acts on, when that can be a tab other than the showing one.
     private var modal: (overlay: ModalOverlay, kind: ModalKind, tab: TabID?)?
 
-    // The only trace of a card still loading: stops a second press presenting twice, or a late load presenting after Esc.
-    private var pendingModal: ModalKind?
+    private var pendingModal = PendingModal()
 
     weak var keybindCapturer: KeybindCapturing?
 
@@ -1555,7 +1530,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         if replaced == nil { captureFocusReturn() }
         endModes()
         floats.cancelPendingOpen()
-        pendingModal = nil
+        pendingModal.kind = nil
         presentWindowModal(overlay)
         if (overlay as? ModalShell)?.dimsWindow == true { dimWindow(under: overlay) }
         modal = (overlay, kind, tab)
@@ -1571,7 +1546,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func closeModal() {
-        pendingModal = nil
+        pendingModal.kind = nil
         guard let overlay = modal?.overlay else { return }
         modal = nil
         window.hoverCover = nil
@@ -1588,14 +1563,14 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     // Built after the off-main read rather than presented empty, which would flash as it resized.
     private func toggleRepoPicker() {
-        if modal?.kind == .repoPicker || pendingModal == .repoPicker {
+        if modal?.kind == .repoPicker || pendingModal.kind == .repoPicker {
             closeModal()
             return
         }
-        pendingModal = .repoPicker
+        pendingModal.kind = .repoPicker
         ConfigLoader.loadWorkspaces { [weak self] workspaces in
-            guard let self, self.pendingModal == .repoPicker else { return }
-            self.pendingModal = nil
+            guard let self, self.pendingModal.kind == .repoPicker else { return }
+            self.pendingModal.kind = nil
             let picker = RepoPickerOverlay(
                 entries: workspaces,
                 open: self.runningWorkspaces(),
@@ -1693,12 +1668,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     // Reads the entry fresh, so the card copies what the file says now.
     private func presentNewWorktree(forEntryAt folder: URL, named name: String) {
         closeModal()
-        pendingModal = .worktreeForm
+        pendingModal.kind = .worktreeForm
         let path = folder.standardizedFileURL.path
         ConfigLoader.loadWorkspaces { [weak self] entries in
-            guard let self, self.pendingModal == .worktreeForm else { return }
+            guard let self, self.pendingModal.kind == .worktreeForm else { return }
             guard let entry = entries.first(where: { $0.path.standardizedFileURL.path == path }) else {
-                self.pendingModal = nil
+                self.pendingModal.kind = nil
                 self.toasts.show(Self.newWorktreeMissingToast(name: name))
                 return
             }
@@ -1715,10 +1690,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         _ target: RepoPickerOverlay.CreateTarget, onCancel: @escaping () -> Void,
         afterEdit: @escaping () -> Void, afterSave: ((Workspace) -> Void)? = nil
     ) {
-        pendingModal = .worktreeForm
-        GitRepoStatus.createOptions(in: target.repo, on: .thisMac) { [weak self] options in
-            guard let self, self.pendingModal == .worktreeForm else { return }
-            self.pendingModal = nil
+        pendingModal.kind = .worktreeForm
+        pendingModal.read = GitRepoStatus.createOptions(in: target.repo, on: .thisMac) { [weak self] options in
+            guard let self, self.pendingModal.kind == .worktreeForm else { return }
+            self.pendingModal.kind = nil
             let form = NewWorktreeOverlay(
                 workspace: target.workspace, options: options,
                 onSubmit: { [weak self] request in
@@ -2100,10 +2075,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     ) {
         let done = done ?? { [weak self] in self?.reopenSettingsOnWorkspaces() }
         closeModal()
-        pendingModal = .workspaceForm
+        pendingModal.kind = .workspaceForm
         ConfigLoader.loadWorkspaces { [weak self] workspaces in
-            guard let self, self.pendingModal == .workspaceForm else { return }
-            self.pendingModal = nil
+            guard let self, self.pendingModal.kind == .workspaceForm else { return }
+            self.pendingModal.kind = nil
             let existingTitles = Set(workspaces.map(\.title))
                 .subtracting(workspace.map { [$0.title] } ?? [])
             let originalTitle = workspace?.title
@@ -2308,19 +2283,16 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             return ListResult.agent(
                 name: agent.name, state: ListResult.agentState(tone), report: agentStates.status(of: pane.surfaceID))
         }
+        let parent = pane.record.parent.flatMap { NavRegistry.shared.isLive(token: $0) ? $0 : nil }
         return ListResult.Pane(
-            token: pane.token, drawer: pane.drawer.map(ListResult.drawer), float: pane.location == .float ? true : nil,
+            token: pane.token, address: terminalServer?.address(of: pane.surface),
+            drawer: pane.drawer.map(ListResult.drawer), float: pane.location == .float ? true : nil,
             title: pane.surface.title,
             cwd: pane.cwd?.path, busy: pane.surface.isBusy,
-            process: Self.processListing(of: pane.surface), agent: agent, name: pane.record.name,
-            parent: pane.record.parent.flatMap { NavRegistry.shared.isLive(token: $0) ? $0 : nil },
+            process: ListResult.process(of: pane.surface), agent: agent, name: pane.record.name,
+            parent: parent,
+            parentAddress: parent.flatMap(familyPane(token:)).flatMap { terminalServer?.address(of: $0.pane.surface) },
             firstTask: pane.record.firstTask, tabNamed: tabNamed ? true : nil)
-    }
-
-    static func processListing(of surface: TerminalSurface) -> ListResult.Process? {
-        guard let foreground = surface.foreground else { return nil }
-        let program = foreground.argv.first.flatMap(ProcessArguments.programName(from:)) ?? foreground.name
-        return program.isEmpty ? nil : ListResult.Process(pid: foreground.pid, program: program)
     }
 
     func pane(token: Int) -> (tab: TabID, pane: PaneHandle)? { pane { $0.token == token } }
@@ -3159,7 +3131,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .peekSidebar:
             if canPeekSidebar { sidebar.togglePeek() }
         case .toggleToolFloat(let id):
-            pendingModal = nil
+            pendingModal.kind = nil
             if let spec = ToolFloatCatalog.byID(id) { floats.toggle(spec) }
         case .toggleRepoPicker: toggleRepoPicker()
         case .createWorktree:
@@ -4320,7 +4292,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func jumpToAgent(_ surface: SurfaceID) {
         if let float = floats.float(of: surface) {
             float.tab.map { reveal($0) }
-            pendingModal = nil
+            pendingModal.kind = nil
             floats.reveal(surface)
         } else if let tab = attention.tab(of: surface) {
             focus(surface, in: tab)
@@ -4601,7 +4573,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 id: id, index: i + 1,
                 title: title(of: id),
                 isActive: id == activeWorkspace.activeID,
-                indicator: Self.indicator(for: tones[id] ?? []),
+                indicator: TabChip.Indicator(tones[id] ?? []),
                 process: tabProcesses[id] ?? nil)
         }
         tabBar.render(items)
@@ -4620,12 +4592,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             return PaneIdentity.Running(process: ProcessIcon.forAgent(name), name: name)
         }
         return PaneIdentity.running(in: surface)
-    }
-
-    private static func indicator(for tones: Set<AttentionTone>) -> TabChip.Indicator? {
-        if tones.contains(.blocked) { return .dot(.blocked) }
-        if tones.contains(.done) { return .dot(.done) }
-        return tones.contains(.working) ? .spinner : nil
     }
 
     func machinesChanged() {
@@ -4695,7 +4661,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         didTearDown = true
         onWillTearDown?()
         AttentionCenter.shared.forget(windowID: windowID)
-        pendingModal = nil
+        pendingModal.kind = nil
+        modal?.overlay.windowWillTearDown()
         cancelConfirm()
         keybindCapturer?.endCapture()
         endModes()

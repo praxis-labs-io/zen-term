@@ -1,4 +1,5 @@
 import Foundation
+import LayoutKit
 import TerminalKit
 import Testing
 import ZenTermTestSupport

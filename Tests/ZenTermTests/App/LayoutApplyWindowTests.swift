@@ -1,4 +1,5 @@
 import AppKit
+import LayoutKit
 import TabKit
 import TerminalKit
 import XCTest

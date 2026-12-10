@@ -44,7 +44,7 @@ custom_rules:
     severity: error
   leaf_imports:
     name: "UI import in a leaf target"
-    included: "Sources/(PaneKit|TabKit|AppLog|ControlProtocol|ServerKit|AgentSetup|zen)/.*\\.swift"
+    included: "Sources/(PaneKit|TabKit|LayoutKit|AppLog|ControlProtocol|ServerKit|AgentSetup|zen)/.*\\.swift"
     regex: "\\bimport\\s+(AppKit|Cocoa|SwiftUI|Carbon|ZenTerm)\\b"
     match_kinds: [keyword, identifier]
     message: "This target stays below the UI so the zen CLI and the other leaves build without AppKit or the app."

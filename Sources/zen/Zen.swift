@@ -56,7 +56,7 @@ struct Zen: ParsableCommand {
         }
     }
 
-    static func exitCode(running arguments: [String]) -> Int32 {
+    static func exitCode(running arguments: [String]) async -> Int32 {
         var command: ParsableCommand
         do {
             command = try parseAsRoot(arguments)
@@ -64,7 +64,11 @@ struct Zen: ParsableCommand {
             return finish(error, usage: true)
         }
         do {
-            try command.run()
+            if var served = command as? AsyncParsableCommand {
+                try await served.run()
+            } else {
+                try command.run()
+            }
             return 0
         } catch {
             return finish(error, usage: false)

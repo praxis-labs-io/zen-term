@@ -1,5 +1,6 @@
 import AppLog
 import Foundation
+import LayoutKit
 
 // Writes the layout to zen-server a moment after it settles, one write at a time, and once more on quit.
 final class LayoutRecorder {

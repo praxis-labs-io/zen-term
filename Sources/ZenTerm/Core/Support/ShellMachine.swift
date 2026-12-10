@@ -1,4 +1,5 @@
 import Foundation
+import ServerKit
 import TerminalKit
 
 // The machine a shell launch runs on: this Mac, or another by what its server calls it and the facts it reports.
@@ -10,8 +11,8 @@ enum ShellMachine: Equatable {
     static let unreportedShell = [
         "/bin/sh", "-c",
         bySHELL(
-            csh: ShellLaunch.loginArgv("csh").dropFirst().joined(separator: " "),
-            other: ShellLaunch.loginArgv("sh").dropFirst().joined(separator: " ")),
+            csh: PaneLaunchScript.loginArgv("csh").dropFirst().joined(separator: " "),
+            other: PaneLaunchScript.loginArgv("sh").dropFirst().joined(separator: " ")),
     ]
 
     // An sh script that runs `$SHELL` with the arguments for its family, or /bin/sh when it is unset.
@@ -55,11 +56,13 @@ enum ShellMachine: Equatable {
     var shellArgv: [String] {
         switch self {
         case .thisMac:
-            guard let custom = GeneralConfig.current.shell else { return ShellLaunch.loginArgv(ShellLaunch.userShell) }
+            guard let custom = GeneralConfig.current.shell else {
+                return PaneLaunchScript.loginArgv(ShellLaunch.userShell)
+            }
             let args = GeneralConfig.current.shellArgs
-            return args.isEmpty ? ShellLaunch.loginArgv(custom) : [custom] + args
+            return args.isEmpty ? PaneLaunchScript.loginArgv(custom) : [custom] + args
         case .machine(_, let facts):
-            return facts.shell?.first.map { ShellLaunch.loginArgv($0) } ?? Self.unreportedShell
+            return facts.shell?.first.map { PaneLaunchScript.loginArgv($0) } ?? Self.unreportedShell
         }
     }
 

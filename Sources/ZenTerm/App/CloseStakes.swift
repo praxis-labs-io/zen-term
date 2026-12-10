@@ -8,4 +8,10 @@ struct CloseStakes: Equatable {
     let floats: [String]
 
     var needsForce: Bool { closesWindow || closesOtherWindows > 0 || isRunning }
+
+    func refusal(closing name: String) -> ControlError {
+        CloseRefusal.error(
+            closing: name, closesWindow: closesWindow, closesOtherWindows: closesOtherWindows, isRunning: isRunning,
+            panes: panes, floats: floats)
+    }
 }

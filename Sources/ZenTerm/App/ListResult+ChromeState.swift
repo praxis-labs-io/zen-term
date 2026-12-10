@@ -1,7 +1,13 @@
 import ControlProtocol
+import ServerKit
 import TerminalKit
 
 extension ListResult {
+    static func process(of surface: TerminalSurface) -> Process? {
+        guard let foreground = surface.foreground else { return nil }
+        return Process.named(pid: foreground.pid, name: foreground.name, argv: foreground.argv)
+    }
+
     static func agent(name: String?, state: AgentState, report: TerminalProgramStatus?) -> Agent {
         guard let report else { return Agent(name: name, state: state) }
         var kind: AgentNeed?

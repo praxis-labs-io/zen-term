@@ -8,6 +8,9 @@ public struct ServerMachine: Sendable, Equatable {
     public let name: String
     /// Its line's state: connecting, connected, needs_login, needs_update or unreachable.
     public let state: String
+    /// The states in which its server can't be reached until it reports connected again. Connecting is not one: a
+    /// dropped line redials in under a second.
+    public static let offlineStates: Set<String> = ["unreachable", "needs_login", "needs_update"]
     /// How it is reached: an ssh target, or a command that runs a shell line there.
     public let target: String
     /// The commit its server was built from when last seen; nil when it names none.
