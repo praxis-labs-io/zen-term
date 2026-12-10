@@ -424,10 +424,11 @@ final class TabController: NSObject {
 
     func start() { paneCanvas.start() }
 
-    // A float showing a terminal the tree now holds, as another Mac placed it, hands that terminal to the tree.
+    // A float showing a terminal the tree now holds, as another Mac placed it, hands that terminal to the tree. Another
+    // writer's float or drawer opens hidden, as at restore, since whether one shows stays per Mac.
     func apply(
-        _ tab: LayoutDocument.Tab, address: (TerminalSurface) -> String?, detach: ([TerminalSurface]) -> Void,
-        reattaching: (LayoutDocument.Terminal) -> LayoutDocument.Terminal
+        _ tab: LayoutDocument.Tab, floatArea: NSSize, address: (TerminalSurface) -> String?,
+        detach: ([TerminalSurface]) -> Void, reattaching: (LayoutDocument.Terminal) -> LayoutDocument.Terminal
     ) {
         pinnedTitle = tab.name
         let inTree = Set(tab.panes.terminals.compactMap(\.terminal))
@@ -445,6 +446,27 @@ final class TabController: NSObject {
             return reattaching(moved)
         }
         paneCanvas.apply(panes, address: address, detach: detach)
+        var shown = Set(allSurfaces.compactMap(address))
+        func unshown(_ terminal: LayoutDocument.Terminal?) -> LayoutDocument.Terminal? {
+            guard let terminal, let at = terminal.terminal, shown.insert(at).inserted else { return nil }
+            return reattaching(terminal)
+        }
+        restoreDrawers(
+            LayoutDocument.Drawers(
+                bottom: bottomDrawerSurface == nil ? unshown(tab.drawers.bottom) : nil,
+                right: rightDrawerSurface == nil ? unshown(tab.drawers.right) : nil),
+            view: nil)
+        restoreFloats(tab.floats.compactMap { unshown($0.pane).map(LayoutDocument.Float.init) }, in: floatArea)
+    }
+
+    func restoreFloats(_ floats: [LayoutDocument.Float], in area: NSSize) {
+        for float in floats {
+            let token = openFloatPane(
+                running: nil, cwd: float.pane.cwd.map { URL(fileURLWithPath: $0) }, in: area,
+                restoring: float.pane.pane)
+            guard let record = float.pane.record else { continue }
+            updateRecord(pane: token) { record.apply(to: &$0) }
+        }
     }
 
     func layout(address: (TerminalSurface) -> String?) -> LayoutDocument.Tab {

@@ -117,7 +117,7 @@ final class TabControllerSurfaceStartTests {
         var tokens: [Int?] = []
 
         controller.apply(
-            split, address: addressOf, detach: { detached += $0 },
+            split, floatArea: NSSize(width: 800, height: 500), address: addressOf, detach: { detached += $0 },
             reattaching: { terminal in
                 reattached.append(terminal.terminal)
                 tokens.append(terminal.pane)
@@ -129,6 +129,54 @@ final class TabControllerSurfaceStartTests {
         #expect(reattached == ["air/t9"], "the split's pane started a fresh shell, or the kept pane reattached")
         #expect(tokens == [float.token], "the pane the float handed over took a new id")
         #expect(controller.paneHandles.filter { $0.location == .tree }.map(\.token).contains(float.token))
+    }
+
+    @Test func anotherWritersFloatAndDrawers_openHiddenOnTheirAddresses_once() throws {
+        let controller = makeController()
+        controller.start()
+        controller.view.layoutSubtreeIfNeeded()
+        let tree = try #require(controller.paneHandles.first)
+        let addressOf = { (surface: TerminalSurface) in surface === tree.surface ? "air/t1" : nil }
+        let helper = 9_500_000 + Int.random(in: 0..<100_000)
+        let tab = LayoutDocument.Tab(
+            key: controller.key, name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: nil, terminal: "air/t1")),
+            drawers: LayoutDocument.Drawers(
+                bottom: LayoutDocument.Terminal(cwd: nil, terminal: "air/t7"),
+                right: LayoutDocument.Terminal(cwd: nil, terminal: "air/t1")),
+            floats: [
+                LayoutDocument.Float(
+                    pane: LayoutDocument.Terminal(
+                        cwd: nil, terminal: "air/t452", pane: helper,
+                        record: LayoutDocument.Record(name: "zen-1207", parent: 3083, outlivesParent: false)))
+            ])
+        var reattached: [String?] = []
+        let reattaching = { (terminal: LayoutDocument.Terminal) in
+            reattached.append(terminal.terminal)
+            return terminal
+        }
+        let before = starts.count
+
+        controller.apply(
+            tab, floatArea: NSSize(width: 800, height: 500), address: addressOf, detach: { _ in },
+            reattaching: reattaching)
+
+        #expect(reattached == ["air/t7", "air/t452"], "a terminal the tab shows opened twice, or one never opened")
+        #expect(starts.count == before + 2)
+        let float = try #require(controller.paneHandles.first { $0.location == .float })
+        #expect(float.token == helper, "the float took a new id")
+        #expect(float.record.name == "zen-1207" && float.record.parent == 3083, "the float lost its parent row")
+        #expect(controller.paneHandles.contains { $0.drawer == .bottom })
+        #expect(!controller.paneHandles.contains { $0.drawer == .right }, "a drawer opened on a tree pane's terminal")
+        #expect(!controller.overlayState.isBottomOpen, "another writer's drawer opened showing")
+
+        let drawer = try #require(controller.paneHandles.first { $0.drawer == .bottom })
+        let attached = { (surface: TerminalSurface) -> String? in
+            surface === drawer.surface ? "air/t7" : surface === float.surface ? "air/t452" : addressOf(surface)
+        }
+        controller.apply(
+            tab, floatArea: NSSize(width: 800, height: 500), address: attached, detach: { _ in },
+            reattaching: reattaching)
+        #expect(starts.count == before + 2, "a second apply of the same tab opened another float or drawer")
     }
 
     @Test func anAdoptedSplit_findsItsPaneOnlyInTheTabItsZenTabNames() throws {
