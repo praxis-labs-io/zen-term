@@ -117,13 +117,17 @@ final class ClipboardPasteTests {
         #expect(toasts.isEmpty)
     }
 
-    @Test func twoPastesOfFilesLandInTheOrderOfThePresses() async throws {
+    @Test func aSecondPasteOfFilesSendsOnlyAfterTheFirstHasLanded() async throws {
         let large = try file(named: "large.mov", contents: Data("slow".utf8))
         let small = try file(named: "small.txt", contents: Data("fast".utf8))
         let (gate, open) = AsyncStream<Void>.makeStream()
         defer { open.finish() }
+        let landed = OSAllocatedUnfairLock(initialState: 0)
+        let started = OSAllocatedUnfairLock<[Int]>(initialState: [])
         let put: ClipboardPaste.Put = { _, name, _ in
+            started.withLock { $0.append(landed.withLock { $0 }) }
             if name == "large.mov" { for await _ in gate {} }
+            landed.withLock { $0 += 1 }
             return "/there/\(name)"
         }
         let clipboardPaste = clipboardPaste(put: put)
@@ -132,10 +136,12 @@ final class ClipboardPasteTests {
         let first = paste(clipboardPaste)
         copyFiles([small])
         let second = paste(clipboardPaste)
+        await waitUntil("the first send to start") { started.withLock { $0.count } >= 1 }
         open.finish()
         await first?.value
         await second?.value
 
+        #expect(started.withLock { $0 } == [0, 1])
         #expect(surface.inputs == [.paste("/there/large.mov"), .paste("/there/small.txt")])
     }
 
