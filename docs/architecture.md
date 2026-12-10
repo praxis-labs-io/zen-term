@@ -1122,12 +1122,16 @@ server changes.
 ### An image pasted into a pane on another machine
 
 A program that takes images, such as Claude Code, reads its own machine's clipboard on Ctrl+V,
-and a bracketed paste carries text only. So `MachineImagePaste` acts on a Ctrl+V the chrome
-passes to the focused pane while this Mac's clipboard holds a PNG or TIFF image or a file URL. It
-checks the types only, on main, and reads the image off main, since a promised image renders in
-the app that copied it. A copied file that is an image goes as that file, since Finder puts a
-copied file's icon beside it as the clipboard's image. Any other file sends nothing, and its held
-input goes before it waits on another copy.
+and a bracketed paste carries text only. `TerminalPaste.holdsImage` decides whether the clipboard
+holds an image: one file URL whose extension names a bitmap image, or with no file URL, PNG or
+TIFF data. It reads the file URLs on main and never the image data, which reads off main, since a
+promised image renders in the app that copied it. A copied image file goes as that file, since
+Finder puts a copied file's icon beside it as the clipboard's image. `MachineImagePaste` acts on a
+Ctrl+V the chrome passes to the focused pane while the clipboard holds an image. Cmd+V reaches
+`MachineImagePaste.paste(into:)` from the Edit menu: with an image it holds the pane as Ctrl+V does
+and presses Ctrl+V into it, else it pastes `TerminalPaste.text`, each copied file as a
+shell-escaped full path, else the text. `GhosttyApp.readClipboard` answers a program's text read
+with the same text.
 `TerminalServer.holdInput(ofPaneAt:)` holds that pane's input when it runs on another machine
 over a connected link, and answers nil for a pane on this Mac or an offline or reconnecting one.
 The image then goes as PNG in one `machine.exec` with stdin, which runs an `osascript` JavaScript

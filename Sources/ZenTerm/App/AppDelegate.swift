@@ -681,6 +681,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.onAppGlobalCommand = { [weak self] chord in self?.route(chord, in: self?.keyController()) }
         wc.worktreeRemovals = worktreeRemovals
         wc.keepAwake = keepAwake
+        wc.machineImagePaste = machineImagePaste
         wc.frameMemory = windowFrames
         wc.updateFlow = updateFlow
         wc.onWorkingAgentsChanged = { [weak self] in self?.keepAwake.activityChanged() }

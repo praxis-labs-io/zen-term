@@ -159,16 +159,78 @@ final class MachineImagePasteTests {
         ("report.pdf", Data("%PDF-1.4".utf8)), ("notes.txt", Data("hi".utf8)), ("logo.svg", Data("<svg/>".utf8)),
         ("folder", nil),
     ])
-    func aCopiedFileThatIsNotAnImageSendsNothing(name: String, contents: Data?) async throws {
+    func aCopiedFileThatIsNotAnImageHoldsNothingAndSendsNothing(name: String, contents: Data?) throws {
         try copyFile(named: name, contents: contents)
 
-        try await #require(try press(paste())).value
+        #expect(try press(paste()) == nil)
 
-        #expect(holds.count == 1)
-        #expect(releases.withLock { $0 } == 1)
+        #expect(holds.isEmpty)
         #expect(copies.withLock { $0.isEmpty })
-        #expect(toasts.isEmpty)
     }
+
+    @Test func commandVWithAnImageSendsControlV_afterHoldingThePaneForTheCopy() async throws {
+        try copyPNG()
+        let png = try #require(pasteboard.data(forType: .png))
+        let surface = RecordingSurface()
+        let clipboard = paste()
+
+        let started = clipboard.paste(into: surface) { [unowned self] in toasts.append($0) }
+
+        let copy = try #require(started)
+
+        #expect(holds.map { $0 === surface.view } == [true])
+        #expect(surface.inputs == [.press(Self.controlV)])
+        await copy.value
+        #expect(copies.withLock { $0.map(\.png) } == [png])
+        #expect(releases.withLock { $0 } == 1)
+    }
+
+    @Test func commandVWithACopiedImageFileSendsControlV_andCopiesThatFile() async throws {
+        let png = try #require(Self.png?.representation(using: .png, properties: [:]))
+        try copyFile(named: "CleanShot 2026-12-10.png", contents: png)
+        let surface = RecordingSurface()
+
+        let copy = paste().paste(into: surface) { _ in }
+
+        try await #require(copy).value
+
+        #expect(surface.inputs == [.press(Self.controlV)])
+        #expect(copies.withLock { $0.map(\.png) } == [png])
+    }
+
+    @Test func commandVWithAnImageOnAPaneOfThisMacSendsControlV_andCopiesNothing() throws {
+        try copyPNG()
+        heldMachine = nil
+        let surface = RecordingSurface()
+
+        #expect(paste().paste(into: surface) { _ in } == nil)
+
+        #expect(surface.inputs == [.press(Self.controlV)])
+        #expect(copies.withLock { $0.isEmpty })
+    }
+
+    @Test func commandVWithACopiedFileThatIsNotAnImagePastesItsEscapedPath() throws {
+        try copyFile(named: "My Report.pdf", contents: Data("%PDF-1.4".utf8))
+        let surface = RecordingSurface()
+
+        #expect(paste().paste(into: surface) { _ in } == nil)
+
+        #expect(surface.pastes == [files.appending(path: "My Report.pdf").path.replacing(" ", with: "\\ ")])
+        #expect(holds.isEmpty)
+    }
+
+    @Test func commandVWithTextPastesTheText() throws {
+        pasteboard.clearContents()
+        pasteboard.setString("echo hi", forType: .string)
+        let surface = RecordingSurface()
+
+        #expect(paste().paste(into: surface) { _ in } == nil)
+
+        #expect(surface.inputs == [.paste("echo hi")])
+        #expect(holds.isEmpty)
+    }
+
+    private static let controlV = TerminalKey(keyCode: 9, modifiers: .control, unshiftedCodepoint: 0x76)
 
     @Test func aMachineThatIsNotAMacIsToldOnce_thenLeftAlone() async throws {
         try copyPNG()

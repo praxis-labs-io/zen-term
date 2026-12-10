@@ -223,7 +223,7 @@ final class GhosttyApp {
         guard location == GHOSTTY_CLIPBOARD_STANDARD,
             let surface = GhosttySurfaceHandle.surface(from: userdata), let ptr = surface.surfacePtr
         else { return GHOSTTY_CLIPBOARD_READ_UNSUPPORTED }
-        let pasteboardText = NSPasteboard.general.string(forType: .string)
+        let pasteboardText = TerminalPaste.text(.general)
         let wantsText = (0..<mimesLen).contains { index in
             mimes?[index].map { String(cString: $0) } == plainTextMime
         }
