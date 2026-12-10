@@ -97,7 +97,7 @@ final class ControlServerTests: XCTestCase {
     }
 
     func test_answersARequestWithItsID() throws {
-        let replies = try exchange([#"{"v":1,"id":7,"cmd":"awake.status"}"#], expecting: 1)
+        let replies = try exchange([#"{"v":1,"id":7,"cmd":"tab.rename"}"#], expecting: 1)
         let response = try decode(XCTUnwrap(replies.first), as: HelloResult.self)
         XCTAssertEqual(response.id, 7)
         XCTAssertTrue(response.ok)
@@ -108,8 +108,8 @@ final class ControlServerTests: XCTestCase {
     func test_aReplyThatArrivesLaterIsWrittenOnceAndInOrder() throws {
         let replies = try exchange(
             [
-                #"{"v":1,"id":1,"cmd":"view"}"#, #"{"v":1,"id":2,"cmd":"awake.status"}"#,
-                #"{"v":1,"id":3,"cmd":"awake.status"}"#,
+                #"{"v":1,"id":1,"cmd":"view"}"#, #"{"v":1,"id":2,"cmd":"tab.rename"}"#,
+                #"{"v":1,"id":3,"cmd":"tab.rename"}"#,
             ],
             expecting: 3)
         let answered = try replies.map { try decode($0, as: HelloResult.self).result?.app }
@@ -118,7 +118,7 @@ final class ControlServerTests: XCTestCase {
 
     func test_aRequestNobodyAnswersFailsAndTheConnectionStaysUsable() throws {
         let replies = try exchange(
-            [#"{"v":1,"id":1,"cmd":"tab.select"}"#, #"{"v":1,"id":2,"cmd":"awake.status"}"#], expecting: 2)
+            [#"{"v":1,"id":1,"cmd":"tab.select"}"#, #"{"v":1,"id":2,"cmd":"tab.rename"}"#], expecting: 2)
         guard replies.count == 2 else { return XCTFail("expected two replies, got \(replies)") }
         let unanswered = try decode(replies[0], as: NoPayload.self)
         XCTAssertEqual(unanswered.id, 1)
@@ -213,7 +213,7 @@ final class ControlServerTests: XCTestCase {
     }
 
     func test_malformedLineIsABadRequestAndTheConnectionStaysUsable() throws {
-        let replies = try exchange(["garbage not json", #"{"v":1,"id":2,"cmd":"awake.status"}"#], expecting: 2)
+        let replies = try exchange(["garbage not json", #"{"v":1,"id":2,"cmd":"tab.rename"}"#], expecting: 2)
         guard replies.count == 2 else { return XCTFail("expected two replies, got \(replies)") }
         let rejected = try decode(replies[0], as: NoPayload.self)
         XCTAssertFalse(rejected.ok)
@@ -233,14 +233,14 @@ final class ControlServerTests: XCTestCase {
     }
 
     func test_newerVersionIsUnsupported() throws {
-        let replies = try exchange([#"{"v":9,"id":4,"cmd":"awake.status"}"#], expecting: 1)
+        let replies = try exchange([#"{"v":9,"id":4,"cmd":"tab.rename"}"#], expecting: 1)
         let response = try decode(XCTUnwrap(replies.first), as: NoPayload.self)
         XCTAssertEqual(response.error?.code, .unsupportedVersion)
         XCTAssertEqual(response.v, 1)
     }
 
     private func paddedHello(length: Int) -> String {
-        let head = #"{"v":1,"id":5,"cmd":"awake.status","pad":""#
+        let head = #"{"v":1,"id":5,"cmd":"tab.rename","pad":""#
         let tail = #""}"#
         return head + String(repeating: "x", count: length - head.count - tail.count) + tail
     }

@@ -101,10 +101,13 @@ struct KeepAwakeControlsTests {
     }
 
     @Test func paneHoldsAlone_turnTheSwitchOn_andTheSwitchEndsThemToo() {
-        keepAwake.startPaneHold(SurfaceID(raw: 1), pane: 7, name: "build", for: nil)
+        keepAwake.endPaneHolds = { [keepAwake] machine in
+            if machine == nil { keepAwake.paneHoldsChanged([]) }
+        }
+        keepAwake.paneHoldsChanged(["t1"])
 
         #expect(controls.isOn)
-        #expect(controls.status(now: clock.now) == "Awake while the pane build holds it. The display can still sleep.")
+        #expect(controls.status(now: clock.now) == "Awake while 1 pane holds it. The display can still sleep.")
         #expect(controls.rows.map(\.isCurrent) == [false, false, false, false, false], "no row of yours is on")
 
         controls.flip(false)
@@ -112,14 +115,13 @@ struct KeepAwakeControlsTests {
         #expect(!keepAwake.isOn, "the switch left a pane holding the Mac")
     }
 
-    @Test func yourHold_withPaneHolds_namesThePanesAfterYourSentence() {
+    @Test func yourHold_withPaneHolds_countsThisMacsAfterYourSentence() {
         #expect(controls.status(now: clock.now) == nil, "off has no status line")
         keepAwake.start(.turnedOff)
-        keepAwake.startPaneHold(SurfaceID(raw: 1), pane: 7, name: "build", for: nil)
-        keepAwake.startPaneHold(SurfaceID(raw: 2), pane: 8, name: "tests", for: nil)
+        keepAwake.paneHoldsChanged(["t1", "t2", "air/t3"])
 
         #expect(
             controls.status(now: clock.now)
-                == "Awake until you turn it off. The display can still sleep. The panes build and tests hold it too.")
+                == "Awake until you turn it off. The display can still sleep. 2 panes hold it too.")
     }
 }

@@ -45,6 +45,13 @@ public final class TerminalServer {
     /// Runs when `programStatuses` changes.
     public var onProgramStatusesChanged: (() -> Void)?
 
+    /// The addresses of every terminal that holds its machine awake (`zen awake on`), on this machine and every added
+    /// one. Filled once the connection starts watching.
+    public private(set) var awakeHolds: Set<String> = []
+
+    /// Runs when `awakeHolds` changes.
+    public var onAwakeHoldsChanged: (() -> Void)?
+
     /// Runs when the server may run a terminal no surface shows: one started, restarted or changed labels, or the
     /// connection started.
     public var onTerminalsAppeared: (() -> Void)?
@@ -861,6 +868,9 @@ public final class TerminalServer {
                 onStatus: { [weak self] address, status in
                     DispatchQueue.main.async { MainActor.assumeIsolated { self?.statusChanged(address, status) } }
                 },
+                onAwake: { [weak self] address, held in
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self?.awakeChanged(address, held) } }
+                },
                 onAppearance: { [weak self] in
                     DispatchQueue.main.async { MainActor.assumeIsolated { self?.onTerminalsAppeared?() } }
                 },
@@ -897,6 +907,11 @@ public final class TerminalServer {
     private func follow(_ renames: MachineRenames) {
         guard !renames.isEmpty else { return }
         foregrounds = renames.renamingKeys(foregrounds)
+        let held = Set(awakeHolds.map { renames.renamed($0) ?? $0 })
+        if held != awakeHolds {
+            awakeHolds = held
+            onAwakeHoldsChanged?()
+        }
         awaitingParent.renameParents { renames.renamed($0) }
         for link in links.values {
             guard let address = link.address.flatMap(renames.renamed) else { continue }
@@ -935,6 +950,12 @@ public final class TerminalServer {
         guard programStatuses[address] != record else { return }
         programStatuses[address] = record
         onProgramStatusesChanged?()
+    }
+
+    func awakeChanged(_ address: String, _ held: Bool) {
+        guard awakeHolds.contains(address) != held else { return }
+        if held { awakeHolds.insert(address) } else { awakeHolds.remove(address) }
+        onAwakeHoldsChanged?()
     }
 
     func foregroundChanged(_ address: String, _ foreground: TerminalForeground?) {

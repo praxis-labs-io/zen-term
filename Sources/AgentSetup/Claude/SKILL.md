@@ -201,13 +201,13 @@ zen pane read air/t7 --lines 40                       # a pane on air, by its ad
 
 These change what the user sees, so they need ZenTerm running on this Mac,
 and exit 3 without it: `zen pane focus`, `zen tab select`,
-`zen workspace switch`, `zen workspace open`, `zen action`, `zen awake` and
+`zen workspace switch`, `zen workspace open`, `zen action` and
 `zen worktree`.
 
 The rest run on this machine's server, with or without a window:
 `zen pane run`, `split`, `send`, `keys`, `interrupt`, `read` and `get`,
-`zen tab new`, `zen workspace new`, `zen wait`, `zen list`, `zen machine ls`
-and `zen context`. `zen pane close`, `tab close`, `workspace close` and the
+`zen tab new`, `zen workspace new`, `zen wait`, `zen list`, `zen machine ls`,
+`zen awake` and `zen context`. `zen pane close`, `tab close`, `workspace close` and the
 renames go through the app when it runs, else the server. With no app,
 `zen list` shows one window, and `zen tab new` outside a pane needs
 `--workspace`.
@@ -233,18 +233,20 @@ zen worktree remove my-branch
 ## Keep the Mac awake
 
 ```sh
-zen awake on --for 2h    # hold the Mac awake for this pane, never the display
+zen awake on --for 2h    # hold the Mac your pane runs on awake, never the display
 zen awake off            # end it as soon as the work is done
-zen awake status         # what holds the Mac awake, as JSON
+zen awake status         # what holds that Mac awake, as JSON
 ```
 
 - Hold it before long work that runs while the user is away: a build, a test suite,
   a migration, or helpers you wait on. Skip it for work that ends in a few minutes.
 - Pass `--for` with a generous estimate, so a hold you forget still ends. Without it
   the hold lasts until `off` or your pane exits.
+- The hold is on the machine your pane runs on, and lasts with no ZenTerm window
+  open. Only a Mac takes one: on Linux or Windows `on` refuses.
 - Run `zen awake off` when the work ends, before you report. Your pane closing ends
-  the hold too, and the user turning Keep Awake off ends every hold. A `--keep` pane
-  stays open after its program exits, so it holds until `off`.
+  the hold too, and the user turning Keep Awake off on that Mac ends its holds. A
+  `--keep` pane stays open after its program exits, so it holds until `off`.
 - `on` refuses below the battery stop the user set. Don't retry it; carry on.
 
 ## Rules

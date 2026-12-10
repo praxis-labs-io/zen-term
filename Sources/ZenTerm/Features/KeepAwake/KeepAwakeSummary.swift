@@ -40,12 +40,13 @@ enum KeepAwakeSummary {
         }
     }
 
-    static func panesSentence(_ names: [String], alone: Bool) -> String? {
-        guard let last = names.last else { return nil }
-        let list = names.count == 1 ? last : "\(names.dropLast().joined(separator: ", ")) and \(last)"
-        let panes = names.count == 1 ? "pane \(list) holds" : "panes \(list) hold"
-        return alone ? "Awake while the \(panes) it. The display can still sleep." : "The \(panes) it too."
+    static func panesSentence(count: Int, alone: Bool) -> String? {
+        guard count > 0 else { return nil }
+        let panes = count == 1 ? "1 pane holds" : "\(count) panes hold"
+        return alone ? "Awake while \(panes) it. The display can still sleep." : "\(panes) it too."
     }
+
+    static func endHoldsTitle(count: Int) -> String { count == 1 ? "End 1 Hold" : "End \(count) Holds" }
 
     static func isBatteryLow(_ battery: BatteryReading?, stop: Int?) -> Bool {
         guard let battery, let stop, battery.isOnBattery else { return false }

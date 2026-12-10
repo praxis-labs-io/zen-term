@@ -1,22 +1,26 @@
 import ArgumentParser
-import ControlProtocol
+import Foundation
+import ServerKit
 
 struct AwakeCommands: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "awake",
-        abstract: "Hold the Mac awake for this pane, never the display.",
+        abstract: "Hold the machine this pane runs on awake, never the display.",
         discussion:
-            "The hold ends on zen awake off, when its time runs out, when this pane closes, or when the person turns "
-            + "Keep Awake off. A pane run with --keep stays open after its program exits, so it holds until off. "
-            + "Each prints what holds the Mac awake, as JSON.",
+            "That machine's ZenTerm Server holds it, so no app has to run there. Only a Mac takes a hold. The hold ends "
+            + "on zen awake off, when its time runs out, when this pane closes, when the battery falls below that "
+            + "machine's Keep Awake stop, or when the person turns Keep Awake off on that machine. A pane run with --keep "
+            + "stays open after its program exits, so it holds until off. Each prints the panes that hold the machine "
+            + "awake, as JSON.",
         subcommands: [Hold.self, Release.self, Status.self])
 
-    struct Hold: ParsableCommand {
+    static let longestHold = 7 * 24 * 60 * 60
+
+    struct Hold: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             commandName: "on",
-            abstract: "Hold the Mac awake until zen awake off or this pane closes. Again replaces the hold.")
-
-        @OptionGroup var connection: ConnectionOptions
+            abstract: "Hold this pane's machine awake until zen awake off or this pane closes. Again replaces the hold."
+        )
 
         @Option(
             name: .customLong("for"),
@@ -26,38 +30,71 @@ struct AwakeCommands: ParsableCommand {
         var duration: AwakeDuration?
 
         func validate() throws {
-            if let duration, duration.seconds > ControlWire.longestAwakeHold {
+            if let duration, duration.seconds > AwakeCommands.longestHold {
                 throw ValidationError("--for holds a week at most.")
             }
         }
 
-        func run() throws {
-            let args = ControlArgs(duration: duration?.seconds)
-            print(
-                try JSONOutput.text(connection.client(for: .awakeOn).send(.awakeOn, args, expecting: AwakeResult.self)))
+        func run() async throws {
+            let caller = try AwakeCommands.pane()
+            print(try await AwakeCommands.answer(caller) { try await $0.holdAwake(caller, for: duration?.seconds) })
         }
     }
 
-    struct Release: ParsableCommand {
+    struct Release: AsyncParsableCommand {
         static let configuration = CommandConfiguration(commandName: "off", abstract: "End this pane's hold.")
 
-        @OptionGroup var connection: ConnectionOptions
-
-        func run() throws {
-            print(try JSONOutput.text(connection.client(for: .awakeOff).send(.awakeOff, expecting: AwakeResult.self)))
+        func run() async throws {
+            let caller = try AwakeCommands.pane()
+            print(try await AwakeCommands.answer(caller) { try await $0.endAwake(caller) })
         }
     }
 
-    struct Status: ParsableCommand {
-        static let configuration = CommandConfiguration(abstract: "Print what holds the Mac awake.")
+    struct Status: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(abstract: "Print the panes that hold this machine awake.")
 
-        @OptionGroup var connection: ConnectionOptions
-
-        func run() throws {
-            print(
-                try JSONOutput.text(
-                    connection.client(for: .awakeStatus).send(.awakeStatus, expecting: AwakeResult.self)))
+        func run() async throws {
+            let caller = MachineServer.resolve().caller
+            print(try await AwakeCommands.answer(caller) { try await $0.awake(on: nil) })
         }
+    }
+
+    static func pane(environment: [String: String] = ProcessInfo.processInfo.environment) throws(ZenFailure) -> String {
+        guard let caller = MachineServer.resolve(environment: environment).caller else {
+            throw .app("zen awake holds for the pane it runs in. Run it in a pane.")
+        }
+        return caller
+    }
+
+    private static func answer(
+        _ caller: String?, _ call: (ServerConnection) async throws -> ServerAwake
+    ) async throws(ZenFailure) -> String {
+        let awake = try await MachineServer.resolve().call(call)
+        do {
+            return try JSONOutput.text(AwakeAnswer(awake, caller: caller))
+        } catch {
+            throw .app(error.localizedDescription)
+        }
+    }
+}
+
+struct AwakeAnswer: Encodable, Equatable {
+    struct Hold: Encodable, Equatable {
+        let pane: String
+        let name: String?
+        let remaining: Int?
+    }
+
+    let on: Bool
+    let pane: Hold?
+    let panes: [Hold]
+    let batteryStop: Int?
+
+    init(_ awake: ServerAwake, caller: String?) {
+        panes = awake.holds.map { Hold(pane: $0.terminal, name: $0.name, remaining: $0.remaining) }
+        on = !panes.isEmpty
+        pane = panes.first { $0.pane == caller }
+        batteryStop = awake.batteryStop
     }
 }
 

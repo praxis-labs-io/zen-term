@@ -1,3 +1,5 @@
+import Foundation
+import ServerKit
 import XCTest
 
 @testable import zen
@@ -26,5 +28,30 @@ final class AwakeCommandTests: XCTestCase {
         XCTAssertEqual(Zen.exitCode(parsing: ["awake", "on", "--for", "90"]), 2)
         XCTAssertEqual(Zen.exitCode(parsing: ["awake", "on", "--for", "168h"]), 0)
         XCTAssertEqual(Zen.exitCode(parsing: ["awake", "on", "--for", "168h1s"]), 2, "past a week")
+    }
+
+    func test_theAnswerMarksTheCallersOwnHold_andCarriesTheBatteryStop() throws {
+        let awake = try JSONDecoder().decode(
+            ServerAwake.self,
+            from: Data(
+                #"{"holds":[{"terminal":"t2","name":"build","remaining":60},{"terminal":"t5"}],"battery_stop":10}"#
+                    .utf8))
+
+        let answer = AwakeAnswer(awake, caller: "t5")
+
+        XCTAssertTrue(answer.on)
+        XCTAssertEqual(answer.pane, AwakeAnswer.Hold(pane: "t5", name: nil, remaining: nil))
+        XCTAssertEqual(answer.panes.map(\.pane), ["t2", "t5"])
+        XCTAssertEqual(answer.batteryStop, 10)
+        let none = try JSONDecoder().decode(ServerAwake.self, from: Data(#"{"holds":[],"battery_stop":null}"#.utf8))
+        XCTAssertFalse(AwakeAnswer(none, caller: "t5").on)
+    }
+
+    func test_onAndOff_outsideAPane_sayToRunItInOne() {
+        XCTAssertThrowsError(try AwakeCommands.pane(environment: [:])) { error in
+            XCTAssertEqual(
+                (error as? ZenFailure)?.message, "zen awake holds for the pane it runs in. Run it in a pane.")
+        }
+        XCTAssertEqual(try? AwakeCommands.pane(environment: [MachineServer.callerKey: "t4"]), "t4")
     }
 }
