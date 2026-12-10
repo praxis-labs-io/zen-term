@@ -1,10 +1,11 @@
 import Foundation
+import ServerKit
 
 extension Notification.Name {
     static let keepAwakeDidChange = Notification.Name("ZenTerm.keepAwakeDidChange")
 }
 
-// The app's hold on idle sleep: the person's own, and one per pane that asked for it with `zen awake`.
+// The person's hold on idle sleep, and the `zen awake` holds each machine's server keeps for its panes.
 final class KeepAwake {
     enum Until: Equatable {
         case turnedOff, agentsFinish
@@ -29,11 +30,26 @@ final class KeepAwake {
         fileprivate(set) var graceEndsAt: Date?
     }
 
-    struct PaneHold: Equatable {
-        let surface: SurfaceID
-        let pane: Int
-        let name: String
-        let endsAt: Date?
+    struct PaneHolds: Equatable {
+        struct Machine: Equatable {
+            let name: String
+            let count: Int
+        }
+
+        var here = 0
+        var machines: [Machine] = []
+
+        init(_ addresses: Set<String> = []) {
+            var counts: [String: Int] = [:]
+            for address in addresses {
+                guard let machine = TerminalAddress.machine(of: address) else {
+                    here += 1
+                    continue
+                }
+                counts[machine, default: 0] += 1
+            }
+            machines = counts.sorted { $0.key < $1.key }.map { Machine(name: $0.key, count: $0.value) }
+        }
     }
 
     struct Settings: Equatable {
@@ -43,7 +59,13 @@ final class KeepAwake {
     }
 
     private(set) var hold: Hold?
-    private(set) var paneHolds: [PaneHold] = []
+    private(set) var paneHolds = PaneHolds()
+    var endPaneHolds: (_ machine: String?, _ done: @escaping (_ ended: Bool) -> Void) -> Void = { $1(true) }
+    private var heldAddresses: Set<String> = []
+    // Hidden from `paneHolds` until the server's events drop them, counted per request so a failed one shows only
+    // the holds no other request is ending.
+    private var ending: [String: Int] = [:]
+    private var batteryStopToast: Release?
     private(set) var keepsDisplayOn: Bool
     var onRelease: ((Release) -> Void)?
 
@@ -56,7 +78,6 @@ final class KeepAwake {
     private var lastCount = 0
     private var cancelTimer: MainClock.Cancel?
     private var cancelGrace: MainClock.Cancel?
-    private var cancelPaneTimers: [SurfaceID: MainClock.Cancel] = [:]
 
     init(
         power: PowerAssertions, battery: BatterySource, clock: MainClock,
@@ -72,9 +93,7 @@ final class KeepAwake {
         battery.onChange = { [weak self] in MainActor.assumeIsolated { self?.batteryChanged() } }
     }
 
-    var isOn: Bool { hold != nil || !paneHolds.isEmpty }
-
-    var holdingPanes: [String] { paneHolds.map(\.name) }
+    var isOn: Bool { hold != nil || paneHolds.here > 0 }
 
     var holdsDisplay: Bool { hold != nil && keepsDisplayOn }
 
@@ -102,43 +121,53 @@ final class KeepAwake {
         announce()
     }
 
+    // Asks this Mac's server even with no hold seen yet, since its events can trail a new hold. Another machine's
+    // holds end only from its own End button.
     func turnOff() {
-        guard isOn else { return }
-        endEverything()
+        endHolds(onMachine: nil)
+        endOwnHold()
     }
 
-    @discardableResult
-    func startPaneHold(_ surface: SurfaceID, pane: Int, name: String, for duration: TimeInterval?) -> Refusal? {
-        if let percent = percentBelowStop(), let stop = batteryStop { return .battery(percent: percent, stop: stop) }
-        cancelPaneTimers.removeValue(forKey: surface)?()
-        let held = PaneHold(
-            surface: surface, pane: pane, name: name, endsAt: duration.map { clock.now.addingTimeInterval($0) })
-        if let index = paneHolds.firstIndex(where: { $0.surface == surface }) {
-            paneHolds[index] = held
-        } else {
-            paneHolds.append(held)
+    func endOwnHold() {
+        guard hold != nil else { return }
+        cancelTimers()
+        hold = nil
+        applyPower()
+        announce()
+    }
+
+    func endHolds(on machine: String) { endHolds(onMachine: machine) }
+
+    func paneHoldsChanged(_ addresses: Set<String>) {
+        heldAddresses = addresses
+        ending = ending.filter { addresses.contains($0.key) }
+        if !endBelowBatteryStop() { showPaneHolds() }
+    }
+
+    private func endHolds(onMachine machine: String?, then answered: @escaping (_ ended: Bool) -> Void = { _ in }) {
+        let addresses = heldAddresses.filter { TerminalAddress.machine(of: $0) == machine }
+        for address in addresses { ending[address, default: 0] += 1 }
+        showPaneHolds()
+        endPaneHolds(machine) { [weak self] success in
+            guard let self else { return }
+            if !success {
+                for address in addresses {
+                    guard let count = ending[address] else { continue }
+                    ending[address] = count > 1 ? count - 1 : nil
+                }
+                showPaneHolds()
+            }
+            answered(success)
         }
-        if let duration { armPaneTimer(surface, after: duration) }
-        applyPower()
-        announce()
-        return nil
     }
 
-    func endPaneHold(_ surface: SurfaceID) { panesClosed([surface]) }
+    private var shownAddresses: Set<String> { heldAddresses.subtracting(ending.keys) }
 
-    func panesClosed(_ surfaces: [SurfaceID]) {
-        let ending = Set(surfaces)
-        guard paneHolds.contains(where: { ending.contains($0.surface) }) else { return }
-        for pane in ending { cancelPaneTimers.removeValue(forKey: pane)?() }
-        paneHolds.removeAll { ending.contains($0.surface) }
-        applyPower()
+    private func showPaneHolds() {
+        let holds = PaneHolds(shownAddresses)
+        guard holds != paneHolds else { return }
+        paneHolds = holds
         announce()
-    }
-
-    func paneHold(of surface: SurfaceID) -> PaneHold? { paneHolds.first { $0.surface == surface } }
-
-    func secondsLeft(_ held: PaneHold) -> Int? {
-        held.endsAt.map { Int(min(max(0, $0.timeIntervalSince(clock.now).rounded(.up)), Double(Int32.max))) }
     }
 
     func activityChanged() {
@@ -150,7 +179,6 @@ final class KeepAwake {
 
     // A run-loop timer pauses while the Mac sleeps, so a lid closed mid-hold would stretch the hold by the nap.
     func didWake() {
-        wakePaneHolds()
         guard let current = hold else { return }
         let now = clock.now
         if let endsAt = current.endsAt, let duration = current.until.duration {
@@ -170,8 +198,7 @@ final class KeepAwake {
             keepsDisplayOn = display
             if isOn { applyPower() }
         }
-        if isOn, let percent = percentBelowStop() { return releaseEverything(.battery(percent: percent)) }
-        announce()
+        if !endBelowBatteryStop() { announce() }
     }
 
     private func followAgents(active: Int) -> Bool {
@@ -199,28 +226,30 @@ final class KeepAwake {
     }
 
     private func batteryChanged() {
-        if isOn, let percent = percentBelowStop() { return releaseEverything(.battery(percent: percent)) }
-        announce()
+        if !endBelowBatteryStop() { announce() }
     }
 
-    private func wakePaneHolds() {
-        let now = clock.now
-        let over = paneHolds.filter { $0.endsAt.map { $0 <= now } ?? false }.map(\.surface)
-        for held in paneHolds where !over.contains(held.surface) {
-            guard let endsAt = held.endsAt else { continue }
-            armPaneTimer(held.surface, after: endsAt.timeIntervalSince(now))
+    // This Mac's server ends its panes' holds at the stop on its own check too; asking now ends them with the toast,
+    // which waits for the server's answer.
+    private func endBelowBatteryStop() -> Bool {
+        let panesHere = PaneHolds(shownAddresses).here > 0
+        guard hold != nil || panesHere, let percent = percentBelowStop() else { return false }
+        guard panesHere else {
+            release(.battery(percent: percent))
+            return true
         }
-        panesClosed(over)
-    }
-
-    private func armPaneTimer(_ surface: SurfaceID, after seconds: TimeInterval) {
-        cancelPaneTimers.removeValue(forKey: surface)?()
-        cancelPaneTimers[surface] = clock.schedule(after: seconds) { [weak self] in
-            MainActor.assumeIsolated { self?.endPaneHold(surface) }
+        if batteryStopToast == nil { batteryStopToast = .battery(percent: percent) }
+        endHolds(onMachine: nil) { [weak self] ended in
+            guard ended, let self, let toast = batteryStopToast else { return }
+            batteryStopToast = nil
+            onRelease?(toast)
         }
+        endOwnHold()
+        return true
     }
 
     private func begin(_ until: Until) {
+        batteryStopToast = nil
         cancelTimers()
         let duration = until.duration
         hold = Hold(until: until, endsAt: duration.map { clock.now.addingTimeInterval($0) }, graceEndsAt: nil)
@@ -250,27 +279,10 @@ final class KeepAwake {
         onRelease?(reason)
     }
 
-    private func releaseEverything(_ reason: Release) {
-        endEverything()
-        onRelease?(reason)
-    }
-
-    private func endEverything() {
-        cancelTimers()
-        for cancel in cancelPaneTimers.values { cancel() }
-        cancelPaneTimers = [:]
-        hold = nil
-        paneHolds = []
-        applyPower()
-        announce()
-    }
-
-    // A pane hold keeps the Mac awake, never the display: only the person's own hold carries the display choice.
+    // Each machine's server asserts for its own panes' holds.
     private func applyPower() {
         if hold != nil {
             power.hold(keepingDisplayOn: keepsDisplayOn)
-        } else if !paneHolds.isEmpty {
-            power.hold(keepingDisplayOn: false)
         } else {
             power.release()
         }

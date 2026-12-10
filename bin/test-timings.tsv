@@ -144,7 +144,6 @@ ZenTermTests.ConfigWriterTests	0.07
 ZenTermTests.ConfirmCardTests	0.13
 ZenTermTests.ConstraintConflictProbeTests	4.88
 ZenTermTests.ControlActionTests	0.81
-ZenTermTests.ControlAwakeTests	0.66
 ZenTermTests.ControlChildrenWaitTests	1.64
 ZenTermTests.ControlHelperNoteTests	8.58
 ZenTermTests.ControlInterruptSignalTests	0.61

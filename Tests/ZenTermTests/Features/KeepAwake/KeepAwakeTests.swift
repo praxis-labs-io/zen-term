@@ -290,146 +290,192 @@ final class KeepAwakeTests: XCTestCase {
         wait(for: [announced], timeout: 1)
     }
 
-    private let agent = SurfaceID(raw: 1)
-    private let builder = SurfaceID(raw: 2)
+    func test_paneHolds_countThisMacsAndEachOtherMachinesApart() {
+        keepAwake.paneHoldsChanged(["t1", "t4", "air/t2", "work/t9", "air/t3"])
 
-    func test_aPaneHold_keepsTheMacAwake_neverTheDisplay() {
+        XCTAssertEqual(keepAwake.paneHolds.here, 2)
+        XCTAssertEqual(
+            keepAwake.paneHolds.machines, [.init(name: "air", count: 2), .init(name: "work", count: 1)])
+    }
+
+    func test_thisMacsPaneHolds_turnItOn_withoutAssertingForIt() {
         settings.keepsDisplayOn = true
         makeKeepAwake()
 
-        XCTAssertNil(keepAwake.startPaneHold(agent, pane: 7, name: "agent", for: nil))
+        keepAwake.paneHoldsChanged(["t1"])
 
         XCTAssertTrue(keepAwake.isOn)
         XCTAssertNil(keepAwake.hold, "the person's hold is not started")
-        XCTAssertEqual(power.held, false)
-        XCTAssertFalse(keepAwake.holdsDisplay)
-        XCTAssertEqual(keepAwake.holdingPanes, ["agent"])
+        XCTAssertNil(power.held, "the server asserts for its panes")
     }
 
-    func test_theDisplay_followsThePersonsHold_overPaneHolds() {
-        keepAwake.startPaneHold(agent, pane: 7, name: "agent", for: nil)
-        keepAwake.start(keepsDisplayOn: true)
-        XCTAssertEqual(power.held, true)
-
-        keepAwake.start(.duration(60))
-        clock.advance(by: 60)
-
-        XCTAssertEqual(power.held, false, "the pane still holds the Mac, without the display")
-        XCTAssertTrue(keepAwake.isOn)
-        XCTAssertEqual(releases, [.timeUp(60)])
-    }
-
-    func test_eachPaneHoldEndsOnItsOwn_andTheLastOneLetsTheMacSleep() {
-        keepAwake.startPaneHold(agent, pane: 7, name: "agent", for: nil)
-        keepAwake.startPaneHold(builder, pane: 8, name: "build", for: nil)
-
-        keepAwake.endPaneHold(agent)
-        XCTAssertEqual(keepAwake.holdingPanes, ["build"])
-        XCTAssertEqual(power.held, false)
-
-        keepAwake.panesClosed([builder])
-        XCTAssertFalse(keepAwake.isOn)
-        XCTAssertNil(power.held)
-        XCTAssertEqual(releases, [], "a pane hold ending has no toast")
-    }
-
-    func test_aTimedPaneHold_endsWhenItsTimeRunsOut_andAgainReplacesIt() {
-        keepAwake.startPaneHold(agent, pane: 7, name: "agent", for: 60)
-        clock.advance(by: 30)
-        let held = keepAwake.paneHold(of: agent)
-        XCTAssertEqual(held.map(keepAwake.secondsLeft), 30)
-
-        keepAwake.startPaneHold(agent, pane: 7, name: "agent", for: 60)
-        clock.advance(by: 59)
-        XCTAssertTrue(keepAwake.isOn, "the second on restarted the minute")
-        XCTAssertEqual(keepAwake.paneHolds.count, 1)
-        clock.advance(by: 1)
+    func test_anotherMachinesPaneHolds_leaveThisMacOff() {
+        keepAwake.paneHoldsChanged(["air/t2"])
 
         XCTAssertFalse(keepAwake.isOn)
-        XCTAssertNil(power.held)
     }
 
-    func test_anUntimedOn_replacesATimedPaneHold() {
-        keepAwake.startPaneHold(agent, pane: 7, name: "agent", for: 60)
-        keepAwake.startPaneHold(agent, pane: 7, name: "agent", for: nil)
-
-        clock.advance(by: 120)
-
-        XCTAssertTrue(keepAwake.isOn)
-        XCTAssertNil(keepAwake.paneHold(of: agent)?.endsAt)
-    }
-
-    func test_turnOff_endsThePersonsHoldAndEveryPaneHold() {
+    func test_turnOff_endsThePersonsHoldAndThisMacsPaneHolds_andLeavesOtherMachinesAlone() {
+        var ended: [String?] = []
+        keepAwake.endPaneHolds = {
+            ended.append($0)
+            $1(true)
+        }
         keepAwake.start(.turnedOff)
-        keepAwake.startPaneHold(agent, pane: 7, name: "agent", for: 60)
-        keepAwake.startPaneHold(builder, pane: 8, name: "build", for: nil)
+        keepAwake.paneHoldsChanged(["t1", "air/t2"])
 
         keepAwake.turnOff()
-        clock.advance(by: 120)
 
-        XCTAssertFalse(keepAwake.isOn)
-        XCTAssertEqual(keepAwake.paneHolds, [])
+        XCTAssertNil(keepAwake.hold)
         XCTAssertNil(power.held)
+        XCTAssertEqual(ended, [nil])
+        XCTAssertFalse(keepAwake.isOn, "the switch waited on the server's event")
+        XCTAssertEqual(keepAwake.paneHolds.machines, [.init(name: "air", count: 1)])
         XCTAssertEqual(releases, [])
     }
 
-    func test_turnOff_withOnlyPaneHolds_endsThem() {
-        keepAwake.startPaneHold(agent, pane: 7, name: "agent", for: nil)
+    func test_anEndTheServerFailed_showsItsHoldsAgain() {
+        var answer: ((Bool) -> Void)?
+        keepAwake.endPaneHolds = { answer = $1 }
+        keepAwake.paneHoldsChanged(["t1"])
+        keepAwake.turnOff()
+        XCTAssertFalse(keepAwake.isOn)
+
+        answer?(false)
+
+        XCTAssertTrue(keepAwake.isOn)
+    }
+
+    func test_anEndingsHolds_stayHidden_asTheServerDropsThemOneAtATime() {
+        keepAwake.endPaneHolds = { _, _ in }
+        keepAwake.paneHoldsChanged(["t1", "t2", "air/t3", "air/t4"])
+
+        keepAwake.turnOff()
+        keepAwake.endHolds(on: "air")
+        keepAwake.paneHoldsChanged(["t2", "air/t4"])
+
+        XCTAssertFalse(keepAwake.isOn)
+        XCTAssertEqual(keepAwake.paneHolds.machines, [])
+        keepAwake.paneHoldsChanged(["t2", "air/t4", "t9"])
+        XCTAssertEqual(keepAwake.paneHolds.here, 1, "a hold started after the end shows")
+    }
+
+    func test_turnOff_asksThisMacsServer_beforeAnyHoldReachesTheApp_andNeverAnotherMachines() {
+        var ended: [String?] = []
+        keepAwake.endPaneHolds = {
+            ended.append($0)
+            $1(true)
+        }
+        keepAwake.paneHoldsChanged(["air/t2"])
 
         keepAwake.turnOff()
 
-        XCTAssertFalse(keepAwake.isOn)
-        XCTAssertNil(power.held)
+        XCTAssertEqual(ended, [nil])
     }
 
-    func test_theBatteryStop_refusesAPaneHold_andEndsEveryHold() {
-        battery.reading = BatteryReading(isOnBattery: true, percent: 8)
-        XCTAssertEqual(
-            keepAwake.startPaneHold(agent, pane: 7, name: "agent", for: nil), .battery(percent: 8, stop: 10))
-        XCTAssertFalse(keepAwake.isOn)
-
-        battery.report(BatteryReading(isOnBattery: true, percent: 50))
+    func test_endHoldsOnAMachine_endsOnlyThatMachines() {
+        var ended: [String?] = []
+        keepAwake.endPaneHolds = {
+            ended.append($0)
+            $1(true)
+        }
         keepAwake.start(.turnedOff)
-        keepAwake.startPaneHold(agent, pane: 7, name: "agent", for: nil)
+        keepAwake.paneHoldsChanged(["t1", "air/t2"])
+
+        keepAwake.endHolds(on: "air")
+
+        XCTAssertEqual(ended, ["air"])
+        XCTAssertEqual(keepAwake.paneHolds.machines, [])
+        XCTAssertEqual(keepAwake.paneHolds.here, 1)
+        XCTAssertNotNil(keepAwake.hold)
+    }
+
+    func test_theBatteryStop_endsThePersonsHoldAndThisMacsPaneHolds_withOneToast() {
+        var ended: [String?] = []
+        keepAwake.endPaneHolds = {
+            ended.append($0)
+            $1(true)
+        }
+        keepAwake.start(.turnedOff)
+        keepAwake.paneHoldsChanged(["t1", "air/t2"])
+
         battery.report(BatteryReading(isOnBattery: true, percent: 9))
+        battery.report(BatteryReading(isOnBattery: true, percent: 8))
 
         XCTAssertFalse(keepAwake.isOn)
-        XCTAssertEqual(keepAwake.paneHolds, [])
-        XCTAssertNil(power.held)
+        XCTAssertEqual(ended, [nil])
         XCTAssertEqual(releases, [.battery(percent: 9)])
     }
 
-    func test_theBatteryStop_endsPaneHolds_withoutThePersonsHold() {
-        keepAwake.startPaneHold(agent, pane: 7, name: "agent", for: nil)
+    func test_theBatteryStop_endsAPaneHoldThatArrivesLate_andItsToastWaitsForTheServer() {
+        var answer: ((Bool) -> Void)?
+        keepAwake.endPaneHolds = { _, done in answer = done }
+        battery.report(BatteryReading(isOnBattery: true, percent: 9))
+
+        keepAwake.paneHoldsChanged(["t1"])
+
+        XCTAssertFalse(keepAwake.isOn)
+        XCTAssertEqual(releases, [])
+        answer?(true)
+        XCTAssertEqual(releases, [.battery(percent: 9)])
+    }
+
+    func test_aFailedEnd_leavesHidden_theHoldsAnotherEndStillCovers() {
+        var answers: [(Bool) -> Void] = []
+        keepAwake.endPaneHolds = { answers.append($1) }
+        keepAwake.paneHoldsChanged(["t1"])
+        keepAwake.turnOff()
+        keepAwake.paneHoldsChanged(["t1", "t2"])
+        keepAwake.turnOff()
+
+        answers[0](false)
+
+        XCTAssertFalse(keepAwake.isOn)
+        answers[1](false)
+        XCTAssertEqual(keepAwake.paneHolds.here, 2)
+    }
+
+    func test_theBatteryStop_toastsOnce_forHoldsThatArriveOneByOne_andNotAfterANewHold() {
+        var answers: [(Bool) -> Void] = []
+        keepAwake.endPaneHolds = { answers.append($1) }
+        battery.report(BatteryReading(isOnBattery: true, percent: 9))
+
+        keepAwake.paneHoldsChanged(["t1"])
+        keepAwake.paneHoldsChanged(["t1", "t2"])
+        for answer in answers { answer(true) }
+
+        XCTAssertEqual(answers.count, 2)
+        XCTAssertEqual(releases, [.battery(percent: 9)])
+        keepAwake.paneHoldsChanged(["t1", "t2", "t3"])
+        XCTAssertEqual(answers.count, 3)
+        battery.report(BatteryReading(isOnBattery: false, percent: 9))
+        keepAwake.start(.turnedOff)
+        answers[2](true)
+        XCTAssertEqual(releases, [.battery(percent: 9)], "the stop toasted over a hold started after it")
+    }
+
+    func test_theBatteryStop_withOnlyPaneHoldsHere_endsThemWithItsToast() {
+        var ended: [String?] = []
+        keepAwake.endPaneHolds = {
+            ended.append($0)
+            $1(true)
+        }
+        keepAwake.paneHoldsChanged(["t1"])
 
         battery.report(BatteryReading(isOnBattery: true, percent: 9))
 
         XCTAssertFalse(keepAwake.isOn)
+        XCTAssertEqual(ended, [nil])
         XCTAssertEqual(releases, [.battery(percent: 9)])
     }
 
-    func test_waking_endsAPaneHoldWhoseTimePassedInSleep_andRearmsTheRest() {
-        keepAwake.startPaneHold(agent, pane: 7, name: "agent", for: 30 * 60)
-        keepAwake.startPaneHold(builder, pane: 8, name: "build", for: 2 * 60 * 60)
-
-        clock.sleep(for: 60 * 60)
-        keepAwake.didWake()
-        XCTAssertEqual(keepAwake.holdingPanes, ["build"])
-
-        clock.advance(by: 60 * 60 - 1)
-        XCTAssertTrue(keepAwake.isOn)
-        clock.advance(by: 1)
-        XCTAssertFalse(keepAwake.isOn, "the nap counts toward the two hours")
-    }
-
-    func test_closingAPaneWithNoHold_announcesNothing() {
-        keepAwake.startPaneHold(agent, pane: 7, name: "agent", for: nil)
+    func test_anUnchangedSetOfHolds_announcesNothing() {
+        keepAwake.paneHoldsChanged(["t1"])
         let announced = expectation(forNotification: .keepAwakeDidChange, object: keepAwake)
         announced.isInverted = true
 
-        keepAwake.panesClosed([builder])
+        keepAwake.paneHoldsChanged(["t1"])
 
         wait(for: [announced], timeout: 0.1)
-        XCTAssertTrue(keepAwake.isOn)
     }
 }

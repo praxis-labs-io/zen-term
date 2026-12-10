@@ -21,11 +21,12 @@ struct KeepAwakeControls {
     var openingHighlight: Int? { !keepAwake.isOn && keepAwake.activeCount > 0 ? Self.agentsRow : nil }
 
     func status(now: Date) -> String? {
-        let panes = keepAwake.holdingPanes
-        guard let hold = keepAwake.hold else { return KeepAwakeSummary.panesSentence(panes, alone: true) }
+        let panes = keepAwake.paneHolds.here
+        guard let hold = keepAwake.hold else { return KeepAwakeSummary.panesSentence(count: panes, alone: true) }
         let own = KeepAwakeSummary.sentence(
             hold: hold, keepsDisplayOn: keepAwake.keepsDisplayOn, activeCount: keepAwake.activeCount, now: now)
-        return ([own] + [KeepAwakeSummary.panesSentence(panes, alone: false)].compactMap { $0 }).joined(separator: " ")
+        return ([own] + [KeepAwakeSummary.panesSentence(count: panes, alone: false)].compactMap { $0 }).joined(
+            separator: " ")
     }
 
     var rows: [PopoverForm.ChecklistRow] {
@@ -47,6 +48,10 @@ struct KeepAwakeControls {
     func choose(_ index: Int) { start(Self.choices[index].until) }
 
     func chooseDisplay(_ selection: Int) { keepAwake.setKeepsDisplayOn(selection == 1) }
+
+    var otherMachines: [KeepAwake.PaneHolds.Machine] { keepAwake.paneHolds.machines }
+
+    func endHolds(on machine: String) { keepAwake.endHolds(on: machine) }
 
     private func start(_ until: KeepAwake.Until?) {
         if let refusal = keepAwake.start(until) { onRefused(refusal) }

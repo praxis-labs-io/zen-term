@@ -10,7 +10,7 @@ final class KeepAwakeToastTests: XCTestCase {
     private let refused: [KeepAwake.Refusal] = [.nothingWorking, .battery(percent: 8, stop: 10)]
 
     func test_eachRelease_namesItsCause() {
-        let messages = ended.map { WindowController.keepAwakeEndedToast($0).message }
+        let messages = ended.map { KeepAwakeToasts.ended($0).message }
         XCTAssertEqual(
             messages,
             [
@@ -20,33 +20,36 @@ final class KeepAwakeToastTests: XCTestCase {
                 "The 2 hours are up.\nYour Mac can sleep again.",
                 "Battery is at 9%.\nYour Mac can sleep again.",
             ])
-        XCTAssertEqual(WindowController.keepAwakeEndedToast(.battery(percent: 9)).variant, .warning)
-        XCTAssertEqual(WindowController.keepAwakeEndedToast(.agentsFinished).variant, .info)
+        XCTAssertEqual(KeepAwakeToasts.ended(.battery(percent: 9)).variant, .warning)
+        XCTAssertEqual(KeepAwakeToasts.ended(.agentsFinished).variant, .info)
     }
 
     func test_anEndWhilePanesStillHold_saysTheMacStaysAwake() {
         XCTAssertEqual(
-            WindowController.keepAwakeEndedToast(.timeUp(60 * 60), panesHolding: 1).message,
+            KeepAwakeToasts.ended(.timeUp(60 * 60), panesHolding: 1).message,
             "The hour is up.\nA pane still holds your Mac awake.")
         XCTAssertEqual(
-            WindowController.keepAwakeEndedToast(.agentsFinished, panesHolding: 3).message,
+            KeepAwakeToasts.ended(.agentsFinished, panesHolding: 3).message,
             "Agents finished.\n3 panes still hold your Mac awake.")
+        XCTAssertEqual(
+            KeepAwakeToasts.ended(.battery(percent: 9), panesHolding: 2).message,
+            "Battery is at 9%.\nYour Mac can sleep again.", "the server ends the panes' holds below the stop too")
     }
 
     func test_aHoldThatNeverStarted_isNotCalledEnded() {
         for refusal in refused {
-            XCTAssertEqual(WindowController.keepAwakeRefusedToast(refusal).title, "Keep Awake Didn't Start")
+            XCTAssertEqual(KeepAwakeToasts.refused(refusal).title, "Keep Awake Didn't Start")
         }
         XCTAssertEqual(
-            WindowController.keepAwakeRefusedToast(.battery(percent: 8, stop: 10)).message,
+            KeepAwakeToasts.refused(.battery(percent: 8, stop: 10)).message,
             "Battery is at 8%, below the 10% stop.")
     }
 
     func test_copy_fitsTheToastWithoutWrapping() {
         let toasts =
-            ended.map { WindowController.keepAwakeEndedToast($0) }
-            + ended.map { WindowController.keepAwakeEndedToast($0, panesHolding: 12) }
-            + refused.map(WindowController.keepAwakeRefusedToast)
+            ended.map { KeepAwakeToasts.ended($0) }
+            + ended.map { KeepAwakeToasts.ended($0, panesHolding: 12) }
+            + refused.map { KeepAwakeToasts.refused($0) }
         for toast in toasts {
             for line in (toast.message ?? "").split(separator: "\n") {
                 let width = (String(line) as NSString).size(withAttributes: [.font: ToastView.messageFont]).width

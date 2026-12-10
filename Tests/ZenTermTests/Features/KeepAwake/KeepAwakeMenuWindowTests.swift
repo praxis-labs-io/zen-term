@@ -110,6 +110,27 @@ final class KeepAwakeMenuWindowTests: WindowTestCase {
         XCTAssertNil(indicator.awakeTextForTesting)
     }
 
+    func test_anotherMachinesEndButton_endsOnlyItsHolds_andTheSectionGoesWithThem() throws {
+        var ended: [String?] = []
+        keepAwake.endPaneHolds = { machine, _ in ended.append(machine) }
+        keepAwake.paneHoldsChanged(["t1", "air/t2", "air/t3"])
+        _ = try openPopover()
+        let end = try XCTUnwrap(menu.endButtonForTesting("air"), "no End button under air")
+        XCTAssertEqual(end.title, "End 2 Holds")
+        XCTAssertTrue(end.acceptsFirstResponder, "Tab skips the End button")
+
+        window.contentView?.layoutSubtreeIfNeeded()
+        let content = try XCTUnwrap(end.window?.contentView)
+        let center = end.convert(NSPoint(x: end.bounds.midX, y: end.bounds.midY), to: nil)
+        let hit = content.hitTest(content.convert(center, from: nil))
+        XCTAssertTrue(hit === end, "the click lands on \(String(describing: hit)), not End")
+        (hit as? NSButton)?.performClick(nil)
+
+        XCTAssertEqual(ended, ["air"])
+        XCTAssertTrue(menu.isOpen, "ending a machine's holds closed the popover")
+        XCTAssertNil(menu.endButtonForTesting("air"), "air's section stayed after its holds ended")
+    }
+
     func test_aDisplayChoiceMadeWhileOff_isRememberedByKeepAwake_acrossClosingThePopover() throws {
         _ = try openPopover()
         try click(try XCTUnwrap(menu.scopeForTesting?.subviews.last))

@@ -33,16 +33,16 @@ struct KeepAwakeMenuIndicatorTests {
     @Test func paneHoldsAlone_lightTheIndicator_withThePaneCount_untilTheyEnd() {
         defer { menu.shutdown() }
 
-        keepAwake.startPaneHold(SurfaceID(raw: 1), pane: 7, name: "build", for: nil)
+        keepAwake.paneHoldsChanged(["t1", "air/t2"])
 
         #expect(indicator.awakeTextForTesting == "Awake")
         #expect(indicator.detailTextForTesting == "1 pane")
         #expect(!indicator.showsDisplayForTesting, "a pane hold never keeps the display on")
         #expect(activity.latest == .live)
 
-        keepAwake.turnOff()
+        keepAwake.paneHoldsChanged(["air/t2"])
 
-        #expect(indicator.awakeTextForTesting == nil)
+        #expect(indicator.awakeTextForTesting == nil, "another machine's hold lights this Mac's indicator")
         #expect(activity.latest == nil, "the dot stayed after the pane holds ended")
     }
 
@@ -50,7 +50,7 @@ struct KeepAwakeMenuIndicatorTests {
         defer { menu.shutdown() }
 
         keepAwake.start(.turnedOff)
-        keepAwake.startPaneHold(SurfaceID(raw: 1), pane: 7, name: "build", for: nil)
+        keepAwake.paneHoldsChanged(["t1"])
 
         #expect(indicator.detailTextForTesting == nil)
     }

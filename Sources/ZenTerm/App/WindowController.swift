@@ -804,7 +804,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         guard let keepAwake, keepAwakeMenu == nil else { return }
         keepAwakeMenu = KeepAwakeMenu(
             keepAwake: keepAwake, indicator: sidebar.footer.keepAwakeIndicator, clock: TimerClock(),
-            onRefused: { [weak self] in self?.showToast(Self.keepAwakeRefusedToast($0)) },
+            onRefused: { [weak self] in self?.showToast(KeepAwakeToasts.refused($0)) },
             onActivityChanged: { [weak self] in self?.sidebar.setKeepAwakeActivity($0) })
         keepAwakeMenu?.onOpenChanged = { [weak self] isOpen in
             if isOpen { self?.endModes() }
@@ -3410,7 +3410,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         c.onSurfacesReleased = { [weak self] ids in
             self?.onLayoutChanged?()
             for pane in ids { self?.floats.hidePane(pane) }
-            self?.keepAwake?.panesClosed(ids)
             for pane in ids {
                 self?.attention.release(pane)
                 self?.agents.drop(pane)

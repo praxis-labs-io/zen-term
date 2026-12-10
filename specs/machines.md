@@ -333,7 +333,8 @@ Every fact the chrome reads about a pane or a workspace comes from the machine t
 - **This Mac's integration folder falls back to the app's own.** A dev build's server and a test's server sit outside ZenTerm.app and report `integration: null`, so this Mac uses the folder in the app's bundle when its server reports none.
 - **The `shell` config key is this Mac's.** Other machines run their own login shell. A path like `/opt/homebrew/bin/fish` does not exist on Linux.
 - **`PathDisplay` takes the machine's home**, so a remote home folder reads as its own name.
-- **These stay per Mac on purpose:** `KeepAwake`, `WorktreeServerSessions` (dev builds in this Mac's worktrees), logs and diagnostics. Agent hook setup, the theme file nvim reads, the nav socket and `zen pane run`'s output files belong to the zen and agent hooks section.
+- **A pane's `zen awake` hold belongs to its machine's server.** zen-server holds a Mac with an IOKit `PreventUserIdleSystemSleep` assertion through `awake.on`, `awake.off` and `awake.status`, and refuses on Linux and Windows: "zen awake holds only a Mac." A hold ends with its pane, after its `duration`, on `awake.off`, or below `keep-awake-battery-stop` in that machine's own ZenTerm config, and outlives the app. The app keeps only the person's own Keep Awake hold. A hold on another machine does not light this Mac's indicator: the popover lists it under that machine's name with an End button, which sends `awake.off` with `on`. Turning Keep Awake off on a Mac ends that Mac's holds only.
+- **These stay per Mac on purpose:** the person's Keep Awake hold, `WorktreeServerSessions` (dev builds in this Mac's worktrees), logs and diagnostics. Agent hook setup, the theme file nvim reads, the nav socket and `zen pane run`'s output files belong to the zen and agent hooks section.
 
 ### Add Machine
 
@@ -475,7 +476,8 @@ _Owner: zen investigator._
 | `pane close`, `tab close`, `workspace close` | app, else server | With the app answering, the control socket as today, so a window's last tab still refuses and `w1.t3` still resolves. With none, `terminal.kill` of the pane's terminal, or of every terminal its tab or workspace holds in the document or labels, with their helpers, refused over running work unless `force`. Every app already closes a pane whose terminal ended |
 | `pane split`, `tab new`, `workspace new` | server | `terminal.run` with placement labels. The app adopts it |
 | `tab rename`, `workspace rename` | app, else server | With the app answering, the control socket as today. With none, a versioned write of the name in the workspace's layout document |
-| `pane focus`, `tab select`, `workspace switch`, `workspace open`, `action`, `awake on/off/status`, `worktree list/create/remove` | app | Control socket, as today |
+| `awake on/off/status` | server | `awake.on`, `awake.off` and `awake.status` on the caller's machine's server |
+| `pane focus`, `tab select`, `workspace switch`, `workspace open`, `action`, `worktree list/create/remove` | app | Control socket, as today |
 | `ssh.askpass` | deleted | SSH host workspaces are deleted |
 
 - **`VerbRoute` is the one place zen picks a side** for a verb both can answer: the app while its control socket answers, so zen behaves as it does with a window open, else this machine's server. Close and rename record no parent, so the reason against a per-verb fallback below does not apply to them.

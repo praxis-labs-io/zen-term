@@ -12,7 +12,6 @@ struct ControlResponder {
     var loadWorkspaces: (@escaping ([Workspace]) -> Void) -> Void = { ConfigLoader.loadWorkspaces(completion: $0) }
     var worktreeRemovals = WorktreeRemovalTracker()
     var runAction: (KeyInterceptor.ReservedChord) -> Void = { _ in }
-    var keepAwake: KeepAwake?
     var machineLogins = MachineLogins()
     var terminalAddress: (TerminalSurface) -> String? = { _ in nil }
     var placeTerminal: (String, WindowController?, @escaping () -> Void) -> Void = { $2() }
@@ -41,9 +40,6 @@ struct ControlResponder {
         case .worktreeCreate: createWorktree(request, reply: reply)
         case .worktreeRemove: removeWorktree(request, reply: reply)
         case .action: reply(performAction(request))
-        case .awakeOn: reply(holdAwake(request))
-        case .awakeOff: reply(endAwake(request))
-        case .awakeStatus: reply(awakeStatus(request))
         case .sshAskpass: machineLogins.answer(request, hangup: hangup, reply: reply)
         }
     }

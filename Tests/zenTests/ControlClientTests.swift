@@ -48,13 +48,13 @@ final class ControlClientTests: XCTestCase {
         answerOnce { try HelloResult(app: "9.9.9").responseLine(id: $0.id) }
 
         let hello = try ControlClient(path: path, caller: ControlCaller(pane: 31))
-            .send(.awakeStatus, expecting: HelloResult.self)
+            .send(.view, expecting: HelloResult.self)
 
         XCTAssertEqual(hello, HelloResult(app: "9.9.9"))
         let drained = expectation(description: "main")
         DispatchQueue.main.async { drained.fulfill() }
         wait(for: [drained], timeout: 2)
-        XCTAssertEqual(received, [ControlRequest(id: 1, cmd: .awakeStatus, caller: ControlCaller(pane: 31))])
+        XCTAssertEqual(received, [ControlRequest(id: 1, cmd: .view, caller: ControlCaller(pane: 31))])
     }
 
     func test_anErrorReplyIsAnAppError() {

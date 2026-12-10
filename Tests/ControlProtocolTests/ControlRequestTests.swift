@@ -25,8 +25,8 @@ final class ControlRequestTests: XCTestCase {
 
     func test_decodesWithATrailingNewlineAndUnknownFields() {
         XCTAssertEqual(
-            try decode("{\"v\":1,\"id\":2,\"cmd\":\"awake.status\",\"args\":{\"x\":1}}\n").get(),
-            ControlRequest(id: 2, cmd: .awakeStatus))
+            try decode("{\"v\":1,\"id\":2,\"cmd\":\"view\",\"args\":{\"x\":1}}\n").get(),
+            ControlRequest(id: 2, cmd: .view))
     }
 
     func test_garbageIsABadRequestWithNoID() {
@@ -73,7 +73,7 @@ final class ControlRequestTests: XCTestCase {
     }
 
     func test_encodedRequestRoundTrips() throws {
-        let request = ControlRequest(id: 3, cmd: .awakeStatus, caller: ControlCaller(pane: 9))
+        let request = ControlRequest(id: 3, cmd: .view, caller: ControlCaller(pane: 9))
         let line = try ControlWire.line(request)
         XCTAssertEqual(line.last, 0x0A)
         XCTAssertEqual(try ControlRequest.decode(line).get(), request)
@@ -110,8 +110,7 @@ final class ControlRequestTests: XCTestCase {
             [
                 "view", "workspace.open", "workspace.switch", "workspace.rename", "workspace.close",
                 "tab.select", "tab.rename", "tab.close", "pane.can_split", "pane.focus", "pane.close", "pane.place",
-                "worktree.list", "worktree.create", "worktree.remove", "action", "awake.on", "awake.off",
-                "awake.status", "ssh.askpass",
+                "worktree.list", "worktree.create", "worktree.remove", "action", "ssh.askpass",
             ])
     }
 

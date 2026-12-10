@@ -121,6 +121,20 @@ final class TerminalServerRequestTests: XCTestCase {
         XCTAssertEqual(Set(server.programStatuses.keys), ["laptop/t3", "t3"])
     }
 
+    func test_awakeHoldsGatherEveryMachines_andReportEachChangeOnce() {
+        let server = TerminalServer(executable: URL(fileURLWithPath: "/usr/bin/false"), session: nil)
+        var reports = 0
+        server.onAwakeHoldsChanged = { reports += 1 }
+
+        server.awakeChanged("t1", true)
+        server.awakeChanged("air/t3", true)
+        server.awakeChanged("air/t3", true)
+        server.awakeChanged("t1", false)
+
+        XCTAssertEqual(server.awakeHolds, ["air/t3"])
+        XCTAssertEqual(reports, 3)
+    }
+
     func test_theServersFirstMachineListIsReported_evenAnEmptyOne_andAnUnchangedOneIsNot() {
         let server = TerminalServer(executable: URL(fileURLWithPath: "/usr/bin/false"), session: nil)
         var reports = 0

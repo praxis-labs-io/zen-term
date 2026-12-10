@@ -309,6 +309,33 @@ public final class ServerConnection: @unchecked Sendable {
         return try await call("terminal.kill", params, as: ServerTerminal.self)
     }
 
+    /// Holds the terminal's machine from idle sleep while it runs, for `seconds` when given, and answers what holds
+    /// that machine awake. Throws `refused` below the battery stop and on any machine but a Mac.
+    public func holdAwake(_ address: String, for seconds: Int?) async throws -> ServerAwake {
+        var params: [String: Any] = ["terminal": address]
+        params["duration"] = seconds
+        return try await call("awake.on", params, as: ServerAwake.self)
+    }
+
+    /// Ends the terminal's hold and answers what still holds its machine awake.
+    public func endAwake(_ address: String) async throws -> ServerAwake {
+        try await call("awake.off", ["terminal": address], as: ServerAwake.self)
+    }
+
+    /// Ends every hold on machine `machine` (nil: the server's own) and answers what still holds it awake.
+    public func endAwake(on machine: String?) async throws -> ServerAwake {
+        var params: [String: Any] = [:]
+        params["on"] = machine
+        return try await call("awake.off", params, as: ServerAwake.self)
+    }
+
+    /// What holds machine `machine` (nil: the server's own) awake.
+    public func awake(on machine: String?) async throws -> ServerAwake {
+        var params: [String: Any] = [:]
+        params["on"] = machine
+        return try await call("awake.status", params, as: ServerAwake.self)
+    }
+
     /// The machines this server has added, with their state and facts.
     @concurrent
     public func machines() async throws -> [ServerMachine] {
@@ -415,6 +442,8 @@ public final class ServerConnection: @unchecked Sendable {
         public var onForeground: @Sendable (_ address: String, _ foreground: TerminalForeground?) -> Void
         /// A terminal's program status, nil once it is gone, lost its program, or never reported or ended a turn.
         public var onStatus: @Sendable (_ address: String, _ status: ServerProgramStatus?) -> Void
+        /// Whether a terminal holds its machine awake (`zen awake on`), whenever that changes. False once it is gone.
+        public var onAwake: @Sendable (_ address: String, _ held: Bool) -> Void
         /// A terminal started, restarted or changed labels, or a connection started.
         public var onAppearance: @Sendable () -> Void
         /// A document on this server or an added machine moved to a new version.
@@ -429,6 +458,7 @@ public final class ServerConnection: @unchecked Sendable {
         public init(
             onForeground: @escaping @Sendable (String, TerminalForeground?) -> Void = { _, _ in },
             onStatus: @escaping @Sendable (String, ServerProgramStatus?) -> Void = { _, _ in },
+            onAwake: @escaping @Sendable (String, Bool) -> Void = { _, _ in },
             onAppearance: @escaping @Sendable () -> Void = {},
             onDocument: @escaping @Sendable (ServerDocumentChange) -> Void = { _ in },
             onMissed: @escaping @Sendable () -> Void = {},
@@ -436,6 +466,7 @@ public final class ServerConnection: @unchecked Sendable {
         ) {
             self.onForeground = onForeground
             self.onStatus = onStatus
+            self.onAwake = onAwake
             self.onAppearance = onAppearance
             self.onDocument = onDocument
             self.onMissed = onMissed

@@ -1162,13 +1162,16 @@ unlocks its Esc.
 
 ## Keep Awake
 
-`KeepAwake` is the app's hold on idle sleep, owned by `AppDelegate` and handed to every
-`WindowController` and to `ControlResponder`, so a command in any window changes the same hold.
-It holds the person's own hold and one pane hold per pane that ran `zen awake on`, keyed by
-`SurfaceID` and dropped from `onSurfacesReleased` when the pane goes. One power assertion covers
-them all: the display assertion follows the person's hold alone, since a pane hold never keeps
-the display on. Turn Off and the battery stop end every hold; the person's hold ending on its
-own leaves the pane holds, and its toast says panes still hold the Mac. It posts
+`KeepAwake` is the person's hold on idle sleep, owned by `AppDelegate` and handed to every
+`WindowController`, so a command in any window changes the same hold. Its power assertion covers
+that hold alone. A pane's hold (`zen awake on`) belongs to the server of the machine the pane runs
+on, which asserts for it, ends it with its pane or at that machine's battery stop, and keeps it
+after the app quits. `TerminalServer.awakeHolds` mirrors every machine's holds from the terminal
+events, and `KeepAwake.paneHolds` counts them per machine. This Mac's holds turn Keep Awake on;
+another machine's only list under that machine's name in the popover, with an End button that
+sends `awake.off` with `on`. Turn Off ends the person's hold and this Mac's pane holds, never
+another machine's. The person's hold ending on its own leaves the pane holds, and its toast says
+panes still hold the Mac. It posts
 `.keepAwakeDidChange` on each change, including a change in the agent count. Each window's
 `KeepAwakeMenu` renders the hold from it: the sidebar footer's indicator, its popover, and the
 collapsed sidebar toggle's dot. It ticks only while a timed or grace hold shows a countdown, once a

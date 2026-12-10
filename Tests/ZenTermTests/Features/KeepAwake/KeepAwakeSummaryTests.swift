@@ -82,18 +82,16 @@ final class KeepAwakeSummaryTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(KeepAwakeSummary.nextChange(hold: grace, now: now)), 1, accuracy: 0.001)
     }
 
-    func test_paneHolds_areCounted_andNamedOldestFirst() {
+    func test_paneHolds_areCounted() {
         XCTAssertNil(KeepAwakeSummary.paneDetail(count: 0))
         XCTAssertEqual(KeepAwakeSummary.paneDetail(count: 1), "1 pane")
         XCTAssertEqual(KeepAwakeSummary.paneDetail(count: 2), "2 panes")
-        XCTAssertNil(KeepAwakeSummary.panesSentence([], alone: true))
+        XCTAssertNil(KeepAwakeSummary.panesSentence(count: 0, alone: true))
         XCTAssertEqual(
-            KeepAwakeSummary.panesSentence(["build"], alone: true),
-            "Awake while the pane build holds it. The display can still sleep.")
-        XCTAssertEqual(
-            KeepAwakeSummary.panesSentence(["build", "tests"], alone: false), "The panes build and tests hold it too.")
-        XCTAssertEqual(
-            KeepAwakeSummary.panesSentence(["build", "tests", "dev"], alone: false),
-            "The panes build, tests and dev hold it too.")
+            KeepAwakeSummary.panesSentence(count: 1, alone: true),
+            "Awake while 1 pane holds it. The display can still sleep.")
+        XCTAssertEqual(KeepAwakeSummary.panesSentence(count: 2, alone: false), "2 panes hold it too.")
+        XCTAssertEqual(KeepAwakeSummary.endHoldsTitle(count: 1), "End 1 Hold")
+        XCTAssertEqual(KeepAwakeSummary.endHoldsTitle(count: 3), "End 3 Holds")
     }
 }

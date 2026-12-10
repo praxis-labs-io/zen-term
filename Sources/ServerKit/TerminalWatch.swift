@@ -10,12 +10,14 @@ final class TerminalWatch: Sendable {
         var snapshotSeq: UInt64 = 0
         var foregrounds: Set<String> = []
         var statuses: [String: ServerProgramStatus] = [:]
+        var awake: Set<String> = []
         var machines: [ServerMachine] = []
     }
 
     private enum Delivery {
         case foreground(String, TerminalForeground?)
         case status(String, ServerProgramStatus?)
+        case awake(String, Bool)
         case appearance
         case document(ServerDocumentChange)
         case missed
@@ -78,6 +80,7 @@ final class TerminalWatch: Sendable {
             switch delivery {
             case .foreground(let address, let foreground): handlers.onForeground(address, foreground)
             case .status(let address, let status): handlers.onStatus(address, status)
+            case .awake(let address, let held): handlers.onAwake(address, held)
             case .appearance: handlers.onAppearance()
             case .document(let change): handlers.onDocument(change)
             case .missed: handlers.onMissed()
@@ -93,6 +96,7 @@ final class TerminalWatch: Sendable {
             let address: String
             let foreground: TerminalForeground?
             let status: ServerProgramStatus?
+            let awake: Bool
         }
 
         let seq: UInt64
@@ -106,9 +110,14 @@ final class TerminalWatch: Sendable {
                 guard let address = record["address"] as? String else { return nil }
                 return Record(
                     address: address, foreground: TerminalForeground(json: record["foreground"]),
-                    status: Self.status(of: record))
+                    status: Self.status(of: record), awake: Self.awake(of: record))
             }
             machines = params["machines"].map(ServerMachine.list)
+        }
+
+        static func awake(of record: [String: Any]?) -> Bool {
+            guard let record, record["state"] as? String == "live" else { return false }
+            return record["awake"] is [String: Any]
         }
 
         // A finished terminal stays listed until the server drops it, but its program has no status left.
@@ -137,6 +146,7 @@ final class TerminalWatch: Sendable {
         for record in snapshot.records {
             out += change(record.address, record.foreground, in: &stream)
             out += change(record.address, record.status, in: &stream)
+            out += change(record.address, held: record.awake, in: &stream)
         }
         let listed = Set(snapshot.records.map(\.address))
         for gone in stream.foregrounds.subtracting(listed) {
@@ -144,6 +154,9 @@ final class TerminalWatch: Sendable {
         }
         for gone in Set(stream.statuses.keys).subtracting(listed) {
             out += change(gone, nil as ServerProgramStatus?, in: &stream)
+        }
+        for gone in stream.awake.subtracting(listed) {
+            out += change(gone, held: false, in: &stream)
         }
         if let machines = snapshot.machines {
             stream.machines = machines
@@ -169,6 +182,12 @@ final class TerminalWatch: Sendable {
         return [.status(address, kept)]
     }
 
+    private static func change(_ address: String, held: Bool, in stream: inout Stream) -> [Delivery] {
+        guard stream.awake.contains(address) != held else { return [] }
+        if held { stream.awake.insert(address) } else { stream.awake.remove(address) }
+        return [.awake(address, held)]
+    }
+
     private static func apply(event params: [String: Any], to stream: inout Stream) -> [Delivery] {
         guard ((params["seq"] as? NSNumber)?.uint64Value ?? .max) > stream.snapshotSeq else { return [] }
         switch params["type"] as? String {
@@ -190,12 +209,15 @@ final class TerminalWatch: Sendable {
             return change(address, ServerProgramStatus(report: report, turn: ended), in: &stream)
         case "created":
             return change(address, TerminalForeground(json: data?["foreground"]), in: &stream)
-                + change(address, Snapshot.status(of: data), in: &stream) + [.appearance]
+                + change(address, Snapshot.status(of: data), in: &stream)
+                + change(address, held: Snapshot.awake(of: data), in: &stream) + [.appearance]
+        case "awake": return change(address, held: data?["awake"] is [String: Any], in: &stream)
         case "labels": return [.appearance]
         case "restarted":
             return [.log("server terminal \(address) restarted in place")]
                 + change(address, TerminalForeground(json: data?["foreground"]), in: &stream)
-                + change(address, Snapshot.status(of: data), in: &stream) + [.appearance]
+                + change(address, Snapshot.status(of: data), in: &stream)
+                + change(address, held: Snapshot.awake(of: data), in: &stream) + [.appearance]
         case "lost":
             let reason = data?["reason"] as? String ?? "unknown"
             return [.log("server terminal \(address) lost its program (\(reason)), kept for a restart")]
@@ -204,6 +226,7 @@ final class TerminalWatch: Sendable {
         case "finished", "removed":
             return change(address, nil as TerminalForeground?, in: &stream)
                 + change(address, nil as ServerProgramStatus?, in: &stream)
+                + change(address, held: false, in: &stream)
         default: return []
         }
     }

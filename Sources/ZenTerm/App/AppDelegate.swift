@@ -58,6 +58,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.landWindowlessFocus()
             }
             terminalServer?.onTerminalsAppeared = { [weak self] in self?.orphanPlacer.placeAppeared() }
+            terminalServer?.onAwakeHoldsChanged = { [weak self] in
+                guard let self, let server = self.terminalServer else { return }
+                self.keepAwake.paneHoldsChanged(server.awakeHolds)
+            }
+            keepAwake.paneHoldsChanged(terminalServer?.awakeHolds ?? [])
+            keepAwake.endPaneHolds = { [weak self, weak terminalServer] machine, done in
+                guard let terminalServer else { return done(false) }
+                Task {
+                    do {
+                        try await terminalServer.endAwakeHolds(on: machine)
+                        done(true)
+                    } catch {
+                        Log.warning(
+                            "keep awake: ending holds on \(machine ?? "this Mac") failed: \(error)", category: .app)
+                        done(false)
+                        self?.announce(KeepAwakeToasts.endFailed(machine: machine))
+                    }
+                }
+            }
             terminalServer?.onProgramStatusesChanged = { [weak self] in
                 guard let self, let server = self.terminalServer else { return }
                 self.serverAgents.update(server.programStatuses)
@@ -185,8 +204,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         keepAwake.onRelease = { [weak self] release in
             guard let self else { return }
-            let panes = self.keepAwake.paneHolds.count
-            self.announce(WindowController.keepAwakeEndedToast(release, panesHolding: panes))
+            let panes = self.keepAwake.paneHolds.here
+            self.announce(KeepAwakeToasts.ended(release, panesHolding: panes))
         }
         // swiftlint:disable:next discarded_notification_center_observer - lives as long as the app
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -316,7 +335,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if case .keepAwake = chord, keepAwake.hold != nil { return }
         if let start = Self.keepAwakeStart(for: chord) {
             if let refusal = keepAwake.start(start.until, keepsDisplayOn: start.display) {
-                announce(WindowController.keepAwakeRefusedToast(refusal))
+                announce(KeepAwakeToasts.refused(refusal))
             }
             return
         }
@@ -473,7 +492,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             bringForward: { Self.bringForward($0) },
             isInFront: { NSApp.isActive && $0.window.isKeyWindow }, worktreeRemovals: worktreeRemovals,
             runAction: { [weak self] in self?.route($0, in: self?.controlTarget()) },
-            keepAwake: keepAwake,
             machineLogins: machineLogins, terminalAddress: { [weak self] in self?.terminalServer?.address(of: $0) },
             placeTerminal: { [weak self] address, window, done in
                 guard let self else { return done() }
@@ -931,7 +949,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        keepAwake.turnOff()
+        keepAwake.endOwnHold()
         navSocket?.stop()
         controlSocket?.stop()
     }

@@ -34,7 +34,6 @@ final class AppSharedStoresTests: WindowTestCase {
 
         for window in windows {
             XCTAssertTrue(window.worktreeRemovals === responder.worktreeRemovals, "removals kept apart")
-            XCTAssertTrue(window.keepAwake === responder.keepAwake, "keep awake kept apart")
         }
     }
 }
