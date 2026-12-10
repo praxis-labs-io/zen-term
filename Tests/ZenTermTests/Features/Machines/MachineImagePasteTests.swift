@@ -122,6 +122,17 @@ final class MachineImagePasteTests {
         #expect(toasts.isEmpty)
     }
 
+    @Test func aClipboardThatChangesToAFileAfterTheKeypressSaysTheImageDidNotGo() async throws {
+        try copyPNG()
+        let copy = try #require(try press(paste()))
+        try copyFile(named: "notes.txt", contents: Data("hi".utf8))
+
+        await copy.value
+
+        #expect(copies.withLock { $0.isEmpty })
+        #expect(toasts == [MachineImagePaste.toast(.notCopied, machine: "air")])
+    }
+
     @Test func aCopiedPNGFileThatDoesNotDecodeSaysSo() async throws {
         try copyFile(named: "truncated.png", contents: Data([0x89, 0x50, 0x4E, 0x47]))
 
@@ -132,9 +143,10 @@ final class MachineImagePasteTests {
         #expect(toasts == [MachineImagePaste.toast(.notCopied, machine: "air")])
     }
 
-    @Test func aCopiedImageFileInAnotherFormatReachesTheMachineAsPNG() async throws {
+    @Test(arguments: ["photo.tiff", "mislabeled.png"])
+    func aCopiedImageFileInAnotherFormatReachesTheMachineAsPNG(name: String) async throws {
         let tiff = try #require(Self.png?.tiffRepresentation)
-        try copyFile(named: "photo.tiff", contents: tiff)
+        try copyFile(named: name, contents: tiff)
 
         try await #require(try press(paste())).value
 
