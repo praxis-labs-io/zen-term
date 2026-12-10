@@ -24,14 +24,13 @@ final class ServerPaneRunTests: ServerSuite {
                 labels: ["owner": "zen-1170-tests"]))
     }
 
-    private func helper(of parent: ServerTerminal, running script: String, task: String? = nil, waitSeconds: Int? = nil)
-        async throws -> ServerRun
+    private func helper(of parent: ServerTerminal, running script: String, task: String? = nil) async throws
+        -> ServerRun
     {
         var request = TerminalRunRequest(
             argv: ["/bin/sh", "-c", script], cwd: "/tmp", labels: ["owner": "zen-1170-tests"], columns: 80, rows: 24)
         request.setParent(parent.address)
         request.task = task
-        request.waitSeconds = waitSeconds
         return try await connection.started(request)
     }
 
@@ -48,22 +47,30 @@ final class ServerPaneRunTests: ServerSuite {
         let lead = try await parent()
         let run = try await helper(of: lead, running: Self.agent, task: "review the auth module")
 
-        let early = try await connection.wait(on: run.terminal.address, seconds: 1, caller: lead.address)
-        #expect(early.reason == "timeout", "the helper had not started its task: \(early)")
+        let waiting = Task { [connection] in
+            try await connection.wait(on: run.terminal.address, seconds: Self.waitSeconds, caller: lead.address)
+        }
         _ = try await connection.send(TerminalSendRequest(text: "go", enter: true), to: run.terminal.address)
-        let done = try await connection.wait(
-            on: run.terminal.address, seconds: Self.waitSeconds, caller: lead.address)
+
+        let done = try await waiting.value
         #expect(done.reason == "status")
-        #expect(done.status == "done")
+        #expect(
+            done.status == "done", "the wait ended on the helper's startup report: \(String(describing: done.status))")
     }
 
     @Test func aParentHoldingTheRunsWait_getsNoNoteOfIt() async throws {
         let lead = try await parent()
-        let waited = try await helper(of: lead, running: "exit 3", waitSeconds: Self.waitSeconds)
+        let waited = try await helper(of: lead, running: "read go; exit 3")
         let unwaited = try await helper(of: lead, running: "exit 4")
+        let waiting = Task { [connection] in
+            try await connection.wait(
+                on: waited.terminal.address, fromStart: true, seconds: Self.waitSeconds, caller: lead.address)
+        }
+        _ = try await connection.send(TerminalSendRequest(text: "go", enter: true), to: waited.terminal.address)
 
-        #expect(waited.wait?.reason == "exit")
-        #expect(waited.wait?.exitCode == 3)
+        let wait = try await waiting.value
+        #expect(wait.reason == "exit")
+        #expect(wait.exitCode == 3)
         await waitUntil("the note of the helper no one waited on", timeout: Self.serverTimeout) {
             (try? await self.connection.read(lead.address, lines: 200))?.contains(unwaited.terminal.address) == true
         }

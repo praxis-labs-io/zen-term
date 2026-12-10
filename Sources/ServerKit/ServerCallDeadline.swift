@@ -22,8 +22,7 @@ enum ServerCallDeadline {
             return draftHold + (params["wait"] as? Bool == true ? waited : 0) + route(params)
         }
         if method == "terminal.run" {
-            let task = params["task"] != nil ? firstTaskReady : 0
-            return task + (params["wait"] as? Bool == true ? waited : 0) + route(params)
+            return (params["task"] != nil ? firstTaskReady : 0) + route(params)
         }
         if method == "machine.exec" {
             let timeout = params["timeout"] as? TimeInterval ?? 0
