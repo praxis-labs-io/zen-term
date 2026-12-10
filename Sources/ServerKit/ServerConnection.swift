@@ -339,16 +339,14 @@ public final class ServerConnection: @unchecked Sendable {
     }
 
     /// Runs `argv` without a terminal in `folder` (nil: that machine's home) on machine `machine` (nil: the server's
-    /// own), with `input` as its stdin (nil: closed), ending it after `timeout` seconds. A nonzero exit or a timeout is
-    /// a result, not a throw.
+    /// own), ending it after `timeout` seconds. A nonzero exit or a timeout is a result, not a throw.
     @concurrent
-    public func exec(
-        _ argv: [String], in folder: String?, on machine: String?, input: Data? = nil, timeout: TimeInterval
-    ) async throws -> ServerExecResult {
+    public func exec(_ argv: [String], in folder: String?, on machine: String?, timeout: TimeInterval) async throws
+        -> ServerExecResult
+    {
         var params: [String: Any] = ["argv": argv, "timeout": timeout]
         if let folder { params["cwd"] = folder }
         if let machine { params["on"] = machine }
-        if let input { params["input"] = input.base64EncodedString() }
         return try await call("machine.exec", params, as: ServerExecResult.self)
     }
 
