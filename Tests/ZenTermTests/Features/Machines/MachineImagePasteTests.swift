@@ -15,8 +15,12 @@ final class MachineImagePasteTests {
     private var holds: [NSResponder?] = []
     private var toasts: [ToastContent] = []
     private var heldMachine: String? = "air"
+    private let files = FileManager.default.temporaryDirectory.appending(path: "MachineImagePasteTests-\(UUID())")
 
-    deinit { pasteboard.releaseGlobally() }
+    deinit {
+        pasteboard.releaseGlobally()
+        try? FileManager.default.removeItem(at: files)
+    }
 
     private static let png = NSBitmapImageRep(
         bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
@@ -44,6 +48,25 @@ final class MachineImagePasteTests {
         pasteboard.clearContents()
         pasteboard.setData(try #require(Self.png?.representation(using: .png, properties: [:])), forType: .png)
     }
+
+    private func copyFile(named name: String, contents: Data?) throws {
+        try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
+        let file = files.appending(path: name)
+        if let contents {
+            try contents.write(to: file)
+        } else {
+            try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        }
+        pasteboard.clearContents()
+        pasteboard.writeObjects([file as NSURL])
+        pasteboard.addTypes([.png, .tiff], owner: nil)
+        pasteboard.setData(try #require(Self.icon?.representation(using: .png, properties: [:])), forType: .png)
+        pasteboard.setData(try #require(Self.icon?.tiffRepresentation), forType: .tiff)
+    }
+
+    private static let icon = NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 4, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+        isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
 
     @Test func onlyAControlVPressIsAnImagePaste() throws {
         #expect(MachineImagePaste.isImagePasteKey(try TypedKey.controlV.event()))
@@ -87,15 +110,64 @@ final class MachineImagePasteTests {
         #expect(copies.withLock { $0.isEmpty })
     }
 
-    @Test func aFileCopiedInFinderHoldsNothing() throws {
-        pasteboard.clearContents()
-        pasteboard.writeObjects([URL(fileURLWithPath: "/tmp/report.pdf") as NSURL])
-        pasteboard.addTypes([.tiff], owner: nil)
-        pasteboard.setData(try #require(Self.png?.tiffRepresentation), forType: .tiff)
+    @Test func aCopiedImageFileReachesTheMachineAsThatFile_notTheClipboardsImage() async throws {
+        let png = try #require(Self.png?.representation(using: .png, properties: [:]))
+        try copyFile(named: "CleanShot 2026-12-10.png", contents: png)
 
-        #expect(try press(paste()) == nil)
+        try await #require(try press(paste())).value
 
-        #expect(holds.isEmpty)
+        #expect(copies.withLock { $0.map(\.png) } == [png])
+        #expect(copies.withLock { $0.map(\.machine) } == ["air"])
+        #expect(releases.withLock { $0 } == 1)
+        #expect(toasts.isEmpty)
+    }
+
+    @Test func aClipboardThatChangesToAFileAfterTheKeypressSaysTheImageDidNotGo() async throws {
+        try copyPNG()
+        let copy = try #require(try press(paste()))
+        try copyFile(named: "notes.txt", contents: Data("hi".utf8))
+
+        await copy.value
+
+        #expect(copies.withLock { $0.isEmpty })
+        #expect(toasts == [MachineImagePaste.toast(.notCopied, machine: "air")])
+    }
+
+    @Test func aCopiedPNGFileThatDoesNotDecodeSaysSo() async throws {
+        try copyFile(named: "truncated.png", contents: Data([0x89, 0x50, 0x4E, 0x47]))
+
+        try await #require(try press(paste())).value
+
+        #expect(copies.withLock { $0.isEmpty })
+        #expect(releases.withLock { $0 } == 1)
+        #expect(toasts == [MachineImagePaste.toast(.notCopied, machine: "air")])
+    }
+
+    @Test(arguments: ["photo.tiff", "mislabeled.png"])
+    func aCopiedImageFileInAnotherFormatReachesTheMachineAsPNG(name: String) async throws {
+        let tiff = try #require(Self.png?.tiffRepresentation)
+        try copyFile(named: name, contents: tiff)
+
+        try await #require(try press(paste())).value
+
+        let sent = try #require(copies.withLock { $0.first?.png })
+        #expect(sent.starts(with: [0x89, 0x50, 0x4E, 0x47]))
+        #expect(NSBitmapImageRep(data: sent)?.pixelsWide == 2)
+    }
+
+    @Test(arguments: [
+        ("report.pdf", Data("%PDF-1.4".utf8)), ("notes.txt", Data("hi".utf8)), ("logo.svg", Data("<svg/>".utf8)),
+        ("folder", nil),
+    ])
+    func aCopiedFileThatIsNotAnImageSendsNothing(name: String, contents: Data?) async throws {
+        try copyFile(named: name, contents: contents)
+
+        try await #require(try press(paste())).value
+
+        #expect(holds.count == 1)
+        #expect(releases.withLock { $0 } == 1)
+        #expect(copies.withLock { $0.isEmpty })
+        #expect(toasts.isEmpty)
     }
 
     @Test func aMachineThatIsNotAMacIsToldOnce_thenLeftAlone() async throws {
