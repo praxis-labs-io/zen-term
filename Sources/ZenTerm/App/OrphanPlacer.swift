@@ -127,10 +127,12 @@ final class OrphanPlacer {
         if !wantsRecheck { stopRechecking() }
     }
 
+    // A new workspace opens before the rest, so a tab `zen` opened in it before any app attached joins it.
     private func placeEach(_ found: [LayoutRestore.Orphan], intoItsTabOnly: Bool, keepingSeen: Bool = false) {
         let server = server()
         let listed = found.compactMap { Self.resolved($0, by: server) }
-        let orphans = listed.filter(isUnshown)
+        let unshown = listed.filter(isUnshown)
+        let orphans = unshown.filter { $0.placement == .workspace } + unshown.filter { $0.placement != .workspace }
         let now = clock.now
         let addresses = listed.compactMap(\.terminal.terminal)
         let seen = Dictionary(addresses.map { ($0, firstSeen[$0] ?? now) }) { first, _ in first }

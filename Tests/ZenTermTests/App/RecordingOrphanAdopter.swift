@@ -19,6 +19,7 @@ final class RecordingOrphanAdopter: OrphanAdopter {
     var configuredFolders: [(UUID, URL)] = []
     var reattaching: Set<String> = []
     private(set) var placed: [Placed] = []
+    private var made: [(key: UUID, machineID: String?)] = []
     private(set) var adoptedScratch: [String] = []
 
     func awaitsReattach(to address: String) -> Bool { reattaching.contains(address) }
@@ -32,9 +33,14 @@ final class RecordingOrphanAdopter: OrphanAdopter {
             }
             beside = address
         case .itsTab: guard let tab = orphan.tab, tabs.contains(tab) else { return false }
-        case .itsWorkspace: guard let key = orphan.workspace, workspaces.contains(key) else { return false }
+        case .itsWorkspace:
+            guard let key = orphan.workspace,
+                workspaces.contains(key) || made.contains(where: { $0.key == key && $0.machineID == orphan.machineID })
+            else { return false }
         case .activeWorkspace, .recoveredWorkspace: break
-        case .newWorkspace: guard placement.madeWorkspace(for: orphan) != nil else { return false }
+        case .newWorkspace:
+            guard let workspace = placement.madeWorkspace(for: orphan) else { return false }
+            made.append((workspace.key, orphan.machineID))
         }
         placed.append(
             Placed(

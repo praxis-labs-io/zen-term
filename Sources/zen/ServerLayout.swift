@@ -172,6 +172,22 @@ struct ServerLayout {
         }
     }
 
+    // The key of a workspace a `workspace` placement asks for, which no document holds until an app attaches.
+    func madeWorkspace(_ address: String) -> String? {
+        let made = terminals.first { terminal in
+            guard terminal.isLive, terminal.labels[ServerLabel.place] == "workspace" else { return false }
+            switch ControlAddress.Workspace(address) {
+            case .folder(let path):
+                return URL(fileURLWithPath: terminal.cwd).standardizedFileURL.path
+                    == URL(fileURLWithPath: path).standardizedFileURL.path
+            case .title(let title):
+                let given = terminal.labels[ServerLabel.title].flatMap { $0.isEmpty ? nil : $0 }
+                return title == given ?? URL(fileURLWithPath: terminal.cwd).lastPathComponent
+            }
+        }
+        return made?.labels[ServerLabel.workspace]
+    }
+
     static func title(of workspace: LayoutDocument.Workspace) -> String {
         given(workspace) ?? URL(fileURLWithPath: workspace.folder).lastPathComponent
     }

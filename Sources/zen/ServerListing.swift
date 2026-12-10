@@ -65,16 +65,20 @@ enum ServerListing {
         let workspaces = layout.documents.flatMap { held in
             held.document.workspaces.map { workspace(of: $0, on: held.machine, in: layout, adding: &unplaced) }
         }
-        let made = unplaced.filter { $0.made != nil }
-        unplaced.removeAll { $0.made != nil }
+        let made = unplaced.filter { $0.made != nil }.map { made in
+            (made, [made.tab] + unplaced.filter { $0.made == nil && $0.workspace == made.workspace }.map(\.tab))
+        }
+        unplaced.removeAll { tab in
+            tab.made != nil || made.contains { $0.0.workspace != nil && $0.0.workspace == tab.workspace }
+        }
         let machines = unplaced.reduce(into: [String?]()) { if !$0.contains($1.machine) { $0.append($1.machine) } }
         return workspaces
-            + made.map { tab in
+            + made.map { tab, tabs in
                 let folder = tab.tab.panes.first?.cwd ?? ""
                 let title = tab.made.flatMap { $0.isEmpty ? nil : $0 }
                 return ListResult.Workspace(
                     title: title ?? URL(fileURLWithPath: folder).lastPathComponent, folder: folder,
-                    machine: tab.machine, configured: false, worktree: nil, active: nil, tabs: [tab.tab])
+                    machine: tab.machine, configured: false, worktree: nil, active: nil, tabs: tabs)
             }
             + machines.map { machine in
                 let tabs = unplaced.filter { $0.machine == machine }.map(\.tab)

@@ -227,23 +227,33 @@ final class ServerListingTests: XCTestCase {
         XCTAssertEqual(window.workspaces[1].folder, "/src/t8")
     }
 
-    func test_withNoApp_aNewWorkspaceNoDocumentHoldsYet_isListedAsItsOwn_titledOrByItsFolder() throws {
-        func made(_ address: String, title: String?) throws -> ServerTerminal {
-            var labels = ["zen.place": "workspace", "zen.tab": UUID().uuidString, "zen.workspace": UUID().uuidString]
+    func test_withNoApp_aNewWorkspaceNoDocumentHoldsYet_isListedAsItsOwn_titledOrByItsFolder_withItsTabs() throws {
+        let scratch = UUID().uuidString
+        func made(_ address: String, title: String?, place: String = "workspace", workspace: String = UUID().uuidString)
+            throws -> ServerTerminal
+        {
+            var labels = ["zen.place": place, "zen.tab": UUID().uuidString, "zen.workspace": workspace]
             labels["zen.title"] = title
             return try ServerTerminal.fixture([
                 "address": address, "title": "", "cwd": "/src/\(address)", "labels": labels,
             ])
         }
 
-        let listed = ServerListing.list(
-            layout([try made("t5", title: "scratch"), try made("t6", title: nil)]), view: nil)
+        let terminals = [
+            try made("t7", title: nil, place: "tab", workspace: scratch),
+            try made("t5", title: "scratch", workspace: scratch),
+            try made("t6", title: nil),
+        ]
+        let listed = ServerListing.list(layout(terminals), view: nil)
 
         let workspaces = try XCTUnwrap(listed.windows.first).workspaces
         XCTAssertEqual(workspaces.map(\.title), ["scratch", "t6"])
         XCTAssertEqual(workspaces.map(\.folder), ["/src/t5", "/src/t6"])
         XCTAssertEqual(workspaces.map(\.configured), [false, false])
-        XCTAssertEqual(workspaces.flatMap(\.tabs).flatMap(\.panes).map(\.address), ["t5", "t6"])
+        XCTAssertEqual(workspaces.map { $0.tabs.flatMap(\.panes).compactMap(\.address) }, [["t5", "t7"], ["t6"]])
+        XCTAssertEqual(layout(terminals).madeWorkspace("scratch"), scratch)
+        XCTAssertEqual(layout(terminals).madeWorkspace("/src/t5"), scratch)
+        XCTAssertNil(layout(terminals).madeWorkspace("t7"), "a tab's terminal named a workspace")
     }
 
     func test_withNoApp_aMachineWhoseWorkspacesAreLeftOut_isNamed() {

@@ -90,17 +90,26 @@ extension ServerPaneVerbs {
     }
 
     // The app's view names the workspace while it answers, opening a configured one that is closed, as the app's
-    // tab.new did. With no app, the layout documents name it.
+    // tab.new did. With no app, the layout documents name it, else the labels of a
+    // workspace zen made that no document holds yet.
     private func tabWorkspace(_ address: String?, on connection: ServerConnection) async throws
         -> PaneOpenPlan.Workspace
     {
-        let callerTab = try await callerTab(on: connection)
+        var callerLabels: [String: String] = [:]
+        if let caller = server.caller { callerLabels = try await connection.terminal(caller).labels }
+        let callerTab = callerLabels[ServerLabel.tab]
         guard let app else {
-            let layout = try await ServerLayout.read(connection, caller: server.caller)
-            if address == nil, server.caller == nil {
+            guard address != nil || server.caller != nil else {
                 throw ServerLayout.failure(
                     .badRequest, "Name the workspace with --workspace: outside a pane, zen has no workspace of its own."
                 )
+            }
+            let layout = try await ServerLayout.read(connection, caller: server.caller)
+            if (try? layout.workspace(address)) == nil,
+                let key = address.map(layout.madeWorkspace) ?? callerLabels[ServerLabel.workspace]
+            {
+                return PaneOpenPlan.Workspace(
+                    key: key, machine: nil, environment: nil, holdsCaller: key == callerLabels[ServerLabel.workspace])
             }
             let place = try layout.workspace(address)
             return PaneOpenPlan.Workspace(
@@ -125,11 +134,6 @@ extension ServerPaneVerbs {
             key: found.key.uuidString, machine: found.machine,
             environment: found.tabs.lazy.compactMap(\.environment).first,
             holdsCaller: holdingCaller?.key == found.key)
-    }
-
-    private func callerTab(on connection: ServerConnection) async throws -> String? {
-        guard let caller = server.caller else { return nil }
-        return try await connection.terminal(caller).labels[ServerLabel.tab]
     }
 
     private static func names(_ workspace: ViewResult.Workspace, _ address: String) -> Bool {
