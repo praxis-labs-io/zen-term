@@ -161,6 +161,92 @@ final class MachineRecipesTests {
         #expect(dropped.config == nil && dropped.tab == nil, "an unconfigured workspace kept the file's entry")
     }
 
+    private func started(_ tab: TabController) -> [Int] {
+        tab.view.frame = NSRect(x: 0, y: 0, width: 900, height: 600)
+        tab.start()
+        return launches.compactMap { $0[NavSocketServer.paneTokenKey].flatMap(Int.init) }
+    }
+
+    @Test func aMainPaneWhoseProgramEnded_rerunsTheFilesMainCommandOnceItIsRead_andNoOtherPaneDoes() async throws {
+        air.file += "main = make serve\n"
+        let workspace = try restored([tab(recipe: 0)])
+        let tokens = started(tabs[0])
+        let rerun = try #require(MachineRecipes.rerun(tab: tabs[0].key, of: workspace))
+        let main = Task { await rerun(tokens[1]) }
+        var otherAnswered = false
+        let other = Task {
+            defer { otherAnswered = true }
+            return await rerun(tokens[0])
+        }
+        await waitUntil("a pane that runs no recipe command to answer before the file is read") { otherAnswered }
+
+        take(into: workspace, .connected)
+
+        let launch = try #require(await main.value, "the main pane did not rerun its recipe command")
+        #expect(
+            launch.args.contains { $0.contains("make serve") }, Comment(rawValue: launch.args.joined(separator: " ")))
+        #expect(launch.restartsWhenLost)
+        #expect(launch.environment[NavSocketServer.paneTokenKey] == "\(tokens[1])")
+        #expect(await other.value == nil, "a pane that does not run the recipe's command reran it")
+    }
+
+    @Test func aMainPaneWithNoCommandToRerun_startsAShell_whenTheReadFailsOrItsMachineIsRemoved() async throws {
+        let workspace = try restored([tab(recipe: 0)])
+        let tokens = started(tabs[0])
+        let rerun = try #require(MachineRecipes.rerun(tab: tabs[0].key, of: workspace))
+        let failed = Task { await rerun(tokens[1]) }
+        air.failsNextRead = true
+
+        take(into: workspace, .connected)
+
+        let shell = try #require(await failed.value, "the main pane closed instead of starting a shell")
+        let plain = ShellLaunch.shell(cwd: nil)
+        #expect(shell.command == plain.command && shell.args == plain.args, "the pane ran a command, not a shell")
+        #expect(shell.environment[NavSocketServer.paneTokenKey] == "\(tokens[1])")
+        take(into: workspace, .unreachable)
+        var waiting = false
+        var answered = false
+        Task {
+            waiting = true
+            answered = await rerun(tokens[1]) != nil
+        }
+        await waitUntil("the pane to wait on the file") { waiting }
+        MachineRecipes.take(into: [workspace], among: [], load: air.load)
+        await waitUntil("a pane waiting on a machine no longer listed to start a shell") { answered }
+        var late = false
+        Task { late = await rerun(tokens[1]) != nil }
+        await waitUntil("a pane that asks after its machine left the list to start a shell") { late }
+        let local = WorkspaceController(
+            id: WorkspaceID(raw: 2), isConfigured: true, name: nil, folder: URL(fileURLWithPath: "/a"),
+            firstTab: TabID(9))
+        #expect(MachineRecipes.rerun(tab: UUID(), of: local) == nil)
+    }
+
+    @Test func aClosedPane_stopsWaitingOnTheFile_andLeavesAnotherPaneWaiting() async throws {
+        let workspace = try restored([tab(recipe: 0)])
+        var waiting: Set<Int> = []
+        var answered: [Int] = []
+        for pane in [7, 8] {
+            Task {
+                waiting.insert(pane)
+                await workspace.recipeRead(pane: pane)
+                answered.append(pane)
+            }
+        }
+        await waitUntil("both panes to wait on the file") { waiting.count == 2 }
+
+        workspace.recipeReadEnded(panes: [7])
+        await waitUntil("the closed pane's wait to end") { answered == [7] }
+        await drained()
+        #expect(answered == [7], "closing one pane ended another pane's wait")
+        workspace.recipeReadEnded()
+        await waitUntil("the workspace's other wait to end") { answered == [7, 8] }
+    }
+
+    private func drained() async {
+        for _ in 0..<5 { await Task.yield() }
+    }
+
     @Test func aFailedRead_triesAgainOnlyOnceTheMachineDropsAndConnectsAgain() async throws {
         let workspace = try restored([tab(recipe: 0)])
         air.failsNextRead = true

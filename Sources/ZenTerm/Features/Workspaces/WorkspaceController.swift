@@ -41,6 +41,7 @@ final class WorkspaceController {
     }
     var isWorktreeRemoved = false
     var recipeWait: MachineRecipes.Wait?
+    private var recipeReaders: [(pane: Int, reader: CheckedContinuation<Void, Never>)] = []
     // Another machine's entry in its workspaces file, once read, so a tab another Mac adds later takes its recipe.
     var machineConfig: Workspace?
 
@@ -136,7 +137,23 @@ final class WorkspaceController {
             tabs: tabs.order.compactMap { controllerByTab[$0]?.layout(address: address) })
     }
 
+    // A pane waits here inside its attach, so a read that fails, a closed pane or workspace, or a removed machine still
+    // answers it.
+    func recipeRead(pane token: Int) async {
+        switch recipeWait {
+        case .connect?, .reading?: await withCheckedContinuation { recipeReaders.append((token, $0)) }
+        case .reconnect?, .unlisted?, nil: return
+        }
+    }
+
+    func recipeReadEnded(panes: Set<Int>? = nil) {
+        let ending = recipeReaders.filter { panes?.contains($0.pane) ?? true }
+        recipeReaders.removeAll { panes?.contains($0.pane) ?? true }
+        for waiting in ending { waiting.reader.resume() }
+    }
+
     func shutdown() {
+        recipeReadEnded()
         for controller in controllerByTab.values { controller.shutdown() }
         controllerByTab.removeAll()
         titleByTab.removeAll()

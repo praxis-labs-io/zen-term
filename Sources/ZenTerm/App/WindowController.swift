@@ -918,10 +918,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         stopTitlePoll?()
     }
 
-    // Restored pane tokens to the running terminals those panes reattach to, each taken by the pane's first start.
-    private var reattachments: [Int: String] = [:]
-    // Adopted terminals a pane has yet to reach: one that ended meanwhile closes its pane, where a restored pane starts fresh.
-    private var adoptions: Set<String> = []
+    private let reattachments = PaneReattachments()
 
     private func makeController(
         cwd: URL?, key: UUID = UUID(), in workspace: WorkspaceController, command: PaneProgram? = nil,
@@ -938,13 +935,18 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             machine: { [weak self, id = workspace.machineID] in
                 ShellMachine.on(id, among: self?.listMachines?() ?? [])
             },
-            startSurface: surfaceStart(labels: ServerLabel.forPane(tab: key, workspace: workspace.key)))
+            startSurface: surfaceStart(
+                labels: ServerLabel.forPane(tab: key, workspace: workspace.key),
+                rerun: MachineRecipes.rerun(tab: key, of: workspace)))
         c.takeRecipe(tab, at: index)
         c.pinnedTitle = tab?.name
         return c
     }
 
-    private func surfaceStart(labels: [String: String], reattaching kept: String? = nil) -> SurfaceStart {
+    private func surfaceStart(
+        labels: [String: String], reattaching kept: String? = nil,
+        rerun: (@MainActor (Int) async -> TerminalSurfaceConfig?)? = nil
+    ) -> SurfaceStart {
         guard let terminalServer else { return startSurfaceNow }
         return { [weak self, weak terminalServer] surface, _, launch, own in
             guard let terminalServer else { return surface.start(launch) }
@@ -952,10 +954,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             let token = launch.environment[NavSocketServer.paneTokenKey]
             var labels = labels.merging(own) { $1 }
             labels[ServerLabel.pane] = token
-            if let address = kept ?? token.flatMap(Int.init).flatMap({ self?.reattachments.removeValue(forKey: $0) }) {
-                let isAdoption = self?.adoptions.remove(address) != nil
+            let pane = token.flatMap(Int.init)
+            if let address = kept ?? pane.flatMap({ self?.reattachments.take(token: $0) }) {
+                let isAdoption = self?.reattachments.takeAdoption(of: address) == true
                 terminalServer.reattach(
-                    surface, to: address, config, labels: labels, startingFreshWhenGone: !isAdoption)
+                    surface, to: address, config, labels: labels, startingFreshWhenGone: !isAdoption,
+                    rerun: pane.flatMap { pane in rerun.map { rerun in { await rerun(pane) } } })
             } else {
                 terminalServer.start(surface, config, labels: labels)
             }
@@ -1473,6 +1477,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         Log.info("workspace closed", category: .workspace)
         guard let place = order.navigableWorkspaces.firstIndex(of: workspace.id) else { return }
         workspaces.removeAll { $0 === workspace }
+        workspace.recipeReadEnded()
         worktreeRemovedToasts[workspace.id].map(toasts.dismiss)
         guard !workspaces.isEmpty else {
             window.close()
@@ -2690,19 +2695,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         machinesChanged()
     }
 
-    // Each running terminal's pane reattaches by its token, so one without a free token gets a fresh one to carry.
-    private func reattaching(_ terminal: LayoutDocument.Terminal) -> LayoutDocument.Terminal {
-        guard let address = terminal.terminal else { return terminal }
-        var terminal = terminal
-        let token =
-            terminal.pane.flatMap { NavRegistry.shared.isLive(token: $0) || reattachments[$0] != nil ? nil : $0 }
-            ?? NavRegistry.shared.mintToken()
-        terminal.pane = token
-        reattachments[token] = address
-        return terminal
-    }
-
-    func awaitsReattach(to address: String) -> Bool { reattachments.values.contains(address) }
+    func awaitsReattach(to address: String) -> Bool { reattachments.awaits(address) }
 
     var holdsRecoveredWorkspace: Bool { workspaces.contains(where: \.isRecovered) }
 
@@ -2735,11 +2728,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 labels: ServerLabel.forTool(tab: key, workspace: workspace.key), reattaching: address))
     }
 
-    private func adopting(_ terminal: LayoutDocument.Terminal) -> LayoutDocument.Terminal {
-        if let address = terminal.terminal { adoptions.insert(address) }
-        return reattaching(terminal)
-    }
-
     func adopt(_ orphan: LayoutRestore.Orphan, into placement: OrphanPlacement) -> Bool {
         let tabs = workspaces.filter { $0.machineID == orphan.machineID }.flatMap {
             $0.tabIDs.compactMap($0.controller)
@@ -2750,26 +2738,25 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             guard case .beside(_, let direction)? = orphan.placement,
                 let (c, pane) = orphan.splitTarget(among: tabs, addressOf: addressOf)
             else { return false }
-            let terminal = adopting(orphan.terminal)
+            let terminal = reattachments.adopting(orphan.terminal)
             let cwd = terminal.cwd.map { URL(fileURLWithPath: $0) }
             guard
                 case .opened = c.split(
                     pane: pane.token, axis: direction.axis, command: nil, cwd: cwd, restoring: terminal.pane)
             else {
-                if let token = terminal.pane { reattachments[token] = nil }
-                if let address = terminal.terminal { adoptions.remove(address) }
+                reattachments.forget(terminal)
                 return false
             }
         case .itsTab:
             guard let key = orphan.tab, let c = tabs.first(where: { $0.key == key }) else { return false }
-            let terminal = adopting(orphan.terminal)
+            let terminal = reattachments.adopting(orphan.terminal)
             _ = c.openFloatPane(
                 running: nil, cwd: terminal.cwd.map { URL(fileURLWithPath: $0) }, in: floatArea.frame.size,
                 restoring: terminal.pane)
         case .itsWorkspace, .activeWorkspace, .recoveredWorkspace, .newWorkspace:
             let id = mintTabID()
             guard let workspace = tabWorkspace(for: orphan, placement, taking: id) else { return false }
-            let terminal = adopting(orphan.terminal)
+            let terminal = reattachments.adopting(orphan.terminal)
             let c = makeController(
                 cwd: terminal.cwd.map { URL(fileURLWithPath: $0) }, key: orphan.tab ?? UUID(), in: workspace,
                 restoring: .leaf(terminal), mainPane: nil)
@@ -2809,7 +2796,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         _ layout: LayoutDocument.Tab, as id: TabID, in workspace: WorkspaceController, config: Workspace?,
         recipeTab: Int?, focusedPane: Int = 0, view: LayoutViewMemory.Tab? = nil
     ) {
-        let tab = layout.mapTerminals(reattaching)
+        let tab = layout.mapTerminals(reattachments.reattaching)
         let c = makeController(
             cwd: workspace.folder, key: tab.key, in: workspace, config: config, tab: tab.recipe?.tab,
             restoring: tab.panes, focusedPane: focusedPane, mainPane: tab.recipe?.mainPane)
@@ -2878,8 +2865,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 continue
             }
             c.apply(
-                tab, floatArea: floatArea.frame.size, address: address, detach: detach, reattaching: reattaching,
-                adopting: adopting)
+                tab, floatArea: floatArea.frame.size, address: address, detach: detach,
+                reattaching: reattachments.reattaching, adopting: reattachments.adopting)
         }
         workspace.arrange(tabs.map(\.key))
     }
@@ -3379,6 +3366,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
         c.onLastPaneClosed = { [weak self] in self?.closeTab(id) }
         c.onPaneTokensReleased = { [weak self] tokens in
+            self?.workspace(of: id)?.recipeReadEnded(panes: Set(tokens))
             guard let self, !self.appliesElsewhere else { return }
             for peer in self.familyWindows { peer.closeChildren(of: tokens) }
         }
