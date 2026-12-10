@@ -57,6 +57,12 @@ struct PaneRunPlan {
     // False when the run's machine has no workspace to show it in, so it runs unshown.
     var placed = true
 
+    // The token that names the pane: the one an app placed it under, else its label's. A terminal on another machine
+    // is named only by its address until an app here places it.
+    func token(placedAs placed: Int?) -> Int? {
+        placed ?? (request.on == nil ? request.labels[ServerLabel.pane].flatMap(Int.init) : nil)
+    }
+
     static let navSocketKey = "ZEN_SOCK"
     static let paneTokenKey = "ZEN_PANE"
 

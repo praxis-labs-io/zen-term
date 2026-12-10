@@ -71,6 +71,13 @@ final class PaneRunOnMachineTests: XCTestCase {
         XCTAssertEqual(run.request.labels[ServerLabel.pane], "5")
     }
 
+    func test_aRunOnAMachine_answersAPaneToken_onlyOnceAnAppHerePlacesIt() throws {
+        let run = try plan(options(), in: panes([try caller()]), workspaces: [workspace("/home/drew")])
+
+        XCTAssertNil(run.token(placedAs: nil), "a token no pane holds named a terminal on another machine")
+        XCTAssertEqual(run.token(placedAs: 31), 31)
+    }
+
     func test_aRunOnAMachine_startsItsOwnShell_withNoneOfThisMacsVariables() throws {
         let run = try plan(options(cwd: "/srv"), in: panes([try caller()]), workspaces: [])
 

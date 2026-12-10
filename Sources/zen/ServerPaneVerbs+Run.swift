@@ -34,10 +34,10 @@ extension ServerPaneVerbs {
                         on: address, output: output, fromStart: true, seconds: seconds, caller: server.caller)
                 }
             }
-            var token = plan.request.labels[ServerLabel.pane].flatMap(Int.init) ?? 0
+            var placedToken: Int?
             let unplacedOn = plan.placed ? nil : plan.request.on
             do {
-                if plan.placed, let placed = try await placed(address, focus: focus, on: connection) { token = placed }
+                if plan.placed { placedToken = try await placed(address, focus: focus, on: connection) }
                 if let replacing = plan.replacing { try await close(replacing, on: connection) }
             } catch {
                 waiting?.cancel()
@@ -45,8 +45,10 @@ extension ServerPaneVerbs {
                 throw error
             }
             let firstTask = started.firstTask.map(Self.firstTask)
+            let token = placedToken ?? plan.request.labels[ServerLabel.pane].flatMap(Int.init) ?? 0
             let ran = PaneRunResult(
-                pane: token, address: address, firstTask: firstTask, unshown: unplacedOn == nil ? nil : true)
+                pane: plan.token(placedAs: placedToken), address: address, firstTask: firstTask,
+                unshown: unplacedOn == nil ? nil : true)
             let unshown = focus && app == nil && unplacedOn == nil
             guard let waiting else { return Ran(pane: ran, wait: nil, unshown: unshown, unplacedOn: unplacedOn) }
             let wait = try await waiting.value
