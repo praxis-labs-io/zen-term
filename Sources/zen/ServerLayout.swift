@@ -215,9 +215,11 @@ struct ServerLayout {
         workspace.pinnedName ?? workspace.name
     }
 
-    // The address of the caller's own helper that `pane` names, as the app resolves it, for a close the app runs.
-    func callersHelper(_ pane: ControlAddress.Pane?) -> String? {
-        guard let closing = try? self.pane(pane), isCallersChild(closing) else { return nil }
+    // The caller's own helper that `pane` names, for a close the app runs. Only one `view` shows, since the app looks
+    // only at the panes it shows, so an unshown helper of the same name is never taken for the one it closes.
+    func callersHelper(_ pane: ControlAddress.Pane?, shownIn view: ViewResult?) -> String? {
+        guard let closing = try? self.pane(pane), isCallersChild(closing), view?.pane(address: closing.address) != nil
+        else { return nil }
         return closing.address
     }
 

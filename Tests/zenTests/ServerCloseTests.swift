@@ -192,14 +192,30 @@ final class ServerCloseTests: XCTestCase {
         XCTAssertEqual(Set(kills), ["kill t2 by t1", "kill t4 by t1"])
     }
 
-    func test_aCloseTheAppRuns_namesTheCallersHelperByAddress_andNoOtherPane() throws {
+    func test_aCloseTheAppRuns_endsOnlyTheCallersHelper_thatTheAppShows() throws {
         let layout = layout(try family(), caller: "t1")
+        let shown = view(showing: ["t1", "t2", "t3", "t4"])
 
-        XCTAssertEqual(layout.callersHelper(.name("review")), "t2")
-        XCTAssertEqual(layout.callersHelper(.token(32)), "t2")
-        XCTAssertNil(layout.callersHelper(.token(34)), "a helper of the caller's helper")
-        XCTAssertNil(layout.callersHelper(.token(33)))
-        XCTAssertNil(self.layout(try family()).callersHelper(.name("review")), "no caller")
+        XCTAssertEqual(layout.callersHelper(.name("review"), shownIn: shown), "t2")
+        XCTAssertEqual(layout.callersHelper(.token(32), shownIn: shown), "t2")
+        XCTAssertNil(layout.callersHelper(.token(34), shownIn: shown), "a helper of the caller's helper")
+        XCTAssertNil(layout.callersHelper(.token(33), shownIn: shown))
+        XCTAssertNil(self.layout(try family()).callersHelper(.name("review"), shownIn: shown), "no caller")
+        XCTAssertNil(layout.callersHelper(.name("review"), shownIn: view(showing: ["t1"])), "not shown")
+        XCTAssertNil(layout.callersHelper(.name("review"), shownIn: nil), "no view")
+    }
+
+    private func view(showing addresses: [String]) -> ViewResult {
+        let panes = addresses.map { address in
+            ListResult.Pane(
+                token: nil, address: address, drawer: nil, title: "", cwd: "/", busy: false, agent: nil,
+                firstTask: nil, tabNamed: false)
+        }
+        let tab = ViewResult.Tab(key: firstTab, id: "w1.t1", title: "", active: true, panes: panes)
+        let space = ViewResult.Workspace(
+            key: workspaceKey, title: "app", folder: "/src/app", machine: nil, configured: true, worktree: nil,
+            active: true, tabs: [tab])
+        return ViewResult(windows: [ViewResult.Window(id: "w1", key: true, workspaces: [space])])
     }
 
     func test_aTabsLastPane_closesItsTab_withTheTabsToolFloat() throws {
