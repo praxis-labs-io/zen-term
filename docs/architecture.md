@@ -1123,8 +1123,8 @@ server changes.
 
 A program that takes images, such as Claude Code, reads its own machine's clipboard on Ctrl+V,
 and a bracketed paste carries text only. `TerminalPaste.holdsImage` decides whether the clipboard
-holds an image: one file URL whose extension names a bitmap image, or with no file URL, PNG or
-TIFF data. It reads the file URLs on main and never the image data, which reads off main, since a
+holds an image: one file URL whose extension names a bitmap image, or with no file URL and no
+text, PNG or TIFF data. It reads the file URLs on main and never the image data, which reads off main, since a
 promised image renders in the app that copied it. A copied image file goes as that file, since
 Finder puts a copied file's icon beside it as the clipboard's image. `MachineImagePaste` acts on a
 Ctrl+V the chrome passes to the focused pane while the clipboard holds an image. Cmd+V reaches

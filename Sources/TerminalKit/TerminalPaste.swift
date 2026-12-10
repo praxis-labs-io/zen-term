@@ -6,12 +6,12 @@ public enum TerminalPaste {
     private static let shellEscaped = Set("\\ ()[]{}<>\"'`!#$&;|*?\t")
 
     /// Whether `pasteboard` holds an image for the program to read itself: one file URL to a bitmap image file,
-    /// or with no file URL, PNG or TIFF data. Reads the file URLs, never the image data.
+    /// or with no file URL and no text, PNG or TIFF data. Reads the file URLs, never the image data.
     public static func holdsImage(_ pasteboard: NSPasteboard) -> Bool {
         guard pasteboard.availableType(from: [.fileURL]) == nil else {
             return imageFile(in: files(on: pasteboard)) != nil
         }
-        return pasteboard.availableType(from: [.png, .tiff]) != nil
+        return pasteboard.availableType(from: [.string]) == nil && pasteboard.availableType(from: [.png, .tiff]) != nil
     }
 
     /// The text a paste types: each item's file URL as a shell-escaped full path, else its string, joined by
@@ -25,7 +25,9 @@ public enum TerminalPaste {
 
     /// The file URLs on `pasteboard`, such as files copied in Finder.
     public static func files(on pasteboard: NSPasteboard) -> [URL] {
-        pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        let urls =
+            pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [NSURL]
+        return (urls ?? []).compactMap(\.filePathURL)
     }
 
     /// The only file in `files` when it names a bitmap image by its extension, else nil.
@@ -39,9 +41,9 @@ public enum TerminalPaste {
 
     private static func fileURL(of item: NSPasteboardItem) -> URL? {
         guard let plist = item.propertyList(forType: .fileURL),
-            let url = NSURL(pasteboardPropertyList: plist, ofType: .fileURL) as URL?, url.isFileURL
+            let url = NSURL(pasteboardPropertyList: plist, ofType: .fileURL), url.isFileURL
         else { return nil }
-        return url
+        return url.filePathURL
     }
 
     private static func escaped(_ path: String) -> String {

@@ -97,6 +97,7 @@ final class EditMenuRoutingTests: WindowTestCase {
     func test_paste_overAPane_reachesTheSurfaceThroughTheClipboardPaste() throws {
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("com.zenterm.tests.\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
         pasteboard.setData(Data([0x89, 0x50, 0x4E, 0x47]), forType: .png)
         let c = makeWindow(pasteboard: pasteboard)
         let paneSurface = try XCTUnwrap(spawned.first)

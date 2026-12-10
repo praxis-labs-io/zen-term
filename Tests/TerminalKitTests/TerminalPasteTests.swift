@@ -52,6 +52,15 @@ final class TerminalPasteTests {
         #expect(TerminalPaste.text(pasteboard) == nil)
     }
 
+    @Test func copiedTextWithAPictureOfItPastesTheText() {
+        pasteboard.clearContents()
+        pasteboard.setString("A1\tB1", forType: .string)
+        pasteboard.setData(Data([0x89, 0x50, 0x4E, 0x47]), forType: .png)
+
+        #expect(!TerminalPaste.holdsImage(pasteboard))
+        #expect(TerminalPaste.text(pasteboard) == "A1\tB1")
+    }
+
     @Test(arguments: ["/tmp/CleanShot 2026-12-10.png", "/tmp/photo.JPG", "/tmp/scan.tiff"])
     func oneCopiedImageFileHoldsAnImage(path: String) {
         copyFinderFile(path)
