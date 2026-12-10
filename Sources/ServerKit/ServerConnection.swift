@@ -329,6 +329,15 @@ public final class ServerConnection: @unchecked Sendable {
         return try await call("file.read", params, as: Read.self).text
     }
 
+    /// Writes `data` to a file named `name` beside the terminal at `address`, on its machine, and returns its path
+    /// there. Types nothing. The server takes 8 MB at most.
+    @concurrent
+    public func put(_ data: Data, named name: String, beside address: String) async throws -> String {
+        struct Put: Decodable { let path: String }
+        let params: [String: Any] = ["terminal": address, "name": name, "data": data.base64EncodedString()]
+        return try await call("terminal.put", params, as: Put.self).path
+    }
+
     /// Runs `argv` without a terminal in `folder` (nil: that machine's home) on machine `machine` (nil: the server's
     /// own), with `input` as its stdin (nil: closed), ending it after `timeout` seconds. A nonzero exit or a timeout is
     /// a result, not a throw.

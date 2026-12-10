@@ -17,10 +17,11 @@ final class MachineImagePaste {
     // Under the hold limit by the 8 MB upload, so a copy that ends the hold rarely lands after the held Ctrl+V.
     static let copyTimeout: TimeInterval = 5
     private static let reservable: NSEvent.ModifierFlags = [.command, .shift, .option, .control]
+    private static let imageTypes: [NSPasteboard.PasteboardType] = [.png, .tiff]
     private static let ansiV: UInt16 = 9
     private static let controlV = TerminalKey(keyCode: ansiV, modifiers: .control, unshiftedCodepoint: 0x76)
 
-    private let pasteboard: NSPasteboard
+    let pasteboard: NSPasteboard
     var holdLimit: Duration
     private let hold: Hold
     private let setImage: SetImage
@@ -42,19 +43,15 @@ final class MachineImagePaste {
     func keyReachedFocus(
         _ event: NSEvent, at responder: NSResponder?, onFailure: @escaping @MainActor (ToastContent) -> Void
     ) -> Task<Void, Never>? {
-        guard Self.isImagePasteKey(event), TerminalPaste.holdsImage(pasteboard) else { return nil }
+        guard Self.isImagePasteKey(event), Self.holdsImage(pasteboard) else { return nil }
         return copyImage(toPaneAt: responder, onFailure: onFailure)
     }
 
-    // An image goes as Ctrl+V, so the program reads it as it would from the key.
+    // Cmd+V of an image alone presses Ctrl+V, so the program reads the image as it would from the key.
     @discardableResult
-    func paste(into surface: TerminalSurface, onFailure: @escaping @MainActor (ToastContent) -> Void)
-        -> Task<Void, Never>?
-    {
-        guard TerminalPaste.holdsImage(pasteboard) else {
-            if let text = TerminalPaste.text(pasteboard) { surface.paste(text) }
-            return nil
-        }
+    func pressControlV(
+        into surface: TerminalSurface, onFailure: @escaping @MainActor (ToastContent) -> Void
+    ) -> Task<Void, Never>? {
         let copy = copyImage(toPaneAt: surface.view, onFailure: onFailure)
         surface.press(Self.controlV)
         return copy
@@ -82,12 +79,14 @@ final class MachineImagePaste {
         let setImage = setImage
         let earlier = lastCopy
         let copy = Task { @MainActor [weak self] in
+            if await source.holdsOnlyOtherFiles() { finish(nil) }
             await earlier?.value
             guard finish.isHolding else { return }
             guard self?.notMacs.contains(machine) != true else { return finish(nil) }
             let png: Data
             switch await source.read() {
             case .png(let data): png = data
+            case .notAnImage: return finish(nil)
             case .unreadable: return finish(.notCopied)
             }
             guard finish.isHolding else { return }
@@ -103,6 +102,11 @@ final class MachineImagePaste {
             let typed = event.charactersIgnoringModifiers?.lowercased()
         else { return false }
         return typed == "v" || (event.keyCode == ansiV && !typed.allSatisfy(\.isASCII))
+    }
+
+    // Types only: reading the data can wait on the app that promised it. Whether a file is an image is read off main.
+    static func holdsImage(_ pasteboard: NSPasteboard) -> Bool {
+        pasteboard.availableType(from: imageTypes + [.fileURL]) != nil
     }
 
     static func toast(_ failure: Failure, machine: String) -> ToastContent {
@@ -138,7 +142,7 @@ final class MachineImagePaste {
     nonisolated struct ImageSource: Sendable {
         enum Read: Equatable {
             case png(Data)
-            case unreadable
+            case notAnImage, unreadable
         }
 
         let pasteboard: NSPasteboard.Name
@@ -152,10 +156,30 @@ final class MachineImagePaste {
             let read =
                 if files.isEmpty {
                     pasteboard.data(forType: .png).map(Read.png) ?? Self.png(from: pasteboard.data(forType: .tiff))
+                } else if let file = Self.imageFile(in: files) {
+                    Self.png(of: file)
                 } else {
-                    TerminalPaste.imageFile(in: files).map(Self.png(of:)) ?? .unreadable
+                    Read.notAnImage
                 }
             return pasteboard.changeCount == changeCount ? read : .unreadable
+        }
+
+        // Known before the queue, so a file that is not an image never waits on another pane's upload.
+        @concurrent
+        func holdsOnlyOtherFiles() async -> Bool {
+            let pasteboard = NSPasteboard(name: pasteboard)
+            guard pasteboard.changeCount == changeCount else { return false }
+            let files = TerminalPaste.files(on: pasteboard)
+            return !files.isEmpty && Self.imageFile(in: files) == nil && pasteboard.changeCount == changeCount
+        }
+
+        // The file's own bytes, since a file copied in Finder brings its icon as the clipboard's image.
+        private static func imageFile(in files: [URL]) -> URL? {
+            guard files.count == 1, let file = files.first,
+                let type = try? file.resourceValues(forKeys: [.contentTypeKey]).contentType,
+                NSBitmapImageRep.imageTypes.contains(type.identifier)
+            else { return nil }
+            return file
         }
 
         // The type can come from the file's extension, so only bytes that are a PNG go as they are.

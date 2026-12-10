@@ -289,7 +289,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     var worktreeRemovals = WorktreeRemovalTracker()
 
     var keepAwake: KeepAwake?
-    var machineImagePaste: MachineImagePaste?
+    var clipboardPaste: ClipboardPaste?
     var frameMemory: WindowFrameMemory?
     var updateFlow: UpdateFlow? {
         didSet {
@@ -3346,7 +3346,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
     @objc func paste(_ sender: Any?) {
         guard !isConfirmOpen, !isModalOverlayOpen, let surface = editSurface else { return }
-        machineImagePaste?.paste(into: surface) { [weak self] in self?.showToast($0) }
+        clipboardPaste?.paste(into: surface) { [weak self] in self?.showToast($0) }
     }
     @objc func selectAll(_ sender: Any?) {
         if isConfirmOpen || isModalOverlayOpen { return }

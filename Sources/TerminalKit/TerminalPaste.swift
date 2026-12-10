@@ -1,26 +1,50 @@
 import AppKit
-import UniformTypeIdentifiers
 
 /// What a paste into a terminal takes from a pasteboard.
-public enum TerminalPaste {
+public enum TerminalPaste: Equatable {
+    /// Copied files, such as from Finder, which paste as their paths.
+    case files([URL])
+    /// An image with no text and no file beside it, which the program reads itself on Ctrl+V.
+    case image
+    case text(String)
+
     private static let shellEscaped = Set("\\ ()[]{}<>\"'`!#$&;|*?\t")
 
-    /// Whether `pasteboard` holds an image for the program to read itself: one file URL to a bitmap image file,
-    /// or with no file URL and no text, PNG or TIFF data. Reads the file URLs, never the image data.
-    public static func holdsImage(_ pasteboard: NSPasteboard) -> Bool {
-        guard pasteboard.availableType(from: [.fileURL]) == nil else {
-            return imageFile(in: files(on: pasteboard)) != nil
+    /// What `pasteboard` pastes: its files, else its text, else an image alone. Nil when it holds none of them.
+    /// Reads the file URLs and the text, never the image data.
+    public init?(_ pasteboard: NSPasteboard) {
+        let files = Self.files(on: pasteboard)
+        if !files.isEmpty {
+            self = .files(files)
+        } else if let text = Self.text(pasteboard) {
+            self = .text(text)
+        } else if pasteboard.availableType(from: [.png, .tiff]) != nil {
+            self = .image
+        } else {
+            return nil
         }
-        return pasteboard.availableType(from: [.string]) == nil && pasteboard.availableType(from: [.png, .tiff]) != nil
     }
 
     /// The text a paste types: each item's file URL as a shell-escaped full path, else its string, joined by
-    /// spaces. Nil when no item has either.
+    /// spaces. Leaves out a path with a control character. Nil when no item has either.
     public static func text(_ pasteboard: NSPasteboard) -> String? {
         let strings = (pasteboard.pasteboardItems ?? []).compactMap { item in
-            fileURL(of: item).map { escaped($0.path) } ?? item.string(forType: .string)
+            if let file = fileURL(of: item) { return typed(paths: [file.path]) }
+            return item.string(forType: .string)
         }
         return strings.isEmpty ? nil : strings.joined(separator: " ")
+    }
+
+    /// `paths` as a paste types them: each shell-escaped, joined by spaces. Nil when any path is empty or has a
+    /// control character, which even escaped acts as typed, such as a line break pressing Return.
+    public static func typed(paths: [String]) -> String? {
+        guard !paths.isEmpty, !paths.contains(where: { $0.isEmpty || $0.unicodeScalars.contains(where: isControl) })
+        else { return nil }
+        return paths.map(escaped).joined(separator: " ")
+    }
+
+    private static func isControl(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.properties.generalCategory == .control
     }
 
     /// The file URLs on `pasteboard`, such as files copied in Finder.
@@ -28,15 +52,6 @@ public enum TerminalPaste {
         let urls =
             pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [NSURL]
         return (urls ?? []).compactMap(\.filePathURL)
-    }
-
-    /// The only file in `files` when it names a bitmap image by its extension, else nil.
-    public static func imageFile(in files: [URL]) -> URL? {
-        guard files.count == 1, let file = files.first, !file.hasDirectoryPath,
-            let type = UTType(filenameExtension: file.pathExtension),
-            NSBitmapImageRep.imageTypes.contains(type.identifier)
-        else { return nil }
-        return file
     }
 
     private static func fileURL(of item: NSPasteboardItem) -> URL? {

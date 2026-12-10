@@ -44,6 +44,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let server = await self?.terminalServer else { throw MachineCommand.NoServer(machine: machine) }
             try await server.setPasteboardImage(png, on: machine, timeout: MachineImagePaste.copyTimeout)
         })
+    lazy var clipboardPaste = ClipboardPaste(
+        imagePaste: machineImagePaste,
+        remoteAddress: { [weak self] in self?.terminalServer?.remoteAddress(ofPaneAt: $0) },
+        put: { [weak self] data, name, address in
+            guard let server = await self?.terminalServer else { throw MachineCommand.NoServer(machine: address) }
+            return try await server.put(data, named: name, beside: address)
+        })
 
     var terminalServer: TerminalServer? {
         didSet {
@@ -681,7 +688,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.onAppGlobalCommand = { [weak self] chord in self?.route(chord, in: self?.keyController()) }
         wc.worktreeRemovals = worktreeRemovals
         wc.keepAwake = keepAwake
-        wc.machineImagePaste = machineImagePaste
+        wc.clipboardPaste = clipboardPaste
         wc.frameMemory = windowFrames
         wc.updateFlow = updateFlow
         wc.onWorkingAgentsChanged = { [weak self] in self?.keepAwake.activityChanged() }

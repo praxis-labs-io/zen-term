@@ -24,31 +24,42 @@ final class TerminalPasteTests {
         pasteboard.setData(Data([0x4D, 0x4D, 0x00, 0x2A]), forType: .tiff)
     }
 
-    @Test func textPastesAsItIs_andHoldsNoImage() {
+    @Test func textPastesAsItIs() {
         copy(["echo hi" as NSString])
 
+        #expect(TerminalPaste(pasteboard) == .text("echo hi"))
         #expect(TerminalPaste.text(pasteboard) == "echo hi")
-        #expect(!TerminalPaste.holdsImage(pasteboard))
     }
 
     @Test func copiedFilesPasteAsShellEscapedFullPaths_joinedBySpaces() {
-        copy([URL(fileURLWithPath: "/tmp/My Report (final).pdf") as NSURL, URL(fileURLWithPath: "/tmp/it's") as NSURL])
+        let files = [URL(fileURLWithPath: "/tmp/My Report (final).pdf"), URL(fileURLWithPath: "/tmp/it's")]
+        copy(files.map { $0 as NSURL })
 
+        #expect(TerminalPaste(pasteboard) == .files(files))
         #expect(TerminalPaste.text(pasteboard) == #"/tmp/My\ Report\ \(final\).pdf /tmp/it\'s"#)
+        #expect(TerminalPaste.typed(paths: files.map(\.path)) == #"/tmp/My\ Report\ \(final\).pdf /tmp/it\'s"#)
     }
 
-    @Test func aFileCopiedInFinderPastesItsPath_notItsName_andHoldsNoImage() {
-        copyFinderFile("/Users/me/notes.txt")
+    @Test(arguments: ["/Users/me/notes.txt", "/Users/me/CleanShot 2026-12-10.png"])
+    func aFileCopiedInFinderPastesAsItsPath_notItsIcon(path: String) {
+        copyFinderFile(path)
 
-        #expect(TerminalPaste.text(pasteboard) == "/Users/me/notes.txt")
-        #expect(!TerminalPaste.holdsImage(pasteboard))
+        #expect(TerminalPaste(pasteboard) == .files([URL(fileURLWithPath: path)]))
     }
 
-    @Test func aBareImageHoldsAnImage_andHasNoText() {
+    @Test(arguments: ["/tmp/a\nb.txt", "/tmp/a\rb.txt", "/tmp/a\u{1B}b.txt", ""])
+    func aPathWithAControlCharacterIsNeverTyped(path: String) {
+        copy([URL(fileURLWithPath: "/tmp/fine.txt") as NSURL, URL(fileURLWithPath: "/tmp/a\nb.txt") as NSURL])
+
+        #expect(TerminalPaste.typed(paths: ["/tmp/fine.txt", path]) == nil)
+        #expect(TerminalPaste.text(pasteboard) == "/tmp/fine.txt")
+    }
+
+    @Test func anImageAlonePastesAsAnImage() {
         pasteboard.clearContents()
         pasteboard.setData(Data([0x89, 0x50, 0x4E, 0x47]), forType: .png)
 
-        #expect(TerminalPaste.holdsImage(pasteboard))
+        #expect(TerminalPaste(pasteboard) == .image)
         #expect(TerminalPaste.text(pasteboard) == nil)
     }
 
@@ -57,27 +68,12 @@ final class TerminalPasteTests {
         pasteboard.setString("A1\tB1", forType: .string)
         pasteboard.setData(Data([0x89, 0x50, 0x4E, 0x47]), forType: .png)
 
-        #expect(!TerminalPaste.holdsImage(pasteboard))
-        #expect(TerminalPaste.text(pasteboard) == "A1\tB1")
+        #expect(TerminalPaste(pasteboard) == .text("A1\tB1"))
     }
 
-    @Test(arguments: ["/tmp/CleanShot 2026-12-10.png", "/tmp/photo.JPG", "/tmp/scan.tiff"])
-    func oneCopiedImageFileHoldsAnImage(path: String) {
-        copyFinderFile(path)
+    @Test func anEmptyClipboardPastesNothing() {
+        pasteboard.clearContents()
 
-        #expect(TerminalPaste.holdsImage(pasteboard))
-    }
-
-    @Test func twoCopiedImageFilesHoldNoImage() {
-        copy([URL(fileURLWithPath: "/tmp/a.png") as NSURL, URL(fileURLWithPath: "/tmp/b.png") as NSURL])
-
-        #expect(!TerminalPaste.holdsImage(pasteboard))
-    }
-
-    @Test(arguments: ["/tmp/logo.svg", "/tmp/report.pdf", "/tmp/folder.png/", "/tmp/README"])
-    func aCopiedFileThatIsNotABitmapImageHoldsNoImage(path: String) {
-        copy([URL(fileURLWithPath: path) as NSURL])
-
-        #expect(!TerminalPaste.holdsImage(pasteboard))
+        #expect(TerminalPaste(pasteboard) == nil)
     }
 }
