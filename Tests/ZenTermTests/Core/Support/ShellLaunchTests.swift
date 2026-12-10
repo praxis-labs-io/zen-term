@@ -78,12 +78,12 @@ final class ShellLaunchTests: XCTestCase {
 
         XCTAssertEqual(ShellMachine.named(nil, among: listed), .thisMac)
         XCTAssertEqual(ShellMachine.named("air", among: listed), .machine("air", facts))
-        XCTAssertEqual(ShellMachine.named("box", among: listed).shellArgv, ShellMachine.unreportedShell)
+        XCTAssertEqual(ShellMachine.named("box", among: listed).shellArgv, PaneLaunchScript.unreportedLoginShell)
     }
 
     func test_aMachineWhoseServerReportsNoShell_startsCshAndTcshWithTheLoginFlagAlone() {
         XCTAssertEqual(
-            ShellMachine.unreportedShell,
+            PaneLaunchScript.unreportedLoginShell,
             [
                 "/bin/sh", "-c",
                 #"case "${SHELL##*/}" in csh|tcsh) exec "$SHELL" -l;; *) exec "${SHELL:-/bin/sh}" -l -i;; esac"#,
@@ -95,8 +95,8 @@ final class ShellLaunchTests: XCTestCase {
 
         let shell = ShellLaunch.shell(cwd: URL(fileURLWithPath: "/home/old"), on: machine)
 
-        XCTAssertEqual([shell.command].compactMap { $0 } + shell.args, ShellMachine.unreportedShell)
-        XCTAssertEqual(shell.restartShell, ShellMachine.unreportedShell)
+        XCTAssertEqual([shell.command].compactMap { $0 } + shell.args, PaneLaunchScript.unreportedLoginShell)
+        XCTAssertEqual(shell.restartShell, PaneLaunchScript.unreportedLoginShell)
         XCTAssertEqual(shell.workingDirectory?.path, "/home/old")
         XCTAssertNil(ShellLaunch.shell(cwd: nil, on: machine).workingDirectory)
     }

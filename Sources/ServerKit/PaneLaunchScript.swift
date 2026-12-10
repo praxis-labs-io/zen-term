@@ -10,6 +10,21 @@ public enum PaneLaunchScript {
         return csh ? [shell, "-f", "-c", cshLogin + script] : [shell, "-l", "-i", "-c", script]
     }
 
+    /// The login shell of a machine whose server reports none: the account's own, which `$SHELL` names there.
+    public static let unreportedLoginShell = [
+        "/bin/sh", "-c",
+        bySHELL(
+            csh: loginArgv("csh").dropFirst().joined(separator: " "),
+            other: loginArgv("sh").dropFirst().joined(separator: " ")),
+    ]
+
+    /// An sh script that runs `$SHELL` with the arguments `csh` for csh and tcsh, else `other`, or /bin/sh when it is
+    /// unset.
+    public static func bySHELL(csh: String, other: String) -> String {
+        #"case "${SHELL##*/}" in csh|tcsh) exec "$SHELL" "# + csh + #";; *) exec "${SHELL:-/bin/sh}" "# + other
+            + ";; esac"
+    }
+
     /// True when `shell`'s program is csh or tcsh.
     public static func isCsh(_ shell: String) -> Bool {
         ["csh", "tcsh"].contains(URL(fileURLWithPath: shell).lastPathComponent)

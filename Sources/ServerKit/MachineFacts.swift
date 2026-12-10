@@ -11,6 +11,11 @@ public struct MachineFacts: Equatable, Sendable {
     /// The folder holding its app's binaries, `zen` among them. Nil when its server is not inside the app.
     public var bin: String?
 
+    /// The argv that starts its login shell: the one it reports, else the account's own by `$SHELL`.
+    public var loginShell: [String] {
+        shell?.first.map { PaneLaunchScript.loginArgv($0) } ?? PaneLaunchScript.unreportedLoginShell
+    }
+
     public init(home: String?, shell: [String]?, integration: String?, bin: String? = nil) {
         self.home = home
         self.shell = shell

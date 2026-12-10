@@ -7,20 +7,6 @@ enum ShellMachine: Equatable {
     case thisMac
     case machine(String, MachineFacts)
 
-    // A server too old to report its shell starts the account's own login shell, which `$SHELL` names there.
-    static let unreportedShell = [
-        "/bin/sh", "-c",
-        bySHELL(
-            csh: PaneLaunchScript.loginArgv("csh").dropFirst().joined(separator: " "),
-            other: PaneLaunchScript.loginArgv("sh").dropFirst().joined(separator: " ")),
-    ]
-
-    // An sh script that runs `$SHELL` with the arguments for its family, or /bin/sh when it is unset.
-    static func bySHELL(csh: String, other: String) -> String {
-        #"case "${SHELL##*/}" in csh|tcsh) exec "$SHELL" "# + csh + #";; *) exec "${SHELL:-/bin/sh}" "# + other
-            + ";; esac"
-    }
-
     // By its id, which the server takes in place of a name, so a rename while the pane starts still reaches it.
     static func on(_ machineID: String?, among machines: [TerminalKit.Machine]) -> ShellMachine {
         guard let machineID else { return .thisMac }
@@ -59,7 +45,7 @@ enum ShellMachine: Equatable {
             return ConfiguredShell(program: GeneralConfig.current.shell, arguments: GeneralConfig.current.shellArgs)
                 .argv(accountShell: ShellLaunch.userShell)
         case .machine(_, let facts):
-            return facts.shell?.first.map { PaneLaunchScript.loginArgv($0) } ?? Self.unreportedShell
+            return facts.loginShell
         }
     }
 
