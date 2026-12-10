@@ -449,13 +449,18 @@ final class TabController: NSObject {
         var shown = Set(allSurfaces.compactMap(address))
         func unshown(_ terminal: LayoutDocument.Terminal?) -> LayoutDocument.Terminal? {
             guard let terminal, let at = terminal.terminal, shown.insert(at).inserted else { return nil }
-            return adopting(terminal)
+            return terminal
         }
-        let drawers = LayoutDocument.Drawers(
-            bottom: bottomDrawerSurface == nil ? unshown(tab.drawers.bottom) : nil,
-            right: rightDrawerSurface == nil ? unshown(tab.drawers.right) : nil)
-        if drawers.bottom != nil || drawers.right != nil { restoreDrawers(drawers, view: nil) }
-        restoreFloats(tab.floats.compactMap { unshown($0.pane).map(LayoutDocument.Float.init) }, in: floatArea)
+        if bottomDrawerSurface == nil, let bottom = unshown(tab.drawers.bottom) {
+            restoreDrawers(LayoutDocument.Drawers(bottom: adopting(bottom)), view: nil)
+        }
+        if rightDrawerSurface == nil, let right = unshown(tab.drawers.right) {
+            restoreDrawers(LayoutDocument.Drawers(right: adopting(right)), view: nil)
+        }
+        for float in tab.floats {
+            guard let pane = unshown(float.pane) else { continue }
+            restoreFloats([LayoutDocument.Float(pane: adopting(pane))], in: floatArea)
+        }
     }
 
     func restoreFloats(_ floats: [LayoutDocument.Float], in area: NSSize) {
