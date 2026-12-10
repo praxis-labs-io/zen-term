@@ -6,7 +6,6 @@
 {"file":"Tests/ZenTermTests/App/ControlAwakeTests.swift","text":"        let c = WindowController(","character":17},
 {"file":"Tests/ZenTermTests/App/ControlListingTests.swift","text":"        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)","character":17},
 {"file":"Tests/ZenTermTests/App/ControlPaneTests.swift","text":"        let c = WindowController(","character":17},
-{"file":"Tests/ZenTermTests/App/ControlPaneWaitTests.swift","text":"        let c = WindowController(","character":17},
 {"file":"Tests/ZenTermTests/App/ControlWorkspaceTabTests.swift","text":"        let c = WindowController(","character":17},
 {"file":"Tests/ZenTermTests/App/ControlWorktreeTests.swift","text":"        let c = WindowController(","character":17},
 {"file":"Tests/ZenTermTests/App/EditMenuRoutingTests.swift","text":"        let c = WindowController(","character":17},

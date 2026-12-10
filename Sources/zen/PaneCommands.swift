@@ -17,7 +17,8 @@ struct PaneCommands: ParsableCommand {
             discussion: "Run from an agent's pane, it opens in a hidden float, which its row in the Agents list "
                 + "opens. A float closes when that agent exits. Otherwise, or with --outlive-parent, it opens in a "
                 + "tab behind this one. The pane closes when the program exits, unless --keep. With --task, zen "
-                + "answers once the task is sent, or says why it was not.")
+                + "answers once the task is sent, or says why it was not. With ZenTerm closed, the program runs, "
+                + "and its pane opens when ZenTerm next opens.")
 
         @OptionGroup var connection: ConnectionOptions
 

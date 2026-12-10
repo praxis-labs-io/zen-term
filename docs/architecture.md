@@ -333,36 +333,21 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   Pane verbs take a token: `PaneCanvasController.split(token:axis:command:)` and
   `close(token:)` leave focus on the pane that had it, and put back the keyboard focus the
   rebuild drops.
-- **A pane `pane.run` opened carries a `PaneRecord`** (name, parent token, first-task result)
+- **A pane `zen pane run` started carries a `PaneRecord`** (name, parent token)
   per leaf in `PaneCanvasController`, beside its surface and not in `AgentRoster`, so it
-  outlives the agent leaving the roster. Its `PaneProgram` hands the record to the pane before the
-  program starts, so the terminal starts with its labels. `TerminalServer` names the parent pane's
-  terminal as the run's parent, with `outlive_parent`, so the server's parent tree holds the child
-  and the server notes the parent when the child stops, blocks or exits. It names one only while that pane is
-  connected and on the run's machine: as `caller` here, or as `parent` on another machine, since the
-  server reads a relayed caller as one of its own terminals. The app reads a pane's name and
-  parent only from the labels, never from the server's parent field. It opens through the same `openTab` and `split` as
-  `tab.new` and `pane.split`, or as a float pane (`TabController.openFloatPane`) when an agent
-  runs in the caller (`ControlResponder.opensFloat`), with a `PaneProgram` whose `exitClosesPane` drops the shell that
-  `ShellLaunch.program` would `exec` after the command, so the child exit closes the pane.
-  Before it closes, the canvas hands the window a `LaunchedPaneExit`: the exit code from the
-  program's `D` mark, its last 40 lines, and the file `RunOutput` saved its last 2,000 grid rows
-  to. As the child exits, main reads only those rows in one `TerminalGrid.text` call, since a
-  line-by-line walk of that many rows costs more than a frame in a wide pane. The cut notice, a
-  line split by the cut, the `0600` write and the prune run off main
-  (`~/Library/Caches/ZenTerm/run-output`, the newest 64), and the close waits for the write. The mark follows the command inline. Under sh, bash,
-  zsh, dash and ksh a guarded `__zen_mark` prints it once, and a builtin `exit` still reports
-  through an exit hook: `zshexit_functions` in zsh, an `EXIT` trap chained onto the existing one
-  in bash, an sh that is bash, and ksh. dash shows its traps only to itself, not to a `$(trap)`,
-  so it marks inline only. The command runs bare, so each of its jobs leads its own foreground
-  group. The mark can trail the child exit, so a child exit with no code yet holds the close
-  until the mark or `LaunchedExitHold.markGrace` (async). With no mark, the code is the one
-  `surfaceDidExit` reports, which is nil for a signal death: a server terminal's record tells
-  the two apart, and libghostty reports every local exit as 0, so a local pane reports nil. A pane,
-  tab or window closed inside the hold hands over the exit with what it has then, so it may lack
-  the code or the file. The app
-  keeps the newest 64 in one `LaunchedPaneExits`, so an exit outlives the window that launched it. `FirstTaskDelivery`, one per window, holds a
-  run's task until the surface's first OSC 7501 report, its release, or 60 seconds.
+  outlives the agent leaving the roster. `zen` starts the terminal on its machine's server with
+  its labels and the caller as its parent, so the server's parent tree holds the child and the
+  server notes the parent when the child stops, blocks or exits. The app reads a pane's name and
+  parent only from the labels, never from the server's parent field, and loads the record from
+  them when it adopts the terminal. `pane.place` adopts it at once through `OrphanPlacer.place`,
+  as a float pane (`TabController.openFloatPane`), a tab, or a split beside the pane its
+  `zen.place` label names. `zen` builds the launch script with `PaneLaunchScript`: the command
+  runs bare, so each of its jobs leads its own foreground group, and the OSC 133 `D` mark follows
+  it inline. Under sh, bash, zsh, dash and ksh a guarded `__zen_mark` prints it once, and a
+  builtin `exit` still reports through an exit hook: `zshexit_functions` in zsh, an `EXIT` trap
+  chained onto the existing one in bash, an sh that is bash, and ksh. dash shows its traps only
+  to itself, not to a `$(trap)`, so it marks inline only. Without `--keep` the script ends with
+  the command, so its exit ends the terminal and the app closes the pane.
   Every pane, drawer and float pane token a tab releases reaches its window (`onPaneTokensReleased`),
   which hands it to every window (`appWindows`), since a child sits wherever its `pane` put it.
   Each closes that token's children on the next main-queue turn, since the release lands
@@ -506,8 +491,8 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   agent's chip and shows its own state; a process leads with its program's chip, read the way a
   tab's is, and shows none. The title poll re-renders the list when a process row's chip changes,
   since a pane that is not its tab's focused one changes no tab chip. A process row is a parented pane with no agent,
-  listed until its pane closes or its program finishes: every `pane.run` program reports an
-  OSC 133 `D` mark (`PaneProgram.marksExit`), so a kept one that ends between polls still
+  listed until its pane closes or its program finishes: every `zen pane run` program reports an
+  OSC 133 `D` mark, so a kept one that ends between polls still
   leaves, and a busy reading falling (`BusyFallWatch`, the roster's rule) is the backstop;
   a parented pane whose agent left is never one. A float pane is the exception to both: its row
   is the only way to open it, so it lists while it is open. A pane with no agent above it is not listed, so
@@ -825,20 +810,10 @@ relaunched app with its old `$ZEN_PANE` gets its own reattached pane or `not_fou
 request decodes on the connection's thread, applies on main through `ControlResponder`,
 and is written back from the connection's thread, so a client that stops reading never
 stalls main. A command that reads off-main (`workspace.open` reading the workspaces file)
-replies when the read lands, holding only its own connection. A command that can hold past `ControlWire.longestReplyWait` (`pane.run`, `ssh.askpass`) takes its deadline from its own args through `ControlWire.answerWait`, which the server and `zen` both read, so neither end gives up before the other. A waiting `pane.run` holds in `PaneWaits`,
-app-wide since a caller and the pane it runs can sit in different windows: `WindowController`
-feeds it the 7501 status leaving `working`, the OSC 133 finish and the surface's release.
-libghostty reports no output, so output and a job's exit
-without OSC 133 are checked on a timer while a wait holds: the text from a grid mark, kept per screen, at the screen
-the last check read down to the bottom row, or from the primary screen's cursor for a wait begun under a full-screen program (`OutputWatch`), and the foreground returning to the terminal's own shell (`foreground.atShell`). The
-connection's thread checks for a hangup while it waits and drops the hold. A hangup is the write
+replies when the read lands, holding only its own connection. `ssh.askpass` can hold past `ControlWire.longestReplyWait`, so it takes its deadline through `ControlWire.answerWait`, which the server and `zen` both read, so neither end gives up before the other. The connection's thread checks for a hangup while it waits and drops the hold. A hangup is the write
 side's EOF (`kqueue`), since a read EOF and `POLLHUP` both fire on a client's `shutdown(SHUT_WR)`.
-A pane `pane.run` opened leaves its exit in the app-wide
-`LaunchedPaneExits` as it closes, which its wait reads when the pane is gone. A wait on a pane that closes on exit (`PaneRecord.closesOnExit`)
-answers `exited` only from the surface's release, not the OSC 133 finish or the foreground check, so it carries the saved output.
-A run's first task goes in through `WindowController.deliverFirstTask`, which hands the
-enveloped text to `AgentPaste`, which splits it into pastes under Claude Code's fold budgets.
-`zen`'s other pane verbs, its waits and the notes a parent gets about its helpers are its machine's server's, so the app holds no drafts, marks or notes for them.
+`pane.place` answers once `OrphanPlacer` has placed the terminal, holding only its own connection.
+`zen`'s pane verbs, `pane run` included, its waits and the notes a parent gets about its helpers are its machine's server's, so the app holds no drafts, marks or notes for them.
 A token resolves to its window, tab and surface by walking the windows
 (`ControlResponder.locate`), not through a second registry. `action` hands its keymap action
 to `AppDelegate.route`, the path a reserved chord takes, so it meets the same app-global and
@@ -1191,11 +1166,9 @@ deadlines against the wall clock, since a run-loop timer pauses while the Mac sl
 `PowerAssertions`, `BatterySource` and `MainClock`, so the state machine is tested against
 fakes. The battery is read on IOKit's change notification, never polled.
 
-"Until Agents Finish" counts the working agents in every window (`AttentionStore.working`)
-together with the panes a `zen wait` is pending on (`PaneWaits.waitedSurfaces`). A helper nobody
-waits on, such as a dev server, never counts, or the hold would never end. Each window reports a
-change through `onWorkingAgentsChanged`, `PaneWaits` through `onPendingChanged`, and `KeepAwake`
-recounts on either. A release you did not trigger raises a toast in the key terminal window, else
+"Until Agents Finish" counts the working agents in every window (`AttentionStore.working`). A
+process with no agent, such as a dev server, never counts, or the hold would never end. Each
+window reports a change through `onWorkingAgentsChanged`, and `KeepAwake` recounts on it. A release you did not trigger raises a toast in the key terminal window, else
 the frontmost one; turning it off yourself raises none.
 
 ## Updates

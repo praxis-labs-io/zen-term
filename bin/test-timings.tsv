@@ -149,10 +149,9 @@ ZenTermTests.ControlChildrenWaitTests	1.64
 ZenTermTests.ControlHelperNoteTests	8.58
 ZenTermTests.ControlInterruptSignalTests	0.61
 ZenTermTests.ControlListingTests	0.39
-ZenTermTests.ControlPaneRunTests	10.15
+ZenTermTests.PaneFamilyTests	10.15
 ZenTermTests.ControlPaneSendTests	4.96
 ZenTermTests.ControlPaneTests	2.38
-ZenTermTests.ControlPaneWaitTests	0.98
 ZenTermTests.ControlRefusalTests	0.00
 ZenTermTests.ControlServerTests	5.95
 ZenTermTests.ControlViewTests	0.05
@@ -210,7 +209,6 @@ ZenTermTests.KeyboardFocusTests	0.00
 ZenTermTests.KeyboardLayoutTests	0.01
 ZenTermTests.KeycapViewTests	0.01
 ZenTermTests.KeymapAssemblyTests	0.01
-ZenTermTests.LaunchedExitHoldTests	0.00
 ZenTermTests.LaunchedProgramShellTests	9.08
 ZenTermTests.LayoutCaptureTests	0.31
 ZenTermTests.LayoutDocumentTests	0.01
