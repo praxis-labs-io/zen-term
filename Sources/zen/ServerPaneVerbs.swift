@@ -15,7 +15,12 @@ struct ServerPaneVerbs {
             return ServerPaneVerbs(server: MachineServer.resolve())
         }
         let here = MachineServer.resolve()
-        let shown = try? client.send(.view, expecting: ViewResult.self)
+        let shown: ViewResult?
+        do {
+            shown = try client.send(.view, expecting: ViewResult.self)
+        } catch  where connection.socket == nil {
+            shown = nil
+        }
         let server = shown?.server.map {
             MachineServer(
                 endpoint: MachineServer.serving($0).endpoint, caller: client.caller == nil ? nil : here.caller)

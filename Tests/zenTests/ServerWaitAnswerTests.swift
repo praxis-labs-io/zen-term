@@ -152,6 +152,29 @@ final class ServerWaitAnswerTests: XCTestCase {
         XCTAssertEqual(listed.parentAddress, "t1")
     }
 
+    func test_twoLivePanesOfANameStayAmbiguous_evenWithAnEndedOne() throws {
+        let terminals = try [
+            ServerTerminal.fixture(["address": "t1", "labels": ["zen.pane": "1", "zen.name": "tests"]]),
+            ServerTerminal.fixture(["address": "t2", "labels": ["zen.pane": "2", "zen.name": "tests"]]),
+            ServerTerminal.fixture([
+                "address": "t3", "state": "finished", "labels": ["zen.pane": "3", "zen.name": "tests"],
+            ]),
+        ]
+
+        XCTAssertThrowsError(try panes(terminals).pane(.name("tests"))) {
+            XCTAssertTrue(($0 as? ZenFailure)?.message.contains("ambiguous") == true, "\($0)")
+        }
+    }
+
+    func test_outsideAPaneAVerbWithNoPaneSaysToNameOne() throws {
+        let only = try ServerTerminal.fixture(["labels": ["zen.pane": "1"]])
+
+        XCTAssertThrowsError(try panes([only]).pane(nil)) {
+            XCTAssertEqual(
+                ($0 as? ZenFailure)?.message, "Name a pane: outside a pane, zen has no pane of its own. (bad_request)")
+        }
+    }
+
     func test_lastLinesDropsTrailingBlankLinesBeforeCounting() {
         XCTAssertEqual(ServerWaitAnswer.lastLines("a\nb\nc\n\n  \n", count: 2), "b\nc")
     }

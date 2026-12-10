@@ -22,14 +22,22 @@ struct ServerPanes {
             shown: shown)
     }
 
-    // A pane that ended answers to its token or name until a live one takes it, the newest when several did.
+    // A pane that ended answers to its token or name while no live one has it, the newest when several did.
     func pane(_ address: ControlAddress.Pane?) throws(ZenFailure) -> ServerTerminal {
+        guard address != nil || live.caller != nil else {
+            throw ServerLayout.failure(.badRequest, "Name a pane: outside a pane, zen has no pane of its own.")
+        }
         do {
             return try live.pane(address)
         } catch {
-            guard let address, let ended = newestEnded(address) else { throw error }
+            guard let address, !isLive(address), let ended = newestEnded(address) else { throw error }
             return ended
         }
+    }
+
+    private func isLive(_ address: ControlAddress.Pane) -> Bool {
+        guard case .name(let name) = address else { return false }
+        return live.terminals.contains { $0.labels[ServerLabel.name] == name || $0.address == name }
     }
 
     func listing(_ terminal: ServerTerminal) -> ListResult.Pane {
