@@ -638,9 +638,12 @@ attaches.
   caller's window or else the key window, at the terminal's folder, its argument or the home folder,
   named `--title` or as a new workspace in the app is named. It prints the workspace as
   `workspace.open` does, with no `window` while no app shows it.
-- A pane, tab or workspace on another machine is a `bad_request`: the terminal starts on this one.
-  On a machine that is not connected, it is refused: "air is not connected, so its workspaces can't
-  change."
+- A split beside another machine's pane, or a tab in its workspace, starts there, as `zen pane run
+  --machine` does: that machine's login shell, a split in the pane's folder there and a tab in
+  `--cwd` or else that machine's home, with none of this machine's `ZEN_` variables and no token. A split's `zen.place` names the
+  pane's address on that machine. Until an app here places it, zen prints its `address` in place of
+  `pane`. On a machine that is not connected, it is refused: "air is not connected, so its
+  workspaces can't change."
 - With no app, `zen list` shows a `workspace` terminal no document holds as its own workspace,
   titled by `zen.title` or its folder's name, with the tabs `zen tab new` opened in it.
 
