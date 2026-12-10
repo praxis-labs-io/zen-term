@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Writes the SwiftLint child config holding serverkit_names_in_chrome: every public top-level ServerKit name off the allowlist is denied.
+# Writes the SwiftLint child config holding serverkit_names_in_chrome: every public file-scope ServerKit type off the allowlist is denied.
 import glob
 import json
 import os
@@ -16,23 +16,29 @@ CHROME_ALLOWED = {
     "TerminalAddress",
 }
 
-DECLARATION = re.compile(
-    r"^(?:@\w+(?:\([^)]*\))?\s+)*(?:\w+\s+)*?(?:public|open)\s+(?:\w+\s+)*?"
-    r"(?:struct|class|enum|protocol|actor|typealias|func|let|var|macro)\s+(\w+)",
-    re.MULTILINE,
+TYPE_DECLARATION = re.compile(
+    r"(?:@\w+(?:\([^)]*\))?\s+)*(?:\w+\s+)*?(?:public|open)\s+(?:\w+\s+)*?"
+    r"(?:struct|class|enum|protocol|actor|typealias)\s+(\w+)"
 )
+STRING_OR_COMMENT = re.compile(r'"(?:\\.|[^"\\])*"|//.*')
 
 
-def public_names(root):
+# Only types: a free function's name such as decode would also ban the chrome's own members of that name.
+def public_type_names(root):
     names = set()
     for path in glob.glob(f"{root}/Sources/ServerKit/**/*.swift", recursive=True):
+        depth = 0
         with open(path) as source:
-            names.update(DECLARATION.findall(source.read()))
+            for line in source:
+                if depth == 0 and (declared := TYPE_DECLARATION.match(line.strip())):
+                    names.add(declared.group(1))
+                code = STRING_OR_COMMENT.sub("", line)
+                depth += code.count("{") - code.count("}")
     return names
 
 
 def main(root, out):
-    denied = sorted(public_names(root) - CHROME_ALLOWED)
+    denied = sorted(public_type_names(root) - CHROME_ALLOWED)
     regex = r"\b(" + "|".join(denied) + r")\b" if denied else "(?!)"
     rule = {
         "name": "ServerKit name in the chrome",

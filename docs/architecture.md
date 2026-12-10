@@ -1239,7 +1239,7 @@ terminals, never the protocol. The chrome imports it only for the launch types
 `PaneLaunchScript`, `ShellIntegrationLaunch` and `MachineFacts`, which need no app state,
 and for a server's names: `SocketFlavor`, `ServerIdentity`, `ServerLabel` and
 `TerminalAddress`. The `serverkit_names_in_chrome` lint rule rejects any other public
-ServerKit name in the chrome: `bin/lint` reads ServerKit's names from its source each run.
+ServerKit type in the chrome: `bin/lint` reads ServerKit's types from its source each run.
 The app still decides which programs mark their exit and the shell of a machine that
 reports none.
 
