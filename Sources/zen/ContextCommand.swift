@@ -25,7 +25,10 @@ struct ContextCommand: AsyncParsableCommand {
         guard MachineServer.resolve(environment: environment).caller != nil else {
             throw .app("zen context runs in a ZenTerm pane, where $\(MachineServer.callerKey) names its terminal.")
         }
-        let verbs = try ServerPaneVerbs.showing(connection, environment: environment)
+        let verbs =
+            connection.socket == nil
+            ? ServerPaneVerbs(server: MachineServer.resolve(environment: environment))
+            : try ServerPaneVerbs.showing(connection, environment: environment)
         return try await verbs.server.call { server in
             let panes = try await ServerPanes.read(server, caller: verbs.server.caller, shown: verbs.shown)
             let pane = panes.listing(try panes.pane(nil))

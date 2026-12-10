@@ -35,7 +35,8 @@ struct ServerPaneVerbs {
 
     func get(_ address: ControlAddress.Pane?) async throws(ZenFailure) -> ListResult.Pane {
         try await server.call { connection in
-            let panes = try await ServerPanes.read(connection, caller: server.caller, shown: shown)
+            let panes = try await ServerPanes.read(
+                connection, caller: server.caller, shown: shown, reaching: address)
             return panes.listing(try panes.pane(address))
         }
     }
@@ -72,7 +73,8 @@ struct ServerPaneVerbs {
                 try await connection.send(request, to: terminal.address)
             }
             guard let wait = sent.wait else { return (sent.queued, nil) }
-            let panes = try await ServerPanes.read(connection, caller: server.caller, shown: freshlyShown())
+            let panes = try await ServerPanes.read(
+                connection, caller: server.caller, shown: freshlyShown(), reaching: address)
             return (sent.queued, try await ServerWaitAnswer.pane(wait, in: panes, exitText: exitText(connection)))
         }
     }
@@ -90,7 +92,8 @@ struct ServerPaneVerbs {
     // An agent the app knows that reports no status gets Escape, which the server sends only to one that reports.
     func interrupt(_ address: ControlAddress.Pane?) async throws(ZenFailure) {
         try await server.call { connection in
-            let panes = try await ServerPanes.read(connection, caller: server.caller, shown: shown)
+            let panes = try await ServerPanes.read(
+                connection, caller: server.caller, shown: shown, reaching: address)
             let terminal = try panes.pane(address)
             if terminal.status == nil, panes.listing(terminal).agent != nil {
                 try await connection.press(["esc"], in: terminal.address, force: false, caller: server.caller)
@@ -105,7 +108,8 @@ struct ServerPaneVerbs {
             let terminal = try await pane(address, on: connection)
             let wait = try await connection.wait(
                 on: terminal.address, output: output, seconds: seconds, caller: server.caller)
-            let panes = try await ServerPanes.read(connection, caller: server.caller, shown: freshlyShown())
+            let panes = try await ServerPanes.read(
+                connection, caller: server.caller, shown: freshlyShown(), reaching: address)
             return try await ServerWaitAnswer.pane(wait, in: panes, exitText: exitText(connection))
         }
     }
@@ -127,7 +131,7 @@ struct ServerPaneVerbs {
     }
 
     private func pane(_ address: ControlAddress.Pane?, on connection: ServerConnection) async throws -> ServerTerminal {
-        try await ServerPanes.read(connection, caller: server.caller).pane(address)
+        try await ServerPanes.read(connection, caller: server.caller, reaching: address).pane(address)
     }
 
     func exitText(_ connection: ServerConnection) -> (String) async throws -> String {

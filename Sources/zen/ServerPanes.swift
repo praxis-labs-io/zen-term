@@ -11,15 +11,20 @@ struct ServerPanes {
     // The caller's parent on a Mac that added this machine, answering only to its exact address.
     var awayParent: ServerTerminal?
 
-    static func read(_ connection: ServerConnection, caller: String?, shown: ViewResult? = nil) async throws
-        -> ServerPanes
-    {
+    // Fetches the caller's parent on a Mac that added this machine only when `address` names it, so verbs on this
+    // machine's panes never wait on that Mac.
+    static func read(
+        _ connection: ServerConnection, caller: String?, shown: ViewResult? = nil,
+        reaching address: ControlAddress.Pane? = nil
+    ) async throws -> ServerPanes {
         let terminals = try await connection.terminals(includingFinished: true)
         let live = ServerLayout(
             terminals: terminals.filter(\.isLive), machines: try await connection.machines(), documents: [],
             caller: caller, core: connection.coreID)
         var away: ServerTerminal?
-        if let parent = live.callerTerminal.flatMap(live.awayParent(of:)) {
+        if case .name(let name) = address, let parent = live.callerTerminal.flatMap(live.awayParent(of:)),
+            parent == name
+        {
             away = try? await connection.terminal(parent)
         }
         return ServerPanes(terminals: terminals, live: live, shown: shown, awayParent: away)
