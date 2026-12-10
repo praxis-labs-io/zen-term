@@ -14,6 +14,7 @@ final class OrphanPlacer {
     private let mayPlaceAppeared: () -> Bool
     private let settling: (String?) -> LayoutSync.Settling
     private let list: (TerminalServer) async throws -> [LiveTerminal]
+    private let core: (TerminalServer) -> String?
     private let clock: MainClock
     private var isListing = false
     private var listsAgain = false
@@ -34,7 +35,8 @@ final class OrphanPlacer {
         settling: @escaping (String?) -> LayoutSync.Settling, clock: MainClock = TimerClock(),
         list: @escaping (TerminalServer) async throws -> [LiveTerminal] = {
             try await $0.liveTerminals(onEveryMachine: true)
-        }
+        },
+        core: @escaping (TerminalServer) -> String? = { $0.coreID }
     ) {
         self.server = server
         self.adopters = adopters
@@ -42,6 +44,7 @@ final class OrphanPlacer {
         self.mayPlaceAppeared = mayPlaceAppeared
         self.settling = settling
         self.list = list
+        self.core = core
         self.clock = clock
     }
 
@@ -251,8 +254,7 @@ final class OrphanPlacer {
         return adopters().contains { $0.awaitsReattach(to: address) }
     }
 
-    // Waits for the machine's own layout to show, since a cached copy may lack the tab its Scratch belongs to. Only a
-    // machine connected before the listing began has its terminals in it, and another Mac's app runs its own there.
+    // A cached layout can lack a Scratch's tab, and a listing leaves out a machine that answers it late.
     private func passMachineTools(_ live: [LiveTerminal], of connected: Set<String>, on server: TerminalServer) {
         for machine in server.machines
         where machine.state == .connected && connected.contains(machine.id) && !toolsPassed.contains(machine.id) {
@@ -263,11 +265,11 @@ final class OrphanPlacer {
                 continue
             case .unknown: continue
             }
+            let listed = live.filter { TerminalAddress.machine(of: $0.address) == machine.name }
+            guard !listed.isEmpty else { continue }
             toolsPassed.insert(machine.id)
-            let own = live.filter {
-                TerminalAddress.machine(of: $0.address) == machine.name
-                    && $0.labels[ServerLabel.startedBy] == server.coreID
-            }
+            let core = core(server)
+            let own = listed.filter { terminal in core.map { terminal.labels[ServerLabel.startedBy] == $0 } ?? false }
             let tools = LayoutRestore.tools(among: own)
             adoptScratch(tools.scratchByTab, endingStray: tools.stray, endsUnclaimed: true)
         }

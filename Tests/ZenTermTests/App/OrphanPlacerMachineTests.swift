@@ -20,7 +20,7 @@ struct OrphanPlacerMachineTests {
     ) -> OrphanPlacer {
         OrphanPlacer(
             server: { [server] in server }, adopters: { [window] }, isOnlyInstance: { true },
-            mayPlaceAppeared: { true }, settling: settling, clock: clock, list: list)
+            mayPlaceAppeared: { true }, settling: settling, clock: clock, list: list, core: { _ in "own-core" })
     }
 
     private func placeAppeared(_ placer: OrphanPlacer) async {
@@ -41,16 +41,17 @@ struct OrphanPlacerMachineTests {
         let tab = UUID()
         let window = RecordingOrphanAdopter()
         window.tabs = [tab]
-        let scratch = Self.tool("air/t1", tab: tab, startedBy: nil)
-        let secondScratch = Self.tool("air/t2", tab: tab, startedBy: nil)
-        let untabbedScratch = Self.tool("air/t3", tab: nil, startedBy: nil)
-        let toolFloat = Self.tool("air/t4", "lazygit", tab: tab, startedBy: nil)
+        let scratch = Self.tool("air/t1", tab: tab, startedBy: "own-core")
+        let secondScratch = Self.tool("air/t2", tab: tab, startedBy: "own-core")
+        let untabbedScratch = Self.tool("air/t3", tab: nil, startedBy: "own-core")
+        let toolFloat = Self.tool("air/t4", "lazygit", tab: tab, startedBy: "own-core")
         let theirScratch = Self.tool("air/t5", tab: UUID(), startedBy: "their-core")
         let theirToolFloat = Self.tool("air/t6", "lazygit", tab: tab, startedBy: "their-core")
+        let unlabeled = Self.tool("air/t8", "lazygit", tab: tab, startedBy: nil)
         let float = LiveTerminal(
             address: "air/t7", cwd: "/",
             labels: ServerLabel.forPane(tab: tab, workspace: nil).merging([ServerLabel.place: "float"]) { $1 })
-        let tools = [scratch, secondScratch, untabbedScratch, toolFloat, theirScratch, theirToolFloat]
+        let tools = [scratch, secondScratch, untabbedScratch, toolFloat, theirScratch, theirToolFloat, unlabeled]
         var airSettling = LayoutSync.Settling.unknown
         let placer = placer(in: window, settling: { $0 == "air-core" ? airSettling : .unknown }, list: { _ in tools })
 
@@ -72,17 +73,19 @@ struct OrphanPlacerMachineTests {
         #expect(server.isWithheld(toolFloat.address), "a machine's leftover tool float kept running")
         #expect(!server.isWithheld(theirScratch.address), "the pass ended another app's Scratch")
         #expect(!server.isWithheld(theirToolFloat.address), "the pass ended another app's tool float")
+        #expect(!server.isWithheld(unlabeled.address), "the pass ended a tool float no app claims")
     }
 
     @Test func aMachineThatConnectsAfterTheRestore_getsItsPassOnceItsLayoutShows_andOnlyOnce() async {
         let tab = UUID()
         let window = RecordingOrphanAdopter()
         window.tabs = [tab]
-        let scratch = Self.tool("air/t1", tab: tab, startedBy: nil)
-        let toolFloat = Self.tool("air/t2", "lazygit", tab: tab, startedBy: nil)
+        let scratch = Self.tool("air/t1", tab: tab, startedBy: "own-core")
+        let toolFloat = Self.tool("air/t2", "lazygit", tab: tab, startedBy: "own-core")
         let theirToolFloat = Self.tool("air/t3", "lazygit", tab: tab, startedBy: "their-core")
-        let later = Self.tool("air/t4", "lazygit", tab: tab, startedBy: nil)
-        var live = [scratch, toolFloat, theirToolFloat]
+        let later = Self.tool("air/t4", "lazygit", tab: tab, startedBy: "own-core")
+        let running = [scratch, toolFloat, theirToolFloat]
+        var live = running
         var airSettling = LayoutSync.Settling.unknown
         let placer = placer(in: window, settling: { $0 == "air-core" ? airSettling : .unknown }, list: { _ in live })
         placer.place(LayoutRestore(document: LayoutDocument(workspaces: []), live: [], views: [], configs: []))
@@ -93,8 +96,11 @@ struct OrphanPlacerMachineTests {
         #expect(!server.isWithheld(toolFloat.address), "a tool float ended before its machine's tabs showed")
 
         airSettling = .settled(LayoutDocument(workspaces: []))
+        live = []
         await placeAppeared(placer)
-        #expect(window.adoptedScratch == [scratch.address], "a late machine's Scratch never went to its tab")
+        live = running
+        await placeAppeared(placer)
+        #expect(window.adoptedScratch == [scratch.address], "a listing the machine missed used up its pass")
         #expect(server.isWithheld(toolFloat.address), "a late machine's leftover tool float kept running")
         #expect(!server.isWithheld(theirToolFloat.address), "the late pass ended another app's tool float")
 
