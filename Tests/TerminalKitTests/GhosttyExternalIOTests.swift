@@ -67,6 +67,19 @@ final class GhosttyExternalIOTests: SurfaceHostSuite {
         #expect(host.terminations == 1)
     }
 
+    @Test func aSurfaceTellsItsHostWhenItComesOnScreenAndLeavesIt() throws {
+        let host = QuietHost()
+        let surface = GhosttySurface()
+        hold(surface)
+        _ = surface.startExternal(TerminalSurfaceConfig(), host: host)
+        try requireStarted(surface)
+        mount(surface)
+        surface.view.isHidden = true
+        surface.view.isHidden = false
+        surface.view.removeFromSuperview()
+        #expect(host.shown == [false, true, false, true, false])
+    }
+
     private static func screen(_ grid: TerminalGrid) -> [String] {
         (0..<grid.rowCount).compactMap { index in
             grid.row(index).map { row in
@@ -106,11 +119,13 @@ final class GhosttyExternalIOTests: SurfaceHostSuite {
 
     private final class QuietHost: ExternalTerminalIO {
         private(set) var terminations = 0
+        private(set) var shown: [Bool] = []
         func surfaceWrote(_ bytes: Data) {}
         func surfaceAnswered(_ bytes: Data) {}
         func surfaceResized(columns: Int, rows: Int, cellWidth: Int, cellHeight: Int) {}
         func surfaceFocused(_ focused: Bool) {}
         func surfaceThemed(_ theme: TerminalTheme) {}
         func surfaceTerminated() { terminations += 1 }
+        func surfaceShown(_ shown: Bool) { self.shown.append(shown) }
     }
 }

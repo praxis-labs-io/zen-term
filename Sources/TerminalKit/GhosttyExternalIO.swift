@@ -76,6 +76,10 @@ public final class GhosttyExternalIO: @unchecked Sendable {
 
     private var liveHost: ExternalTerminalIO? { lock.withLock { isEnded ? nil : host } }
 
+    func shown(_ shown: Bool) {
+        liveHost?.surfaceShown(shown)
+    }
+
     func interrupt(_ done: @escaping (Bool) -> Void) {
         guard let host = liveHost else { return done(false) }
         host.surfaceInterrupted(done)

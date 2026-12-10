@@ -105,6 +105,16 @@ final class GhosttySurface: NSObject, TerminalSurface {
         #endif
     }
 
+    private var lastShown: Bool?
+
+    // A server terminal takes its size only from a Mac that shows it, so every hide and show reaches the host.
+    func syncShown() {
+        let shown = hostView.window != nil && !hostView.isHiddenOrHasHiddenAncestor
+        guard let externalIO, shown != lastShown else { return }
+        lastShown = shown
+        externalIO.shown(shown)
+    }
+
     func startExternal(
         _ config: TerminalSurfaceConfig, host: ExternalTerminalIO, scrollbackLimitBytes: Int? = nil
     ) -> GhosttyExternalIO {
@@ -154,6 +164,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
 
         hostView.surfacePtr = surfacePtr
         if let surfacePtr { externalIO?.attach(surfacePtr) }
+        syncShown()
 
         guard surfacePtr != nil else {
             DispatchQueue.main.async { [weak self] in

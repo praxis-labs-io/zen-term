@@ -576,7 +576,7 @@ public final class TerminalServer {
             do {
                 let attachment = try await connection.attach(
                     target, columns: size.columns, rows: size.rows, history: Self.attachHistory,
-                    display: link.display, onEvent: onEvent)
+                    display: link.display, shown: link.shown, onEvent: onEvent)
                 switch link.bind(attachment, attachedAt: size, attempt: attempt) {
                 case .bound:
                     let line =

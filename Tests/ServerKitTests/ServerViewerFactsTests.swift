@@ -86,6 +86,61 @@ final class ServerViewerFactsTests: ServedSurfaceSuite {
         }
     }
 
+    @Test func aHiddenViewerNeverSetsTheSize_untilItIsShown() async throws {
+        let script =
+            "stty raw -echo; head -c 1 > /dev/null; printf 'ONE\\r\\n'; "
+            + "head -c 1 > /dev/null; printf 'TWO\\r\\n'; exec cat > /dev/null"
+        let terminal = try await connection.run(
+            TerminalRunRequest(argv: ["/bin/sh", "-c", script], cwd: root.scratch.path, labels: [:]))
+        let log = StreamLog()
+        let shown = try await connection.attach(terminal.address, columns: 80, rows: 24) { log.record($0) }
+        let hidden = try await connection.attach(terminal.address, columns: 100, rows: 30, shown: false) { _ in }
+        attachments = [shown, hidden]
+        shown.write(Data("x".utf8))
+        await waitUntil("the program to read the shown viewer's key", timeout: Self.serverTimeout) {
+            log.text.contains("ONE")
+        }
+        hidden.write(Data("y".utf8))
+        await waitUntil("the program to read the hidden viewer's key", timeout: Self.serverTimeout) {
+            log.text.contains("TWO")
+        }
+        let whileHidden = await columns(of: terminal)
+        #expect(whileHidden == 80, "a hidden viewer took the size")
+
+        hidden.show(true)
+        await waitUntil("the viewer typed into last to lead once shown", timeout: Self.serverTimeout) {
+            await columns(of: terminal) == 100
+        }
+    }
+
+    @Test func aPaneOffScreenGivesUpItsTerminalsSize_andTakesItBackOnScreen() async throws {
+        let (surface, grid) = try await served("printf 'READY\\n'; exec sleep 100")
+        _ = await awaitLine(grid) { $0 == "READY" }
+        let terminals = try await connection.terminals(labels: ["owner": tag])
+        let terminal = try #require(terminals.first)
+        let paneColumns = try #require(surface.laidOutGridSize).columns
+        let probe = try await connection.attach(terminal.address, columns: 50, rows: 20) { _ in }
+        attachments.append(probe)
+        await waitUntil("the viewer shown last to lead", timeout: Self.serverTimeout) {
+            await columns(of: terminal) == 50
+        }
+        surface.focus()
+        surface.setFocused(true)
+        surface.paste("x")
+        await waitUntil("the pane typed into to lead", timeout: Self.serverTimeout) {
+            await columns(of: terminal) == paneColumns
+        }
+
+        surface.view.removeFromSuperview()
+        await waitUntil("the pane off screen to give the size up", timeout: Self.serverTimeout) {
+            await columns(of: terminal) == 50
+        }
+        host.window.contentView?.addSubview(surface.view)
+        await waitUntil("the pane typed into last to lead once back on screen", timeout: Self.serverTimeout) {
+            await columns(of: terminal) == paneColumns
+        }
+    }
+
     @Test func aReattachedPaneShowsTheAgentsLastState() async throws {
         let first = StatusSpy()
         let (surface, _) = try await served(
