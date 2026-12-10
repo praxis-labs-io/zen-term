@@ -69,6 +69,23 @@ struct OrphanPlacerTests {
         #expect(other.placed.isEmpty)
     }
 
+    @Test func placingOneTerminal_adoptsOnlyThatOne_thenAnswers() async throws {
+        let session = try Session()
+        let holder = RecordingOrphanAdopter()
+        let tab = UUID()
+        holder.tabs = [tab]
+        session.adopters = [holder]
+        let labels = [ServerLabel.tab: tab.uuidString, ServerLabel.place: "float"]
+        let named = try await session.sleeper(labels: labels.merging([ServerLabel.pane: Self.token()]) { $1 })
+        _ = try await session.sleeper(labels: labels.merging([ServerLabel.pane: Self.token()]) { $1 })
+
+        var answered = false
+        session.placer.place(named.address) { answered = true }
+        await waitUntil("the placement to answer", timeout: Self.serverTimeout) { answered }
+
+        #expect(holder.placed.map(\.address) == [named.address])
+    }
+
     @Test func unlabeledTerminals_shareTheWindowHoldingRecovered_evenWhenItIsNotTheFirst() async throws {
         let session = try Session()
         let (first, recovered) = (RecordingOrphanAdopter(), RecordingOrphanAdopter())

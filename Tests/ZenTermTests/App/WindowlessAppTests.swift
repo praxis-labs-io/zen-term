@@ -48,6 +48,34 @@ struct WindowlessAppTests {
         #expect(ran.isEmpty)
     }
 
+    @Test func placingATerminalNoWindowShows_asksThePlacer_thenRefuses() {
+        var responder = ControlResponder(windows: { [] }, keyWindow: { nil })
+        var asked: [String] = []
+        responder.placeTerminal = { address, done in
+            asked.append(address)
+            done()
+        }
+        var reply: ControlReply?
+        responder.respond(to: ControlRequest(id: 1, cmd: .panePlace, args: ControlArgs(pane: .name("t9")))) {
+            reply = $0
+        }
+
+        #expect(asked == ["t9"])
+        guard case .failure(let error) = reply else {
+            Issue.record("pane.place answered a pane no window shows: \(String(describing: reply))")
+            return
+        }
+        #expect(error.code == .refused)
+    }
+
+    @Test func placingNeedsATerminalAddress() {
+        guard case .failure(let error) = respond(.panePlace, ControlArgs(pane: .token(4))) else {
+            Issue.record("pane.place took a token")
+            return
+        }
+        #expect(error.code == .badRequest)
+    }
+
     @Test func quitAndEndProgramsInBothMenusReachesTheAppDelegate() throws {
         let app = NSApplication.shared
         let delegate = AppDelegate()
