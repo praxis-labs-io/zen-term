@@ -604,8 +604,11 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   caller's own first.
 - `zen pane get` prints the pane in the shape `view` uses. `token` and `parent` are integers
   read from the `zen.pane` label of the terminal and its parent, and `address` and
-  `parent_address` are their terminal addresses. A terminal with no `zen.pane` label has no
-  `token`.
+  `parent_address` are their terminal addresses. A terminal with no `zen.pane` label, or one on
+  another machine, has no `token`. An agent is named by the app's word, `claude` for the
+  `claude-code` it reports. While the app answers, `zen pane get` and `zen wait` use the server its
+  `view` names, and each pane the view shows keeps the app's facts, with `process`, `name`,
+  `parent` and `parent_address` from the server, as `zen list` does.
 - `zen pane read` sends `terminal.read`: the rows the server's screen shows, or with `--lines`
   the last that many lines of the screen and the history above it. `--since-task` sends
   `since: "task"`.

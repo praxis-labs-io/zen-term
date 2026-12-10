@@ -6,6 +6,16 @@ import XCTest
 @testable import zen
 
 final class PaneListingTests: XCTestCase {
+    func test_anAgentIsNamedWithTheAppsWord_notTheOneItReports() throws {
+        let named = { (app: String) in
+            PaneListing.pane(of: try ServerTerminal.fixture(["status": ["state": "idle", "app": app]])).agent?.name
+        }
+
+        XCTAssertEqual(try named("claude-code"), "claude")
+        XCTAssertEqual(try named("codex"), "codex")
+        XCTAssertEqual(try named("aider"), "aider")
+    }
+
     func test_anAgentAtWorkOnAnotherMachine_isListedByItsAddress_busy_withItsReportAndNamedParent() throws {
         let agent = try ServerTerminal.fixture([
             "address": "air/t7", "title": "claude",

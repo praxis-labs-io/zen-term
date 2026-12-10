@@ -103,6 +103,33 @@ final class ServerWaitAnswerTests: XCTestCase {
         XCTAssertEqual(try panes([caller, mine, relaunched], caller: "t1").pane(.name("tests")).address, "t8")
     }
 
+    func test_aPaneTheAppShowsKeepsTheAppsFacts_andTakesItsProcessNameAndParentFromTheServer() throws {
+        let parent = try ServerTerminal.fixture(["address": "t1", "labels": ["zen.pane": "1"]])
+        let child = try ServerTerminal.fixture([
+            "address": "t2", "parent": "t1", "title": "server title",
+            "labels": ["zen.pane": "2", "zen.name": "review", "zen.parent": "t1"],
+            "foreground": ["pid": 52, "name": "claude", "argv": ["claude"], "cwd": "/repo", "shell": false],
+        ])
+        let app = ListResult.Pane(
+            token: 2, address: "t2", drawer: .bottom, title: "app title", cwd: "/app", busy: true,
+            agent: ListResult.Agent(name: "claude", state: .working), firstTask: .delivered, tabNamed: true)
+        let tab = ViewResult.Tab(key: UUID(), id: "w1.t1", title: "", active: true, panes: [app])
+        let workspace = ViewResult.Workspace(
+            key: UUID(), title: "app", folder: "/app", machine: nil, configured: false, worktree: nil, active: true,
+            tabs: [tab])
+        var both = panes([parent, child])
+        both.shown = ViewResult(windows: [ViewResult.Window(id: "w1", key: true, workspaces: [workspace])])
+
+        let listed = both.listing(child)
+
+        XCTAssertEqual(
+            listed,
+            app.overlaying(
+                process: ListResult.Process(pid: 52, program: "claude"), name: "review", parent: 1,
+                parentAddress: "t1"))
+        XCTAssertEqual(panes([parent, child]).listing(child).title, "server title", "no view, no overlay")
+    }
+
     func test_lastLinesDropsTrailingBlankLinesBeforeCounting() {
         XCTAssertEqual(ServerWaitAnswer.lastLines("a\nb\nc\n\n  \n", count: 2), "b\nc")
     }

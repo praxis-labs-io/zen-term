@@ -42,7 +42,7 @@ enum PaneListing {
             case .idle?, .error?, nil: .idle
             }
         return ListResult.Agent(
-            name: report.app.isEmpty ? nil : report.app, state: state, status: status,
+            name: report.app.isEmpty ? nil : AgentKey.listed(report.app), state: state, status: status,
             kind: status == .blocked ? report.kind.flatMap(ListResult.AgentNeed.init(rawValue:)) : nil,
             msg: report.message, title: report.title)
     }

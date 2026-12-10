@@ -1,18 +1,11 @@
+import ControlProtocol
 import Foundation
 import TerminalKit
 
 enum AgentRules {
     static func rules(for agentName: String?) -> [AgentStateRule] {
-        key(for: agentName) == "codex" ? codex : progressOnly
+        AgentKey.of(agentName) == "codex" ? codex : progressOnly
     }
-
-    // A launch names an agent by its program (`claude`), a notification by its own words (`Claude Code`).
-    static func key(for agentName: String?) -> String? {
-        guard let name = agentName?.lowercased(), !name.isEmpty else { return nil }
-        return signalAgents.first { name.contains($0) }
-    }
-
-    private static let signalAgents = ["claude", "codex"]
 
     static func agentName(matching title: String) -> String? {
         identifiers.first { $0.match.matches(title) }?.name
@@ -45,7 +38,7 @@ enum AgentRules {
 
     // An OSC 7501 report owns its agent's state, and Claude's notification trails that report by seconds.
     static func notificationKind(body: String, agentName: String?, reportsStatus: Bool) -> NotificationKind {
-        let agent = key(for: agentName)
+        let agent = AgentKey.of(agentName)
         if statelessNotifiers.contains(agent ?? "") || reportsStatus { return .stateless }
         if agent == "claude", claudeIdlePrompt.matches(body) { return .idlePrompt }
         return .ask
@@ -91,7 +84,7 @@ enum AgentRules {
 
     // Claude's title tail is the live tool name, which is the nearest it has to the prose Codex sends.
     static func message(fromTitle title: String, agentName: String?) -> String? {
-        guard key(for: agentName) == "claude", let glyph = title.first, claudeWorkingGlyphs.contains(glyph)
+        guard AgentKey.of(agentName) == "claude", let glyph = title.first, claudeWorkingGlyphs.contains(glyph)
         else { return nil }
         let trimmed = title.dropFirst().trimmingCharacters(in: .whitespaces)
         return trimmed.isEmpty ? nil : trimmed
@@ -99,7 +92,7 @@ enum AgentRules {
 
     // Claude asks under a `✳` title and puts its spinner back the moment it is answered.
     static func isClaudeResuming(from previous: String, to title: String, agentName: String?) -> Bool {
-        guard key(for: agentName) == "claude", let glyph = title.first else { return false }
+        guard AgentKey.of(agentName) == "claude", let glyph = title.first else { return false }
         return previous.first == "✳" && claudeWorkingGlyphs.contains(glyph)
     }
 
@@ -113,7 +106,7 @@ enum AgentRules {
     // Only these agents title their pane with their task; any other title on it is the shell's.
     static func taskTitle(fromPane title: String, agentName: String?) -> String? {
         let task: String
-        switch key(for: agentName) {
+        switch AgentKey.of(agentName) {
         case "claude": task = title
         case "codex":
             task =

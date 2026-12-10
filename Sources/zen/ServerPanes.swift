@@ -2,19 +2,24 @@ import ControlProtocol
 import Foundation
 import ServerKit
 
-// The terminals this machine's server holds, live and ended, as zen's pane verbs address and list them.
+// The terminals this machine's server holds, live and ended, as zen's pane verbs address and list them, with what
+// the app shows of each when it answers.
 struct ServerPanes {
     let terminals: [ServerTerminal]
     let live: ServerLayout
+    var shown: ViewResult?
 
-    static func read(_ connection: ServerConnection, caller: String?) async throws -> ServerPanes {
+    static func read(_ connection: ServerConnection, caller: String?, shown: ViewResult? = nil) async throws
+        -> ServerPanes
+    {
         let terminals = try await connection.terminals(includingFinished: true)
         let machines = try await connection.machines()
         return ServerPanes(
             terminals: terminals,
             live: ServerLayout(
                 terminals: terminals.filter(\.isLive), machines: machines, documents: [], caller: caller,
-                core: connection.coreID))
+                core: connection.coreID),
+            shown: shown)
     }
 
     // A pane that ended answers to its token or name until a live one takes it, the newest when several did.
@@ -28,8 +33,10 @@ struct ServerPanes {
     }
 
     func listing(_ terminal: ServerTerminal) -> ListResult.Pane {
-        PaneListing.pane(
+        let served = PaneListing.pane(
             of: terminal, parent: terminal.parent.flatMap { parent in terminals.first { $0.address == parent } })
+        guard let app = shown?.pane(address: terminal.address) else { return served }
+        return ServerListing.pane(app, serving: served)
     }
 
     func terminal(at address: String) -> ServerTerminal? { terminals.first { $0.address == address } }

@@ -3746,7 +3746,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             if let status { self.firstTasks.report(status, from: surface) }
             guard self.agents.agents[surface]?.hasExited != true else { return }
             if let status {
-                let name = status.app.map { AgentRules.key(for: $0) ?? $0 }
+                let name = status.app.map(AgentKey.listed)
                 self.identifyAgent(surface, name: name, source: .signal)
             }
             guard self.agents.contains(surface) else { return }
@@ -3960,12 +3960,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     // An arrow key at a prompt sends nothing, so an agent that signals its own answer is never answered by a key.
     private func awaitsSignalAnswer(_ surface: SurfaceID) -> Bool {
         guard let agent = agents.live(surface) else { return false }
-        let signalsItsAnswer = AgentRules.key(for: agent.name) != nil || agentStates.status(of: surface) != nil
+        let signalsItsAnswer = AgentKey.of(agent.name) != nil || agentStates.status(of: surface) != nil
         return signalsItsAnswer && attention.agentWait(of: surface) == .ask
     }
 
     private func resumesAfterAsking(_ next: AgentSignalState, agent: AgentRoster.Agent) -> Bool {
-        next == .working && AgentRules.key(for: agent.name) != nil
+        next == .working && AgentKey.of(agent.name) != nil
     }
 
     // The row takes its tone from the store and its words from the roster, so both clear here or the row lies.
@@ -3985,7 +3985,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func identifyAgent(_ surface: SurfaceID, name: String?, source: AgentRoster.Source) {
         agents.identify(surface, name: name, source: source)
         let name = agents.agents[surface]?.name
-        if AgentRules.key(for: name) == "claude" {
+        if AgentKey.of(name) == "claude" {
             claudeSetupOffer?.claudeStarted { [weak self] in self?.agentSetupToasts.showClaudeStartup($0) }
         } else if name.flatMap({ AgentRoster.agentName(notifying: $0, listed: []) }) == "pi" {
             piSetupOffer?.piStarted { [weak self] in self?.agentSetupToasts.showPiStartup($0) }

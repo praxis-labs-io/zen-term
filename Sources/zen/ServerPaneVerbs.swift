@@ -5,10 +5,25 @@ import ServerKit
 // zen's pane verbs, run on this machine's server with or without an app.
 struct ServerPaneVerbs {
     let server: MachineServer
+    var app: ControlClient?
+    var shown: ViewResult?
+
+    // With an app answering, the server is the one its view names, so the view's panes carry that server's addresses.
+    static func showing(_ connection: ConnectionOptions) throws(ZenFailure) -> ServerPaneVerbs {
+        guard case .app(let client) = try VerbRoute.pick(connection) else {
+            return ServerPaneVerbs(server: MachineServer.resolve())
+        }
+        let here = MachineServer.resolve()
+        let shown = try? client.send(.view, expecting: ViewResult.self)
+        let server = shown?.server.map {
+            MachineServer(endpoint: MachineServer.serving($0).endpoint, caller: here.caller)
+        }
+        return ServerPaneVerbs(server: server ?? here, app: client, shown: shown)
+    }
 
     func get(_ address: ControlAddress.Pane?) async throws(ZenFailure) -> ListResult.Pane {
         try await server.call { connection in
-            let panes = try await ServerPanes.read(connection, caller: server.caller)
+            let panes = try await ServerPanes.read(connection, caller: server.caller, shown: shown)
             return panes.listing(try panes.pane(address))
         }
     }
@@ -45,7 +60,7 @@ struct ServerPaneVerbs {
                 try await connection.send(request, to: terminal.address)
             }
             guard let wait = sent.wait else { return (sent.queued, nil) }
-            let panes = try await ServerPanes.read(connection, caller: server.caller)
+            let panes = try await ServerPanes.read(connection, caller: server.caller, shown: freshlyShown())
             return (sent.queued, try await ServerWaitAnswer.pane(wait, in: panes, exitText: exitText(connection)))
         }
     }
@@ -71,7 +86,7 @@ struct ServerPaneVerbs {
             let terminal = try await pane(address, on: connection)
             let wait = try await connection.wait(
                 on: terminal.address, output: output, seconds: seconds, caller: server.caller)
-            let panes = try await ServerPanes.read(connection, caller: server.caller)
+            let panes = try await ServerPanes.read(connection, caller: server.caller, shown: freshlyShown())
             return try await ServerWaitAnswer.pane(wait, in: panes, exitText: exitText(connection))
         }
     }
@@ -82,9 +97,14 @@ struct ServerPaneVerbs {
         }
         return try await server.call { connection in
             let wait = try await connection.wait(on: nil, children: mode.rawValue, seconds: seconds, caller: caller)
-            let panes = try await ServerPanes.read(connection, caller: caller)
+            let panes = try await ServerPanes.read(connection, caller: caller, shown: freshlyShown())
             return try await ServerWaitAnswer.children(wait, mode, in: panes, exitText: exitText(connection))
         }
+    }
+
+    // A wait's panes as the app shows them once it answers, not as they were when it began.
+    private func freshlyShown() -> ViewResult? {
+        try? app?.send(.view, expecting: ViewResult.self)
     }
 
     private func pane(_ address: ControlAddress.Pane?, on connection: ServerConnection) async throws -> ServerTerminal {

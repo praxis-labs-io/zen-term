@@ -49,7 +49,7 @@ struct WaitCommand: AsyncParsableCommand {
     }
 
     func run() async throws {
-        let verbs = ServerPaneVerbs(server: MachineServer.resolve())
+        let verbs = try ServerPaneVerbs.showing(connection)
         let seconds = WaitAnswer.seconds(timeout)
         let answer =
             if let children {

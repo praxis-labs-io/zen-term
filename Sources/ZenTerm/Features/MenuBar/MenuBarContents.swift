@@ -1,3 +1,4 @@
+import ControlProtocol
 import Foundation
 import LayoutKit
 import ServerKit
@@ -112,7 +113,7 @@ struct MenuBarContents: Equatable {
                 ?? (group == .waiting ? "\(place) · \(AgentAsk.message(report.status))" : place)
             let agent = Agent(
                 address: report.address,
-                name: report.status.app.map { AgentRules.key(for: $0) ?? $0 }
+                name: report.status.app.map(AgentKey.listed)
                     ?? AgentRoster.unnamed,
                 group: group, detail: detail, lands: machine == nil || laidOut[report.address] != nil)
             return (agent, report.since)

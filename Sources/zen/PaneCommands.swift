@@ -364,7 +364,7 @@ struct PaneCommands: ParsableCommand {
         var pane: ControlAddress.Pane? { target.pane }
 
         func run() async throws {
-            print(try JSONOutput.text(try await ServerPaneVerbs(server: MachineServer.resolve()).get(pane)))
+            print(try JSONOutput.text(try await ServerPaneVerbs.showing(connection).get(pane)))
         }
     }
 }
