@@ -111,7 +111,7 @@ final class ServerConnectionTests: ServerSuite {
         let (_, log) = try await attach(terminal)
         await waitUntil("READY", timeout: Self.serverTimeout) { log.text.contains("READY ") }
 
-        let closed = try await connection.kill(terminal.address)
+        let closed = try await connection.kill(terminal.address, caller: nil)
         #expect(!closed.isLive)
         #expect(closed.reason == "killed")
         await waitUntil("the stream to end", timeout: Self.serverTimeout) { log.ending != nil }

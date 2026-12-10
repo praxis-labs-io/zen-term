@@ -23,7 +23,9 @@ final class ServerCloseTests: XCTestCase {
             log.append("write \(machine)")
         }
 
-        func kill(_ address: String) { log.append("kill \(address)") }
+        func kill(_ address: String, by caller: String?) {
+            log.append("kill \(address)" + (caller.map { " by \($0)" } ?? ""))
+        }
     }
 
     private func run(_ close: ServerClose, in layout: ServerLayout, stored: [String: LayoutDocument]? = nil)
@@ -39,7 +41,7 @@ final class ServerCloseTests: XCTestCase {
                 LayoutStore(
                     read: { try await effects.read(machine ?? "mac") },
                     write: { json, _ in try await effects.write(json, machine ?? "mac") })
-            }, kill: { await effects.kill($0) })
+            }, kill: { await effects.kill($0, by: $1) })
         return effects
     }
     private let workspaceKey = UUID()
@@ -177,8 +179,43 @@ final class ServerCloseTests: XCTestCase {
 
         let log = await effects.log
         XCTAssertEqual(log.first, "write mac")
-        XCTAssertEqual(log.last, "kill t1")
+        XCTAssertEqual(log.last, "kill t1 by t1")
         XCTAssertEqual(log.count, 6, "\(log)")
+    }
+
+    func test_aParentClosingItsHelper_endsItAsItsParent_soTheExitIsNoNewsToIt() async throws {
+        let layout = layout(try family(), caller: "t1")
+
+        let effects = try await run(try ServerClose.pane(try layout.pane(.name("review")), in: layout), in: layout)
+
+        let kills = await effects.log.filter { $0.hasPrefix("kill") }
+        XCTAssertEqual(Set(kills), ["kill t2 by t1", "kill t4 by t1"])
+    }
+
+    func test_aCloseTheAppRuns_endsOnlyTheCallersHelper_thatTheAppShows() throws {
+        let layout = layout(try family(), caller: "t1")
+        let shown = view(showing: ["t1", "t2", "t3", "t4"])
+
+        XCTAssertEqual(layout.callersHelper(.name("review"), shownIn: shown), "t2")
+        XCTAssertEqual(layout.callersHelper(.token(32), shownIn: shown), "t2")
+        XCTAssertNil(layout.callersHelper(.token(34), shownIn: shown), "a helper of the caller's helper")
+        XCTAssertNil(layout.callersHelper(.token(33), shownIn: shown))
+        XCTAssertNil(self.layout(try family()).callersHelper(.name("review"), shownIn: shown), "no caller")
+        XCTAssertNil(layout.callersHelper(.name("review"), shownIn: view(showing: ["t1"])), "not shown")
+        XCTAssertNil(layout.callersHelper(.name("review"), shownIn: nil), "no view")
+    }
+
+    private func view(showing addresses: [String]) -> ViewResult {
+        let panes = addresses.map { address in
+            ListResult.Pane(
+                token: nil, address: address, drawer: nil, title: "", cwd: "/", busy: false, agent: nil,
+                firstTask: nil, tabNamed: false)
+        }
+        let tab = ViewResult.Tab(key: firstTab, id: "w1.t1", title: "", active: true, panes: panes)
+        let space = ViewResult.Workspace(
+            key: workspaceKey, title: "app", folder: "/src/app", machine: nil, configured: true, worktree: nil,
+            active: true, tabs: [tab])
+        return ViewResult(windows: [ViewResult.Window(id: "w1", key: true, workspaces: [space])])
     }
 
     func test_aTabsLastPane_closesItsTab_withTheTabsToolFloat() throws {

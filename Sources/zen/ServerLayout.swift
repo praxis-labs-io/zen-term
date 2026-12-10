@@ -215,6 +215,18 @@ struct ServerLayout {
         workspace.pinnedName ?? workspace.name
     }
 
+    // The caller's own helper that `pane` names, for a close the app runs. Only one `view` shows, since the app looks
+    // only at the panes it shows, so an unshown helper of the same name is never taken for the one it closes.
+    func callersHelper(_ pane: ControlAddress.Pane?, shownIn view: ViewResult?) -> String? {
+        guard let closing = try? self.pane(pane), isCallersChild(closing), view?.pane(address: closing.address) != nil
+        else { return nil }
+        return closing.address
+    }
+
+    func isCallersChild(_ terminal: ServerTerminal) -> Bool {
+        callerTerminal.map { isChild(terminal, of: $0) } == true
+    }
+
     func isChild(_ terminal: ServerTerminal, of parent: ServerTerminal) -> Bool {
         terminal.labels[ServerLabel.parent].flatMap {
             TerminalAddress.labeled($0, besideTerminalAt: terminal.address, name: machineName(ofServer:))

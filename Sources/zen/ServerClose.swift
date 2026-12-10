@@ -26,8 +26,7 @@ struct ServerClose {
         {
             throw ServerLayout.failure(.badRequest, "Pane \(argument) is a drawer, which pane.close leaves open.")
         }
-        let byParent = layout.callerTerminal.map { layout.isChild(pane, of: $0) } == true
-        let spared = byParent ? pane.address : nil
+        let spared = layout.isCallersChild(pane) ? pane.address : nil
         if let place = layout.place(of: pane.address), place.tab.panes.terminals.map(\.terminal) == [pane.address] {
             return plan(
                 "pane \(argument)", closing: members(of: [place.tab], workspace: nil, in: layout),
@@ -111,13 +110,13 @@ struct ServerClose {
     func run(on connection: ServerConnection, in layout: ServerLayout, force: Bool) async throws {
         try await run(
             in: layout, force: force, store: { LayoutStore.on($0, connection) },
-            kill: { _ = try await connection.kill($0) })
+            kill: { _ = try await connection.kill($0, caller: $1) })
     }
 
     // The document changes before any kill, and the caller's own terminal ends last: ending it hangs up this zen.
     func run(
         in layout: ServerLayout, force: Bool, store: (String?) -> LayoutStore,
-        kill: (String) async throws -> Void
+        kill: (_ address: String, _ caller: String?) async throws -> Void
     ) async throws {
         try check(in: layout, force: force)
         let closed = closedAddresses(in: layout)
@@ -149,11 +148,13 @@ struct ServerClose {
         try await end(in: layout, kill: kill)
     }
 
-    private func end(in layout: ServerLayout, kill: (String) async throws -> Void) async throws {
+    private func end(in layout: ServerLayout, kill: (_ address: String, _ caller: String?) async throws -> Void)
+        async throws
+    {
         let addresses = ending.map(\.address)
         for address in addresses.filter({ $0 != layout.caller }) + addresses.filter({ $0 == layout.caller }) {
             do {
-                try await kill(address)
+                try await kill(address, layout.caller)
             } catch ServerError.refused(kind: "not_found", _, _) {
                 continue
             }

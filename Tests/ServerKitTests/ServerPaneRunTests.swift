@@ -104,4 +104,16 @@ final class ServerPaneRunTests: ServerSuite {
         let screen = try await connection.read(lead.address, lines: 200)
         #expect(!screen.contains("\(waited.terminal.address) "), Comment(rawValue: screen))
     }
+
+    @Test func aHelperItsParentKilled_isNoNewsToTheParentsChildrenWait() async throws {
+        let lead = try await connection.run(
+            TerminalRunRequest(argv: ["/bin/cat"], cwd: "/tmp", labels: ["owner": "zen-1208-tests"]))
+        let helper = try await helper(of: lead, running: "exec cat")
+
+        _ = try await connection.kill(helper.terminal.address, caller: lead.address)
+
+        let wait = try await connection.wait(
+            on: nil, children: "any", seconds: Self.waitSeconds, caller: lead.address)
+        #expect(wait.children.isEmpty, "the wait answered with the killed helper: \(wait.children)")
+    }
 }

@@ -20,6 +20,6 @@ final class TerminalServerPutTests: ServerSuite {
 
         #expect(URL(fileURLWithPath: path).lastPathComponent == "CleanShot_2026-12-10.png", "names land in ASCII")
         #expect(FileManager.default.contents(atPath: path) == bytes)
-        _ = try await connection.kill(terminal.address)
+        _ = try await connection.kill(terminal.address, caller: nil)
     }
 }
