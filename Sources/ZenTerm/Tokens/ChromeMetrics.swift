@@ -53,9 +53,9 @@ enum ChromeMetrics {
     }
 
     enum Radius {
-        static let control: CGFloat = 6
-        static let surface: CGFloat = 8
-        static let tile: CGFloat = 12
+        static let control: CGFloat = 8
+        static let surface: CGFloat = 12
+        static let tile: CGFloat = 16
 
         static func capsule(_ height: CGFloat) -> CGFloat { height / 2 }
 

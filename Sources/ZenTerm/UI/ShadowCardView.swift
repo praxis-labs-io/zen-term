@@ -13,15 +13,18 @@ class ShadowCardView: NSView {
         needsLayout = true
     }
 
-    /// Clamps the radius because `CGPath` traps on one over half the rect.
     private func updateShadowPath() {
         guard let layer else { return }
         guard bounds.width > 0, bounds.height > 0 else {
             layer.shadowPath = nil
             return
         }
-        let radius = min(layer.cornerRadius, bounds.width / 2, bounds.height / 2)
-        layer.shadowPath = CGPath(
-            roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil)
+        layer.shadowPath = shadowOutline()
+    }
+
+    // Clamps the radius because `CGPath` traps on one over half the rect.
+    func shadowOutline() -> CGPath {
+        let radius = min(layer?.cornerRadius ?? 0, bounds.width / 2, bounds.height / 2)
+        return CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil)
     }
 }
