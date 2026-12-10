@@ -106,18 +106,22 @@ final class LayoutApplyWindowTests: WindowTestCase {
     func test_aWorkspaceRenamedElsewhereShowsItsNameHere_refreshingThePickersWithoutWritingBack() throws {
         let c = makeWindow()
         var workspace = try XCTUnwrap(c.layout(address: address).first)
-        workspace.pinnedName = "Renamed Elsewhere"
         c.pollTitlesForTesting()
         var pickersRefreshed = 0
         var layoutChanges = 0
         c.onOpenWorkspacesChanged = { pickersRefreshed += 1 }
         c.onLayoutChanged = { layoutChanges += 1 }
+        let apply = { c.apply([workspace], on: nil, address: self.address, detach: { XCTAssertTrue($0.isEmpty) }) }
 
-        c.apply([workspace], on: nil, address: address, detach: { XCTAssertTrue($0.isEmpty, "nothing left") })
+        workspace.pinnedName = c.window.title
+        apply()
+        XCTAssertEqual(pickersRefreshed, 1, "a pin that keeps the name still changes a worktree's picker row")
 
+        workspace.pinnedName = "Renamed Elsewhere"
+        apply()
         XCTAssertEqual(c.window.title, "Renamed Elsewhere")
         XCTAssertEqual(c.sidebarForTesting.view.rowsForTesting.map(\.titleForTesting), ["Renamed Elsewhere"])
-        XCTAssertEqual(pickersRefreshed, 1, "the other windows' pickers keep the old name")
+        XCTAssertEqual(pickersRefreshed, 2, "the pickers and the menu bar keep the old name")
         XCTAssertEqual(layoutChanges, 0, "applying another writer's rename wrote it back")
     }
 

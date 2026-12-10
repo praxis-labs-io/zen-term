@@ -842,12 +842,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         sidebar.refreshBranches()
     }
 
-    private var shownWorkspaceNames: [WorkspaceID: String] = [:]
+    private var shownWorkspaceNames: [WorkspaceID: [String?]] = [:]
 
-    // A session's name follows its active tab's folder, so the pickers here and in other windows re-read it.
+    // A name follows the active tab's folder or another Mac's rename, and a worktree's picker row shows its pin.
     @discardableResult
     private func refreshWorkspaceNames() -> Bool {
-        let names = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0.name) })
+        let names = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, [$0.name, $0.pinnedName]) })
         guard names != shownWorkspaceNames else { return false }
         shownWorkspaceNames = names
         refreshOpenPicker()
