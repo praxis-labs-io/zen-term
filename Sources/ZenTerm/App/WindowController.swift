@@ -2858,12 +2858,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         wire(c, id: id)
         c.start()
         c.restoreDrawers(tab.drawers, view: view)
-        for float in tab.floats {
-            _ = c.openFloatPane(
-                running: nil, cwd: float.pane.cwd.map { URL(fileURLWithPath: $0) }, in: floatArea.frame.size,
-                restoring: float.pane.pane)
-        }
-        for terminal in tab.panes.terminals + tab.floats.map(\.pane) {
+        c.restoreFloats(tab.floats, in: floatArea.frame.size)
+        for terminal in tab.panes.terminals {
             guard let token = terminal.pane, let record = terminal.record else { continue }
             c.updateRecord(pane: token) { record.apply(to: &$0) }
         }
@@ -2919,7 +2915,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 removeTab(id)
                 continue
             }
-            c.apply(tab, address: address, detach: detach, reattaching: reattaching)
+            c.apply(
+                tab, floatArea: floatArea.frame.size, address: address, detach: detach, reattaching: reattaching,
+                adopting: adopting)
         }
         workspace.arrange(tabs.map(\.key))
     }
