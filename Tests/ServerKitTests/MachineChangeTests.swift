@@ -58,14 +58,11 @@ struct MachineChangeTests {
             """.utf8
         ).write(to: hc)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hc.path)
-        let bareBuild = URL(fileURLWithPath: "/Users/drew/zen-term/.build/debug/ZenTerm")
-        let bareFlavor = SocketFlavor.name(
-            bundleURL: bareBuild.deletingLastPathComponent(), bundleIdentifier: nil, executable: bareBuild)
-        #expect(bareFlavor.hasPrefix(SocketFlavor.buildPrefix))
+        let bareBuild = URL(fileURLWithPath: "/wt/.build/debug/ZenTerm")
         let builds: [(bundle: String, id: String?, session: String?)] = [
             ("/Applications/ZenTerm.app", "io.praxislabs.zenterm", nil),
             ("/Applications/ZenTerm Dev.app", "io.praxislabs.zenterm.dev", "dev-app"),
-            ("/Users/drew/zen-term/.build/debug", nil, bareFlavor),
+            ("/wt/.build/debug", nil, "build-d608a39a"),
         ]
 
         for build in builds {
