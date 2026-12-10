@@ -137,7 +137,7 @@ final class WorkspaceController {
             tabs: tabs.order.compactMap { controllerByTab[$0]?.layout(address: address) })
     }
 
-    // Answers once another machine's workspaces file is taken or its read fails, and at once when no read is due.
+    // A pane waits here inside its attach, so a read that fails, or a workspace that closes, still answers it.
     func recipeRead() async {
         guard recipeWait.map({ $0 != .reconnect }) == true else { return }
         await withCheckedContinuation { recipeReaders.append($0) }

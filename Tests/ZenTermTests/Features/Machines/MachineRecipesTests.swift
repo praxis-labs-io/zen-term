@@ -190,16 +190,22 @@ final class MachineRecipesTests {
         #expect(await other.value == nil, "a pane that does not run the recipe's command reran it")
     }
 
-    @Test func aRerunWaitingOnAReadThatFails_answersNothing_andAWorkspaceOnThisMacNeverAsks() async throws {
+    @Test func aMainPaneWithNoCommandToRerun_startsAShell_whenTheReadFailsOrItsMachineIsRemoved() async throws {
         let workspace = try restored([tab(recipe: 0)])
         let tokens = started(tabs[0])
         let rerun = try #require(MachineRecipes.rerun(tab: tabs[0].key, of: workspace))
-        let main = Task { await rerun(tokens[1]) }
+        let failed = Task { await rerun(tokens[1]) }
         air.failsNextRead = true
 
         take(into: workspace, .connected)
 
-        #expect(await main.value == nil)
+        let shell = try #require(await failed.value, "the main pane closed instead of starting a shell")
+        #expect(!shell.restartsWhenLost && !shell.args.contains { $0.contains("lazygit") })
+        #expect(shell.environment[NavSocketServer.paneTokenKey] == "\(tokens[1])")
+        take(into: workspace, .unreachable)
+        let removed = Task { await rerun(tokens[1]) }
+        MachineRecipes.take(into: [workspace], among: [], load: air.load)
+        #expect(await removed.value != nil, "a pane waited on a machine no longer listed")
         let local = WorkspaceController(
             id: WorkspaceID(raw: 2), isConfigured: true, name: nil, folder: URL(fileURLWithPath: "/a"),
             firstTab: TabID(9))

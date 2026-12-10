@@ -23,8 +23,10 @@ enum MachineRecipes {
     static func take(into workspaces: [WorkspaceController], among machines: [TerminalKit.Machine], load: Load) {
         let connected = machines.filter { $0.state == .connected }
         let reachable = Set(connected.map(\.id))
+        let listed = Set(machines.map(\.id))
         for workspace in workspaces where workspace.machineID.map({ !reachable.contains($0) }) == true {
             if workspace.recipeWait.map({ $0 != .connect }) == true { workspace.recipeWait = .connect }
+            if workspace.machineID.map(listed.contains) == false { workspace.recipeReadEnded() }
         }
         for machine in connected {
             let waiting = workspaces.filter { $0.machineID == machine.id && $0.recipeWait == .connect }
@@ -59,22 +61,21 @@ enum MachineRecipes {
         }
     }
 
-    // A main pane whose program ended while its machine was offline reruns its recipe command, as one on this Mac does
-    // at launch, once that machine's workspaces file names the command.
+    // A main pane whose program ended while its machine was offline stays, as one on this Mac does at launch, and reruns
+    // the command that machine's workspaces file names for it, or starts a shell.
     static func rerun(
         tab key: UUID, of workspace: WorkspaceController
     ) -> (@MainActor (Int) async -> TerminalSurfaceConfig?)? {
         guard workspace.machineID != nil else { return nil }
         return { [weak workspace] token in
-            guard let workspace, workspace.controllers.contains(where: { $0.key == key && $0.runsRecipe(in: token) })
+            guard let workspace, workspace.controllers.contains(where: { $0.key == key && $0.isMainPane(token: token) })
             else { return nil }
             await workspace.recipeRead()
-            guard let config = workspace.machineConfig,
-                let tab = workspace.controllers.first(where: { $0.key == key }),
-                let command = configured(tab.recipeTab, in: config).flatMap({ config.tabs[$0].main }),
-                command != "shell", let launch = tab.rerunningMainPane(token: token, command: command)
-            else { return nil }
-            return PaneEnvironment.leavingThisMac(launch)
+            guard let tab = workspace.controllers.first(where: { $0.key == key }) else { return nil }
+            let config = workspace.machineConfig
+            let command = configured(tab.recipeTab, in: config).flatMap { config?.tabs[$0].main }
+            return tab.rerunningMainPane(token: token, command: command == "shell" ? nil : command)
+                .map(PaneEnvironment.leavingThisMac)
         }
     }
 

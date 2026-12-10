@@ -127,9 +127,9 @@ public final class TerminalServer {
         }
     }
 
-    /// Shows the terminal at `address` in `surface`. One whose program exited or was killed runs the config `rerun`
-    /// answers in its place, or shows what it left and ends the surface. One the server lost or has no record of is
-    /// replaced by `config` in a new terminal labeled `labels`, or with `startingFreshWhenGone` false just ends it.
+    /// Shows the terminal at `address` in `surface`. One whose program exited or was killed shows what it left and
+    /// ends the surface, unless `rerun` answers a config to run in its place. One the server lost or has no record of
+    /// is replaced by `config` in a new terminal labeled `labels`. With `startingFreshWhenGone` false, either just ends.
     public func reattach(
         _ surface: TerminalSurface, to address: String, _ config: TerminalSurfaceConfig, labels: [String: String],
         startingFreshWhenGone: Bool = true, rerun: (() async -> TerminalSurfaceConfig?)? = nil
@@ -602,6 +602,9 @@ public final class TerminalServer {
                     do {
                         if try await connection.terminal(target).endedForGood {
                             request = await rerun?()
+                            guard links[link.key] === link else {
+                                return settle(link, .failed, detail: "its pane closed while \(address) attached")
+                            }
                             if request == nil {
                                 settle(link, .closed, detail: "\(address) ended before it attached")
                                 return await finishedBeforeAttach(target, in: link)
