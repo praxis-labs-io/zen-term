@@ -229,28 +229,26 @@ struct PaneCommands: ParsableCommand {
         func validate() throws { _ = try target.required() }
 
         func run() async throws {
-            switch try VerbRoute.pick(connection) {
-            case .app(let client):
-                try await close(through: client)
-            case .server(let server):
-                try await server.call { connection in
+            let verbs = try ServerPaneVerbs.showing(connection)
+            let server = verbs.server
+            guard let app = verbs.app else {
+                return try await server.call { connection in
                     let layout = try await ServerLayout.read(connection, caller: server.caller)
                     let close = try ServerClose.pane(try layout.pane(pane), in: layout)
                     try await close.run(on: connection, in: layout, force: force)
                 }
             }
+            try await close(through: app, on: server)
         }
 
-        // The app ends a closed pane's terminal without naming who closed it, so zen ends the caller's helper again as
-        // its caller: the server then counts the exit as seen, and the caller's `--children any` wait skips it.
-        private func close(through client: ControlClient) async throws {
-            let here = MachineServer.resolve()
-            let helper = try? await here.call { connection in
-                try await ServerLayout.read(connection, caller: here.caller, documents: false).callersHelper(pane)
+        // The app ends the terminal without naming who closed it, so zen ends the caller's helper again as its caller,
+        // which makes its exit no news. `server` is the app's, with a caller only in the caller's own session.
+        private func close(through app: ControlClient, on server: MachineServer) async throws {
+            let helper = try? await server.call { connection in
+                try await ServerLayout.read(connection, caller: server.caller, documents: false).callersHelper(pane)
             }
-            let closing = helper.map { ControlAddress.Pane.name($0) } ?? pane
-            _ = try client.send(.paneClose, ControlArgs(force: force, pane: closing), expecting: NoPayload.self)
-            if let helper { try? await here.call { _ = try await $0.kill(helper, caller: here.caller) } }
+            _ = try app.send(.paneClose, ControlArgs(force: force, pane: pane), expecting: NoPayload.self)
+            if let helper { try? await server.call { _ = try await $0.kill(helper, caller: server.caller) } }
         }
     }
 

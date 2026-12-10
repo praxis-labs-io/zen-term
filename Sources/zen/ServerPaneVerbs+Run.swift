@@ -126,7 +126,7 @@ extension ServerPaneVerbs {
     private func close(_ pane: ServerTerminal, on connection: ServerConnection) async throws {
         if let app, TerminalAddress.machine(of: pane.address) == nil {
             _ = try app.send(.paneClose, ControlArgs(pane: .name(pane.address)), expecting: NoPayload.self)
-            _ = try? await connection.kill(pane.address, caller: server.caller)
+            if let caller = server.caller { _ = try? await connection.kill(pane.address, caller: caller) }
             return
         }
         let layout = try await ServerLayout.read(connection, caller: server.caller)
