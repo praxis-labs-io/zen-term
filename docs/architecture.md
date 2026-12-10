@@ -1104,7 +1104,7 @@ The workspace `carry` key names ignored files to copy into a new worktree.
   (a split, drawer or float, a tab or window under `tab-inherit-cwd`, and a tab `zen` opens in
   its caller's folder) starts at the parent workspace's folder instead
   (`WorktreeOrigin.relocating`). A `cwd` passed to `zen tab new` or `zen pane run` is used as
-  given.
+  given, and `zen` starts a terminal whose inherited folder is gone where its worktree came from.
 
 ### Subprocess, MachineCommand and GitCommand
 

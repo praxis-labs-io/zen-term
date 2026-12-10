@@ -38,20 +38,6 @@ extension ControlResponder {
         }
     }
 
-    func splitPane(_ request: ControlRequest) -> ControlReply {
-        guard let direction = request.args.dir else {
-            return .failure(ControlError(.badRequest, "pane.split needs a dir, right or down."))
-        }
-        return pane(request.args.pane, for: request).flatMap { place in
-            let command = request.args.cmd.flatMap { $0.isEmpty ? nil : PaneProgram(command: $0) }
-            return split(
-                place, direction, running: command, cwd: callerFolder(as: place.pane.token, for: request),
-                focus: request.args.focus == true
-            )
-            .map { PaneResult(pane: $0) as any ControlPayload }
-        }
-    }
-
     func checkSplit(_ request: ControlRequest) -> ControlReply {
         guard let direction = request.args.dir else {
             return .failure(ControlError(.badRequest, "pane.can_split needs a dir, right or down."))
@@ -59,22 +45,6 @@ extension ControlResponder {
         return pane(request.args.pane, for: request).flatMap { place in
             SplitRefusal.refusal(splitting: place, direction).map { .failure($0) } ?? .success(NoPayload())
         }
-    }
-
-    func split(
-        _ place: PanePlace, _ direction: PaneDirection, running command: PaneProgram?, cwd: URL?, focus: Bool
-    ) -> Result<Int, ControlError> {
-        if let refusal = SplitRefusal.refusal(splitting: place, direction) { return .failure(refusal) }
-        let token = place.pane.token
-        let result = place.window.splitPane(token, in: place.tab, axis: direction.axis, command: command, cwd: cwd)
-        guard case .opened(let opened)? = result else {
-            return .failure(SplitRefusal.refusal(of: result, splitting: token))
-        }
-        if focus, let new = place.window.pane(token: opened) {
-            place.window.focus(new.pane.surfaceID, in: new.tab)
-            raise(place.window)
-        }
-        return .success(opened)
     }
 
     // zen started the terminal, labeled for its place, so this places it now and answers the pane that shows it.

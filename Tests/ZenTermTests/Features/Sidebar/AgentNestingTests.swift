@@ -86,13 +86,12 @@ final class AgentNestingTests: WindowTestCase {
         let program = PaneProgram(command: cmd)
         let floats = float ?? (parent.map { c.runsAgent($0.id) } == true && !outlivesParent)
         let token: Int
-        if let split, let parent {
-            var reply: ControlReply?
-            responder(c).respond(
-                to: ControlRequest(
-                    id: 1, cmd: .paneSplit, args: ControlArgs(cmd: cmd, pane: .token(parent.token), dir: split))
-            ) { reply = $0 }
-            token = try XCTUnwrap(try XCTUnwrap(reply).get() as? PaneResult).pane
+        if let split, let parent, let tab = c.pane(token: parent.token)?.tab {
+            let result = c.splitPane(parent.token, in: tab, axis: split.axis, command: program, cwd: nil)
+            guard case .opened(let opened)? = result else {
+                return try XCTUnwrap(nil, "no split: \(String(describing: result))")
+            }
+            token = opened
         } else if floats, let parent, let tab = c.pane(token: parent.token)?.tab {
             token = try XCTUnwrap(c.openFloatPane(in: tab, running: program, cwd: nil))
         } else {
@@ -288,9 +287,7 @@ final class AgentNestingTests: WindowTestCase {
         let helper = try run("claude", from: root, in: c)
         let ownTab = try XCTUnwrap(c.pane(token: helper.token)?.tab)
         XCTAssertEqual(c.pane(token: helper.token)?.pane.location, .float, "precondition: an agent's run is a float")
-        responder(c).respond(to: ControlRequest(id: 2, cmd: .tabNew, args: ControlArgs(focus: true), caller: nil)) {
-            _ in
-        }
+        c.newTabForTesting()
         XCTAssertNotEqual(c.activeTabIDForTesting, ownTab, "precondition: another tab shows")
 
         try click(try row(of: helper, in: c))

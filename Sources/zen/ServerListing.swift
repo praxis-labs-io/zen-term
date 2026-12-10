@@ -65,8 +65,17 @@ enum ServerListing {
         let workspaces = layout.documents.flatMap { held in
             held.document.workspaces.map { workspace(of: $0, on: held.machine, in: layout, adding: &unplaced) }
         }
+        let made = unplaced.filter { $0.made != nil }
+        unplaced.removeAll { $0.made != nil }
         let machines = unplaced.reduce(into: [String?]()) { if !$0.contains($1.machine) { $0.append($1.machine) } }
         return workspaces
+            + made.map { tab in
+                let folder = tab.tab.panes.first?.cwd ?? ""
+                let title = tab.made.flatMap { $0.isEmpty ? nil : $0 }
+                return ListResult.Workspace(
+                    title: title ?? URL(fileURLWithPath: folder).lastPathComponent, folder: folder,
+                    machine: tab.machine, configured: false, worktree: nil, active: nil, tabs: [tab.tab])
+            }
             + machines.map { machine in
                 let tabs = unplaced.filter { $0.machine == machine }.map(\.tab)
                 return ListResult.Workspace(
@@ -79,6 +88,8 @@ enum ServerListing {
         var tab: ListResult.Tab
         let workspace: String?
         let machine: String?
+        // A `workspace` placement's title, empty when it has none: the workspace its first app makes.
+        var made: String?
     }
 
     private static func unplacedTabs(in layout: ServerLayout) -> [UnplacedTab] {
@@ -103,7 +114,10 @@ enum ServerListing {
             return UnplacedTab(
                 tab: ListResult.Tab(id: key, title: title(named: nil, panes: panes), active: nil, panes: panes),
                 workspace: terminals.first?.labels[ServerLabel.workspace],
-                machine: terminals.first.flatMap { TerminalAddress.machine(of: $0.address) })
+                machine: terminals.first.flatMap { TerminalAddress.machine(of: $0.address) },
+                made: terminals.first.flatMap { terminal in
+                    terminal.labels[ServerLabel.place] == "workspace" ? terminal.labels[ServerLabel.title] ?? "" : nil
+                })
         }
     }
 

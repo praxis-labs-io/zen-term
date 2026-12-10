@@ -227,6 +227,25 @@ final class ServerListingTests: XCTestCase {
         XCTAssertEqual(window.workspaces[1].folder, "/src/t8")
     }
 
+    func test_withNoApp_aNewWorkspaceNoDocumentHoldsYet_isListedAsItsOwn_titledOrByItsFolder() throws {
+        func made(_ address: String, title: String?) throws -> ServerTerminal {
+            var labels = ["zen.place": "workspace", "zen.tab": UUID().uuidString, "zen.workspace": UUID().uuidString]
+            labels["zen.title"] = title
+            return try ServerTerminal.fixture([
+                "address": address, "title": "", "cwd": "/src/\(address)", "labels": labels,
+            ])
+        }
+
+        let listed = ServerListing.list(
+            layout([try made("t5", title: "scratch"), try made("t6", title: nil)]), view: nil)
+
+        let workspaces = try XCTUnwrap(listed.windows.first).workspaces
+        XCTAssertEqual(workspaces.map(\.title), ["scratch", "t6"])
+        XCTAssertEqual(workspaces.map(\.folder), ["/src/t5", "/src/t6"])
+        XCTAssertEqual(workspaces.map(\.configured), [false, false])
+        XCTAssertEqual(workspaces.flatMap(\.tabs).flatMap(\.panes).map(\.address), ["t5", "t6"])
+    }
+
     func test_withNoApp_aMachineWhoseWorkspacesAreLeftOut_isNamed() {
         var layout = ServerLayout(
             terminals: [],

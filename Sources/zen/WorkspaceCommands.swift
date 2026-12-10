@@ -1,5 +1,7 @@
 import ArgumentParser
 import ControlProtocol
+import Foundation
+import ServerKit
 
 struct WorkspaceCommands: ParsableCommand {
     static let configuration = CommandConfiguration(
@@ -26,9 +28,10 @@ struct WorkspaceCommands: ParsableCommand {
         }
     }
 
-    struct New: ParsableCommand {
+    struct New: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Open a workspace with no config entry and print it as JSON.")
+            abstract: "Open a workspace with no config entry and print it as JSON.",
+            discussion: "With ZenTerm closed, its shell runs, and the workspace opens when ZenTerm next opens.")
 
         @OptionGroup var connection: ConnectionOptions
 
@@ -41,11 +44,18 @@ struct WorkspaceCommands: ParsableCommand {
         @Flag(help: "Switch to it.")
         var focus = false
 
-        func run() throws {
-            let args = ControlArgs(path: try path.map(CommandPath.folder), title: title, focus: focus)
-            let made = try connection.client(for: .workspaceNew).send(
-                .workspaceNew, args, expecting: WorkspaceResult.self)
-            print(try JSONOutput.text(made))
+        func run() async throws {
+            let environment = ProcessInfo.processInfo.environment
+            let folder = FileManager.default.currentDirectoryPath
+            let at = try path.map(CommandPath.folder)
+            let opened = try await ServerPaneVerbs.showing(connection).newWorkspace(
+                at: at, title: title, focus: focus
+            ) { PaneCommands.Run.launch($0, environment: environment, folder: folder, zen: ServerIdentity.build) }
+            if opened.unshown { StandardError.noteUnshown() }
+            guard let workspace = opened.workspace else {
+                throw ZenFailure.app("The workspace's pane started, and zen could not find it to list.")
+            }
+            print(try JSONOutput.text(WorkspaceResult(window: opened.window, workspace: workspace)))
         }
     }
 

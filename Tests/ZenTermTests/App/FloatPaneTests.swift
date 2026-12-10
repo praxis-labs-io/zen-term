@@ -116,11 +116,19 @@ final class FloatPaneTests: WindowTestCase {
         drainMainQueue()
     }
 
-    private func split(_ token: Int, running command: String, in c: WindowController) throws -> Int {
-        let reply = try answer(.paneSplit, ControlArgs(cmd: command, pane: .token(token), dir: .right))
-        let split = try XCTUnwrap(try reply.get() as? PaneResult).pane
-        c.updateRecord(pane: split) { $0.parent = token }
+    private func split(_ token: Int, running command: String? = nil, in c: WindowController) throws -> Int {
+        let tab = try XCTUnwrap(c.pane(token: token)?.tab)
+        let result = c.splitPane(
+            token, in: tab, axis: .vertical, command: command.map(PaneProgram.init(command:)), cwd: nil)
+        guard case .opened(let split)? = result else {
+            return try XCTUnwrap(nil, "no split: \(String(describing: result))")
+        }
         return split
+    }
+
+    private func newTab(in c: WindowController) throws -> Int {
+        let tab = try XCTUnwrap(c.openTab(in: c.activeWorkspaceID, cwd: nil, command: nil))
+        return try XCTUnwrap(c.firstPaneToken(of: tab))
     }
 
     private func helper(of parent: Int, named name: String? = nil, in c: WindowController) throws -> Int {
@@ -194,7 +202,7 @@ final class FloatPaneTests: WindowTestCase {
     func test_aFloatPaneClosesWithItsTab() throws {
         let c = makeWindow()
         let lead = try token(of: XCTUnwrap(spawned.first))
-        let other = try XCTUnwrap(try answer(.tabNew).get() as? TabResult).pane
+        let other = try newTab(in: c)
         let float = try openFloat(in: c, beside: other)
 
         XCTAssertNil(error(try answer(.paneClose, ControlArgs(pane: .token(other)))))
@@ -207,9 +215,7 @@ final class FloatPaneTests: WindowTestCase {
     func test_aFloatPaneClosesWithItsParentPane() throws {
         let c = makeWindow()
         let lead = try token(of: XCTUnwrap(spawned.first))
-        let parent = try XCTUnwrap(
-            try answer(.paneSplit, ControlArgs(pane: .token(lead), dir: .right)).get() as? PaneResult
-        ).pane
+        let parent = try split(lead, in: c)
         let float = try openFloat(in: c, beside: lead, parent: parent)
 
         XCTAssertNil(error(try answer(.paneClose, ControlArgs(pane: .token(parent)))))
@@ -221,9 +227,7 @@ final class FloatPaneTests: WindowTestCase {
     func test_closingItsParentIsRefusedOverARunningFloatPane_namingIt() throws {
         let c = makeWindow()
         let lead = try token(of: XCTUnwrap(spawned.first))
-        let parent = try XCTUnwrap(
-            try answer(.paneSplit, ControlArgs(pane: .token(lead), dir: .right)).get() as? PaneResult
-        ).pane
+        let parent = try split(lead, in: c)
         let float = try openFloat(in: c, beside: lead, parent: parent)
         try surface(float).isBusy = true
 
@@ -296,7 +300,7 @@ final class FloatPaneTests: WindowTestCase {
         let lead = try token(of: XCTUnwrap(spawned.first))
         let float = try openFloat(in: c, beside: lead)
 
-        let refusal = try XCTUnwrap(error(try answer(.paneSplit, ControlArgs(pane: .token(float), dir: .right))))
+        let refusal = try XCTUnwrap(error(try answer(.paneCanSplit, ControlArgs(pane: .token(float), dir: .right))))
 
         XCTAssertEqual(refusal.code, .badRequest)
     }
@@ -305,6 +309,7 @@ final class FloatPaneTests: WindowTestCase {
         let c = makeWindow()
         let lead = try token(of: XCTUnwrap(spawned.first))
         let helper = try split(lead, running: "claude", in: c)
+        c.updateRecord(pane: helper) { $0.parent = lead }
         let process = try openFloat(in: c, beside: helper, running: PaneProgram(command: "htop"), parent: helper)
         let tab = try openTab(in: c, parent: helper)
         let quitting = try surface(helper)
@@ -318,7 +323,7 @@ final class FloatPaneTests: WindowTestCase {
 
     func test_closingATabNamesTheRunningFloatHiddenInIt() throws {
         let c = makeWindow()
-        _ = try answer(.tabNew)
+        _ = try newTab(in: c)
         let agentPane = try XCTUnwrap(everyPane(c).last?.token)
         try becomeAgent(agentPane)
         let helper = try helper(of: agentPane, named: "review", in: c)
@@ -335,7 +340,7 @@ final class FloatPaneTests: WindowTestCase {
 
     func test_closingAShownFloatsTabDoesNotNameIt() throws {
         let c = makeWindow()
-        _ = try answer(.tabNew)
+        _ = try newTab(in: c)
         let agentPane = try XCTUnwrap(everyPane(c).last?.token)
         try becomeAgent(agentPane)
         let helper = try helper(of: agentPane, named: "review", in: c)
@@ -373,7 +378,7 @@ final class FloatPaneTests: WindowTestCase {
         let home = try XCTUnwrap(c.pane(token: lead)?.tab)
         let float = try openFloat(in: c, beside: lead)
         let program = try surface(float)
-        _ = try answer(.tabNew)
+        _ = try newTab(in: c)
         let other = try XCTUnwrap(everyPane(c).last?.token.flatMap { c.pane(token: $0)?.tab })
         c.selectTab(other)
         program.delegate?.surface(
@@ -393,7 +398,7 @@ final class FloatPaneTests: WindowTestCase {
 
     func test_aFloatOpenedFromANeverShownTabStartsAtTheCardsSize_afterTheWindowResized() throws {
         let c = makeWindow()
-        _ = try answer(.tabNew)
+        _ = try newTab(in: c)
         let agentPane = try XCTUnwrap(everyPane(c).last?.token)
         try becomeAgent(agentPane)
         c.window.setContentSize(NSSize(width: 1300, height: 850))

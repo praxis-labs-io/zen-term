@@ -85,7 +85,7 @@ extension ServerPaneVerbs {
 
     // The app's token for the pane, nil with no app. A program that already ended has no pane to show, which is no
     // refusal: its run still answers, and its wait answers its exit.
-    private func placed(_ address: String, focus: Bool, on connection: ServerConnection) async throws -> Int? {
+    func placed(_ address: String, focus: Bool, on connection: ServerConnection) async throws -> Int? {
         guard let app else { return nil }
         do {
             return try app.send(
