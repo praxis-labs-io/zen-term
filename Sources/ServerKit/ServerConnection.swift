@@ -43,6 +43,7 @@ public final class ServerConnection: @unchecked Sendable {
     private var hasRestartedCore = false
     private var hasConnected = false
     private var core: String?
+    private var coreName: String?
     private var machineFacts: ServerMachineFacts?
     private let machinePoll: MachinePoll
     private let callTimer: CallTimer
@@ -81,6 +82,12 @@ public final class ServerConnection: @unchecked Sendable {
     /// machine. Nil before the first connect.
     public var coreID: String? {
         lock.withLock { core }
+    }
+
+    /// The name this machine's server calls itself, the hostname unless set, from its last hello. Nil before the first
+    /// connect.
+    public var machineName: String? {
+        lock.withLock { coreName }
     }
 
     /// How many stream frames this connection has read: an event and an output frame compare in the server's order.
@@ -616,6 +623,7 @@ public final class ServerConnection: @unchecked Sendable {
                             returning: Reached(
                                 line: "server session \(session) reached, version \(version), in \(elapsed) ms",
                                 core: (hello["core"] as? [String: Any])?["id"] as? String,
+                                name: (hello["core"] as? [String: Any])?["name"] as? String,
                                 facts: ServerMachineFacts(json: hello),
                                 pollsMachines: MachinePoll.isNeeded(hello: hello)))
                     } catch {
@@ -638,6 +646,7 @@ public final class ServerConnection: @unchecked Sendable {
     private struct Reached {
         let line: String
         let core: String?
+        let name: String?
         let facts: ServerMachineFacts
         let pollsMachines: Bool
     }
@@ -654,6 +663,7 @@ public final class ServerConnection: @unchecked Sendable {
             if let existing = self.link { return existing }
             self.link = link
             core = opened.reached.core
+            coreName = opened.reached.name
             machineFacts = opened.reached.facts
             hasConnected = true
             return nil

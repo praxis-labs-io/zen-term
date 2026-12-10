@@ -130,7 +130,7 @@ final class SocketDiscoveryTests: XCTestCase {
     }
 
     func test_aRunningAppAnswersAVerb_elseThisMachinesServerDoes() throws {
-        let environment = ["HC_SESSION": "z1191", "HC_TERMINAL_ID": "t7"]
+        let environment = ["HC_SESSION": "z1191"]
         guard
             case .server(let server) = try VerbRoute.pick(
                 try ConnectionOptions.parse([]), environment: environment, sockets: directory)
@@ -143,5 +143,75 @@ final class SocketDiscoveryTests: XCTestCase {
                 try ConnectionOptions.parse([]), environment: environment, sockets: directory)
         else { return XCTFail("a running app answers as it does today") }
         XCTAssertEqual(client.path, live)
+    }
+
+    func test_aPaneWithSeveralAppsAndNoSocket_runsItsVerbsOnItsOwnServer_asItsTerminal() throws {
+        _ = try listen("control.101.sock")
+        _ = try listen("control.202.sock")
+        let pane = ["HC_SESSION": "z1123", "HC_TERMINAL_ID": "t7"]
+
+        let verbs = try ServerPaneVerbs.showing(ConnectionOptions.parse([]), environment: pane, sockets: directory)
+
+        XCTAssertNil(verbs.app)
+        XCTAssertEqual(verbs.server.endpoint.session, "z1123")
+        XCTAssertEqual(verbs.server.caller, "t7")
+        XCTAssertThrowsError(
+            try ServerPaneVerbs.showing(ConnectionOptions.parse([]), environment: [:], sockets: directory),
+            "outside a pane, zen has no server of its own to pick")
+    }
+
+    func test_anAppThatShowsNotThePane_leavesItsServerTheCaller_andOneOnAnotherSessionLeavesThePanesOwn() throws {
+        let app = try listen("control.101.sock")
+        let fd = listeners[listeners.count - 1]
+        let view = ViewResult(windows: [], server: ViewResult.Server(executable: "/Apps/server", session: "z1123"))
+        var stop: [Int32] = [0, 0]
+        XCTAssertEqual(pipe(&stop), 0)
+        let stopped = DispatchSemaphore(value: 0)
+        defer {
+            _ = write(stop[1], "x", 1)
+            stopped.wait()
+            close(stop[0])
+            close(stop[1])
+        }
+        DispatchQueue.global().async { [stop] in
+            defer { stopped.signal() }
+            while true {
+                var ready = [
+                    pollfd(fd: fd, events: Int16(POLLIN), revents: 0),
+                    pollfd(fd: stop[0], events: Int16(POLLIN), revents: 0),
+                ]
+                guard poll(&ready, 2, -1) > 0, ready[1].revents == 0 else { return }
+                let conn = accept(fd, nil, nil)
+                guard conn >= 0 else { return }
+                var line = Data()
+                var byte: UInt8 = 0
+                while read(conn, &byte, 1) == 1, byte != 0x0A { line.append(byte) }
+                if let request = try? ControlRequest.decode(line).get(),
+                    let reply = try? view.responseLine(id: request.id)
+                {
+                    _ = UnixSocket.writeAll(reply, to: conn)
+                }
+                close(conn)
+            }
+        }
+
+        let verbs = try ServerPaneVerbs.showing(
+            ConnectionOptions.parse([]), environment: ["HC_SESSION": "z1123", "HC_TERMINAL_ID": "t7"],
+            sockets: directory)
+
+        XCTAssertEqual(verbs.app?.path, app)
+        XCTAssertNil(verbs.app?.caller, "the app shows no pane for t7")
+        XCTAssertEqual(verbs.server.caller, "t7")
+        let elsewhere = ["HC_SESSION": "z9", "HC_TERMINAL_ID": "t7"]
+        let other = try ServerPaneVerbs.showing(ConnectionOptions.parse([]), environment: elsewhere, sockets: directory)
+        XCTAssertNil(other.app, "an app on another session does not serve the pane's verbs")
+        XCTAssertEqual(other.server.endpoint.session, "z9")
+        XCTAssertEqual(other.server.caller, "t7")
+        guard case .server = try VerbRoute.pick(ConnectionOptions.parse([]), environment: elsewhere, sockets: directory)
+        else { return XCTFail("zen list and the close and rename verbs route the same way") }
+        let chosen = try ServerPaneVerbs.showing(
+            ConnectionOptions.parse(["--socket", app]), environment: elsewhere, sockets: directory)
+        XCTAssertEqual(chosen.app?.path, app, "--socket picks the app")
+        XCTAssertNil(chosen.server.caller, "t7 means another terminal on the app's session")
     }
 }

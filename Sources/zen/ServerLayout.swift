@@ -221,6 +221,15 @@ struct ServerLayout {
         } == parent.address
     }
 
+    // A parent on a Mac that added this machine runs on a server this one never added, which lists none of its
+    // terminals. This server's own record names it by the address that reaches it.
+    func awayParent(of terminal: ServerTerminal) -> String? {
+        guard let label = terminal.labels[ServerLabel.parent], label.contains("/"),
+            TerminalAddress.labeled(label, besideTerminalAt: terminal.address, name: machineName(ofServer:)) == nil
+        else { return nil }
+        return terminal.parent
+    }
+
     private func machineName(ofServer id: String) -> String?? {
         if id == core { return .some(nil) }
         return machines.first { $0.id == id }.map { .some($0.name) } ?? nil

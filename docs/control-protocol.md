@@ -54,9 +54,15 @@ through them. No pane or float gets `SSH_ASKPASS` or `ZEN_ASKPASS_TOKEN`.
 `zen` uses `$ZEN_CONTROL_SOCK` when something accepts a connect on it, and sends
 `$ZEN_PANE` as `caller.pane`. Otherwise it lists `control.*.sock` in the folder above
 and connects to each: one that accepts is a running instance. It uses the only live
-socket and sends no caller. It exits 3 when there is none, and exits 3 listing them
-when there are several. `zen --socket <path>` is used as given, with no fallback, and
-carries `caller.pane` only when it is the inherited socket.
+socket. It exits 3 when there is none, and exits 3 listing them when there are several.
+`zen --socket <path>` is used as given, with no fallback. `caller.pane` is `$ZEN_PANE` only
+on the inherited socket. On any other socket, in a pane whose `$HC_TERMINAL_ID` the app's
+`view` shows on the pane's own server session, `caller.pane` is that pane's token. That is
+how a pane another Mac started, which carries no `ZEN_` variables, is the caller of its own
+Mac's app. Otherwise zen sends no caller. Without `--socket`, every verb the server can answer
+goes to the pane's own server, as its terminal, when several apps answer or the one found runs
+another session. With `--socket`, the pane's terminal is the caller only when that app runs the
+pane's own session.
 
 ## Requests
 
@@ -455,6 +461,14 @@ argument as `ssh.askpass`'s `prompt`, with `$ZEN_CONTROL_SOCK` and its parent's 
 the answer, and exits 0. It never reads stdin. With `SSH_ASKPASS_PROMPT=confirm` it exits 1
 without asking, which ssh reads as no; with `none`, a notice, it exits 0. Any failure exits 1,
 or 3 without an instance, and prints neither prompt nor answer.
+`zen context [--agent claude|pi]` prints, as text, what an agent in this pane is told when its
+session starts: its pane (the token, or the terminal address in a pane no app here numbered), its
+machine's name from the server's hello, and for a helper, its parent and the `zen pane send`
+command that reaches it. A parent on a Mac that added this machine is named by the address this
+machine's server gives it, `<that server's id>/t1`, which `zen pane send`, `read`, `get` and
+`wait` reach, and only those verbs naming it fetch it from that Mac. It reads this machine's
+server alone, with or without an app, unless `--socket` names one, and fails with exit 1
+outside a pane. The session hooks `zen setup` installs print it, gated on `$HC_TERMINAL_ID`.
 `zen setup claude` and `zen setup claude --remove` edit Claude Code's config, while
 `zen setup pi` and `zen setup pi --remove` edit Pi's agent folder. They do not edit the app
 and never open the socket. A command

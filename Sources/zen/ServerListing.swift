@@ -47,7 +47,7 @@ enum ServerListing {
         else { return shown }
         return pane(
             shown,
-            serving: PaneListing.pane(of: terminal, startedOn: layout.core, parent: parent(of: terminal, in: layout)))
+            serving: served(terminal, in: layout))
     }
 
     // The app's pane, with the process, name and parent its terminal answers.
@@ -111,8 +111,8 @@ enum ServerListing {
         return keys.map { key in
             let terminals = started.filter { ($0.labels[ServerLabel.tab] ?? $0.address) == key }
             let panes = terminals.map { terminal in
-                PaneListing.pane(
-                    of: terminal, startedOn: layout.core, parent: parent(of: terminal, in: layout),
+                served(
+                    terminal, in: layout,
                     placement: PaneListing.Placement(float: terminal.labels[ServerLabel.place] == "float"))
             }
             return UnplacedTab(
@@ -170,13 +170,21 @@ enum ServerListing {
         of stored: LayoutDocument.Terminal, placement: PaneListing.Placement, in layout: ServerLayout
     ) -> ListResult.Pane {
         if let address = stored.terminal, let terminal = layout.terminals.first(where: { $0.address == address }) {
-            return PaneListing.pane(
-                of: terminal, startedOn: layout.core, parent: parent(of: terminal, in: layout), placement: placement)
+            return served(terminal, in: layout, placement: placement)
         }
         return ListResult.Pane(
             token: nil, address: stored.terminal, drawer: placement.drawer, float: placement.float ? true : nil,
             title: "", cwd: stored.cwd, busy: false, agent: nil, name: stored.record?.name,
             tabNamed: placement.tabNamed ? true : nil)
+    }
+
+    // A terminal as a pane, with its parent here or on a Mac that added this machine.
+    static func served(
+        _ terminal: ServerTerminal, in layout: ServerLayout, placement: PaneListing.Placement = PaneListing.Placement()
+    ) -> ListResult.Pane {
+        PaneListing.pane(
+            of: terminal, startedOn: layout.core, parent: parent(of: terminal, in: layout),
+            awayParent: layout.awayParent(of: terminal), placement: placement)
     }
 
     static func parent(of terminal: ServerTerminal, in layout: ServerLayout) -> ServerTerminal? {

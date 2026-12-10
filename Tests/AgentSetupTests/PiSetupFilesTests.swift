@@ -66,8 +66,7 @@ final class PiSetupFilesTests: XCTestCase {
             """
             #!/bin/bash
             case "$*" in
-              *hello*) [ "$ZEN_TEST_HELLO_FAIL" = 1 ] && exit 1; echo '{}' ;;
-              *"pane get"*) printf '%s' "$ZEN_TEST_PANE_JSON" ;;
+              "context --agent pi") [ -n "$ZEN_TEST_CONTEXT" ] || exit 1; printf '%s\n' "$ZEN_TEST_CONTEXT" ;;
               *) exit 1 ;;
             esac
             """.utf8
@@ -78,10 +77,8 @@ final class PiSetupFilesTests: XCTestCase {
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = ["node", harness.path, extensionFile.path]
         var processEnvironment = ProcessInfo.processInfo.environment
-        processEnvironment["ZEN_CONTROL_SOCK"] = nil
-        processEnvironment["ZEN_PANE"] = nil
-        processEnvironment["ZEN_TEST_HELLO_FAIL"] = nil
-        processEnvironment["ZEN_TEST_PANE_JSON"] = nil
+        processEnvironment["HC_TERMINAL_ID"] = nil
+        processEnvironment["ZEN_TEST_CONTEXT"] = nil
         processEnvironment.merge(environment) { _, new in new }
         processEnvironment["PATH"] = "\(bin.path):\(processEnvironment["PATH"] ?? "/usr/bin:/bin")"
         process.environment = processEnvironment
@@ -137,40 +134,26 @@ final class PiSetupFilesTests: XCTestCase {
         }
     }
 
-    func test_theExtensionSaysNothingOutsideZenTerm() throws {
-        XCTAssertTrue(try runExtension(environment: [:]).isEmpty)
+    func test_theExtensionSaysNothingOutsideAPane() throws {
+        XCTAssertTrue(try runExtension(environment: ["ZEN_TEST_CONTEXT": "context"]).isEmpty)
     }
 
-    func test_theExtensionInjectsThePaneAndFirstAction() throws {
+    func test_theExtensionInjectsZensContext_inAPaneWithNoAppSocket() throws {
         let sections = try runExtension(
-            environment: ["ZEN_CONTROL_SOCK": "/tmp/zen.sock", "ZEN_PANE": "34", "ZEN_TEST_PANE_JSON": "{}"])
-        let context = try XCTUnwrap(sections["zenterm"])
+            environment: ["HC_TERMINAL_ID": "t7", "ZEN_TEST_CONTEXT": "This session runs in ZenTerm pane t7."])
 
-        XCTAssertTrue(context.contains("ZenTerm pane 34 (`$ZEN_PANE`)"))
-        XCTAssertTrue(context.contains("load the `zen` skill"))
-        XCTAssertTrue(context.contains("zen list --pretty"))
-        XCTAssertFalse(context.contains("You are helper"))
+        XCTAssertEqual(sections["zenterm"], "This session runs in ZenTerm pane t7.")
     }
 
-    func test_theExtensionNamesAHelpersParent() throws {
-        let sections = try runExtension(
-            environment: [
-                "ZEN_CONTROL_SOCK": "/tmp/zen.sock", "ZEN_PANE": "34",
-                "ZEN_TEST_PANE_JSON": #"{"name":"review","parent":31}"#,
-            ])
-        let context = try XCTUnwrap(sections["zenterm"])
-
-        XCTAssertTrue(context.contains("You are helper `review`, started by pane 31."))
-        XCTAssertTrue(context.contains("zen pane send --pane 31 --enter"))
+    func test_theExtensionSaysNothingWhenZenHasNoContext() throws {
+        XCTAssertTrue(try runExtension(environment: ["HC_TERMINAL_ID": "t7"]).isEmpty)
     }
 
-    func test_theExtensionSaysNothingWhenZenTermCannotBeReached() throws {
-        let sections = try runExtension(
-            environment: [
-                "ZEN_CONTROL_SOCK": "/tmp/zen.sock", "ZEN_PANE": "34", "ZEN_TEST_HELLO_FAIL": "1",
-            ])
+    func test_theExtensionReadsNoPaneJSON() throws {
+        let extensionFile = String(decoding: try XCTUnwrap(shipped).extensionFile, as: UTF8.self)
 
-        XCTAssertTrue(sections.isEmpty)
+        XCTAssertFalse(extensionFile.contains("JSON.parse"))
+        XCTAssertFalse(extensionFile.contains("ZEN_CONTROL_SOCK"))
     }
 
     func test_shippedCopiesHaveNoEmDashes() throws {

@@ -10,7 +10,7 @@ enum PaneListing {
     }
 
     static func pane(
-        of terminal: ServerTerminal, startedOn core: String?, parent: ServerTerminal? = nil,
+        of terminal: ServerTerminal, startedOn core: String?, parent: ServerTerminal? = nil, awayParent: String? = nil,
         placement: Placement = Placement()
     ) -> ListResult.Pane {
         let cwd = terminal.foreground.flatMap { $0.cwd.isEmpty ? nil : $0.cwd } ?? terminal.cwd
@@ -22,7 +22,7 @@ enum PaneListing {
             agent: terminal.isLive ? terminal.status.map(agent) : nil,
             name: terminal.labels[ServerLabel.name] ?? terminal.name,
             parent: liveParent.flatMap { token(of: $0, startedOn: core) },
-            parentAddress: liveParent.map(\.address), tabNamed: placement.tabNamed ? true : nil)
+            parentAddress: liveParent.map(\.address) ?? awayParent, tabNamed: placement.tabNamed ? true : nil)
     }
 
     // A terminal another machine holds, or another Mac's app started here, carries the token that app minted, which
