@@ -213,10 +213,38 @@ final class MachineRecipesTests {
         await waitUntil("the pane to wait on the file") { waiting }
         MachineRecipes.take(into: [workspace], among: [], load: air.load)
         await waitUntil("a pane waiting on a machine no longer listed to start a shell") { answered }
+        var late = false
+        Task { late = await rerun(tokens[1]) != nil }
+        await waitUntil("a pane that asks after its machine left the list to start a shell") { late }
         let local = WorkspaceController(
             id: WorkspaceID(raw: 2), isConfigured: true, name: nil, folder: URL(fileURLWithPath: "/a"),
             firstTab: TabID(9))
         #expect(MachineRecipes.rerun(tab: UUID(), of: local) == nil)
+    }
+
+    @Test func aClosedPane_stopsWaitingOnTheFile_andLeavesAnotherPaneWaiting() async throws {
+        let workspace = try restored([tab(recipe: 0)])
+        var waiting: Set<Int> = []
+        var answered: [Int] = []
+        for pane in [7, 8] {
+            Task {
+                waiting.insert(pane)
+                await workspace.recipeRead(pane: pane)
+                answered.append(pane)
+            }
+        }
+        await waitUntil("both panes to wait on the file") { waiting.count == 2 }
+
+        workspace.recipeReadEnded(panes: [7])
+        await waitUntil("the closed pane's wait to end") { answered == [7] }
+        await drained()
+        #expect(answered == [7], "closing one pane ended another pane's wait")
+        workspace.recipeReadEnded()
+        await waitUntil("the workspace's other wait to end") { answered == [7, 8] }
+    }
+
+    private func drained() async {
+        for _ in 0..<5 { await Task.yield() }
     }
 
     @Test func aFailedRead_triesAgainOnlyOnceTheMachineDropsAndConnectsAgain() async throws {

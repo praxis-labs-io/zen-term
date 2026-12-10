@@ -3366,6 +3366,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
         c.onLastPaneClosed = { [weak self] in self?.closeTab(id) }
         c.onPaneTokensReleased = { [weak self] tokens in
+            self?.workspace(of: id)?.recipeReadEnded(panes: Set(tokens))
             guard let self, !self.appliesElsewhere else { return }
             for peer in self.familyWindows { peer.closeChildren(of: tokens) }
         }

@@ -149,6 +149,10 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
             reruns += 1
             return recipe
         }
+        await waitUntil("an attach while the stand-in is offline", timeout: Self.serverTimeout) {
+            (server.linkForTesting(of: surface)?.attemptsForTesting ?? 0) > 0
+        }
+        #expect(reruns == 0, "the pane asked for a rerun before its machine said the program ended")
         try line.restore()
         _ = try await connection.connectMachine(named: "standin")
 

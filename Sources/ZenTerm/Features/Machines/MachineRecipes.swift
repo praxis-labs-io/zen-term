@@ -10,6 +10,8 @@ enum MachineRecipes {
         case reading(UUID)
         // A read that failed tries again once the machine drops and connects again, never on every machine event.
         case reconnect
+        // The server no longer lists the machine, so nothing waits for its file until it is listed again.
+        case unlisted
     }
 
     typealias Load = (_ machine: TerminalKit.Machine, _ done: @escaping ([Workspace]?) -> Void) -> Void
@@ -25,11 +27,17 @@ enum MachineRecipes {
         let reachable = Set(connected.map(\.id))
         let listed = Set(machines.map(\.id))
         for workspace in workspaces where workspace.machineID.map({ !reachable.contains($0) }) == true {
-            if workspace.recipeWait.map({ $0 != .connect }) == true { workspace.recipeWait = .connect }
-            if workspace.machineID.map(listed.contains) == false { workspace.recipeReadEnded() }
+            if workspace.machineID.map(listed.contains) == false, workspace.recipeWait != nil {
+                workspace.recipeWait = .unlisted
+                workspace.recipeReadEnded()
+            } else if workspace.recipeWait.map({ $0 != .connect }) == true {
+                workspace.recipeWait = .connect
+            }
         }
         for machine in connected {
-            let waiting = workspaces.filter { $0.machineID == machine.id && $0.recipeWait == .connect }
+            let waiting = workspaces.filter {
+                $0.machineID == machine.id && ($0.recipeWait == .connect || $0.recipeWait == .unlisted)
+            }
             guard !waiting.isEmpty else { continue }
             let read = UUID()
             for workspace in waiting { workspace.recipeWait = .reading(read) }
@@ -70,7 +78,7 @@ enum MachineRecipes {
         return { [weak workspace] token in
             guard let workspace, workspace.controllers.contains(where: { $0.key == key && $0.isMainPane(token: token) })
             else { return nil }
-            await workspace.recipeRead()
+            await workspace.recipeRead(pane: token)
             guard let tab = workspace.controllers.first(where: { $0.key == key }) else { return nil }
             let config = workspace.machineConfig
             let command = configured(tab.recipeTab, in: config).flatMap { config?.tabs[$0].main }
