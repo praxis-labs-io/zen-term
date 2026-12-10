@@ -173,7 +173,12 @@ final class MachineRecipesTests {
         let tokens = started(tabs[0])
         let rerun = try #require(MachineRecipes.rerun(tab: tabs[0].key, of: workspace))
         let main = Task { await rerun(tokens[1]) }
-        let other = Task { await rerun(tokens[0]) }
+        var otherAnswered = false
+        let other = Task {
+            defer { otherAnswered = true }
+            return await rerun(tokens[0])
+        }
+        await waitUntil("a pane that runs no recipe command to answer before the file is read") { otherAnswered }
 
         take(into: workspace, .connected)
 

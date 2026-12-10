@@ -66,8 +66,10 @@ enum MachineRecipes {
     ) -> (@MainActor (Int) async -> TerminalSurfaceConfig?)? {
         guard workspace.machineID != nil else { return nil }
         return { [weak workspace] token in
-            await workspace?.recipeRead()
-            guard let workspace, let config = workspace.machineConfig,
+            guard let workspace, workspace.controllers.contains(where: { $0.key == key && $0.runsRecipe(in: token) })
+            else { return nil }
+            await workspace.recipeRead()
+            guard let config = workspace.machineConfig,
                 let tab = workspace.controllers.first(where: { $0.key == key }),
                 let command = configured(tab.recipeTab, in: config).flatMap({ config.tabs[$0].main }),
                 command != "shell", let launch = tab.rerunningMainPane(token: token, command: command)

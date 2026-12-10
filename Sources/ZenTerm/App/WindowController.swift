@@ -1477,6 +1477,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         Log.info("workspace closed", category: .workspace)
         guard let place = order.navigableWorkspaces.firstIndex(of: workspace.id) else { return }
         workspaces.removeAll { $0 === workspace }
+        workspace.recipeReadEnded()
         worktreeRemovedToasts[workspace.id].map(toasts.dismiss)
         guard !workspaces.isEmpty else {
             window.close()

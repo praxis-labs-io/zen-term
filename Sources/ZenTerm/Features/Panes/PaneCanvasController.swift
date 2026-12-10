@@ -266,8 +266,10 @@ final class PaneCanvasController: NSObject {
     }
 
     // The main pane runs `command` in place of a program that ended, as it would starting fresh. Nil for any other pane.
+    func isMainPane(token: Int) -> Bool { mainLeaf.map { tokenByLeaf[$0] == token } == true }
+
     func rerunningMainPane(token: Int, command: String) -> TerminalSurfaceConfig? {
-        guard let id = mainLeaf, tokenByLeaf[id] == token, let surfaceID = surfaceIDByLeaf[id] else { return nil }
+        guard isMainPane(token: token), let id = mainLeaf, let surfaceID = surfaceIDByLeaf[id] else { return nil }
         let launch = launching(id, token: token, command: command)
         onProgramLaunched?(surfaceID, command)
         return launch

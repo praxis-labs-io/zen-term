@@ -551,6 +551,8 @@ final class TabController: NSObject {
         bottomDrawerCommand = tab?.bottom
     }
 
+    func runsRecipe(in token: Int) -> Bool { recipeTab != nil && paneCanvas.isMainPane(token: token) }
+
     func rerunningMainPane(token: Int, command: String) -> TerminalSurfaceConfig? {
         paneCanvas.rerunningMainPane(token: token, command: command)
     }
