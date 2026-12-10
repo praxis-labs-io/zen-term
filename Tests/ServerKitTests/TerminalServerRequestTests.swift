@@ -85,7 +85,7 @@ final class TerminalServerRequestTests: XCTestCase {
         XCTAssertEqual(waits.take("air2/t4").count, 1, "a renamed machine's parent never woke its child")
     }
 
-    func test_aRunsParent_goesOnlyWhenOnItsMachine_asCallerHereOrAsThatMachinesOwnAddress() {
+    func test_aRunsParent_goesWhenHereOrOnItsMachine_asCallerHereOrAsThatMachinesOwnAddress() {
         var request = TerminalRunRequest(argv: ["/bin/sh"])
         XCTAssertTrue(
             Set(request.params.keys).isDisjoint(with: ["caller", "parent", "outlive_parent"]))
@@ -104,7 +104,8 @@ final class TerminalServerRequestTests: XCTestCase {
         request.setParent("air/t3")
         XCTAssertTrue(Set(request.params.keys).isDisjoint(with: ["caller", "parent"]), "a parent on another machine")
         request.setParent("t1")
-        XCTAssertTrue(Set(request.params.keys).isDisjoint(with: ["caller", "parent"]), "a parent here, a run on pro")
+        XCTAssertEqual(request.params["caller"] as? String, "t1", "a parent here, a run on pro")
+        XCTAssertNil(request.params["parent"])
         request.on = nil
         request.setParent("air/t3")
         XCTAssertTrue(Set(request.params.keys).isDisjoint(with: ["caller", "parent"]), "a run here, a parent on air")
