@@ -67,17 +67,23 @@ final class GhosttyExternalIOTests: SurfaceHostSuite {
         #expect(host.terminations == 1)
     }
 
-    @Test func aSurfaceTellsItsHostWhenItComesOnScreenAndLeavesIt() throws {
+    @Test func aSurfaceTellsItsHostWhenItComesOnScreenAndLeavesIt_onceATurn() async throws {
         let host = QuietHost()
-        let surface = GhosttySurface()
-        hold(surface)
+        let surface = hold(GhosttySurface())
         _ = surface.startExternal(TerminalSurfaceConfig(), host: host)
         try requireStarted(surface)
+        await waitUntil("off screen at birth", timeout: .seconds(5)) { host.shown == [false] }
         mount(surface)
-        surface.view.isHidden = true
-        surface.view.isHidden = false
+        await waitUntil("on screen once mounted", timeout: .seconds(5)) { host.shown == [false, true] }
         surface.view.removeFromSuperview()
-        #expect(host.shown == [false, true, false, true, false])
+        window.contentView?.addSubview(surface.view)
+        surface.view.removeFromSuperview()
+        await waitUntil("off screen once removed", timeout: .seconds(5)) { host.shown == [false, true, false] }
+        window.contentView?.addSubview(surface.view)
+        surface.view.removeFromSuperview()
+        window.contentView?.addSubview(surface.view)
+        await waitUntil("on screen once put back", timeout: .seconds(5)) { host.shown.count == 4 }
+        #expect(host.shown == [false, true, false, true], "a removal and a re-add in one turn reached the host")
     }
 
     private static func screen(_ grid: TerminalGrid) -> [String] {
