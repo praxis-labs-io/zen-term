@@ -59,7 +59,12 @@ extension ServerPaneVerbs {
         on connection: ServerConnection, launch: (ServerMachineFacts?) -> PaneRunPlan.Launch,
         _ make: (ServerPanes, PaneRunPlan.Launch, @escaping (Int) -> Int) throws -> PaneOpenPlan
     ) async throws -> PaneOpenPlan {
-        let panes = try await ServerPanes.read(connection, caller: server.caller, shown: shown)
+        var panes = try await ServerPanes.read(connection, caller: server.caller, shown: shown)
+        if app == nil {
+            panes = ServerPanes(
+                terminals: panes.terminals, live: try await ServerLayout.read(connection, caller: server.caller),
+                shown: nil)
+        }
         var launched = launch(connection.facts)
         launched.controlSocket = app?.path
         return try RunTokens.reserving(core: connection.coreID) { token in try make(panes, launched, token) }
@@ -68,19 +73,25 @@ extension ServerPaneVerbs {
     // An app shows the pane at once, and its refusal ends the terminal, so nothing runs that no pane shows.
     private func open(_ plan: PaneOpenPlan, focus: Bool, on connection: ServerConnection) async throws -> Opened {
         let address = try await connection.started(plan.request).terminal.address
+        var token = plan.token
         do {
-            return try await opened(address, plan, focus: focus, on: connection)
+            if let placed = try await placed(address, focus: focus, on: connection) { token = placed }
         } catch {
+            _ = try? await connection.kill(address)
+            throw error
+        }
+        do {
+            return try await listed(address, plan, token: token, focus: focus, on: connection)
+        } catch  where app == nil {
             _ = try? await connection.kill(address)
             throw error
         }
     }
 
-    private func opened(_ address: String, _ plan: PaneOpenPlan, focus: Bool, on connection: ServerConnection)
-        async throws -> Opened
-    {
-        var token = plan.token
-        if let placed = try await placed(address, focus: focus, on: connection) { token = placed }
+    // An app already shows the pane, so a failed listing leaves it running. With none, nothing shows it yet.
+    private func listed(
+        _ address: String, _ plan: PaneOpenPlan, token: Int, focus: Bool, on connection: ServerConnection
+    ) async throws -> Opened {
         let view = freshlyShown()
         let layout = try await ServerLayout.read(connection, caller: server.caller, documents: view == nil)
         for window in ServerListing.list(layout, view: view).windows {
@@ -110,14 +121,18 @@ extension ServerPaneVerbs {
                 )
             }
             let layout = try await ServerLayout.read(connection, caller: server.caller)
-            let held = Result { () throws(ZenFailure) in try layout.workspace(address) }
-            let made = try address.flatMap { address throws(ZenFailure) in try layout.madeWorkspace(address) }
-            if made != nil, case .success = held {
-                throw ServerLayout.failure(.ambiguous, "\(address ?? "") names more than one workspace.")
+            let made: String?
+            if let address {
+                made = try layout.madeWorkspace(address)
+                if made != nil, !layout.workspaces(named: address).isEmpty {
+                    throw ServerLayout.failure(.ambiguous, "\(address) names more than one workspace.")
+                }
+            } else {
+                made = (try? layout.workspace(nil)) == nil ? callerLabels[ServerLabel.workspace] : nil
             }
-            if case .failure = held, let key = made ?? (address == nil ? callerLabels[ServerLabel.workspace] : nil) {
+            if let made {
                 return PaneOpenPlan.Workspace(
-                    key: key, machine: nil, environment: nil, holdsCaller: key == callerLabels[ServerLabel.workspace])
+                    key: made, machine: nil, environment: nil, holdsCaller: made == callerLabels[ServerLabel.workspace])
             }
             let place = try layout.workspace(address)
             return PaneOpenPlan.Workspace(

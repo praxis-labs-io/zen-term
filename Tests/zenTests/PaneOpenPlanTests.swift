@@ -1,5 +1,6 @@
 import ControlProtocol
 import Foundation
+import LayoutKit
 import ServerKit
 import XCTest
 
@@ -138,6 +139,33 @@ final class PaneOpenPlanTests: XCTestCase {
 
         XCTAssertEqual(refusal?.code, .badRequest)
         XCTAssertEqual(refusal?.message.contains("a float does not split"), true)
+    }
+
+    func test_withNoApp_aSplitBesideADrawerItsLayoutHolds_isRefused() throws {
+        let drawer = try terminal("t2", token: 2)
+        let tab = LayoutDocument.Tab(
+            key: try XCTUnwrap(UUID(uuidString: leadTab)), name: nil,
+            panes: .leaf(LayoutDocument.Terminal(cwd: "/", terminal: "t1")),
+            drawers: LayoutDocument.Drawers(bottom: LayoutDocument.Terminal(cwd: "/", terminal: "t2")), floats: [],
+            recipe: nil)
+        let document = LayoutDocument(workspaces: [
+            LayoutDocument.Workspace(
+                key: try XCTUnwrap(UUID(uuidString: workspace)), folder: "/", configured: false, name: nil,
+                pinnedName: nil, worktree: nil, tabs: [tab])
+        ])
+        let terminals = [try terminal("t1", token: 1), drawer]
+        let all = ServerPanes(
+            terminals: terminals,
+            live: ServerLayout(
+                terminals: terminals, machines: [], documents: [ServerLayout.Held(machine: nil, document: document)],
+                caller: "t1", core: nil),
+            shown: nil)
+
+        let refusal = failure {
+            try PaneOpenPlan.split(.down, running: nil, beside: .token(2), in: all, launch: launch)
+        }
+
+        XCTAssertEqual(refusal?.message.contains("a drawer does not split"), true)
     }
 
     func test_aSplitOfAnOfflineMachinesPane_isRefusedAsTheAppRefusesIt() throws {

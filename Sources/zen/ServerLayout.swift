@@ -158,17 +158,21 @@ struct ServerLayout {
                 throw Self.failure(.notFound, "No workspace is open.")
             }
         }
-        let matches = documents.flatMap { held in
-            held.document.workspaces.filter { Self.names($0, address) }.compactMap { workspace in
-                workspace.tabs.first.map { Place(machine: held.machine, workspace: workspace, tab: $0) }
-            }
-        }
+        let matches = workspaces(named: address)
         switch matches.count {
         case 0:
             try refuseUnread()
             throw Self.failure(.notFound, "No workspace is open at \(address).")
         case 1: return matches[0]
         default: throw Self.failure(.ambiguous, "\(address) names \(matches.count) open workspaces.")
+        }
+    }
+
+    func workspaces(named address: String) -> [Place] {
+        documents.flatMap { held in
+            held.document.workspaces.filter { Self.names($0, address) }.compactMap { workspace in
+                workspace.tabs.first.map { Place(machine: held.machine, workspace: workspace, tab: $0) }
+            }
         }
     }
 
