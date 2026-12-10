@@ -603,16 +603,6 @@ final class TabController: NSObject {
         unregisterDrawerToken(.rightDrawer)
     }
 
-    @objc func copyFromSurface(_ sender: Any?) {
-        guard let surface = focusedDrawerSurface else {
-            paneCanvas.copyFromSurface(sender)
-            return
-        }
-        guard let text = surface.copySelection(), !text.isEmpty else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-    }
-
     func drawerStartsTerminal(_ edge: DrawerEdge) -> Bool {
         switch edge {
         case .bottom: bottomDrawerPanel == nil
@@ -1415,6 +1405,9 @@ extension TabController: TerminalSurfaceDelegate {
     private func relay(_ s: TerminalSurface, _ event: SurfaceEvent) {
         guard s === bottomDrawerSurface || s === rightDrawerSurface else { return }
         onSurfaceEvent?(s, event)
+    }
+    func surface(_ s: TerminalSurface, wantsToOpenRemoteFile link: RemoteFileLink) {
+        relay(s, .openRemoteFile(link))
     }
     func surface(_ s: TerminalSurface, scrollPositionDidChange position: TerminalScrollPosition) {
         relay(s, .scrollPosition(position))

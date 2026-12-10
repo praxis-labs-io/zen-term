@@ -7,6 +7,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
     var surfacePtr: ghostty_surface_t?
     private var lastTitle = ""
     private var lastCwd: URL?
+    private var machine: String?
 
     private(set) var wantsSecureInput = false
     private var secureInputID: ObjectIdentifier { ObjectIdentifier(self) }
@@ -123,6 +124,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
     private func begin(_ config: TerminalSurfaceConfig, external: GhosttyExternalIO?, scrollbackLimitBytes: Int?) {
         guard !isTerminated else { return }
         externalIO = external
+        machine = config.machine
         var cfg = ghostty_surface_config_new()
         cfg.platform_tag = GHOSTTY_PLATFORM_MACOS
         cfg.platform = ghostty_platform_u(
@@ -768,18 +770,14 @@ final class GhosttySurface: NSObject, TerminalSurface {
             decoding: UnsafeRawBufferPointer(start: ptr, count: Int(link.len)), as: UTF8.self)
     }
 
-    // A scheme-less string is a path: `NSWorkspace.open` silently no-ops on it as a URL (ghostty-org/ghostty#8763).
     private func openURL(_ openURL: ghostty_action_open_url_s) {
         guard let ptr = openURL.url else { return }
         let string = String(
             decoding: UnsafeRawBufferPointer(start: ptr, count: Int(openURL.len)), as: UTF8.self)
-        let url: URL
-        if let candidate = URL(string: string), candidate.scheme != nil {
-            url = candidate
-        } else {
-            url = URL(fileURLWithPath: NSString(string: string).standardizingPath)
+        switch TerminalLinkTarget(string, machine: machine, folder: lastCwd) {
+        case .url(let url), .file(let url): NSWorkspace.shared.open(url)
+        case .remoteFile(let link): delegate?.surface(self, wantsToOpenRemoteFile: link)
         }
-        NSWorkspace.shared.open(url)
     }
 
     // The external backend has no pty to read, so its terminal reports what the exec backend reads from one.

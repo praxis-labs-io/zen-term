@@ -700,12 +700,6 @@ final class PaneCanvasController: NSObject {
         }
     }
 
-    @objc func copyFromSurface(_ sender: Any?) {
-        guard let text = registry.surface(for: tree.focusedLeaf)?.copySelection(), !text.isEmpty else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-    }
-
     func shutdown() {
         registry.terminateAll()
         if !surfaceIDByLeaf.isEmpty { onSurfacesReleased?(Array(surfaceIDByLeaf.values)) }
@@ -780,6 +774,9 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
     func surface(_ s: TerminalSurface, hoveredLinkDidChange url: String?) {
         guard let id = leafID(of: s), let host = hostByLeaf[id] else { return }
         LinkPreviewPresenter.shared.update(url, near: host)
+    }
+    func surface(_ s: TerminalSurface, wantsToOpenRemoteFile link: RemoteFileLink) {
+        onSurfaceEvent?(s, .openRemoteFile(link))
     }
     func surface(_ s: TerminalSurface, reattachedWithLabels labels: [String: String]) -> [String: String] {
         guard let id = leafID(of: s) else { return [:] }

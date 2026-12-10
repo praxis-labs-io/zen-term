@@ -170,6 +170,9 @@ extension PaneFloats: TerminalSurfaceDelegate {
     func surface(_ s: TerminalSurface, hoveredLinkDidChange url: String?) {
         presenter?.surface(s, hoveredLinkDidChange: url)
     }
+    func surface(_ s: TerminalSurface, wantsToOpenRemoteFile link: RemoteFileLink) {
+        presenter?.surface(s, wantsToOpenRemoteFile: link)
+    }
     func surfaceWantsFocus(_ s: TerminalSurface) { presenter?.surfaceWantsFocus(s) }
     func surface(_ s: TerminalSurface, cwdDidChange url: URL) {
         presenter?.surface(s, cwdDidChange: url)
