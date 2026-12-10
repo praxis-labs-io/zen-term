@@ -3,28 +3,32 @@ import AppLog
 import ServerKit
 import TerminalKit
 
-// Cmd+V into a pane. A pane on another machine gets copied files sent there first, since their paths here mean nothing there.
+// Cmd+V and Ctrl+V into a pane. A pane on another machine gets copied files and a copied image sent there first,
+// since their paths here mean nothing there, and a program there reads that machine's clipboard, never this one.
 @MainActor
 final class ClipboardPaste {
-    typealias RemoteAddress = @MainActor (NSResponder?) -> String?
+    typealias RemotePane = @MainActor (NSResponder?) -> (address: String, surface: TerminalSurface)?
     typealias Put = @Sendable (Data, String, String) async throws -> String
 
-    nonisolated enum Refusal: Equatable, Sendable {
+    nonisolated enum Refusal: Error, Equatable, Sendable {
         case folder, tooLarge, notSent
     }
 
     // zen-server's `terminal.put` takes 8 MB at most.
     nonisolated static let maxFileBytes = 8 << 20
+    private static let reservable: NSEvent.ModifierFlags = [.command, .shift, .option, .control]
+    private static let ansiV: UInt16 = 9
+    private static let controlV = TerminalKey(keyCode: ansiV, modifiers: .control, unshiftedCodepoint: 0x76)
 
-    private let imagePaste: MachineImagePaste
-    private let remoteAddress: RemoteAddress
+    let pasteboard: NSPasteboard
+    private let remotePane: RemotePane
     private let put: Put
-    // One send at a time per pane, so each Cmd+V's paths land in the order of the presses.
+    // One send at a time per pane, so each paste's paths land in the order of the presses.
     private var lastSends: [String: Task<Void, Never>] = [:]
 
-    init(imagePaste: MachineImagePaste, remoteAddress: @escaping RemoteAddress, put: @escaping Put) {
-        self.imagePaste = imagePaste
-        self.remoteAddress = remoteAddress
+    init(pasteboard: NSPasteboard = .general, remotePane: @escaping RemotePane, put: @escaping Put) {
+        self.pasteboard = pasteboard
+        self.remotePane = remotePane
         self.put = put
     }
 
@@ -32,25 +36,57 @@ final class ClipboardPaste {
     func paste(
         into surface: TerminalSurface, onFailure: @escaping @MainActor (ToastContent) -> Void
     ) -> Task<Void, Never>? {
-        switch TerminalPaste(imagePaste.pasteboard) {
+        switch TerminalPaste(pasteboard) {
         case .files(let files):
             guard let typed = TerminalPaste.typed(paths: files.map(\.path)) else {
                 onFailure(Self.controlCharacterToast)
                 return nil
             }
-            guard let address = remoteAddress(surface.view) else {
+            guard let address = remotePane(surface.view)?.address else {
                 surface.paste(typed)
                 return nil
             }
             return send(files, beside: address, into: surface, onFailure: onFailure)
         case .image:
-            return imagePaste.pressControlV(into: surface, onFailure: onFailure)
+            guard let address = remotePane(surface.view)?.address else {
+                surface.press(Self.controlV)
+                return nil
+            }
+            return sendImage(beside: address, into: surface, onFailure: onFailure)
         case .text(let text):
             surface.paste(text)
             return nil
         case nil:
             return nil
         }
+    }
+
+    // A program on this Mac reads the clipboard itself, and text or nothing leaves Ctrl+V to the program.
+    // Nil when the key goes on to the pane.
+    func controlV(
+        _ event: NSEvent, at responder: NSResponder?, onFailure: @escaping @MainActor (ToastContent) -> Void
+    ) -> Task<Void, Never>? {
+        guard Self.isControlV(event), let (address, surface) = remotePane(responder) else { return nil }
+        switch TerminalPaste(pasteboard) {
+        case .files(let files):
+            guard TerminalPaste.typed(paths: files.map(\.path)) != nil else {
+                onFailure(Self.controlCharacterToast)
+                return Task {}
+            }
+            return send(files, beside: address, into: surface, onFailure: onFailure)
+        case .image:
+            return sendImage(beside: address, into: surface, onFailure: onFailure)
+        case .text, nil:
+            return nil
+        }
+    }
+
+    // The layout's character, or the V key on a layout without Latin letters, as the terminal encodes Ctrl+V.
+    static func isControlV(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown, !event.isARepeat, event.modifierFlags.intersection(reservable) == .control,
+            let typed = event.charactersIgnoringModifiers?.lowercased()
+        else { return false }
+        return typed == "v" || (event.keyCode == ansiV && !typed.allSatisfy(\.isASCII))
     }
 
     static let controlCharacterToast = ToastContent(
@@ -69,22 +105,57 @@ final class ClipboardPaste {
         return ToastContent(variant: .warning, title: title, message: sentences.joined(separator: " "))
     }
 
+    static func imageToast(_ why: Refusal, machine: String) -> ToastContent {
+        let message =
+            switch why {
+            case .tooLarge: "The image is over \(maxFileBytes >> 20) MB, so it was not sent to \(machine)."
+            case .folder, .notSent: "The image did not reach \(machine)."
+            }
+        return ToastContent(variant: .warning, title: "Image Not Sent", message: message)
+    }
+
     private func send(
         _ files: [URL], beside address: String, into surface: TerminalSurface,
         onFailure: @escaping @MainActor (ToastContent) -> Void
     ) -> Task<Void, Never> {
         let put = put
+        return enqueue(beside: address, into: surface, onFailure: onFailure) {
+            let sent = await Self.send(files, beside: address, put)
+            if !sent.refused.isEmpty {
+                onFailure(Self.toast(sent.refused, machine: TerminalAddress.machine(of: address) ?? address))
+            }
+            return sent.there
+        }
+    }
+
+    private func sendImage(
+        beside address: String, into surface: TerminalSurface, onFailure: @escaping @MainActor (ToastContent) -> Void
+    ) -> Task<Void, Never> {
+        let source = ClipboardImage.Source(pasteboard: pasteboard.name, changeCount: pasteboard.changeCount)
+        let put = put
+        return enqueue(beside: address, into: surface, onFailure: onFailure) {
+            let machine = TerminalAddress.machine(of: address) ?? address
+            switch await ClipboardImage.send(source, beside: address, put) {
+            case .success(let there): return [there]
+            case .failure(let why):
+                onFailure(Self.imageToast(why, machine: machine))
+                return []
+            }
+        }
+    }
+
+    private func enqueue(
+        beside address: String, into surface: TerminalSurface, onFailure: @escaping @MainActor (ToastContent) -> Void,
+        sending: @escaping @MainActor () async -> [String]
+    ) -> Task<Void, Never> {
         let earlier = lastSends[address]
         let send = Task { @MainActor [weak surface] in
             await earlier?.value
-            let sent = await Self.send(files, beside: address, put)
-            if let typed = TerminalPaste.typed(paths: sent.there) {
+            let there = await sending()
+            if let typed = TerminalPaste.typed(paths: there) {
                 surface?.paste(typed)
-            } else if !sent.there.isEmpty {
+            } else if !there.isEmpty {
                 onFailure(Self.controlCharacterToast)
-            }
-            if !sent.refused.isEmpty {
-                onFailure(Self.toast(sent.refused, machine: TerminalAddress.machine(of: address) ?? address))
             }
         }
         lastSends[address] = send

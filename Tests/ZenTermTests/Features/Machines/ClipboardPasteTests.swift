@@ -10,9 +10,7 @@ import os
 @Suite(.leakChecked)
 final class ClipboardPasteTests {
     private let pasteboard = NSPasteboard(name: NSPasteboard.Name("com.zenterm.tests.\(UUID().uuidString)"))
-    private let copies = OSAllocatedUnfairLock<[Data]>(initialState: [])
     private let puts = OSAllocatedUnfairLock<[(data: Data, name: String, address: String)]>(initialState: [])
-    private var holds: [NSResponder?] = []
     private var toasts: [ToastContent] = []
     private var remote: String? = "air/t7"
     private let surface = RecordingSurface()
@@ -27,18 +25,12 @@ final class ClipboardPasteTests {
     private static let controlV = TerminalKey(keyCode: 9, modifiers: .control, unshiftedCodepoint: 0x76)
 
     private func clipboardPaste(put: ClipboardPaste.Put? = nil) -> ClipboardPaste {
-        let copies = copies
         let puts = puts
-        let imagePaste = MachineImagePaste(
-            pasteboard: pasteboard,
-            hold: { [unowned self] responder in
-                holds.append(responder)
-                return remote.map { _ in HeldPaneInput(machine: "air") {} }
-            },
-            setImage: { png, _ in copies.withLock { $0.append(png) } })
         return ClipboardPaste(
-            imagePaste: imagePaste,
-            remoteAddress: { [unowned self] responder in responder === otherSurface.view ? "air/t8" : remote },
+            pasteboard: pasteboard,
+            remotePane: { [unowned self] responder in
+                responder === otherSurface.view ? ("air/t8", otherSurface) : remote.map { ($0, surface) }
+            },
             put: put ?? { data, name, address in
                 puts.withLock { $0.append((data, name, address)) }
                 return "/there/\(name)"
@@ -47,6 +39,10 @@ final class ClipboardPasteTests {
 
     private func paste(_ clipboardPaste: ClipboardPaste) -> Task<Void, Never>? {
         clipboardPaste.paste(into: surface) { [unowned self] in toasts.append($0) }
+    }
+
+    private func controlV(_ clipboardPaste: ClipboardPaste, _ key: TypedKey = .controlV) throws -> Task<Void, Never>? {
+        clipboardPaste.controlV(try key.event(), at: surface.view) { [unowned self] in toasts.append($0) }
     }
 
     @discardableResult
@@ -68,29 +64,163 @@ final class ClipboardPasteTests {
         pasteboard.setData(Data([0x4D, 0x4D, 0x00, 0x2A]), forType: .tiff)
     }
 
-    private func copyImage() {
+    private static let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+    private static let image = NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+        isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+
+    private func copyImage(_ data: Data = png, as type: NSPasteboard.PasteboardType = .png) {
         pasteboard.clearContents()
-        pasteboard.setData(Data([0x89, 0x50, 0x4E, 0x47]), forType: .png)
+        pasteboard.setData(data, forType: type)
     }
 
-    @Test func anImageAloneOnAPaneOnAnotherMachinePressesControlV_afterHoldingThePaneForItsCopy() async throws {
+    @Test(arguments: [false, true])
+    func anImageAloneOnAPaneOnAnotherMachineGoesThereAsAFile_andItsPathThereIsPasted(byControlV: Bool) async throws {
         copyImage()
-        let copy = paste(clipboardPaste())
 
-        #expect(holds.map { $0 === surface.view } == [true])
-        #expect(surface.inputs == [.press(Self.controlV)])
-        await copy?.value
-        #expect(copies.withLock { $0.count } == 1)
+        try await (byControlV ? controlV(clipboardPaste()) : paste(clipboardPaste()))?.value
+
+        #expect(puts.withLock { $0.map(\.data) } == [Self.png])
+        #expect(puts.withLock { $0.map(\.address) } == ["air/t7"])
+        let name = try #require(puts.withLock { $0.first?.name })
+        #expect(name.hasPrefix("zen-paste-") && name.hasSuffix(".png"))
+        #expect(surface.inputs == [.paste("/there/\(name)")])
+        #expect(toasts.isEmpty)
     }
 
-    @Test func anImageAloneOnAPaneOfThisMacPressesControlV_andCopiesNothing() {
+    @Test(arguments: [
+        ("public.jpeg", "jpg"), ("com.compuserve.gif", "gif"), ("org.webmproject.webp", "webp"),
+    ])
+    func anImageGoesWithItsOwnBytes(type: String, ext: String) async throws {
+        copyImage(Data([1, 2, 3]), as: NSPasteboard.PasteboardType(type))
+
+        try await controlV(clipboardPaste())?.value
+
+        #expect(puts.withLock { $0.map(\.data) } == [Data([1, 2, 3])])
+        #expect(puts.withLock { $0.first?.name.hasSuffix(".\(ext)") } == true)
+    }
+
+    @Test(arguments: [NSPasteboard.PasteboardType.tiff, NSPasteboard.PasteboardType("com.microsoft.bmp")])
+    func aTIFFOrBMPGoesAsPNG(type: NSPasteboard.PasteboardType) async throws {
+        let bytes = try #require(
+            type == .tiff ? Self.image?.tiffRepresentation : Self.image?.representation(using: .bmp, properties: [:]))
+        copyImage(bytes, as: type)
+
+        try await controlV(clipboardPaste())?.value
+
+        let sent = try #require(puts.withLock { $0.first })
+        #expect(sent.data.starts(with: Self.png))
+        #expect(NSBitmapImageRep(data: sent.data)?.pixelsWide == 2)
+        #expect(sent.name.hasSuffix(".png"))
+    }
+
+    @Test func anImageOverTheLimitTypesNothing_andSaysSo() async throws {
+        copyImage(Data(count: ClipboardPaste.maxFileBytes + 1))
+
+        try await controlV(clipboardPaste())?.value
+
+        #expect(puts.withLock { $0.isEmpty })
+        #expect(surface.inputs.isEmpty)
+        #expect(toasts == [ClipboardPaste.imageToast(.tooLarge, machine: "air")])
+        #expect(toasts.first?.message?.contains("8 MB") == true)
+    }
+
+    @Test func anImageThatDoesNotDecodeTypesNothing_andSaysSo() async throws {
+        copyImage(Data([0x4D, 0x4D]), as: .tiff)
+
+        try await controlV(clipboardPaste())?.value
+
+        #expect(puts.withLock { $0.isEmpty })
+        #expect(surface.inputs.isEmpty)
+        #expect(toasts == [ClipboardPaste.imageToast(.notSent, machine: "air")])
+    }
+
+    @Test func aFailedImageSendTypesNothing_andSaysSo() async throws {
+        copyImage()
+        struct Refused: Error {}
+
+        try await controlV(clipboardPaste(put: { _, _, _ in throw Refused() }))?.value
+
+        #expect(surface.inputs.isEmpty)
+        #expect(toasts == [ClipboardPaste.imageToast(.notSent, machine: "air")])
+    }
+
+    @Test func anImageChangedAfterTheKeypressTypesNothing() async throws {
+        copyImage()
+        let pasted = try controlV(clipboardPaste())
+        copyImage(Data([9]), as: .tiff)
+
+        await pasted?.value
+
+        #expect(puts.withLock { $0.isEmpty })
+        #expect(surface.inputs.isEmpty)
+        #expect(toasts == [ClipboardPaste.imageToast(.notSent, machine: "air")])
+    }
+
+    @Test func anImageAloneOnAPaneOfThisMacPressesControlV_andSendsNothing() {
         copyImage()
         remote = nil
 
         #expect(paste(clipboardPaste()) == nil)
 
         #expect(surface.inputs == [.press(Self.controlV)])
-        #expect(copies.withLock { $0.isEmpty })
+        #expect(puts.withLock { $0.isEmpty })
+    }
+
+    @Test func controlVOnAPaneOfThisMacGoesOnAsTheKey() throws {
+        copyImage()
+        remote = nil
+
+        #expect(try controlV(clipboardPaste()) == nil)
+
+        #expect(surface.inputs.isEmpty)
+        #expect(puts.withLock { $0.isEmpty })
+    }
+
+    @Test func controlVWithTextOnTheClipboardGoesOnAsTheKey() throws {
+        pasteboard.clearContents()
+        pasteboard.setString("echo hi", forType: .string)
+        pasteboard.setData(Self.png, forType: .png)
+
+        #expect(try controlV(clipboardPaste()) == nil)
+
+        #expect(surface.inputs.isEmpty)
+        #expect(puts.withLock { $0.isEmpty })
+    }
+
+    @Test func onlyAControlVPressIsTaken() throws {
+        copyImage()
+        let clipboardPaste = clipboardPaste()
+
+        #expect(try controlV(clipboardPaste, .chord("v", .command, keyCode: 9)) == nil)
+        #expect(try controlV(clipboardPaste, .chord("v", [.control, .shift], keyCode: 9)) == nil)
+        #expect(try controlV(clipboardPaste, .character("v")) == nil)
+        #expect(clipboardPaste.controlV(try TypedKey.controlV.event(isARepeat: true), at: surface.view) { _ in } == nil)
+        #expect(try controlV(clipboardPaste, .chord("\u{43C}", .control, keyCode: 46)) == nil)
+        #expect(puts.withLock { $0.isEmpty })
+        #expect(ClipboardPaste.isControlV(try TypedKey.chord("\u{43C}", .control, keyCode: 9).event()))
+    }
+
+    @Test func copiedFilesOnControlVGoThereFirst_thenTheirPathsTherePaste() async throws {
+        let notes = try file(named: "notes.txt", contents: Data("hi".utf8))
+        let folder = try file(named: "assets", contents: nil)
+        copyFiles([notes, folder])
+
+        try await controlV(clipboardPaste())?.value
+
+        #expect(puts.withLock { $0.map(\.name) } == ["notes.txt"])
+        #expect(surface.inputs == [.paste("/there/notes.txt")])
+        #expect(toasts == [ClipboardPaste.toast([("assets", .folder)], machine: "air")])
+    }
+
+    @Test func aCopiedFileWhoseNameHasALineBreakTakesControlV_typesNothing_andSaysSo() throws {
+        copyFiles([URL(fileURLWithPath: "/tmp/a\nrm -rf ~.txt")])
+
+        #expect(try controlV(clipboardPaste()) != nil)
+
+        #expect(surface.inputs.isEmpty)
+        #expect(puts.withLock { $0.isEmpty })
+        #expect(toasts == [ClipboardPaste.controlCharacterToast])
     }
 
     @Test func aCopiedImageFileOnAPaneOfThisMacPastesItsPath_notControlV() throws {
@@ -101,7 +231,6 @@ final class ClipboardPasteTests {
         #expect(paste(clipboardPaste()) == nil)
 
         #expect(surface.inputs == [.paste(shot.path.replacing(" ", with: #"\ "#))])
-        #expect(holds.isEmpty)
     }
 
     @Test func copiedFilesOnAPaneOnAnotherMachineGoThereFirst_thenTheirPathsTherePaste() async throws {
@@ -115,7 +244,6 @@ final class ClipboardPasteTests {
         #expect(puts.withLock { $0.map(\.address) } == ["air/t7", "air/t7"])
         #expect(puts.withLock { $0.map(\.data) } == [Data([0x89, 0x50, 0x4E, 0x47]), Data("hi".utf8)])
         #expect(surface.inputs == [.paste(#"/there/CleanShot\ 2026-12-10.png /there/notes.txt"#)])
-        #expect(holds.isEmpty)
         #expect(toasts.isEmpty)
     }
 
@@ -222,6 +350,5 @@ final class ClipboardPasteTests {
         #expect(paste(clipboardPaste()) == nil)
 
         #expect(surface.inputs == [.paste("echo hi")])
-        #expect(holds.isEmpty)
     }
 }

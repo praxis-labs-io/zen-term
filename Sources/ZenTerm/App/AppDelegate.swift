@@ -38,15 +38,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var quitConfirmPending = false
     private var machineRedial: MachineRedial?
     private var inFlightAdds: InFlightAdds?
-    lazy var machineImagePaste = MachineImagePaste(
-        hold: { [weak self] in self?.terminalServer?.holdInput(ofPaneAt: $0) },
-        setImage: { [weak self] png, machine in
-            guard let server = await self?.terminalServer else { throw MachineCommand.NoServer(machine: machine) }
-            try await server.setPasteboardImage(png, on: machine, timeout: MachineImagePaste.copyTimeout)
-        })
     lazy var clipboardPaste = ClipboardPaste(
-        imagePaste: machineImagePaste,
-        remoteAddress: { [weak self] in self?.terminalServer?.remoteAddress(ofPaneAt: $0) },
+        remotePane: { [weak self] in self?.terminalServer?.remotePane(at: $0) },
         put: { [weak self] data, name, address in
             guard let server = await self?.terminalServer else { throw MachineCommand.NoServer(machine: address) }
             return try await server.put(data, named: name, beside: address)
@@ -270,10 +263,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keys.onReservedChord = { [weak self] chord in self?.route(chord, in: self?.keyTarget()) }
         keys.onKeyToFocus = { [weak self] event in
             let target = self?.keyTarget()
-            self?.machineImagePaste.keyReachedFocus(event, at: NSApp.keyWindow?.firstResponder) { [weak target] in
+            let pasted = self?.clipboardPaste.controlV(event, at: NSApp.keyWindow?.firstResponder) { [weak target] in
                 target?.showToast($0)
             }
             target?.keyReachedFocus(event)
+            return pasted != nil
         }
         keys.passThroughGuard = { [weak self] chord, action in
             let firstResponder = NSApp.keyWindow?.firstResponder

@@ -42,8 +42,7 @@ final class EditMenuRoutingTests: WindowTestCase {
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
             initialCWD: FileManager.default.temporaryDirectory)
         c.clipboardPaste = ClipboardPaste(
-            imagePaste: MachineImagePaste(pasteboard: pasteboard, hold: { _ in nil }, setImage: { _, _ in }),
-            remoteAddress: { _ in nil }, put: { _, _, _ in "" })
+            pasteboard: pasteboard, remotePane: { _ in nil }, put: { _, _, _ in "" })
         c.mountAndStart()
         c.window.makeKeyAndOrderFront(nil)
         controller = c
