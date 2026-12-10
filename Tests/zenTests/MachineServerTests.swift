@@ -1,3 +1,4 @@
+import ControlProtocol
 import ServerKit
 import XCTest
 
@@ -68,5 +69,17 @@ final class MachineServerTests: XCTestCase {
         XCTAssertEqual(
             server.endpoint.executable.path,
             ServerIdentity.executable(bundleURL: products, executable: app).path)
+    }
+
+    func test_theAppsDefaultSession_overridesTheShellsOwn_soTheJoinReachesTheAppsServer() {
+        let served = MachineServer.serving(ViewResult.Server(executable: "/Apps/ZenTerm.app/server", session: nil))
+
+        XCTAssertNil(served.endpoint.session)
+        XCTAssertEqual(served.endpoint.environment[MachineServer.sessionKey], "", "an empty session is the default")
+        XCTAssertNil(served.caller)
+
+        let dev = MachineServer.serving(ViewResult.Server(executable: "/Apps/Dev.app/server", session: "dev-app"))
+        XCTAssertEqual(dev.endpoint.session, "dev-app")
+        XCTAssertEqual(dev.endpoint.environment[MachineServer.sessionKey], "dev-app")
     }
 }

@@ -43,8 +43,7 @@ final class ServerListingTests: XCTestCase {
             documents: documents, caller: "t3", core: "mac-core")
     }
 
-    // What the app's `list` answered for this state, before `view`.
-    private var todaysList: ListResult {
+    private var appListing: ListResult {
         ListResult(windows: [
             ListResult.Window(
                 id: "w1", key: true,
@@ -94,13 +93,13 @@ final class ServerListingTests: XCTestCase {
         ])
     }
 
-    // The app's view of the same state: what only it knows, and no terminal's facts for a pane with an address.
-    private var view: ViewResult {
+    private func view(withTerminalFacts: Bool) -> ViewResult {
         func shown(_ pane: ListResult.Pane) -> ListResult.Pane {
-            pane.address == nil ? pane : pane.overlaying(process: nil, name: nil, parent: nil, parentAddress: nil)
+            withTerminalFacts || pane.address == nil
+                ? pane : pane.overlaying(process: nil, name: nil, parent: nil, parentAddress: nil)
         }
         return ViewResult(
-            windows: todaysList.windows.map { window in
+            windows: appListing.windows.map { window in
                 ViewResult.Window(
                     id: window.id ?? "", key: window.key ?? false,
                     workspaces: window.workspaces.map { workspace in
@@ -118,15 +117,15 @@ final class ServerListingTests: XCTestCase {
     }
 
     func test_withTheAppAnswering_listMatchesWhatTheAppListedForTheSameState() throws {
-        XCTAssertEqual(ServerListing.list(layout(try terminals()), view: view), todaysList)
+        XCTAssertEqual(ServerListing.list(layout(try terminals()), view: view(withTerminalFacts: true)), appListing)
     }
 
-    func test_withTheAppAnswering_aPaneWhoseTerminalEnded_carriesNoTerminalFacts() throws {
-        let listed = ServerListing.list(layout([]), view: view)
+    func test_withTheAppAnswering_eachTerminalAnswersWhatItRunsAndWhoseItIs() throws {
+        XCTAssertEqual(ServerListing.list(layout(try terminals()), view: view(withTerminalFacts: false)), appListing)
+    }
 
-        let pane = try XCTUnwrap(listed.windows.first?.workspaces.first?.tabs.first?.panes.first)
-        XCTAssertNil(pane.process)
-        XCTAssertEqual(pane.token, 31)
+    func test_withTheAppAnswering_andNoServerToRead_theAppsFactsStand() throws {
+        XCTAssertEqual(ServerListing.list(layout([]), view: view(withTerminalFacts: true)), appListing)
     }
 
     func test_withNoApp_everyMachinesDocumentListsInOneWindowWithNoIdKeyOrActive() throws {
@@ -184,5 +183,24 @@ final class ServerListingTests: XCTestCase {
         XCTAssertEqual(airTabListed.panes.map(\.address), ["air/t7"])
         XCTAssertEqual(airTabListed.panes.first?.tabNamed, true)
         XCTAssertEqual(ServerListing.caller(layout(try terminals())), "34")
+    }
+
+    func test_withNoApp_aMachineWhoseWorkspacesAreLeftOut_isNamed() {
+        var layout = ServerLayout(
+            terminals: [],
+            machines: [
+                ServerMachine(id: "air-core", name: "air", state: "unreachable"),
+                ServerMachine(id: "mini-core", name: "mini", state: "connecting"),
+            ],
+            documents: [], caller: nil)
+        layout.unreadable[nil] = .app("damaged")
+
+        XCTAssertEqual(
+            ServerListing.unlisted(layout),
+            [
+                "air is not connected, so its workspaces aren't listed.",
+                "mini is not connected, so its workspaces aren't listed.",
+                "This Mac's layout can't be read, so its workspaces aren't listed.",
+            ])
     }
 }

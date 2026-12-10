@@ -71,9 +71,7 @@ struct ServerLayout {
     func pane(_ address: ControlAddress.Pane?) throws(ZenFailure) -> ServerTerminal {
         switch address {
         case .token(let token):
-            let found = terminals.first {
-                TerminalAddress.machine(of: $0.address) == nil && PaneListing.token(of: $0) == token
-            }
+            let found = terminals.first { PaneListing.token(of: $0) == token }
             guard let found else {
                 throw Self.failure(.notFound, "There is no pane \(token).")
             }

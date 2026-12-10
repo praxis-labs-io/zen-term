@@ -68,7 +68,7 @@ public struct ListResult: ControlPayload, Equatable {
         }
     }
 
-    /// One pane or drawer, as `list` and `pane.get` report it. `token` is its `$ZEN_PANE` number, absent for a terminal
+    /// One pane or drawer, as `zen list` and `pane.get` report it. `token` is its `$ZEN_PANE` number, absent for a terminal
     /// with no `zen.pane` label. `address` is its terminal's (`t7`, `air/t7`), absent for a pane with no terminal.
     /// `drawer` is set for a drawer, `float` for a float pane, and `tabNamed` when its tab carries a name someone gave
     /// it. `process` is absent when the program cannot be read. `name`, `parent` (the live pane that ran it, by token

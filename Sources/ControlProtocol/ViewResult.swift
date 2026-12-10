@@ -1,11 +1,26 @@
 import Foundation
 
-/// What the app shows: windows, their workspaces in sidebar order, tabs and panes, each workspace and tab by key. A pane
-/// with an `address` leaves `process`, `name`, `parent` and `parent_address` to its terminal.
+/// What the app shows: windows, their workspaces in sidebar order, tabs and panes, each workspace and tab by key, and the
+/// server its terminal addresses belong to. `server` is absent from a reply to an older request shape.
 public struct ViewResult: ControlPayload, Equatable {
     public let windows: [Window]
+    public let server: Server?
 
-    public init(windows: [Window]) { self.windows = windows }
+    public init(windows: [Window], server: Server? = nil) {
+        self.windows = windows
+        self.server = server
+    }
+
+    /// The app's ZenTerm Server: the executable that reaches it and its session, nil for the default one.
+    public struct Server: Codable, Equatable, Sendable {
+        public let executable: String
+        public let session: String?
+
+        public init(executable: String, session: String?) {
+            self.executable = executable
+            self.session = session
+        }
+    }
 
     public struct Window: Codable, Equatable, Sendable {
         public let id: String
@@ -19,7 +34,7 @@ public struct ViewResult: ControlPayload, Equatable {
         }
     }
 
-    /// `machine`, `folder`, `configured` and `worktree` as `list` reports them.
+    /// `machine`, `folder`, `configured` and `worktree` as `zen list` prints them.
     public struct Workspace: Codable, Equatable, Sendable {
         public let key: UUID
         public let title: String

@@ -1,5 +1,7 @@
 import ArgumentParser
 import ControlProtocol
+import Foundation
+import ServerKit
 
 struct Zen: ParsableCommand {
     static let configuration = CommandConfiguration(
@@ -41,18 +43,24 @@ struct Zen: ParsableCommand {
             switch try VerbRoute.pick(connection) {
             case .app(let client):
                 let view = try client.send(.view, expecting: ViewResult.self)
-                let server = MachineServer.resolve()
-                let layout = try await server.call {
-                    try await ServerLayout.read($0, caller: server.caller, documents: false)
-                }
-                list = ServerListing.list(layout, view: view)
+                list = ServerListing.list(await Self.terminals(of: view.server), view: view)
                 caller = client.caller?.pane.map(String.init)
             case .server(let server):
                 let layout = try await server.call { try await ServerLayout.read($0, caller: server.caller) }
+                for line in ServerListing.unlisted(layout) { Zen.printError("zen: \(line)") }
                 list = ServerListing.list(layout, view: nil)
                 caller = ServerListing.caller(layout)
             }
             print(pretty ? ListTree.text(list, caller: caller) : try JSONOutput.text(list))
+        }
+
+        // The app's own server, whose addresses its view names. The view already holds the app's facts for each pane,
+        // so a server that can't be read leaves them as the app gave them.
+        private static func terminals(of server: ViewResult.Server?) async -> ServerLayout {
+            let empty = ServerLayout(terminals: [], machines: [], documents: [], caller: nil)
+            guard let server else { return empty }
+            let machine = MachineServer.serving(server)
+            return (try? await machine.call { try await ServerLayout.read($0, caller: nil, documents: false) }) ?? empty
         }
     }
 
@@ -103,7 +111,7 @@ struct Zen: ParsableCommand {
         return usage || error is ValidationError ? ZenFailure.usageCode : ZenFailure.appErrorCode
     }
 
-    private static func printError(_ text: String) {
+    static func printError(_ text: String) {
         var standardError = StandardError()
         print(text, to: &standardError)
     }

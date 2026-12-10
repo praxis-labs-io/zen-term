@@ -24,6 +24,15 @@ enum ServerListing {
             })
     }
 
+    // Each connected or offline machine whose workspaces the list leaves out, as a line for standard error.
+    static func unlisted(_ layout: ServerLayout) -> [String] {
+        let held = Set(layout.documents.compactMap(\.machine))
+        let offline = layout.machines.filter { $0.state != "connected" && !held.contains($0.name) }
+        let unread = layout.unreadable.keys.map { $0 ?? "This Mac" }.sorted()
+        return offline.map { "\($0.name) is not connected, so its workspaces aren't listed." }
+            + unread.map { "\($0)'s layout can't be read, so its workspaces aren't listed." }
+    }
+
     static func caller(_ layout: ServerLayout) -> String? {
         layout.callerTerminal.map { PaneListing.pane(of: $0).argument }
     }
@@ -40,10 +49,8 @@ enum ServerListing {
     }
 
     private static func pane(of shown: ListResult.Pane, in layout: ServerLayout) -> ListResult.Pane {
-        guard let address = shown.address else { return shown }
-        guard let terminal = layout.terminals.first(where: { $0.address == address }) else {
-            return shown.overlaying(process: nil, name: nil, parent: nil, parentAddress: nil)
-        }
+        guard let address = shown.address, let terminal = layout.terminals.first(where: { $0.address == address })
+        else { return shown }
         let served = PaneListing.pane(of: terminal, parent: parent(of: terminal, in: layout))
         return shown.overlaying(
             process: served.process, name: served.name, parent: served.parent, parentAddress: served.parentAddress)
