@@ -51,6 +51,8 @@ final class MachineImagePasteTests {
         #expect(!MachineImagePaste.isImagePasteKey(try TypedKey.chord("v", [.control, .shift], keyCode: 9).event()))
         #expect(!MachineImagePaste.isImagePasteKey(try TypedKey.character("v").event()))
         #expect(!MachineImagePaste.isImagePasteKey(try TypedKey.controlV.event(isARepeat: true)))
+        #expect(MachineImagePaste.isImagePasteKey(try TypedKey.chord("\u{43C}", .control, keyCode: 9).event()))
+        #expect(!MachineImagePaste.isImagePasteKey(try TypedKey.chord("\u{43C}", .control, keyCode: 46).event()))
     }
 
     @Test func aControlVWithAnImageCopiesItToThePanesMachine_thenSendsTheHeldInput() async throws {
@@ -83,6 +85,29 @@ final class MachineImagePasteTests {
 
         #expect(holds.isEmpty)
         #expect(copies.withLock { $0.isEmpty })
+    }
+
+    @Test func aFileCopiedInFinderHoldsNothing() throws {
+        pasteboard.clearContents()
+        pasteboard.writeObjects([URL(fileURLWithPath: "/tmp/report.pdf") as NSURL])
+        pasteboard.addTypes([.tiff], owner: nil)
+        pasteboard.setData(try #require(Self.png?.tiffRepresentation), forType: .tiff)
+
+        #expect(try press(paste()) == nil)
+
+        #expect(holds.isEmpty)
+    }
+
+    @Test func aMachineThatIsNotAMacIsToldOnce_thenLeftAlone() async throws {
+        try copyPNG()
+        let paste = paste { _, _ in throw TerminalServer.PasteboardImageFailure.notAMac }
+
+        try await #require(try press(paste)).value
+        #expect(try press(paste) == nil)
+
+        #expect(toasts == [MachineImagePaste.toast(.notAMac, machine: "air")])
+        #expect(holds.count == 2)
+        #expect(releases.withLock { $0 } == 2)
     }
 
     @Test func aKeyOtherThanControlVHoldsNothing() throws {
@@ -122,6 +147,29 @@ final class MachineImagePasteTests {
 
         #expect(releases.withLock { $0 } == 1)
         #expect(toasts == [MachineImagePaste.toast(.tooLarge, machine: "air")])
+        #expect(toasts.first?.message?.contains("8 MB") == true)
+    }
+
+    @Test func aSecondPasteCopiesOnlyAfterTheFirstHasReleasedItsInput() async throws {
+        try copyPNG()
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        defer { open.finish() }
+        let releases = releases
+        let started = OSAllocatedUnfairLock<[Int]>(initialState: [])
+        let gated = paste { _, _ in
+            started.withLock { $0.append(releases.withLock { $0 }) }
+            if started.withLock({ $0.count }) == 1 { for await _ in gate {} }
+        }
+
+        let first = try #require(try press(gated))
+        let second = try #require(try press(gated))
+        await waitUntil("the first copy to start") { started.withLock { $0.count } == 1 }
+        open.finish()
+        await first.value
+        await second.value
+
+        #expect(started.withLock { $0 } == [0, 1])
+        #expect(releases.withLock { $0 } == 2)
     }
 
     @Test func aCopyPastTheHoldLimitSendsTheHeldInputWithoutWaitingForIt() async throws {

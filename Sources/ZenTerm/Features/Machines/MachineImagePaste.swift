@@ -9,19 +9,26 @@ final class MachineImagePaste {
     typealias SetImage = @Sendable (Data, String) async throws -> Void
 
     nonisolated enum Failure: Equatable, Sendable {
-        case tooLarge, notCopied
+        case tooLarge, notAMac, notCopied
     }
 
-    static let copyTimeout: TimeInterval = 10
+    static let holdLimit: Duration = .seconds(10)
+    // Under the hold limit by the 8 MB upload, so a copy that ends the hold rarely lands after the held Ctrl+V.
+    static let copyTimeout: TimeInterval = 5
     private static let reservable: NSEvent.ModifierFlags = [.command, .shift, .option, .control]
+    private static let imageTypes: [NSPasteboard.PasteboardType] = [.png, .tiff]
+    private static let ansiV: UInt16 = 9
 
     private let pasteboard: NSPasteboard
     private let holdLimit: Duration
     private let hold: Hold
     private let setImage: SetImage
+    // One copy at a time, so each Ctrl+V reaches its machine after its own image does.
+    private var lastCopy: Task<Void, Never>?
+    private var notMacs: Set<String> = []
 
     init(
-        pasteboard: NSPasteboard = .general, holdLimit: Duration = .seconds(copyTimeout), hold: @escaping Hold,
+        pasteboard: NSPasteboard = .general, holdLimit: Duration = holdLimit, hold: @escaping Hold,
         setImage: @escaping SetImage
     ) {
         self.pasteboard = pasteboard
@@ -34,64 +41,83 @@ final class MachineImagePaste {
     func keyReachedFocus(
         _ event: NSEvent, at responder: NSResponder?, onFailure: @escaping @MainActor (ToastContent) -> Void
     ) -> Task<Void, Never>? {
-        guard Self.isImagePasteKey(event), let image = Self.image(on: pasteboard), let held = hold(responder) else {
+        guard Self.isImagePasteKey(event), Self.holdsImage(pasteboard), let held = hold(responder) else { return nil }
+        let machine = held.machine
+        guard !notMacs.contains(machine) else {
+            held.release()
             return nil
         }
-        let machine = held.machine
-        let finish = Finish(held: held) { onFailure(Self.toast($0, machine: machine)) }
+        let finish = Finish(held: held) { [weak self] failure in
+            if failure == .notAMac { self?.notMacs.insert(machine) }
+            onFailure(Self.toast(failure, machine: machine))
+        }
         let limit = holdLimit
         finish.timer = Task { @MainActor in
             guard (try? await Task.sleep(for: limit)) != nil else { return }
             finish(.notCopied)
         }
+        let source = ImageSource(pasteboard: pasteboard.name)
         let setImage = setImage
-        return Task { @MainActor in
-            finish(await Self.copy(image, to: machine, setImage))
+        let earlier = lastCopy
+        let copy = Task { @MainActor in
+            await earlier?.value
+            finish(await Self.copy(from: source, to: machine, setImage))
         }
+        lastCopy = copy
+        return copy
     }
 
+    // The layout's character, or the V key on a layout without Latin letters, as the terminal encodes Ctrl+V.
     static func isImagePasteKey(_ event: NSEvent) -> Bool {
-        event.type == .keyDown && !event.isARepeat && event.modifierFlags.intersection(reservable) == .control
-            && event.charactersIgnoringModifiers?.lowercased() == "v"
+        guard event.type == .keyDown, !event.isARepeat, event.modifierFlags.intersection(reservable) == .control,
+            let typed = event.charactersIgnoringModifiers?.lowercased()
+        else { return false }
+        return typed == "v" || (event.keyCode == ansiV && !typed.allSatisfy(\.isASCII))
     }
 
-    static func image(on pasteboard: NSPasteboard) -> PasteboardImage? {
-        if let png = pasteboard.data(forType: .png) { return .png(png) }
-        return pasteboard.data(forType: .tiff).map(PasteboardImage.tiff)
+    // Types only: reading the data can wait on the app that promised it. A file copied in Finder brings its icon.
+    static func holdsImage(_ pasteboard: NSPasteboard) -> Bool {
+        pasteboard.availableType(from: imageTypes) != nil && pasteboard.availableType(from: [.fileURL]) == nil
     }
 
     static func toast(_ failure: Failure, machine: String) -> ToastContent {
         let message =
             switch failure {
             case .tooLarge:
-                "The image is over 8 MB, so it did not reach \(machine). The paste there used its own clipboard."
+                "The image is over \(TerminalServer.maxPasteboardImageBytes >> 20) MB, so it did not reach \(machine). "
+                    + "The paste there used its own clipboard."
+            case .notAMac:
+                "\(machine) is not a Mac, so the image did not reach it. The paste there used its own clipboard."
             case .notCopied: "The image did not reach \(machine), so the paste there used its own clipboard."
             }
         return ToastContent(variant: .warning, title: "Image Not Copied", message: message)
     }
 
     @concurrent
-    private static func copy(_ image: PasteboardImage, to machine: String, _ setImage: SetImage) async -> Failure? {
-        guard let png = image.png else { return .notCopied }
+    private static func copy(from source: ImageSource, to machine: String, _ setImage: SetImage) async -> Failure? {
+        guard let png = source.png() else { return .notCopied }
         do {
             try await setImage(png, machine)
             return nil
         } catch TerminalServer.PasteboardImageFailure.tooLarge {
             return .tooLarge
+        } catch TerminalServer.PasteboardImageFailure.notAMac {
+            return .notAMac
         } catch {
             Log.warning("the clipboard image did not reach \(machine): \(error)", category: .surface)
             return .notCopied
         }
     }
 
-    nonisolated enum PasteboardImage: Equatable, Sendable {
-        case png(Data)
-        case tiff(Data)
+    // Read off main by name, since a promised image renders in the app that copied it.
+    nonisolated struct ImageSource: Sendable {
+        let pasteboard: NSPasteboard.Name
 
-        var png: Data? {
-            switch self {
-            case .png(let data): data
-            case .tiff(let data): NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
+        func png() -> Data? {
+            let pasteboard = NSPasteboard(name: pasteboard)
+            if let png = pasteboard.data(forType: .png) { return png }
+            return pasteboard.data(forType: .tiff).flatMap {
+                NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:])
             }
         }
     }

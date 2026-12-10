@@ -6,11 +6,16 @@ extension TerminalServer {
     public enum PasteboardImageFailure: Error, Equatable {
         /// Over `maxPasteboardImageBytes`, which `machine.exec` takes as stdin at most.
         case tooLarge
+        /// The machine has no `osascript`, so it is not a Mac.
+        case notAMac
         /// The program ran past its time.
         case timedOut
         /// The program failed there, with what it wrote to stderr.
         case refused(String)
     }
+
+    // The server's refusal for a program that machine does not have.
+    nonisolated static let spawnFailed = "spawn_failed"
 
     /// The largest PNG `setPasteboardImage` sends.
     public nonisolated static let maxPasteboardImageBytes = 8 << 20
@@ -33,8 +38,8 @@ extension TerminalServer {
             let link = links.values.first(where: { $0.surface.map { view.isDescendant(of: $0.view) } ?? false }),
             let machine = link.connectedMachine
         else { return nil }
-        link.holdInput()
-        return HeldPaneInput(machine: machine) { link.releaseInput() }
+        let hold = link.holdInput()
+        return HeldPaneInput(machine: machine) { link.releaseInput(hold) }
     }
 
     /// Makes `png` the general pasteboard of the Mac named `machine`, ended after `timeout` seconds. Throws
@@ -49,7 +54,12 @@ extension TerminalServer {
     ) async throws {
         guard png.count <= Self.maxPasteboardImageBytes else { throw PasteboardImageFailure.tooLarge }
         let argv = ["osascript", "-l", "JavaScript", "-e", Self.pasteboardImageScript] + (name.map { [$0] } ?? [])
-        let result = try await exec(argv, in: nil, on: machine, input: png, timeout: timeout)
+        let result: MachineExecResult
+        do {
+            result = try await exec(argv, in: nil, on: machine, input: png, timeout: timeout)
+        } catch ServerError.refused(kind: Self.spawnFailed, _, _) {
+            throw PasteboardImageFailure.notAMac
+        }
         guard !result.timedOut else { throw PasteboardImageFailure.timedOut }
         guard result.code == 0 else {
             throw PasteboardImageFailure.refused(String(decoding: result.stderr, as: UTF8.self))

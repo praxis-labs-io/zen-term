@@ -35,6 +35,15 @@ final class TerminalServerPasteboardImageTests: ServerSuite {
         #expect(pasteboard.data(forType: .png) == png)
     }
 
+    @Test func aProgramTheMachineLacksIsRefusedAsASpawnFailure() async throws {
+        do {
+            _ = try await server.exec(["zen-no-such-program"], in: nil, on: nil, timeout: 30)
+            Issue.record("the exec ran")
+        } catch ServerError.refused(let kind, _, _) {
+            #expect(kind == TerminalServer.spawnFailed)
+        }
+    }
+
     @Test func anImageOverTheExecLimitIsRefusedBeforeItIsSent() async throws {
         let png = Data(count: TerminalServer.maxPasteboardImageBytes + 1)
 

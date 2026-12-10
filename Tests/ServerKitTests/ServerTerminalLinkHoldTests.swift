@@ -20,28 +20,43 @@ struct ServerTerminalLinkHoldTests {
     @Test func inputMadeDuringAHoldIsSentOnRelease_inOrder_beforeLaterInput() {
         let link = link()
         link.surfaceWrote(Data("a".utf8))
-        link.holdInput()
+        let hold = link.holdInput()
         link.surfaceWrote(Data("\u{16}".utf8))
         link.surfaceWrote(Data("b".utf8))
 
         #expect(link.unsentForTesting == Data("a".utf8))
-        link.releaseInput()
+        link.releaseInput(hold)
         link.surfaceWrote(Data("c".utf8))
 
         #expect(link.unsentForTesting == Data("a\u{16}bc".utf8))
     }
 
-    @Test func overlappingHoldsSendOnlyOnceTheLastEnds() {
+    @Test func eachReleaseSendsTheInputUpToTheNextHold() {
         let link = link()
-        link.holdInput()
+        let first = link.holdInput()
         link.surfaceWrote(Data("x".utf8))
-        link.holdInput()
+        let second = link.holdInput()
         link.surfaceWrote(Data("y".utf8))
 
-        link.releaseInput()
-        #expect(link.unsentForTesting.isEmpty)
-        link.releaseInput()
+        link.releaseInput(first)
+        #expect(link.unsentForTesting == Data("x".utf8))
+        link.releaseInput(second)
         #expect(link.unsentForTesting == Data("xy".utf8))
+    }
+
+    @Test func aLaterHoldReleasedFirstWaitsForTheEarlierOne() {
+        let link = link()
+        let first = link.holdInput()
+        link.surfaceWrote(Data("x".utf8))
+        let second = link.holdInput()
+        link.surfaceWrote(Data("y".utf8))
+
+        link.releaseInput(second)
+        #expect(link.unsentForTesting.isEmpty)
+        link.releaseInput(first)
+        #expect(link.unsentForTesting == Data("xy".utf8))
+        link.surfaceWrote(Data("z".utf8))
+        #expect(link.unsentForTesting == Data("xyz".utf8))
     }
 
     @Test func aPaneNamesItsMachineOnlyWhileConnectedToATerminalThere() {
