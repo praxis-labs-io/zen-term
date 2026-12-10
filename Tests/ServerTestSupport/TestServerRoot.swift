@@ -3,8 +3,9 @@ import Foundation
 import ServerKit
 import TerminalKit
 
-/// A test's own zen-server session under `/tmp/zs-<tag>`, with its own socket, state and config, never the user's.
-/// Its `owner` file names the test process and server binary, so a later run ends what a cancelled run left behind.
+/// A test's own zen-server session under `/tmp/zs-<pid>-<tag>`, with its own socket, state and config, never the user's.
+/// Its name carries the test process and its `owner` file the server binary, so a later run ends what a cancelled run
+/// left behind, even a server an open connection started again after `end`.
 public final class TestServerRoot: Sendable {
     /// The worktree's `bin/build-zenterm-server` output, or `ZENTERM_SERVER_PATH`.
     public static let executable = URL(
@@ -37,7 +38,7 @@ public final class TestServerRoot: Sendable {
 
     init(in parent: URL, owner: pid_t, executable: URL = TestServerRoot.executable) throws {
         let tag = UUID().uuidString.prefix(8).lowercased()
-        url = parent.appendingPathComponent(Self.prefix + tag)
+        url = parent.appendingPathComponent("\(Self.prefix)\(owner)-\(tag)")
         endpoint = Self.endpoint(at: url, tag: String(tag), executable: executable)
         for folder in ["s", "c", "w"] {
             try FileManager.default.createDirectory(
@@ -164,6 +165,10 @@ public final class TestServerRoot: Sendable {
 
     /// Every zenterm-server process with a file open under the root.
     public func serverProcesses() -> [pid_t] {
+        Self.serverProcesses(under: url)
+    }
+
+    static func serverProcesses(under url: URL) -> [pid_t] {
         let lsof = Process()
         lsof.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
         lsof.arguments = ["-n", "-P", "-F", "pn", "-c", "zenterm-server"]
@@ -199,28 +204,52 @@ public final class TestServerRoot: Sendable {
             ])
     }
 
-    // Only a root whose owner file names a dead process: a root without one, or with a live owner, is never touched.
-    // It stops with the binary that started it, since another worktree's pin may refuse this one's.
+    // Only a root whose run is dead, by the pid in its name, or in its owner file when the name has none.
+    // It stops with the binary that runs its server or the one its owner file names, since another worktree's pin
+    // may refuse this one's.
     static func sweepAbandoned(in parent: URL) {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: parent.path)) ?? []
         for name in names where name.hasPrefix(prefix) {
             let root = parent.appendingPathComponent(name)
-            guard let owner = try? String(contentsOf: root.appendingPathComponent(ownerFile), encoding: .utf8)
-            else { continue }
+            let parts = name.dropFirst(prefix.count).split(separator: "-", omittingEmptySubsequences: false)
+            guard (1...2).contains(parts.count), let tag = parts.last, isTag(tag), isTestRoot(root) else { continue }
+            let owner = (try? String(contentsOf: root.appendingPathComponent(ownerFile), encoding: .utf8)) ?? ""
             let fields = owner.split(separator: "\n").map(String.init)
-            guard let pid = fields.first.flatMap({ pid_t($0) }), pid > 0, kill(pid, 0) == -1, errno == ESRCH
-            else { continue }
+            let run = parts.count == 2 ? pid_t(parts[0]) : fields.first.flatMap { pid_t($0) }
+            guard let pid = run, pid > 0, kill(pid, 0) == -1, errno == ESRCH else { continue }
             let recorded = fields.dropFirst().first.map { URL(fileURLWithPath: $0) }
+            let running = serverProcesses(under: root).lazy.compactMap(executablePath).first
             let binary =
-                recorded.flatMap { FileManager.default.isExecutableFile(atPath: $0.path) ? $0 : nil } ?? executable
+                [running, recorded].compactMap { $0 }.first { FileManager.default.isExecutableFile(atPath: $0.path) }
+                ?? executable
             guard stopSessions(at: root, executable: binary) else { continue }
             try? FileManager.default.removeItem(at: root)
         }
     }
 
+    private static func executablePath(of pid: pid_t) -> URL? {
+        var path = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+        guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { return nil }
+        return URL(
+            fileURLWithPath: String(decoding: path.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self))
+    }
+
+    private static func isTag(_ text: Substring) -> Bool {
+        text.count == 8 && text.allSatisfy { $0.isHexDigit && !$0.isUppercase }
+    }
+
+    // A real folder holding an owner file or a session's state, never a symlink or a stray file.
+    private static func isTestRoot(_ root: URL) -> Bool {
+        let type = (try? FileManager.default.attributesOfItem(atPath: root.path))?[.type] as? FileAttributeType
+        guard type == .typeDirectory else { return false }
+        return [ownerFile, "s/zenterm-server"].contains {
+            FileManager.default.fileExists(atPath: root.appendingPathComponent($0).path)
+        }
+    }
+
     // Every session a test started under the root, its own and any other, such as a worktree build's.
     static func stopSessions(at root: URL, executable: URL) -> Bool {
-        let tag = String(root.lastPathComponent.dropFirst(prefix.count))
+        let tag = root.lastPathComponent.split(separator: "-").last.map(String.init) ?? ""
         let kept = root.appendingPathComponent("s/zenterm-server")
         let sessions = Set(((try? FileManager.default.contentsOfDirectory(atPath: kept.path)) ?? []) + ["t\(tag)"])
         let stopped = sessions.sorted().map { session in
