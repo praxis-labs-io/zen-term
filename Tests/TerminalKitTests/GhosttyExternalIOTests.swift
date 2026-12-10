@@ -84,6 +84,12 @@ final class GhosttyExternalIOTests: SurfaceHostSuite {
         window.contentView?.addSubview(surface.view)
         await waitUntil("on screen once put back", timeout: .seconds(5)) { host.shown.count == 4 }
         #expect(host.shown == [false, true, false, true], "a removal and a re-add in one turn reached the host")
+        surface.view.isHidden = true
+        await waitUntil("off screen once hidden", timeout: .seconds(5)) { host.shown.count == 5 }
+        surface.view.isHidden = false
+        await waitUntil("on screen once unhidden", timeout: .seconds(5)) {
+            host.shown == [false, true, false, true, false, true]
+        }
     }
 
     private static func screen(_ grid: TerminalGrid) -> [String] {

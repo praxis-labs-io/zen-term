@@ -143,6 +143,16 @@ final class GhosttyHostView: NSView {
         syncSizeAndScale()
     }
 
+    override func viewDidHide() {
+        super.viewDidHide()
+        visibility?.changed()
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        visibility?.changed()
+    }
+
     // Nothing else tells libghostty the view is hidden, so a covered window would keep drawing its shader at 120fps.
     func syncOcclusion() {
         guard let surfacePtr else { return }
