@@ -136,10 +136,10 @@ final class SidebarMachineSection: NSView {
 
     override func layout() {
         super.layout()
-        guard let layer = chevron.layer, !Motion.isRunning(on: layer, keyPath: "transform") else { return }
+        guard let layer = chevron.layer, !Motion.isRunning(on: layer, keyPath: "sublayerTransform") else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer.transform = Motion.foldTurn(isFolded, in: layer.bounds)
+        layer.sublayerTransform = Motion.foldTurn(isFolded, in: layer.bounds)
         CATransaction.commit()
     }
 
