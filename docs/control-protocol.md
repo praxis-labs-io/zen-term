@@ -151,11 +151,21 @@ No arguments.
 
 `app` is the app's version; a build from source reports `0.0.0+src`.
 
-### `list`
+### `view`
 
-No arguments. Every window, its workspaces in sidebar order, each workspace's tabs in tab order, and each tab's panes in split order followed by its drawers, then its float panes in the order they
+`args`: `pane`.
+
+What the app shows: every window, its workspaces in sidebar order, each workspace's tabs in tab order, and each tab's panes in split order followed by its drawers, then its float panes in the order they
 opened. A drawer is listed from its first opening until it closes, shown or hidden; a float pane
-is listed while it is open, shown or hidden.
+is listed while it is open, shown or hidden. Each workspace and tab also carries its `key`, the
+UUID its layout document holds. The app answers this, not the layout document, which trails the
+app by up to 5 seconds.
+
+A pane with an `address` leaves `process`, `name`, `parent` and `parent_address` to its terminal.
+With `pane`, a token or a terminal address, it answers only the window, workspace and tab that
+hold that pane, with that pane alone, and `not_found` when no window shows it.
+
+`zen list` prints the view with each pane's terminal facts from `terminal.list`, by address:
 
 ```json
 {"windows":[{"id":"w1","key":true,"workspaces":[{
@@ -171,7 +181,8 @@ is listed while it is open, shown or hidden.
     {"token":34,"title":"claude","busy":true,"name":"review","parent":31,"first_task":{"sent":true}}]}]}]}]}
 ```
 
-- `key`: the window is the key window.
+- `key`: the window is the key window. With no app, `zen list` prints one window with no `id`
+  and no `key`, and no workspace or tab is `active`.
 - `folder`: the workspace's folder. A workspace on an added machine has the folder's path on
   that machine.
 - `machine`: the added machine a workspace runs on, by the name ZenTerm Server gives it.
@@ -769,12 +780,16 @@ one line each. A worktree refusal lists the files it would lose first.
 
 ### With no app running
 
-`zen pane close`, `zen tab close`, `zen workspace close`, `zen tab rename` and
+`zen list`, `zen pane close`, `zen tab close`, `zen workspace close`, `zen tab rename` and
 `zen workspace rename` go to the app while one answers on the socket, and otherwise to this
 machine's ZenTerm Server: the pane's own server inside a pane (`$HC_SESSION`, with
 `$HC_TERMINAL_ID` as the caller), else the server of the ZenTerm build `zen` ships in. `zen`
 never restarts that server.
 
+- `zen list` lists the layout document of this machine and each connected machine, in that
+  order, in one window. A tab's `id` is its key, and its `title` is the name it was given, else
+  its first pane's title, else that pane's folder name. A pane with a terminal is listed from
+  `terminal.list`; one without has its folder and the name its document records.
 - A close ends the terminals with `terminal.kill`: the pane's, or every terminal its tab or
   workspace holds in the machine's layout document or labels `zen.tab` or `zen.workspace`
   with, and the helpers that close with them. A pane that is its tab's last closes the tab, and a

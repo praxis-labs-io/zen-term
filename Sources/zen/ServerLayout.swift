@@ -25,13 +25,17 @@ struct ServerLayout {
     // Why each machine's document can't be read here, by machine, nil for this server's own.
     var unreadable: [String?: ZenFailure] = [:]
 
-    static func read(_ connection: ServerConnection, caller: String?) async throws -> ServerLayout {
+    // Without `documents`, only the terminals and machines, for a caller that has the app's view.
+    static func read(_ connection: ServerConnection, caller: String?, documents reads: Bool = true) async throws
+        -> ServerLayout
+    {
         let terminals = try await connection.terminals()
         let machines = try await connection.machines()
         var documents: [Held] = []
         var unreadable: [String?: ZenFailure] = [:]
         let connected = machines.filter { $0.state == "connected" }
-        for (machine, core) in [(nil, connection.coreID)] + connected.map({ ($0.name, $0.id) }) {
+        let stores: [(String?, String?)] = [(nil, connection.coreID)] + connected.map { ($0.name, $0.id) }
+        for (machine, core) in reads ? stores : [] {
             do {
                 guard let json = try await connection.document(named: LayoutDocument.name, on: machine).json else {
                     continue

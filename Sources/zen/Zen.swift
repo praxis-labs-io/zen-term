@@ -26,7 +26,7 @@ struct Zen: ParsableCommand {
         }
     }
 
-    struct List: ParsableCommand {
+    struct List: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Print every window, workspace, tab, pane and drawer, as JSON.")
 
@@ -35,10 +35,24 @@ struct Zen: ParsableCommand {
         @Flag(help: "Print an indented tree instead of JSON.")
         var pretty = false
 
-        func run() throws {
-            let client = try connection.client()
-            let list = try client.send(.list, expecting: ListResult.self)
-            print(pretty ? ListTree.text(list, caller: client.caller?.pane) : try JSONOutput.text(list))
+        func run() async throws {
+            let list: ListResult
+            let caller: String?
+            switch try VerbRoute.pick(connection) {
+            case .app(let client):
+                let view = try client.send(.view, expecting: ViewResult.self)
+                let server = MachineServer.resolve()
+                let layout = try await server.call {
+                    try await ServerLayout.read($0, caller: server.caller, documents: false)
+                }
+                list = ServerListing.list(layout, view: view)
+                caller = client.caller?.pane.map(String.init)
+            case .server(let server):
+                let layout = try await server.call { try await ServerLayout.read($0, caller: server.caller) }
+                list = ServerListing.list(layout, view: nil)
+                caller = ServerListing.caller(layout)
+            }
+            print(pretty ? ListTree.text(list, caller: caller) : try JSONOutput.text(list))
         }
     }
 

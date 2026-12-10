@@ -18,13 +18,13 @@ struct WindowlessAppTests {
         #expect(reply == .terminateLater, "quit with no windows must wait for the in-flight sweep, not exit at once")
     }
 
-    @Test func listAnswersWithNoWindowOpen() throws {
-        let reply = respond(.list)
+    @Test func viewAnswersWithNoWindowOpen() throws {
+        let reply = respond(.view)
         guard case .success(let payload) = reply else {
-            Issue.record("list failed: \(reply)")
+            Issue.record("view failed: \(reply)")
             return
         }
-        #expect(try #require(payload as? ListResult).windows.isEmpty)
+        #expect(try #require(payload as? ViewResult).windows.isEmpty)
     }
 
     @Test func theNewWindowActionRunsWithNoWindowOpen() {
