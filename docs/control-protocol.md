@@ -602,8 +602,9 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   terminal address, `air/t7` included, which passes through. A pane whose terminal ended
   answers to its token or name while no live one has it, the newest when several did, the
   caller's own first. Outside a pane a verb needs its pane named: it is a `bad_request` without
-  one. While the app answers, the verbs use the server its `view` names; a `--socket` whose app
-  does not answer exits as the app verbs do.
+  one. While the app answers, the verbs use the server its `view` names. A `--socket` app that
+  answers but fails `view` fails the verb, and a socket nothing answers runs it on this shell's
+  server.
 - `zen pane get` prints the pane in the shape `view` uses. `token` and `parent` are integers
   read from the `zen.pane` label of the terminal and its parent, and `address` and
   `parent_address` are their terminal addresses. A terminal with no `zen.pane` label, or one on
