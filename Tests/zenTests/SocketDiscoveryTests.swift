@@ -160,12 +160,14 @@ final class SocketDiscoveryTests: XCTestCase {
             "outside a pane, zen has no server of its own to pick")
     }
 
-    func test_anAppOnThePanesSession_thatShowsNotThePane_leavesTheServerItsCaller() throws {
+    func test_anAppThatShowsNotThePane_leavesItsServerTheCaller_andOneOnAnotherSessionLeavesThePanesOwn() throws {
         let app = try listen("control.101.sock")
         let fd = listeners[listeners.count - 1]
         let view = ViewResult(windows: [], server: ViewResult.Server(executable: "/Apps/server", session: "z1123"))
         DispatchQueue.global().async {
-            while true {
+            while fcntl(fd, F_GETFD) >= 0 {
+                var ready = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+                guard poll(&ready, 1, 100) > 0 else { continue }
                 let conn = accept(fd, nil, nil)
                 guard conn >= 0 else { return }
                 var line = Data()
@@ -189,6 +191,8 @@ final class SocketDiscoveryTests: XCTestCase {
         XCTAssertEqual(verbs.server.caller, "t7")
         let other = try ServerPaneVerbs.showing(
             ConnectionOptions.parse([]), environment: ["HC_SESSION": "z9", "HC_TERMINAL_ID": "t7"], sockets: directory)
-        XCTAssertNil(other.server.caller, "t7 on another session is not this app's terminal")
+        XCTAssertNil(other.app, "an app on another session does not serve the pane's verbs")
+        XCTAssertEqual(other.server.endpoint.session, "z9")
+        XCTAssertEqual(other.server.caller, "t7")
     }
 }

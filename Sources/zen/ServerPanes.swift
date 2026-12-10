@@ -8,29 +8,21 @@ struct ServerPanes {
     let terminals: [ServerTerminal]
     let live: ServerLayout
     var shown: ViewResult?
+    // The caller's parent on a Mac that added this machine, answering only to its exact address.
+    var awayParent: ServerTerminal?
 
     static func read(_ connection: ServerConnection, caller: String?, shown: ViewResult? = nil) async throws
         -> ServerPanes
     {
-        var terminals = try await connection.terminals(includingFinished: true)
-        let machines = try await connection.machines()
-        if let away = awayParent(of: caller, in: terminals), let parent = try? await connection.terminal(away) {
-            terminals.append(parent)
+        let terminals = try await connection.terminals(includingFinished: true)
+        let live = ServerLayout(
+            terminals: terminals.filter(\.isLive), machines: try await connection.machines(), documents: [],
+            caller: caller, core: connection.coreID)
+        var away: ServerTerminal?
+        if let parent = live.callerTerminal.flatMap(live.awayParent(of:)) {
+            away = try? await connection.terminal(parent)
         }
-        return ServerPanes(
-            terminals: terminals,
-            live: ServerLayout(
-                terminals: terminals.filter(\.isLive), machines: machines, documents: [], caller: caller,
-                core: connection.coreID),
-            shown: shown)
-    }
-
-    // The caller's parent on a Mac that added this machine, which lists only its own terminals and its machines'.
-    static func awayParent(of caller: String?, in terminals: [ServerTerminal]) -> String? {
-        guard let parent = caller.flatMap({ caller in terminals.first { $0.address == caller } })?.parent,
-            !terminals.contains(where: { $0.address == parent })
-        else { return nil }
-        return parent
+        return ServerPanes(terminals: terminals, live: live, shown: shown, awayParent: away)
     }
 
     // A pane that ended answers to its token or name while no live one has it, the newest when several did.
@@ -38,6 +30,7 @@ struct ServerPanes {
         guard address != nil || live.caller != nil else {
             throw ServerLayout.failure(.badRequest, "Name a pane: outside a pane, zen has no pane of its own.")
         }
+        if case .name(let name) = address, let awayParent, awayParent.address == name { return awayParent }
         do {
             return try live.pane(address)
         } catch {
@@ -54,8 +47,7 @@ struct ServerPanes {
     }
 
     func listing(_ terminal: ServerTerminal) -> ListResult.Pane {
-        let served = PaneListing.pane(
-            of: terminal, startedOn: live.core, parent: ServerListing.parent(of: terminal, in: live))
+        let served = ServerListing.served(terminal, in: live)
         guard let app = shown?.pane(address: terminal.address) else { return served }
         return ServerListing.pane(app, serving: served)
     }

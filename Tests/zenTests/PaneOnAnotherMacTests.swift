@@ -18,18 +18,31 @@ final class PaneOnAnotherMacTests: XCTestCase {
             ControlCaller(pane: 12, cwd: "/w"))
     }
 
-    func test_aParentOnTheMacThatAddedThisOne_isFetched_andIsTheHelpersParent() throws {
+    func test_aParentOnTheMacThatAddedThisOne_isNamedByThisServersRecord_andReachedOnlyByItsAddress() throws {
         let helper = try ServerTerminal.fixture([
             "address": "t2", "parent": "mac-core/t1", "labels": ["zen.parent": "mac-core/t1"],
         ])
-        let parent = try ServerTerminal.fixture(["address": "mac-core/t1"])
+        let local = try ServerTerminal.fixture(["address": "t5", "labels": ["zen.name": "lead"]])
+        let parent = try ServerTerminal.fixture(["address": "mac-core/t1", "labels": ["zen.name": "lead"]])
+        let live = ServerLayout(
+            terminals: [helper, local], machines: [ServerMachine(id: "mac2-core", name: "mac2", state: "offline")],
+            documents: [], caller: "t2", core: "air-core")
+        let panes = ServerPanes(terminals: [helper, local], live: live, shown: nil, awayParent: parent)
 
-        XCTAssertEqual(ServerPanes.awayParent(of: "t2", in: [helper]), "mac-core/t1")
-        XCTAssertNil(ServerPanes.awayParent(of: "t2", in: [helper, parent]))
-        XCTAssertNil(ServerPanes.awayParent(of: nil, in: [helper]))
-        let layout = ServerLayout(
-            terminals: [helper, parent], machines: [], documents: [], caller: "t2", core: "air-core")
-        XCTAssertEqual(ServerListing.parent(of: helper, in: layout)?.address, "mac-core/t1")
+        XCTAssertEqual(live.awayParent(of: helper), "mac-core/t1")
+        XCTAssertEqual(panes.listing(helper).parentAddress, "mac-core/t1")
+        XCTAssertNil(panes.listing(helper).parent)
+        XCTAssertEqual(ServerListing.served(helper, in: live).parentAddress, "mac-core/t1", "zen list agrees")
+        XCTAssertEqual(try panes.pane(.name("mac-core/t1")).address, "mac-core/t1")
+        XCTAssertEqual(try panes.pane(.name("lead")).address, "t5", "the parent's name is not a pane here")
+        let byAddedMachine = try ServerTerminal.fixture([
+            "address": "t3", "parent": "mac2/t1", "labels": ["zen.parent": "mac2-core/t1"],
+        ])
+        let byThisServer = try ServerTerminal.fixture([
+            "address": "t4", "parent": "t5", "labels": ["zen.parent": "t5"],
+        ])
+        XCTAssertNil(live.awayParent(of: byAddedMachine), "an offline added machine is no Mac that added this one")
+        XCTAssertNil(live.awayParent(of: byThisServer))
     }
 
     private func shown(session: String?) -> ViewResult {

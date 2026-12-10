@@ -22,15 +22,12 @@ struct ContextCommand: AsyncParsableCommand {
     static func context(
         _ connection: ConnectionOptions, environment: [String: String] = ProcessInfo.processInfo.environment
     ) async throws(ZenFailure) -> AgentContext {
-        var verbs = try ServerPaneVerbs.showing(connection, environment: environment)
-        if verbs.server.caller == nil {
-            verbs = ServerPaneVerbs(server: MachineServer.resolve(environment: environment))
-        }
-        guard let caller = verbs.server.caller else {
+        guard MachineServer.resolve(environment: environment).caller != nil else {
             throw .app("zen context runs in a ZenTerm pane, where $\(MachineServer.callerKey) names its terminal.")
         }
+        let verbs = try ServerPaneVerbs.showing(connection, environment: environment)
         return try await verbs.server.call { server in
-            let panes = try await ServerPanes.read(server, caller: caller, shown: verbs.shown)
+            let panes = try await ServerPanes.read(server, caller: verbs.server.caller, shown: verbs.shown)
             let pane = panes.listing(try panes.pane(nil))
             return AgentContext(
                 pane: pane.argument, paneIsZenPane: AgentContext.isZenPane(token: pane.token, environment: environment),
