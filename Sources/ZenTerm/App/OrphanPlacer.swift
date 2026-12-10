@@ -10,8 +10,8 @@ final class OrphanPlacer {
     // Another instance's panes run in this session too, so then only a terminal labeled with this app's tab is taken.
     private let isOnlyInstance: () -> Bool
     private let mayPlaceAppeared: () -> Bool
-    // This Mac's own layout document once current and holding nothing this Mac has not written.
-    private let settledLayout: () -> LayoutDocument?
+    private let settling: () -> LayoutSync.Settling
+    private let list: (TerminalServer) async throws -> [LiveTerminal]
     private let clock: MainClock
     private var isListing = false
     private var listsAgain = false
@@ -19,19 +19,25 @@ final class OrphanPlacer {
     private var firstSeen: [String: Date] = [:]
     private var recheckDue: Date?
     private var cancelRecheck: MainClock.Cancel?
+    private var recheckBackoff = LayoutRecorder.settleDelay
+    private var wantsRecheck = false
 
     var isPlacing: Bool { isListing || listsAgain }
 
     init(
         server: @escaping () -> TerminalServer?, adopters: @escaping () -> [any OrphanAdopter],
         isOnlyInstance: @escaping () -> Bool, mayPlaceAppeared: @escaping () -> Bool,
-        settledLayout: @escaping () -> LayoutDocument?, clock: MainClock = TimerClock()
+        settling: @escaping () -> LayoutSync.Settling, clock: MainClock = TimerClock(),
+        list: @escaping (TerminalServer) async throws -> [LiveTerminal] = {
+            try await $0.liveTerminals(onEveryMachine: true)
+        }
     ) {
         self.server = server
         self.adopters = adopters
         self.isOnlyInstance = isOnlyInstance
         self.mayPlaceAppeared = mayPlaceAppeared
-        self.settledLayout = settledLayout
+        self.settling = settling
+        self.list = list
         self.clock = clock
     }
 
@@ -59,7 +65,7 @@ final class OrphanPlacer {
         Task { [weak self] in
             var orphans: [LayoutRestore.Orphan]?
             do {
-                let live = try await server.liveTerminals(onEveryMachine: true)
+                let live = try await self?.list(server) ?? []
                 orphans = await Self.orphans(among: live, configuredFolders: folders)
             } catch {
                 Log.warning("running terminals not listed, so none is placed: \(error)", category: .workspace)
@@ -88,6 +94,8 @@ final class OrphanPlacer {
         let now = clock.now
         let addresses = orphans.compactMap(\.terminal.terminal)
         firstSeen = Dictionary(addresses.map { ($0, firstSeen[$0] ?? now) }) { first, _ in first }
+        wantsRecheck = false
+        defer { if !wantsRecheck { stopRechecking() } }
         guard !orphans.isEmpty else { return }
         Log.info("placing \(orphans.count) running terminals no pane shows", category: .workspace)
         for found in orphans {
@@ -140,9 +148,13 @@ final class OrphanPlacer {
         guard orphan.machineID == nil, let key = orphan.tab, let address = orphan.terminal.terminal,
             let since = firstSeen[address]
         else { return nil }
-        guard let layout = settledLayout() else {
+        let layout: LayoutDocument
+        switch settling() {
+        case .settled(let settled): layout = settled
+        case .catchingUp:
             recheck(at: clock.now.addingTimeInterval(LayoutRecorder.settleDelay))
             return nil
+        case .unknown: return nil
         }
         guard !layout.workspaces.contains(where: { $0.tabs.contains { $0.key == key } }) else { return nil }
         let due = since.addingTimeInterval(LayoutRecorder.longestWait)
@@ -154,15 +166,32 @@ final class OrphanPlacer {
         return orphan.reopeningItsGoneTab(into: into?.key)
     }
 
+    // A pass that still waits schedules the next one, so a failed listing retries with backoff until a pass runs.
     private func recheck(at due: Date) {
+        wantsRecheck = true
+        recheckBackoff = LayoutRecorder.settleDelay
         if let recheckDue, recheckDue <= due { return }
         cancelRecheck?()
         recheckDue = due
         cancelRecheck = clock.schedule(after: due.timeIntervalSince(clock.now)) { [weak self] in
-            self?.recheckDue = nil
-            self?.cancelRecheck = nil
-            self?.placeAppeared()
+            guard let self else { return }
+            self.recheckDue = nil
+            self.cancelRecheck = nil
+            guard self.mayPlace() else { return }
+            let retry = self.recheckBackoff
+            self.recheck(at: self.clock.now.addingTimeInterval(retry))
+            self.recheckBackoff = min(retry * 2, Self.longestRecheck)
+            self.placeAppeared()
         }
+    }
+
+    private static let longestRecheck: TimeInterval = 30
+
+    private func stopRechecking() {
+        cancelRecheck?()
+        cancelRecheck = nil
+        recheckDue = nil
+        recheckBackoff = LayoutRecorder.settleDelay
     }
 
     // Another machine's terminal is placed only when it asks for a place, and only in that machine's workspaces.

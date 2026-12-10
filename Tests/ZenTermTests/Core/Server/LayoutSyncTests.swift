@@ -701,6 +701,30 @@ struct LayoutSyncTests {
         #expect(sync.currentLayout(of: "id-air") == nil, "a document a newer app replaced still said which tabs exist")
     }
 
+    @Test func aVersionHeardOfButNotYetRead_withholdsTheOlderCopyUntilTheReadLands() async throws {
+        var mac = Self.workspace("/mac")
+        try server.store(LayoutDocument(workspaces: [mac]), on: nil)
+        let stored = try #require(server.documents[nil])
+        let launch = LayoutSync.launch(
+            local: StoredDocument(json: stored.json, version: stored.version), copies: [], machines: nil)
+        let sync = sync(launch) { _ in LayoutDocument(workspaces: [mac]) }
+        try #require(sync.currentLayout(of: nil) != nil)
+        mac.tabs.append(Self.tab("t2"))
+        try server.store(LayoutDocument(workspaces: [mac]), on: nil)
+        let (gate, release) = AsyncStream<Void>.makeStream()
+        server.readGate = gate
+
+        let reread = sync.documentChanged(DocumentChange(name: LayoutDocument.name, machine: nil, version: 2))
+        for _ in 0..<1000 where !server.reads.contains(nil) { await Task.yield() }
+        #expect(sync.currentLayout(of: nil) == nil, "a copy older than a heard version read as the document")
+        #expect(sync.settling(of: nil) == .catchingUp)
+
+        release.yield()
+        release.finish()
+        await reread?.value
+        #expect(Self.tabs(sync.currentLayout(of: nil)) == Set(mac.tabs.map(\.key)))
+    }
+
     @Test func aLayoutIsSettledOnlyOnceEveryChangeThisMacMadeIsWritten() async throws {
         let mac = Self.workspace("/mac")
         try server.store(LayoutDocument(workspaces: [mac]), on: nil)
@@ -711,14 +735,14 @@ struct LayoutSyncTests {
         let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == nil ? shown : []) }
         sync.layoutChanged()
         await settle(sync)
-        try #require(sync.settledLayout(of: nil) != nil)
+        try #require(sync.settling(of: nil) == .settled(LayoutDocument(workspaces: shown)))
 
         shown[0].tabs.append(Self.tab("t2"))
         sync.layoutChanged()
-        #expect(sync.settledLayout(of: nil) == nil, "a tab waiting to be written read as missing from the document")
+        #expect(sync.settling(of: nil) == .catchingUp, "a tab waiting to be written read as missing from the document")
 
         await settle(sync)
-        #expect(Self.tabs(sync.settledLayout(of: nil)) == Set(shown[0].tabs.map(\.key)))
+        #expect(sync.settling(of: nil) == .settled(LayoutDocument(workspaces: shown)))
     }
 
     @Test func aSaveThatFindsANewerAppAfterItsMachineWasRemoved_marksNothing() async throws {

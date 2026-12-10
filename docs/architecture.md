@@ -1605,8 +1605,10 @@ terminals, never the protocol.
   (`LayoutSync.settledLayout`), that document lacks the tab, and `LayoutRecorder.longestWait` has
   passed since the terminal was first seen, since another Mac's write of a new tab lands that
   late. It then opens as a new tab in its `zen.workspace` when the document holds it, else in the
-  document's first workspace, else in Recovered. A missing document holds no tabs, and an
-  unreadable one, or one a newer app wrote, decides nothing. That tab's key is hashed from the gone one's
+  document's first workspace, else in Recovered. A missing document holds no tabs. A version heard
+  of but not yet read holds the decision like an unwritten change, and the pass retries with
+  backoff while either is out. An unreadable document, or one a newer app wrote, decides nothing
+  and waits for a document change without polling. That tab's key is hashed from the gone one's
   (`Orphan.reopeningItsGoneTab`), so a late copy of the gone tab never merges over it, and every
   other Mac joins the reopened tab under that key. A terminal on a machine where no app runs never
   has its tab decided gone, so it stays unshown. `workspace` opens as a new tab in

@@ -18,11 +18,13 @@ struct OrphanPlacementTests {
 
     private func placer(
         in window: RecordingOrphanAdopter, isOnlyInstance: Bool = true,
-        settledLayout: @escaping () -> LayoutDocument? = { nil }, mayPlaceAppeared: @escaping () -> Bool = { false }
+        settling: @escaping () -> LayoutSync.Settling = { .unknown },
+        mayPlaceAppeared: @escaping () -> Bool = { false },
+        list: @escaping (TerminalServer) async throws -> [LiveTerminal] = { _ in throw CancellationError() }
     ) -> OrphanPlacer {
         OrphanPlacer(
             server: { [server] in server }, adopters: { [window] }, isOnlyInstance: { isOnlyInstance },
-            mayPlaceAppeared: mayPlaceAppeared, settledLayout: settledLayout, clock: clock)
+            mayPlaceAppeared: mayPlaceAppeared, settling: settling, clock: clock, list: list)
     }
 
     // A pass after the wait is the scheduled recheck's, once another Mac has had time to record a new tab.
@@ -30,7 +32,9 @@ struct OrphanPlacementTests {
         _ live: [LiveTerminal], in window: RecordingOrphanAdopter, isOnlyInstance: Bool = true,
         settledLayout: LayoutDocument? = nil, afterTheWait: Bool = false
     ) {
-        let placer = placer(in: window, isOnlyInstance: isOnlyInstance) { settledLayout }
+        let placer = placer(in: window, isOnlyInstance: isOnlyInstance) {
+            settledLayout.map { .settled($0) } ?? .unknown
+        }
         let restore = LayoutRestore(document: LayoutDocument(workspaces: []), live: live, views: [], configs: [])
         placer.place(restore)
         guard afterTheWait else { return }
@@ -184,7 +188,7 @@ struct OrphanPlacementTests {
     @Test func aFloatWhoseTabTheDocumentLacks_opensInThatTabOnceTheAppShowsIt_ratherThanReopeningIt() {
         let tab = UUID()
         let window = RecordingOrphanAdopter()
-        let placer = placer(in: window) { Self.layout([(UUID(), [UUID()])]) }
+        let placer = placer(in: window) { .settled(Self.layout([(UUID(), [UUID()])])) }
         let restore = LayoutRestore(
             document: LayoutDocument(workspaces: []),
             live: [LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "float", tab: tab))], views: [],
@@ -206,7 +210,7 @@ struct OrphanPlacementTests {
         var unwritten = true
         var passesAsked = 0
         let placer = placer(
-            in: window, settledLayout: { unwritten ? nil : Self.layout([(workspace, [UUID()])]) },
+            in: window, settling: { unwritten ? .catchingUp : .settled(Self.layout([(workspace, [UUID()])])) },
             mayPlaceAppeared: {
                 passesAsked += 1
                 return false
@@ -234,7 +238,7 @@ struct OrphanPlacementTests {
         window.workspaces = [workspace]
         var passesAsked = 0
         let placer = placer(
-            in: window, settledLayout: { Self.layout([(workspace, [UUID()])]) },
+            in: window, settling: { .settled(Self.layout([(workspace, [UUID()])])) },
             mayPlaceAppeared: {
                 passesAsked += 1
                 return false
@@ -256,12 +260,57 @@ struct OrphanPlacementTests {
         #expect(window.placed.map(\.placement) == [.itsWorkspace])
     }
 
+    @Test func aFailedTimedListing_isRetriedWithBackoff_untilAListingPlacesTheTerminal() async {
+        let (gone, workspace) = (UUID(), UUID())
+        let window = RecordingOrphanAdopter()
+        window.workspaces = [workspace]
+        let terminal = LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "float", tab: gone))
+        var listings = 0
+        let placer = placer(
+            in: window, settling: { .settled(Self.layout([(workspace, [UUID()])])) }, mayPlaceAppeared: { true },
+            list: { _ in
+                listings += 1
+                if listings == 1 { throw CancellationError() }
+                return [terminal]
+            })
+        placer.place(LayoutRestore(document: LayoutDocument(workspaces: []), live: [terminal], views: [], configs: []))
+
+        clock.advance(by: LayoutRecorder.longestWait)
+        await waitUntil("the failed listing to finish", timeout: .seconds(5)) { !placer.isPlacing }
+        #expect(listings == 1)
+        #expect(window.placed.isEmpty)
+
+        clock.advance(by: LayoutRecorder.settleDelay)
+        await waitUntil("the retried listing to finish", timeout: .seconds(5)) { !placer.isPlacing }
+
+        #expect(listings == 2, "a failed listing was never retried")
+        #expect(window.placed.map(\.address) == ["t9"])
+        #expect(!clock.hasPendingWork, "a placed terminal kept the placer listing")
+    }
+
+    @Test func aLayoutThisVersionCannotRead_waitsForAChangeWithoutPolling_whileOneCatchingUpRechecks() {
+        let window = RecordingOrphanAdopter()
+        var settling = LayoutSync.Settling.unknown
+        let placer = placer(in: window, settling: { settling })
+        let restore = LayoutRestore(
+            document: LayoutDocument(workspaces: []),
+            live: [LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "float", tab: UUID()))], views: [],
+            configs: [])
+
+        placer.place(restore)
+        #expect(!clock.hasPendingWork, "a document this version cannot read kept the placer listing")
+
+        settling = .catchingUp
+        placer.place(restore)
+        #expect(clock.hasPendingWork)
+    }
+
     @Test func aFailedListing_keepsHowLongATerminalHasWaitedOnItsGoneTab() async {
         let (gone, workspace) = (UUID(), UUID())
         let window = RecordingOrphanAdopter()
         window.workspaces = [workspace]
         let placer = placer(
-            in: window, settledLayout: { Self.layout([(workspace, [UUID()])]) }, mayPlaceAppeared: { true })
+            in: window, settling: { .settled(Self.layout([(workspace, [UUID()])])) }, mayPlaceAppeared: { true })
         let restore = LayoutRestore(
             document: LayoutDocument(workspaces: []),
             live: [LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "float", tab: gone))], views: [],

@@ -22,7 +22,7 @@ struct OrphanPlacerTests {
         var mayPlace = true
         private(set) lazy var placer = OrphanPlacer(
             server: { [server] in server }, adopters: { [unowned self] in adopters }, isOnlyInstance: { true },
-            mayPlaceAppeared: { [unowned self] in mayPlace }, settledLayout: { nil })
+            mayPlaceAppeared: { [unowned self] in mayPlace }, settling: { .unknown })
 
         init() throws {
             root = try #require(TestServerRoot.current)

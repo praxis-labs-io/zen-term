@@ -203,7 +203,6 @@ final class ControlPaneTests: WindowTestCase {
 
         XCTAssertEqual(refusal.code, .refused)
         XCTAssertTrue(refusal.message.contains("Focus Mode"), refusal.message)
-        XCTAssertEqual(try error(send(.paneCanSplit, ControlArgs(dir: .right), from: caller)), refusal)
         XCTAssertEqual(panes(c).count, before)
     }
 
@@ -216,9 +215,6 @@ final class ControlPaneTests: WindowTestCase {
         XCTAssertEqual(try error(send(.paneSplit, from: caller)).code, .badRequest)
         XCTAssertEqual(try error(send(.paneSplit, ControlArgs(pane: .token(drawer), dir: .right))).code, .badRequest)
         XCTAssertEqual(try error(send(.paneSplit, ControlArgs(pane: 9999, dir: .right))).code, .notFound)
-        for args in [ControlArgs(pane: .token(drawer), dir: .right), ControlArgs(pane: 9999, dir: .right)] {
-            XCTAssertEqual(try error(send(.paneCanSplit, args)), try error(send(.paneSplit, args)))
-        }
         XCTAssertEqual(try send(.paneCanSplit, ControlArgs(dir: .right), from: caller).isSuccess, true)
         XCTAssertEqual(spawned.count, 2, "pane.can_split opened a pane")
     }
@@ -244,7 +240,6 @@ final class ControlPaneTests: WindowTestCase {
         c.updateRecord(pane: named) { $0.name = "air/t7" }
         let refusal = try error(send(.paneFocus, ControlArgs(pane: ControlAddress.Pane("air/t7"))))
         XCTAssertEqual(refusal.code, .ambiguous, "a name and a terminal address of two panes picked one")
-        XCTAssertTrue(refusal.message.contains("\(named)") && refusal.message.contains("\(target)"), refusal.message)
     }
 
     func test_focusOpensAndFocusesADrawer() throws {

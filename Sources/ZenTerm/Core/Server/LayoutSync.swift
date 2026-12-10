@@ -106,14 +106,23 @@ final class LayoutSync {
         return launch
     }
 
+    enum Settling: Equatable {
+        case settled(LayoutDocument)
+        // A write of this Mac's or a read of a heard version is still out.
+        case catchingUp
+        // Not read yet, unreadable, or from a newer app: only a document change can tell more.
+        case unknown
+    }
+
     func currentLayout(of machine: String?) -> LayoutDocument? {
-        guard let slot = syncs[machine]?.slot, slot.isCurrent else { return nil }
+        guard let slot = syncs[machine]?.slot, slot.isCurrent, slot.isCaughtUp else { return nil }
         return slot.stored ?? LayoutDocument(workspaces: [])
     }
 
-    // A change this Mac has not written yet may hold a tab the document lacks.
-    func settledLayout(of machine: String?) -> LayoutDocument? {
-        syncs[machine]?.recorder.isSettled == true ? currentLayout(of: machine) : nil
+    func settling(of machine: String?) -> Settling {
+        guard let sync = syncs[machine], sync.slot.isCurrent else { return .unknown }
+        guard sync.recorder.isSettled, let layout = currentLayout(of: machine) else { return .catchingUp }
+        return .settled(layout)
     }
 
     func layoutChanged() {
