@@ -1635,7 +1635,12 @@ reports none.
   other tool float's terminal a crash left, since no pane holds it. A Scratch
   the tab opened while the load ran late gives way to it, as the fresh launch window does, and
   the restored one shows in its place if it was showing. One that has taken input stays, and
-  the restored one counts as a second one for the tab.
+  the restored one counts as a second one for the tab. Another machine's Scratch and tool
+  floats follow the same rules, but only the ones this app started (`zen.started-by`), since
+  another Mac's app runs its own on a shared machine. The launch covers every machine
+  connected when it listed. A machine that connects later gets the pass once, on the first
+  listing after its own layout document settles (`LayoutSync.settling`), since that layout
+  brings the tabs its Scratch belongs to.
 - **A dev build has a server of its own.** `ServerIdentity` derives the session from
   `SocketFlavor`: the release app takes the default session, any other flavor a session of
   its name. An app runs the server in its `Contents/Library/LoginItems`, a bare build its
