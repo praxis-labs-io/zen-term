@@ -231,7 +231,7 @@ struct PaneCommands: ParsableCommand {
         func run() async throws {
             switch try VerbRoute.pick(connection) {
             case .app(let client):
-                _ = try client.send(.paneClose, ControlArgs(force: force, pane: pane), expecting: NoPayload.self)
+                try await close(through: client)
             case .server(let server):
                 try await server.call { connection in
                     let layout = try await ServerLayout.read(connection, caller: server.caller)
@@ -239,6 +239,18 @@ struct PaneCommands: ParsableCommand {
                     try await close.run(on: connection, in: layout, force: force)
                 }
             }
+        }
+
+        // The app ends a closed pane's terminal without naming who closed it, so zen ends the caller's helper again as
+        // its caller: the server then counts the exit as seen, and the caller's `--children any` wait skips it.
+        private func close(through client: ControlClient) async throws {
+            let here = MachineServer.resolve()
+            let helper = try? await here.call { connection in
+                try await ServerLayout.read(connection, caller: here.caller, documents: false).callersHelper(pane)
+            }
+            let closing = helper.map { ControlAddress.Pane.name($0) } ?? pane
+            _ = try client.send(.paneClose, ControlArgs(force: force, pane: closing), expecting: NoPayload.self)
+            if let helper { try? await here.call { _ = try await $0.kill(helper, caller: here.caller) } }
         }
     }
 

@@ -26,8 +26,7 @@ struct ServerClose {
         {
             throw ServerLayout.failure(.badRequest, "Pane \(argument) is a drawer, which pane.close leaves open.")
         }
-        let byParent = layout.callerTerminal.map { layout.isChild(pane, of: $0) } == true
-        let spared = byParent ? pane.address : nil
+        let spared = layout.isCallersChild(pane) ? pane.address : nil
         if let place = layout.place(of: pane.address), place.tab.panes.terminals.map(\.terminal) == [pane.address] {
             return plan(
                 "pane \(argument)", closing: members(of: [place.tab], workspace: nil, in: layout),

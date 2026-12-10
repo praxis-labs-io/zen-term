@@ -106,7 +106,8 @@ final class ServerPaneRunTests: ServerSuite {
     }
 
     @Test func aHelperItsParentKilled_isNoNewsToTheParentsChildrenWait() async throws {
-        let lead = try await parent()
+        let lead = try await connection.run(
+            TerminalRunRequest(argv: ["/bin/cat"], cwd: "/tmp", labels: ["owner": "zen-1208-tests"]))
         let helper = try await helper(of: lead, running: "exec cat")
 
         _ = try await connection.kill(helper.terminal.address, caller: lead.address)

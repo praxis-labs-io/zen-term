@@ -192,6 +192,16 @@ final class ServerCloseTests: XCTestCase {
         XCTAssertEqual(Set(kills), ["kill t2 by t1", "kill t4 by t1"])
     }
 
+    func test_aCloseTheAppRuns_namesTheCallersHelperByAddress_andNoOtherPane() throws {
+        let layout = layout(try family(), caller: "t1")
+
+        XCTAssertEqual(layout.callersHelper(.name("review")), "t2")
+        XCTAssertEqual(layout.callersHelper(.token(32)), "t2")
+        XCTAssertNil(layout.callersHelper(.token(34)), "a helper of the caller's helper")
+        XCTAssertNil(layout.callersHelper(.token(33)))
+        XCTAssertNil(self.layout(try family()).callersHelper(.name("review")), "no caller")
+    }
+
     func test_aTabsLastPane_closesItsTab_withTheTabsToolFloat() throws {
         let terminals = [
             try pane("t4", 34),

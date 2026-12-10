@@ -544,7 +544,9 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   print as `stopped`, `exit` as `exited` with `exitCode` and the last 40 lines as `text`, and
   `output`, `timeout` and `message` as themselves. `--children any|all` waits on the caller's
   children, each listed with its `pane`; `any` answers with the news of the child that had it,
-  `all` with `stopped`, and no children with `no_children`. It needs a caller, so outside a pane
+  `all` with `stopped`, and no children with `no_children`. A child the caller closed with
+  `zen pane close` is no news: zen sends `terminal.kill` with the caller, after the app closes the
+  pane when one runs. It needs a caller, so outside a pane
   it is a `bad_request`. `--output` takes a pane, not `--children`. A pane that runs no agent
   answers when its program exits, not when a command at its shell prompt finishes.
 - The server notes a parent agent when a child it ran stops, blocks, works again or exits,
@@ -675,7 +677,7 @@ never restarts that server.
   `terminal.list`; one without has its folder and the name its document records. A pane on
   another machine has no `token`, since its token is another app's. Each machine whose document
   can't be read, offline or unreadable, is named on standard error.
-- A close ends the terminals with `terminal.kill`: the pane's, or every terminal its tab or
+- A close ends the terminals with `terminal.kill`, naming the caller: the pane's, or every terminal its tab or
   workspace holds in the machine's layout document or labels `zen.tab` or `zen.workspace`
   with, and the helpers that close with them. A pane that is its tab's last closes the tab, and a
   tab whose panes the close ends closes with its drawers and floats. It first removes their panes

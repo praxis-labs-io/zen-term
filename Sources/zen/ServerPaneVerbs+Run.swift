@@ -120,11 +120,13 @@ extension ServerPaneVerbs {
         }
     }
 
-    // The app closes its own panes, so its refusal over running work is the one `pane close` gives. A pane on another
-    // machine may run unshown here, so the server closes it.
+    // The app closes its own panes, so its refusal over running work is the one `pane close` gives, and zen ends the
+    // terminal again as its caller so its exit is no news. A pane on another machine may run unshown here, so the
+    // server closes it.
     private func close(_ pane: ServerTerminal, on connection: ServerConnection) async throws {
         if let app, TerminalAddress.machine(of: pane.address) == nil {
             _ = try app.send(.paneClose, ControlArgs(pane: .name(pane.address)), expecting: NoPayload.self)
+            _ = try? await connection.kill(pane.address, caller: server.caller)
             return
         }
         let layout = try await ServerLayout.read(connection, caller: server.caller)
