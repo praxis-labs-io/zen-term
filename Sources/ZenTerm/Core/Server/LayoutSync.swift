@@ -39,14 +39,17 @@ final class LayoutSync {
     // Another machine's document holds its addresses bare, and this Mac's server prefixes them with its current name.
     private var names: [String: String] = [:]
     private var isFinished = false
+    // A failed read or write is tried again, with backoff, so a document never stays behind for want of an event.
+    private var catchUpDelays: [String?: TimeInterval] = [:]
+    private var catchingUp: Set<String?> = []
     // One document shows at a time, since showing one awaits the work a new workspace needs.
-    private var showing: Task<Void, Never>?
+    private var showing: Task<Bool, Never>?
     // Machines whose document a newer app wrote, which this Mac neither shows nor writes.
     private(set) var newerLayouts: Set<String> = [] {
         didSet { if newerLayouts != oldValue { onNewerLayoutsChanged() } }
     }
     var onNewerLayoutsChanged: () -> Void = {}
-    // Runs once another writer's document shows, which can open the workspace or tab a running terminal waits for.
+    // Runs once a document shows or first turns current, either of which can place a terminal waiting on its tab.
     var onShown: () -> Void = {}
 
     init(
@@ -78,7 +81,8 @@ final class LayoutSync {
         case .document(let read)?:
             launch.local = read
             launch.restored[nil] = Restored(
-                storedSchema: read.schema, seed: LayoutSyncSlot.Seed(document: read, version: local?.version))
+                storedSchema: read.schema,
+                seed: LayoutSyncSlot.Seed(document: read, version: local?.version, isRead: true))
             if read.workspaces.isEmpty { Log.info("layout document holds no workspaces", category: .workspace) }
         case .newer(let schema)?: launch.restored[nil] = Restored(storedSchema: schema, seed: nil)
         case .unreadable?: break
@@ -104,6 +108,25 @@ final class LayoutSync {
             }
         }
         return launch
+    }
+
+    enum Settling: Equatable {
+        case settled(LayoutDocument)
+        // A write of this Mac's or a read of a heard version is still out.
+        case catchingUp
+        // Not read yet, unreadable, or from a newer app: only a document change can tell more.
+        case unknown
+    }
+
+    func currentLayout(of machine: String?) -> LayoutDocument? {
+        guard let slot = syncs[machine]?.slot, slot.isCurrent, slot.isCaughtUp else { return nil }
+        return slot.stored ?? LayoutDocument(workspaces: [])
+    }
+
+    func settling(of machine: String?) -> Settling {
+        guard let sync = syncs[machine], sync.slot.isCurrent else { return .unknown }
+        guard sync.recorder.isSettled, let layout = currentLayout(of: machine) else { return .catchingUp }
+        return .settled(layout)
     }
 
     func layoutChanged() {
@@ -207,15 +230,22 @@ final class LayoutSync {
                 return shown.bare(on: self?.names[machine] ?? machine, core: slot?.stored?.core ?? seedCore)
             },
             save: { [weak self] document in
+                let wasCurrent = slot.isCurrent
                 do {
                     try await slot.save(document)
                 } catch LayoutSyncSlot.Refusal.newerSchema(let schema) {
                     if let machine, self?.syncs[machine]?.slot === slot { self?.newerLayouts.insert(machine) }
                     throw LayoutSyncSlot.Refusal.newerSchema(schema)
+                } catch {
+                    self?.catchUpLater(machine)
+                    throw error
                 }
+                if !slot.isCaughtUp { self?.catchUpLater(machine) }
+                var shown = false
                 if slot.stored.map({ $0 != document }) == true {
-                    await self?.show(machine, duringItsOwnSave: true)
+                    shown = await self?.show(machine, duringItsOwnSave: true) == true
                 }
+                if !wasCurrent, !shown { self?.onShown() }
             })
         syncs[machine] = Sync(slot: slot, recorder: recorder)
     }
@@ -226,26 +256,46 @@ final class LayoutSync {
     {
         guard !isFinished, let sync = syncs[machine] else { return nil }
         return Task {
+            let wasCurrent = sync.slot.isCurrent
             do {
-                if try await sync.slot.refresh(above: heard) { await show(machine) }
+                let shown = try await sync.slot.refresh(above: heard) ? await show(machine) : false
+                if !wasCurrent, sync.slot.isCurrent, !shown { onShown() }
+                if sync.slot.isCaughtUp { catchUpDelays[machine] = nil }
             } catch LayoutSyncSlot.Refusal.newerSchema {
                 if let machine { newerLayouts.insert(machine) }
             } catch {
                 Log.info(
                     "layout document of \(machine.flatMap { names[$0] } ?? machine ?? "this Mac") not reread: \(error)",
                     category: .workspace)
+                catchUpLater(machine)
             }
             if thenRecord, !isFinished { sync.recorder.layoutChanged() }
         }
     }
 
+    private func catchUpLater(_ machine: String?) {
+        guard !isFinished, !catchingUp.contains(machine), syncs[machine] != nil,
+            machine.map({ states[$0] == .connected }) ?? true
+        else { return }
+        let delay = catchUpDelays[machine] ?? LayoutRecorder.settleDelay
+        catchUpDelays[machine] = min(delay * 2, Self.longestCatchUp)
+        catchingUp.insert(machine)
+        _ = clock.schedule(after: delay) { [weak self] in
+            self?.catchingUp.remove(machine)
+            _ = self?.refresh(machine, thenRecord: true)
+        }
+    }
+
+    private static let longestCatchUp: TimeInterval = 30
+
     // The slot's stored copy reaches the app, never written back. A copy that moved on while readied waits for its own show.
-    private func show(_ machine: String?, duringItsOwnSave: Bool = false) async {
+    @discardableResult
+    private func show(_ machine: String?, duringItsOwnSave: Bool = false) async -> Bool {
         let previous = showing
         let shown = Task { [weak self] in
-            await previous?.value
+            _ = await previous?.value
             guard let self, !self.isFinished, let sync = self.syncs[machine], let stored = sync.slot.stored else {
-                return
+                return false
             }
             var name: String?
             var show: () -> Void = {}
@@ -253,14 +303,17 @@ final class LayoutSync {
                 name = machine.map { self.names[$0] ?? $0 }
                 show = await self.apply(machine, name.map { stored.qualified(by: $0) } ?? stored)
             } while machine.map({ self.names[$0] ?? $0 }) != name && !self.isFinished
-            guard !self.isFinished, self.syncs[machine]?.slot === sync.slot, sync.slot.stored == stored else { return }
+            guard !self.isFinished, self.syncs[machine]?.slot === sync.slot, sync.slot.stored == stored else {
+                return false
+            }
             let applied = sync.recorder.applying(duringItsOwnSave: duringItsOwnSave, show)
-            guard let applied else { return }
+            guard let applied else { return false }
             sync.slot.shown(applied)
             self.onShown()
+            return true
         }
         showing = shown
-        await shown.value
+        return await shown.value
     }
 
     private static func all(_ tasks: [Task<Void, Never>]) -> Task<Void, Never>? {

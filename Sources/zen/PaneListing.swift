@@ -23,8 +23,10 @@ enum PaneListing {
             parentAddress: liveParent.map(\.address), tabNamed: placement.tabNamed ? true : nil)
     }
 
+    // Another machine's terminal carries the token its own app minted, which no pane here answers to.
     static func token(of terminal: ServerTerminal) -> Int? {
-        terminal.labels[ServerLabel.pane].flatMap(Int.init)
+        guard TerminalAddress.machine(of: terminal.address) == nil else { return nil }
+        return terminal.labels[ServerLabel.pane].flatMap(Int.init)
     }
 
     private static func process(_ foreground: TerminalForeground) -> ListResult.Process? {

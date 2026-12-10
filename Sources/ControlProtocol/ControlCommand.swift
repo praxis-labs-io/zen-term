@@ -1,6 +1,6 @@
 /// The `cmd` of a request.
 public enum ControlCommand: String, Codable, Sendable, CaseIterable {
-    case list
+    case view
     case workspaceOpen = "workspace.open"
     case workspaceNew = "workspace.new"
     case workspaceSwitch = "workspace.switch"
@@ -11,6 +11,7 @@ public enum ControlCommand: String, Codable, Sendable, CaseIterable {
     case tabRename = "tab.rename"
     case tabClose = "tab.close"
     case paneSplit = "pane.split"
+    case paneCanSplit = "pane.can_split"
     case paneFocus = "pane.focus"
     case paneClose = "pane.close"
     case paneRun = "pane.run"

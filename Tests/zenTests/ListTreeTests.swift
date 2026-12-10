@@ -97,7 +97,7 @@ final class ListTreeTests: XCTestCase {
         ])
 
         XCTAssertEqual(
-            ListTree.text(list, caller: 9),
+            ListTree.text(list, caller: "9"),
             """
             w1  key
               app  /src/app  active
@@ -133,6 +133,34 @@ final class ListTreeTests: XCTestCase {
               app  /src/app  active
                 w1.t4  active
                   9  named lead
+            """)
+    }
+
+    func test_withNoApp_theWorkspacesStartTheTree_andACallerByAddressIsMarkedYou() {
+        let list = ListResult(windows: [
+            .init(
+                id: nil, key: nil,
+                workspaces: [
+                    .init(
+                        title: "app", folder: "/src/app", configured: false, worktree: nil, active: nil,
+                        tabs: [
+                            .init(
+                                id: "6F1C", title: "zsh", active: nil,
+                                panes: [
+                                    .init(
+                                        token: nil, address: "t4", drawer: nil, title: "", cwd: nil, busy: false,
+                                        agent: nil)
+                                ])
+                        ])
+                ])
+        ])
+
+        XCTAssertEqual(
+            ListTree.text(list, caller: "t4"),
+            """
+            app  /src/app
+              6F1C  zsh
+                t4  you
             """)
     }
 }

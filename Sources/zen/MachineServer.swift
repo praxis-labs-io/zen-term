@@ -1,3 +1,4 @@
+import ControlProtocol
 import Foundation
 import ServerKit
 
@@ -23,6 +24,16 @@ struct MachineServer: Sendable {
             endpoint: ServerEndpoint(
                 executable: ServerIdentity.executable(bundleURL: bundle, executable: app), session: session),
             caller: environment[callerKey].flatMap { $0.isEmpty ? nil : $0 })
+    }
+
+    // The server an app's view names. An empty `HC_SESSION` is the default session, so a shell's own session never
+    // stands in for the app's.
+    static func serving(_ server: ViewResult.Server) -> MachineServer {
+        MachineServer(
+            endpoint: ServerEndpoint(
+                executable: URL(fileURLWithPath: server.executable), session: server.session,
+                environment: [sessionKey: server.session ?? ""]),
+            caller: nil)
     }
 
     // zen sits beside the app's executable, in `Contents/MacOS` of a bundle or in a bare build's products folder.

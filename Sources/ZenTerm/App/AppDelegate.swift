@@ -73,7 +73,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var orphanPlacer = OrphanPlacer(
         server: { [weak self] in self?.terminalServer }, adopters: { [weak self] in self?.windows ?? [] },
         isOnlyInstance: { [weak self] in self?.flavorInstances?.isOnlyInstance ?? true },
-        mayPlaceAppeared: { [weak self] in self?.placesAppearedTerminals ?? false })
+        mayPlaceAppeared: { [weak self] in self?.placesAppearedTerminals ?? false },
+        settling: { [weak self] in self?.layoutSync?.settling(of: nil) ?? .unknown })
     // Made once the launch has restored the last layout, so its first write never replaces one not yet read.
     private var layoutSync: LayoutSync?
     // The quit write never holds the quit longer than this.
@@ -449,7 +450,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             isInFront: { NSApp.isActive && $0.window.isKeyWindow }, worktreeRemovals: worktreeRemovals,
             runAction: { [weak self] in self?.route($0, in: self?.controlTarget()) }, paneWaits: paneWaits,
             launchedPaneExits: launchedPaneExits, keepAwake: keepAwake,
-            machineLogins: machineLogins)
+            machineLogins: machineLogins, terminalAddress: { [weak self] in self?.terminalServer?.address(of: $0) })
     }
 
     private func reportBackendShadow() {

@@ -6,7 +6,7 @@ import XCTest
 @testable import zen
 
 final class PaneListingTests: XCTestCase {
-    func test_anAgentAtWork_isListedByItsTokenAndAddress_busy_withItsReportAndNamedParent() throws {
+    func test_anAgentAtWorkOnAnotherMachine_isListedByItsAddress_busy_withItsReportAndNamedParent() throws {
         let agent = try ServerTerminal.fixture([
             "address": "air/t7", "title": "claude",
             "labels": ["zen.pane": "31", "zen.name": "review"],
@@ -22,7 +22,7 @@ final class PaneListingTests: XCTestCase {
         XCTAssertEqual(
             pane,
             ListResult.Pane(
-                token: 31, address: "air/t7", drawer: nil, float: true, title: "claude", cwd: "/repo", busy: true,
+                token: nil, address: "air/t7", drawer: nil, float: true, title: "claude", cwd: "/repo", busy: true,
                 process: ListResult.Process(pid: 52, program: "claude"),
                 agent: ListResult.Agent(
                     name: "claude", state: .waiting, status: .blocked, kind: .permission, msg: "Allow?", title: "Edit"),

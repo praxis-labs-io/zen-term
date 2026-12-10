@@ -101,7 +101,7 @@ A `refused` error says what `force` would end:
  "details":{"closesWindow":false,"floats":[],"panes":[{"token":31,"title":"npm run dev","cwd":"/Users/me/app","busy":true}]}}
 ```
 
-`panes` are the running panes and drawers, in the shape `list` uses, the running children
+`panes` are the running panes and drawers, in the shape `zen list` prints, the running children
 that `pane.run` started from them included. `floats` are the
 titles of running tool floats. `closesWindow` is true when the close would take a window with
 it: its own, or another window whose last tab is a child that closes with it, whose running
@@ -119,7 +119,7 @@ write side is not closing it: the answer still comes.
 
 | Thing  | Address                           | Notes                                         |
 | ------ | --------------------------------- | --------------------------------------------- |
-| Pane   | its `$ZEN_PANE` token, e.g. `31`, or its name, e.g. `"review"` | A token is unique across the app and never reused, even by a relaunch of the same build. A pane that reattaches to its program after a relaunch keeps its token, name and parent; any other token from before is `not_found`. Drawers have tokens. A name is the one `pane.run` gave it, unique among the open panes one parent started, and is sent as a string; a string of digits is read as a token. A name reaches `caller.pane`'s own pane of that name first, else the one open pane with it anywhere; more than one there is `ambiguous`. When `caller.pane`'s own pane of that name has exited, the name is `not_found`. |
+| Pane   | its `$ZEN_PANE` token, e.g. `31`, its name, e.g. `"review"`, or its terminal address, e.g. `"air/t7"` | A token is unique across the app and never reused, even by a relaunch of the same build. A pane that reattaches to its program after a relaunch keeps its token, name and parent; any other token from before is `not_found`. Drawers have tokens. A name is the one `pane.run` gave it, unique among the open panes one parent started, and is sent as a string; a string of digits is read as a token. A name reaches `caller.pane`'s own pane of that name first, else the one open pane with it anywhere; more than one there is `ambiguous`. When `caller.pane`'s own pane of that name has exited, the name is `not_found`. A string no open pane has as its name reaches the pane showing the zen-server terminal at that address, e.g. `"t7"` or `"air/t7"`. A string that names one pane and is the terminal address of another is `ambiguous`. |
 | Tab    | `w<window>.t<tab>`, e.g. `w1.t14` | Tab ids are minted per window, so the window is part of it. |
 | Workspace | its folder as an absolute path, or its title | Matched across every window. A folder names a workspace on this Mac, never one on an added machine. A folder that exists also matches the folder the disk resolves it to, so a symlink to it does, and so does another spelling of its case on a volume that ignores case. An exact spelling wins over those, and an open workspace's folder is tried before the workspaces file's. The title is its current name, so after a rename the old one is `not_found`, except to `workspace.open`, which still reaches a renamed configured workspace through its entry's folder. More than one match is `ambiguous`. |
 | Window | `w<window>`                       |                                               |
@@ -140,11 +140,24 @@ open.
 
 ## Commands
 
-### `list`
+### `view`
 
-No arguments. Every window, its workspaces in sidebar order, each workspace's tabs in tab order, and each tab's panes in split order followed by its drawers, then its float panes in the order they
+`args`: `pane`.
+
+What the app shows: every window, its workspaces in sidebar order, each workspace's tabs in tab order, and each tab's panes in split order followed by its drawers, then its float panes in the order they
 opened. A drawer is listed from its first opening until it closes, shown or hidden; a float pane
-is listed while it is open, shown or hidden.
+is listed while it is open, shown or hidden. Each workspace and tab also carries its `key`, the
+UUID its layout document holds. The app answers this, not the layout document, which trails the
+app by up to 5 seconds.
+
+`server` names the app's ZenTerm Server, whose addresses the view's panes carry: `executable`,
+and `session`, absent for the default one. With `pane`, a token or a terminal address, it
+answers only the window, workspace and tab that hold that pane, with that pane alone, and
+`not_found` when no window shows it.
+
+`zen list` prints the view, with `process`, `name`, `parent` and `parent_address` from the
+pane's terminal in that server's `terminal.list`, by address. A pane the server does not list,
+or a server `zen` can't read, keeps the app's:
 
 ```json
 {"windows":[{"id":"w1","key":true,"workspaces":[{
@@ -160,7 +173,8 @@ is listed while it is open, shown or hidden.
     {"token":34,"title":"claude","busy":true,"name":"review","parent":31,"first_task":{"sent":true}}]}]}]}]}
 ```
 
-- `key`: the window is the key window.
+- `key`: the window is the key window. With no app, `zen list` prints one window with no `id`
+  and no `key`, and no workspace or tab is `active`.
 - `folder`: the workspace's folder. A workspace on an added machine has the folder's path on
   that machine.
 - `machine`: the added machine a workspace runs on, by the name ZenTerm Server gives it.
@@ -213,7 +227,7 @@ folder or title matches, with its tabs and launch focus, in the caller's window.
   "configured":true,"active":false,"tabs":[...]}}
 ```
 
-`workspace` is in the shape `list` uses.
+`workspace` is in the shape `zen list` prints.
 
 ### `workspace.new`
 
@@ -278,6 +292,16 @@ to split.
 
 ```json
 {"pane":32}
+```
+
+### `pane.can_split`
+
+`args`: `pane`, `dir` (required, `right` or `down`).
+
+Answers as `pane.split` would, with the same error, and opens nothing.
+
+```json
+{}
 ```
 
 ### `pane.focus`
@@ -350,7 +374,7 @@ or `done` means it is ready: the task is pasted and Return sent, in the caller's
 | `not_ready` | The first report was `working` or `error`, or the pane closed before any report. |
 | `no_status` | No report in 60 seconds. A program that sends none, or an agent under tmux. |
 
-The pane keeps the answer as its `first_task` in `list`. The task is sent at most once: read the
+The pane keeps the answer as its `first_task` in `view`. The task is sent at most once: read the
 pane before sending it yourself, never resend blind. After `no_status`, wait for the program's
 prompt with `zen wait --output`, then send the task with `zen pane send`.
 
@@ -373,7 +397,7 @@ before the wait begins. It is a `bad_request` without `wait`, and a newline in i
  "pane":{"token":34,"title":"make test","busy":false,...}}
 ```
 
-- `pane` is the pane in the shape `list` uses, or for a pane that closed, as it was last read.
+- `pane` is the pane in the shape `view` uses, or for a pane that closed, as it was last read.
 - `exitCode` is the shell's report through its integration, and is absent when the shell
   integration is off. A command that ends in its shell's own `exit` reports none under a shell
   other than sh, bash, zsh and ksh, or under bash, sh and ksh once it set an `EXIT` trap of its
@@ -436,7 +460,7 @@ Anything git refuses is `failed`, with the message the app's New Worktree card s
 
 `skipped` holds what was there to copy and did not arrive. An entry with nothing to copy
 is in neither list. `window` and `workspace` are present only when it opened one, and
-`workspace` is in the shape `list` uses.
+`workspace` is in the shape `zen list` prints.
 
 ### `worktree.remove`
 
@@ -578,7 +602,7 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   terminal address, `air/t7` included, which passes through. A pane whose terminal ended
   answers to its token or name until a live one takes it, the newest when several did, the
   caller's own first.
-- `zen pane get` prints the pane in the shape `list` uses. `token` and `parent` are integers
+- `zen pane get` prints the pane in the shape `view` uses. `token` and `parent` are integers
   read from the `zen.pane` label of the terminal and its parent, and `address` and
   `parent_address` are their terminal addresses. A terminal with no `zen.pane` label has no
   `token`.
@@ -610,12 +634,18 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
 
 ### With no app running
 
-`zen pane close`, `zen tab close`, `zen workspace close`, `zen tab rename` and
+`zen list`, `zen pane close`, `zen tab close`, `zen workspace close`, `zen tab rename` and
 `zen workspace rename` go to the app while one answers on the socket, and otherwise to this
 machine's ZenTerm Server: the pane's own server inside a pane (`$HC_SESSION`, with
 `$HC_TERMINAL_ID` as the caller), else the server of the ZenTerm build `zen` ships in. `zen`
 never restarts that server.
 
+- `zen list` lists the layout document of this machine and each connected machine, in that
+  order, in one window. A tab's `id` is its key, and its `title` is the name it was given, else
+  its first pane's title, else that pane's folder name. A pane with a terminal is listed from
+  `terminal.list`; one without has its folder and the name its document records. A pane on
+  another machine has no `token`, since its token is another app's. Each machine whose document
+  can't be read, offline or unreadable, is named on standard error.
 - A close ends the terminals with `terminal.kill`: the pane's, or every terminal its tab or
   workspace holds in the machine's layout document or labels `zen.tab` or `zen.workspace`
   with, and the helpers that close with them. A pane that is its tab's last closes the tab, and a

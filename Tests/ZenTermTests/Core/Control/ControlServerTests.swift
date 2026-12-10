@@ -28,7 +28,7 @@ final class ControlServerTests: XCTestCase {
                 hangup.onHangup { hungUp?.fulfill() }
             case .paneRun, .tabNew:
                 held[request.cmd] = reply
-            case .list:
+            case .view:
                 DispatchQueue.main.async {
                     reply(.success(HelloResult(app: "later-\(request.id)")))
                     reply(.success(HelloResult(app: "twice-\(request.id)")))
@@ -108,7 +108,7 @@ final class ControlServerTests: XCTestCase {
     func test_aReplyThatArrivesLaterIsWrittenOnceAndInOrder() throws {
         let replies = try exchange(
             [
-                #"{"v":1,"id":1,"cmd":"list"}"#, #"{"v":1,"id":2,"cmd":"awake.status"}"#,
+                #"{"v":1,"id":1,"cmd":"view"}"#, #"{"v":1,"id":2,"cmd":"awake.status"}"#,
                 #"{"v":1,"id":3,"cmd":"awake.status"}"#,
             ],
             expecting: 3)

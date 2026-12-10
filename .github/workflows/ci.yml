@@ -38,8 +38,27 @@ jobs:
     steps:
       # No submodule content here on purpose: only the cache-miss paths need the ghostty
       # and zen-server sources, and each build script inits its submodule itself. This
-      # keeps the common (cache-hit) run from cloning either.
+      # keeps the common (cache-hit) run from cloning either. Full history, for the file times below.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # A checkout gives every file the current time, so a restored .build treats every source as changed. Each file's
+      # last commit time is the same on the run that saved the cache and on this one unless the file changed since.
+      - name: Set file times to their last commit
+        run: |
+          git log --format='format:%ct' --name-only --no-renames HEAD | python3 -c '
+          import os, sys
+          seen, stamp = set(), 0
+          for line in sys.stdin:
+              line = line.rstrip("\n")
+              if line.isdigit():
+                  stamp = int(line)
+              elif line and line not in seen:
+                  seen.add(line)
+                  if os.path.isfile(line):
+                      os.utime(line, (stamp, stamp))
+          '
 
       - name: Toolchain
         run: swift --version

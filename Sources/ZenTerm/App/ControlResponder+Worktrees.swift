@@ -83,7 +83,7 @@ extension ControlResponder {
         guard let listing = window.listing(of: id) else {
             return .failure(ControlError(.failed, "The worktree is at \(path), but its workspace closed."))
         }
-        return .success(Self.made(created, window: ControlAddress.window(window.windowID), workspace: listing))
+        return .success(Self.made(created, window: ControlAddress.window(window.windowID), workspace: .init(listing)))
     }
 
     static func made(
@@ -183,13 +183,13 @@ extension ControlResponder {
 
     // Matched as the same folder in the main checkout, so a linked worktree's folder reaches its repo's entries and an entry above the repo never claims it.
     nonisolated static func entries(holding folder: URL, among entries: [Workspace]) -> [Workspace] {
-        let held = resolvedFolder(folder)
-        let checkouts = WorktreeStore.checkouts(of: folder, on: .thisMac).map(resolvedFolder)
+        let held = FolderSpelling.resolvedFolder(folder)
+        let checkouts = WorktreeStore.checkouts(of: folder, on: .thisMac).map(FolderSpelling.resolvedFolder)
         let repo = checkouts.first ?? held
         let anchor =
             checkouts.filter { isPath(held, inside: $0) }.max { $0.count < $1.count }
             .map { repo + held.dropFirst($0.count) } ?? repo
-        let holders = entries.map { ($0, resolvedFolder($0.path)) }
+        let holders = entries.map { ($0, FolderSpelling.resolvedFolder($0.path)) }
             .filter { isPath($0.1, inside: repo) && isPath(anchor, inside: $0.1) }
         guard let deepest = holders.map(\.1.count).max() else { return [] }
         return holders.filter { $0.1.count == deepest }.map(\.0)
@@ -254,8 +254,8 @@ extension ControlResponder {
             let onBranch = listed.filter { $0.branch == name }
             matches = onBranch.isEmpty ? listed.filter { $0.path.lastPathComponent == name } : onBranch
         case .path(let path):
-            let wanted = Self.resolvedFolder(URL(fileURLWithPath: path))
-            matches = listed.filter { Self.resolvedFolder($0.path) == wanted }
+            let wanted = FolderSpelling.resolvedFolder(URL(fileURLWithPath: path))
+            matches = listed.filter { FolderSpelling.resolvedFolder($0.path) == wanted }
         }
         guard matches.count < 2 else {
             let folders = matches.map(\.path.path).joined(separator: ", ")

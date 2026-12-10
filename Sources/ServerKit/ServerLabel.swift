@@ -7,8 +7,11 @@ public enum ServerLabel {
     public static let workspace = "zen.workspace"
     /// The tab key of the pane's tab.
     public static let tab = "zen.tab"
-    /// Where an app places a terminal zen made: `float`, `tab`, `right:<address>` or `down:<address>`.
+    /// Where an app places a terminal zen made: `float`, `tab`, `workspace`, `right:<address>` or
+    /// `down:<address>`.
     public static let place = "zen.place"
+    /// The name a `workspace` placement gives the workspace it makes.
+    public static let title = "zen.title"
     /// The pane's `$ZEN_PANE` token, which log lines name it by.
     public static let pane = "zen.pane"
     /// The pane's name, unique among its server's live terminals.

@@ -1,4 +1,5 @@
 import AppLog
+import CryptoKit
 import Foundation
 import LayoutKit
 import ServerKit
@@ -56,6 +57,21 @@ nonisolated struct LayoutRestore {
         var placement: PanePlacement?
         // Nil for this Mac's own terminal.
         var machineID: String?
+        var title: String?
+
+        func reopeningItsGoneTab(into workspace: UUID?) -> Orphan {
+            Orphan(
+                terminal: terminal, workspace: workspace, tab: tab.map(Self.reopenedKey) ?? UUID(), placement: .tab,
+                machineID: machineID, title: title)
+        }
+
+        // Hashed from the gone key, so every Mac opens the same tab and no key derives back to the gone one.
+        private static func reopenedKey(of gone: UUID) -> UUID {
+            var bytes = Array(SHA256.hash(data: Data("zen.reopened-tab:\(gone.uuidString)".utf8)).prefix(16))
+            bytes[6] = bytes[6] & 0x0F | 0x80
+            bytes[8] = bytes[8] & 0x3F | 0x80
+            return UUID(uuid: bytes.withUnsafeBytes { $0.loadUnaligned(as: uuid_t.self) })
+        }
 
         // Only in the tab `zen.tab` names, so a split lands under the same tab key on every Mac.
         @MainActor
@@ -196,11 +212,13 @@ nonisolated struct LayoutRestore {
         return terminals.filter { $0.labels[ServerLabel.tool] == nil }.map { terminal in
             let token = token(of: terminal)
             let labeled = terminal.labels[ServerLabel.workspace].flatMap(UUID.init(uuidString:))
+            let placement = terminal.labels[ServerLabel.place].flatMap(PanePlacement.init(label:))
+            let infers = token == nil && placement != .workspace
             return Orphan(
                 terminal: LayoutDocument.Terminal(cwd: terminal.cwd, terminal: terminal.address, pane: token),
-                workspace: labeled ?? (token == nil ? workspace(holding: terminal.cwd) : nil),
-                tab: terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)),
-                placement: terminal.labels[ServerLabel.place].flatMap(PanePlacement.init(label:)))
+                workspace: labeled ?? (infers ? workspace(holding: terminal.cwd) : nil),
+                tab: terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)), placement: placement,
+                title: terminal.labels[ServerLabel.title])
         }
     }
 

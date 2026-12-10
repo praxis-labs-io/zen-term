@@ -14,6 +14,7 @@ final class ControlPaneTests: WindowTestCase {
     private var spawned: [RecordingSurface] = []
     private var raised: [WindowController] = []
     private let originalPresence = WindowController.isPresent
+    private var terminalAddresses: [ObjectIdentifier: String] = [:]
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -55,6 +56,7 @@ final class ControlPaneTests: WindowTestCase {
         var responder = ControlResponder(
             windows: { [unowned self] in controllers }, keyWindow: { [unowned self] in controllers.first })
         responder.bringForward = { [unowned self] in raised.append($0) }
+        responder.terminalAddress = { [unowned self] in terminalAddresses[ObjectIdentifier($0)] }
         return responder
     }
 
@@ -213,9 +215,11 @@ final class ControlPaneTests: WindowTestCase {
         XCTAssertEqual(try error(send(.paneSplit, from: caller)).code, .badRequest)
         XCTAssertEqual(try error(send(.paneSplit, ControlArgs(pane: .token(drawer), dir: .right))).code, .badRequest)
         XCTAssertEqual(try error(send(.paneSplit, ControlArgs(pane: 9999, dir: .right))).code, .notFound)
+        XCTAssertEqual(try send(.paneCanSplit, ControlArgs(dir: .right), from: caller).isSuccess, true)
+        XCTAssertEqual(spawned.count, 2, "pane.can_split opened a pane")
     }
 
-    func test_focusRevealsAPaneInABackgroundTab() throws {
+    func test_focusRevealsAPaneInABackgroundTab_byItsTokenOrItsTerminalAddress() throws {
         let c = makeWindow()
         let first = try XCTUnwrap(c.activeTabIDForTesting)
         let target = try token(of: XCTUnwrap(spawned.first))
@@ -226,6 +230,16 @@ final class ControlPaneTests: WindowTestCase {
 
         XCTAssertEqual(c.activeTabIDForTesting, first)
         XCTAssertTrue(c.focusedSurfaceForTesting === (try surface(target)))
+
+        terminalAddresses[ObjectIdentifier(try surface(target))] = "air/t7"
+        c.newTabForTesting()
+        XCTAssertEqual(try send(.paneFocus, ControlArgs(pane: ControlAddress.Pane("air/t7"))).isSuccess, true)
+        XCTAssertEqual(c.activeTabIDForTesting, first, "an adopted pane was not found by its terminal address")
+
+        let named = try token(of: XCTUnwrap(spawned.last))
+        c.updateRecord(pane: named) { $0.name = "air/t7" }
+        let refusal = try error(send(.paneFocus, ControlArgs(pane: ControlAddress.Pane("air/t7"))))
+        XCTAssertEqual(refusal.code, .ambiguous, "a name and a terminal address of two panes picked one")
     }
 
     func test_focusOpensAndFocusesADrawer() throws {

@@ -263,7 +263,7 @@ final class ControlWorkspaceTabTests: WindowTestCase {
         _ = makeWindow()
         let opened = try result(send(.tabNew), as: TabResult.self)
         let tabs = { [self] in
-            try result(send(.list), as: ListResult.self).windows.flatMap(\.workspaces).flatMap(\.tabs)
+            try result(send(.view), as: ViewResult.self).windows.flatMap(\.workspaces).flatMap(\.tabs)
         }
         XCTAssertNil(try tabs().first { $0.id == opened.tab }?.panes.first?.tabNamed)
 
@@ -352,7 +352,7 @@ final class ControlWorkspaceTabTests: WindowTestCase {
     }
 
     private func listedTitles() throws -> [String] {
-        try result(send(.list), as: ListResult.self).windows.flatMap(\.workspaces).map(\.title)
+        try result(send(.view), as: ViewResult.self).windows.flatMap(\.workspaces).map(\.title)
     }
 
     func test_workspaceRename_byFolderByTitleAndAsTheCaller() throws {
